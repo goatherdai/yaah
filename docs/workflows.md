@@ -117,10 +117,11 @@ Notes worth knowing per kind:
   envelope; tool calls inside the external agent are not visible to yaah's
   permission middleware. The child is started in the session workspace (or the
   manifest's `cwd`), but yaah cannot sandbox the external process — treat the
-  configured ACP agent as trusted code. Permission requests are auto-answered
-  with `allow_once` only; persistent `allow_always` grants are not currently
-  enabled by any config key. Descendants spawned by the external agent are not
-  reaped by yaah.
+  configured ACP agent as trusted code. Permission requests are denied by
+  default; setting `auto_approve: true` on the agent answers them with
+  `allow_once` as an explicit per-agent trust decision. Persistent
+  `allow_always` grants are not enabled by any config key. Descendants
+  spawned by the external agent are not reaped by yaah.
 - **`fanout`/`loop`** bodies are node lists; each item/iteration mints body
   instances (`steps.<id>.items[2].body[0]`, `steps.<id>.iters[1].body[0]`).
   The `collect` accumulates one entry per succeeded item/iteration — the
