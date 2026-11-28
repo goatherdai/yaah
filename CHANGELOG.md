@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.232.0](https://github.com/goatherdai/yaah/compare/v0.231.1...v0.232.0) (2026-11-28)
+
+
+### Features
+
+* **tui:** parallel-aware activity — the Tool overlay is derived from the in-flight set (yaah-77f1 child 5) ([#496](https://github.com/goatherdai/yaah/issues/496)) ([73a82e2](https://github.com/goatherdai/yaah/commit/73a82e23587c6cb9595029ad516f02cbcd850e0d))
+
 ## [0.231.1](https://github.com/goatherdai/yaah/compare/v0.231.0...v0.231.1) (2026-11-28)
 
 
