@@ -330,6 +330,7 @@ func (s *agentSession) loopBuilder(
 			PruneProtectTokens:       s.cfg.Agent.Default.PruneProtectTokens,
 			PruneMinReclaim:          s.cfg.Agent.Default.PruneMinReclaim,
 			PruneMinTurns:            s.cfg.Agent.Default.PruneMinTurns,
+			PrunePressureFraction:    s.cfg.Agent.Default.PrunePressureFraction,
 		},
 	}
 }

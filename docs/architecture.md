@@ -340,9 +340,10 @@ Current behavior:
 - **Tool-call linkage preserved.** Tool messages are never removed — only
   their `Content` string is replaced, so every `tool_call_id` keeps its
   answer.
-- **Defaults.** `ProtectTokens` 2000, `MinReclaim` 200, `MinTurns` 1. The
-  protect window and minimum reclaim are configurable; `MinTurns` counts
-  user messages or assistant messages with tool calls.
+- **Defaults.** `ProtectTokens` 20000, `MinReclaim` 500, `MinTurns` 2,
+  `PressureFraction` 0.35. The protect window, minimum reclaim and pressure
+  fraction are configurable; `MinTurns` counts user messages or assistant
+  messages with tool calls.
 - **Protected tools.** `skill` (instruction payloads) and `delegate`
   (sub-agent results) are never pruned.
 - **Walk termination.** The backward walk skips already-pruned messages and
@@ -350,8 +351,12 @@ Current behavior:
   messages.
 
 `SoftPruneMiddleware` is always on (after `compaction`, before
-`approval`); `prune_protect_tokens`, `prune_min_reclaim`, and
-`prune_min_turns` tune how aggressively it marks stale results.
+`approval`); `prune_protect_tokens`, `prune_min_reclaim`,
+`prune_min_turns`, and `prune_pressure_fraction` tune how aggressively it
+marks stale results. The pressure fraction is the gate: while the request
+payload is below `context_window * prune_pressure_fraction` the pass selects
+no candidate at all, and that fraction must stay below
+`compaction_threshold` or compaction reclaims first and the pruner never runs.
 
 #### ApprovalMiddleware (`pipeline/approval.go`)
 
@@ -941,11 +946,18 @@ Results smaller than 300 tokens are kept whole, and the newest tool-call batch
 is protected while it is still the tail of the conversation. Both avoid pruning
 something the model is about to use, which would force an identical refetch.
 
-The algorithm (`Pruner.Mark`) walks messages backwards from the most recent,
-shielding:
+Before the walk, `Pruner.Mark` applies the pressure gate: while the estimated
+request payload is below `context_window * prune_pressure_fraction` (default
+0.35) it selects no candidate at all and writes no spill. The gate sits below
+`compaction_threshold` on purpose — compaction runs earlier in the pipeline, so
+a gate at or above that threshold would never fire, which is why
+`prune_pressure_fraction` is refused at or above it.
+
+The algorithm (`Pruner.Mark`) then walks messages backwards from the most
+recent, shielding:
 - The newest tool-call batch (while no user message follows it)
-- The last `MinTurns` user turns (default 1)
-- The last `ProtectTokens` tokens of tool output (default 2,000)
+- The last `MinTurns` user turns (default 2)
+- The last `ProtectTokens` tokens of tool output (default 20,000)
 - Results from `ProtectedTools` (default: `skill`, `delegate`)
 
 Walk termination boundaries (cheap per-turn cost):

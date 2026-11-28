@@ -147,6 +147,7 @@ func TestLoopBuilderAgentConfigRoundtrip(t *testing.T) {
 				PruneProtectTokens:     3000,
 				PruneMinReclaim:        500,
 				PruneMinTurns:          2,
+				PrunePressureFraction:  0.4,
 			},
 		},
 	}
@@ -183,6 +184,7 @@ func TestLoopBuilderAgentConfigRoundtrip(t *testing.T) {
 		{"PruneProtectTokens", loop.CtxMgr.PruneProtectTokens, 3000},
 		{"PruneMinReclaim", loop.CtxMgr.PruneMinReclaim, 500},
 		{"PruneMinTurns", loop.CtxMgr.PruneMinTurns, 2},
+		{"PrunePressureFraction", loop.CtxMgr.PrunePressureFraction, 0.4},
 	}
 	for _, c := range checks {
 		if c.got != c.want {

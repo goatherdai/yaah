@@ -368,9 +368,10 @@ The trace keys were renamed from `shepherd_trace{,_path}` to `goatherd_trace{,_p
 | `wrap_up_turns` | 1 | Inject a wrap-up notice N turns before the soft cap (negative = off) |
 | `tool_result_max_lines` | 500 | Truncate tool results to N lines |
 | `tool_result_max_bytes` | 20480 | Truncate tool results to N bytes |
-| `prune_protect_tokens` | 2000 | Recent tool-output tokens shielded from soft-prune |
-| `prune_min_reclaim` | 200 | Minimum tokens required to commit a soft-prune |
-| `prune_min_turns` | 1 | Recent turns always kept by soft-prune |
+| `prune_protect_tokens` | 20000 | Recent tool-output tokens shielded from soft-prune |
+| `prune_min_reclaim` | 500 | Minimum net tokens required to commit a soft-prune |
+| `prune_min_turns` | 2 | Recent turns always kept by soft-prune |
+| `prune_pressure_fraction` | 0.35 | Share of `context_window` the request payload must reach before soft-prune is considered at all (0 = default, negative = gate disabled). Keep it **below** `compaction_threshold`: compaction runs earlier in the pipeline and reclaims first, so a fraction at or above that threshold means pruning never fires |
 | `supervisor` | enabled when tracing is on | Advisory supervision rules; see the supervision table below |
 
 The 2026-10-29 live recapture and controlled threshold probe are recorded in

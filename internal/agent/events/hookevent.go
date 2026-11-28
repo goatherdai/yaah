@@ -64,4 +64,11 @@ type HookEvent struct {
 	PruneProtected   int    `json:"prune_protected,omitempty"`
 	PruneCommitted   bool   `json:"prune_committed,omitempty"`
 	PruneTotalMarked int    `json:"prune_total_marked,omitempty"`
+	// Why a prune was declined (yaah-waxn.3): PayloadTokens is the estimated
+	// request size at the moment of the decision, PressureLimit the threshold
+	// it was compared against (absent when the gate is disabled), and
+	// BelowPressure that the pressure gate is what declined the pass.
+	PrunePayloadTokens int  `json:"prune_payload_tokens,omitempty"`
+	PrunePressureLimit int  `json:"prune_pressure_limit,omitempty"`
+	PruneBelowPressure bool `json:"prune_below_pressure,omitempty"`
 }

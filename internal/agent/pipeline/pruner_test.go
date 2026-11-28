@@ -387,7 +387,16 @@ func TestPruner_DefaultsPruneRealisticVolume(t *testing.T) {
 // activated (turns never reached 2). The fix counts assistant messages with
 // tool calls as turns too.
 func TestPruner_SinglePromptMultiIteration(t *testing.T) {
-	p := NewPruner(DefaultPruneConfig())
+	cfg := DefaultPruneConfig()
+	// The protect window is narrowed on purpose. The session below holds
+	// ~15k tokens of tool output, which the shipped 20000-token window
+	// shields in full — and that shielding is the policy, not a bug. The
+	// property THIS test exists for is that one prompt with many tool
+	// iterations can prune at all (the old turn counting never fired there),
+	// so the window is narrowed to make the property observable instead of
+	// deleting or weakening the test.
+	cfg.ProtectTokens = 5000
+	p := NewPruner(cfg)
 	var msgs []types.Message
 	msgs = append(msgs, types.SystemMsg("sys"))
 	msgs = append(msgs, types.UserMsg("do the task"))
@@ -429,6 +438,15 @@ func TestPruner_DefaultConfig(t *testing.T) {
 	}
 	if !p.cfg.ProtectedTools["delegate"] {
 		t.Errorf("ProtectedTools default should include 'delegate'")
+	}
+	// The pressure gate is off without a window, but the fraction default is
+	// applied eagerly so a window arriving later (SetPressure / EnsurePruner)
+	// finds the shipped policy rather than a zero value.
+	if p.cfg.ContextWindow != 0 {
+		t.Errorf("ContextWindow default should be 0 (gate disabled), got %d", p.cfg.ContextWindow)
+	}
+	if p.cfg.PressureFraction != defaultPrunePressureFraction {
+		t.Errorf("PressureFraction default not applied: %v", p.cfg.PressureFraction)
 	}
 }
 
@@ -924,4 +942,324 @@ func TestEstimateRecoveryClauseCoversRealClause(t *testing.T) {
 				name, len(estimateRecoveryClause), len(clause))
 		}
 	}
+}
+
+// --- yaah-waxn.3: the pressure gate -----------------------------------------
+
+// pressureFixture builds a conversation whose three tool results total ~6k
+// tokens. Under ProtectTokens 10 / MinReclaim 1 a prune WOULD commit on it, so
+// a declining test below is measuring the pressure gate rather than an empty
+// candidate list. The trailing user message means the newest batch has been
+// consumed (and is therefore eligible), so the e3qs floor is not what shields
+// it either.
+func pressureFixture() []types.Message {
+	var msgs []types.Message
+	msgs = append(msgs, types.SystemMsg("sys"))
+	msgs = append(msgs, types.UserMsg("do the thing"))
+	for i, id := range []string{"c1", "c2", "c3"} {
+		msgs = append(msgs, types.AssistantMsg("", []types.ToolCall{{
+			ID:       id,
+			Type:     "function",
+			Function: types.ToolCallFn{Name: "read", Arguments: fmt.Sprintf(`{"filePath":"f%d.go"}`, i)},
+		}}))
+		msgs = append(msgs, bigToolResult(id, "read", 2000))
+	}
+	msgs = append(msgs, types.UserMsg("what did you find?"))
+	return msgs
+}
+
+// TestPruner_PressureGateDeclinesBelowLimit: a payload comfortably inside the
+// window must not be pruned at all — no candidates, no excerpt rendering, no
+// spill file. Before yaah-waxn.3 this exact shape committed a prune at ~2.6%
+// of a 200k window.
+func TestPruner_PressureGateDeclinesBelowLimit(t *testing.T) {
+	spillDir := t.TempDir()
+	p := NewPruner(PruneConfig{
+		ProtectTokens: 10,
+		MinReclaim:    1,
+		MinTurns:      1,
+		ContextWindow: 200_000, // pressure limit = 70000 tokens
+		SpillDir:      spillDir,
+	})
+	msgs := pressureFixture()
+
+	stats := p.Mark(msgs, "post_tool")
+	if want := 70_000; stats.PressureLimit != want {
+		t.Fatalf("PressureLimit = %d, want %d (0.35 x 200000)", stats.PressureLimit, want)
+	}
+	if stats.PayloadTokens >= stats.PressureLimit {
+		t.Fatalf("precondition: payload %d must be below the %d-token limit",
+			stats.PayloadTokens, stats.PressureLimit)
+	}
+	if !stats.BelowPressure {
+		t.Errorf("BelowPressure must report that the gate declined: %+v", stats)
+	}
+	if stats.Committed || stats.Marked != 0 || stats.Candidates != 0 || stats.TotalMarked != 0 {
+		t.Fatalf("a pass below the pressure limit must select nothing: %+v", stats)
+	}
+	if p.IsPruned("c1") {
+		t.Error("a pass below the pressure limit must not mark any result")
+	}
+	entries, err := os.ReadDir(spillDir)
+	if err != nil {
+		t.Fatalf("read spill dir: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("a pass declined by the pressure gate wrote %d spill file(s)", len(entries))
+	}
+}
+
+// TestPruner_PressureGateCommitsAboveLimit: the same messages, same knobs, a
+// window small enough that the payload is above the pressure limit → the prune
+// commits. Paired with the decline test this pins the gate's direction rather
+// than merely its existence.
+func TestPruner_PressureGateCommitsAboveLimit(t *testing.T) {
+	p := NewPruner(PruneConfig{
+		ProtectTokens: 10,
+		MinReclaim:    1,
+		MinTurns:      1,
+		ContextWindow: 8000, // pressure limit = 2800 tokens
+	})
+	stats := p.Mark(pressureFixture(), "post_tool")
+	if want := 2800; stats.PressureLimit != want {
+		t.Fatalf("PressureLimit = %d, want %d (0.35 x 8000)", stats.PressureLimit, want)
+	}
+	if stats.PayloadTokens <= stats.PressureLimit {
+		t.Fatalf("precondition: payload %d must be above the %d-token limit",
+			stats.PayloadTokens, stats.PressureLimit)
+	}
+	if stats.BelowPressure {
+		t.Errorf("payload above the limit must not be reported as below pressure: %+v", stats)
+	}
+	if !stats.Committed {
+		t.Fatalf("payload above the pressure limit should prune: %+v", stats)
+	}
+	if !p.IsPruned("c1") {
+		t.Error("a committed prune should mark the oldest result")
+	}
+}
+
+// TestPruner_PressureGateDisabledWithoutContextWindow pins the compatibility
+// contract: a PruneConfig with no window behaves exactly as before the gate
+// existed, so callers that cannot know the window keep working.
+func TestPruner_PressureGateDisabledWithoutContextWindow(t *testing.T) {
+	p := NewPruner(PruneConfig{ProtectTokens: 10, MinReclaim: 1, MinTurns: 1})
+	stats := p.Mark(pressureFixture(), "post_tool")
+	if stats.PressureLimit != 0 {
+		t.Errorf("PressureLimit must be 0 when no window is known, got %d", stats.PressureLimit)
+	}
+	if stats.BelowPressure {
+		t.Errorf("a disabled gate can never report BelowPressure: %+v", stats)
+	}
+	if stats.PayloadTokens == 0 {
+		t.Errorf("the payload estimate is recorded even with the gate off: %+v", stats)
+	}
+	if !stats.Committed {
+		t.Fatalf("legacy behaviour: a disabled gate must not block the prune: %+v", stats)
+	}
+}
+
+// TestPruner_NegativePressureFractionDisablesGate: a negative fraction is the
+// explicit opt-out. The first case is the control — the same window with the
+// default fraction does gate — so the second case measures the negative value
+// and not the window.
+func TestPruner_NegativePressureFractionDisablesGate(t *testing.T) {
+	cases := []struct {
+		name      string
+		fraction  float64
+		wantGated bool
+	}{
+		{"default-fraction-gates", 0, true},
+		{"negative-fraction-disables", -1, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := NewPruner(PruneConfig{
+				ProtectTokens:    10,
+				MinReclaim:       1,
+				MinTurns:         1,
+				ContextWindow:    200_000,
+				PressureFraction: tc.fraction,
+			})
+			stats := p.Mark(pressureFixture(), "post_tool")
+			if got := stats.BelowPressure; got != tc.wantGated {
+				t.Errorf("BelowPressure = %v, want %v: %+v", got, tc.wantGated, stats)
+			}
+			if tc.wantGated {
+				if stats.PressureLimit != 70_000 {
+					t.Errorf("PressureLimit = %d, want 70000", stats.PressureLimit)
+				}
+				if stats.Committed {
+					t.Errorf("the gated case must not prune: %+v", stats)
+				}
+				return
+			}
+			if stats.PressureLimit != 0 {
+				t.Errorf("a disabled gate must report PressureLimit 0, got %d", stats.PressureLimit)
+			}
+			if !stats.Committed {
+				t.Errorf("with the gate disabled the prune must commit: %+v", stats)
+			}
+		})
+	}
+}
+
+// TestPruner_NewestBatchSurvivesAbovePressure re-pins the yaah-e3qs floor
+// (G2) while the pressure gate is OPEN: the gate decides whether a pass runs
+// at all, it never licenses stubbing a result the model has not answered yet.
+func TestPruner_NewestBatchSurvivesAbovePressure(t *testing.T) {
+	p := NewPruner(PruneConfig{
+		ProtectTokens: 100,
+		MinReclaim:    1,
+		MinTurns:      1,
+		ContextWindow: 8000, // pressure limit = 2800 tokens
+	})
+	var msgs []types.Message
+	msgs = append(msgs, types.SystemMsg("sys"))
+	msgs = append(msgs, turn("c_old", "read", 5000)...)
+	msgs = append(msgs, types.UserMsg("current task"))
+
+	calls := make([]types.ToolCall, 4)
+	for i := range calls {
+		calls[i] = types.ToolCall{
+			ID:       fmt.Sprintf("c%d", i),
+			Type:     "function",
+			Function: types.ToolCallFn{Name: "read", Arguments: fmt.Sprintf(`{"filePath":"f%d.go"}`, i)},
+		}
+	}
+	msgs = append(msgs, types.AssistantMsg("", calls))
+	for i := range calls {
+		msgs = append(msgs, bigToolResult(calls[i].ID, "read", 5000))
+	}
+
+	stats := p.Mark(msgs, "post_tool")
+	if stats.BelowPressure || stats.PressureLimit == 0 {
+		t.Fatalf("this test must run with the gate OPEN: %+v", stats)
+	}
+	if !stats.Committed {
+		t.Fatalf("expected the older result to commit a prune, got %+v", stats)
+	}
+	if !p.IsPruned("c_old") {
+		t.Error("older tool result should be pruned")
+	}
+	for i := range calls {
+		if p.IsPruned(calls[i].ID) {
+			t.Errorf("newest batch result %q must not be pruned above the pressure limit", calls[i].ID)
+		}
+	}
+}
+
+// TestPruner_ObservedWaxn3CaseDoesNotPrune is the regression test for the
+// filed bug: ONE user prompt, three sequential tool batches of 5878 / 9910 /
+// 5360 bytes, a Mark after each (as the loop does at PostTool and PrepareStep),
+// shipped defaults plus a realistic 200k window. Pre-fix the third Mark
+// committed reclaimed=1413 and stubbed the first two results at a payload of
+// ~5.3k tokens — 2.6% of the window.
+func TestPruner_ObservedWaxn3CaseDoesNotPrune(t *testing.T) {
+	spillDir := t.TempDir()
+	cfg := DefaultPruneConfig()
+	cfg.ContextWindow = 200_000
+	cfg.SpillDir = spillDir
+	p := NewPruner(cfg)
+
+	batch := func(id string, size int) []types.Message {
+		return []types.Message{
+			types.AssistantMsg("", []types.ToolCall{{
+				ID:       id,
+				Type:     "function",
+				Function: types.ToolCallFn{Name: "read", Arguments: `{"filePath":"src/main.go"}`},
+			}}),
+			types.ToolResultMsg(id, "read", repeat("y", size)),
+		}
+	}
+
+	msgs := []types.Message{types.SystemMsg("sys"), types.UserMsg("index the repo")}
+	lastPayload := 0
+	for i, size := range []int{5878, 9910, 5360} {
+		msgs = append(msgs, batch(fmt.Sprintf("c%d", i+1), size)...)
+		stats := p.Mark(msgs, "post_tool")
+		if stats.Committed || stats.Marked != 0 || stats.TotalMarked != 0 {
+			t.Fatalf("mark %d pruned at a payload of %d tokens (limit %d): %+v",
+				i+1, stats.PayloadTokens, stats.PressureLimit, stats)
+		}
+		if !stats.BelowPressure {
+			t.Fatalf("mark %d must record that the pressure gate declined: %+v", i+1, stats)
+		}
+		lastPayload = stats.PayloadTokens
+	}
+	// The reported shape: 5878 + 9910 + 5360 bytes of tool output plus the
+	// message floors lands at ~5.3k estimated tokens.
+	if lastPayload < 5_000 || lastPayload > 5_600 {
+		t.Errorf("final payload = %d tokens, want ~5.3k as reported", lastPayload)
+	}
+
+	for _, m := range p.Filter(msgs) {
+		if m.Role == "tool" && strings.Contains(m.Content, "output pruned") {
+			t.Fatalf("tool result %q was stubbed: %s", m.ToolCallID, head(m.Content))
+		}
+	}
+	entries, err := os.ReadDir(spillDir)
+	if err != nil {
+		t.Fatalf("read spill dir: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("the reported case wrote %d spill file(s)", len(entries))
+	}
+}
+
+// TestPruneDefaultsMatchDocumentedPolicy is the drift guard for the other half
+// of yaah-waxn.3: the PruneConfig doc comment used to restate numbers ("protect
+// 3k tokens", "> 500 tokens", "the last 2 turns") that the constants had
+// already left behind. It now enumerates the constants, and this test fails if
+// either side moves alone.
+func TestPruneDefaultsMatchDocumentedPolicy(t *testing.T) {
+	cfg := DefaultPruneConfig()
+	if cfg.ProtectTokens != 20000 {
+		t.Errorf("ProtectTokens = %d, the documented policy says 20000", cfg.ProtectTokens)
+	}
+	if cfg.MinReclaim != 500 {
+		t.Errorf("MinReclaim = %d, the documented policy says 500", cfg.MinReclaim)
+	}
+	if cfg.MinTurns != 2 {
+		t.Errorf("MinTurns = %d, the documented policy says 2", cfg.MinTurns)
+	}
+	if cfg.PressureFraction != 0.35 {
+		t.Errorf("PressureFraction = %v, the documented policy says 0.35", cfg.PressureFraction)
+	}
+	if cfg.ContextWindow != 0 {
+		t.Errorf("ContextWindow = %d, DefaultPruneConfig must leave the window unknown so the gate stays opt-in", cfg.ContextWindow)
+	}
+
+	src, err := os.ReadFile("pruner.go")
+	if err != nil {
+		t.Fatalf("read pruner.go: %v", err)
+	}
+	doc := sourceBetween(t, string(src),
+		"// PruneConfig tunes soft-prune behaviour",
+		"type PruneConfig struct")
+	for _, want := range []string{
+		"most recent 20000 tokens of tool output",
+		"reclaims more than 500 tokens",
+		"the last 2 turns are always kept",
+		"reaches 0.35",
+	} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("PruneConfig's doc comment no longer states %q, so it has drifted from the constants it documents", want)
+		}
+	}
+}
+
+// sourceBetween returns src[from:to], failing when either anchor is missing so
+// an edited anchor surfaces as a test failure rather than silent coverage loss.
+func sourceBetween(t *testing.T, src, from, to string) string {
+	t.Helper()
+	i := strings.Index(src, from)
+	if i < 0 {
+		t.Fatalf("anchor %q not found", from)
+	}
+	j := strings.Index(src[i:], to)
+	if j < 0 {
+		t.Fatalf("anchor %q not found after %q", to, from)
+	}
+	return src[i : i+j]
 }

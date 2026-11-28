@@ -212,10 +212,12 @@ type Defaults struct {
 	ToolResultMaxLines int `yaml:"tool_result_max_lines"` // 0 = default (500)
 	ToolResultMaxBytes int `yaml:"tool_result_max_bytes"` // 0 = default (20480)
 
-	// Soft-prune tuning.
-	PruneProtectTokens int `yaml:"prune_protect_tokens"` // recent tool tokens shielded; 0 = default (2000)
-	PruneMinReclaim    int `yaml:"prune_min_reclaim"`    // min tokens to commit a prune; 0 = default (400)
-	PruneMinTurns      int `yaml:"prune_min_turns"`      // recent turns always kept; 0 = default (1)
+	// Soft-prune tuning (yaah-waxn.3). The pressure fraction gates the whole
+	// pass on how full the context is; the other three tune what it takes.
+	PruneProtectTokens    int     `yaml:"prune_protect_tokens"`    // recent tool tokens shielded; 0 = default (20000)
+	PruneMinReclaim       int     `yaml:"prune_min_reclaim"`       // min net tokens to commit a prune; 0 = default (500)
+	PruneMinTurns         int     `yaml:"prune_min_turns"`         // recent turns always kept; 0 = default (2)
+	PrunePressureFraction float64 `yaml:"prune_pressure_fraction"` // share of context_window before pruning is considered; 0 = default (0.35), negative = gate disabled
 
 	// Consolidation "nudge" (docs/compaction-as-sleep.md §7): fire the
 	// consolidate middleware every N turns or every N tool results so the

@@ -42,10 +42,11 @@ type ContextManager struct {
 	ToolResultMaxBytes    int
 
 	// Pruner and its tuning knobs.
-	Pruner             *pipeline.Pruner
-	PruneProtectTokens int
-	PruneMinReclaim    int
-	PruneMinTurns      int
+	Pruner                *pipeline.Pruner
+	PruneProtectTokens    int
+	PruneMinReclaim       int
+	PruneMinTurns         int
+	PrunePressureFraction float64
 
 	// SpillDir is where oversized tool results (and the full text of a
 	// soft-pruned result) are spilled. It mirrors LoopConfig.ToolSpillDir:
@@ -129,13 +130,17 @@ func (cm *ContextManager) EnsurePruner() {
 		if cm.PruneMinTurns > 0 {
 			cfg.MinTurns = cm.PruneMinTurns
 		}
+		cfg.ContextWindow = cm.ContextWindow
+		cfg.PressureFraction = cm.PrunePressureFraction
 		cfg.SpillDir = cm.SpillDir
 		cm.Pruner = pipeline.NewPruner(cfg)
 	}
 	// An attached Pruner may predate this call (a caller supplied its own, or
-	// SpillDir was set after construction), so push the directory every time
-	// rather than only at construction.
+	// SpillDir / ContextWindow was set after construction), so push the
+	// directory and the pressure budget every time rather than only at
+	// construction.
 	cm.Pruner.SetSpillDir(cm.SpillDir)
+	cm.Pruner.SetPressure(cm.ContextWindow, cm.PrunePressureFraction)
 }
 
 // estimatedTokens returns the char/4 token estimate for all messages.

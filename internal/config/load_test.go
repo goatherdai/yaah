@@ -781,3 +781,44 @@ agents:
 		t.Errorf("unset-role.AllowCommands = %v, want nil (inherit)", other.AllowCommands)
 	}
 }
+
+// TestLoad_prunePressureFraction pins the yaah-waxn.3 config surface: the
+// pressure fraction parses from `prune_pressure_fraction`, a negative value
+// stays negative (it is the explicit "gate off" sentinel, not a typo to be
+// normalised away), and the key is absent from a config that does not set it.
+func TestLoad_prunePressureFraction(t *testing.T) {
+	cases := []struct {
+		name string
+		yaml string
+		want float64
+	}{
+		{
+			name: "explicit fraction",
+			yaml: "    prune_pressure_fraction: 0.6\n",
+			want: 0.6,
+		},
+		{
+			name: "negative disables the gate",
+			yaml: "    prune_pressure_fraction: -1\n",
+			want: -1,
+		},
+		{name: "absent leaves the zero value"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			t.Setenv("YAAH_HOME", tmp)
+			content := "agents:\n  default:\n    model: test/model\n" + tc.yaml
+			if err := os.WriteFile(filepath.Join(tmp, "config.yaml"), []byte(content), 0o644); err != nil {
+				t.Fatalf("WriteFile() error: %v", err)
+			}
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("Load() error: %v", err)
+			}
+			if got := cfg.Agent.Default.PrunePressureFraction; got != tc.want {
+				t.Errorf("PrunePressureFraction = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
