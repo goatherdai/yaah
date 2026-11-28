@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.230.5](https://github.com/goatherdai/yaah/compare/v0.230.4...v0.230.5) (2026-11-28)
+
+
+### Bug Fixes
+
+* **pubsub:** cap each subscriber's share of the must-deliver budget (yaah-bjq1) ([#490](https://github.com/goatherdai/yaah/issues/490)) ([c2db200](https://github.com/goatherdai/yaah/commit/c2db2005435359025e3acc53f13f2748492bee9d))
+
 ## [0.230.4](https://github.com/goatherdai/yaah/compare/v0.230.3...v0.230.4) (2026-11-28)
 
 
