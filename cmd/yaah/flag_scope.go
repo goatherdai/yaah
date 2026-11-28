@@ -85,6 +85,16 @@ func rejectWorkUnitWithResume(cmd *cobra.Command) error {
 	return nil
 }
 
+// normalizeWorkUnitFlag treats an explicitly empty --work-unit= as the
+// auto-name sentinel. Without this, the flag is Changed (so the resume
+// conflict guard fires) but the session sees no work unit at all.
+func normalizeWorkUnitFlag(cmd *cobra.Command) {
+	f := cmd.Flags().Lookup("work-unit")
+	if f != nil && f.Changed && workUnitName == "" {
+		workUnitName = workUnitAutoName
+	}
+}
+
 // commandPath walks up from cmd to the root and returns the space-joined
 // command names, e.g. "yaah mcp serve".
 func commandPath(cmd *cobra.Command) string {

@@ -1218,6 +1218,13 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 			var worktreeResolver recovery.WorktreeRepoResolver
 			if inv, ierr := dispatch.LoadWorkUnitInventory(repoPath); ierr == nil {
 				worktreeResolver = worktreeRepoResolver(repoPath, inv.List())
+			} else {
+				// A corrupt or unreadable inventory must not silently
+				// re-bind recovered work-unit scopes onto the canonical
+				// repo. Record the failure; an explicit or config-enabled
+				// work unit makes it fatal in buildLoopInfra.
+				st.workUnitError = fmt.Errorf("work unit inventory unavailable for recovery: %w", ierr)
+				fmt.Fprintf(os.Stderr, "warning: %v — recovered work-unit scopes cannot be proven and may be left unadopted\n", st.workUnitError)
 			}
 			var stats goatherd.RecoveryStats
 			recovered, report, rerr := recovery.Recover(context.Background(), store, repoPath, ws.sessionSandbox == nil, &stats, worktreeResolver)

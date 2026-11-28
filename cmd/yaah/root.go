@@ -75,7 +75,11 @@ func init() {
 		if err := rejectAgentFlagsOnNonAgentCommands(cmd); err != nil {
 			return err
 		}
-		return rejectWorkUnitWithResume(cmd)
+		if err := rejectWorkUnitWithResume(cmd); err != nil {
+			return err
+		}
+		normalizeWorkUnitFlag(cmd)
+		return nil
 	}
 	rootCmd.PersistentFlags().StringVarP(&approvalOverride,
 		"approval", "a", "",

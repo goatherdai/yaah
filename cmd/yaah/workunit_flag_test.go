@@ -17,7 +17,11 @@ func workUnitTree() *cobra.Command {
 	root.PersistentFlags().String("resume", "", "")
 	root.PersistentFlags().String("session", "", "")
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
-		return rejectWorkUnitWithResume(cmd)
+		if err := rejectWorkUnitWithResume(cmd); err != nil {
+			return err
+		}
+		normalizeWorkUnitFlag(cmd)
+		return nil
 	}
 	root.Run = func(*cobra.Command, []string) {}
 	return root
@@ -52,6 +56,22 @@ func TestRejectWorkUnitWithResume(t *testing.T) {
 				t.Fatalf("Execute(%v) = %v, want error containing %q", tt.args, err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestExplicitEmptyWorkUnitBecomesAuto(t *testing.T) {
+	orig := workUnitName
+	t.Cleanup(func() { workUnitName = orig })
+	workUnitName = ""
+	root := workUnitTree()
+	root.SetArgs([]string{"--work-unit="})
+	root.SetOut(&bytes.Buffer{})
+	root.SetErr(&bytes.Buffer{})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if workUnitName != workUnitAutoName {
+		t.Errorf("workUnitName = %q, want %q", workUnitName, workUnitAutoName)
 	}
 }
 

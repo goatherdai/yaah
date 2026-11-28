@@ -47,6 +47,15 @@ func TestWorkUnitCreateRejectsSymlinkEscape(t *testing.T) {
 	}
 }
 
+func TestEscapeGitignorePathQuotesGlobMetacharacters(t *testing.T) {
+	got := escapeGitignorePath(`dir[1]/*.txt?`)
+	for _, want := range []string{`\[`, `\*`, `\?`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("escapeGitignorePath = %q, missing %q", got, want)
+		}
+	}
+}
+
 func TestWorkUnitCreateRejectsRepositoryRoot(t *testing.T) {
 	repo := workUnitRepo(t)
 	inv, err := LoadWorkUnitInventory(repo)

@@ -43,6 +43,28 @@ func workUnitWiringRepo(t *testing.T) string {
 	return repo
 }
 
+func TestAttachWorkUnitCorruptInventoryFailsClosed(t *testing.T) {
+	repo := workUnitWiringRepo(t)
+	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
+	if err != nil {
+		t.Fatalf("open trace store: %v", err)
+	}
+	t.Cleanup(func() { store.Close(context.Background()) })
+	mgr := goatherd.NewScopeManager(store)
+	if err := os.MkdirAll(filepath.Join(repo, ".yaah"), 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".yaah", "work-units.json"), []byte("{not json"), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	cfg := &config.Config{}
+	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
+	st := &loopInfraStage{}
+	if _, err := attachWorkUnit(st, cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, false); err == nil {
+		t.Error("a corrupt inventory must fail closed instead of silently provisioning")
+	}
+}
+
 func TestWorktreeRepoResolver(t *testing.T) {
 	const repo = "/canonical/repo"
 	const root = "/canonical/repo/.yaah/work-units/alpha"

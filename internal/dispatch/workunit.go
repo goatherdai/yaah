@@ -345,6 +345,13 @@ func (inv *WorkUnitInventory) Remove(ctx context.Context, id string, force bool)
 		}
 	}
 
+	sb := goatherdgit.NewWorktreeSandbox(u.SourceRepo, u.RootWorktree)
+	if err := sb.Destroy(context.WithoutCancel(ctx)); err != nil {
+		// Keep the inventory entry: the worktree is still registered and
+		// Refresh only prunes missing/unregistered paths. Dropping the
+		// entry first would orphan a live worktree outside every reconciler.
+		return fmt.Errorf("destroy work unit %s: %w", id, err)
+	}
 	before := inv.listLocked()
 	delete(inv.units, id)
 	if err := inv.persistLocked(); err != nil {
@@ -352,13 +359,8 @@ func (inv *WorkUnitInventory) Remove(ctx context.Context, id string, force bool)
 		for _, unit := range before {
 			inv.units[unit.ID] = unit
 		}
+		// The worktree is gone, so the next Refresh prunes the stale entry.
 		return err
-	}
-	sb := goatherdgit.NewWorktreeSandbox(u.SourceRepo, u.RootWorktree)
-	if err := sb.Destroy(context.WithoutCancel(ctx)); err != nil {
-		// The inventory is already persisted without the unit; retry later
-		// through Refresh. Report the failed teardown, not false success.
-		return fmt.Errorf("destroy work unit %s: %w", id, err)
 	}
 	return nil
 }
@@ -466,7 +468,7 @@ func escapeGitignorePath(rel string) string {
 	parts := strings.Split(filepath.ToSlash(rel), "/")
 	for i, part := range parts {
 		parts[i] = strings.NewReplacer(
-			"\\", "\\\\", "#", "\\#", "!", "\\!", "[", "\\[", "]", "\\]",
+			"\\", "\\\\", "#", "\\#", "!", "\\!", "[", "\\[", "]", "\\]", "*", "\\*", "?", "\\?",
 		).Replace(part)
 	}
 	return strings.Join(parts, "/")
