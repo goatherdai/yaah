@@ -108,6 +108,26 @@ func Validate(cfg *Config) error {
 			f))
 	}
 
+	// The pruner runs after compaction in the pipeline, so a fraction at or
+	// above the compaction threshold means compaction reclaims the window
+	// first and soft-prune never fires at all. That is the dead-knob failure
+	// this knob exists to prevent, so it is refused at startup rather than
+	// documented and forgotten. The check is against the EFFECTIVE threshold
+	// (0 means the 0.5 default), so a caller who raises compaction_threshold
+	// gets the correspondingly higher ceiling. A caller who wants no pruning
+	// says so explicitly with a negative value.
+	if f := cfg.Agent.Default.PrunePressureFraction; f > 0 {
+		threshold := cfg.Agent.Default.CompactionThreshold
+		if threshold <= 0 {
+			threshold = 0.5
+		}
+		if f >= threshold {
+			errs = append(errs, fmt.Sprintf(
+				"agents.default.prune_pressure_fraction %f must be below agents.default.compaction_threshold %f: compaction runs first and reclaims the window, so soft-prune would never fire (set a negative value to disable soft-prune explicitly)",
+				f, threshold))
+		}
+	}
+
 	// Context window must be non-negative. Zero means "use model default"
 	// at the provider level; only negative values are rejected.
 	if cfg.Agent.Default.ContextWindow < 0 {

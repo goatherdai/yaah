@@ -279,24 +279,33 @@ func TestValidateSubAgentGrants(t *testing.T) {
 // `prune_pressure_fraction` (yaah-waxn.3): 0 means "use the default" and a
 // negative value is the explicit "gate off" sentinel, so neither is an error.
 // A fraction above 1 names a payload larger than the window, which no request
-// can reach — that is rejected at startup rather than silently disabling the
-// gate.
+// can reach. Above (or equal to) the compaction threshold is also refused:
+// compaction runs first, so the pruner would never fire — a dead knob is
+// rejected at startup rather than documented and forgotten. That bound is
+// relative to the configured threshold, not a fixed 0.5.
 func TestValidatePrunePressureFractionRange(t *testing.T) {
 	cases := []struct {
-		name     string
-		fraction float64
-		wantErr  bool
+		name      string
+		fraction  float64
+		threshold float64 // 0 = leave the compaction default (0.5)
+		wantErr   bool
 	}{
-		{"zero-is-default", 0, false},
-		{"below-compaction", 0.35, false},
-		{"whole-window", 1, false},
-		{"negative-disables-gate", -1, false},
-		{"above-window", 1.5, true},
+		{"zero-is-default", 0, 0, false},
+		{"below-compaction", 0.35, 0, false},
+		{"at-compaction-threshold", 0.5, 0, true},
+		{"whole-window", 1, 0, true},
+		{"negative-disables-gate", -1, 0, false},
+		{"above-window", 1.5, 0, true},
+		{"above-raised-threshold-is-fine", 0.6, 0.7, false},
+		{"below-lowered-threshold-is-refused", 0.45, 0.4, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := defaultConfig()
 			cfg.Agent.Default.PrunePressureFraction = tc.fraction
+			if tc.threshold > 0 {
+				cfg.Agent.Default.CompactionThreshold = tc.threshold
+			}
 			err := Validate(cfg)
 			if !tc.wantErr {
 				if err != nil {

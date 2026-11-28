@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	agentctx "github.com/goatherdai/yaah/internal/agent/context"
+	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -1313,4 +1314,77 @@ func TestCompactContext_emptyOldFitsTail(t *testing.T) {
 	if loop.State.IneffectiveCompactions != 1 {
 		t.Errorf("IneffectiveCompactions = %d; want 1 (no-op pass must book)", loop.State.IneffectiveCompactions)
 	}
+}
+
+// TestEnsurePruner_PushesPressureBudget pins the wiring yaah-waxn.3 depends
+// on, at BOTH seams that can supply the context window:
+//
+//   - construction: the window is already on the ContextManager when the
+//     pruner is built, so NewPruner receives it;
+//   - push: a pruner was attached before the window was known — the case
+//     SetPressure exists for, because the gate would otherwise stay unarmed
+//     and every threshold in pruner.go would be dead code.
+//
+// The push half is the one a regression actually hits: dropping SetPressure
+// leaves the construction half green.
+func TestEnsurePruner_PushesPressureBudget(t *testing.T) {
+	msgs := []types.Message{types.UserMsg("small prompt")}
+
+	t.Run("window known at construction", func(t *testing.T) {
+		cases := []struct {
+			name      string
+			window    int
+			fraction  float64
+			wantLimit int
+			wantGated bool
+		}{
+			{"window arms the gate", 200000, 0, 70000, true},
+			{"configured fraction is honoured", 100000, 0.2, 20000, true},
+			{"negative fraction disables the gate", 200000, -1, 0, false},
+			{"no window leaves the gate off", 0, 0, 0, false},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				cm := &ContextManager{
+					ContextWindow:         tc.window,
+					PrunePressureFraction: tc.fraction,
+				}
+				cm.EnsurePruner()
+				stats := cm.Pruner.Mark(msgs, "test")
+				if stats.PressureLimit != tc.wantLimit {
+					t.Fatalf("PressureLimit = %d, want %d (window %d, fraction %v)",
+						stats.PressureLimit, tc.wantLimit, tc.window, tc.fraction)
+				}
+				if stats.BelowPressure != tc.wantGated {
+					t.Fatalf("BelowPressure = %v, want %v", stats.BelowPressure, tc.wantGated)
+				}
+			})
+		}
+	})
+
+	t.Run("pruner attached before the window is known", func(t *testing.T) {
+		cm := &ContextManager{Pruner: pipeline.NewPruner(pipeline.PruneConfig{})}
+		cm.EnsurePruner()
+		if got := cm.Pruner.Mark(msgs, "test").PressureLimit; got != 0 {
+			t.Fatalf("precondition: gate should be off while the window is unknown, got limit %d", got)
+		}
+
+		cm.ContextWindow = 200_000
+		cm.EnsurePruner()
+		stats := cm.Pruner.Mark(msgs, "test")
+		if want := 70000; stats.PressureLimit != want || !stats.BelowPressure {
+			t.Fatalf("EnsurePruner did not push the window to the attached pruner: limit=%d below=%v, want %d/true",
+				stats.PressureLimit, stats.BelowPressure, want)
+		}
+
+		// And the configured fraction must ride the same push, not just the
+		// window, or a non-default fraction would be silently ignored on this
+		// path.
+		cm.PrunePressureFraction = 0.2
+		cm.EnsurePruner()
+		if want := 40000; cm.Pruner.Mark(msgs, "test").PressureLimit != want {
+			t.Fatalf("configured fraction not pushed to the attached pruner: limit=%d, want %d",
+				cm.Pruner.Mark(msgs, "test").PressureLimit, want)
+		}
+	})
 }

@@ -100,10 +100,16 @@ type PruneConfig struct {
 // DefaultPruneConfig returns the recommended defaults.
 func DefaultPruneConfig() PruneConfig {
 	return PruneConfig{
-		ProtectTokens:  defaultPruneProtectTokens,
-		MinReclaim:     defaultPruneMinReclaim,
-		MinTurns:       defaultPruneMinTurns,
-		ProtectedTools: map[string]bool{"skill": true, "delegate": true},
+		ProtectTokens: defaultPruneProtectTokens,
+		MinReclaim:    defaultPruneMinReclaim,
+		MinTurns:      defaultPruneMinTurns,
+		// PressureFraction reports the recommended value rather than 0: this
+		// function promises the concrete defaults, and 0 is the "apply the
+		// default" sentinel, not a policy. ContextWindow stays 0 — the window
+		// is not knowable here, and 0 keeps the gate opt-in for callers that
+		// never learn it.
+		PressureFraction: defaultPrunePressureFraction,
+		ProtectedTools:   map[string]bool{"skill": true, "delegate": true},
 	}
 }
 

@@ -1223,8 +1223,11 @@ func TestPruneDefaultsMatchDocumentedPolicy(t *testing.T) {
 	if cfg.MinTurns != 2 {
 		t.Errorf("MinTurns = %d, the documented policy says 2", cfg.MinTurns)
 	}
-	if defaultPrunePressureFraction != 0.35 {
-		t.Errorf("defaultPrunePressureFraction = %v, the documented policy says 0.35", defaultPrunePressureFraction)
+	if cfg.PressureFraction != 0.35 {
+		t.Errorf("PressureFraction = %v, the documented policy says 0.35", cfg.PressureFraction)
+	}
+	if cfg.ContextWindow != 0 {
+		t.Errorf("ContextWindow = %d, DefaultPruneConfig must leave the window unknown so the gate stays opt-in", cfg.ContextWindow)
 	}
 
 	src, err := os.ReadFile("pruner.go")
