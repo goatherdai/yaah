@@ -2,9 +2,8 @@ package pipeline
 
 import "github.com/goatherdai/yaah/internal/types"
 
-// stripDecision is one call's fate. A kept call has no reason; a stripped
-// call carries the error text its synthesized result will use. An empty
-// reason is still a strip — some gates deliberately say nothing.
+// stripDecision is one call's fate. Only keep=true retains a call; an
+// empty reason is still a strip, not an implicit keep.
 type stripDecision struct {
 	keep   bool
 	reason string

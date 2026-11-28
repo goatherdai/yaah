@@ -280,3 +280,31 @@ func contains(s, sub string) bool {
 			return false
 		}())
 }
+
+func TestApprovalMiddleware_UnknownGateFailsLoudly(t *testing.T) {
+	want := "error: unknown approval gate 99"
+	var deniedReason string
+	m := &ApprovalMiddleware{
+		authorize: func(string, string) Decision { return Decision{Gate: GateDecision(99)} },
+		emitDeny:  func(_, _, errMsg string) { deniedReason = errMsg },
+	}
+	msg := &types.Message{ToolCalls: []types.ToolCall{
+		{ID: "1", Function: types.ToolCallFn{Name: "bash"}},
+	}}
+	step := &Step{}
+	if _, err := m.PostModel(context.Background(), msg, step); err != nil {
+		t.Fatal(err)
+	}
+	if len(msg.ToolCalls) != 0 {
+		t.Fatalf("unknown-gate call survived: %+v", msg.ToolCalls)
+	}
+	if len(step.SynthesizedResults) != 1 || step.SynthesizedResults[0].Content != want {
+		t.Fatalf("synthesized results = %+v, want one %q", step.SynthesizedResults, want)
+	}
+	if step.SynthesizedResults[0].Outcome != types.ToolOutcomeError {
+		t.Errorf("outcome = %q, want %q", step.SynthesizedResults[0].Outcome, types.ToolOutcomeError)
+	}
+	if deniedReason != want {
+		t.Fatalf("emitDeny reason = %q, want %q", deniedReason, want)
+	}
+}

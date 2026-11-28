@@ -126,7 +126,9 @@ func (m *ApprovalMiddleware) PostModel(ctx context.Context, msg *types.Message, 
 			}
 			return stripDecision{reason: fmt.Sprintf("error: tool %q was denied by user", name)}
 		default:
-			return stripDecision{}
+			// GateDecision is an int: an unknown value must fail loudly
+			// rather than silently dropping the call with an empty result.
+			return stripDecision{reason: fmt.Sprintf("error: unknown approval gate %d", decision.Gate)}
 		}
 	}, func(tc types.ToolCall, reason string) {
 		m.emitDeny(tc.Function.Name, tc.Function.Arguments, reason)
