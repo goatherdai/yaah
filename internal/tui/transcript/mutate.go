@@ -143,14 +143,7 @@ func (m *Model) ToggleBlockByIndex(n int) bool {
 		if it.ToolBlock != nil || it.ReasBlock != nil {
 			idx++
 			if idx == n {
-				if it.ToolBlock != nil {
-					it.ToolBlock.Toggle()
-				} else {
-					it.ReasBlock.Toggle()
-				}
-				it.gen++
-				m.dirty = dirtyFull
-				return true
+				return m.ToggleItem(i)
 			}
 		}
 	}

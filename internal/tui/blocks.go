@@ -316,8 +316,16 @@ func (t *App) ToggleBlockAtView() bool {
 	if i < 0 {
 		return false
 	}
+	// Claim manual scroll before the repaint: refreshMessages re-snaps to the
+	// tail whenever the view is in follow mode, which would scroll the block
+	// just toggled off the top by exactly its expansion. Items above the top
+	// row do not move, so re-anchoring on the captured row keeps the header
+	// where the reader was.
+	top := t.pane.Offset()
+	t.tr.SetScrolled(true)
 	t.tr.ToggleItem(i)
 	t.refreshMessages()
+	t.pane.ScrollTo(top)
 	return true
 }
 

@@ -91,6 +91,9 @@ func (m *Model) appendRows(w, n int, stats *Stats) {
 	stats.Bytes = m.rowBytes(firstNew)
 	stats.AssembleDur = time.Since(assembleStart)
 	m.end = n
+	// The fast path never has bottom-seam rows (windowEnd < 0 is a
+	// precondition), so the items end at the buffer's end.
+	m.itemsEnd = len(m.rows)
 	stats.Appended = true
 }
 
@@ -135,6 +138,7 @@ func (m *Model) rebuild(w, n int, stats *Stats) {
 		}
 		m.rows = append(m.rows, m.itemRows(i, w)...)
 	}
+	m.itemsEnd = len(m.rows)
 	m.rows = append(m.rows, m.seamBottomRows(n-end, w)...)
 	stats.WrapDur = time.Since(wrapStart)
 	assembleStart := time.Now()

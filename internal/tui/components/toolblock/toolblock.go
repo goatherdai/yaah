@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/goatherdai/yaah/internal/textclip"
 	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/rivo/tview"
 )
@@ -177,7 +178,13 @@ func (b *Block) IsRunning() bool { return b.state == Running }
 // instead of the rendered form so it stays cheap and independent of the paint
 // width.
 func (b *Block) SearchText() string {
-	return b.name + " " + b.args + " " + b.rawArgs + "\n" + b.result
+	s := b.name + " " + b.args + "\n" + b.result
+	// A restored row passes the same string as both args and rawArgs; only add
+	// the full text when it differs, so :search does not lowercase it twice.
+	if b.rawArgs != b.args {
+		s += " " + b.rawArgs
+	}
+	return s
 }
 
 // SetDurationLabel replaces the computed duration with a fixed label.
@@ -279,16 +286,26 @@ func (b *Block) renderCollapsed() string {
 	}
 }
 
-// maxArgsLines caps the expanded Args section. A pretty-printed call can run to
-// hundreds of lines — a patch carries its old and new strings, a write its whole
-// file — and every row the block emits is a row the transcript paints and
-// wraps, so one long call could otherwise dominate the pane. The dropped count
-// is stated rather than the tail disappearing silently.
+// maxArgsLines caps how many lines the expanded Args section emits. A
+// pretty-printed call can run to hundreds of lines — a patch carries its old and
+// new strings, a write its whole file — and every row the block emits is a row
+// the transcript paints and wraps, so one long call could otherwise dominate the
+// pane. The line count is only half the budget: json.Indent keeps a string value
+// on one line, so argsLines also clips each line's width (maxArgLineRunes). The
+// dropped count is stated rather than the tail disappearing silently.
 const maxArgsLines = 40
+
+// maxArgLineRunes bounds one argument line's width. Without it the line cap
+// would pass a single 200 KB string value through untouched, and WordWrap would
+// turn it into thousands of painted rows — the exact write/edit payload the
+// expanded view exists to inspect.
+const maxArgLineRunes = 400
 
 // argsLines turns full argument text into display lines, reporting how many the
 // cap dropped. Valid JSON is pretty-printed so a long call stays readable; text
-// that is not JSON (a restored row's odd payload) is shown as it arrived.
+// that is not JSON (a restored row's odd payload) is shown as it arrived. Two
+// budgets apply: maxArgsLines bounds how many lines render, maxArgLineRunes
+// bounds any one line's width.
 func argsLines(raw string) (lines []string, dropped int) {
 	text := raw
 	if json.Valid([]byte(raw)) {
@@ -301,6 +318,9 @@ func argsLines(raw string) (lines []string, dropped int) {
 		}
 	}
 	lines = strings.Split(text, "\n")
+	for i, line := range lines {
+		lines[i] = textclip.HeadRunesWithin(line, maxArgLineRunes, "…")
+	}
 	if len(lines) > maxArgsLines {
 		dropped = len(lines) - maxArgsLines
 		lines = lines[:maxArgsLines]
@@ -339,13 +359,23 @@ func (b *Block) renderExpanded(width int) string {
 		lines, dropped := argsLines(raw)
 		for _, line := range lines {
 			// Full arguments are arbitrary JSON, so brackets in them must be
-			// escaped: tview would read `["a","b"]` as a tag and paint the
-			// row wrong.
-			bld.WriteString(fmt.Sprintf(`  %s│%s %s`, b.theme.DimTag(), b.theme.ResetTag(), tview.Escape(line)))
+			// escaped: tview would read a `[name]` run as a tag and paint the
+			// row wrong. tview.Escape is class-restricted (it rewrites only
+			// [a-zA-Z0-9_,;: -.] runs), so a bracket-bearing arg is pinned by
+			// a test rather than trusted.
+			if line == "" {
+				bld.WriteString(fmt.Sprintf(`  %s│%s`, b.theme.DimTag(), b.theme.ResetTag()))
+			} else {
+				bld.WriteString(fmt.Sprintf(`  %s│%s %s`, b.theme.DimTag(), b.theme.ResetTag(), tview.Escape(line)))
+			}
 			bld.WriteString("\n")
 		}
 		if dropped > 0 {
-			bld.WriteString(fmt.Sprintf(`  %s│ … +%d more lines%s`, b.theme.DimTag(), dropped, b.theme.ResetTag()))
+			noun := "lines"
+			if dropped == 1 {
+				noun = "line"
+			}
+			bld.WriteString(fmt.Sprintf(`  %s│ … +%d more %s%s`, b.theme.DimTag(), dropped, noun, b.theme.ResetTag()))
 			bld.WriteString("\n")
 		}
 	} else if b.args != "" {

@@ -4,14 +4,16 @@ import "sort"
 
 // row_lookup.go — the inverse of the prefix table: which item painted the row
 // the viewport's top sits on. Everything here reads the layout the last
-// Repaint produced, so a caller holding a stale offset (the user scrolled, the
-// log compacted) gets no answer rather than a wrong item.
+// Repaint produced. The guards answer nothing for a row no item paints (a seam
+// row above or below the window's items, an offset past the buffer); an offset
+// that is stale but still inside the items resolves to the item that paints it
+// now, which is the best a pre-Draw caller can know.
 
 // ItemAtRow returns the item whose painted rows contain row, reporting false
 // when no item owns it: a negative row, a seam row painted above the window's
 // first item, or a row at or after the painted buffer's end.
 func (m *Model) ItemAtRow(row int) (int, bool) {
-	if row < 0 || row >= len(m.rows) || len(m.prefix) == 0 {
+	if row < 0 || row >= m.itemsEnd || len(m.prefix) == 0 {
 		return 0, false
 	}
 	// The prefix table is strictly the first row of each painted item in
@@ -31,9 +33,10 @@ func (m *Model) ItemAtRow(row int) (int, bool) {
 // row is as often a heading or a scrolled-past block's tail as it is a block's
 // own first row.
 func (m *Model) ToggleableItemAtRow(row int) int {
-	if row >= len(m.rows) {
-		// Past the painted buffer: the offset outlived the layout it was
-		// measured against, so nothing is toggled rather than the wrong block.
+	if row < 0 || row >= m.itemsEnd {
+		// Negative, or past the painted items (including the bottom seam): the
+		// offset outlived the layout it was measured against, so nothing is
+		// toggled rather than the wrong block (symmetric with ItemAtRow).
 		return -1
 	}
 	i, ok := m.ItemAtRow(row)

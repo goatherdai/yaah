@@ -95,3 +95,35 @@ func TestTranslate_CtrlOTogglesTheBlockAtTheView(t *testing.T) {
 		t.Errorf("Ctrl+R translated to %v, want ActionToggleReasoning", got)
 	}
 }
+
+// Ctrl+O must claim manual scroll before repainting: in follow mode
+// refreshMessages re-snaps to the tail and the block just toggled leaves the
+// top of the view.
+func TestToggleBlockAtViewClaimsManualScroll(t *testing.T) {
+	ui := New("test")
+	ui.AddToolStart("1", "read", "a.go")
+	ui.appendMessage("a note")
+	ui.refreshMessages() // lays the rows out; the draw below only sizes the pane
+	// A real draw sizes the pane; without it the follow-mode tail offset is an
+	// artifact (ClampOffset against height 0 parks it past the last row). The
+	// short log fits the page, so follow mode is at offset 0 with the block at
+	// row 0 — the state in which a repaint used to re-snap and scroll the
+	// toggle off the top.
+	sim := tcell.NewSimulationScreen("UTF-8")
+	if err := sim.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer sim.Fini()
+	sim.SetSize(80, 24)
+	ui.Root.SetRect(0, 0, 80, 24)
+	ui.Root.Draw(sim)
+	if ui.tr.UserScrolled() {
+		t.Fatal("setup: view already manual")
+	}
+	if !ui.ToggleBlockAtView() {
+		t.Fatal("no block toggled")
+	}
+	if !ui.tr.UserScrolled() {
+		t.Error("a toggle in follow mode did not claim manual scroll")
+	}
+}

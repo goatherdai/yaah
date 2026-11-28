@@ -546,3 +546,91 @@ func TestRenderExpanded_EmptyRawArgsKeepsTheAbbreviatedLine(t *testing.T) {
 		t.Errorf("expanded render lost the abbreviated arguments: %q", out)
 	}
 }
+
+// The line cap alone cannot bound the paint: json.Indent keeps a string value
+// on one line, so a write's whole file arrives as one very long line and
+// WordWrap would turn it into thousands of painted rows. The width clip is what
+// keeps that call from flooding the pane.
+func TestRenderExpanded_ClipsALongArgLine(t *testing.T) {
+	th := colors.NewDarkTheme()
+	payload := `{"path":"a.go","content":"` + strings.Repeat("x", 100_000) + `"}`
+	b := New("t1", "write", `{"path":"a.go"}`, &th)
+	b.SetRawArgs(payload)
+	b.Toggle()
+	out := b.Render()
+	if !strings.Contains(out, "…") {
+		t.Error("a 100 KB line was not clipped (no ellipsis)")
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if n := len([]rune(line)); n > 600 {
+			t.Fatalf("rendered line is %d runes; the width clip did not bound it", n)
+		}
+	}
+}
+
+// The escaped form is what tview's tag parser sees; these two shapes are the
+// ones a reviewer flagged as unpinned — a region-tag-shaped `[red]` and a
+// bracket-with-quotes payload that tview.Escape's character class leaves alone.
+func TestRenderExpanded_KeepsBracketBearingArgsIntact(t *testing.T) {
+	th := colors.NewDarkTheme()
+	// The pretty-printed line each payload produces, and the form tview must
+	// receive for it: the tag-shaped `[red]` gets escaped, the quote-bearing
+	// bracket is outside Escape's class and must survive verbatim.
+	cases := []struct{ payload, want string }{
+		{`{"p":"[red]"}`, tview.Escape(`"p": "[red]"`)},
+		{`{"p":"[\"id\"]"}`, `"p": "[\"id\"]"`},
+	}
+	for _, c := range cases {
+		b := New("t1", "bash", "{}", &th)
+		b.SetRawArgs(c.payload)
+		b.Toggle()
+		if !strings.Contains(b.Render(), c.want) {
+			t.Errorf("payload %q did not render %q: %q", c.payload, c.want, b.Render())
+		}
+	}
+}
+
+// An empty argument line uses the bare gutter, matching the result section,
+// not a trailing space.
+func TestRenderExpanded_EmptyArgLineKeepsTheBareGutter(t *testing.T) {
+	th := colors.NewDarkTheme()
+	b := New("t1", "bash", "{}", &th)
+	b.SetRawArgs("first\n\nthird")
+	b.Toggle()
+	out := b.Render()
+	// The gutter is dim-tagged, so the row ends with the reset tag right
+	// before the newline: `│<reset>\n`, never `│ <reset>\n`.
+	bare := "│" + th.ResetTag() + "\n"
+	if !strings.Contains(out, bare) {
+		t.Error("an empty arg line did not render the bare gutter")
+	}
+	if strings.Contains(out, "│ "+th.ResetTag()) {
+		t.Error("an empty arg line kept a trailing space")
+	}
+}
+
+func TestRenderExpanded_SingularMoreLine(t *testing.T) {
+	th := colors.NewDarkTheme()
+	b := New("t1", "bash", "{}", &th)
+	lines := make([]string, 41)
+	for i := range lines {
+		lines[i] = `"k": 1`
+	}
+	b.SetRawArgs(strings.Join(lines, "\n"))
+	b.Toggle()
+	if !strings.Contains(b.Render(), "+1 more line") {
+		t.Errorf("41 lines did not render the singular notice: %q", b.Render())
+	}
+}
+
+// A restored row passes one string as both args and rawArgs; :search must not
+// lowercase it twice.
+func TestSearchText_DoesNotDuplicateRestoredArgs(t *testing.T) {
+	th := colors.NewDarkTheme()
+	args := `{"path":"/very/long/path.go"}`
+	b := New("t1", "read", args, &th)
+	b.SetRawArgs(args)
+	if n := strings.Count(b.SearchText(), args); n != 1 {
+		t.Errorf("restored args appear %d times in SearchText; want 1", n)
+	}
+}

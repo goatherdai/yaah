@@ -151,3 +151,36 @@ func TestToggleItem(t *testing.T) {
 		t.Errorf("expanded block painted %d rows, want more than the %d collapsed ones", grown, collapsed)
 	}
 }
+
+// A bottom-seam row is inside the painted buffer but belongs to no item; it
+// must not resolve to the last item, which would point a toggle above the
+// reader (and contradicts the never-above rule).
+func TestItemAtRow_BottomSeamIsNobody(t *testing.T) {
+	th := colors.NewDarkTheme()
+	m := NewModel(&th)
+	for i := 0; i < 130; i++ {
+		m.Append(ToolItem(toolblock.New("t"+string(rune('a'+i%26)), "bash", "{}", &th)))
+	}
+	m.Repaint(80)
+	// A reveal window installs a bounded end; the trailing window paints to the
+	// tail and has no bottom seam to test.
+	m.Reveal(1, 80)
+	m.Repaint(80)
+	if len(m.rows) <= m.itemsEnd {
+		t.Fatalf("fixture has no bottom seam (rows %d, itemsEnd %d)", len(m.rows), m.itemsEnd)
+	}
+	last := len(m.rows) - 1
+	if i, ok := m.ItemAtRow(last); ok {
+		t.Errorf("bottom-seam row %d resolved to item %d", last, i)
+	}
+	if i := m.ToggleableItemAtRow(last); i != -1 {
+		t.Errorf("bottom-seam row toggled item %d; want -1", i)
+	}
+}
+
+func TestToggleableItemAtRow_NegativeIsInert(t *testing.T) {
+	m, _, _ := newRowLookupModel(t)
+	if i := m.ToggleableItemAtRow(-1); i != -1 {
+		t.Errorf("negative row toggled item %d; want -1", i)
+	}
+}
