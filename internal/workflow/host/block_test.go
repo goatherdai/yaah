@@ -95,3 +95,102 @@ func TestBlock_ContextCancelReleasesWait(t *testing.T) {
 		t.Fatal("cancel did not release Block")
 	}
 }
+
+// advanceStore simulates a store the scheduler observed directly through
+// Completed before it called Block — the sequence is bumped but no waiter
+// remains to be woken by the channel.
+func advanceStore(rt *Runtime) {
+	rt.mu.Lock()
+	rt.storeSeq++
+	rt.mu.Unlock()
+}
+
+func TestBlock_DeadlinePathDoesNotLeaveStaleWake(t *testing.T) {
+	rt := blockTestRuntime()
+	advanceStore(rt)
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := rt.Block(ctx, time.Now().Add(20*time.Millisecond)); err != nil {
+		t.Fatalf("Block to deadline = %v", err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- rt.Block(ctx, time.Time{}) }()
+	select {
+	case err := <-done:
+		t.Fatalf("Block replayed a stale store after the deadline: %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+	rt.store("after", exec.Completion{})
+	if err := <-done; err != nil {
+		t.Fatalf("Block after fresh store = %v", err)
+	}
+}
+
+func TestBlock_ElapsedDeadlineDoesNotLeaveStaleWake(t *testing.T) {
+	rt := blockTestRuntime()
+	advanceStore(rt)
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := rt.Block(ctx, time.Now().Add(-time.Second)); err != nil {
+		t.Fatalf("Block to elapsed deadline = %v", err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- rt.Block(ctx, time.Time{}) }()
+	select {
+	case err := <-done:
+		t.Fatalf("Block replayed a stale store after elapsed deadline: %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+	rt.store("after", exec.Completion{})
+	if err := <-done; err != nil {
+		t.Fatalf("Block after fresh store = %v", err)
+	}
+}
+
+func registerCancel(rt *Runtime, id string) {
+	rt.mu.Lock()
+	rt.cancels[id] = func() {}
+	rt.mu.Unlock()
+}
+
+func assertBlockWaits(t *testing.T, rt *Runtime) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- rt.Block(ctx, time.Time{}) }()
+	select {
+	case err := <-done:
+		t.Fatalf("Block returned on a cancelled attempt's store: %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+	rt.store("live", exec.Completion{})
+	if err := <-done; err != nil {
+		t.Fatalf("Block after live store = %v", err)
+	}
+}
+
+func TestBlock_LateCompletionAfterCancelDoesNotWake(t *testing.T) {
+	rt := blockTestRuntime()
+	registerCancel(rt, "cancelled")
+	if err := rt.Cancel(exec.Handle{DispatchID: "cancelled"}); err != nil {
+		t.Fatal(err)
+	}
+	rt.store("cancelled", exec.Completion{})
+	if _, ok := rt.Completed(exec.Handle{DispatchID: "cancelled"}); !ok {
+		t.Fatal("late envelope was not recorded")
+	}
+	assertBlockWaits(t, rt)
+}
+
+func TestBlock_CompletionStoredJustBeforeCancelDoesNotWake(t *testing.T) {
+	rt := blockTestRuntime()
+	registerCancel(rt, "cancelled")
+	rt.store("cancelled", exec.Completion{})
+	if err := rt.Cancel(exec.Handle{DispatchID: "cancelled"}); err != nil {
+		t.Fatal(err)
+	}
+	assertBlockWaits(t, rt)
+}
