@@ -31,9 +31,9 @@ const (
 	Asking
 )
 
-// overlay reports whether this state sits on top of a base state and
+// Overlay reports whether this state sits on top of a base state and
 // should be restored when the overlay ends.
-func (s State) overlay() bool {
+func (s State) Overlay() bool {
 	switch s {
 	case Tool, SubAgent, Compacting, Approving, Asking:
 		return true
@@ -108,7 +108,7 @@ func (r *Row) SetState(s State, detail string) {
 		r.prev, r.prevDetail = Idle, ""
 		r.preview = ""
 		r.ephemeral = ""
-	} else if r.state != Idle && r.state.overlay() && s.overlay() {
+	} else if r.state != Idle && r.state.Overlay() && s.Overlay() {
 		// overlay → overlay: replace top, keep existing base prev
 	} else {
 		r.prev, r.prevDetail = r.state, r.detail
@@ -126,7 +126,7 @@ func (r *Row) SetState(s State, detail string) {
 // Restore pops the depth-1 restore stack. No-op when the current state
 // is not an overlay.
 func (r *Row) Restore() {
-	if !r.state.overlay() {
+	if !r.state.Overlay() {
 		return
 	}
 	s, d := r.prev, r.prevDetail
@@ -140,6 +140,38 @@ func (r *Row) Restore() {
 	r.applyChrome()
 	r.renderLabel()
 }
+
+// SetDetail replaces the current state's detail without touching the
+// restore stack or the entered-at time: it is the same activity with a
+// different subject (a second tool started, or the first of several
+// finished), so the elapsed clock must not restart.
+func (r *Row) SetDetail(detail string) {
+	if detail == r.detail {
+		return
+	}
+	r.detail = detail
+	r.renderLabel()
+}
+
+// SetBase updates the base state beneath the current overlay — the
+// state Restore will reveal — without disturbing the overlay, its
+// elapsed time, or (for Reasoning) its preview. With no overlay up it
+// is SetState. A base update must not replace a true overlay: the old
+// rule stored the overlay as its own restore target, so a reasoning tick
+// during a tool made the tool's end pop back to a stale "Running" label.
+func (r *Row) SetBase(s State, detail string) {
+	if !r.state.Overlay() || s.Overlay() || s == Idle {
+		r.SetState(s, detail)
+		return
+	}
+	r.prev, r.prevDetail = s, detail
+	if s != Reasoning {
+		r.preview = ""
+	}
+}
+
+// Detail returns the current state's detail (test hook).
+func (r *Row) Detail() string { return r.detail }
 
 // SetPreview updates the trailing reasoning text preview (clipped to
 // previewLen runes, newlines replaced with spaces). Only rendered when

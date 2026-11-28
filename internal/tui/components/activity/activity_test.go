@@ -266,3 +266,48 @@ func TestRow_StateLabels(t *testing.T) {
 		}
 	}
 }
+
+// A base update beneath an overlay must not disturb the overlay: the
+// old rule stored the overlay as its own restore target, so a reasoning
+// tick during a tool made the tool's end pop back to a stale Tool.
+func TestRow_SetBaseUnderOverlayKeepsTheOverlay(t *testing.T) {
+	r := newTestRow()
+	r.SetState(Responding, "")
+	r.SetState(Tool, "bash")
+	r.SetBase(Reasoning, "")
+	if r.State() != Tool || r.Detail() != "bash" {
+		t.Fatalf("state after SetBase under an overlay = %v %q; want Tool \"bash\"", r.State(), r.Detail())
+	}
+	r.SetPreview("thinking")
+	if r.State() != Tool {
+		t.Fatalf("a preview changed the state to %v; want Tool", r.State())
+	}
+	r.Restore()
+	if r.State() != Reasoning {
+		t.Fatalf("restored state = %v; want Reasoning, the updated base", r.State())
+	}
+}
+
+func TestRow_SetBaseWithoutOverlayIsSetState(t *testing.T) {
+	r := newTestRow()
+	r.SetBase(Thinking, "")
+	if r.State() != Thinking || !r.Busy() {
+		t.Fatalf("state = %v, busy = %v; want Thinking, true", r.State(), r.Busy())
+	}
+}
+
+// SetDetail changes the subject, not the activity: the elapsed clock of
+// the overlay must not restart when a second tool starts or one ends.
+func TestRow_SetDetailKeepsEnteredAt(t *testing.T) {
+	r := newTestRow()
+	r.SetState(Tool, "bash")
+	entered := r.enteredAt
+	time.Sleep(2 * time.Millisecond)
+	r.SetDetail("read")
+	if !r.enteredAt.Equal(entered) {
+		t.Error("SetDetail restarted the elapsed clock")
+	}
+	if r.Detail() != "read" {
+		t.Errorf("detail = %q; want \"read\"", r.Detail())
+	}
+}

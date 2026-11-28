@@ -177,7 +177,12 @@ type App struct {
 	pendingContextTokens int
 	pendingContextWindow int
 
-	pendingTool     string
+	// inFlight is the set of tool calls whose block was drawn and whose
+	// end has not arrived (key -> name, in start order). The activity
+	// line's Tool overlay is derived from it (syncToolActivity); it is
+	// only touched on the UI goroutine.
+	inFlight        map[string]string
+	inFlightKeys    []string
 	compacting      bool
 	compactBoundary int
 	contextTokens   int

@@ -163,7 +163,6 @@ func (t *App) handleControlMsg(msg control.Msg) {
 			errText = m.Err.Error()
 		}
 		t.flushPendingTokens()
-		t.pendingTool = ""
 		t.setActivity(activity.Idle, "")
 		t.tr.Append(transcript.TextItem(fmt.Sprintf("[%s]error: %s[-]", t.Theme.Error, errText)))
 		t.markDirty()
