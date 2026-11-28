@@ -102,18 +102,21 @@ type Runtime struct {
 	completions map[string]exec.Completion
 	cancels     map[string]context.CancelFunc
 	requests    []dispatch.DispatchRequest
-	// wake is closed on every stored completion and replaced, so a Block that
-	// started waiting cannot miss a completion; a completion that landed
-	// before a Block grabbed the current channel is one the channel's
-	// replacement already published, which is why the door keeps NO completion
-	// counter: a counter that Block RESETS (rather than decrements per store)
-	// survives a completion the scheduler read through Completed directly,
-	// and its stale count later makes Block return nil with nothing
-	// completable — a door malfunction the scheduler rightly abandons a
-	// running attempt over. The generation swap is the whole signal: closed
-	// before a wait means "a completion landed after the wait armed", and
-	// every nil is one store that just happened.
-	wake chan struct{}
+	// wake is closed on every stored completion the scheduler still polls and
+	// replaced, so a Block already waiting cannot miss one. Close alone is not
+	// enough: a completion can land between the scheduler's Completed check and
+	// Block arming, in which case Block would wait on the replacement channel
+	// forever. storeSeq counts wakable stores and seenSeq the ones Block has
+	// already reported; Block consumes the difference under mu before arming
+	// and on every nil return. Cancelled handles are excluded from both, so a
+	// stale wake can never make a later head look completable when it is not.
+	wake     chan struct{}
+	storeSeq uint64
+	seenSeq  uint64
+	// cancelled are handles the scheduler has stopped polling. Their late
+	// envelopes are still recorded (Completed stays observable) but must not
+	// wake a Block or leave a stale sequence for a later head.
+	cancelled map[string]bool
 }
 
 // NewRuntime prepares a door. Runner must be non-nil.
@@ -122,6 +125,7 @@ func NewRuntime(runner jobs.TaskRunner) *Runtime {
 		Runner:      runner,
 		completions: map[string]exec.Completion{},
 		cancels:     map[string]context.CancelFunc{},
+		cancelled:   map[string]bool{},
 		wake:        make(chan struct{}),
 	}
 }
@@ -222,18 +226,32 @@ func (rt *Runtime) Completed(h exec.Handle) (exec.Completion, bool) {
 // the deadline (zero means none), or ctx is done. A completion and an elapsed
 // deadline both return nil; returning nil with neither is a door malfunction
 // the scheduler treats as an error, and a run that spins on it is the failure
-// this door must not produce. The guarantee is the wake channel's generation:
-// a Block arms a wait on the channel the door holds at arm time, and the only
-// way that wait ends without ctx ending is a store closing it — one completion
-// that landed after the wait armed, still outstanding and therefore still
-// completable.
+// this door must not produce. The guarantee is the stored-completion sequence:
+// Block consumes any store it has not reported yet before arming, so a
+// completion that landed between the scheduler's Completed check and this call
+// returns immediately; a store that lands after arming closes the channel this
+// wait holds. A nil therefore means either a real completion is available to
+// re-sample or a deadline elapsed; every nil path consumes the generation it
+// consumed the wait for, so a later head never sees a stale wake.
 func (rt *Runtime) Block(ctx context.Context, until time.Time) error {
 	rt.mu.Lock()
+	if rt.storeSeq > rt.seenSeq {
+		rt.seenSeq = rt.storeSeq
+		rt.mu.Unlock()
+		return nil
+	}
 	ch := rt.wake
 	rt.mu.Unlock()
+
+	consume := func() {
+		rt.mu.Lock()
+		rt.seenSeq = rt.storeSeq
+		rt.mu.Unlock()
+	}
 	if until.IsZero() {
 		select {
 		case <-ch:
+			consume()
 			return nil
 		case <-ctx.Done():
 			return ctx.Err()
@@ -241,14 +259,19 @@ func (rt *Runtime) Block(ctx context.Context, until time.Time) error {
 	}
 	d := time.Until(until)
 	if d <= 0 {
+		consume()
 		return nil
 	}
 	t := time.NewTimer(d)
 	defer t.Stop()
 	select {
 	case <-ch:
+		consume()
 		return nil
 	case <-t.C:
+		// A store may land as the deadline fires and select may pick the
+		// timer; consume it here so the next head cannot see a stale wake.
+		consume()
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
@@ -261,6 +284,15 @@ func (rt *Runtime) Block(ctx context.Context, until time.Time) error {
 func (rt *Runtime) Cancel(h exec.Handle) error {
 	rt.mu.Lock()
 	cancel, ok := rt.cancels[h.DispatchID]
+	if ok {
+		rt.cancelled[h.DispatchID] = true
+		// If the envelope landed just before the cancel, consume its wake:
+		// the scheduler has stopped polling this handle, so a later Block
+		// must not report a store nobody will commit.
+		if _, stored := rt.completions[h.DispatchID]; stored {
+			rt.seenSeq = rt.storeSeq
+		}
+	}
 	rt.mu.Unlock()
 	if !ok {
 		return fmt.Errorf("workflow/host: cancel for unknown dispatch %q", h.DispatchID)
@@ -374,6 +406,13 @@ func (rt *Runtime) Requests() []dispatch.DispatchRequest {
 func (rt *Runtime) store(id string, c exec.Completion) {
 	rt.mu.Lock()
 	rt.completions[id] = c
+	if rt.cancelled[id] {
+		// A late envelope from an attempt the scheduler already stopped
+		// polling: record it, but never wake a Block with it.
+		rt.mu.Unlock()
+		return
+	}
+	rt.storeSeq++
 	close(rt.wake)
 	rt.wake = make(chan struct{})
 	rt.mu.Unlock()
