@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.233.1](https://github.com/goatherdai/yaah/compare/v0.233.0...v0.233.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* **tool-lifecycle:** a cancelled tool end is cancelled in every live view and never a trace failure (yaah-77f1.3) ([#502](https://github.com/goatherdai/yaah/issues/502)) ([b8b8c64](https://github.com/goatherdai/yaah/commit/b8b8c642ebfbecbee102573841d8fab1148b005c))
+
 ## [0.233.0](https://github.com/goatherdai/yaah/compare/v0.232.0...v0.233.0) (2026-11-28)
 
 
