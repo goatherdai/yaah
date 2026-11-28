@@ -35,11 +35,14 @@ func activityNow(t *testing.T, ui *App) (activity.State, string) {
 	return s, d
 }
 
-// settleQueued returns once every update queued before it has run.
+// settleQueued returns once every update queued before it has run. The
+// sentinel rides the critical path, which is not dropped; the precondition
+// is at most one thinking update outstanding — the coalescer can re-queue
+// itself at the tail of the non-critical path, behind the sentinel.
 func settleQueued(t *testing.T, ui *App) {
 	t.Helper()
 	var processed atomic.Bool
-	ui.queueUpdate(func() { processed.Store(true) })
+	ui.queueUpdateCritical(func() { processed.Store(true) })
 	waitForUI(t, ui, processed.Load, "queued updates never settled")
 }
 
@@ -115,25 +118,25 @@ func TestDoneClearsTheInFlightSet(t *testing.T) {
 }
 
 // A delegate draws no tool block and owns the SubAgent state instead, so
-// its pair must leave the tool overlay and the set untouched.
+// its pair must leave the tool overlay and the set untouched — including
+// when a real call is in flight alongside it: the delegate's end must not
+// pop the other call's overlay.
 func TestDelegatePairDoesNotTouchTheToolOverlay(t *testing.T) {
 	ui := gateApp()
 	done := make(chan struct{})
 	defer close(done)
 	drainUIEvents(ui, done)
 
+	ui.HandleEvent(activityStart("run1.0", 9, "bash"))
 	ui.HandleEvent(activityStart("run1.1", 1, "delegate"))
 	settleQueued(t, ui)
-	if s, _ := activityNow(t, ui); s != activity.Idle {
-		t.Fatalf("state after a delegate start = %v, want Idle", s)
-	}
-	waitForUI(t, ui, func() bool { return len(ui.inFlight) == 0 }, "a delegate start entered the in-flight set")
+	waitForUI(t, ui, func() bool { return len(ui.inFlight) == 1 && ui.inFlight["run1.0"] == "bash" },
+		"the in-flight set does not hold exactly the real call")
 
 	ui.HandleEvent(activityEnd("run1.1", 1, "delegate"))
 	settleQueued(t, ui)
-	if s, _ := activityNow(t, ui); s != activity.Idle {
-		t.Fatalf("state after a delegate end = %v, want Idle", s)
-	}
+	waitForUI(t, ui, func() bool { return ui.activityLine.Detail() == "bash" },
+		"the delegate's end popped or altered the real call's overlay")
 }
 
 // A tool ending while a question is on screen must not dismiss it: the
@@ -163,14 +166,39 @@ func TestToolEndDoesNotPopAnotherOverlay(t *testing.T) {
 	}
 }
 
-// The label names the first two calls in start order, then a count.
+// The nested composition: a tool, a delegate, and a question. Resolving
+// the question pops the depth-1 stack to the base state; sync must then
+// land on the still-running delegate rather than re-pushing the tool
+// (which would make the label depend on event order).
+func TestQuestionResolvedDuringADelegateLandsOnTheDelegate(t *testing.T) {
+	ui := gateApp()
+	done := make(chan struct{})
+	defer close(done)
+	drainUIEvents(ui, done)
+
+	ui.HandleEvent(activityStart("run1.0", 9, "bash"))
+	ui.HandleEvent(&agent.SubAgentStartEvent{SubAgentID: "sa1", Role: "developer", Prompt: "p"})
+	if s, d := activityNow(t, ui); s != activity.SubAgent || d != "developer" {
+		t.Fatalf("setup: state = %v %q, want SubAgent developer", s, d)
+	}
+	ui.queueUpdateCritical(func() { ui.setActivity(activity.Asking, "") })
+	if s, _ := activityNow(t, ui); s != activity.Asking {
+		t.Fatalf("setup: state = %v, want Asking", s)
+	}
+	ui.queueUpdateCritical(func() { ui.restoreActivity() })
+	if s, d := activityNow(t, ui); s != activity.SubAgent || d != "developer" {
+		t.Fatalf("state after resolving the question = %v %q, want SubAgent developer", s, d)
+	}
+}
+
+// The label names the first two calls in start order, then a bracketed count.
 func TestToolActivityDetailNames(t *testing.T) {
 	ui := New("test")
 	for _, c := range [][2]string{{"k1", "bash"}, {"k2", "read"}, {"k3", "grep"}, {"k4", "ls"}} {
 		ui.inFlightAdd(c[0], c[1])
 	}
-	if got := ui.toolActivityDetail(); got != "bash, read +2 more" {
-		t.Errorf("detail = %q, want %q", got, "bash, read +2 more")
+	if got := ui.toolActivityDetail(); got != "bash, read (+2 more)" {
+		t.Errorf("detail = %q, want %q", got, "bash, read (+2 more)")
 	}
 	ui.inFlightRemove("k1")
 	ui.inFlightRemove("k3")
@@ -178,9 +206,48 @@ func TestToolActivityDetailNames(t *testing.T) {
 	if got := ui.toolActivityDetail(); got != "read" {
 		t.Errorf("detail after removals = %q, want %q", got, "read")
 	}
-	// A re-delivered start is not a second entry.
 	ui.inFlightAdd("k2", "read")
 	if got := ui.toolActivityDetail(); got != "read" {
 		t.Errorf("detail after a duplicate start = %q, want %q", got, "read")
+	}
+	ui.inFlightAdd("k5", "ls")
+	if got := ui.toolActivityDetail(); got != "read, ls" {
+		t.Errorf("detail after re-adding = %q, want %q", got, "read, ls")
+	}
+}
+
+// A deliberate stop (the Esc hook → HideThinking) is a turn boundary: it
+// empties the set. A tool end delivered afterwards must not resurrect a
+// "Running …" label — and with it the stop gate — against a run that no
+// longer exists.
+func TestStopDoesNotResurrectTheToolOverlay(t *testing.T) {
+	ui := gateApp()
+	done := make(chan struct{})
+	defer close(done)
+	drainUIEvents(ui, done)
+
+	ui.HandleEvent(activityStart("run1.1", 1, "bash"))
+	ui.HandleEvent(activityStart("run1.2", 2, "read"))
+	waitForUI(t, ui, func() bool { return ui.activityLine.Detail() == "bash, read" }, "two calls did not register")
+
+	ui.queueUpdateCritical(func() { ui.HideThinking() })
+	if s, d := activityNow(t, ui); s != activity.Idle || d != "" {
+		t.Fatalf("after the stop: state = %v %q, want Idle", s, d)
+	}
+	waitForUI(t, ui, func() bool { return len(ui.inFlight) == 0 }, "the stop left calls in flight")
+
+	ui.HandleEvent(activityEnd("run1.1", 1, "bash"))
+	settleQueued(t, ui)
+	var state activity.State
+	var active bool
+	waitForUI(t, ui, func() bool {
+		state, active = ui.ActivityState(), ui.agentActive
+		return true
+	}, "probe never serviced")
+	if state != activity.Idle {
+		t.Fatalf("state after a lingering end = %v, want Idle (no resurrection)", state)
+	}
+	if active {
+		t.Error("agentActive was re-armed by a lingering end")
 	}
 }

@@ -149,7 +149,9 @@ func (t *App) HandleEvent(event agent.Event) {
 				t.AddSubAgentEnd(e.SubAgentID)
 			}
 			if len(t.subAgents) > 0 {
-				t.activityLine.SetState(activity.SubAgent, activity.FormatSubAgentDetail(e.Role, len(t.subAgents)))
+				// Through setActivity, not SetState: the busy flag and the
+				// info pane must follow the state write like every other one.
+				t.setActivity(activity.SubAgent, activity.FormatSubAgentDetail(e.Role, len(t.subAgents)))
 			} else {
 				t.restoreActivity()
 			}
@@ -235,7 +237,6 @@ func (t *App) HandleEvent(event agent.Event) {
 		t.turnGen.Add(1)
 		scheduled := t.queueUpdateDrawCritical(func() {
 			flushed := t.flushPendingTokens()
-			t.inFlightClear()
 			// A stale arm must not carry into the next turn: one Esc
 			// then must arm again, not fire.
 			t.stopArmedAt = time.Time{}

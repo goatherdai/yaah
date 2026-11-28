@@ -14,8 +14,15 @@ import (
 )
 
 // setActivity transitions the activity line to a new state and updates
-// the agentActive flag. Must be called inside QueueUpdateDraw.
+// the agentActive flag. Idle is a turn boundary — Done, a control error
+// and the stop hook all land here — so it also empties the in-flight
+// set: a stopped run must not resurrect a "Running …" label (and, with
+// it, the stop gate) when a lingering end is delivered afterwards. Must
+// be called inside QueueUpdateDraw.
 func (t *App) setActivity(s activity.State, detail string) {
+	if s == activity.Idle {
+		t.inFlightClear()
+	}
 	t.activityLine.SetState(s, detail)
 	busy := s != activity.Idle
 	t.activityBusy.Store(busy)
@@ -54,6 +61,14 @@ func (t *App) syncToolActivity() {
 		case s == activity.Tool:
 			t.activityLine.SetDetail(t.toolActivityDetail())
 		case !s.Overlay():
+			if len(t.subAgents) > 0 {
+				// A delegate is the more prominent fact and owns the SubAgent
+				// state: with both in flight the label must not depend on which
+				// event happened last. The tool detail returns when it ends.
+				t.setActivity(activity.SubAgent,
+					activity.FormatSubAgentDetail(t.subAgents[len(t.subAgents)-1].Role(), len(t.subAgents)))
+				return
+			}
 			t.setActivity(activity.Tool, t.toolActivityDetail())
 			return
 		default:
@@ -106,7 +121,10 @@ func (t *App) inFlightClear() {
 }
 
 // toolActivityDetail names the in-flight calls in start order — the
-// first two, then a count: "bash", "bash, read", "bash, read +2 more".
+// first two, then a bracketed count: "bash", "bash, read", "bash, read
+// (+2 more)". The count is bracketed so it cannot read as a qualifier of
+// the last name, and names are raw model-supplied strings, so nothing
+// here parses them back out.
 func (t *App) toolActivityDetail() string {
 	names := make([]string, 0, min(2, len(t.inFlightKeys)))
 	for _, k := range t.inFlightKeys {
@@ -116,7 +134,7 @@ func (t *App) toolActivityDetail() string {
 		names = append(names, t.inFlight[k])
 	}
 	if rest := len(t.inFlightKeys) - len(names); rest > 0 {
-		return fmt.Sprintf("%s +%d more", strings.Join(names, ", "), rest)
+		return fmt.Sprintf("%s (+%d more)", strings.Join(names, ", "), rest)
 	}
 	return strings.Join(names, ", ")
 }
