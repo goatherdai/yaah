@@ -43,7 +43,7 @@ func (t *App) HandleEvent(event agent.Event) {
 		t.tokenMu.Unlock()
 		if first {
 			t.queueUpdateDrawCritical(func() {
-				t.setActivity(activity.Responding, "")
+				t.setBaseActivity(activity.Responding, "")
 			})
 		}
 	case *agent.ThinkingEvent:
@@ -65,11 +65,14 @@ func (t *App) HandleEvent(event agent.Event) {
 		// confusion the ledger's generation exists to prevent.
 		gen := t.turnGen.Load()
 		scheduled := t.queueUpdateCritical(func() {
-			t.pendingTool = e.Name
 			if e.Name == "delegate" {
 				return
 			}
-			t.setActivity(activity.Tool, e.Name)
+			// The overlay is derived from the in-flight set, never pushed
+			// once per start: with N calls in flight every end but the
+			// last must leave it up (syncToolActivity).
+			t.inFlightAdd(key, e.Name)
+			t.syncToolActivity()
 			t.addToolStart(gen, key, e.Name, e.Args)
 		})
 		if !scheduled && e.Name != "delegate" {
@@ -88,10 +91,10 @@ func (t *App) HandleEvent(event agent.Event) {
 		key := toolBlockKey(e.Key, e.ID)
 		gen := t.turnGen.Load()
 		scheduled := t.queueUpdateCritical(func() {
-			t.pendingTool = ""
 			if e.Name == "delegate" {
 				return
 			}
+			t.inFlightRemove(key)
 			switch {
 			case e.Outcome == types.ToolOutcomeCancelled:
 				// The engine cancelled the call before it ran (queued and then
@@ -119,7 +122,10 @@ func (t *App) HandleEvent(event agent.Event) {
 					Duration: e.Duration,
 				})
 			}
-			t.restoreActivity()
+			// Only the tool overlay is settled here. Popping whatever overlay
+			// is up would dismiss an approval or question that happened to be
+			// showing while the call ran (syncToolActivity).
+			t.syncToolActivity()
 		})
 		if !scheduled && e.Name != "delegate" {
 			// The end will never be applied. Count it as the drop it is
@@ -229,7 +235,7 @@ func (t *App) HandleEvent(event agent.Event) {
 		t.turnGen.Add(1)
 		scheduled := t.queueUpdateDrawCritical(func() {
 			flushed := t.flushPendingTokens()
-			t.pendingTool = ""
+			t.inFlightClear()
 			// A stale arm must not carry into the next turn: one Esc
 			// then must arm again, not fire.
 			t.stopArmedAt = time.Time{}

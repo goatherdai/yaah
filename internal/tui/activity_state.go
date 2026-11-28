@@ -6,6 +6,7 @@ package tui
 // cmd/yaah/tui.go needs no changes.
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/tui/components/activity"
@@ -22,17 +23,107 @@ func (t *App) setActivity(s activity.State, detail string) {
 	t.renderInfoPane()
 }
 
-// restoreActivity pops the activity line's restore stack.
+// restoreActivity pops the activity line's restore stack and re-derives
+// the tool overlay, so an overlay that ended while tools were still in
+// flight lands on "Running …", not on the base state underneath them.
 func (t *App) restoreActivity() {
 	t.activityLine.Restore()
+	t.syncToolActivity()
+}
+
+// setBaseActivity records a base-state change (thinking, reasoning,
+// responding). While an overlay is up the base beneath it is updated
+// instead: the overlay is still true, and it is what Restore reveals.
+// Must be called inside QueueUpdateDraw.
+func (t *App) setBaseActivity(s activity.State, detail string) {
+	t.activityLine.SetBase(s, detail)
+	busy := s != activity.Idle
+	t.activityBusy.Store(busy)
+	t.agentActive = busy
+	t.renderInfoPane()
+}
+
+// syncToolActivity makes the Tool overlay tell the truth about the
+// in-flight set. The overlay is derived from the set on every change
+// rather than pushed once at a start: with N concurrent calls the label
+// survives every end but the last, and nothing else has to remember it.
+// Must be called on the UI goroutine.
+func (t *App) syncToolActivity() {
+	if len(t.inFlight) > 0 {
+		switch s := t.activityLine.State(); {
+		case s == activity.Tool:
+			t.activityLine.SetDetail(t.toolActivityDetail())
+		case !s.Overlay():
+			t.setActivity(activity.Tool, t.toolActivityDetail())
+			return
+		default:
+			// Another overlay (approval, question, sub-agent, compaction)
+			// is showing; it pops through restoreActivity, which syncs.
+		}
+	} else if t.activityLine.State() == activity.Tool {
+		t.activityLine.Restore()
+	}
 	t.activityBusy.Store(t.activityLine.Busy())
 	t.agentActive = t.activityLine.Busy()
 	t.renderInfoPane()
 }
 
+// inFlightAdd records a tool call whose block was drawn and whose end
+// has not arrived. Keys are unique per call for the whole session, so a
+// re-delivered start is a no-op rather than a second entry.
+func (t *App) inFlightAdd(key, name string) {
+	if t.inFlight == nil {
+		t.inFlight = make(map[string]string)
+	}
+	if _, dup := t.inFlight[key]; dup {
+		return
+	}
+	t.inFlight[key] = name
+	t.inFlightKeys = append(t.inFlightKeys, key)
+}
+
+// inFlightRemove forgets a call; the key of a start that was never
+// drawn (dropped update) is simply absent.
+func (t *App) inFlightRemove(key string) {
+	if _, ok := t.inFlight[key]; !ok {
+		return
+	}
+	delete(t.inFlight, key)
+	for i, k := range t.inFlightKeys {
+		if k == key {
+			t.inFlightKeys = append(t.inFlightKeys[:i], t.inFlightKeys[i+1:]...)
+			break
+		}
+	}
+}
+
+// inFlightClear empties the set at a turn boundary: Done and a control
+// error seal every block, so no call of the finished turn may leak into
+// the next turn's label.
+func (t *App) inFlightClear() {
+	t.inFlight = nil
+	t.inFlightKeys = nil
+}
+
+// toolActivityDetail names the in-flight calls in start order — the
+// first two, then a count: "bash", "bash, read", "bash, read +2 more".
+func (t *App) toolActivityDetail() string {
+	names := make([]string, 0, min(2, len(t.inFlightKeys)))
+	for _, k := range t.inFlightKeys {
+		if len(names) == 2 {
+			break
+		}
+		names = append(names, t.inFlight[k])
+	}
+	if rest := len(t.inFlightKeys) - len(names); rest > 0 {
+		return fmt.Sprintf("%s +%d more", strings.Join(names, ", "), rest)
+	}
+	return strings.Join(names, ", ")
+}
+
 // ShowThinking shows the animated thinking indicator.
 func (t *App) ShowThinking() {
-	t.setActivity(activity.Thinking, "")
+	t.setBaseActivity(activity.Thinking, "")
 }
 
 // HideThinking hides the animated thinking indicator.

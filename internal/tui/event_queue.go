@@ -92,7 +92,7 @@ func (t *App) runThinkingUpdate() {
 	seq := t.thinkingSeq
 	t.coalesceMu.Unlock()
 
-	t.setActivity(activity.Reasoning, "")
+	t.setBaseActivity(activity.Reasoning, "")
 	t.activityLine.SetPreview(label)
 
 	t.coalesceMu.Lock()
