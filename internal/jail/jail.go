@@ -16,6 +16,8 @@
 package jail
 
 import (
+	"fmt"
+	"os"
 	"runtime"
 
 	"github.com/goatherdai/goatherd-runtime/sandbox/containment"
@@ -23,6 +25,13 @@ import (
 	"github.com/goatherdai/goatherd-runtime/sandbox/seatbelt"
 	"github.com/goatherdai/goatherd-runtime/sandbox/winacl"
 )
+
+// trampolineActiveEnv marks a process tree that is already inside a
+// confine-then-exec trampoline. landlock.Backend.invoke re-execs os.Executable()
+// with the sentinel in argv and passes os.Environ() to the confined body, so
+// the marker reaches every descendant — including a `go test` run that builds
+// and starts another test binary with the same trampoline entry point.
+const trampolineActiveEnv = "YAAH_CONFINEMENT_TRAMPOLINE_ACTIVE"
 
 // detectors maps a GOOS to the member module's Detect. Read-only in
 // production; backendFor is the seam tests inject tables into, so nothing
@@ -52,4 +61,38 @@ func Backend() containment.Backend { return backendFor(runtime.GOOS, detectors) 
 // a sentinel argv slot. Only Linux uses the trampoline path (winacl confines
 // by launching a restricted token directly), so delegation is unconditional —
 // off-Linux the sentinels never appear in argv.
-func MaybeRunTrampoline(args []string) (int, bool) { return landlock.MaybeRunTrampoline(args) }
+//
+// It also refuses to nest. A trampoline child re-execs this binary with the
+// command in argv and inherits the marker below; if that command starts yet
+// another confined exec (a `go test` whose suite itself launches one, for
+// example), the second trampoline would re-enter the same binary again. That
+// recursion is what produced 1942 live runner.test processes and a machine-wide
+// OOM on 2026-11-28. Landlock domains are not composable here anyway — the
+// inner body is already inside the outer jail — so nesting has no legitimate
+// use; fail closed with the backend's "confinement not established" code.
+func MaybeRunTrampoline(args []string) (int, bool) {
+	if len(args) < 2 || !isTrampolineSentinel(args[1]) {
+		return 0, false
+	}
+	if os.Getenv(trampolineActiveEnv) != "" {
+		fmt.Fprintln(os.Stderr, "jail: nested confinement trampoline refused — a confined command cannot start another confined command")
+		return landlock.ConfineFailedRC, true
+	}
+	// Set before delegating: landlock forwards os.Environ() to the confined
+	// body, so the marker travels with it. A failed os.Setenv must fail closed
+	// too — an unmarked tree is precisely the case this guard cannot police.
+	if err := os.Setenv(trampolineActiveEnv, "1"); err != nil {
+		fmt.Fprintf(os.Stderr, "jail: cannot mark confined process tree: %v\n", err)
+		return landlock.ConfineFailedRC, true
+	}
+	return landlock.MaybeRunTrampoline(args)
+}
+
+func isTrampolineSentinel(arg string) bool {
+	switch arg {
+	case landlock.ExecSentinel, landlock.ProbeSentinel, landlock.NetProbeSentinel:
+		return true
+	default:
+		return false
+	}
+}
