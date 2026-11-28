@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.233.3](https://github.com/goatherdai/yaah/compare/v0.233.2...v0.233.3) (2026-11-28)
+
+
+### Bug Fixes
+
+* **prune:** gate soft-prune on context pressure — stop stubbing results at 2% of the window (yaah-waxn.3) ([#506](https://github.com/goatherdai/yaah/issues/506)) ([f48684f](https://github.com/goatherdai/yaah/commit/f48684ffcd8b4f1a6cbc5d790863e15797765d7c))
+
 ## [0.233.2](https://github.com/goatherdai/yaah/compare/v0.233.1...v0.233.2) (2026-11-28)
 
 
