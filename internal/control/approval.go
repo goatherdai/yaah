@@ -5,6 +5,16 @@ import (
 	"time"
 )
 
+// ExternalAgentAskCallID is the call id an external ACP agent's permission
+// request travels with on the approval bridge (yaah-mow8): it is never a
+// provider tool_call id, so surfaces that correlate a decision with a tool
+// row render it as a standalone ask. The ACP server treats it as an
+// external ask — per-request only. No session permission memory is
+// consulted or written and no persistent option is offered, because the
+// tool belongs to an agent yaah cannot sandbox: an "always" answer must
+// not outlive the one request the user saw.
+const ExternalAgentAskCallID = "external-agent-ask"
+
 // Approve asks the surface to allow one tool call and waits AnswerTimeout for
 // the decision, which is the same bound the surfaces give a question. It
 // returns as soon as ctx is cancelled, so an aborted run does not leave the

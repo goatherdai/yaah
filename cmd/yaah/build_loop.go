@@ -55,7 +55,7 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string) (string, bo
 	// leaves the hook off the dispatch context, which acpclient treats as
 	// deny — allowing an unsandboxed agent's tools stays the explicit
 	// per-agent opt-in (agents.subagent.acp_agents.<name>.auto_approve).
-	ctx = subAgentApproveCtx(ctx, apprCall, s.ApprovalMode())
+	ctx = s.dispatchApproveCtx(ctx)
 
 	// Wire continuation callback for max iterations (UI modes: TUI, Web, ACP).
 	// REPL mode handles this differently (inline prompt in repl_loop.go).

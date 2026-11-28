@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/jsonrpc"
 	"github.com/goatherdai/yaah/internal/permissions"
 )
@@ -98,10 +99,18 @@ func (s *Server) requestPermission(
 	// rest of the session. No client row is created in either case —
 	// an approval is followed by the pipeline's real tool_call, and a
 	// denial surfaces through the agent's own failed tool result.
+	//
+	// An external ask (control.ExternalAgentAskCallID, yaah-mow8) is
+	// per-request: the session memory is neither consulted nor written,
+	// because its keys are yaah tool names — an earlier "always allow
+	// bash" for a sandboxed yaah tool must not silently allow a request
+	// from an unsandboxed external agent, and the reverse grant must
+	// not leak back onto yaah's own tools.
+	external := callID == control.ExternalAgentAskCallID
 	s.mu.Lock()
 	st := s.sessions[sessionID]
 	var remembered string
-	if st != nil {
+	if st != nil && !external {
 		// Session memory is keyed by tool name only, so an "always" granted
 		// for `edit src/main.go` would otherwise lift a later `edit .env`
 		// without ever reaching the ask. The carve-out holds here too
@@ -131,7 +140,13 @@ func (s *Server) requestPermission(
 	}
 
 	toolCallID := callID
-	announced := callID != ""
+	announced := callID != "" && !external
+	options := permissionOptions(name)
+	if external {
+		// No persistent choice is offered for a tool yaah cannot see or
+		// sandbox: the decision menu is allow-once/reject-once only.
+		options = permissionOptionsOnce()
+	}
 	title := permissionTitle(name, args)
 	if title == "" {
 		title = name
@@ -147,7 +162,7 @@ func (s *Server) requestPermission(
 			Kind:          toolKind(name),
 			Status:        StatusPending,
 		},
-		Options: permissionOptions(name),
+		Options: options,
 	}
 
 	// Announce the row after the answer channel is registered but before
@@ -155,7 +170,7 @@ func (s *Server) requestPermission(
 	// not seen. The minted id also supplies the synthetic fallback for a
 	// model that gave no call id.
 	beforeSend := func(id int) {
-		if toolCallID == "" {
+		if toolCallID == "" || external {
 			toolCallID = fmt.Sprintf("perm_%d", id)
 		}
 		params.ToolCall.ToolCallID = toolCallID
@@ -241,6 +256,14 @@ func (s *Server) requestPermission(
 	case "allow-once":
 		return true
 	case "allow-always":
+		// An external ask is per-request (yaah-mow8): the persistent
+		// options were never offered, and a client that answers with
+		// one anyway grants only this request — nothing is remembered,
+		// so the next external ask re-asks.
+		if external {
+			s.logf("permission: external ask answered allow-always; treated as allow-once (never remembered)")
+			return true
+		}
 		// A credential-shaped target downgrades to allow-once
 		// (yaah-x6vi.7, the kilocode protected-path downgrade): neither
 		// the session's tool-keyed memory nor the project store records
@@ -272,7 +295,11 @@ func (s *Server) requestPermission(
 		deny("rejected by user")
 		return false
 	case "reject-always":
-		s.rememberPermission(sessionID, name, PermRejectAlways)
+		// An external ask never records a persistent rejection either:
+		// the deny is for the one request, and the next one re-asks.
+		if !external {
+			s.rememberPermission(sessionID, name, PermRejectAlways)
+		}
 		deny("always rejected for this session")
 		return false
 	default:
@@ -290,6 +317,16 @@ func permissionOptions(name string) []PermissionOption {
 		{OptionID: "allow-always", Name: "Always allow " + name, Kind: PermAllowAlways},
 		{OptionID: "reject-once", Name: "Reject", Kind: PermRejectOnce},
 		{OptionID: "reject-always", Name: "Always reject " + name, Kind: PermRejectAlways},
+	}
+}
+
+// permissionOptionsOnce is the per-request menu an external ACP agent's
+// ask offers (yaah-mow8): the tool runs outside yaah's tool layer, so no
+// choice made about it may outlive the request the user was shown.
+func permissionOptionsOnce() []PermissionOption {
+	return []PermissionOption{
+		{OptionID: "allow-once", Name: "Allow once", Kind: PermAllowOnce},
+		{OptionID: "reject-once", Name: "Reject", Kind: PermRejectOnce},
 	}
 }
 

@@ -2,6 +2,7 @@ package yaah
 
 import (
 	"context"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -290,12 +291,12 @@ func TestInstallControlBridgesWithoutQuestionTool(t *testing.T) {
 }
 
 // TestSubAgentApproveCtx (yaah-mow8 PR B): only an ask session with an
-// attached call-id bridge installs the sub-agent approval hook, and the
-// hook forwards the external agent's request with the empty call id — the
-// identity shape a surface renders without a tool_call row.
+// attached call-id bridge installs the sub-agent approval hook. The hook
+// forwards the external agent's request with the reserved external-ask
+// call id and the args bounded to the abbreviation a yaah tool ask gets.
 func TestSubAgentApproveCtx(t *testing.T) {
 	apprCall := func(ctx context.Context, callID, name, args string) bool {
-		return callID == "" && name == "shell" && args != ""
+		return callID == control.ExternalAgentAskCallID && name == "shell" && args != ""
 	}
 	for _, tc := range []struct {
 		name string
@@ -321,8 +322,56 @@ func TestSubAgentApproveCtx(t *testing.T) {
 				return
 			}
 			if !fn(context.Background(), "shell", `{"command":"ls"}`) {
-				t.Fatal("hook did not forward tool and args with an empty call id")
+				t.Fatal("hook did not forward tool and args with the external-ask call id")
 			}
 		})
 	}
+	t.Run("args_are_bounded", func(t *testing.T) {
+		var gotArgs string
+		ctx := subAgentApproveCtx(context.Background(), func(_ context.Context, _, _, args string) bool {
+			gotArgs = args
+			return true
+		}, "ask")
+		long := strings.Repeat("x", approvalAskArgsLimit+50)
+		if !jobs.SubAgentApproveFrom(ctx)(context.Background(), "shell", long) {
+			t.Fatal("hook did not forward")
+		}
+		if len([]rune(gotArgs)) > approvalAskArgsLimit {
+			t.Fatalf("forwarded args = %d runes, want <= %d", len([]rune(gotArgs)), approvalAskArgsLimit)
+		}
+	})
+}
+
+// TestDispatchApproveCtx (yaah-mow8, review finding: pin the runPrompt
+// wiring): the session-level seam installs the external-agent approval hook
+// from the session's own state — present for an ask session with a call-id
+// bridge, absent for allow/deny postures and for a session with no bridge.
+func TestDispatchApproveCtx(t *testing.T) {
+	newAskSession := func() *agentSession {
+		s := &agentSession{}
+		s.SetApproveCallFn(func(context.Context, string, string, string) bool { return true })
+		return s
+	}
+	t.Run("ask_with_bridge_installs", func(t *testing.T) {
+		if jobs.SubAgentApproveFrom(newAskSession().dispatchApproveCtx(context.Background())) == nil {
+			t.Fatal("hook missing for an ask session with an approval bridge")
+		}
+	})
+	for _, mode := range []string{"allow", "deny"} {
+		t.Run(mode+"_installs_nothing", func(t *testing.T) {
+			s := newAskSession()
+			if err := s.SetApprovalMode(mode); err != nil {
+				t.Fatalf("SetApprovalMode(%q): %v", mode, err)
+			}
+			if jobs.SubAgentApproveFrom(s.dispatchApproveCtx(context.Background())) != nil {
+				t.Fatalf("hook installed for a %s session", mode)
+			}
+		})
+	}
+	t.Run("no_bridge_installs_nothing", func(t *testing.T) {
+		s := &agentSession{}
+		if jobs.SubAgentApproveFrom(s.dispatchApproveCtx(context.Background())) != nil {
+			t.Fatal("hook installed for a session without an approval bridge")
+		}
+	})
 }
