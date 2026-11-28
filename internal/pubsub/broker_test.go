@@ -559,6 +559,43 @@ func TestBroker_PublishMustDeliver_TwoStalledShareTheDeadline(t *testing.T) {
 	b.Unsubscribe("stalled-second")
 }
 
+// TestBroker_PublishMustDeliver_FloorAndDeadlineExpiry (yaah-bjq1): when the
+// stuck count is too large for the deadline to slice into usable shares,
+// perSub bottoms out at minPerSubWait and the subscribers left once the
+// deadline passes are dropped without a wait. Every subscriber is still
+// counted exactly once and the call costs about one deadline, not
+// stuck × perSub.
+func TestBroker_PublishMustDeliver_FloorAndDeadlineExpiry(t *testing.T) {
+	// 50ms across 60 stuck subscribers is 0.83ms each, below the 1ms
+	// floor — and even at the floor the deadline runs out around
+	// subscriber 50, so the remainder exercises the no-wait drop path.
+	const stuck = 60
+	const timeout = 50 * time.Millisecond
+
+	b := NewBroker[int]()
+	b.mustDeliverTimeout = timeout
+
+	for i := 0; i < stuck; i++ {
+		b.Subscribe("", 1)
+	}
+	b.Publish(0) // fills every buffer, drops nothing
+
+	droppedBefore := b.Dropped()
+	start := time.Now()
+	b.PublishMustDeliver(1)
+	elapsed := time.Since(start)
+
+	if got := b.Dropped() - droppedBefore; got != stuck {
+		t.Errorf("dropped = %d, want %d (each subscriber counted once)", got, stuck)
+	}
+	reconcileStats(t, b)
+	// Same margin as the SharedDeadline test: one deadline plus slack,
+	// never stuck × perSub (which would be 60ms here).
+	if limit := timeout + timeout*3/2; elapsed > limit {
+		t.Errorf("fan-out took %v, want at most %v", elapsed, limit)
+	}
+}
+
 // statsByID (yaah-8jou.5) returns the Stats row carrying id. It fails the
 // test when the id is absent or held by more than one live subscription, so
 // tests that use it keep their ids unique.

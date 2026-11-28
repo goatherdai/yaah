@@ -157,20 +157,17 @@ func (b *Broker[T]) TryPublishMustDeliver(event T) bool {
 // subscribers whose buffers were full, waiting up to min(perSub, remaining)
 // each: the shared deadline bounds the whole call regardless of subscriber
 // count, while the per-subscriber cap bounds any single subscriber's share
-// so one stuck buffer cannot consume what the others need. Budget not spent
-// by earlier subscribers rolls over to later ones — a stuck subscriber gets
-// the whole budget only when nobody else wants it. Every drop goes through
-// countMustDropped, so delivered+dropped still accounts for every
-// subscriber exactly once.
+// so one stuck buffer cannot consume what the others need. perSub divides
+// the deadline across the stuck subscribers only — healthy pass-1
+// deliveries cost no budget — and unspent budget rolls over to later
+// ones, so a stuck subscriber gets the whole budget only when nobody else
+// wants it. Every drop goes through countMustDropped, so delivered+dropped
+// still accounts for every subscriber exactly once.
 func (b *Broker[T]) deliverMust(event T) {
 	if len(b.subs) == 0 {
 		return
 	}
 	deadline := time.Now().Add(b.mustDeliverTimeout)
-	perSub := b.mustDeliverTimeout / time.Duration(len(b.subs))
-	if perSub < minPerSubWait {
-		perSub = minPerSubWait
-	}
 
 	// Pass 1: non-blocking try; buffers with room cost nothing.
 	var stuck []*subscriber[T]
@@ -183,7 +180,17 @@ func (b *Broker[T]) deliverMust(event T) {
 		}
 	}
 
-	// Pass 2: full buffers share what's left, capped per subscriber.
+	// Pass 2: full buffers share what's left. The cap divides the
+	// deadline across the stuck subscribers only, floored at
+	// minPerSubWait so a large stuck count cannot shrink every share
+	// to zero; the deadline stays the hard bound on the whole call.
+	var perSub time.Duration
+	if len(stuck) > 0 {
+		perSub = b.mustDeliverTimeout / time.Duration(len(stuck))
+		if perSub < minPerSubWait {
+			perSub = minPerSubWait
+		}
+	}
 	for _, s := range stuck {
 		wait := min(perSub, time.Until(deadline))
 		if wait <= 0 {
