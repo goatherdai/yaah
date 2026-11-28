@@ -170,6 +170,11 @@ agents:
     #     args: []
     #     env: []                       # extra KEY=VALUE entries
     #     cwd: /abs/path                # optional; must be absolute
+    #     auto_approve: false           # default: deny permission requests.
+    #                                   # true answers them with allow_once —
+    #                                   # the agent runs unsandboxed by yaah's
+    #                                   # tool layer, so this is an explicit
+    #                                   # per-agent trust decision
     roles:
       analyst:
         timeout: 600

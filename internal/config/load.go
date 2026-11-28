@@ -473,6 +473,13 @@ type ACPAgentConfig struct {
 	Args    []string `yaml:"args,omitempty"`
 	Env     []string `yaml:"env,omitempty"`
 	Cwd     string   `yaml:"cwd,omitempty"`
+
+	// AutoApprove answers the agent's permission requests with allow_once
+	// without asking the session's approval policy. Default off: the agent
+	// runs unsandboxed by yaah's tool layer, so granting this is an
+	// explicit per-agent trust decision. allow_always is never selected
+	// from configuration.
+	AutoApprove bool `yaml:"auto_approve,omitempty"`
 }
 
 // GrantConfig is one declared root inside a dispatch world.

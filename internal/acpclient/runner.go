@@ -85,13 +85,18 @@ type Runner struct {
 	SystemPrompt string
 
 	// AutoApprove selects an allow option for permission requests. It
-	// defaults to true; yaah sub-agents have no approval bridge. Only
-	// allow_once is selected unless PermitAllowAlways is set.
+	// defaults to false — an external agent's tool calls bypass yaah's
+	// approval middleware, so approving them is an explicit trust
+	// decision made per agent in configuration — and only allow_once is
+	// selected unless PermitAllowAlways is set. With it off, every
+	// permission request is answered with a reject option and recorded
+	// as a denial.
 	AutoApprove bool
 
-	// PermitAllowAlways opts into persistent (allow_always) grants. Off by
-	// default because an external agent's tool calls bypass yaah's approval
-	// middleware.
+	// PermitAllowAlways opts into persistent (allow_always) grants. Off
+	// by default because an external agent's tool calls bypass yaah's
+	// approval middleware; when it is granted, the durable approval
+	// lives with an agent yaah cannot sandbox, not with yaah.
 	PermitAllowAlways bool
 
 	// connect is an unexported seam for deterministic in-process tests.
@@ -101,8 +106,12 @@ type Runner struct {
 	heartbeatInterval time.Duration
 }
 
-// New returns a Runner with the sub-agent-safe defaults.
-func New(m Manifest) *Runner { return &Runner{Manifest: m, AutoApprove: true} }
+// New returns a Runner with the sub-agent-safe defaults: permission
+// requests are denied unless the manifest opts the agent into
+// auto-approve, and persistent grants stay off regardless.
+func New(m Manifest) *Runner {
+	return &Runner{Manifest: m, AutoApprove: m.AutoApprove}
+}
 
 // TaskRunner returns the runner as the contract consumed by delegate and
 // workflow dispatch.

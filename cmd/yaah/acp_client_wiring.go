@@ -13,11 +13,12 @@ func buildACPTaskRunnerResolver(cfg *config.Config) func(backend, agent string) 
 	manifests := make(map[string]acpclient.Manifest, len(cfg.Agent.SubAgent.ACPAgents))
 	for name, entry := range cfg.Agent.SubAgent.ACPAgents {
 		manifests[name] = acpclient.Manifest{
-			Name:    name,
-			Command: entry.Command,
-			Args:    entry.Args,
-			Env:     entry.Env,
-			Cwd:     entry.Cwd,
+			Name:        name,
+			Command:     entry.Command,
+			Args:        entry.Args,
+			Env:         entry.Env,
+			Cwd:         entry.Cwd,
+			AutoApprove: entry.AutoApprove,
 		}
 	}
 	registry := acpclient.NewRegistry(manifests)
