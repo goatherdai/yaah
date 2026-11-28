@@ -62,17 +62,28 @@ func Backend() containment.Backend { return backendFor(runtime.GOOS, detectors) 
 // by launching a restricted token directly), so delegation is unconditional —
 // off-Linux the sentinels never appear in argv.
 //
-// It also refuses to nest. A trampoline child re-execs this binary with the
-// command in argv and inherits the marker below; if that command starts yet
-// another confined exec (a `go test` whose suite itself launches one, for
-// example), the second trampoline would re-enter the same binary again. That
-// recursion is what produced 1942 live runner.test processes and a machine-wide
-// OOM on 2026-11-28. Landlock domains are not composable here anyway — the
-// inner body is already inside the outer jail — so nesting has no legitimate
-// use; fail closed with the backend's "confinement not established" code.
+// It also refuses to nest a real confinement. A trampoline child re-execs this
+// binary with the command in argv and inherits the marker below; if that command
+// starts yet another confined exec (a `go test` whose suite itself launches
+// one, for example), the second trampoline would re-enter the same binary
+// again. That recursion is what produced 1942 live runner.test processes and a
+// machine-wide OOM on 2026-11-28. Landlock domains are not composable here
+// anyway — the inner body is already inside the outer jail — so nesting has no
+// legitimate use; fail closed with the backend's "confinement not established"
+// code.
+//
+// The capability probes (write and network) are deliberately not refused: they
+// are bounded by the outer jail and are how doctor/worldinfo learn what the
+// host's backend can enforce. Refusing them inside a confined tree would report
+// a working jail as absent.
 func MaybeRunTrampoline(args []string) (int, bool) {
 	if len(args) < 2 || !isTrampolineSentinel(args[1]) {
 		return 0, false
+	}
+	// Only a confine-then-exec can recurse into another dispatch. Probes must
+	// keep working inside an already-confined process tree.
+	if args[1] != landlock.ExecSentinel {
+		return runTrampoline(args)
 	}
 	if os.Getenv(TrampolineActiveEnv) != "" {
 		fmt.Fprintln(os.Stderr, "jail: nested confinement trampoline refused — a confined command cannot start another confined command")
@@ -85,9 +96,15 @@ func MaybeRunTrampoline(args []string) (int, bool) {
 		fmt.Fprintf(os.Stderr, "jail: cannot mark confined process tree: %v\n", err)
 		return landlock.ConfineFailedRC, true
 	}
-	return landlock.MaybeRunTrampoline(args)
+	return runTrampoline(args)
 }
 
+// runTrampoline is the seam tests swap to observe delegation without depending
+// on the host's Landlock availability or on a sentinel's argument shape.
+var runTrampoline = landlock.MaybeRunTrampoline
+
+// isTrampolineSentinel mirrors the sentinels exported by the pinned landlock
+// module; keep the switch in step with that module when the dependency moves.
 func isTrampolineSentinel(arg string) bool {
 	switch arg {
 	case landlock.ExecSentinel, landlock.ProbeSentinel, landlock.NetProbeSentinel:
