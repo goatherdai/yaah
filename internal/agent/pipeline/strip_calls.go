@@ -13,7 +13,8 @@ type stripDecision struct {
 // id" mechanic shared by approval, inline_limit and supervisor_guard. It
 // keeps calls for which decide returns keep, appends one error-outcome
 // result per stripped call to step.SynthesizedResults, assigns the filtered
-// list back to msg, and returns the number stripped (Step.InlineDropped).
+// list back to msg, and returns the number stripped. InlineLimitMiddleware
+// assigns the returned count to Step.InlineDropped.
 //
 // onStrip, when non-nil, fires once per stripped call before its result is
 // appended — the approval middleware uses it to emit its denial hook.
