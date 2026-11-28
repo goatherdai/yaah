@@ -113,15 +113,15 @@ func TestMaybeRunTrampoline_NestingGuard(t *testing.T) {
 		t.Cleanup(func() { runTrampoline = prev })
 	}
 
-	t.Run("ordinary argv is untouched", func(t *testing.T) {
+	t.Run("ordinary argv is delegated unchanged", func(t *testing.T) {
 		t.Setenv(TrampolineActiveEnv, "")
 		calls := 0
-		withStub(t, &calls, 9, true, "")
+		withStub(t, &calls, 0, false, "")
 		if code, handled := MaybeRunTrampoline([]string{"exe", "not-a-sentinel"}); handled || code != 0 {
 			t.Fatalf("ordinary argv = (%d, %v), want (0, false)", code, handled)
 		}
-		if calls != 0 {
-			t.Errorf("ordinary argv delegated %d times, want 0", calls)
+		if calls != 1 {
+			t.Errorf("ordinary argv delegated %d times, want 1", calls)
 		}
 		if got := os.Getenv(TrampolineActiveEnv); got != "" {
 			t.Errorf("ordinary argv marked the tree: %q", got)
@@ -140,8 +140,8 @@ func TestMaybeRunTrampoline_NestingGuard(t *testing.T) {
 		}
 	})
 
-	for _, sentinel := range []string{landlock.ProbeSentinel, landlock.NetProbeSentinel} {
-		t.Run("delegates probe "+sentinel+" even when nested", func(t *testing.T) {
+	for _, sentinel := range []string{landlock.ProbeSentinel, landlock.NetProbeSentinel, "__landlock_future__"} {
+		t.Run("delegates "+sentinel+" even when nested", func(t *testing.T) {
 			t.Setenv(TrampolineActiveEnv, "1")
 			calls := 0
 			withStub(t, &calls, 7, true, "1")

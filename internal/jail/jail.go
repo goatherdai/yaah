@@ -72,21 +72,20 @@ func Backend() containment.Backend { return backendFor(runtime.GOOS, detectors) 
 // legitimate use; fail closed with the backend's "confinement not established"
 // code.
 //
-// The capability probes (write and network) are deliberately not refused: they
-// are bounded by the outer jail and are how doctor/worldinfo learn what the
-// host's backend can enforce. Refusing them inside a confined tree would report
-// a working jail as absent.
+// This is a guard against accidental recursion, not a security boundary: the
+// marker is an inherited environment variable and a caller can unset it. Only
+// the backend's own confinement is authoritative.
+//
+// Everything except the confine-then-exec sentinel is delegated unchanged, so
+// capability probes (write and network) keep working inside a confined tree —
+// they are how doctor/worldinfo learn what the host's backend can enforce — and
+// a sentinel added by the pinned landlock module needs no change here.
 func MaybeRunTrampoline(args []string) (int, bool) {
-	if len(args) < 2 || !isTrampolineSentinel(args[1]) {
-		return 0, false
-	}
-	// Only a confine-then-exec can recurse into another dispatch. Probes must
-	// keep working inside an already-confined process tree.
-	if args[1] != landlock.ExecSentinel {
+	if len(args) < 2 || args[1] != landlock.ExecSentinel {
 		return runTrampoline(args)
 	}
 	if os.Getenv(TrampolineActiveEnv) != "" {
-		fmt.Fprintln(os.Stderr, "jail: nested confinement trampoline refused — a confined command cannot start another confined command")
+		fmt.Fprintln(os.Stderr, "jail: nested confinement trampoline refused — this process tree is already confined")
 		return landlock.ConfineFailedRC, true
 	}
 	// Set before delegating: landlock forwards os.Environ() to the confined
@@ -102,14 +101,3 @@ func MaybeRunTrampoline(args []string) (int, bool) {
 // runTrampoline is the seam tests swap to observe delegation without depending
 // on the host's Landlock availability or on a sentinel's argument shape.
 var runTrampoline = landlock.MaybeRunTrampoline
-
-// isTrampolineSentinel mirrors the sentinels exported by the pinned landlock
-// module; keep the switch in step with that module when the dependency moves.
-func isTrampolineSentinel(arg string) bool {
-	switch arg {
-	case landlock.ExecSentinel, landlock.ProbeSentinel, landlock.NetProbeSentinel:
-		return true
-	default:
-		return false
-	}
-}
