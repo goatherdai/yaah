@@ -170,6 +170,21 @@ func TestMaybeRunTrampoline_NestingGuard(t *testing.T) {
 		}
 	})
 
+	t.Run("clears the marker when the delegate does not handle it", func(t *testing.T) {
+		t.Setenv(TrampolineActiveEnv, "")
+		calls := 0
+		withStub(t, &calls, 0, false, "1")
+		if code, handled := MaybeRunTrampoline([]string{"exe", landlock.ExecSentinel, "{}", "go", "version"}); handled || code != 0 {
+			t.Fatalf("unhandled exec sentinel = (%d, %v), want (0, false)", code, handled)
+		}
+		if calls != 1 {
+			t.Errorf("unhandled exec sentinel delegated %d times, want 1", calls)
+		}
+		if got := os.Getenv(TrampolineActiveEnv); got != "" {
+			t.Errorf("marker left behind by an unhandled delegate: %q", got)
+		}
+	})
+
 	t.Run("fails closed when the tree cannot be marked", func(t *testing.T) {
 		t.Setenv(TrampolineActiveEnv, "")
 		prev := setTrampolineMarker

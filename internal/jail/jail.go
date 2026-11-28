@@ -95,7 +95,14 @@ func MaybeRunTrampoline(args []string) (int, bool) {
 		fmt.Fprintf(os.Stderr, "jail: cannot mark confined process tree: %v\n", err)
 		return landlock.ConfineFailedRC, true
 	}
-	return runTrampoline(args)
+	code, handled := runTrampoline(args)
+	if !handled {
+		// The delegate did not actually enter a trampoline. Do not leave a
+		// marker behind that would refuse a later legitimate confinement in
+		// this process (a TestMain that goes on to run the suite, say).
+		_ = os.Unsetenv(TrampolineActiveEnv)
+	}
+	return code, handled
 }
 
 // runTrampoline is the seam tests swap to observe delegation without depending

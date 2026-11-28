@@ -158,13 +158,17 @@ func TestConfinedBuild_Acceptance(t *testing.T) {
 		}
 	}
 
+	// Start with an empty marker so the probe below proves the trampoline set
+	// and forwarded it, rather than observing a value inherited from the host.
+	t.Setenv(jail.TrampolineActiveEnv, "")
+
 	// 1. A real build runs to completion inside the jail.
 	run("a real build must succeed inside the jail", goBin, "build", "./...")
 
-	// 1a. The trampoline nesting guard must reach the confined body. The marker
-	// is set in the re-entered test binary and forwarded through os.Environ();
-	// if it stopped at the trampoline, a confined `go test` could re-enter its
-	// own binary and fork-bomb the machine (yaah-nbk1).
+	// 1a. The trampoline nesting guard must reach the confined body. This shell
+	// probe proves the marker is set in the re-entered test binary and forwarded
+	// through os.Environ() to a confined process — the propagation a confined
+	// `go test` relies on when its suite re-enters its own binary (yaah-nbk1).
 	markerProbe := "printf %s \"$" + jail.TrampolineActiveEnv + "\""
 	res, rerr := exec("sh", "-c", markerProbe)
 	if rerr != nil || res.ExitCode != 0 {
