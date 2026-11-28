@@ -364,12 +364,16 @@ func TestCaptureStatus(t *testing.T) {
 	tests := []struct {
 		name    string
 		success bool
+		outcome string
 		errMsg  string
 		want    string
 	}{
-		{"ok", true, "", "ok"},
-		{"error", false, "failed", "error"},
-		{"pending_no_success", false, "", "pending"},
+		{"ok", true, "", "", "ok"},
+		{"error", false, "", "failed", "error"},
+		{"pending_no_success", false, "", "", "pending"},
+		// A cancelled call never ran: no success field, and an error text
+		// that must not be read as the status (yaah-77f1.3).
+		{"cancelled", false, "cancelled", "context canceled", "cancelled"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -385,6 +389,12 @@ func TestCaptureStatus(t *testing.T) {
 			defer store.Close(context.Background())
 
 			payload := map[string]any{"success": tt.success}
+			if tt.outcome != "" {
+				payload["outcome"] = tt.outcome
+				if tt.outcome == "cancelled" {
+					delete(payload, "success")
+				}
+			}
 			if tt.errMsg != "" {
 				payload["error"] = tt.errMsg
 			}

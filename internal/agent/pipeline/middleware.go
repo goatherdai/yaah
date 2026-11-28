@@ -91,6 +91,12 @@ type ToolResult struct {
 	// provider-shaped conversation without guessing from ordering alone.
 	CallID string
 
+	// Outcome is the call's structured result (ok | error | cancelled) as
+	// the dispatch reported it. Consumers that must not mistake a call
+	// that never ran for a failure — the trace capture and the
+	// supervision error rate — read this instead of Error (yaah-77f1.3).
+	Outcome types.ToolOutcome
+
 	// Meta carries tool-observed supervision facts (see
 	// tools.WithSupervisionMeta); the trace middleware copies it into
 	// the declaration payload for the advisory rules. Nil when the

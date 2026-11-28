@@ -138,6 +138,37 @@ func TestView_toolCallFailed(t *testing.T) {
 	}
 }
 
+// TestView_toolCallCancelled checks the cancelled path: a call the engine
+// cancelled before it ran is neither failed nor completed, so the update
+// carries the extension status and keeps the engine's explanation in the
+// content instead of presenting Error as a failure (yaah-77f1.3).
+func TestView_toolCallCancelled(t *testing.T) {
+	var got []any
+	v := NewView()
+	v.SendTo("sess_x", captureUpdate(&got), &agent.ToolEndEvent{
+		ID:      4,
+		Name:    "bash",
+		Args:    `{"command":"ls"}`,
+		Result:  "cancelled: context canceled",
+		Error:   "context canceled",
+		Outcome: types.ToolOutcomeCancelled,
+	})
+
+	m := decodeUpdate(t, got[0])
+	if m["status"] != StatusCancelled {
+		t.Errorf("status = %v, want %v (neither failed nor completed)", m["status"], StatusCancelled)
+	}
+	contents, _ := m["content"].([]any)
+	if len(contents) != 1 {
+		t.Fatalf("content blocks = %v", m["content"])
+	}
+	block := contents[0].(map[string]any)
+	inner, _ := block["content"].(map[string]any)
+	if inner["text"] != "cancelled: context canceled" {
+		t.Errorf("content text = %v, want the engine's explanation", inner["text"])
+	}
+}
+
 // TestView_doneUsageUpdate checks the end-of-turn usage translation:
 // the occupancy comes from LastPromptTokensInclusive (falling back to
 // the char/4 estimate), the window is the size, and the _meta bag

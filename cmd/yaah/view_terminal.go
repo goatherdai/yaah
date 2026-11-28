@@ -9,6 +9,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/spinner"
 	"github.com/goatherdai/yaah/internal/toolfmt"
+	"github.com/goatherdai/yaah/internal/types"
 )
 
 // terminalView implements agent.View for REPL terminal output.
@@ -59,7 +60,10 @@ func (v *terminalView) HandleEvent(evt agent.Event) {
 			fmt.Fprintf(os.Stderr, "(%s)", Dim(args))
 		}
 		fmt.Fprintf(os.Stderr, " (%s)\n", Dim(formatDuration(e.Duration)))
-		if e.Error != "" {
+		if e.Outcome == types.ToolOutcomeCancelled {
+			// The call never ran: neither an error nor a silent success.
+			fmt.Fprintf(os.Stderr, "    %s\n", Dim("cancelled"))
+		} else if e.Error != "" {
 			fmt.Fprintf(os.Stderr, "    %s\n", replYellow("error: "+e.Error))
 		}
 

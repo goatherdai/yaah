@@ -120,6 +120,64 @@ func TestTraceMiddleware_PostToolRecordsDeclaration(t *testing.T) {
 	}
 }
 
+// TestCaptureOutcome pins the shared reader every trace consumer uses: a
+// payload's own outcome wins, and an absent one reports "no data" so the
+// caller keeps its legacy rule instead of guessing (yaah-77f1.3).
+func TestCaptureOutcome(t *testing.T) {
+	tests := []struct {
+		name    string
+		payload map[string]any
+		want    types.ToolOutcome
+		known   bool
+	}{
+		{"cancelled", map[string]any{"outcome": "cancelled", "error": "context canceled"}, types.ToolOutcomeCancelled, true},
+		{"error", map[string]any{"outcome": "error", "success": false}, types.ToolOutcomeError, true},
+		{"ok", map[string]any{"outcome": "ok", "success": true}, types.ToolOutcomeOK, true},
+		{"no outcome (legacy capture)", map[string]any{"success": false, "error": "boom"}, types.ToolOutcomeUnknown, false},
+		{"garbage outcome degrades to unknown", map[string]any{"outcome": "quantum"}, types.ToolOutcomeUnknown, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, known := CaptureOutcome(tt.payload)
+			if got != tt.want || known != tt.known {
+				t.Errorf("CaptureOutcome = (%q, %v), want (%q, %v)", got, known, tt.want, tt.known)
+			}
+		})
+	}
+}
+
+// TestTraceMiddleware_CancelledCallIsNotAFailure pins the trace fact for a
+// call that never ran: the capture carries the cancelled outcome and omits
+// success, because a consumer reading only "success" would score it as a
+// failure — which is exactly what the supervision error rate did
+// (yaah-77f1.3).
+func TestTraceMiddleware_CancelledCallIsNotAFailure(t *testing.T) {
+	m := newTestTraceMiddleware(t)
+	results := []ToolResult{{
+		Name:    "bash",
+		Args:    `{"command":"ls"}`,
+		Result:  "cancelled: context canceled",
+		Error:   context.Canceled,
+		Outcome: types.ToolOutcomeCancelled,
+	}}
+
+	if _, err := m.PostTool(context.Background(), results, &Step{}); err != nil {
+		t.Fatalf("PostTool error: %v", err)
+	}
+
+	slice, _ := testStore(m).ReadOwnerPrefix(context.Background(), kerneltrace.TrustedReadContext, "test-session", 999, kerneltrace.ModeBoth)
+	rec, _ := slice.FactsByID[slice.FactIDs()[1]].(kerneltrace.Record)
+	if got, _ := rec.Body.Payload["outcome"].(string); got != "cancelled" {
+		t.Errorf("capture outcome = %q, want cancelled", got)
+	}
+	if _, present := rec.Body.Payload["success"]; present {
+		t.Errorf("a cancelled capture must not carry success (it is neither): %v", rec.Body.Payload)
+	}
+	if errMsg, _ := rec.Body.Payload["error"].(string); errMsg == "" {
+		t.Error("a cancelled capture should keep the engine's explanation")
+	}
+}
+
 func TestTraceMiddleware_PostToolRecordsFailure(t *testing.T) {
 	m := newTestTraceMiddleware(t)
 	results := []ToolResult{{Name: "bash", Args: `{"command":"rm -rf /"}`, Error: os.ErrPermission}}

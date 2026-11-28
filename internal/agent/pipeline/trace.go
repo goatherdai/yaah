@@ -81,6 +81,19 @@ func (m *GoatherdTraceMiddleware) PostModel(ctx context.Context, msg *types.Mess
 	return step, nil
 }
 
+// CaptureOutcome reads a trace capture payload's structured result. known is
+// false when the payload carries no outcome at all — a capture written before
+// outcomes were recorded — so a reader keeps its legacy success/error rule for
+// exactly that case. A payload must never be read as "failed" merely because
+// it has no success field: a cancelled call has neither (yaah-77f1.3).
+func CaptureOutcome(payload map[string]any) (types.ToolOutcome, bool) {
+	s, ok := payload["outcome"].(string)
+	if !ok {
+		return types.ToolOutcomeUnknown, false
+	}
+	return types.ParseToolOutcome(s), true
+}
+
 func (m *GoatherdTraceMiddleware) PostTool(ctx context.Context, results []ToolResult, step *Step) (*Step, error) {
 	if m.store == nil || m.sessionID == "" {
 		return step, nil
@@ -157,8 +170,16 @@ func (m *GoatherdTraceMiddleware) PostTool(ctx context.Context, results []ToolRe
 
 		capturePayload := map[string]any{
 			"tool":     r.Name,
-			"success":  r.Error == nil,
 			"duration": r.Duration.String(),
+		}
+		if r.Outcome.Known() {
+			capturePayload["outcome"] = string(r.Outcome)
+		}
+		// success is true-or-absent, never false, for a call that never
+		// ran: a cancelled result is not a failure, and the supervision
+		// error-rate advisory keys on exactly this field (yaah-77f1.3).
+		if r.Outcome != types.ToolOutcomeCancelled {
+			capturePayload["success"] = r.Error == nil
 		}
 		if r.CallID != "" {
 			capturePayload["tool_call_id"] = r.CallID

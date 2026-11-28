@@ -112,6 +112,11 @@ type sseWireEvent struct {
 	Result string `json:"result,omitempty"`
 	Ms     int64  `json:"ms,omitempty"`
 	Error  string `json:"error,omitempty"`
+	// Outcome is the call's structured result ("cancelled", "error", …).
+	// A client renders a cancelled call as interrupted instead of deriving
+	// failure from Error, which is non-empty for a queue-cancelled call
+	// (yaah-77f1.3).
+	Outcome string `json:"outcome,omitempty"`
 	// ToolKey is the call's session-unique identity: a client correlates a
 	// tool.end with its tool.start by it. ToolID is the run-scoped dispatch
 	// ordinal (it restarts at 1 on every prompt), kept for older consumers.
@@ -312,6 +317,7 @@ func (v *sseView) HandleEvent(evt agent.Event) {
 			Type: "tool.end", ToolID: e.ID, ToolKey: e.Key,
 			Name: e.Name, Args: e.Args,
 			Result: e.Result, Ms: e.Duration.Milliseconds(), Error: e.Error,
+			Outcome: string(e.Outcome),
 			Summary: toolfmt.Summary(e.Name, e.Args, e.Result),
 		}
 	case *agent.SubAgentStartEvent:

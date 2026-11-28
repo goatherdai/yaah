@@ -284,7 +284,7 @@ dialog article{max-width:480px;min-width:min(320px,100%)}
         @keydown.enter="m.expanded = !m.expanded; scroll()"
         @keydown.space.prevent="m.expanded = !m.expanded; scroll()">
         <div class="tool-head">
-          <span class="tool-icon" x-text="m.running ? (m.name === 'delegate' ? '🤖' : '⏳') : m.error ? '✗' : '✓'"></span>
+          <span class="tool-icon" x-text="m.running ? (m.name === 'delegate' ? '🤖' : '⏳') : m.outcome === 'cancelled' ? '◌' : m.error ? '✗' : '✓'"></span>
           <span class="tool-name" x-text="toolLabel(m)"></span>
           <span class="tool-summary" x-show="toolSummary(m)" x-text="toolSummary(m)"></span>
           <span class="tool-model" x-show="m.subModel" x-text="modelLabel(m.subModel)"></span>
@@ -610,12 +610,13 @@ document.addEventListener('alpine:init', () => {
               tm.running = false
               tm.result = d.result || ''
               tm.duration = d.ms ? fmtMs(d.ms) : ''
-              tm.error = d.error || ''
+              tm.error = d.outcome === 'cancelled' ? '' : (d.error || '')
+              tm.outcome = d.outcome || ''
               tm.summary = d.summary || tm.summary
-              if (d.error) tm.expanded = true
+              if (tm.error) tm.expanded = true
               delete this._tools[tk]
             }
-            if (tm && d.error) { this.add('error', d.name + ': ' + d.error) }
+            if (tm && d.error && d.outcome !== 'cancelled') { this.add('error', d.name + ': ' + d.error) }
             this.scroll(); break
           case 'subagent.start': {
             const row = this.matchSubRow(d.role, d.prompt)

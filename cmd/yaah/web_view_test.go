@@ -13,6 +13,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/todo"
+	"github.com/goatherdai/yaah/internal/types"
 	"github.com/goatherdai/yaah/internal/worldinfo"
 )
 
@@ -296,7 +297,26 @@ func TestSSEViewSetSessionMode(t *testing.T) {
 	}
 }
 
-// TestSSEView_ToolFramesCarryTheSessionKey pins the web wire contract: both
+// TestSSEView_ToolEndCarriesTheOutcome pins the wire field the browser needs
+// to tell a cancelled call from a failed one: Outcome rides the tool.end
+// frame, so the client does not have to derive failure from Error (which is
+// non-empty for a queue-cancelled call) (yaah-77f1.3).
+func TestSSEView_ToolEndCarriesTheOutcome(t *testing.T) {
+	buf := newSyncBuffer()
+	v := &sseView{w: buf}
+
+	v.HandleEvent(&agent.ToolEndEvent{
+		Key: "turn-a.1", ID: 1, Name: "bash", Args: `{"command":"ls"}`,
+		Result: "cancelled: context canceled", Error: "context canceled",
+		Outcome: types.ToolOutcomeCancelled,
+	})
+
+	frames := buf.String()
+	if !strings.Contains(frames, `"outcome":"cancelled"`) {
+		t.Fatalf("tool.end frame missing the cancelled outcome: %s", frames)
+	}
+}
+
 // tool frames carry tool_key, the call's session-unique identity, so a client
 // cannot settle a previous prompt's row when tool_id is reused (yaah-77f1).
 func TestSSEView_ToolFramesCarryTheSessionKey(t *testing.T) {
