@@ -268,7 +268,7 @@ func (c *Client) SetStderr(w io.Writer) {
 // require Content-Length LSP framing instead. When framing is unset we
 // default to newline, the spec-compliant mode.
 func newWriter(w io.Writer, framing string) messageWriter {
-	if framing == "framed" {
+	if framing == jsonrpc.FramingContentLength {
 		return jsonrpc.NewFramedWriter(w)
 	}
 	return jsonrpc.NewNewlineWriter(w)
@@ -277,10 +277,10 @@ func newWriter(w io.Writer, framing string) messageWriter {
 // newReader returns a reader for the configured framing mode; an empty
 // setting auto-detects on the first message (see jsonrpc.AutoDetectReader).
 func newReader(r io.Reader, framing string) messageReader {
-	if framing == "newline" {
+	if framing == jsonrpc.FramingNewline {
 		return jsonrpc.NewNewlineReader(r)
 	}
-	if framing == "framed" {
+	if framing == jsonrpc.FramingContentLength {
 		return jsonrpc.NewFramedReader(r)
 	}
 	return jsonrpc.NewAutoDetectReader(r)
