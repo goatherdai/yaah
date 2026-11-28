@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.231.0](https://github.com/goatherdai/yaah/compare/v0.230.5...v0.231.0) (2026-11-28)
+
+
+### Features
+
+* **agent:** recover tool panics, publish start+end for calls the engine never runs, stamp turn id on tool events (yaah-77f1 slice B, child 7) ([#492](https://github.com/goatherdai/yaah/issues/492)) ([8c5d799](https://github.com/goatherdai/yaah/commit/8c5d7992019665fdc8baca3ee093ca6daf7cafad))
+
 ## [0.230.5](https://github.com/goatherdai/yaah/compare/v0.230.4...v0.230.5) (2026-11-28)
 
 
