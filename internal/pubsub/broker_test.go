@@ -461,6 +461,141 @@ func TestBroker_PublishMustDeliver_SharedDeadline(t *testing.T) {
 	}
 }
 
+// TestBroker_PublishMustDeliver_StalledHeadDoesNotStarveTail (yaah-bjq1):
+// pass 1 of the fan-out serves every subscriber with buffer room without
+// blocking, so a stalled subscriber at the head of the list cannot consume
+// the budget and starve a healthy one behind it. The old single-budget
+// loop dropped the tail without a send attempt.
+func TestBroker_PublishMustDeliver_StalledHeadDoesNotStarveTail(t *testing.T) {
+	b := NewBroker[int]()
+	b.mustDeliverTimeout = 50 * time.Millisecond
+
+	// Fill the head's buffer while it is the only subscriber, then add a
+	// healthy tail: PublishMustDeliver must reach the tail even though the
+	// head ahead of it never drains.
+	head := b.Subscribe("stalled-head", 1)
+	b.Publish(0)
+	tail := b.Subscribe("healthy-tail", 1)
+
+	b.PublishMustDeliver(1)
+
+	// The tail was served in the non-blocking pass; no timing assumption
+	// needed — the event is either already buffered or the fan-out failed.
+	select {
+	case got := <-tail:
+		if got != 1 {
+			t.Errorf("tail received %d, want 1", got)
+		}
+	default:
+		t.Fatal("healthy tail starved by stalled head")
+	}
+
+	h := statsByID(t, b, "stalled-head")
+	if h.Delivered != 1 || h.Dropped != 1 || h.MustDropped != 1 {
+		t.Errorf("head: delivered=%d dropped=%d mustDropped=%d, want 1/1/1",
+			h.Delivered, h.Dropped, h.MustDropped)
+	}
+	s := statsByID(t, b, "healthy-tail")
+	if s.Delivered != 1 || s.Dropped != 0 || s.MustDropped != 0 {
+		t.Errorf("tail: delivered=%d dropped=%d mustDropped=%d, want 1/0/0",
+			s.Delivered, s.Dropped, s.MustDropped)
+	}
+	reconcileStats(t, b)
+
+	// The head still holds only the one event Publish left there.
+	if got := <-head; got != 0 {
+		t.Errorf("head received %d, want 0", got)
+	}
+	b.Unsubscribe("stalled-head")
+	b.Unsubscribe("healthy-tail")
+}
+
+// TestBroker_PublishMustDeliver_TwoStalledShareTheDeadline (yaah-bjq1): when
+// every subscriber is stuck, each pass-2 wait is capped at its share of the
+// deadline and every subscriber is accounted exactly once — the whole call
+// still costs about one deadline, not one per subscriber.
+func TestBroker_PublishMustDeliver_TwoStalledShareTheDeadline(t *testing.T) {
+	b := NewBroker[int]()
+	b.mustDeliverTimeout = 50 * time.Millisecond
+
+	first := b.Subscribe("stalled-first", 1)
+	second := b.Subscribe("stalled-second", 1)
+	// One lossy publish fills both buffers and drops nothing.
+	b.Publish(0)
+
+	droppedBefore := b.Dropped()
+	deliveredBefore := b.Delivered()
+
+	b.PublishMustDeliver(1)
+
+	if got := b.Dropped() - droppedBefore; got != 2 {
+		t.Errorf("dropped = %d, want 2 (each stuck subscriber once)", got)
+	}
+	if got := b.Delivered() - deliveredBefore; got != 0 {
+		t.Errorf("delivered = %d, want 0", got)
+	}
+	for _, id := range []string{"stalled-first", "stalled-second"} {
+		row := statsByID(t, b, id)
+		if row.Delivered != 1 || row.Dropped != 1 || row.MustDropped != 1 {
+			t.Errorf("%s: delivered=%d dropped=%d mustDropped=%d, want 1/1/1",
+				id, row.Delivered, row.Dropped, row.MustDropped)
+		}
+	}
+	reconcileStats(t, b)
+
+	// Neither channel ever received the must-deliver event: each holds
+	// exactly its pre-existing fill.
+	for _, ch := range []<-chan int{first, second} {
+		select {
+		case got := <-ch:
+			if got != 0 {
+				t.Errorf("stalled channel received %d, want the fill 0", got)
+			}
+		default:
+			t.Error("stalled channel lost its buffered fill")
+		}
+	}
+	b.Unsubscribe("stalled-first")
+	b.Unsubscribe("stalled-second")
+}
+
+// TestBroker_PublishMustDeliver_FloorAndDeadlineExpiry (yaah-bjq1): when the
+// stuck count is too large for the deadline to slice into usable shares,
+// perSub bottoms out at minPerSubWait and the subscribers left once the
+// deadline passes are dropped without a wait. Every subscriber is still
+// counted exactly once and the call costs about one deadline, not
+// stuck × perSub.
+func TestBroker_PublishMustDeliver_FloorAndDeadlineExpiry(t *testing.T) {
+	// 50ms across 60 stuck subscribers is 0.83ms each, below the 1ms
+	// floor — and even at the floor the deadline runs out around
+	// subscriber 50, so the remainder exercises the no-wait drop path.
+	const stuck = 60
+	const timeout = 50 * time.Millisecond
+
+	b := NewBroker[int]()
+	b.mustDeliverTimeout = timeout
+
+	for i := 0; i < stuck; i++ {
+		b.Subscribe("", 1)
+	}
+	b.Publish(0) // fills every buffer, drops nothing
+
+	droppedBefore := b.Dropped()
+	start := time.Now()
+	b.PublishMustDeliver(1)
+	elapsed := time.Since(start)
+
+	if got := b.Dropped() - droppedBefore; got != stuck {
+		t.Errorf("dropped = %d, want %d (each subscriber counted once)", got, stuck)
+	}
+	reconcileStats(t, b)
+	// Same margin as the SharedDeadline test: one deadline plus slack,
+	// never stuck × perSub (which would be 60ms here).
+	if limit := timeout + timeout*3/2; elapsed > limit {
+		t.Errorf("fan-out took %v, want at most %v", elapsed, limit)
+	}
+}
+
 // statsByID (yaah-8jou.5) returns the Stats row carrying id. It fails the
 // test when the id is absent or held by more than one live subscription, so
 // tests that use it keep their ids unique.
