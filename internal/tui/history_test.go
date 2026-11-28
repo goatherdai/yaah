@@ -177,3 +177,31 @@ func TestRestoreHistoryEmpty(t *testing.T) {
 		t.Errorf("transcript has %d items, want empty", ui.tr.Len())
 	}
 }
+
+// TestRestoreHistoryKeepsFullArgsForTheExpandedView pins the resume path's raw
+// arguments: a stored call carries the provider's full argument JSON, and
+// without passing it to the block the restored row could only ever expand to
+// the collapsed line's abbreviation.
+func TestRestoreHistoryKeepsFullArgsForTheExpandedView(t *testing.T) {
+	longPath := "/repo/" + strings.Repeat("nested-", 28) + "target.go"
+	ui := New("test")
+	ui.SetHistory([]HistoryItem{{
+		Kind: HistoryAssistant,
+		ToolCalls: []HistoryToolCall{
+			{ID: "call-1", Name: "read", Args: `{"path":"` + longPath + `"}`, Summary: "read", Result: "ok"},
+		},
+	}})
+	ui.restoreHistory()
+
+	tb := ui.tr.ItemAt(0).ToolBlock
+	if tb == nil {
+		t.Fatalf("item 0 = %+v, want the restored tool block", ui.tr.ItemAt(0))
+	}
+	if tb.RawArgs() == "" {
+		t.Fatal("the restored block kept no raw arguments")
+	}
+	tb.Toggle()
+	if out := tb.Render(); !strings.Contains(out, longPath) {
+		t.Errorf("expanded restored block lost the full path: %q", out)
+	}
+}

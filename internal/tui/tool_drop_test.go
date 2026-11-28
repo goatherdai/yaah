@@ -297,7 +297,7 @@ func TestLateToolStartAfterTheSweepIsStillSettled(t *testing.T) {
 		t.Fatalf("ledger entries after the sweep = %d, want 1: the end must survive for a start still in flight", got)
 	}
 
-	ui.addToolStart(1, "run2.1", "read", `{"path":"a"}`)
+	ui.addToolStart(1, "run2.1", "read", `{"path":"a"}`, "")
 	blocks := toolBlocks(ui, "run2.1")
 	if len(blocks) != 1 {
 		t.Fatalf("blocks for the late start = %d, want 1", len(blocks))
@@ -348,7 +348,7 @@ func TestLostEndSealsAStartThatLandsAfterTheSweep(t *testing.T) {
 		t.Fatalf("ledger entries after the sweep = %d, want the lost end kept for a start that may still land", got)
 	}
 
-	ui.addToolStart(1, "run1.1", "read", `{"path":"a"}`)
+	ui.addToolStart(1, "run1.1", "read", `{"path":"a"}`, "")
 	blocks := toolBlocks(ui, "run1.1")
 	if len(blocks) != 1 {
 		t.Fatalf("blocks for the late start = %d, want 1", len(blocks))
@@ -377,7 +377,7 @@ func TestKeylessEndCannotSettleAnotherTurn(t *testing.T) {
 	}
 
 	// Turn 2 reuses ordinal 1: its block must not inherit turn 1's end.
-	ui.addToolStart(2, "1", "read", `{"path":"a"}`)
+	ui.addToolStart(2, "1", "read", `{"path":"a"}`, "")
 	blocks := toolBlocks(ui, "1")
 	if len(blocks) != 1 {
 		t.Fatalf("blocks for the keyless call = %d, want 1", len(blocks))
@@ -387,7 +387,7 @@ func TestKeylessEndCannotSettleAnotherTurn(t *testing.T) {
 	}
 
 	// Its own turn still heals.
-	ui.addToolStart(1, "1", "read", `{"path":"b"}`)
+	ui.addToolStart(1, "1", "read", `{"path":"b"}`, "")
 	var settled int
 	for _, b := range toolBlocks(ui, "1") {
 		if !b.IsRunning() {
@@ -447,7 +447,7 @@ func TestDroppedSweepLossExplainsTheNextSweepsSeal(t *testing.T) {
 
 	// Turn 1: the start lands, so its block exists and is Running; the end's
 	// update is then lost, and the turn's own sweep never runs.
-	ui.addToolStart(1, "run1.1", "read", `{"path":"a"}`)
+	ui.addToolStart(1, "run1.1", "read", `{"path":"a"}`, "")
 	if n := runningToolBlocks(ui); n != 1 {
 		t.Fatalf("Running blocks = %d, want 1", n)
 	}
@@ -482,7 +482,7 @@ func TestSweptAfterItsOwnTurnRanIsNotExplainedByAStaleRecord(t *testing.T) {
 
 	// Turn 2 grows its own block under the same keyless ordinal and never gets
 	// an end for it. Turn 1's record must not explain this seal.
-	ui.addToolStart(2, "1", "read", `{"path":"b"}`)
+	ui.addToolStart(2, "1", "read", `{"path":"b"}`, "")
 	ui.sweepTurn(2)
 
 	counts := ui.toolOrphanCounts()

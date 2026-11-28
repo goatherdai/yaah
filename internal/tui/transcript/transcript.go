@@ -143,6 +143,11 @@ type Model struct {
 	windowEnd       int
 	userScrolled    bool
 	windowPrePrompt string
+	// itemsEnd is the first row after the last painted item, where the
+	// window's items stop and the bottom seam begins. The row→item inverse
+	// bounds on it, not on len(rows): a bottom-seam row belongs to no item, and
+	// resolving it to the last item would point a toggle above the reader.
+	itemsEnd int
 
 	// dirty classifies the change since the last repaint.
 	dirty dirtyKind
