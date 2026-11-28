@@ -1,6 +1,7 @@
 package jail
 
 import (
+	"errors"
 	"os"
 	"runtime"
 	"slices"
@@ -166,6 +167,21 @@ func TestMaybeRunTrampoline_NestingGuard(t *testing.T) {
 		}
 		if got := os.Getenv(TrampolineActiveEnv); got != "1" {
 			t.Errorf("process tree not marked: got %q, want %q", got, "1")
+		}
+	})
+
+	t.Run("fails closed when the tree cannot be marked", func(t *testing.T) {
+		t.Setenv(TrampolineActiveEnv, "")
+		prev := setTrampolineMarker
+		setTrampolineMarker = func(string, string) error { return errors.New("env unavailable") }
+		t.Cleanup(func() { setTrampolineMarker = prev })
+		calls := 0
+		withStub(t, &calls, 9, true, "")
+		if code, handled := MaybeRunTrampoline([]string{"exe", landlock.ExecSentinel, "{}", "go", "version"}); !handled || code != landlock.ConfineFailedRC {
+			t.Fatalf("unmarkable tree = (%d, %v), want (%d, true)", code, handled, landlock.ConfineFailedRC)
+		}
+		if calls != 0 {
+			t.Errorf("unmarkable tree delegated %d times, want 0", calls)
 		}
 	})
 }

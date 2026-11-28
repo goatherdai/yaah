@@ -91,7 +91,7 @@ func MaybeRunTrampoline(args []string) (int, bool) {
 	// Set before delegating: landlock forwards os.Environ() to the confined
 	// body, so the marker travels with it. A failed os.Setenv must fail closed
 	// too — an unmarked tree is precisely the case this guard cannot police.
-	if err := os.Setenv(TrampolineActiveEnv, "1"); err != nil {
+	if err := setTrampolineMarker(TrampolineActiveEnv, "1"); err != nil {
 		fmt.Fprintf(os.Stderr, "jail: cannot mark confined process tree: %v\n", err)
 		return landlock.ConfineFailedRC, true
 	}
@@ -101,3 +101,7 @@ func MaybeRunTrampoline(args []string) (int, bool) {
 // runTrampoline is the seam tests swap to observe delegation without depending
 // on the host's Landlock availability or on a sentinel's argument shape.
 var runTrampoline = landlock.MaybeRunTrampoline
+
+// setTrampolineMarker is the seam that pins the fail-closed branch when the
+// process tree cannot be marked.
+var setTrampolineMarker = os.Setenv
