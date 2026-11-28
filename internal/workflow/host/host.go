@@ -102,18 +102,17 @@ type Runtime struct {
 	completions map[string]exec.Completion
 	cancels     map[string]context.CancelFunc
 	requests    []dispatch.DispatchRequest
-	// wake is closed on every stored completion and replaced, so a Block that
-	// started waiting cannot miss a completion; a completion that landed
-	// before a Block grabbed the current channel is one the channel's
-	// replacement already published, which is why the door keeps NO completion
-	// counter: a counter that Block RESETS (rather than decrements per store)
-	// survives a completion the scheduler read through Completed directly,
-	// and its stale count later makes Block return nil with nothing
-	// completable — a door malfunction the scheduler rightly abandons a
-	// running attempt over. The generation swap is the whole signal: closed
-	// before a wait means "a completion landed after the wait armed", and
-	// every nil is one store that just happened.
-	wake chan struct{}
+	// wake is closed on every stored completion and replaced, so a Block
+	// already waiting cannot miss one. Close alone is not enough: a completion
+	// can land between the scheduler's Completed check and Block arming, in
+	// which case Block would wait on the replacement channel forever. storeSeq
+	// counts stored completions and seenSeq the ones Block has already reported;
+	// Block consumes the difference under mu before arming. A nil from Block
+	// therefore always corresponds to a real store the scheduler has not
+	// reacted to yet — never a stale count that could make it abandon a head.
+	wake     chan struct{}
+	storeSeq uint64
+	seenSeq  uint64
 }
 
 // NewRuntime prepares a door. Runner must be non-nil.
@@ -222,18 +221,31 @@ func (rt *Runtime) Completed(h exec.Handle) (exec.Completion, bool) {
 // the deadline (zero means none), or ctx is done. A completion and an elapsed
 // deadline both return nil; returning nil with neither is a door malfunction
 // the scheduler treats as an error, and a run that spins on it is the failure
-// this door must not produce. The guarantee is the wake channel's generation:
-// a Block arms a wait on the channel the door holds at arm time, and the only
-// way that wait ends without ctx ending is a store closing it — one completion
-// that landed after the wait armed, still outstanding and therefore still
-// completable.
+// this door must not produce. The guarantee is the stored-completion sequence:
+// Block consumes any store it has not reported yet before arming, so a
+// completion that landed between the scheduler's Completed check and this call
+// returns immediately; a store that lands after arming closes the channel this
+// wait holds. Either way a nil from Block means a real completion is available
+// to re-sample (or a deadline elapsed), never a stale wake.
 func (rt *Runtime) Block(ctx context.Context, until time.Time) error {
 	rt.mu.Lock()
+	if rt.storeSeq > rt.seenSeq {
+		rt.seenSeq = rt.storeSeq
+		rt.mu.Unlock()
+		return nil
+	}
 	ch := rt.wake
 	rt.mu.Unlock()
+
+	consume := func() {
+		rt.mu.Lock()
+		rt.seenSeq = rt.storeSeq
+		rt.mu.Unlock()
+	}
 	if until.IsZero() {
 		select {
 		case <-ch:
+			consume()
 			return nil
 		case <-ctx.Done():
 			return ctx.Err()
@@ -247,6 +259,7 @@ func (rt *Runtime) Block(ctx context.Context, until time.Time) error {
 	defer t.Stop()
 	select {
 	case <-ch:
+		consume()
 		return nil
 	case <-t.C:
 		return nil
@@ -374,6 +387,7 @@ func (rt *Runtime) Requests() []dispatch.DispatchRequest {
 func (rt *Runtime) store(id string, c exec.Completion) {
 	rt.mu.Lock()
 	rt.completions[id] = c
+	rt.storeSeq++
 	close(rt.wake)
 	rt.wake = make(chan struct{})
 	rt.mu.Unlock()
