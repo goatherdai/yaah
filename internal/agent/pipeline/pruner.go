@@ -24,9 +24,14 @@ import (
 )
 
 const (
-	defaultPruneProtectTokens = 2000
-	defaultPruneMinReclaim    = 200
-	defaultPruneMinTurns      = 1
+	defaultPruneProtectTokens = 20000
+	defaultPruneMinReclaim    = 500
+	defaultPruneMinTurns      = 2
+
+	// defaultPrunePressureFraction is the share of the context window the
+	// request payload must reach before soft-prune is considered at all.
+	// See PruneConfig.PressureFraction and Mark's pressure gate.
+	defaultPrunePressureFraction = 0.35
 
 	// pruneMinResultTokens is the smallest tool result worth pruning. Below
 	// this a notice plus an excerpt costs nearly as much as the original, and
@@ -42,19 +47,45 @@ const (
 	pruneTailBytes = 300
 )
 
-// PruneConfig tunes soft-prune behaviour. Defaults are tuned for yaah's
-// typical session size: protect 3k tokens of recent tool output and commit a
-// prune once it reclaims > 500 tokens, always keeping the last 2 turns
-// (counted as user messages OR assistant messages with tool calls, so
-// single-prompt multi-iteration sessions are handled correctly).
-// Earlier thresholds (40k/20k, then 12k/4k) never fired in practice because
-// realistic tool volume in short sessions (~5k) never exceeded the protect
-// window; context grew unbounded as a result.
+// PruneConfig tunes soft-prune behaviour. The shipped policy is enumerated
+// here rather than restated as prose, and
+// TestPruneDefaultsMatchDocumentedPolicy fails if this list and the constants
+// drift apart:
+//
+//   - ProtectTokens 20000: the most recent 20000 tokens of tool output are
+//     never stubbed. Earlier windows (40k/20k, then 12k/4k, then a 2k protect
+//     with a 200-token reclaim floor) either never fired in practice or
+//     stubbed results the model had not read yet.
+//   - MinReclaim 500: commits only when it reclaims more than 500 tokens
+//     net of the excerpt that replaces each result.
+//   - MinTurns 2: the last 2 turns are always kept, counted as user messages
+//     OR assistant messages with tool calls, so single-prompt
+//     multi-iteration sessions are handled correctly.
+//   - PressureFraction 0.35: nothing is pruned until the payload reaches 0.35
+//     of the context window (see Mark), so a session that is comfortably
+//     inside its window never pays for a prune it does not need.
+//   - ProtectedTools: the "skill" and "delegate" results are never pruned.
 type PruneConfig struct {
 	ProtectTokens  int             // tokens of recent tool output shielded from pruning
-	MinReclaim     int             // minimum reclaim required to commit a prune
+	MinReclaim     int             // minimum net reclaim required to commit a prune
 	MinTurns       int             // number of recent turns (user msgs or assistant+tool_calls) always kept
 	ProtectedTools map[string]bool // tool names whose results are never pruned
+
+	// ContextWindow is the provider context window in tokens. It arms the
+	// pressure gate in Mark: while the request payload is below
+	// ContextWindow*PressureFraction, no candidate is selected at all. 0
+	// disables the gate entirely — the pre-yaah-waxn.3 behaviour, where
+	// MinReclaim alone decided whether a prune committed. Callers that do
+	// not know the window (most tests, one-shot helpers) keep working
+	// unchanged.
+	ContextWindow int
+
+	// PressureFraction is the share of ContextWindow the payload must reach
+	// before pruning is considered. 0 means the default
+	// (defaultPrunePressureFraction); a negative value disables the gate
+	// explicitly, which is how a caller says "decide on MinReclaim alone"
+	// whatever the window is.
+	PressureFraction float64
 
 	// SpillDir, when non-empty, is where a pruned result's FULL text is
 	// spilled before its excerpt replaces it in the provider request. The
@@ -88,6 +119,16 @@ type PruneStats struct {
 	TotalMarked      int    // current size of the pruned set (live)
 	CumMarked        int    // total ever marked (survives Reset)
 	CumReclaimed     int    // total ever reclaimed (survives Reset)
+
+	// Pressure decision (yaah-waxn.3): PayloadTokens is the estimated size of
+	// the message list this Mark was asked about, PressureLimit the threshold
+	// it was compared against (0 = gate disabled), and BelowPressure whether
+	// the gate declined the pass before selecting any candidate. Together they
+	// answer "why did nothing happen" for a trace, which Candidates alone
+	// cannot.
+	PayloadTokens int
+	PressureLimit int
+	BelowPressure bool
 }
 
 // Pruner tracks which tool-result messages have been soft-pruned.
@@ -115,6 +156,9 @@ func NewPruner(cfg PruneConfig) *Pruner {
 	if cfg.MinTurns <= 0 {
 		cfg.MinTurns = defaultPruneMinTurns
 	}
+	if cfg.PressureFraction == 0 {
+		cfg.PressureFraction = defaultPrunePressureFraction
+	}
 	if cfg.ProtectedTools == nil {
 		cfg.ProtectedTools = map[string]bool{"skill": true, "delegate": true}
 	}
@@ -135,6 +179,26 @@ func (p *Pruner) SetSpillDir(dir string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.cfg.SpillDir = dir
+}
+
+// SetPressure points the pruner at the context window it has to stay inside.
+// It mirrors SetSpillDir: a pruner attached before the window is known (the
+// Loop learns it from config) still receives it, so EnsurePruner pushes it on
+// every call rather than only at construction.
+//
+// window 0 disables the pressure gate; fraction 0 takes the default and a
+// negative fraction disables the gate explicitly (see PruneConfig).
+func (p *Pruner) SetPressure(window int, fraction float64) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.cfg.ContextWindow = window
+	if fraction == 0 {
+		fraction = defaultPrunePressureFraction
+	}
+	p.cfg.PressureFraction = fraction
 }
 
 // estimateToolTokens returns a cheap token estimate for a tool-result
@@ -198,11 +262,38 @@ func (p *Pruner) Mark(messages []types.Message, reason string) PruneStats {
 	var stats PruneStats
 	stats.Reason = reason
 	if len(messages) == 0 {
-		stats.TotalMarked = len(p.pruned)
-		stats.CumMarked = p.cumMarked
-		stats.CumReclaimed = p.cumReclaimed
-		p.last = stats
-		return stats
+		return p.finishStats(stats)
+	}
+
+	// Pressure gate (yaah-waxn.3). Soft-prune exists to keep the PROVIDER
+	// REQUEST inside the context window, so it must not fire on a payload that
+	// is comfortably inside it. Before this gate the only trigger was
+	// MinReclaim — a policy threshold with no relation to how full the context
+	// is — so a session at ~2.6% of a 200k window stubbed results the model had
+	// not read yet, and the model refetched them.
+	//
+	// The gate deliberately sits BELOW the compaction threshold: compaction
+	// defaults to 0.5 of the window and runs earlier in the pipeline, so a
+	// prune armed at or above it would be reclaimed by compaction first and
+	// never fire. 0.35 leaves the pruner a band of the window in which the
+	// cheap excerpt reclaim, not a summarization call, does the work.
+	//
+	// Both halves are opt-in: no window means no gate (legacy behaviour), and a
+	// negative fraction disables it explicitly. The payload estimate is the
+	// same chars/4 heuristic the rest of the context layer uses, so the gate
+	// costs one pass over the list and saves the candidate walk, the excerpt
+	// rendering and every spill write when it declines.
+	payload := 0
+	for _, m := range messages {
+		payload += agentctx.MessageTokens(m)
+	}
+	stats.PayloadTokens = payload
+	if p.cfg.ContextWindow > 0 && p.cfg.PressureFraction > 0 {
+		stats.PressureLimit = int(float64(p.cfg.ContextWindow) * p.cfg.PressureFraction)
+	}
+	if stats.PressureLimit > 0 && payload < stats.PressureLimit {
+		stats.BelowPressure = true
+		return p.finishStats(stats)
 	}
 
 	total := 0
@@ -291,12 +382,7 @@ func (p *Pruner) Mark(messages []types.Message, reason string) PruneStats {
 	stats.ReclaimedTokens = reclaim
 
 	if reclaim <= p.cfg.MinReclaim {
-		stats.Committed = false
-		stats.TotalMarked = len(p.pruned)
-		stats.CumMarked = p.cumMarked
-		stats.CumReclaimed = p.cumReclaimed
-		p.last = stats
-		return stats
+		return p.finishStats(stats)
 	}
 
 	// Build each excerpt once and charge its cost against the reclaim. The
@@ -325,12 +411,7 @@ func (p *Pruner) Mark(messages []types.Message, reason string) PruneStats {
 	stats.ReclaimedTokens = actualReclaim
 
 	if actualReclaim <= p.cfg.MinReclaim {
-		stats.Committed = false
-		stats.TotalMarked = len(p.pruned)
-		stats.CumMarked = p.cumMarked
-		stats.CumReclaimed = p.cumReclaimed
-		p.last = stats
-		return stats
+		return p.finishStats(stats)
 	}
 
 	// Committed: spill each result's full text and rebuild its excerpt with
@@ -366,12 +447,7 @@ func (p *Pruner) Mark(messages []types.Message, reason string) PruneStats {
 	// not commit leaves no orphan behind.
 	if actualReclaim <= p.cfg.MinReclaim {
 		withdrawSpills(spilled)
-		stats.Committed = false
-		stats.TotalMarked = len(p.pruned)
-		stats.CumMarked = p.cumMarked
-		stats.CumReclaimed = p.cumReclaimed
-		p.last = stats
-		return stats
+		return p.finishStats(stats)
 	}
 
 	for _, c := range candidates {
@@ -380,13 +456,20 @@ func (p *Pruner) Mark(messages []types.Message, reason string) PruneStats {
 	}
 	stats.Marked = len(candidates)
 	stats.Committed = true
-	stats.TotalMarked = len(p.pruned)
 
 	p.cumMarked += len(candidates)
 	p.cumReclaimed += actualReclaim
+	return p.finishStats(stats)
+}
+
+// finishStats closes out a Mark call: it mirrors the live and cumulative
+// counters into the per-call snapshot and records it as p.last. Every return
+// path goes through here so a new early exit (the pressure gate is one) cannot
+// ship a snapshot whose totals disagree with the pruner's state.
+func (p *Pruner) finishStats(stats PruneStats) PruneStats {
+	stats.TotalMarked = len(p.pruned)
 	stats.CumMarked = p.cumMarked
 	stats.CumReclaimed = p.cumReclaimed
-
 	p.last = stats
 	return stats
 }

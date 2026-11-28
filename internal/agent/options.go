@@ -248,6 +248,7 @@ type AgentConfig struct {
 	PruneProtectTokens    int
 	PruneMinReclaim       int
 	PruneMinTurns         int
+	PrunePressureFraction float64
 	JSONMode              bool
 }
 
@@ -292,6 +293,7 @@ func WithAgentConfig(cfg AgentConfig) Option {
 		l.CtxMgr.PruneProtectTokens = cfg.PruneProtectTokens
 		l.CtxMgr.PruneMinReclaim = cfg.PruneMinReclaim
 		l.CtxMgr.PruneMinTurns = cfg.PruneMinTurns
+		l.CtxMgr.PrunePressureFraction = cfg.PrunePressureFraction
 		l.CtxMgr.SpillDir = cfg.ToolSpillDir
 	}
 }

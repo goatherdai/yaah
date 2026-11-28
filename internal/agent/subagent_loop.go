@@ -49,9 +49,10 @@ type SubAgentConfig struct {
 	// spilling; the truncation hint then carries no file path.
 	ToolSpillDir string
 
-	PruneProtectTokens int
-	PruneMinReclaim    int
-	PruneMinTurns      int
+	PruneProtectTokens    int
+	PruneMinReclaim       int
+	PruneMinTurns         int
+	PrunePressureFraction float64
 	// Permissions is the sub-agent's permission ruleset (parity W5.7):
 	// the role file's own rules with the parent's inherited ceiling
 	// APPENDED AFTER, so under last-match-wins an inherited deny wins
@@ -284,6 +285,7 @@ func NewSubAgentLoop(provider Provider, registry ToolRegistry, model, systemProm
 	l.CtxMgr.PruneProtectTokens = cfg.PruneProtectTokens
 	l.CtxMgr.PruneMinReclaim = cfg.PruneMinReclaim
 	l.CtxMgr.PruneMinTurns = cfg.PruneMinTurns
+	l.CtxMgr.PrunePressureFraction = cfg.PrunePressureFraction
 	l.CtxMgr.ContextWindow = cfg.ContextWindow
 	l.CtxMgr.OtelEnabled = cfg.OtelEnabled
 	l.CtxMgr.SpillDir = cfg.ToolSpillDir

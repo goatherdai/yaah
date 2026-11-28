@@ -98,6 +98,16 @@ func Validate(cfg *Config) error {
 			t))
 	}
 
+	// Soft-prune pressure fraction is a share of the context window. Zero
+	// means "use the default" and a negative value explicitly disables the
+	// gate, so neither is out of range; a fraction above 1 names a payload
+	// larger than the window, which no request can reach.
+	if f := cfg.Agent.Default.PrunePressureFraction; f > 1 {
+		errs = append(errs, fmt.Sprintf(
+			"agents.default.prune_pressure_fraction %f is out of range (must be 0–1, or negative to disable the gate)",
+			f))
+	}
+
 	// Context window must be non-negative. Zero means "use model default"
 	// at the provider level; only negative values are rejected.
 	if cfg.Agent.Default.ContextWindow < 0 {

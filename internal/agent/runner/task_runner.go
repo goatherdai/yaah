@@ -1043,6 +1043,7 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 				PruneProtectTokens:     opts.defaults.PruneProtectTokens,
 				PruneMinReclaim:        opts.defaults.PruneMinReclaim,
 				PruneMinTurns:          opts.defaults.PruneMinTurns,
+				PrunePressureFraction:  opts.defaults.PrunePressureFraction,
 				ContextWindow:          effectiveCW,
 				OtelEnabled:            opts.OtelEnabled,
 				OtelVerbose:            opts.OtelVerbose,

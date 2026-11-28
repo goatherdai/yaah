@@ -274,3 +274,42 @@ func TestValidateSubAgentGrants(t *testing.T) {
 		t.Fatalf("per-role overlap must be rejected with the key named, got %v", err)
 	}
 }
+
+// TestValidatePrunePressureFractionRange pins the accepted domain of
+// `prune_pressure_fraction` (yaah-waxn.3): 0 means "use the default" and a
+// negative value is the explicit "gate off" sentinel, so neither is an error.
+// A fraction above 1 names a payload larger than the window, which no request
+// can reach — that is rejected at startup rather than silently disabling the
+// gate.
+func TestValidatePrunePressureFractionRange(t *testing.T) {
+	cases := []struct {
+		name     string
+		fraction float64
+		wantErr  bool
+	}{
+		{"zero-is-default", 0, false},
+		{"below-compaction", 0.35, false},
+		{"whole-window", 1, false},
+		{"negative-disables-gate", -1, false},
+		{"above-window", 1.5, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := defaultConfig()
+			cfg.Agent.Default.PrunePressureFraction = tc.fraction
+			err := Validate(cfg)
+			if !tc.wantErr {
+				if err != nil {
+					t.Fatalf("fraction %v should be valid: %v", tc.fraction, err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("fraction %v should be rejected", tc.fraction)
+			}
+			if !strings.Contains(err.Error(), "prune_pressure_fraction") {
+				t.Errorf("expected prune_pressure_fraction error, got %v", err)
+			}
+		})
+	}
+}

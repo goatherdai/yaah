@@ -350,8 +350,12 @@ Current behavior:
   messages.
 
 `SoftPruneMiddleware` is always on (after `compaction`, before
-`approval`); `prune_protect_tokens`, `prune_min_reclaim`, and
-`prune_min_turns` tune how aggressively it marks stale results.
+`approval`); `prune_protect_tokens`, `prune_min_reclaim`,
+`prune_min_turns`, and `prune_pressure_fraction` tune how aggressively it
+marks stale results. The pressure fraction is the gate: while the request
+payload is below `context_window * prune_pressure_fraction` the pass selects
+no candidate at all, and that fraction must stay below
+`compaction_threshold` or compaction reclaims first and the pruner never runs.
 
 #### ApprovalMiddleware (`pipeline/approval.go`)
 
