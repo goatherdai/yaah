@@ -65,7 +65,7 @@ func TestWorkUnitCreateAndPersist(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read info/exclude: %v", err)
 	}
-	for _, pattern := range []string{".yaah/work-units/", ".yaah/goatherd-worktrees/"} {
+	for _, pattern := range []string{".yaah/work-units/", ".yaah/goatherd-worktrees/", ".yaah/work-units.json"} {
 		if !strings.Contains(string(exclude), pattern) {
 			t.Errorf("info/exclude missing %q:\n%s", pattern, exclude)
 		}

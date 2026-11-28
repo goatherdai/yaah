@@ -75,6 +75,26 @@ func TestExplicitEmptyWorkUnitBecomesAuto(t *testing.T) {
 	}
 }
 
+func TestWorkUnitFlagDoesNotLeakAcrossExecute(t *testing.T) {
+	orig := workUnitName
+	t.Cleanup(func() { workUnitName = orig })
+	root := workUnitTree()
+	root.SetArgs([]string{"-w"})
+	root.SetOut(&bytes.Buffer{})
+	root.SetErr(&bytes.Buffer{})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("first Execute: %v", err)
+	}
+	resetAgentFlagChanged(root)
+	root.SetArgs(nil)
+	if err := root.Execute(); err != nil {
+		t.Fatalf("second Execute: %v", err)
+	}
+	if workUnitName != "" {
+		t.Errorf("workUnitName = %q after a second Execute without -w", workUnitName)
+	}
+}
+
 func TestSessionOptionsFromFlagsWorkUnit(t *testing.T) {
 	orig := workUnitName
 	t.Cleanup(func() { workUnitName = orig })

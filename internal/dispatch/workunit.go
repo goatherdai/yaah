@@ -191,6 +191,14 @@ func (inv *WorkUnitInventory) Create(ctx context.Context, rootParent, name, boot
 	if err := appendGitInfoExclude(gitCtx, inv.repoPath, workUnitNestedRoot); err != nil {
 		return WorkUnit{}, fmt.Errorf("exclude nested worktree root: %w", err)
 	}
+	// The inventory is local runtime state. Repos that do not ignore .yaah
+	// would otherwise see work-units.json as untracked and could sweep it
+	// into a commit or a capture.
+	if rel, relErr := filepath.Rel(inv.repoPath, inv.path); relErr == nil && !escapesRepo(rel) {
+		if err := appendGitInfoExcludeLiteral(gitCtx, inv.repoPath, escapeGitignorePath(rel)); err != nil {
+			return WorkUnit{}, fmt.Errorf("exclude work unit inventory: %w", err)
+		}
+	}
 
 	sb := goatherdgit.NewWorktreeSandbox(inv.repoPath, wt)
 	if err := sb.Create(ctx, goatherdsandbox.SandboxSpec{}); err != nil {

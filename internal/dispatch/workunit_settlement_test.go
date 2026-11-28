@@ -46,7 +46,7 @@ func newWorkUnitRuntime(t *testing.T, name string) (*sessionFixtures, RetainedRu
 // TestWorkUnitThreeWayApplyIntoRoot: settlement (including a three-way
 // merge) writes to W, never to the orchestrator's canonical repo.
 func TestWorkUnitThreeWayApplyIntoRoot(t *testing.T) {
-	_, rt, canonicalRepo := newWorkUnitRuntime(t, "threeway")
+	fx, rt, canonicalRepo := newWorkUnitRuntime(t, "threeway")
 	writeTestFile(t, rt.RepoPath, "README.md", "line1\nline2\nline3\nline4\nline5\n")
 	mustRunGit(t, rt.RepoPath, "add", "-A")
 	mustRunGit(t, rt.RepoPath, "commit", "-m", "multi-line readme")
@@ -87,6 +87,26 @@ func TestWorkUnitThreeWayApplyIntoRoot(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(canonicalRepo, "README.md")); err != nil {
 		t.Fatalf("canonical repo README vanished: %v", err)
 	}
+	parent, ok := fx.mgr.Get(rt.RootScopeID)
+	if !ok {
+		t.Fatal("work unit root scope missing")
+	}
+	for _, fact := range findRetainedFacts(t, fx.store, parent.OwnerID(), SchemaProposalSettled) {
+		var payload struct {
+			ProposalID string `json:"proposal_id"`
+			WorkUnitID string `json:"work_unit_id"`
+			RepoPath   string `json:"repo_path"`
+		}
+		data, _ := json.Marshal(fact.Body.Payload)
+		if json.Unmarshal(data, &payload) == nil && payload.ProposalID == env.ProposalID {
+			if payload.WorkUnitID != rt.WorkUnitID || payload.RepoPath != rt.RepoPath {
+				t.Errorf("three-way settle fact provenance = %q/%q, want %q/%q",
+					payload.WorkUnitID, payload.RepoPath, rt.WorkUnitID, rt.RepoPath)
+			}
+			return
+		}
+	}
+	t.Fatalf("no three-way settle fact for proposal %s", env.ProposalID)
 }
 
 func TestWorkUnitSettleFactNamesWorkUnit(t *testing.T) {

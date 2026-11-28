@@ -114,6 +114,11 @@ func resetAgentFlagChanged(cmd *cobra.Command) {
 		if f := cmd.PersistentFlags().Lookup(name); f != nil {
 			f.Changed = false
 		}
+		if name == "work-unit" {
+			// pflag only writes the parse target when Set is called; a
+			// second Execute without -w would otherwise reuse this value.
+			workUnitName = ""
+		}
 	}
 }
 

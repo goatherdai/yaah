@@ -1185,6 +1185,10 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 	{
 		store, bus, mgr, serr := pipeline.InitGoatherdInfrastructure(cfg.Agent.Default.TraceStoreConfig(), 0)
 		if serr != nil {
+			// A work unit cannot be provisioned without the scope manager,
+			// so record the failure; buildLoopInfra turns it into a hard
+			// error when a work unit was requested or enabled.
+			st.workUnitError = serr
 			fmt.Fprintf(os.Stderr, "warning: goatherd trace store unavailable, continuing without a root scope: %v\n", serr)
 			if opts.WorkUnitName != "" || cfg.Agent.Default.WorkUnits.Enabled {
 				fmt.Fprintln(os.Stderr, "warning: a work unit was requested but tracing is unavailable, so no isolated root worktree was created")

@@ -2831,6 +2831,12 @@ func ensureWorktreeRootExcluded(ctx context.Context, rt RetainedRuntime) error {
 // appendGitInfoExclude appends a relative path (gitignore syntax, directory
 // semantics) to the target repo's .git/info/exclude, unless already present.
 func appendGitInfoExclude(ctx context.Context, repoPath, rel string) error {
+	return appendGitInfoExcludeLiteral(ctx, repoPath, strings.TrimSuffix(rel, "/")+"/")
+}
+
+// appendGitInfoExcludeLiteral appends a literal gitignore pattern (a file
+// path must not get the directory slash appendGitInfoExclude adds).
+func appendGitInfoExcludeLiteral(ctx context.Context, repoPath, line string) error {
 	excludePath, err := gitInfoExcludePath(ctx, repoPath)
 	if err != nil {
 		return err
@@ -2840,7 +2846,6 @@ func appendGitInfoExclude(ctx context.Context, repoPath, rel string) error {
 		return err
 	}
 
-	line := strings.TrimSuffix(rel, "/") + "/"
 	for _, existing := range strings.Split(string(data), "\n") {
 		if strings.TrimSpace(existing) == line {
 			return nil // already present
