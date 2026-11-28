@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.230.4](https://github.com/goatherdai/yaah/compare/v0.230.3...v0.230.4) (2026-11-28)
+
+
+### Code Refactoring
+
+* **pipeline:** one stripCalls owner for synthesized tool failures ([#488](https://github.com/goatherdai/yaah/issues/488)) ([075acff](https://github.com/goatherdai/yaah/commit/075acff1e5c10d0b953156531063217e52970e43))
+
 ## [0.230.3](https://github.com/goatherdai/yaah/compare/v0.230.2...v0.230.3) (2026-11-28)
 
 
