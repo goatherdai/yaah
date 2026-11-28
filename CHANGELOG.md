@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.231.1](https://github.com/goatherdai/yaah/compare/v0.231.0...v0.231.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* **workflow:** consume stored completions before Block arms ([#494](https://github.com/goatherdai/yaah/issues/494)) ([250a087](https://github.com/goatherdai/yaah/commit/250a087136362a095bd46493a8fc3f04168c7c00))
+
 ## [0.231.0](https://github.com/goatherdai/yaah/compare/v0.230.5...v0.231.0) (2026-11-28)
 
 
