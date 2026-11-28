@@ -238,6 +238,9 @@ func foldAgentFacts(out *supervisionapi.AgentSnapshot, slice kerneltrace.Slice) 
 		}
 		var o captureOutcome
 		o.success, _ = rec.Body.Payload["success"].(bool)
+		if oc, ok := rec.Body.Payload["outcome"].(string); ok && oc == "cancelled" {
+			o.cancelled = true
+		}
 		if msg, ok := rec.Body.Payload["error"].(string); ok {
 			o.errMsg = msg
 		}
@@ -283,7 +286,13 @@ func foldAgentFacts(out *supervisionapi.AgentSnapshot, slice kerneltrace.Slice) 
 		// declaration stays marked pending in the trail instead.
 		if paired {
 			out.Calls++
-			if !capture.success {
+			switch {
+			case capture.cancelled:
+				// A cancelled call never ran. It is not an observed
+				// failure, so it must not feed the error rate or the
+				// consecutive-error streak — and it is not a success
+				// either, so it does not reset the streak (yaah-77f1.3).
+			case !capture.success:
 				out.Errors++
 				// ConsecutiveErrors counts over the FULL fact stream, not
 				// the capped trail: a streak that opened outside the
@@ -292,7 +301,7 @@ func foldAgentFacts(out *supervisionapi.AgentSnapshot, slice kerneltrace.Slice) 
 				// a pending call, or a capture append that failed — is
 				// not an observed failure, so it neither counts nor resets.
 				out.ConsecutiveErrors++
-			} else {
+			default:
 				out.ConsecutiveErrors = 0
 			}
 		}
@@ -321,7 +330,11 @@ func foldAgentFacts(out *supervisionapi.AgentSnapshot, slice kerneltrace.Slice) 
 // captureOutcome is what a call's capture says about it.
 type captureOutcome struct {
 	success bool
-	errMsg  string
+	// cancelled marks a call that never ran: its capture carries the
+	// cancelled outcome and no success field at all, so success stays
+	// false without meaning "failed" (yaah-77f1.3).
+	cancelled bool
+	errMsg    string
 }
 
 // argsFilePath reads the file a mutating call named, out of the call's own

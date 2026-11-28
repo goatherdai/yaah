@@ -31,6 +31,15 @@ func (l *Loop) executeAndCollect(ctx context.Context, calls []types.ToolCall, me
 	}
 
 	for i, r := range ordered {
+		// The dispatch reports the status it alone can know: a tool that ran
+		// and returned is ok, one that failed is error, and one the run
+		// cancelled while it waited for a slot is cancelled. A result that
+		// records nothing falls back to the error derivation, so a producer
+		// that forgets the field cannot persist an unknown status.
+		outcome := r.outcome
+		if !outcome.Known() {
+			outcome = toolOutcomeFromErr(r.err)
+		}
 		results[i] = pipeline.ToolResult{
 			Name:     r.name,
 			Args:     r.args,
@@ -38,18 +47,11 @@ func (l *Loop) executeAndCollect(ctx context.Context, calls []types.ToolCall, me
 			Error:    r.err,
 			Duration: r.dur,
 			CallID:   r.callID,
+			Outcome:  outcome,
 			Meta:     r.meta,
 		}
 		msg := types.ToolResultMsg(r.callID, r.name, r.content)
-		// The dispatch reports the status it alone can know: a tool that ran
-		// and returned is ok, one that failed is error, and one the run
-		// cancelled while it waited for a slot is cancelled. A result that
-		// records nothing falls back to the error derivation, so a producer
-		// that forgets the field cannot persist an unknown status.
-		msg.Outcome = r.outcome
-		if !msg.Outcome.Known() {
-			msg.Outcome = toolOutcomeFromErr(r.err)
-		}
+		msg.Outcome = outcome
 		msg.Duration = r.dur
 		*messages = append(*messages, msg)
 		l.Persister.Persist(msg)

@@ -633,3 +633,75 @@ func TestSnapshotter_StaleGenerationHoldsNoInFlight(t *testing.T) {
 		t.Errorf("the successor's InFlight = %+v, want its open bash call", fresh.InFlight)
 	}
 }
+
+// appendCancelledCall writes a call the engine cancelled before it ran: a
+// declaration, then a capture carrying the cancelled outcome and no success
+// field at all — the shape the trace middleware produces (yaah-77f1.3).
+func appendCancelledCall(t *testing.T, store *kerneltrace.SQLiteTraceStore, owner, name, args, reason string) {
+	t.Helper()
+	ctx := context.Background()
+	decl, err := store.Append(ctx, kerneltrace.TrustedAppendContext, kerneltrace.AppendBatch{
+		AppendIntentID: fmt.Sprintf("%s:tool:%d", owner, nextCallSeq()),
+		Groups: []kerneltrace.AppendGroup{{
+			TraceOwnerID: owner,
+			FactDrafts: []kerneltrace.RecordDraft{{
+				Mode:      kerneltrace.Declaration,
+				SchemaRef: "yaah.tool." + name + ".v1",
+				KindLabel: name,
+				Payload:   map[string]any{"tool": name, "args": args},
+			}},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("append declaration: %v", err)
+	}
+	if _, err := store.Append(ctx, kerneltrace.TrustedAppendContext, kerneltrace.AppendBatch{
+		AppendIntentID: fmt.Sprintf("%s:result:%d", owner, nextCallSeq()),
+		Groups: []kerneltrace.AppendGroup{{
+			TraceOwnerID:  owner,
+			CausalParents: decl.FactIDs,
+			FactDrafts: []kerneltrace.RecordDraft{{
+				Mode:      kerneltrace.Capture,
+				SchemaRef: "yaah.tool." + name + ".v1.applied",
+				KindLabel: name + ":result",
+				Payload:   map[string]any{"tool": name, "outcome": "cancelled", "error": reason},
+			}},
+		}},
+	}); err != nil {
+		t.Fatalf("append capture: %v", err)
+	}
+}
+
+// TestSnapshotter_CancelledCallIsNotAFailure pins the error-rate input: a
+// cancelled call never ran, so it counts as a call but not as an error, and
+// it neither opens nor resets a consecutive-error streak (yaah-77f1.3).
+func TestSnapshotter_CancelledCallIsNotAFailure(t *testing.T) {
+	store := newSnapshotStore(t)
+	owner := "sub-snap-cancel"
+	appendCall(t, store, owner, "bash", `{"command":"a"}`, false, "permission denied")
+	appendCancelledCall(t, store, owner, "bash", `{"command":"b"}`, "context canceled")
+	appendCancelledCall(t, store, owner, "bash", `{"command":"c"}`, "context canceled")
+
+	runs := NewRegistry()
+	registerRun(t, runs, owner, "fixer", "/worktrees/sub-c")
+
+	snap := (&Snapshotter{Runs: runs, Store: store}).Snapshot()
+	if len(snap.Agents) != 1 {
+		t.Fatalf("agents = %d, want 1", len(snap.Agents))
+	}
+	a := snap.Agents[0]
+	if a.Calls != 3 {
+		t.Errorf("calls = %d, want 3 (a cancelled call is still a call)", a.Calls)
+	}
+	if a.Errors != 1 {
+		t.Errorf("errors = %d, want 1: the two cancelled calls are not failures", a.Errors)
+	}
+	if a.ConsecutiveErrors != 1 {
+		t.Errorf("consecutive = %d, want 1: a cancelled call must not reset the streak", a.ConsecutiveErrors)
+	}
+	for _, c := range a.Trail[1:] {
+		if c.Success {
+			t.Errorf("cancelled digest %+v reads as a success", c)
+		}
+	}
+}

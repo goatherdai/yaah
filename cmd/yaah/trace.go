@@ -15,6 +15,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/tracestore"
+	"github.com/goatherdai/yaah/internal/types"
 	"github.com/spf13/cobra"
 )
 
@@ -186,6 +187,8 @@ func newGoatherdTraceShowCmd() *cobra.Command {
 				status := "pending"
 				cap := captureByParent[factID]
 				switch {
+				case cap.cancelled:
+					status = "cancelled"
 				case cap.errMsg != "":
 					status = "error"
 				case cap.success:
@@ -456,6 +459,7 @@ func newGoatherdTraceProfileCmd() *cobra.Command {
 
 type captureRecord struct {
 	success          bool
+	cancelled        bool
 	errMsg           string
 	duration         string
 	turnStatus       string
@@ -475,15 +479,20 @@ func readCapturePayload(fact kerneltrace.VisibleRecord) captureRecord {
 	if e, ok2 := rec.Body.Payload["error"].(string); ok2 {
 		errMsg = e
 	}
+	// A cancelled call carries the engine's explanation as its error text,
+	// so the status must come from the outcome before the text is read
+	// (yaah-77f1.3).
+	outcome, hasOutcome := pipeline.CaptureOutcome(rec.Body.Payload)
 	duration := ""
 	if d, ok2 := rec.Body.Payload["duration"].(string); ok2 {
 		duration = d
 	}
 
 	cr := captureRecord{
-		success:  success,
-		errMsg:   errMsg,
-		duration: duration,
+		success:   success,
+		cancelled: hasOutcome && outcome == types.ToolOutcomeCancelled,
+		errMsg:    errMsg,
+		duration:  duration,
 	}
 	if out, ok2 := rec.Body.Payload["output"].(string); ok2 {
 		cr.output = out
@@ -543,6 +552,9 @@ func captureStatus(fact kerneltrace.VisibleRecord) string {
 		return "pending"
 	}
 	success, _ := rec.Body.Payload["success"].(bool)
+	if outcome, known := pipeline.CaptureOutcome(rec.Body.Payload); known && outcome == types.ToolOutcomeCancelled {
+		return "cancelled"
+	}
 	hasError := rec.Body.Payload["error"] != nil
 	if hasError {
 		return "error"

@@ -78,8 +78,9 @@ func subagentTraceProfile(ctx context.Context, traceCfg tracestore.Config, sessi
 	}
 
 	captureByParent := make(map[string]struct {
-		success bool
-		errMsg  string
+		success   bool
+		cancelled bool
+		errMsg    string
 	})
 	for _, factID := range slice.FactIDs() {
 		fact := slice.FactsByID[factID]
@@ -99,14 +100,22 @@ func subagentTraceProfile(ctx context.Context, traceCfg tracestore.Config, sessi
 			continue
 		}
 		success, _ := rec.Body.Payload["success"].(bool)
+		// A cancelled call has no success field and carries its explanation
+		// as error text; reading only those two would report it as a failure
+		// (yaah-77f1.3).
+		cancelled := false
+		if outcome, known := pipeline.CaptureOutcome(rec.Body.Payload); known && outcome == types.ToolOutcomeCancelled {
+			cancelled = true
+		}
 		errMsg := ""
 		if e, ok2 := rec.Body.Payload["error"].(string); ok2 {
 			errMsg = e
 		}
 		captureByParent[parentID] = struct {
-			success bool
-			errMsg  string
-		}{success, errMsg}
+			success   bool
+			cancelled bool
+			errMsg    string
+		}{success, cancelled, errMsg}
 	}
 
 	var lines []string
@@ -123,7 +132,10 @@ func subagentTraceProfile(ctx context.Context, traceCfg tracestore.Config, sessi
 		seq++
 		cap := captureByParent[factID]
 		status := "ok"
-		if cap.errMsg != "" {
+		switch {
+		case cap.cancelled:
+			status = "cancelled"
+		case cap.errMsg != "":
 			status = "error: " + cap.errMsg
 		}
 		lines = append(lines, fmt.Sprintf("  T%d %s  %s", seq, kind, status))

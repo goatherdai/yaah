@@ -470,6 +470,60 @@ func TestSubagentTraceProfile(t *testing.T) {
 	}
 }
 
+// TestSubagentTraceProfile_CancelledCallIsNotAnError pins the profile line
+// for a call that never ran: the capture carries the engine's explanation as
+// error text, but the outcome wins, so the line reads "cancelled" instead of
+// "error: context canceled" (yaah-77f1.3).
+func TestSubagentTraceProfile_CancelledCallIsNotAnError(t *testing.T) {
+	dir := t.TempDir()
+	tracePath := filepath.Join(dir, "trace.sqlite")
+	store, err := kerneltrace.NewSQLiteTraceStore(tracePath)
+	if err != nil {
+		t.Fatalf("open test store: %v", err)
+	}
+	defer store.Close(context.Background())
+
+	owner := "sub-tester-cancel"
+	decl, err := store.Append(context.Background(), kerneltrace.TrustedAppendContext, kerneltrace.AppendBatch{
+		AppendIntentID: owner + ":tool:1",
+		Groups: []kerneltrace.AppendGroup{{
+			TraceOwnerID: owner,
+			FactDrafts: []kerneltrace.RecordDraft{{
+				Mode:      kerneltrace.Declaration,
+				SchemaRef: "yaah.tool.bash.v1",
+				KindLabel: "bash",
+				Payload:   map[string]any{"tool": "bash", "args": `{"command":"ls"}`},
+			}},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("append declaration: %v", err)
+	}
+	if _, err := store.Append(context.Background(), kerneltrace.TrustedAppendContext, kerneltrace.AppendBatch{
+		AppendIntentID: owner + ":result:1",
+		Groups: []kerneltrace.AppendGroup{{
+			TraceOwnerID:  owner,
+			CausalParents: decl.FactIDs,
+			FactDrafts: []kerneltrace.RecordDraft{{
+				Mode:      kerneltrace.Capture,
+				SchemaRef: "yaah.tool.bash.v1.applied",
+				KindLabel: "bash:result",
+				Payload:   map[string]any{"tool": "bash", "outcome": "cancelled", "error": "context canceled"},
+			}},
+		}},
+	}); err != nil {
+		t.Fatalf("append capture: %v", err)
+	}
+
+	profile := subagentTraceProfile(context.Background(), tracestore.Config{DSN: tracePath}, owner)
+	if !strings.Contains(profile, "cancelled") {
+		t.Errorf("profile should read cancelled, got:\n%s", profile)
+	}
+	if strings.Contains(profile, "error: ") {
+		t.Errorf("a cancelled call must not read as an error, got:\n%s", profile)
+	}
+}
+
 func TestSubagentTraceProfile_NonexistentSession(t *testing.T) {
 	dir := t.TempDir()
 	tracePath := filepath.Join(dir, "trace.sqlite")

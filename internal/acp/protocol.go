@@ -539,6 +539,13 @@ const (
 	StatusInProgress = "in_progress"
 	StatusCompleted  = "completed"
 	StatusFailed     = "failed"
+	// StatusCancelled is an extension to the ACP tool-call status enum: the
+	// protocol defines only pending | in_progress | completed | failed, and
+	// none of them is true of a call the engine cancelled before it ran. The
+	// view sends this rather than claim failure or completion, and keeps the
+	// engine's explanation in the content so a client that does not know the
+	// value still shows what happened (yaah-77f1.3).
+	StatusCancelled = "cancelled"
 	// Compaction lifecycle statuses (CompactionUpdate.Status).
 	CompactionInProgress = "in_progress"
 	CompactionCompleted  = "completed"

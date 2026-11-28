@@ -9,6 +9,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/toolfmt"
+	"github.com/goatherdai/yaah/internal/types"
 )
 
 // View translates agent events into ACP session/update payloads.
@@ -227,10 +228,18 @@ func (v *View) SendTo(sessionID string, send updateSender, evt agent.Event) {
 		send(sessionID, call)
 	case *agent.ToolEndEvent:
 		callID := v.correlateID(e.Key, e.CallID, e.ID)
+		// A cancelled call never ran: it is neither a failure nor a
+		// completion. ACP's status enum has no value for that, so the view
+		// sends the extension status instead of mislabelling the call, and
+		// keeps the engine's explanation in the content (yaah-77f1.3).
+		status := StatusCompleted
+		if e.Outcome == types.ToolOutcomeCancelled {
+			status = StatusCancelled
+		}
 		update := ToolCallUpdate{
 			SessionUpdate: UpdateToolCallUpdate,
 			ToolCallID:    callID,
-			Status:        StatusCompleted,
+			Status:        status,
 			Content: []UpdateContent{{
 				Type:    "content",
 				Content: &ContentBlock{Type: "text", Text: e.Result},
@@ -239,13 +248,13 @@ func (v *View) SendTo(sessionID string, send updateSender, evt agent.Event) {
 		// File-modifying calls surface their change as a diff block so
 		// rendering clients (Zed) show a file diff instead of raw
 		// arguments; the plain result text keeps its own block.
-		if isEditClassTool(e.Name) && e.Error == "" {
+		if isEditClassTool(e.Name) && e.Error == "" && e.Outcome != types.ToolOutcomeCancelled {
 			if locs, diffs := diffWalker(e.Name, e.RawArgs); len(diffs) > 0 {
 				update.Locations = locs
 				update.Content = append(diffs, update.Content...)
 			}
 		}
-		if e.Error != "" {
+		if e.Error != "" && e.Outcome != types.ToolOutcomeCancelled {
 			update.Status = StatusFailed
 			update.Content = []UpdateContent{{
 				Type:    "content",
