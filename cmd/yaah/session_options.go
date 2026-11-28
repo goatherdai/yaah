@@ -11,6 +11,10 @@ import (
 	"github.com/goatherdai/yaah/internal/mcp"
 )
 
+// workUnitAutoName is the --work-unit NoOptDefVal sentinel: a bare flag
+// requests an auto-generated work-unit name rather than an empty string.
+const workUnitAutoName = "auto"
+
 // SessionOptions carries everything the CLI flags (and serve mode)
 // contribute to agent session construction.
 type SessionOptions struct {
@@ -48,6 +52,11 @@ type SessionOptions struct {
 	// out-of-workspace access.
 	WorkspaceAsk bool
 
+	// WorkUnitName is --work-unit/-w: create an isolated root worktree for
+	// this session's subagents. Empty means no work unit was requested;
+	// workUnitAutoName means generate a name.
+	WorkUnitName string
+
 	// OtelProcessors are extra span processors injected by serve mode
 	// (the in-memory BufferingSpanProcessor). Empty for normal runs.
 	OtelProcessors []sdktrace.SpanProcessor
@@ -82,5 +91,6 @@ func sessionOptionsFromFlags() SessionOptions {
 		WorkspaceRoot:      workspaceRoot,
 		AllowHomeAccess:    allowHomeAccess,
 		WorkspaceAsk:       workspaceAsk,
+		WorkUnitName:       workUnitName,
 	}
 }

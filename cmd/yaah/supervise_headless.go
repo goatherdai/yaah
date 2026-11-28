@@ -70,7 +70,7 @@ func registerHeadlessSupervisor(st *loopInfraStage, cfg *config.Config, snap *su
 		fmt.Fprintf(os.Stderr, "warning: supervisor.policy is %q but %v — no headless supervision loop will run\n", mode, err)
 		return
 	}
-	batchCfg := superviseBatchConfig(cfg, st.rootScopeID, superviseStopFunc(st.supervisorSvc))
+	batchCfg := superviseBatchConfigWithRoots(cfg, st.rootScopeID, superviseStopFunc(st.supervisorSvc), workUnitRootScopes(st))
 	host := &supervision.HeadlessHost{
 		// One batch per loop START, built late: a restarted loop begins with a
 		// clean tick counter, label map and claim table, exactly as agent mode's

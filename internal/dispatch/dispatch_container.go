@@ -468,6 +468,7 @@ func runDispatchContainerProposal(
 		parentID:    rt.RootScopeID,
 		mgr:         rt.ScopeManager,
 		repoPath:    rt.RepoPath,
+		workUnitID:  rt.WorkUnitID,
 		basisState:  basisState,
 		basisDigest: basisDigest,
 		artifactDir: dir,

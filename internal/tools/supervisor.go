@@ -139,6 +139,11 @@ type SupervisorTool struct {
 	// tracing for the rest of the process.
 	RootScopeID string
 
+	// RootScopeIDs is the full set of protected anchors: the session root
+	// plus every work-unit root. An empty set means only RootScopeID is
+	// protected, preserving pre-work-unit behavior.
+	RootScopeIDs []string
+
 	// ScopeManager is the session's scope registry (plan 07, H4):
 	// session-owned and injected by the wiring, like the run registry.
 	// Nil when tracing is disabled.
@@ -166,6 +171,18 @@ type SupervisorTool struct {
 	// per-agent tool facts the trace already holds. Nil when tracing is
 	// off — `snapshot` then says so instead of inventing agents.
 	Snapshot supervisionapi.SnapshotSource
+}
+
+func (t *SupervisorTool) isRootScope(id string) bool {
+	if t.RootScopeID != "" && id == t.RootScopeID {
+		return true
+	}
+	for _, root := range t.RootScopeIDs {
+		if root == id {
+			return true
+		}
+	}
+	return false
 }
 
 func (*SupervisorTool) Name() string { return "supervisor" }
@@ -234,7 +251,7 @@ func (t *SupervisorTool) Execute(ctx context.Context, args string) (string, erro
 		if raw.ScopeID == "" {
 			return "", fmt.Errorf("supervisor: scope_id required for halt")
 		}
-		if raw.ScopeID == t.RootScopeID && !t.HaltRoot {
+		if t.isRootScope(raw.ScopeID) && !t.HaltRoot {
 			return "", fmt.Errorf("supervisor: halting the session root requires the supervisor_halt_root opt-in (agents.default.supervisor_halt_root); it stops the session's current run and ends scope-tree supervision for this process. Halt a sub-agent scope instead (see list_scopes)")
 		}
 		return executeHalt(mgr, runs, raw.ScopeID)
@@ -242,7 +259,7 @@ func (t *SupervisorTool) Execute(ctx context.Context, args string) (string, erro
 		if raw.ScopeID == "" || raw.Guidance == "" {
 			return "", fmt.Errorf("supervisor: scope_id and guidance required for redirect")
 		}
-		if raw.ScopeID == t.RootScopeID {
+		if t.isRootScope(raw.ScopeID) {
 			// The root registration has no adoption loop: redirecting it
 			// cancels the session's run, promises a replacement that
 			// never starts, and leaves the claim jamming later redirects
@@ -255,7 +272,7 @@ func (t *SupervisorTool) Execute(ctx context.Context, args string) (string, erro
 		if raw.ScopeID == "" || raw.Guidance == "" {
 			return "", fmt.Errorf("supervisor: scope_id and guidance required for revert")
 		}
-		if raw.ScopeID == t.RootScopeID {
+		if t.isRootScope(raw.ScopeID) {
 			// The root registration has no adoption loop: reverting it
 			// cancels the session's run, promises a replacement that never
 			// starts, and leaves the claim jamming later redirects (PR #398

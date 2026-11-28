@@ -307,6 +307,11 @@ type Defaults struct {
 	// build caches, .env) must recreate them here, for example "npm ci".
 	RetainedWorktreeBootstrap string `yaml:"retained_worktree_bootstrap"`
 
+	// WorkUnits configures the isolated root worktree a session's subagent
+	// proposals are cut from. Enabling it binds retained dispatches to that
+	// root instead of the process cwd's repository.
+	WorkUnits WorkUnitsConfig `yaml:"work_units"`
+
 	// TurnCheckpointMax caps live turn checkpoints per sub-agent run;
 	// the oldest are pruned when the cap is reached. 0 = unlimited.
 	// (Per-turn checkpointing itself is enabled per role via
@@ -696,6 +701,7 @@ func defaultConfig() *Config {
 				EvidenceGuardNudge:     6,
 				RetryBackoffSecs:       1,
 				ReasoningProtect:       2,
+				WorkUnits:              WorkUnitsConfig{Root: DefaultWorkUnitsRoot},
 			},
 			SubAgent: SubAgentConfig{
 				MaxConcurrency:    3,
@@ -770,6 +776,7 @@ func Load() (*Config, error) {
 			// the parsed path.
 			cfg := defaultConfig()
 			normalizeWorkspace(&cfg.Workspace)
+			normalizeWorkUnits(&cfg.Agent.Default.WorkUnits)
 			return cfg, nil
 		}
 		return nil, fmt.Errorf("cannot read config %s: %w", path, err)
@@ -864,6 +871,7 @@ func Load() (*Config, error) {
 	}
 
 	normalizeWorkspace(&cfg.Workspace)
+	normalizeWorkUnits(&cfg.Agent.Default.WorkUnits)
 
 	return cfg, nil
 }

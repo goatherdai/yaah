@@ -141,11 +141,29 @@ type Report struct {
 //
 // A resolver error fails the recovery loudly: half-adopted sandboxes
 // are worse than none (the kernel's contract).
-func Recover(ctx context.Context, store *kerneltrace.SQLiteTraceStore, repoPath string, adoptRoots bool, stats *goatherd.RecoveryStats) (*goatherd.ScopeManager, *Report, error) {
+// WorktreeRepoResolver maps a recovered scope to the repository its
+// worktree was cut from. Work units make this per-scope: a proposal cut from
+// a root worktree W belongs to W, not to the session's canonical repo. A
+// nil resolver keeps the single-repo behavior.
+type WorktreeRepoResolver func(scopeID, path string) string
+
+func Recover(ctx context.Context, store *kerneltrace.SQLiteTraceStore, repoPath string, adoptRoots bool, stats *goatherd.RecoveryStats, resolvers ...WorktreeRepoResolver) (*goatherd.ScopeManager, *Report, error) {
 	if repoPath == "" {
 		return nil, nil, fmt.Errorf("no repository to re-adopt onto")
 	}
-	paths, err := scanWorktreePaths(ctx, store, repoPath)
+	var resolve WorktreeRepoResolver
+	if len(resolvers) > 0 {
+		resolve = resolvers[0]
+	}
+	repoFor := func(scopeID, path string) string {
+		if resolve != nil {
+			if repo := resolve(scopeID, path); repo != "" {
+				return repo
+			}
+		}
+		return repoPath
+	}
+	paths, err := scanWorktreePaths(ctx, store, repoPath, repoFor)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -163,7 +181,8 @@ func Recover(ctx context.Context, store *kerneltrace.SQLiteTraceStore, repoPath 
 			if !adoptRoots {
 				return nil, nil
 			}
-			return goatherdgit.NewLocalGitSandbox(repoPath, goatherdgit.WithCleanPolicy(goatherdgit.CleanPreserveUntracked)), nil
+			rootRepo := repoFor(scopeID, "")
+			return goatherdgit.NewLocalGitSandbox(rootRepo, goatherdgit.WithCleanPolicy(goatherdgit.CleanPreserveUntracked)), nil
 		case backend == "containerd":
 			// Deliberate non-adoption (D5): no re-adoptable identity.
 			return nil, nil
@@ -307,7 +326,7 @@ func Recover(ctx context.Context, store *kerneltrace.SQLiteTraceStore, repoPath 
 // entry — the exact "a worktree the trace cannot find is an orphan
 // recovery would never list" failure this design fights — and fails the
 // recovery loudly rather than being skipped.
-func scanWorktreePaths(ctx context.Context, store *kerneltrace.SQLiteTraceStore, trustedRepo string) (map[string]worktreeInfo, error) {
+func scanWorktreePaths(ctx context.Context, store *kerneltrace.SQLiteTraceStore, trustedRepo string, repoFor func(string, string) string) (map[string]worktreeInfo, error) {
 	paths := make(map[string]worktreeInfo)
 
 	forks, err := kerneltrace.ScanRecordsBySchema(ctx, store, goatherd.SchemaScopeForked)
@@ -320,7 +339,7 @@ func scanWorktreePaths(ctx context.Context, store *kerneltrace.SQLiteTraceStore,
 		if child == "" || path == "" {
 			continue // shared forks and unaddressed children have no record to read
 		}
-		paths[child] = worktreeInfo{path: path, repo: trustedRepo}
+		paths[child] = worktreeInfo{path: path, repo: repoFor(child, path)}
 	}
 
 	// Pre-rename traces carry the old fork ref (see
@@ -340,7 +359,7 @@ func scanWorktreePaths(ctx context.Context, store *kerneltrace.SQLiteTraceStore,
 		if _, covered := paths[child]; covered {
 			continue // the current-ref record owns this child
 		}
-		paths[child] = worktreeInfo{path: path, repo: trustedRepo}
+		paths[child] = worktreeInfo{path: path, repo: repoFor(child, path)}
 	}
 
 	records, err := kerneltrace.ScanRecordsBySchema(ctx, store, SchemaWorktreeProvisioned)
@@ -427,13 +446,39 @@ func WorktreeOwnedBy(repoPath, path string) bool {
 		return false // gitdir does not point into a git worktrees admin dir
 	}
 	gitDirOfWorktree := filepath.Dir(admin)
-	wantGitDir := filepath.Join(repoPath, ".git")
+	// The repo may itself be a linked worktree, where <repoPath>/.git is a
+	// FILE pointing into a shared admin dir. Compare against git's common
+	// directory instead; otherwise nested worktrees fail the ownership proof
+	// and janitor/prune refuse to reclaim them.
+	wantGitDir, err := gitCommonDir(context.Background(), repoPath)
+	if err != nil || wantGitDir == "" {
+		// A deregistered orphan's fake/minimal repo may not answer git
+		// rev-parse at all; fall back to the lexical .git directory, which
+		// still compares by filesystem identity through symlinked roots.
+		wantGitDir = filepath.Join(repoPath, ".git")
+	}
 	gotInfo, gerr := os.Stat(gitDirOfWorktree)
 	wantInfo, werr := os.Stat(wantGitDir)
 	if gerr != nil || werr != nil {
 		return false // the owning .git dir is gone: no longer a worktree of repoPath
 	}
 	return os.SameFile(gotInfo, wantInfo)
+}
+
+// gitCommonDir returns the absolute common .git directory for repoPath,
+// resolving linked worktrees whose .git is a file.
+func gitCommonDir(ctx context.Context, repoPath string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--path-format=absolute", "--git-common-dir")
+	cmd.Dir = repoPath
+	out, err := cmd.Output()
+	if err != nil {
+		return "", err
+	}
+	dir := strings.TrimSpace(string(out))
+	if dir == "" {
+		return "", fmt.Errorf("git common dir is empty for %s", repoPath)
+	}
+	return filepath.Abs(dir)
 }
 
 // IsRegisteredWorktree reports whether path is currently registered as

@@ -1,0 +1,83 @@
+package yaah
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/spf13/cobra"
+)
+
+// workUnitTree mirrors the real tree's persistent flags so the conflict guard
+// is exercised through cobra's parser, including NoOptDefVal on a bare -w.
+func workUnitTree() *cobra.Command {
+	root := &cobra.Command{Use: "yaah"}
+	root.PersistentFlags().StringP("work-unit", "w", "", "")
+	root.PersistentFlags().Lookup("work-unit").NoOptDefVal = workUnitAutoName
+	root.PersistentFlags().String("resume", "", "")
+	root.PersistentFlags().String("session", "", "")
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		return rejectWorkUnitWithResume(cmd)
+	}
+	root.Run = func(*cobra.Command, []string) {}
+	return root
+}
+
+func TestRejectWorkUnitWithResume(t *testing.T) {
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{"bare flag starts a new session", []string{"-w"}, ""},
+		{"named work unit starts a new session", []string{"--work-unit=wu-test"}, ""},
+		{"resume without work unit", []string{"--resume", "sess-123"}, ""},
+		{"work unit with resume", []string{"-w", "--resume", "sess-123"}, "--work-unit and --resume are mutually exclusive"},
+		{"work unit with session", []string{"-w=wu-test", "--session", "sess-123"}, "--work-unit and --session are mutually exclusive"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := workUnitTree()
+			root.SetArgs(tt.args)
+			root.SetOut(&bytes.Buffer{})
+			root.SetErr(&bytes.Buffer{})
+			err := root.Execute()
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Execute(%v): %v", tt.args, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("Execute(%v) = %v, want error containing %q", tt.args, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestSessionOptionsFromFlagsWorkUnit(t *testing.T) {
+	orig := workUnitName
+	t.Cleanup(func() { workUnitName = orig })
+
+	workUnitName = workUnitAutoName
+	if got := sessionOptionsFromFlags().WorkUnitName; got != workUnitAutoName {
+		t.Errorf("WorkUnitName = %q, want %q", got, workUnitAutoName)
+	}
+	workUnitName = "wu-named"
+	if got := sessionOptionsFromFlags().WorkUnitName; got != "wu-named" {
+		t.Errorf("WorkUnitName = %q, want wu-named", got)
+	}
+	workUnitName = ""
+	if got := sessionOptionsFromFlags().WorkUnitName; got != "" {
+		t.Errorf("WorkUnitName = %q, want empty", got)
+	}
+}
+
+func TestWorkUnitIsAnAgentFlag(t *testing.T) {
+	for _, name := range agentFlagNames {
+		if name == "work-unit" {
+			return
+		}
+	}
+	t.Error("work-unit must be in agentFlagNames or non-agent commands would silently accept it")
+}

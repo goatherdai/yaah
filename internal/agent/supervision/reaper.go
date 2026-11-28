@@ -103,6 +103,7 @@ type Reaper struct {
 	mgr         *goatherd.ScopeManager
 	runs        *Registry
 	rootScopeID string
+	rootScopes  *RootScopes
 
 	grace    time.Duration
 	interval time.Duration
@@ -118,6 +119,16 @@ type Reaper struct {
 	started   bool
 	stop      chan struct{}
 	stopped   chan struct{}
+}
+
+// ProtectRootScopes adds work-unit roots to the set of scopes the reaper
+// must keep alive. Call it before Start; the reaper owns no work unit during
+// initialization, so no locking is needed for this one-time registration.
+func (r *Reaper) ProtectRootScopes(ids ...string) {
+	if r.rootScopes == nil {
+		r.rootScopes = NewRootScopes()
+	}
+	r.rootScopes.Add(ids...)
 }
 
 // NewReaper builds a reaper. grace <= 0 selects DefaultReapGrace.
@@ -429,6 +440,7 @@ func (r *Reaper) liveSet() []string {
 	if r.rootScopeID != "" {
 		out = append(out, r.rootScopeID)
 	}
+	out = append(out, r.rootScopes.IDs()...)
 	r.pendingMu.RLock()
 	pending := r.pending
 	r.pendingMu.RUnlock()

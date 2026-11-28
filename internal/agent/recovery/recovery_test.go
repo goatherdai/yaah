@@ -297,7 +297,7 @@ func TestScanWorktreePaths_LegacyForkRecordsListed(t *testing.T) {
 	appendFork(legacySchemaScopeForked, "sess-old:fork:legacy:2", "scope:both-child", "/wt/both-legacy")
 	appendFork(goatherd.SchemaScopeForked, "sess-old:fork:new:2", "scope:both-child", "/wt/both-new")
 
-	paths, err := scanWorktreePaths(context.Background(), store, "/trusted/repo")
+	paths, err := scanWorktreePaths(context.Background(), store, "/trusted/repo", func(_, _ string) string { return "/trusted/repo" })
 	if err != nil {
 		t.Fatalf("scanWorktreePaths: %v", err)
 	}

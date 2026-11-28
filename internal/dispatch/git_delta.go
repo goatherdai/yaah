@@ -489,6 +489,8 @@ type proposalMeta struct {
 	ID             string `json:"id"`
 	SessionID      string `json:"session_id"`
 	ParentScopeID  string `json:"parent_scope_id"`
+	WorkUnitID     string `json:"work_unit_id,omitempty"`
+	RepoPath       string `json:"repo_path,omitempty"`
 	World          string `json:"world"`
 	Target         string `json:"target"`
 	Result         string `json:"result,omitempty"`
@@ -591,6 +593,7 @@ func persistGitDelta(
 		ID:                  id,
 		SessionID:           sessionID,
 		ParentScopeID:       parentScopeID,
+		RepoPath:            repoPath,
 		World:               "container",
 		Target:              target,
 		Result:              result,

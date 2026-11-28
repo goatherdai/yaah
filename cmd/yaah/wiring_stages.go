@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -804,10 +805,22 @@ type loopInfraStage struct {
 	wakeMgr        *wake.Manager
 	wakeHooks      *events.HookEmitter
 
-	scopeMgr      *goatherd.ScopeManager
-	traceStore    *kerneltrace.SQLiteTraceStore
-	traceBus      *kerneltrace.EffectBus
-	rootScopeID   string
+	scopeMgr    *goatherd.ScopeManager
+	traceStore  *kerneltrace.SQLiteTraceStore
+	traceBus    *kerneltrace.EffectBus
+	rootScopeID string
+
+	// Work-unit binding. Non-empty IDs mean subagent dispatches are cut
+	// from the isolated root worktree, not from the process cwd's repo.
+	// A work unit is durable by design (it may hold unsettled proposals), so
+	// the startup guard does not remove it on a later-stage failure; reclaim
+	// it with Refresh/Remove or the janitor once proposals are settled.
+	workUnitID           string
+	workUnitRepoPath     string
+	workUnitWorktreeRoot string
+	workUnitRootScopeID  string
+	workUnitError        error
+
 	runs          *supervision.Registry
 	supervisorSvc *supervision.Service
 	reaper        *supervision.Reaper
@@ -868,7 +881,12 @@ func buildLoopInfra(cfg *config.Config, opts SessionOptions, lc *sessionConfig, 
 	buildWakeEngine(st, cfg, ws, tr, mcps)
 	// retainCapable reports whether the session root can capture workspace
 	// state, which decides the retained lane further down.
-	retainCapable := buildGoatherdInfra(st, cfg, ws, tr)
+	retainCapable := buildGoatherdInfra(st, cfg, opts, ws, tr)
+	// An explicit -w that could not be provisioned is an error: silently
+	// falling back to the cwd repo would be a lie about the interface.
+	if opts.WorkUnitName != "" && st.workUnitError != nil {
+		return st, fmt.Errorf("work unit requested but unavailable: %w", st.workUnitError)
+	}
 
 	posture, err := wireDispatchPosture(st, cfg, opts, ws, retainCapable)
 	if err != nil {
@@ -1052,6 +1070,79 @@ func buildWakeEngine(st *loopInfraStage, cfg *config.Config, ws *workspaceStage,
 	})
 }
 
+// attachWorkUnit provisions the session's isolated root worktree and its own
+// root scope, after the session root exists so both share one scope manager
+// and trace store. It is a no-op unless -w was passed or work_units.enabled
+// is set. A container session has no host worktree to cut from, so it fails
+// closed rather than silently falling back to the process cwd's repo.
+func attachWorkUnit(st *loopInfraStage, cfg *config.Config, opts SessionOptions, mgr *goatherd.ScopeManager, repoPath string, isolated bool) (bool, error) {
+	// Empty means "flag absent"; the sentinel is an explicit request for an
+	// auto-named unit. Normalizing before this check made bare `-w` a no-op.
+	requested := opts.WorkUnitName != ""
+	name := opts.WorkUnitName
+	if name == workUnitAutoName {
+		name = ""
+	}
+	if !requested && !cfg.Agent.Default.WorkUnits.Enabled {
+		return false, nil
+	}
+	if !requested && opts.ResumeSessionID != "" {
+		// A fresh auto-named worktree on every resumed session would hide
+		// proposals sealed in the previous session's W. Refuse instead.
+		return false, fmt.Errorf("work_units.enabled cannot be combined with --resume: a new root worktree would strand sealed proposals; use -w to name the work unit explicitly")
+	}
+	if isolated {
+		return false, fmt.Errorf("work-unit root worktrees require a host session (no container worktree substrate)")
+	}
+	inv, err := dispatch.LoadWorkUnitInventory(repoPath)
+	if err != nil {
+		return false, fmt.Errorf("load work unit inventory: %w", err)
+	}
+	// Reconcile stale entries before provisioning so a killed run's worktree
+	// does not block a new unit with the same name.
+	if _, err := inv.Refresh(context.Background()); err != nil {
+		return false, fmt.Errorf("refresh work unit inventory: %w", err)
+	}
+	unit, err := inv.Create(context.Background(),
+		cfg.Agent.Default.WorkUnits.Root,
+		name,
+		cfg.Agent.Default.RetainedWorktreeBootstrap,
+	)
+	if err != nil {
+		return false, fmt.Errorf("create work unit: %w", err)
+	}
+	root, err := runner.CreateWorkUnitRootScope(mgr, unit.ID, unit.RootWorktree)
+	if err != nil {
+		// A worktree with no root scope is unusable; drop it rather than
+		// leaving a registered-but-orphaned unit in the inventory.
+		_ = inv.Remove(context.Background(), unit.ID, true)
+		return false, fmt.Errorf("create work unit root scope: %w", err)
+	}
+	st.workUnitID = unit.ID
+	st.workUnitRepoPath = unit.RootWorktree
+	st.workUnitWorktreeRoot = unit.WorktreeRoot
+	st.workUnitRootScopeID = root.ID()
+	return root.Sandbox() != nil, nil
+}
+
+// worktreeRepoResolver maps recovered scopes to the repository their
+// worktree was cut from. A work unit's root worktree W owns both its root
+// scope and every nested proposal worktree; everything else falls back to
+// the canonical repo.
+func worktreeRepoResolver(repoPath string, units []dispatch.WorkUnit) recovery.WorktreeRepoResolver {
+	return func(scopeID, path string) string {
+		for _, u := range units {
+			if scopeID == u.ID {
+				return u.RootWorktree
+			}
+			if path != "" && strings.HasPrefix(path, u.WorktreeRoot+string(filepath.Separator)) {
+				return u.RootWorktree
+			}
+		}
+		return repoPath
+	}
+}
+
 // buildGoatherdInfra brings up the session's supervision infrastructure: the
 // trace store, the recovered scope tree, the steering channel, the supervision
 // bridge, the root scope, the accept seam's effect sink and the advisory-rules
@@ -1063,7 +1154,7 @@ func buildWakeEngine(st *loopInfraStage, cfg *config.Config, ws *workspaceStage,
 // guard can close the store and the service on a failed startup. Tracing
 // degrades rather than fails, so there is no error return: a session without
 // supervision is a supported session.
-func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, ws *workspaceStage, tr *toolRegistryStage) bool {
+func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOptions, ws *workspaceStage, tr *toolRegistryStage) bool {
 	// Goatherd infrastructure: session-shared trace store, effect bus,
 	// and scope manager. Initialized before the task tool is built — the
 	// session's root scope (goatherd-adoption plan D1) must exist when
@@ -1091,6 +1182,9 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, ws *workspaceSta
 		store, bus, mgr, serr := pipeline.InitGoatherdInfrastructure(cfg.Agent.Default.TraceStoreConfig(), 0)
 		if serr != nil {
 			fmt.Fprintf(os.Stderr, "warning: goatherd trace store unavailable, continuing without a root scope: %v\n", serr)
+			if opts.WorkUnitName != "" || cfg.Agent.Default.WorkUnits.Enabled {
+				fmt.Fprintln(os.Stderr, "warning: a work unit was requested but tracing is unavailable, so no isolated root worktree was created")
+			}
 		}
 		// Scope recovery (adoption plan R1, decision D5): the trace is
 		// the registry — rebuild the scope tree, checkpoints, and
@@ -1113,8 +1207,16 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, ws *workspaceSta
 			// Plan 07 H5: the kernel's scan stats ride the recovery —
 			// the scan is O(history), and the cost stays visible long
 			// before it matters.
+			// Work units make repository ownership per-scope: a proposal
+			// worktree cut from a root worktree W belongs to W, not to the
+			// canonical repo. The inventory supplies that ancestry without
+			// deriving ownership from a squatter's own .git file.
+			var worktreeResolver recovery.WorktreeRepoResolver
+			if inv, ierr := dispatch.LoadWorkUnitInventory(repoPath); ierr == nil {
+				worktreeResolver = worktreeRepoResolver(repoPath, inv.List())
+			}
 			var stats goatherd.RecoveryStats
-			recovered, report, rerr := recovery.Recover(context.Background(), store, repoPath, ws.sessionSandbox == nil, &stats)
+			recovered, report, rerr := recovery.Recover(context.Background(), store, repoPath, ws.sessionSandbox == nil, &stats, worktreeResolver)
 			if rerr != nil {
 				fmt.Fprintf(os.Stderr, "warning: goatherd tracing disabled: scope recovery failed: %v\n", rerr)
 				store.Close(context.Background())
@@ -1229,6 +1331,26 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, ws *workspaceSta
 			// untouched. The bus is otherwise inert (its first
 			// consumer, per the adoption audit); disabled by config
 			// only, since tracing is already the opt-in.
+			// Work-unit root worktree (Phase 1): provisioned BEFORE the
+			// supervisor service starts so its root can be registered as a
+			// protected anchor without racing the drain loop.
+			wuRoots := workUnitRootScopes(st)
+			wuRepoPath := cfg.Agent.Default.RetainedRepoPath
+			if wuRepoPath == "" {
+				wuRepoPath = ws.cwd
+			}
+			if wuRepoPath == "" {
+				wuRepoPath, _ = os.Getwd()
+			}
+			wuCapable, werr := attachWorkUnit(st, cfg, opts, mgr, wuRepoPath, ws.sessionSandbox != nil)
+			if werr != nil {
+				st.workUnitError = werr
+				fmt.Fprintf(os.Stderr, "warning: work unit unavailable: %v — sub-agents use the session repository\n", werr)
+			} else if st.workUnitRootScopeID != "" {
+				wuRoots = supervision.NewRootScopes(st.workUnitRootScopeID)
+				retainCapable = wuCapable
+			}
+
 			supervisorCfg := cfg.Agent.Default.Supervisor
 			rules := supervision.AdvisoryRules{
 				DestructiveTool:         supervisorCfg.DestructiveRuleEnabled(),
@@ -1248,7 +1370,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, ws *workspaceSta
 				// haltRoot is the B3 gate: a rule-driven halt of the session root
 				// (the ctrl-C equivalent) dispatches only under the
 				// supervisor.halt_root opt-in.
-				st.supervisorSvc = supervision.NewService(mgr, bus, st.runs, rules, guardEnabled, cfg.Agent.Default.HaltRootEnabled(), st.rootScopeID)
+				st.supervisorSvc = supervision.NewServiceWithRoots(mgr, bus, st.runs, rules, guardEnabled, cfg.Agent.Default.HaltRootEnabled(), st.rootScopeID, wuRoots)
 				st.supervisorSvc.Start("yaah-supervisor-" + st.sessionID)
 			}
 		}
@@ -1394,6 +1516,10 @@ func buildDelegateTool(st *loopInfraStage, cfg *config.Config, lc *sessionConfig
 		RetainedRepoPath:     cfg.Agent.Default.RetainedRepoPath,
 		RetainedWorktreeRoot: cfg.Agent.Default.RetainedWorktreeRoot,
 		RetainedBootstrap:    cfg.Agent.Default.RetainedWorktreeBootstrap,
+		WorkUnitID:           st.workUnitID,
+		WorkUnitRepoPath:     st.workUnitRepoPath,
+		WorkUnitWorktreeRoot: st.workUnitWorktreeRoot,
+		WorkUnitRootScopeID:  st.workUnitRootScopeID,
 		DispatchWorlds:       posture.worlds,
 
 		// Host-side supervision (yaah-0nbb, design §4.8): a LATE-BINDING hook,
@@ -1424,6 +1550,9 @@ func startScopeReaper(st *loopInfraStage) {
 	// the dispatch cap; started with the session, stopped in the session
 	// close.
 	st.reaper = supervision.NewReaper(st.scopeMgr, st.runs, st.rootScopeID, 0)
+	if st.workUnitRootScopeID != "" {
+		st.reaper.ProtectRootScopes(st.workUnitRootScopeID)
+	}
 	st.reaper.SetPendingSource(st.taskTool.LiveDispatchScopeIDs)
 	// Resumed scopes (yaah-95ri.7): recovery re-admitted them from the
 	// trace, nothing in this process runs under them, and their unbridged
@@ -1626,8 +1755,11 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 
 		// Supervisor tool for sub-agent supervision (list_scopes/inject/halt/redirect/status/snapshot).
 		tr.reg.Register(&tools.SupervisorTool{
-			TraceDir:     cfg.Agent.Default.TracePath(),
-			RootScopeID:  st.rootScopeID,
+			TraceDir:    cfg.Agent.Default.TracePath(),
+			RootScopeID: st.rootScopeID,
+			// Work-unit roots are anchors too: halt/redirect/revert must
+			// refuse them exactly as they refuse the session root.
+			RootScopeIDs: workUnitRootScopes(st).IDs(),
 			ScopeManager: st.scopeMgr,
 			Runs:         st.runs,
 			Snapshot:     snapSrc,

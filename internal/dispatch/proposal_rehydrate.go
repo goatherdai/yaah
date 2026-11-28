@@ -162,6 +162,7 @@ func loadWorktreeProposals(reg *ProposalRegistry, mgr *goatherd.ScopeManager, re
 				parentID:       parent,
 				mgr:            mgr,
 				repoPath:       repoPath,
+				workUnitID:     meta.WorkUnitID,
 				reviewProposal: reviewProposal,
 				reviewFactID:   reviewFactID,
 				// A rehydrated worktree proposal cites the same declaration the
@@ -281,6 +282,7 @@ func loadGitDeltaProposal(dir, repoPath string, mgr *goatherd.ScopeManager, root
 		parentID:    rootScopeID,
 		mgr:         mgr,
 		repoPath:    repoPath,
+		workUnitID:  meta.WorkUnitID,
 		basisState:  basis.State,
 		basisDigest: basis.Digest,
 		artifactDir: dir,

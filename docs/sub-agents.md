@@ -360,6 +360,13 @@ recreated by `retained_worktree_bootstrap`. See
 [configuration.md](./configuration.md#retained-worktrees-and-turn-checkpoints)
 for the worktree prerequisites and tuning.
 
+`yaah -w[=name]` (or `agents.default.work_units.enabled: true`) puts one
+isolated root worktree between the orchestrator and its subagents: proposals
+are cut from and settle into that root instead of the launch repository.
+Several subagents can share it; `-w` starts a new session and cannot be
+combined with `--resume`. See
+[work-unit root worktrees](./configuration.md#work-unit-root-worktrees).
+
 ## Evidenced contracts
 
 Every sub-agent returns a structured response with a contract heading and

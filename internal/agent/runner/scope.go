@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 
 	goatherd "github.com/goatherdai/goatherd-runtime"
 	goatherdsandbox "github.com/goatherdai/goatherd-runtime/sandbox"
 	goatherdgit "github.com/goatherdai/goatherd-runtime/sandbox/git"
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
+	"github.com/goatherdai/yaah/internal/cwdpath"
 	"github.com/goatherdai/yaah/internal/jobs"
 )
 
@@ -74,17 +76,32 @@ var ErrRootTerminal = errors.New("recovered root scope is terminal")
 // scope, and only checkpoint capture is unavailable — which it would
 // have been anyway.
 func CreateRootScope(mgr *goatherd.ScopeManager, sessionID, repoPath string, isolated bool) (*goatherd.Scope, error) {
+	return CreateRootScopeWithOwner(mgr, sessionID, repoPath, isolated)
+}
+
+// CreateRootScopeWithOwner is CreateRootScope with an explicit scope owner.
+// The owner determines the scope ID (`scope:<owner>`) and the key used for
+// resume reattach. Ordinary sessions pass their session ID; work units pass
+// their own ID so several roots can coexist in one process.
+func CreateRootScopeWithOwner(mgr *goatherd.ScopeManager, ownerID, repoPath string, isolated bool) (*goatherd.Scope, error) {
 	// Resume reattach (adoption plan R2): --resume continues under
-	// the same session ID, so a recovered registry already holds the
+	// the same owner ID, so a recovered registry already holds the
 	// crashed run's root — reattach it instead of colliding.
 	// Recovery re-adopted its sandbox (or kept it pure-causal for an
 	// isolated session, matching the mode the resolver was given), so
 	// the scope tree resumes where it left off.
-	if scope, ok := mgr.Get("scope:" + sessionID); ok {
+	if scope, ok := mgr.Get("scope:" + ownerID); ok {
 		if scope.State() == goatherd.ScopeActive {
+			if strings.HasPrefix(ownerID, "wu:") && !workUnitSandboxMatches(scope, repoPath) {
+				return nil, fmt.Errorf("work unit root scope %s is bound to a different repository than %s", scope.ID(), repoPath)
+			}
 			return scope, nil
 		}
-		return nil, fmt.Errorf("%w: %s — it is terminal, so scope-tree supervision for this session ended; start a new session", ErrRootTerminal, scope.State())
+		ended := "scope-tree supervision for this session ended; start a new session"
+		if strings.HasPrefix(ownerID, "wu:") {
+			ended = "scope-tree supervision for this work unit ended; start a new work unit"
+		}
+		return nil, fmt.Errorf("%w: %s — it is terminal, so %s", ErrRootTerminal, scope.State(), ended)
 	}
 	var sb goatherdsandbox.Sandbox
 	if !isolated {
@@ -98,7 +115,45 @@ func CreateRootScope(mgr *goatherd.ScopeManager, sessionID, repoPath string, iso
 			}
 		}
 	}
-	return mgr.Create(sessionID, sb)
+	return mgr.Create(ownerID, sb)
+}
+
+// workUnitSandboxMatches checks that a reattached work-unit root still points
+// at the same repository. Recovery re-adopts roots with the session repo as
+// its trusted path, so without this check a resumed `scope:wu:*` could carry
+// the orchestrator's sandbox while the dispatch binds a different W.
+func workUnitSandboxMatches(scope *goatherd.Scope, repoPath string) bool {
+	sb := scope.Sandbox()
+	if sb == nil {
+		return true // pure-causal roots carry no path to disagree about
+	}
+	addressed, ok := sb.(interface{ Address() string })
+	if !ok {
+		return true
+	}
+	want, err := cwdpath.Canonical(repoPath)
+	if err != nil {
+		return false
+	}
+	got, err := cwdpath.Canonical(addressed.Address())
+	if err != nil {
+		return false
+	}
+	wantInfo, wantErr := os.Stat(want)
+	gotInfo, gotErr := os.Stat(got)
+	return wantErr == nil && gotErr == nil && os.SameFile(wantInfo, gotInfo)
+}
+
+// CreateWorkUnitRootScope creates the root scope a work unit's subagent
+// proposals fork from. The owner is the work unit's own ID (`wu:<name>`),
+// yielding `scope:wu:<name>`; the sandbox is the in-place git backend over
+// the isolated root worktree, so fork baselines and settlement digests all
+// describe that worktree rather than the orchestrator's cwd.
+func CreateWorkUnitRootScope(mgr *goatherd.ScopeManager, workUnitID, rootWorktree string) (*goatherd.Scope, error) {
+	if !strings.HasPrefix(workUnitID, "wu:") {
+		return nil, fmt.Errorf("invalid work unit ID %q: want wu:<name>", workUnitID)
+	}
+	return CreateRootScopeWithOwner(mgr, workUnitID, rootWorktree, false)
 }
 
 // createSubAgentScope creates the sub-agent's execution scope (adoption

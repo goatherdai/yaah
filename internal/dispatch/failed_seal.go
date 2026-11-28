@@ -121,6 +121,7 @@ func newFailedSealProposal(h *goatherd.FailedSeal, mgr *goatherd.ScopeManager, r
 		authorityPlanDigest: meta.AuthorityPlanDigest,
 		world:               "worktree",
 		repoPath:            rt.RepoPath,
+		workUnitID:          rt.WorkUnitID,
 		status:              "seal_failed",
 		failedSeal:          h,
 		// The seal's own legible basis record, read back from the metadata this

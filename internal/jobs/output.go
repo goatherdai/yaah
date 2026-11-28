@@ -95,6 +95,11 @@ type SubAgentParams struct {
 	// workspace and process cwd (the default behaviour).
 	Workdir string
 
+	// WorkUnitID names the work-unit root this dispatch belongs to. It is
+	// reserved for Phase 2 per-dispatch routing; Phase 1 binding happens at
+	// construction time in RetainedRuntime, so no current consumer reads it.
+	WorkUnitID string
+
 	// Lane names the dispatch lane for trace aggregation: "shared" or
 	// "retained". Empty means unknown (older callers/tests).
 	Lane string

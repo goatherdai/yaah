@@ -72,7 +72,10 @@ func init() {
 		otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
 			slog.Debug("otel export error", "err", err)
 		}))
-		return rejectAgentFlagsOnNonAgentCommands(cmd)
+		if err := rejectAgentFlagsOnNonAgentCommands(cmd); err != nil {
+			return err
+		}
+		return rejectWorkUnitWithResume(cmd)
 	}
 	rootCmd.PersistentFlags().StringVarP(&approvalOverride,
 		"approval", "a", "",
@@ -98,6 +101,11 @@ func init() {
 	rootCmd.PersistentFlags().BoolVar(&workspaceAsk,
 		"workspace-ask", false,
 		"prompt before denying out-of-workspace file access instead of hard-rejecting (only meaningful with --workspace)")
+	rootCmd.PersistentFlags().StringVarP(&workUnitName,
+		"work-unit", "w", "",
+		"create an isolated work-unit root worktree for this session (bare flag uses an auto-generated name)")
+	// pflag NoOptDefVal: a bare --work-unit/-w requests an auto-named root.
+	rootCmd.PersistentFlags().Lookup("work-unit").NoOptDefVal = workUnitAutoName
 }
 
 var approvalOverride string
@@ -112,3 +120,4 @@ var directiveOverrides []string
 var workspaceRoot string
 var allowHomeAccess bool
 var workspaceAsk bool
+var workUnitName string

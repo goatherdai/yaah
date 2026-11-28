@@ -27,14 +27,18 @@ const maxDurableTranscriptBytes = 8 << 20 // 8 MiB
 // The conversation rides separately in SealOptions.Snapshot and the diff is
 // retained by the seal itself, so neither is duplicated here.
 type retainedProposalMeta struct {
-	ID            string              `json:"id,omitempty"`
-	SessionID     string              `json:"session_id,omitempty"`
-	ParentScopeID string              `json:"parent_scope_id,omitempty"`
-	Result        string              `json:"result,omitempty"`
-	RunErr        string              `json:"run_err,omitempty"`
-	StopReason    string              `json:"stop_reason,omitempty"`
-	Params        jobs.SubAgentParams `json:"params,omitempty"`
-	TimeoutMS     int64               `json:"timeout_ms,omitempty"`
+	ID            string `json:"id,omitempty"`
+	SessionID     string `json:"session_id,omitempty"`
+	ParentScopeID string `json:"parent_scope_id,omitempty"`
+	// WorkUnitID and RepoPath name the root this dispatch was bound to, so a
+	// rehydrated proposal can still cite the repository it settles into.
+	WorkUnitID string              `json:"work_unit_id,omitempty"`
+	RepoPath   string              `json:"repo_path,omitempty"`
+	Result     string              `json:"result,omitempty"`
+	RunErr     string              `json:"run_err,omitempty"`
+	StopReason string              `json:"stop_reason,omitempty"`
+	Params     jobs.SubAgentParams `json:"params,omitempty"`
+	TimeoutMS  int64               `json:"timeout_ms,omitempty"`
 	// TranscriptOmitted records that the conversation exceeded the snapshot
 	// bound and was dropped rather than truncated.
 	TranscriptOmitted bool `json:"transcript_omitted,omitempty"`
