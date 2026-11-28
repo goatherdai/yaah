@@ -21,6 +21,12 @@ type ToolEnd struct {
 	Duration time.Duration
 	// Error selects the block's terminal state: Error rather than Done.
 	Error bool
+	// Interrupted selects the Interrupted state: the call produced no result
+	// because the engine cancelled it before it ran. Summary and Result have
+	// nothing to show in that state, so they are ignored — the block takes the
+	// shape the turn-end sweep and the restored transcript give an
+	// interrupted row (yaah-77f1).
+	Interrupted bool
 }
 
 // Settlement classifies how one tool end event met the transcript's blocks.
@@ -73,7 +79,10 @@ func (m *Model) SettleTool(key string, end ToolEnd) Settlement {
 	}
 
 	state := toolblock.Done
-	if end.Error {
+	switch {
+	case end.Interrupted:
+		state = toolblock.Interrupted
+	case end.Error:
 		state = toolblock.Error
 	}
 	switch {
@@ -93,7 +102,7 @@ func (m *Model) SettleTool(key string, end ToolEnd) Settlement {
 // sealTool writes one settlement outcome into the block at index i and marks
 // the painted rows stale.
 func (m *Model) sealTool(i int, state toolblock.State, end ToolEnd) {
-	m.items[i].ToolBlock.Seal(state, end.Summary, end.Result, end.Duration)
+	m.items[i].ToolBlock.SealState(state, end.Summary, end.Result, end.Duration)
 	m.items[i].gen++
 	m.dirty = dirtyFull
 }

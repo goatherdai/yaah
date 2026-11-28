@@ -25,11 +25,58 @@ type Step struct {
 	// use this field rather than appending to Messages — PostModel output
 	// is overwritten by the dispatch phase, which rebuilds Messages from
 	// the Loop's local slice.
+	//
+	// Append through stripCalls, never directly: a stripped call also needs the
+	// start/end event pair the live view renders, and stripCalls records the
+	// call with its row.
 	SynthesizedResults []types.Message
+
+	// stripped pairs each middleware-synthesized result with the call it
+	// answers, so the dispatch phase can publish the call's events with its
+	// real name and arguments. Unexported and written only by recordStripped,
+	// which only stripCalls calls: the row, its call and the removal from the
+	// batch cannot drift apart.
+	stripped []StrippedCall
 
 	// InlineDropped counts calls dropped by inline_limit this turn, for
 	// the dispatch phase's verbose OTel "inline.truncated" event.
 	InlineDropped int
+}
+
+// StrippedCall is one tool call a middleware removed from the batch before
+// dispatch: the call itself, the result row synthesized in its place, and the
+// status that row carries. The dispatch phase publishes the call's start/end
+// event pair from it, so the live view and a resumed transcript agree about a
+// call the engine decided not to run (yaah-77f1).
+type StrippedCall struct {
+	Call    types.ToolCall
+	Result  types.Message
+	Outcome types.ToolOutcome
+}
+
+// recordStripped answers a stripped call: it appends the synthesized result
+// the model will see and records the call with that row, so the dispatch
+// phase can publish the call's start/end event pair. Called only by
+// stripCalls, which has already removed the call from the batch, so the row,
+// its call and the removal cannot drift apart. A row without a status is
+// recorded as a failure rather than as an unknown — a synthesized row must
+// never persist as unknown, or the resume projection would fall back to
+// reading its text.
+func (s *Step) recordStripped(call types.ToolCall, row types.Message) {
+	if !row.Outcome.Known() {
+		row.Outcome = types.ToolOutcomeError
+	}
+	s.SynthesizedResults = append(s.SynthesizedResults, row)
+	s.stripped = append(s.stripped, StrippedCall{Call: call, Result: row, Outcome: row.Outcome})
+}
+
+// TakeStrippedCalls returns the calls stripped this turn and clears the
+// record, so a Step that is reused (or checkpointed) carries no stale calls
+// into the next turn.
+func (s *Step) TakeStrippedCalls() []StrippedCall {
+	calls := s.stripped
+	s.stripped = nil
+	return calls
 }
 
 // ToolResult holds the outcome of a single tool execution for middleware inspection.

@@ -117,10 +117,16 @@ func (t *App) addToolStart(gen uint64, key, name, args string) {
 	if loss, ok := t.ledger.takeForStart(gen, key); ok {
 		if loss.hasEnd {
 			state := toolblock.Done
-			if loss.end.Error {
+			switch {
+			case loss.end.Interrupted:
+				// A cancelled end inherited by its own start: the call never
+				// ran, so the block opens in the state the resumed transcript
+				// projects for that row rather than as a success.
+				state = toolblock.Interrupted
+			case loss.end.Error:
 				state = toolblock.Error
 			}
-			tb.Seal(state, loss.end.Summary, loss.end.Result, loss.end.Duration)
+			tb.SealState(state, loss.end.Summary, loss.end.Result, loss.end.Duration)
 		} else if loss.endLost {
 			tb.Interrupt()
 		}

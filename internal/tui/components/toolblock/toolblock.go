@@ -195,6 +195,19 @@ func (b *Block) Interrupt() {
 	b.tag = "interrupted"
 }
 
+// SealState applies a terminal state to the block. Interrupted means the call
+// produced no result, so tag and result have nothing to show: the block takes
+// the same shape Interrupt produces, which is what the turn-end sweep and the
+// restored transcript render for their interrupted blocks. Every other state
+// goes through Seal.
+func (b *Block) SealState(state State, tag, result string, dur time.Duration) {
+	if state == Interrupted {
+		b.Interrupt()
+		return
+	}
+	b.Seal(state, tag, result, dur)
+}
+
 func (b *Block) Render() string { return b.RenderCtx(colors.RenderCtx{Theme: b.theme}) }
 
 func (b *Block) RenderCtx(ctx colors.RenderCtx) string {

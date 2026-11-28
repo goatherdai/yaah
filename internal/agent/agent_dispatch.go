@@ -78,17 +78,26 @@ func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 	// event below so a view can pair them and no later run's call can ever
 	// settle this one's block (yaah-77f1).
 	key := toolCallKey(ctx, d.toolID)
+	// The run's turn id, carried on both events: the same value the run's
+	// persisted message rows carry as turn_id.
+	turnID := toolCallScope(ctx)
 	observability.RecordToolGoroutine(ctx, d.call.Function.Name, "spawned")
 
 	if err := d.acquire(ctx); err != nil {
-		results <- toolExecResult{idx: d.idx, callID: d.call.ID, name: d.call.Function.Name, args: d.call.Function.Arguments, content: "cancelled", err: err}
+		// The call never started: it was queued for a concurrency slot and the
+		// run ended first. Its result row is still persisted (the model's batch
+		// needs an answer for the call id), so the live view must see the call
+		// too — without this pair the transcript shows nothing while a resume
+		// shows a block. Cancelled, not error: nothing ran and nothing failed.
+		d.publishNeverStarted(turnID, key, err)
+		results <- toolExecResult{idx: d.idx, callID: d.call.ID, name: d.call.Function.Name, args: d.call.Function.Arguments, content: "cancelled", err: err, outcome: types.ToolOutcomeCancelled}
 		return
 	}
 	defer d.release()
 
 	if l.broker != nil {
 		observability.RecordToolGoroutine(ctx, d.call.Function.Name, "publish_start")
-		l.broker.PublishMustDeliver(&events.ToolStartEvent{Key: key, ID: d.toolID, CallID: d.call.ID, Name: d.call.Function.Name, Args: d.abbreviated, RawArgs: d.call.Function.Arguments})
+		l.broker.PublishMustDeliver(&events.ToolStartEvent{Key: key, ID: d.toolID, CallID: d.call.ID, Name: d.call.Function.Name, Args: d.abbreviated, RawArgs: d.call.Function.Arguments, TurnID: turnID})
 		observability.RecordToolGoroutine(ctx, d.call.Function.Name, "published")
 	}
 
@@ -160,7 +169,7 @@ func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 	var res string
 	var err error
 	if allowed {
-		res, err = l.Registry.Execute(runCtx, d.call.Function.Name, d.call.Function.Arguments)
+		res, err = d.executeTool(runCtx)
 	} else {
 		err = refusal
 	}
@@ -252,6 +261,7 @@ func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 			Outcome:     outcome,
 			Truncated:   truncated,
 			ResultBytes: resultBytes,
+			TurnID:      turnID,
 		}
 		if err != nil {
 			evt.Error = err.Error()
@@ -291,7 +301,60 @@ func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 	// it receives this value, so a deferred fold would race the parent's next
 	// turn (and its final usage flush).
 	d.finishSubAgent()
-	results <- toolExecResult{idx: d.idx, callID: d.call.ID, name: d.call.Function.Name, args: d.call.Function.Arguments, content: res, dur: duration, err: err, meta: supervisionMeta}
+	results <- toolExecResult{idx: d.idx, callID: d.call.ID, name: d.call.Function.Name, args: d.call.Function.Arguments, content: res, dur: duration, err: err, meta: supervisionMeta, outcome: outcome}
+}
+
+// executeTool runs the registered tool, converting a panic inside it into a
+// returned error.
+//
+// This is the ONE recover on the tool path, and it sits where it has to: on
+// the dispatch goroutine, wrapping the single call that runs third-party code
+// (a tool implementation, an MCP client, a sub-agent runner). Before it, a
+// panicking tool unwound this goroutine and took the process with it, losing
+// the debounced rows the run had not flushed yet. Converted this way, a panic
+// is indistinguishable to the rest of the dispatch from a tool that returned
+// an error: the loop publishes ToolEndEvent{Outcome: error}, persists the row
+// with status error, records the trace capture, and carries on to the next
+// turn.
+//
+// Nothing broader is recovered here: a panic in the loop's own goroutine, or
+// in a view's HandleEvent, is a defect in yaah rather than in a tool, and it
+// must not be laundered into a tool error.
+func (d *toolDispatch) executeTool(ctx context.Context) (res string, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("tool panicked; reported as a tool error",
+				"tool", d.call.Function.Name, "panic", r)
+			res = ""
+			err = fmt.Errorf("tool panicked: %v", r)
+		}
+	}()
+	return d.loop.Registry.Execute(ctx, d.call.Function.Name, d.call.Function.Arguments)
+}
+
+// publishNeverStarted publishes the start/end pair for a call the run
+// cancelled while it waited for a concurrency slot. Both events use the same
+// key the executed path would have used, so a view creates and settles exactly
+// one block, and the end carries the cancelled status the persisted row does.
+func (d *toolDispatch) publishNeverStarted(turnID, key string, err error) {
+	l := d.loop
+	if l.broker == nil {
+		return
+	}
+	l.broker.PublishMustDeliver(&events.ToolStartEvent{Key: key, ID: d.toolID, CallID: d.call.ID, Name: d.call.Function.Name, Args: d.abbreviated, RawArgs: d.call.Function.Arguments, TurnID: turnID})
+	l.broker.PublishMustDeliver(&events.ToolEndEvent{
+		Key:         key,
+		ID:          d.toolID,
+		CallID:      d.call.ID,
+		Name:        d.call.Function.Name,
+		Args:        d.abbreviated,
+		RawArgs:     d.call.Function.Arguments,
+		Result:      "cancelled",
+		Outcome:     types.ToolOutcomeCancelled,
+		ResultBytes: len("cancelled"),
+		Error:       err.Error(),
+		TurnID:      turnID,
+	})
 }
 
 // acquire gates the call on the sub-agent semaphore (foreground tasks)

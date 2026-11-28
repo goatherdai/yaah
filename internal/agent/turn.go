@@ -8,6 +8,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/goatherdai/yaah/internal/agent/events"
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/observability"
 	"github.com/goatherdai/yaah/internal/prompts"
@@ -159,10 +160,16 @@ func (l *Loop) executeToolPhase(turnCtx context.Context, iter int, msg types.Mes
 		))
 	}
 
-	// Middleware (approval, inline_limit) may have stripped tool calls
-	// before dispatch; their synthesized results must enter the
+	// Middleware (approval, inline_limit, supervisor guard) may have stripped
+	// tool calls before dispatch; their synthesized results must enter the
 	// conversation ahead of the executed-call results so every
-	// tool_call_id on the assistant message is answered.
+	// tool_call_id on the assistant message is answered. Each stripped call
+	// also gets the start/end pair the live view renders: without it the
+	// model's batch shows a call the transcript never mentions, while a resume
+	// derives a block from the persisted row.
+	for _, sc := range (*step).TakeStrippedCalls() {
+		l.publishStrippedCall(turnCtx, sc)
+	}
 	for _, m := range (*step).SynthesizedResults {
 		*messages = append(*messages, m)
 		l.Persister.Persist(m)
@@ -197,6 +204,57 @@ func (l *Loop) injectWrapUpNotice(req *types.ChatRequest, turnSpan trace.Span, r
 			attribute.Int("maxturns.remaining", remaining),
 		))
 	}
+}
+
+// publishStrippedCall publishes the start/end event pair for a call a
+// middleware removed before dispatch, so the live view shows the call the
+// model's batch contained and settles it with the status its persisted row
+// carries (yaah-77f1).
+//
+// The key is minted by the executed path's own helper from the run's dispatch
+// ordinal (toolCallKey), and the ordinal is spent here — before any dispatch
+// of this turn — so a stripped call's key cannot collide with an executed
+// call's. A delegate's pair is published too: the views already route delegate
+// events to the sub-agent pane and draw no tool block for them.
+func (l *Loop) publishStrippedCall(ctx context.Context, sc pipeline.StrippedCall) {
+	if l.broker == nil {
+		return
+	}
+	ordinal := l.toolIDGen.Add(1)
+	key := toolCallKey(ctx, ordinal)
+	turnID := toolCallScope(ctx)
+	name := sc.Call.Function.Name
+	args := abbreviateArgs(sc.Call.Function.Arguments, 80)
+
+	l.broker.PublishMustDeliver(&events.ToolStartEvent{
+		Key:     key,
+		ID:      ordinal,
+		CallID:  sc.Call.ID,
+		Name:    name,
+		Args:    args,
+		RawArgs: sc.Call.Function.Arguments,
+		TurnID:  turnID,
+	})
+	end := &events.ToolEndEvent{
+		Key:     key,
+		ID:      ordinal,
+		CallID:  sc.Call.ID,
+		Name:    name,
+		Args:    args,
+		RawArgs: sc.Call.Function.Arguments,
+		Result:  sc.Result.Content,
+		Outcome: sc.Outcome,
+		TurnID:  turnID,
+		// The row is the engine's whole report for this call, so what a
+		// consumer shows as the outcome is exactly what the model was told.
+		ResultBytes: len(sc.Result.Content),
+	}
+	// A refusal is a failure to the model and renders as one; a call that was
+	// merely abandoned carries no error (see types.ToolOutcomeCancelled).
+	if sc.Outcome == types.ToolOutcomeError {
+		end.Error = sc.Result.Content
+	}
+	l.broker.PublishMustDeliver(end)
 }
 
 // injectBudgetExhaustedNotice appends the notice used on the iteration

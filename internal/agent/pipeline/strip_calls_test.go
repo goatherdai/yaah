@@ -140,3 +140,47 @@ func TestStripCalls(t *testing.T) {
 		}
 	})
 }
+
+// A stripped call is recorded with its row so the dispatch phase can publish
+// its event pair, and the row carries the decision's outcome: error for a
+// refusal, cancelled when a middleware dropped the call for capacity. The
+// record and the removal come from the same owner, so a call can never be
+// both recorded as stripped and kept (yaah-77f1).
+func TestStripCallsRecordsStrippedCallsWithOutcome(t *testing.T) {
+	msg := &types.Message{ToolCalls: []types.ToolCall{{ID: "a"}, {ID: "b"}, {ID: "c"}}}
+	step := &Step{}
+	n := stripCalls(msg, step, func(_ int, tc types.ToolCall) stripDecision {
+		switch tc.ID {
+		case "a":
+			return stripDecision{keep: true}
+		case "b":
+			return stripDecision{reason: "denied"}
+		default:
+			return stripDecision{reason: "dropped", outcome: types.ToolOutcomeCancelled}
+		}
+	}, nil)
+	if n != 2 || len(msg.ToolCalls) != 1 || msg.ToolCalls[0].ID != "a" {
+		t.Fatalf("dropped %d, kept %v; want 2 dropped and only a kept", n, msg.ToolCalls)
+	}
+	stripped := step.TakeStrippedCalls()
+	if len(stripped) != 2 || len(step.SynthesizedResults) != 2 {
+		t.Fatalf("stripped %d, synthesized %d; want 2 of each", len(stripped), len(step.SynthesizedResults))
+	}
+	if stripped[0].Call.ID != "b" || stripped[0].Outcome != types.ToolOutcomeError ||
+		stripped[0].Result.ToolCallID != "b" || step.SynthesizedResults[0].Content != "denied" || stripped[0].Result.Content != "denied" {
+		t.Errorf("first record = %+v, want call b as an error refusal sharing the synthesized row", stripped[0])
+	}
+	if stripped[1].Call.ID != "c" || stripped[1].Outcome != types.ToolOutcomeCancelled || step.SynthesizedResults[1].Outcome != types.ToolOutcomeCancelled {
+		t.Errorf("second record = %+v, want call c as cancelled with a cancelled row", stripped[1])
+	}
+	if len(step.TakeStrippedCalls()) != 0 {
+		t.Error("TakeStrippedCalls did not clear the record")
+	}
+	for _, sc := range stripped {
+		for _, tc := range msg.ToolCalls {
+			if tc.ID == sc.Call.ID {
+				t.Errorf("call %s is both recorded as stripped and kept", tc.ID)
+			}
+		}
+	}
+}

@@ -32,9 +32,21 @@ func TestInlineLimitMiddleware_TruncatesAndSynthesizes(t *testing.T) {
 	}
 	// A synthesized row carries its outcome explicitly: the call never ran,
 	// and an unknown status would let the resume projection read its text
-	// and show it as a success (yaah-77f1).
-	if got := step.SynthesizedResults[0].Outcome; got != types.ToolOutcomeError {
-		t.Errorf("synthesized outcome = %q, want %q", got, types.ToolOutcomeError)
+	// and show it as a success (yaah-77f1). Cancelled rather than error: the
+	// engine dropped the call for capacity, so nothing was wrong with it and
+	// no refusal happened — an error status would tell the model (and a
+	// replaying view) that the call failed.
+	if got := step.SynthesizedResults[0].Outcome; got != types.ToolOutcomeCancelled {
+		t.Errorf("synthesized outcome = %q, want %q", got, types.ToolOutcomeCancelled)
+	}
+	// The stripped call is recorded with its row, so the dispatch phase can
+	// publish the call's own events.
+	stripped := step.TakeStrippedCalls()
+	if len(stripped) != 1 || stripped[0].Call.ID != "2" || stripped[0].Outcome != types.ToolOutcomeCancelled {
+		t.Fatalf("stripped calls = %+v, want call 2 recorded as cancelled", stripped)
+	}
+	if len(step.TakeStrippedCalls()) != 0 {
+		t.Error("TakeStrippedCalls did not clear the record")
 	}
 }
 
