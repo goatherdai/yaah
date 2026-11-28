@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.233.0](https://github.com/goatherdai/yaah/compare/v0.232.0...v0.233.0) (2026-11-28)
+
+
+### Features
+
+* **tui:** per-block inspection — Ctrl+O toggles the block at the top of the view; expanded blocks show the full arguments (yaah-77f1 child 6) ([#497](https://github.com/goatherdai/yaah/issues/497)) ([81f3aa3](https://github.com/goatherdai/yaah/commit/81f3aa3c6f3ca2a0938cc14a202a7c23db535b97))
+
+
+### Bug Fixes
+
+* **acpclient:** deny external ACP agent permission requests by default (yaah-mow8 PR A) ([#498](https://github.com/goatherdai/yaah/issues/498)) ([53f3c74](https://github.com/goatherdai/yaah/commit/53f3c7450d56a69153d4ac54b24d235ba9d8114b))
+
 ## [0.232.0](https://github.com/goatherdai/yaah/compare/v0.231.1...v0.232.0) (2026-11-28)
 
 
