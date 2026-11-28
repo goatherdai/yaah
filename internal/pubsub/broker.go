@@ -9,6 +9,11 @@ import (
 const (
 	defaultMustDeliverTimeout = 50 * time.Millisecond
 	defaultBufferSize         = 4096
+	// minPerSubWait floors the pass-2 share a single full subscriber may
+	// wait for, so a large subscriber count cannot shrink every share to
+	// zero. The hard bound on the whole call stays the shared deadline:
+	// once it passes, remaining subscribers are dropped without a wait.
+	minPerSubWait = time.Millisecond
 )
 
 // subscriber is one broker subscription. Subscriptions are held by pointer
@@ -77,7 +82,7 @@ func (b *Broker[T]) countDropped(s *subscriber[T]) {
 // countMustDropped accounts one must-deliver event that did not reach s's
 // channel: it moves every counter countDropped moves plus the wedged-view
 // signal on both the subscription and the broker aggregate. Every drop site
-// on the must-deliver paths (deliverMust, both its budget-expiry arms) goes
+// on the must-deliver paths (deliverMust, both of its pass-2 arms) goes
 // through this helper, which is what keeps MustDropped an exact subset of
 // Dropped.
 func (b *Broker[T]) countMustDropped(s *subscriber[T]) {
@@ -105,12 +110,12 @@ func (b *Broker[T]) Publish(event T) {
 // PublishMustDeliver delivers the event to every subscriber, waiting up to
 // mustDeliverTimeout for the fan-out as a whole.
 //
-// The timeout is a single total budget shared by all subscribers, not a
-// per-subscriber allowance: a stalled subscriber consumes the budget and
-// every later one is counted as dropped without a send attempt, so the
-// call is bounded by mustDeliverTimeout regardless of subscriber count.
-// The delivered/dropped accounting is unchanged — each subscriber is
-// counted exactly once.
+// Delivery is two-pass (see deliverMust): subscribers with buffer room are
+// served without blocking first, then the full ones share the remaining
+// budget under a per-subscriber cap, so one stalled subscriber cannot
+// consume what the others need. The call is bounded by mustDeliverTimeout
+// regardless of subscriber count, and the delivered/dropped accounting is
+// unchanged — each subscriber is counted exactly once.
 //
 // It holds the read lock for the duration of delivery on purpose: the
 // write-lock holders (Close, Unsubscribe) close subscriber channels, and
@@ -143,27 +148,55 @@ func (b *Broker[T]) TryPublishMustDeliver(event T) bool {
 }
 
 // deliverMust fans event out to every current subscriber under one shared
-// deadline. The caller holds the read lock and has verified the broker is
-// open. Once the deadline fires the remaining subscribers are counted as
-// dropped without a send attempt, so delivered+dropped still accounts for
-// every subscriber.
+// deadline, in two passes. The caller holds the read lock and has verified
+// the broker is open.
+//
+// Pass 1 tries every subscriber without blocking: a subscriber whose buffer
+// has room is served immediately and consumes no budget, so no subscriber
+// can be starved by a stalled one ahead of it. Pass 2 revisits only the
+// subscribers whose buffers were full, waiting up to min(perSub, remaining)
+// each: the shared deadline bounds the whole call regardless of subscriber
+// count, while the per-subscriber cap bounds any single subscriber's share
+// so one stuck buffer cannot consume what the others need. Budget not spent
+// by earlier subscribers rolls over to later ones — a stuck subscriber gets
+// the whole budget only when nobody else wants it. Every drop goes through
+// countMustDropped, so delivered+dropped still accounts for every
+// subscriber exactly once.
 func (b *Broker[T]) deliverMust(event T) {
-	timer := time.NewTimer(b.mustDeliverTimeout)
-	defer timer.Stop()
-	expired := false
+	if len(b.subs) == 0 {
+		return
+	}
+	deadline := time.Now().Add(b.mustDeliverTimeout)
+	perSub := b.mustDeliverTimeout / time.Duration(len(b.subs))
+	if perSub < minPerSubWait {
+		perSub = minPerSubWait
+	}
+
+	// Pass 1: non-blocking try; buffers with room cost nothing.
+	var stuck []*subscriber[T]
 	for _, s := range b.subs {
-		if expired {
-			b.countMustDropped(s)
-			continue
-		}
 		select {
 		case s.ch <- event:
 			b.countDelivered(s)
-		case <-timer.C:
-			// The single fan-out budget is spent; every remaining
-			// subscriber is counted dropped without a send attempt.
+		default:
+			stuck = append(stuck, s)
+		}
+	}
+
+	// Pass 2: full buffers share what's left, capped per subscriber.
+	for _, s := range stuck {
+		wait := min(perSub, time.Until(deadline))
+		if wait <= 0 {
 			b.countMustDropped(s)
-			expired = true
+			continue
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case s.ch <- event:
+			timer.Stop()
+			b.countDelivered(s)
+		case <-timer.C:
+			b.countMustDropped(s)
 		}
 	}
 }
