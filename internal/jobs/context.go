@@ -374,6 +374,43 @@ func CaptureSubAgentDenials(ctx context.Context, denials []SubAgentDenial) {
 	}
 }
 
+// SubAgentApproveFn answers one permission request a sub-agent raised with
+// its caller (today: an external ACP agent's session/request_permission).
+// tool is the external agent's tool name and args its raw input; the answer
+// is final for that one request. Absent hook means no approval bridge is
+// attached, which the runner treats as deny — the fail-safe direction for a
+// call yaah's tool layer never sees.
+type SubAgentApproveFn func(ctx context.Context, tool, args string) bool
+
+// subAgentApproveKey stores the approval hook a session installs when it
+// runs in ask mode, so an external agent's permission request reaches the
+// user through the same control-plane path as a yaah tool ask instead of
+// being denied (yaah-mow8).
+type subAgentApproveKey struct{}
+
+// WithSubAgentApprove stores fn in ctx so the sub-agent runner can surface
+// permission requests to the session's approval bridge. A nil fn installs
+// nothing: the value's absence IS the deny posture, so a nil must never
+// displace an installed hook up the context chain.
+func WithSubAgentApprove(ctx context.Context, fn SubAgentApproveFn) context.Context {
+	if fn == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, subAgentApproveKey{}, fn)
+}
+
+// SubAgentApproveFrom returns the approval hook stored in ctx, or nil when
+// the dispatch carries no bridge.
+func SubAgentApproveFrom(ctx context.Context) SubAgentApproveFn {
+	if ctx == nil {
+		return nil
+	}
+	if fn, ok := ctx.Value(subAgentApproveKey{}).(SubAgentApproveFn); ok {
+		return fn
+	}
+	return nil
+}
+
 // SubAgentConfinement is the confinement a sub-agent run actually had: the jail
 // the runner resolved, whether it was established, and whether it survived the
 // run. It exists so a caller outside the runner can cite the enforcement a run

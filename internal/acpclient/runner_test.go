@@ -2,6 +2,7 @@ package acpclient
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"strings"
@@ -22,6 +23,8 @@ type fakeAgent struct {
 	askPermission      bool
 	permissionGranted  bool
 	permissionSelected string
+	permissionTool     string
+	permissionInput    string
 	stopReason         acp.StopReason
 	block              bool
 	blockSession       bool
@@ -98,9 +101,14 @@ func (a *fakeAgent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.Prompt
 		return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, ctx.Err()
 	}
 	if a.askPermission {
+		call := acp.ToolCallUpdate{}
+		if a.permissionTool != "" {
+			call.Name = acp.PatchSet(a.permissionTool)
+			call.RawInput = acp.PatchSet(json.RawMessage(a.permissionInput))
+		}
 		resp, err := a.conn.RequestPermission(ctx, acp.RequestPermissionRequest{
 			SessionId: p.SessionId,
-			ToolCall:  acp.ToolCallUpdate{},
+			ToolCall:  call,
 			Options:   permissionOptions(a.alwaysFirst),
 		})
 		if err != nil {
@@ -343,6 +351,106 @@ func TestRunnerPermissionDeniedByDefault(t *testing.T) {
 	}
 	if len(denials) != 1 || !strings.Contains(denials[0].Reason, "deny") {
 		t.Fatalf("denials = %+v", denials)
+	}
+}
+
+// TestRunnerPermissionApprovalBridge (yaah-mow8 PR B): without the
+// auto-approve opt-in, a permission request goes to the session approval
+// hook installed on the dispatch context. An approval selects allow_once;
+// a denial selects a reject option and records a denial that names the
+// session approval policy rather than the bare deny posture.
+func TestRunnerPermissionApprovalBridge(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		approved bool
+		wantSel  string
+		wantDeny string
+	}{
+		{name: "bridge_approves", approved: true, wantSel: "allow"},
+		{name: "bridge_denies", approved: false, wantSel: "reject", wantDeny: "session approval policy"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			agent := &fakeAgent{reply: "ok", askPermission: true}
+			r := New(Manifest{Name: "fake", Command: "fake"})
+			r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
+				return wire(t, agent, c), nil
+			}
+			consulted := false
+			bridge := func(_ context.Context, tool, args string) bool {
+				consulted = tool != "" && args == ""
+				return tc.approved
+			}
+			var denials []jobs.SubAgentDenial
+			ctx := jobs.WithSubAgentDenials(context.Background(), &denials)
+			ctx = jobs.WithSubAgentApprove(ctx, bridge)
+			if _, err := r.Run(ctx, "go", jobs.SubAgentParams{}); err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			if agent.permissionSelected != tc.wantSel {
+				t.Fatalf("selected = %q, want %q", agent.permissionSelected, tc.wantSel)
+			}
+			if !consulted {
+				t.Fatal("approval bridge was not consulted")
+			}
+			if tc.wantDeny == "" {
+				if len(denials) != 0 {
+					t.Fatalf("denials = %+v, want none", denials)
+				}
+				return
+			}
+			if len(denials) != 1 || !strings.Contains(denials[0].Reason, tc.wantDeny) {
+				t.Fatalf("denials = %+v, want one naming %q", denials, tc.wantDeny)
+			}
+		})
+	}
+}
+
+// TestRunnerPermissionAutoApproveSkipsBridge (yaah-mow8 PR B): the per-agent
+// auto-approve opt-in is an explicit trust decision in configuration — when
+// it is set, the request never waits on the session bridge.
+func TestRunnerPermissionAutoApproveSkipsBridge(t *testing.T) {
+	agent := &fakeAgent{reply: "allowed", askPermission: true}
+	r := New(Manifest{Name: "fake", Command: "fake", AutoApprove: true})
+	r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
+		return wire(t, agent, c), nil
+	}
+	consulted := false
+	ctx := jobs.WithSubAgentApprove(context.Background(), func(context.Context, string, string) bool {
+		consulted = true
+		return false
+	})
+	if _, err := r.Run(ctx, "go", jobs.SubAgentParams{}); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if consulted {
+		t.Fatal("auto-approve must not consult the session approval bridge")
+	}
+	if !agent.permissionGranted {
+		t.Fatal("permission request was not auto-approved")
+	}
+}
+
+// TestRunnerPermissionBridgeSeesToolCall (yaah-mow8 PR B): the bridge
+// receives the external agent's tool name and raw input so the approval
+// prompt shows what is being allowed.
+func TestRunnerPermissionBridgeSeesToolCall(t *testing.T) {
+	agent := &fakeAgent{reply: "ok", askPermission: true}
+	agent.permissionTool = "shell"
+	agent.permissionInput = `{"command":"rm -rf /"}`
+	r := New(Manifest{Name: "fake", Command: "fake"})
+	r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
+		return wire(t, agent, c), nil
+	}
+	var seenTool, seenArgs string
+	ctx := jobs.WithSubAgentApprove(context.Background(), func(_ context.Context, tool, args string) bool {
+		seenTool, seenArgs = tool, args
+		return true
+	})
+	if _, err := r.Run(ctx, "go", jobs.SubAgentParams{}); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if seenTool != "shell" || seenArgs != `{"command":"rm -rf /"}` {
+		t.Fatalf("bridge saw tool=%q args=%q, want shell and the raw input", seenTool, seenArgs)
 	}
 }
 

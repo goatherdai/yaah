@@ -237,8 +237,11 @@ subagent or a workflow `delegate` node. Configure the agent under
 credentials and configuration, and delivers its final text as a normal report;
 it cannot use yaah's worktree/settlement lanes or permission middleware. By
 default every permission request the external agent asks for is denied and
-recorded as a denial; set `auto_approve: true` on the agent to answer with
-`allow_once` as an explicit per-agent trust decision. See
+recorded as a denial; in an interactive `ask` session the request is surfaced
+to the user through the same approval prompt as a yaah tool ask, and a
+user approval grants that one request. Set `auto_approve: true` on the agent
+to answer with `allow_once` without asking — an explicit per-agent trust
+decision. See
 [workflows.md](./workflows.md#node-kinds) and
 [configuration.md](./configuration.md#agent-reference).
 

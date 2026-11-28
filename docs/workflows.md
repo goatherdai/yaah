@@ -118,8 +118,11 @@ Notes worth knowing per kind:
   permission middleware. The child is started in the session workspace (or the
   manifest's `cwd`), but yaah cannot sandbox the external process — treat the
   configured ACP agent as trusted code. Permission requests are denied by
-  default; setting `auto_approve: true` on the agent answers them with
-  `allow_once` as an explicit per-agent trust decision. Persistent
+  default; an interactive session in `ask` mode prompts the user instead,
+  and setting `auto_approve: true` on the agent answers them with
+  `allow_once` without asking — an explicit per-agent trust decision. A
+  standalone `yaah workflow run` has no approval surface, so there the
+  deny default stands. Persistent
   `allow_always` grants are not enabled by any config key. Descendants
   spawned by the external agent are not reaped by yaah.
 - **`fanout`/`loop`** bodies are node lists; each item/iteration mints body
