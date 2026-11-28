@@ -882,9 +882,10 @@ func buildLoopInfra(cfg *config.Config, opts SessionOptions, lc *sessionConfig, 
 	// retainCapable reports whether the session root can capture workspace
 	// state, which decides the retained lane further down.
 	retainCapable := buildGoatherdInfra(st, cfg, opts, ws, tr)
-	// An explicit -w that could not be provisioned is an error: silently
-	// falling back to the cwd repo would be a lie about the interface.
-	if opts.WorkUnitName != "" && st.workUnitError != nil {
+	// A requested work unit that could not be provisioned is an error:
+	// silently falling back to the cwd repo would be a lie about the
+	// interface and about work_units.enabled.
+	if (opts.WorkUnitName != "" || cfg.Agent.Default.WorkUnits.Enabled) && st.workUnitError != nil {
 		return st, fmt.Errorf("work unit requested but unavailable: %w", st.workUnitError)
 	}
 
@@ -1132,7 +1133,10 @@ func attachWorkUnit(st *loopInfraStage, cfg *config.Config, opts SessionOptions,
 func worktreeRepoResolver(repoPath string, units []dispatch.WorkUnit) recovery.WorktreeRepoResolver {
 	return func(scopeID, path string) string {
 		for _, u := range units {
-			if scopeID == u.ID {
+			// Fork records carry the owner form; root recovery passes the
+			// full kernel scope ID. Accept both so a work-unit root is
+			// re-adopted onto W, not onto the canonical repo.
+			if scopeID == u.ID || scopeID == "scope:"+u.ID {
 				return u.RootWorktree
 			}
 			if path != "" && strings.HasPrefix(path, u.WorktreeRoot+string(filepath.Separator)) {

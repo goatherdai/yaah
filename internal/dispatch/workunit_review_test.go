@@ -47,6 +47,39 @@ func TestWorkUnitCreateRejectsSymlinkEscape(t *testing.T) {
 	}
 }
 
+func TestWorkUnitCreateRejectsRepositoryRoot(t *testing.T) {
+	repo := workUnitRepo(t)
+	inv, err := LoadWorkUnitInventory(repo)
+	if err != nil {
+		t.Fatalf("LoadWorkUnitInventory: %v", err)
+	}
+	if _, err := inv.Create(context.Background(), ".", "root-escape", ""); err == nil || !strings.Contains(err.Error(), "repository root") {
+		t.Fatalf("root parent = %v, want repository-root error", err)
+	}
+	exclude, err := os.ReadFile(filepath.Join(repo, ".git", "info", "exclude"))
+	if err != nil {
+		t.Fatalf("read exclude: %v", err)
+	}
+	if strings.Contains(string(exclude), "./") {
+		t.Errorf("repository-root escape wrote an exclude entry:\n%s", exclude)
+	}
+}
+
+func TestRecordedRepoPath(t *testing.T) {
+	dir := t.TempDir()
+	got, err := recordedRepoPath(dir, "/fallback")
+	if err != nil || got != dir {
+		t.Fatalf("recordedRepoPath(existing) = %q, %v", got, err)
+	}
+	got, err = recordedRepoPath("", "/fallback")
+	if err != nil || got != "/fallback" {
+		t.Fatalf("recordedRepoPath(empty) = %q, %v", got, err)
+	}
+	if _, err := recordedRepoPath(filepath.Join(dir, "missing"), "/fallback"); err == nil {
+		t.Error("a missing recorded repo must fail closed")
+	}
+}
+
 func TestWorkUnitCreateFailsWhenExcludeCannotBeWritten(t *testing.T) {
 	repo := workUnitRepo(t)
 	// A directory at the exclude path makes os.OpenFile fail on all platforms.

@@ -50,7 +50,10 @@ func TestWorktreeRepoResolver(t *testing.T) {
 	units := []dispatch.WorkUnit{{ID: "wu:alpha", RootWorktree: root, WorktreeRoot: root + "/.yaah/goatherd-worktrees"}}
 	resolve := worktreeRepoResolver(repo, units)
 	if got := resolve("wu:alpha", ""); got != root {
-		t.Errorf("root scope repo = %q, want %q", got, root)
+		t.Errorf("root scope owner repo = %q, want %q", got, root)
+	}
+	if got := resolve("scope:wu:alpha", ""); got != root {
+		t.Errorf("root scope ID repo = %q, want %q", got, root)
 	}
 	if got := resolve("scope:child", nested); got != root {
 		t.Errorf("proposal repo = %q, want %q", got, root)

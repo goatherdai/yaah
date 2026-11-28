@@ -447,6 +447,11 @@ func resolveWorkUnitParent(repo, rootParent string) (string, error) {
 	if rel, err := filepath.Rel(repo, resolved); err != nil || escapesRepo(rel) {
 		return "", fmt.Errorf("work unit root %s escapes repository %s", parent, repo)
 	}
+	if filepath.Clean(resolved) == filepath.Clean(repo) {
+		// Excluding "." would hide the whole repository from git status,
+		// making its tracked content look evacuable to CleanPreserveUntracked.
+		return "", fmt.Errorf("work unit root %s must not be the repository root", parent)
+	}
 	return filepath.Clean(resolved), nil
 }
 

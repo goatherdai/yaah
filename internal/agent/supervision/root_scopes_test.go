@@ -92,7 +92,7 @@ func TestReaperProtectsWorkUnitRoots(t *testing.T) {
 }
 
 func TestServiceProtectsWorkUnitRoots(t *testing.T) {
-	s := &Service{rootScopeID: "scope:session"}
+	s := &Service{rootScopeID: "scope:session", rootScopes: NewRootScopes()}
 	s.ProtectRootScopes("scope:wu:alpha")
 	if !s.isRootScope("scope:session") || !s.isRootScope("scope:wu:alpha") {
 		t.Error("session and work-unit roots must both be protected")

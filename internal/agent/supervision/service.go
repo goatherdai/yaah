@@ -651,6 +651,11 @@ func NewService(mgr *goatherd.ScopeManager, bus *kerneltrace.EffectBus, runs *Re
 // Passing the roots at construction avoids registering them after Start has
 // launched the drain loop.
 func NewServiceWithRoots(mgr *goatherd.ScopeManager, bus *kerneltrace.EffectBus, runs *Registry, rules AdvisoryRules, shellGuard, haltRoot bool, rootScopeID string, roots *RootScopes) *Service {
+	// Keep the pointer non-nil for the service's lifetime so the drain loop
+	// never races a late pointer assignment.
+	if roots == nil {
+		roots = NewRootScopes()
+	}
 	errorThreshold := rules.ErrorRateThreshold
 	if errorThreshold <= 0 {
 		errorThreshold = defaultErrorRateThreshold
@@ -1164,9 +1169,8 @@ func (s *Service) deliverHalt(scopeID, reason string) {
 // method remains for composition paths that construct the service before a
 // work unit is known, and is safe to call while the drain loop runs.
 func (s *Service) ProtectRootScopes(ids ...string) {
-	if s.rootScopes == nil {
-		s.rootScopes = NewRootScopes()
-	}
+	// Constructors install a non-nil set; this method only mutates it under
+	// RootScopes' own lock, so it is safe to call after Start.
 	s.rootScopes.Add(ids...)
 }
 
