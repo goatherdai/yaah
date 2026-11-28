@@ -99,18 +99,18 @@ func TestBackendOnThisHost(t *testing.T) {
 // left 1942 runner.test processes live and OOMed the machine on 2026-11-28.
 func TestMaybeRunTrampoline_NestingGuard(t *testing.T) {
 	t.Run("ordinary argv is untouched", func(t *testing.T) {
-		t.Setenv(trampolineActiveEnv, "")
+		t.Setenv(TrampolineActiveEnv, "")
 		if code, handled := MaybeRunTrampoline([]string{"exe", "not-a-sentinel"}); handled || code != 0 {
 			t.Fatalf("ordinary argv = (%d, %v), want (0, false)", code, handled)
 		}
-		if got := os.Getenv(trampolineActiveEnv); got != "" {
+		if got := os.Getenv(TrampolineActiveEnv); got != "" {
 			t.Errorf("ordinary argv marked the tree: %q", got)
 		}
 	})
 
 	for _, sentinel := range []string{landlock.ExecSentinel, landlock.ProbeSentinel, landlock.NetProbeSentinel} {
 		t.Run("refuses nested "+sentinel, func(t *testing.T) {
-			t.Setenv(trampolineActiveEnv, "1")
+			t.Setenv(TrampolineActiveEnv, "1")
 			// A marked tree must refuse before landlock runs anything, whatever
 			// the rest of argv looks like.
 			if code, handled := MaybeRunTrampoline([]string{"exe", sentinel, "{}", "go", "version"}); !handled || code != landlock.ConfineFailedRC {
@@ -120,13 +120,13 @@ func TestMaybeRunTrampoline_NestingGuard(t *testing.T) {
 	}
 
 	t.Run("marks the tree before delegating", func(t *testing.T) {
-		t.Setenv(trampolineActiveEnv, "")
+		t.Setenv(TrampolineActiveEnv, "")
 		// Too few args: landlock fails closed without confining or exec'ing, so
 		// this exercises the marking step without a platform dependency.
 		if code, handled := MaybeRunTrampoline([]string{"exe", landlock.ExecSentinel}); !handled || code != landlock.ConfineFailedRC {
 			t.Fatalf("short sentinel argv = (%d, %v), want (%d, true)", code, handled, landlock.ConfineFailedRC)
 		}
-		if got := os.Getenv(trampolineActiveEnv); got != "1" {
+		if got := os.Getenv(TrampolineActiveEnv); got != "1" {
 			t.Errorf("process tree not marked: got %q, want %q", got, "1")
 		}
 	})
