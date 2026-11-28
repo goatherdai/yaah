@@ -84,13 +84,14 @@ type Runner struct {
 	// the prompt text.
 	SystemPrompt string
 
-	// AutoApprove selects an allow option for permission requests. It
-	// defaults to false — an external agent's tool calls bypass yaah's
-	// approval middleware, so approving them is an explicit trust
+	// AutoApprove selects an allow option for permission requests without
+	// asking. It defaults to false — an external agent's tool calls bypass
+	// yaah's approval middleware, so approving them is an explicit trust
 	// decision made per agent in configuration — and only allow_once is
-	// selected unless PermitAllowAlways is set. With it off, every
-	// permission request is answered with a reject option and recorded
-	// as a denial.
+	// selected unless PermitAllowAlways is set. With it off, a permission
+	// request goes to the session approval bridge when one is attached to
+	// the dispatch context (an ask session prompts the user; yaah-mow8) and
+	// is otherwise answered with a reject option and recorded as a denial.
 	AutoApprove bool
 
 	// PermitAllowAlways opts into persistent (allow_always) grants. Off
@@ -200,7 +201,12 @@ func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentPar
 		defer cancel()
 	}
 
-	collector := &collector{autoApprove: r.AutoApprove, permitAllowAlways: r.PermitAllowAlways}
+	collector := &collector{
+		autoApprove:       r.AutoApprove,
+		permitAllowAlways: r.PermitAllowAlways,
+		approve:           jobs.SubAgentApproveFrom(ctx),
+		approveCtx:        ctx,
+	}
 	var conn *connection
 	if r.connect != nil {
 		conn, err = r.connect(ctx, collector, cwd)

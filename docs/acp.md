@@ -14,8 +14,9 @@ deliberately out of scope (Tier 3).
   configured via `agents.subagent.acp_agents` and a role's `backend: acp`.
   It is a separate, stdio-only client used by `delegate` and workflow nodes;
   this server implementation is unchanged. Permission requests from the
-  external agent are denied by default (`auto_approve: true` per agent is
-  the explicit opt-in). See
+  external agent are denied by default; an interactive session in `ask`
+  mode surfaces them to the user through the approval prompt instead
+  (`auto_approve: true` per agent is the non-interactive opt-in). See
   [workflows.md](./workflows.md#node-kinds).
 
 ## Overview

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/tools"
 )
 
@@ -285,5 +286,43 @@ func TestInstallControlBridgesWithoutQuestionTool(t *testing.T) {
 	installControlBridges(sess, ctrlSurface{ch: make(chan control.Msg, 1)})
 	if sess.approveCallFn == nil {
 		t.Fatal("approval bridge missing for a session without a question tool")
+	}
+}
+
+// TestSubAgentApproveCtx (yaah-mow8 PR B): only an ask session with an
+// attached call-id bridge installs the sub-agent approval hook, and the
+// hook forwards the external agent's request with the empty call id — the
+// identity shape a surface renders without a tool_call row.
+func TestSubAgentApproveCtx(t *testing.T) {
+	apprCall := func(ctx context.Context, callID, name, args string) bool {
+		return callID == "" && name == "shell" && args != ""
+	}
+	for _, tc := range []struct {
+		name string
+		call func(ctx context.Context, callID, name, args string) bool
+		mode string
+		want bool
+	}{
+		{name: "ask_installs", call: apprCall, mode: "ask", want: true},
+		{name: "allow_installs_nothing", call: apprCall, mode: "allow"},
+		{name: "deny_installs_nothing", call: apprCall, mode: "deny"},
+		{name: "no_bridge_installs_nothing", call: nil, mode: "ask"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := subAgentApproveCtx(context.Background(), tc.call, tc.mode)
+			fn := jobs.SubAgentApproveFrom(ctx)
+			if tc.want && fn == nil {
+				t.Fatal("approval hook missing")
+			}
+			if !tc.want {
+				if fn != nil {
+					t.Fatal("approval hook installed for a posture that must deny")
+				}
+				return
+			}
+			if !fn(context.Background(), "shell", `{"command":"ls"}`) {
+				t.Fatal("hook did not forward tool and args with an empty call id")
+			}
+		})
 	}
 }

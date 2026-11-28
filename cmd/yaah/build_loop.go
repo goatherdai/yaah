@@ -49,6 +49,14 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string) (string, bo
 		loop.ApproveFn = appr
 	}
 
+	// External ACP sub-agents (yaah-mow8): in an ask session with an
+	// approval bridge attached, route their permission requests through
+	// the same control-plane path as a yaah tool ask. Every other posture
+	// leaves the hook off the dispatch context, which acpclient treats as
+	// deny — allowing an unsandboxed agent's tools stays the explicit
+	// per-agent opt-in (agents.subagent.acp_agents.<name>.auto_approve).
+	ctx = subAgentApproveCtx(ctx, apprCall, s.ApprovalMode())
+
 	// Wire continuation callback for max iterations (UI modes: TUI, Web, ACP).
 	// REPL mode handles this differently (inline prompt in repl_loop.go).
 	if v != nil && ctrl != nil {

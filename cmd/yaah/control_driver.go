@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/workflow/exec"
@@ -99,6 +100,23 @@ func installControlBridges(sess *agentSession, surface control.Surface) {
 	// prompt instead of running out AnswerTimeout.
 	sess.SetApproveCallFn(func(ctx context.Context, callID, name, args string) bool {
 		return control.Approve(ctx, surface, callID, name, args)
+	})
+}
+
+// subAgentApproveCtx installs the sub-agent approval bridge on the run
+// context: an external ACP agent's permission request rides the session's
+// call-id-aware approval seam to the surface, with an empty call id — the
+// request is the external agent's, so there is no yaah tool_call row to
+// correlate, the same identity shape the path-validator asks use
+// (yaah-mow8). Only an ask session installs it; allow and deny leave the
+// dispatch context bare, and acpclient's bare posture is deny unless the
+// agent opted into auto_approve.
+func subAgentApproveCtx(ctx context.Context, apprCall func(ctx context.Context, callID, name, args string) bool, mode string) context.Context {
+	if apprCall == nil || mode != "ask" {
+		return ctx
+	}
+	return jobs.WithSubAgentApprove(ctx, func(ctx context.Context, tool, args string) bool {
+		return apprCall(ctx, "", tool, args)
 	})
 }
 
