@@ -253,6 +253,12 @@ func (l *Loop) publishStrippedCall(ctx context.Context, sc pipeline.StrippedCall
 	// merely abandoned carries no error (see types.ToolOutcomeCancelled).
 	if sc.Outcome == types.ToolOutcomeError {
 		end.Error = sc.Result.Content
+		if end.Error == "" {
+			// An empty refusal reason is a legal strip (stripDecision); a
+			// consumer that settles from Error must not then read the
+			// refusal as a success (yaah-77f1).
+			end.Error = "tool call refused"
+		}
 	}
 	l.broker.PublishMustDeliver(end)
 }

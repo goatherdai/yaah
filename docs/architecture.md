@@ -1371,8 +1371,8 @@ Events published during streaming and tool execution:
 | `TokenDeltaEvent` | Each streamed content delta | `Text string` |
 | `ThinkingEvent` | Each reasoning/thinking delta | `Text string` |
 | `FlushEvent` | Model finishes a streaming segment | `Content string` |
-| `ToolStartEvent` | Before tool execution | `Key string` (session-unique call identity); `ID int64` (run-scoped ordinal, not an identity); `Name, Args string`; `TurnID string` (the run's turn id) |
-| `ToolEndEvent` | After tool execution | `Key string`; `ID int64` (run-scoped ordinal, not an identity); `Name, Args, Result, Error string`; `Duration time.Duration`; `Outcome types.ToolOutcome` (structured status: ok, error or cancelled; zero value = unknown); `Truncated bool` (the cutter's verdict); `ResultBytes int` (untruncated size); `TurnID string` (the run's turn id, same value as the rows' `turn_id`) |
+| `ToolStartEvent` | Before tool execution — also for a call the engine never runs (cancelled while queued, or removed by middleware), immediately followed by its end | `Key string` (session-unique call identity); `ID int64` (run-scoped ordinal, not an identity); `Name, Args string`; `TurnID string` (the run's turn id) |
+| `ToolEndEvent` | After tool execution — or right after the start for a call the engine never ran | `Key string`; `ID int64` (run-scoped ordinal, not an identity); `Name, Args, Result, Error string`; `Duration time.Duration`; `Outcome types.ToolOutcome` (structured status: ok, error or cancelled; zero value = unknown); `Truncated bool` (the cutter's verdict); `ResultBytes int` (untruncated size); `TurnID string` (the run's turn id, same value as the rows' `turn_id`) |
 | `SubAgentStartEvent` | Sub-agent begins | `SubAgentID, Role, Model, Prompt string` |
 | `SubAgentEndEvent` | Sub-agent completes | `SubAgentID, Role, Model, Prompt, Error, Result string`; `Duration time.Duration` |
 | `DoneEvent` | Agent loop finishes | `Response, Error, FinishReason, ResponseModel string`; `ContextTokens, ContextWindow, LastPromptTokens, LastPromptTokensInclusive int`; `Usage` |

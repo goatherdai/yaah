@@ -101,7 +101,11 @@ func (t *App) HandleEvent(event agent.Event) {
 				// applyToolResult) instead of claiming a failure the call never
 				// had. Nothing else about the end depends on this branch.
 				t.settleToolEnd(gen, key, transcript.ToolEnd{Duration: e.Duration, Interrupted: true})
-			case e.Error != "":
+			case e.Outcome == types.ToolOutcomeError || e.Error != "":
+				// The status decides; Error is the fallback for an end that
+				// carries no outcome. A refusal with an empty reason is an
+				// error end with empty text and must not fall through to the
+				// success rendering below (yaah-77f1).
 				t.settleToolEnd(gen, key, transcript.ToolEnd{
 					Summary:  e.Name + " \u274C",
 					Result:   e.Error,

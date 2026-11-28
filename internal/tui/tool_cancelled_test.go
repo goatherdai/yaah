@@ -74,3 +74,31 @@ func TestCancelledEndBeforeItsStartSettlesInterrupted(t *testing.T) {
 		t.Errorf("block not rendered interrupted: %q", rendered)
 	}
 }
+
+// TestErrorOutcomeWithEmptyErrorRendersError pins that the live view settles
+// from the outcome: a refusal with an empty reason is an error end with empty
+// text, and it must render as a failure rather than fall through to the
+// success path (yaah-77f1).
+func TestErrorOutcomeWithEmptyErrorRendersError(t *testing.T) {
+	ui := gateApp()
+	done := make(chan struct{})
+	defer close(done)
+	drainUIEvents(ui, done)
+
+	ui.HandleEvent(&agent.ToolStartEvent{Key: "run1.1", ID: 1, Name: "read", Args: `{"path":"a"}`})
+	ui.HandleEvent(&agent.ToolEndEvent{
+		Key:      "run1.1",
+		ID:       1,
+		Name:     "read",
+		Args:     `{"path":"a"}`,
+		Outcome:  types.ToolOutcomeError,
+		Duration: 20 * time.Millisecond,
+	})
+
+	waitForUI(t, ui, func() bool {
+		return strings.Contains(ui.tr.PaintedText(), "✗")
+	}, "an error outcome with empty text did not render as a failure")
+	waitForUI(t, ui, func() bool {
+		return runningToolBlocks(ui) == 0
+	}, "the refused call's block was left running")
+}

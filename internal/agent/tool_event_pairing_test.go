@@ -391,3 +391,23 @@ func keyScope(key string) string {
 	}
 	return key
 }
+
+// An empty refusal reason is a legal strip (stripDecision); the end a
+// consumer reads must still say the call failed, or a view settling from
+// Error alone shows a refused call as a success (yaah-77f1).
+func TestPublishStrippedCallNeverEmitsAnEmptyError(t *testing.T) {
+	loop := &Loop{Config: LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5}}
+	sub := subscribeEvents(t, loop)
+	loop.publishStrippedCall(context.Background(), pipeline.StrippedCall{
+		Call:    types.ToolCall{ID: "deny-empty", Function: types.ToolCallFn{Name: "bash", Arguments: "{}"}},
+		Result:  types.ToolFailedMsg("deny-empty", "bash", ""),
+		Outcome: types.ToolOutcomeError,
+	})
+	ends := newToolEventLog(drainEvents(sub)).ends
+	if len(ends) != 1 {
+		t.Fatalf("%d end(s), want one", len(ends))
+	}
+	if ends[0].Outcome != types.ToolOutcomeError || ends[0].Error == "" {
+		t.Errorf("end = outcome %q, error %q; want an error end with a non-empty Error", ends[0].Outcome, ends[0].Error)
+	}
+}

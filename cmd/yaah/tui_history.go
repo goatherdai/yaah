@@ -110,9 +110,10 @@ func applyToolResult(hc *tui.HistoryToolCall, res types.Message, found bool) {
 	case types.ToolOutcomeError:
 		hc.Error = res.Content
 	case types.ToolOutcomeInterrupted, types.ToolOutcomeCancelled:
-		// Neither is written by the engine today (see types.ToolOutcome):
-		// a cancelled call lands here only once the never-started slice
-		// publishes its events. Both mean "did not run to a result", and the
+		// Cancelled IS written by the engine (yaah-77f1.2: a call cancelled
+		// while queued for a slot, or removed by middleware for capacity);
+		// interrupted is derived by a view and never written. Both mean "did
+		// not run to a result", and the
 		// live view has no separate cancelled glyph, so they project onto the
 		// Interrupted state rather than inventing one.
 		hc.Interrupted = true
