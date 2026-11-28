@@ -35,7 +35,11 @@ func (m *InlineLimitMiddleware) PostModel(ctx context.Context, msg *types.Messag
 		if i < m.max {
 			return stripDecision{keep: true}
 		}
-		return stripDecision{reason: reason}
+		// The call never ran and nothing was wrong with it: the engine
+		// dropped it for capacity, so it is cancelled rather than failed.
+		// The model still receives the explanatory result, and a replay of
+		// that row settles the same way a cancelled row does.
+		return stripDecision{reason: reason, outcome: types.ToolOutcomeCancelled}
 	}, nil)
 	return step, nil
 }

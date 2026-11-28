@@ -28,10 +28,11 @@ const (
 	// ToolOutcomeError is a call that failed: the engine holds an error for
 	// it and the result text is the flattened error.
 	ToolOutcomeError ToolOutcome = "error"
-	// ToolOutcomeCancelled is a call abandoned before it ran (work queued
-	// and then cancelled). Reserved: nothing publishes it yet, so no row
-	// carries it — the queue-cancel events land with the never-started
-	// slice of yaah-77f1.
+	// ToolOutcomeCancelled is a call abandoned before it ran: work queued for a
+	// concurrency slot that was then cancelled, or a call the engine removed
+	// before dispatch for a reason that says nothing was wrong with it (the
+	// inline tool-limit drop). The model may still see a result row for it (the
+	// engine explains what happened), but nothing ran, so it is not an error.
 	ToolOutcomeCancelled ToolOutcome = "cancelled"
 	// ToolOutcomeInterrupted is a call with no result: the turn ended before
 	// a result existed for it. The resumed transcript derives it
@@ -58,7 +59,7 @@ func ParseToolOutcome(s string) ToolOutcome {
 }
 
 // ToolFailedMsg is a tool result the engine synthesized WITHOUT running the
-// tool: an approval refusal, a supervisor-guard denial, an inline-limit drop.
+// tool for a call it REFUSED: an approval denial, a supervisor-guard denial.
 // The call failed from the model's point of view, so it carries the error
 // outcome explicitly — a synthesized row must never persist with an unknown
 // status, or the resume projection falls back to reading its text and may
@@ -66,5 +67,16 @@ func ParseToolOutcome(s string) ToolOutcome {
 func ToolFailedMsg(callID, name, content string) Message {
 	msg := ToolResultMsg(callID, name, content)
 	msg.Outcome = ToolOutcomeError
+	return msg
+}
+
+// ToolAbandonedMsg is a tool result the engine synthesized for a call it
+// removed before running it for a reason of its own — no refusal and no
+// failure, the call simply never ran (the inline-limit drop). It carries the
+// cancelled outcome for the same reason ToolFailedMsg carries the error one:
+// the status, not the text, is what a consumer settles from.
+func ToolAbandonedMsg(callID, name, content string) Message {
+	msg := ToolResultMsg(callID, name, content)
+	msg.Outcome = ToolOutcomeCancelled
 	return msg
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/tui/components/activity"
 	"github.com/goatherdai/yaah/internal/tui/transcript"
+	"github.com/goatherdai/yaah/internal/types"
 )
 
 // toolBlockKey picks the id a tool block is keyed on. The event's session-unique
@@ -91,14 +92,27 @@ func (t *App) HandleEvent(event agent.Event) {
 			if e.Name == "delegate" {
 				return
 			}
-			if e.Error != "" {
+			switch {
+			case e.Outcome == types.ToolOutcomeCancelled:
+				// The engine cancelled the call before it ran (queued and then
+				// cancelled, or removed by a middleware), so there is no result
+				// to show. The block takes the Interrupted state the resumed
+				// transcript projects for the same row (cmd/yaah/tui_history.go,
+				// applyToolResult) instead of claiming a failure the call never
+				// had. Nothing else about the end depends on this branch.
+				t.settleToolEnd(gen, key, transcript.ToolEnd{Duration: e.Duration, Interrupted: true})
+			case e.Outcome == types.ToolOutcomeError || e.Error != "":
+				// The status decides; Error is the fallback for an end that
+				// carries no outcome. A refusal with an empty reason is an
+				// error end with empty text and must not fall through to the
+				// success rendering below (yaah-77f1).
 				t.settleToolEnd(gen, key, transcript.ToolEnd{
 					Summary:  e.Name + " \u274C",
 					Result:   e.Error,
 					Duration: e.Duration,
 					Error:    true,
 				})
-			} else {
+			default:
 				t.settleToolEnd(gen, key, transcript.ToolEnd{
 					Summary:  toolfmt.Summary(e.Name, e.Args, e.Result),
 					Result:   e.Result,

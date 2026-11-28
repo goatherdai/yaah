@@ -41,13 +41,15 @@ func (l *Loop) executeAndCollect(ctx context.Context, calls []types.ToolCall, me
 			Meta:     r.meta,
 		}
 		msg := types.ToolResultMsg(r.callID, r.name, r.content)
-		// The persisted outcome is what the engine itself knows: a call that
-		// returned a result is ok, a call that ended in an error is error.
-		// Nothing here is written as cancelled or interrupted — a call
-		// cancelled while queued arrives as an error, and a call that never
-		// produced a result writes no row at all (replay derives interrupted
-		// from that absence).
-		msg.Outcome = toolOutcomeFromErr(r.err)
+		// The dispatch reports the status it alone can know: a tool that ran
+		// and returned is ok, one that failed is error, and one the run
+		// cancelled while it waited for a slot is cancelled. A result that
+		// records nothing falls back to the error derivation, so a producer
+		// that forgets the field cannot persist an unknown status.
+		msg.Outcome = r.outcome
+		if !msg.Outcome.Known() {
+			msg.Outcome = toolOutcomeFromErr(r.err)
+		}
 		msg.Duration = r.dur
 		*messages = append(*messages, msg)
 		l.Persister.Persist(msg)

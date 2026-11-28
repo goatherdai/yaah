@@ -88,6 +88,11 @@ type ToolStartEvent struct {
 	Name    string // tool name (e.g. "read", "grep")
 	Args    string // abbreviated arguments for display
 	RawArgs string // full, unabbreviated JSON arguments (views derive file locations from it)
+	// TurnID is the run's turn id — the same value the run's persisted message
+	// rows carry as turn_id — so a view can join a tool event to the rows of
+	// the interaction that produced it. Additive: views may ignore it, and it
+	// is empty for an event emitted outside a turn context.
+	TurnID string
 }
 
 func (*ToolStartEvent) eventMarker() {}
@@ -107,11 +112,13 @@ type ToolEndEvent struct {
 	Result   string        // truncated result
 	Duration time.Duration // execution duration
 	Error    string        // error message (empty on success)
-	// Outcome is the structured result — ok or error — so a consumer settles
-	// a block from a status instead of pattern-matching Result (yaah-77f1).
-	// The zero value is types.ToolOutcomeUnknown; cancelled and interrupted
-	// are not published here, because a call cancelled while queued has no
-	// end event yet (the never-started slice of yaah-77f1).
+	// Outcome is the structured result — ok, error or cancelled — so a consumer
+	// settles a block from a status instead of pattern-matching Result
+	// (yaah-77f1). The zero value is types.ToolOutcomeUnknown, which an end
+	// event never carries. Cancelled is published for a call the engine did not
+	// run: one cancelled while queued for a concurrency slot, or one a
+	// middleware removed before dispatch. Interrupted is never published — no
+	// result exists to carry it, so a view derives it structurally.
 	Outcome types.ToolOutcome
 	// Truncated reports whether Result fell under the loop's context-safety
 	// cap, and ResultBytes is the untruncated size it was cut from — both
@@ -119,6 +126,9 @@ type ToolEndEvent struct {
 	// consumer must not read a truncated Result as the tool's whole output.
 	Truncated   bool
 	ResultBytes int
+	// TurnID is the run's turn id, matching ToolStartEvent.TurnID and the
+	// turn_id on the run's persisted message rows.
+	TurnID string
 }
 
 func (*ToolEndEvent) eventMarker() {}

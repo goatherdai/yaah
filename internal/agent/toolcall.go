@@ -39,6 +39,14 @@ func withToolCallScope(ctx context.Context, scope string) context.Context {
 // record does not exist yet. This function is therefore the seam: swapping
 // its body for the persisted owner+ordinal changes no view.
 func toolCallKey(ctx context.Context, ordinal int64) string {
+	return fmt.Sprintf("%s.%d", toolCallScope(ctx), ordinal)
+}
+
+// toolCallScope returns the interaction identity stamped on ctx — the run's
+// turn id, empty outside a turn context. It is the scope half of every tool
+// call key and, on its own, the turn id tool events carry: one value, so an
+// event's key and its TurnID can never name different runs.
+func toolCallScope(ctx context.Context) string {
 	scope, _ := ctx.Value(toolCallScopeKey{}).(string)
-	return fmt.Sprintf("%s.%d", scope, ordinal)
+	return scope
 }

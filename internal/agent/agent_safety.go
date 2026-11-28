@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/permissions"
+	"github.com/goatherdai/yaah/internal/types"
 )
 
 // toolExecResult holds the outcome of a single tool execution.
@@ -21,6 +22,13 @@ type toolExecResult struct {
 	dur     time.Duration
 	err     error
 	meta    map[string]any
+	// outcome is the status the persisted result row carries. It is set by
+	// the dispatch, because only the dispatch knows WHY a call produced no
+	// result — a tool that failed, or a call the run cancelled before it
+	// started (yaah-77f1). The zero value is types.ToolOutcomeUnknown, which
+	// executeAndCollect never persists: it derives the status from err
+	// instead.
+	outcome types.ToolOutcome
 }
 
 // parseTaskArgs extracts a display-friendly role and prompt (and whether
