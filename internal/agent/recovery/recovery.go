@@ -147,6 +147,8 @@ type Report struct {
 // nil resolver keeps the single-repo behavior.
 type WorktreeRepoResolver func(scopeID, path string) string
 
+// Recover takes at most one resolver; extra resolvers are ignored. The
+// variadic form keeps the many existing five-argument call sites unchanged.
 func Recover(ctx context.Context, store *kerneltrace.SQLiteTraceStore, repoPath string, adoptRoots bool, stats *goatherd.RecoveryStats, resolvers ...WorktreeRepoResolver) (*goatherd.ScopeManager, *Report, error) {
 	if repoPath == "" {
 		return nil, nil, fmt.Errorf("no repository to re-adopt onto")

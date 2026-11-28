@@ -364,7 +364,9 @@ for the worktree prerequisites and tuning.
 isolated root worktree between the orchestrator and its subagents: proposals
 are cut from and settle into that root instead of the launch repository.
 Several subagents can share it; `-w` starts a new session and cannot be
-combined with `--resume`. See
+combined with `--resume` or `--session`, and `work_units.enabled` is refused
+with `--resume` rather than creating a fresh root that hides sealed proposals.
+See
 [work-unit root worktrees](./configuration.md#work-unit-root-worktrees).
 
 ## Evidenced contracts

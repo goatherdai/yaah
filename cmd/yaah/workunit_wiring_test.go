@@ -66,10 +66,14 @@ func TestAttachWorkUnitCorruptInventoryFailsClosed(t *testing.T) {
 }
 
 func TestWorktreeRepoResolver(t *testing.T) {
-	const repo = "/canonical/repo"
-	const root = "/canonical/repo/.yaah/work-units/alpha"
-	const nested = root + "/.yaah/goatherd-worktrees/proposal-1"
-	units := []dispatch.WorkUnit{{ID: "wu:alpha", RootWorktree: root, WorktreeRoot: root + "/.yaah/goatherd-worktrees"}}
+	repo := filepath.Join(string(filepath.Separator), "canonical", "repo")
+	root := filepath.Join(repo, ".yaah", "work-units", "alpha")
+	nested := filepath.Join(root, ".yaah", "goatherd-worktrees", "proposal-1")
+	units := []dispatch.WorkUnit{{
+		ID:           "wu:alpha",
+		RootWorktree: root,
+		WorktreeRoot: filepath.Join(root, ".yaah", "goatherd-worktrees"),
+	}}
 	resolve := worktreeRepoResolver(repo, units)
 	if got := resolve("wu:alpha", ""); got != root {
 		t.Errorf("root scope owner repo = %q, want %q", got, root)
@@ -80,7 +84,7 @@ func TestWorktreeRepoResolver(t *testing.T) {
 	if got := resolve("scope:child", nested); got != root {
 		t.Errorf("proposal repo = %q, want %q", got, root)
 	}
-	if got := resolve("scope:other", "/somewhere/else"); got != repo {
+	if got := resolve("scope:other", filepath.Join(string(filepath.Separator), "somewhere", "else")); got != repo {
 		t.Errorf("unrelated scope repo = %q, want %q", got, repo)
 	}
 }

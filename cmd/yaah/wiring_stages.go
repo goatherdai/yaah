@@ -1350,10 +1350,10 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 			// supervisor service starts so its root can be registered as a
 			// protected anchor without racing the drain loop.
 			wuRoots := workUnitRootScopes(st)
+			// Use the same source as the recovery call above: the work-unit
+			// inventory lives in the repo recovery re-adopted onto, not
+			// necessarily in the session's cwd.
 			wuRepoPath := cfg.Agent.Default.RetainedRepoPath
-			if wuRepoPath == "" {
-				wuRepoPath = ws.cwd
-			}
 			if wuRepoPath == "" {
 				wuRepoPath, _ = os.Getwd()
 			}

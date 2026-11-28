@@ -65,7 +65,7 @@ func TestValidateWorkUnits(t *testing.T) {
 	}{
 		{"default", WorkUnitsConfig{Root: DefaultWorkUnitsRoot}, ""},
 		{"absolute root", WorkUnitsConfig{Root: filepath.Join(string(filepath.Separator), "tmp", "work-units")}, ""},
-		{"blank root", WorkUnitsConfig{}, "must not be blank"},
+		{"blank root is defaulted on load, not rejected", WorkUnitsConfig{}, ""},
 		{"filesystem root", WorkUnitsConfig{Root: string(filepath.Separator)}, "filesystem root"},
 		{"escaping relative root", WorkUnitsConfig{Root: "../outside"}, "must stay inside the repository"},
 		{"enabled is accepted now that the lane lands", WorkUnitsConfig{Root: DefaultWorkUnitsRoot, Enabled: true}, ""},

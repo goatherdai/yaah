@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -120,6 +121,9 @@ func TestWorkUnitBootstrap(t *testing.T) {
 		t.Fatalf("LoadWorkUnitInventory: %v", err)
 	}
 	command := `printf '%s|%s' "$YAAH_WORKUNIT_BASE" "$YAAH_WORKUNIT_PATH" > boot.txt`
+	if runtime.GOOS == "windows" {
+		command = `$env:YAAH_WORKUNIT_BASE + '|' + $env:YAAH_WORKUNIT_PATH | Set-Content boot.txt`
+	}
 	u, err := inv.Create(context.Background(), "", "boot", command)
 	if err != nil {
 		t.Fatalf("Create: %v", err)

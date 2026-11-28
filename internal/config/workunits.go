@@ -27,7 +27,10 @@ func normalizeWorkUnits(w *WorkUnitsConfig) {
 
 func validateWorkUnits(w WorkUnitsConfig) []string {
 	if w.Root == "" {
-		return []string{"agents.default.work_units.root must not be blank"}
+		// A hand-built or zero-value Config has no root yet; Load and
+		// normalizeWorkUnits supply DefaultWorkUnitsRoot. There is nothing
+		// contradictory to reject here.
+		return nil
 	}
 	if w.Root == string(filepath.Separator) {
 		return []string{"agents.default.work_units.root must not be the filesystem root"}
