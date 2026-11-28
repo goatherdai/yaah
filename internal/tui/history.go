@@ -92,6 +92,9 @@ func (t *App) restoreHistory() {
 				// block and leave its own stuck as Running (yaah-77f1).
 				id := "history-tool-" + strconv.Itoa(i) + "-" + strconv.Itoa(j)
 				tb := toolblock.New(id, call.Name, call.Args, t.Theme)
+				// The stored call carries the provider's full argument JSON, so a
+				// restored row's expanded view shows the same detail a live one does.
+				tb.SetRawArgs(call.Args)
 				switch {
 				case call.Error != "":
 					// Match the live path (proxy.go): the failed block carries

@@ -1,6 +1,7 @@
 package toolblock
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -441,5 +442,107 @@ func TestIsRunning(t *testing.T) {
 	b.Interrupt()
 	if b.IsRunning() {
 		t.Error("an interrupted block is not running")
+	}
+}
+
+// TestRenderExpanded_ShowsTheFullRawArgs pins why the block keeps the full
+// arguments at all: the collapsed row's abbreviation cannot name the file, so
+// the expanded view has to.
+func TestRenderExpanded_ShowsTheFullRawArgs(t *testing.T) {
+	th := colors.NewDarkTheme()
+	longPath := "/repo/" + strings.Repeat("nested-", 28) + "target.go"
+	b := New("t1", "read", `{"path":"/repo/nested-…`, &th)
+	b.SetRawArgs(`{"path":"` + longPath + `"}`)
+	b.Toggle()
+
+	out := b.Render()
+	if !strings.Contains(out, longPath) {
+		t.Errorf("expanded render lost the full path: %q", out)
+	}
+	if b.RawArgs() != `{"path":"`+longPath+`"}` {
+		t.Errorf("RawArgs = %q, want the text SetRawArgs recorded", b.RawArgs())
+	}
+}
+
+// TestRenderExpanded_CapsTheArgsLines pins the cap and its honesty: a
+// pretty-printed call paints at most maxArgsLines argument rows and says how
+// many it dropped, so one long call cannot flood the transcript and nothing
+// disappears without a trace.
+func TestRenderExpanded_CapsTheArgsLines(t *testing.T) {
+	th := colors.NewDarkTheme()
+	var raw strings.Builder
+	raw.WriteString("{")
+	for i := 0; i < 60; i++ {
+		if i > 0 {
+			raw.WriteString(",")
+		}
+		fmt.Fprintf(&raw, "%q:%d", fmt.Sprintf("k%02d", i), i)
+	}
+	raw.WriteString("}")
+	b := New("t1", "write", `{}`, &th)
+	b.SetRawArgs(raw.String())
+	b.Toggle()
+
+	out := b.Render()
+	// 60 keys plus the two braces pretty-print to 62 lines; the cap keeps the
+	// first 40 and states the remaining 22.
+	if !strings.Contains(out, "… +22 more lines") {
+		t.Errorf("truncation marker missing or miscounted: %q", out)
+	}
+	content := 0
+	for _, line := range strings.Split(out, "\n") {
+		// The gutter marks every argument row; the truncation notice carries
+		// one too, so it is counted out by its own text.
+		if strings.Contains(line, "│") && !strings.Contains(line, "more lines") {
+			content++
+		}
+	}
+	if content != maxArgsLines {
+		t.Errorf("painted %d argument lines, want the %d-line cap: %q", content, maxArgsLines, out)
+	}
+}
+
+// TestRenderExpanded_NonJSONRawArgsPrintsAsIs pins the fallback for arguments
+// that are not JSON: they are shown as they arrived, still under the cap.
+func TestRenderExpanded_NonJSONRawArgsPrintsAsIs(t *testing.T) {
+	th := colors.NewDarkTheme()
+	b := New("t1", "bash", `abbrev`, &th)
+	b.SetRawArgs("first line\nsecond line")
+	b.Toggle()
+
+	out := b.Render()
+	for _, want := range []string{"first line", "second line"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("expanded render lost %q: %q", want, out)
+		}
+	}
+}
+
+// TestSearchText_IncludesTheFullRawArgs pins that a path or pattern the
+// abbreviation cut is still findable by search.
+func TestSearchText_IncludesTheFullRawArgs(t *testing.T) {
+	th := colors.NewDarkTheme()
+	b := New("t1", "read", `{"path":"internal/t…`, &th)
+	b.SetRawArgs(`{"path":"internal/tui/components/toolblock/toolblock.go"}`)
+
+	if !strings.Contains(b.SearchText(), "internal/tui/components/toolblock/toolblock.go") {
+		t.Errorf("search text lost the full arguments: %q", b.SearchText())
+	}
+}
+
+// TestRenderExpanded_EmptyRawArgsKeepsTheAbbreviatedLine pins the fallback for
+// a block nobody supplied full arguments to: it renders the single Args line
+// it always did, not an empty section.
+func TestRenderExpanded_EmptyRawArgsKeepsTheAbbreviatedLine(t *testing.T) {
+	th := colors.NewDarkTheme()
+	b := New("t1", "bash", `{"command":"ls"}`, &th)
+	b.Toggle()
+
+	out := b.Render()
+	if n := strings.Count(out, "Args:"); n != 1 {
+		t.Fatalf("Args section count = %d, want 1: %q", n, out)
+	}
+	if !strings.Contains(out, `Args: {"command":"ls"}`) {
+		t.Errorf("expanded render lost the abbreviated arguments: %q", out)
 	}
 }

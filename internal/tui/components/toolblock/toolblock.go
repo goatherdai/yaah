@@ -1,11 +1,14 @@
 package toolblock
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/goatherdai/yaah/internal/tui/colors"
+	"github.com/rivo/tview"
 )
 
 func Icon(name string) string {
@@ -110,9 +113,14 @@ const (
 )
 
 type Block struct {
-	name      string
-	icon      string
+	name string
+	icon string
+	// args is the abbreviated call arguments, the one-line summary the
+	// collapsed row shows. rawArgs is the call's full argument text when the
+	// caller has it; the expanded view shows that instead, so a reader can
+	// inspect the whole call without leaving the transcript.
 	args      string
+	rawArgs   string
 	result    string
 	tag       string
 	state     State
@@ -149,15 +157,28 @@ func (b *Block) S() State         { return b.state }
 func (b *Block) IsExpanded() bool { return b.expanded }
 func (b *Block) Toggle()          { b.expanded = !b.expanded }
 
+// SetRawArgs records the call's full arguments. Both paths that build a block
+// have them — the live start event and the stored call a resumed transcript
+// reads back — and both outlive the abbreviated string, which exists only for
+// the collapsed row.
+func (b *Block) SetRawArgs(raw string) { b.rawArgs = raw }
+
+// RawArgs returns the full argument text, empty when the caller supplied none.
+func (b *Block) RawArgs() string { return b.rawArgs }
+
 // IsRunning reports whether the block is still waiting for its end
 // event; the turn-end sweep uses it so callers do not need this
 // package's constants.
 func (b *Block) IsRunning() bool { return b.state == Running }
 
 // SearchText returns the block's searchable content: the tool name, its
-// args, and its result. Search runs over this instead of the rendered
-// form so it stays cheap and independent of the paint width.
-func (b *Block) SearchText() string { return b.name + " " + b.args + "\n" + b.result }
+// args, and its result. The full arguments are included too, so a path or
+// pattern the abbreviation cut can still be found. Search runs over this
+// instead of the rendered form so it stays cheap and independent of the paint
+// width.
+func (b *Block) SearchText() string {
+	return b.name + " " + b.args + " " + b.rawArgs + "\n" + b.result
+}
 
 // SetDurationLabel replaces the computed duration with a fixed label.
 // Restored transcript rows use it because their timing was not persisted;
@@ -258,6 +279,35 @@ func (b *Block) renderCollapsed() string {
 	}
 }
 
+// maxArgsLines caps the expanded Args section. A pretty-printed call can run to
+// hundreds of lines — a patch carries its old and new strings, a write its whole
+// file — and every row the block emits is a row the transcript paints and
+// wraps, so one long call could otherwise dominate the pane. The dropped count
+// is stated rather than the tail disappearing silently.
+const maxArgsLines = 40
+
+// argsLines turns full argument text into display lines, reporting how many the
+// cap dropped. Valid JSON is pretty-printed so a long call stays readable; text
+// that is not JSON (a restored row's odd payload) is shown as it arrived.
+func argsLines(raw string) (lines []string, dropped int) {
+	text := raw
+	if json.Valid([]byte(raw)) {
+		var buf bytes.Buffer
+		// json.Indent cannot fail on input Valid just approved, and a
+		// bytes.Buffer write cannot error; the check stays because ignoring an
+		// error silently is the habit this package avoids.
+		if err := json.Indent(&buf, []byte(raw), "", "  "); err == nil {
+			text = buf.String()
+		}
+	}
+	lines = strings.Split(text, "\n")
+	if len(lines) > maxArgsLines {
+		dropped = len(lines) - maxArgsLines
+		lines = lines[:maxArgsLines]
+	}
+	return lines, dropped
+}
+
 func (b *Block) renderExpanded(width int) string {
 	if width <= 0 {
 		width = 58
@@ -285,7 +335,20 @@ func (b *Block) renderExpanded(width int) string {
 	bld.WriteString(fmt.Sprintf(`%s %s%s`, b.theme.DimTag(), strings.Repeat("─", fill), b.theme.ResetTag()))
 	bld.WriteString("\n")
 
-	if b.args != "" {
+	if raw := strings.TrimSpace(b.rawArgs); raw != "" {
+		lines, dropped := argsLines(raw)
+		for _, line := range lines {
+			// Full arguments are arbitrary JSON, so brackets in them must be
+			// escaped: tview would read `["a","b"]` as a tag and paint the
+			// row wrong.
+			bld.WriteString(fmt.Sprintf(`  %s│%s %s`, b.theme.DimTag(), b.theme.ResetTag(), tview.Escape(line)))
+			bld.WriteString("\n")
+		}
+		if dropped > 0 {
+			bld.WriteString(fmt.Sprintf(`  %s│ … +%d more lines%s`, b.theme.DimTag(), dropped, b.theme.ResetTag()))
+			bld.WriteString("\n")
+		}
+	} else if b.args != "" {
 		bld.WriteString(fmt.Sprintf(`  %s│%s Args: %s`, b.theme.DimTag(), b.theme.ResetTag(), b.args))
 		bld.WriteString("\n")
 	}

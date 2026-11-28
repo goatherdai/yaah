@@ -105,15 +105,17 @@ func (t *App) AddToolError(key, summary, err string, dur time.Duration) {
 // will ever seal it either, and a Running block would keep its chevron for the
 // rest of the session.
 func (t *App) AddToolStart(key, name, args string) {
-	t.addToolStart(t.turnGen.Load(), key, name, args)
+	t.addToolStart(t.turnGen.Load(), key, name, args, "")
 }
 
 // addToolStart is AddToolStart for a specific turn, used by the event path where
 // the generation is captured when the event is handled rather than when the
-// queued update runs.
-func (t *App) addToolStart(gen uint64, key, name, args string) {
+// queued update runs. rawArgs is the call's full arguments; args is their
+// abbreviated display form.
+func (t *App) addToolStart(gen uint64, key, name, args, rawArgs string) {
 	t.flushPendingTokens()
 	tb := toolblock.New(key, name, args, t.Theme)
+	tb.SetRawArgs(rawArgs)
 	if loss, ok := t.ledger.takeForStart(gen, key); ok {
 		if loss.hasEnd {
 			state := toolblock.Done
@@ -302,6 +304,26 @@ func (t *App) ToggleBlockByIndex(n int) {
 		t.refreshMessages()
 	}
 }
+
+// ToggleBlockAtView expands or collapses the block at the top of the viewport.
+// The top row is where the reader's attention is, so that is the block the key
+// means; a top row that is a heading, or the tail of a block scrolled past,
+// falls through to the next block below it. It reports whether anything
+// toggled, so a view holding no block leaves the key visibly inert instead of
+// repainting for nothing.
+func (t *App) ToggleBlockAtView() bool {
+	i := t.tr.ToggleableItemAtRow(t.pane.Offset())
+	if i < 0 {
+		return false
+	}
+	t.tr.ToggleItem(i)
+	t.refreshMessages()
+	return true
+}
+
+// toggleBlockAtView is the keyhandler form of ToggleBlockAtView; the switch in
+// input.go discards the result.
+func (t *App) toggleBlockAtView() { t.ToggleBlockAtView() }
 
 // CollapseAll collapses all expandable blocks.
 func (t *App) CollapseAll() {

@@ -73,7 +73,7 @@ func (t *App) HandleEvent(event agent.Event) {
 			// last must leave it up (syncToolActivity).
 			t.inFlightAdd(key, e.Name)
 			t.syncToolActivity()
-			t.addToolStart(gen, key, e.Name, e.Args)
+			t.addToolStart(gen, key, e.Name, e.Args, e.RawArgs)
 		})
 		if !scheduled && e.Name != "delegate" {
 			// The update will never run, so no block exists for this
