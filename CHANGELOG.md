@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.233.2](https://github.com/goatherdai/yaah/compare/v0.233.1...v0.233.2) (2026-11-28)
+
+
+### Bug Fixes
+
+* **acpclient:** route external ACP agent permission requests through the session approval bridge (yaah-mow8 PR B) ([#503](https://github.com/goatherdai/yaah/issues/503)) ([64be536](https://github.com/goatherdai/yaah/commit/64be53696d9998afd3ff10943505c7436bb86f6d))
+
 ## [0.233.1](https://github.com/goatherdai/yaah/compare/v0.233.0...v0.233.1) (2026-11-28)
 
 
