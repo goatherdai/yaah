@@ -829,7 +829,7 @@ worktrees stay invisible to `git status` in every worktree.
 | Key | Default | Meaning |
 |---|---|---|
 | `work_units.enabled` | `false` | Bind all retained dispatches to a work-unit root worktree |
-| `work_units.root` | `.yaah/work-units` | Parent for root worktrees; relative paths resolve against the canonical repo, `~/` and absolute paths are accepted but must stay inside it |
+| `work_units.root` | `.yaah/work-units` | Parent for root worktrees; relative paths resolve against the canonical repo, `~/` and absolute paths are accepted. Containment is enforced at session wiring, not config load |
 
 `retained_worktree_bootstrap` runs inside `W` with `YAAH_WORKUNIT_BASE`
 (the canonical repo) and `YAAH_WORKUNIT_PATH` (`W`) in its environment;

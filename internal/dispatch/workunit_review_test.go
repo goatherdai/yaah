@@ -47,6 +47,44 @@ func TestWorkUnitCreateRejectsSymlinkEscape(t *testing.T) {
 	}
 }
 
+func TestWorkUnitCreateExcludesNestedRootInW(t *testing.T) {
+	repo := workUnitRepo(t)
+	inv, err := LoadWorkUnitInventory(repo)
+	if err != nil {
+		t.Fatalf("LoadWorkUnitInventory: %v", err)
+	}
+	u, err := inv.Create(context.Background(), "", "exclude-in-w", "")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	path, err := gitInfoExcludePath(context.Background(), u.RootWorktree)
+	if err != nil {
+		t.Fatalf("gitInfoExcludePath(W): %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read W exclude: %v", err)
+	}
+	if !strings.Contains(string(data), ".yaah/goatherd-worktrees/") {
+		t.Errorf("W exclude %s missing nested root pattern:\n%s", path, data)
+	}
+}
+
+func TestWorkUnitExplicitAutoNameIsLiteral(t *testing.T) {
+	repo := workUnitRepo(t)
+	inv, err := LoadWorkUnitInventory(repo)
+	if err != nil {
+		t.Fatalf("LoadWorkUnitInventory: %v", err)
+	}
+	u, err := inv.Create(context.Background(), "", "auto", "")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if u.ID != "wu:auto" {
+		t.Errorf("explicit auto name = %q, want wu:auto", u.ID)
+	}
+}
+
 func TestEscapeGitignorePathQuotesGlobMetacharacters(t *testing.T) {
 	got := escapeGitignorePath(`dir[1]/*.txt?`)
 	for _, want := range []string{`\[`, `\*`, `\?`} {

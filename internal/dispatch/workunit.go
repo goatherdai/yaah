@@ -154,7 +154,7 @@ func (inv *WorkUnitInventory) Create(ctx context.Context, rootParent, name, boot
 	if name != "" && base == "" {
 		return WorkUnit{}, fmt.Errorf("invalid work unit name %q", name)
 	}
-	if base == "" || base == "auto" {
+	if base == "" {
 		base = fmt.Sprintf("wu-%s", time.Now().UTC().Format("20060102-150405"))
 	}
 	chosen := base
@@ -207,6 +207,15 @@ func (inv *WorkUnitInventory) Create(ctx context.Context, rootParent, name, boot
 		// would delete the other owner's work. git worktree prune inside
 		// Create already handles genuinely stale registrations.
 		return WorkUnit{}, fmt.Errorf("create work unit worktree %s: %w", wt, err)
+	}
+
+	// A linked worktree can have its own per-worktree info/exclude. The
+	// pattern installed on the canonical repo is not enough to guarantee
+	// W hides its own nested proposal worktrees, so install it on W too.
+	// When git resolves both calls to the same common file this is a no-op.
+	if err := appendGitInfoExclude(gitCtx, wt, workUnitNestedRoot); err != nil {
+		_ = sb.Destroy(context.WithoutCancel(ctx))
+		return WorkUnit{}, fmt.Errorf("exclude nested worktree root in W: %w", err)
 	}
 
 	if bootstrap != "" {
