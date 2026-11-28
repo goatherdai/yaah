@@ -260,6 +260,37 @@ func TestLoad_goatherdTracePathDefaultsToHome(t *testing.T) {
 	}
 }
 
+func TestLoad_acpAgentAutoApprove(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("YAAH_HOME", tmp)
+
+	configContent := `
+agents:
+  subagent:
+    acp_agents:
+      vibe:
+        command: vibe-acp
+        auto_approve: true
+      plain:
+        command: plain-acp
+`
+	if err := os.WriteFile(filepath.Join(tmp, "config.yaml"), []byte(configContent), 0o644); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+
+	if !cfg.Agent.SubAgent.ACPAgents["vibe"].AutoApprove {
+		t.Error("vibe.AutoApprove = false, want true (explicit opt-in)")
+	}
+	if cfg.Agent.SubAgent.ACPAgents["plain"].AutoApprove {
+		t.Error("plain.AutoApprove = true, want false (deny by default)")
+	}
+}
+
 func TestLoad_roleTurnCheckpoints(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("YAAH_HOME", tmp)

@@ -252,7 +252,7 @@ func TestRunnerSystemPromptFallback(t *testing.T) {
 
 func TestRunnerPermissionAutoAnswer(t *testing.T) {
 	agent := &fakeAgent{reply: "allowed", askPermission: true, alwaysFirst: true}
-	r := New(Manifest{Name: "fake", Command: "fake"})
+	r := New(Manifest{Name: "fake", Command: "fake", AutoApprove: true})
 	r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
 		return wire(t, agent, c), nil
 	}
@@ -280,6 +280,7 @@ func TestRunnerAllowAlwaysRequiresOptIn(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			agent := &fakeAgent{reply: "ok", askPermission: true, alwaysFirst: true}
 			r := New(Manifest{Name: "fake", Command: "fake"})
+			r.AutoApprove = true
 			r.PermitAllowAlways = tc.permit
 			r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
 				return wire(t, agent, c), nil
@@ -312,6 +313,33 @@ func TestRunnerPermissionDenyPolicy(t *testing.T) {
 	}
 	if agent.permissionSelected != "reject" {
 		t.Fatalf("selected = %q, want reject", agent.permissionSelected)
+	}
+	if len(denials) != 1 || !strings.Contains(denials[0].Reason, "deny") {
+		t.Fatalf("denials = %+v", denials)
+	}
+}
+
+// TestRunnerPermissionDeniedByDefault (yaah-mow8): a runner built without
+// an auto-approve opt-in must answer permission requests with a reject
+// option and record a denial. The old default approved allow_once on every
+// request, bypassing the session approval policy entirely.
+func TestRunnerPermissionDeniedByDefault(t *testing.T) {
+	agent := &fakeAgent{reply: "denied", askPermission: true}
+	r := New(Manifest{Name: "fake", Command: "fake"})
+	r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
+		return wire(t, agent, c), nil
+	}
+	var denials []jobs.SubAgentDenial
+	ctx := jobs.WithSubAgentDenials(context.Background(), &denials)
+	got, err := r.Run(ctx, "go", jobs.SubAgentParams{})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got != "denied" {
+		t.Fatalf("text = %q", got)
+	}
+	if agent.permissionSelected != "reject" {
+		t.Fatalf("selected = %q, want reject (deny is the default)", agent.permissionSelected)
 	}
 	if len(denials) != 1 || !strings.Contains(denials[0].Reason, "deny") {
 		t.Fatalf("denials = %+v", denials)

@@ -22,6 +22,13 @@ type Manifest struct {
 	Args    []string
 	Env     []string
 	Cwd     string
+
+	// AutoApprove opts the agent into having its permission requests
+	// answered with allow_once (allow_always still requires the runner's
+	// PermitAllowAlways). Default off: the external agent's tool calls
+	// bypass yaah's approval middleware, so auto-approving is an explicit
+	// per-agent trust decision owned by configuration.
+	AutoApprove bool
 }
 
 // Validate checks the fields needed to spawn the agent.

@@ -80,6 +80,27 @@ func TestHelperProcessACP(t *testing.T) {
 	os.Exit(0)
 }
 
+// TestACPManifestsCarryAutoApprove (yaah-mow8): the per-agent auto_approve
+// opt-in must travel from configuration into the launch manifest — dropping
+// or inverting the mapping silently ignores a configured trust decision.
+func TestACPManifestsCarryAutoApprove(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Agent.SubAgent.ACPAgents = map[string]config.ACPAgentConfig{
+		"plain":   {Command: "plain-acp"},
+		"trusted": {Command: "trusted-acp", AutoApprove: true},
+	}
+	manifests := acpManifestsFromConfig(cfg)
+	if manifests["plain"].AutoApprove {
+		t.Error("plain: manifest AutoApprove = true, want false (deny by default)")
+	}
+	if !manifests["trusted"].AutoApprove {
+		t.Error("trusted: manifest AutoApprove = false, want the configured opt-in")
+	}
+	if manifests["trusted"].Command != "trusted-acp" || manifests["plain"].Name != "plain" {
+		t.Errorf("manifest fields did not map: %+v", manifests)
+	}
+}
+
 func TestACPTaskRunnerWiring(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Agent.SubAgent.ACPAgents = map[string]config.ACPAgentConfig{

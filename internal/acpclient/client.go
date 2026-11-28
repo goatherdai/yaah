@@ -10,8 +10,10 @@ import (
 )
 
 // collector is the client side of an ACP connection. It turns the agent's
-// streamed updates into one final text result and auto-answers permission
-// requests, matching the allow-mode posture of yaah's in-process sub-agents.
+// streamed updates into one final text result and answers permission
+// requests per the runner's posture: deny — a reject option plus a recorded
+// denial — unless autoApprove opted the agent in, in which case allow_once
+// (or allow_always when the runner also set PermitAllowAlways).
 type collector struct {
 	mu                sync.Mutex
 	text              strings.Builder
