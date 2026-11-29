@@ -17,6 +17,7 @@ import (
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/jail"
 	"github.com/goatherdai/yaah/internal/tools"
+	"github.com/goatherdai/yaah/internal/tools/substrate"
 )
 
 // A scratch that cannot be prepared must FAIL the dispatch, not be silently
@@ -635,6 +636,20 @@ func TestResolveSubAgentConfinement_AttachesScratchEnv(t *testing.T) {
 	}
 	if rec == nil || !rec.Enforced {
 		t.Fatalf("the jail must be enforced for the probe to prove anything: %+v", rec)
+	}
+
+	// The composition site must have prepared the scratch BEFORE this test
+	// derives its expectations: ConfinementScratchEnv creates the directories
+	// as a side effect, so deriving first would mask a composition bug where
+	// the env values are attached but the scratch they point at was never
+	// built — the probe below only prints variables, it never writes through
+	// them. Stat the redirect's directories here, against the composition
+	// site's own preparation.
+	scratch := filepath.Join(workdir, substrate.ConfinementScratchName)
+	for _, sub := range []string{"home", "tmp", "cache", "go-build", "npm"} {
+		if _, serr := os.Stat(filepath.Join(scratch, sub)); serr != nil {
+			t.Fatalf("the composition site must prepare %s before the test derives expectations: %v", sub, serr)
+		}
 	}
 
 	wantEnv, err := tools.ConfinementScratchEnv(workdir)
