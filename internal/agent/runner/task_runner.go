@@ -837,6 +837,7 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 		var quiesce chan struct{}
 		var bridgeScopeID string
 		var runGen uint64
+		var baseCtx context.Context
 		var registerBridge func() context.Context
 		// The host-supervision hook's context: the dispatch's own, captured
 		// before any generation replaces it, so a halt or a redirect handoff
@@ -853,7 +854,7 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 			// one replaces it, so a redirect successor inherits a live
 			// context — WithCancel, never WithoutCancel (finding #8) —
 			// and still answers to halt, deadline, and interrupts.
-			baseCtx := ctx
+			baseCtx = ctx
 			// Quiesce is a property of the SEQUENCE (finding #2): one
 			// channel for every generation, created here and closed ONCE
 			// at the end of the sequence while the last registration is
@@ -935,6 +936,11 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 				// below; on the happy path bridgeLive is already false
 				// and this never fires.
 				if bridgeLive {
+					// The claimability close the end-of-sequence cut
+					// performs (PR #516 review finding): a redirect
+					// claimed in the panic window must be refused, not
+					// accepted and silently dropped by the removal.
+					opts.runs.CloseGeneration(bridgeScopeID, runGen)
 					close(quiesce)
 					opts.runs.Unregister(bridgeScopeID)
 				}
@@ -963,6 +969,12 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 				// The end-of-sequence cut's order, so a redirect waiter that
 				// observes Done can still find the run: Done closes while the
 				// registration is live, then the generation-guarded removal.
+				// The claimability close comes first for the same reason as
+				// the sequence teardown's (PR #516 review finding): the
+				// capture and gate window above left the generation open,
+				// and a redirect claimed there must be refused at the
+				// removal, not accepted and silently dropped.
+				opts.runs.CloseGeneration(bridgeScopeID, runGen)
 				close(quiesce)
 				opts.runs.UnregisterGeneration(bridgeScopeID, runGen)
 				bridgeLive = false
@@ -1263,24 +1275,26 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 				<-steerCh
 			}
 			denials.denials = nil
-			ctx = registerBridge()
-			// The halt may have raced the adoption above (its cancel
-			// targeted the superseded generation): re-check once the
-			// fresh registration is live and end the sequence if so.
-			if haltedBySupervisor.Load() {
-				lateHalt()
-				break
-			}
 			// Live revert (yaah-1050.1.3): roll the workspace back to the
 			// PREVIOUS generation's pre-run snapshot BEFORE the successor
-			// loop starts — the rollback that separates revert from plain
-			// redirect (the LLM-side handoff above is identical). A missing
-			// substrate or snapshot skips the rollback with a note: the
-			// successor starts on the workspace as it is. A FAILED rollback
-			// is different: it leaves the workspace possibly half-reset, so
-			// the dispatch ends without a successor for explicit inspection
-			// before retrying. Then re-capture, so the successor's own
-			// pre-run snapshot is the rolled-back workspace.
+			// generation registers — the rollback that separates revert
+			// from plain redirect (the LLM-side handoff above is
+			// identical). The ordering is claim-safety, not convenience:
+			// a registration is born Redirectable, so a successor
+			// registered first would be claimable for the whole rollback,
+			// and a redirect accepted there would be reported as
+			// starting a successor and then silently dropped when a
+			// failed rollback ends the sequence — the srl6 shape (PR #516
+			// review finding). Registered after, the only claimable
+			// generation during the rollback is the adopted one, whose
+			// single-winner mark already refuses second claims with
+			// ErrAlreadyClaimed. A missing substrate or snapshot skips
+			// the rollback with a note: the successor starts on the
+			// workspace as it is. A FAILED rollback is different: it
+			// leaves the workspace possibly half-reset, so the dispatch
+			// ends without a successor for explicit inspection before
+			// retrying. Then re-capture, so the successor's own pre-run
+			// snapshot is the rolled-back workspace.
 			revertFailed := false
 			if req.Revert {
 				// Ownership of the workspace this rollback would touch
@@ -1307,7 +1321,14 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 					slog.Warn("live revert: workspace rollback skipped — no pre-run snapshot was captured for this run; the successor loop starts on the workspace as it is",
 						"scope", bridgeScopeID)
 				default:
-					if err := subScope.Sandbox().Apply(ctx, preRunState); err != nil {
+					// A fresh context for the rollback: the handoff
+					// already cancelled the current generation's run
+					// context, and the successor's does not exist yet,
+					// so the rollback runs on its own slice of baseCtx.
+					rollbackCtx, cancelRollback := context.WithCancel(baseCtx)
+					err := subScope.Sandbox().Apply(rollbackCtx, preRunState)
+					cancelRollback()
+					if err != nil {
 						// A failed Apply may already have reset part of
 						// the tree (the runtime resets before restore): a
 						// successor must not start "as if" rolled back
@@ -1320,6 +1341,14 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 				}
 			}
 			if revertFailed {
+				break
+			}
+			ctx = registerBridge()
+			// The halt may have raced the adoption above (its cancel
+			// targeted the superseded generation): re-check once the
+			// fresh registration is live and end the sequence if so.
+			if haltedBySupervisor.Load() {
+				lateHalt()
 				break
 			}
 			// The successor generation's own pre-run snapshot. Deliberately
