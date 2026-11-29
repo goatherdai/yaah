@@ -616,6 +616,10 @@ func CheckWorkUnitRepos(cfg *config.Config, cfgErr error) Check {
 	if !wu.Enabled && len(wu.Units) == 0 && len(wu.Repos) == 0 && !wu.Discover {
 		return Check{Label: label, Status: "OK", Detail: "no work units configured"}
 	}
+	// Session wiring refuses canonical-ID collisions; preflight must agree.
+	if err := dispatch.ValidateWorkUnitSpecs(wu.Units); err != nil {
+		return Check{Label: label, Status: "FAIL", Detail: err.Error()}
+	}
 	base := cfg.Agent.Default.RetainedRepoPath
 	if base == "" {
 		wd, err := os.Getwd()

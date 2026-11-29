@@ -72,6 +72,19 @@ func TestCheckWorkUnitReposRelativePathBase(t *testing.T) {
 	}
 }
 
+func TestCheckWorkUnitReposSanitizedNameCollision(t *testing.T) {
+	base := doctorRepo(t, t.TempDir())
+	cfg := &config.Config{}
+	cfg.Agent.Default.RetainedRepoPath = base
+	cfg.Agent.Default.WorkUnits.Root = config.DefaultWorkUnitsRoot
+	cfg.Agent.Default.WorkUnits.Units = []config.WorkUnitSpec{{Name: "Alpha"}, {Name: "alpha"}}
+
+	c := CheckWorkUnitRepos(cfg, nil)
+	if c.Status != "FAIL" || !strings.Contains(c.Detail, "duplicate work unit name") {
+		t.Fatalf("check = %+v, want sanitized-name collision FAIL", c)
+	}
+}
+
 func TestCheckWorkUnitReposCountsDefaultRepo(t *testing.T) {
 	base := doctorRepo(t, t.TempDir())
 	cfg := &config.Config{}

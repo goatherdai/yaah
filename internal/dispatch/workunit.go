@@ -501,6 +501,27 @@ func WorkUnitIDForName(name string) string {
 	return ""
 }
 
+// ValidateWorkUnitSpecs rejects names that provision to the same canonical
+// work-unit ID. Both session wiring and doctor use it so a config cannot
+// pass preflight and then fail at session start.
+func ValidateWorkUnitSpecs(specs []config.WorkUnitSpec) error {
+	seen := map[string]bool{}
+	for _, spec := range specs {
+		if spec.Name == "" {
+			continue // auto-generated name
+		}
+		key := WorkUnitIDForName(spec.Name)
+		if key == "" {
+			key = spec.Name // invalid names fail later at Create
+		}
+		if seen[key] {
+			return fmt.Errorf("duplicate work unit name %q after sanitization", spec.Name)
+		}
+		seen[key] = true
+	}
+	return nil
+}
+
 // sanitizeWorkUnitName returns a single safe path component or "".
 func sanitizeWorkUnitName(name string) string {
 	name = strings.TrimSpace(name)
