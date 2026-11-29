@@ -187,12 +187,24 @@ func toolAction(args string) (string, bool) {
 // fail-open for an unreadable result of UNKNOWN shape (see toolAction) and stop
 // being generous once the result is known to be truncated.
 //
-// The two head readers cover the verdicts that survive a cut. They are anchored
-// on the field name instead of unmarshaling because the tail is gone — the same
-// reason pageAdvanced and statusRefused read the head (yaah-icem).
+// The head readers below cover the verdicts that can survive a cut: they are
+// anchored on the field name instead of unmarshaling, because the tail is gone —
+// the same reason pageAdvanced and statusRefused read the head (yaah-icem).
+//
+// Each verb carries its verdict in a different field, which is why there are
+// several: a wait_for reply writes "fired" first, a subagent_jobs wait embeds the
+// job snapshot whose "status"/"still_running" answer the same question, and the
+// cancel verbs write "cancel"/"cancelled" after the snapshot but BEFORE the notes.
+//
+// None of these can be forged by embedded content: a nested occurrence lives
+// inside a JSON string, so it is escaped and the backslash breaks the match — the
+// same property pageContent relies on.
 var (
-	headFiredField = regexp.MustCompile(`"fired"\s*:\s*(true|false)`)
-	headBusyField  = regexp.MustCompile(`"busy"\s*:\s*(true|false)`)
+	headFiredField     = regexp.MustCompile(`"fired"\s*:\s*(true|false)`)
+	headBusyField      = regexp.MustCompile(`"busy"\s*:\s*(true|false)`)
+	headJobStatusField = regexp.MustCompile(`"status"\s*:\s*"(running|completed|failed|cancelled)"`)
+	headCancelField    = regexp.MustCompile(`"cancel"\s*:\s*"(cancelled|already_finished|unknown)"`)
+	headCancelledField = regexp.MustCompile(`"cancelled"\s*:\s*(true|false)`)
 )
 
 // pageContent matches the report field of a paged read — `proposal show`'s
@@ -273,10 +285,16 @@ func cancelProgress(result string, truncated bool) bool {
 		Cancel string `json:"cancel"`
 	}
 	if err := json.Unmarshal([]byte(result), &res); err != nil {
-		// Unreadable result: truncated (the verdict was in the cut, so the reply
-		// says nothing), or a shape this detector does not know (keep the
-		// verdict — the fallback argued on toolAction).
-		return !truncated
+		if !truncated {
+			return true // unknown shape: the toolAction fallback
+		}
+		// The "cancel" field follows the embedded snapshot but precedes the
+		// notes, so a cut landing in the notes leaves the verdict readable —
+		// and a readable verdict beats no evidence either way.
+		if m := headCancelField.FindStringSubmatch(result); m != nil {
+			return m[1] == "cancelled"
+		}
+		return false
 	}
 	return res.Cancel == "cancelled"
 }
@@ -335,9 +353,14 @@ func watchProgress(r ToolResult) bool {
 			Cancelled bool `json:"cancelled"`
 		}
 		if err := json.Unmarshal([]byte(r.Result), &res); err != nil {
-			// Truncated: the cancelled flag was in the cut. Unknown shape: the
-			// toolAction fallback.
-			return !r.Truncated
+			if !r.Truncated {
+				return true // unknown shape: the toolAction fallback
+			}
+			// A readable "cancelled" in the kept head still answers the question.
+			if m := headCancelledField.FindStringSubmatch(r.Result); m != nil {
+				return m[1] == "true"
+			}
+			return false
 		}
 		return res.Cancelled
 	}
@@ -379,10 +402,16 @@ func waitProgress(result string, truncated bool) bool {
 		if !truncated {
 			return true // unknown shape: the toolAction fallback
 		}
-		// A readable "fired":true in the kept head is a wait that fired whose
-		// evidence was the cut part; a readable false settles it the other way.
+		// Read the verdict out of the kept head. The two wait verbs carry
+		// different evidence: wait_for writes "fired" first, while a
+		// subagent_jobs wait embeds the job snapshot and answers with "status"
+		// (a terminal status means the wait learned the outcome). Either
+		// readable field is enough.
 		if m := headFiredField.FindStringSubmatch(result); m != nil {
 			return m[1] == "true"
+		}
+		if m := headJobStatusField.FindStringSubmatch(result); m != nil {
+			return m[1] != "running"
 		}
 		return false
 	}
