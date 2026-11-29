@@ -253,7 +253,10 @@ returns a proposal the orchestrator settles.
   under `.yaah/proposals/<id>/` instead. `select` fast-forwards onto the
   dispatch basis, `apply` is path-disjoint (three-way for a worktree,
   whole-path post-images for a container), `release` exports the delta before
-  dropping the record, and `discard` removes the worktree or manifest. A
+  dropping the record, and `discard` removes the worktree or manifest. On the
+  host-target container lane, `select`/`apply` never delete a path the parent
+  had not committed at dispatch (the basis capture stages untracked files), so
+  such a delete is dropped and named in the settle note. A
   rejected attempt never touches the parent tree. The default basis is the
   parent's workspace captured at dispatch; `delegate(base_ref: <ref>)` names a
   different one, seeding the world at that commit and measuring the proposal's

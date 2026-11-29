@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -768,6 +769,84 @@ func applyGitDelta(_ context.Context, repoPath string, delta *GitDelta) error {
 	return nil
 }
 
+// committedInTree returns which of rels are present in the tree named by
+// treeish, answering "was this path committed at dispatch" for a batch of
+// delete paths in one git invocation per chunk. The treeish is the recorded
+// dispatch basis HEAD — never settle-time HEAD, which may have moved after the
+// dispatch. A path absent from that tree is content the parent had not
+// committed when the dispatch ran: a settle delete for it is spurious, because
+// it reached the manifest only via the basis capture staging the parent's
+// untracked files (yaah-3gxh).
+//
+// rels are manifest paths and are matched literally, never as globs; the batch
+// is chunked so a 10,000-file manifest cannot overflow the argument vector.
+func committedInTree(ctx context.Context, repoPath, treeish string, rels []string) (map[string]bool, error) {
+	set := make(map[string]bool, len(rels))
+	if len(rels) == 0 {
+		return set, nil
+	}
+	const chunk = 500
+	for start := 0; start < len(rels); start += chunk {
+		end := start + chunk
+		if end > len(rels) {
+			end = len(rels)
+		}
+		args := append([]string{"-C", repoPath, "--literal-pathspecs", "ls-tree", "-r", "-z", treeish, "--"}, rels[start:end]...)
+		cmd := exec.CommandContext(ctx, "git", args...)
+		out, lerr := cmd.CombinedOutput()
+		if lerr != nil {
+			return nil, fmt.Errorf("classify untracked deletes: list committed paths in %s: %w: %s", treeish, lerr, strings.TrimSpace(string(out)))
+		}
+		for _, entry := range bytes.Split(out, []byte{0}) {
+			if i := bytes.IndexByte(entry, '\t'); i >= 0 {
+				set[string(entry[i+1:])] = true
+			}
+		}
+	}
+	return set, nil
+}
+
+// stripUntrackedDeletes drops delete changes for paths the parent had not
+// committed at dispatch, returning the filtered manifest and the skipped paths
+// so the settlement envelope can name what it deliberately did not remove. The
+// caller applies the filtered manifest; the original remains the honest record
+// of the proposal's declared changes.
+//
+// headSHA is the dispatch basis HEAD commit; it is the authority for "committed
+// at dispatch". A missing basis HEAD fails closed: settlement has no tree to
+// classify against, so it must not guess.
+func stripUntrackedDeletes(ctx context.Context, repoPath, headSHA string, delta *GitDelta) (*GitDelta, []string, error) {
+	if delta == nil || repoPath == "" {
+		return delta, nil, nil
+	}
+	if headSHA == "" {
+		return nil, nil, fmt.Errorf("no dispatch basis HEAD to classify deletes against")
+	}
+	var deletePaths []string
+	for _, c := range delta.Changes {
+		if c.Kind == deltaKindDelete {
+			deletePaths = append(deletePaths, c.Path)
+		}
+	}
+	if len(deletePaths) == 0 {
+		return delta, nil, nil
+	}
+	committed, err := committedInTree(ctx, repoPath, headSHA, deletePaths)
+	if err != nil {
+		return nil, nil, err
+	}
+	filtered := &GitDelta{BasisRevision: delta.BasisRevision, Changes: make([]DeltaChange, 0, len(delta.Changes))}
+	var skipped []string
+	for _, c := range delta.Changes {
+		if c.Kind == deltaKindDelete && !committed[c.Path] {
+			skipped = append(skipped, c.Path)
+			continue
+		}
+		filtered.Changes = append(filtered.Changes, c)
+	}
+	return filtered, skipped, nil
+}
+
 // ensureParentInsideRoot refuses to create or write through a symlinked parent
 // that resolves outside the repository root, then creates the parents. The check
 // runs before MkdirAll (so a symlinked ancestor cannot be followed to create
@@ -1164,6 +1243,28 @@ func (r *ProposalRegistry) settleGitDeltaProposal(ctx context.Context, p *retain
 		}
 	}()
 
+	// A host-target proposal must never delete an untracked parent path: the
+	// delete only exists because the dispatch basis staged the parent's
+	// untracked files (yaah-3gxh). Drop those deletes before applying and name
+	// them so a settlement is never silent about a removal it chose not to make.
+	// Release and discard never apply the manifest, so they skip the
+	// classification (and its git dependency) entirely.
+	applyDelta := p.delta
+	var skippedDeletes []string
+	if !sessionTarget && (verb == goatherd.SettleSelect || verb == goatherd.SettleApply) {
+		headSHA, _ := p.basisState.Data[workspaceStateHeadKey].(string)
+		filtered, skipped, serr := stripUntrackedDeletes(ctx, p.repoPath, headSHA, p.delta)
+		if serr != nil {
+			return Settlement{}, fmt.Errorf("proposal %s: classify untracked deletes: %w", p.id, serr)
+		}
+		applyDelta = filtered
+		if len(skipped) > 0 {
+			sort.Strings(skipped)
+			skippedDeletes = skipped
+			env.Notes = appendSettleNote(env.Notes, "untracked parent paths not removed: "+strings.Join(skipped, ", "))
+		}
+	}
+
 	switch verb {
 	case goatherd.SettleSelect:
 		var err error
@@ -1176,9 +1277,9 @@ func (r *ProposalRegistry) settleGitDeltaProposal(ctx context.Context, p *retain
 			return Settlement{}, err
 		}
 		if sessionTarget {
-			err = applyGitDeltaWorkspace(ctx, p.session.Workspace(), p.delta)
+			err = applyGitDeltaWorkspace(ctx, p.session.Workspace(), applyDelta)
 		} else {
-			err = applyGitDelta(ctx, p.repoPath, p.delta)
+			err = applyGitDelta(ctx, p.repoPath, applyDelta)
 		}
 		if err != nil {
 			return Settlement{}, fmt.Errorf("proposal %s: select: %w", p.id, err)
@@ -1216,9 +1317,9 @@ func (r *ProposalRegistry) settleGitDeltaProposal(ctx context.Context, p *retain
 			}
 		}
 		if sessionTarget {
-			err = applyGitDeltaWorkspace(ctx, p.session.Workspace(), p.delta)
+			err = applyGitDeltaWorkspace(ctx, p.session.Workspace(), applyDelta)
 		} else {
-			err = applyGitDelta(ctx, p.repoPath, p.delta)
+			err = applyGitDelta(ctx, p.repoPath, applyDelta)
 		}
 		if err != nil {
 			return Settlement{}, fmt.Errorf("proposal %s: apply: %w", p.id, err)
@@ -1257,6 +1358,9 @@ func (r *ProposalRegistry) settleGitDeltaProposal(ctx context.Context, p *retain
 			// taken from the pre-consume snapshot (yaah-witj increment A).
 			for k, v := range basisRec.factFields() {
 				payload[k] = v
+			}
+			if len(skippedDeletes) > 0 {
+				payload["untracked_deletes_not_removed"] = skippedDeletes
 			}
 			if _, ferr := scope.AppendFact(ctx, SchemaProposalSettled, "proposal", payload); ferr != nil {
 				env.Notes = appendSettleNote(env.Notes, "trace: settle fact: "+ferr.Error())

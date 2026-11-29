@@ -484,7 +484,9 @@ patch parser.
   (fast-forward). A moved host fails closed.
 - **`apply`** — only when the manifest's paths are disjoint from the host's
   changes since the basis. Whole-path replacement/deletion; no 3-way, no hunk
-  merge, no content synthesis.
+  merge, no content synthesis. A delete for a path the parent had not committed
+  at dispatch is dropped (the basis capture staged untracked files) and named in
+  the settle note, never applied to the parent tree.
 - **`release`** — persist the manifest under the proposal's retention path and
   drop the world.
 - **`discard`** — drop the manifest and the world.
