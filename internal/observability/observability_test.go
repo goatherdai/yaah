@@ -416,7 +416,7 @@ func TestMirrorGenAIUsage(t *testing.T) {
 		MirrorGenAIUsage(span, types.Usage{
 			PromptTokens:       10,
 			CompletionTokens:   42,
-			TotalTokens:        42,
+			TotalTokens:        52,
 			CachedPromptTokens: 90,
 		})
 		span.End()
