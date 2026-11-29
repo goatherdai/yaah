@@ -1148,15 +1148,8 @@ func attachWorkUnits(st *loopInfraStage, cfg *config.Config, opts SessionOptions
 	if len(specs) == 0 {
 		specs = []config.WorkUnitSpec{{}} // enabled with no explicit names: auto-name one
 	}
-	seenNames := make(map[string]bool, len(specs))
-	for _, spec := range specs {
-		if spec.Name == "" {
-			continue // auto-generated name, unique by timestamp/suffix
-		}
-		if seenNames[spec.Name] {
-			return false, fmt.Errorf("duplicate work unit name %q across config and -w", spec.Name)
-		}
-		seenNames[spec.Name] = true
+	if err := dispatch.ValidateWorkUnitSpecs(specs); err != nil {
+		return false, err
 	}
 	if !requested && opts.ResumeSessionID != "" {
 		// A fresh auto-named worktree on every resumed session would hide

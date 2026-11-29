@@ -491,6 +491,37 @@ func escapeGitignorePath(rel string) string {
 	return strings.Join(parts, "/")
 }
 
+// WorkUnitIDForName returns the canonical ID provisioning derives from a
+// configured name, or "" when the name cannot form a work unit. Wiring uses
+// it to reject name collisions before worktrees are created.
+func WorkUnitIDForName(name string) string {
+	if base := sanitizeWorkUnitName(name); base != "" {
+		return "wu:" + base
+	}
+	return ""
+}
+
+// ValidateWorkUnitSpecs rejects names that provision to the same canonical
+// work-unit ID. Both session wiring and doctor use it so a config cannot
+// pass preflight and then fail at session start.
+func ValidateWorkUnitSpecs(specs []config.WorkUnitSpec) error {
+	seen := map[string]bool{}
+	for _, spec := range specs {
+		if spec.Name == "" {
+			continue // auto-generated name
+		}
+		key := WorkUnitIDForName(spec.Name)
+		if key == "" {
+			return fmt.Errorf("invalid work unit name %q", spec.Name)
+		}
+		if seen[key] {
+			return fmt.Errorf("duplicate work unit name %q after sanitization", spec.Name)
+		}
+		seen[key] = true
+	}
+	return nil
+}
+
 // sanitizeWorkUnitName returns a single safe path component or "".
 func sanitizeWorkUnitName(name string) string {
 	name = strings.TrimSpace(name)

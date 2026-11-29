@@ -616,6 +616,10 @@ func CheckWorkUnitRepos(cfg *config.Config, cfgErr error) Check {
 	if !wu.Enabled && len(wu.Units) == 0 && len(wu.Repos) == 0 && !wu.Discover {
 		return Check{Label: label, Status: "OK", Detail: "no work units configured"}
 	}
+	// Session wiring refuses canonical-ID collisions; preflight must agree.
+	if err := dispatch.ValidateWorkUnitSpecs(wu.Units); err != nil {
+		return Check{Label: label, Status: "FAIL", Detail: err.Error()}
+	}
 	base := cfg.Agent.Default.RetainedRepoPath
 	if base == "" {
 		wd, err := os.Getwd()
@@ -652,7 +656,20 @@ func CheckWorkUnitRepos(cfg *config.Config, cfgErr error) Check {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	detail := fmt.Sprintf("%d repo(s) available, default %s", len(names), repos.Default)
+	available := len(names)
+	if repos.Default != "" {
+		counted := false
+		for _, repo := range repos.Named {
+			if repo == repos.Default {
+				counted = true
+				break
+			}
+		}
+		if !counted {
+			available++ // default/launch repo with no named entry
+		}
+	}
+	detail := fmt.Sprintf("%d repo(s) available, default %s", available, repos.Default)
 	if wu.Discover {
 		detail += ", discovery enabled"
 	}

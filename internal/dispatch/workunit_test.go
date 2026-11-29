@@ -11,7 +11,35 @@ import (
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/agent/recovery"
+	"github.com/goatherdai/yaah/internal/config"
 )
+
+func TestValidateWorkUnitSpecs(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		specs   []config.WorkUnitSpec
+		wantErr string
+	}{
+		{"valid", []config.WorkUnitSpec{{Name: "alpha"}, {Name: "beta"}}, ""},
+		{"auto name", []config.WorkUnitSpec{{}}, ""},
+		{"case collision", []config.WorkUnitSpec{{Name: "Alpha"}, {Name: "alpha"}}, "duplicate work unit name"},
+		{"path is invalid", []config.WorkUnitSpec{{Name: "foo/bar"}}, "invalid work unit name"},
+		{"reserved is invalid", []config.WorkUnitSpec{{Name: "CON"}}, "invalid work unit name"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidateWorkUnitSpecs(tc.specs)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("ValidateWorkUnitSpecs = %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("ValidateWorkUnitSpecs = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}
 
 func workUnitRepo(t *testing.T) string {
 	t.Helper()

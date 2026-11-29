@@ -72,6 +72,48 @@ func TestCheckWorkUnitReposRelativePathBase(t *testing.T) {
 	}
 }
 
+func TestCheckWorkUnitReposInvalidUnitName(t *testing.T) {
+	base := doctorRepo(t, t.TempDir())
+	cfg := &config.Config{}
+	cfg.Agent.Default.RetainedRepoPath = base
+	cfg.Agent.Default.WorkUnits.Root = config.DefaultWorkUnitsRoot
+	cfg.Agent.Default.WorkUnits.Units = []config.WorkUnitSpec{{Name: "foo/bar"}}
+
+	c := CheckWorkUnitRepos(cfg, nil)
+	if c.Status != "FAIL" || !strings.Contains(c.Detail, "invalid work unit name") {
+		t.Fatalf("check = %+v, want invalid-name FAIL", c)
+	}
+}
+
+func TestCheckWorkUnitReposSanitizedNameCollision(t *testing.T) {
+	base := doctorRepo(t, t.TempDir())
+	cfg := &config.Config{}
+	cfg.Agent.Default.RetainedRepoPath = base
+	cfg.Agent.Default.WorkUnits.Root = config.DefaultWorkUnitsRoot
+	cfg.Agent.Default.WorkUnits.Units = []config.WorkUnitSpec{{Name: "Alpha"}, {Name: "alpha"}}
+
+	c := CheckWorkUnitRepos(cfg, nil)
+	if c.Status != "FAIL" || !strings.Contains(c.Detail, "duplicate work unit name") {
+		t.Fatalf("check = %+v, want sanitized-name collision FAIL", c)
+	}
+}
+
+func TestCheckWorkUnitReposCountsDefaultRepo(t *testing.T) {
+	base := doctorRepo(t, t.TempDir())
+	cfg := &config.Config{}
+	cfg.Agent.Default.RetainedRepoPath = base
+	cfg.Agent.Default.WorkUnits.Root = config.DefaultWorkUnitsRoot
+	cfg.Agent.Default.WorkUnits.Enabled = true
+
+	c := CheckWorkUnitRepos(cfg, nil)
+	if c.Status != "OK" {
+		t.Fatalf("check = %+v, want OK", c)
+	}
+	if !strings.HasPrefix(c.Detail, "1 repo(s) available, default ") {
+		t.Errorf("detail = %q, want the default repo counted", c.Detail)
+	}
+}
+
 func TestCheckWorkUnitReposInvalidRepo(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Agent.Default.RetainedRepoPath = t.TempDir()
