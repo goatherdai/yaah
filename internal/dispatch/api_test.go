@@ -134,6 +134,48 @@ func TestRunProposalLaneReturnsTypedProposal(t *testing.T) {
 	}
 }
 
+// TestBackgroundCompletionEnvelope_PlainJSONDoesNotBorrowStatus: report-lane
+// runners may return structured JSON. A `status` field in that text is the
+// report's own data, not the dispatch envelope's status.
+func TestBackgroundCompletionEnvelope_PlainJSONDoesNotBorrowStatus(t *testing.T) {
+	st := jobs.BackgroundJobStatus{
+		ID:     "job-plain-json",
+		Role:   "worker",
+		Status: jobs.BGStatusCompleted,
+	}
+	env := BackgroundCompletionEnvelope(st, `{"status":"error","failed":3}`, nil)
+	if env.Status != EnvelopeStatusCompleted {
+		t.Errorf("completion status = %q, want %q", env.Status, EnvelopeStatusCompleted)
+	}
+	if env.Recovery != nil {
+		t.Errorf("a completed job must not carry a failure recovery verdict: %+v", env.Recovery)
+	}
+}
+
+// TestStartRetainedRun_ProposalCarriesFullReport pins yaah-qqx9 at the seam a
+// background proposal job uses: the typed result must expose the untruncated
+// report separately from the bounded envelope returned to the model.
+func TestStartRetainedRun_ProposalCarriesFullReport(t *testing.T) {
+	rt := newRetainedTestEnv(t, writingRunner(t, "out.txt"))
+	res, err := startRetainedRun(context.Background(), context.Background(), rt,
+		"do the work", SubAgentParams{Role: "worker"}, 0, 0, false)
+	if err != nil {
+		t.Fatalf("startRetainedRun: %v", err)
+	}
+	if res.Proposal == nil {
+		t.Fatal("proposal lane must return a proposal envelope")
+	}
+	if res.FullReport == "" {
+		t.Fatal("proposal result must carry the full report for background paging")
+	}
+	if strings.Contains(res.FullReport, `"proposal_id"`) {
+		t.Errorf("FullReport is the envelope, not the sealed report: %q", res.FullReport)
+	}
+	if res.Proposal.Result == res.FullReport && strings.Contains(res.FullReport, "report truncated") {
+		t.Error("the envelope head should not be the whole report")
+	}
+}
+
 // TestSettleSelectDirect proves settlement is callable without the proposal
 // tool and returns the typed settlement struct.
 func TestSettleSelectDirect(t *testing.T) {

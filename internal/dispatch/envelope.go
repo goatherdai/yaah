@@ -537,10 +537,33 @@ func BackgroundCompletionEnvelope(st jobs.BackgroundJobStatus, result string, er
 		World:      st.World,
 		DurationMs: st.DurationMs,
 	}
-	// The report is paged, not dumped: a background job id is a retrieval
-	// handle, so the envelope carries a bounded head naming the total and the
-	// route, and the full text stays on the job record (yaah-okcl).
-	env.setReport(result, retrieveJobReport(st.ID))
+	// A proposal lane's runner result is already an envelope. Keep its
+	// proposal identity, but take the report head from the job snapshot:
+	// that snapshot reads the retained full report, so the head's byte
+	// counts and the result_offset route agree with status paging instead
+	// of describing slices of the wrapper JSON (yaah-qqx9 review).
+	// ParseEnvelopeResult accepts any JSON object with a status field, so a
+	// report-lane runner that happens to return JSON must not borrow that
+	// field's value: a successful job would be delivered as status:error. A
+	// proposal id is the envelope-specific identity (yaah-qqx9 review).
+	if parsed, ok := ParseEnvelopeResult(result); ok && parsed.ProposalID != "" {
+		env.ProposalID = parsed.ProposalID
+		if parsed.Status != "" {
+			env.Status = parsed.Status
+		}
+	}
+	if st.ResultAvailable && st.Result != "" {
+		env.Result = st.Result
+		env.ResultTotalBytes = st.ResultTotalBytes
+		env.ResultLimit = st.ResultLimit
+		env.ResultNextOffset = st.ResultNextOffset
+	} else {
+		// The report is paged, not dumped: a background job id is a
+		// retrieval handle, so the envelope carries a bounded head naming
+		// the total and the route, and the full text stays on the job
+		// record (yaah-okcl).
+		env.setReport(result, retrieveJobReport(st.ID))
+	}
 	switch st.Status {
 	case jobs.BGStatusFailed:
 		env.Status = EnvelopeStatusError

@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -673,6 +674,142 @@ func TestByteExcerpt_LineAlignsCuts(t *testing.T) {
 // TestByteExcerpt_SingleLineKeepsRuneCut: a single huge line has no record
 // structure to align to; the rune-boundary cut stays and both sides remain
 // exact substrings of the original.
+// TestExcerpt_SingleLineJSONKeepsWholeElements pins yaah-pnv1: a minified
+// list result must stay parseable, with whole records on both sides of the
+// omission marker rather than half-cut `"id":...` fragments.
+func TestExcerpt_SingleLineJSONKeepsWholeElements(t *testing.T) {
+	items := make([]map[string]any, 0, 12)
+	for i := 0; i < 12; i++ {
+		items = append(items, map[string]any{
+			"id":    fmt.Sprintf("yaah-%03d", i),
+			"title": "a title long enough to give the element some real weight " + strings.Repeat("x", 90),
+		})
+	}
+	raw, err := json.Marshal(items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := string(raw)
+	if len(content) <= pruneInlineMaxBytes {
+		t.Fatalf("fixture is only %d bytes", len(content))
+	}
+
+	got := excerpt(content)
+	if !json.Valid([]byte(got)) {
+		t.Fatalf("pruned single-line JSON is not valid JSON: %s", got)
+	}
+	var parsed []any
+	if err := json.Unmarshal([]byte(got), &parsed); err != nil {
+		t.Fatalf("decode pruned JSON: %v", err)
+	}
+	if len(parsed) >= len(items) || len(parsed) < 3 {
+		t.Fatalf("pruned JSON has %d elements, want a small head+tail of %d", len(parsed), len(items))
+	}
+	rows := make([]map[string]any, 0, len(parsed))
+	sawMarker := false
+	for _, element := range parsed {
+		if marker, ok := element.(string); ok {
+			sawMarker = strings.Contains(marker, "elements") && strings.Contains(marker, "omitted")
+			continue
+		}
+		row, ok := element.(map[string]any)
+		if !ok {
+			t.Fatalf("pruned element is neither a whole object nor the marker: %v", element)
+		}
+		rows = append(rows, row)
+	}
+	if !sawMarker {
+		t.Errorf("pruned array has no omission marker: %s", got)
+	}
+	for _, want := range []int{0, len(items) - 1} {
+		id := items[want]["id"]
+		found := false
+		for _, row := range rows {
+			if row["id"] == id {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("pruned excerpt dropped element %d (%v)", want, id)
+		}
+	}
+	if got == content {
+		t.Error("excerpt did not bound a large single-line JSON result")
+	}
+}
+
+func TestExcerpt_SingleLineJSONObjectKeepsWholeFields(t *testing.T) {
+	obj := make(map[string]any)
+	for i := 0; i < 20; i++ {
+		obj[fmt.Sprintf("field_%02d", i)] = strings.Repeat("v", 120)
+	}
+	raw, _ := json.Marshal(obj)
+	got := excerpt(string(raw))
+	if !json.Valid([]byte(got)) {
+		t.Fatalf("pruned object is not valid JSON: %s", got)
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(got), &parsed); err != nil {
+		t.Fatalf("decode pruned object: %v", err)
+	}
+	sawMarker := false
+	for key := range parsed {
+		if strings.Contains(key, "omitted") {
+			sawMarker = true
+		}
+	}
+	if !sawMarker {
+		t.Errorf("pruned object has no omission marker: %v", parsed)
+	}
+	if len(parsed) >= len(obj) {
+		t.Errorf("pruned object has %d fields, want fewer than %d", len(parsed), len(obj))
+	}
+}
+
+func TestExcerpt_JSONMarkerAvoidsExistingField(t *testing.T) {
+	obj := map[string]any{"__omitted__": "a real value"}
+	for i := 0; i < 15; i++ {
+		obj[fmt.Sprintf("field_%02d", i)] = strings.Repeat("v", 120)
+	}
+	raw, _ := json.Marshal(obj)
+	got := excerpt(string(raw))
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(got), &parsed); err != nil {
+		t.Fatalf("decode pruned object: %v", err)
+	}
+	if parsed["__omitted__"] != "a real value" {
+		t.Errorf("the real __omitted__ field was overwritten: %v", parsed["__omitted__"])
+	}
+	sawMarker := false
+	for key := range parsed {
+		if key != "__omitted__" && strings.Contains(key, "omitted") {
+			sawMarker = true
+		}
+	}
+	if !sawMarker {
+		t.Errorf("no collision-free marker key: %v", parsed)
+	}
+}
+
+func TestExcerpt_UnderKneeInlinedWhole(t *testing.T) {
+	content := `{"small": "` + strings.Repeat("x", 1000) + `"}`
+	if got := excerpt(content); got != content {
+		t.Errorf("small result was excerpted: %q", got)
+	}
+}
+
+func TestExcerpt_NonJSONSingleLineStillByteCut(t *testing.T) {
+	content := strings.Repeat("z", 5000)
+	got := excerpt(content)
+	head, tail, found := strings.Cut(got, "\n[... bytes omitted ...]\n")
+	if !found {
+		t.Fatalf("non-JSON single line lost its byte marker: %q", got)
+	}
+	if !strings.HasPrefix(content, head) || !strings.HasSuffix(content, tail) {
+		t.Error("byte-cut edges are not exact substrings of the original")
+	}
+}
+
 func TestByteExcerpt_SingleLineKeepsRuneCut(t *testing.T) {
 	content := strings.Repeat("z", 5000)
 

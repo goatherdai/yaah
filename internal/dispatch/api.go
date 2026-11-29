@@ -293,6 +293,13 @@ func Run(ctx context.Context, req DispatchRequest) (DispatchResult, error) {
 			report := lane == LaneReport
 			runner = func(ctx context.Context, prompt string, sp jobs.SubAgentParams) (string, error) {
 				res, err := startRetainedRun(ctx, ctx, rt, prompt, sp, req.Timeout, req.Timeout, report)
+				if !report && res.FullReport != "" {
+					// A proposal lane returns an envelope whose own result is a
+					// bounded head, and carries no plain report. Retain the
+					// sealed report separately so subagent_jobs status paging
+					// reaches the tail (yaah-qqx9).
+					jobs.WriteFullResult(ctx, res.FullReport)
+				}
 				return res.String(), err
 			}
 		}

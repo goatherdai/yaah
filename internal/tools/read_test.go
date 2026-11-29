@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	agentctx "github.com/goatherdai/yaah/internal/agent/context"
+	"github.com/goatherdai/yaah/internal/reportpage"
 )
 
 func TestReadTool_readsExistingFile(t *testing.T) {
@@ -186,6 +187,62 @@ func TestReadTool_PagesRawSpill(t *testing.T) {
 	}
 	if got != blob {
 		t.Errorf("single-line spill should read back as the one original line: got %d bytes, want %d", len(got), len(blob))
+	}
+}
+
+// TestReadTool_PagesRawSpillByBytes pins yaah-pnv1: a single-line JSON spill
+// can be read back in byte windows whose concatenation is byte-identical to
+// the original, without a line-wrapped twin.
+func TestReadTool_PagesRawSpillByBytes(t *testing.T) {
+	dir := t.TempDir()
+	blob := `{"result":"` + strings.Repeat("a—b", 2000) + `"}`
+	spill := filepath.Join(dir, "single-line.txt")
+	if err := os.WriteFile(spill, []byte(blob), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	tool := &ReadTool{}
+	var got strings.Builder
+	offset := 0
+	for pages := 0; ; pages++ {
+		if pages > 100 {
+			t.Fatalf("byte paging never reached the end (offset %d of %d)", offset, len(blob))
+		}
+		out, err := tool.Execute(context.Background(), fmt.Sprintf(`{"filePath":%q,"byte_offset":%d,"byte_limit":977}`, spill, offset))
+		if err != nil {
+			t.Fatalf("read byte window at %d: %v", offset, err)
+		}
+		if out == "" {
+			t.Fatalf("empty byte window at offset %d of %d", offset, len(blob))
+		}
+		got.WriteString(out)
+		offset += len(out)
+		if offset >= len(blob) {
+			break
+		}
+	}
+	if got.String() != blob {
+		t.Fatalf("byte pages do not reconstruct the spill: got %d bytes, want %d", got.Len(), len(blob))
+	}
+}
+
+// TestReadTool_ByteOffsetZeroAloneEntersByteMode: naming the argument is the
+// mode switch; byte_offset's documented default of 0 must not fall through to
+// line mode and dump a single-line spool whole.
+func TestReadTool_ByteOffsetZeroAloneEntersByteMode(t *testing.T) {
+	dir := t.TempDir()
+	blob := strings.Repeat("z", 9000)
+	spill := filepath.Join(dir, "spill.txt")
+	if err := os.WriteFile(spill, []byte(blob), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := (&ReadTool{}).Execute(context.Background(), fmt.Sprintf(`{"filePath":%q,"byte_offset":0}`, spill))
+	if err != nil {
+		t.Fatalf("read byte_offset: %v", err)
+	}
+	if len(out) != reportpage.DefaultBytes || out != blob[:len(out)] {
+		t.Errorf("byte_offset 0 returned %d bytes, want the default %d-byte window", len(out), reportpage.DefaultBytes)
 	}
 }
 

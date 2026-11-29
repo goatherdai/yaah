@@ -20,6 +20,25 @@ type contextKey string
 // mutex-guarded writer; foreground callers may adapt a *string.
 type subAgentModelWriterKey struct{}
 
+// fullResultWriterKey carries the writeback a background runner uses to
+// retain the FULL report when its returned string is a bounded envelope
+// (yaah-qqx9). The manager installs the writer before calling the runner;
+// runners that return raw text need not use it.
+type fullResultWriterKey struct{}
+
+// WriteFullResult retains text as the job's full, pageable result when the
+// runner's return value is a rendered envelope whose own result is bounded.
+// It is a no-op outside a background job or when the runner does not call it.
+func WriteFullResult(ctx context.Context, text string) {
+	if write, ok := ctx.Value(fullResultWriterKey{}).(func(string)); ok && write != nil {
+		write(text)
+	}
+}
+
+func withFullResultWriter(ctx context.Context, write func(string)) context.Context {
+	return context.WithValue(ctx, fullResultWriterKey{}, write)
+}
+
 // WithSubAgentModelWriter stores write in ctx so the sub-agent runner
 // can report the model name through it. The writer must be safe for the
 // runner's goroutine only — synchronization with concurrent readers is
