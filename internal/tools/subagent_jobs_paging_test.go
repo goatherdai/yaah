@@ -132,6 +132,45 @@ func TestSubAgentJobs_StatusPagesTheFullResult(t *testing.T) {
 	}
 }
 
+// TestBackgroundJobs_RunningJobExposesNoResult pins the invariant Robin found:
+// WriteFullResult fires from inside the runner, before run marks the job
+// finished, so a live job must not expose the retained report early.
+func TestBackgroundJobs_RunningJobExposesNoResult(t *testing.T) {
+	mgr := jobs.NewBackgroundJobs()
+	defer mgr.CloseAndWait(5 * time.Second)
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	runner := func(ctx context.Context, _ string, _ jobs.SubAgentParams) (string, error) {
+		jobs.WriteFullResult(ctx, "full report written early")
+		close(started)
+		<-release
+		return "rendered envelope", nil
+	}
+	id, err := mgr.Launch(context.Background(), runner, "reviewer", "live job", "go", jobs.SubAgentParams{}, 30*time.Second)
+	if err != nil {
+		t.Fatalf("Launch: %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("runner never started")
+	}
+
+	if st, ok := mgr.Status(id); !ok || st.ResultAvailable || st.Result != "" {
+		t.Errorf("running job exposed a result: %+v", st)
+	}
+	if got, ok := mgr.Result(id); !ok || got != "" {
+		t.Errorf("Result() of a running job = %q, want empty", got)
+	}
+	if page, ok := mgr.ResultPage(id, 0, 100); !ok || page.Text != "" {
+		t.Errorf("ResultPage() of a running job = %q, want empty", page.Text)
+	}
+
+	close(release)
+	waitForJob(t, mgr, id)
+}
+
 // TestSubAgentJobs_EnvelopeResultPagesTheFullReport pins yaah-qqx9: a proposal
 // lane's job result is a rendered envelope whose own result was already
 // bounded. The status head and result_offset pages must reach the sealed

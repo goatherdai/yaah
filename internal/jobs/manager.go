@@ -63,8 +63,13 @@ type BackgroundJobStatus struct {
 
 // fullText returns the pageable text for a job: the untruncated report when
 // the runner supplied one through WriteFullResult, otherwise the runner's
-// return value. The caller holds j.mu.
+// return value. The caller holds j.mu. A running job exposes nothing — the
+// writer fires before run marks the job finished, and Result()/ResultPage()
+// promise an empty result until then (yaah-qqx9 review).
 func (j *backgroundJob) fullText() string {
+	if !j.finished {
+		return ""
+	}
 	if j.fullResult != "" {
 		return j.fullResult
 	}

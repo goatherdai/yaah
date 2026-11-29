@@ -489,9 +489,10 @@ func (r DispatchResult) Envelope() ProposalEnvelope {
 // ParseEnvelopeResult reparses a lane's already-rendered result as an envelope.
 // The retained lanes render their own envelope to text (the background job
 // contract carries a string), so a delivery that only has the final text must
-// not wrap it a second time. RESERVED for yaah-was9.2 (response-contract
-// validation), which must reparse a delivered envelope to check its fields;
-// there is no production caller yet.
+// not wrap it a second time. BackgroundCompletionEnvelope uses it to detect a
+// proposal-lane envelope and keep its proposal identity; callers must still
+// require envelope-specific identity (a proposal id) before trusting fields
+// like Status, since any JSON object with a status field parses.
 func ParseEnvelopeResult(text string) (ProposalEnvelope, bool) {
 	trimmed := strings.TrimSpace(text)
 	if !strings.HasPrefix(trimmed, "{") {
