@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.238.1](https://github.com/goatherdai/yaah/compare/v0.238.0...v0.238.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **harness:** close three context-loss bugs ([#540](https://github.com/goatherdai/yaah/issues/540)) ([8a2ed1b](https://github.com/goatherdai/yaah/commit/8a2ed1b2735f7da757cc4f86bc4e5c700962af89))
+
 ## [0.238.0](https://github.com/goatherdai/yaah/compare/v0.237.6...v0.238.0) (2026-11-29)
 
 
