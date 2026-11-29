@@ -29,9 +29,10 @@ func (t *App) buildUI() {
 	// shares the border's color.
 	convBorder := tcell.GetColor(t.Theme.ConversationBorder)
 	t.pane.SetBorder(true).SetBorderColor(convBorder).SetTitle(" Conversation ").SetTitleColor(convBorder)
-	// True black (#000000), not ANSI ColorBlack: terminal themes may
-	// remap ANSI color 0 to a non-black shade. The pane, the echo, and
-	// the rule share it so the framed region reads as one black surface.
+	// True black (#000000) for the pane only: terminal themes may remap
+	// ANSI color 0 to a non-black shade, and the owner wants the pane
+	// genuinely black. The echo and rule keep ANSI ColorBlack, whose
+	// terminal-rendered shade the owner prefers for the pin.
 	convoBg := tcell.NewRGBColor(0, 0, 0)
 	t.pane.SetBackgroundColor(convoBg)
 
@@ -62,7 +63,7 @@ func (t *App) buildUI() {
 		SetDynamicColors(true).
 		SetWrap(true).
 		SetWordWrap(true)
-	t.promptEcho.SetBackgroundColor(convoBg)
+	t.promptEcho.SetBackgroundColor(tcell.ColorBlack)
 
 	t.InfoPane = infopane.Build(t.Theme.InfoPaneBorder)
 	t.TodoPane = localTodo.Build(nil, t.Theme.TasksPaneBorder)
@@ -106,7 +107,7 @@ func (t *App) buildUI() {
 		ruleColor = ""
 	}
 	t.promptRule = rule.New(ruleColor)
-	t.promptRule.SetBackgroundColor(convoBg)
+	t.promptRule.SetBackgroundColor(tcell.ColorBlack)
 	messagesCol := tview.NewFlex().
 		SetDirection(tview.FlexRow).
 		AddItem(t.pane, 0, 1, false)
