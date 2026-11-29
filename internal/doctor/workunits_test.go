@@ -72,6 +72,22 @@ func TestCheckWorkUnitReposRelativePathBase(t *testing.T) {
 	}
 }
 
+func TestCheckWorkUnitReposCountsDefaultRepo(t *testing.T) {
+	base := doctorRepo(t, t.TempDir())
+	cfg := &config.Config{}
+	cfg.Agent.Default.RetainedRepoPath = base
+	cfg.Agent.Default.WorkUnits.Root = config.DefaultWorkUnitsRoot
+	cfg.Agent.Default.WorkUnits.Enabled = true
+
+	c := CheckWorkUnitRepos(cfg, nil)
+	if c.Status != "OK" {
+		t.Fatalf("check = %+v, want OK", c)
+	}
+	if !strings.HasPrefix(c.Detail, "1 repo(s) available, default ") {
+		t.Errorf("detail = %q, want the default repo counted", c.Detail)
+	}
+}
+
 func TestCheckWorkUnitReposInvalidRepo(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Agent.Default.RetainedRepoPath = t.TempDir()

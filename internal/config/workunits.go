@@ -49,8 +49,8 @@ func (s *WorkUnitSpec) UnmarshalYAML(node *yaml.Node) error {
 
 // WorkUnitsConfig configures isolated root worktrees for subagent dispatch.
 // Repos maps a name to a git repository path; Units may name one of those
-// repos. Discover allows finding repos below a non-git launch directory when
-// no explicit repo was configured.
+// repos. Discover finds repos below a non-git launch directory and merges
+// them with Repos; discovered names must not collide with explicit ones.
 type WorkUnitsConfig struct {
 	Enabled  bool              `yaml:"enabled"`
 	Root     string            `yaml:"root"`

@@ -241,15 +241,10 @@ func TestDiscoverReposSkipsInvalidGitMarkers(t *testing.T) {
 func TestResolveReposRelativeLaunchDirWithDiscovery(t *testing.T) {
 	parent := t.TempDir()
 	gitRepoAt(t, filepath.Join(parent, "child"))
-	wd, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("Getwd: %v", err)
-	}
-	rel, err := filepath.Rel(wd, parent)
-	if err != nil {
-		t.Fatalf("Rel: %v", err)
-	}
-	set, err := ResolveRepos(rel, "", config.WorkUnitsConfig{Discover: true})
+	// A relative base can span drives on Windows, so use "." from inside it
+	// instead of deriving a relative path from the package directory.
+	t.Chdir(parent)
+	set, err := ResolveRepos(".", "", config.WorkUnitsConfig{Discover: true})
 	if err != nil {
 		t.Fatalf("ResolveRepos(relative launch dir): %v", err)
 	}
