@@ -147,6 +147,16 @@ type DelegateTool struct {
 	// world the supervisor can roll back, a nested one has no proposal
 	// runtime of its own and so sends its grandchild to the session tree.
 	Nested bool
+
+	// WorkspaceRoot is the session workspace root on the host — the directory
+	// the parent's own file tools are rooted at, which is what the paths in
+	// the parent's tool results and tool docs are spelled against. Every
+	// dispatch prompt is rewritten from this spelling to a repo-relative one,
+	// because the child's file tools are rooted at ITS dispatch world (a
+	// worktree, a per-dispatch container, or the shared workspace), where a
+	// host-absolute path is refused as outside the workspace root. Empty
+	// passes prompts through unchanged.
+	WorkspaceRoot string
 }
 
 func (t *DelegateTool) Name() string { return "delegate" }
@@ -281,9 +291,18 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 	if params.Prompt == "" {
 		return "", fmt.Errorf("delegate: prompt is required")
 	}
+	// The cap is applied to the prompt the model sent, BEFORE the workspace
+	// rewrite below: it bounds the payload the model produced (and its report
+	// names that size), and the rewrite can only ever shorten the prompt, so a
+	// brief that passes here cannot exceed the cap afterwards.
 	if len(params.Prompt) > maxDelegatePromptBytes {
 		return "", fmt.Errorf("delegate: prompt is %d bytes; the maximum is %d — split the task or summarize the context", len(params.Prompt), maxDelegatePromptBytes)
 	}
+	// The child's file tools are rooted at its dispatch world, so a
+	// host-absolute path under this session's workspace root — the spelling the
+	// parent's tool results print — is rewritten to a repo-relative one before
+	// it reaches any lane. See repoRelativePrompt.
+	prompt := repoRelativePrompt(params.Prompt, t.WorkspaceRoot)
 
 	// Per-dispatch work-unit routing. Without a manager this tool keeps the
 	// Phase 1 single-unit behavior; with one, an unknown id fails closed.
@@ -404,7 +423,7 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 	// not become the loophole that escapes what the parent denied.
 	res, err := dispatch.Run(runCtx, dispatch.DispatchRequest{
 		Description:             params.Description,
-		Prompt:                  params.Prompt,
+		Prompt:                  prompt,
 		Lane:                    lane,
 		WorkUnitID:              workUnitID,
 		Params:                  subParams,

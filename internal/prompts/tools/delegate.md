@@ -13,6 +13,8 @@ Required: `description` (3-5 word summary — also labels the dispatch in jobs a
 
 Use it for complex multi-step work, and for work whose raw tool calls would otherwise fill your context. Call several in one turn to run them in parallel.
 
+Write paths in `prompt` repo-relative. The sub-agent's file tools are rooted at its OWN dispatch world — a worktree or per-dispatch container checkout, or the shared workspace — not at your session workspace, so an absolute path your own tools printed (`/home/you/yaah/internal/tools/delegate.go`) reaches it as outside its workspace root and is refused. A host-absolute path under your session workspace root is rewritten to a repo-relative one automatically before it reaches any lane; a path outside that root is passed through untouched and left to the child to refuse, so put such content in the brief itself instead of naming it.
+
 Pass `work_unit` (`wu:<name>`) to base a dispatch on a specific work unit's isolated root worktree — the dispatch is cut from that root and settles into it. Omit it to use the session default; an unknown id is refused rather than silently falling back.
 
 Unknown argument names are rejected with the list of accepted keys, so a typo fails instead of silently changing the dispatch. `description` must be non-empty, and `prompt` is capped at 64 KiB — split a larger task and pass the relevant context.

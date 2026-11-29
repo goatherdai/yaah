@@ -1609,6 +1609,21 @@ func wireDispatchPosture(st *loopInfraStage, cfg *config.Config, opts SessionOpt
 	return posture, nil
 }
 
+// sessionPathRoot is the directory the session's own file tools are rooted at:
+// the containment root when one is configured, the session cwd otherwise
+// (relative paths resolve against it). It is what the paths in a parent's tool
+// results are spelled against, so it is also the prefix the delegate tool
+// rewrites out of a dispatch brief.
+func sessionPathRoot(ws *workspaceStage) string {
+	if ws == nil {
+		return ""
+	}
+	if ws.pathValidator != nil && ws.pathValidator.WorkspaceRoot != "" {
+		return ws.pathValidator.WorkspaceRoot
+	}
+	return ws.cwd
+}
+
 // buildDelegateTool constructs the delegate tool with the session's provider,
 // supervision handles, workspace posture and sub-agent lane. It is not
 // fallible: a store that would not open or a root scope that could not be
@@ -1643,6 +1658,7 @@ func buildDelegateTool(st *loopInfraStage, cfg *config.Config, lc *sessionConfig
 		ToolSpillDir:          posture.spillDir,
 		PathValidator:         ws.pathValidator,
 		Workspace:             posture.workspace,
+		WorkspaceRoot:         sessionPathRoot(ws),
 		RootScopeID:           st.rootScopeID,
 		Runs:                  st.runs,
 		ScopeManager:          st.scopeMgr,

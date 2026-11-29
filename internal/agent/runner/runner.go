@@ -72,6 +72,14 @@ type DelegateToolOpts struct {
 	// exactly one substrate per session.
 	Workspace tools.Workspace
 
+	// WorkspaceRoot is the session workspace root on the host: the containment
+	// root when one is configured, the session cwd otherwise. It is handed to
+	// the delegate tool so every dispatch prompt can be rewritten from the
+	// parent's absolute spelling to a repo-relative one — a sub-agent's file
+	// tools are rooted at its dispatch world, not at the session. Empty leaves
+	// prompts untouched.
+	WorkspaceRoot string
+
 	// RootScopeID is the session's goatherd root scope (goatherd-adoption
 	// plan D1): sub-agent scopes fork from it, so the supervisor's scope
 	// tree mirrors the dispatch tree. Empty when tracing is off or the
@@ -266,6 +274,7 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 		RoleDescriptions: RoleDescriptionsFor(opts.RoleNames),
 		Tracker:          opts.Tracker,
 		Supervised:       opts.Supervised,
+		WorkspaceRoot:    opts.WorkspaceRoot,
 		WorkUnitID:       opts.WorkUnitID,
 		WorkUnits:        opts.WorkUnits,
 		// The tool enforces the half of supervisor.require_reversible the
