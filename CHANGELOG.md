@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.237.3](https://github.com/goatherdai/yaah/compare/v0.237.2...v0.237.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* **delegate:** dispatch prompts rewrite host-absolute workspace paths to repo-relative (yaah-ypqn) ([#530](https://github.com/goatherdai/yaah/issues/530)) ([c0ee437](https://github.com/goatherdai/yaah/commit/c0ee437829fcb451d8a0f53007347eaca156bcb3))
+
 ## [0.237.2](https://github.com/goatherdai/yaah/compare/v0.237.1...v0.237.2) (2026-11-29)
 
 
