@@ -22,6 +22,7 @@
 package worldinfo
 
 import (
+	"reflect"
 	"runtime"
 	"strings"
 
@@ -86,11 +87,19 @@ type Status struct {
 	Degraded bool
 	// Reason explains a degraded (or unavailable) resolution.
 	Reason string
+	// WorkUnitRepos lists the canonical repositories targeted by this
+	// session's work units. Empty when no work unit was provisioned.
+	WorkUnitRepos []string
 }
 
 // IsZero reports whether the status was never populated. Surfaces use it to
 // hide the World section instead of rendering an all-empty block.
-func (s Status) IsZero() bool { return s == Status{} }
+func (s Status) IsZero() bool {
+	if len(s.WorkUnitRepos) == 0 {
+		s.WorkUnitRepos = nil // nil and empty are both "no work units"
+	}
+	return reflect.DeepEqual(s, Status{})
+}
 
 // Resolution is the raw per-lane outcome. Doctor uses it to keep the exact
 // resolution errors in its presentation, and the parity test compares it
@@ -111,7 +120,7 @@ type Resolution struct {
 // Derive builds the display status for a session. workspaceRoot is the
 // --workspace path (ignored in an isolated session, whose root is the
 // sandbox's own); isolated mirrors sessionSandbox != nil.
-func Derive(cfg *config.Config, workspaceRoot string, isolated bool) Status {
+func Derive(cfg *config.Config, workspaceRoot string, isolated bool, workUnitRepos ...string) Status {
 	if cfg == nil {
 		return Status{}
 	}
@@ -134,6 +143,7 @@ func Derive(cfg *config.Config, workspaceRoot string, isolated bool) Status {
 		WorldReq:            RequestedWorld(cfg),
 		ProposalWorld:       worldOrUnavailable(res.Proposal, res.ProposalErr),
 		ReportWorld:         worldOrUnavailable(res.Report, res.ReportErr),
+		WorkUnitRepos:       append([]string(nil), workUnitRepos...),
 	}
 	if s.Network == "broker" {
 		s.NetworkHosts = len(cfg.Agent.SubAgent.NetworkHosts)

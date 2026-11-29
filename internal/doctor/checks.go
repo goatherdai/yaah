@@ -17,6 +17,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/dispatch"
 	"github.com/goatherdai/yaah/internal/jail"
 	"github.com/goatherdai/yaah/internal/janitor"
 	"github.com/goatherdai/yaah/internal/tracestore"
@@ -54,6 +55,7 @@ func RunChecks(opts Options) []Check {
 		CheckSupervisor(cfg, cfgErr),
 		CheckContainment(cfg, cfgErr),
 		CheckDispatchWorld(cfg, cfgErr),
+		CheckWorkUnitRepos(cfg, cfgErr),
 		CheckWorkspace(cfg, cfgErr),
 		CheckFallback(cfg, cfgErr),
 		CheckQualityGates(cfg, cfgErr),
@@ -601,6 +603,62 @@ func jailed(placement string, available bool) bool {
 // a platform cause as well as a config one: the adapter registers no
 // backend off-Linux, so a non-Linux binary genuinely cannot provide
 // "containerd" whatever the config says.
+
+// CheckWorkUnitRepos validates the repositories a work-unit session may
+// target. It reports named-repo failures directly and counts discovered
+// repos when discovery is enabled.
+func CheckWorkUnitRepos(cfg *config.Config, cfgErr error) Check {
+	const label = "Work-unit repos"
+	if cfgErr != nil || cfg == nil {
+		return Check{Label: label, Status: "WARN", Detail: "config not loaded"}
+	}
+	wu := cfg.Agent.Default.WorkUnits
+	if !wu.Enabled && len(wu.Units) == 0 && len(wu.Repos) == 0 && !wu.Discover {
+		return Check{Label: label, Status: "OK", Detail: "no work units configured"}
+	}
+	base := cfg.Agent.Default.RetainedRepoPath
+	if base == "" {
+		wd, err := os.Getwd()
+		if err != nil {
+			return Check{Label: label, Status: "WARN", Detail: "cannot determine launch directory: " + err.Error()}
+		}
+		base = wd
+	}
+	// Use the same resolver as session wiring so a relative repo path, a
+	// named repo, and discovery cannot disagree between doctor and runtime.
+	repos, err := dispatch.ResolveRepos(base, cfg.Agent.Default.RetainedRepoPath, wu)
+	if err != nil {
+		status := "FAIL"
+		if !wu.Enabled && len(wu.Units) == 0 {
+			status = "WARN" // discovery-only config: diagnostic, not a failed session
+		}
+		return Check{Label: label, Status: status, Detail: err.Error()}
+	}
+	// Mirror the wiring gate: a requested work unit must resolve to a repo,
+	// even when the launch directory itself is not a git worktree.
+	if wu.Enabled || len(wu.Units) > 0 {
+		specs := wu.Units
+		if len(specs) == 0 {
+			specs = []config.WorkUnitSpec{{}}
+		}
+		for _, spec := range specs {
+			if _, err := repos.RepoForUnit(spec); err != nil {
+				return Check{Label: label, Status: "FAIL", Detail: err.Error()}
+			}
+		}
+	}
+	names := make([]string, 0, len(repos.Named))
+	for name := range repos.Named {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	detail := fmt.Sprintf("%d repo(s) available, default %s", len(names), repos.Default)
+	if wu.Discover {
+		detail += ", discovery enabled"
+	}
+	return Check{Label: label, Status: "OK", Detail: detail}
+}
+
 func CheckWorkspace(cfg *config.Config, cfgErr error) Check {
 	if cfgErr != nil {
 		return Check{Label: "Workspace", Status: "WARN", Detail: "config not loaded"}

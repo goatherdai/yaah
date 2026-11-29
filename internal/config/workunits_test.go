@@ -57,15 +57,105 @@ agents:
 	}
 }
 
+func TestLoadWorkUnitsReposAndDiscover(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("YAAH_HOME", tmp)
+	content := `
+agents:
+  default:
+    work_units:
+      enabled: true
+      discover: true
+      repos:
+        backend: ../backend
+      units:
+        - api
+        - name: ui
+          repo: backend
+`
+	if err := os.WriteFile(filepath.Join(tmp, "config.yaml"), []byte(content), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	wu := cfg.Agent.Default.WorkUnits
+	if !wu.Enabled || !wu.Discover {
+		t.Fatalf("work units flags = %+v", wu)
+	}
+	if wu.Repos["backend"] != "../backend" {
+		t.Errorf("repos = %v", wu.Repos)
+	}
+	want := []WorkUnitSpec{{Name: "api"}, {Name: "ui", Repo: "backend"}}
+	if len(wu.Units) != len(want) || wu.Units[0] != want[0] || wu.Units[1] != want[1] {
+		t.Errorf("units = %+v, want %+v", wu.Units, want)
+	}
+	if err := Validate(cfg); err != nil {
+		t.Errorf("Validate: %v", err)
+	}
+}
+
+func TestLoadWorkUnitsRejectsUnknownField(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("YAAH_HOME", tmp)
+	content := `
+agents:
+  default:
+    work_units:
+      units:
+        - name: api
+          rp: backend
+`
+	if err := os.WriteFile(filepath.Join(tmp, "config.yaml"), []byte(content), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "unknown work unit field") {
+		t.Fatalf("Load = %v, want unknown field error", err)
+	}
+}
+
+func TestValidateWorkUnitsDiscoveredRepoReference(t *testing.T) {
+	// A discovered repo name cannot be known at config-load time; validation
+	// must leave it to RepoForUnit at session wiring.
+	wu := WorkUnitsConfig{
+		Root: DefaultWorkUnitsRoot,
+		Units: []WorkUnitSpec{
+			{Name: "api", Repo: "discovered-name"},
+		},
+		Discover: true,
+	}
+	if errs := validateWorkUnits(wu); len(errs) != 0 {
+		t.Fatalf("validateWorkUnits = %v", errs)
+	}
+}
+
+func TestValidateWorkUnitsRepoKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		repos map[string]string
+	}{
+		{"empty key", map[string]string{"": "/repo"}},
+		{"empty path", map[string]string{"backend": ""}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			errs := validateWorkUnits(WorkUnitsConfig{Root: DefaultWorkUnitsRoot, Repos: tc.repos})
+			if len(errs) != 1 || !strings.Contains(errs[0], "must not be empty") {
+				t.Fatalf("validateWorkUnits = %v", errs)
+			}
+		})
+	}
+}
+
 func TestValidateWorkUnitsNames(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
-		units   []string
+		units   []WorkUnitSpec
 		wantErr string
 	}{
-		{"distinct", []string{"alpha", "beta"}, ""},
-		{"empty name", []string{""}, "must not be empty"},
-		{"duplicate", []string{"alpha", "alpha"}, "duplicate"},
+		{"distinct", []WorkUnitSpec{{Name: "alpha"}, {Name: "beta"}}, ""},
+		{"empty name", []WorkUnitSpec{{Name: ""}}, "must not be empty"},
+		{"duplicate", []WorkUnitSpec{{Name: "alpha"}, {Name: "alpha"}}, "duplicate"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			errs := validateWorkUnits(WorkUnitsConfig{Root: DefaultWorkUnitsRoot, Units: tc.units})

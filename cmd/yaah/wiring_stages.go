@@ -1082,6 +1082,45 @@ func workUnitsRequested(cfg *config.Config, opts SessionOptions) bool {
 	return opts.WorkUnitName != "" || cfg.Agent.Default.WorkUnits.Enabled || len(cfg.Agent.Default.WorkUnits.Units) > 0
 }
 
+// loadWorkUnitsForRecovery unions every configured repo's inventory so the
+// recovery resolver can prove ownership of work units in any of them. A
+// single-repo session still uses the canonical inventory.
+func loadWorkUnitsForRecovery(cfg *config.Config, repoPath string) ([]dispatch.WorkUnit, error) {
+	wu := cfg.Agent.Default.WorkUnits
+	repos, err := dispatch.ResolveRepos(repoPath, cfg.Agent.Default.RetainedRepoPath, wu)
+	if err != nil {
+		return nil, err
+	}
+	paths := map[string]bool{}
+	if repos.Default != "" {
+		paths[repos.Default] = true
+	}
+	for _, repo := range repos.Named {
+		paths[repo] = true
+	}
+	var all []dispatch.WorkUnit
+	seen := map[string]string{}
+	for repo := range paths {
+		inv, err := dispatch.LoadWorkUnitInventory(repo)
+		if err != nil {
+			return nil, fmt.Errorf("work unit inventory in %s: %w", repo, err)
+		}
+		for _, unit := range inv.List() {
+			// IDs are name-derived and inventories are per-repo, so the
+			// same ID can exist in two repos. The resolver matches by ID;
+			// dropping one would re-bind its scopes to the wrong repo.
+			if prev, ok := seen[unit.ID]; ok && prev != repo {
+				return nil, fmt.Errorf("work unit %s exists in both %s and %s", unit.ID, prev, repo)
+			}
+			if _, ok := seen[unit.ID]; !ok {
+				seen[unit.ID] = repo
+				all = append(all, unit)
+			}
+		}
+	}
+	return all, nil
+}
+
 // attachWorkUnit provisions the session's isolated root worktree and its own
 // root scope, after the session root exists so both share one scope manager
 // and trace store. It is a no-op unless -w was passed or work_units.enabled
@@ -1095,19 +1134,29 @@ func attachWorkUnits(st *loopInfraStage, cfg *config.Config, opts SessionOptions
 	if name == workUnitAutoName {
 		name = ""
 	}
-	names := append([]string(nil), cfg.Agent.Default.WorkUnits.Units...)
+	specs := append([]config.WorkUnitSpec(nil), cfg.Agent.Default.WorkUnits.Units...)
 	if name != "" {
-		names = append([]string{name}, names...)
+		specs = append([]config.WorkUnitSpec{{Name: name}}, specs...)
 	} else if requested {
 		// Bare -w is an explicit request for an auto-named unit even when
 		// the config also lists named units.
-		names = append(names, "")
+		specs = append(specs, config.WorkUnitSpec{})
 	}
-	if len(names) == 0 && !workUnitsRequested(cfg, opts) {
+	if len(specs) == 0 && !workUnitsRequested(cfg, opts) {
 		return false, nil
 	}
-	if len(names) == 0 {
-		names = []string{""} // enabled with no explicit names: auto-name one
+	if len(specs) == 0 {
+		specs = []config.WorkUnitSpec{{}} // enabled with no explicit names: auto-name one
+	}
+	seenNames := make(map[string]bool, len(specs))
+	for _, spec := range specs {
+		if spec.Name == "" {
+			continue // auto-generated name, unique by timestamp/suffix
+		}
+		if seenNames[spec.Name] {
+			return false, fmt.Errorf("duplicate work unit name %q across config and -w", spec.Name)
+		}
+		seenNames[spec.Name] = true
 	}
 	if !requested && opts.ResumeSessionID != "" {
 		// A fresh auto-named worktree on every resumed session would hide
@@ -1117,23 +1166,37 @@ func attachWorkUnits(st *loopInfraStage, cfg *config.Config, opts SessionOptions
 	if isolated {
 		return false, fmt.Errorf("work-unit root worktrees require a host session (no container worktree substrate)")
 	}
-	inv, err := dispatch.LoadWorkUnitInventory(repoPath)
-	if err != nil {
-		return false, fmt.Errorf("load work unit inventory: %w", err)
-	}
-	// Reconcile stale entries before provisioning so a killed run's worktree
-	// does not block a new unit with the same name.
-	if _, err := inv.Refresh(context.Background()); err != nil {
-		return false, fmt.Errorf("refresh work unit inventory: %w", err)
-	}
-
 	ctx := context.Background()
+	repos, err := dispatch.ResolveRepos(repoPath, cfg.Agent.Default.RetainedRepoPath, cfg.Agent.Default.WorkUnits)
+	if err != nil {
+		return false, err
+	}
+	// One inventory per source repository: a unit in repo A and a unit in
+	// repo B must not share a registry or a name-collision namespace.
+	inventories := make(map[string]*dispatch.WorkUnitInventory)
+	getInventory := func(repo string) (*dispatch.WorkUnitInventory, error) {
+		if inv, ok := inventories[repo]; ok {
+			return inv, nil
+		}
+		inv, err := dispatch.LoadWorkUnitInventory(repo)
+		if err != nil {
+			return nil, fmt.Errorf("load work unit inventory for %s: %w", repo, err)
+		}
+		if _, err := inv.Refresh(ctx); err != nil {
+			return nil, fmt.Errorf("refresh work unit inventory for %s: %w", repo, err)
+		}
+		inventories[repo] = inv
+		return inv, nil
+	}
 	manager := dispatch.NewWorkUnitManager()
-	var created []dispatch.WorkUnit
+	var created []struct {
+		unit dispatch.WorkUnit
+		inv  *dispatch.WorkUnitInventory
+	}
 	capable := true
 	cleanup := func() {
-		for _, unit := range created {
-			_ = inv.Remove(ctx, unit.ID, true)
+		for _, entry := range created {
+			_ = entry.inv.Remove(ctx, entry.unit.ID, true)
 		}
 		// The kernel cannot Discard a root scope (it has no parent), so
 		// clear the session's references instead: no reaper or supervision
@@ -1144,13 +1207,26 @@ func attachWorkUnits(st *loopInfraStage, cfg *config.Config, opts SessionOptions
 		st.workUnitWorktreeRoot = ""
 		st.workUnitRootScopeID = ""
 	}
-	for _, unitName := range names {
-		unit, err := inv.Create(ctx, cfg.Agent.Default.WorkUnits.Root, unitName, cfg.Agent.Default.RetainedWorktreeBootstrap)
+	for _, spec := range specs {
+		sourceRepo, err := repos.RepoForUnit(spec)
+		if err != nil {
+			cleanup()
+			return false, err
+		}
+		inv, err := getInventory(sourceRepo)
+		if err != nil {
+			cleanup()
+			return false, err
+		}
+		unit, err := inv.Create(ctx, cfg.Agent.Default.WorkUnits.Root, spec.Name, cfg.Agent.Default.RetainedWorktreeBootstrap)
 		if err != nil {
 			cleanup()
 			return false, fmt.Errorf("create work unit: %w", err)
 		}
-		created = append(created, unit)
+		created = append(created, struct {
+			unit dispatch.WorkUnit
+			inv  *dispatch.WorkUnitInventory
+		}{unit, inv})
 		root, err := runner.CreateWorkUnitRootScope(mgr, unit.ID, unit.RootWorktree)
 		if err != nil {
 			cleanup()
@@ -1277,19 +1353,22 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 			// canonical repo. The inventory supplies that ancestry without
 			// deriving ownership from a squatter's own .git file.
 			var worktreeResolver recovery.WorktreeRepoResolver
-			if inv, ierr := dispatch.LoadWorkUnitInventory(repoPath); ierr == nil {
-				worktreeResolver = worktreeRepoResolver(repoPath, inv.List())
-			} else {
+			if units, ierr := loadWorkUnitsForRecovery(cfg, repoPath); ierr == nil {
+				worktreeResolver = worktreeRepoResolver(repoPath, units)
+			} else if workUnitsRequested(cfg, opts) {
 				// A corrupt or unreadable inventory must not silently
 				// re-bind recovered work-unit scopes onto the canonical
-				// repo. Record the failure; an explicit or config-enabled
-				// work unit makes it fatal in buildLoopInfra.
+				// repo. Record the failure; a requested work unit makes
+				// it fatal in buildLoopInfra.
 				st.workUnitError = fmt.Errorf("work unit inventory unavailable for recovery: %w", ierr)
 				fmt.Fprintf(os.Stderr, "warning: %v — recovered work-unit scopes cannot be proven and may be left unadopted\n", st.workUnitError)
 			}
 			var stats goatherd.RecoveryStats
 			recovered, report, rerr := recovery.Recover(context.Background(), store, repoPath, ws.sessionSandbox == nil, &stats, worktreeResolver)
 			if rerr != nil {
+				if workUnitsRequested(cfg, opts) {
+					st.workUnitError = fmt.Errorf("scope recovery failed: %w", rerr)
+				}
 				fmt.Fprintf(os.Stderr, "warning: goatherd tracing disabled: scope recovery failed: %v\n", rerr)
 				store.Close(context.Background())
 				tracingReady = false
@@ -1417,7 +1496,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 			wuCapable, werr := attachWorkUnits(st, cfg, opts, mgr, wuRepoPath, ws.sessionSandbox != nil)
 			if werr != nil {
 				st.workUnitError = werr
-				fmt.Fprintf(os.Stderr, "warning: work unit unavailable: %v — sub-agents use the session repository\n", werr)
+				fmt.Fprintf(os.Stderr, "warning: work unit unavailable: %v\n", werr)
 			} else if len(st.workUnitRootScopeIDs) > 0 {
 				wuRoots = supervision.NewRootScopes(st.workUnitRootScopeIDs...)
 				retainCapable = wuCapable
@@ -1521,7 +1600,18 @@ func wireDispatchPosture(st *loopInfraStage, cfg *config.Config, opts SessionOpt
 	// header, ACP _meta). One derivation shared with doctor, computed after
 	// the containment switch so the sandbox flag is final: the surfaces must
 	// describe the world a dispatch would actually get.
-	st.worldStatus = worldinfo.Derive(cfg, opts.WorkspaceRoot, ws.sessionSandbox != nil)
+	var workUnitRepos []string
+	if st.workUnits != nil {
+		seenRepos := make(map[string]bool)
+		for _, unit := range st.workUnits.List() {
+			if unit.Unit.SourceRepo != "" && !seenRepos[unit.Unit.SourceRepo] {
+				seenRepos[unit.Unit.SourceRepo] = true
+				workUnitRepos = append(workUnitRepos, unit.Unit.SourceRepo)
+			}
+		}
+		slices.Sort(workUnitRepos)
+	}
+	st.worldStatus = worldinfo.Derive(cfg, opts.WorkspaceRoot, ws.sessionSandbox != nil, workUnitRepos...)
 
 	return posture, nil
 }

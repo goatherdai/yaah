@@ -11,9 +11,11 @@
 - Nested worktrees can be adopted after a crash and reclaimed by janitor/`goatherd prune`.
 - Existing behavior is byte-for-byte unchanged when the feature is off.
 
-**Non-goals (Phase 2).** Multiple repos in one process, non-git launch directories, downward repo discovery, per-dispatch repo selection, applying `W`'s aggregate delta back into `R`.
+**Non-goal (Phase 2).** Applying `W`'s aggregate delta back into `R`. Multiple repos in one process, non-git launch directories, downward discovery and per-dispatch repo selection landed in Phase 2A/2B.
 
 **Phase 2A (landed).** A session can provision several work units (`work_units.units` plus `-w`), each with its own root scope and proposal registry. `delegate(work_unit: "wu:<name>")` selects a unit per dispatch; the proposal tool routes settlement by proposal id. End-to-end test: `internal/dispatch/workunit_multi_e2e_test.go`.
+
+**Phase 2B (landed).** `work_units.repos` names git repositories, `work_units.units` entries can target one by name, and `work_units.discover` finds repos below a non-git launch directory. `internal/dispatch/repores.go` owns discovery and resolution; `worldinfo` and `yaah doctor` report/validate the targeted repos.
 
 ## 2. As-is architecture (the constraints)
 
@@ -198,7 +200,7 @@ This is what makes multi-work-unit recovery and Phase 2 cheap.
 - `work_unit_id` in metadata and facts → recovery/janitor can disambiguate.
 - No chdir + directory-as-data → per-session work-unit selection is a lookup, not a wiring rewrite.
 - `WorkUnitID` on `SubAgentParams` → eventual `delegate` tool argument or context binding.
-- Deferred: downward repo discovery, named repo map, non-git parent (needs a defined source: explicit repo path or clone URL), and work-unit→canonical-repo apply-back.
+- Deferred: work-unit→canonical-repo apply-back. Downward discovery and named repos are Phase 2B (`internal/dispatch/repores.go`).
 
 ## 9. Effort estimate (one engineer)
 

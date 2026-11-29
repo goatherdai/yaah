@@ -45,6 +45,9 @@ func worldBannerLines(s worldinfo.Status) []string {
 		workspace += " · image " + s.Image
 	}
 	line1 := "workspace: " + workspace + " · mode: " + s.Mode
+	if len(s.WorkUnitRepos) > 0 {
+		line1 += " · work-unit repos: " + strings.Join(s.WorkUnitRepos, ", ")
+	}
 
 	paddock := ""
 	if line := s.PaddockLine(); line != "" {

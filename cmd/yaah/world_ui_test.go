@@ -4,8 +4,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/worldinfo"
 )
+
+func TestWorldBannerShowsWorkUnitRepos(t *testing.T) {
+	s := worldinfo.Derive(&config.Config{}, "", false, "/repo/a", "/repo/b")
+	lines := worldBannerLines(s)
+	if len(lines) != 2 || !strings.Contains(lines[0], "/repo/a") || !strings.Contains(lines[0], "/repo/b") {
+		t.Fatalf("banner = %v, want work-unit repos on the first line", lines)
+	}
+}
 
 func TestWorldBannerLines(t *testing.T) {
 	t.Run("zero status prints nothing", func(t *testing.T) {
