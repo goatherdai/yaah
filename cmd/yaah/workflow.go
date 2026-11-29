@@ -34,7 +34,7 @@ const workflowExitHelp = `Exit codes:
 
 const workflowSeverityHelp = `Severity:
   error    a defect in the document itself, true on every host
-           (WF001-WF029, WF034, WF036)
+           (WF001-WF029, WF034, WF036, WF037)
   warning  a finding whose truth depends on this host's configuration —
            the role registry (WF030), the world registry (WF031), the
            network ceiling (WF032), the dispatch budget (WF033), the
@@ -50,22 +50,23 @@ func init() {
 func newWorkflowCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "workflow",
-		Short: "Validate and explain workflow specs (static analysis only)",
-		Long: `Inspect a workflow spec without running it.
+		Short: "Validate, explain, run, and list workflow specs",
+		Long: `Validate, explain, run, resume, and list workflow specs.
 
   yaah workflow validate <spec>   check every rule family
   yaah workflow explain  <spec>   report the plan: graph, fan-out, cost,
                                   authority union, proposal dispositions
   yaah workflow run      <spec>   validate, then execute and report outputs
+  yaah workflow resume   <run_id> continue a durable run from its --state db
   yaah workflow list              discover specs from the search dirs
 
 validate and explain are static analysis: neither dispatches an agent,
 starts a session, nor writes run state. run executes — through the host
 door and internal/dispatch, after the same validation gate.
 
-run and list accept a bare spec name, resolved against the search
-directories in order: --workflow-dir (repeatable), then ./workflows, then
-~/.yaah/workflows.
+run, resume, and list accept a bare spec name, resolved against the search
+directories in order: --workflow-dir (repeatable), then ./workflows and each
+ancestor up to the git root, then ~/.yaah/workflows.
 
 The --json report shapes are stable within v1 and documented as JSON Schema:
   docs/schemas/workflow-validate.schema.json   (kind yaah.workflow.validate.v1)
@@ -90,7 +91,8 @@ type workflowOptions struct {
 	workflowRoot string
 	// workflowDirs prepend the default search directories a bare spec name
 	// resolves against (--workflow-dir, repeatable). Resolution order is:
-	// these dirs, then ./workflows, then ~/.yaah/workflows.
+	// these dirs, then ./workflows and each ancestor up to the git root,
+	// then ~/.yaah/workflows.
 	workflowDirs []string
 }
 
@@ -107,7 +109,7 @@ func (o *workflowOptions) bind(cmd *cobra.Command, explain bool) {
 	cmd.Flags().StringVar(&o.workflowRoot, "workflow-root", "",
 		"directory a call node's workflow name resolves under: each name loads <name>.yaml or <name>.json from the root, is validated and resolved like the root document, and a name outside the root never resolves")
 	cmd.Flags().StringArrayVar(&o.workflowDirs, "workflow-dir", nil,
-		"prepend a directory to the search path a bare spec name resolves against (repeatable; the defaults are ./workflows then ~/.yaah/workflows)")
+		"prepend a directory to the search path a bare spec name resolves against (repeatable; the defaults are ./workflows and each ancestor up to the git root, then ~/.yaah/workflows)")
 	cmd.Flags().BoolVar(&o.strict, "strict", false,
 		"treat host-relative warnings as failures")
 }
@@ -128,7 +130,7 @@ every validator family over it:
   values      WF010-WF014   does every value it moves resolve, in scope,
                             in the shape its producer declares
   linearity   WF020-WF029   is every proposal settled exactly once
-  authority   WF030-WF036   what may this run touch, against this host
+  authority   WF030-WF037   what may this run touch, against this host
   cost        WF033-WF035   how much may it spend, against this host
 
 Findings print as code, path, message — one per line, ordered by code then
@@ -201,8 +203,9 @@ input; no model transcript is read, and nothing is re-run.
 
 An empty settle policy is displayed as the runtime default path_disjoint and
 marked (default), because resolution does not materialize it. The guaranteed
-disposition of a proposal comes from the settlement proof, not from an
-on_abort field: the v1 vocabulary has none.
+disposition of a proposal comes from the settlement proof. A run that ends
+without succeeding follows the document-level on_abort declaration
+(halt, release_all, or discard_all) for proposals it has not disposed of.
 
 %s
 

@@ -32,8 +32,9 @@ func toolWorkDir(ws tools.Workspace) string {
 }
 
 // WorkflowListTool lists the workflow documents discoverable from the search
-// directories (./workflows then ~/.yaah/workflows). It is the discovery
-// companion to workflow_run: the agent lists, then runs a name from the list.
+// directories (--workflow-dir entries, then ./workflows and each ancestor up
+// to the git root, then ~/.yaah/workflows). It is the discovery companion to
+// workflow_run: the agent lists, then runs a name from the list.
 type WorkflowListTool struct {
 	WS tools.Workspace
 }

@@ -146,10 +146,11 @@ method-not-found.
   and sorted by name. `name` is the run handle; `path` is absolute.
 
 **Read-only by design.** ACP advertises no run method: executing a workflow
-goes through the permissioned `workflow_run` tool, so the approval gate, the
-session's mode axis, and the tool-call update stream all apply exactly as they
-do for any other tool call. `workflow/list` only names what is available;
-it never opens or executes a document.
+goes through the `workflow_run` tool on the default belt, so the session's
+mode axis and the tool-call update stream apply as they do for any other tool
+call. A separate approval gate on `workflow_run` is not shipped yet (see
+[workflows.md](./workflows.md#in-session-surfaces)). `workflow/list` only
+names what is available; it never opens or executes a document.
 
 **Palette caveat.** `available_commands_update` carries skills only
 (`cmd/yaah/acp_cmd.go`), so a workflow spec never appears as a slash command.
@@ -475,7 +476,7 @@ Or the generic stdio client loop (any language; one JSON object per line):
 {"jsonrpc":"2.0","id":7,"method":"session/close","params":{"sessionId":"<id>"}}
 ```
 
-## Tier 3: deliberately unsupported
+## Tier 3: partial and deliberately unsupported surfaces
 
 - **HTTP/SSE MCP transports** — not advertised (`mcpCapabilities` omits
   them). Client-declared **stdio** MCP servers are started and merged with

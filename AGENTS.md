@@ -173,11 +173,13 @@ model self-report. Full workflow: `.agents/skills/yaah-dev-loop/SKILL.md`.
 ## Conventions
 
 - **Go 1.26.3+** (`go.mod` requires 1.26.3).
-- **No `go generate` directives and no build tags.** The one generated file,
+- **No `go generate` directives.** The one generated file,
   `internal/providers/catalog/data.json`, is produced by hand —
   `go run ./tools/cataloggen`, then commit the reviewed diff. The transform
   is deterministic, and `go run ./tools/cataloggen -verify` reports upstream
-  drift without writing anything.
+  drift without writing anything. Build constraints are limited to
+  `internal/process/proc_unix.go` and `proc_other.go` (`//go:build unix` /
+  `!unix`), where the platform split is unavoidable.
 - **cobra + pflag** for CLI.
 - **`internal/` for everything private.** `pkg/` is reserved for future
   exports.
@@ -196,8 +198,9 @@ model self-report. Full workflow: `.agents/skills/yaah-dev-loop/SKILL.md`.
   (tracing and metrics); `goatherd-kernel` / `goatherd-runtime` plus four
   sandbox backends (`landlock`, `seatbelt`, `winacl`, `croft`);
   `containerd/v2` + `errdefs` (container lane); `figlet-go` (banner);
-  `golang.org/x/tools` (`go_refactor`); `testify` (one test file). A new
-  direct dependency needs a reason the stdlib cannot cover.
+  `golang.org/x/tools` (`go_refactor`); `coder/acp-go-sdk` (ACP wire types);
+  `testify` (one test file). A new direct dependency needs a reason the stdlib
+  cannot cover.
 - **No model SDK for the OpenAI-compatible path.** Direct HTTP to
   `chat/completions` preserves provider extension fields
   (`reasoning_content`, Copilot mode, thinking overrides). The native

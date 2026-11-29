@@ -204,7 +204,7 @@ tool list and forces a text-only answer).
   below them. Config floors outrank role-file floors.
 - Floors never shrink the other dimension. If a floored turn budget would
   reach the iteration cap, iterations grow to leave headroom, bounded by the
-  schema maximum (50). Unfloored turns are clamped to `iterations - 1`.
+  delegate schema's `max_iterations` ceiling (100). Unfloored turns are clamped to `iterations - 1`.
 
 ```markdown
 ---

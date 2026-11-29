@@ -101,7 +101,9 @@ All events use a single `sseWireEvent` struct with a `type` discriminator:
 | `subagent.start` | Agent → Browser | Sub-agent dispatch begins |
 | `subagent.end` | Agent → Browser | Sub-agent dispatch completes |
 | `done` | Agent → Browser | Agent loop finishes (response, error, context stats) |
-| `ctrl.status` | Agent → Browser | Ephemeral status message (compaction progress, etc.) |
+| `ctrl.status` | Agent → Browser | Ephemeral status message (compaction progress, watch fires, etc.) |
+| `ctrl.compaction` | Agent → Browser | A compaction block rendered as a system row |
+| `ctrl.continue` | Agent → Browser | Continue-after-max-iterations prompt |
 | `ctrl.error` | Agent → Browser | Error messages |
 | `ctrl.question` | Agent → Browser → Agent | Interactive question modal |
 | `ctrl.approval` | Agent → Browser → Agent | Tool approval modal |

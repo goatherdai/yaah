@@ -50,9 +50,10 @@ Four facts are the whole surface:
   releases, or discards it. A run that ends with an open proposal fails by
   rule, not by accident.
 - **Fail closed, everywhere.** A document that does not validate does not
-  run. Unknown fields, oversized prompts (64 KiB), unbudgeted loops, roles
-  the host does not delegate to — all refused with a stable `WFxxx` code and
-  the node path that caused it.
+  run. Unknown fields, oversized prompts (64 KiB), and unbudgeted loops are
+  refused with a stable `WFxxx` code and the node path that caused it. A role
+  the host does not delegate to produces WF030, a **warning** — refused only
+  under `--strict` (see [Validation and the WF codes](#validation-and-the-wf-codes)).
 
 ## Document anatomy
 
@@ -66,6 +67,7 @@ spec:
   params: ...                  # declared parameters, with types
   defaults: ...                # lane/network/grants inherited by dispatches
   budgets: ...                 # ceilings the scheduler enforces at runtime
+  on_abort: ...                # disposition of proposals left open on an aborted run
   steps: ...                   # the node list; ids required on top level
 ```
 
@@ -79,6 +81,11 @@ spec:
   are runtime-enforced, not advisory: a run that lies about its budget is
   stopped at the budget, not the workload (pinned by the bench cost-bomb
   test).
+- **`on_abort`**: what a run does with proposals it has not disposed of when
+  it ends without succeeding — `halt` (leave them open and report; the default),
+  `release_all`, or `discard_all`. It is a document-level declaration, not a
+  per-producer one. WF025 demands it wherever a proposal may remain open at
+  exit; `workflows/pr-from-bead.yaml` uses `on_abort: discard_all`.
 
 ## Node kinds
 
@@ -87,13 +94,13 @@ spec:
 | `delegate` | Dispatch one sub-agent on a lane | `role`, `prompt`, `lane`, `grants`, `network`, `world`, `max_turns`, `timeout_seconds`, `output` |
 | `fanout` | One body per item of a list | `over` (literal list or selector), `as` (item binding), `max_parallel`, `collect`, `join`, `quorum`, `on_item_failure` |
 | `loop` | Repeat a body until a terminator | `max_iterations` (required), `until`, `collect`, `body`, `continue_from` |
-| `branch` | Route on a selector | `on` (selector), `cases` with `when`, `default` |
+| `branch` | Route on a selector | `on` (selector), `cases` entries `value:` + `then:` (a node-level `when` is the condition selector, not a case field), `default` |
 | `gate` | Deterministic check | `assert` (registered asserts), or `judge` (a dispatched verdict), `on_pass`/`on_fail` jump labels |
 | `select` | Choose one candidate proposal | `candidates`, `judge` or `policy: first_success \| smallest_diff`, `judge` dispatches with the fixed verdict shape |
 | `settle` | Dispose proposals: one verb per handle | `proposals`, `where`, `action: select\|apply\|release\|discard`, `policy`, `on_conflict`, `on_empty` |
-| `aggregate` | Combine outputs | `inputs` (selector list), `strategy: concat\|json_merge\|summarize` |
+| `aggregate` | Combine outputs | `inputs` (selector list), `strategy: concat\|json_merge\|summarize`, `body` (for `summarize`) |
 | `call` | Run a registered subworkflow | `workflow` (name under `--workflow-root`), `params`, `max_depth` |
-| `emit` | Write a value to an artifact | `value`, `path` |
+| `emit` | Write a value to an artifact | `value`, `path` (a **literal**, not a template; one `emit` per artifact name) |
 | `human` | **Not implemented** — declared in the schema so a document can express the intent, but the executor refuses the node (a human response is an approval door v1 does not have) | `prompt`, `on_timeout` |
 
 Notes worth knowing per kind:
@@ -174,19 +181,23 @@ is a contract:
   A different host might accept them. `--strict` promotes warnings to
   refusals — CI and self-modification flows should use it.
 - **Errors** also include WF034 (unbounded repetition), WF036 (inline secret
-  markers), and WF037 (invented assert vocabulary): document-intrinsic
+  markers), and WF037 (a `gate` with invented assert vocabulary, no single
+  condition, no judge, or an empty judge prompt): document-intrinsic
   defects refused on every host, whatever its configuration.
 
 ## Commands
 
 ```text
-yaah workflow validate <spec> [--param n=v]... [--strict] [--json] [--workflow-root <dir>]
-yaah workflow explain   [<spec>] [--param n=v]... [--json] [--workflow-root <dir>]
+yaah workflow validate <spec> [--param n=v]... [--strict] [--json]
+                              [--workflow-root <dir>] [--workflow-dir <dir>]...
+yaah workflow explain   [<spec>] [--param n=v]... [--json] [--strict]
+                                 [--workflow-root <dir>] [--workflow-dir <dir>]...
                                  [--from-trace <run_id> --state <db>]
 yaah workflow run       <spec>   [... validate flags ...]
                                  [--run-id <id>] [--state <db>] [--artifact-root <dir>]
                                  [--replay <run_id>]
-yaah workflow resume    <run_id> [--state <db>] [--artifact-root <dir>] [--spec <path>]
+yaah workflow resume    <run_id> --state <db> [--param n=v]... [--workflow-root <dir>]
+                                 [--workflow-dir <dir>]... [--artifact-root <dir>] [--spec <path>]
 yaah workflow list      [--workflow-dir <dir>]... [--json]
 ```
 
@@ -231,14 +242,14 @@ names through the search order above:
 
 - **Tools.** `workflow_run` and `workflow_list` are on the default belt, so
   the orchestrator can run a spec and read its report without leaving the
-  turn. Execution stays behind the tool's permission gate.
+  turn. `workflow_run` is always on; an approval gate on it is not shipped yet.
 - **TUI.** `:workflow run <spec>` runs a document and renders the report as a
   durable block; `:workflow run` with no spec opens a picker over the
   discovered specs; `:workflow list` prints them. Bare `:workflow` only
   prints usage.
 - **ACP.** `workflow/list` is advertised read-only for a client's picker. The
   server advertises no `workflow/run` method: execution goes through the
-  permissioned `workflow_run` tool instead.
+  `workflow_run` tool on the default belt instead.
 
 Not shipped: `propose` (model-authored specs plus a bounded repair loop),
 `render` (a template gallery and metrics), and an approval-gated
@@ -315,11 +326,12 @@ refuses it, and the test that pins it.
 ### Self-modification gate
 
 When an orchestrator emits a spec, it must travel the same road a human
-author's does: `validate` → `explain` → dry-run → approval (or policy) →
-`run`. The commands enforce the gate mechanically — `run` runs the same
-analysis as `validate` and refuses before any dispatch when it fails (under
-`--strict`, on the first warning). There is no API surface that executes a
-document the analysis refused.
+author's does: `validate` → `explain` → dry-run → `run`. The commands enforce
+the gate mechanically — `run` runs the same analysis as `validate` and refuses
+before any dispatch when it fails (under `--strict`, on the first warning).
+There is no API surface that executes a document the analysis refused. A
+separate approval gate on the in-session `workflow_run` tool is outstanding
+(see [In-session surfaces](#in-session-surfaces)).
 
 ### Accepted risks
 

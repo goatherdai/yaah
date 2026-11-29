@@ -119,7 +119,7 @@ agents:
     prompt_caching: false
     reasoning_protect_turns: 2
 
-    supervisor:                        # active when tracing is enabled
+    supervisor:                        # advisory rules are always on; explicit true also arms supervised dispatch
       enabled: true
       halt_root: false
       policy: none                     # none (default) | agent | headless
@@ -180,10 +180,10 @@ agents:
     roles:
       analyst:
         timeout: 600
-        max_iterations: 50             # schema hard cap (role file asks for 75)
+        max_iterations: 50             # per-role cap (role file asks for 75)
       developer:
         timeout: 900
-        max_iterations: 50             # schema hard cap (role file asks for 75)
+        max_iterations: 50             # per-role cap (role file asks for 75)
         min_turns: 6
         turn_checkpoints: false
       reviewer:
@@ -347,8 +347,6 @@ rather than retrying a request that cannot succeed.
 | `directives` | — | Policy statements injected into the orchestrator prompt only |
 | `goatherd_trace_path` | ~/.yaah/trace.db | DEPRECATED flat form of `goatherd_trace.dsn` (SQLite): path to the Goatherd trace store **file**. Still resolves exactly as before. Tracing is always on — this only relocates the store. Facts include the session context (system prompt, cwd, model/config fingerprint), assistant content plus reasoning signature, and tool output bodies capped at 64KiB with truncation markers/spill refs |
 | `goatherd_trace` | — | Where traces live: `backend` (`""`/`sqlite` = local file, `postgres` = server ledger via [goatherd-kernel](https://github.com/goatherdai/goatherd-kernel)'s backend seam) and `dsn` (SQLite: file path, falling back to `goatherd_trace_path` then the default; PostgreSQL: connection URL, **required** for that backend). Record and context ids are backend-independent, but contents do not migrate automatically — moving an existing ledger between backends needs a deliberate export/import |
-
-The trace keys were renamed from `shepherd_trace{,_path}` to `goatherd_trace{,_path}` in the goatherd naming pass; the old spellings still resolve (new values win) and emit a one-time deprecation warning.
 | `retained_repo_path` | cwd | Repository retained worktrees are cut from |
 | `retained_worktree_root` | .yaah/goatherd-worktrees | Parent directory for retained worktrees |
 | `retained_worktree_bootstrap` | — | Command run inside each retained worktree, e.g. `npm ci` |
@@ -374,7 +372,10 @@ The trace keys were renamed from `shepherd_trace{,_path}` to `goatherd_trace{,_p
 | `prune_min_reclaim` | 500 | Minimum net tokens required to commit a soft-prune |
 | `prune_min_turns` | 2 | Recent turns always kept by soft-prune |
 | `prune_pressure_fraction` | 0.35 | Share of `context_window` the request payload must reach before soft-prune is considered at all (0 = default, negative = gate disabled). Keep it **below** `compaction_threshold`: compaction runs earlier in the pipeline and reclaims first, so a fraction at or above that threshold means pruning never fires |
-| `supervisor` | enabled when tracing is on | Advisory supervision rules; see the supervision table below |
+| `janitor.settled_worktree_age` | `""` (disabled) | How long a settled worktree must be untouched before `yaah janitor run` reclaims it (a duration, e.g. `168h`). Empty disables worktree reclamation — only scratch is swept. See [Janitor](#janitor) |
+| `supervisor` | on by default | Advisory supervision rules; see the supervision table below |
+
+The trace keys were renamed from `shepherd_trace{,_path}` to `goatherd_trace{,_path}` in the goatherd naming pass; the old spellings still resolve (new values win) and emit a one-time deprecation warning.
 
 The 2026-10-29 live recapture and controlled threshold probe are recorded in
 [evidence-guard.md](./evidence-guard.md): `nudge=6`, `halt=off`.
@@ -397,6 +398,11 @@ Sub-agents use their own curated pipeline and per-role directives.
 | `stuck_child_timeout` | 60 | Seconds without a heartbeat before a sub-agent is force-cancelled (0 = off) |
 | `default_max_turns` | 0 (derive) | Default soft turn cap; 0 derives `iterations - 1` |
 | `default_min_turns` | 0 (none) | Global turn floor — no per-call override or role budget may drop below it |
+| `retry.max_attempts` | 1 (no retry) | Total attempts for one dispatch, first included; 0 and 1 both mean no retry |
+| `retry.backoff_secs` | 0 | Seconds to wait before re-running an attempt; 0 re-runs immediately |
+| `retry.max_elapsed_seconds` | 0 (none) | Bound on total backoff time across attempts; the dispatch's own wall-clock timeout still governs each attempt |
+| `retry.only` | `[]` | Failure classes eligible for retry; empty = every retry candidate |
+| `roles.<name>.retry` | — | Per-role retry override with the same shape |
 | `output_limit` | 51200 | Byte cap on sub-agent reports; 0 = built-in 50 KiB cap |
 | `json_mode` | false | Force structured JSON output |
 | `mode` | `retained` | Dispatch lane — `retained` (isolated worktree + proposal) or `shared` (direct to host) |
@@ -436,16 +442,28 @@ Floors apply after the pick: `min_iterations` (config, then role file) and
 `min_turns` (config, then role file, then `default_min_turns`) raise either
 dimension, including against per-call overrides. A floored turn budget that
 reaches the iteration cap *grows* iterations (headroom) instead of being cut —
-floors never shrink the other dimension. The schema maximum (50) bounds the
-final budget. Unfloored turns are clamped to `iterations - 1`, so
+floors never shrink the other dimension. The delegate schema's
+`max_iterations` ceiling (100) bounds the final budget; `max_turns` is capped
+at 50. Unfloored turns are clamped to `iterations - 1`, so
 `max_iterations: 1` alone can still force a deliberate cheap probe.
 
 Validation rejects negative floors and `min > max` within a role config, and
-rejects turn floors at or above the 50-turn schema ceiling. Iteration floors
-above the ceiling are clamped during budget resolution rather than rejected.
+rejects turn floors at or above the 100-iteration schema ceiling. Iteration
+floors above the ceiling are clamped during budget resolution rather than
+rejected.
 Role files clamp with a warning instead of failing startup. Effective budgets and their sources appear on
 sub-agent spans (`subagent.budget.*`), in `list_subagents`, and in
 `MaxIterationsError`.
+
+**Dispatch-boundary retry** (`agents.subagent.retry`, with a per-role
+`agents.subagent.roles.<role>.retry` override) re-runs a *dispatch*, not an
+individual provider request, when its failure is a retry candidate:
+`preflight_transient`, `provider_transient`, `timeout`, or `stuck`. It is
+bounded by `max_attempts`, `max_elapsed_seconds` on total backoff, and an
+optional `only` allowlist. The zero value is one attempt, so an absent stanza
+changes nothing. Each attempt records a `yaah.subagent.dispatch_attempt.v1`
+fact; the final envelope carries `attempts`, `retried`, and the attempt ids.
+See [dispatch-retry-decision.md](./dispatch-retry-decision.md).
 
 **`agents.fallback`** — rotate on auth, billing, or rate-limit/quota failures (401/402/403/429). 503/529 are retried with backoff instead:
 
@@ -1291,15 +1309,41 @@ with timestamps, model, tool results, durations, and prune counters. Wait
 and watch events carry the predicate kind, and outcome events also carry
 the state, never the target (a URL, command or file path).
 
+## Janitor
+
+`yaah janitor` reclaims the residue a retained dispatch leaves behind.
+`yaah janitor scan` classifies and reports it read-only; `yaah janitor run`
+reclaims the safe set. Scratch is always swept. Settled worktrees are reclaimed
+only when `agents.default.janitor.settled_worktree_age` is set to a duration
+(e.g. `168h`) and the worktree has been untouched for that long — an empty
+value disables worktree reclamation entirely, because a landed delta deserves a
+human-review window before its shadow is swept. `yaah doctor` runs the same
+scan. For a single, verified leftover use `yaah goatherd prune <path>` or
+`yaah goatherd prune-container <id>` instead.
+
+```yaml
+agents:
+  default:
+    janitor:
+      settled_worktree_age: 168h
+```
+
 ## Embeddings reference
 
-Semantic memory search uses vector embeddings via any OpenAI-compatible
-`/v1/embeddings` endpoint (LM Studio, Ollama, llama.cpp, or cloud providers).
+Semantic memory search uses vector embeddings from either an OpenAI-compatible
+`/v1/embeddings` endpoint (LM Studio, Ollama, llama.cpp, or cloud providers) or
+an in-process GGUF model — no Ollama or LM Studio needed on that path
+(`yzma` + `purego` over prebuilt llama.cpp bindings).
 
 | Field | Default | Description |
 |---|---|---|
-| `provider` | — | Provider name from the `providers` map. Its `base_url` is used for the embeddings endpoint. When empty, semantic search is disabled. |
-| `model` | — | Embedding model name sent to `/v1/embeddings` (e.g. `text-embedding-nomic-embed-text-v1.5` for LM Studio, `nomic-embed-text:latest` for Ollama, `local` for llama-server) |
+| `backend` | `""` (`http`) | `http` calls an OpenAI-compatible endpoint; `gguf` embeds in-process from a local GGUF model |
+| `provider` | — | `http` only: provider name from the `providers` map. Its `base_url` hosts the embeddings endpoint. Semantic search is off without it |
+| `model` | — | `http` only: embedding model name sent to `/v1/embeddings` (e.g. `text-embedding-nomic-embed-text-v1.5` for LM Studio, `nomic-embed-text:latest` for Ollama, `local` for llama-server) |
+| `model_path` | — | `gguf` only: path to the GGUF model file. Setting this alone makes the `gguf` backend live |
+| `lib_path` | `""` (loader default) | `gguf` only: prebuilt llama.cpp shared library to load |
+| `query_prefix` | `""` | Asymmetric prefix for queries, e.g. `search_query: ` for nomic-style models; applied by both backends |
+| `document_prefix` | `""` | Asymmetric prefix for documents, e.g. `search_document: `; applied by both backends |
 
 Each `memory_add` embeds synchronously so entries are searchable immediately.
 Messages are embedded asynchronously during the agent loop so persist never

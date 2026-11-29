@@ -27,7 +27,7 @@ the conversation stream.
   but only the TUI surface was wired in Scope A. **ACP landed later**: the
   selector shipped in PR #357 as `workflow/list` (read-only discovery for a
   client's picker), and the server advertises no `workflow/run` method —
-  execution goes through the permissioned `workflow_run` tool.
+  execution goes through the `workflow_run` tool on the default belt.
 
 ---
 
