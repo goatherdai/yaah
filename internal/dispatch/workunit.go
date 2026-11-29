@@ -512,7 +512,7 @@ func ValidateWorkUnitSpecs(specs []config.WorkUnitSpec) error {
 		}
 		key := WorkUnitIDForName(spec.Name)
 		if key == "" {
-			key = spec.Name // invalid names fail later at Create
+			return fmt.Errorf("invalid work unit name %q", spec.Name)
 		}
 		if seen[key] {
 			return fmt.Errorf("duplicate work unit name %q after sanitization", spec.Name)

@@ -72,6 +72,19 @@ func TestCheckWorkUnitReposRelativePathBase(t *testing.T) {
 	}
 }
 
+func TestCheckWorkUnitReposInvalidUnitName(t *testing.T) {
+	base := doctorRepo(t, t.TempDir())
+	cfg := &config.Config{}
+	cfg.Agent.Default.RetainedRepoPath = base
+	cfg.Agent.Default.WorkUnits.Root = config.DefaultWorkUnitsRoot
+	cfg.Agent.Default.WorkUnits.Units = []config.WorkUnitSpec{{Name: "foo/bar"}}
+
+	c := CheckWorkUnitRepos(cfg, nil)
+	if c.Status != "FAIL" || !strings.Contains(c.Detail, "invalid work unit name") {
+		t.Fatalf("check = %+v, want invalid-name FAIL", c)
+	}
+}
+
 func TestCheckWorkUnitReposSanitizedNameCollision(t *testing.T) {
 	base := doctorRepo(t, t.TempDir())
 	cfg := &config.Config{}
