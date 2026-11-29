@@ -124,3 +124,7 @@ daemon.*
 proxied_server_client_info.json
 .local_version
 backup/
+
+# Throwaway repro probes. An untracked *_test.go still runs in `go test ./...`,
+# so a stray probe can silently execute; keep throwaways out of status and index.
+zz_*_repro_test.go
