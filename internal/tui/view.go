@@ -118,6 +118,11 @@ func (t *App) buildUI() {
 
 	t.Root.AddItem(t.Header, t.headerHeight(), 0, false)
 	t.Root.AddItem(body, 0, 1, true)
+	// Blank seam between the body and the activity line: when the
+	// conversation fills the viewport, its leading edge — and the
+	// scrollbar, whose track ends with the pane — never sits flush
+	// against the activity line. The right column ends here too.
+	t.Root.AddItem(tview.NewBox(), 1, 0, false)
 	t.Root.AddItem(t.activityLine, 1, 0, false)
 	t.Root.AddItem(t.suggestionsView, 0, 0, false)
 	t.Root.AddItem(prompt, 3, 0, true)
