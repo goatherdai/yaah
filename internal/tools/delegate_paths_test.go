@@ -78,6 +78,26 @@ func TestRepoRelativePrompt(t *testing.T) {
 			want:   testWorkspaceRoot + "x/a.go notes" + testWorkspaceRoot + "/a.go",
 		},
 		{
+			name:   "a remainder that is absolute again is untouched",
+			prompt: "read " + testWorkspaceRoot + "//x.go ok",
+			want:   "read " + testWorkspaceRoot + "//x.go ok",
+		},
+		{
+			name:   "a remainder that climbs out of the world is untouched",
+			prompt: "read " + testWorkspaceRoot + "/../etc/passwd ok",
+			want:   "read " + testWorkspaceRoot + "/../etc/passwd ok",
+		},
+		{
+			name:   "a remainder the child would home-expand is untouched",
+			prompt: "read " + testWorkspaceRoot + "/~/x ok",
+			want:   "read " + testWorkspaceRoot + "/~/x ok",
+		},
+		{
+			name:   "a .. segment anywhere in the remainder is untouched",
+			prompt: "read " + testWorkspaceRoot + "/a/../b ok",
+			want:   "read " + testWorkspaceRoot + "/a/../b ok",
+		},
+		{
 			name:   "relative paths are already repo-relative",
 			prompt: "./internal/tools/delegate.go internal/tools/z.go",
 			want:   "./internal/tools/delegate.go internal/tools/z.go",
@@ -100,6 +120,19 @@ func TestRepoRelativePrompt(t *testing.T) {
 		prompt := "read " + testWorkspaceRoot + "/a.go"
 		if got, want := repoRelativePrompt(prompt, testWorkspaceRoot+"/"), "read a.go"; got != want {
 			t.Fatalf("repoRelativePrompt(%q, root with trailing slash) = %q, want %q", prompt, got, want)
+		}
+	})
+
+	// A root holding a delimiter byte is not a token prefix at all, because the
+	// scan stops the token at that byte. That is the accepted limitation of
+	// this PR (fail-closed: the brief passes through and the child refuses as
+	// it did before), pinned here so a future scanner fix flips this case on
+	// purpose rather than by accident.
+	t.Run("a root containing delimiter bytes rewrites nothing", func(t *testing.T) {
+		spaced := "/home/dev/my repo"
+		prompt := "read " + spaced + "/a.go and " + testWorkspaceRoot + "/b.go"
+		if got := repoRelativePrompt(prompt, spaced); got != prompt {
+			t.Fatalf("repoRelativePrompt(%q, root with a space) = %q, want it unchanged", prompt, got)
 		}
 	})
 

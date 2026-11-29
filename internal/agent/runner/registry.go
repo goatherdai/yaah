@@ -79,6 +79,17 @@ func subAgentUnavailableTools(opts taskRunnerOpts, profile subagent.RoleProfile,
 func buildSubAgentRegistry(opts taskRunnerOpts, profile subagent.RoleProfile, role subagent.SubAgentRole, remainingDepth int, workdir string) (*tools.Registry, *subAgentConfinement, error) {
 	resolveTimeout := subAgentTimeoutResolver(opts.subCfg)
 	registerTask := func(reg *tools.Registry) {
+		// The nested tool rewrites its briefs from the world ITS file tools
+		// resolve in: this dispatch's workdir, which is the worktree root the
+		// sub-agent's own paths are spelled against — not the session's. The
+		// order is the same one subAgentUnavailableTools uses: the workspace
+		// decides, and in the isolated lane the workdir is meaningless (the
+		// container's root is the workspace, and no host directory prefixes
+		// the /workspace paths the sub-agent prints).
+		nestedRoot := workdir
+		if opts.workspace != nil {
+			nestedRoot = ""
+		}
 		reg.Register(&tools.DelegateTool{
 			Runner:         makeTaskRunner(opts, remainingDepth-1),
 			ResolveTimeout: resolveTimeout,
@@ -99,6 +110,7 @@ func buildSubAgentRegistry(opts taskRunnerOpts, profile subagent.RoleProfile, ro
 			// back (yaah-ugtl review, finding M1-nested).
 			Nested:            true,
 			RequireReversible: opts.requireReversible,
+			WorkspaceRoot:     nestedRoot,
 		})
 	}
 

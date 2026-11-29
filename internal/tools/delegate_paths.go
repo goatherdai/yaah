@@ -29,6 +29,10 @@ import (
 //     whitespace, quoting and punctuation around it survive verbatim;
 //   - a token naming the root itself, with or without a trailing separator, is
 //     untouched: it is the world, not a path inside it;
+//   - a token whose remainder could resolve OUTSIDE the child's world — an
+//     absolute path (a doubled separator), a leading '~' (home expansion), or
+//     any '..' segment — is left verbatim for the child's validator, which is
+//     the only thing that can say what lies outside its world;
 //   - an empty root rewrites nothing, so a caller that cannot say what the
 //     session workspace is passes the brief through unchanged.
 func repoRelativePrompt(prompt, root string) string {
@@ -61,7 +65,8 @@ func repoRelativePrompt(prompt, root string) string {
 }
 
 // repoRelativeToken strips the root prefix from one token, returning the token
-// unchanged when it does not name a path strictly inside a root spelling. The
+// unchanged when it does not name a path strictly inside a root spelling, or
+// when the stripped remainder could resolve outside the child's world. The
 // prefix list holds spellings of ONE directory, so the first match is the only
 // match.
 func repoRelativeToken(tok string, prefixes []string) string {
@@ -72,9 +77,31 @@ func repoRelativeToken(tok string, prefixes []string) string {
 		if len(tok) <= len(p)+1 || !strings.HasPrefix(tok, p) || !os.IsPathSeparator(tok[len(p)]) {
 			continue
 		}
-		return tok[len(p)+1:]
+		if rest := tok[len(p)+1:]; worldRelative(rest) {
+			return rest
+		}
 	}
 	return tok
+}
+
+// worldRelative reports whether a stripped remainder names a path strictly
+// inside the child's world. Removing a root prefix is not enough on its own:
+// "<root>//x.go" would leave "/x.go" (absolute again), "<root>/~/x" would
+// leave "~/x" (the child's ResolvePath expands ~ to home), and
+// "<root>/../etc/passwd" would climb out of the world. The child's validator
+// refuses all three, so leaving them verbatim only restores the refusal this
+// rewrite exists to spare — while rewriting them would hand the child a path
+// that means something other than what the parent wrote.
+func worldRelative(rest string) bool {
+	if rest == "" || os.IsPathSeparator(rest[0]) || rest[0] == '~' {
+		return false
+	}
+	for _, seg := range strings.FieldsFunc(rest, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if seg == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 // sessionRootPrefixes returns the spellings of a session workspace root a
@@ -88,13 +115,11 @@ func sessionRootPrefixes(root string) []string {
 	}
 	abs := root
 	if resolved, err := filepath.Abs(root); err == nil {
-		abs = filepath.Clean(resolved)
+		abs = resolved
 	}
 	prefixes := []string{abs}
-	if real, err := filepath.EvalSymlinks(abs); err == nil {
-		if real = filepath.Clean(real); real != abs {
-			prefixes = append(prefixes, real)
-		}
+	if real, err := filepath.EvalSymlinks(abs); err == nil && real != abs {
+		prefixes = append(prefixes, real)
 	}
 	return prefixes
 }

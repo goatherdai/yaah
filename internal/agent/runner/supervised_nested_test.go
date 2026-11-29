@@ -54,6 +54,15 @@ func TestNestedDispatchWritesOutsideTheParentWorld(t *testing.T) {
 	if parentReg.Get("delegate") == nil {
 		t.Fatal("a depth-1 dispatch that may delegate must hold the delegate tool")
 	}
+	// The nested tool rewrites its briefs from the world its own file tools
+	// resolve in — this dispatch's workdir, not the session root (yaah-ypqn).
+	nested, ok := parentReg.Get("delegate").(*tools.DelegateTool)
+	if !ok {
+		t.Fatalf("nested delegate tool has type %T", parentReg.Get("delegate"))
+	}
+	if nested.WorkspaceRoot != wt {
+		t.Errorf("nested delegate WorkspaceRoot = %q, want the dispatch workdir %q", nested.WorkspaceRoot, wt)
+	}
 
 	// The grandchild's options, as makeTaskRunner derives them: dispatchOpts
 	// over the parent's captured options, and the nested call's Workdir empty

@@ -108,13 +108,3 @@ go_outline calls at once instead of one per turn. Edits that don't depend
 on each other can also go in the same turn.
 In the `findings` field of your response contract, note any decisions,
 patterns, or conventions the main agent should persist to long-term memory.
-
-## Paths in a dispatch brief
-
-A sub-agent's file tools are rooted at ITS dispatch world — a worktree or
-container checkout, or the shared workspace — not at your session workspace, so
-address files repo-relative in a `delegate` prompt (`internal/tools/delegate.go`,
-not the absolute path a tool result printed). Host-absolute paths under your
-session workspace root are rewritten to repo-relative ones automatically; a path
-outside that root is passed through untouched and refused there as outside the
-workspace, so put such content in the brief itself instead of naming it.

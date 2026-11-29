@@ -44,6 +44,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/cwdpath"
 	"github.com/goatherdai/yaah/internal/dispatch"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/mcp"
@@ -1609,19 +1610,45 @@ func wireDispatchPosture(st *loopInfraStage, cfg *config.Config, opts SessionOpt
 	return posture, nil
 }
 
-// sessionPathRoot is the directory the session's own file tools are rooted at:
-// the containment root when one is configured, the session cwd otherwise
-// (relative paths resolve against it). It is what the paths in a parent's tool
-// results are spelled against, so it is also the prefix the delegate tool
-// rewrites out of a dispatch brief.
+// sessionPathRoot is the prefix the delegate tool strips out of a dispatch
+// brief: the session's own workspace root — the containment root when one is
+// configured, the session cwd otherwise — returned ONLY when it is the top
+// level of its own git repository.
+//
+// Two exclusions, both fail-closed, both returning "": the brief then passes
+// through unchanged, which is the pre-rewrite behaviour and costs a dispatch at
+// worst the refusal it always got.
+//
+//   - The root is not the repository top level. A child's file tools resolve
+//     relative paths at its dispatch world root, which is that top level, so
+//     stripping a root that is a repo SUBDIRECTORY would leave a path relative
+//     to the wrong anchor — silently a different file in the child, which is
+//     worse than a refusal.
+//   - The session is isolated. It carries no host path validator —
+//     buildContainment installs exactly one substrate, and the containerd lane
+//     is the sandbox one — and the parent prints /workspace paths there, so a
+//     host directory prefixes nothing in the brief.
 func sessionPathRoot(ws *workspaceStage) string {
-	if ws == nil {
+	if ws == nil || ws.pathValidator == nil {
 		return ""
 	}
-	if ws.pathValidator != nil && ws.pathValidator.WorkspaceRoot != "" {
-		return ws.pathValidator.WorkspaceRoot
+	root := ws.pathValidator.WorkspaceRoot
+	if root == "" {
+		root = ws.cwd
 	}
-	return ws.cwd
+	if root == "" {
+		return ""
+	}
+	top, err := dispatch.CanonicalRepoRoot(root)
+	if err != nil {
+		// Not a git worktree: the child's root is not this directory, so
+		// there is nothing safe to strip.
+		return ""
+	}
+	if canonical, err := cwdpath.Canonical(root); err != nil || canonical != top {
+		return ""
+	}
+	return root
 }
 
 // buildDelegateTool constructs the delegate tool with the session's provider,
