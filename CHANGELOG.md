@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.238.2](https://github.com/goatherdai/yaah/compare/v0.238.1...v0.238.2) (2026-11-29)
+
+
+### Code Refactoring
+
+* **providers:** one Anthropic finish-reason and usage translation (yaah-70ay.4) ([#544](https://github.com/goatherdai/yaah/issues/544)) ([cbef430](https://github.com/goatherdai/yaah/commit/cbef430cd2e54b65a97fb3a0a204afe0b5fcf647))
+
 ## [0.238.1](https://github.com/goatherdai/yaah/compare/v0.238.0...v0.238.1) (2026-11-29)
 
 
