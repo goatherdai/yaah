@@ -87,7 +87,12 @@ func (t *App) buildUI() {
 		SetDynamicColors(true).
 		SetWrap(true).
 		SetWordWrap(true)
-	t.promptEcho.SetBackgroundColor(tcell.ColorBlack)
+	// The pin is a lifted copy of the conversation surface, so it rides the
+	// SAME resolved fill as the pane — true RGB black, not ANSI ColorBlack:
+	// terminal palettes remap ANSI color 0 (Ubuntu renders it purple-tinted),
+	// which clashed with the explicit grey surround once the surround stopped
+	// being the terminal's own background (owner feedback, yaah-wuny).
+	t.promptEcho.SetBackgroundColor(convoBg)
 
 	t.InfoPane = infopane.Build(t.Theme.InfoPaneBorder)
 	t.TodoPane = localTodo.Build(nil, t.Theme.TasksPaneBorder)
