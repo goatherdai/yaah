@@ -166,7 +166,7 @@ func TestUsageGenAIInputTokens(t *testing.T) {
 		u := Usage{
 			PromptTokens:       10,
 			CompletionTokens:   42,
-			TotalTokens:        42,
+			TotalTokens:        52,
 			CachedPromptTokens: 90,
 		}
 		if got := u.GenAIInputTokens(); got != 100 {
