@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.237.0](https://github.com/goatherdai/yaah/compare/v0.236.0...v0.237.0) (2026-11-29)
+
+
+### Features
+
+* **tui:** activity-line seam, full-width prompt pin, framed conversation (yaah-1616.2) ([#522](https://github.com/goatherdai/yaah/issues/522)) ([06c8c44](https://github.com/goatherdai/yaah/commit/06c8c44b0bdfd91fdca5a5a33bd71aa0a6b9f3de))
+
 ## [0.236.0](https://github.com/goatherdai/yaah/compare/v0.235.3...v0.236.0) (2026-11-29)
 
 
