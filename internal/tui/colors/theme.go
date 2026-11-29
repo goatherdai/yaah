@@ -31,7 +31,7 @@ type Theme struct {
 	InfoPaneBorder     string // info pane border (cyan)
 	TasksPaneBorder    string // tasks pane border (yellow)
 	SubAgentsBorder    string // sub-agents pane border (lavender)
-	ConversationBorder string // conversation pane border + title (hot pink)
+	ConversationBorder string // conversation pane border + title (muted purple)
 	PinRule            string // rule under the sticky prompt pin (cyan)
 
 	// --- Modifiers ---
@@ -146,7 +146,7 @@ func NewDarkTheme() Theme {
 		InfoPaneBorder:     "#00ffff",
 		TasksPaneBorder:    "#ffff00",
 		SubAgentsBorder:    "#cc99ff",
-		ConversationBorder: "#ff00ff",
+		ConversationBorder: "#9988bb",
 		PinRule:            "#00ffff",
 		ToolColors:         newToolColors(),
 		RoleColors:         newRoleColors(),
@@ -155,7 +155,7 @@ func NewDarkTheme() Theme {
 			"#00ffff", "#00ffff", "#00ffff",
 		},
 		MDLink:    "#00ffff",
-		MDCodeFG:  "#9988bb",
+		MDCodeFG:  "#ffff00",
 		MDQuoteFG: "#9988bb",
 		MDHr:      "#888888",
 	}
@@ -177,7 +177,7 @@ func NewLightTheme() Theme {
 		InfoPaneBorder:     "#005faf",
 		TasksPaneBorder:    "#7f6f00",
 		SubAgentsBorder:    "#7f3faf",
-		ConversationBorder: "#d75f87",
+		ConversationBorder: "#775588",
 		PinRule:            "#005faf",
 		ToolColors:         newToolColors(),
 		RoleColors:         newRoleColors(),
@@ -186,7 +186,7 @@ func NewLightTheme() Theme {
 			"#005faf", "#005faf", "#005faf",
 		},
 		MDLink:    "#005faf",
-		MDCodeFG:  "#775588",
+		MDCodeFG:  "#7f6f00",
 		MDQuoteFG: "#775588",
 		MDHr:      "#9e9e9e",
 	}
