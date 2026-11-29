@@ -1032,15 +1032,23 @@ func (s *agentSession) runPromptLocked(ctx context.Context, prompt string) (stri
 }
 
 // Start completes session construction after the driver has installed its
-// view and control surface. It re-arms persisted watches. Idempotent; every
-// driver calls it once.
+// view and control surface. It rehydrates finished background jobs and
+// re-arms persisted watches. Idempotent; every driver calls it once.
 func (s *agentSession) Start() {
 	s.startOnce.Do(func() {
 		// Announce a non-default persona once, at the point every driver
 		// has installed its view (yaah-21uk.10). Before the wake check, so
 		// sessions built without wake plumbing still announce.
 		s.announcePersona()
-		if s.closed.Load() || s.wakeMgr == nil {
+		if s.closed.Load() {
+			return
+		}
+		if s.backgroundJobs != nil {
+			if err := s.backgroundJobs.Rehydrate(context.Background()); err != nil {
+				fmt.Fprintf(os.Stderr, "warning: rehydrating background jobs: %v\n", err)
+			}
+		}
+		if s.wakeMgr == nil {
 			return
 		}
 		if err := s.wakeMgr.Rehydrate(context.Background()); err != nil {

@@ -262,10 +262,11 @@ func (e *AgentChangedEvent) Notice() string {
 	return n
 }
 
-// WakeEvent announces a harness wake: an armed watch fired between turns and
-// the session is about to run the injected prompt. Text is that prompt,
-// including the predicate's evidence, so every view can show what woke the
-// session rather than only the model's response.
+// WakeEvent announces a harness wake: an armed watch fired, or a background
+// delegate completed, between turns; the session is about to run the injected
+// prompt. Text is that prompt (a watch digest with evidence, or a completion
+// envelope), so every view can show what woke the session rather than only the
+// model's response.
 type WakeEvent struct {
 	Text string
 	// Summary is a compact, condition-only summary of the fired watches, one

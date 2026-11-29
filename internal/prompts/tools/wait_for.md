@@ -34,7 +34,7 @@ handle preserves the wait's original start, so elapsed time does not reset.
 
 The result carries a typed `evidence` object, not just a boolean. Its
 fields are `kind`, `status`, `exit_code`, `matched_paths`, `excerpt`,
-`result` and `detail`: command output tail, HTTP status and body tail,
+`result` and `detail`: command output tail, HTTP status and a JSON verdict excerpt (top-level `status`/`conclusion` and per-job results when the body is JSON, otherwise a bounded body tail),
 process output tail, job status and the sub-agent's result, or the matched
 file and excerpt. `detail` carries the human-readable summary. On success
 read that evidence and continue; do not poll the same thing again.

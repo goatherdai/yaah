@@ -46,7 +46,7 @@ session is isolated?
 1. Only `GET` is issued; no request body, credentials or arbitrary headers.
 2. The URL must be `http`/`https` with a host. The SSRF guard validates
    literal and redirect targets and the dialer refuses blocked IP ranges.
-3. The response body is read up to 256 KiB; the evidence keeps a bounded tail.
+3. The response body is read up to 256 KiB; JSON responses surface their verdict fields (`status`/`conclusion`, plus per-job results) as a bounded excerpt, and other bodies keep a bounded tail.
 4. The predicate target is never recorded in a hook event or span attribute;
    only the kind (`http`) and outcome are.
 5. A session that needs a workload-internal endpoint uses a `command:`
