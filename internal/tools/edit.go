@@ -98,7 +98,11 @@ func normalizeEditArgs(args string) string {
 		return args
 	}
 	edits, ok := raw["edits"]
-	if !ok || len(edits) == 0 || edits[0] != '{' {
+	if !ok {
+		return args
+	}
+	edits = json.RawMessage(strings.TrimSpace(string(edits)))
+	if len(edits) == 0 || edits[0] != '{' {
 		return args
 	}
 	var probe map[string]json.RawMessage

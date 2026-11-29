@@ -85,9 +85,14 @@ func TestDenyShellCommand_RelativeDotTargetsStillRefused(t *testing.T) {
 		`rm -rf ../`,
 		`rm -rf ./*`,
 		`rm -rf ../*`,
+		`rm -rf .//*`,
 		`rm -rf .*`,
 		`rm -rf . 2>/dev/null`,
 		`ls && rm -rf .`,
+		// The fail-closed scan must still catch spellings the tokenizer
+		// cannot classify.
+		`(rm -rf .)`,
+		`$(rm -rf .)`,
 	}
 	for _, cmd := range cases {
 		t.Run(cmd, func(t *testing.T) {

@@ -158,6 +158,18 @@ func TestEditTool_singleEditObjectShape(t *testing.T) {
 	if !contains(string(data), "ALPHA") {
 		t.Errorf("expected ALPHA in file, got %q", string(data))
 	}
+
+	// Pretty-printed arguments put whitespace around the object value; the
+	// normalizer must look past it, or the strict decoder rejects the shape.
+	os.WriteFile(path, []byte("beta\ngamma\n"), 0o644)
+	pretty := "{\n  \"filePath\": " + jsonString(path) + ",\n  \"edits\": \n    {\n      \"oldString\": \"beta\",\n      \"newString\": \"BETA\"\n    }\n}"
+	if _, err := et.Execute(context.Background(), pretty); err != nil {
+		t.Fatalf("Execute() with a whitespace-padded edit object error: %v", err)
+	}
+	data, _ = os.ReadFile(path)
+	if !contains(string(data), "BETA") {
+		t.Errorf("expected BETA in file, got %q", string(data))
+	}
 }
 
 func TestEditTool_errorsForSameOldAndNew(t *testing.T) {
