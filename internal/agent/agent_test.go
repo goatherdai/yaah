@@ -941,6 +941,11 @@ func TestLoop_addRecoveryUsagePreservesContextOccupancy(t *testing.T) {
 	if got := loop.State.TotalReasoningTokens; got != 1800 {
 		t.Errorf("TotalReasoningTokens = %d, want 1800", got)
 	}
+	// Usage.Accumulate folds the delta's completion details into the
+	// aggregate too — the detail the old helper discarded.
+	if d := loop.State.TotalTokens.CompletionTokensDetails; d == nil || d.ReasoningTokens != 1800 {
+		t.Errorf("TotalTokens.CompletionTokensDetails = %+v, want ReasoningTokens 1800", d)
+	}
 	if loop.State.LastPromptTokens != 500 {
 		t.Errorf("LastPromptTokens = %d, want 500 (final attempt occupancy)", loop.State.LastPromptTokens)
 	}

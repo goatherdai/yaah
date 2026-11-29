@@ -181,8 +181,11 @@ func (u Usage) CacheTokens() int {
 // top-level shapes fold identically without double-counting; an aggregate's
 // PromptTokensDetails stays nil for the same reason. PromptIncludesCache is
 // sticky: once any contributor says the prompt already included cached
-// tokens, the aggregate keeps saying so. Completion tokens details, when a
-// delta carries them, fold field by field into u's own details.
+// tokens, the aggregate keeps saying so. Completion tokens details fold field
+// by field: wire usage from OpenAI-compatible reasoning models carries them,
+// and the one fold is where they survive into aggregates (the helpers this
+// replaced — all but the recovery ledger — used to discard them, which is
+// the single deliberate behavior change of the collapse).
 func (u *Usage) Accumulate(delta Usage) {
 	u.PromptTokens += delta.PromptTokens
 	u.CompletionTokens += delta.CompletionTokens

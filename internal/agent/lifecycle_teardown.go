@@ -35,9 +35,14 @@ func (l *Loop) publishDone(response *string, runErr *error) {
 	done.ResponseModel = l.State.LastResponseModel
 	done.Usage = l.State.TotalTokens
 	if l.State.TotalReasoningTokens > 0 {
-		done.Usage.CompletionTokensDetails = &types.CompletionTokensDetails{
-			ReasoningTokens: l.State.TotalReasoningTokens,
+		// The reasoning count comes from the loop's own ledger; the
+		// other detail fields stay whatever the accumulated usage
+		// folded off the wire (audio/prediction tokens no provider
+		// script reconstructs), so merge rather than replace.
+		if done.Usage.CompletionTokensDetails == nil {
+			done.Usage.CompletionTokensDetails = &types.CompletionTokensDetails{}
 		}
+		done.Usage.CompletionTokensDetails.ReasoningTokens = l.State.TotalReasoningTokens
 	}
 	if l.State.TotalCachedPromptTokens > 0 {
 		done.Usage.PromptTokensDetails = &types.PromptTokensDetails{
