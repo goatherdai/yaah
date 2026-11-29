@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.237.1](https://github.com/goatherdai/yaah/compare/v0.237.0...v0.237.1) (2026-11-29)
+
+
+### Tests
+
+* **tools:** corrected confined go_test/staticcheck probe for the dispatch lane (yaah-1006) ([#528](https://github.com/goatherdai/yaah/issues/528)) ([ae308ad](https://github.com/goatherdai/yaah/commit/ae308addb2f23ed3decf1c1ff177e4bd2f31a9e9))
+
 ## [0.237.0](https://github.com/goatherdai/yaah/compare/v0.236.0...v0.237.0) (2026-11-29)
 
 
