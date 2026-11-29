@@ -37,7 +37,7 @@ func (t *BashTool) Schema() json.RawMessage {
 		"type": "object",
 		"properties": {
 			"command": {"type": "string", "description": "The shell command to execute"},
-			"timeout": {"type": "integer", "minimum": 1, "maximum": 600, "description": "Timeout in seconds (default 30; values above 600 are clamped)"}
+			"timeout": {"type": "integer", "minimum": 1, "maximum": 600, "description": "Timeout in seconds (default 120; values above 600 are clamped)"}
 		},
 		"required": ["command"]
 	}`)
@@ -63,7 +63,7 @@ func (t *BashTool) Execute(ctx context.Context, args string) (string, error) {
 		return "", fmt.Errorf("bash: command matches a dangerous pattern (%s); refused (enable approval gating for real protection)", denial)
 	}
 
-	timeout := bashDefaultTimeout
+	timeout := shellDefaultTimeout
 	if params.Timeout > 0 {
 		timeout = time.Duration(clampPositiveInt(params.Timeout, bashMaxTimeoutSeconds)) * time.Second
 	}
@@ -76,7 +76,7 @@ func (t *BashTool) Execute(ctx context.Context, args string) (string, error) {
 	ws := workspaceOf(t.WS, t.PV)
 	res, err := ws.Exec(ctx, shellCommand(ws, params.Command))
 	if ctx.Err() == context.DeadlineExceeded {
-		return "", ToolTimeoutError{Tool: "bash", Timeout: timeout.String()}
+		return "", ToolTimeoutError{Tool: "bash", Timeout: timeout.String(), MaxSeconds: bashMaxTimeoutSeconds}
 	}
 	output := truncateOutput([]byte(res.Stdout))
 	if err != nil {

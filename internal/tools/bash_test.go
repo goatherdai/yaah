@@ -2,11 +2,14 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestShellTool_RunsInValidatorWorkDir pins the change that makes isolated
@@ -140,5 +143,63 @@ func TestBashTool_isDangerous(t *testing.T) {
 	bt := &BashTool{}
 	if !bt.IsDangerous(`{}`) {
 		t.Error("BashTool should be dangerous")
+	}
+}
+
+// TestBashTool_defaultTimeoutCoversGates pins yaah-waxn.6: the old 30s
+// default killed go build/test gates that p95 at 69s in the 2026-11-29 trace
+// audit.
+func TestBashTool_defaultTimeoutCoversGates(t *testing.T) {
+	if shellDefaultTimeout < 120*time.Second {
+		t.Fatalf("shellDefaultTimeout = %s, want at least 120s", shellDefaultTimeout)
+	}
+}
+
+// TestBashTool_schemaDeclaresDefault keeps the schema text in step with the
+// constant above, so the model is told the real default.
+func TestBashTool_schemaDeclaresDefault(t *testing.T) {
+	var schema struct {
+		Properties map[string]struct {
+			Description string `json:"description"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal((&BashTool{}).Schema(), &schema); err != nil {
+		t.Fatalf("unmarshal schema: %v", err)
+	}
+	desc := schema.Properties["timeout"].Description
+	for _, want := range []string{"default 120", "600"} {
+		if !strings.Contains(desc, want) {
+			t.Errorf("timeout description = %q, want it to contain %q", desc, want)
+		}
+	}
+}
+
+// TestBashTool_timeoutNamesOverride checks the error path a model hits when a
+// gate runs long: it must name the limit and the way to extend it.
+//
+// The command uses `exec` so the shell is replaced by sleep and the deadline
+// kills the process directly. A shell that spawns a child is a separate
+// process-group problem (see the follow-up filed from yaah-waxn.6).
+func TestBashTool_timeoutNamesOverride(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires sh")
+	}
+	bt := &BashTool{}
+	start := time.Now()
+	_, err := bt.Execute(context.Background(), `{"command":"exec sleep 5","timeout":1}`)
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Errorf("timeout returned after %s, want the direct child killed near 1s", elapsed)
+	}
+	if err == nil {
+		t.Fatal("expected a timeout error")
+	}
+	if !errors.Is(err, ToolTimeoutError{}) {
+		t.Fatalf("error = %v, want ToolTimeoutError", err)
+	}
+	msg := err.Error()
+	for _, want := range []string{"timed out after 1s", "retry with timeout=<seconds>", "max 600"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error = %q, want it to contain %q", msg, want)
+		}
 	}
 }

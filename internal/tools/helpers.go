@@ -14,7 +14,11 @@ import (
 // Shared constants used across multiple tools.
 
 const (
-	bashDefaultTimeout    = 30 * time.Second
+	// shellDefaultTimeout covers build and test gates on both shell tools:
+	// go_test p95 was 69s and powershell p95 77s in the 2026-11-29 trace audit,
+	// and the old 30s default killed legitimate runs (yaah-waxn.6). Callers can
+	// still pass timeout to extend.
+	shellDefaultTimeout   = 120 * time.Second
 	bashMaxTimeoutSeconds = 600
 )
 

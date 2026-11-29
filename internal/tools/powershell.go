@@ -40,7 +40,7 @@ func (t *PowerShellTool) Schema() json.RawMessage {
 		"type": "object",
 		"properties": {
 			"command": {"type": "string", "description": "The PowerShell command to execute"},
-			"timeout": {"type": "integer", "description": "Timeout in seconds (default 30)"}
+			"timeout": {"type": "integer", "description": "Timeout in seconds (default 120)"}
 		},
 		"required": ["command"]
 	}`)
@@ -76,7 +76,7 @@ func (t *PowerShellTool) Execute(ctx context.Context, args string) (string, erro
 		return "", fmt.Errorf("powershell: command matches a dangerous pattern; refused")
 	}
 
-	timeout := bashDefaultTimeout
+	timeout := shellDefaultTimeout
 	if params.Timeout > 0 {
 		timeout = time.Duration(params.Timeout) * time.Second
 	}
