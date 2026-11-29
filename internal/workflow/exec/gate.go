@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/goatherdai/yaah/internal/jsonobject"
 	wfassert "github.com/goatherdai/yaah/internal/workflow/assert"
 	"github.com/goatherdai/yaah/internal/workflow/ir"
 )
@@ -444,7 +445,7 @@ type gateVerdict struct {
 
 // parseGateVerdict reads a judge's delivered result.
 func parseGateVerdict(text string) (gateVerdict, string) {
-	obj, ok := decodeJSONObject(text)
+	obj, ok := jsonobject.FirstObject(text)
 	if !ok {
 		return gateVerdict{}, ReasonGateVerdictInvalid +
 			": the judge's result is not a JSON object, so it states no verdict"

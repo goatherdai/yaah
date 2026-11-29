@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/goatherdai/yaah/internal/jsonobject"
 	"github.com/goatherdai/yaah/internal/workflow/ir"
 )
 
@@ -432,7 +433,7 @@ func objectOf(v any) map[string]any {
 		return m
 	}
 	if s, isStr := v.(string); isStr {
-		if decoded, ok := decodeJSONObject(s); ok {
+		if decoded, ok := jsonobject.FirstObject(s); ok {
 			return decoded
 		}
 	}

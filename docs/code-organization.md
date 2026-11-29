@@ -46,8 +46,8 @@ yaah/
 │   ├── instructions/           # AGENTS.md/CLAUDE.md discovery
 │   ├── jail/                   # per-platform containment selection
 │   ├── janitor/                # dispatch-residue classifier + reclaimer: trace lifecycle + registry + filesystem
-│   ├── janitor/                # dispatch-residue classifier: trace lifecycle + registry + filesystem
 │   ├── jobs/                   # background sub-agent jobs + I/O contract
+│   ├── jsonobject/             # single owner of the bounded first-JSON-object scan
 │   ├── jsonrpc/                 # shared JSON-RPC 2.0 wire types + framing (mcp, acp)
 │   ├── mcp/                    # MCP client + server (stdio + HTTP)
 │   ├── memory/                 # SQLite sessions, memory, FTS5, embeddings

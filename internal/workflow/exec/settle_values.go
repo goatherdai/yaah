@@ -3,11 +3,11 @@
 package exec
 
 import (
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 
+	"github.com/goatherdai/yaah/internal/jsonobject"
 	"github.com/goatherdai/yaah/internal/workflow/ir"
 )
 
@@ -86,7 +86,7 @@ func (r *Run) stepValue(n *ir.Node, st *NodeState) any {
 		// step recorded, so `steps.<id>.output.summary` reads one binding a
 		// child emit produced, the same decode-on-demand walk a structured
 		// report's fields get (yaah-0u0v.23).
-		if obj, ok := decodeJSONObject(st.Result); ok {
+		if obj, ok := jsonobject.FirstObject(st.Result); ok {
 			return obj
 		}
 		if st.CallRunID != "" {
@@ -126,7 +126,7 @@ func (r *Run) stepValue(n *ir.Node, st *NodeState) any {
 			// Per-binding values inside the delivered payload: a structured
 			// Report or Verdict body is walked by name, so `output.diff` and
 			// `output.verdict` read the same JSON the lane delivered.
-			if obj, ok := decodeJSONObject(st.Result); ok {
+			if obj, ok := jsonobject.FirstObject(st.Result); ok {
 				for k, val := range obj {
 					if _, exists := m[k]; !exists {
 						m[k] = val
@@ -149,7 +149,7 @@ func walkValue(v any, path []string) (any, error) {
 		m, ok := v.(map[string]any)
 		if !ok {
 			if s, isStr := v.(string); isStr {
-				if decoded, isObj := decodeJSONObject(s); isObj {
+				if decoded, isObj := jsonobject.FirstObject(s); isObj {
 					m = decoded
 				}
 			}
@@ -164,30 +164,6 @@ func walkValue(v any, path []string) (any, error) {
 		v = next
 	}
 	return v, nil
-}
-
-// decodeJSONObject reads the first JSON object in a string. A delivered
-// result is model text, and a model returning JSON often wraps it in prose or
-// a markdown fence; the object is still the structured payload a field is
-// asked of. The scan is bounded (first 128 '{' positions) so a large
-// malformed text cannot make it quadratic; text with no object at all is a
-// refusal, not a payload.
-func decodeJSONObject(s string) (map[string]any, bool) {
-	attempts := 0
-	for i := 0; i < len(s); i++ {
-		if s[i] != '{' {
-			continue
-		}
-		if attempts++; attempts > 128 {
-			return nil, false
-		}
-		dec := json.NewDecoder(strings.NewReader(s[i:]))
-		var m map[string]any
-		if err := dec.Decode(&m); err == nil {
-			return m, true
-		}
-	}
-	return nil, false
 }
 
 // refsFromValue turns a resolved selector value into proposal refs. A ref is a
@@ -224,7 +200,7 @@ func refsFromValue(v any) ([]ProposalRef, string) {
 		// structured report names its proposal inside a JSON body — the
 		// same decode-on-demand a selector's elementField applies, so a
 		// handle set and a field filter read one record (yaah-0u0v.27).
-		if obj, ok := decodeJSONObject(t); ok {
+		if obj, ok := jsonobject.FirstObject(t); ok {
 			return refsFromValue(obj)
 		}
 		if s := strings.TrimSpace(t); s != "" {
