@@ -1,11 +1,27 @@
 package tui
 
 import (
+	"os"
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 )
+
+// clearThemeEnv unsets the theme-detection environment for the test's
+// duration: DetectTheme uses os.LookupEnv (presence, not value), so an
+// ambient NO_COLOR — even set to an empty string — would resolve the
+// surround to the terminal default and trip the grey assertions spuriously.
+// Mirrors the pattern in colors/theme_test.go.
+func clearThemeEnv(t *testing.T) {
+	t.Helper()
+	for _, k := range []string{"NO_COLOR", "YAARH_THEME"} {
+		if v, ok := os.LookupEnv(k); ok {
+			t.Cleanup(func() { os.Setenv(k, v) })
+			os.Unsetenv(k)
+		}
+	}
+}
 
 // TestSurroundBgIsThemedGrey pins the surround seam: buildUI publishes the
 // theme's surround to tview's primitive background BEFORE the chrome is
@@ -22,6 +38,7 @@ func TestSurroundBgIsThemedGrey(t *testing.T) {
 	saved := tview.Styles.PrimitiveBackgroundColor
 	tview.Styles.PrimitiveBackgroundColor = tcell.ColorRed
 	t.Cleanup(func() { tview.Styles.PrimitiveBackgroundColor = saved })
+	clearThemeEnv(t)
 
 	ui := New("test")
 	want := ui.Theme.SurroundColor()
@@ -62,6 +79,7 @@ func TestSurroundBlendsIntoChrome(t *testing.T) {
 	saved := tview.Styles.PrimitiveBackgroundColor
 	tview.Styles.PrimitiveBackgroundColor = tcell.ColorRed
 	t.Cleanup(func() { tview.Styles.PrimitiveBackgroundColor = saved })
+	clearThemeEnv(t)
 
 	ui := New("test")
 	sim := newPaneSim(t, 120, 30)

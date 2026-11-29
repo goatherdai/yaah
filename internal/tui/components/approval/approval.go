@@ -41,8 +41,10 @@ func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswe
 	// caller's theme-resolved background rather than tcell.ColorDefault,
 	// which punched a hole of terminal background through the grey, and
 	// rather than tview's own default, which NewModal pins to the contrast
-	// color. Modal.SetBackgroundColor reaches only the embedded form and
-	// frame, so the Box — which paints the border ring — is set directly.
+	// color. Modal.SetBackgroundColor delegates to the form and frame (its
+	// tview source says so), NOT the outer Box — the Box paints the border
+	// ring, so it is set explicitly. TestShow_BackgroundFollowsSurround
+	// fails if either call is dropped.
 	modal.SetBackgroundColor(bg)
 	modal.Box.SetBackgroundColor(bg)
 	modal.SetBorder(true).

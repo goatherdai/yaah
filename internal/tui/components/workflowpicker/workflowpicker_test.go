@@ -64,10 +64,10 @@ func TestShow_FilterBackgroundComesFromTheCaller(t *testing.T) {
 	}
 }
 
-// Escape must dismiss without selecting: the caller restores focus in
-// onDismiss, so a picker that swallowed Escape would leave the modal layer
-// claimed forever.
-func TestShow_EscapeDismisses(t *testing.T) {
+// The programmatic dismiss path (the returned closure) must notify without
+// selecting: the caller restores focus in onDismiss, so a picker that
+// swallowed dismissal would leave the modal layer claimed forever.
+func TestShow_ProgrammaticDismissNotifies(t *testing.T) {
 	app := tview.NewApplication()
 	pages := tview.NewPages()
 	dismissed := 0
@@ -90,5 +90,52 @@ func TestShow_EscapeDismisses(t *testing.T) {
 	}
 	if got := pages.GetPageCount(); got != 0 {
 		t.Fatalf("page count after dismiss = %d, want 0", got)
+	}
+}
+
+// TestShow_EscapeKeyDismisses exercises the REAL Escape path: a key event
+// dispatched through the list's and the filter's input captures, not the
+// programmatic closure. A regression removing either Escape handler must
+// fail here — the picker would leave the modal layer claimed forever.
+func TestShow_EscapeKeyDismisses(t *testing.T) {
+	for _, target := range []string{"list", "filter"} {
+		t.Run(target, func(t *testing.T) {
+			app := tview.NewApplication()
+			pages := tview.NewPages()
+			dismissed := 0
+			selected := ""
+			Show(app, pages,
+				[]Entry{{Name: "spec", Path: "/tmp/spec.yml"}},
+				func(n string) { selected = n },
+				func() { dismissed++ },
+				nil, tcell.ColorDefault,
+			)
+
+			// Same traversal as filterField: modal.Wrap's centered column
+			// around the inner flex (filter row 0, list row 1). tview has no
+			// InputCapture getter, so the key goes through InputHandler —
+			// the public path that runs the capture, exactly as a real
+			// keypress does.
+			outer := pages.GetPage(modalPageName).(*tview.Flex)
+			center := outer.GetItem(1).(*tview.Flex)
+			inner := center.GetItem(1).(*tview.Flex)
+			var handler func(*tcell.EventKey, func(tview.Primitive))
+			if target == "list" {
+				handler = inner.GetItem(1).(*tview.List).InputHandler()
+			} else {
+				handler = inner.GetItem(0).(*tview.InputField).InputHandler()
+			}
+			handler(tcell.NewEventKey(tcell.KeyEscape, 0, tcell.ModNone), func(tview.Primitive) {})
+
+			if dismissed != 1 {
+				t.Fatalf("onDismiss called %d times after Escape, want 1", dismissed)
+			}
+			if selected != "" {
+				t.Errorf("onSelect fired on Escape with %q", selected)
+			}
+			if got := pages.GetPageCount(); got != 0 {
+				t.Fatalf("page count after Escape = %d, want 0", got)
+			}
+		})
 	}
 }
