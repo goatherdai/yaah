@@ -70,8 +70,12 @@ func Show(app *tview.Application, pages *tview.Pages, entries []Entry, onSelect 
 		return ev
 	})
 
+	// The picker is surround chrome and carries no theme, so it takes the
+	// live primitive background — by definition the surround, and already
+	// assigned by buildUI before any modal is built. A hardcoded black
+	// here would punch a hole in a grey (or light) surround.
 	filter := tview.NewInputField().
-		SetFieldBackgroundColor(tcell.ColorBlack).
+		SetFieldBackgroundColor(tview.Styles.PrimitiveBackgroundColor).
 		SetPlaceholder("filter workflows...").
 		SetPlaceholderTextColor(tcell.ColorGray)
 

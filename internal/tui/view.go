@@ -12,6 +12,16 @@ import (
 
 // buildUI wires the component tree and layout.
 func (t *App) buildUI() {
+	// Surround background: an explicit grey from the theme, not whatever
+	// the terminal's default happens to be, so the conversation's black
+	// keeps its contrast on a terminal whose background is anything but
+	// black. It must be assigned before the chrome below: every tview
+	// primitive captures the global at construction, so a later
+	// assignment would only reach primitives built afterwards. The empty
+	// sentinel keeps the implicit terminal background as an opt-out
+	// (Theme.SurroundColor maps "" to tcell.ColorDefault).
+	tview.Styles.PrimitiveBackgroundColor = t.Theme.SurroundColor()
+
 	var bannerLines int
 	bannerLines, t.Banner = banner.Build(t.Theme.Dim)
 	// The transcript pane replaces a TextView: the model's wrapped-row
@@ -22,13 +32,17 @@ func (t *App) buildUI() {
 	// it fires wherever the wheel spins — the same exposure the
 	// TextView path had.
 	t.pane.SetMouseCapture(t.paneMouseCapture)
-	// Frameless true black (#000000): the fill runs to the pane's full
-	// rect — out to where a border line would sit. Terminal themes may
-	// remap ANSI color 0, so the pane uses RGB black; the echo keeps
-	// ANSI ColorBlack, whose terminal-rendered shade the owner prefers
-	// for the pin.
-	convoBg := tcell.NewRGBColor(0, 0, 0)
+	// Frameless true black (#000000 by default, from the theme): the fill
+	// runs to the pane's full rect — out to where a border line would
+	// sit. Terminal themes may remap ANSI color 0, so the pane uses RGB
+	// black; the echo keeps ANSI ColorBlack, whose terminal-rendered
+	// shade the owner prefers for the pin.
+	convoBg := t.Theme.ConversationColor()
 	t.pane.SetBackgroundColor(convoBg)
+	// Cells outside the fill — the half-block edges, and any border ring
+	// — blend into the surrounding chrome instead of a hardcoded black,
+	// so the frame reads as the boundary of the grey surround.
+	t.pane.SetSurroundBg(t.Theme.SurroundColor())
 	// Top/bottom padding rows become half-block edges (Pane.Draw), so the
 	// black starts and ends at mid-cell — level with the Info pane's
 	// border glyphs, which sit at the cell center rather than its edge.
@@ -159,7 +173,8 @@ func (t *App) buildUI() {
 
 	t.App.SetInputCapture(t.globalInputCapture)
 
-	tview.Styles.PrimitiveBackgroundColor = tcell.ColorDefault
+	// PrimitiveBackgroundColor is assigned at the top of buildUI, before
+	// the chrome exists (see there).
 	tview.Styles.PrimaryTextColor = tcell.ColorWhite
 	tview.Styles.BorderColor = tcell.ColorGray
 	tview.Styles.TitleColor = tcell.ColorYellow

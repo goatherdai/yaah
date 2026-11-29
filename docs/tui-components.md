@@ -73,6 +73,15 @@ the wrap width never changes when content becomes scrollable:
 - Track and thumb are painted as chrome after the content rows, never content:
   search, text extraction, and wrapping never see scrollbar glyphs.
 
+Both backgrounds are theme fields (`internal/tui/colors/theme.go`):
+`ConversationBg` is the pane's fill — true black in both variants — and
+`SurroundBg` is everything around it: the side panes, the seams between
+regions, the activity line, modals, and the outer half of the half-block
+edges. The surround is an explicit grey rather than the terminal's own
+background, so the pane's black stays a distinct surface on a terminal whose
+default background is not black (Ubuntu's purple, a light terminal). An empty
+`SurroundBg` is the sentinel for the terminal default.
+
 ## Activity state machine
 
 The activity line (`components/activity`) tracks the agent's current phase

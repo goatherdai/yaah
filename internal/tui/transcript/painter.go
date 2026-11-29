@@ -36,6 +36,17 @@ type Pane struct {
 	// terminal gray and white, overridden by SetScrollbarColors.
 	trackColor tcell.Color
 	thumbColor tcell.Color
+
+	// surroundBg backs the cells outside the inner rect — the border
+	// ring and the half-block padding bands. It is set explicitly by the
+	// app (SetSurroundBg) rather than read from the live
+	// tview.Styles.PrimitiveBackgroundColor at paint time: the pane
+	// captures every other color it paints at construction, and a paint
+	// that consults a mutable global would be the one exception, decided
+	// by whatever the last buildUI left behind. The zero value is
+	// tcell.ColorDefault — the same "implicit terminal background"
+	// sentinel an empty Theme.SurroundBg resolves to.
+	surroundBg tcell.Color
 }
 
 // NewPane returns a pane painting m. The rect is seeded at the
@@ -52,6 +63,11 @@ func NewPane(m *Model) *Pane {
 
 // Model returns the painted transcript.
 func (p *Pane) Model() *Model { return p.model }
+
+// SetSurroundBg sets the color painted outside the inner rect — the
+// border ring and the padding bands — so the pane's fill blends into
+// the surrounding chrome instead of overrunning it.
+func (p *Pane) SetSurroundBg(c tcell.Color) { p.surroundBg = c }
 
 // ContentWidth returns the pane's inner width minus the scrollbar's
 // reserved column, defaulting to 79 before the first layout — the
@@ -106,10 +122,10 @@ func (p *Pane) Draw(screen tcell.Screen) {
 
 	// The pane paints its Box's background — the color captured at
 	// construction, like every other primitive — not the live global:
-	// buildUI overrides PrimitiveBackgroundColor to ColorDefault after
-	// the chrome is built, so the global reads "transparent" while the
-	// rest of the UI paints its captured color, and the conversation
-	// would become the one region showing the terminal through.
+	// buildUI assigns PrimitiveBackgroundColor to the surround, so the
+	// global reads "chrome" while the conversation is a surface of its
+	// own, and taking the global here would paint the conversation as
+	// surround like the one region it is not.
 	blank := tcell.StyleDefault.
 		Foreground(tview.Styles.PrimaryTextColor).
 		Background(p.GetBackgroundColor())
@@ -128,13 +144,15 @@ func (p *Pane) Draw(screen tcell.Screen) {
 }
 
 // keepFillInsideBorder repaints everything outside the inner rect with
-// the surrounding chrome's ANSI black: Box.Draw paints the pane's
-// background under border glyphs and padding too, so a true-black fill
-// reads as overrunning the frame. Border-ring cells keep their glyphs
-// and title foreground. Top/bottom padding bands become half-block
-// edges (▄ above, ▀ below) in the fill color, so the black starts and
-// ends at mid-cell — level with neighboring panes' border glyphs, which
-// sit at the cell center rather than its edge.
+// the surrounding chrome's background (surroundBg): Box.Draw paints the
+// pane's background under border glyphs and padding too, so a fill
+// reads as overrunning the frame unless those cells are restored. The
+// surround is a grey, not black, so the ring reads as the boundary
+// between the pane and the chrome around it. Border-ring cells keep
+// their glyphs and title foreground. Top/bottom padding bands become
+// half-block edges (▄ above, ▀ below) in the fill color, so the fill
+// starts and ends at mid-cell — level with neighboring panes' border
+// glyphs, which sit at the cell center rather than its edge.
 func (p *Pane) keepFillInsideBorder(screen tcell.Screen) {
 	ox, oy, ow, oh := p.GetRect()
 	ix, iy, iw, ih := p.GetInnerRect()
@@ -144,7 +162,7 @@ func (p *Pane) keepFillInsideBorder(screen tcell.Screen) {
 	if ix == ox && iy == oy && iw == ow && ih == oh {
 		return // no border or padding: the fill is the whole rect
 	}
-	edge := tcell.StyleDefault.Foreground(p.GetBackgroundColor()).Background(tcell.ColorBlack)
+	edge := tcell.StyleDefault.Foreground(p.GetBackgroundColor()).Background(p.surroundBg)
 	for sy := oy; sy < oy+oh; sy++ {
 		for sx := ox; sx < ox+ow; sx++ {
 			if sx >= ix && sx < ix+iw && sy >= iy && sy < iy+ih {
@@ -163,7 +181,7 @@ func (p *Pane) keepFillInsideBorder(screen tcell.Screen) {
 			if len(rs) == 0 {
 				continue
 			}
-			screen.SetContent(sx, sy, rs[0], rs[1:], st.Background(tcell.ColorBlack))
+			screen.SetContent(sx, sy, rs[0], rs[1:], st.Background(p.surroundBg))
 		}
 	}
 }

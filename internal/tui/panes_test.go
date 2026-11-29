@@ -161,11 +161,11 @@ func TestHeaderPaddingRow(t *testing.T) {
 }
 
 // TestPanePaintsChromeBackground pins the 0.223.0 background regression:
-// the transcript pane must paint the same background as every other
-// element — its Box's construction-time color, the one the old TextView
-// painted — not the live PrimitiveBackgroundColor global, which buildUI
-// overrides to transparent after the chrome is built (the conversation
-// became the one region showing the terminal through).
+// the transcript pane must paint its own fill — the color its Box captured
+// at construction — rather than the live PrimitiveBackgroundColor global,
+// which buildUI sets to the (grey) surround the pane is deliberately
+// distinct from. The conversation became the one region showing the
+// terminal through when it took the global instead.
 func TestPanePaintsChromeBackground(t *testing.T) {
 	ui := New("test")
 	sim := newPaneSim(t, 120, 30)

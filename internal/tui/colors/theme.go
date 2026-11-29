@@ -3,6 +3,8 @@ package colors
 import (
 	"os"
 	"strings"
+
+	"github.com/gdamore/tcell/v2"
 )
 
 // Theme holds all display colors for the TUI. Zero hardcoded hex strings
@@ -25,6 +27,23 @@ type Theme struct {
 	// --- Backgrounds ---
 	ToolBg string // collapsible tool-block background
 	CodeBg string // code-block background
+
+	// ConversationBg fills the conversation pane. True black, not ANSI
+	// ColorBlack: terminal themes may remap ANSI color 0, and the
+	// conversation's colours are picked against black. Set in both
+	// variants — the pane reads as the same dark surface on a light
+	// theme.
+	ConversationBg string
+
+	// SurroundBg backgrounds everything around the conversation — the
+	// side panes, the seams between regions, the activity line, modals.
+	// Explicit grey rather than whatever the terminal's default happens
+	// to be, so the pane's black stays a distinct surface on a terminal
+	// whose background is anything but black (Ubuntu's purple, a light
+	// terminal). Empty is the sentinel for the terminal's own background
+	// (tcell.ColorDefault), which keeps the pre-yaah-wuny implicit look
+	// available as an opt-out.
+	SurroundBg string
 
 	// --- Harness wake ---
 	// WatchFire paints a fired-watch transcript row: its icon and the
@@ -147,6 +166,8 @@ func NewDarkTheme() Theme {
 		Connected:          "#00ffff",
 		ToolBg:             "#1a1a2e",
 		CodeBg:             "#1e1e2e",
+		ConversationBg:     "#000000",
+		SurroundBg:         "#262626",
 		InputBorder:        "#ff00ff",
 		InfoPaneBorder:     "#00ffff",
 		TasksPaneBorder:    "#ffff00",
@@ -179,6 +200,8 @@ func NewLightTheme() Theme {
 		Connected:          "#005faf",
 		ToolBg:             "#eeeeee",
 		CodeBg:             "#f0f0f0",
+		ConversationBg:     "#000000",
+		SurroundBg:         "#dcdcdc",
 		InputBorder:        "#d75f87",
 		InfoPaneBorder:     "#005faf",
 		TasksPaneBorder:    "#7f6f00",
@@ -212,6 +235,22 @@ func DetectTheme() Theme {
 	}
 	return th
 }
+
+// bgColor resolves a background hex, where the empty string is the sentinel
+// for the terminal's own background (tcell.ColorDefault) rather than a color.
+func bgColor(hex string) tcell.Color {
+	if hex == "" {
+		return tcell.ColorDefault
+	}
+	return tcell.GetColor(hex)
+}
+
+// ConversationColor is the conversation pane's fill.
+func (th *Theme) ConversationColor() tcell.Color { return bgColor(th.ConversationBg) }
+
+// SurroundColor is the background of everything around the conversation. An
+// empty SurroundBg keeps the terminal's own background.
+func (th *Theme) SurroundColor() tcell.Color { return bgColor(th.SurroundBg) }
 
 func (th *Theme) ToolHex(name string) string {
 	if c, ok := th.ToolColors[name]; ok {
