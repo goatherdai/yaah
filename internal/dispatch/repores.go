@@ -89,10 +89,14 @@ func DiscoverRepos(root string, maxDepth int) ([]string, error) {
 			if strings.HasPrefix(name, ".") || name == "node_modules" || name == "vendor" {
 				continue
 			}
-			// Type() is 0 both for regular files and on filesystems that
-			// do not report d_type. Info() lstats only in the latter case,
-			// so unknown entries are still traversed as directories.
-			if info, err := entry.Info(); err == nil && !info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+			// Known directories and symlinks need no stat. Type() is 0 both
+			// for regular files and where d_type is unavailable, so Info()
+			// lstats those entries to avoid skipping a real directory.
+			if typ := entry.Type(); typ != 0 {
+				if !typ.IsDir() && typ&os.ModeSymlink == 0 {
+					continue
+				}
+			} else if info, err := entry.Info(); err == nil && !info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
 				continue // regular files cannot be repository roots
 			}
 			if err := visit(filepath.Join(canonical, name), depth+1); err != nil {
