@@ -889,7 +889,7 @@ func buildLoopInfra(cfg *config.Config, opts SessionOptions, lc *sessionConfig, 
 	// A requested work unit that could not be provisioned is an error:
 	// silently falling back to the cwd repo would be a lie about the
 	// interface and about work_units.enabled.
-	if (opts.WorkUnitName != "" || cfg.Agent.Default.WorkUnits.Enabled) && st.workUnitError != nil {
+	if workUnitsRequested(cfg, opts) && st.workUnitError != nil {
 		return st, fmt.Errorf("work unit requested but unavailable: %w", st.workUnitError)
 	}
 
@@ -1075,6 +1075,13 @@ func buildWakeEngine(st *loopInfraStage, cfg *config.Config, ws *workspaceStage,
 	})
 }
 
+// workUnitsRequested reports whether this session asked for work units by
+// any of the three supported surfaces: -w, work_units.enabled, or an
+// explicit work_units.units list.
+func workUnitsRequested(cfg *config.Config, opts SessionOptions) bool {
+	return opts.WorkUnitName != "" || cfg.Agent.Default.WorkUnits.Enabled || len(cfg.Agent.Default.WorkUnits.Units) > 0
+}
+
 // attachWorkUnit provisions the session's isolated root worktree and its own
 // root scope, after the session root exists so both share one scope manager
 // and trace store. It is a no-op unless -w was passed or work_units.enabled
@@ -1092,7 +1099,7 @@ func attachWorkUnits(st *loopInfraStage, cfg *config.Config, opts SessionOptions
 	if name != "" {
 		names = append([]string{name}, names...)
 	}
-	if len(names) == 0 && !cfg.Agent.Default.WorkUnits.Enabled && !requested {
+	if len(names) == 0 && !workUnitsRequested(cfg, opts) {
 		return false, nil
 	}
 	if len(names) == 0 {
@@ -1101,7 +1108,7 @@ func attachWorkUnits(st *loopInfraStage, cfg *config.Config, opts SessionOptions
 	if !requested && opts.ResumeSessionID != "" {
 		// A fresh auto-named worktree on every resumed session would hide
 		// proposals sealed in the previous session's W. Refuse instead.
-		return false, fmt.Errorf("work_units.enabled cannot be combined with --resume: a new root worktree would strand sealed proposals; use -w to name the work unit explicitly")
+		return false, fmt.Errorf("work-unit provisioning (work_units.enabled / work_units.units) cannot be combined with --resume: a new root worktree would strand sealed proposals")
 	}
 	if isolated {
 		return false, fmt.Errorf("work-unit root worktrees require a host session (no container worktree substrate)")
@@ -1228,7 +1235,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 			// error when a work unit was requested or enabled.
 			st.workUnitError = serr
 			fmt.Fprintf(os.Stderr, "warning: goatherd trace store unavailable, continuing without a root scope: %v\n", serr)
-			if opts.WorkUnitName != "" || cfg.Agent.Default.WorkUnits.Enabled {
+			if workUnitsRequested(cfg, opts) {
 				fmt.Fprintln(os.Stderr, "warning: a work unit was requested but tracing is unavailable, so no isolated root worktree was created")
 			}
 		}

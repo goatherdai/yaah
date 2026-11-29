@@ -18,6 +18,29 @@ func routingManager(t *testing.T) *dispatch.WorkUnitManager {
 	return m
 }
 
+func TestDelegateToolAggregatesRuntimes(t *testing.T) {
+	m := routingManager(t)
+	tool := &DelegateTool{WorkUnits: m, Retained: &dispatch.RetainedRuntime{RepoPath: "/default"}}
+	// The default runtime is also one of the manager's runtimes here; verify
+	// it is not reported twice to the reaper's pending source.
+	defaultUnit, err := m.Lookup("")
+	if err != nil {
+		t.Fatalf("lookup default: %v", err)
+	}
+	tool.Retained = defaultUnit.Retained
+	runtimes := tool.retainedRuntimes()
+	if len(runtimes) != 2 {
+		t.Fatalf("retainedRuntimes = %d, want 2 distinct runtimes", len(runtimes))
+	}
+	seen := map[string]bool{}
+	for _, rt := range runtimes {
+		seen[rt.RepoPath] = true
+	}
+	if !seen["/w/wu:alpha"] || !seen["/w/wu:beta"] {
+		t.Errorf("runtimes = %v, want both work units", seen)
+	}
+}
+
 func TestDelegateToolSelectWorkUnit(t *testing.T) {
 	m := routingManager(t)
 	tool := &DelegateTool{WorkUnits: m}

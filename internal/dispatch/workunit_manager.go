@@ -10,8 +10,8 @@ import (
 // ManagedWorkUnit is one registered work unit and everything bound to it:
 // its root scope, proposal registry, and the retained runtime a delegate
 // dispatch uses. The runtime is optional at registration time because the
-// runner builds it after the manager is created; Lookup never returns a
-// unit whose runtime is missing.
+// runner builds it after the manager is created; Lookup resolves registered
+// units by ID and runtime presence is enforced by DelegateTool.selectWorkUnit.
 type ManagedWorkUnit struct {
 	UnitID      string
 	Unit        WorkUnit

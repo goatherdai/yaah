@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 )
@@ -41,6 +42,16 @@ func validateWorkUnits(w WorkUnitsConfig) []string {
 		if cleaned == ".." || strings.HasPrefix(cleaned, ".."+string(filepath.Separator)) {
 			return []string{"agents.default.work_units.root must stay inside the repository or be absolute"}
 		}
+	}
+	seen := make(map[string]bool, len(w.Units))
+	for i, name := range w.Units {
+		if name == "" {
+			return []string{fmt.Sprintf("agents.default.work_units.units[%d] must not be empty", i)}
+		}
+		if seen[name] {
+			return []string{fmt.Sprintf("agents.default.work_units.units has duplicate %q", name)}
+		}
+		seen[name] = true
 	}
 	return nil
 }

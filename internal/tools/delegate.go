@@ -151,24 +151,49 @@ type DelegateTool struct {
 
 func (t *DelegateTool) Name() string { return "delegate" }
 
+// retainedRuntimes lists every runtime whose scopes the reaper must spare:
+// all work units plus the single-unit fallback, deduplicated by pointer.
+func (t *DelegateTool) retainedRuntimes() []*dispatch.RetainedRuntime {
+	if t == nil {
+		return nil
+	}
+	seen := make(map[*dispatch.RetainedRuntime]bool)
+	var out []*dispatch.RetainedRuntime
+	add := func(rt *dispatch.RetainedRuntime) {
+		if rt != nil && !seen[rt] {
+			seen[rt] = true
+			out = append(out, rt)
+		}
+	}
+	if t.WorkUnits != nil {
+		for _, unit := range t.WorkUnits.List() {
+			add(unit.Retained)
+		}
+	}
+	add(t.Retained)
+	return out
+}
+
 // PendingProposalScopeIDs lists the open retained proposals' scope IDs —
 // the scope reaper's live-set complement: an unsettled proposal keeps its
 // scope active on purpose (yaah-95ri.4).
 func (t *DelegateTool) PendingProposalScopeIDs() []string {
-	if t == nil || t.Retained == nil {
-		return nil
+	var out []string
+	for _, rt := range t.retainedRuntimes() {
+		out = append(out, rt.PendingProposalScopeIDs()...)
 	}
-	return t.Retained.PendingProposalScopeIDs()
+	return out
 }
 
 // LiveDispatchScopeIDs lists every scope the reaper must spare that the
 // Registry cannot see: in-flight container/worktree dispatch scopes plus
 // pending retained proposals (yaah-95ri.6).
 func (t *DelegateTool) LiveDispatchScopeIDs() []string {
-	if t == nil || t.Retained == nil {
-		return nil
+	var out []string
+	for _, rt := range t.retainedRuntimes() {
+		out = append(out, rt.InFlightDispatchScopeIDs()...)
 	}
-	return t.Retained.InFlightDispatchScopeIDs()
+	return out
 }
 func (t *DelegateTool) Description() string {
 	return prompts.ToolDescription("delegate")

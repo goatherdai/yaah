@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/prompts"
@@ -164,11 +163,17 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 	switch raw.Action {
 	case "list":
 		if t.WorkUnits != nil {
-			var out strings.Builder
+			// One valid JSON document for the whole session: an array of
+			// per-unit list envelopes, in registration order.
+			envelopes := make([]json.RawMessage, 0, len(t.WorkUnits.List()))
 			for _, unit := range t.WorkUnits.List() {
-				out.WriteString(unit.Proposals.listEnvelope(ctx))
+				envelopes = append(envelopes, json.RawMessage(unit.Proposals.listEnvelope(ctx)))
 			}
-			return out.String(), nil
+			data, err := json.Marshal(envelopes)
+			if err != nil {
+				return "", fmt.Errorf("proposal: marshal multi-unit list: %w", err)
+			}
+			return string(data), nil
 		}
 		return proposals.listEnvelope(ctx), nil
 	case "show":

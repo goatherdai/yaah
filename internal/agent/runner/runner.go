@@ -189,6 +189,11 @@ type DelegateToolOpts struct {
 // role names/descriptions and returns a DelegateTool whose Runner is a
 // makeTaskRunner closure bounded to one level of nesting.
 func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
+	// Shared mode has no retained runtimes to route to; installing the
+	// manager there would make every delegate call fail in selectWorkUnit.
+	if !opts.Retain {
+		opts.WorkUnits = nil
+	}
 	// Sub-agent spawning depth is hard-coded at 1: the top-level agent
 	// can spawn one level of sub-agents; sub-agents cannot spawn further
 	// sub-agents (remainingDepth reaches 0).
