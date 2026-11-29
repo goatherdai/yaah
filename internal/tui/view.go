@@ -29,6 +29,9 @@ func (t *App) buildUI() {
 	// shares the border's color.
 	convBorder := tcell.GetColor(t.Theme.ConversationBorder)
 	t.pane.SetBorder(true).SetBorderColor(convBorder).SetTitle(" Conversation ").SetTitleColor(convBorder)
+	t.pane.SetBackgroundColor(tcell.ColorBlack)
+	// Explicit black, like the prompt echo: the framed conversation reads
+	// as a black region regardless of the terminal's default background.
 
 	// Prompt input: bordered TextArea with pink border. Grows up to
 	// promptMaxContentLines content rows as the user types, then the
