@@ -85,9 +85,10 @@ func TestSetEphemeral_ClearsAfterTTL(t *testing.T) {
 	}
 }
 
-// TestPromptEchoSeamSpacer pins the one-row gap between the sticky prompt
-// echo and the messages buffer: scrolled conversation content must never
-// butt up against the user's question line.
+// TestPromptEchoSeamSpacer pins the seam between the sticky prompt echo
+// and the messages content: the rule row plus the conversation pane's top
+// border — scrolled conversation content must never butt up against the
+// user's question line.
 func TestPromptEchoSeamSpacer(t *testing.T) {
 	ui := New("test")
 	ui.SetCurrentPrompt("q")
@@ -97,8 +98,8 @@ func TestPromptEchoSeamSpacer(t *testing.T) {
 
 	_, ey, _, eh := ui.promptEcho.GetRect()
 	_, my, _, _ := ui.pane.GetInnerRect()
-	if gap := my - (ey + eh); gap != 1 {
-		t.Errorf("expected exactly 1 spacer row between prompt echo and messages pane, got %d", gap)
+	if gap := my - (ey + eh); gap != 2 {
+		t.Errorf("expected rule row + pane top border (2 rows) between prompt echo and messages content, got %d", gap)
 	}
 }
 
@@ -174,12 +175,14 @@ func TestPromptSeamRule(t *testing.T) {
 		t.Fatalf("rule rect while the pin is shown = %dx%d at (%d,%d), want 1 row", rw, rh, rx, ry)
 	}
 	_, ey, _, eh := ui.promptEcho.GetRect()
-	_, my, _, _ := ui.pane.GetInnerRect()
+	_, oy, _, _ := ui.pane.GetRect()
 	if ry != ey+eh {
 		t.Errorf("rule row %d does not abut the pin's bottom row %d", ry, ey+eh)
 	}
-	if my != ry+1 {
-		t.Errorf("messages top row %d does not abut the rule row %d", my, ry)
+	// The pane's outer top abuts the rule; its content sits one row
+	// lower, behind the top border.
+	if oy != ry+1 {
+		t.Errorf("conversation pane top row %d does not abut the rule row %d", oy, ry)
 	}
 	sim.Show()
 	cells, w, _ := sim.GetContents()

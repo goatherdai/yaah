@@ -51,8 +51,8 @@ func (t *App) resizePromptEcho(lines int) {
 	if rows > promptEchoMaxLines {
 		rows = promptEchoMaxLines
 	}
-	t.messagesCol.ResizeItem(t.promptEcho, rows, 0)
-	t.messagesCol.ResizeItem(t.promptRule, 1, 0)
+	t.body.ResizeItem(t.promptEcho, rows, 0)
+	t.body.ResizeItem(t.promptRule, 1, 0)
 }
 
 // hidePromptEcho collapses the pin and its separator rule together:
@@ -60,8 +60,8 @@ func (t *App) resizePromptEcho(lines int) {
 // meets the header's own padding row directly.
 func (t *App) hidePromptEcho() {
 	t.promptEcho.SetText("")
-	t.messagesCol.ResizeItem(t.promptEcho, 0, 0)
-	t.messagesCol.ResizeItem(t.promptRule, 0, 0)
+	t.body.ResizeItem(t.promptEcho, 0, 0)
+	t.body.ResizeItem(t.promptRule, 0, 0)
 }
 
 // growPromptInput resizes the prompt row to fit the TextArea's visual

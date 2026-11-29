@@ -23,6 +23,10 @@ func (t *App) buildUI() {
 	// it fires wherever the wheel spins — the same exposure the
 	// TextView path had.
 	t.pane.SetMouseCapture(t.paneMouseCapture)
+	// The conversation pane carries a border: it frames the transcript
+	// (the scrollbar track lives inside its right edge) and gives the
+	// leading edge a visible boundary above the activity seam.
+	t.pane.SetBorder(true).SetBorderColor(tcell.ColorRed).SetTitle(" Conversation ")
 
 	// Prompt input: bordered TextArea with pink border. Grows up to
 	// promptMaxContentLines content rows as the user types, then the
@@ -88,15 +92,15 @@ func (t *App) buildUI() {
 	// reconcilePromptPin early-returns while both stay empty, so a
 	// nonzero seed would paint an empty echo row and a stray rule
 	// until the first prompt scrolls under the header.
-	ruleColor := t.Theme.Dim
+	// Blue so the line reads as the content region's top border — a
+	// single full-width edge under the pin, no sides or bottom.
+	ruleColor := "blue"
 	if t.Theme.NoColor {
 		ruleColor = ""
 	}
 	t.promptRule = rule.New(ruleColor)
 	messagesCol := tview.NewFlex().
 		SetDirection(tview.FlexRow).
-		AddItem(t.promptEcho, 0, 0, false).
-		AddItem(t.promptRule, 0, 0, false).
 		AddItem(t.pane, 0, 1, false)
 	t.messagesCol = messagesCol
 
@@ -107,10 +111,18 @@ func (t *App) buildUI() {
 	rightPane.AddItem(t.TodoPane, 0, 1, false)
 	t.rightPane = rightPane
 
-	body := tview.NewFlex().
+	columns := tview.NewFlex().
 		SetDirection(tview.FlexColumn).
 		AddItem(messagesCol, 0, 4, true).
 		AddItem(rightPane, 0, 1, false)
+
+	// The sticky pin spans the full body width, above both columns.
+	body := tview.NewFlex().
+		SetDirection(tview.FlexRow).
+		AddItem(t.promptEcho, 0, 0, false).
+		AddItem(t.promptRule, 0, 0, false).
+		AddItem(columns, 0, 1, true)
+	t.body = body
 
 	t.Root = tview.NewFlex().
 		SetDirection(tview.FlexRow).
@@ -118,6 +130,10 @@ func (t *App) buildUI() {
 
 	t.Root.AddItem(t.Header, t.headerHeight(), 0, false)
 	t.Root.AddItem(body, 0, 1, true)
+	// Blank seam between the body and the activity line: when the
+	// conversation fills the viewport, its leading edge — and the
+	// scrollbar, whose track ends with the pane — never sits flush
+	// against the activity line. The right column ends here too.
 	// Blank seam between the body and the activity line: when the
 	// conversation fills the viewport, its leading edge — and the
 	// scrollbar, whose track ends with the pane — never sits flush

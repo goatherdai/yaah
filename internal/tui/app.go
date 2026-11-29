@@ -127,6 +127,7 @@ type App struct {
 	suggestionIdx      int
 	screenHeight       int // last drawn screen height; zero until first draw
 	messagesCol        *tview.Flex
+	body               *tview.Flex
 	InfoPane           *tview.TextView
 	TodoPane           *tview.TextView
 	BackgroundJobsPane *tview.TextView
