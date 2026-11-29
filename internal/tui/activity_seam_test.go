@@ -37,8 +37,8 @@ func TestActivitySeamSpacer(t *testing.T) {
 
 			_, py, _, ph := ui.pane.GetRect()
 			_, ay, _, _ := ui.activityLine.GetRect()
-			if gap := ay - (py + ph); gap < 1 {
-				t.Errorf("conversation bottom row %d has no gap before activity line at row %d (gap %d)", py+ph-1, ay, gap)
+			if gap := ay - (py + ph); gap != 1 {
+				t.Errorf("conversation bottom row %d must have exactly one spacer row before activity line at row %d (gap %d)", py+ph-1, ay, gap)
 			}
 
 			// The conversation ends where the whole right column does.

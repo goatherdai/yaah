@@ -11,16 +11,21 @@ The app is a `Pages → Flex` hierarchy owned by the `App` struct in
 ```
 ┌──────────────────────────────────────────────┐
 │ Header (banner only)                         │
+├──────────────────────────────────────────────┤
+│ Prompt echo (sticky, full width)             │
+│ ──────────────────────────────────────────── │
 ├───────────────────────────┬──────────────────┤
-│ Prompt echo (sticky)      │ Info pane        │
-│ Conversation              │ (session, context│
-│ (messages / tool blocks / │  MCP, config)    │
-│  reasoning)               ├──────────────────┤
-│                           │ Subagents (while │
+│ ┌ Conversation ─────────┐ │ Info pane        │
+│ │ messages / tool blocks│ │ (session, context│
+│ │ / reasoning           │ │  MCP, config)    │
+│ │                 scroll│ ├──────────────────┤
+│ └───────────────────────┘ │ Subagents (while │
 │                           │  active)         │
 │                           ├──────────────────┤
 │                           │ Todo sidebar     │
 ├───────────────────────────┴──────────────────┤
+│ (blank seam row)                             │
+├──────────────────────────────────────────────┤
 │ Activity line (spinner + state label)        │
 ├──────────────────────────────────────────────┤
 │ Prompt input (bordered TextArea, pink border)│
@@ -31,22 +36,30 @@ Sub-agents are rendered **only** in the dedicated Subagents pane; the
 conversation pane does not show sub-agent rows. The pane is collapsed when no
 sub-agent is running.
 
-The bottom two rows are **dedicated**:
+The bottom three rows are **dedicated**:
 
+- **Blank seam** (1 row): keeps the conversation's leading edge — and the
+  scrollbar track, which ends with the pane — from sitting flush against
+  the activity line.
 - **Activity line** (1 row): `tvxwidgets.Spinner` + state label. Always present;
   collapsed to blank when idle. Animation driven by a 100ms ticker goroutine.
 - **Prompt input** (3 content rows, growing to 5 total rows): bordered
   `TextArea` with pink border that switches to a double border on focus. It
   grows as the prompt wraps, then scrolls. Placeholder includes the `❯` glyph.
 
-The **prompt echo** is a `TextView` pinned at the top of the messages column
-showing the current user prompt so it never scrolls away; it grows from 1 to at
-most 3 rows.
+The **prompt echo** is a `TextView` spanning the full body width above both
+columns, showing the current user prompt so it never scrolls away; it grows
+from 1 to at most 3 rows. A themed rule (yellow in the dark palette) runs
+beneath it as the content region's top edge, collapsing with the pin. When
+the pin appears it pushes both columns down equally, so the conversation and
+Info pane tops stay level.
 
 ## Conversation pane and scrollbar
 
 The conversation pane is `transcript.Pane`, a custom primitive that paints the
-`transcript.Model`'s wrapped-row table viewport-bounded per frame. The pane's
+`transcript.Model`'s wrapped-row table viewport-bounded per frame. It carries a
+themed border titled "Conversation" (muted purple in the dark palette; the
+title shares the border color). The pane's
 rightmost inner column is a **scrollbar**, reserved unconditionally so the wrap
 width never changes when content becomes scrollable:
 
