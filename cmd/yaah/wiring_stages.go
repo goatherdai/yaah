@@ -1037,7 +1037,14 @@ func buildBackgroundLoop(st *loopInfraStage, cfg *config.Config, lc *sessionConf
 	// cancellation from a session root (not the per-call context), so
 	// they survive the dispatching tool call and turn. Results are
 	// delivered as follow-ups; usage is attributed to totalUsage.
-	st.backgroundJobs = jobs.NewSessionBackgroundJobs(st.sessionID, jobStore{db: tr.db})
+	// A failed DB open is a deliberate warn-and-continue with a nil store in
+	// wiring.go. Wrapping nil here would turn persistence-disabled mode into a
+	// panic on Rehydrate/SaveFinished; skip the seam like buildWakeEngine does.
+	var bgStore jobs.Store
+	if tr.db != nil {
+		bgStore = jobStore{db: tr.db}
+	}
+	st.backgroundJobs = jobs.NewSessionBackgroundJobs(st.sessionID, bgStore)
 	st.backgroundJobs.MaxConcurrent = cfg.Agent.SubAgent.MaxConcurrency
 	if st.backgroundJobs.MaxConcurrent <= 0 {
 		st.backgroundJobs.MaxConcurrent = 4

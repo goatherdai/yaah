@@ -443,6 +443,10 @@ func (m *BackgroundJobs) Rehydrate(ctx context.Context) error {
 		if id := jobIDNumber(row.ID); id > m.nextID {
 			m.nextID = id
 		}
+		var jobErr error
+		if row.Error != "" {
+			jobErr = errors.New(row.Error)
+		}
 		m.jobs[row.ID] = &backgroundJob{
 			id:          row.ID,
 			role:        row.Role,
@@ -452,6 +456,7 @@ func (m *BackgroundJobs) Rehydrate(ctx context.Context) error {
 			world:       SubAgentWorld{Resolved: row.World},
 			finished:    true,
 			status:      row.Status,
+			err:         jobErr,
 			duration:    time.Duration(row.DurationMs) * time.Millisecond,
 			result:      row.Result,
 		}
@@ -797,6 +802,14 @@ func (m *BackgroundJobs) Cancel(id string) bool {
 	if !ok {
 		return false
 	}
+	j.mu.Lock()
+	finished := j.finished
+	j.mu.Unlock()
+	if finished || j.cancel == nil {
+		// A rehydrated terminal job has nothing to cancel; reporting true
+		// would claim a stop that never happened.
+		return false
+	}
 	j.cancel()
 	return true
 }
@@ -825,6 +838,15 @@ func (m *BackgroundJobs) Wait(ctx context.Context, id string) (BackgroundJobStat
 	m.mu.Unlock()
 	if !ok {
 		return BackgroundJobStatus{}, false
+	}
+	// Rehydrated terminal jobs have no done channel; returning immediately
+	// is both honest and keeps subagent_jobs wait from timing out on a job
+	// that finished before the restart.
+	j.mu.Lock()
+	finished := j.finished
+	j.mu.Unlock()
+	if finished {
+		return j.snapshot(), true
 	}
 	select {
 	case <-j.done:

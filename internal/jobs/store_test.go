@@ -2,12 +2,39 @@ package jobs
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 )
 
 type memoryJobStore struct {
+	mu   sync.Mutex
 	rows map[string]StoredJob
+}
+
+// waitForRow polls under the store lock: SaveFinished runs after the job's
+// status flips to terminal, so reading rows immediately after waitForJob is
+// both a race and a flaky missing-row failure (review finding M3).
+func (s *memoryJobStore) waitForRow(t *testing.T, id string) StoredJob {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		s.mu.Lock()
+		row, ok := s.rows[id]
+		s.mu.Unlock()
+		if ok {
+			return row
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("job %s was never persisted", id)
+	return StoredJob{}
+}
+
+func (s *memoryJobStore) count() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.rows)
 }
 
 func newMemoryJobStore() *memoryJobStore {
@@ -15,11 +42,15 @@ func newMemoryJobStore() *memoryJobStore {
 }
 
 func (s *memoryJobStore) SaveFinished(sessionID string, job StoredJob) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.rows[job.ID] = job
 	return nil
 }
 
 func (s *memoryJobStore) ListFinished(sessionID string) ([]StoredJob, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	out := make([]StoredJob, 0, len(s.rows))
 	for _, row := range s.rows {
 		out = append(out, row)
@@ -28,6 +59,8 @@ func (s *memoryJobStore) ListFinished(sessionID string) ([]StoredJob, error) {
 }
 
 func (s *memoryJobStore) DeleteFinished(sessionID, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	delete(s.rows, id)
 	return nil
 }
@@ -48,9 +81,9 @@ func TestBackgroundJobs_PersistAndRehydrate(t *testing.T) {
 	}
 	waitForJob(t, m, id, 2*time.Second)
 
-	stored, ok := store.rows[id]
-	if !ok || stored.Result != "the full report" || stored.Status != BGStatusCompleted {
-		t.Fatalf("stored job = %+v (ok=%v)", stored, ok)
+	stored := store.waitForRow(t, id)
+	if stored.Result != "the full report" || stored.Status != BGStatusCompleted {
+		t.Fatalf("stored job = %+v", stored)
 	}
 
 	// A restarted session gets a fresh manager over the same store.
@@ -99,7 +132,37 @@ func TestBackgroundJobs_PersistedCap(t *testing.T) {
 		}
 		waitForJob(t, m, id, 2*time.Second)
 	}
-	if len(store.rows) != 1 {
-		t.Fatalf("stored %d finished jobs, want the cap of 1: %v", len(store.rows), store.rows)
+	if got := store.count(); got != 1 {
+		t.Fatalf("stored %d finished jobs, want the cap of 1", got)
+	}
+}
+
+func TestBackgroundJobs_RehydratedTerminalWaitAndError(t *testing.T) {
+	store := newMemoryJobStore()
+	if err := store.SaveFinished("sess-1", StoredJob{
+		ID: "bg-7", Status: BGStatusFailed, Error: "runner exploded", Result: "partial",
+		ResultAvailable: true, ResultTotalBytes: 7, StartedAt: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	m := NewSessionBackgroundJobs("sess-1", store)
+	defer m.Close()
+	if err := m.Rehydrate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	st, ok := m.Wait(ctx, "bg-7")
+	if !ok || st.Status != BGStatusFailed || st.Error != "runner exploded" {
+		t.Fatalf("rehydrated wait = %+v (ok=%v), want failed job with its error", st, ok)
+	}
+	if elapsed := time.Since(start); elapsed > 50*time.Millisecond {
+		t.Errorf("Wait on a rehydrated terminal job took %v", elapsed)
+	}
+	if m.Cancel("bg-7") {
+		t.Error("Cancel reported success on an already-terminal rehydrated job")
 	}
 }
