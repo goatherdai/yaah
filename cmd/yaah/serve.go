@@ -120,8 +120,8 @@ func (st *serveState) ensureSession() error {
 	// MCP serve has no idle turn to run: Start re-arms durable watches and
 	// queues any fire as a follow-up for the next tool-driven prompt.
 	st.sess.Start()
-	fmt.Fprintf(os.Stderr, "  %s %s/%s\n", Dim("provider:"), st.sess.providerName, st.sess.modelName)
-	fmt.Fprintf(os.Stderr, "  %s %s\n", Dim("session:"), st.sess.sessionID)
+	fmt.Fprintf(os.Stderr, "  %s %s/%s\n", DimErr("provider:"), st.sess.providerName, st.sess.modelName)
+	fmt.Fprintf(os.Stderr, "  %s %s\n", DimErr("session:"), st.sess.sessionID)
 	return nil
 }
 
@@ -148,10 +148,10 @@ func runServe(cmd *cobra.Command, args []string) error {
 	}
 	httpAddr = addr
 	if httpAddr != "" {
-		fmt.Fprintf(os.Stderr, "%s starting MCP tool server (HTTP at %s/mcp)...\n", Dim("yaah serve:"), httpAddr)
+		fmt.Fprintf(os.Stderr, "%s starting MCP tool server (HTTP at %s/mcp)...\n", DimErr("yaah serve:"), httpAddr)
 		return runServeTransport(serveHTTPTransport)
 	}
-	fmt.Fprintf(os.Stderr, "%s starting MCP tool server (stdio)...\n", Dim("yaah serve:"))
+	fmt.Fprintf(os.Stderr, "%s starting MCP tool server (stdio)...\n", DimErr("yaah serve:"))
 	return runServeTransport(serveStdioTransport)
 }
 
@@ -172,9 +172,9 @@ func serveStdioTransport(st *serveState, srv *mcp.Server) error {
 		if err != nil && err != context.Canceled {
 			runErr = err
 		}
-		fmt.Fprintf(os.Stderr, "%s stdin closed, shutting down\n", Dim("yaah serve:"))
+		fmt.Fprintf(os.Stderr, "%s stdin closed, shutting down\n", DimErr("yaah serve:"))
 	case <-ctx.Done():
-		fmt.Fprintf(os.Stderr, "%s signal received, shutting down\n", Dim("yaah serve:"))
+		fmt.Fprintf(os.Stderr, "%s signal received, shutting down\n", DimErr("yaah serve:"))
 	}
 
 	if st.sess != nil {
@@ -194,7 +194,7 @@ func serveHTTPTransport(st *serveState, srv *mcp.Server) error {
 		st.mu.Lock()
 		defer st.mu.Unlock()
 		if err := st.ensureSession(); err != nil {
-			fmt.Fprintf(os.Stderr, "%s session warmup failed: %v\n", Dim("yaah serve:"), err)
+			fmt.Fprintf(os.Stderr, "%s session warmup failed: %v\n", DimErr("yaah serve:"), err)
 		}
 	}()
 
@@ -213,8 +213,8 @@ func serveHTTPTransport(st *serveState, srv *mcp.Server) error {
 	}
 	httpSrv.SetAuthToken(token)
 	httpSrv.SetAllowUnknownSessions(serveAllowUnknownSessions)
-	fmt.Fprintf(os.Stderr, "%s bearer token: %s\n", Dim("yaah serve:"), token)
-	fmt.Fprintf(os.Stderr, "%s clients send it as %s\n", Dim("yaah serve:"), `Authorization: Bearer <token>`)
+	fmt.Fprintf(os.Stderr, "%s bearer token: %s\n", DimErr("yaah serve:"), token)
+	fmt.Fprintf(os.Stderr, "%s clients send it as %s\n", DimErr("yaah serve:"), `Authorization: Bearer <token>`)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -228,14 +228,14 @@ func serveHTTPTransport(st *serveState, srv *mcp.Server) error {
 	// ERR_CONNECTION_REFUSED storms on reconnect.
 	select {
 	case <-ctx.Done():
-		fmt.Fprintf(os.Stderr, "%s signal received, shutting down\n", Dim("yaah serve:"))
+		fmt.Fprintf(os.Stderr, "%s signal received, shutting down\n", DimErr("yaah serve:"))
 		// Wait for Start to finish its graceful shutdown.
 		if err := <-errCh; err != nil {
-			fmt.Fprintf(os.Stderr, "%s HTTP server shutdown: %v\n", Dim("yaah serve:"), err)
+			fmt.Fprintf(os.Stderr, "%s HTTP server shutdown: %v\n", DimErr("yaah serve:"), err)
 		}
 	case err := <-errCh:
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s HTTP server error: %v\n", Dim("yaah serve:"), err)
+			fmt.Fprintf(os.Stderr, "%s HTTP server error: %v\n", DimErr("yaah serve:"), err)
 		}
 	}
 

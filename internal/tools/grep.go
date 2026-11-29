@@ -207,10 +207,17 @@ func (t *GrepTool) grepNative(ctx context.Context, pattern, path, include string
 	return truncateResult(result), nil
 }
 
-// globToRegex converts a simplified glob pattern to a regex.
+// globToRegex converts a simplified glob pattern to an anchored regex.
 func globToRegex(pattern string) string {
+	return "^" + globBodyToRegex(pattern) + "$"
+}
+
+// globBodyToRegex converts the unanchored body of a glob. Brace alternatives
+// must use this form: nesting a fully anchored globToRegex inside the group
+// produced `^[^/]*\.^go$|^html$|^js$$` for `*.{go,html,js}`, which can never
+// match and made brace-glob includes silently return no results.
+func globBodyToRegex(pattern string) string {
 	var buf strings.Builder
-	buf.WriteString("^")
 	for i := 0; i < len(pattern); i++ {
 		c := pattern[i]
 		switch c {
@@ -234,7 +241,7 @@ func globToRegex(pattern string) string {
 				for i < len(pattern) && pattern[i] != ',' && pattern[i] != '}' {
 					i++
 				}
-				parts = append(parts, globToRegex(pattern[start:i]))
+				parts = append(parts, globBodyToRegex(pattern[start:i]))
 				if i < len(pattern) && pattern[i] == ',' {
 					i++
 				}
@@ -255,6 +262,5 @@ func globToRegex(pattern string) string {
 			buf.WriteString(regexp.QuoteMeta(string(c)))
 		}
 	}
-	buf.WriteString("$")
 	return buf.String()
 }

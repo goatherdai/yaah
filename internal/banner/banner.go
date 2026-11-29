@@ -13,6 +13,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/goatherdai/yaah/internal/termcolor"
 	"github.com/lsferreira42/figlet-go/figlet"
 )
 
@@ -83,7 +84,7 @@ func LolcatRGB(i int) (int, int, int) {
 // Respects the NO_COLOR environment variable.
 func Lolcat(art string) string {
 	lines := strings.Split(art, "\n")
-	noColor := os.Getenv("NO_COLOR") != ""
+	noColor := !termcolor.Enabled(os.Stdout)
 
 	var b strings.Builder
 	charIdx := 0
@@ -118,7 +119,7 @@ func Generate() (string, int) {
 	}
 
 	lines := strings.Split(strings.TrimRight(art, "\n"), "\n")
-	noColor := os.Getenv("NO_COLOR") != ""
+	noColor := !termcolor.Enabled(os.Stdout)
 
 	dim := "\033[2m"
 	reset := "\033[0m"
@@ -169,7 +170,7 @@ func Render(version string) string {
 
 	dim := "\033[2m"
 	reset := "\033[0m"
-	if os.Getenv("NO_COLOR") != "" {
+	if !termcolor.Enabled(os.Stdout) {
 		dim, reset = "", ""
 	}
 

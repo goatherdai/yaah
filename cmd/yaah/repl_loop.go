@@ -12,6 +12,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/repl"
+	"github.com/goatherdai/yaah/internal/termcolor"
 	"github.com/goatherdai/yaah/internal/worldinfo"
 )
 
@@ -20,7 +21,7 @@ import (
 // (never derived) prints nothing, so older flows are unaffected.
 func printWorldBanner(s worldinfo.Status) {
 	for _, line := range worldBannerLines(s) {
-		fmt.Fprintf(os.Stderr, "  %s\n", Dim(line))
+		fmt.Fprintf(os.Stderr, "  %s\n", DimErr(line))
 	}
 	fmt.Fprintln(os.Stderr)
 }
@@ -94,11 +95,11 @@ func startREPL() error {
 	if sess.IdleWakeTurnsEnabled() {
 		sess.SetWakeTurnRequester(sess.StartWakeTurn)
 	} else {
-		fmt.Fprintf(os.Stderr, "  %s\n", Dim("idle wake turns disabled (agents.default.idle_wake_turns: false)"))
+		fmt.Fprintf(os.Stderr, "  %s\n", DimErr("idle wake turns disabled (agents.default.idle_wake_turns: false)"))
 	}
 	sess.Start()
 
-	fmt.Fprintf(os.Stderr, "\n  %s %s/%s\n", Dim("provider:"), sess.ProviderName(), sess.ModelName())
+	fmt.Fprintf(os.Stderr, "\n  %s %s/%s\n", DimErr("provider:"), sess.ProviderName(), sess.ModelName())
 	printWorldBanner(sess.WorldStatus())
 
 	scanner := bufio.NewScanner(os.Stdin)
@@ -195,16 +196,17 @@ func startREPL() error {
 	return nil
 }
 
-// replYellow is a quick color helper for the REPL (avoids import cycle).
+// replYellow is a quick color helper for text the REPL writes to stderr
+// (avoids import cycle with internal/repl).
 func replYellow(s string) string {
-	if os.Getenv("NO_COLOR") == "" {
+	if termcolor.Enabled(os.Stderr) {
 		return "\x1b[33m" + s + "\x1b[0m"
 	}
 	return s
 }
 
 func replRed(s string) string {
-	if os.Getenv("NO_COLOR") == "" {
+	if termcolor.Enabled(os.Stderr) {
 		return "\x1b[31m" + s + "\x1b[0m"
 	}
 	return s

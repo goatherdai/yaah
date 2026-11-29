@@ -87,7 +87,38 @@ func (t *EditTool) Schema() json.RawMessage {
 
 func (t *EditTool) IsDangerous(argsJSON string) bool { return true }
 
+// normalizeEditArgs wraps a single edit object supplied as edits into the
+// documented one-element edits[] array. A one-edit batch is the natural shape
+// for a model to emit, and the tool already accepts that batch; rejecting only
+// the missing brackets turns a harmless shape difference into a wasted turn.
+// Every other value is left for StrictToolArgs to validate as usual.
+func normalizeEditArgs(args string) string {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(args), &raw); err != nil {
+		return args
+	}
+	edits, ok := raw["edits"]
+	if !ok {
+		return args
+	}
+	edits = json.RawMessage(strings.TrimSpace(string(edits)))
+	if len(edits) == 0 || edits[0] != '{' {
+		return args
+	}
+	var probe map[string]json.RawMessage
+	if err := json.Unmarshal(edits, &probe); err != nil {
+		return args
+	}
+	raw["edits"] = json.RawMessage("[" + string(edits) + "]")
+	out, err := json.Marshal(raw)
+	if err != nil {
+		return args
+	}
+	return string(out)
+}
+
 func (t *EditTool) Execute(ctx context.Context, args string) (string, error) {
+	args = normalizeEditArgs(args)
 	var params struct {
 		FilePath   string      `json:"filePath"`
 		OldString  string      `json:"oldString"`
@@ -98,12 +129,14 @@ func (t *EditTool) Execute(ctx context.Context, args string) (string, error) {
 	if err := StrictToolArgs("edit", t.Schema(), args, &params); err != nil {
 		return "", err
 	}
+	// Presence matters, not the value: oldString:"" alongside edits[] is
+	// still an ambiguous call, and letting edits[] win silently is exactly
+	// what this guard exists to stop. Keep the raw keys around so a supplied
+	// but undecodable edits[] can name its own problem instead of claiming
+	// nothing was supplied at all.
+	var present map[string]json.RawMessage
+	_ = json.Unmarshal([]byte(args), &present)
 	if len(params.Edits) > 0 {
-		// Presence matters, not the value: oldString:"" alongside edits[]
-		// is still an ambiguous call, and letting edits[] win silently is
-		// exactly what this guard exists to stop.
-		var present map[string]json.RawMessage
-		_ = json.Unmarshal([]byte(args), &present)
 		if _, ok := present["oldString"]; ok {
 			return "", fmt.Errorf("edit: provide either oldString/newString or edits[], not both — edits[] wins silently otherwise")
 		}
@@ -123,6 +156,9 @@ func (t *EditTool) Execute(ctx context.Context, args string) (string, error) {
 	}
 
 	if params.OldString == "" {
+		if _, ok := present["edits"]; ok {
+			return "", fmt.Errorf("edit: edits was supplied but decoded to zero edits; expected a JSON array of {oldString, newString} objects (a one-element array is fine), or use top-level oldString/newString")
+		}
 		return "", fmt.Errorf("edit: oldString or edits[] is required")
 	}
 	if params.OldString == params.NewString {

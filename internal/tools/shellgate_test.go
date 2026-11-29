@@ -52,6 +52,61 @@ func TestDangerousPatterns_AllStillFireInVerbForm(t *testing.T) {
 	}
 }
 
+// TestDenyShellCommand_DotfileTargetsAreNotRefused pins yaah-347m: the "rm -rf
+// ." entry must match the target token, not any path that starts with a dot.
+// Those dot paths are the harness's own local state and its documented cleanup
+// commands must be able to remove them.
+func TestDenyShellCommand_DotfileTargetsAreNotRefused(t *testing.T) {
+	cases := []string{
+		`rm -rf .yaah/goatherd-worktrees/proposal-123`,
+		`rm -rf .yaah/goatherd-worktrees/proposal-123 2>/dev/null`,
+		`rm -rf .yaah/*`,
+		`rm -rf .scratch/tmp`,
+		`rm -rf .agents/skills/old`,
+		`rm -rf .git/worktrees/x`,
+		`chmod -R u+w .yaah/goatherd-worktrees/proposal-123 && rm -rf .yaah/goatherd-worktrees/proposal-123`,
+	}
+	for _, cmd := range cases {
+		t.Run(cmd, func(t *testing.T) {
+			if denial, refused := denyShellCommand(cmd); refused {
+				t.Errorf("denyShellCommand(%q) = refused (%s), want allowed", cmd, denial)
+			}
+		})
+	}
+}
+
+// TestDenyShellCommand_RelativeDotTargetsStillRefused is the other half: the
+// complete target tokens that mean "this directory" or its parent stay denied.
+func TestDenyShellCommand_RelativeDotTargetsStillRefused(t *testing.T) {
+	cases := []string{
+		`rm -rf .`,
+		`rm -rf ./`,
+		`rm -rf ..`,
+		`rm -rf ../`,
+		`rm -rf ./*`,
+		`rm -rf ../*`,
+		`rm -rf .//*`,
+		`rm -rf .*`,
+		`rm -rf . 2>/dev/null`,
+		`ls && rm -rf .`,
+		// The fail-closed scan must still catch spellings the tokenizer
+		// cannot classify.
+		`(rm -rf .)`,
+		`$(rm -rf .)`,
+	}
+	for _, cmd := range cases {
+		t.Run(cmd, func(t *testing.T) {
+			denial, refused := denyShellCommand(cmd)
+			if !refused {
+				t.Fatalf("denyShellCommand(%q) = allowed, want refused", cmd)
+			}
+			if denial.Pattern != "rm -rf ." {
+				t.Errorf("denial pattern = %q, want %q (denial: %s)", denial.Pattern, "rm -rf .", denial)
+			}
+		})
+	}
+}
+
 // TestDangerousPatternsAreLowercase guards a class of dead entry: the command is
 // lower-cased before matching, so a mixed-case pattern can never fire (the
 // list carried "chown -R" that way until yaah-0lx8).

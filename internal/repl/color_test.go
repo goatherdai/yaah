@@ -19,6 +19,7 @@ func TestColorRespectsNoColor(t *testing.T) {
 }
 
 func TestColorNoEnvReturnsANSI(t *testing.T) {
+	t.Setenv("FORCE_COLOR", "1")
 	t.Setenv("NO_COLOR", "")
 	InitNoColor()
 	// When NO_COLOR is unset, color functions should include ANSI codes
@@ -51,6 +52,7 @@ func TestPromptReturnsPromptString(t *testing.T) {
 }
 
 func TestInitNoColorFromEnv(t *testing.T) {
+	t.Setenv("FORCE_COLOR", "1")
 	// When NO_COLOR is unset → useColor should be true
 	os.Unsetenv("NO_COLOR")
 	InitNoColor()
