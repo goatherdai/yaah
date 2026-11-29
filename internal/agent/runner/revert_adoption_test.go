@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"strings"
@@ -363,5 +364,127 @@ func TestTaskRunner_LiveRevertOnIsolatedScopeSkipsRollbackWithNote(t *testing.T)
 	}
 	if !strings.Contains(logged, "no per-sub-agent rollback substrate") {
 		t.Errorf("the note must say why the rollback was skipped, got: %q", logged)
+	}
+}
+
+// TestTaskRunner_LiveRevertFailedApplyEndsWithoutSuccessor pins the
+// failed-rollback branch (yaah-v7ce, the yaah-tgz5 residue — previously a
+// revert of the branch left the suite green): a revert whose workspace
+// Apply FAILS ends the dispatch with the explicit partially-reset error
+// and no successor loop — a successor must not start "as if" rolled back
+// against a workspace that may be half-reset.
+func TestTaskRunner_LiveRevertFailedApplyEndsWithoutSuccessor(t *testing.T) {
+	initTestRoles(t)
+
+	mgr, store, root, sb := newRevertFixture(t, "sess-revert-fail", false)
+	applyErr := errors.New("disk fell off the bus: apply aborted mid-reset")
+	sb.ApplyHook = func(kerneltrace.WorkspaceState) error { return applyErr }
+
+	runs := supervision.NewRegistry()
+	const guidance = "plan B: start over from the clean state"
+	provider := &revertAdoptionProvider{
+		runs:     runs,
+		sandbox:  sb,
+		started:  make(chan struct{}, 1),
+		guidance: guidance,
+	}
+
+	result, err := revertHandoff(t, mgr, store, root.ID(), runs, provider, true)
+	if err == nil {
+		t.Fatalf("a failed revert rollback must fail the dispatch, got result %q", result)
+	}
+	if !strings.Contains(err.Error(), "live revert failed") {
+		t.Errorf("dispatch error = %v, want the live-revert-failed report", err)
+	}
+	if !strings.Contains(err.Error(), "partially reset") {
+		t.Errorf("dispatch error = %v, want the inspect-before-retry warning", err)
+	}
+	if !errors.Is(err, applyErr) {
+		t.Errorf("dispatch error = %v, want the Apply failure wrapped", err)
+	}
+
+	// No successor loop may start: the fresh generation never registered
+	// its answer and the workspace probe never ran.
+	if gen := provider.genAt2.Load(); gen != 0 {
+		t.Errorf("a successor loop started at generation %d — a failed rollback must end the sequence", gen)
+	}
+	if provider.fileStateAtRun2 != "" {
+		t.Errorf("the successor probed the workspace (%q) — no successor may run after a failed rollback", provider.fileStateAtRun2)
+	}
+	if result != "" {
+		t.Errorf("dispatch result = %q, want empty — the cancelled run's report must not leak out", result)
+	}
+
+	// The teardown ran: the scope is gone from the registry, so a later
+	// supervisor action on it reports no run instead of finding a corpse.
+	if ids := runs.ScopeIDs(); len(ids) != 0 {
+		t.Errorf("ScopeIDs after the failed revert = %v, want the dispatch unregistered", ids)
+	}
+}
+
+// TestTaskRunner_RedirectClaimDuringRevertRollbackIsRefused pins the
+// rollback's claim-safety ordering (PR #516 review finding): the successor
+// generation registers only AFTER the workspace rollback succeeded, so
+// during the rollback the only claimable generation is the adopted one —
+// a second redirect there is refused with ErrAlreadyClaimed, never
+// accepted as starting a successor and then silently dropped when the
+// failed rollback ends the sequence.
+func TestTaskRunner_RedirectClaimDuringRevertRollbackIsRefused(t *testing.T) {
+	initTestRoles(t)
+
+	mgr, store, root, sb := newRevertFixture(t, "sess-revert-claim-window", false)
+	runs := supervision.NewRegistry()
+	applyErr := errors.New("rollback substrate exploded mid-reset")
+	claimDuringRollback := make(chan error, 1)
+	sb.ApplyHook = func(kerneltrace.WorkspaceState) error {
+		// Runs on the dispatch goroutine while the rollback is in
+		// progress: no successor generation may be registered yet, and
+		// a claim against the adopted generation must be refused.
+		ids := runs.ScopeIDs()
+		if len(ids) != 1 {
+			claimDuringRollback <- fmt.Errorf("ScopeIDs during the rollback = %v, want the one scope", ids)
+			return applyErr
+		}
+		gen, ok := runs.Generation(ids[0])
+		if !ok {
+			claimDuringRollback <- fmt.Errorf("the scope's registration vanished during the rollback")
+			return applyErr
+		}
+		if _, err := runs.Redirect(ids[0], gen, supervisionapi.RedirectRequest{Guidance: "plan C"}); !errors.Is(err, supervision.ErrAlreadyClaimed) {
+			claimDuringRollback <- fmt.Errorf("a second claim during the rollback (gen %d) = %v, want ErrAlreadyClaimed — a claimable successor here would be silently dropped when the rollback fails", gen, err)
+			return applyErr
+		}
+		claimDuringRollback <- nil
+		return applyErr
+	}
+
+	const guidance = "plan B: start over from the clean state"
+	provider := &revertAdoptionProvider{
+		runs:     runs,
+		sandbox:  sb,
+		started:  make(chan struct{}, 1),
+		guidance: guidance,
+	}
+
+	result, err := revertHandoff(t, mgr, store, root.ID(), runs, provider, true)
+	select {
+	case cerr := <-claimDuringRollback:
+		if cerr != nil {
+			t.Fatal(cerr)
+		}
+	default:
+		t.Fatal("the rollback's claim probe never ran — the ApplyHook was not invoked")
+	}
+	if err == nil {
+		t.Fatalf("the failed rollback must end the dispatch, got result %q", result)
+	}
+	if !strings.Contains(err.Error(), "live revert failed") {
+		t.Errorf("dispatch error = %v, want the live-revert-failed report", err)
+	}
+	if gen := provider.genAt2.Load(); gen != 0 {
+		t.Errorf("a successor loop started at generation %d — a failed rollback must end the sequence", gen)
+	}
+	if ids := runs.ScopeIDs(); len(ids) != 0 {
+		t.Errorf("ScopeIDs after the failed revert = %v, want the dispatch unregistered", ids)
 	}
 }

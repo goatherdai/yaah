@@ -400,6 +400,46 @@ func TestCaptureApplyRoundTrip(t *testing.T) {
 	}
 }
 
+// TestApplyHookRunsOutsideTheSandboxLock pins the hook's lock discipline
+// (PR #516 review finding): like ExecHook, ApplyHook runs without the
+// sandbox lock held, so a test hook may re-enter the Sandbox — a hook
+// that touched the tree under the lock would deadlock every consumer.
+func TestApplyHookRunsOutsideTheSandboxLock(t *testing.T) {
+	ctx := context.Background()
+	s := newCreated(t)
+	if err := s.WriteFile(ctx, "/workspace/f.txt", []byte("one"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	state, err := s.Capture(ctx)
+	if err != nil {
+		t.Fatalf("Capture: %v", err)
+	}
+
+	s.ApplyHook = func(kerneltrace.WorkspaceState) error {
+		// Re-enter the sandbox from inside the hook: ReadFile and Capture
+		// both take the lock, so this only completes when the hook runs
+		// lock-free.
+		if _, err := s.ReadFile(ctx, "/workspace/f.txt"); err != nil {
+			return err
+		}
+		if _, err := s.Capture(ctx); err != nil {
+			return err
+		}
+		return errors.New("hook-side abort")
+	}
+
+	err = s.Apply(ctx, state)
+	if err == nil || !strings.Contains(err.Error(), "hook-side abort") {
+		t.Fatalf("Apply through the hook = %v, want the hook's error verbatim", err)
+	}
+	// The hook replaced the swap: the tree is untouched, proving the hook
+	// ran INSTEAD of the real apply, not in addition to it.
+	data, err := s.ReadFile(ctx, "/workspace/f.txt")
+	if err != nil || string(data) != "one" {
+		t.Fatalf("content after the hooked Apply = %q, %v; want one (the hook must replace the swap)", data, err)
+	}
+}
+
 func TestDiffReportsChanges(t *testing.T) {
 	ctx := context.Background()
 	s := newCreated(t)

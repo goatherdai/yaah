@@ -64,9 +64,9 @@ func snapshotEntry(e *entry) map[string]any {
 	return m
 }
 
-// apply resets the tree to a previously captured state. The state is
-// reusable: applying it twice is idempotent.
-func (s *Sandbox) Apply(_ context.Context, ws kerneltrace.WorkspaceState) error {
+// applyPreflight holds the sandbox lock just long enough to validate the
+// lifecycle state and the incoming state's backend.
+func (s *Sandbox) applyPreflight(ws kerneltrace.WorkspaceState) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.usable(); err != nil {
@@ -74,6 +74,29 @@ func (s *Sandbox) Apply(_ context.Context, ws kerneltrace.WorkspaceState) error 
 	}
 	if ws.Backend != s.Backend() {
 		return fmt.Errorf("sandboxfake: cannot apply state from backend %q", ws.Backend)
+	}
+	return nil
+}
+
+// apply resets the tree to a previously captured state. The state is
+// reusable: applying it twice is idempotent.
+func (s *Sandbox) Apply(_ context.Context, ws kerneltrace.WorkspaceState) error {
+	if err := s.applyPreflight(ws); err != nil {
+		return err
+	}
+	// The hook runs OUTSIDE the sandbox lock, mirroring Exec's ExecHook
+	// (PR #516 review finding): a test hook may re-enter the Sandbox —
+	// ReadFile, Capture, Diff — to stage or inspect the partially-reset
+	// state it is simulating.
+	if s.ApplyHook != nil {
+		return s.ApplyHook(ws)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Re-check: the preflight released the lock, and a Destroy may have
+	// landed in the gap before the tree swap below.
+	if err := s.usable(); err != nil {
+		return err
 	}
 	raw, ok := ws.Data["files"].(map[string]any)
 	if !ok {
