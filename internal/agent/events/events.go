@@ -268,6 +268,13 @@ func (e *AgentChangedEvent) Notice() string {
 // session rather than only the model's response.
 type WakeEvent struct {
 	Text string
+	// Summary is a compact, condition-only summary of the fired watches, one
+	// line per event even when several fires batch into one digest. It is
+	// composed where the digest is (the wake manager) from the fired
+	// predicates, not parsed back out of Text, and it carries no evidence —
+	// the TUI renders it as the hot-pink fire row. Text remains the
+	// model-facing digest, byte-for-byte unchanged.
+	Summary string
 }
 
 func (*WakeEvent) eventMarker() {}

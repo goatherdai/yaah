@@ -220,12 +220,13 @@ func (t *App) HandleEvent(event agent.Event) {
 			t.markDirty()
 		})
 	case *agent.WakeEvent:
-		// A watch fired between turns: record the injected prompt exactly
-		// where a user turn would appear, so the transcript shows what woke
-		// the session and which evidence came with it.
+		// A watch fired between turns: render it as a tool-style fire row (the
+		// condition-only summary the wake manager computed), not a restyled
+		// user prompt. The model-facing digest (e.Text) is the injected turn;
+		// Summary is the typed, condition-only text the row shows.
 		t.queueUpdateCritical(func() {
 			t.flushPendingTokens()
-			t.addWakePrompt(e.Text)
+			t.addWatchFire(e.Summary)
 		})
 	case *agent.DoneEvent:
 		// The generation is closed HERE, in event order: every tool event of

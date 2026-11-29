@@ -91,7 +91,9 @@ func Icon(name string) string {
 	case "wait_for":
 		return "⌛"
 	case "watch":
-		return "👀"
+		// The watchface: this is the ARM invocation. A fired watch renders a
+		// separate 👀 fire row (internal/tui), not this block icon.
+		return "⌚"
 	case "workflow_run":
 		return "🚀"
 	case "workflow_list":

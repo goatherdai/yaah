@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/tui/transcript"
@@ -126,14 +127,33 @@ func (t *App) EchoPrompt(input string) {
 	t.AddPrompt(input)
 }
 
-// addWakePrompt records a harness wake in the conversation stream. It runs
-// from the event queue, not the input handler, so it deliberately does not
-// steal focus the way AddPrompt does.
-func (t *App) addWakePrompt(text string) {
-	t.tr.Append(transcript.PromptItem(
-		t.Theme.Tag(t.Theme.User, tview.Escape(promptDisplay(text))),
-		text,
-	))
+// watchFireIcon marks a fired-watch transcript row — the 👀 that was watching
+// the condition come true, the fire counterpart to the watch invocation's
+// watchface icon.
+const watchFireIcon = "👀"
+
+// watchFireItem renders a fired watch as a tool-style one-line transcript row:
+// the fire icon, a dim separator, and the hot-pink condition-only summary. It
+// is deliberately NOT a user-prompt row — a fire is a completed harness
+// notification that arrived on its own, not something the operator typed. The
+// same renderer serves the live WakeEvent and a restored transcript, so the
+// row is identical after resume.
+func (t *App) watchFireItem(summary string) transcript.Item {
+	if summary == "" {
+		summary = "watch fired"
+	}
+	th := t.Theme
+	line := fmt.Sprintf("  %s%s%s %s· %s%s",
+		th.ColorTag(th.WatchFire), watchFireIcon, th.ResetTag(),
+		th.DimTag(), th.Tag(th.WatchFire, tview.Escape(summary)), th.ResetTag())
+	return transcript.TextItem(line)
+}
+
+// addWatchFire appends a fired watch to the conversation stream. It runs from
+// the event queue, not the input handler, so it deliberately does not steal
+// focus the way AddPrompt does.
+func (t *App) addWatchFire(summary string) {
+	t.tr.Append(t.watchFireItem(summary))
 	t.markDirty()
 }
 

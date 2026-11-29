@@ -19,6 +19,9 @@ func TestNewDarkTheme(t *testing.T) {
 	if th.NoColor {
 		t.Error("dark theme NoColor should default to false")
 	}
+	if th.WatchFire == "" {
+		t.Error("dark theme should have WatchFire")
+	}
 	if len(th.ToolColors) == 0 {
 		t.Error("dark theme should have ToolColors")
 	}
@@ -31,6 +34,9 @@ func TestNewLightTheme(t *testing.T) {
 	th := NewLightTheme()
 	if th.Heading == "" {
 		t.Error("light theme should have Heading")
+	}
+	if th.WatchFire == "" {
+		t.Error("light theme should have WatchFire")
 	}
 	if th.NoColor {
 		t.Error("light theme NoColor should default to false")

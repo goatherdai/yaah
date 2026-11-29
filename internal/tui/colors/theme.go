@@ -26,6 +26,11 @@ type Theme struct {
 	ToolBg string // collapsible tool-block background
 	CodeBg string // code-block background
 
+	// --- Harness wake ---
+	// WatchFire paints a fired-watch transcript row: its icon and the
+	// condition-only summary (hot pink). Named for the role, not the value.
+	WatchFire string
+
 	// --- Borders ---
 	InputBorder        string // input field border (hot pink)
 	InfoPaneBorder     string // info pane border (cyan)
@@ -148,6 +153,7 @@ func NewDarkTheme() Theme {
 		SubAgentsBorder:    "#cc99ff",
 		ConversationBorder: "#9988bb",
 		PinRule:            "#ffff00",
+		WatchFire:          "#ff00ff",
 		ToolColors:         newToolColors(),
 		RoleColors:         newRoleColors(),
 		MDHeading: [6]string{
@@ -179,6 +185,7 @@ func NewLightTheme() Theme {
 		SubAgentsBorder:    "#7f3faf",
 		ConversationBorder: "#775588",
 		PinRule:            "#7f6f00",
+		WatchFire:          "#d70087",
 		ToolColors:         newToolColors(),
 		RoleColors:         newRoleColors(),
 		MDHeading: [6]string{

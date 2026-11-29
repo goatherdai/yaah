@@ -93,7 +93,7 @@ func (m *Manager) validateDeps(src Source) error {
 	return nil
 }
 
-func (m *Manager) SetOnWake(fn func(string)) {
+func (m *Manager) SetOnWake(fn func(text, summary string)) {
 	m.mu.Lock()
 	m.onWake = fn
 	m.mu.Unlock()
@@ -658,7 +658,7 @@ func (m *Manager) flushIfOpen(done chan struct{}) {
 
 	markDelivered := len(pending) > 0 && onWake != nil
 	if markDelivered {
-		onWake(digestText(pending))
+		onWake(digestText(pending), digestSummary(pending))
 	}
 
 	m.mu.Lock()
@@ -739,7 +739,7 @@ func (m *Manager) removeIf(w *armedWatch) {
 // three CI checks should be woken once, not three times.
 func digestText(pending []firedWatch) string {
 	var b strings.Builder
-	b.WriteString("[WATCH] ")
+	b.WriteString(WakeDigestPrefix)
 	switch len(pending) {
 	case 1:
 		b.WriteString("armed watch fired")
@@ -766,6 +766,63 @@ func digestText(pending []firedWatch) string {
 	}
 	b.WriteString("This is a harness wake, not a message from the user. Continue the task from where you left off; do not repeat polling that this wake replaces.")
 	return clip(b.String(), 6000)
+}
+
+// digestSummary renders the compact, condition-only summary of a batch of
+// fired watches for the TUI's fire row: the fired predicates (spec.On), joined
+// so a batch stays one line. It carries no ids or evidence — those are the
+// model-facing digest's job (digestText).
+func digestSummary(pending []firedWatch) string {
+	conds := make([]string, len(pending))
+	for i, p := range pending {
+		conds[i] = p.spec.On
+	}
+	return strings.Join(conds, " · ")
+}
+
+// WakeDigestPrefix marks the model-facing wake digest. The same text is
+// persisted as a user row, so a resumed transcript recognizes a fired watch by
+// this prefix and renders it as the fire row rather than a user prompt.
+const WakeDigestPrefix = "[WATCH] "
+
+// IsWakeDigest reports whether a persisted user row is a wake digest.
+func IsWakeDigest(content string) bool { return strings.HasPrefix(content, WakeDigestPrefix) }
+
+// SummaryFromDigest reconstructs the condition-only summary from a persisted
+// wake digest. The transcript replay path has only the digest text — the typed
+// summary on the live WakeEvent is not persisted — so it reads the fired
+// predicates back out of the same bullet layout digestText writes. The
+// round-trip is pinned by TestSummaryFromDigestRoundTrips. It never touches the
+// model-facing path: the live event carries the typed summary, and Text stays
+// byte-for-byte unchanged.
+func SummaryFromDigest(digest string) string {
+	var conds []string
+	for _, line := range strings.Split(digest, "\n") {
+		if !strings.HasPrefix(line, "- ") {
+			continue
+		}
+		rest := line[len("- "):]
+		// The predicate sits inside the first "(...)" after the id, up to the
+		// missed-wake marker or the ": " that introduces the evidence.
+		open := strings.Index(rest, " (")
+		if open < 0 {
+			continue
+		}
+		rest = rest[open+2:]
+		if i := strings.Index(rest, ") [fired while the session was away]"); i >= 0 {
+			rest = rest[:i]
+		} else if i := strings.Index(rest, "): "); i >= 0 {
+			rest = rest[:i]
+		}
+		// An until clause follows the predicate inside the same parentheses.
+		if i := strings.Index(rest, " until "); i >= 0 {
+			rest = rest[:i]
+		}
+		if rest != "" {
+			conds = append(conds, rest)
+		}
+	}
+	return strings.Join(conds, " · ")
 }
 
 func recordOf(w *armedWatch) WatchRecord {

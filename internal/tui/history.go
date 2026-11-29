@@ -19,6 +19,11 @@ type HistoryKind uint8
 const (
 	HistoryUser HistoryKind = iota
 	HistoryAssistant
+	// HistoryWatch is a persisted harness wake: an armed watch fired and its
+	// digest was injected as a user turn. It replays as the tool-style fire
+	// row, not a user prompt, so a resumed transcript matches the live one.
+	// Text carries the condition-only summary derived from the digest.
+	HistoryWatch
 )
 
 // HistoryToolCall is one tool call from a restored assistant row, paired
@@ -76,6 +81,8 @@ func (t *App) restoreHistory() {
 				t.Theme.Tag(t.Theme.User, tview.Escape(promptDisplay(item.Text))),
 				item.Text,
 			))
+		case HistoryWatch:
+			t.tr.Append(t.watchFireItem(item.Text))
 		case HistoryAssistant:
 			if item.Reasoning != "" {
 				id := "history-reason-" + strconv.Itoa(i)

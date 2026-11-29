@@ -1099,11 +1099,11 @@ func (s *agentSession) StartWakeTurn(text string) bool {
 // none is installed), the digest is queued on the follow-up channel exactly
 // like a completed background job's result, so a live turn drains it at its
 // next boundary and a headless session delivers it with the next prompt.
-func (s *agentSession) deliverWake(text string) {
+func (s *agentSession) deliverWake(text, summary string) {
 	if s.closed.Load() {
 		return
 	}
-	s.dispatchEvent(&agent.WakeEvent{Text: text})
+	s.dispatchEvent(&agent.WakeEvent{Text: text, Summary: summary})
 	s.mu.RLock()
 	request := s.wakeTurnRequester
 	s.mu.RUnlock()

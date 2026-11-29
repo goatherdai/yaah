@@ -23,6 +23,7 @@ func TestIcon_Known(t *testing.T) {
 		{"background_process", "🌀"},
 		{"bash", "💻"},
 		{"grep", "🔍"},
+		{"watch", "⌚"},
 		{"todowrite", "✅"},
 		{"task", "🔗"},
 	}

@@ -312,7 +312,7 @@ func TestObserverReceivesLifecycle(t *testing.T) {
 		Deps:         fileDeps(map[string]string{"/w/ci": ""}),
 		Observer:     obs,
 		DigestWindow: 20 * time.Millisecond,
-		OnWake:       func(s string) { digests <- s },
+		OnWake:       func(s, _ string) { digests <- s },
 	})
 	defer m.Close()
 
@@ -599,7 +599,7 @@ func TestManagerArmFiresAndDigests(t *testing.T) {
 	m := NewManager(Options{
 		Deps:         Deps{Now: time.Now},
 		DigestWindow: 20 * time.Millisecond,
-		OnWake:       func(s string) { digests <- s },
+		OnWake:       func(s, _ string) { digests <- s },
 	})
 	defer m.Close()
 
@@ -624,7 +624,7 @@ func TestManagerBatchesSimultaneousFires(t *testing.T) {
 	m := NewManager(Options{
 		Deps:         Deps{Now: time.Now},
 		DigestWindow: 150 * time.Millisecond,
-		OnWake:       func(s string) { digests <- s },
+		OnWake:       func(s, _ string) { digests <- s },
 	})
 	defer m.Close()
 
@@ -796,7 +796,7 @@ func TestManagerDropsFireItNoLongerOwns(t *testing.T) {
 		Store:        store,
 		OwnerID:      "process-a",
 		DigestWindow: 10 * time.Millisecond,
-		OnWake:       func(s string) { wakes <- s },
+		OnWake:       func(s, _ string) { wakes <- s },
 	})
 	defer m.Close()
 
@@ -862,7 +862,7 @@ func TestManagerPersistsAndDeletesOnDelivery(t *testing.T) {
 		Deps:         Deps{Now: time.Now},
 		Store:        store,
 		DigestWindow: 20 * time.Millisecond,
-		OnWake:       func(s string) { digests <- s },
+		OnWake:       func(s, _ string) { digests <- s },
 	})
 	defer m.Close()
 
@@ -909,7 +909,7 @@ func TestManagerRehydrateReportsMissedWakes(t *testing.T) {
 		Deps:         Deps{Now: time.Now},
 		Store:        store,
 		DigestWindow: 20 * time.Millisecond,
-		OnWake:       func(s string) { digests <- s },
+		OnWake:       func(s, _ string) { digests <- s },
 	})
 	defer m.Close()
 	if err := m.Rehydrate(context.Background()); err != nil {
@@ -939,7 +939,7 @@ func TestManagerRehydrateRearmsTimeWatch(t *testing.T) {
 		Deps:         Deps{Now: time.Now},
 		Store:        store,
 		DigestWindow: 20 * time.Millisecond,
-		OnWake:       func(s string) { digests <- s },
+		OnWake:       func(s, _ string) { digests <- s },
 	})
 	defer m.Close()
 	start := time.Now()
@@ -959,7 +959,7 @@ func TestManagerCloseDropsPendingDigest(t *testing.T) {
 	m := NewManager(Options{
 		Deps:         Deps{Now: time.Now},
 		DigestWindow: time.Hour,
-		OnWake:       func(s string) { wakes <- s },
+		OnWake:       func(s, _ string) { wakes <- s },
 	})
 	if _, err := m.Arm(ArmRequest{On: "time:10ms", ExpiresIn: time.Second}); err != nil {
 		t.Fatalf("Arm: %v", err)
@@ -996,7 +996,7 @@ func TestManagerCloseDeletesDeliveredRow(t *testing.T) {
 		Store:        store,
 		OwnerID:      "process-a",
 		DigestWindow: 10 * time.Millisecond,
-		OnWake: func(string) {
+		OnWake: func(string, string) {
 			close(entered)
 			<-release
 		},

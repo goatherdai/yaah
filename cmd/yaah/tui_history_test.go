@@ -324,3 +324,23 @@ func TestTUIHistoryFromMessagesOutcomeStatus(t *testing.T) {
 }
 
 func ptrTo(m types.Message) *types.Message { return &m }
+
+// TestTUIHistory_WakeDigestBecomesWatchRow pins resume parity: a wake digest
+// persisted as a user row (the fired watch's injected prompt) replays as the
+// tool-style fire row carrying the condition-only summary, not a user prompt.
+func TestTUIHistory_WakeDigestBecomesWatchRow(t *testing.T) {
+	digest := "[WATCH] armed watch fired:\n" +
+		"- w1 (file:tmp/ci-green): file exists\n" +
+		"This is a harness wake, not a message from the user. Continue the task from where you left off; do not repeat polling that this wake replaces."
+
+	items := tuiHistoryFromMessages([]types.Message{types.UserMsg(digest)})
+	if len(items) != 1 {
+		t.Fatalf("got %d history items, want 1: %+v", len(items), items)
+	}
+	if items[0].Kind != tui.HistoryWatch {
+		t.Fatalf("wake digest projected as kind %v, want HistoryWatch", items[0].Kind)
+	}
+	if items[0].Text != "file:tmp/ci-green" {
+		t.Errorf("fire summary = %q, want the condition-only summary", items[0].Text)
+	}
+}
