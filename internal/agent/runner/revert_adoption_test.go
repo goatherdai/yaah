@@ -488,3 +488,239 @@ func TestTaskRunner_RedirectClaimDuringRevertRollbackIsRefused(t *testing.T) {
 		t.Errorf("ScopeIDs after the failed revert = %v, want the dispatch unregistered", ids)
 	}
 }
+
+// ctxAwareSandbox makes the fake's Apply honor cancellation, like a real
+// backend (a container rollback or worktree reset aborts on a cancelled
+// context). The bare fake ignores its ctx argument, so a stale rollback
+// context would go unnoticed against it.
+type ctxAwareSandbox struct {
+	*sandboxfake.Sandbox
+}
+
+func (s *ctxAwareSandbox) Apply(ctx context.Context, ws kerneltrace.WorkspaceState) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return s.Sandbox.Apply(ctx, ws)
+}
+
+// doubleRevertProvider drives a two-handoff sequence: run 1 writes an
+// artifact and wedges, a revert hands off to run 2, run 2 writes a second
+// artifact and wedges, a second revert hands off to run 3, which reports
+// what the workspace looks like after the second rollback.
+type doubleRevertProvider struct {
+	runs      *supervision.Registry
+	sandbox   *sandboxfake.Sandbox
+	guidance1 string
+	guidance2 string
+	wedged    chan struct{} // buffered 2: signals each wedged run
+
+	wroteRun1  bool
+	wroteRun2  bool
+	genAt3     atomic.Uint64
+	art1AtRun3 string
+	art2AtRun3 string
+}
+
+func (p *doubleRevertProvider) Send(ctx context.Context, req types.ChatRequest) (*types.ChatResponse, error) {
+	report := func(text string) (*types.ChatResponse, error) {
+		return &types.ChatResponse{
+			Choices: []types.Choice{{Message: types.Message{Role: "assistant", Content: text}, FinishReason: "stop"}},
+			Usage:   types.Usage{TotalTokens: 5},
+		}, nil
+	}
+	for _, m := range req.Messages {
+		if m.Role != "user" {
+			continue
+		}
+		switch {
+		case strings.Contains(m.Content, p.guidance2):
+			// Run 3: the second rollback is what it starts on. Record the
+			// generation it runs under and probe both artifacts.
+			if ids := p.runs.ScopeIDs(); len(ids) == 1 {
+				if gen, ok := p.runs.Generation(ids[0]); ok {
+					p.genAt3.Store(gen)
+				}
+			}
+			p.art1AtRun3 = probeFile(ctx, p.sandbox, "/run1-artifact.txt")
+			p.art2AtRun3 = probeFile(ctx, p.sandbox, "/run2-artifact.txt")
+			return report("third-report")
+		case strings.Contains(m.Content, p.guidance1):
+			// Run 2: leave second-generation debris, then wedge for the
+			// second handoff.
+			if err := p.sandbox.WriteFile(ctx, "/run2-artifact.txt", []byte("debris from run 2"), 0o644); err != nil {
+				return nil, err
+			}
+			p.wroteRun2 = true
+			p.wedged <- struct{}{}
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+	}
+	// Run 1: leave workspace debris, then wedge until the first handoff.
+	if err := p.sandbox.WriteFile(ctx, "/run1-artifact.txt", []byte("debris from run 1"), 0o644); err != nil {
+		return nil, err
+	}
+	p.wroteRun1 = true
+	p.wedged <- struct{}{}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func probeFile(ctx context.Context, sb *sandboxfake.Sandbox, path string) string {
+	_, err := sb.ReadFile(ctx, path)
+	switch {
+	case err == nil:
+		return "present"
+	case errors.Is(err, fs.ErrNotExist):
+		return "gone"
+	default:
+		return "error: " + err.Error()
+	}
+}
+
+// TestTaskRunner_SecondRevertRollsBackOnALiveContext pins the sequence's
+// context lifetime across chained handoffs (PR #516 review finding,
+// rejected with this test as evidence): baseCtx is assigned once before
+// the first registration and never reassigned, so a revert claimed
+// against a SUCCESSOR generation — after the first handoff cancelled the
+// predecessor's run context — still rolls back under a live context. The
+// ctxAwareSandbox makes the rollback honor cancellation, so a stale
+// baseCtx would surface as a context.Canceled Apply failure and the
+// dispatch would end without run 3. The test also pins the chained
+// rollback itself: both generations' debris is gone when run 3 starts.
+func TestTaskRunner_SecondRevertRollsBackOnALiveContext(t *testing.T) {
+	initTestRoles(t)
+
+	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
+	if err != nil {
+		t.Fatalf("open test store: %v", err)
+	}
+	t.Cleanup(func() { store.Close(context.Background()) })
+	mgr := goatherd.NewScopeManager(store)
+	sb := &ctxAwareSandbox{Sandbox: sandboxfake.New()}
+	if err := sb.Create(context.Background(), goatherdsandbox.SandboxSpec{}); err != nil {
+		t.Fatalf("create fake sandbox: %v", err)
+	}
+	root, err := mgr.Create("sess-double-revert", sb)
+	if err != nil {
+		t.Fatalf("create root scope: %v", err)
+	}
+	runs := supervision.NewRegistry()
+
+	const guidance1 = "plan B: start over from the clean state"
+	const guidance2 = "plan C: start over from the post-first-rollback state"
+	provider := &doubleRevertProvider{
+		runs:      runs,
+		sandbox:   sb.Sandbox,
+		guidance1: guidance1,
+		guidance2: guidance2,
+		wedged:    make(chan struct{}, 2),
+	}
+
+	opts := taskRunnerOpts{
+		provider:     provider,
+		systemPrompt: "BASE",
+		modelName:    "test-model",
+		subCfg:       config.SubAgentConfig{},
+		defaults:     config.Defaults{},
+		rootScopeID:  root.ID(),
+		runs:         runs,
+		scopeManager: mgr,
+		traceStore:   store,
+	}
+	runner := makeTaskRunner(opts, 0)
+	type runResult struct {
+		result string
+		err    error
+	}
+	done := make(chan runResult, 1)
+	go func() {
+		result, rerr := runner(context.Background(), "original task", tools.SubAgentParams{Role: "developer"})
+		done <- runResult{result, rerr}
+	}()
+
+	// Wait for the dispatch to register, then for run 1's wedge.
+	waitRegistered := func() string {
+		deadline := time.After(5 * time.Second)
+		for {
+			if ids := runs.ScopeIDs(); len(ids) > 0 {
+				return ids[0]
+			}
+			select {
+			case <-deadline:
+				t.Fatal("the dispatch never registered its run")
+			case <-done:
+				t.Fatal("the run ended before it could be redirected")
+			default:
+				time.Sleep(time.Millisecond)
+			}
+		}
+	}
+	scopeID := waitRegistered()
+	select {
+	case <-provider.wedged:
+	case <-time.After(5 * time.Second):
+		t.Fatal("run 1 never wedged")
+	}
+
+	handoff := func(gen uint64, guidance string) {
+		t.Helper()
+		if _, err := runs.Redirect(scopeID, gen, supervisionapi.RedirectRequest{Guidance: guidance, Revert: true}); err != nil {
+			t.Fatalf("Redirect(gen %d): %v", gen, err)
+		}
+		if _, err := runs.CancelGeneration(scopeID, gen); err != nil {
+			t.Fatalf("CancelGeneration(gen %d): %v", gen, err)
+		}
+	}
+
+	// Handoff 1: revert to the pre-run snapshot, successor runs under a
+	// fresh generation.
+	gen1, ok := runs.Generation(scopeID)
+	if !ok {
+		t.Fatal("the live registration must report its generation")
+	}
+	handoff(gen1, guidance1)
+
+	// Run 2 wedges after writing its artifact (so the first rollback
+	// provably landed before its debris).
+	select {
+	case <-provider.wedged:
+	case <-time.After(5 * time.Second):
+		t.Fatal("run 2 never wedged after the first handoff")
+	}
+	gen2, ok := runs.Generation(scopeID)
+	if !ok || gen2 == gen1 {
+		t.Fatalf("Generation after the first handoff = %d/%v, want the successor's fresh incarnation", gen2, ok)
+	}
+
+	// Handoff 2: a revert claimed against the SUCCESSOR generation. This
+	// is the case the review feared: the predecessor's context is
+	// cancelled, so the rollback context must come from something still
+	// live.
+	handoff(gen2, guidance2)
+
+	select {
+	case res := <-done:
+		if res.err != nil {
+			t.Fatalf("second reverted dispatch: %v (result %q)", res.err, res.result)
+		}
+		if res.result != "third-report" {
+			t.Errorf("dispatch result = %q, want the third run's report %q", res.result, "third-report")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the twice-redirected dispatch never returned")
+	}
+
+	if gen := provider.genAt3.Load(); gen == 0 {
+		t.Error("run 3 never registered — the second rollback must hand off to a successor")
+	}
+	if !provider.wroteRun1 || !provider.wroteRun2 {
+		t.Fatalf("artifact writes: run1=%v run2=%v, want both before their respective handoffs", provider.wroteRun1, provider.wroteRun2)
+	}
+	// The second rollback restored run 2's pre-run snapshot — the
+	// post-first-rollback workspace — so BOTH generations' debris is gone.
+	if provider.art1AtRun3 != "gone" || provider.art2AtRun3 != "gone" {
+		t.Errorf("artifacts at run 3 = (%q, %q), want (gone, gone) — the chained rollback must remove both generations' debris", provider.art1AtRun3, provider.art2AtRun3)
+	}
+}

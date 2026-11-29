@@ -1261,6 +1261,11 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 			// they hand off through Run.Handoff, so the flag now means
 			// exactly "a supervisor halted this sequence".
 			if haltedBySupervisor.Load() {
+				// The sequence has decided to end: close the generation
+				// BEFORE the stop capture write below widens the window
+				// in which a claim could be accepted and then dropped
+				// with the removal (PR #516 review finding).
+				opts.runs.CloseGeneration(bridgeScopeID, runGen)
 				lateHalt()
 				break
 			}
@@ -1348,6 +1353,12 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 			// targeted the superseded generation): re-check once the
 			// fresh registration is live and end the sequence if so.
 			if haltedBySupervisor.Load() {
+				// The fresh generation is claimable from the moment it
+				// registers: close it BEFORE the stop capture write
+				// below widens the window in which a claim could be
+				// accepted and then dropped with the removal (PR #516
+				// review finding).
+				opts.runs.CloseGeneration(bridgeScopeID, runGen)
 				lateHalt()
 				break
 			}
