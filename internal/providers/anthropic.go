@@ -590,11 +590,16 @@ func anthropicUsage(inputTokens, cacheCreationInputTokens, outputTokens, cacheRe
 }
 
 // anthropicPromptUsage is the prompt-only variant: a stream's message_start
-// carries input usage before any output exists, so the completion and total
-// fields stay zero for the message_delta usage that overwrites them.
+// carries input usage before any output exists. The consumer sums per-chunk
+// usage (llm.addStreamUsage), so the prompt-only total must count the
+// prompt tokens it carries — the message_delta that follows brings only the
+// output side, and a zero total here would undercount the assembled stream.
+// Completion stays zero; the delta's usage overwrites the arithmetic's
+// missing half.
 func anthropicPromptUsage(inputTokens, cacheCreationInputTokens, cacheReadInputTokens int64) types.Usage {
 	return types.Usage{
 		PromptTokens:        int(inputTokens + cacheCreationInputTokens),
+		TotalTokens:         int(inputTokens + cacheCreationInputTokens),
 		PromptTokensDetails: &types.PromptTokensDetails{CachedTokens: int(cacheReadInputTokens)},
 		PromptIncludesCache: false,
 	}

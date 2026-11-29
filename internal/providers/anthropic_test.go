@@ -1265,6 +1265,7 @@ func TestAnthropicPromptUsage(t *testing.T) {
 	got := anthropicPromptUsage(100, 20, 75)
 	want := types.Usage{
 		PromptTokens:        120,
+		TotalTokens:         120,
 		PromptTokensDetails: &types.PromptTokensDetails{CachedTokens: 75},
 		PromptIncludesCache: false,
 	}
@@ -1347,6 +1348,46 @@ func TestAnthropicStreamingNonStreamingParity(t *testing.T) {
 			}
 		})
 	}
+
+	// The real Anthropic split: message_start carries the prompt counters and
+	// message_delta only the output side. The consumer sums per-chunk usage
+	// (llm.addStreamUsage), so the assembled stream must land on the same
+	// counters as the non-streaming translation of the whole-message usage.
+	t.Run("usage=real stream split sums to whole", func(t *testing.T) {
+		const input, creation, output, read = 100, 20, 50, 75
+		raised := raiseAnthropicResponse(anthropicTestMessage(nil, "end_turn", anthropic.Usage{
+			InputTokens:              input,
+			CacheCreationInputTokens: creation,
+			OutputTokens:             output,
+			CacheReadInputTokens:     read,
+		}))
+		startData := fmt.Sprintf(`{"type":"message_start","message":{"id":"msg_001","model":"claude-3.5-sonnet","usage":{"input_tokens":%d,"cache_creation_input_tokens":%d,"cache_read_input_tokens":%d,"output_tokens":0}}}`, input, creation, read)
+		startChunk, err := translateSSE(t, startData, &anthropicStreamState{})
+		if err != nil {
+			t.Fatalf("translate message_start: %v", err)
+		}
+		if startChunk == nil || startChunk.Usage == nil {
+			t.Fatal("message_start with input usage produced no usage")
+		}
+		deltaData := fmt.Sprintf(`{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":%d}}`, output)
+		deltaChunk, err := translateSSE(t, deltaData, &anthropicStreamState{})
+		if err != nil {
+			t.Fatalf("translate message_delta: %v", err)
+		}
+		if deltaChunk == nil || deltaChunk.Usage == nil {
+			t.Fatal("message_delta with output usage produced no usage")
+		}
+		start, delta := *startChunk.Usage, *deltaChunk.Usage
+		if start.PromptTokens+delta.PromptTokens != raised.Usage.PromptTokens {
+			t.Errorf("assembled PromptTokens %d, want %d", start.PromptTokens+delta.PromptTokens, raised.Usage.PromptTokens)
+		}
+		if start.CompletionTokens+delta.CompletionTokens != raised.Usage.CompletionTokens {
+			t.Errorf("assembled CompletionTokens %d, want %d", start.CompletionTokens+delta.CompletionTokens, raised.Usage.CompletionTokens)
+		}
+		if start.TotalTokens+delta.TotalTokens != raised.Usage.TotalTokens {
+			t.Errorf("assembled TotalTokens %d, want %d", start.TotalTokens+delta.TotalTokens, raised.Usage.TotalTokens)
+		}
+	})
 }
 
 // ── stream event translation ─────────────────────────────────────

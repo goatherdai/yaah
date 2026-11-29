@@ -189,11 +189,10 @@ func (u Usage) InclusivePromptTokens() int {
 
 // GenAIInputTokens returns the cache-INCLUSIVE prompt token total that
 // the GenAI semantic conventions (gen_ai.usage.input_tokens) require.
-// See InclusivePromptTokens for the shape rules. Cache-creation tokens
-// are not captured by types.Usage today (the Anthropic parse drops
-// cache_creation_input_tokens); if a creation field is ever added, fold
-// it into the Anthropic-shape sum here while CacheTokens keeps reporting
-// only the cache READ portion.
+// See InclusivePromptTokens for the shape rules. The Anthropic parse folds
+// cache_creation_input_tokens into PromptTokens (creation tokens are
+// processed input); CacheTokens keeps reporting only the cache READ
+// portion, so Usage carries no separate creation field.
 func (u Usage) GenAIInputTokens() int {
 	return u.InclusivePromptTokens()
 }
