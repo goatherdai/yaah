@@ -84,15 +84,16 @@ func TestGitDeltaSettle_ApplyStillDeletesCommittedFile(t *testing.T) {
 	}
 }
 
-// TestCommittedInHead pins the classification helper directly: committed vs
-// untracked, unborn HEAD fail-closed, and literal (non-glob) path matching.
-func TestCommittedInHead(t *testing.T) {
+// TestCommittedInTree pins the classification helper directly: committed vs
+// untracked, an unresolvable tree fails closed, and literal (non-glob) path
+// matching.
+func TestCommittedInTree(t *testing.T) {
 	t.Run("committed and untracked", func(t *testing.T) {
 		repo := newTestGitRepo(t) // commits README.md
 		writeTestFile(t, repo, "uncommitted.txt", "x\n")
-		set, err := committedInHead(context.Background(), repo, []string{"README.md", "uncommitted.txt"})
+		set, err := committedInTree(context.Background(), repo, "HEAD", []string{"README.md", "uncommitted.txt"})
 		if err != nil {
-			t.Fatalf("committedInHead: %v", err)
+			t.Fatalf("committedInTree: %v", err)
 		}
 		if !set["README.md"] {
 			t.Error("README.md should be committed")
@@ -102,10 +103,10 @@ func TestCommittedInHead(t *testing.T) {
 		}
 	})
 
-	t.Run("unborn head fails closed", func(t *testing.T) {
+	t.Run("unresolvable tree fails closed", func(t *testing.T) {
 		dir := t.TempDir()
 		mustRunGit(t, dir, "init")
-		if _, err := committedInHead(context.Background(), dir, []string{"x.txt"}); err == nil {
+		if _, err := committedInTree(context.Background(), dir, "HEAD", []string{"x.txt"}); err == nil {
 			t.Fatal("an unborn HEAD must fail closed, not read as 'nothing committed'")
 		}
 	})
@@ -116,9 +117,9 @@ func TestCommittedInHead(t *testing.T) {
 		writeTestFile(t, repo, "a1.txt", "y\n")
 		mustRunGit(t, repo, "add", "-A")
 		mustRunGit(t, repo, "commit", "-m", "files")
-		set, err := committedInHead(context.Background(), repo, []string{"a[1].txt"})
+		set, err := committedInTree(context.Background(), repo, "HEAD", []string{"a[1].txt"})
 		if err != nil {
-			t.Fatalf("committedInHead: %v", err)
+			t.Fatalf("committedInTree: %v", err)
 		}
 		if !set["a[1].txt"] {
 			t.Error("literal path a[1].txt should be committed")

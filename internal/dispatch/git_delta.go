@@ -769,30 +769,21 @@ func applyGitDelta(_ context.Context, repoPath string, delta *GitDelta) error {
 	return nil
 }
 
-// committedInHead returns which of rels are present in HEAD's tree, answering
-// "is this path committed" for a batch of delete paths in one git invocation
-// per chunk. A path absent from HEAD is content the parent has never committed:
-// a settle delete for it is spurious, because it reached the manifest only via
-// the dispatch basis capture staging the parent's untracked files (yaah-3gxh).
+// committedInTree returns which of rels are present in the tree named by
+// treeish, answering "was this path committed at dispatch" for a batch of
+// delete paths in one git invocation per chunk. The treeish is the recorded
+// dispatch basis HEAD — never settle-time HEAD, which may have moved after the
+// dispatch. A path absent from that tree is content the parent had not
+// committed when the dispatch ran: a settle delete for it is spurious, because
+// it reached the manifest only via the basis capture staging the parent's
+// untracked files (yaah-3gxh).
 //
 // rels are manifest paths and are matched literally, never as globs; the batch
 // is chunked so a 10,000-file manifest cannot overflow the argument vector.
-//
-// A HEAD that does not resolve fails closed: settlement only ever runs over a
-// repository whose dispatch already captured a committed basis, so an unborn
-// HEAD is unreachable here, and a broken object must refuse rather than guess
-// "nothing is committed".
-func committedInHead(ctx context.Context, repoPath string, rels []string) (map[string]bool, error) {
+func committedInTree(ctx context.Context, repoPath, treeish string, rels []string) (map[string]bool, error) {
 	set := make(map[string]bool, len(rels))
 	if len(rels) == 0 {
 		return set, nil
-	}
-	head, err := gitTrimmedOutput(ctx, repoPath, "rev-parse", "--verify", "--quiet", "HEAD")
-	if err != nil {
-		return nil, fmt.Errorf("classify untracked deletes: HEAD does not resolve: %w", err)
-	}
-	if head == "" {
-		return nil, fmt.Errorf("classify untracked deletes: HEAD does not resolve")
 	}
 	const chunk = 500
 	for start := 0; start < len(rels); start += chunk {
@@ -800,11 +791,11 @@ func committedInHead(ctx context.Context, repoPath string, rels []string) (map[s
 		if end > len(rels) {
 			end = len(rels)
 		}
-		args := append([]string{"-C", repoPath, "--literal-pathspecs", "ls-tree", "-r", "-z", "HEAD", "--"}, rels[start:end]...)
+		args := append([]string{"-C", repoPath, "--literal-pathspecs", "ls-tree", "-r", "-z", treeish, "--"}, rels[start:end]...)
 		cmd := exec.CommandContext(ctx, "git", args...)
-		out, lerr := cmd.Output()
+		out, lerr := cmd.CombinedOutput()
 		if lerr != nil {
-			return nil, fmt.Errorf("classify untracked deletes: list committed paths: %w", lerr)
+			return nil, fmt.Errorf("classify untracked deletes: list committed paths in %s: %w: %s", treeish, lerr, strings.TrimSpace(string(out)))
 		}
 		for _, entry := range bytes.Split(out, []byte{0}) {
 			if i := bytes.IndexByte(entry, '\t'); i >= 0 {
@@ -815,25 +806,21 @@ func committedInHead(ctx context.Context, repoPath string, rels []string) (map[s
 	return set, nil
 }
 
-// gitTrimmedOutput runs one git command in dir and returns its trimmed stdout.
-// Stderr is captured into the error, so a failing command's reason is not lost.
-func gitTrimmedOutput(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
-	}
-	return strings.TrimSpace(string(out)), nil
-}
-
-// stripUntrackedDeletes drops delete changes for paths the parent has never
-// committed, returning the filtered manifest and the skipped paths so the
-// settlement envelope can name what it deliberately did not remove. The caller
-// applies the filtered manifest; the original remains the honest record of the
-// proposal's declared changes.
-func stripUntrackedDeletes(ctx context.Context, repoPath string, delta *GitDelta) (*GitDelta, []string, error) {
+// stripUntrackedDeletes drops delete changes for paths the parent had not
+// committed at dispatch, returning the filtered manifest and the skipped paths
+// so the settlement envelope can name what it deliberately did not remove. The
+// caller applies the filtered manifest; the original remains the honest record
+// of the proposal's declared changes.
+//
+// headSHA is the dispatch basis HEAD commit; it is the authority for "committed
+// at dispatch". A missing basis HEAD fails closed: settlement has no tree to
+// classify against, so it must not guess.
+func stripUntrackedDeletes(ctx context.Context, repoPath, headSHA string, delta *GitDelta) (*GitDelta, []string, error) {
 	if delta == nil || repoPath == "" {
 		return delta, nil, nil
+	}
+	if headSHA == "" {
+		return nil, nil, fmt.Errorf("no dispatch basis HEAD to classify deletes against")
 	}
 	var deletePaths []string
 	for _, c := range delta.Changes {
@@ -844,7 +831,7 @@ func stripUntrackedDeletes(ctx context.Context, repoPath string, delta *GitDelta
 	if len(deletePaths) == 0 {
 		return delta, nil, nil
 	}
-	committed, err := committedInHead(ctx, repoPath, deletePaths)
+	committed, err := committedInTree(ctx, repoPath, headSHA, deletePaths)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1265,7 +1252,8 @@ func (r *ProposalRegistry) settleGitDeltaProposal(ctx context.Context, p *retain
 	applyDelta := p.delta
 	var skippedDeletes []string
 	if !sessionTarget && (verb == goatherd.SettleSelect || verb == goatherd.SettleApply) {
-		filtered, skipped, serr := stripUntrackedDeletes(ctx, p.repoPath, p.delta)
+		headSHA, _ := p.basisState.Data[workspaceStateHeadKey].(string)
+		filtered, skipped, serr := stripUntrackedDeletes(ctx, p.repoPath, headSHA, p.delta)
 		if serr != nil {
 			return Settlement{}, fmt.Errorf("proposal %s: classify untracked deletes: %w", p.id, serr)
 		}

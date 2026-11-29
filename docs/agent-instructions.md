@@ -57,6 +57,10 @@ From `retained.md` (injected when the retained lane is live):
   (export the sealed delta to a retention path; tear down a worktree, or
   consume the already-ended container manifest), `discard` (throw it away and
   free the worktree or manifest directory). A proposal settles exactly once.
+- On the host-target container lane, `select`/`apply` never delete a path the
+  parent had not committed at dispatch — the basis capture stages untracked
+  files, so such a delete is spurious and is dropped, then named in the settle
+  note (`untracked parent paths not removed`).
 - An open worktree proposal can be carried forward: `proposal continue` re-runs
   it for `extra_turns` more turns (default 5, max 50), seeded from its captured
   conversation and sealed workspace, and supersedes the original; `fork` keeps
