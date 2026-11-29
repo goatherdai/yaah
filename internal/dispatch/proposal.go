@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/prompts"
@@ -31,6 +32,9 @@ type ProposalTool struct {
 	// re-run a proposal for continue/fork. Nil leaves settlement available and
 	// refuses continue/fork rather than guessing a runner.
 	Runtime *RetainedRuntime
+	// WorkUnits, when non-nil, routes a proposal id to the work unit that
+	// owns it. Proposals and Runtime above are the single-unit fallback.
+	WorkUnits *WorkUnitManager
 }
 
 // Continuation budgets. maxContinueTurns matches the delegate tool's max_turns
@@ -109,6 +113,15 @@ func (t *ProposalTool) IsDangerous(argsJSON string) bool {
 	}
 }
 
+// selectProposalUnit resolves a proposal ID to the work unit that owns it,
+// returning nil when this tool uses the single-unit fallback.
+func (t *ProposalTool) selectProposalUnit(proposalID string) (*ManagedWorkUnit, error) {
+	if t.WorkUnits == nil {
+		return nil, nil
+	}
+	return t.WorkUnits.FindProposal(proposalID)
+}
+
 func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error) {
 	var raw struct {
 		Action       string `json:"action"`
@@ -128,18 +141,41 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 	if (raw.ReportOffset != 0 || raw.ReportLimit != 0) && raw.Action != "show" {
 		return "", fmt.Errorf("proposal: report_offset and report_limit are only valid with show")
 	}
-	if t.Proposals == nil {
+	if t.WorkUnits == nil && t.Proposals == nil {
 		return "", fmt.Errorf("proposal: no session registry configured — this tool is registered with the registry runner.NewDelegateTool creates")
+	}
+
+	proposals := t.Proposals
+	runtime := t.Runtime
+	if t.WorkUnits != nil && raw.Action != "list" {
+		if raw.ProposalID == "" {
+			return "", fmt.Errorf("proposal: proposal_id required for %s", raw.Action)
+		}
+		unit, err := t.selectProposalUnit(raw.ProposalID)
+		if err != nil {
+			return "", fmt.Errorf("proposal: %w", err)
+		}
+		proposals = unit.Proposals
+		if unit.Retained != nil {
+			runtime = unit.Retained
+		}
 	}
 
 	switch raw.Action {
 	case "list":
-		return t.Proposals.listEnvelope(ctx), nil
+		if t.WorkUnits != nil {
+			var out strings.Builder
+			for _, unit := range t.WorkUnits.List() {
+				out.WriteString(unit.Proposals.listEnvelope(ctx))
+			}
+			return out.String(), nil
+		}
+		return proposals.listEnvelope(ctx), nil
 	case "show":
 		if raw.ProposalID == "" {
 			return "", fmt.Errorf("proposal: proposal_id required for show")
 		}
-		p, err := t.Proposals.get(raw.ProposalID)
+		p, err := proposals.get(raw.ProposalID)
 		if err != nil {
 			return "", err
 		}
@@ -200,10 +236,10 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 		// show carries the same typed conflict view as list, filtered to this
 		// proposal. It also records any newly observed conflict fact, so a
 		// caller that inspects one proposal still leaves the evidence behind.
-		analyses := t.Proposals.analyzeProposals(ctx)
+		analyses := proposals.analyzeProposals(ctx)
 		conflicts, duplicates := proposalConflicts(analyses)
 		conflicts = attachProposalConflictDetails(ctx, conflicts, analyses)
-		t.Proposals.recordConflictFacts(ctx, analyses, conflicts)
+		proposals.recordConflictFacts(ctx, analyses, conflicts)
 		for _, analysis := range analyses {
 			if analysis.proposal.id != p.id {
 				continue
@@ -221,7 +257,7 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 		if raw.ProposalID == "" {
 			return "", fmt.Errorf("proposal: proposal_id required for %s", raw.Action)
 		}
-		settlement, err := Settle(ctx, t.Proposals, raw.ProposalID, SettleVerb(raw.Action), SettleOpts{Strategy: raw.Strategy})
+		settlement, err := Settle(ctx, proposals, raw.ProposalID, SettleVerb(raw.Action), SettleOpts{Strategy: raw.Strategy})
 		if err != nil {
 			return "", err
 		}
@@ -230,7 +266,7 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 		if raw.ProposalID == "" {
 			return "", fmt.Errorf("proposal: proposal_id required for %s", raw.Action)
 		}
-		if t.Runtime == nil {
+		if runtime == nil {
 			return "", fmt.Errorf("proposal: %s needs the session retained runtime — runner.NewDelegateTool wires it", raw.Action)
 		}
 		extraTurns := raw.ExtraTurns
@@ -238,8 +274,8 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 			extraTurns = defaultContinueTurns
 		}
 		var p *retainedProposal
-		if t.Runtime.Proposals != nil {
-			p, _ = t.Runtime.Proposals.get(raw.ProposalID)
+		if runtime.Proposals != nil {
+			p, _ = runtime.Proposals.get(raw.ProposalID)
 		}
 		if raw.Action == "recover" && (p == nil || p.failedSeal == nil) {
 			return "", fmt.Errorf("proposal %s is not a failed-seal proposal; use continue or fork", raw.ProposalID)
@@ -254,7 +290,7 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 		if p != nil && p.failedSeal != nil {
 			consumeOriginal = true
 		}
-		return ContinueRetainedRun(ctx, *t.Runtime, raw.ProposalID, extraTurns, raw.Prompt, consumeOriginal)
+		return ContinueRetainedRun(ctx, *runtime, raw.ProposalID, extraTurns, raw.Prompt, consumeOriginal)
 	default:
 		return "", fmt.Errorf("proposal: unknown action %q (list, show, select, apply, release, discard, continue, fork, recover)", raw.Action)
 	}

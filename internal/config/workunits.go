@@ -14,8 +14,9 @@ const DefaultWorkUnitsRoot = ".yaah/work-units"
 // Enabling it binds every retained dispatch to a per-session root worktree
 // instead of the process cwd's repository.
 type WorkUnitsConfig struct {
-	Enabled bool   `yaml:"enabled"`
-	Root    string `yaml:"root"`
+	Enabled bool     `yaml:"enabled"`
+	Root    string   `yaml:"root"`
+	Units   []string `yaml:"units"`
 }
 
 func normalizeWorkUnits(w *WorkUnitsConfig) {

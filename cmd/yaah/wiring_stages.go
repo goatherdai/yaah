@@ -819,7 +819,11 @@ type loopInfraStage struct {
 	workUnitRepoPath     string
 	workUnitWorktreeRoot string
 	workUnitRootScopeID  string
+	workUnitRootScopeIDs []string
 	workUnitError        error
+	// workUnits holds every work unit provisioned for this session. The
+	// single-unit fields above name the default unit for legacy surfaces.
+	workUnits *dispatch.WorkUnitManager
 
 	runs          *supervision.Registry
 	supervisorSvc *supervision.Service
@@ -1076,7 +1080,7 @@ func buildWakeEngine(st *loopInfraStage, cfg *config.Config, ws *workspaceStage,
 // and trace store. It is a no-op unless -w was passed or work_units.enabled
 // is set. A container session has no host worktree to cut from, so it fails
 // closed rather than silently falling back to the process cwd's repo.
-func attachWorkUnit(st *loopInfraStage, cfg *config.Config, opts SessionOptions, mgr *goatherd.ScopeManager, repoPath string, isolated bool) (bool, error) {
+func attachWorkUnits(st *loopInfraStage, cfg *config.Config, opts SessionOptions, mgr *goatherd.ScopeManager, repoPath string, isolated bool) (bool, error) {
 	// Empty means "flag absent"; the sentinel is an explicit request for an
 	// auto-named unit. Normalizing before this check made bare `-w` a no-op.
 	requested := opts.WorkUnitName != ""
@@ -1084,8 +1088,15 @@ func attachWorkUnit(st *loopInfraStage, cfg *config.Config, opts SessionOptions,
 	if name == workUnitAutoName {
 		name = ""
 	}
-	if !requested && !cfg.Agent.Default.WorkUnits.Enabled {
+	names := append([]string(nil), cfg.Agent.Default.WorkUnits.Units...)
+	if name != "" {
+		names = append([]string{name}, names...)
+	}
+	if len(names) == 0 && !cfg.Agent.Default.WorkUnits.Enabled && !requested {
 		return false, nil
+	}
+	if len(names) == 0 {
+		names = []string{""} // enabled with no explicit names: auto-name one
 	}
 	if !requested && opts.ResumeSessionID != "" {
 		// A fresh auto-named worktree on every resumed session would hide
@@ -1104,26 +1115,53 @@ func attachWorkUnit(st *loopInfraStage, cfg *config.Config, opts SessionOptions,
 	if _, err := inv.Refresh(context.Background()); err != nil {
 		return false, fmt.Errorf("refresh work unit inventory: %w", err)
 	}
-	unit, err := inv.Create(context.Background(),
-		cfg.Agent.Default.WorkUnits.Root,
-		name,
-		cfg.Agent.Default.RetainedWorktreeBootstrap,
-	)
-	if err != nil {
-		return false, fmt.Errorf("create work unit: %w", err)
+
+	ctx := context.Background()
+	manager := dispatch.NewWorkUnitManager()
+	var created []dispatch.WorkUnit
+	capable := true
+	cleanup := func() {
+		for _, unit := range created {
+			_ = inv.Remove(ctx, unit.ID, true)
+		}
 	}
-	root, err := runner.CreateWorkUnitRootScope(mgr, unit.ID, unit.RootWorktree)
-	if err != nil {
-		// A worktree with no root scope is unusable; drop it rather than
-		// leaving a registered-but-orphaned unit in the inventory.
-		_ = inv.Remove(context.Background(), unit.ID, true)
-		return false, fmt.Errorf("create work unit root scope: %w", err)
+	for _, unitName := range names {
+		unit, err := inv.Create(ctx, cfg.Agent.Default.WorkUnits.Root, unitName, cfg.Agent.Default.RetainedWorktreeBootstrap)
+		if err != nil {
+			cleanup()
+			return false, fmt.Errorf("create work unit: %w", err)
+		}
+		created = append(created, unit)
+		root, err := runner.CreateWorkUnitRootScope(mgr, unit.ID, unit.RootWorktree)
+		if err != nil {
+			cleanup()
+			return false, fmt.Errorf("create work unit root scope: %w", err)
+		}
+		proposals, warnings := dispatch.LoadProposalRegistry(unit.RootWorktree, mgr, root.ID(), st.sessionID)
+		for _, warning := range warnings {
+			slog.Warn("proposal rehydration", "work_unit", unit.ID, "warning", warning)
+		}
+		if err := manager.Register(unit.ID, root.ID(), proposals, nil); err != nil {
+			cleanup()
+			return false, fmt.Errorf("register work unit: %w", err)
+		}
+		if err := manager.SetUnitInfo(unit.ID, unit); err != nil {
+			cleanup()
+			return false, fmt.Errorf("record work unit info: %w", err)
+		}
+		if root.Sandbox() == nil {
+			capable = false
+		}
+		if st.workUnitID == "" {
+			st.workUnitID = unit.ID
+			st.workUnitRepoPath = unit.RootWorktree
+			st.workUnitWorktreeRoot = unit.WorktreeRoot
+			st.workUnitRootScopeID = root.ID()
+		}
+		st.workUnitRootScopeIDs = append(st.workUnitRootScopeIDs, root.ID())
 	}
-	st.workUnitID = unit.ID
-	st.workUnitRepoPath = unit.RootWorktree
-	st.workUnitWorktreeRoot = unit.WorktreeRoot
-	st.workUnitRootScopeID = root.ID()
-	return root.Sandbox() != nil, nil
+	st.workUnits = manager
+	return capable, nil
 }
 
 // worktreeRepoResolver maps recovered scopes to the repository their
@@ -1357,12 +1395,12 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 			if wuRepoPath == "" {
 				wuRepoPath, _ = os.Getwd()
 			}
-			wuCapable, werr := attachWorkUnit(st, cfg, opts, mgr, wuRepoPath, ws.sessionSandbox != nil)
+			wuCapable, werr := attachWorkUnits(st, cfg, opts, mgr, wuRepoPath, ws.sessionSandbox != nil)
 			if werr != nil {
 				st.workUnitError = werr
 				fmt.Fprintf(os.Stderr, "warning: work unit unavailable: %v — sub-agents use the session repository\n", werr)
-			} else if st.workUnitRootScopeID != "" {
-				wuRoots = supervision.NewRootScopes(st.workUnitRootScopeID)
+			} else if len(st.workUnitRootScopeIDs) > 0 {
+				wuRoots = supervision.NewRootScopes(st.workUnitRootScopeIDs...)
 				retainCapable = wuCapable
 			}
 
@@ -1535,6 +1573,7 @@ func buildDelegateTool(st *loopInfraStage, cfg *config.Config, lc *sessionConfig
 		WorkUnitRepoPath:     st.workUnitRepoPath,
 		WorkUnitWorktreeRoot: st.workUnitWorktreeRoot,
 		WorkUnitRootScopeID:  st.workUnitRootScopeID,
+		WorkUnits:            st.workUnits,
 		DispatchWorlds:       posture.worlds,
 
 		// Host-side supervision (yaah-0nbb, design §4.8): a LATE-BINDING hook,
@@ -1565,8 +1604,8 @@ func startScopeReaper(st *loopInfraStage) {
 	// the dispatch cap; started with the session, stopped in the session
 	// close.
 	st.reaper = supervision.NewReaper(st.scopeMgr, st.runs, st.rootScopeID, 0)
-	if st.workUnitRootScopeID != "" {
-		st.reaper.ProtectRootScopes(st.workUnitRootScopeID)
+	if len(st.workUnitRootScopeIDs) > 0 {
+		st.reaper.ProtectRootScopes(st.workUnitRootScopeIDs...)
 	}
 	st.reaper.SetPendingSource(st.taskTool.LiveDispatchScopeIDs)
 	// Resumed scopes (yaah-95ri.7): recovery re-admitted them from the
@@ -1805,7 +1844,7 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 		// scope manager initialized, and the root scope can capture. Gating
 		// both the tool and the prompt on it keeps the advertised settlement
 		// flow exactly in step with the registered capability.
-		if st.taskTool.Retained != nil {
+		if st.taskTool.Retained != nil || st.workUnits != nil {
 			// The orchestrator is the gate: it reads the proposal's diff and
 			// settles it. There is no reviewer dispatch — the judgement lives on
 			// this side of the boundary, as it does in goatherd's `gate(task,
@@ -1819,9 +1858,14 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			// neither see nor settle another session's proposals.
 			// Pass the runtime too: continue/fork re-run a proposal through
 			// the same session runner the dispatch used.
+			var defaultProposals *dispatch.ProposalRegistry
+			if st.taskTool.Retained != nil {
+				defaultProposals = st.taskTool.Retained.Proposals
+			}
 			tr.reg.Register(&dispatch.ProposalTool{
-				Proposals: st.taskTool.Retained.Proposals,
+				Proposals: defaultProposals,
 				Runtime:   st.taskTool.Retained,
+				WorkUnits: st.workUnits,
 			})
 		} else {
 			tr.belt.Know("proposal")

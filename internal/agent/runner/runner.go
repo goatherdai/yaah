@@ -146,6 +146,12 @@ type DelegateToolOpts struct {
 	WorkUnitWorktreeRoot string
 	WorkUnitRootScopeID  string
 
+	// WorkUnits, when non-nil, holds every work unit provisioned for the
+	// session. NewDelegateTool builds a retained runtime for each unit and
+	// installs it on the manager, so a dispatch's work_unit argument can
+	// select a different root without rebuilding the tool.
+	WorkUnits *dispatch.WorkUnitManager
+
 	// SubNetwork is the egress posture for confined dispatches (Plan 7 Phase 3),
 	// lowered from agents.subagent.network with the session broker's port (see
 	// SubAgentNetworkPolicy). The zero value means allow_all — the config
@@ -232,6 +238,19 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 		resolveTaskRunner:     opts.ResolveTaskRunner,
 		requireReversible:     opts.RequireReversible,
 		superviseRun:          opts.SuperviseRun,
+		workUnitRuntime: func(id string) (string, config.Defaults, bool) {
+			if opts.WorkUnits == nil {
+				return "", config.Defaults{}, false
+			}
+			unit, err := opts.WorkUnits.Lookup(id)
+			if err != nil || unit == nil {
+				return "", config.Defaults{}, false
+			}
+			unitDefaults := defaults
+			unitDefaults.RetainedRepoPath = unit.Unit.RootWorktree
+			unitDefaults.RetainedWorktreeRoot = unit.Unit.WorktreeRoot
+			return unit.RootScopeID, unitDefaults, true
+		},
 	}, depth)
 
 	tool := &tools.DelegateTool{
@@ -243,6 +262,7 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 		Tracker:          opts.Tracker,
 		Supervised:       opts.Supervised,
 		WorkUnitID:       opts.WorkUnitID,
+		WorkUnits:        opts.WorkUnits,
 		// The tool enforces the half of supervisor.require_reversible the
 		// runner cannot see: the per-call `supervise: false` opt-out
 		// (yaah-ugtl review, finding M2). Same value, one wiring site.
@@ -318,6 +338,25 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 		// Before the runtime is copied into the dispatch paths: every copy
 		// must share one in-flight live set (yaah-95ri.6).
 		tool.Retained.EnsureInFlight()
+		// One runtime per work unit, sharing the in-flight live set. The
+		// default runtime above is the single-unit fallback and the first
+		// registered unit uses the same paths.
+		if opts.WorkUnits != nil {
+			for _, unit := range opts.WorkUnits.List() {
+				if unit.Unit.RootWorktree == "" {
+					continue // unit info not supplied by this composition root
+				}
+				runtime := *tool.Retained
+				runtime.RepoPath = unit.Unit.RootWorktree
+				runtime.WorktreeRoot = unit.Unit.WorktreeRoot
+				runtime.RootScopeID = unit.RootScopeID
+				runtime.WorkUnitID = unit.UnitID
+				runtime.Proposals = unit.Proposals
+				if err := opts.WorkUnits.SetRuntime(unit.UnitID, &runtime); err != nil {
+					slog.Warn("work unit runtime registration", "unit", unit.UnitID, "err", err)
+				}
+			}
+		}
 	}
 	return tool
 }

@@ -366,7 +366,9 @@ are cut from and settle into that root instead of the launch repository.
 Several subagents can share it; `-w` starts a new session and cannot be
 combined with `--resume` or `--session`, and `work_units.enabled` is refused
 with `--resume` rather than creating a fresh root that hides sealed proposals.
-See
+When a session has several work units, pass `delegate(work_unit: "wu:<name>")`
+to choose which root a dispatch is based on and settles into; the `proposal`
+tool finds the owning unit by proposal id. See
 [work-unit root worktrees](./configuration.md#work-unit-root-worktrees).
 
 ## Evidenced contracts

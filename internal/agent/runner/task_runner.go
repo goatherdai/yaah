@@ -120,6 +120,10 @@ type taskRunnerOpts struct {
 	// flat per-dispatch scope.
 	rootScopeID string
 
+	// workUnitRuntime resolves a dispatch's work-unit root scope and the
+	// path defaults it should use. Nil keeps the single-root behavior.
+	workUnitRuntime func(string) (string, config.Defaults, bool)
+
 	// runs is the session's supervision run registry (adoption plan A2),
 	// injected by the wiring alongside the root scope — session-owned,
 	// per the repo's no-globals convention. Nil when tracing is off:
@@ -728,8 +732,15 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 		// plan D2).
 		var subScope *goatherd.Scope
 		if mgr := opts.scopeManager; mgr != nil {
+			dispatchOpts := opts
+			if opts.workUnitRuntime != nil {
+				if unitRoot, unitDefaults, ok := opts.workUnitRuntime(params.WorkUnitID); ok {
+					dispatchOpts.rootScopeID = unitRoot
+					dispatchOpts.defaults = unitDefaults
+				}
+			}
 			var cerr error
-			subScope, cerr = createSubAgentScope(pipeline.ScopeSourceOf(mgr), opts, subTraceID, params.Workdir)
+			subScope, cerr = createSubAgentScope(pipeline.ScopeSourceOf(mgr), dispatchOpts, subTraceID, params.Workdir)
 			if cerr != nil {
 				// A scope-creation failure fails the dispatch (R1
 				// review): the durable worktree record is part of the
