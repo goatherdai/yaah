@@ -124,6 +124,27 @@ func (l *Loop) Compact(ctx context.Context, messages []types.Message, threshold 
 	return l.compactMessagesIsolated(ctx, messages, threshold)
 }
 
+// publishSteerIngested tells views that the queued steering input was taken by
+// a drain pass, so a row echoed as pending input settles (yaah-1616.7). It is
+// published must-deliver: the drain is the only signal that the steer reached
+// the model, so a dropped notice leaves a row claiming the steer is still
+// queued after the model already read it, and nothing later repairs that.
+func (l *Loop) publishSteerIngested(count int) {
+	if l.broker == nil {
+		return
+	}
+	l.broker.PublishMustDeliver(&SteerIngestedEvent{Count: count})
+}
+
+// publishFollowUpIngested is the follow-up counterpart — must-deliver for the
+// same reason (yaah-1616.7).
+func (l *Loop) publishFollowUpIngested(count int) {
+	if l.broker == nil {
+		return
+	}
+	l.broker.PublishMustDeliver(&FollowUpIngestedEvent{Count: count})
+}
+
 // toPipelineConfig builds a PipelineConfig from the Loop's current settings.
 func (l *Loop) toPipelineConfig() pipeline.PipelineConfig {
 	return pipeline.PipelineConfig{
@@ -135,6 +156,8 @@ func (l *Loop) toPipelineConfig() pipeline.PipelineConfig {
 		SteerDrain: func(ctx context.Context, messages []types.Message) []types.Message {
 			return l.Compact(ctx, messages, 0)
 		},
+		SteerIngested:     l.publishSteerIngested,
+		FollowUpIngested:  l.publishFollowUpIngested,
 		ApprovalAuthorize: l.Authorize,
 		ApprovalApprove: func(ctx context.Context, callID, name, args string) bool {
 			if l.ApproveCallFn != nil {

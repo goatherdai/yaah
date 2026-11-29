@@ -89,8 +89,12 @@ type Options struct {
 	SessionID string
 	Deps      Deps
 	Store     Store
-	OnWake    func(string)
-	Observer  Observer
+	// OnWake delivers a wake digest: the model-facing text, then a compact
+	// condition-only summary of the fired watches for the UI (empty for a
+	// path that does not compute one). The two are always delivered together
+	// so a view never has to parse the summary out of the digest.
+	OnWake   func(text, summary string)
+	Observer Observer
 	// OwnerID identifies this process in the watch store. Empty uses the
 	// process id. LeaseDuration is informational; the next resume claims
 	// regardless (last resume wins).
@@ -159,7 +163,7 @@ type Manager struct {
 	defaultExpiry time.Duration
 	maxExpiry     time.Duration
 
-	onWake        func(string)
+	onWake        func(text, summary string)
 	observer      Observer
 	ownerID       string
 	leaseDuration time.Duration

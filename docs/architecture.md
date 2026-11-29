@@ -1442,6 +1442,8 @@ Concrete event types (all pointer receivers for clean nil checks in type switche
 | `DoneEvent` | Agent loop finishes (response, error, context stats) |
 | `CompactionStartedEvent` | Context compaction begins (before/target tokens, reason) |
 | `CompactionDoneEvent` | Context compaction finishes (before/after tokens, savings %, method, elapsed) |
+| `SteerIngestedEvent` | The loop took the queued steer(s); a view settles its pending steer rows (must-deliver) |
+| `FollowUpIngestedEvent` | The follow-up drain ran at a turn boundary; a view settles its pending follow-up rows (must-deliver) |
 
 ### View interface
 

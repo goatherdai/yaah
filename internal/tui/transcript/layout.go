@@ -125,8 +125,11 @@ func (m *Model) rebuild(w, n int, stats *Stats) {
 	m.prefix = m.prefix[:0]
 	m.anchors = m.anchors[:0]
 	m.windowPrePrompt = ""
+	m.windowPrePending = false
 	if j := sort.SearchInts(m.promptIdxs, start); j > 0 {
-		m.windowPrePrompt = m.items[m.promptIdxs[j-1]].Prompt
+		pre := m.items[m.promptIdxs[j-1]]
+		m.windowPrePrompt = pre.Prompt
+		m.windowPrePending = pre.PromptPending
 	}
 	m.rows = append(m.rows, m.seamTopRows(start, w)...)
 	for i := start; i < end; i++ {

@@ -35,6 +35,8 @@ func allEvents() []events.Event {
 		&events.AgentChangedEvent{},
 		&events.ModeChangedEvent{},
 		&events.WakeEvent{},
+		&events.SteerIngestedEvent{},
+		&events.FollowUpIngestedEvent{},
 		&events.DoneEvent{},
 		&events.CompactionStartedEvent{},
 		&events.CompactionDoneEvent{},

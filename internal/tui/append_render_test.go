@@ -337,7 +337,7 @@ func TestEnqueueUIEventDirect_AbandonsAtShutdown(t *testing.T) {
 func TestSetCurrentPrompt_EchoWrapsAndTruncates(t *testing.T) {
 	ui := New("test")
 
-	ui.SetCurrentPrompt("short prompt")
+	ui.SetCurrentPrompt("short prompt", false)
 	short := ui.promptEcho.GetText(true)
 	if !strings.Contains(short, "short prompt") {
 		t.Fatalf("echo missing text: %q", short)
@@ -346,7 +346,7 @@ func TestSetCurrentPrompt_EchoWrapsAndTruncates(t *testing.T) {
 		t.Errorf("short prompt should not truncate: %q", short)
 	}
 
-	ui.SetCurrentPrompt(strings.Repeat("x", 500))
+	ui.SetCurrentPrompt(strings.Repeat("x", 500), false)
 	long := ui.promptEcho.GetText(true)
 	if !strings.HasSuffix(long, "…") {
 		t.Errorf("long prompt should end with ellipsis: %q", long)

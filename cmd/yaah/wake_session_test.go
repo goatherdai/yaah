@@ -13,7 +13,7 @@ func TestDeliverWakeQueuesFollowUpWithoutRequester(t *testing.T) {
 		followupCh: make(chan string, 1),
 		closeCh:    make(chan struct{}),
 	}
-	sess.deliverWake("[WATCH] ci is green")
+	sess.deliverWake("[WATCH] ci is green", "")
 	select {
 	case got := <-sess.followupCh:
 		if got != "[WATCH] ci is green" {
@@ -34,7 +34,7 @@ func TestDeliverWakeOffersToRequester(t *testing.T) {
 		got = text
 		return true
 	})
-	sess.deliverWake("wake")
+	sess.deliverWake("wake", "")
 	if got != "wake" {
 		t.Fatalf("requester got %q, want the digest", got)
 	}
@@ -51,7 +51,7 @@ func TestDeliverWakeFallsBackWhenRequesterDeclines(t *testing.T) {
 		closeCh:    make(chan struct{}),
 	}
 	sess.SetWakeTurnRequester(func(string) bool { return false })
-	sess.deliverWake("busy wake")
+	sess.deliverWake("busy wake", "")
 	select {
 	case got := <-sess.followupCh:
 		if got != "busy wake" {
@@ -68,10 +68,10 @@ func TestDeliverWakeUnblocksOnClose(t *testing.T) {
 		closeCh:    make(chan struct{}),
 	}
 	// Fill the channel so the next delivery blocks.
-	sess.deliverWake("first")
+	sess.deliverWake("first", "")
 	done := make(chan struct{})
 	go func() {
-		sess.deliverWake("second")
+		sess.deliverWake("second", "")
 		close(done)
 	}()
 	close(sess.closeCh)

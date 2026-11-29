@@ -220,12 +220,31 @@ func (t *App) HandleEvent(event agent.Event) {
 			t.markDirty()
 		})
 	case *agent.WakeEvent:
-		// A watch fired between turns: record the injected prompt exactly
-		// where a user turn would appear, so the transcript shows what woke
-		// the session and which evidence came with it.
+		// A watch fired between turns: render it as a tool-style fire row (the
+		// condition-only summary the wake manager computed), not a restyled
+		// user prompt. The model-facing digest (e.Text) is the injected turn;
+		// Summary is the typed, condition-only text the row shows.
 		t.queueUpdateCritical(func() {
 			t.flushPendingTokens()
-			t.addWakePrompt(e.Text)
+			t.addWatchFire(e.Summary)
+		})
+	case *agent.SteerIngestedEvent:
+		// The loop took the queued steer(s): the row that rendered as PENDING
+		// input is now really delivered, so it settles to the prompt icon. The
+		// drain is bulk, so one notice settles every pending steer row
+		// (yaah-1616.7). Live only — a resumed transcript has no pending rows.
+		//
+		// Critical, not lossy: the ingestion notice is the ONLY signal that
+		// the queued input was taken, so a dropped update would leave the row
+		// permanently claiming it is still queued (no later event repairs
+		// it) — the same must-deliver rationale the event itself carries.
+		t.queueUpdateCritical(func() {
+			t.settlePendingPrompt(transcript.PromptSteer)
+		})
+	case *agent.FollowUpIngestedEvent:
+		// Same for queued follow-ups, at the turn boundary that drains them.
+		t.queueUpdateCritical(func() {
+			t.settlePendingPrompt(transcript.PromptFollowUp)
 		})
 	case *agent.DoneEvent:
 		// The generation is closed HERE, in event order: every tool event of

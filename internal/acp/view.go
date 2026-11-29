@@ -419,6 +419,13 @@ func (v *View) SendTo(sessionID string, send updateSender, evt agent.Event) {
 			SessionUpdate: UpdateAgentMessageChunk,
 			Content:       textContent("[" + line + "]"),
 		})
+	case *agent.SteerIngestedEvent:
+		// Intentionally ignored: an ACP client owns its own prompt echo, so
+		// this session never rendered a pending input row to settle
+		// (yaah-1616.7).
+	case *agent.FollowUpIngestedEvent:
+		// Intentionally ignored: same as SteerIngestedEvent — no pending row
+		// exists on this surface.
 	case *agent.DoneEvent:
 		// End-of-turn usage: the context occupancy mirrors the
 		// control.ContextInfo path, and the _meta bag carries the

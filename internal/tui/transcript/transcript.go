@@ -56,6 +56,14 @@ type Item struct {
 	IsPrompt bool
 	Prompt   string
 
+	// PromptClass tags what kind of input a prompt row echoes, and
+	// PromptPending marks a steer or queued follow-up the agent loop has not
+	// ingested yet. settledPrompt is the row text such a row takes on
+	// settlement (see SettlePendingPrompts, yaah-1616.7).
+	PromptClass   PromptClass
+	PromptPending bool
+	settledPrompt string
+
 	// Markdown marks assistant text: it renders through RenderMarkdown at
 	// display width instead of painting the raw text.
 	Markdown bool
@@ -137,11 +145,16 @@ type Model struct {
 	// windowEnd is the exclusive end; -1 extends to the live tail. Only
 	// reveal (search) installs a bounded end. userScrolled marks manual
 	// window mode so running-turn repaints do not yank the content.
-	windowStart     int
-	windowWidth     int
-	windowEnd       int
-	userScrolled    bool
-	windowPrePrompt string
+	windowStart  int
+	windowWidth  int
+	windowEnd    int
+	userScrolled bool
+	// windowPrePrompt is the most recent prompt entirely above the painted
+	// window; windowPrePending is whether that prompt is a steer or queued
+	// follow-up the loop has not ingested yet, so the seam pin is as honest
+	// about delivery as the in-stream row it outlived (yaah-1616.7).
+	windowPrePrompt  string
+	windowPrePending bool
 	// itemsEnd is the first row after the last painted item, where the
 	// window's items stop and the bottom seam begins. The row→item inverse
 	// bounds on it, not on len(rows): a bottom-seam row belongs to no item, and
@@ -217,6 +230,36 @@ func ToolItem(tb *toolblock.Block) Item {
 // ReasoningItem builds a reasoning item around its block.
 func ReasoningItem(rb *reasoning.Block) Item {
 	return Item{Item: messages.Item{ReasBlock: rb}}
+}
+
+// PromptClass distinguishes the input a prompt row echoes. Only the queued
+// classes have a pending state: a typed prompt starts its own turn, so it is
+// delivered the moment it is submitted (yaah-1616.7).
+type PromptClass int
+
+const (
+	// PromptUser is an operator-typed prompt.
+	PromptUser PromptClass = iota
+	// PromptSteer is a mid-turn steer, ingested when the steer middleware
+	// drains its queue at a tool-round boundary.
+	PromptSteer
+	// PromptFollowUp is a queued follow-up, ingested when the follow-up
+	// middleware drains its queue at a turn boundary.
+	PromptFollowUp
+)
+
+// PendingPromptItem builds a steer or queued follow-up row that renders as
+// PENDING input until the loop reports it ingested: pending is that row's
+// rendered text, delivered the text it takes on settlement.
+func PendingPromptItem(pending, delivered, input string, class PromptClass) Item {
+	return Item{
+		Item:          messages.Item{Text: pending},
+		IsPrompt:      true,
+		Prompt:        input,
+		PromptClass:   class,
+		PromptPending: true,
+		settledPrompt: delivered,
+	}
 }
 
 // Append adds it to the log tail. New tail items keep the append fast
@@ -307,24 +350,32 @@ func (m *Model) ItemRow(i int) (int, bool) {
 }
 
 // PinFor returns the prompt to show in the sticky header when the
-// viewport's top row is row. A prompt takes the pin only once its first
+// viewport's top row is row, and whether that prompt is a steer or queued
+// follow-up the loop has not ingested yet (so the pin must not claim delivery
+// the in-stream row does not). A prompt takes the pin only once its first
 // painted row has scrolled past the viewport top, so the in-stream copy
 // at the top row and the pin never double-render (yaah-983). Above the
 // painted window the last pre-window prompt takes over, so the pin
-// survives the seam in every shape.
-func (m *Model) PinFor(row int) string {
-	want := ""
+// survives the seam in every shape — and it carries the pre-window prompt's
+// own pending state, so a steer scrolled out of the window does not pin as
+// delivered.
+func (m *Model) PinFor(row int) (want string, pending bool) {
 	if m.start > 0 {
 		want = m.windowPrePrompt
+		pending = m.windowPrePending
 	}
 	if n := len(m.anchors); n > 0 {
 		// The last anchor strictly above the viewport top.
 		i := sort.Search(n, func(i int) bool { return m.anchors[i].Row >= row })
 		if i > 0 {
-			want = m.anchors[i-1].Text
+			a := m.anchors[i-1]
+			want = a.Text
+			if a.Item >= 0 && a.Item < len(m.items) {
+				pending = m.items[a.Item].PromptPending
+			}
 		}
 	}
-	return want
+	return want, pending
 }
 
 // seamTopText renders the dim "older messages" line painted above the

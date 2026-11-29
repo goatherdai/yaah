@@ -7,6 +7,7 @@ import (
 	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/tui"
 	"github.com/goatherdai/yaah/internal/types"
+	"github.com/goatherdai/yaah/internal/wake"
 )
 
 // toolErrorPrefix is the exact lowercase prefix the agent loop writes for
@@ -40,6 +41,14 @@ func tuiHistoryFromMessages(history []types.Message) []tui.HistoryItem {
 		switch m.Role {
 		case "user":
 			if m.Content == "" || agentcontext.IsInternalUserContent(m.Content) {
+				continue
+			}
+			// A wake digest was persisted as a user row when the fire injected
+			// its prompt. Replay it as the tool-style fire row (its
+			// condition-only summary), not a user prompt, so a resumed
+			// transcript matches the live one.
+			if wake.IsWakeDigest(m.Content) {
+				items = append(items, tui.HistoryItem{Kind: tui.HistoryWatch, Text: wake.SummaryFromDigest(m.Content)})
 				continue
 			}
 			items = append(items, tui.HistoryItem{Kind: tui.HistoryUser, Text: m.Content})

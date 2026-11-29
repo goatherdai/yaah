@@ -137,27 +137,7 @@ func registerServeTools(
 		Name:        "steer",
 		Description: "Inject a high-priority steering message into the next agent turn.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"Steering text to inject into the next LLM request"}},"required":["text"]}`),
-		Handler: func(ctx context.Context, rawArgs json.RawMessage) (string, error) {
-			var p struct {
-				Text string `json:"text"`
-			}
-			if len(rawArgs) > 0 {
-				if err := json.Unmarshal(rawArgs, &p); err != nil {
-					return "", fmt.Errorf("invalid arguments: %w", err)
-				}
-			}
-			if p.Text == "" {
-				return "", fmt.Errorf("text is required")
-			}
-			mu.Lock()
-			sess := *sessPtr
-			mu.Unlock()
-			if sess == nil {
-				return "", fmt.Errorf("session not ready")
-			}
-			sess.Steer(p.Text)
-			return marshalJSON(map[string]string{"result": "steered"})
-		},
+		Handler:     serveSteerHandler(mu, sessPtr),
 	})
 
 	srv.AddTool(mcp.ServerToolDef{
@@ -180,4 +160,37 @@ func registerServeTools(
 			return marshalJSON(map[string]string{"result": "compacted"})
 		},
 	})
+}
+
+// serveSteerHandler builds the MCP steer tool's handler. The session reports
+// whether the message was ENQUEUED: a full steer queue drops it, and the drop
+// must not be reported as "steered" — the caller would go on believing the
+// running turn will see guidance it never received. Every other rejection in
+// this tool is an error result (a missing text, a session that is not ready),
+// so a drop is one too, and the message says what to do about it: the queue
+// drains as the running turn takes its steers, so a retry can land.
+func serveSteerHandler(mu *sync.Mutex, sessPtr **agentSession) mcp.ToolHandler {
+	return func(ctx context.Context, rawArgs json.RawMessage) (string, error) {
+		var p struct {
+			Text string `json:"text"`
+		}
+		if len(rawArgs) > 0 {
+			if err := json.Unmarshal(rawArgs, &p); err != nil {
+				return "", fmt.Errorf("invalid arguments: %w", err)
+			}
+		}
+		if p.Text == "" {
+			return "", fmt.Errorf("text is required")
+		}
+		mu.Lock()
+		sess := *sessPtr
+		mu.Unlock()
+		if sess == nil {
+			return "", fmt.Errorf("session not ready")
+		}
+		if !sess.Steer(p.Text) {
+			return "", fmt.Errorf("steer dropped: the steer queue is full, so the running turn did not receive it — retry once the turn has drained its queue")
+		}
+		return marshalJSON(map[string]string{"result": "steered"})
+	}
 }

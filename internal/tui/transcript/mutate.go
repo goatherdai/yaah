@@ -107,6 +107,34 @@ func (m *Model) sealTool(i int, state toolblock.State, end ToolEnd) {
 	m.dirty = dirtyFull
 }
 
+// SettlePendingPrompts settles every PENDING prompt row of class to its
+// delivered rendering, reporting how many rows it settled.
+//
+// All pending rows of a class settle together because the drain is bulk: the
+// steer middleware empties its whole queue in one pass, and the follow-up
+// middleware does the same at the next turn boundary, so one ingestion notice
+// means that class's queued input was taken (yaah-1616.7). Rows are identified
+// by class plus the pending flag, never by their text — two steers with the same
+// body are two rows and both settle.
+func (m *Model) SettlePendingPrompts(class PromptClass) int {
+	settled := 0
+	for i := range m.items {
+		it := &m.items[i]
+		if !it.IsPrompt || !it.PromptPending || it.PromptClass != class {
+			continue
+		}
+		it.Text = it.settledPrompt
+		it.PromptPending = false
+		it.settledPrompt = ""
+		it.gen++
+		settled++
+	}
+	if settled > 0 {
+		m.dirty = dirtyFull
+	}
+	return settled
+}
+
 // SweepRunningTools seals every still-Running tool block as interrupted. The
 // turn is over when the sweep runs (the agent loop's DoneEvent), so a Running
 // block's end event never arrived — without the sweep it renders a permanent

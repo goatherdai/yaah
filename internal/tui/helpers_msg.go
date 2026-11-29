@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/tui/transcript"
@@ -99,8 +100,20 @@ func (t *App) promptVisualLines() int {
 // header and the in-stream prompt item both use it.
 const promptEchoPrefix = "🍖 "
 
+// promptPendingPrefix marks input the agent loop has NOT taken yet: a mid-turn
+// steer or a queued follow-up, echoed where it was typed but still queued. It
+// settles to promptEchoPrefix once the loop reports the input ingested
+// (yaah-1616.7).
+const promptPendingPrefix = "👉 "
+
 func promptDisplay(input string) string {
 	return promptEchoPrefix + strings.ReplaceAll(input, "\n\n", " ")
+}
+
+// promptPendingDisplay is promptDisplay's pending counterpart: same body and
+// the same single-row geometry, a different leading icon.
+func promptPendingDisplay(input string) string {
+	return promptPendingPrefix + strings.ReplaceAll(input, "\n\n", " ")
 }
 
 // AddPrompt renders a submitted user prompt into the conversation
@@ -116,24 +129,67 @@ func (t *App) AddPrompt(input string) {
 	t.App.SetFocus(t.Input)
 }
 
-// EchoPrompt flushes any pending streamed tokens into the conversation
-// and then renders the submitted text as a user prompt. Steer and
-// follow-up handlers run on the UI goroutine, so flushing here lands the
-// in-flight assistant text ahead of the echo instead of letting queued
-// flush callbacks render it after the prompt.
-func (t *App) EchoPrompt(input string) {
-	t.flushPendingTokens()
-	t.AddPrompt(input)
+// AddPendingPrompt renders a steer or queued follow-up into the stream as
+// PENDING input: it is echoed when queued, which is before the loop ingests it,
+// so it must not look like a delivered prompt. Same geometry as AddPrompt; the
+// leading icon differs and the row settles on the ingestion event
+// (settlePendingPrompt, yaah-1616.7).
+func (t *App) AddPendingPrompt(input string, class transcript.PromptClass) {
+	t.tr.Append(transcript.PendingPromptItem(
+		t.Theme.Tag(t.Theme.User, tview.Escape(promptPendingDisplay(input))),
+		t.Theme.Tag(t.Theme.User, tview.Escape(promptDisplay(input))),
+		input,
+		class,
+	))
+	t.markDirty()
+	t.App.SetFocus(t.Input)
 }
 
-// addWakePrompt records a harness wake in the conversation stream. It runs
-// from the event queue, not the input handler, so it deliberately does not
-// steal focus the way AddPrompt does.
-func (t *App) addWakePrompt(text string) {
-	t.tr.Append(transcript.PromptItem(
-		t.Theme.Tag(t.Theme.User, tview.Escape(promptDisplay(text))),
-		text,
-	))
+// EchoPendingPrompt flushes in-flight streamed text and then renders the
+// steer/follow-up as PENDING input: the echo lands after the assistant text it
+// interrupted, and the row does not claim delivery before the loop drains the
+// queue (it settles on the ingestion event).
+func (t *App) EchoPendingPrompt(input string, class transcript.PromptClass) {
+	t.flushPendingTokens()
+	t.AddPendingPrompt(input, class)
+}
+
+// settlePendingPrompt settles the echoed steer or follow-up rows the loop
+// reports it ingested. It runs from the event queue, on the UI goroutine.
+func (t *App) settlePendingPrompt(class transcript.PromptClass) {
+	if t.tr.SettlePendingPrompts(class) == 0 {
+		return
+	}
+	t.markDirty()
+}
+
+// watchFireIcon marks a fired-watch transcript row — the 👀 that was watching
+// the condition come true, the fire counterpart to the watch invocation's
+// watchface icon.
+const watchFireIcon = "👀"
+
+// watchFireItem renders a fired watch as a tool-style one-line transcript row:
+// the fire icon, a dim separator, and the hot-pink condition-only summary. It
+// is deliberately NOT a user-prompt row — a fire is a completed harness
+// notification that arrived on its own, not something the operator typed. The
+// same renderer serves the live WakeEvent and a restored transcript, so the
+// row is identical after resume.
+func (t *App) watchFireItem(summary string) transcript.Item {
+	if summary == "" {
+		summary = "watch fired"
+	}
+	th := t.Theme
+	line := fmt.Sprintf("  %s%s%s %s· %s%s",
+		th.ColorTag(th.WatchFire), watchFireIcon, th.ResetTag(),
+		th.DimTag(), th.Tag(th.WatchFire, tview.Escape(summary)), th.ResetTag())
+	return transcript.TextItem(line)
+}
+
+// addWatchFire appends a fired watch to the conversation stream. It runs from
+// the event queue, not the input handler, so it deliberately does not steal
+// focus the way AddPrompt does.
+func (t *App) addWatchFire(summary string) {
+	t.tr.Append(t.watchFireItem(summary))
 	t.markDirty()
 }
 

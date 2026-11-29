@@ -127,6 +127,11 @@ func (v *terminalView) HandleEvent(evt agent.Event) {
 		// A watch woke the session between prompts: show the digest's first
 		// line so the output that follows has a visible trigger.
 		fmt.Fprintf(os.Stderr, "\n  %s %s\n", DimErr("watch:"), firstLine(e.Text))
+	case *agent.SteerIngestedEvent:
+		// Intentionally ignored: the REPL prints the prompt the operator typed
+		// and has no pending-input row to settle (yaah-1616.7).
+	case *agent.FollowUpIngestedEvent:
+		// Intentionally ignored: same as SteerIngestedEvent.
 	case *agent.DoneEvent:
 		v.stopOnce.Do(v.spin.Stop)
 		if v.streamed {

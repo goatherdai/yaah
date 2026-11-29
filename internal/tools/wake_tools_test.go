@@ -26,7 +26,7 @@ func testWakeManager(t *testing.T) *wake.Manager {
 			},
 		},
 		DigestWindow: 10 * time.Millisecond,
-		OnWake:       func(string) {},
+		OnWake:       func(string, string) {},
 	})
 	t.Cleanup(m.Close)
 	return m

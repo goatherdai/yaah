@@ -22,6 +22,8 @@ type TitleSetEvent = events.TitleSetEvent
 type AgentChangedEvent = events.AgentChangedEvent
 type ModeChangedEvent = events.ModeChangedEvent
 type WakeEvent = events.WakeEvent
+type SteerIngestedEvent = events.SteerIngestedEvent
+type FollowUpIngestedEvent = events.FollowUpIngestedEvent
 
 // Hook types
 type HookEmitter = events.HookEmitter
