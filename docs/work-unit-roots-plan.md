@@ -13,6 +13,8 @@
 
 **Non-goals (Phase 2).** Multiple repos in one process, non-git launch directories, downward repo discovery, per-dispatch repo selection, applying `W`'s aggregate delta back into `R`.
 
+**Phase 2A (landed).** A session can provision several work units (`work_units.units` plus `-w`), each with its own root scope and proposal registry. `delegate(work_unit: "wu:<name>")` selects a unit per dispatch; the proposal tool routes settlement by proposal id. End-to-end test: `internal/dispatch/workunit_multi_e2e_test.go`.
+
 ## 2. As-is architecture (the constraints)
 
 | Concern | Current implementation | Consequence |

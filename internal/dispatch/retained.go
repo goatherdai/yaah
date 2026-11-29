@@ -518,6 +518,16 @@ func (r *ProposalRegistry) add(p *retainedProposal) {
 }
 
 // get returns an open proposal, or an error naming the id it could not find.
+// Has reports whether the registry owns a proposal ID without consuming or
+// otherwise touching it. Used by the work-unit manager to route settlement.
+func (r *ProposalRegistry) Has(id string) bool {
+	if r == nil {
+		return false
+	}
+	_, err := r.get(id)
+	return err == nil
+}
+
 func (r *ProposalRegistry) get(id string) (*retainedProposal, error) {
 	r.mu.Lock()
 	p, ok := r.byID[id]

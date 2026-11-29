@@ -833,10 +833,19 @@ worktrees stay invisible to `git status` in every worktree.
 |---|---|---|
 | `work_units.enabled` | `false` | Bind all retained dispatches to a work-unit root worktree |
 | `work_units.root` | `.yaah/work-units` | Parent for root worktrees; relative paths resolve against the canonical repo, `~/` and absolute paths are accepted. Containment is enforced at session wiring, not config load |
+| `work_units.units` | `[]` | Additional named work units to provision at session start. All units share the session; `delegate(work_unit: "wu:<name>")` picks one per dispatch, and omitting it uses the first unit |
 
 `retained_worktree_bootstrap` runs inside `W` with `YAAH_WORKUNIT_BASE`
 (the canonical repo) and `YAAH_WORKUNIT_PATH` (`W`) in its environment;
 a failing bootstrap fails creation and removes the worktree.
+
+Several work units can coexist in one session: list their names in
+`work_units.units` (or combine it with `-w`). Each unit has its own root
+worktree, root scope, and proposal registry. `delegate` accepts an optional
+`work_unit: "wu:<name>"` argument to choose which root a dispatch is cut from
+and settles into; an unknown id is refused rather than falling back to the
+default. The `proposal` tool resolves a proposal id to its owning unit, so
+settlement does not need to name the work unit again.
 
 Limits and lifecycle:
 

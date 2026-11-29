@@ -44,7 +44,8 @@ func (t *DelegateTool) Schema() json.RawMessage {
 			"base_ref": {"type": "string", "description": "` + baseRefParamDescription + `"},
 			"provider": {"type": "string", "description": "Optional provider override for this dispatch (must be a configured provider name). Prefer omitting — the role file or config decides. Omitted falls back to the role's resolution chain."},
 			"model": {"type": "string", "description": "Optional model override for this dispatch. Omitted falls back to the role's resolution chain (call > config role entry > role file > parent session model > config default)."},
-			"supervise": {"type": "boolean", "description": "` + superviseParamDescription + `"}
+			"supervise": {"type": "boolean", "description": "` + superviseParamDescription + `"},
+			"work_unit": {"type": "string", "description": "Optional work-unit id (wu:<name>) whose isolated root worktree this dispatch is based on and settles into. Omit to use the session default. Unknown ids are refused."}
 		},
 		"additionalProperties": false,
 		"required": ["description", "prompt", "role"]
@@ -196,6 +197,10 @@ func BuildDelegateSchemaFiltered(roleNames []string, roleDescriptions map[string
 			"supervise": map[string]any{
 				"type":        "boolean",
 				"description": superviseParamDescription,
+			},
+			"work_unit": map[string]any{
+				"type":        "string",
+				"description": "Optional work-unit id (wu:<name>) whose isolated root worktree this dispatch is based on and settles into. Omit to use the session default. Unknown ids are refused.",
 			},
 		},
 		"additionalProperties": false,

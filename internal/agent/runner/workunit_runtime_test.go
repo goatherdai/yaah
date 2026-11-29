@@ -8,6 +8,7 @@ import (
 	goatherdsandbox "github.com/goatherdai/goatherd-runtime/sandbox"
 	goatherdgit "github.com/goatherdai/goatherd-runtime/sandbox/git"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/dispatch"
 )
 
 // TestNewDelegateToolBindsWorkUnit pins M3: when a work unit is bound, the
@@ -54,6 +55,21 @@ func TestNewDelegateToolBindsWorkUnit(t *testing.T) {
 	wantRoot := filepath.Join(unitRoot, ".yaah", "goatherd-worktrees")
 	if tool.Retained.WorktreeRoot != wantRoot {
 		t.Errorf("Retained.WorktreeRoot = %q, want %q", tool.Retained.WorktreeRoot, wantRoot)
+	}
+}
+
+func TestNewDelegateToolSharedModeIgnoresWorkUnits(t *testing.T) {
+	units := dispatch.NewWorkUnitManager()
+	if err := units.Register("wu:alpha", "scope:wu:alpha", dispatch.NewProposalRegistry(), nil); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	tool := NewDelegateTool(DelegateToolOpts{
+		Retain:    false,
+		WorkUnits: units,
+		SubCfg:    config.SubAgentConfig{},
+	})
+	if tool.WorkUnits != nil {
+		t.Error("shared mode must not install a work-unit manager with no runtimes")
 	}
 }
 

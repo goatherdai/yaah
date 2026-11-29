@@ -120,10 +120,10 @@ func superviseBatchConfig(cfg *config.Config, callerScopeID string, stop supervi
 // workUnitRootScopes returns the protected work-unit roots for this session,
 // or nil when no work unit was provisioned.
 func workUnitRootScopes(st *loopInfraStage) *supervision.RootScopes {
-	if st == nil || st.workUnitRootScopeID == "" {
+	if st == nil || len(st.workUnitRootScopeIDs) == 0 {
 		return nil
 	}
-	return supervision.NewRootScopes(st.workUnitRootScopeID)
+	return supervision.NewRootScopes(st.workUnitRootScopeIDs...)
 }
 
 func superviseBatchConfigWithRoots(cfg *config.Config, callerScopeID string, stop supervision.StopFunc, roots *supervision.RootScopes) supervision.BatchConfig {

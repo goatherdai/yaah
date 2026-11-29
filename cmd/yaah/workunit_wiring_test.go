@@ -60,7 +60,7 @@ func TestAttachWorkUnitCorruptInventoryFailsClosed(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
 	st := &loopInfraStage{}
-	if _, err := attachWorkUnit(st, cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, false); err == nil {
+	if _, err := attachWorkUnits(st, cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, false); err == nil {
 		t.Error("a corrupt inventory must fail closed instead of silently provisioning")
 	}
 }
@@ -101,7 +101,7 @@ func TestAttachWorkUnit(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
 	st := &loopInfraStage{}
-	if _, err := attachWorkUnit(st, cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, false); err != nil {
+	if _, err := attachWorkUnits(st, cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, false); err != nil {
 		t.Fatalf("attachWorkUnit: %v", err)
 	}
 	if st.workUnitID != "wu:alpha" || st.workUnitRootScopeID != "scope:wu:alpha" {
@@ -116,7 +116,7 @@ func TestAttachWorkUnit(t *testing.T) {
 
 	// A second work unit in the same process gets its own root and scope.
 	second := &loopInfraStage{}
-	if _, err := attachWorkUnit(second, cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, false); err != nil {
+	if _, err := attachWorkUnits(second, cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, false); err != nil {
 		t.Fatalf("second attachWorkUnit: %v", err)
 	}
 	if second.workUnitID == st.workUnitID || second.workUnitRootScopeID == st.workUnitRootScopeID {
@@ -136,8 +136,69 @@ func TestAttachWorkUnitRejectsEnabledWithResume(t *testing.T) {
 	cfg.Agent.Default.WorkUnits.Enabled = true
 	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
 	st := &loopInfraStage{}
-	if _, err := attachWorkUnit(st, cfg, SessionOptions{ResumeSessionID: "sess-1"}, mgr, repo, false); err == nil {
+	if _, err := attachWorkUnits(st, cfg, SessionOptions{ResumeSessionID: "sess-1"}, mgr, repo, false); err == nil {
 		t.Error("work_units.enabled with --resume should be refused")
+	}
+}
+
+func TestAttachWorkUnitsMultiple(t *testing.T) {
+	repo := workUnitWiringRepo(t)
+	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
+	if err != nil {
+		t.Fatalf("open trace store: %v", err)
+	}
+	t.Cleanup(func() { store.Close(context.Background()) })
+	mgr := goatherd.NewScopeManager(store)
+	cfg := &config.Config{}
+	cfg.Agent.Default.WorkUnits.Enabled = true
+	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
+	cfg.Agent.Default.WorkUnits.Units = []string{"alpha", "beta"}
+
+	st := &loopInfraStage{}
+	if _, err := attachWorkUnits(st, cfg, SessionOptions{}, mgr, repo, false); err != nil {
+		t.Fatalf("attachWorkUnits: %v", err)
+	}
+	if st.workUnits == nil {
+		t.Fatal("no work unit manager was installed")
+	}
+	units := st.workUnits.List()
+	if len(units) != 2 || len(st.workUnitRootScopeIDs) != 2 {
+		t.Fatalf("got %d units and %d root scopes, want 2 and 2", len(units), len(st.workUnitRootScopeIDs))
+	}
+	if st.workUnitID != "wu:alpha" || st.workUnitRootScopeID != "scope:wu:alpha" {
+		t.Errorf("default unit = %q / %q", st.workUnitID, st.workUnitRootScopeID)
+	}
+	for _, unit := range units {
+		if unit.Unit.RootWorktree == "" || unit.Unit.WorktreeRoot == "" {
+			t.Errorf("unit %s has no path info: %#v", unit.UnitID, unit.Unit)
+		}
+		if _, ok := mgr.Get(unit.RootScopeID); !ok {
+			t.Errorf("root scope %s not registered", unit.RootScopeID)
+		}
+	}
+	if _, err := st.workUnits.Lookup("wu:beta"); err != nil {
+		t.Fatalf("lookup beta: %v", err)
+	}
+}
+
+func TestAttachWorkUnitsBareFlagAddsToConfiguredList(t *testing.T) {
+	repo := workUnitWiringRepo(t)
+	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
+	if err != nil {
+		t.Fatalf("open trace store: %v", err)
+	}
+	t.Cleanup(func() { store.Close(context.Background()) })
+	mgr := goatherd.NewScopeManager(store)
+	cfg := &config.Config{}
+	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
+	cfg.Agent.Default.WorkUnits.Units = []string{"alpha", "beta"}
+
+	st := &loopInfraStage{}
+	if _, err := attachWorkUnits(st, cfg, SessionOptions{WorkUnitName: workUnitAutoName}, mgr, repo, false); err != nil {
+		t.Fatalf("attachWorkUnits: %v", err)
+	}
+	if got := len(st.workUnits.List()); got != 3 {
+		t.Fatalf("got %d units, want 2 configured plus bare -w", got)
 	}
 }
 
@@ -153,7 +214,7 @@ func TestAttachWorkUnitBareFlagSentinel(t *testing.T) {
 	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
 
 	st := &loopInfraStage{}
-	capable, err := attachWorkUnit(st, cfg, SessionOptions{WorkUnitName: workUnitAutoName}, mgr, repo, false)
+	capable, err := attachWorkUnits(st, cfg, SessionOptions{WorkUnitName: workUnitAutoName}, mgr, repo, false)
 	if err != nil {
 		t.Fatalf("bare -w attach: %v", err)
 	}
@@ -174,13 +235,13 @@ func TestAttachWorkUnitNoopAndContainerRefusal(t *testing.T) {
 	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
 
 	st := &loopInfraStage{}
-	if _, err := attachWorkUnit(st, cfg, SessionOptions{}, mgr, repo, false); err != nil {
+	if _, err := attachWorkUnits(st, cfg, SessionOptions{}, mgr, repo, false); err != nil {
 		t.Fatalf("no-op attach: %v", err)
 	}
 	if st.workUnitID != "" {
 		t.Errorf("no-op attach set work unit %q", st.workUnitID)
 	}
-	if _, err := attachWorkUnit(st, cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, true); err == nil {
+	if _, err := attachWorkUnits(st, cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, true); err == nil {
 		t.Error("a container session must refuse a work-unit root worktree")
 	}
 }

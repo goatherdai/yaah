@@ -37,7 +37,7 @@ func TestDelegate_RejectsUnknownArguments(t *testing.T) {
 				"background", "base_ref", "description", "json_mode",
 				"max_iterations", "max_turns", "model", "output_limit", "prompt",
 				"provider", "role", "seed_from", "seed_mode", "supervise",
-				"timeout_seconds",
+				"timeout_seconds", "work_unit",
 			}
 			if len(unknown.Allowed) != len(wantAllowed) {
 				t.Fatalf("allowed keys = %v, want all %d", unknown.Allowed, len(wantAllowed))

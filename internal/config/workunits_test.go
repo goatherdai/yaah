@@ -57,6 +57,31 @@ agents:
 	}
 }
 
+func TestValidateWorkUnitsNames(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		units   []string
+		wantErr string
+	}{
+		{"distinct", []string{"alpha", "beta"}, ""},
+		{"empty name", []string{""}, "must not be empty"},
+		{"duplicate", []string{"alpha", "alpha"}, "duplicate"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			errs := validateWorkUnits(WorkUnitsConfig{Root: DefaultWorkUnitsRoot, Units: tc.units})
+			if tc.wantErr == "" {
+				if len(errs) != 0 {
+					t.Fatalf("validateWorkUnits = %v", errs)
+				}
+				return
+			}
+			if len(errs) != 1 || !strings.Contains(errs[0], tc.wantErr) {
+				t.Fatalf("validateWorkUnits = %v, want %q", errs, tc.wantErr)
+			}
+		})
+	}
+}
+
 func TestValidateWorkUnits(t *testing.T) {
 	tests := []struct {
 		name    string

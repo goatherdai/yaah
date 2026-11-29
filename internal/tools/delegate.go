@@ -107,6 +107,12 @@ type DelegateTool struct {
 	// no path from this tool to the host tree while Retained is set.
 	Retained *RetainedRuntime
 
+	// WorkUnits, when non-nil, provides per-dispatch work-unit routing. A
+	// `work_unit` argument selects a unit whose RetainedRuntime replaces
+	// Retained for that dispatch; an unknown id is an error, never a silent
+	// fallback to the session default.
+	WorkUnits *dispatch.WorkUnitManager
+
 	// WorkUnitID, when non-empty, is the work-unit root this tool's
 	// dispatches belong to. The actual repository binding lives in the
 	// RetainedRuntime built by the runner; this field is stamped into the
@@ -145,27 +151,68 @@ type DelegateTool struct {
 
 func (t *DelegateTool) Name() string { return "delegate" }
 
+// retainedRuntimes lists every runtime whose scopes the reaper must spare:
+// all work units plus the single-unit fallback, deduplicated by pointer.
+func (t *DelegateTool) retainedRuntimes() []*dispatch.RetainedRuntime {
+	if t == nil {
+		return nil
+	}
+	seen := make(map[*dispatch.RetainedRuntime]bool)
+	var out []*dispatch.RetainedRuntime
+	add := func(rt *dispatch.RetainedRuntime) {
+		if rt != nil && !seen[rt] {
+			seen[rt] = true
+			out = append(out, rt)
+		}
+	}
+	if t.WorkUnits != nil {
+		for _, unit := range t.WorkUnits.List() {
+			add(unit.Retained)
+		}
+	}
+	add(t.Retained)
+	return out
+}
+
 // PendingProposalScopeIDs lists the open retained proposals' scope IDs —
 // the scope reaper's live-set complement: an unsettled proposal keeps its
 // scope active on purpose (yaah-95ri.4).
 func (t *DelegateTool) PendingProposalScopeIDs() []string {
-	if t == nil || t.Retained == nil {
-		return nil
+	var out []string
+	for _, rt := range t.retainedRuntimes() {
+		out = append(out, rt.PendingProposalScopeIDs()...)
 	}
-	return t.Retained.PendingProposalScopeIDs()
+	return out
 }
 
 // LiveDispatchScopeIDs lists every scope the reaper must spare that the
 // Registry cannot see: in-flight container/worktree dispatch scopes plus
 // pending retained proposals (yaah-95ri.6).
 func (t *DelegateTool) LiveDispatchScopeIDs() []string {
-	if t == nil || t.Retained == nil {
-		return nil
+	var out []string
+	for _, rt := range t.retainedRuntimes() {
+		out = append(out, rt.InFlightDispatchScopeIDs()...)
 	}
-	return t.Retained.InFlightDispatchScopeIDs()
+	return out
 }
 func (t *DelegateTool) Description() string {
 	return prompts.ToolDescription("delegate")
+}
+
+// selectWorkUnit resolves the per-call work_unit argument. A nil result
+// means the tool has no manager and keeps its single-unit behavior.
+func (t *DelegateTool) selectWorkUnit(id string) (*dispatch.ManagedWorkUnit, error) {
+	if t.WorkUnits == nil {
+		return nil, nil
+	}
+	unit, err := t.WorkUnits.Lookup(id)
+	if err != nil {
+		return nil, err
+	}
+	if unit.Retained == nil {
+		return nil, fmt.Errorf("work unit %s has no retained runtime", unit.UnitID)
+	}
+	return unit, nil
 }
 
 func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error) {
@@ -176,7 +223,7 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 	strict, err := DecodeStrictObject("delegate", args,
 		"description", "prompt", "role", "timeout_seconds", "max_iterations",
 		"max_turns", "json_mode", "output_limit", "background", "seed_from",
-		"seed_mode", "provider", "model", "supervise", "base_ref")
+		"seed_mode", "provider", "model", "supervise", "base_ref", "work_unit")
 	if err != nil {
 		return "", err
 	}
@@ -216,6 +263,7 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 		SeedFrom       string `json:"seed_from"`
 		SeedMode       string `json:"seed_mode"`
 		BaseRef        string `json:"base_ref"`
+		WorkUnit       string `json:"work_unit"`
 		Provider       string `json:"provider"`
 		Model          string `json:"model"`
 		// Supervise is the per-dispatch supervision override: nil follows
@@ -235,6 +283,19 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 	}
 	if len(params.Prompt) > maxDelegatePromptBytes {
 		return "", fmt.Errorf("delegate: prompt is %d bytes; the maximum is %d — split the task or summarize the context", len(params.Prompt), maxDelegatePromptBytes)
+	}
+
+	// Per-dispatch work-unit routing. Without a manager this tool keeps the
+	// Phase 1 single-unit behavior; with one, an unknown id fails closed.
+	retained := t.Retained
+	workUnitID := t.WorkUnitID
+	unit, err := t.selectWorkUnit(params.WorkUnit)
+	if err != nil {
+		return "", fmt.Errorf("delegate: %w", err)
+	}
+	if unit != nil {
+		retained = unit.Retained
+		workUnitID = unit.UnitID
 	}
 
 	// Role is required: there is no default role. Reject empty and
@@ -285,7 +346,7 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 		BaseRef:        params.BaseRef,
 		Provider:       params.Provider,
 		Model:          params.Model,
-		WorkUnitID:     t.WorkUnitID,
+		WorkUnitID:     workUnitID,
 	}
 
 	timeout := resolveTaskTimeout(clampedTimeout, t.ResolveTimeout, subParams)
@@ -314,9 +375,9 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 	// second call could disagree with the first if a role is created or
 	// edited mid-dispatch. Whether the role can mutate the workspace comes
 	// from the same live registry, read here for the same reason.
-	lane := supervisedLane(t.laneFor(params.Role), supervised, t.Retained != nil, t.roleMutates(params.Role))
+	lane := supervisedLane(t.laneFor(params.Role), supervised, retained != nil, t.roleMutates(params.Role))
 	conflictLane := ConflictLaneShared
-	if t.Retained != nil && lane != LaneShared {
+	if retained != nil && lane != LaneShared {
 		conflictLane = ConflictLaneRetained
 	}
 	subParams.Lane = conflictLane
@@ -345,12 +406,12 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 		Description:             params.Description,
 		Prompt:                  params.Prompt,
 		Lane:                    lane,
-		WorkUnitID:              t.WorkUnitID,
+		WorkUnitID:              workUnitID,
 		Params:                  subParams,
 		Timeout:                 timeout,
 		Background:              params.Background,
 		Runner:                  t.Runner,
-		Retained:                t.Retained,
+		Retained:                retained,
 		BackgroundJobs:          t.BackgroundJobs,
 		BackgroundContextSeeder: backgroundContextSeeder(runCtx, label, conflictLane, supervised),
 	})
