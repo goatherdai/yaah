@@ -44,3 +44,22 @@ func TestDrawEmptyRect(t *testing.T) {
 		}
 	}
 }
+
+// TestDrawRidesCapturedBackground pins the rule to its captured
+// background: a terminal-default background would show through as a
+// stripe against the echo and pane, which paint their captured color.
+func TestDrawRidesCapturedBackground(t *testing.T) {
+	sim := newSim(t, 10, 1)
+	r := New("#888888")
+	r.SetBackgroundColor(tcell.ColorBlue)
+	r.SetRect(0, 0, 10, 1)
+	r.Draw(sim)
+	sim.Show()
+	cells, _, _ := sim.GetContents()
+	for i, c := range cells {
+		_, bg, _ := c.Style.Decompose()
+		if bg != tcell.ColorBlue {
+			t.Fatalf("cell %d background %v, want the captured color", i, bg)
+		}
+	}
+}

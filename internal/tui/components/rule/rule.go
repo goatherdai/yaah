@@ -29,7 +29,10 @@ func (r *Rule) Draw(screen tcell.Screen) {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	style := tcell.StyleDefault.Foreground(r.color)
+	// Ride the captured background like every other primitive: the
+	// terminal-default background here would show through as a stripe
+	// against the echo and pane, which paint their captured color.
+	style := tcell.StyleDefault.Foreground(r.color).Background(r.GetBackgroundColor())
 	for row := 0; row < h; row++ {
 		for c := 0; c < w; c++ {
 			screen.SetContent(x+c, y+row, '─', nil, style)
