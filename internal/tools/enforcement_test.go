@@ -78,6 +78,8 @@ var fsExempt = map[string]string{
 
 	"retained.go": "the retained lane's harness paths, not project paths: worktree teardown probe (Stat), the release export written beside the worktree (MkdirAll/WriteFile), the repo's .git/info/exclude (ReadFile/OpenFile), and the default repo path (Getwd)",
 
+	"delegate_paths.go:Getwd": "the prompt-rewrite gate mirrors startRetainedRun's RepoPath fallback (internal/dispatch/retained.go), where an empty RepoPath defaults to the process working directory: this Getwd names the process identity the repository-identity check compares against the repo the dispatch world is cut from, and reads no file",
+
 	"git_delta.go:Chmod":     "container settlement applies the manifest's post-image mode to the host tree — the manifest is the authority, not the workspace",
 	"git_delta.go:Lstat":     "settlement checks a destination's ancestors for a symlink escape before writing; this is the host-writer half of settlement, not tool file access",
 	"git_delta.go:MkdirAll":  "settlement creates parents for whole-path post-images inside the validated repository root",
