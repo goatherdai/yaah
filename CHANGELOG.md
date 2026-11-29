@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.236.0](https://github.com/goatherdai/yaah/compare/v0.235.3...v0.236.0) (2026-11-29)
+
+
+### Features
+
+* **dispatch:** work units target named and discovered repos ([#519](https://github.com/goatherdai/yaah/issues/519)) ([30f4204](https://github.com/goatherdai/yaah/commit/30f42047eb7758a4bcf45550128a0089f6449605))
+
+
+### Bug Fixes
+
+* **supervision:** close the generation before the halt stop capture; pin chained-revert context lifetime ([#523](https://github.com/goatherdai/yaah/issues/523)) ([e806d10](https://github.com/goatherdai/yaah/commit/e806d102c0b955e2aeff5e125e86e7d730361afc))
+
 ## [0.235.3](https://github.com/goatherdai/yaah/compare/v0.235.2...v0.235.3) (2026-11-29)
 
 
