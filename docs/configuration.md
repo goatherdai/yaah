@@ -833,7 +833,9 @@ worktrees stay invisible to `git status` in every worktree.
 |---|---|---|
 | `work_units.enabled` | `false` | Bind all retained dispatches to a work-unit root worktree |
 | `work_units.root` | `.yaah/work-units` | Parent for root worktrees; relative paths resolve against the canonical repo, `~/` and absolute paths are accepted. Containment is enforced at session wiring, not config load |
-| `work_units.units` | `[]` | Additional named work units to provision at session start. All units share the session; `delegate(work_unit: "wu:<name>")` picks one per dispatch, and omitting it uses the first unit |
+| `work_units.units` | `[]` | Work units to provision at session start. Each entry is either a name (`alpha`) or `{name: alpha, repo: backend}` to target a named repo. `delegate(work_unit: "wu:<name>")` picks one per dispatch; omitting it uses the first unit |
+| `work_units.repos` | `{}` | Map of short repo names to git repository paths. Relative paths resolve against `retained_repo_path` (or the process cwd when unset); `~/` is expanded |
+| `work_units.discover` | `false` | Discover git repositories below a non-git launch directory (three levels deep) and register them by directory name |
 
 `retained_worktree_bootstrap` runs inside `W` with `YAAH_WORKUNIT_BASE`
 (the canonical repo) and `YAAH_WORKUNIT_PATH` (`W`) in its environment;
@@ -841,11 +843,36 @@ a failing bootstrap fails creation and removes the worktree.
 
 Several work units can coexist in one session: list their names in
 `work_units.units` (or combine it with `-w`). Each unit has its own root
-worktree, root scope, and proposal registry. `delegate` accepts an optional
-`work_unit: "wu:<name>"` argument to choose which root a dispatch is cut from
-and settles into; an unknown id is refused rather than falling back to the
-default. The `proposal` tool resolves a proposal id to its owning unit, so
-settlement does not need to name the work unit again.
+worktree, root scope, and proposal registry. To target repositories below a
+non-git parent, name them and attach a unit to each:
+
+```yaml
+agents:
+  default:
+    work_units:
+      enabled: true
+      repos:
+        backend: ../backend
+        frontend: ../frontend
+      units:
+        - name: api
+          repo: backend
+        - name: ui
+          repo: frontend
+```
+
+With `discover: true`, git repositories up to three directories below the
+launch directory are also registered under their directory names. When no
+repo is named and the launch directory is not itself a git worktree, yaah
+fails with a message naming the missing repo rather than silently using the
+process cwd. `yaah doctor` validates named repos and reports discoveries.
+
+`delegate` accepts an optional `work_unit: "wu:<name>"` argument to choose
+which root a dispatch is cut from and settles into; an unknown id is refused
+rather than falling back to the default. The `proposal` tool resolves a
+proposal id to its owning unit, so settlement does not need to name the work
+unit again. The REPL world banner lists the repositories targeted by the
+session's work units.
 
 Limits and lifecycle:
 

@@ -15,6 +15,12 @@ func TestStatusIsZero(t *testing.T) {
 	if (Status{Backend: "local"}).IsZero() {
 		t.Fatal("populated Status must not report IsZero")
 	}
+	if !(Status{WorkUnitRepos: []string{}}).IsZero() {
+		t.Fatal("empty work-unit repos must not make Status non-zero")
+	}
+	if (Status{WorkUnitRepos: []string{"/repo/a"}}).IsZero() {
+		t.Fatal("a work-unit repo must make Status non-zero")
+	}
 }
 
 func TestDeriveLocalDefault(t *testing.T) {
