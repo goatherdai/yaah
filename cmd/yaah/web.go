@@ -632,7 +632,14 @@ func (ws *webServer) handleAction(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "text is required", http.StatusBadRequest)
 			return
 		}
-		ws.sess.Steer(req.Text)
+		// The session reports whether the message was enqueued: a full queue
+		// drops it, and a 200 would tell the browser the running turn took
+		// guidance it never saw. The queue drains as the turn takes its
+		// steers, so the status is a retryable one.
+		if !ws.sess.Steer(req.Text) {
+			http.Error(w, "steer queue full — retry once the running turn has drained its queue", http.StatusTooManyRequests)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 
 	default:

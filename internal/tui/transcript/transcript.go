@@ -145,11 +145,16 @@ type Model struct {
 	// windowEnd is the exclusive end; -1 extends to the live tail. Only
 	// reveal (search) installs a bounded end. userScrolled marks manual
 	// window mode so running-turn repaints do not yank the content.
-	windowStart     int
-	windowWidth     int
-	windowEnd       int
-	userScrolled    bool
-	windowPrePrompt string
+	windowStart  int
+	windowWidth  int
+	windowEnd    int
+	userScrolled bool
+	// windowPrePrompt is the most recent prompt entirely above the painted
+	// window; windowPrePending is whether that prompt is a steer or queued
+	// follow-up the loop has not ingested yet, so the seam pin is as honest
+	// about delivery as the in-stream row it outlived (yaah-1616.7).
+	windowPrePrompt  string
+	windowPrePending bool
 	// itemsEnd is the first row after the last painted item, where the
 	// window's items stop and the bottom seam begins. The row→item inverse
 	// bounds on it, not on len(rows): a bottom-seam row belongs to no item, and
@@ -351,10 +356,13 @@ func (m *Model) ItemRow(i int) (int, bool) {
 // painted row has scrolled past the viewport top, so the in-stream copy
 // at the top row and the pin never double-render (yaah-983). Above the
 // painted window the last pre-window prompt takes over, so the pin
-// survives the seam in every shape.
+// survives the seam in every shape — and it carries the pre-window prompt's
+// own pending state, so a steer scrolled out of the window does not pin as
+// delivered.
 func (m *Model) PinFor(row int) (want string, pending bool) {
 	if m.start > 0 {
 		want = m.windowPrePrompt
+		pending = m.windowPrePending
 	}
 	if n := len(m.anchors); n > 0 {
 		// The last anchor strictly above the viewport top.

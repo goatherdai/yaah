@@ -812,14 +812,22 @@ const WakeDigestPrefix = "[WATCH] "
 const wakeDigestTrailer = "This is a harness wake, not a message from the user."
 
 // IsWakeDigest reports whether a persisted user row is a wake digest: the
-// prefix, at least one bullet line, and the trailer sentence. It is deliberately
+// prefix, at least one bullet line in the digest BODY (above the trailer
+// sentence), and the trailer sentence itself. The bullet must precede the
+// trailer because digestText writes every bullet before it closes with the
+// sentence: text that carries the sentence and then a bullet of its own is an
+// operator prompt that quoted a digest, not a digest. It is deliberately
 // strict — a false negative replays the row as an ordinary user prompt (the text
 // survives), while a false positive would swallow whatever the operator typed.
 func IsWakeDigest(content string) bool {
-	if !strings.HasPrefix(content, WakeDigestPrefix) || !strings.Contains(content, wakeDigestTrailer) {
+	if !strings.HasPrefix(content, WakeDigestPrefix) {
 		return false
 	}
-	for _, line := range strings.Split(content, "\n") {
+	body, _, ok := strings.Cut(content, wakeDigestTrailer)
+	if !ok {
+		return false
+	}
+	for _, line := range strings.Split(body, "\n") {
 		if strings.HasPrefix(line, "- ") {
 			return true
 		}
@@ -837,6 +845,9 @@ func IsWakeDigest(content string) bool {
 // TestSummaryFromDigestRoundTrips; hostile ids and predicates by
 // TestSummaryFromDigestHostileInput. It never touches the model-facing path: the
 // live event carries the typed summary, and Text stays byte-for-byte unchanged.
+// An until clause is stripped only where the layout makes it structural (see
+// stripUntilClause, which also records the one On shape the format cannot tell
+// apart from a clause).
 func SummaryFromDigest(digest string) string {
 	if !IsWakeDigest(digest) {
 		return ""
@@ -870,16 +881,57 @@ func SummaryFromDigest(digest string) string {
 			rest = rest[:i]
 		}
 		// An until clause is appended inside the same parentheses, after the
-		// predicate; stripping from its LAST occurrence keeps a predicate that
-		// itself contains " until ".
-		if i := strings.LastIndex(rest, " until "); i >= 0 {
-			rest = rest[:i]
+		// predicate (see stripUntilClause for how the two are told apart).
+		if on, ok := stripUntilClause(rest); ok {
+			rest = on
 		}
 		if rest != "" {
 			conds = append(conds, rest)
 		}
 	}
 	return strings.Join(conds, " · ")
+}
+
+// untilSeparator is what digestText writes between a predicate and its
+// optional until clause, both inside one pair of parentheses.
+const untilSeparator = " until "
+
+// stripUntilClause splits a bullet's predicate text at an " until " that
+// separates the predicate from its until clause, reporting whether it found
+// one. The digest layout is `(<on>[ until <until>])` and neither half is
+// escaped, so the separator alone cannot mark the boundary: a predicate may
+// contain " until " itself (an operator's "command:wait until the tests pass").
+// What can mark it is the clause's own shape — an until clause is a predicate
+// spec of the source's condition vocabulary, so the text after the separator is
+// only taken as a clause when it parses as a valid condition for the
+// predicate's source (parseSpec's vocabulary, not a list invented here:
+// exit_zero / exit:<n> / regex:<re> / contains:<text> for commands,
+// status:<code> / status:<n>xx / regex:<re> / contains:<text> for http,
+// exists / regex:<re> / contains:<text> for files). The scan runs right to
+// left so a predicate that carries its own " until " keeps it and the real
+// clause still comes off.
+//
+// Residual ambiguity, which the persisted format cannot express: a predicate
+// that ENDS in a well-formed clause for its own source — an On of
+// "file:tmp/ci-green until exists" armed with no Until — is indistinguishable
+// from a predicate followed by a clause, and is read as carrying the clause.
+// This is the safe direction: an On reading a file that happens not to exist
+// yet is the same predicate either way, and a genuine clause is never left in
+// the summary.
+func stripUntilClause(text string) (string, bool) {
+	i := strings.LastIndex(text, untilSeparator)
+	for i >= 0 {
+		on, clause := text[:i], strings.TrimSpace(text[i+len(untilSeparator):])
+		if clause != "" {
+			if src, target, err := ParseOn(on); err == nil {
+				if _, err := parseCondition(src, target, clause); err == nil {
+					return on, true
+				}
+			}
+		}
+		i = strings.LastIndex(text[:i], untilSeparator)
+	}
+	return text, false
 }
 
 func recordOf(w *armedWatch) WatchRecord {

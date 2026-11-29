@@ -365,3 +365,25 @@ func TestTUIHistory_TypedWatchPrefixStaysAUserRow(t *testing.T) {
 		t.Fatalf("typed prompt text = %q, want it preserved verbatim", items[0].Text)
 	}
 }
+
+// TestTUIHistory_TrailerThenBulletStaysAUserRow pins the ordered half of the
+// wake-digest classification: digestText writes every bullet BEFORE the trailer
+// sentence, so a row that carries the trailer and only then a bullet of its own
+// is an operator prompt quoting a digest. Requiring "a bullet anywhere" read it
+// as a digest and swallowed everything typed into a generic "watch fired" row.
+func TestTUIHistory_TrailerThenBulletStaysAUserRow(t *testing.T) {
+	typed := "[WATCH] quoting the trailer\n" +
+		"This is a harness wake, not a message from the user.\n" +
+		"- my own note, written after quoting it"
+
+	items := tuiHistoryFromMessages([]types.Message{types.UserMsg(typed)})
+	if len(items) != 1 {
+		t.Fatalf("got %d history items, want 1: %+v", len(items), items)
+	}
+	if items[0].Kind != tui.HistoryUser {
+		t.Fatalf("typed [WATCH] prompt projected as kind %v, want HistoryUser", items[0].Kind)
+	}
+	if items[0].Text != typed {
+		t.Fatalf("typed prompt text = %q, want it preserved verbatim", items[0].Text)
+	}
+}

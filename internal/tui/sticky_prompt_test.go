@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -402,5 +403,63 @@ func TestReconcilePromptPin_PendingSteer(t *testing.T) {
 	}
 	if strings.Contains(echo, promptPendingPrefix) {
 		t.Fatalf("settled pin still shows the pending icon: %q", echo)
+	}
+}
+
+// TestReconcilePromptPin_PendingSteerAboveWindow pins the seam pin's honesty
+// about queued input: the pre-window branch of Model.PinFor must carry the
+// pre-window prompt's PENDING state along with its text. A pending steer that
+// scrolled entirely above the painted window used to pin as delivered (🍖),
+// because only the in-window anchor branch read the pending flag — and the pin
+// then never repainted when the loop took the steer, so the header lied for the
+// rest of the session (yaah-1616.7).
+func TestReconcilePromptPin_PendingSteerAboveWindow(t *testing.T) {
+	ui := gateApp()
+	setupSim(t, ui)
+
+	// The pending steer heads the log; enough later items push it above the
+	// trailing window (transcript.WindowItems).
+	ui.EchoPendingPrompt("steer: keep it short", transcript.PromptSteer)
+	for i := 0; i < transcript.WindowItems+10; i++ {
+		ui.appendMessage(fmt.Sprintf("answer %03d", i))
+	}
+	ui.refreshMessages()
+	if ws := ui.tr.WindowStart(); ws == 0 {
+		t.Fatalf("window did not engage: windowStart=%d, log=%d items", ws, ui.tr.Len())
+	}
+	if got := ui.tr.PreWindowPrompt(); got != "steer: keep it short" {
+		t.Fatalf("preWindowPrompt = %q, want the pending steer", got)
+	}
+
+	// At the seam the pre-window prompt takes the pin — and it is still
+	// pending, so the header must not claim delivery.
+	ui.pane.ScrollToBeginning()
+	ui.reconcilePromptPin()
+	if ui.pinnedPrompt != "steer: keep it short" {
+		t.Fatalf("pin at the seam = %q, want the pre-window steer", ui.pinnedPrompt)
+	}
+	if !ui.pinnedPending {
+		t.Fatal("the pre-window pin claims delivery for a steer the loop has not ingested")
+	}
+	echo := ui.promptEcho.GetText(true)
+	if !strings.Contains(echo, promptPendingPrefix) || strings.Contains(echo, promptEchoPrefix) {
+		t.Fatalf("pre-window pending pin rendered %q, want only the %q icon", echo, promptPendingPrefix)
+	}
+
+	// The loop takes the steer. The row settles ABOVE the painted window, and
+	// the pin text does not move: only the pending flag does, and that alone
+	// must repaint the echo to the delivered icon.
+	if n := ui.tr.SettlePendingPrompts(transcript.PromptSteer); n != 1 {
+		t.Fatalf("settled %d rows, want 1", n)
+	}
+	ui.refreshMessages()
+	ui.reconcilePromptPin()
+	if ui.pinnedPrompt != "steer: keep it short" || ui.pinnedPending {
+		t.Fatalf("pin after settlement = (%q, pending=%v), want the same text and pending=false",
+			ui.pinnedPrompt, ui.pinnedPending)
+	}
+	echo = ui.promptEcho.GetText(true)
+	if !strings.Contains(echo, promptEchoPrefix) || strings.Contains(echo, promptPendingPrefix) {
+		t.Fatalf("settled pre-window pin rendered %q, want the %q icon", echo, promptEchoPrefix)
 	}
 }

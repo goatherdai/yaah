@@ -182,3 +182,98 @@ func TestManagerDeliversTypedSummary(t *testing.T) {
 		t.Fatal("no wake was delivered")
 	}
 }
+
+// TestSummaryFromDigestUntilBoundary pins where an until clause starts. The
+// persisted layout is `(<on>[ until <until>])` and neither half is escaped, so
+// the separator alone cannot mark the boundary: a PREDICATE that contains
+// " until " must survive the round trip (Robin: the unconditioned On was
+// truncated from its last " until ", so a resumed fire row showed a predicate
+// the live one never had) while a real clause still comes off. The clause's own
+// shape is the discriminator: it only counts when it parses as a valid until
+// condition for the predicate's source.
+func TestSummaryFromDigestUntilBoundary(t *testing.T) {
+	cases := []struct {
+		name string
+		on   string
+		// until is empty when the watch carried no clause at all.
+		until string
+		// want is the summary the restored row must show. Unless ambiguous is
+		// set it is also exactly what the live event carried, so the replay
+		// matches the live row.
+		want      string
+		ambiguous bool
+	}{
+		{
+			name: "on containing until, no clause",
+			on:   "command:wait until the tests pass",
+			want: "command:wait until the tests pass",
+		},
+		{
+			name:  "real clause still strips",
+			on:    "command:go test ./...",
+			until: "exit_zero",
+			want:  "command:go test ./...",
+		},
+		{
+			name:  "clause after an on containing until",
+			on:    "command:wait until green",
+			until: "regex:PASS",
+			want:  "command:wait until green",
+		},
+		{
+			// A source scheme is not a valid clause for any source, so this On
+			// keeps its tail rather than losing five bytes it never had a
+			// clause for.
+			name: "on ending in until time:5m, no clause",
+			on:   "command:wait until time:5m",
+			want: "command:wait until time:5m",
+		},
+		{
+			// The residual ambiguity the format cannot express: an On that ENDS
+			// in a well-formed clause for its own source is indistinguishable
+			// from a predicate followed by a clause, and reads as carrying one
+			// (see stripUntilClause). Pinned so the reading is a decision.
+			name:      "on ending in a valid clause, no clause",
+			on:        "file:tmp/ci-green until exists",
+			want:      "file:tmp/ci-green",
+			ambiguous: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pending := []firedWatch{{
+				id:       "w1",
+				spec:     Spec{On: tc.on, Until: tc.until},
+				evidence: Evidence{Kind: "watch", Status: "fired"},
+			}}
+			digest := digestText(pending)
+			if got := SummaryFromDigest(digest); got != tc.want {
+				t.Fatalf("SummaryFromDigest = %q, want %q\ndigest = %q", got, tc.want, digest)
+			}
+			if !tc.ambiguous {
+				if got, live := SummaryFromDigest(digest), digestSummary(pending); got != live {
+					t.Fatalf("restored summary %q != live summary %q\ndigest = %q", got, live, digest)
+				}
+			}
+		})
+	}
+}
+
+// TestIsWakeDigestBulletBeforeTrailer pins the ordered halves of the bullet
+// check: digestText writes every bullet BEFORE the trailer sentence, so a row
+// that carries the trailer and only then a bullet is an operator prompt quoting
+// a digest — misreading it swallowed whatever was typed into a "watch fired"
+// row.
+func TestIsWakeDigestBulletBeforeTrailer(t *testing.T) {
+	if IsWakeDigest(WakeDigestPrefix + "armed watch fired:\nThis is a harness wake, not a message from the user.\n- my own note after quoting it") {
+		t.Error("IsWakeDigest accepted a row whose only bullet follows the trailer")
+	}
+	real := digestText([]firedWatch{{
+		id:       "w1",
+		spec:     Spec{On: "time:1s"},
+		evidence: Evidence{Kind: "watch", Status: "fired"},
+	}})
+	if !IsWakeDigest(real) {
+		t.Fatalf("IsWakeDigest rejected a real digest: %q", real)
+	}
+}
