@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.235.0](https://github.com/goatherdai/yaah/compare/v0.234.0...v0.235.0) (2026-11-29)
+
+
+### Features
+
+* **dispatch:** per-dispatch work-unit routing ([#511](https://github.com/goatherdai/yaah/issues/511)) ([0bee88d](https://github.com/goatherdai/yaah/commit/0bee88db7e42a66b74281fd28c12be8000b16d03))
+
 ## [0.234.0](https://github.com/goatherdai/yaah/compare/v0.233.3...v0.234.0) (2026-11-29)
 
 
