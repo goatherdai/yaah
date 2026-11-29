@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.235.3](https://github.com/goatherdai/yaah/compare/v0.235.2...v0.235.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* **supervision:** close the redirect claim window at sequence teardown (yaah-v7ce) ([#516](https://github.com/goatherdai/yaah/issues/516)) ([040bccb](https://github.com/goatherdai/yaah/commit/040bccb1a858c2ffc4d69a7cb107fd026254a8d5))
+
 ## [0.235.2](https://github.com/goatherdai/yaah/compare/v0.235.1...v0.235.2) (2026-11-29)
 
 
