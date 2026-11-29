@@ -14,11 +14,28 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/goatherdai/yaah/internal/cwdpath"
 	"github.com/goatherdai/yaah/internal/tools"
 )
 
 func TestSessionPathRootIsOnlyTheRepoTopLevel(t *testing.T) {
-	repo := newCmdGitRepo(t)
+	// Spell the fixture root the way production canonicalizes it, so the
+	// fixture and the code under test agree on every platform by construction
+	// rather than by luck. cwdpath.Canonical is that spelling: sessionPathRoot's
+	// gate compares cwdpath.Canonical(root) against dispatch.CanonicalRepoRoot's
+	// answer — which is cwdpath.Canonical applied to git's own reply — and the
+	// validator it reads canonicalizes a configured WorkspaceRoot with the same
+	// filepath.Abs + filepath.EvalSymlinks. A canonical root is therefore a fixed
+	// point of every half, and the cwd half, which sessionPathRoot returns
+	// verbatim, is already the one spelling that comparison resolves to. Two
+	// hosts need it: macOS, where the temp directory is a symlink (/var ->
+	// /private/var), and Windows, where t.TempDir() is an 8.3 short name
+	// (C:\Users\RUNNER~1) that EvalSymlinks resolves to the long spelling
+	// (C:\Users\runneradmin).
+	repo, err := cwdpath.Canonical(newCmdGitRepo(t))
+	if err != nil {
+		t.Fatalf("canonicalize fixture repo: %v", err)
+	}
 	sub := filepath.Join(repo, "internal", "tools")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatalf("mkdir %s: %v", sub, err)

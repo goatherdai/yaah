@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -16,6 +17,22 @@ import (
 // fixture directory is involved.
 const testWorkspaceRoot = "/home/dev/yaah"
 
+// skipRewriteOnWindows skips a fixture whose expectation is a REWRITE of the
+// prompt. The rewrite is documented passthrough on Windows (bead yaah-tqqp),
+// for two independent reasons: the scanner's token set excludes ':' so a
+// drive-letter root is never a token prefix, and filepath.Abs turns the
+// unix-style root below into a drive path that no token in these prompts
+// starts with. Neither is a defect to work around here —
+// internal/prompts/tools/delegate.md states the limitation — so the fixture is
+// skipped there and keeps running everywhere else. A fixture that asserts the
+// PASSTHROUGH must not call this: passthrough is exactly what Windows does.
+func skipRewriteOnWindows(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the prompt rewrite is documented passthrough on Windows: the lexical scanner excludes ':' so a drive-letter root never matches (yaah-tqqp)")
+	}
+}
+
 // TestRepoRelativePrompt pins the rewrite rules one at a time, so removing any
 // rule fails here rather than surfacing as a wasted sub-agent turn.
 func TestRepoRelativePrompt(t *testing.T) {
@@ -23,16 +40,23 @@ func TestRepoRelativePrompt(t *testing.T) {
 		name   string
 		prompt string
 		want   string
+		// rewrite marks a case whose expected output is a REWRITE. It is
+		// skipped on Windows, where the rewrite is documented passthrough (see
+		// skipRewriteOnWindows); the passthrough cases run on every platform
+		// and assert exactly the behaviour Windows has.
+		rewrite bool
 	}{
 		{
-			name:   "host-absolute under root becomes repo-relative",
-			prompt: "read " + testWorkspaceRoot + "/internal/tools/delegate.go first",
-			want:   "read internal/tools/delegate.go first",
+			name:    "host-absolute under root becomes repo-relative",
+			prompt:  "read " + testWorkspaceRoot + "/internal/tools/delegate.go first",
+			want:    "read internal/tools/delegate.go first",
+			rewrite: true,
 		},
 		{
-			name:   "every occurrence is rewritten",
-			prompt: "a " + testWorkspaceRoot + "/a.go b " + testWorkspaceRoot + "/internal/b.go c",
-			want:   "a a.go b internal/b.go c",
+			name:    "every occurrence is rewritten",
+			prompt:  "a " + testWorkspaceRoot + "/a.go b " + testWorkspaceRoot + "/internal/b.go c",
+			want:    "a a.go b internal/b.go c",
+			rewrite: true,
 		},
 		{
 			name:   "absolute outside the root is untouched",
@@ -60,19 +84,22 @@ func TestRepoRelativePrompt(t *testing.T) {
 			want:   "the workspace is " + testWorkspaceRoot + "/ ok",
 		},
 		{
-			name:   "surrounding punctuation and quoting survive",
-			prompt: `see ("` + testWorkspaceRoot + `/a.go"), [` + "`" + testWorkspaceRoot + `/b.go` + "`" + `] and <` + testWorkspaceRoot + `/c.go>; done.`,
-			want:   `see ("a.go"), [` + "`b.go`" + `] and <c.go>; done.`,
+			name:    "surrounding punctuation and quoting survive",
+			prompt:  `see ("` + testWorkspaceRoot + `/a.go"), [` + "`" + testWorkspaceRoot + `/b.go` + "`" + `] and <` + testWorkspaceRoot + `/c.go>; done.`,
+			want:    `see ("a.go"), [` + "`b.go`" + `] and <c.go>; done.`,
+			rewrite: true,
 		},
 		{
-			name:   "labels before a path are not glued on",
-			prompt: "path:" + testWorkspaceRoot + "/a.go:12 root=" + testWorkspaceRoot + "/b.go",
-			want:   "path:a.go:12 root=b.go",
+			name:    "labels before a path are not glued on",
+			prompt:  "path:" + testWorkspaceRoot + "/a.go:12 root=" + testWorkspaceRoot + "/b.go",
+			want:    "path:a.go:12 root=b.go",
+			rewrite: true,
 		},
 		{
-			name:   "trailing punctuation stays with the path",
-			prompt: "see " + testWorkspaceRoot + "/a.go.",
-			want:   "see a.go.",
+			name:    "trailing punctuation stays with the path",
+			prompt:  "see " + testWorkspaceRoot + "/a.go.",
+			want:    "see a.go.",
+			rewrite: true,
 		},
 		{
 			name:   "a token merely ending in the root is not rewritten",
@@ -112,6 +139,9 @@ func TestRepoRelativePrompt(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.rewrite {
+				skipRewriteOnWindows(t)
+			}
 			if got := repoRelativePrompt(tc.prompt, testWorkspaceRoot); got != tc.want {
 				t.Fatalf("repoRelativePrompt(%q) = %q, want %q", tc.prompt, got, tc.want)
 			}
@@ -119,6 +149,7 @@ func TestRepoRelativePrompt(t *testing.T) {
 	}
 
 	t.Run("trailing-slash root spelling still matches", func(t *testing.T) {
+		skipRewriteOnWindows(t)
 		prompt := "read " + testWorkspaceRoot + "/a.go"
 		if got, want := repoRelativePrompt(prompt, testWorkspaceRoot+"/"), "read a.go"; got != want {
 			t.Fatalf("repoRelativePrompt(%q, root with trailing slash) = %q, want %q", prompt, got, want)
@@ -157,7 +188,17 @@ func TestRepoRelativePrompt(t *testing.T) {
 // symlinked spelling of the root are rewritten: a session can be started under
 // a link while its tool results print the real path.
 func TestRepoRelativePromptSymlinkedRoot(t *testing.T) {
-	real := t.TempDir()
+	skipRewriteOnWindows(t)
+	// Resolve the target before building the prompt. sessionRootPrefixes holds
+	// the link spelling plus the link's RESOLVED target, which the two-token
+	// contract below tests. On a host where the temp directory is itself a
+	// symlink (macOS /var -> /private/var) an unresolved target is a THIRD
+	// spelling the helper never promised, so the fixture must not carry it. The
+	// rewrite itself is passthrough on Windows, hence the skip above.
+	real, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatalf("resolve temp dir: %v", err)
+	}
 	link := filepath.Join(t.TempDir(), "link")
 	if err := os.Symlink(real, link); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
@@ -177,6 +218,7 @@ func TestRepoRelativePromptSymlinkedRoot(t *testing.T) {
 // dispatch's world being cut from the SAME repository as the root
 // (TestExecute_RewriteIsGatedOnTheDispatchWorldRepo pins the other side).
 func TestExecute_RewritesWorkspacePathsInForwardedPrompt(t *testing.T) {
+	skipRewriteOnWindows(t)
 	root := newTestGitRepo(t)
 	var got string
 	tt := &DelegateTool{
@@ -187,8 +229,18 @@ func TestExecute_RewritesWorkspacePathsInForwardedPrompt(t *testing.T) {
 			return "ok", nil
 		},
 	}
-	body := `{"description":"d","role":"developer","prompt":"fix ` + root + `/internal/tools/delegate.go (not /etc/hosts)"}`
-	if _, err := tt.Execute(context.Background(), body); err != nil {
+	// Marshal the arguments instead of interpolating the path into a JSON
+	// literal: on Windows the separator is a backslash and "\U" is not a valid
+	// JSON escape, so a concatenated body is rejected before the tool runs.
+	args, err := json.Marshal(map[string]any{
+		"description": "d",
+		"role":        "developer",
+		"prompt":      "fix " + root + "/internal/tools/delegate.go (not /etc/hosts)",
+	})
+	if err != nil {
+		t.Fatalf("marshal args: %v", err)
+	}
+	if _, err := tt.Execute(context.Background(), string(args)); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
 	if want := "fix internal/tools/delegate.go (not /etc/hosts)"; got != want {
@@ -204,7 +256,7 @@ func TestExecute_RewritesWorkspacePathsInForwardedPrompt(t *testing.T) {
 				return "ok", nil
 			},
 		}
-		if _, err := bare.Execute(context.Background(), body); err != nil {
+		if _, err := bare.Execute(context.Background(), string(args)); err != nil {
 			t.Fatalf("Execute: %v", err)
 		}
 		if want := root + "/internal/tools/delegate.go"; !strings.Contains(got, want) {
@@ -217,6 +269,10 @@ func TestExecute_RewritesWorkspacePathsInForwardedPrompt(t *testing.T) {
 // 64 KiB cap bounds what the model sent, so a brief that would only fit once
 // its workspace paths are stripped is still refused.
 func TestExecute_PromptCapAppliesBeforeTheRewrite(t *testing.T) {
+	// The fixture needs the cap to hold BEFORE a rewrite that shrinks the
+	// prompt, and the rewrite is documented passthrough on Windows (see
+	// skipRewriteOnWindows), so the ordering is only observable here.
+	skipRewriteOnWindows(t)
 	tt := &DelegateTool{
 		RoleNames:     []string{"developer"},
 		WorkspaceRoot: testWorkspaceRoot,
@@ -368,17 +424,33 @@ func TestPromptRoot(t *testing.T) {
 // world is cut from is resolved there rather than in this tool.
 func TestExecute_RewriteIsGatedOnTheDispatchWorldRepo(t *testing.T) {
 	// brief names an absolute path under root; the child's world is a worktree
-	// of some repository.
-	brief := func(root string) string {
-		return `{"description":"d","prompt":"fix ` + root + `/internal/tools/delegate.go","role":"developer"`
+	// of some repository. The arguments are marshalled rather than
+	// interpolated, so a Windows root (C:\...) reaches Execute as valid JSON
+	// instead of "invalid character 'U' in string escape code".
+	brief := func(t *testing.T, root string, extra map[string]any) string {
+		t.Helper()
+		args := map[string]any{
+			"description": "d",
+			"prompt":      "fix " + root + "/internal/tools/delegate.go",
+			"role":        "developer",
+		}
+		for k, v := range extra {
+			args[k] = v
+		}
+		body, err := json.Marshal(args)
+		if err != nil {
+			t.Fatalf("marshal args: %v", err)
+		}
+		return string(body)
 	}
 
 	t.Run("a world cut from the session's repository rewrites", func(t *testing.T) {
+		skipRewriteOnWindows(t)
 		runner := &sessionRunner{}
 		rt := newRetainedTestEnv(t, runner)
 		tt := &DelegateTool{RoleNames: []string{"developer"}, Runner: runner.run(), Retained: &rt, WorkspaceRoot: rt.RepoPath}
 
-		if _, err := tt.Execute(context.Background(), brief(rt.RepoPath)+`}`); err != nil {
+		if _, err := tt.Execute(context.Background(), brief(t, rt.RepoPath, nil)); err != nil {
 			t.Fatalf("Execute: %v", err)
 		}
 		if len(runner.prompts) != 1 {
@@ -398,7 +470,7 @@ func TestExecute_RewriteIsGatedOnTheDispatchWorldRepo(t *testing.T) {
 		rt := newRetainedTestEnv(t, runner)
 		tt := &DelegateTool{RoleNames: []string{"developer"}, Runner: runner.run(), Retained: &rt, WorkspaceRoot: sessionRoot}
 
-		if _, err := tt.Execute(context.Background(), brief(sessionRoot)+`}`); err != nil {
+		if _, err := tt.Execute(context.Background(), brief(t, sessionRoot, nil)); err != nil {
 			t.Fatalf("Execute: %v", err)
 		}
 		if len(runner.prompts) != 1 {
@@ -429,7 +501,7 @@ func TestExecute_RewriteIsGatedOnTheDispatchWorldRepo(t *testing.T) {
 			WorkUnits:     manager,
 			WorkspaceRoot: sessionRoot,
 		}
-		if _, err := tt.Execute(context.Background(), brief(sessionRoot)+`,"work_unit":"wu:beta"}`); err != nil {
+		if _, err := tt.Execute(context.Background(), brief(t, sessionRoot, map[string]any{"work_unit": "wu:beta"})); err != nil {
 			t.Fatalf("Execute: %v", err)
 		}
 		if len(sessRunner.prompts) != 0 {
