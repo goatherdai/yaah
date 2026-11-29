@@ -6,7 +6,6 @@ import (
 	"github.com/goatherdai/yaah/internal/tui/components/banner"
 	"github.com/goatherdai/yaah/internal/tui/components/infopane"
 	"github.com/goatherdai/yaah/internal/tui/components/input"
-	"github.com/goatherdai/yaah/internal/tui/components/rule"
 	localTodo "github.com/goatherdai/yaah/internal/tui/components/todo"
 	"github.com/rivo/tview"
 )
@@ -25,9 +24,9 @@ func (t *App) buildUI() {
 	t.pane.SetMouseCapture(t.paneMouseCapture)
 	// Frameless true black (#000000): the fill runs to the pane's full
 	// rect — out to where a border line would sit. Terminal themes may
-	// remap ANSI color 0, so the pane uses RGB black; the echo and rule
-	// keep ANSI ColorBlack, whose terminal-rendered shade the owner
-	// prefers for the pin.
+	// remap ANSI color 0, so the pane uses RGB black; the echo keeps
+	// ANSI ColorBlack, whose terminal-rendered shade the owner prefers
+	// for the pin.
 	convoBg := tcell.NewRGBColor(0, 0, 0)
 	t.pane.SetBackgroundColor(convoBg)
 	// Top/bottom padding rows become half-block edges (Pane.Draw), so the
@@ -91,22 +90,6 @@ func (t *App) buildUI() {
 	// below the header, gone together with the banner on :banner.
 	t.Header.AddItem(t.Banner, 0, 0, bannerLines, 1, 0, 0, false)
 
-	// The separator line under the sticky prompt pin, shown only while
-	// the pin is (SetCurrentPrompt shows it, hidePromptEcho collapses
-	// it) — a rule, not a blank row, so the anchored question reads as
-	// chrome above the conversation rather than floating in it. Both the
-	// echo and the rule start at height 0: no pin is up at startup, and
-	// reconcilePromptPin early-returns while both stay empty, so a
-	// nonzero seed would paint an empty echo row and a stray rule
-	// until the first prompt scrolls under the header.
-	// Themed so the line reads as the content region's top border — a
-	// single full-width edge under the pin, no sides or bottom.
-	ruleColor := t.Theme.PinRule
-	if t.Theme.NoColor {
-		ruleColor = ""
-	}
-	t.promptRule = rule.New(ruleColor)
-	t.promptRule.SetBackgroundColor(tcell.ColorBlack)
 	messagesCol := tview.NewFlex().
 		SetDirection(tview.FlexRow).
 		AddItem(t.pane, 0, 1, false)
@@ -128,7 +111,6 @@ func (t *App) buildUI() {
 	body := tview.NewFlex().
 		SetDirection(tview.FlexRow).
 		AddItem(t.promptEcho, 0, 0, false).
-		AddItem(t.promptRule, 0, 0, false).
 		AddItem(columns, 0, 1, true)
 	t.body = body
 

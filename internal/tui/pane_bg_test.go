@@ -11,8 +11,8 @@ import (
 // ANSI ColorBlack: terminal themes may remap ANSI color 0 to a non-black
 // shade, and the capture-at-construction idiom alone would pick up that
 // ANSI black (or transparency, since the global primitive background is
-// ColorDefault after any buildUI). The echo and rule deliberately keep
-// ANSI ColorBlack — the owner prefers their terminal-rendered shade.
+// ColorDefault after any buildUI). The echo deliberately keeps ANSI
+// ColorBlack — the owner prefers its terminal-rendered shade.
 func TestConversationPaneIsTrueBlack(t *testing.T) {
 	saved := tview.Styles.PrimitiveBackgroundColor
 	tview.Styles.PrimitiveBackgroundColor = tcell.ColorDefault
@@ -23,7 +23,6 @@ func TestConversationPaneIsTrueBlack(t *testing.T) {
 	}
 	for name, bg := range map[string]tcell.Color{
 		"echo": ui.promptEcho.GetBackgroundColor(),
-		"rule": ui.promptRule.GetBackgroundColor(),
 	} {
 		if bg != tcell.ColorBlack {
 			t.Errorf("%s background = %v, want ANSI ColorBlack", name, bg)

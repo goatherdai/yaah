@@ -13,7 +13,6 @@ The app is a `Pages → Flex` hierarchy owned by the `App` struct in
 │ Header (banner only)                         │
 ├──────────────────────────────────────────────┤
 │ Prompt echo (sticky, full width)             │
-│ ──────────────────────────────────────────── │
 ├───────────────────────────┬──────────────────┤
 │ Conversation (true black) │ Info pane        │
 │ (messages / tool blocks / │ (session, context│
@@ -49,10 +48,8 @@ The bottom three rows are **dedicated**:
 
 The **prompt echo** is a `TextView` spanning the full body width above both
 columns, showing the current user prompt so it never scrolls away; it grows
-from 1 to at most 3 rows. A themed rule (yellow in the dark palette) runs
-beneath it as the content region's top edge, collapsing with the pin. When
-the pin appears it pushes both columns down equally, so the conversation and
-Info pane tops stay level.
+from 1 to at most 3 rows. When the pin appears it pushes both columns down
+equally, so the conversation and Info pane tops stay level.
 
 ## Conversation pane and scrollbar
 

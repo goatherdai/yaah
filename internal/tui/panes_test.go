@@ -86,9 +86,9 @@ func TestSetEphemeral_ClearsAfterTTL(t *testing.T) {
 }
 
 // TestPromptEchoSeamSpacer pins the seam between the sticky prompt echo
-// and the messages content: the rule row plus the pane's half-block top
-// edge — scrolled conversation content must never butt up against the
-// user's question line.
+// and the messages content: the pane's half-block top edge — scrolled
+// conversation content must never butt up against the user's question
+// line.
 func TestPromptEchoSeamSpacer(t *testing.T) {
 	ui := New("test")
 	ui.SetCurrentPrompt("q")
@@ -98,8 +98,8 @@ func TestPromptEchoSeamSpacer(t *testing.T) {
 
 	_, ey, _, eh := ui.promptEcho.GetRect()
 	_, my, _, _ := ui.pane.GetInnerRect()
-	if gap := my - (ey + eh); gap != 2 {
-		t.Errorf("expected rule row + half-block edge (2 rows) between prompt echo and messages content, got %d", gap)
+	if gap := my - (ey + eh); gap != 1 {
+		t.Errorf("expected the half-block edge row (1) between prompt echo and messages content, got %d", gap)
 	}
 }
 
@@ -157,47 +157,6 @@ func TestHeaderPaddingRow(t *testing.T) {
 	}
 	if _, ny, _, _ := ui.pane.GetInnerRect(); ny != shownPaneY {
 		t.Errorf("re-shown header moved the pane: top row %d, want %d", ny, shownPaneY)
-	}
-}
-
-// TestPromptSeamRule pins the separator rule under the sticky prompt
-// pin: one painted row while the pin is up, nothing once it clears, and
-// the rule — not a blank row — is what the conversation scrolls under.
-func TestPromptSeamRule(t *testing.T) {
-	ui := New("test")
-	ui.SetCurrentPrompt("q")
-	sim := newPaneSim(t, 120, 30)
-	ui.Root.SetRect(0, 0, 120, 30)
-	ui.Root.Draw(sim)
-
-	rx, ry, rw, rh := ui.promptRule.GetRect()
-	if rh != 1 || rw <= 0 {
-		t.Fatalf("rule rect while the pin is shown = %dx%d at (%d,%d), want 1 row", rw, rh, rx, ry)
-	}
-	_, ey, _, eh := ui.promptEcho.GetRect()
-	_, oy, _, _ := ui.pane.GetRect()
-	if ry != ey+eh {
-		t.Errorf("rule row %d does not abut the pin's bottom row %d", ry, ey+eh)
-	}
-	// The pane's outer top abuts the rule; its content sits one row
-	// lower, behind the top border.
-	if oy != ry+1 {
-		t.Errorf("conversation pane top row %d does not abut the rule row %d", oy, ry)
-	}
-	sim.Show()
-	cells, w, _ := sim.GetContents()
-	for x := rx; x < rx+rw; x++ {
-		i := ry*w + x
-		if i >= len(cells) || len(cells[i].Runes) == 0 || cells[i].Runes[0] != '─' {
-			t.Fatalf("rule row %d col %d is not a separator rune", ry, x)
-		}
-	}
-
-	ui.SetCurrentPrompt("")
-	ui.Root.Draw(sim)
-	_, _, _, rh = ui.promptRule.GetRect()
-	if rh != 0 {
-		t.Errorf("rule height after the pin clears = %d, want 0", rh)
 	}
 }
 

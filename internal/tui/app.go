@@ -14,7 +14,6 @@ import (
 	"github.com/goatherdai/yaah/internal/tui/components/command"
 	"github.com/goatherdai/yaah/internal/tui/components/input"
 	"github.com/goatherdai/yaah/internal/tui/components/mcpinfo"
-	"github.com/goatherdai/yaah/internal/tui/components/rule"
 	"github.com/goatherdai/yaah/internal/tui/components/subagent"
 	"github.com/goatherdai/yaah/internal/tui/transcript"
 	"github.com/goatherdai/yaah/internal/worldinfo"
@@ -107,10 +106,6 @@ type App struct {
 	Banner     *tview.TextView
 	Input      *tview.TextArea
 	promptEcho *tview.TextView
-	// promptRule is the separator line under the sticky prompt pin; it
-	// shows only while the pin does (see SetCurrentPrompt and
-	// reconcilePromptPin).
-	promptRule *rule.Rule
 	prompt     *input.Prompt
 
 	// bannerLines is the banner TextView's fixed line count (figlet art
