@@ -451,14 +451,14 @@ func (r *Registry) ConsumeRedirectOrClose(scopeID string, gen uint64) (RedirectR
 // CloseGeneration ends the generation's redirect claimability without
 // consuming a pending claim and without unregistering: a Redirect against
 // the scope is refused with ErrNoRun even though the registration is still
-// live. It is the sequence teardown's close: the terminal breaks out of a
-// dispatch's adoption loop (a halt that won over an adopted redirect, a
-// failed revert rollback) once left the generation registered and open
-// until UnregisterGeneration — and a redirect claimed in that gap was
-// reported as starting a successor and then silently dropped with the
-// registration (yaah-v7ce, the srl6 residual). Closing at the break makes
-// the refusal honest. Generation-checked like every teardown verb, so a
-// stale call can never close a successor's fresh registration.
+// live. The runner calls it at every terminal point of a dispatch's
+// adoption loop — the halt-wins breaks close at the break, the failed
+// revert and unadopted exits through the end-of-sequence cut — so a
+// redirect claimed before the removal is refused honestly instead of
+// claimed, reported as starting a successor, and then silently dropped
+// with the registration (yaah-v7ce, the srl6 residual).
+// Generation-checked like every teardown verb, so a stale call can never
+// close a successor's fresh registration.
 func (r *Registry) CloseGeneration(scopeID string, gen uint64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
