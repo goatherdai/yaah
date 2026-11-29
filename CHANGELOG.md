@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.235.1](https://github.com/goatherdai/yaah/compare/v0.235.0...v0.235.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **pipeline:** intent_loop stops steering a coordinator, and progress now requires evidence (yaah-3mxp) ([#512](https://github.com/goatherdai/yaah/issues/512)) ([99f1b85](https://github.com/goatherdai/yaah/commit/99f1b854e393880b4d97dd124ec5d59f2dff8802))
+
 ## [0.235.0](https://github.com/goatherdai/yaah/compare/v0.234.0...v0.235.0) (2026-11-29)
 
 
