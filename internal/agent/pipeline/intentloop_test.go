@@ -267,7 +267,7 @@ var errSentinel = errors.New("tool failed")
 // TestIntentLoop_SteersThenHaltsTheRecordedLoop matches on, so the two cannot
 // drift apart again.
 func TestIntentLoop_ModelFacingWordingStatesTheRule(t *testing.T) {
-	const rule = "without changing any files or advancing any delegated work"
+	const rule = "without changing the workspace or advancing delegated work"
 	steer := intentSteerMessage(5)
 	err := IntentLoopError{Streak: 5, Steer: 3, Halt: 8}.Error()
 

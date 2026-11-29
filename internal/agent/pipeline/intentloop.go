@@ -40,7 +40,7 @@ type IntentLoopError struct {
 }
 
 func (e IntentLoopError) Error() string {
-	return fmt.Sprintf("intent loop: the assistant re-announced the same plan %d turns in a row without changing any files or advancing any delegated work — halting (steer %d, halt %d); progress is a file change or a coordination step that moves already-delegated work — a dispatch, a cancel that cancelled a job, a report page with content, a settle, a wait that fired — while a timed-out or interrupted wait, a report page past the end of a report, a list, and a cancel of a finished job are not",
+	return fmt.Sprintf("intent loop: the assistant re-announced the same plan %d turns in a row without changing the workspace or advancing delegated work — halting (steer %d, halt %d); progress is a workspace change (an edit, a commit, a dependency change, a plan update, a background process started) or a coordination step that moves already-delegated work — a dispatch, a cancel that cancelled a job, a report page with content, a settle, a wait that fired — while a timed-out or interrupted wait, a report page past the end of a report, a list, and a cancel of a finished job are not",
 		e.Streak, e.Steer, e.Halt)
 }
 
@@ -646,8 +646,8 @@ func (m *IntentLoopMiddleware) PostTool(ctx context.Context, results []ToolResul
 // gets no reset and is steered again. A string that promised otherwise would send
 // it round the same loop.
 func intentSteerMessage(streak int) string {
-	return fmt.Sprintf("[STEER] You have re-announced the same plan %d turns in a row without changing any files or advancing any delegated work. "+
-		"Progress is a file change, or a coordination step that MOVES already-delegated work: dispatch a sub-agent (delegate), read the report it produced (subagent_jobs status, proposal show), supervise it (supervise), settle it (proposal select/apply/release/discard), or block on it (wait_for, subagent_jobs wait). "+
+	return fmt.Sprintf("[STEER] You have re-announced the same plan %d turns in a row without changing the workspace or advancing delegated work. "+
+		"Progress is a workspace change — an edit, a commit, a dependency change, a plan update, a background process started — or a coordination step that MOVES already-delegated work: dispatch a sub-agent (delegate), read the report it produced (subagent_jobs status, proposal show), supervise it (supervise), settle it (proposal select/apply/release/discard), or block on it (wait_for, subagent_jobs wait). "+
 		"A step that hands back the state you already had does not count: a wait that timed out or was interrupted, a report page past the end of the report, a list, or a cancel of a job that had already finished. "+
 		"Do one of those now, or conclude with what you already know. Another pass of reading the same material will not add information.", streak)
 }

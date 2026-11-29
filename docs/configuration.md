@@ -358,7 +358,7 @@ The trace keys were renamed from `shepherd_trace{,_path}` to `goatherd_trace{,_p
 | `max_turn_restores` | 3 | Turn-level restores per run |
 | `loop_detect_count` | 5 | Identical tool-call hashes within the window that trigger a halt |
 | `loop_detect_window` | 10 | Sliding window size for loop detection |
-| `intent_steer_after` | 3 | Consecutive same-plan turns (no progress: no file mutation, and no coordination call whose result shows delegated work advancing) before an in-conversation steer |
+| `intent_steer_after` | 3 | Consecutive same-plan turns (no progress: no workspace change — an edit, a commit, a plan update, a background process — and no coordination call whose result shows delegated work advancing) before an in-conversation steer |
 | `intent_halt_after` | 8 | Consecutive same-plan turns before the run halts; must be greater than `intent_steer_after` |
 | `evidence_guard_nudge` | 6 | Stale calls before a “no new evidence” steer; negative disables |
 | `evidence_guard_halt` | 0 (off) | Stale calls before halting; 0 = never |
@@ -513,7 +513,7 @@ on. The orchestrator order is
 | `tool_concurrency` | Cap concurrent tool goroutines |
 | `goatherd_trace` | Record the session transcript and tool facts |
 | `loop_detection` | Halt identical tool+result loops |
-| `intent_loop` | Steer (3 turns) and halt (8 turns) when the assistant re-announces the same plan without making progress — no file mutation, and no coordination step that advanced delegated work (`delegate`, `subagent_jobs`, `supervise`, `proposal`, `wait_for`, `watch`; their inspection verbs do not count: a `list`, a report page past the end, a timed-out wait) — catches the paraphrased, read-only loops `loop_detection` cannot see |
+| `intent_loop` | Steer (3 turns) and halt (8 turns) when the assistant re-announces the same plan without making progress — no workspace change (an edit, a commit, a plan update, a background process started), and no coordination step that advanced delegated work (`delegate`, `subagent_jobs`, `supervise`, `proposal`, `wait_for`, `watch`; their inspection verbs do not count: a `list`, a report page past the end, a timed-out wait) — catches the paraphrased, read-only loops `loop_detection` cannot see |
 | `evidence_guard` | Steer/halt when repeated calls or unchanged re-reads produce no new evidence |
 | `conflict_detect` | Flag evidence-backed divergent writes and unknown shell mutations across sub-agents |
 | `consolidate` | Cadence-driven memory nudge; inert until `consolidate_turns_interval` or `consolidate_iters_interval` is set |
