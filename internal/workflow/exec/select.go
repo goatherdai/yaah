@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/goatherdai/yaah/internal/jsonobject"
 	"github.com/goatherdai/yaah/internal/workflow/ir"
 )
 
@@ -541,7 +542,7 @@ type verdict struct {
 // present. Anything else is refused with a reason rather than guessed at: a judge
 // whose answer nobody can read has not decided anything.
 func parseVerdict(text string) (verdict, string) {
-	obj, ok := decodeJSONObject(text)
+	obj, ok := jsonobject.FirstObject(text)
 	if !ok {
 		return verdict{}, ReasonSelectVerdictInvalid +
 			": the judge's result is not a JSON object, so it names no winner"

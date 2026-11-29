@@ -19,7 +19,6 @@ package supervision
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -27,6 +26,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/goatherdai/yaah/internal/jsonobject"
 
 	renderer "github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
@@ -158,7 +159,7 @@ func parseDecisions(reply string, labels []renderer.Labeled) ([]supervisionapi.D
 	if len(reply) > maxDecisionReplyBytes {
 		return nil, fmt.Errorf("supervision: the headless decider's reply is %d bytes, over the %d-byte limit for a decision list", len(reply), maxDecisionReplyBytes)
 	}
-	obj, ok := decodeReplyObject(reply)
+	obj, ok := jsonobject.FirstObject(reply)
 	if !ok {
 		return nil, errors.New(`supervision: the headless decider's reply is not a JSON object, so it carries no decision list`)
 	}
@@ -266,29 +267,6 @@ func labelList(labels []renderer.Labeled) string {
 		parts = append(parts, l.Label)
 	}
 	return strings.Join(parts, ", ")
-}
-
-// decodeReplyObject scans for the first complete JSON object in the reply,
-// bounding the attempts. It is the settle_values.go decodeJSONObject rule,
-// duplicated rather than imported because that one lives inside the workflow
-// engine and internal/supervision must not depend on it: a model that wraps its
-// JSON in a sentence or a code fence is the common case the scan exists for.
-func decodeReplyObject(s string) (map[string]any, bool) {
-	attempts := 0
-	for i := 0; i < len(s); i++ {
-		if s[i] != '{' {
-			continue
-		}
-		if attempts++; attempts > 128 {
-			return nil, false
-		}
-		dec := json.NewDecoder(strings.NewReader(s[i:]))
-		var m map[string]any
-		if err := dec.Decode(&m); err == nil {
-			return m, true
-		}
-	}
-	return nil, false
 }
 
 // RunHeadlessLoop drives one batch with one decider until it settles: the
