@@ -1,0 +1,95 @@
+package dispatch
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// TestRetained_DefaultLaneLeavesUntrackedParentFileAlone pins yaah-3gxh for the
+// worktree lane: a dispatch whose parent holds an untracked file must not
+// delete that file on settle. The untracked file is never named by the
+// proposal's own change list, so it must survive byte-for-byte.
+func TestRetained_DefaultLaneLeavesUntrackedParentFileAlone(t *testing.T) {
+	fx, repo, rootID := newSessionFixtures(t)
+
+	// The untracked parent file, present before dispatch.
+	writeTestFile(t, repo, "parent-untracked.txt", "keep me\n")
+
+	rt := RetainedRuntime{
+		Runner: func(_ context.Context, _ string, params SubAgentParams) (string, error) {
+			// The child writes only work.txt; it never touches the parent's
+			// untracked file.
+			writeTestFile(t, params.Workdir, "work.txt", "work\n")
+			return "done", nil
+		},
+		RepoPath:     repo,
+		ScopeManager: fx.mgr,
+		RootScopeID:  rootID,
+		WorktreeRoot: t.TempDir(),
+		SessionID:    "sess-untracked-default",
+		Proposals:    NewProposalRegistry(),
+	}
+
+	res, err := StartRetainedRun(context.Background(), rt, "go", SubAgentParams{Role: "developer"}, 10*time.Second, false)
+	if err != nil {
+		t.Fatalf("dispatch: %v", err)
+	}
+	env := decodeProposalEnvelope(t, res)
+	if env.Status != "proposal" {
+		t.Fatalf("status = %q (%s)", env.Status, env.Error)
+	}
+
+	settled, err := rt.Proposals.settleRetainedProposal(context.Background(), env.ProposalID, "apply")
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	senv := decodeProposalEnvelope(t, settled)
+	if senv.Status != "settled" || senv.Action != "apply" {
+		t.Fatalf("settle envelope = %+v, want settled/apply", senv)
+	}
+
+	// The untracked parent file must survive, byte-for-byte.
+	if content, rerr := os.ReadFile(filepath.Join(repo, "parent-untracked.txt")); rerr != nil {
+		t.Fatalf("the parent's untracked file was removed: %v", rerr)
+	} else if string(content) != "keep me\n" {
+		t.Fatalf("the parent's untracked file was modified: %q", content)
+	}
+	// The proposal's own file lands.
+	if content, rerr := os.ReadFile(filepath.Join(repo, "work.txt")); rerr != nil || string(content) != "work\n" {
+		t.Fatalf("work.txt = %q (err=%v), want the proposal's content", content, rerr)
+	}
+}
+
+// TestGitDeltaSettle_ApplyLeavesUntrackedParentFileAlone pins yaah-3gxh for the
+// container lane, where the physical delete lives in yaah's own applyGitDelta.
+// A manifest that carries a delete for a path the parent never committed must
+// leave that path on disk and name it in the settle envelope.
+func TestGitDeltaSettle_ApplyLeavesUntrackedParentFileAlone(t *testing.T) {
+	f := newDeltaFixtureWith(t, func(repo string) {
+		writeTestFile(t, repo, "parent-untracked.txt", "keep me\n")
+	})
+	delta := &GitDelta{Changes: []DeltaChange{
+		{Path: "parent-untracked.txt", Kind: deltaKindDelete, Mode: 0o644},
+		{Path: "out.txt", Kind: deltaKindAdd, Mode: 0o644, Content: []byte("work\n")},
+	}}
+	p := f.add(t, "proposal:untracked-delete", delta)
+
+	env := f.settle(t, p.id, "apply")
+
+	if content, rerr := os.ReadFile(filepath.Join(f.repo, "parent-untracked.txt")); rerr != nil {
+		t.Fatalf("the parent's untracked file was removed: %v", rerr)
+	} else if string(content) != "keep me\n" {
+		t.Fatalf("the parent's untracked file was modified: %q", content)
+	}
+	if content, rerr := os.ReadFile(filepath.Join(f.repo, "out.txt")); rerr != nil || string(content) != "work\n" {
+		t.Fatalf("out.txt = %q (err=%v), want the proposal's content", content, rerr)
+	}
+	// The skipped delete is named, never silent.
+	if notes := env.Notes; !strings.Contains(notes, "parent-untracked.txt") {
+		t.Fatalf("settle envelope notes = %q, want it to name the untracked path left in place", notes)
+	}
+}

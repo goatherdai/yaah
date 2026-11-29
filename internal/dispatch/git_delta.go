@@ -768,6 +768,47 @@ func applyGitDelta(_ context.Context, repoPath string, delta *GitDelta) error {
 	return nil
 }
 
+// untrackedInHead reports whether rel names a path absent from HEAD's tree: a
+// path the parent has never committed. A settle delete for such a path is
+// spurious — it reached the manifest only because the dispatch basis capture
+// staged the parent's untracked files, and a child world never held it as
+// committed content — so deleting it would destroy uncommitted work the
+// proposal never named (yaah-3gxh).
+func untrackedInHead(ctx context.Context, repoPath, rel string) (bool, error) {
+	_, present, err := gitTreePathSize(ctx, repoPath, "HEAD", rel)
+	if err != nil {
+		return false, err
+	}
+	return !present, nil
+}
+
+// stripUntrackedDeletes drops delete changes for paths the parent has never
+// committed, returning the filtered manifest and the skipped paths so the
+// settlement envelope can name what it deliberately did not remove. The caller
+// applies the filtered manifest; the original remains the honest record of the
+// proposal's declared changes.
+func stripUntrackedDeletes(ctx context.Context, repoPath string, delta *GitDelta) (*GitDelta, []string, error) {
+	if delta == nil || repoPath == "" {
+		return delta, nil, nil
+	}
+	filtered := &GitDelta{BasisRevision: delta.BasisRevision, Changes: make([]DeltaChange, 0, len(delta.Changes))}
+	var skipped []string
+	for _, c := range delta.Changes {
+		if c.Kind == deltaKindDelete {
+			untracked, err := untrackedInHead(ctx, repoPath, c.Path)
+			if err != nil {
+				return nil, nil, err
+			}
+			if untracked {
+				skipped = append(skipped, c.Path)
+				continue
+			}
+		}
+		filtered.Changes = append(filtered.Changes, c)
+	}
+	return filtered, skipped, nil
+}
+
 // ensureParentInsideRoot refuses to create or write through a symlinked parent
 // that resolves outside the repository root, then creates the parents. The check
 // runs before MkdirAll (so a symlinked ancestor cannot be followed to create
@@ -1164,6 +1205,23 @@ func (r *ProposalRegistry) settleGitDeltaProposal(ctx context.Context, p *retain
 		}
 	}()
 
+	// A host-target proposal must never delete an untracked parent path: the
+	// delete only exists because the dispatch basis staged the parent's
+	// untracked files (yaah-3gxh). Drop those deletes before applying and name
+	// them so a settlement is never silent about a removal it chose not to make.
+	applyDelta := p.delta
+	if !sessionTarget {
+		filtered, skipped, serr := stripUntrackedDeletes(ctx, p.repoPath, p.delta)
+		if serr != nil {
+			return Settlement{}, fmt.Errorf("proposal %s: classify untracked deletes: %w", p.id, serr)
+		}
+		applyDelta = filtered
+		if len(skipped) > 0 {
+			sort.Strings(skipped)
+			env.Notes = appendSettleNote(env.Notes, "untracked parent paths not removed: "+strings.Join(skipped, ", "))
+		}
+	}
+
 	switch verb {
 	case goatherd.SettleSelect:
 		var err error
@@ -1176,9 +1234,9 @@ func (r *ProposalRegistry) settleGitDeltaProposal(ctx context.Context, p *retain
 			return Settlement{}, err
 		}
 		if sessionTarget {
-			err = applyGitDeltaWorkspace(ctx, p.session.Workspace(), p.delta)
+			err = applyGitDeltaWorkspace(ctx, p.session.Workspace(), applyDelta)
 		} else {
-			err = applyGitDelta(ctx, p.repoPath, p.delta)
+			err = applyGitDelta(ctx, p.repoPath, applyDelta)
 		}
 		if err != nil {
 			return Settlement{}, fmt.Errorf("proposal %s: select: %w", p.id, err)
@@ -1216,9 +1274,9 @@ func (r *ProposalRegistry) settleGitDeltaProposal(ctx context.Context, p *retain
 			}
 		}
 		if sessionTarget {
-			err = applyGitDeltaWorkspace(ctx, p.session.Workspace(), p.delta)
+			err = applyGitDeltaWorkspace(ctx, p.session.Workspace(), applyDelta)
 		} else {
-			err = applyGitDelta(ctx, p.repoPath, p.delta)
+			err = applyGitDelta(ctx, p.repoPath, applyDelta)
 		}
 		if err != nil {
 			return Settlement{}, fmt.Errorf("proposal %s: apply: %w", p.id, err)
