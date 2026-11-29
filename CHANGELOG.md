@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.237.6](https://github.com/goatherdai/yaah/compare/v0.237.5...v0.237.6) (2026-11-29)
+
+
+### Code Refactoring
+
+* **json:** one leaf owner for the bounded first-object scan (yaah-70ay.3) ([#538](https://github.com/goatherdai/yaah/issues/538)) ([784e114](https://github.com/goatherdai/yaah/commit/784e114071f2546332bc55e0dc6e36ea29d78055))
+
 ## [0.237.5](https://github.com/goatherdai/yaah/compare/v0.237.4...v0.237.5) (2026-11-29)
 
 
