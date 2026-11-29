@@ -13,8 +13,11 @@ const modalPageName = "modelpicker_modal"
 // Show displays the model picker. onDismiss is called whenever the picker goes
 // away — on selection AND on Escape — so callers can restore their own focus
 // bookkeeping; it runs before onSelect. The returned func dismisses the picker
-// programmatically, which is also how tests exercise the Escape path.
-func Show(app *tview.Application, pages *tview.Pages, models []string, providerNames map[string]string, onSelect, onDismiss func(model string), focusAfter tview.Primitive) func() {
+// programmatically, which is also how tests exercise the Escape path. bg is the
+// chrome background the caller resolved from its theme (Theme.SurroundColor):
+// the picker carries no theme of its own, and reading the live tview global at
+// Show time would ignore NO_COLOR and any future theme change.
+func Show(app *tview.Application, pages *tview.Pages, models []string, providerNames map[string]string, onSelect, onDismiss func(model string), focusAfter tview.Primitive, bg tcell.Color) func() {
 	// Idempotent: the Escape capture and the item-selected callback share this
 	// closure, and the returned func is also the programmatic path, so a second
 	// call (double Escape, or a dismissal racing a selection) must not release a
@@ -76,12 +79,11 @@ func Show(app *tview.Application, pages *tview.Pages, models []string, providerN
 		return ev
 	})
 
-	// The picker is surround chrome and carries no theme, so it takes the
-	// live primitive background — by definition the surround, and already
-	// assigned by buildUI before any modal is built. A hardcoded black
-	// here would punch a hole in a grey (or light) surround.
+	// The picker is surround chrome: it paints the caller's theme-resolved
+	// background. A hardcoded black here would punch a hole in a grey (or
+	// light) surround; the live tview global would ignore NO_COLOR.
 	filter := tview.NewInputField().
-		SetFieldBackgroundColor(tview.Styles.PrimitiveBackgroundColor).
+		SetFieldBackgroundColor(bg).
 		SetPlaceholder("filter models...").
 		SetPlaceholderTextColor(tcell.ColorGray)
 

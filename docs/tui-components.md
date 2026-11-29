@@ -51,6 +51,14 @@ columns, showing the current user prompt so it never scrolls away; it grows
 from 1 to at most 3 rows. When the pin appears it pushes both columns down
 equally, so the conversation and Info pane tops stay level.
 
+The pin row is **intentionally conversation-black across the full body width**
+(ANSI `ColorBlack`, the shade the owner prefers for it) — it does not stay
+inside the conversation pane's column. The black band is the pin's treatment,
+not a pane edge: it runs over the Info pane's column too, so the row reads as a
+lifted copy of the conversation surface rather than as chrome. Only the
+conversation pane's own fill is bounded by the pane; the surrounding grey
+(`SurroundBg`) covers everything else.
+
 ## Conversation pane and scrollbar
 
 The conversation pane is `transcript.Pane`, a custom primitive that paints the
@@ -80,7 +88,14 @@ regions, the activity line, modals, and the outer half of the half-block
 edges. The surround is an explicit grey rather than the terminal's own
 background, so the pane's black stays a distinct surface on a terminal whose
 default background is not black (Ubuntu's purple, a light terminal). An empty
-`SurroundBg` is the sentinel for the terminal default.
+`SurroundBg` is the sentinel for the terminal default, and `NO_COLOR` resolves
+to the same thing: the convention is to leave the terminal's appearance alone,
+so the theme — not each widget — decides it (`Theme.SurroundColor`).
+
+An empty `ConversationBg` also resolves to the terminal default, but that
+sentinel is legal only as configuration, never as a rendering: a transparent
+conversation pane is the 0.223.0 regression class, so `buildUI` substitutes
+true black for it at the point of use.
 
 ## Activity state machine
 

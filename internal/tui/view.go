@@ -17,10 +17,15 @@ func (t *App) buildUI() {
 	// keeps its contrast on a terminal whose background is anything but
 	// black. It must be assigned before the chrome below: every tview
 	// primitive captures the global at construction, so a later
-	// assignment would only reach primitives built afterwards. The empty
-	// sentinel keeps the implicit terminal background as an opt-out
-	// (Theme.SurroundColor maps "" to tcell.ColorDefault).
-	tview.Styles.PrimitiveBackgroundColor = t.Theme.SurroundColor()
+	// assignment would only reach primitives built afterwards.
+	//
+	// Theme resolves the empty sentinel and NO_COLOR to tcell.ColorDefault
+	// (see Theme.SurroundColor), so the opt-outs — and NO_COLOR in
+	// particular — leave the terminal's own background alone instead of
+	// imposing the grey. The same value reaches the pane's outside-the-fill
+	// cells below.
+	surround := t.Theme.SurroundColor()
+	tview.Styles.PrimitiveBackgroundColor = surround
 
 	var bannerLines int
 	bannerLines, t.Banner = banner.Build(t.Theme.Dim)
@@ -38,11 +43,18 @@ func (t *App) buildUI() {
 	// black; the echo keeps ANSI ColorBlack, whose terminal-rendered
 	// shade the owner prefers for the pin.
 	convoBg := t.Theme.ConversationColor()
+	// The empty ConversationBg sentinel resolves to tcell.ColorDefault — a
+	// transparent conversation pane, the 0.223.0 regression class — so the
+	// consumer refuses it and keeps the pane a surface of its own. Configuring
+	// the sentinel stays legal (an opt-out of the fill); rendering it is not.
+	if convoBg == tcell.ColorDefault {
+		convoBg = tcell.NewRGBColor(0, 0, 0)
+	}
 	t.pane.SetBackgroundColor(convoBg)
 	// Cells outside the fill — the half-block edges, and any border ring
 	// — blend into the surrounding chrome instead of a hardcoded black,
 	// so the frame reads as the boundary of the grey surround.
-	t.pane.SetSurroundBg(t.Theme.SurroundColor())
+	t.pane.SetSurroundBg(surround)
 	// Top/bottom padding rows become half-block edges (Pane.Draw), so the
 	// black starts and ends at mid-cell — level with the Info pane's
 	// border glyphs, which sit at the cell center rather than its edge.

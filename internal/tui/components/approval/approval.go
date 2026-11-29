@@ -18,7 +18,10 @@ const modalPageName = "approval_modal"
 //	name  — tool name (e.g. "bash")
 //	args  — tool arguments (e.g. "rm -rf /")
 //	onAnswer — called with true (approved) or false (denied)
-func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswer func(bool)) {
+//	bg — the chrome background the caller resolved from its theme
+//	     (Theme.SurroundColor), like the other modals; the modal carries
+//	     no theme of its own.
+func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswer func(bool), bg tcell.Color) {
 	text := fmt.Sprintf("[yellow]Approve tool call?[-]\n\n"+
 		"[white]Tool:[-] %s\n"+
 		"[white]Args:[-] %s\n\n"+
@@ -34,10 +37,17 @@ func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswe
 			}
 		})
 
+	// The modal is surround chrome (docs/tui-components.md): it takes the
+	// caller's theme-resolved background rather than tcell.ColorDefault,
+	// which punched a hole of terminal background through the grey, and
+	// rather than tview's own default, which NewModal pins to the contrast
+	// color. Modal.SetBackgroundColor reaches only the embedded form and
+	// frame, so the Box — which paints the border ring — is set directly.
+	modal.SetBackgroundColor(bg)
+	modal.Box.SetBackgroundColor(bg)
 	modal.SetBorder(true).
 		SetTitle(" Approve ").
-		SetTitleColor(tcell.ColorYellow).
-		SetBackgroundColor(tcell.ColorDefault)
+		SetTitleColor(tcell.ColorYellow)
 
 	pages.AddPage(modalPageName, modal, false, true)
 	app.SetFocus(modal)

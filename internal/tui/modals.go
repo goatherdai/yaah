@@ -63,7 +63,7 @@ func (t *App) ShowApproval(name, args string, onAnswer func(bool)) {
 		t.ShowApprovalFn(name, args, done)
 		return
 	}
-	approval.Show(t.App, t.Pages, name, args, done)
+	approval.Show(t.App, t.Pages, name, args, done, t.Theme.SurroundColor())
 }
 
 // ShowModelPicker displays a model picker modal.
@@ -74,7 +74,7 @@ func (t *App) ShowModelPicker(models []string, providerNames map[string]string, 
 	// permanently unable to stop the turn.
 	modelpicker.Show(t.App, t.Pages, models, providerNames, onSelect, func(string) {
 		t.endModal()
-	}, t.Input)
+	}, t.Input, t.Theme.SurroundColor())
 }
 
 // SetAgentPicker installs the persona list the :agent palette entry
@@ -95,7 +95,7 @@ func (t *App) ShowAgentPicker(names []string, descriptions map[string]string, on
 // the bare name to onSelect, which the driver forwards to :workflow run.
 func (t *App) ShowWorkflowPicker(entries []workflowpicker.Entry, onSelect func(string)) {
 	t.beginModal()
-	workflowpicker.Show(t.App, t.Pages, entries, onSelect, t.endModal, t.Input)
+	workflowpicker.Show(t.App, t.Pages, entries, onSelect, t.endModal, t.Input, t.Theme.SurroundColor())
 }
 
 // ShowHelp displays the help overlay.

@@ -13,7 +13,14 @@ import (
 // would only reach primitives created afterwards — and the activity line,
 // which used to paint ANSI black by hand, follows the same color.
 func TestSurroundBgIsThemedGrey(t *testing.T) {
+	// A loud ambient global, restored afterwards: tview snapshots the
+	// primitive background at construction, so anything buildUI builds AFTER
+	// its assignment captures this red instead of the surround. Without the
+	// seed the assertion below would be satisfied by whatever the previous
+	// test left behind (CI runs -shuffle=on), and moving the assignment to the
+	// end of buildUI would pass.
 	saved := tview.Styles.PrimitiveBackgroundColor
+	tview.Styles.PrimitiveBackgroundColor = tcell.ColorRed
 	t.Cleanup(func() { tview.Styles.PrimitiveBackgroundColor = saved })
 
 	ui := New("test")
@@ -26,6 +33,12 @@ func TestSurroundBgIsThemedGrey(t *testing.T) {
 	}
 	if got := ui.activityLine.GetBackgroundColor(); got != want {
 		t.Errorf("activity line background = %v, want the theme surround %v", got, want)
+	}
+	// The chrome buildUI built captured the surround, not the loud global
+	// that was ambient when New ran: this pins the assignment's ORDER, which
+	// the global assertion above cannot do on its own.
+	if got := ui.body.GetBackgroundColor(); got != want {
+		t.Errorf("body background = %v, want the theme surround %v (the assignment must run before the chrome is built)", got, want)
 	}
 	// The conversation keeps its own fill: the surround must not leak into
 	// the pane (pane_bg_test pins that fill to true black).
@@ -41,7 +54,13 @@ func TestSurroundBgIsThemedGrey(t *testing.T) {
 // seam below the body paints the surround. A construction-time capture that
 // ran before buildUI's surround assignment would leave these cells black.
 func TestSurroundBlendsIntoChrome(t *testing.T) {
+	// Seeded loud and restored afterwards: the painted seam must come from
+	// buildUI's assignment, not from a global some earlier test left at the
+	// surround grey — otherwise moving that assignment to the END of buildUI
+	// still paints grey (the chrome captured the leaked value) and the test
+	// passes under its own mutant.
 	saved := tview.Styles.PrimitiveBackgroundColor
+	tview.Styles.PrimitiveBackgroundColor = tcell.ColorRed
 	t.Cleanup(func() { tview.Styles.PrimitiveBackgroundColor = saved })
 
 	ui := New("test")
@@ -75,5 +94,44 @@ func TestSurroundBlendsIntoChrome(t *testing.T) {
 	}
 	if _, _, bg := cell(px+5, py+ph); bg != surround {
 		t.Errorf("seam row below the conversation background = %v, want the surround %v", bg, surround)
+	}
+}
+
+// TestSurroundColorNoColorLeavesTerminalAlone pins the NO_COLOR opt-out: the
+// repo's convention is that NO_COLOR leaves the terminal's own appearance
+// alone (see the scrollbar colours in New and the tag helpers in Theme), so
+// the surround must resolve to tcell.ColorDefault rather than imposing the
+// grey. The conversation keeps its own fill — its colours are picked against
+// black, and the pane is a surface, not chrome.
+func TestSurroundColorNoColorLeavesTerminalAlone(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	saved := tview.Styles.PrimitiveBackgroundColor
+	tview.Styles.PrimitiveBackgroundColor = tcell.ColorRed
+	t.Cleanup(func() { tview.Styles.PrimitiveBackgroundColor = saved })
+
+	ui := New("test")
+	if !ui.Theme.NoColor {
+		t.Fatal("NO_COLOR=1 did not reach the theme")
+	}
+	if got := tview.Styles.PrimitiveBackgroundColor; got != tcell.ColorDefault {
+		t.Errorf("PrimitiveBackgroundColor = %v, want the terminal default under NO_COLOR", got)
+	}
+	if got := ui.activityLine.GetBackgroundColor(); got != tcell.ColorDefault {
+		t.Errorf("activity line background = %v, want the terminal default under NO_COLOR", got)
+	}
+	if got := ui.pane.GetBackgroundColor(); got != tcell.NewRGBColor(0, 0, 0) {
+		t.Errorf("pane background = %v, want true black: the conversation is not chrome", got)
+	}
+
+	// Painted cells: the pane's edge band carries the surround, so it must
+	// leave the terminal background alone too.
+	sim := newPaneSim(t, 120, 30)
+	ui.Root.SetRect(0, 0, 120, 30)
+	ui.Root.Draw(sim)
+	sim.Show()
+	cells, w, _ := sim.GetContents()
+	px, py, _, _ := ui.pane.GetRect()
+	if _, bg, _ := cells[py*w+px+5].Style.Decompose(); bg != tcell.ColorDefault {
+		t.Errorf("pane edge cell background = %v, want the terminal default under NO_COLOR", bg)
 	}
 }
