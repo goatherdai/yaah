@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.237.5](https://github.com/goatherdai/yaah/compare/v0.237.4...v0.237.5) (2026-11-29)
+
+
+### Tests
+
+* **tools:** share the linked-worktree fixture and boundary denial across the confinement probes (yaah-aujs) ([#536](https://github.com/goatherdai/yaah/issues/536)) ([c6ce8dc](https://github.com/goatherdai/yaah/commit/c6ce8dc3f4e081c8757fee015e0b403e51c7c486))
+
 ## [0.237.4](https://github.com/goatherdai/yaah/compare/v0.237.3...v0.237.4) (2026-11-29)
 
 
