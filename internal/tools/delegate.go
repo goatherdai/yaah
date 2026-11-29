@@ -147,6 +147,17 @@ type DelegateTool struct {
 	// world the supervisor can roll back, a nested one has no proposal
 	// runtime of its own and so sends its grandchild to the session tree.
 	Nested bool
+
+	// WorkspaceRoot is the root the DISPATCHING agent's own file tools resolve
+	// in, and therefore the spelling of the paths in its tool results and tool
+	// docs. The session's composition root supplies the session workspace root;
+	// a nested delegate tool supplies its own dispatch workdir. A dispatch
+	// prompt is rewritten from this spelling to a repo-relative one, because
+	// the child's file tools are rooted at ITS dispatch world (a worktree, a
+	// per-dispatch container, or the shared workspace), where a host-absolute
+	// path is refused as outside the workspace root. Empty passes prompts
+	// through unchanged. See promptRoot for the per-dispatch gate.
+	WorkspaceRoot string
 }
 
 func (t *DelegateTool) Name() string { return "delegate" }
@@ -281,6 +292,10 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 	if params.Prompt == "" {
 		return "", fmt.Errorf("delegate: prompt is required")
 	}
+	// The cap is applied to the prompt the model sent, BEFORE the workspace
+	// rewrite below: it bounds the payload the model produced (and its report
+	// names that size), and the rewrite can only ever shorten the prompt, so a
+	// brief that passes here cannot exceed the cap afterwards.
 	if len(params.Prompt) > maxDelegatePromptBytes {
 		return "", fmt.Errorf("delegate: prompt is %d bytes; the maximum is %d — split the task or summarize the context", len(params.Prompt), maxDelegatePromptBytes)
 	}
@@ -397,6 +412,16 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 	// it never opted into would gate that child's start.
 	runCtx = WithSupervisedDispatch(runCtx, supervised)
 
+	// The child's file tools are rooted at its dispatch world, so a
+	// host-absolute path under the dispatching agent's workspace root — the
+	// spelling its tool results print — is rewritten to a repo-relative one.
+	// It happens HERE, once the work unit and the lane are resolved, because
+	// WHICH repository the world is cut from decides whether the rewrite is
+	// right at all: stripping a root from a repository the world was not cut
+	// from would address a different tree. See promptRoot and
+	// repoRelativePrompt.
+	prompt := repoRelativePrompt(params.Prompt, t.promptRoot(lane, retained))
+
 	// Background jobs cancel from the session root, not the dispatching call,
 	// so ordinary context values do not flow through. Re-attach the conflict
 	// dispatch (with a fresh id for the job) and the inherited permission
@@ -404,7 +429,7 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 	// not become the loophole that escapes what the parent denied.
 	res, err := dispatch.Run(runCtx, dispatch.DispatchRequest{
 		Description:             params.Description,
-		Prompt:                  params.Prompt,
+		Prompt:                  prompt,
 		Lane:                    lane,
 		WorkUnitID:              workUnitID,
 		Params:                  subParams,
