@@ -101,37 +101,17 @@ func TestConfinedBuild_Acceptance(t *testing.T) {
 	}
 	t.Setenv("HOME", fakeHome)
 
-	// The real retained layout: a main repository plus a LINKED worktree. The
-	// worktree's git dir is <repo>/.git/worktrees/<name> and its object store is
+	// The real retained layout, via the shared fixture (see
+	// confinement_fixture_test.go): a main repository plus a LINKED worktree,
+	// whose git dir is <repo>/.git/worktrees/<name> and whose object store is
 	// <repo>/.git/objects — both outside the jail's writable root.
-	repo := filepath.Join(t.TempDir(), "repo")
-	worktree := filepath.Join(t.TempDir(), "worktree")
-	if err := os.MkdirAll(repo, 0o755); err != nil {
-		t.Fatalf("mkdir repo: %v", err)
-	}
-	hostGit := func(dir string, args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		if out, gerr := cmd.CombinedOutput(); gerr != nil {
-			t.Fatalf("git %v: %v\n%s", args, gerr, out)
-		}
-	}
-	hostGit(repo, "init", "-q", "-b", "main", ".")
-	hostGit(repo, "-c", "user.email=seed@example.com", "-c", "user.name=Seed", "commit", "-q", "--allow-empty", "-m", "seed")
-	hostGit(repo, "worktree", "add", "-q", "-b", "retained", worktree, "main")
+	_, worktree := linkedWorktreeFixture(t)
 
 	// A dependency-free module in the worktree, and a go directive old enough
 	// that no toolchain download is attempted: a download would need a write to
 	// the module cache, which the single-writable-root jail refuses by design.
-	write := func(rel, body string) {
-		t.Helper()
-		if werr := os.WriteFile(filepath.Join(worktree, rel), []byte(body), 0o644); werr != nil {
-			t.Fatalf("seed %s: %v", rel, werr)
-		}
-	}
-	write("go.mod", "module confined-acceptance\n\ngo 1.21\n")
-	write("main.go", "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(\"confined\") }\n")
+	seedWorktreeFile(t, worktree, "go.mod", "module confined-acceptance\n\ngo 1.21\n")
+	seedWorktreeFile(t, worktree, "main.go", "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(\"confined\") }\n")
 
 	// The lane's redirect, exactly as the runner attaches it (Plan 7 Phase 3).
 	env, err := ConfinementScratchEnv(worktree)
@@ -258,21 +238,8 @@ func TestConfinedBuild_Acceptance(t *testing.T) {
 
 	// 6. The boundary survived the whole run: an out-of-root write is still
 	// refused — by the kernel, not by a launch failure. (A jail that never
-	// established would also "not write" the file, so assert the command RAN and
-	// was denied, otherwise this leg passes vacuously. A launch failure is
-	// ExitCode -1.)
-	outside := filepath.Join(t.TempDir(), "escaped.txt")
-	res, rerr = exec(shell, flag, "echo no > "+outside)
-	if res.ExitCode == -1 {
-		t.Fatalf("the jail must establish, so the refusal is a denial and not a launch failure: %v", rerr)
-	}
-	if res.ExitCode == 0 {
-		t.Fatalf("the boundary must hold; %s was written", outside)
-	}
-	if !strings.Contains(res.Stderr, "Permission denied") {
-		t.Fatalf("the refusal must be a kernel denial, got exit=%d stderr=%q", res.ExitCode, res.Stderr)
-	}
-	if _, statErr := os.Stat(outside); !os.IsNotExist(statErr) {
-		t.Fatalf("the out-of-root file must not exist (stat err = %v)", statErr)
-	}
+	// established would also "not write" the file, so the shared assertion
+	// checks the command RAN and was denied, otherwise this leg passes
+	// vacuously. A launch failure is ExitCode -1.)
+	assertOutOfRootWriteRefused(t, ctx, ws, filepath.Join(t.TempDir(), "escaped.txt"))
 }

@@ -33,11 +33,9 @@ package tools
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 	"time"
 
@@ -52,39 +50,19 @@ import (
 func confinedGoTestWorld(t *testing.T) *localWorkspace {
 	t.Helper()
 
-	// The real retained layout: a linked worktree, whose git metadata lives
-	// outside the jail's writable root (see confinement_acceptance_test.go).
-	repo := filepath.Join(t.TempDir(), "repo")
-	worktree := filepath.Join(t.TempDir(), "worktree")
-	if err := os.MkdirAll(repo, 0o755); err != nil {
-		t.Fatalf("mkdir repo: %v", err)
-	}
-	hostGit := func(args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = repo
-		if out, gerr := cmd.CombinedOutput(); gerr != nil {
-			t.Fatalf("git %v: %v\n%s", args, gerr, out)
-		}
-	}
-	hostGit("init", "-q", "-b", "main", ".")
-	hostGit("-c", "user.email=probe@example.com", "-c", "user.name=Probe", "commit", "-q", "--allow-empty", "-m", "seed")
-	hostGit("worktree", "add", "-q", "-b", "retained", worktree, "main")
+	// The real retained layout, via the shared fixture (see
+	// confinement_fixture_test.go): a linked worktree whose git metadata
+	// lives outside the jail's writable root.
+	_, worktree := linkedWorktreeFixture(t)
 
-	write := func(rel, body string) {
-		t.Helper()
-		if werr := os.WriteFile(filepath.Join(worktree, rel), []byte(body), 0o644); werr != nil {
-			t.Fatalf("seed %s: %v", rel, werr)
-		}
-	}
 	// A dependency-free module (no module-cache writes for the jail to
 	// refuse) with an old enough go directive that no toolchain download is
 	// attempted. One passing test and one failing test: the passing leg
 	// proves a green run is reachable, the failing leg proves the report is
 	// honest — the distinction yaah-1006 turns on.
-	write("go.mod", "module confined-gotest\n\ngo 1.21\n")
-	write("calc.go", "package probe\n\nfunc Add(a, b int) int { return a + b }\n")
-	write("calc_test.go", "package probe\n\nimport \"testing\"\n\nfunc TestAddPass(t *testing.T) {\n\tif Add(1, 2) != 3 {\n\t\tt.Fatal(\"Add(1,2) != 3\")\n\t}\n}\n\nfunc TestAddFail(t *testing.T) {\n\tif Add(1, 1) != 3 {\n\t\tt.Error(\"Add(1,1) != 3\")\n\t}\n}\n")
+	seedWorktreeFile(t, worktree, "go.mod", "module confined-gotest\n\ngo 1.21\n")
+	seedWorktreeFile(t, worktree, "calc.go", "package probe\n\nfunc Add(a, b int) int { return a + b }\n")
+	seedWorktreeFile(t, worktree, "calc_test.go", "package probe\n\nimport \"testing\"\n\nfunc TestAddPass(t *testing.T) {\n\tif Add(1, 2) != 3 {\n\t\tt.Fatal(\"Add(1,2) != 3\")\n\t}\n}\n\nfunc TestAddFail(t *testing.T) {\n\tif Add(1, 1) != 3 {\n\t\tt.Error(\"Add(1,1) != 3\")\n\t}\n}\n")
 
 	// The lane's redirect, exactly as the runner attaches it — never a
 	// hand-rolled env block (that substitution is the invalidated probe's
@@ -191,21 +169,7 @@ func TestConfinedGoTest_Acceptance(t *testing.T) {
 
 	// 4. The boundary held through all of it: an out-of-root write is still
 	// refused by the kernel — the jail go test ran under never opened. The
-	// refusal text is asserted too, so a non-zero exit from an unrelated
-	// failure (a shell that never ran, say) cannot pass for a denial.
-	shell, flag := ws.Shell()
-	outside := filepath.Join(t.TempDir(), "escaped.txt")
-	execRes, rerr := ws.Exec(ctx, ExecRequest{Command: shell, Args: []string{flag, "echo no > " + outside}, SeparateStreams: true})
-	if execRes.ExitCode == -1 {
-		t.Fatalf("the jail must establish, so the refusal is a denial and not a launch failure: %v", rerr)
-	}
-	if execRes.ExitCode == 0 {
-		t.Fatalf("the boundary must hold; %s was written", outside)
-	}
-	if !strings.Contains(execRes.Stderr, "Permission denied") {
-		t.Fatalf("the refusal must be a kernel denial, got exit=%d stderr=%q", execRes.ExitCode, execRes.Stderr)
-	}
-	if _, statErr := os.Stat(outside); !os.IsNotExist(statErr) {
-		t.Fatalf("the out-of-root file must not exist (stat err = %v)", statErr)
-	}
+	// shared assertion also pins the refusal text, so a non-zero exit from
+	// an unrelated failure cannot pass for a denial.
+	assertOutOfRootWriteRefused(t, ctx, ws, filepath.Join(t.TempDir(), "escaped.txt"))
 }
