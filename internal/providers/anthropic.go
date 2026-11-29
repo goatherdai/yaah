@@ -550,6 +550,54 @@ func lowerAnthropicRequest(req types.ChatRequest, replay string) anthropic.Messa
 	return params
 }
 
+// anthropicFinishReason maps an Anthropic stop_reason to yaah's canonical
+// finish reason. The streaming and non-streaming paths read the same wire
+// value from two event shapes; one mapping is what keeps their outputs
+// identical. tool_use and max_tokens are the two dispositions downstream
+// guards key on — a truncated response must stay visible as "length" so
+// partial tool calls can be discarded. Every other value — end_turn,
+// stop_sequence, an empty stop reason, or something the mapping has not met —
+// is the ordinary end of a turn, so "stop" is the canonical spelling rather
+// than a raw pass-through.
+func anthropicFinishReason(reason anthropic.StopReason) string {
+	switch reason {
+	case anthropic.StopReasonToolUse:
+		return "tool_calls"
+	case anthropic.StopReasonMaxTokens:
+		return "length"
+	default:
+		return "stop"
+	}
+}
+
+// anthropicUsage translates the wire usage counters into yaah's canonical
+// Usage. The streaming and non-streaming paths carry the same four counters
+// in two different SDK structs (Usage and MessageDeltaUsage), so callers pass
+// the fields and this is the one place the arithmetic lives. Anthropic splits
+// prompt usage into uncached input, cache creation, and cache reads; creation
+// tokens are processed input, so they are included in PromptTokens, while
+// reads stay in CachedPromptTokens and are the portion compaction subtracts.
+func anthropicUsage(inputTokens, cacheCreationInputTokens, outputTokens, cacheReadInputTokens int64) types.Usage {
+	return types.Usage{
+		PromptTokens:        int(inputTokens + cacheCreationInputTokens),
+		CompletionTokens:    int(outputTokens),
+		TotalTokens:         int(inputTokens + cacheCreationInputTokens + outputTokens),
+		PromptTokensDetails: &types.PromptTokensDetails{CachedTokens: int(cacheReadInputTokens)},
+		PromptIncludesCache: false,
+	}
+}
+
+// anthropicPromptUsage is the prompt-only variant: a stream's message_start
+// carries input usage before any output exists, so the completion and total
+// fields stay zero for the message_delta usage that overwrites them.
+func anthropicPromptUsage(inputTokens, cacheCreationInputTokens, cacheReadInputTokens int64) types.Usage {
+	return types.Usage{
+		PromptTokens:        int(inputTokens + cacheCreationInputTokens),
+		PromptTokensDetails: &types.PromptTokensDetails{CachedTokens: int(cacheReadInputTokens)},
+		PromptIncludesCache: false,
+	}
+}
+
 // raiseAnthropicResponse converts an SDK Message into a ChatResponse.
 func raiseAnthropicResponse(resp anthropic.Message) *types.ChatResponse {
 	var content strings.Builder
@@ -582,18 +630,6 @@ func raiseAnthropicResponse(resp anthropic.Message) *types.ChatResponse {
 		}
 	}
 
-	finishReason := string(resp.StopReason)
-	switch finishReason {
-	case "end_turn":
-		finishReason = "stop"
-	case "tool_use":
-		finishReason = "tool_calls"
-	case "max_tokens":
-		finishReason = "length"
-	case "stop_sequence":
-		finishReason = "stop"
-	}
-
 	return &types.ChatResponse{
 		ID:    resp.ID,
 		Model: resp.Model,
@@ -606,21 +642,14 @@ func raiseAnthropicResponse(resp anthropic.Message) *types.ChatResponse {
 				ReasoningSignature: signature,
 				ToolCalls:          toolCalls,
 			},
-			FinishReason: finishReason,
+			FinishReason: anthropicFinishReason(resp.StopReason),
 		}},
-		Usage: types.Usage{
-			// Anthropic splits prompt usage into uncached input, cache
-			// creation, and cache reads. Creation tokens are processed
-			// input, so include them in PromptTokens; reads stay in
-			// CachedPromptTokens and are the portion compaction subtracts.
-			PromptTokens:     int(resp.Usage.InputTokens + resp.Usage.CacheCreationInputTokens),
-			CompletionTokens: int(resp.Usage.OutputTokens),
-			TotalTokens:      int(resp.Usage.InputTokens + resp.Usage.CacheCreationInputTokens + resp.Usage.OutputTokens),
-			PromptTokensDetails: &types.PromptTokensDetails{
-				CachedTokens: int(resp.Usage.CacheReadInputTokens),
-			},
-			PromptIncludesCache: false,
-		},
+		Usage: anthropicUsage(
+			resp.Usage.InputTokens,
+			resp.Usage.CacheCreationInputTokens,
+			resp.Usage.OutputTokens,
+			resp.Usage.CacheReadInputTokens,
+		),
 	}
 }
 

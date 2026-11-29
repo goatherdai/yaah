@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -1160,6 +1161,191 @@ func TestAnthropicResponseToChat_Usage(t *testing.T) {
 	}
 	if result.Usage.PromptTokensDetails.CachedTokens != 75 {
 		t.Errorf("expected CachedTokens 75, got %d", result.Usage.PromptTokensDetails.CachedTokens)
+	}
+}
+
+// ── finish reason and usage translation (yaah-70ay.4) ─────────────
+
+func TestAnthropicFinishReason(t *testing.T) {
+	tests := []struct {
+		name string
+		wire anthropic.StopReason
+		want string
+	}{
+		{"empty", "", "stop"},
+		{"end_turn", anthropic.StopReasonEndTurn, "stop"},
+		{"stop_sequence", anthropic.StopReasonStopSequence, "stop"},
+		{"tool_use", anthropic.StopReasonToolUse, "tool_calls"},
+		{"max_tokens", anthropic.StopReasonMaxTokens, "length"},
+		{"unknown", anthropic.StopReason("refusal"), "stop"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := anthropicFinishReason(tt.wire); got != tt.want {
+				t.Errorf("anthropicFinishReason(%q) = %q, want %q", tt.wire, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAnthropicUsage(t *testing.T) {
+	tests := []struct {
+		name                          string
+		input, creation, output, read int64
+		want                          types.Usage
+	}{
+		{
+			name: "all zero",
+			want: types.Usage{PromptTokensDetails: &types.PromptTokensDetails{}, PromptIncludesCache: false},
+		},
+		{
+			name:   "input and output only",
+			input:  100,
+			output: 50,
+			want: types.Usage{
+				PromptTokens:        100,
+				CompletionTokens:    50,
+				TotalTokens:         150,
+				PromptTokensDetails: &types.PromptTokensDetails{},
+				PromptIncludesCache: false,
+			},
+		},
+		{
+			name:     "cache creation counts as processed input",
+			input:    100,
+			creation: 20,
+			output:   50,
+			want: types.Usage{
+				PromptTokens:        120,
+				CompletionTokens:    50,
+				TotalTokens:         170,
+				PromptTokensDetails: &types.PromptTokensDetails{},
+				PromptIncludesCache: false,
+			},
+		},
+		{
+			name:   "cache read stays a detail",
+			input:  100,
+			output: 50,
+			read:   75,
+			want: types.Usage{
+				PromptTokens:        100,
+				CompletionTokens:    50,
+				TotalTokens:         150,
+				PromptTokensDetails: &types.PromptTokensDetails{CachedTokens: 75},
+				PromptIncludesCache: false,
+			},
+		},
+		{
+			name:     "creation and read together",
+			input:    100,
+			creation: 20,
+			output:   50,
+			read:     75,
+			want: types.Usage{
+				PromptTokens:        120,
+				CompletionTokens:    50,
+				TotalTokens:         170,
+				PromptTokensDetails: &types.PromptTokensDetails{CachedTokens: 75},
+				PromptIncludesCache: false,
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := anthropicUsage(tt.input, tt.creation, tt.output, tt.read)
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("anthropicUsage(%d, %d, %d, %d) = %+v, want %+v", tt.input, tt.creation, tt.output, tt.read, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAnthropicPromptUsage(t *testing.T) {
+	got := anthropicPromptUsage(100, 20, 75)
+	want := types.Usage{
+		PromptTokens:        120,
+		PromptTokensDetails: &types.PromptTokensDetails{CachedTokens: 75},
+		PromptIncludesCache: false,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("anthropicPromptUsage(100, 20, 75) = %+v, want %+v", got, want)
+	}
+	zero := anthropicPromptUsage(0, 0, 0)
+	if zero.PromptTokens != 0 || zero.CompletionTokens != 0 || zero.TotalTokens != 0 || zero.PromptTokensDetails.CachedTokens != 0 {
+		t.Errorf("anthropicPromptUsage(0, 0, 0) = %+v, want all-zero counters", zero)
+	}
+}
+
+// TestAnthropicStreamingNonStreamingParity pins yaah-70ay.4: the same wire
+// values must translate to the same finish reason and usage whether they
+// arrive as a complete Message (non-streaming) or as message_delta events
+// (streaming). The stream omits usage while every counter is zero — that
+// is the "no usage yet" signal, not a translation difference — so the usage
+// cases carry non-zero values.
+func TestAnthropicStreamingNonStreamingParity(t *testing.T) {
+	reasons := []struct {
+		name string
+		wire string
+		want string
+	}{
+		{"empty", "", "stop"},
+		{"end_turn", "end_turn", "stop"},
+		{"stop_sequence", "stop_sequence", "stop"},
+		{"tool_use", "tool_use", "tool_calls"},
+		{"max_tokens", "max_tokens", "length"},
+		{"unknown", "refusal", "stop"},
+	}
+	for _, tt := range reasons {
+		t.Run("stop_reason="+tt.name, func(t *testing.T) {
+			stream := fmt.Sprintf(`{"type":"message_delta","delta":{"stop_reason":%q},"usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0}}`, tt.wire)
+			chunk, err := translateSSE(t, stream, &anthropicStreamState{})
+			if err != nil {
+				t.Fatalf("translate stream event: %v", err)
+			}
+			if chunk == nil || len(chunk.Choices) == 0 || chunk.Choices[0].FinishReason == nil {
+				t.Fatal("stream message_delta produced no finish reason")
+			}
+			raised := raiseAnthropicResponse(anthropicTestMessage(nil, tt.wire, anthropic.Usage{}))
+			if *chunk.Choices[0].FinishReason != raised.Choices[0].FinishReason {
+				t.Errorf("finish reasons diverge: streaming %q, non-streaming %q", *chunk.Choices[0].FinishReason, raised.Choices[0].FinishReason)
+			}
+			if raised.Choices[0].FinishReason != tt.want {
+				t.Errorf("both paths said %q, want canonical %q", raised.Choices[0].FinishReason, tt.want)
+			}
+		})
+	}
+
+	usages := []struct {
+		name                          string
+		input, creation, output, read int64
+	}{
+		{"input and output", 100, 0, 50, 0},
+		{"cache creation", 100, 20, 50, 0},
+		{"cache read", 100, 0, 50, 75},
+		{"creation and read", 100, 20, 50, 75},
+	}
+	for _, tt := range usages {
+		t.Run("usage="+tt.name, func(t *testing.T) {
+			raised := raiseAnthropicResponse(anthropicTestMessage(nil, "end_turn", anthropic.Usage{
+				InputTokens:              tt.input,
+				CacheCreationInputTokens: tt.creation,
+				OutputTokens:             tt.output,
+				CacheReadInputTokens:     tt.read,
+			}))
+			stream := fmt.Sprintf(`{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":%d,"cache_creation_input_tokens":%d,"cache_read_input_tokens":%d,"output_tokens":%d}}`,
+				tt.input, tt.creation, tt.read, tt.output)
+			chunk, err := translateSSE(t, stream, &anthropicStreamState{})
+			if err != nil {
+				t.Fatalf("translate stream event: %v", err)
+			}
+			if chunk == nil || chunk.Usage == nil {
+				t.Fatal("stream message_delta with non-zero usage produced no usage")
+			}
+			if !reflect.DeepEqual(raised.Usage, *chunk.Usage) {
+				t.Errorf("usages diverge: non-streaming %+v, streaming %+v", raised.Usage, *chunk.Usage)
+			}
+		})
 	}
 }
 

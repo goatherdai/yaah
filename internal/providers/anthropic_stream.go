@@ -99,11 +99,8 @@ func translateAnthropicEvent(event anthropic.MessageStreamEventUnion, st *anthro
 			Model: e.Message.Model,
 		}
 		if u := e.Message.Usage; u.InputTokens > 0 || u.CacheCreationInputTokens > 0 || u.CacheReadInputTokens > 0 {
-			chunk.Usage = &types.Usage{
-				PromptTokens:        int(u.InputTokens + u.CacheCreationInputTokens),
-				PromptTokensDetails: &types.PromptTokensDetails{CachedTokens: int(u.CacheReadInputTokens)},
-				PromptIncludesCache: false,
-			}
+			usage := anthropicPromptUsage(u.InputTokens, u.CacheCreationInputTokens, u.CacheReadInputTokens)
+			chunk.Usage = &usage
 		}
 		return chunk, nil
 
@@ -165,19 +162,8 @@ func translateAnthropicEvent(event anthropic.MessageStreamEventUnion, st *anthro
 		}
 
 	case anthropic.MessageDeltaEvent:
-		finishReason := "stop"
+		finishReason := anthropicFinishReason(e.Delta.StopReason)
 		st.sawMessageDelta = true
-		if e.Delta.StopReason != "" {
-			switch e.Delta.StopReason {
-			case "tool_use":
-				finishReason = "tool_calls"
-			case "max_tokens":
-				// Match the non-streaming path (raiseAnthropicResponse):
-				// a truncated response must stay visible as "length"
-				// so downstream guards can discard partial tool calls.
-				finishReason = "length"
-			}
-		}
 		chunk := &StreamChunk{
 			Choices: []StreamChoice{{
 				Delta:        StreamDelta{},
@@ -185,15 +171,8 @@ func translateAnthropicEvent(event anthropic.MessageStreamEventUnion, st *anthro
 			}},
 		}
 		if u := e.Usage; u.InputTokens > 0 || u.CacheCreationInputTokens > 0 || u.OutputTokens > 0 || u.CacheReadInputTokens > 0 {
-			chunk.Usage = &types.Usage{
-				// Creation tokens are processed input; reads are the
-				// cache portion compaction subtracts.
-				PromptTokens:        int(u.InputTokens + u.CacheCreationInputTokens),
-				CompletionTokens:    int(u.OutputTokens),
-				TotalTokens:         int(u.InputTokens + u.CacheCreationInputTokens + u.OutputTokens),
-				PromptTokensDetails: &types.PromptTokensDetails{CachedTokens: int(u.CacheReadInputTokens)},
-				PromptIncludesCache: false,
-			}
+			usage := anthropicUsage(u.InputTokens, u.CacheCreationInputTokens, u.OutputTokens, u.CacheReadInputTokens)
+			chunk.Usage = &usage
 		}
 		return chunk, nil
 
