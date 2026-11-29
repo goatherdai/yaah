@@ -81,6 +81,7 @@ func (p *Pane) ContentWidth() int {
 // compaction) can never leave the viewport past the end.
 func (p *Pane) Draw(screen tcell.Screen) {
 	p.Box.DrawForSubclass(screen, p)
+	p.keepFillInsideBorder(screen)
 	x, y, w, h := p.GetInnerRect()
 	if w <= 0 || h <= 0 {
 		return
@@ -123,6 +124,31 @@ func (p *Pane) Draw(screen tcell.Screen) {
 	}
 	if hasTrack {
 		p.drawScrollbar(screen, geom)
+	}
+}
+
+// keepFillInsideBorder repaints the border ring with the surrounding
+// chrome's ANSI black: Box.Draw paints the pane's background under the
+// border glyphs too, so a true-black fill reads as overrunning the frame.
+// The glyphs and title keep their foreground; only the ring's background
+// changes, matching the chrome around the pane.
+func (p *Pane) keepFillInsideBorder(screen tcell.Screen) {
+	ox, oy, ow, oh := p.GetRect()
+	ix, iy, iw, ih := p.GetInnerRect()
+	if ow <= 0 || oh <= 0 {
+		return
+	}
+	if ix == ox && iy == oy && iw == ow && ih == oh {
+		return // no border: the fill is the whole rect
+	}
+	for sy := oy; sy < oy+oh; sy++ {
+		for sx := ox; sx < ox+ow; sx++ {
+			if sx >= ix && sx < ix+iw && sy >= iy && sy < iy+ih {
+				continue
+			}
+			rn, comb, st, _ := screen.GetContent(sx, sy)
+			screen.SetContent(sx, sy, rn, comb, st.Background(tcell.ColorBlack))
+		}
 	}
 }
 

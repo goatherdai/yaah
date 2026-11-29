@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gdamore/tcell/v2"
 	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/rivo/tview"
 )
@@ -27,6 +28,42 @@ func TestContentWidthRespectsBorder(t *testing.T) {
 	for i, r := range m.Rows() {
 		if w := tview.TaggedStringWidth(r); w > p.ContentWidth() {
 			t.Errorf("row %d width %d exceeds content width %d: %q", i, w, p.ContentWidth(), r)
+		}
+	}
+}
+
+// TestFillStaysInsideBorder pins the true-black fill to the inner rect:
+// the border ring must carry the surrounding chrome's ANSI black, not
+// the pane fill, or the black reads as overrunning the frame.
+func TestFillStaysInsideBorder(t *testing.T) {
+	sim := tcell.NewSimulationScreen("UTF-8")
+	if err := sim.Init(); err != nil {
+		t.Fatalf("init simulation screen: %v", err)
+	}
+	t.Cleanup(sim.Fini)
+	sim.SetSize(20, 8)
+
+	th := colors.NewDarkTheme()
+	m := NewModel(&th)
+	p := NewPane(m)
+	p.SetBorder(true)
+	trueBlack := tcell.NewRGBColor(0, 0, 0)
+	p.SetBackgroundColor(trueBlack)
+	p.SetRect(0, 0, 20, 8)
+	p.Draw(sim)
+	sim.Show()
+
+	cells, w, _ := sim.GetContents()
+	for y := 0; y < 8; y++ {
+		for x := 0; x < 20; x++ {
+			_, bg, _ := cells[y*w+x].Style.Decompose()
+			ring := x == 0 || y == 0 || x == 19 || y == 7
+			if ring && bg != tcell.ColorBlack {
+				t.Errorf("border cell (%d,%d) background %v, want ANSI black", x, y, bg)
+			}
+			if !ring && bg != trueBlack {
+				t.Errorf("inner cell (%d,%d) background %v, want true black", x, y, bg)
+			}
 		}
 	}
 }
