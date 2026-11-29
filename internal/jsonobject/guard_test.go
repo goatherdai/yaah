@@ -3,6 +3,7 @@ package jsonobject
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -13,9 +14,15 @@ import (
 // cannot drift apart (the decider cannot import the engine, which is why a
 // leaf package owns the scan).
 //
-// The marker is the suffix-decode idiom json.NewDecoder(strings.NewReader(s[i:]));
-// a first-JSON-value reader over a whole document (validate/valueshape.go,
-// spec decoding) is a different contract and is not flagged.
+// The marker is the suffix-decode idiom json.NewDecoder(<reader>(x[i:])) in
+// any spelling: the scan walks a shrinking suffix, so a renamed variable or a
+// bytes reader must not slip past the guard. A first-JSON-value reader over a
+// whole document (validate/valueshape.go, spec decoding) is a different
+// contract and does not match.
+// suffixScanRe matches a decoder reading a shrinking suffix — the scan shape
+// itself, independent of variable naming or the strings/bytes reader choice.
+var suffixScanRe = regexp.MustCompile(`json\.NewDecoder\((?:strings|bytes)\.NewReader\(\w+\[\w+:\]\)\)`)
+
 func TestFirstObjectScanLivesHere(t *testing.T) {
 	allowed := map[string]string{
 		"internal/jsonobject/jsonobject.go": "the owner",
@@ -46,7 +53,7 @@ func TestFirstObjectScanLivesHere(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if !strings.Contains(string(data), "json.NewDecoder(strings.NewReader(s[i:]))") {
+		if !suffixScanRe.Match(data) {
 			return nil
 		}
 		rel, err := filepath.Rel(root, path)
