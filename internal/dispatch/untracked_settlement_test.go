@@ -93,3 +93,57 @@ func TestGitDeltaSettle_ApplyLeavesUntrackedParentFileAlone(t *testing.T) {
 		t.Fatalf("settle envelope notes = %q, want it to name the untracked path left in place", notes)
 	}
 }
+
+// TestGitDeltaSettle_SelectLeavesUntrackedParentFileAlone pins the select verb
+// against the same defect: a select over a manifest that deletes an untracked
+// parent path must leave it in place and name it.
+func TestGitDeltaSettle_SelectLeavesUntrackedParentFileAlone(t *testing.T) {
+	f := newDeltaFixtureWith(t, func(repo string) {
+		writeTestFile(t, repo, "parent-untracked.txt", "keep me\n")
+	})
+	delta := &GitDelta{Changes: []DeltaChange{
+		{Path: "parent-untracked.txt", Kind: deltaKindDelete, Mode: 0o644},
+		{Path: "out.txt", Kind: deltaKindAdd, Mode: 0o644, Content: []byte("work\n")},
+	}}
+	p := f.add(t, "proposal:untracked-delete-select", delta)
+
+	env := f.settle(t, p.id, "select")
+
+	if content, rerr := os.ReadFile(filepath.Join(f.repo, "parent-untracked.txt")); rerr != nil {
+		t.Fatalf("the parent's untracked file was removed: %v", rerr)
+	} else if string(content) != "keep me\n" {
+		t.Fatalf("the parent's untracked file was modified: %q", content)
+	}
+	if content, rerr := os.ReadFile(filepath.Join(f.repo, "out.txt")); rerr != nil || string(content) != "work\n" {
+		t.Fatalf("out.txt = %q (err=%v), want the proposal's content", content, rerr)
+	}
+	if notes := env.Notes; !strings.Contains(notes, "parent-untracked.txt") {
+		t.Fatalf("settle envelope notes = %q, want it to name the untracked path left in place", notes)
+	}
+}
+
+// TestGitDeltaSettle_ReleaseDoesNotClassifyUntrackedDeletes pins that release
+// (which never applies the manifest) neither strips an untracked delete nor
+// emits the removal note: the exported manifest is the original, unchanged.
+func TestGitDeltaSettle_ReleaseDoesNotClassifyUntrackedDeletes(t *testing.T) {
+	f := newDeltaFixtureWith(t, func(repo string) {
+		writeTestFile(t, repo, "parent-untracked.txt", "keep me\n")
+	})
+	delta := &GitDelta{Changes: []DeltaChange{
+		{Path: "parent-untracked.txt", Kind: deltaKindDelete, Mode: 0o644},
+	}}
+	p := f.add(t, "proposal:untracked-delete-release", delta)
+
+	env := f.settle(t, p.id, "release")
+
+	if strings.Contains(env.Notes, "untracked parent paths not removed") {
+		t.Fatalf("release envelope notes = %q, want no removal note (release applies nothing)", env.Notes)
+	}
+	data, err := os.ReadFile(filepath.Join(env.Retained, "delta.json"))
+	if err != nil {
+		t.Fatalf("retained delta not readable: %v", err)
+	}
+	if !strings.Contains(string(data), "parent-untracked.txt") {
+		t.Errorf("release must export the original manifest, delete included:\n%s", data)
+	}
+}

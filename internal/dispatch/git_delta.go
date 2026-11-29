@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -768,18 +769,33 @@ func applyGitDelta(_ context.Context, repoPath string, delta *GitDelta) error {
 	return nil
 }
 
-// untrackedInHead reports whether rel names a path absent from HEAD's tree: a
-// path the parent has never committed. A settle delete for such a path is
-// spurious — it reached the manifest only because the dispatch basis capture
-// staged the parent's untracked files, and a child world never held it as
-// committed content — so deleting it would destroy uncommitted work the
-// proposal never named (yaah-3gxh).
-func untrackedInHead(ctx context.Context, repoPath, rel string) (bool, error) {
-	_, present, err := gitTreePathSize(ctx, repoPath, "HEAD", rel)
-	if err != nil {
-		return false, err
+// committedInHead returns which of rels are present in HEAD's tree, answering
+// "is this path committed" for a batch of delete paths in a single git
+// invocation. An unborn HEAD (no commits yet) commits nothing, so every path
+// reports false — exactly the case an empty repository presents. A path absent
+// from HEAD is content the parent has never committed: a settle delete for it
+// is spurious, because it reached the manifest only via the dispatch basis
+// capture staging the parent's untracked files (yaah-3gxh).
+func committedInHead(ctx context.Context, repoPath string, rels []string) (map[string]bool, error) {
+	set := make(map[string]bool, len(rels))
+	if len(rels) == 0 {
+		return set, nil
 	}
-	return !present, nil
+	if _, err := exec.CommandContext(ctx, "git", "-C", repoPath, "rev-parse", "--verify", "--quiet", "HEAD").Output(); err != nil {
+		// Unborn HEAD: nothing is committed, so nothing is tracked.
+		return set, nil
+	}
+	args := append([]string{"-C", repoPath, "ls-tree", "-r", "-z", "HEAD", "--"}, rels...)
+	out, err := exec.CommandContext(ctx, "git", args...).Output()
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range bytes.Split(out, []byte{0}) {
+		if i := bytes.IndexByte(entry, '\t'); i >= 0 {
+			set[string(entry[i+1:])] = true
+		}
+	}
+	return set, nil
 }
 
 // stripUntrackedDeletes drops delete changes for paths the parent has never
@@ -791,18 +807,25 @@ func stripUntrackedDeletes(ctx context.Context, repoPath string, delta *GitDelta
 	if delta == nil || repoPath == "" {
 		return delta, nil, nil
 	}
+	var deletePaths []string
+	for _, c := range delta.Changes {
+		if c.Kind == deltaKindDelete {
+			deletePaths = append(deletePaths, c.Path)
+		}
+	}
+	if len(deletePaths) == 0 {
+		return delta, nil, nil
+	}
+	committed, err := committedInHead(ctx, repoPath, deletePaths)
+	if err != nil {
+		return nil, nil, err
+	}
 	filtered := &GitDelta{BasisRevision: delta.BasisRevision, Changes: make([]DeltaChange, 0, len(delta.Changes))}
 	var skipped []string
 	for _, c := range delta.Changes {
-		if c.Kind == deltaKindDelete {
-			untracked, err := untrackedInHead(ctx, repoPath, c.Path)
-			if err != nil {
-				return nil, nil, err
-			}
-			if untracked {
-				skipped = append(skipped, c.Path)
-				continue
-			}
+		if c.Kind == deltaKindDelete && !committed[c.Path] {
+			skipped = append(skipped, c.Path)
+			continue
 		}
 		filtered.Changes = append(filtered.Changes, c)
 	}
@@ -1209,8 +1232,10 @@ func (r *ProposalRegistry) settleGitDeltaProposal(ctx context.Context, p *retain
 	// delete only exists because the dispatch basis staged the parent's
 	// untracked files (yaah-3gxh). Drop those deletes before applying and name
 	// them so a settlement is never silent about a removal it chose not to make.
+	// Release and discard never apply the manifest, so they skip the
+	// classification (and its git dependency) entirely.
 	applyDelta := p.delta
-	if !sessionTarget {
+	if !sessionTarget && (verb == goatherd.SettleSelect || verb == goatherd.SettleApply) {
 		filtered, skipped, serr := stripUntrackedDeletes(ctx, p.repoPath, p.delta)
 		if serr != nil {
 			return Settlement{}, fmt.Errorf("proposal %s: classify untracked deletes: %w", p.id, serr)
