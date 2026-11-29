@@ -23,16 +23,11 @@ func (t *App) buildUI() {
 	// it fires wherever the wheel spins — the same exposure the
 	// TextView path had.
 	t.pane.SetMouseCapture(t.paneMouseCapture)
-	// The conversation pane carries a border: it frames the transcript
-	// (the scrollbar track lives inside its right edge) and gives the
-	// leading edge a visible boundary above the activity seam. The title
-	// shares the border's color.
-	convBorder := tcell.GetColor(t.Theme.ConversationBorder)
-	t.pane.SetBorder(true).SetBorderColor(convBorder).SetTitle(" Conversation ").SetTitleColor(convBorder)
-	// True black (#000000) for the pane only: terminal themes may remap
-	// ANSI color 0 to a non-black shade, and the owner wants the pane
-	// genuinely black. The echo and rule keep ANSI ColorBlack, whose
-	// terminal-rendered shade the owner prefers for the pin.
+	// Frameless true black (#000000): the fill runs to the pane's full
+	// rect — out to where a border line would sit. Terminal themes may
+	// remap ANSI color 0, so the pane uses RGB black; the echo and rule
+	// keep ANSI ColorBlack, whose terminal-rendered shade the owner
+	// prefers for the pin.
 	convoBg := tcell.NewRGBColor(0, 0, 0)
 	t.pane.SetBackgroundColor(convoBg)
 

@@ -146,8 +146,12 @@ func (p *Pane) keepFillInsideBorder(screen tcell.Screen) {
 			if sx >= ix && sx < ix+iw && sy >= iy && sy < iy+ih {
 				continue
 			}
-			rn, comb, st, _ := screen.GetContent(sx, sy)
-			screen.SetContent(sx, sy, rn, comb, st.Background(tcell.ColorBlack))
+			str, st, _ := screen.Get(sx, sy)
+			rs := []rune(str)
+			if len(rs) == 0 {
+				continue
+			}
+			screen.SetContent(sx, sy, rs[0], rs[1:], st.Background(tcell.ColorBlack))
 		}
 	}
 }

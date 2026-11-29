@@ -15,11 +15,11 @@ The app is a `Pages → Flex` hierarchy owned by the `App` struct in
 │ Prompt echo (sticky, full width)             │
 │ ──────────────────────────────────────────── │
 ├───────────────────────────┬──────────────────┤
-│ ┌ Conversation ─────────┐ │ Info pane        │
-│ │ messages / tool blocks│ │ (session, context│
-│ │ / reasoning           │ │  MCP, config)    │
-│ │                 scroll│ ├──────────────────┤
-│ └───────────────────────┘ │ Subagents (while │
+│ Conversation (true black) │ Info pane        │
+│ (messages / tool blocks / │ (session, context│
+│  reasoning)               │  MCP, config)    │
+│                           ├──────────────────┤
+│                           │ Subagents (while │
 │                           │  active)         │
 │                           ├──────────────────┤
 │                           │ Todo sidebar     │
@@ -57,11 +57,11 @@ Info pane tops stay level.
 ## Conversation pane and scrollbar
 
 The conversation pane is `transcript.Pane`, a custom primitive that paints the
-`transcript.Model`'s wrapped-row table viewport-bounded per frame. It carries a
-themed border titled "Conversation" (muted purple in the dark palette; the
-title shares the border color). The pane's
-rightmost inner column is a **scrollbar**, reserved unconditionally so the wrap
-width never changes when content becomes scrollable:
+`transcript.Model`'s wrapped-row table viewport-bounded per frame. It is
+frameless, with a true-black (`#000000`) background filling its full rect —
+RGB black rather than ANSI color 0, which terminal themes may remap. The
+pane's rightmost inner column is a **scrollbar**, reserved unconditionally so
+the wrap width never changes when content becomes scrollable:
 
 - The thumb is honest to the **painted window** — its extent covers the rows
   the model has painted, not the items still collapsed behind the "earlier
