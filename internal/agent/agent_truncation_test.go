@@ -399,3 +399,25 @@ func TestTruncateToolResult_multiLineSpillStaysVerbatim(t *testing.T) {
 		t.Error("multi-line spill must be verbatim")
 	}
 }
+
+// TestTruncateToolResult_flagIsSetForBothPaths pins the verdict the intent-loop
+// detector now consumes directly: ToolResult.Truncated is this function's own
+// boolean, and nothing downstream re-derives it any more. Both notice shapes —
+// spilled and not — must report it, or the yaah-icem defect comes back silently
+// (a cut reply classified as a shape the detector has fallen behind).
+func TestTruncateToolResult_flagIsSetForBothPaths(t *testing.T) {
+	big := strings.Repeat("line of tool output\n", defaultTruncateMaxLines+100)
+	loops := map[string]*Loop{
+		"with spill": testLoopWithSpill(t),
+		"no spill":   testLoop(),
+	}
+	for name, loop := range loops {
+		got, truncated := loop.truncateToolResultFlag(big)
+		if !truncated {
+			t.Errorf("%s: the cap fired but reported truncated=false", name)
+		}
+		if !strings.Contains(got, "truncated") {
+			t.Errorf("%s: capped result names no truncation: %q", name, got)
+		}
+	}
+}

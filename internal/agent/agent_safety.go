@@ -29,6 +29,12 @@ type toolExecResult struct {
 	// executeAndCollect never persists: it derives the status from err
 	// instead.
 	outcome types.ToolOutcome
+
+	// truncated is the loop cap's own verdict on content: true when
+	// truncateToolResultFlag cut it. Like outcome, only the dispatch knows, so
+	// it travels with the result rather than being re-derived downstream by
+	// matching the notice text (yaah-icem).
+	truncated bool
 }
 
 // parseTaskArgs extracts a display-friendly role and prompt (and whether

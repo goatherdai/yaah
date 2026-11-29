@@ -41,14 +41,15 @@ func (l *Loop) executeAndCollect(ctx context.Context, calls []types.ToolCall, me
 			outcome = toolOutcomeFromErr(r.err)
 		}
 		results[i] = pipeline.ToolResult{
-			Name:     r.name,
-			Args:     r.args,
-			Result:   r.content,
-			Error:    r.err,
-			Duration: r.dur,
-			CallID:   r.callID,
-			Outcome:  outcome,
-			Meta:     r.meta,
+			Name:      r.name,
+			Args:      r.args,
+			Result:    r.content,
+			Error:     r.err,
+			Duration:  r.dur,
+			CallID:    r.callID,
+			Outcome:   outcome,
+			Meta:      r.meta,
+			Truncated: r.truncated,
 		}
 		msg := types.ToolResultMsg(r.callID, r.name, r.content)
 		msg.Outcome = outcome
