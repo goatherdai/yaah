@@ -102,6 +102,37 @@ func TestRepoRelativePrompt(t *testing.T) {
 			rewrite: true,
 		},
 		{
+			// A path in a non-ASCII script is one token: every byte >= 0x80 is
+			// a path byte, so a repository whose file and directory names are
+			// not ASCII is rewritten exactly like an ASCII one.
+			name:    "a path in a non-ASCII script is one token",
+			prompt:  "read " + testWorkspaceRoot + "/文档/файл.go first",
+			want:    "read 文档/файл.go first",
+			rewrite: true,
+		},
+		{
+			// The documented conservative direction, pinned so a future attempt
+			// to segment UTF-8 prose from paths changes this case on purpose.
+			// The scanner has no UTF-8 decoder, so prose touching a path is part
+			// of the same token, the token no longer starts with the root, and
+			// the rewrite MISSES: the brief passes through and the child refuses
+			// as it did before.
+			name:   "non-ASCII prose touching a path keeps the token",
+			prompt: "编辑" + testWorkspaceRoot + "/a.go 完毕",
+			want:   "编辑" + testWorkspaceRoot + "/a.go 完毕",
+		},
+		{
+			// Documented lexical limitation: the scanner cannot tell a URI
+			// scheme from a path label, so "file:" ends the token exactly like
+			// "path:" does and only the part after the colon is rewritten.
+			// Disambiguating schemes would be heuristic whitelist creep in a
+			// lexical scanner, so the current behaviour is pinned instead.
+			name:    "a scheme-prefixed reference is read as a label",
+			prompt:  "file:" + testWorkspaceRoot + "/a.go",
+			want:    "file:a.go",
+			rewrite: true,
+		},
+		{
 			name:   "a token merely ending in the root is not rewritten",
 			prompt: testWorkspaceRoot + "x/a.go notes" + testWorkspaceRoot + "/a.go",
 			want:   testWorkspaceRoot + "x/a.go notes" + testWorkspaceRoot + "/a.go",

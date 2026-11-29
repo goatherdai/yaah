@@ -89,13 +89,14 @@ func repoProbe(path string, selectors ...string) ([]string, error) {
 	args := append([]string{"-C", path, "rev-parse", "--path-format=absolute"}, selectors...)
 	out, err := exec.CommandContext(ctx, "git", args...).CombinedOutput()
 	if err != nil {
+		if ctx.Err() != nil {
+			// A hung git is not a missing repository, so this branch returns
+			// its own error instead of the worktree wrap below: a stalled mount
+			// must never be classified as "this is not a git worktree".
+			return nil, fmt.Errorf("%s: repository probe timed out after %s", path, repoProbeTimeout)
+		}
 		detail := strings.TrimSpace(string(out))
-		switch {
-		case ctx.Err() != nil:
-			// A hung git is not a missing repository: name the bound that fired
-			// so a stalled mount is not read as "this is not a git worktree".
-			detail = fmt.Sprintf("repository probe timed out after %s", repoProbeTimeout)
-		case detail == "":
+		if detail == "" {
 			detail = err.Error()
 		}
 		return nil, fmt.Errorf("%s is not inside a git worktree: %s", path, detail)

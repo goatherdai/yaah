@@ -184,6 +184,15 @@ func sameDispatchRepo(root, repo string) bool {
 	if canonical, err := cwdpath.Canonical(root); err != nil || canonical != rootLoc.TopLevel {
 		return false
 	}
+	if root == repo {
+		// One probe answers the whole question when both spellings are the
+		// same string: the two locations would be identical, so the common
+		// directory comparison is satisfied by construction and only root's
+		// own top-level check above can refuse. Every shared dispatch and
+		// every dispatch with no retained runtime is this case, which is why
+		// it is worth not spawning git a second time.
+		return true
+	}
 	worldLoc, err := dispatch.LocateRepo(repo)
 	if err != nil {
 		return false
@@ -212,14 +221,27 @@ func sessionRootPrefixes(root string) []string {
 }
 
 // pathTokenByte reports whether b can appear inside a path token. The set is
-// what a path realistically contains — letters, digits, and the punctuation of
-// file and directory names — so every other byte (whitespace, quotes,
-// backticks, brackets and parentheses, commas, semicolons, '=', ':', '|', '<',
-// '>') both ends the current token and starts a new one. ':' and '=' are
-// excluded on purpose: they are the text briefs put in FRONT of a path
-// ("path:/home/x", "root=/home/x"), and treating them as path bytes would glue
-// the label onto the path and hide the prefix.
+// what a path realistically contains — letters, digits, the punctuation of file
+// and directory names, and the bytes of every non-ASCII script — so every other
+// byte (whitespace, quotes, backticks, brackets and parentheses, commas,
+// semicolons, '=', ':', '|', '<', '>') both ends the current token and starts a
+// new one. ':' and '=' are excluded on purpose: they are the text briefs put in
+// FRONT of a path ("path:/home/x", "root=/home/x"), and treating them as path
+// bytes would glue the label onto the path and hide the prefix.
+//
+// Every byte >= 0x80 is a path byte, so a path whose file or directory names
+// are not ASCII is one token rather than a run of fragments. No UTF-8 decoder
+// is involved or needed: a lead byte and its continuation bytes are all
+// >= 0x80, so a multi-byte sequence is never split. The resulting direction is
+// the conservative one — non-ASCII PROSE touching a path is part of the same
+// token, the token then no longer starts with the root, and the rewrite MISSES,
+// leaving the brief exactly as written for the child's validator to refuse as
+// it did before. Segmenting prose from paths would need to read the text, which
+// this scanner deliberately does not.
 func pathTokenByte(b byte) bool {
+	if b >= 0x80 {
+		return true
+	}
 	switch {
 	case b >= 'a' && b <= 'z', b >= 'A' && b <= 'Z', b >= '0' && b <= '9':
 		return true
