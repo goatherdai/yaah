@@ -3,6 +3,7 @@ package pipeline
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -184,10 +185,16 @@ func TestIntentLoop_ProgressClassification(t *testing.T) {
 		{"replace dry-run", ToolResult{Name: "replace", Args: `{"dry_run":true}`, Result: "Would replace"}, false},
 		{"proposal list", ToolResult{Name: "proposal", Args: `{"action":"list"}`, Result: `{"status":"open","proposals":[],"conflicts":[],"duplicates":[],"next":["delegate"]}`}, false},
 		{"proposal show", ToolResult{Name: "proposal", Args: `{"action":"show","proposal_id":"proposal:1","report_limit":4000}`, Result: `{"status":"proposal","proposal_id":"proposal:1","result":"## Report\n\nAll checks passed.","result_total_bytes":31,"result_offset":0,"result_limit":4000}`}, true},
+		{"proposal show page past the end", ToolResult{Name: "proposal", Args: `{"action":"show","proposal_id":"proposal:1","report_offset":20000,"report_limit":4000}`, Result: `{"status":"proposal","proposal_id":"proposal:1","result_total_bytes":12345,"result_offset":12345,"result_limit":4000}`}, false},
+		{"proposal show with no report", ToolResult{Name: "proposal", Args: `{"action":"show","proposal_id":"proposal:1"}`, Result: `{"status":"proposal","proposal_id":"proposal:1","diff":"diff --git a/x.go b/x.go"}`}, false},
 		{"proposal select", ToolResult{Name: "proposal", Args: `{"action":"select","proposal_id":"proposal:1"}`, Result: `{"status":"settled","proposal_id":"proposal:1","action":"select","files":["a.go"]}`}, true},
 		{"proposal release", ToolResult{Name: "proposal", Args: `{"action":"release","proposal_id":"proposal:1"}`, Result: `{"status":"settled","proposal_id":"proposal:1","action":"release","retained":"proposal:1.patch"}`}, true},
 		{"proposal discard", ToolResult{Name: "proposal", Args: `{"action":"discard","proposal_id":"proposal:1"}`, Result: `{"status":"settled","proposal_id":"proposal:1","action":"discard"}`}, true},
-		{"proposal continue", ToolResult{Name: "proposal", Args: `{"action":"continue","proposal_id":"proposal:1"}`, Result: `{"status":"proposal","proposal_id":"proposal:2","action":"continue"}`}, true},
+		{"proposal continue", ToolResult{Name: "proposal", Args: `{"action":"continue","proposal_id":"proposal:1"}`, Result: `{"proposal_id":"proposal:2","result":"## Report\n\nContinued and sealed.","notes":"continued from proposal:1"}`}, true},
+		{"proposal fork", ToolResult{Name: "proposal", Args: `{"action":"fork","proposal_id":"proposal:1"}`, Result: `{"proposal_id":"proposal:2","result":"## Report\n\nForked and sealed.","notes":"fork of proposal:1"}`}, true},
+		{"proposal fork in-band error", ToolResult{Name: "proposal", Args: `{"action":"fork","proposal_id":"proposal:1"}`, Result: `{"status":"error","proposal_id":"proposal:2","error":"durable transcript: push refused"}`}, false},
+		{"proposal recover", ToolResult{Name: "proposal", Args: `{"action":"recover","proposal_id":"proposal:1"}`, Result: `{"proposal_id":"proposal:2","result":"## Report\n\nRecovered and sealed.","notes":"continued from proposal:1"}`}, true},
+		{"proposal recover seal failed", ToolResult{Name: "proposal", Args: `{"action":"recover","proposal_id":"proposal:1"}`, Result: `{"status":"seal_failed","proposal_id":"proposal:3","result":"## Report\n\nRecovered run output."}`}, false},
 		{"proposal apply settled", ToolResult{Name: "proposal", Args: `{"action":"apply","proposal_id":"proposal:1"}`, Result: `{"status":"settled","proposal_id":"proposal:1","action":"apply","strategy":"path_disjoint"}`}, true},
 		{"proposal apply conflict", ToolResult{Name: "proposal", Args: `{"action":"apply","proposal_id":"proposal:1"}`, Result: `{"status":"conflict","proposal_id":"proposal:1","action":"apply","error":"apply conflict: path overlap","conflicts":[]}`}, false},
 		{"proposal apply conflict truncated", ToolResult{Name: "proposal", Args: `{"action":"apply","proposal_id":"proposal:1"}`, Result: `{"status":"conflict","conflicts":[{"paths":["` + strings.Repeat("x", 600)}, false},
@@ -211,23 +218,33 @@ func TestIntentLoop_ProgressClassification(t *testing.T) {
 		{"delegate background", ToolResult{Name: "delegate", Args: `{}`, Result: `{"job_id":"j1"}`}, true},
 		{"delegate running", ToolResult{Name: "delegate", Args: `{}`, Result: `{"status":"running","job_id":"j1","label":"developer"}`}, true},
 		{"delegate seal failed", ToolResult{Name: "delegate", Args: `{}`, Result: `{"status":"seal_failed","seal_error":"push refused"}`}, false},
+		{"delegate empty content", ToolResult{Name: "delegate", Args: `{}`, Result: "  \n\t  "}, false},
 		{"subagent_jobs list", ToolResult{Name: "subagent_jobs", Args: `{"action":"list"}`, Result: `{"jobs":[],"pending":0}`}, false},
-		{"subagent_jobs status report", ToolResult{Name: "subagent_jobs", Args: `{"action":"status","job_id":"j1"}`, Result: "## Report\n\nAll checks passed."}, true},
-		{"subagent_jobs wait", ToolResult{Name: "subagent_jobs", Args: `{"action":"wait","job_id":"j1","timeout_seconds":60}`, Result: `{"job_id":"j1","status":"done","result":"## Report\n\nAll checks passed."}`}, true},
-		{"subagent_jobs cancel", ToolResult{Name: "subagent_jobs", Args: `{"action":"cancel","job_id":"j1"}`, Result: `{"job_id":"j1","cancelled":true}`}, true},
+		{"subagent_jobs status report", ToolResult{Name: "subagent_jobs", Args: `{"action":"status","job_id":"j1"}`, Result: `{"id":"j1","role":"developer","status":"completed","result":"## Report\n\nAll checks passed.","result_available":true,"result_total_bytes":31,"result_limit":4000}`}, true},
+		{"subagent_jobs status no output yet", ToolResult{Name: "subagent_jobs", Args: `{"action":"status","job_id":"j1"}`, Result: `{"id":"j1","role":"developer","status":"running","still_running":true}`}, false},
+		{"subagent_jobs status page past the end", ToolResult{Name: "subagent_jobs", Args: `{"action":"status","job_id":"j1","result_offset":40000,"result_limit":4000}`, Result: `{"id":"j1","role":"developer","status":"completed","result_available":true,"result_total_bytes":20000,"result_offset":20000,"result_limit":4000}`}, false},
+		{"subagent_jobs wait", ToolResult{Name: "subagent_jobs", Args: `{"action":"wait","job_id":"j1","timeout_seconds":60}`, Result: `{"id":"j1","role":"developer","status":"completed","result":"## Report\n\nAll checks passed."}`}, true},
+		{"subagent_jobs cancel", ToolResult{Name: "subagent_jobs", Args: `{"action":"cancel","job_id":"j1"}`, Result: `{"id":"j1","role":"developer","status":"cancelled","cancel":"cancelled"}`}, true},
+		{"subagent_jobs cancel of a finished job", ToolResult{Name: "subagent_jobs", Args: `{"action":"cancel","job_id":"j1"}`, Result: `{"id":"j1","role":"developer","status":"completed","result":"## Report\n\nAll checks passed.","cancel":"already_finished"}`}, false},
+		{"subagent_jobs cancel of an unknown job", ToolResult{Name: "subagent_jobs", Args: `{"action":"cancel","job_id":"j9"}`, Result: `{"cancel":"unknown","notes":"no such job: this id was never dispatched in this session, or its finished record was reaped"}`}, false},
+		{"subagent_jobs cancel unreadable reply", ToolResult{Name: "subagent_jobs", Args: `{"action":"cancel","job_id":"j1"}`, Result: "cancellation requested"}, true},
 		{"subagent_jobs error", ToolResult{Name: "subagent_jobs", Args: `{"action":"status","job_id":"j1"}`, Error: errSentinel}, false},
 		{"supervise settled", ToolResult{Name: "supervise", Args: `{"wait":"settled"}`, Result: "{\n  \"done\": true,\n  \"busy\": false,\n  \"snapshot\": \"2 workers settled\",\n  \"applied\": [],\n  \"results\": [],\n  \"ticks\": 3\n}"}, true},
-		{"supervise busy", ToolResult{Name: "supervise", Args: `{"wait":"settled"}`, Result: "{\n  \"done\": false,\n  \"busy\": true,\n  \"snapshot\": \"\",\n  \"applied\": [],\n  \"results\": [],\n  \"ticks\": 0,\n  \"note\": \"another supervise call was already in flight for this session, so this call applied nothing and ran no tick\"\n}"}, false},
+		{"supervise busy", ToolResult{Name: "supervise", Args: `{"wait":"settled"}`, Result: "{\n  \"done\": false,\n  \"busy\": true,\n  \"snapshot\": \"\",\n  \"applied\": [],\n  \"results\": [],\n  \"ticks\": 0,\n  \"note\": \"another supervise call was already in flight for this session, so this call applied nothing and ran no tick; use the snapshot from the reply that was in flight and call again on your next turn\"\n}"}, false},
 		{"supervise error", ToolResult{Name: "supervise", Args: `{"wait":"settled"}`, Error: errSentinel}, false},
 		{"wait_for fired", ToolResult{Name: "wait_for", Args: `{"on":"file:.scratch/job.done","until":"contains:DONE","timeout_seconds":120}`, Result: `{"fired":true,"source":"file","on":"file:.scratch/job.done","evidence":{"kind":"file","status":"matched","detail":".scratch/job.done contains DONE"},"elapsed_ms":8123}`}, true},
 		{"wait_for in-band timeout", ToolResult{Name: "wait_for", Args: `{"on":"file:.scratch/job.done","timeout_seconds":120}`, Result: `{"fired":false,"source":"file","on":"file:.scratch/job.done","elapsed_ms":120000,"timed_out":true,"handle":"h1","notes":"the predicate had not fired when timeout_seconds elapsed; call wait_for again with this handle to keep waiting from the same start"}`}, false},
 		{"subagent_jobs wait in-band timeout", ToolResult{Name: "subagent_jobs", Args: `{"action":"wait","job_id":"j1","timeout_seconds":60}`, Result: `{"id":"j1","role":"developer","status":"running","still_running":true,"timed_out":true}`}, false},
 		{"wait_for interrupted", ToolResult{Name: "wait_for", Args: `{"on":"file:.scratch/job.done","timeout_seconds":120}`, Result: `{"fired":false,"source":"file","on":"file:.scratch/job.done","elapsed_ms":4000,"interrupted":true,"notes":"wait interrupted by the caller's context (context canceled) before the predicate fired; the predicate was not changed"}`}, false},
 		{"wait_for error", ToolResult{Name: "wait_for", Args: `{"on":"file:.scratch/job.done"}`, Error: errSentinel}, false},
+		{"wait_for unreadable result", ToolResult{Name: "wait_for", Args: `{"on":"file:.scratch/job.done"}`, Result: "the predicate fired after 3s"}, true},
+		{"supervise unreadable reply", ToolResult{Name: "supervise", Args: `{"wait":"tick"}`, Result: "2 workers settled; nothing applied"}, true},
+		{"unreadable args are not attributable", ToolResult{Name: "proposal", Args: `action=show`, Result: `{"status":"proposal","result":"## Report"}`}, false},
 		{"watch list", ToolResult{Name: "watch", Args: `{"action":"list"}`, Result: `{"watches":[],"armed":0}`}, false},
 		{"watch arm", ToolResult{Name: "watch", Args: `{"action":"arm","on":"process:3","expires_in_seconds":600}`, Result: `{"id":"w1","on":"process:3","state":"armed","armed_at":1795931000,"expires_at":1795931600}`}, true},
 		{"watch cancel", ToolResult{Name: "watch", Args: `{"action":"cancel","id":"w1"}`, Result: `{"id":"w1","cancelled":true}`}, true},
 		{"watch cancel of nothing", ToolResult{Name: "watch", Args: `{"action":"cancel","id":"w9"}`, Result: `{"id":"w9","cancelled":false}`}, false},
+		{"watch cancel unreadable reply", ToolResult{Name: "watch", Args: `{"action":"cancel","id":"w1"}`, Result: "watch cancelled"}, true},
 		{"watch error", ToolResult{Name: "watch", Args: `{"action":"list"}`, Error: errSentinel}, false},
 		{"failed edit", ToolResult{Name: "edit", Args: `{}`, Error: errSentinel}, false},
 	}
@@ -263,6 +280,16 @@ func TestIntentLoop_ModelFacingWordingStatesTheRule(t *testing.T) {
 		}
 		if strings.Contains(msg, "make the edit") {
 			t.Errorf("message still tells the coordinator to edit: %q", msg)
+		}
+		// The caveat is half the rule: a coordinator that follows the steer
+		// with a timed-out wait or a page past the end of a report gets no
+		// reset and is steered again, so both strings must say which results
+		// do NOT count.
+		if !strings.Contains(strings.ToLower(msg), "timed") {
+			t.Errorf("message does not name the timed-out wait as non-progress: %q", msg)
+		}
+		if !strings.Contains(msg, "page past the end") {
+			t.Errorf("message does not name an empty report page as non-progress: %q", msg)
 		}
 	}
 }
@@ -440,7 +467,7 @@ func orchestratorPreamble(i int) string {
 func coordinationResult(turn int) []ToolResult {
 	calls := [][]ToolResult{
 		{{Name: "delegate", Args: `{"role":"developer"}`, Result: `{"status":"proposal","proposal_id":"proposal:1"}`}},
-		{{Name: "subagent_jobs", Args: `{"action":"status","job_id":"j1"}`, Result: "## Report\n\nAll checks passed."}},
+		{{Name: "subagent_jobs", Args: `{"action":"status","job_id":"j1"}`, Result: `{"id":"j1","role":"developer","status":"completed","result":"## Report\n\nAll checks passed.","result_available":true,"result_total_bytes":31,"result_limit":4000}`}},
 		{{Name: "supervise", Args: `{"wait":"settled"}`, Result: "{\n  \"done\": true,\n  \"busy\": false,\n  \"snapshot\": \"2 workers settled\",\n  \"applied\": [],\n  \"results\": [],\n  \"ticks\": 3\n}"}},
 		{{Name: "proposal", Args: `{"action":"show","proposal_id":"proposal:1","report_limit":4000}`, Result: `{"status":"proposal","proposal_id":"proposal:1","result":"## Report\n\nAll checks passed."}`}},
 		{{Name: "wait_for", Args: `{"on":"job:job-1","timeout_seconds":120}`, Result: `{"fired":true,"source":"job","on":"job:job-1","elapsed_ms":45000}`}},
@@ -504,6 +531,66 @@ func TestIntentLoop_InspectionRotationIsSteered(t *testing.T) {
 	}
 	if haltedAt == 0 {
 		t.Fatal("the inspection rotation never reached the halt threshold")
+	}
+}
+
+// pastEndPage is the second unbounded rotation this classification exists to
+// catch: the SAME report read at a fresh offset every turn. reportpage CLAMPS an
+// out-of-range offset to the empty page at the end of the report — it does not
+// refuse it — so every one of these answers a nil error with no bytes, and the
+// offsets differ, so loop_detection's name+args+result hash never repeats. Both
+// paged reads (proposal show, subagent_jobs status) route through reportpage;
+// proposal show stands for both here.
+func pastEndPage(turn int) []ToolResult {
+	offsets := []int{20000, 24000, 28000}
+	offset := offsets[turn%len(offsets)]
+	return []ToolResult{{
+		Name:   "proposal",
+		Args:   fmt.Sprintf(`{"action":"show","proposal_id":"proposal:1","report_offset":%d,"report_limit":4000}`, offset),
+		Result: `{"status":"proposal","proposal_id":"proposal:1","result_total_bytes":12345,"result_offset":12345,"result_limit":4000}`,
+	}}
+}
+
+// TestIntentLoop_PagedOffsetRotationIsSteered: rotating the byte offset of a
+// paged read must not buy a coordinator permanent immunity. An empty page is
+// not progress — nothing came back that was not already known — so the streak
+// accumulates and the steer lands.
+func TestIntentLoop_PagedOffsetRotationIsSteered(t *testing.T) {
+	const (
+		steer = 3
+		halt  = 8
+		turns = 12
+	)
+	m := NewIntentLoopMiddleware(steer, halt)
+	steeredAt := -1
+	haltedAt := 0
+	for i := 0; i < turns; i++ {
+		step, err := loopTurnWith(t, m, orchestratorPreamble(i), pastEndPage(i))
+		if err != nil {
+			t.Fatalf("turn %d: PostTool: %v", i, err)
+		}
+		prep, prepErr := m.PrepareStep(context.Background(), step)
+		if prepErr != nil {
+			if !errors.Is(prepErr, IntentLoopError{}) {
+				t.Fatalf("turn %d: unexpected error %v", i, prepErr)
+			}
+			haltedAt = i + 1
+			break
+		}
+		for _, msg := range prep.Messages {
+			if steeredAt < 0 && strings.Contains(msg.Content, "[STEER]") {
+				steeredAt = i + 1
+			}
+		}
+	}
+	if steeredAt < 0 {
+		t.Fatal("a paged read past the end of the report was classified as progress, so the loop was never steered")
+	}
+	if steeredAt > steer {
+		t.Errorf("steered at turn %d, want %d", steeredAt, steer)
+	}
+	if haltedAt == 0 {
+		t.Fatal("the paged-offset rotation never reached the halt threshold")
 	}
 }
 
@@ -579,7 +666,7 @@ func TestIntentLoop_OrchestratorCoordinationIsProgress(t *testing.T) {
 	}{
 		{"delegate", ToolResult{Name: "delegate", Args: `{"role":"developer"}`, Result: `{"status":"proposal","proposal_id":"proposal:1"}`}},
 		{"delegate background", ToolResult{Name: "delegate", Args: `{"role":"developer"}`, Result: `{"status":"running","job_id":"j1","label":"developer"}`}},
-		{"subagent_jobs status", ToolResult{Name: "subagent_jobs", Args: `{"action":"status","job_id":"j1"}`, Result: "## Report\n\nAll checks passed."}},
+		{"subagent_jobs status", ToolResult{Name: "subagent_jobs", Args: `{"action":"status","job_id":"j1"}`, Result: `{"id":"j1","role":"developer","status":"completed","result":"## Report\n\nAll checks passed.","result_available":true,"result_total_bytes":31,"result_limit":4000}`}},
 		{"subagent_jobs wait", ToolResult{Name: "subagent_jobs", Args: `{"action":"wait","job_id":"j1"}`, Result: `{"job_id":"j1","status":"done","result":"## Report\n\nAll checks passed."}`}},
 		{"supervise", ToolResult{Name: "supervise", Args: `{"wait":"settled"}`, Result: "{\n  \"done\": true,\n  \"busy\": false,\n  \"snapshot\": \"2 workers settled\",\n  \"applied\": [],\n  \"results\": [],\n  \"ticks\": 3\n}"}},
 		{"proposal show", ToolResult{Name: "proposal", Args: `{"action":"show","proposal_id":"proposal:1"}`, Result: `{"status":"proposal","proposal_id":"proposal:1","result":"## Report\n\nAll checks passed."}`}},
@@ -630,6 +717,10 @@ func TestIntentLoop_FailedCoordinationDoesNotCount(t *testing.T) {
 		{"proposal conflict", ToolResult{Name: "proposal", Args: `{"action":"apply","proposal_id":"proposal:1"}`, Result: `{"status":"conflict","proposal_id":"proposal:1","conflicts":[]}`}},
 		{"wait_for in-band timeout", ToolResult{Name: "wait_for", Args: `{"on":"file:.scratch/job.done","timeout_seconds":120}`, Result: `{"fired":false,"source":"file","on":"file:.scratch/job.done","elapsed_ms":120000,"timed_out":true,"handle":"h1"}`}},
 		{"subagent_jobs wait in-band timeout", ToolResult{Name: "subagent_jobs", Args: `{"action":"wait","job_id":"j1","timeout_seconds":60}`, Result: `{"id":"j1","role":"developer","status":"running","still_running":true,"timed_out":true}`}},
+		{"subagent_jobs cancel of a finished job", ToolResult{Name: "subagent_jobs", Args: `{"action":"cancel","job_id":"j1"}`, Result: `{"id":"j1","role":"developer","status":"completed","cancel":"already_finished"}`}},
+		{"subagent_jobs cancel of an unknown job", ToolResult{Name: "subagent_jobs", Args: `{"action":"cancel","job_id":"j9"}`, Result: `{"cancel":"unknown","notes":"no such job: this id was never dispatched in this session, or its finished record was reaped"}`}},
+		{"proposal show page past the end", ToolResult{Name: "proposal", Args: `{"action":"show","proposal_id":"proposal:1","report_offset":20000}`, Result: `{"status":"proposal","proposal_id":"proposal:1","result_total_bytes":12345,"result_offset":12345}`}},
+		{"delegate empty content", ToolResult{Name: "delegate", Args: `{"role":"developer"}`, Result: "  \n\t "}},
 	} {
 		t.Run(call.name, func(t *testing.T) {
 			assertHalted(t, steer, halt, turns, call.result)
