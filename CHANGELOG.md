@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.237.4](https://github.com/goatherdai/yaah/compare/v0.237.3...v0.237.4) (2026-11-29)
+
+
+### Bug Fixes
+
+* **harness:** close five ergonomics bugs ([#532](https://github.com/goatherdai/yaah/issues/532)) ([6cb914f](https://github.com/goatherdai/yaah/commit/6cb914f6b60f3a20494c5833a908432277cd2b5d))
+
 ## [0.237.3](https://github.com/goatherdai/yaah/compare/v0.237.2...v0.237.3) (2026-11-29)
 
 
