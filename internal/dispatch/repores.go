@@ -1,12 +1,14 @@
 package dispatch
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/cwdpath"
@@ -15,6 +17,12 @@ import (
 // WorkUnitDiscoveryDepth is the maximum depth below the launch directory
 // scanned for candidate repositories.
 const WorkUnitDiscoveryDepth = 3
+
+// repoProbeTimeout bounds one `git rev-parse` repository probe. A probe runs on
+// the session's startup path (the delegate workspace root, repo discovery) and
+// per dispatch, so a stalled mount — an NFS home, a disconnected network share
+// — must fail the probe rather than block the session that asked.
+const repoProbeTimeout = 5 * time.Second
 
 // RepoSet is the set of repositories a work-unit session may target. Default
 // is used when a unit does not name a repo; Named holds explicit and
@@ -28,23 +36,80 @@ type RepoSet struct {
 // contains it. Git's own answer is authoritative: a .git file can mark a
 // linked worktree, while a bare .git directory check cannot.
 func CanonicalRepoRoot(path string) (string, error) {
-	if path == "" {
-		return "", fmt.Errorf("empty repository path")
+	answers, err := repoProbe(path, "--show-toplevel")
+	if err != nil {
+		return "", err
 	}
-	cmd := exec.Command("git", "-C", path, "rev-parse", "--path-format=absolute", "--show-toplevel")
-	out, err := cmd.CombinedOutput()
+	return cwdpath.Canonical(answers[0])
+}
+
+// RepoLocation is where a path sits in git's own terms: the worktree top level
+// that contains it, and the .git directory that every linked worktree of that
+// repository shares. Two paths of one repository share CommonDir even when
+// their TopLevel differs — a linked worktree's top level is its own checkout,
+// which is why CommonDir is the field to compare when the question is "is this
+// the same repository" rather than "is this the same checkout".
+//
+// Both facts come from ONE probe, so a caller comparing two paths' repositories
+// pays a single git process per path.
+type RepoLocation struct {
+	TopLevel  string
+	CommonDir string
+}
+
+// LocateRepo resolves path to its repository. A path that is not inside a git
+// worktree is an error, with CanonicalRepoRoot's diagnostics.
+func LocateRepo(path string) (RepoLocation, error) {
+	answers, err := repoProbe(path, "--show-toplevel", "--git-common-dir")
+	if err != nil {
+		return RepoLocation{}, err
+	}
+	if len(answers) < 2 {
+		return RepoLocation{}, fmt.Errorf("git answered %d path(s) for %s, want a worktree root and a common directory", len(answers), path)
+	}
+	top, err := cwdpath.Canonical(answers[0])
+	if err != nil {
+		return RepoLocation{}, err
+	}
+	common, err := cwdpath.Canonical(answers[1])
+	if err != nil {
+		return RepoLocation{}, err
+	}
+	return RepoLocation{TopLevel: top, CommonDir: common}, nil
+}
+
+// repoProbe runs one bounded `git rev-parse` for the named selectors and
+// returns their answers, one non-empty line each, in argument order.
+func repoProbe(path string, selectors ...string) ([]string, error) {
+	if path == "" {
+		return nil, fmt.Errorf("empty repository path")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), repoProbeTimeout)
+	defer cancel()
+	args := append([]string{"-C", path, "rev-parse", "--path-format=absolute"}, selectors...)
+	out, err := exec.CommandContext(ctx, "git", args...).CombinedOutput()
 	if err != nil {
 		detail := strings.TrimSpace(string(out))
-		if detail == "" {
+		switch {
+		case ctx.Err() != nil:
+			// A hung git is not a missing repository: name the bound that fired
+			// so a stalled mount is not read as "this is not a git worktree".
+			detail = fmt.Sprintf("repository probe timed out after %s", repoProbeTimeout)
+		case detail == "":
 			detail = err.Error()
 		}
-		return "", fmt.Errorf("%s is not inside a git worktree: %s", path, detail)
+		return nil, fmt.Errorf("%s is not inside a git worktree: %s", path, detail)
 	}
-	root := strings.TrimSpace(string(out))
-	if root == "" {
-		return "", fmt.Errorf("git returned an empty worktree root for %s", path)
+	var answers []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			answers = append(answers, line)
+		}
 	}
-	return cwdpath.Canonical(root)
+	if len(answers) == 0 {
+		return nil, fmt.Errorf("git returned an empty worktree root for %s", path)
+	}
+	return answers, nil
 }
 
 // DiscoverRepos walks downward from root and returns the distinct git

@@ -10,6 +10,72 @@ import (
 	"github.com/goatherdai/yaah/internal/config"
 )
 
+// TestLocateRepoDistinguishesCheckoutsFromRepositories pins the two facts the
+// delegate prompt gate compares: linked worktrees of one repository share
+// CommonDir while their TopLevel differs, and two repositories share neither.
+func TestLocateRepoDistinguishesCheckoutsFromRepositories(t *testing.T) {
+	parent := t.TempDir()
+	repo := gitRepoAt(t, filepath.Join(parent, "main"))
+	other := gitRepoAt(t, filepath.Join(parent, "other"))
+	linked := filepath.Join(parent, "linked")
+	cmd := exec.Command("git", "worktree", "add", "-q", linked, "HEAD")
+	cmd.Dir = repo
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git worktree add: %v\n%s", err, out)
+	}
+	canonicalLinked, err := CanonicalRepoRoot(linked)
+	if err != nil {
+		t.Fatalf("CanonicalRepoRoot(linked): %v", err)
+	}
+
+	mainLoc, err := LocateRepo(repo)
+	if err != nil {
+		t.Fatalf("LocateRepo(repo): %v", err)
+	}
+	if mainLoc.TopLevel != repo {
+		t.Errorf("TopLevel = %q, want %q", mainLoc.TopLevel, repo)
+	}
+	otherLoc, err := LocateRepo(other)
+	if err != nil {
+		t.Fatalf("LocateRepo(other): %v", err)
+	}
+	if otherLoc.CommonDir == mainLoc.CommonDir {
+		t.Errorf("two repositories share CommonDir %q", mainLoc.CommonDir)
+	}
+
+	linkedLoc, err := LocateRepo(linked)
+	if err != nil {
+		t.Fatalf("LocateRepo(linked): %v", err)
+	}
+	if linkedLoc.TopLevel != canonicalLinked || linkedLoc.TopLevel == mainLoc.TopLevel {
+		t.Errorf("linked TopLevel = %q, want %q (distinct from %q)", linkedLoc.TopLevel, canonicalLinked, mainLoc.TopLevel)
+	}
+	if linkedLoc.CommonDir != mainLoc.CommonDir {
+		t.Errorf("linked CommonDir = %q, want the shared %q", linkedLoc.CommonDir, mainLoc.CommonDir)
+	}
+
+	// A subdirectory resolves to its repository, which is why a caller that
+	// wants the TOP LEVEL must compare it against the path it was given.
+	sub := filepath.Join(repo, "pkg")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatalf("mkdir subdir: %v", err)
+	}
+	subLoc, err := LocateRepo(sub)
+	if err != nil {
+		t.Fatalf("LocateRepo(subdir): %v", err)
+	}
+	if subLoc != mainLoc {
+		t.Errorf("subdirectory location = %#v, want %#v", subLoc, mainLoc)
+	}
+
+	if _, err := LocateRepo(t.TempDir()); err == nil {
+		t.Error("a directory outside any worktree must not resolve to a repository")
+	}
+	if _, err := LocateRepo(""); err == nil {
+		t.Error("an empty path must be an error")
+	}
+}
+
 func gitRepoAt(t *testing.T, dir string) string {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {

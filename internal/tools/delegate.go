@@ -148,14 +148,15 @@ type DelegateTool struct {
 	// runtime of its own and so sends its grandchild to the session tree.
 	Nested bool
 
-	// WorkspaceRoot is the session workspace root on the host — the directory
-	// the parent's own file tools are rooted at, which is what the paths in
-	// the parent's tool results and tool docs are spelled against. Every
-	// dispatch prompt is rewritten from this spelling to a repo-relative one,
-	// because the child's file tools are rooted at ITS dispatch world (a
-	// worktree, a per-dispatch container, or the shared workspace), where a
-	// host-absolute path is refused as outside the workspace root. Empty
-	// passes prompts through unchanged.
+	// WorkspaceRoot is the root the DISPATCHING agent's own file tools resolve
+	// in, and therefore the spelling of the paths in its tool results and tool
+	// docs. The session's composition root supplies the session workspace root;
+	// a nested delegate tool supplies its own dispatch workdir. A dispatch
+	// prompt is rewritten from this spelling to a repo-relative one, because
+	// the child's file tools are rooted at ITS dispatch world (a worktree, a
+	// per-dispatch container, or the shared workspace), where a host-absolute
+	// path is refused as outside the workspace root. Empty passes prompts
+	// through unchanged. See promptRoot for the per-dispatch gate.
 	WorkspaceRoot string
 }
 
@@ -298,11 +299,6 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 	if len(params.Prompt) > maxDelegatePromptBytes {
 		return "", fmt.Errorf("delegate: prompt is %d bytes; the maximum is %d — split the task or summarize the context", len(params.Prompt), maxDelegatePromptBytes)
 	}
-	// The child's file tools are rooted at its dispatch world, so a
-	// host-absolute path under this session's workspace root — the spelling the
-	// parent's tool results print — is rewritten to a repo-relative one before
-	// it reaches any lane. See repoRelativePrompt.
-	prompt := repoRelativePrompt(params.Prompt, t.WorkspaceRoot)
 
 	// Per-dispatch work-unit routing. Without a manager this tool keeps the
 	// Phase 1 single-unit behavior; with one, an unknown id fails closed.
@@ -415,6 +411,16 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 	// supervision leak into a child that resolved to unsupervised, and rules
 	// it never opted into would gate that child's start.
 	runCtx = WithSupervisedDispatch(runCtx, supervised)
+
+	// The child's file tools are rooted at its dispatch world, so a
+	// host-absolute path under the dispatching agent's workspace root — the
+	// spelling its tool results print — is rewritten to a repo-relative one.
+	// It happens HERE, once the work unit and the lane are resolved, because
+	// WHICH repository the world is cut from decides whether the rewrite is
+	// right at all: stripping a root from a repository the world was not cut
+	// from would address a different tree. See promptRoot and
+	// repoRelativePrompt.
+	prompt := repoRelativePrompt(params.Prompt, t.promptRoot(lane, retained))
 
 	// Background jobs cancel from the session root, not the dispatching call,
 	// so ordinary context values do not flow through. Re-attach the conflict

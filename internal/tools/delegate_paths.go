@@ -4,6 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/goatherdai/yaah/internal/cwdpath"
+	"github.com/goatherdai/yaah/internal/dispatch"
 )
 
 // repoRelativePrompt rewrites every host-absolute path that lies under root
@@ -19,6 +22,11 @@ import (
 // the shared workspace alike, and no containment check downstream is weakened
 // — the rewrite can only ever SHORTEN a token into a path the child resolves
 // inside its own world, and a path outside root is left exactly as written.
+//
+// The rewrite is only correct when root and the child's world hold the SAME
+// repository, which is the caller's question rather than this function's: see
+// DelegateTool.promptRoot and sameDispatchRepo. This function rewrites whatever
+// root it is handed.
 //
 // The scan is lexical and deliberately conservative:
 //
@@ -102,6 +110,85 @@ func worldRelative(rest string) bool {
 		}
 	}
 	return true
+}
+
+// promptRoot returns the prefix this dispatch's brief is rewritten from, or ""
+// when the rewrite would address a repository other than the one the child's
+// world is cut from.
+//
+// Which world a dispatch gets is the dispatch core's decision, so this reads
+// the same sources instead of approximating them:
+//
+//   - a shared dispatch — and any dispatch from a tool with no retained runtime
+//     at all — runs on the workspace the dispatching agent's own tools resolve
+//     in, so root IS the world;
+//   - a proposal or report dispatch runs in a worktree or per-dispatch container
+//     cut from the retained runtime's RepoPath: the work unit's root worktree
+//     when the caller named one, and the process working directory when the
+//     runtime names none, which is startRetainedRun's own fallback.
+//
+// A session whose workspace root is a different repository from that — a
+// retained_repo_path elsewhere, a work unit bound to another repository, an ACP
+// session whose cwd is not the process cwd — gets "" and the brief passes
+// through unchanged, which is the pre-rewrite behaviour.
+func (t *DelegateTool) promptRoot(lane DelegateLane, retained *RetainedRuntime) string {
+	root := t.WorkspaceRoot
+	if root == "" {
+		return ""
+	}
+	repo := root
+	if retained != nil && lane != dispatch.LaneShared {
+		repo = retained.RepoPath
+		if repo == "" {
+			wd, err := os.Getwd()
+			if err != nil {
+				return ""
+			}
+			repo = wd
+		}
+	}
+	if !sameDispatchRepo(root, repo) {
+		return ""
+	}
+	return root
+}
+
+// sameDispatchRepo reports whether root — the spelling a dispatch brief's paths
+// are resolved against — is the top level of the repository repo names, so that
+// stripping root leaves a path addressing the SAME tree in the child's world.
+//
+// An empty or unresolvable side is not the same repository: the rewrite then
+// has no proof, and the brief passes through exactly as it did before the
+// rewrite existed.
+//
+// Git answers both halves, because reaching for the filesystem would guess:
+//
+//   - root must BE a worktree top level. A root that is a repo SUBDIRECTORY is
+//     refused: the child resolves its remainder from the top level, so the
+//     stripped path would name a different file. This is the same fail-closed
+//     rule the composition root applies when it derives the root.
+//   - the repositories must match — by top level, or, when those differ, by the
+//     common .git directory every linked worktree shares. A dispatch world cut
+//     as a linked worktree of this repository (a work unit bound to this
+//     repository's own source) has its own top level while its files are this
+//     repository's, so a repo-relative path still addresses the same tree,
+//     whereas another repository shares neither.
+func sameDispatchRepo(root, repo string) bool {
+	if root == "" || repo == "" {
+		return false
+	}
+	rootLoc, err := dispatch.LocateRepo(root)
+	if err != nil {
+		return false
+	}
+	if canonical, err := cwdpath.Canonical(root); err != nil || canonical != rootLoc.TopLevel {
+		return false
+	}
+	worldLoc, err := dispatch.LocateRepo(repo)
+	if err != nil {
+		return false
+	}
+	return rootLoc.TopLevel == worldLoc.TopLevel || rootLoc.CommonDir == worldLoc.CommonDir
 }
 
 // sessionRootPrefixes returns the spellings of a session workspace root a

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/goatherdai/yaah/internal/dispatch"
 )
 
 // testWorkspaceRoot is the session workspace root the table below rewrites out
@@ -170,17 +172,22 @@ func TestRepoRelativePromptSymlinkedRoot(t *testing.T) {
 // regression: the runner receives the rewritten prompt, and a path outside the
 // session root still reaches it verbatim so the child's own validator keeps
 // refusing it.
+//
+// The root is a real repository here because the rewrite is gated on the
+// dispatch's world being cut from the SAME repository as the root
+// (TestExecute_RewriteIsGatedOnTheDispatchWorldRepo pins the other side).
 func TestExecute_RewritesWorkspacePathsInForwardedPrompt(t *testing.T) {
+	root := newTestGitRepo(t)
 	var got string
 	tt := &DelegateTool{
 		RoleNames:     []string{"developer"},
-		WorkspaceRoot: testWorkspaceRoot,
+		WorkspaceRoot: root,
 		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
 			got = prompt
 			return "ok", nil
 		},
 	}
-	body := `{"description":"d","role":"developer","prompt":"fix ` + testWorkspaceRoot + `/internal/tools/delegate.go (not /etc/hosts)"}`
+	body := `{"description":"d","role":"developer","prompt":"fix ` + root + `/internal/tools/delegate.go (not /etc/hosts)"}`
 	if _, err := tt.Execute(context.Background(), body); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -200,7 +207,7 @@ func TestExecute_RewritesWorkspacePathsInForwardedPrompt(t *testing.T) {
 		if _, err := bare.Execute(context.Background(), body); err != nil {
 			t.Fatalf("Execute: %v", err)
 		}
-		if want := testWorkspaceRoot + "/internal/tools/delegate.go"; !strings.Contains(got, want) {
+		if want := root + "/internal/tools/delegate.go"; !strings.Contains(got, want) {
 			t.Fatalf("forwarded prompt = %q, want the absolute path %q preserved", got, want)
 		}
 	})
@@ -233,4 +240,206 @@ func TestExecute_PromptCapAppliesBeforeTheRewrite(t *testing.T) {
 	if _, err := tt.Execute(context.Background(), string(args)); err == nil || !strings.Contains(err.Error(), "maximum is") {
 		t.Fatalf("expected the prompt cap to refuse before the rewrite, got %v", err)
 	}
+}
+
+// linkedWorktree cuts a linked worktree of repo at path and returns it. It is
+// what a work unit bound to repo's own source is: a different top level holding
+// the same repository's files.
+func linkedWorktree(t *testing.T, repo, path string) string {
+	t.Helper()
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		t.Fatalf("mkdir worktree path: %v", err)
+	}
+	mustRunGit(t, repo, "worktree", "add", "-q", path, "HEAD")
+	return path
+}
+
+// TestSameDispatchRepo pins the gate on its own: which pair of paths counts as
+// one repository, so lifting it or narrowing it fails here rather than as a
+// wrong file in a sub-agent's world.
+func TestSameDispatchRepo(t *testing.T) {
+	repo := newTestGitRepo(t)
+	other := newTestGitRepo(t)
+	linked := linkedWorktree(t, repo, filepath.Join(t.TempDir(), "linked"))
+	subdir := filepath.Join(repo, "pkg")
+	if err := os.MkdirAll(subdir, 0o755); err != nil {
+		t.Fatalf("mkdir subdir: %v", err)
+	}
+
+	cases := []struct {
+		name string
+		root string
+		repo string
+		want bool
+	}{
+		{"the same repository", repo, repo, true},
+		{"a linked worktree of it", repo, linked, true},
+		{"and back the other way", linked, repo, true},
+		{"another repository", repo, other, false},
+		{"a session root that is a repo subdirectory", subdir, repo, false},
+		{"an empty root", "", repo, false},
+		{"an empty dispatch repository", repo, "", false},
+		{"a repository path outside any worktree", repo, filepath.Join(t.TempDir(), "plain"), false},
+		{"a root outside any worktree", filepath.Join(t.TempDir(), "plain"), repo, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := sameDispatchRepo(tc.root, tc.repo); got != tc.want {
+				t.Fatalf("sameDispatchRepo(%q, %q) = %v, want %v", tc.root, tc.repo, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestPromptRoot pins the per-dispatch gate: which repository the rewrite reads
+// its answer from, and that a shared dispatch ignores it. A tool that always
+// rewrote from the session root would fail every case whose world is cut from
+// another repository.
+func TestPromptRoot(t *testing.T) {
+	repo := newTestGitRepo(t)
+	other := newTestGitRepo(t)
+	linked := linkedWorktree(t, repo, filepath.Join(t.TempDir(), "linked"))
+	tool := func(root string) *DelegateTool { return &DelegateTool{WorkspaceRoot: root} }
+
+	cases := []struct {
+		name     string
+		root     string
+		lane     DelegateLane
+		retained *RetainedRuntime
+		want     string
+	}{
+		{
+			name: "a shared dispatch runs on the session's own tree",
+			root: repo, lane: LaneShared,
+			retained: &RetainedRuntime{RepoPath: other},
+			want:     repo,
+		},
+		{
+			name: "no retained runtime means the session's own tree",
+			root: repo, lane: LaneProposal,
+			want: repo,
+		},
+		{
+			name: "a world cut from the session's repository",
+			root: repo, lane: LaneProposal,
+			retained: &RetainedRuntime{RepoPath: repo},
+			want:     repo,
+		},
+		{
+			name: "a world cut as a linked worktree of it",
+			root: repo, lane: LaneReport,
+			retained: &RetainedRuntime{RepoPath: linked},
+			want:     repo,
+		},
+		{
+			name: "a world cut from another repository",
+			root: repo, lane: LaneProposal,
+			retained: &RetainedRuntime{RepoPath: other},
+			want:     "",
+		},
+		{
+			// startRetainedRun's fallback: an empty RepoPath means the process
+			// working directory, which is not this test's session repository.
+			name: "an empty repo path falls back to the process cwd",
+			root: repo, lane: LaneProposal,
+			retained: &RetainedRuntime{},
+			want:     "",
+		},
+		{
+			name: "an empty session root rewrites nothing",
+			root: "", lane: LaneProposal,
+			retained: &RetainedRuntime{RepoPath: repo},
+			want:     "",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tool(tc.root).promptRoot(tc.lane, tc.retained); got != tc.want {
+				t.Fatalf("promptRoot with root %q = %q, want %q", tc.root, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestExecute_RewriteIsGatedOnTheDispatchWorldRepo is the Execute seam for the
+// gate: the brief reaches the sub-agent rewritten only when the dispatch's world
+// is cut from the session's own repository, and byte for byte otherwise. It
+// runs real dispatches through the retained lane, because the repository the
+// world is cut from is resolved there rather than in this tool.
+func TestExecute_RewriteIsGatedOnTheDispatchWorldRepo(t *testing.T) {
+	// brief names an absolute path under root; the child's world is a worktree
+	// of some repository.
+	brief := func(root string) string {
+		return `{"description":"d","prompt":"fix ` + root + `/internal/tools/delegate.go","role":"developer"`
+	}
+
+	t.Run("a world cut from the session's repository rewrites", func(t *testing.T) {
+		runner := &sessionRunner{}
+		rt := newRetainedTestEnv(t, runner)
+		tt := &DelegateTool{RoleNames: []string{"developer"}, Runner: runner.run(), Retained: &rt, WorkspaceRoot: rt.RepoPath}
+
+		if _, err := tt.Execute(context.Background(), brief(rt.RepoPath)+`}`); err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		if len(runner.prompts) != 1 {
+			t.Fatalf("dispatches = %d, want 1", len(runner.prompts))
+		}
+		if want := "fix internal/tools/delegate.go"; runner.prompts[0] != want {
+			t.Fatalf("forwarded prompt = %q, want %q", runner.prompts[0], want)
+		}
+	})
+
+	t.Run("a world cut from another repository passes the brief through", func(t *testing.T) {
+		// agents.default.retained_repo_path pointing elsewhere: the session's
+		// file tools resolve in sessionRoot, the dispatch world is a worktree of
+		// the retained repository.
+		sessionRoot := newTestGitRepo(t)
+		runner := &sessionRunner{}
+		rt := newRetainedTestEnv(t, runner)
+		tt := &DelegateTool{RoleNames: []string{"developer"}, Runner: runner.run(), Retained: &rt, WorkspaceRoot: sessionRoot}
+
+		if _, err := tt.Execute(context.Background(), brief(sessionRoot)+`}`); err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		if len(runner.prompts) != 1 {
+			t.Fatalf("dispatches = %d, want 1", len(runner.prompts))
+		}
+		if want := "fix " + sessionRoot + "/internal/tools/delegate.go"; runner.prompts[0] != want {
+			t.Fatalf("forwarded prompt = %q, want the brief unchanged (%q)", runner.prompts[0], want)
+		}
+	})
+
+	t.Run("a work unit bound to another repository passes the brief through", func(t *testing.T) {
+		sessionRoot := newTestGitRepo(t)
+
+		sessRunner := &sessionRunner{}
+		sessionRT := newRetainedTestEnv(t, sessRunner)
+
+		unitRunner := &sessionRunner{}
+		unitRT := newRetainedTestEnv(t, unitRunner)
+		manager := dispatch.NewWorkUnitManager()
+		if err := manager.Register("wu:beta", unitRT.RootScopeID, unitRT.Proposals, &unitRT); err != nil {
+			t.Fatalf("register work unit: %v", err)
+		}
+
+		tt := &DelegateTool{
+			RoleNames:     []string{"developer"},
+			Runner:        sessRunner.run(),
+			Retained:      &sessionRT,
+			WorkUnits:     manager,
+			WorkspaceRoot: sessionRoot,
+		}
+		if _, err := tt.Execute(context.Background(), brief(sessionRoot)+`,"work_unit":"wu:beta"}`); err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		if len(sessRunner.prompts) != 0 {
+			t.Fatalf("the session runtime got %d dispatches, want 0", len(sessRunner.prompts))
+		}
+		if len(unitRunner.prompts) != 1 {
+			t.Fatalf("work unit dispatches = %d, want 1", len(unitRunner.prompts))
+		}
+		if want := "fix " + sessionRoot + "/internal/tools/delegate.go"; unitRunner.prompts[0] != want {
+			t.Fatalf("forwarded prompt = %q, want the brief unchanged (%q)", unitRunner.prompts[0], want)
+		}
+	})
 }
