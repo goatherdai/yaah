@@ -11,11 +11,12 @@ package pipeline
 // This detector looks across turns: it normalizes the assistant's text
 // preamble, compares consecutive turns by token-set similarity, and counts
 // a streak of near-identical preambles. A turn that makes progress — a file
-// mutation, or a coordination call such as dispatching a sub-agent, reading
-// its report, supervising it, or settling a proposal (see
-// coordinationTools) — resets the streak. At the steer threshold the model is
-// told, in the conversation, to act or conclude; at the halt threshold the run
-// ends honestly instead of burning another hour.
+// mutation, or a coordination call that advances delegated work: dispatching a
+// sub-agent, reading its report, supervising it, settling a proposal (see
+// coordinationClassifiers, which decides per ACTION: an inspection verb such as
+// proposal list is not progress) — resets the streak. At the steer threshold
+// the model is told, in the conversation, to act or conclude; at the halt
+// threshold the run ends honestly instead of burning another hour.
 
 import (
 	"context"
@@ -38,7 +39,7 @@ type IntentLoopError struct {
 }
 
 func (e IntentLoopError) Error() string {
-	return fmt.Sprintf("intent loop: the assistant re-announced the same plan %d turns in a row without changing any files — halting (steer %d, halt %d); if the fix is known, restate it and edit",
+	return fmt.Sprintf("intent loop: the assistant re-announced the same plan %d turns in a row without changing any files or advancing any delegated work — halting (steer %d, halt %d); a turn that changes a file, dispatches or reads a sub-agent, supervises it, settles a proposal, or waits on external work is progress",
 		e.Streak, e.Steer, e.Halt)
 }
 
@@ -81,85 +82,223 @@ const (
 	maxPrevOnlyExtensions = 5
 )
 
-// delegateStatusWindow bounds the head inspected for a delegate status
-// envelope: the status field is first, and the tool-result cap can truncate
-// the diff that follows.
+// delegateStatusWindow bounds the head delegateProgress inspects for CONTENT.
+// The two envelope checks are matched against the WHOLE result, not the window:
+// both are `^\s*`-anchored, so they read from the envelope's own opening brace,
+// and every producer here opens it at byte 0 (json.Marshal) or with "{\n  "
+// (MarshalIndent) — the status is the first field and the tool-result cap
+// truncates the diff that follows it, so matching the head is enough and a cut
+// cannot hide a match.
+//
+// The window protects exactly one clause, the last one: a result whose first
+// 512 bytes hold no content (`strings.TrimSpace(head) == ""`) is not evidence
+// that anything advanced. That is the conservative verdict on a head nothing
+// could read — an envelope preceded by 512 bytes of whitespace. Windows on the
+// envelope checks themselves were tried and are worse than useless: a cut that
+// lands inside the envelope turns a timeout into progress (measured: 510 spaces
+// plus {"error":"timed out"} reads as progress windowed, failure unwindowed),
+// while changing nothing for any result a tool here actually emits.
 const delegateStatusWindow = 512
-
-// delegateStatus matches a head-anchored status envelope, tolerating the
-// truncation that cuts the diff tail.
-var delegateStatus = regexp.MustCompile(`^\s*\{\s*"status"\s*:\s*"([A-Za-z _-]+)"`)
 
 // delegateFailure matches structuredTaskResult's shape: failures come back
 // as {"error":"timed out",...} with a nil Go error.
 var delegateFailure = regexp.MustCompile(`^\s*\{\s*"error"\s*:`)
 
-// coordinationTools is the closed classification of COORDINATION verbs: the
-// dispatch-pattern calls that start delegated work (delegate), retrieve what
+// coordinationClassifiers is the closed classification of COORDINATION tools —
+// the dispatch pattern's verbs: start delegated work (delegate), retrieve what
 // it produced (subagent_jobs), block until it settles (supervise, wait_for,
-// watch), and settle it (proposal). Each name is the tool's own Name().
-var coordinationTools = map[string]struct{}{
-	"delegate":      {},
-	"subagent_jobs": {},
-	"supervise":     {},
-	"proposal":      {},
-	"wait_for":      {},
-	"watch":         {},
+// watch), and settle it (proposal). Each key is the tool's own Name(); each
+// value decides whether ONE call of that tool advanced the plan.
+//
+// The ACTION is the discriminator, not the name. The same tool is progress for
+// one verb and a free streak reset for another: `watch list`,
+// `subagent_jobs list` and `proposal list` all answer a nil error from a session
+// holding no watches, no jobs and no proposals, and `wait_for` hands back an
+// in-band timeout with a nil error the same way. Classifying by name therefore
+// let a coordinator reset the streak forever by rotating three cheap inspection
+// calls — a paraphrased, varied, read-only loop, which is the exact shape this
+// detector exists for (loop_detection cannot see it either: its hash is
+// name+args+result, so a 3-call rotation never repeats inside its window).
+//
+// One table, deliberately: the map is the only list of coordination tools and
+// the only place a verb is decided, so a tool cannot be half-classified by
+// being added to the name list while its verbs fall through to "progress".
+var coordinationClassifiers = map[string]func(ToolResult) bool{
+	"delegate":      delegateProgress,
+	"subagent_jobs": subagentJobsProgress,
+	"supervise":     superviseProgress,
+	"proposal":      proposalProgress,
+	"wait_for":      waitForProgress,
+	"watch":         watchProgress,
 }
 
 // coordinationProgress reports whether a coordination call advanced the plan.
 // Dispatching a sub-agent, reading its report, supervising it, and settling a
 // proposal IS a coordinator's work even though none of it touches a file in
-// this loop's workspace, so these calls reset the streak. A failed or refused
-// attempt does not: it left the plan where it was.
+// this loop's workspace, so those calls reset the streak. Inspection and
+// refusal are not progress: they left the plan where it was.
 func coordinationProgress(r ToolResult) bool {
-	if _, ok := coordinationTools[r.Name]; !ok {
+	classify, ok := coordinationClassifiers[r.Name]
+	if !ok {
 		return false
 	}
-	switch r.Name {
-	case "delegate":
-		return delegateProgress(r.Result)
-	case "proposal":
-		// A refused settlement (conflict, error) returns a structured
-		// result with a nil Go error, so the status head is the only
-		// evidence it failed. Every other proposal action is inspection.
-		var p struct {
-			Action string `json:"action"`
-		}
-		if json.Unmarshal([]byte(r.Args), &p) == nil && (p.Action == "apply" || p.Action == "select") {
-			return !settlementRefused(r.Result)
-		}
-	}
-	return true
+	return classify(r)
 }
 
-// settlementRefused reports whether a settlement result carries a refusal
-// status. A refused apply or select returns a structured result with a nil Go
-// error, so the head-anchored status — not the Go error — is the evidence.
-func settlementRefused(result string) bool {
-	match := delegateStatus.FindStringSubmatch(result)
-	return len(match) == 2 && (match[1] == "conflict" || match[1] == "error")
+// toolAction reads the action a tool call's arguments name. An unreadable verb
+// is not evidence the plan advanced, so ok=false classifies the call as
+// non-progress.
+func toolAction(args string) (string, bool) {
+	var p struct {
+		Action string `json:"action"`
+	}
+	if err := json.Unmarshal([]byte(args), &p); err != nil {
+		return "", false
+	}
+	return p.Action, true
+}
+
+// subagentJobsProgress: reading one job's report (status), blocking on it
+// (wait), and aborting it (cancel) all act on delegated work. list is
+// inspection — an empty list answers {"jobs":[],"pending":0} and costs a turn.
+//
+// wait is demoted when it RETURNED EARLY: the job tool hands back the same
+// in-band envelope wait_for does ("timed_out" or "interrupted" with a nil Go
+// error, see waitEnvelope), so a job that never finishes would otherwise be a
+// free streak reset for a `subagent_jobs wait` on it every turn.
+func subagentJobsProgress(r ToolResult) bool {
+	action, ok := toolAction(r.Args)
+	if !ok {
+		return false
+	}
+	switch action {
+	case "status", "cancel":
+		return true
+	case "wait":
+		return waitProgress(r.Result)
+	}
+	return false
+}
+
+// superviseProgress: a tick or a settle drives the session's supervision. The
+// busy reply is not a tick — it says another call already held the batch, so
+// nothing of this call ran. Its "busy":true field is the explicit evidence,
+// written by the one producer of that reply (superviseBusyResult), so no text
+// matching is involved.
+func superviseProgress(r ToolResult) bool {
+	var res struct {
+		Busy bool `json:"busy"`
+	}
+	if err := json.Unmarshal([]byte(r.Result), &res); err != nil {
+		return true
+	}
+	return !res.Busy
+}
+
+// watchProgress: arming and cancelling change the session's watch set, and a
+// watch that fires is what arm was for. A list is inspection, and a cancel that
+// cancelled nothing left the set exactly as it was.
+func watchProgress(r ToolResult) bool {
+	action, ok := toolAction(r.Args)
+	if !ok {
+		return false
+	}
+	switch action {
+	case "arm":
+		return true
+	case "cancel":
+		var res struct {
+			Cancelled bool `json:"cancelled"`
+		}
+		if err := json.Unmarshal([]byte(r.Result), &res); err != nil {
+			return true
+		}
+		return res.Cancelled
+	}
+	return false
+}
+
+// waitProgress reports whether a wait call learned anything: a wait that
+// FULFILLED did, and one that returned early did not — it hands back a resumable
+// handle (wait_for) or the job's still-running snapshot (subagent_jobs wait)
+// with a nil Go error, so the predicate is unchanged and the plan is where it
+// was. Both wait verbs emit the same "timed_out"/"interrupted" fields, which is
+// why this is one rule rather than two.
+func waitProgress(result string) bool {
+	var res struct {
+		TimedOut    bool `json:"timed_out"`
+		Interrupted bool `json:"interrupted"`
+	}
+	if err := json.Unmarshal([]byte(result), &res); err != nil {
+		// An unreadable result keeps the historical verdict for a nil-error
+		// wait instead of inventing a steer on a shape change.
+		return true
+	}
+	return !res.TimedOut && !res.Interrupted
+}
+
+// waitForProgress: the wait_for verb of the rule above.
+func waitForProgress(r ToolResult) bool {
+	return waitProgress(r.Result)
+}
+
+// proposalProgress: reading a proposal's paged report (show) and extending or
+// recovering a run (continue, fork, recover) act on delegated work; list is
+// inspection. The settlement verbs count only when they settled: a refused
+// select, apply, release or discard returns a structured envelope with a nil Go
+// error, so statusRefused — not the Go error — is the evidence.
+func proposalProgress(r ToolResult) bool {
+	action, ok := toolAction(r.Args)
+	if !ok {
+		return false
+	}
+	switch action {
+	case "show", "continue", "fork", "recover":
+		return true
+	case "select", "apply", "release", "discard":
+		return !statusRefused(r.Result)
+	}
+	return false
 }
 
 // delegateProgress classifies one delegate result. A dispatch that started or
-// delivered delegated work is progress, a background dispatch included: its
-// job id is work under way that this loop will supervise and read, and
-// treating that as "a turn spent talking" is the coordinator blind spot. The
-// failure shapes are still not progress. Only the HEAD of the result is
-// inspected — `status` is the first field and the tool-result cap truncates
-// the diff that follows — while the report and shared lanes return the report
-// text itself, with no envelope.
-func delegateProgress(result string) bool {
-	head := result
-	if len(head) > delegateStatusWindow {
-		head = head[:delegateStatusWindow]
-	}
+// delivered delegated work is progress, a background dispatch included: its job
+// id is work under way that this loop will supervise and read, and treating
+// that as "a turn spent talking" is the coordinator blind spot. The failure
+// shapes are still not progress. The report and shared lanes return the report
+// text itself, with no envelope, so a result that is not a failure envelope and
+// has content is progress.
+//
+// ACCEPTED RESIDUAL: because a background dispatch is progress EVERY time it is
+// issued, an agent can start a fresh one each turn, never read any of them, and
+// never be steered. It is left in place on purpose. The verdict is right per
+// call — a dispatch starts real work — and what is missing is cross-turn state,
+// which this table deliberately does not carry: a job-id ledger would have to
+// live in the middleware and reach the classifier, trading a pure per-call rule
+// (and its per-rule mutation tests) for one shape. Neither detector sees it:
+// loop_detection hashes name+args+result and every job id differs, and this
+// detector sees a new id as new work. The only bound is not a cap on the
+// sequence: a session may hold jobs.DefaultMaxDispatchScopes (64) concurrently
+// active dispatch scopes, and a dispatch past that fails with an error and so
+// is non-progress — but an agent whose jobs all finish before the next turn
+// never reaches it.
+//
+// The bound on what a truncated head can still hide: a cut landing INSIDE a
+// status value ({"status":"err) leaves the status unreadable and the head
+// non-empty, so the result would read as progress. Reaching it needs the status
+// token to start within a few bytes of byte 512, i.e. an envelope preceded by
+// ~490 bytes of whitespace; every producer here opens the envelope at byte 0 or
+// with "{\n  ", so the cut cannot land there. Hardening it would mean a third
+// regex for an unterminated envelope, trading a false progress on an
+// unreachable shape for a false non-progress (a real success that halts a
+// working run) on the same unreachable shape.
+func delegateProgress(r ToolResult) bool {
 	// A timeout, stuck, or cancelled dispatch returns {"error": ...} with a
 	// nil Go error.
-	if delegateFailure.MatchString(head) {
+	if delegateFailure.MatchString(r.Result) {
 		return false
 	}
-	if m := delegateStatus.FindStringSubmatch(head); m != nil {
+	if m := toolStatusEnvelope.FindStringSubmatch(r.Result); m != nil {
 		// error: the dispatch did not complete. seal_failed: the body ran
 		// but finalization failed, so the host must recover or discard the
 		// artifact rather than use it.
@@ -168,15 +307,19 @@ func delegateProgress(result string) bool {
 			return false
 		}
 	}
+	head := r.Result
+	if len(head) > delegateStatusWindow {
+		head = head[:delegateStatusWindow]
+	}
 	return strings.TrimSpace(head) != ""
 }
 
 // madeProgress reports whether a successful tool call advanced the plan
 // rather than gathering more information. There are two kinds of progress.
 // Coordination — dispatching a sub-agent, reading its report, supervising it,
-// settling a proposal, waiting on external work (see coordinationTools) — is a
-// coordinator's work, and a coordinator may legitimately never edit a file
-// itself. Workspace change is the other kind: file mutations reuse
+// settling a proposal, waiting on external work (see coordinationClassifiers,
+// which classifies by action) — is a coordinator's work, and a coordinator may
+// legitimately never edit a file itself. Workspace change is the other kind: file mutations reuse
 // mutationSucceeded (which understands dry_run and per-tool read actions), and
 // state-changing module, git, and plan actions count too. Unknown tools (MCP)
 // count as non-progress: the steer is advisory and the halt is the backstop,
@@ -363,8 +506,9 @@ func (m *IntentLoopMiddleware) PostTool(ctx context.Context, results []ToolResul
 
 // intentSteerMessage is injected once per streak at the steer threshold.
 func intentSteerMessage(streak int) string {
-	return fmt.Sprintf("[STEER] You have re-announced the same plan %d turns in a row without changing any files. "+
-		"Act now — make the edit, or conclude with what you already know. Another pass of reading the same material will not add information.", streak)
+	return fmt.Sprintf("[STEER] You have re-announced the same plan %d turns in a row without changing any files or advancing any delegated work. "+
+		"Progress is either a file change or a coordination step taken on work you already delegated: read the sub-agent's report (subagent_jobs status, proposal show), supervise it (supervise), settle it (proposal select/apply/release/discard), or wait on it (wait_for). "+
+		"Do one of those now, or conclude with what you already know. Another pass of reading the same material will not add information.", streak)
 }
 
 // intentTokens normalizes an assistant preamble into a token set: lowercase

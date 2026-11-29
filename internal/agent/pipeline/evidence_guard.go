@@ -376,11 +376,11 @@ func mutationSucceeded(result ToolResult) bool {
 		}
 		// A refused apply is returned as a structured result with a nil Go
 		// error, so the success flag alone is not evidence of progress. The
-		// head-anchored status is the evidence (settlementRefused), matched
-		// instead of unmarshaling the whole result: the loop caps tool output,
-		// so a long conflict envelope can be cut mid-JSON and a full parse
-		// would misread the refusal as progress.
-		return !settlementRefused(result.Result)
+		// head-anchored status is the evidence (statusRefused in
+		// toolstatus.go), matched instead of unmarshaling the whole result:
+		// the loop caps tool output, so a long conflict envelope can be cut
+		// mid-JSON and a full parse would misread the refusal as progress.
+		return !statusRefused(result.Result)
 	case "json_query":
 		var args struct {
 			Action string `json:"action"`
