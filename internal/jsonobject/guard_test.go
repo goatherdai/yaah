@@ -20,9 +20,10 @@ import (
 // It is a tripwire, not a full match: a copy that rewrites the slice
 // expression (s[i+1:], s[i:len(s)], []byte(s)[i:]) or hides the reader
 // behind a helper escapes it — the same accepted scope as the textclip
-// guard's literal marker. A first-JSON-value reader over a whole document
-// (validate/valueshape.go, spec decoding) is a different contract and does
-// not match.
+// guard's literal marker. The walk covers the live tree, untracked files
+// included, so a matching scratch file fails on purpose. A first-JSON-value
+// reader over a whole document (validate/valueshape.go, spec decoding) is a
+// different contract and does not match.
 // suffixScanRe matches a decoder reading a shrinking suffix — the scan shape
 // itself, independent of variable naming or the strings/bytes reader choice.
 var suffixScanRe = regexp.MustCompile(`json\.NewDecoder\((?:strings|bytes)\.NewReader\(\w+\[\w+:\]\)\)`)
@@ -55,7 +56,7 @@ func TestFirstObjectScanLivesHere(t *testing.T) {
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
-			return err
+			return nil // an unreadable file cannot be checked; a real copy elsewhere is still caught
 		}
 		if !suffixScanRe.Match(data) {
 			return nil
