@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.237.2](https://github.com/goatherdai/yaah/compare/v0.237.1...v0.237.2) (2026-11-29)
+
+
+### Tests
+
+* **runner:** pin that resolveSubAgentConfinement attaches the scratch env (yaah-90zc) ([#531](https://github.com/goatherdai/yaah/issues/531)) ([f1f9b0c](https://github.com/goatherdai/yaah/commit/f1f9b0c85776a12e180ccc976053e13e828c5b8b))
+
 ## [0.237.1](https://github.com/goatherdai/yaah/compare/v0.237.0...v0.237.1) (2026-11-29)
 
 
