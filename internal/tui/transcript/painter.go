@@ -58,7 +58,10 @@ func (p *Pane) Model() *Model { return p.model }
 // width items are wrapped at. The column is reserved unconditionally
 // so the wrap width never changes when content becomes scrollable.
 func (p *Pane) ContentWidth() int {
-	_, _, w, _ := p.GetRect()
+	// The inner rect, not the outer: with a border the outer width
+	// includes the border columns, and wrapping there paints lines
+	// wider than the content area — their ends clipped at the track.
+	_, _, w, _ := p.GetInnerRect()
 	if w <= 0 {
 		return 79
 	}
@@ -78,6 +81,7 @@ func (p *Pane) ContentWidth() int {
 // compaction) can never leave the viewport past the end.
 func (p *Pane) Draw(screen tcell.Screen) {
 	p.Box.DrawForSubclass(screen, p)
+	p.keepFillInsideBorder(screen)
 	x, y, w, h := p.GetInnerRect()
 	if w <= 0 || h <= 0 {
 		return
@@ -120,6 +124,47 @@ func (p *Pane) Draw(screen tcell.Screen) {
 	}
 	if hasTrack {
 		p.drawScrollbar(screen, geom)
+	}
+}
+
+// keepFillInsideBorder repaints everything outside the inner rect with
+// the surrounding chrome's ANSI black: Box.Draw paints the pane's
+// background under border glyphs and padding too, so a true-black fill
+// reads as overrunning the frame. Border-ring cells keep their glyphs
+// and title foreground. Top/bottom padding bands become half-block
+// edges (▄ above, ▀ below) in the fill color, so the black starts and
+// ends at mid-cell — level with neighboring panes' border glyphs, which
+// sit at the cell center rather than its edge.
+func (p *Pane) keepFillInsideBorder(screen tcell.Screen) {
+	ox, oy, ow, oh := p.GetRect()
+	ix, iy, iw, ih := p.GetInnerRect()
+	if ow <= 0 || oh <= 0 {
+		return
+	}
+	if ix == ox && iy == oy && iw == ow && ih == oh {
+		return // no border or padding: the fill is the whole rect
+	}
+	edge := tcell.StyleDefault.Foreground(p.GetBackgroundColor()).Background(tcell.ColorBlack)
+	for sy := oy; sy < oy+oh; sy++ {
+		for sx := ox; sx < ox+ow; sx++ {
+			if sx >= ix && sx < ix+iw && sy >= iy && sy < iy+ih {
+				continue
+			}
+			if sy < iy {
+				screen.SetContent(sx, sy, '▄', nil, edge)
+				continue
+			}
+			if sy >= iy+ih {
+				screen.SetContent(sx, sy, '▀', nil, edge)
+				continue
+			}
+			str, st, _ := screen.Get(sx, sy)
+			rs := []rune(str)
+			if len(rs) == 0 {
+				continue
+			}
+			screen.SetContent(sx, sy, rs[0], rs[1:], st.Background(tcell.ColorBlack))
+		}
 	}
 }
 

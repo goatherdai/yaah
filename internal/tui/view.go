@@ -6,7 +6,6 @@ import (
 	"github.com/goatherdai/yaah/internal/tui/components/banner"
 	"github.com/goatherdai/yaah/internal/tui/components/infopane"
 	"github.com/goatherdai/yaah/internal/tui/components/input"
-	"github.com/goatherdai/yaah/internal/tui/components/rule"
 	localTodo "github.com/goatherdai/yaah/internal/tui/components/todo"
 	"github.com/rivo/tview"
 )
@@ -23,6 +22,17 @@ func (t *App) buildUI() {
 	// it fires wherever the wheel spins — the same exposure the
 	// TextView path had.
 	t.pane.SetMouseCapture(t.paneMouseCapture)
+	// Frameless true black (#000000): the fill runs to the pane's full
+	// rect — out to where a border line would sit. Terminal themes may
+	// remap ANSI color 0, so the pane uses RGB black; the echo keeps
+	// ANSI ColorBlack, whose terminal-rendered shade the owner prefers
+	// for the pin.
+	convoBg := tcell.NewRGBColor(0, 0, 0)
+	t.pane.SetBackgroundColor(convoBg)
+	// Top/bottom padding rows become half-block edges (Pane.Draw), so the
+	// black starts and ends at mid-cell — level with the Info pane's
+	// border glyphs, which sit at the cell center rather than its edge.
+	t.pane.SetBorderPadding(1, 1, 0, 0)
 
 	// Prompt input: bordered TextArea with pink border. Grows up to
 	// promptMaxContentLines content rows as the user types, then the
@@ -80,23 +90,8 @@ func (t *App) buildUI() {
 	// below the header, gone together with the banner on :banner.
 	t.Header.AddItem(t.Banner, 0, 0, bannerLines, 1, 0, 0, false)
 
-	// The separator line under the sticky prompt pin, shown only while
-	// the pin is (SetCurrentPrompt shows it, hidePromptEcho collapses
-	// it) — a rule, not a blank row, so the anchored question reads as
-	// chrome above the conversation rather than floating in it. Both the
-	// echo and the rule start at height 0: no pin is up at startup, and
-	// reconcilePromptPin early-returns while both stay empty, so a
-	// nonzero seed would paint an empty echo row and a stray rule
-	// until the first prompt scrolls under the header.
-	ruleColor := t.Theme.Dim
-	if t.Theme.NoColor {
-		ruleColor = ""
-	}
-	t.promptRule = rule.New(ruleColor)
 	messagesCol := tview.NewFlex().
 		SetDirection(tview.FlexRow).
-		AddItem(t.promptEcho, 0, 0, false).
-		AddItem(t.promptRule, 0, 0, false).
 		AddItem(t.pane, 0, 1, false)
 	t.messagesCol = messagesCol
 
@@ -107,10 +102,17 @@ func (t *App) buildUI() {
 	rightPane.AddItem(t.TodoPane, 0, 1, false)
 	t.rightPane = rightPane
 
-	body := tview.NewFlex().
+	columns := tview.NewFlex().
 		SetDirection(tview.FlexColumn).
 		AddItem(messagesCol, 0, 4, true).
 		AddItem(rightPane, 0, 1, false)
+
+	// The sticky pin spans the full body width, above both columns.
+	body := tview.NewFlex().
+		SetDirection(tview.FlexRow).
+		AddItem(t.promptEcho, 0, 0, false).
+		AddItem(columns, 0, 1, true)
+	t.body = body
 
 	t.Root = tview.NewFlex().
 		SetDirection(tview.FlexRow).
@@ -118,6 +120,15 @@ func (t *App) buildUI() {
 
 	t.Root.AddItem(t.Header, t.headerHeight(), 0, false)
 	t.Root.AddItem(body, 0, 1, true)
+	// Blank seam between the body and the activity line: when the
+	// conversation fills the viewport, its leading edge — and the
+	// scrollbar, whose track ends with the pane — never sits flush
+	// against the activity line. The right column ends here too.
+	// Blank seam between the body and the activity line: when the
+	// conversation fills the viewport, its leading edge — and the
+	// scrollbar, whose track ends with the pane — never sits flush
+	// against the activity line. The right column ends here too.
+	t.Root.AddItem(tview.NewBox(), 1, 0, false)
 	t.Root.AddItem(t.activityLine, 1, 0, false)
 	t.Root.AddItem(t.suggestionsView, 0, 0, false)
 	t.Root.AddItem(prompt, 3, 0, true)

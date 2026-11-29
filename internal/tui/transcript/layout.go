@@ -8,7 +8,6 @@ import (
 	"github.com/buchenberg/tviewmd"
 	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/goatherdai/yaah/internal/tui/components/messages"
-	"github.com/rivo/tview"
 )
 
 // layout.go — the row model: Repaint turns the painted window into
@@ -168,10 +167,7 @@ func (m *Model) itemRows(i, w int) []string {
 		return it.rows
 	}
 	tagged := m.itemTagged(it, w)
-	lines := tview.WordWrap(tagged, w)
-	if len(lines) > 0 && lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
-	}
+	lines := wrapTagged(tagged, w)
 	it.rows = lines
 	it.rowsWidth = w
 	it.rowsGen = it.gen

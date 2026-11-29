@@ -27,10 +27,12 @@ type Theme struct {
 	CodeBg string // code-block background
 
 	// --- Borders ---
-	InputBorder     string // input field border (hot pink)
-	InfoPaneBorder  string // info pane border (cyan)
-	TasksPaneBorder string // tasks pane border (yellow)
-	SubAgentsBorder string // sub-agents pane border (lavender)
+	InputBorder        string // input field border (hot pink)
+	InfoPaneBorder     string // info pane border (cyan)
+	TasksPaneBorder    string // tasks pane border (yellow)
+	SubAgentsBorder    string // sub-agents pane border (lavender)
+	ConversationBorder string // conversation pane border + title (muted purple)
+	PinRule            string // rule under the sticky prompt pin (yellow)
 
 	// --- Modifiers ---
 	NoColor bool // set when NO_COLOR is in the environment
@@ -130,28 +132,30 @@ func newRoleColors() map[string]string {
 
 func NewDarkTheme() Theme {
 	return Theme{
-		Heading:         "#00ffff",
-		Detail:          "#cc99ff",
-		Secondary:       "#9988bb",
-		Dim:             "#888888",
-		User:            "#ff00ff",
-		System:          "#888888",
-		Error:           "#ff5555",
-		Connected:       "#00ffff",
-		ToolBg:          "#1a1a2e",
-		CodeBg:          "#1e1e2e",
-		InputBorder:     "#ff00ff",
-		InfoPaneBorder:  "#00ffff",
-		TasksPaneBorder: "#ffff00",
-		SubAgentsBorder: "#cc99ff",
-		ToolColors:      newToolColors(),
-		RoleColors:      newRoleColors(),
+		Heading:            "#00ffff",
+		Detail:             "#cc99ff",
+		Secondary:          "#9988bb",
+		Dim:                "#888888",
+		User:               "#ff00ff",
+		System:             "#888888",
+		Error:              "#ff5555",
+		Connected:          "#00ffff",
+		ToolBg:             "#1a1a2e",
+		CodeBg:             "#1e1e2e",
+		InputBorder:        "#ff00ff",
+		InfoPaneBorder:     "#00ffff",
+		TasksPaneBorder:    "#ffff00",
+		SubAgentsBorder:    "#cc99ff",
+		ConversationBorder: "#9988bb",
+		PinRule:            "#ffff00",
+		ToolColors:         newToolColors(),
+		RoleColors:         newRoleColors(),
 		MDHeading: [6]string{
 			"#00ffff", "#00ffff", "#00ffff",
 			"#00ffff", "#00ffff", "#00ffff",
 		},
 		MDLink:    "#00ffff",
-		MDCodeFG:  "#9988bb",
+		MDCodeFG:  "#cc99ff",
 		MDQuoteFG: "#9988bb",
 		MDHr:      "#888888",
 	}
@@ -159,28 +163,30 @@ func NewDarkTheme() Theme {
 
 func NewLightTheme() Theme {
 	return Theme{
-		Heading:         "#005faf",
-		Detail:          "#af005f",
-		Secondary:       "#775588",
-		Dim:             "#9e9e9e",
-		User:            "#005faf",
-		System:          "#666666",
-		Error:           "#d70000",
-		Connected:       "#005faf",
-		ToolBg:          "#eeeeee",
-		CodeBg:          "#f0f0f0",
-		InputBorder:     "#d75f87",
-		InfoPaneBorder:  "#005faf",
-		TasksPaneBorder: "#7f6f00",
-		SubAgentsBorder: "#7f3faf",
-		ToolColors:      newToolColors(),
-		RoleColors:      newRoleColors(),
+		Heading:            "#005faf",
+		Detail:             "#af005f",
+		Secondary:          "#775588",
+		Dim:                "#9e9e9e",
+		User:               "#005faf",
+		System:             "#666666",
+		Error:              "#d70000",
+		Connected:          "#005faf",
+		ToolBg:             "#eeeeee",
+		CodeBg:             "#f0f0f0",
+		InputBorder:        "#d75f87",
+		InfoPaneBorder:     "#005faf",
+		TasksPaneBorder:    "#7f6f00",
+		SubAgentsBorder:    "#7f3faf",
+		ConversationBorder: "#775588",
+		PinRule:            "#7f6f00",
+		ToolColors:         newToolColors(),
+		RoleColors:         newRoleColors(),
 		MDHeading: [6]string{
 			"#005faf", "#005faf", "#005faf",
 			"#005faf", "#005faf", "#005faf",
 		},
 		MDLink:    "#005faf",
-		MDCodeFG:  "#775588",
+		MDCodeFG:  "#af005f",
 		MDQuoteFG: "#775588",
 		MDHr:      "#9e9e9e",
 	}

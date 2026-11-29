@@ -50,6 +50,9 @@ func TestRefreshMessages_AppendsNewTailOnly(t *testing.T) {
 // scrollbar's track/thumb glyphs and the right pane's border glyph when
 // present — all pane chrome, never content.
 func msgColumn(row string) string {
+	// The conversation pane's left border leads every painted row; the
+	// message column runs from after it to the scrollbar track.
+	row = strings.TrimPrefix(row, "│")
 	if i := strings.IndexAny(row, "│┃"); i >= 0 {
 		row = row[:i]
 	}

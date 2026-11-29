@@ -27,7 +27,6 @@ import (
 	"github.com/goatherdai/yaah/internal/tui/components/reasoning"
 	"github.com/goatherdai/yaah/internal/tui/components/toolblock"
 	"github.com/goatherdai/yaah/internal/tui/lolcat"
-	"github.com/rivo/tview"
 )
 
 // Window budgets (T2 semantics, unchanged):
@@ -358,14 +357,11 @@ func (m *Model) seamBottomRows(later, w int) []string {
 	return m.wrapLine(m.seamBottomText(later), w)
 }
 
-// wrapLine wraps a standalone tagged line at width w. A lone trailing
+// wrapLine wraps a standalone tagged line at width w, carrying the
+// active color onto continuation lines (wrapTagged). A lone trailing
 // empty segment is the pending row a trailing newline would hand the
 // next item; standalone seam lines carry no trailing newline, and
 // dropping the segment keeps the accounting shared with item rows.
 func (m *Model) wrapLine(tagged string, w int) []string {
-	lines := tview.WordWrap(tagged, w)
-	if len(lines) > 0 && lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
-	}
-	return lines
+	return wrapTagged(tagged, w)
 }
