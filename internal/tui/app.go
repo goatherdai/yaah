@@ -294,8 +294,14 @@ func (t *App) SetInitialPrompt(text string) {
 	t.initialPrompt = text
 }
 
-func New(version string) *App {
-	th := colors.DetectTheme()
+func New(version string) *App { return newApp(version, colors.DetectTheme()) }
+
+// newApp builds the UI for a given theme. New is the production entry point —
+// it detects the theme from the environment; the seam exists because
+// buildUI's theme handoff has properties the environment cannot produce (an
+// empty ConversationBg sentinel, say), and a test that only mutates App.Theme
+// after construction misses them: buildUI has already captured the values.
+func newApp(version string, th colors.Theme) *App {
 	t := &App{
 		App:             tview.NewApplication(),
 		Theme:           &th,

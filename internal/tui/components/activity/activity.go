@@ -81,13 +81,16 @@ func NewRow(th *colors.Theme) *Row {
 		SetDynamicColors(true).
 		SetWrap(false).
 		SetWordWrap(false)
-	lbl.SetBackgroundColor(tcell.ColorBlack)
+	// The activity line is surround chrome: it carries the theme's
+	// surround background, not a hardcoded black that assumes the
+	// terminal's default background.
+	lbl.SetBackgroundColor(th.SurroundColor())
 
 	flex := tview.NewFlex().
 		AddItem(sp, spinnerW, 0, false).
 		AddItem(gauge, 0, 0, false).
 		AddItem(lbl, 0, 1, false)
-	flex.SetBackgroundColor(tcell.ColorBlack)
+	flex.SetBackgroundColor(th.SurroundColor())
 
 	r := &Row{
 		Flex:    flex,

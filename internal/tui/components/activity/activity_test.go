@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gdamore/tcell/v2"
 	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/goatherdai/yaah/internal/tui/lolcat"
 )
@@ -309,5 +310,30 @@ func TestRow_SetDetailKeepsEnteredAt(t *testing.T) {
 	}
 	if r.Detail() != "read" {
 		t.Errorf("detail = %q; want \"read\"", r.Detail())
+	}
+}
+
+// TestRow_SurroundBackground pins the activity line to the theme's surround:
+// it is chrome around the conversation, so it must not assume the terminal's
+// background is black. An empty SurroundBg is the sentinel for the terminal's
+// own background, which must survive as an opt-out.
+func TestRow_SurroundBackground(t *testing.T) {
+	th := colors.NewDarkTheme()
+	r := NewRow(&th)
+	if got, want := r.GetBackgroundColor(), th.SurroundColor(); got != want {
+		t.Errorf("flex background = %v, want the surround %v", got, want)
+	}
+	if got, want := r.label.GetBackgroundColor(), th.SurroundColor(); got != want {
+		t.Errorf("label background = %v, want the surround %v", got, want)
+	}
+
+	sentinel := colors.NewDarkTheme()
+	sentinel.SurroundBg = ""
+	sr := NewRow(&sentinel)
+	if got := sr.GetBackgroundColor(); got != tcell.ColorDefault {
+		t.Errorf("flex background = %v, want the terminal default", got)
+	}
+	if got := sr.label.GetBackgroundColor(); got != tcell.ColorDefault {
+		t.Errorf("label background = %v, want the terminal default", got)
 	}
 }

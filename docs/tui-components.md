@@ -51,6 +51,13 @@ columns, showing the current user prompt so it never scrolls away; it grows
 from 1 to at most 3 rows. When the pin appears it pushes both columns down
 equally, so the conversation and Info pane tops stay level.
 
+The pin row is **chrome: it carries the surround background** (`SurroundBg`)
+across the full body width, matching the frame it sits in rather than the
+conversation pane (owner decision, yaah-wuny). It is not ANSI `ColorBlack`
+either — terminal palettes remap ANSI color 0 (Ubuntu renders it
+purple-tinted). The pin spans both columns, above the conversation and the
+Info pane; only the conversation pane's own fill is true black.
+
 ## Conversation pane and scrollbar
 
 The conversation pane is `transcript.Pane`, a custom primitive that paints the
@@ -72,6 +79,22 @@ the wrap width never changes when content becomes scrollable:
   and keyboard paths are unchanged.
 - Track and thumb are painted as chrome after the content rows, never content:
   search, text extraction, and wrapping never see scrollbar glyphs.
+
+Both backgrounds are theme fields (`internal/tui/colors/theme.go`):
+`ConversationBg` is the pane's fill — true black in both variants — and
+`SurroundBg` is everything around it: the side panes, the seams between
+regions, the activity line, modals, and the outer half of the half-block
+edges. The surround is an explicit grey rather than the terminal's own
+background, so the pane's black stays a distinct surface on a terminal whose
+default background is not black (Ubuntu's purple, a light terminal). An empty
+`SurroundBg` is the sentinel for the terminal default, and `NO_COLOR` resolves
+to the same thing: the convention is to leave the terminal's appearance alone,
+so the theme — not each widget — decides it (`Theme.SurroundColor`).
+
+An empty `ConversationBg` also resolves to the terminal default, but that
+sentinel is legal only as configuration, never as a rendering: a transparent
+conversation pane is the 0.223.0 regression class, so `buildUI` substitutes
+true black for it at the point of use.
 
 ## Activity state machine
 

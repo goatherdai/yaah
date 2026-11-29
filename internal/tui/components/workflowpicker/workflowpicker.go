@@ -21,8 +21,10 @@ type Entry struct {
 // the chosen bare name; onDismiss runs before onSelect and is also invoked on
 // Escape, so callers restore their focus bookkeeping in one place. The
 // returned func dismisses the picker programmatically (and is how tests
-// exercise the Escape path).
-func Show(app *tview.Application, pages *tview.Pages, entries []Entry, onSelect func(name string), onDismiss func(), focusAfter tview.Primitive) func() {
+// exercise the Escape path). bg is the chrome background the caller resolved
+// from its theme (Theme.SurroundColor): the picker carries no theme of its own,
+// and reading the live tview global at Show time would ignore NO_COLOR.
+func Show(app *tview.Application, pages *tview.Pages, entries []Entry, onSelect func(name string), onDismiss func(), focusAfter tview.Primitive, bg tcell.Color) func() {
 	closed := false
 	dismiss := func() {
 		if closed {
@@ -70,8 +72,11 @@ func Show(app *tview.Application, pages *tview.Pages, entries []Entry, onSelect 
 		return ev
 	})
 
+	// The picker is surround chrome: it paints the caller's theme-resolved
+	// background. A hardcoded black here would punch a hole in a grey (or
+	// light) surround; the live tview global would ignore NO_COLOR.
 	filter := tview.NewInputField().
-		SetFieldBackgroundColor(tcell.ColorBlack).
+		SetFieldBackgroundColor(bg).
 		SetPlaceholder("filter workflows...").
 		SetPlaceholderTextColor(tcell.ColorGray)
 

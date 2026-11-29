@@ -3,6 +3,8 @@ package colors
 import (
 	"os"
 	"testing"
+
+	"github.com/gdamore/tcell/v2"
 )
 
 func TestNewDarkTheme(t *testing.T) {
@@ -237,5 +239,46 @@ func TestRoleColors_AllReturnValidHex(t *testing.T) {
 		if hex == "" {
 			t.Errorf("RoleHex(%q) returned empty string", role)
 		}
+	}
+}
+
+// TestThemeBackgrounds pins the two background fields: the conversation
+// pane stays true black in both variants while the surround is an
+// explicit grey — the defaults are what make the pane/surround contrast
+// travel with the theme instead of with the terminal's own background.
+func TestThemeBackgrounds(t *testing.T) {
+	for name, th := range map[string]Theme{"dark": NewDarkTheme(), "light": NewLightTheme()} {
+		t.Run(name, func(t *testing.T) {
+			if th.ConversationBg != "#000000" {
+				t.Errorf("ConversationBg = %q, want #000000 in both variants", th.ConversationBg)
+			}
+			if th.SurroundBg == "" {
+				t.Error("SurroundBg default must be an explicit color, not the implicit-terminal sentinel")
+			}
+			if got := th.SurroundColor(); got == tcell.ColorDefault {
+				t.Error("SurroundColor default must not be the terminal default")
+			}
+			if got := th.ConversationColor(); got != tcell.NewRGBColor(0, 0, 0) {
+				t.Errorf("ConversationColor = %v, want true RGB black", got)
+			}
+		})
+	}
+	dark, light := NewDarkTheme(), NewLightTheme()
+	if dark.SurroundColor() == light.SurroundColor() {
+		t.Error("dark and light surrounds should differ")
+	}
+}
+
+// TestSurroundColorEmptyIsTerminalDefault pins the opt-out sentinel: an
+// empty background field keeps the terminal's own background available.
+func TestSurroundColorEmptyIsTerminalDefault(t *testing.T) {
+	th := NewDarkTheme()
+	th.SurroundBg = ""
+	if got := th.SurroundColor(); got != tcell.ColorDefault {
+		t.Errorf("empty SurroundBg → %v, want tcell.ColorDefault", got)
+	}
+	th.ConversationBg = ""
+	if got := th.ConversationColor(); got != tcell.ColorDefault {
+		t.Errorf("empty ConversationBg → %v, want tcell.ColorDefault", got)
 	}
 }
