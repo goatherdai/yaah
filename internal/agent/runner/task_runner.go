@@ -1261,6 +1261,14 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 			// they hand off through Run.Handoff, so the flag now means
 			// exactly "a supervisor halted this sequence".
 			if haltedBySupervisor.Load() {
+				// The sequence has decided to end. The adopted generation
+				// already refuses second claims — the single-winner mark
+				// outlives its payload — but ErrAlreadyClaimed implies a
+				// live handoff; the close converts the refusal to ErrNoRun,
+				// the sequence's terminal answer, before the stop capture
+				// write runs against a registration that still reads
+				// claimable (PR #516 review finding).
+				opts.runs.CloseGeneration(bridgeScopeID, runGen)
 				lateHalt()
 				break
 			}
@@ -1348,6 +1356,12 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 			// targeted the superseded generation): re-check once the
 			// fresh registration is live and end the sequence if so.
 			if haltedBySupervisor.Load() {
+				// The fresh generation is claimable from the moment it
+				// registers: close it BEFORE the stop capture write
+				// below widens the window in which a claim could be
+				// accepted and then dropped with the removal (PR #516
+				// review finding).
+				opts.runs.CloseGeneration(bridgeScopeID, runGen)
 				lateHalt()
 				break
 			}
@@ -1385,15 +1399,17 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 		// teardown can never remove a successor's registration.
 		if bridgeLive {
 			// Close the CURRENT generation's claimability before the
-			// capture write below widens the gap. The terminal breaks
-			// above (a halt that won over an adopted redirect, a
-			// failed revert rollback) exit with the generation still
-			// registered and open, so a redirect claimed between the
-			// break and the removal would be reported as starting a
-			// successor and then silently dropped — the srl6 shape
-			// (yaah-v7ce). Closing here refuses it honestly; on the
-			// unadopted exit the generation is already closed and
-			// this is a no-op.
+			// capture write below widens the gap: a redirect claimed
+			// between a terminal break and the removal would be
+			// reported as starting a successor and then silently
+			// dropped — the srl6 shape (yaah-v7ce). The halt-wins
+			// breaks above close at the break itself, before their
+			// stop capture; the failed-revert break still reaches this
+			// cut open — its generation is the adopted one, whose
+			// single-winner mark already refuses claims, and zero
+			// statements run between that break and here. On every
+			// other exit the generation is already closed and this is
+			// a no-op.
 			opts.runs.CloseGeneration(bridgeScopeID, runGen)
 			// The sequence's one capture, after every generation has drained: the
 			// envelope states what the supervisor did to the dispatch as a whole,
