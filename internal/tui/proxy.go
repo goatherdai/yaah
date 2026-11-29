@@ -233,12 +233,17 @@ func (t *App) HandleEvent(event agent.Event) {
 		// input is now really delivered, so it settles to the prompt icon. The
 		// drain is bulk, so one notice settles every pending steer row
 		// (yaah-1616.7). Live only — a resumed transcript has no pending rows.
-		t.queueUpdateDraw(func() {
+		//
+		// Critical, not lossy: the ingestion notice is the ONLY signal that
+		// the queued input was taken, so a dropped update would leave the row
+		// permanently claiming it is still queued (no later event repairs
+		// it) — the same must-deliver rationale the event itself carries.
+		t.queueUpdateCritical(func() {
 			t.settlePendingPrompt(transcript.PromptSteer)
 		})
 	case *agent.FollowUpIngestedEvent:
 		// Same for queued follow-ups, at the turn boundary that drains them.
-		t.queueUpdateDraw(func() {
+		t.queueUpdateCritical(func() {
 			t.settlePendingPrompt(transcript.PromptFollowUp)
 		})
 	case *agent.DoneEvent:

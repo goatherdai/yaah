@@ -268,6 +268,10 @@ type App struct {
 	// caches what the echo last showed so unchanged pins cost one
 	// binary search per draw (see reconcilePromptPin).
 	pinnedPrompt string
+	// pinnedPending tracks whether the pinned prompt is still a steer/follow-up
+	// the loop has not ingested. It is compared alongside pinnedPrompt so a row
+	// that SETTLES under an unchanged pin text still repaints its icon.
+	pinnedPending bool
 
 	version string
 

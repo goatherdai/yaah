@@ -91,7 +91,7 @@ func TestSetEphemeral_ClearsAfterTTL(t *testing.T) {
 // line.
 func TestPromptEchoSeamSpacer(t *testing.T) {
 	ui := New("test")
-	ui.SetCurrentPrompt("q")
+	ui.SetCurrentPrompt("q", false)
 	sim := newPaneSim(t, 120, 30)
 	ui.Root.SetRect(0, 0, 120, 30)
 	ui.Root.Draw(sim)

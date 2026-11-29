@@ -344,3 +344,24 @@ func TestTUIHistory_WakeDigestBecomesWatchRow(t *testing.T) {
 		t.Errorf("fire summary = %q, want the condition-only summary", items[0].Text)
 	}
 }
+
+// TestTUIHistory_TypedWatchPrefixStaysAUserRow pins the strict wake-digest
+// classification on the resume path: a prompt the operator typed that merely
+// starts with the wake prefix (and may even carry its own bullets) has no
+// trailer sentence, so it replays as a USER row with its text intact. A false
+// negative is the safe direction — the alternative swallowed the text into a
+// generic "watch fired" row.
+func TestTUIHistory_TypedWatchPrefixStaysAUserRow(t *testing.T) {
+	typed := "[WATCH] hello — my own note\n- and my own bullet"
+
+	items := tuiHistoryFromMessages([]types.Message{types.UserMsg(typed)})
+	if len(items) != 1 {
+		t.Fatalf("got %d history items, want 1: %+v", len(items), items)
+	}
+	if items[0].Kind != tui.HistoryUser {
+		t.Fatalf("typed [WATCH] prompt projected as kind %v, want HistoryUser", items[0].Kind)
+	}
+	if items[0].Text != typed {
+		t.Fatalf("typed prompt text = %q, want it preserved verbatim", items[0].Text)
+	}
+}

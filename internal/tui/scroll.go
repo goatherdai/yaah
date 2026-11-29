@@ -276,16 +276,19 @@ func (t *App) returnToTail() {
 
 // reconcilePromptPin re-derives the sticky header from the scroll
 // position via the model's anchor table (transcript.Model.PinFor). Runs
-// after every app draw; an unchanged pin costs one binary search.
+// after every app draw; an unchanged pin costs one binary search. The
+// pending flag is part of the comparison: a steer row that settles under an
+// unchanged pin text must repaint its icon.
 func (t *App) reconcilePromptPin() {
-	want := t.tr.PinFor(t.pane.Offset())
-	if want == t.pinnedPrompt {
+	want, pending := t.tr.PinFor(t.pane.Offset())
+	if want == t.pinnedPrompt && pending == t.pinnedPending {
 		return
 	}
 	t.pinnedPrompt = want
+	t.pinnedPending = pending
 	if want == "" {
 		t.hidePromptEcho()
 		return
 	}
-	t.SetCurrentPrompt(want)
+	t.SetCurrentPrompt(want, pending)
 }

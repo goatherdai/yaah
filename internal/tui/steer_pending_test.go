@@ -169,3 +169,98 @@ func TestAddPrompt_TypedPromptIsNeverPending(t *testing.T) {
 		t.Errorf("typed prompt rendered as pending input: %q", painted)
 	}
 }
+
+// probePendingApp counts a class's prompt rows on the tview event-loop
+// goroutine. The saturation test below deliberately has no consumer on the
+// managed UI queue, so App.QueueUpdate is the only serialization seam: the
+// tview loop is the goroutine that runs every UI mutation while it is up, and
+// the read must ride it rather than the (full) managed queue.
+func probePendingApp(t *testing.T, ui *App, class transcript.PromptClass) (pending, settled int) {
+	t.Helper()
+	got := make(chan [2]int, 1)
+	ui.App.QueueUpdate(func() {
+		var r [2]int
+		for i := 0; i < ui.tr.Len(); i++ {
+			it := ui.tr.ItemAt(i)
+			if !it.IsPrompt || it.PromptClass != class {
+				continue
+			}
+			if it.PromptPending {
+				r[0]++
+			} else {
+				r[1]++
+			}
+		}
+		got <- r
+	})
+	select {
+	case r := <-got:
+		return r[0], r[1]
+	case <-time.After(2 * time.Second):
+		t.Fatal("pending probe never serviced by the tview event loop")
+		return 0, 0
+	}
+}
+
+// TestSettlePendingPrompt_SurvivesQueueSaturation pins the ingestion notice as
+// must-deliver (finding 1 of the yaah-1616.7 review): the managed UI queue is
+// FULL and has no consumer, so a lossy enqueue would drop the settle and leave
+// the steer row claiming it is still queued (👉) after the model already read
+// it — a permanent lie no later event repairs. The critical path's bounded
+// fallback still lands the update; here the real tview event loop services it,
+// which is the goroutine that runs UI mutations in production.
+func TestSettlePendingPrompt_SurvivesQueueSaturation(t *testing.T) {
+	ui := New("test")
+	sim := setupSim(t, ui)
+	ui.App.SetScreen(sim)
+
+	// Saturate the managed UI queue BEFORE the tview loop starts. Nothing
+	// consumes it here — draining it is the App.Run wrapper's job
+	// (startUIEventLoop), not tview's own loop — so from this point a
+	// non-critical enqueue can only be dropped.
+	ui.bgDone = make(chan struct{})
+	ui.uiEventCh = make(chan uiEvent, 1)
+	ui.uiEventCh <- uiEvent{fn: func() {}}
+
+	runErr := make(chan error, 1)
+	go func() { runErr <- ui.App.Run() }()
+	t.Cleanup(func() {
+		ui.App.Stop()
+		if err := <-runErr; err != nil {
+			t.Errorf("event loop: %v", err)
+		}
+	})
+
+	// Echo the steer as PENDING input on the loop goroutine: once the loop is
+	// up it is the only writer of transcript state.
+	ui.App.QueueUpdate(func() {
+		ui.EchoPendingPrompt("keep it short", transcript.PromptSteer)
+	})
+	if pending, _ := probePendingApp(t, ui, transcript.PromptSteer); pending != 1 {
+		t.Fatalf("pending steer rows = %d, want 1 before the ingest notice", pending)
+	}
+
+	// The loop reports the drain while the queue is saturated.
+	ui.HandleEvent(&agent.SteerIngestedEvent{Count: 1})
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		pending, _ := probePendingApp(t, ui, transcript.PromptSteer)
+		if pending == 0 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	pending, settled := probePendingApp(t, ui, transcript.PromptSteer)
+	if pending != 0 || settled != 1 {
+		t.Fatalf("pending/settled steer rows = %d/%d, want 0/1: the ingest notice was lost to a full queue",
+			pending, settled)
+	}
+	if got := ui.uiEventDrops.Load(); got != 0 {
+		t.Fatalf("the settle was dropped (%d lossy drops): the ingestion notice must ride the critical queue", got)
+	}
+	if got := ui.uiEventFallbacks.Load(); got == 0 {
+		t.Fatal("the settle did not take the critical fallback path, so the test never exercised saturation")
+	}
+}

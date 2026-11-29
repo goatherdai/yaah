@@ -345,13 +345,14 @@ func (m *Model) ItemRow(i int) (int, bool) {
 }
 
 // PinFor returns the prompt to show in the sticky header when the
-// viewport's top row is row. A prompt takes the pin only once its first
+// viewport's top row is row, and whether that prompt is a steer or queued
+// follow-up the loop has not ingested yet (so the pin must not claim delivery
+// the in-stream row does not). A prompt takes the pin only once its first
 // painted row has scrolled past the viewport top, so the in-stream copy
 // at the top row and the pin never double-render (yaah-983). Above the
 // painted window the last pre-window prompt takes over, so the pin
 // survives the seam in every shape.
-func (m *Model) PinFor(row int) string {
-	want := ""
+func (m *Model) PinFor(row int) (want string, pending bool) {
 	if m.start > 0 {
 		want = m.windowPrePrompt
 	}
@@ -359,10 +360,14 @@ func (m *Model) PinFor(row int) string {
 		// The last anchor strictly above the viewport top.
 		i := sort.Search(n, func(i int) bool { return m.anchors[i].Row >= row })
 		if i > 0 {
-			want = m.anchors[i-1].Text
+			a := m.anchors[i-1]
+			want = a.Text
+			if a.Item >= 0 && a.Item < len(m.items) {
+				pending = m.items[a.Item].PromptPending
+			}
 		}
 	}
-	return want
+	return want, pending
 }
 
 // seamTopText renders the dim "older messages" line painted above the

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -182,13 +183,32 @@ func (m *Manager) Close() {
 	})
 }
 
-// Arm starts a persistent watch. The predicate is validated before anything
-// is stored or started, so a typo fails the call instead of arming a watch
-// that can never fire.
+// watchIDRe constrains a caller-supplied watch id. Ids are model-supplied
+// (internal/tools/watch.go passes params.ID straight through) and are embedded
+// in the wake digest's bullet list, where whitespace or a delimiter would forge
+// digest structure (a newline in an id can forge a whole extra bullet). A slug
+// charset closes that class; the generated wN ids satisfy it.
+var watchIDRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+// validateWatchID rejects an id the digest format cannot carry safely. An
+// empty id is the manager's own generated id (wN) and is always acceptable.
+func validateWatchID(id string) error {
+	if id == "" || watchIDRe.MatchString(id) {
+		return nil
+	}
+	return fmt.Errorf("watch id %q is invalid: use 1-64 letters, digits, dots, underscores or hyphens", id)
+}
+
+// Arm starts a persistent watch. The predicate and the caller-supplied id are
+// validated before anything is stored or started, so a typo fails the call
+// instead of arming a watch that can never fire.
 func (m *Manager) Arm(req ArmRequest) (WatchInfo, error) {
 	spec := Spec{On: req.On, Until: req.Until}
 	src, _, _, err := parseSpec(spec)
 	if err != nil {
+		return WatchInfo{}, err
+	}
+	if err := validateWatchID(req.ID); err != nil {
 		return WatchInfo{}, err
 	}
 	if err := m.validateDeps(src); err != nil {
@@ -764,7 +784,8 @@ func digestText(pending []firedWatch) string {
 		b.WriteString(clip(strings.ReplaceAll(rendered, "\n", "\n  "), 800))
 		b.WriteString("\n")
 	}
-	b.WriteString("This is a harness wake, not a message from the user. Continue the task from where you left off; do not repeat polling that this wake replaces.")
+	b.WriteString(wakeDigestTrailer)
+	b.WriteString(" Continue the task from where you left off; do not repeat polling that this wake replaces.")
 	return clip(b.String(), 6000)
 }
 
@@ -785,37 +806,73 @@ func digestSummary(pending []firedWatch) string {
 // this prefix and renders it as the fire row rather than a user prompt.
 const WakeDigestPrefix = "[WATCH] "
 
-// IsWakeDigest reports whether a persisted user row is a wake digest.
-func IsWakeDigest(content string) bool { return strings.HasPrefix(content, WakeDigestPrefix) }
+// wakeDigestTrailer is the fixed sentence digestText closes every digest with.
+// It anchors digest recognition: an operator can type a prompt that begins with
+// the prefix, so the prefix alone does not identify a harness injection.
+const wakeDigestTrailer = "This is a harness wake, not a message from the user."
+
+// IsWakeDigest reports whether a persisted user row is a wake digest: the
+// prefix, at least one bullet line, and the trailer sentence. It is deliberately
+// strict — a false negative replays the row as an ordinary user prompt (the text
+// survives), while a false positive would swallow whatever the operator typed.
+func IsWakeDigest(content string) bool {
+	if !strings.HasPrefix(content, WakeDigestPrefix) || !strings.Contains(content, wakeDigestTrailer) {
+		return false
+	}
+	for _, line := range strings.Split(content, "\n") {
+		if strings.HasPrefix(line, "- ") {
+			return true
+		}
+	}
+	return false
+}
 
 // SummaryFromDigest reconstructs the condition-only summary from a persisted
 // wake digest. The transcript replay path has only the digest text — the typed
 // summary on the live WakeEvent is not persisted — so it reads the fired
-// predicates back out of the same bullet layout digestText writes. The
-// round-trip is pinned by TestSummaryFromDigestRoundTrips. It never touches the
-// model-facing path: the live event carries the typed summary, and Text stays
-// byte-for-byte unchanged.
+// predicates back out of the same bullet layout digestText writes. Only a
+// well-formed digest is parsed (IsWakeDigest: prefix, bullets, trailer), and
+// only the bullet block above the trailer sentence is trusted, so text that
+// merely starts with the prefix yields no summary. The round-trip is pinned by
+// TestSummaryFromDigestRoundTrips; hostile ids and predicates by
+// TestSummaryFromDigestHostileInput. It never touches the model-facing path: the
+// live event carries the typed summary, and Text stays byte-for-byte unchanged.
 func SummaryFromDigest(digest string) string {
+	if !IsWakeDigest(digest) {
+		return ""
+	}
+	body := digest
+	if i := strings.Index(body, wakeDigestTrailer); i >= 0 {
+		body = body[:i]
+	}
 	var conds []string
-	for _, line := range strings.Split(digest, "\n") {
+	for _, line := range strings.Split(body, "\n") {
 		if !strings.HasPrefix(line, "- ") {
 			continue
 		}
 		rest := line[len("- "):]
-		// The predicate sits inside the first "(...)" after the id, up to the
-		// missed-wake marker or the ": " that introduces the evidence.
+		// The id is a validated slug (validateWatchID), so the predicate opens
+		// at the first " (" after it.
 		open := strings.Index(rest, " (")
 		if open < 0 {
 			continue
 		}
 		rest = rest[open+2:]
+		// The predicate is model-supplied and may itself contain a "): "
+		// sequence, so the closing delimiter is the LAST one on the bullet's
+		// first line — the evidence that follows starts after it and its
+		// continuation lines are indented, never bullets.
 		if i := strings.Index(rest, ") [fired while the session was away]"); i >= 0 {
 			rest = rest[:i]
-		} else if i := strings.Index(rest, "): "); i >= 0 {
+		} else if i := strings.LastIndex(rest, "): "); i >= 0 {
+			rest = rest[:i]
+		} else if i := strings.LastIndex(rest, ")"); i >= 0 {
 			rest = rest[:i]
 		}
-		// An until clause follows the predicate inside the same parentheses.
-		if i := strings.Index(rest, " until "); i >= 0 {
+		// An until clause is appended inside the same parentheses, after the
+		// predicate; stripping from its LAST occurrence keeps a predicate that
+		// itself contains " until ".
+		if i := strings.LastIndex(rest, " until "); i >= 0 {
 			rest = rest[:i]
 		}
 		if rest != "" {

@@ -53,7 +53,7 @@ func (t *App) requestStop() {
 }
 
 // EchoStop flushes in-flight streamed tokens into the conversation and
-// renders the stop echo, exactly as EchoPrompt does for a steer: the
+// renders the stop echo, exactly as EchoPendingPrompt does for a steer: the
 // streamed partial seals ahead of the echo instead of after it. When the
 // flush painted the partial, stopEchoFlushed latches so the turn's
 // DoneEvent does not render DoneEvent.Response a second time — the

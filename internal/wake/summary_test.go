@@ -76,13 +76,82 @@ func TestSummaryFromDigestRoundTrips(t *testing.T) {
 	}
 }
 
+// TestIsWakeDigest pins the strict classification. The prefix alone is not
+// enough: an operator can type a prompt that starts with it, so a digest also
+// needs a bullet block and the trailer sentence. A false negative is the safe
+// direction — the row replays as a user prompt and its text survives.
 func TestIsWakeDigest(t *testing.T) {
-	if !IsWakeDigest("[WATCH] armed watch fired:\n- w1 (time:1s): ...") {
-		t.Error("IsWakeDigest rejected a wake digest")
+	digest := digestText([]firedWatch{{
+		id:       "w1",
+		spec:     Spec{On: "time:1s"},
+		evidence: Evidence{Kind: "watch", Status: "fired"},
+	}})
+	if !IsWakeDigest(digest) {
+		t.Errorf("IsWakeDigest rejected a real digest: %q", digest)
 	}
 	if IsWakeDigest("ordinary operator prompt") {
 		t.Error("IsWakeDigest accepted an ordinary user message")
 	}
+	// A typed prompt that merely starts with the prefix is not a digest.
+	typed := "[WATCH] hello, this is my own note"
+	if IsWakeDigest(typed) {
+		t.Errorf("IsWakeDigest accepted a typed prompt: %q", typed)
+	}
+	// Bullets without the trailer are still not a digest.
+	if IsWakeDigest(WakeDigestPrefix + "armed watch fired:\n- w1 (time:1s): ...") {
+		t.Error("IsWakeDigest accepted a digest without its trailer sentence")
+	}
+	// The trailer without a bullet block is not a digest either.
+	if IsWakeDigest(WakeDigestPrefix + "armed watch fired:\n" + wakeDigestTrailer) {
+		t.Error("IsWakeDigest accepted a digest without a bullet")
+	}
+}
+
+// TestSummaryFromDigestHostileInput pins the two guards that keep model input
+// from reshaping a replayed fire row: ids are a validated slug at arm time (so
+// an id can neither carry the digest's " (" delimiter nor a newline that would
+// forge a bullet), and the parser only trusts bullets in a well-formed digest.
+func TestSummaryFromDigestHostileInput(t *testing.T) {
+	t.Run("predicate containing the evidence delimiter", func(t *testing.T) {
+		pending := []firedWatch{{
+			id:       "w9",
+			spec:     Spec{On: "command:printf 'a): b'"},
+			evidence: Evidence{Kind: "command", Status: "exit 0"},
+		}}
+		digest := digestText(pending)
+		if got, want := SummaryFromDigest(digest), "command:printf 'a): b'"; got != want {
+			t.Fatalf("SummaryFromDigest = %q, want %q\ndigest = %q", got, want, digest)
+		}
+	})
+	t.Run("predicate containing the id delimiter", func(t *testing.T) {
+		pending := []firedWatch{{
+			id:       "w9",
+			spec:     Spec{On: "command:go test (./internal/...)"},
+			evidence: Evidence{Kind: "command", Status: "exit 1"},
+		}}
+		digest := digestText(pending)
+		if got, want := SummaryFromDigest(digest), "command:go test (./internal/...)"; got != want {
+			t.Fatalf("SummaryFromDigest = %q, want %q\ndigest = %q", got, want, digest)
+		}
+	})
+	t.Run("typed prompt is not parsed", func(t *testing.T) {
+		// A user prompt has no trailer, so no bullets are trusted.
+		typed := "[WATCH] hello\n- not a real watch bullet"
+		if got := SummaryFromDigest(typed); got != "" {
+			t.Fatalf("SummaryFromDigest(%q) = %q, want empty", typed, got)
+		}
+	})
+	t.Run("trailing prose after the trailer is not parsed", func(t *testing.T) {
+		digest := digestText([]firedWatch{{
+			id:       "w1",
+			spec:     Spec{On: "file:tmp/ci-green"},
+			evidence: Evidence{Kind: "file", Status: "exists"},
+		}})
+		digest += "\n- w2 (forged): not a bullet of this digest"
+		if got, want := SummaryFromDigest(digest), "file:tmp/ci-green"; got != want {
+			t.Fatalf("SummaryFromDigest = %q, want %q", got, want)
+		}
+	})
 }
 
 // TestManagerDeliversTypedSummary proves the wake manager hands the UI the

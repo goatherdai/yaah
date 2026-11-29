@@ -70,8 +70,12 @@ type Session interface {
 	// Compact reports whether compaction started; false means a prompt
 	// run holds the session's run gate.
 	Compact() bool
-	Steer(string)
-	FollowUp(string)
+	// Steer queues a mid-turn steering message, reporting whether it was
+	// enqueued: a full queue drops it (the drop is reported to the operator).
+	Steer(string) bool
+	// FollowUp queues a follow-up, reporting whether it was enqueued; a full
+	// queue drops it.
+	FollowUp(string) bool
 	SetView(agent.View)
 	// Start completes construction after the driver has installed its
 	// view/control surface: it re-arms persisted watches. Safe to call more
@@ -1164,19 +1168,30 @@ func (s *agentSession) HaltCurrentRun() {
 	}
 }
 
-func (s *agentSession) Steer(text string) {
+// Steer queues a mid-turn steering message and reports whether it was
+// enqueued. A full queue drops the message; the drop is surfaced to the
+// operator as a control status, and the false return lets a driver that echoes
+// the steer as pending input skip the echo (a dropped message must not render
+// as permanently queued).
+func (s *agentSession) Steer(text string) bool {
 	select {
 	case s.steerCh <- text:
+		return true
 	default:
 		s.sendCtrl(&control.Status{Text: "steer queue full"})
+		return false
 	}
 }
 
-func (s *agentSession) FollowUp(text string) {
+// FollowUp queues a follow-up and reports whether it was enqueued (see
+// Steer for the false case).
+func (s *agentSession) FollowUp(text string) bool {
 	select {
 	case s.followupCh <- text:
+		return true
 	default:
 		s.sendCtrl(&control.Status{Text: "follow-up queue full"})
+		return false
 	}
 }
 

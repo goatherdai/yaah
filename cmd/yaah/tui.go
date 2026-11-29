@@ -144,6 +144,39 @@ func submitStopHooks(app submitUI, sess promptSession) (onSubmit func(string), o
 	return onSubmit, onStop
 }
 
+// pendingEchoUI is the slice of the TUI the steer and follow-up paths need.
+type pendingEchoUI interface {
+	EchoPendingPrompt(string, transcript.PromptClass)
+}
+
+// promptQueue is the slice of the session the steer and follow-up paths need:
+// each reports whether the message was enqueued.
+type promptQueue interface {
+	Steer(string) bool
+	FollowUp(string) bool
+}
+
+// steerFollowUpHooks wires the TUI's steer and follow-up paths. Each echoes the
+// input as PENDING input — so what woke the turn is visible where the response
+// lands, after the assistant text that was streaming when it was sent — but
+// only when the session ACCEPTED it. A full queue drops the message (the
+// session reports the drop), and a dropped message must not render as
+// permanently pending input that a later drain would falsely settle
+// (yaah-1616.7). Gating at this seam is what makes that testable.
+func steerFollowUpHooks(app pendingEchoUI, sess promptQueue) (onSteer, onFollowUp func(string)) {
+	onSteer = func(text string) {
+		if sess.Steer(text) {
+			app.EchoPendingPrompt(text, transcript.PromptSteer)
+		}
+	}
+	onFollowUp = func(text string) {
+		if sess.FollowUp(text) {
+			app.EchoPendingPrompt(text, transcript.PromptFollowUp)
+		}
+	}
+	return onSteer, onFollowUp
+}
+
 func runTUI(initialSpec string) error {
 	// Interactive surface: honor bare --resume before building the
 	// session (stderr is hijacked later; this runs on the real terminal).
@@ -409,19 +442,7 @@ func runTUI(initialSpec string) error {
 		})
 	}
 	app.Hooks.OnClear = func() {}
-	app.Hooks.OnSteer = func(text string) {
-		// Flush in-flight streamed text and echo the steer as PENDING input so
-		// what woke the turn is visible where the response lands, after the
-		// assistant text that was streaming when it was sent. Pending, because
-		// the echo happens before the loop drains the steer buffer: the row
-		// settles when SteerIngestedEvent reports the drain (yaah-1616.7).
-		app.EchoPendingPrompt(text, transcript.PromptSteer)
-		sess.Steer(text)
-	}
-	app.Hooks.OnFollowUp = func(text string) {
-		app.EchoPendingPrompt(text, transcript.PromptFollowUp)
-		sess.FollowUp(text)
-	}
+	app.Hooks.OnSteer, app.Hooks.OnFollowUp = steerFollowUpHooks(app, sess)
 	app.Hooks.OnStop = onStop
 
 	app.Hooks.ControlCh = controlCh

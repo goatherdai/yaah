@@ -36,11 +36,13 @@ func TestAddPrompt_RendersInStream_DoesNotPin(t *testing.T) {
 	}
 }
 
-// TestEchoPrompt_FlushesStreamedTextFirst pins the steer/follow-up echo
-// ordering: pending streamed tokens must land in the conversation before
-// the echoed prompt, so a mid-stream steer does not render the user's
-// question ahead of the assistant text it interrupted.
-func TestEchoPrompt_FlushesStreamedTextFirst(t *testing.T) {
+// TestEchoPendingPrompt_FlushesStreamedTextFirst pins the steer/follow-up
+// echo ordering: pending streamed tokens must land in the conversation before
+// the echoed prompt row, so a mid-stream steer does not render the user's
+// question ahead of the assistant text it interrupted. The row is PENDING (👉)
+// because the loop has not ingested it yet (yaah-1616.7); it settles to 🍖 on
+// the ingestion event.
+func TestEchoPendingPrompt_FlushesStreamedTextFirst(t *testing.T) {
 	ui := New("test")
 
 	// Simulate a mid-stream steer: tokens are buffered and the queued
@@ -50,7 +52,7 @@ func TestEchoPrompt_FlushesStreamedTextFirst(t *testing.T) {
 	ui.pendingTokens.WriteString("partial answer")
 	ui.tokenMu.Unlock()
 
-	ui.EchoPrompt("steer: keep it short")
+	ui.EchoPendingPrompt("steer: keep it short", transcript.PromptSteer)
 
 	if got := ui.tr.Len(); got != 2 {
 		t.Fatalf("transcript has %d items, want 2 (assistant text, prompt)", got)
@@ -61,6 +63,12 @@ func TestEchoPrompt_FlushesStreamedTextFirst(t *testing.T) {
 	}
 	if !second.IsPrompt || second.Prompt != "steer: keep it short" {
 		t.Fatalf("second item must be the echoed prompt: %+v", second)
+	}
+	if !second.PromptPending || second.PromptClass != transcript.PromptSteer {
+		t.Fatalf("echoed steer must be PENDING input of the steer class: %+v", second)
+	}
+	if !strings.Contains(second.Text, promptPendingPrefix) {
+		t.Fatalf("pending echo lacks the %q icon: %q", promptPendingPrefix, second.Text)
 	}
 	if ui.isStreaming.Load() {
 		t.Fatal("flush must clear the streaming flag")
@@ -330,5 +338,69 @@ func TestReconcilePromptPin_DeadlockSafety(t *testing.T) {
 	if !strings.Contains(strings.TrimRight(b.String(), " "), "question two") {
 		t.Fatalf("anchor Row %d does not match the painted row %d (%q)",
 			ui.tr.Anchors()[1].Row, expected, b.String())
+	}
+}
+
+// TestReconcilePromptPin_PendingSteer pins the pin's honesty about queued
+// input: while a steer is PENDING the sticky header must show the same 👉 the
+// in-stream row does, and when the row settles under UNCHANGED pin text the pin
+// must still repaint to 🍖 (the cache that makes an unchanged pin cheap must
+// not swallow the icon change — the pin compares the pending flag, not only the
+// text).
+func TestReconcilePromptPin_PendingSteer(t *testing.T) {
+	sim := tcell.NewSimulationScreen("UTF-8")
+	if err := sim.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer sim.Fini()
+	sim.SetSize(120, 24)
+	ui := New("test")
+	ui.Root.SetRect(0, 0, 120, 24)
+	ui.Root.Draw(sim)
+
+	ui.EchoPendingPrompt("steer: keep it short", transcript.PromptSteer)
+	ui.appendMessage(strings.Repeat("filler line\n", 40))
+	ui.refreshMessages()
+	anchors := ui.tr.Anchors()
+	if len(anchors) != 1 {
+		t.Fatalf("expected one prompt anchor, got %+v", anchors)
+	}
+
+	// One row past the seam: the in-stream copy has scrolled off, so the pin
+	// takes the steer (hysteresis, yaah-983).
+	ui.pane.ScrollTo(anchors[0].Row + 1)
+	ui.reconcilePromptPin()
+	if ui.pinnedPrompt != "steer: keep it short" {
+		t.Fatalf("pin = %q, want the pending steer", ui.pinnedPrompt)
+	}
+	if !ui.pinnedPending {
+		t.Fatal("the pin does not know its prompt is still pending")
+	}
+	echo := ui.promptEcho.GetText(true)
+	if !strings.Contains(echo, promptPendingPrefix) {
+		t.Fatalf("pending steer pin lacks the %q icon: %q", promptPendingPrefix, echo)
+	}
+	if strings.Contains(echo, promptEchoPrefix) {
+		t.Fatalf("pending steer pin claims delivery: %q", echo)
+	}
+
+	// The loop takes the steer. The row settles, and the pin TEXT is unchanged:
+	// only the pending flag moves, and that alone must repaint the echo.
+	if n := ui.tr.SettlePendingPrompts(transcript.PromptSteer); n != 1 {
+		t.Fatalf("settled %d rows, want 1", n)
+	}
+	ui.refreshMessages()
+	ui.reconcilePromptPin()
+
+	if ui.pinnedPrompt != "steer: keep it short" || ui.pinnedPending {
+		t.Fatalf("pin after settlement = (%q, pending=%v), want the same text and pending=false",
+			ui.pinnedPrompt, ui.pinnedPending)
+	}
+	echo = ui.promptEcho.GetText(true)
+	if !strings.Contains(echo, promptEchoPrefix) {
+		t.Fatalf("settled pin did not repaint to the delivered icon: %q", echo)
+	}
+	if strings.Contains(echo, promptPendingPrefix) {
+		t.Fatalf("settled pin still shows the pending icon: %q", echo)
 	}
 }

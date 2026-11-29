@@ -129,16 +129,6 @@ func (t *App) AddPrompt(input string) {
 	t.App.SetFocus(t.Input)
 }
 
-// EchoPrompt flushes any pending streamed tokens into the conversation
-// and then renders the submitted text as a user prompt. Steer and
-// follow-up handlers run on the UI goroutine, so flushing here lands the
-// in-flight assistant text ahead of the echo instead of letting queued
-// flush callbacks render it after the prompt.
-func (t *App) EchoPrompt(input string) {
-	t.flushPendingTokens()
-	t.AddPrompt(input)
-}
-
 // AddPendingPrompt renders a steer or queued follow-up into the stream as
 // PENDING input: it is echoed when queued, which is before the loop ingests it,
 // so it must not look like a delivered prompt. Same geometry as AddPrompt; the
@@ -155,9 +145,10 @@ func (t *App) AddPendingPrompt(input string, class transcript.PromptClass) {
 	t.App.SetFocus(t.Input)
 }
 
-// EchoPendingPrompt is the steer/follow-up counterpart of EchoPrompt: it flushes
-// in-flight streamed text first (so the echo lands after the assistant text it
-// interrupted) and then appends the PENDING row.
+// EchoPendingPrompt flushes in-flight streamed text and then renders the
+// steer/follow-up as PENDING input: the echo lands after the assistant text it
+// interrupted, and the row does not claim delivery before the loop drains the
+// queue (it settles on the ingestion event).
 func (t *App) EchoPendingPrompt(input string, class transcript.PromptClass) {
 	t.flushPendingTokens()
 	t.AddPendingPrompt(input, class)
