@@ -879,7 +879,7 @@ func buildLoopInfra(cfg *config.Config, opts SessionOptions, lc *sessionConfig, 
 		return st, err
 	}
 
-	subs := buildBackgroundLoop(st, cfg, lc)
+	subs := buildBackgroundLoop(st, cfg, lc, tr)
 	// The wait/watch engine is session-wide: a watch outlives the turn that
 	// armed it, so it lives beside the background-job manager rather than
 	// inside a tool call.
@@ -1021,7 +1021,7 @@ type subAgentDefaults struct {
 // manager, and resolves the sub-agent model and window the delegate tool needs.
 // It starts nothing: the job manager and the channels belong to the session,
 // not to the startup guard.
-func buildBackgroundLoop(st *loopInfraStage, cfg *config.Config, lc *sessionConfig) subAgentDefaults {
+func buildBackgroundLoop(st *loopInfraStage, cfg *config.Config, lc *sessionConfig, tr *toolRegistryStage) subAgentDefaults {
 	var subs subAgentDefaults
 
 	st.tracker = &tools.ConflictTracker{}
@@ -1037,7 +1037,14 @@ func buildBackgroundLoop(st *loopInfraStage, cfg *config.Config, lc *sessionConf
 	// cancellation from a session root (not the per-call context), so
 	// they survive the dispatching tool call and turn. Results are
 	// delivered as follow-ups; usage is attributed to totalUsage.
-	st.backgroundJobs = jobs.NewBackgroundJobs()
+	// A failed DB open is a deliberate warn-and-continue with a nil store in
+	// wiring.go. Wrapping nil here would turn persistence-disabled mode into a
+	// panic on Rehydrate/SaveFinished; skip the seam like buildWakeEngine does.
+	var bgStore jobs.Store
+	if tr.db != nil {
+		bgStore = jobStore{db: tr.db}
+	}
+	st.backgroundJobs = jobs.NewSessionBackgroundJobs(st.sessionID, bgStore)
 	st.backgroundJobs.MaxConcurrent = cfg.Agent.SubAgent.MaxConcurrency
 	if st.backgroundJobs.MaxConcurrent <= 0 {
 		st.backgroundJobs.MaxConcurrent = 4
@@ -1875,6 +1882,11 @@ func wireBackgroundJobs(st *loopInfraStage, tr *toolRegistryStage) {
 		data, mErr := json.Marshal(dispatch.BackgroundCompletionEnvelope(job, result, err))
 		if mErr != nil {
 			data = []byte(fmt.Sprintf(`{"status":"error","dispatch_id":%q,"error":%q}`, job.ID, mErr.Error()))
+		}
+		// A session wake hook renders the same envelope and queues it through
+		// deliverWake; sending it here too would deliver the completion twice.
+		if st.backgroundJobs.WakeHook() != nil {
+			return
 		}
 		select {
 		case st.followupCh <- string(data):

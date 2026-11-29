@@ -435,6 +435,37 @@ func TestEngineHTTP(t *testing.T) {
 	}
 }
 
+// TestEngineHTTP_JSONEvidenceIsTheVerdict pins yaah-7ita: a CI-run watch wake
+// must carry status/conclusion and per-job results, not a tail of repo URLs.
+func TestEngineHTTP_JSONEvidenceIsTheVerdict(t *testing.T) {
+	body := `{"status":"completed","conclusion":"success","head_sha":"abc123",` +
+		`"html_url":"https://github.com/goatherdai/yaah/actions/runs/123456789012345678901234567890",` +
+		`"jobs":[{"name":"ci","status":"completed","conclusion":"success"},` +
+		`{"name":"Robin","status":"completed","conclusion":"success"}]}`
+	d := Deps{
+		Now: time.Now,
+		HTTP: func(context.Context, string) (HTTPResult, error) {
+			return HTTPResult{Status: 200, Body: body}, nil
+		},
+	}
+	fired, ev, err := d.evaluate(context.Background(),
+		Spec{On: "http:https://api.github.com/repos/goatherdai/yaah/actions/runs/1", Until: "status:2xx"}, time.Now())
+	if err != nil || !fired {
+		t.Fatalf("evaluate: fired=%v err=%v", fired, err)
+	}
+	for _, want := range []string{"status: completed", "conclusion: success", "  ci: success", "  Robin: success"} {
+		if !strings.Contains(ev.Excerpt, want) {
+			t.Errorf("evidence missing %q: %q", want, ev.Excerpt)
+		}
+	}
+	if strings.Contains(ev.Excerpt, "html_url") || strings.Contains(ev.Excerpt, "123456789012345678901234567890") {
+		t.Errorf("evidence still dumps raw response bytes: %q", ev.Excerpt)
+	}
+	if len(ev.Excerpt) > evidenceCap {
+		t.Errorf("evidence is %d bytes, cap is %d", len(ev.Excerpt), evidenceCap)
+	}
+}
+
 func TestEngineFile(t *testing.T) {
 	now := time.Now()
 	d := fileDeps(map[string]string{

@@ -134,6 +134,27 @@ func (d *DB) migrate() error {
 		PRIMARY KEY (session_id, id)
 	);
 
+	-- Finished background jobs (internal/jobs, yaah-1559) are durable so a
+	-- resumed session can still answer subagent_jobs status/wait. Only
+	-- terminal jobs are stored; additive and IF NOT EXISTS, so no
+	-- schema-version bump is needed.
+	CREATE TABLE IF NOT EXISTS session_background_jobs (
+		session_id         TEXT NOT NULL,
+		id                 TEXT NOT NULL,
+		role               TEXT NOT NULL DEFAULT '',
+		description        TEXT NOT NULL DEFAULT '',
+		model              TEXT NOT NULL DEFAULT '',
+		status             TEXT NOT NULL DEFAULT '',
+		world              TEXT NOT NULL DEFAULT '',
+		error              TEXT NOT NULL DEFAULT '',
+		result             TEXT NOT NULL DEFAULT '',
+		result_available   INTEGER NOT NULL DEFAULT 0,
+		result_total_bytes INTEGER NOT NULL DEFAULT 0,
+		started_at         INTEGER NOT NULL DEFAULT 0,
+		duration_ms        INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (session_id, id)
+	);
+
 	-- Saved approvals (yaah-x6vi.6, saved_permission_repo.go) are durable,
 	-- project-scoped "always" decisions. Additive and IF NOT EXISTS, so no
 	-- schema-version bump is needed.

@@ -217,7 +217,7 @@ func (d Deps) evalHTTP(ctx context.Context, url string, cond condition) (bool, E
 		// them as evidence and keep polling until the caller's bound.
 		return false, Evidence{Kind: "http", Detail: "request error: " + clip(err.Error(), evidenceCap)}, nil
 	}
-	ev := Evidence{Kind: "http", Status: strconv.Itoa(res.Status), Excerpt: tail(res.Body, evidenceCap)}
+	ev := Evidence{Kind: "http", Status: strconv.Itoa(res.Status), Excerpt: httpEvidenceExcerpt(res.Body)}
 	switch cond.kind {
 	case condStatus:
 		return res.Status == cond.status, ev, nil

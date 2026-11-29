@@ -642,3 +642,40 @@ func TestBackgroundJobs_SeedsWorldFromCallContext(t *testing.T) {
 		t.Fatal("session start hook did not fire")
 	}
 }
+
+// TestBackgroundJobs_CompletionWakeHook pins yaah-ul4w: a terminal job
+// invokes the session's wake callback with its result and a short summary,
+// independently of the Deliver follow-up contract.
+func TestBackgroundJobs_CompletionWakeHook(t *testing.T) {
+	m := newTestManager()
+	defer m.Close()
+
+	type wakeCall struct {
+		job    BackgroundJobStatus
+		result string
+		err    error
+	}
+	calls := make(chan wakeCall, 1)
+	m.SetWakeHook(func(job BackgroundJobStatus, result string, err error) {
+		calls <- wakeCall{job, result, err}
+	})
+
+	runner := func(context.Context, string, SubAgentParams) (string, error) { return "the report", nil }
+	id, err := m.Launch(context.Background(), runner, "reviewer", "task", "x", SubAgentParams{}, 0)
+	if err != nil {
+		t.Fatalf("Launch: %v", err)
+	}
+	waitForJob(t, m, id, 2*time.Second)
+
+	select {
+	case got := <-calls:
+		if got.result != "the report" || got.err != nil {
+			t.Errorf("wake got result %q err %v", got.result, got.err)
+		}
+		if got.job.ID != id || got.job.Status != BGStatusCompleted {
+			t.Errorf("wake job = %+v, want terminal %s", got.job, id)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("completion wake hook did not fire")
+	}
+}

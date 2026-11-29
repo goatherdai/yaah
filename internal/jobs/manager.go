@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"sync"
 	"time"
@@ -210,6 +211,12 @@ type BackgroundJobs struct {
 	nextID int
 	jobs   map[string]*backgroundJob
 
+	// sessionID and store persist completed job records so a restarted
+	// session can still answer status/wait for a job it dispatched earlier.
+	// Both are empty in tests and in process-local managers (yaah-1559).
+	sessionID string
+	store     Store
+
 	// MaxConcurrent bounds the number of simultaneously running
 	// background jobs. Zero disables the limit. When at capacity, Launch
 	// returns an error so the orchestrator can wait or cancel.
@@ -226,6 +233,14 @@ type BackgroundJobs struct {
 	// Implementations MUST be safe to call after Close (e.g. select on
 	// Done()) so a job completing during shutdown does not block forever.
 	Deliver func(job BackgroundJobStatus, result string, err error)
+
+	// OnWake is called once a job reaches a terminal state with its snapshot,
+	// raw result and error. It is the session's wake path: unlike Deliver's
+	// follow-up channel, it can start an idle turn and emits a typed
+	// WakeEvent the views render (yaah-ul4w). The session renders the
+	// completion envelope from these inputs. Guarded by hookMu; set via
+	// SetWakeHook. Nil means only Deliver runs.
+	OnWake func(job BackgroundJobStatus, result string, err error)
 
 	// OnUsage attributes a completed job's token usage to a persistent
 	// accumulator (typically the session total). Session-scoped: always
@@ -256,6 +271,21 @@ type BackgroundJobs struct {
 	// Run-boundary writes racing with reads from completing job goroutines
 	// (finding D3).
 	hookMu sync.RWMutex
+}
+
+// SetWakeHook installs the session's completion-wake callback. Safe to call
+// while jobs are running.
+func (m *BackgroundJobs) SetWakeHook(onWake func(job BackgroundJobStatus, result string, err error)) {
+	m.hookMu.Lock()
+	m.OnWake = onWake
+	m.hookMu.Unlock()
+}
+
+// WakeHook returns the installed completion-wake callback, if any.
+func (m *BackgroundJobs) WakeHook() func(job BackgroundJobStatus, result string, err error) {
+	m.hookMu.RLock()
+	defer m.hookMu.RUnlock()
+	return m.OnWake
 }
 
 // SetLoopHooks installs (or clears, when both nil) the loop-scoped
@@ -347,6 +377,100 @@ func NewBackgroundJobs() *BackgroundJobs {
 		jobs:       make(map[string]*backgroundJob),
 		maxKept:    256,
 	}
+}
+
+// pruneStored bounds durable job records with the same per-session cap as the
+// in-memory set. Without it a long session would accumulate finished rows
+// forever even though status only needs the newest maxKept (yaah-1559).
+func (m *BackgroundJobs) pruneStored() {
+	if m.store == nil || m.sessionID == "" || m.maxKept <= 0 {
+		return
+	}
+	rows, err := m.store.ListFinished(m.sessionID)
+	if err != nil {
+		slog.Warn("background job: could not list stored records for pruning", "err", err)
+		return
+	}
+	if len(rows) <= m.maxKept {
+		return
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].StartedAt < rows[j].StartedAt })
+	for _, row := range rows[:len(rows)-m.maxKept] {
+		if err := m.store.DeleteFinished(m.sessionID, row.ID); err != nil {
+			slog.Warn("background job: could not prune stored record", "id", row.ID, "err", err)
+		}
+	}
+}
+
+// NewSessionBackgroundJobs creates a manager whose terminal records are
+// persisted for the given session. Call Rehydrate after the views are
+// installed (from agentSession.Start), not during construction.
+func NewSessionBackgroundJobs(sessionID string, store Store) *BackgroundJobs {
+	m := NewBackgroundJobs()
+	m.sessionID = sessionID
+	m.store = store
+	return m
+}
+
+// Rehydrate restores persisted terminal jobs for the session. Running jobs
+// are never restored, and the id counter is seeded above the highest stored
+// bg-N so a resumed session cannot mint a colliding id.
+func (m *BackgroundJobs) Rehydrate(ctx context.Context) error {
+	if m.store == nil || m.sessionID == "" {
+		return nil
+	}
+	stored, err := m.store.ListFinished(m.sessionID)
+	if err != nil {
+		return fmt.Errorf("rehydrate background jobs: %w", err)
+	}
+	sort.Slice(stored, func(i, j int) bool { return stored[i].StartedAt > stored[j].StartedAt })
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	kept := 0
+	for _, row := range stored {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if m.maxKept > 0 && kept >= m.maxKept {
+			// The in-memory cap and the durable cap are the same policy:
+			// drop the oldest excess records rather than accumulating forever.
+			if err := m.store.DeleteFinished(m.sessionID, row.ID); err != nil {
+				return fmt.Errorf("prune background job %s: %w", row.ID, err)
+			}
+			continue
+		}
+		if id := jobIDNumber(row.ID); id > m.nextID {
+			m.nextID = id
+		}
+		var jobErr error
+		if row.Error != "" {
+			jobErr = errors.New(row.Error)
+		}
+		m.jobs[row.ID] = &backgroundJob{
+			id:          row.ID,
+			role:        row.Role,
+			description: row.Description,
+			startedAt:   time.UnixMilli(row.StartedAt),
+			model:       row.Model,
+			world:       SubAgentWorld{Resolved: row.World},
+			finished:    true,
+			status:      row.Status,
+			err:         jobErr,
+			duration:    time.Duration(row.DurationMs) * time.Millisecond,
+			result:      row.Result,
+		}
+		kept++
+	}
+	return nil
+}
+
+func jobIDNumber(id string) int {
+	var n int
+	if _, err := fmt.Sscanf(id, "bg-%d", &n); err != nil {
+		return 0
+	}
+	return n
 }
 
 // Done returns a channel closed when Close is called. Delivery loops
@@ -525,7 +649,32 @@ func (m *BackgroundJobs) run(job *backgroundJob, jobCtx context.Context, jobCanc
 	}
 	job.err = runErr
 	job.result = result
+	pageable := job.fullText()
 	job.mu.Unlock()
+
+	if m.store != nil && m.sessionID != "" {
+		stored := StoredJob{
+			ID:               job.id,
+			Role:             job.role,
+			Description:      job.description,
+			Model:            job.model,
+			Status:           job.status,
+			World:            job.world.Resolved,
+			StartedAt:        job.startedAt.UnixMilli(),
+			DurationMs:       job.duration.Milliseconds(),
+			Result:           pageable,
+			ResultAvailable:  pageable != "",
+			ResultTotalBytes: len(pageable),
+		}
+		if job.err != nil {
+			stored.Error = job.err.Error()
+		}
+		if err := m.store.SaveFinished(m.sessionID, stored); err != nil {
+			slog.Warn("background job: could not persist finished record", "id", job.id, "err", err)
+		} else {
+			m.pruneStored()
+		}
+	}
 
 	if span != nil && span.IsRecording() {
 		observability.FinishSubAgent(span, runErr)
@@ -544,12 +693,19 @@ func (m *BackgroundJobs) run(job *backgroundJob, jobCtx context.Context, jobCanc
 		}
 		onEnd(job.id, job.role, job.model, job.description, result, job.duration, errStr, job.worldSnapshot())
 	}
+	snap := job.snapshot()
 	if m.Deliver != nil {
 		// The delivery hook's own contract is the runner's final text: a
 		// proposal lane hands a proposal envelope to the orchestrator. The
 		// completion envelope built from it now reads its head from the
 		// snapshot's full-report view (yaah-qqx9).
-		m.Deliver(job.snapshot(), result, runErr)
+		m.Deliver(snap, result, runErr)
+	}
+	if wake := m.WakeHook(); wake != nil {
+		// A completion with a session hook is a wake: the session renders the
+		// envelope and either starts an idle turn or queues a follow-up, and
+		// the views get a typed event (yaah-ul4w).
+		wake(snap, result, runErr)
 	}
 
 	m.reapFinished()
@@ -646,6 +802,14 @@ func (m *BackgroundJobs) Cancel(id string) bool {
 	if !ok {
 		return false
 	}
+	j.mu.Lock()
+	finished := j.finished
+	j.mu.Unlock()
+	if finished || j.cancel == nil {
+		// A rehydrated terminal job has nothing to cancel; reporting true
+		// would claim a stop that never happened.
+		return false
+	}
 	j.cancel()
 	return true
 }
@@ -674,6 +838,15 @@ func (m *BackgroundJobs) Wait(ctx context.Context, id string) (BackgroundJobStat
 	m.mu.Unlock()
 	if !ok {
 		return BackgroundJobStatus{}, false
+	}
+	// Rehydrated terminal jobs have no done channel; returning immediately
+	// is both honest and keeps subagent_jobs wait from timing out on a job
+	// that finished before the restart.
+	j.mu.Lock()
+	finished := j.finished
+	j.mu.Unlock()
+	if finished {
+		return j.snapshot(), true
 	}
 	select {
 	case <-j.done:

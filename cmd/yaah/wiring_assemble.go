@@ -8,6 +8,7 @@ package yaah
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/dispatch"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/prompts"
 	"github.com/goatherdai/yaah/internal/tools"
@@ -222,6 +224,20 @@ func newSessionFromStages(lc *sessionConfig, opts SessionOptions, ws *workspaceS
 	if loop.wakeMgr != nil {
 		sess.wakeMgr = loop.wakeMgr
 		loop.wakeMgr.SetOnWake(sess.deliverWake)
+	}
+	if sess.backgroundJobs != nil {
+		// A completed background delegate takes the same wake path as a fired
+		// watch: typed event for the views, idle-turn request when allowed
+		// (yaah-ul4w). The session renders the same completion envelope the
+		// follow-up path would have delivered; Deliver skips its channel when
+		// this hook is installed so the completion is not delivered twice.
+		sess.backgroundJobs.SetWakeHook(func(job jobs.BackgroundJobStatus, result string, err error) {
+			data, mErr := json.Marshal(dispatch.BackgroundCompletionEnvelope(job, result, err))
+			if mErr != nil {
+				data = []byte(fmt.Sprintf(`{"status":"error","dispatch_id":%q,"error":%q}`, job.ID, mErr.Error()))
+			}
+			sess.deliverWake(string(data), fmt.Sprintf("delegate %s %s", job.ID, job.Status))
+		})
 	}
 	sess.seedRestoredUsage(loop.usage)
 	return sess
