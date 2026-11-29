@@ -228,6 +228,19 @@ func (t *App) HandleEvent(event agent.Event) {
 			t.flushPendingTokens()
 			t.addWatchFire(e.Summary)
 		})
+	case *agent.SteerIngestedEvent:
+		// The loop took the queued steer(s): the row that rendered as PENDING
+		// input is now really delivered, so it settles to the prompt icon. The
+		// drain is bulk, so one notice settles every pending steer row
+		// (yaah-1616.7). Live only — a resumed transcript has no pending rows.
+		t.queueUpdateDraw(func() {
+			t.settlePendingPrompt(transcript.PromptSteer)
+		})
+	case *agent.FollowUpIngestedEvent:
+		// Same for queued follow-ups, at the turn boundary that drains them.
+		t.queueUpdateDraw(func() {
+			t.settlePendingPrompt(transcript.PromptFollowUp)
+		})
 	case *agent.DoneEvent:
 		// The generation is closed HERE, in event order: every tool event of
 		// this turn was already stamped with gen, and any event of the next

@@ -279,6 +279,40 @@ type WakeEvent struct {
 
 func (*WakeEvent) eventMarker() {}
 
+// SteerIngestedEvent announces that the loop has TAKEN the steering messages
+// its steer buffer held: the steer middleware drains that whole buffer in one
+// pass at a tool-round boundary, so one event covers every queued steer. A view
+// that echoed a steer as PENDING input settles its pending steer rows on it —
+// the input has reached the model, so the row may stop claiming it is still
+// queued (yaah-1616.7).
+//
+// Published must-deliver: a dropped notice leaves a row telling the operator
+// their steer has not been read after the model already read it, and no later
+// event repairs that (the drain is the only signal).
+type SteerIngestedEvent struct {
+	// Count is how many steering messages the drain ingested. Informational:
+	// the drain takes the whole queue, so a view settles every pending steer
+	// row from this one notice rather than matching counts.
+	Count int
+}
+
+func (*SteerIngestedEvent) eventMarker() {}
+
+// FollowUpIngestedEvent is the follow-up counterpart of SteerIngestedEvent: the
+// follow-up middleware drained its queue at a turn boundary and the model will
+// see those messages. A view settles the pending follow-up rows it echoed
+// (yaah-1616.7).
+//
+// Published must-deliver for the same reason as SteerIngestedEvent: the drain is
+// the only signal that the queued input was taken, so a drop is unrecoverable.
+type FollowUpIngestedEvent struct {
+	// Count is how many follow-up messages the drain ingested (informational,
+	// as on SteerIngestedEvent).
+	Count int
+}
+
+func (*FollowUpIngestedEvent) eventMarker() {}
+
 // DoneEvent is emitted when the agent loop completes (success or error).
 // It carries the final response text (if any), error information,
 // context window statistics for the status bar, finish reason from the last
@@ -365,6 +399,8 @@ var (
 	_ Event = (*AgentChangedEvent)(nil)
 	_ Event = (*ModeChangedEvent)(nil)
 	_ Event = (*WakeEvent)(nil)
+	_ Event = (*SteerIngestedEvent)(nil)
+	_ Event = (*FollowUpIngestedEvent)(nil)
 	_ Event = (*DoneEvent)(nil)
 	_ Event = (*CompactionStartedEvent)(nil)
 	_ Event = (*CompactionDoneEvent)(nil)

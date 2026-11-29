@@ -100,8 +100,20 @@ func (t *App) promptVisualLines() int {
 // header and the in-stream prompt item both use it.
 const promptEchoPrefix = "🍖 "
 
+// promptPendingPrefix marks input the agent loop has NOT taken yet: a mid-turn
+// steer or a queued follow-up, echoed where it was typed but still queued. It
+// settles to promptEchoPrefix once the loop reports the input ingested
+// (yaah-1616.7).
+const promptPendingPrefix = "👉 "
+
 func promptDisplay(input string) string {
 	return promptEchoPrefix + strings.ReplaceAll(input, "\n\n", " ")
+}
+
+// promptPendingDisplay is promptDisplay's pending counterpart: same body and
+// the same single-row geometry, a different leading icon.
+func promptPendingDisplay(input string) string {
+	return promptPendingPrefix + strings.ReplaceAll(input, "\n\n", " ")
 }
 
 // AddPrompt renders a submitted user prompt into the conversation
@@ -125,6 +137,39 @@ func (t *App) AddPrompt(input string) {
 func (t *App) EchoPrompt(input string) {
 	t.flushPendingTokens()
 	t.AddPrompt(input)
+}
+
+// AddPendingPrompt renders a steer or queued follow-up into the stream as
+// PENDING input: it is echoed when queued, which is before the loop ingests it,
+// so it must not look like a delivered prompt. Same geometry as AddPrompt; the
+// leading icon differs and the row settles on the ingestion event
+// (settlePendingPrompt, yaah-1616.7).
+func (t *App) AddPendingPrompt(input string, class transcript.PromptClass) {
+	t.tr.Append(transcript.PendingPromptItem(
+		t.Theme.Tag(t.Theme.User, tview.Escape(promptPendingDisplay(input))),
+		t.Theme.Tag(t.Theme.User, tview.Escape(promptDisplay(input))),
+		input,
+		class,
+	))
+	t.markDirty()
+	t.App.SetFocus(t.Input)
+}
+
+// EchoPendingPrompt is the steer/follow-up counterpart of EchoPrompt: it flushes
+// in-flight streamed text first (so the echo lands after the assistant text it
+// interrupted) and then appends the PENDING row.
+func (t *App) EchoPendingPrompt(input string, class transcript.PromptClass) {
+	t.flushPendingTokens()
+	t.AddPendingPrompt(input, class)
+}
+
+// settlePendingPrompt settles the echoed steer or follow-up rows the loop
+// reports it ingested. It runs from the event queue, on the UI goroutine.
+func (t *App) settlePendingPrompt(class transcript.PromptClass) {
+	if t.tr.SettlePendingPrompts(class) == 0 {
+		return
+	}
+	t.markDirty()
 }
 
 // watchFireIcon marks a fired-watch transcript row — the 👀 that was watching

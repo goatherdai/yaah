@@ -15,6 +15,7 @@ import (
 	"github.com/goatherdai/yaah/internal/tui"
 	"github.com/goatherdai/yaah/internal/tui/components/mcpinfo"
 	"github.com/goatherdai/yaah/internal/tui/components/workflowpicker"
+	"github.com/goatherdai/yaah/internal/tui/transcript"
 	"github.com/goatherdai/yaah/internal/workflow/discover"
 	"github.com/spf13/cobra"
 )
@@ -409,14 +410,16 @@ func runTUI(initialSpec string) error {
 	}
 	app.Hooks.OnClear = func() {}
 	app.Hooks.OnSteer = func(text string) {
-		// Flush in-flight streamed text and echo the steer as a prompt so
-		// what woke the turn is visible where the response lands, after
-		// the assistant text that was streaming when it was sent.
-		app.EchoPrompt(text)
+		// Flush in-flight streamed text and echo the steer as PENDING input so
+		// what woke the turn is visible where the response lands, after the
+		// assistant text that was streaming when it was sent. Pending, because
+		// the echo happens before the loop drains the steer buffer: the row
+		// settles when SteerIngestedEvent reports the drain (yaah-1616.7).
+		app.EchoPendingPrompt(text, transcript.PromptSteer)
 		sess.Steer(text)
 	}
 	app.Hooks.OnFollowUp = func(text string) {
-		app.EchoPrompt(text)
+		app.EchoPendingPrompt(text, transcript.PromptFollowUp)
 		sess.FollowUp(text)
 	}
 	app.Hooks.OnStop = onStop

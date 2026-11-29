@@ -56,6 +56,14 @@ type Item struct {
 	IsPrompt bool
 	Prompt   string
 
+	// PromptClass tags what kind of input a prompt row echoes, and
+	// PromptPending marks a steer or queued follow-up the agent loop has not
+	// ingested yet. settledPrompt is the row text such a row takes on
+	// settlement (see SettlePendingPrompts, yaah-1616.7).
+	PromptClass   PromptClass
+	PromptPending bool
+	settledPrompt string
+
 	// Markdown marks assistant text: it renders through RenderMarkdown at
 	// display width instead of painting the raw text.
 	Markdown bool
@@ -217,6 +225,36 @@ func ToolItem(tb *toolblock.Block) Item {
 // ReasoningItem builds a reasoning item around its block.
 func ReasoningItem(rb *reasoning.Block) Item {
 	return Item{Item: messages.Item{ReasBlock: rb}}
+}
+
+// PromptClass distinguishes the input a prompt row echoes. Only the queued
+// classes have a pending state: a typed prompt starts its own turn, so it is
+// delivered the moment it is submitted (yaah-1616.7).
+type PromptClass int
+
+const (
+	// PromptUser is an operator-typed prompt.
+	PromptUser PromptClass = iota
+	// PromptSteer is a mid-turn steer, ingested when the steer middleware
+	// drains its queue at a tool-round boundary.
+	PromptSteer
+	// PromptFollowUp is a queued follow-up, ingested when the follow-up
+	// middleware drains its queue at a turn boundary.
+	PromptFollowUp
+)
+
+// PendingPromptItem builds a steer or queued follow-up row that renders as
+// PENDING input until the loop reports it ingested: pending is that row's
+// rendered text, delivered the text it takes on settlement.
+func PendingPromptItem(pending, delivered, input string, class PromptClass) Item {
+	return Item{
+		Item:          messages.Item{Text: pending},
+		IsPrompt:      true,
+		Prompt:        input,
+		PromptClass:   class,
+		PromptPending: true,
+		settledPrompt: delivered,
+	}
 }
 
 // Append adds it to the log tail. New tail items keep the append fast

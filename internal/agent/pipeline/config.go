@@ -32,6 +32,14 @@ type PipelineConfig struct {
 	// keeping steer→compaction knowledge out of the steer middleware.
 	SteerDrain DrainFunc
 
+	// SteerIngested / FollowUpIngested, when non-nil, are invoked once per
+	// drain pass that ingested at least one queued message, with the count.
+	// The composition site wires them to the session's event stream so views
+	// can settle the input rows they echoed as pending (yaah-1616.7). They are
+	// notices only: neither callback can influence what the drain delivered.
+	SteerIngested    IngestFunc
+	FollowUpIngested IngestFunc
+
 	// Approval callbacks injected by the composition site. authorize
 	// returns the one authorization decision for a call (the same value
 	// the always-on dispatch gate consumes in package agent), so every
@@ -200,9 +208,11 @@ func buildGoatherdTrace(cfg PipelineConfig) Middleware {
 
 var builtinBuilders = map[string]func(PipelineConfig) Middleware{
 	"steer": func(cfg PipelineConfig) Middleware {
-		return &SteerMiddleware{ch: cfg.Steer, onDrain: cfg.SteerDrain}
+		return &SteerMiddleware{ch: cfg.Steer, onDrain: cfg.SteerDrain, onIngest: cfg.SteerIngested}
 	},
-	"followup": func(cfg PipelineConfig) Middleware { return &FollowupMiddleware{ch: cfg.FollowUps} },
+	"followup": func(cfg PipelineConfig) Middleware {
+		return &FollowupMiddleware{ch: cfg.FollowUps, onIngest: cfg.FollowUpIngested}
+	},
 	"compaction": func(cfg PipelineConfig) Middleware {
 		return &CompactionMiddleware{window: cfg.ContextWindow, threshold: cfg.CompactionThreshold, compactor: cfg.Compactor}
 	},

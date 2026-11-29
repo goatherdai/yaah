@@ -335,6 +335,11 @@ func (v *sseView) HandleEvent(evt agent.Event) {
 	case *agent.EscalationEvent:
 		we = sseWireEvent{Type: "ctrl.status",
 			Text: fmt.Sprintf("ESCALATION [%s] %s: %s", e.Severity, e.SubAgentRole, e.Summary)}
+	case *agent.SteerIngestedEvent:
+		// Intentionally ignored: the browser composes its own input echo, so
+		// this session never rendered a pending row to settle (yaah-1616.7).
+	case *agent.FollowUpIngestedEvent:
+		// Intentionally ignored: same as SteerIngestedEvent.
 	case *agent.DoneEvent:
 		// Prefer the real provider-reported token count over the
 		// char/4 estimate (which inflates with reasoning content).
