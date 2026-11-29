@@ -58,7 +58,10 @@ func (p *Pane) Model() *Model { return p.model }
 // width items are wrapped at. The column is reserved unconditionally
 // so the wrap width never changes when content becomes scrollable.
 func (p *Pane) ContentWidth() int {
-	_, _, w, _ := p.GetRect()
+	// The inner rect, not the outer: with a border the outer width
+	// includes the border columns, and wrapping there paints lines
+	// wider than the content area — their ends clipped at the track.
+	_, _, w, _ := p.GetInnerRect()
 	if w <= 0 {
 		return 79
 	}
