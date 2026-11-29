@@ -34,18 +34,20 @@ func (l *Loop) publishDone(response *string, runErr *error) {
 	done.FinishReason = l.State.LastFinishReason
 	done.ResponseModel = l.State.LastResponseModel
 	done.Usage = l.State.TotalTokens
+	// The event's usage is a shallow copy of the state, so the details
+	// are cloned whenever they exist: an audio/prediction response can
+	// carry details with no reasoning ledger to force the copy, and the
+	// event must never alias loop state after teardown.
+	if done.Usage.CompletionTokensDetails != nil {
+		clone := *done.Usage.CompletionTokensDetails
+		done.Usage.CompletionTokensDetails = &clone
+	}
 	if l.State.TotalReasoningTokens > 0 {
 		// The reasoning count comes from the loop's own ledger; the
 		// other detail fields stay whatever the accumulated usage
 		// folded off the wire (audio/prediction tokens no provider
-		// script reconstructs), so merge rather than replace. The
-		// details are cloned first: done.Usage is a shallow copy of
-		// the state, and writing through the shared pointer would
-		// mutate loop state after teardown.
-		if done.Usage.CompletionTokensDetails != nil {
-			clone := *done.Usage.CompletionTokensDetails
-			done.Usage.CompletionTokensDetails = &clone
-		} else {
+		// script reconstructs), so merge rather than replace.
+		if done.Usage.CompletionTokensDetails == nil {
 			done.Usage.CompletionTokensDetails = &types.CompletionTokensDetails{}
 		}
 		done.Usage.CompletionTokensDetails.ReasoningTokens = l.State.TotalReasoningTokens

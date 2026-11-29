@@ -1949,3 +1949,38 @@ func TestApplyDefaultsWiresContextManagerDB(t *testing.T) {
 		t.Fatal("applyDefaults did not attach the session DB to the context manager")
 	}
 }
+
+// TestLoop_FoldCompletionDetailsAcrossUsagePaths pins that every usage path
+// folds CompletionTokensDetails into the aggregate the same way the
+// reasoning ledger counts them: the normal per-call fold, the sub-agent
+// fold, and the recovery fold (pinned above) must agree.
+func TestLoop_FoldCompletionDetailsAcrossUsagePaths(t *testing.T) {
+	tests := []struct {
+		name string
+		call func(l *Loop, u types.Usage)
+	}{
+		{"addUsageLocked", func(l *Loop, u types.Usage) { l.addUsageLocked(u) }},
+		{"addSubAgentUsage", func(l *Loop, u types.Usage) { l.addSubAgentUsage(u) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			l := &Loop{}
+			tt.call(l, types.Usage{
+				PromptTokens:     100,
+				CompletionTokens: 50,
+				TotalTokens:      150,
+				CompletionTokensDetails: &types.CompletionTokensDetails{
+					ReasoningTokens: 1800,
+					AudioTokens:     2,
+				},
+			})
+			if got := l.State.TotalReasoningTokens; got != 1800 {
+				t.Errorf("TotalReasoningTokens = %d, want 1800", got)
+			}
+			d := l.State.TotalTokens.CompletionTokensDetails
+			if d == nil || d.ReasoningTokens != 1800 || d.AudioTokens != 2 {
+				t.Errorf("TotalTokens.CompletionTokensDetails = %+v, want reasoning 1800 and audio 2", d)
+			}
+		})
+	}
+}
