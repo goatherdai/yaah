@@ -810,6 +810,10 @@ func sessionContainerFallback(
 type retainedRunResult struct {
 	Report   string
 	Proposal *proposalEnvelope
+	// FullReport is the untruncated body behind a proposal envelope's bounded
+	// head. A background job retains it separately so result_offset pages
+	// reach the sealed report (yaah-qqx9); foreground callers ignore it.
+	FullReport string
 
 	// Stage records how far the start got before it failed (yaah-dgkh review),
 	// so the dispatch boundary can tell a retryable provisioning failure from a
@@ -1492,7 +1496,7 @@ func startRetainedRun(
 		if len(notes) > 0 {
 			env.Error = trimResult(strings.Join(notes, "; "))
 		}
-		return retainedRunResult{Proposal: &env}, nil
+		return retainedRunResult{Proposal: &env, FullReport: result}, nil
 	}
 
 	proposal := &retainedProposal{
@@ -1527,7 +1531,7 @@ func startRetainedRun(
 	env.Diff = clipDiff(output.Diff())
 	env.Files = changesPaths(output.Changes())
 	env.setBasis(proposal.dispatchBasisRecord())
-	return retainedRunResult{Proposal: &env}, nil
+	return retainedRunResult{Proposal: &env, FullReport: result}, nil
 }
 
 // threadSeed is a resolved source proposal plus the two states a threaded

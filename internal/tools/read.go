@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/reportpage"
 )
 
 // readMaxLines bounds one read call. A limit of 0 (or absent) means "no
@@ -38,7 +39,9 @@ func (t *ReadTool) Schema() json.RawMessage {
 		"properties": {
 			"filePath": {"type": "string", "description": "The absolute path to the file to read"},
 			"offset": {"type": "integer", "description": "Line number to start from (1-based)"},
-			"limit": {"type": "integer", "minimum": 0, "maximum": 10000, "description": "Maximum number of lines to return (values above 10000 are clamped)"}
+			"limit": {"type": "integer", "minimum": 0, "maximum": 10000, "description": "Maximum number of lines to return (values above 10000 are clamped)"},
+			"byte_offset": {"type": "integer", "minimum": 0, "description": "For a single-line spool: 0-based byte position to start from; byte windows concatenate exactly"},
+			"byte_limit": {"type": "integer", "minimum": 1, "maximum": 1048576, "description": "For a single-line spool: byte window size (default 4000, maximum 1048576)"}
 		},
 		"required": ["filePath"]
 	}`)
@@ -46,13 +49,22 @@ func (t *ReadTool) Schema() json.RawMessage {
 
 func (t *ReadTool) Execute(ctx context.Context, args string) (string, error) {
 	var params struct {
-		FilePath string `json:"filePath"`
-		Offset   int    `json:"offset"`
-		Limit    int    `json:"limit"`
+		FilePath   string `json:"filePath"`
+		Offset     int    `json:"offset"`
+		Limit      int    `json:"limit"`
+		ByteOffset int    `json:"byte_offset"`
+		ByteLimit  int    `json:"byte_limit"`
 	}
 	if err := StrictToolArgs("read", t.Schema(), args, &params); err != nil {
 		return "", err
 	}
+	// Presence, not value, selects byte mode: byte_offset is documented with
+	// a default of 0, and a call that names only that argument must not fall
+	// through to line mode and dump a single-line spool whole (yaah-pnv1).
+	var present map[string]json.RawMessage
+	_ = json.Unmarshal([]byte(args), &present)
+	_, byteOffsetSet := present["byte_offset"]
+	_, byteLimitSet := present["byte_limit"]
 	if params.FilePath == "" {
 		return "", fmt.Errorf("read: filePath is required")
 	}
@@ -74,6 +86,15 @@ func (t *ReadTool) Execute(ctx context.Context, args string) (string, error) {
 	data, err := ws.ReadFile(ctx, params.FilePath)
 	if err != nil {
 		return "", fmt.Errorf("read: %w", err)
+	}
+
+	// A byte window reads a single-line spool exactly: reportpage snaps
+	// edges to rune boundaries and consecutive pages concatenate to the
+	// original bytes, which line-based offset/limit cannot do (yaah-pnv1).
+	if byteOffsetSet || byteLimitSet {
+		params.ByteLimit = clampPositiveInt(params.ByteLimit, reportpage.MaxBytes)
+		page := reportpage.At(string(data), params.ByteOffset, params.ByteLimit)
+		return page.Text, nil
 	}
 
 	// 0 means the whole file; clampPositiveInt preserves non-positive input

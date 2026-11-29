@@ -137,14 +137,16 @@ const SpoolPagerWidth = 200
 func RecoveryClause(path, wrapped string) string {
 	clause := "full output at " + path + ". To read portions, use the read tool with offset/limit"
 	if wrapped == "" {
-		return clause + " against that file: it holds the raw output byte-for-byte, with no line wrapping"
+		return clause + " against that file: it holds the raw output byte-for-byte, with no line wrapping." +
+			" For a single-line file, page the raw bytes with read byte_offset/byte_limit instead; consecutive byte windows concatenate to the original"
 	}
 	// A blob with no line structure cannot be paged by line, so the paging
 	// instruction has to name the derived copy: offset/limit against the
 	// canonical file would return the whole blob as one line, which is why the
 	// sibling exists.
 	return clause + " against the line-wrapped paging copy at " + wrapped +
-		" (the file named above holds the raw output byte-for-byte in a single line, so offset/limit cannot step through it)"
+		" (the file named above holds the raw output byte-for-byte in a single line, so line offset/limit cannot step through it)." +
+		" The same raw file can be paged without the copy using read byte_offset/byte_limit; consecutive byte windows concatenate to the original"
 }
 
 // NoSpoolClause is the honest alternative to RecoveryClause when a truncation

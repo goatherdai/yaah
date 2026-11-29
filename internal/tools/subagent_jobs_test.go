@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -348,6 +349,55 @@ func TestSubAgentJobs_CancelOutcomes(t *testing.T) {
 // multiply into an already-expired context — an instant, lying timed_out.
 // MaxInt64 nanoseconds is about 9.223372036854e9 seconds, so 9_223_372_037
 // genuinely wraps.
+// TestSubAgentJobs_ListIsCompact pins yaah-89m6: discovering job ids must not
+// cost the result body of every finished job. status remains the read path.
+func TestSubAgentJobs_ListIsCompact(t *testing.T) {
+	mgr := jobs.NewBackgroundJobs()
+	defer mgr.CloseAndWait(5 * time.Second)
+
+	report := strings.Repeat("r", 4<<10)
+	runner := func(context.Context, string, jobs.SubAgentParams) (string, error) {
+		return report, nil
+	}
+	for i := 0; i < 10; i++ {
+		id, err := mgr.Launch(context.Background(), runner, "developer", fmt.Sprintf("job %d", i), "go", jobs.SubAgentParams{}, 30*time.Second)
+		if err != nil {
+			t.Fatalf("Launch %d: %v", i, err)
+		}
+		waitForJob(t, mgr, id)
+	}
+
+	tool := &SubAgentJobsTool{Jobs: mgr}
+	got, err := tool.Execute(context.Background(), `{"action":"list"}`)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(got) >= 3<<10 {
+		t.Errorf("list response is %d bytes, want < 3072 for ten 4 KiB results: %s", len(got), got)
+	}
+	var envelope struct {
+		Pending int              `json:"pending"`
+		Jobs    []map[string]any `json:"jobs"`
+	}
+	if err := json.Unmarshal([]byte(got), &envelope); err != nil {
+		t.Fatalf("decode list: %v", err)
+	}
+	if envelope.Pending != 0 || len(envelope.Jobs) != 10 {
+		t.Fatalf("list reports pending=%d, %d jobs; want 0 and 10", envelope.Pending, len(envelope.Jobs))
+	}
+	for i, row := range envelope.Jobs {
+		if result, ok := row["result"]; ok {
+			t.Errorf("job %d list row carries a result body: %.80s", i, result)
+		}
+		if _, ok := row["result_available"]; !ok {
+			t.Errorf("job %d list row missing result_available: %v", i, row)
+		}
+		if _, ok := row["result_total_bytes"]; !ok {
+			t.Errorf("job %d list row missing result_total_bytes: %v", i, row)
+		}
+	}
+}
+
 func TestClampWaitTimeout(t *testing.T) {
 	if got := clampWaitTimeout(9_223_372_037); got != 300 {
 		t.Errorf("clampWaitTimeout(overflow-scale value) = %d, want 300", got)

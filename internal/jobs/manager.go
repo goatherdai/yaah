@@ -61,6 +61,21 @@ type BackgroundJobStatus struct {
 	ResultNextOffset int `json:"result_next_offset,omitempty"`
 }
 
+// fullText returns the pageable text for a job: the untruncated report when
+// the runner supplied one through WriteFullResult, otherwise the runner's
+// return value. The caller holds j.mu. A running job exposes nothing — the
+// writer fires before run marks the job finished, and Result()/ResultPage()
+// promise an empty result until then (yaah-qqx9 review).
+func (j *backgroundJob) fullText() string {
+	if !j.finished {
+		return ""
+	}
+	if j.fullResult != "" {
+		return j.fullResult
+	}
+	return j.result
+}
+
 // ResultPage returns one page of a terminal job's FULL result. Unlike the
 // status snapshot's bounded head, a page carries no marker: the caller asked
 // for exact bytes, so consecutive pages concatenate to the original output.
@@ -74,7 +89,7 @@ func (m *BackgroundJobs) ResultPage(id string, offset, limit int) (reportpage.Pa
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return reportpage.At(j.result, offset, limit), true
+	return reportpage.At(j.fullText(), offset, limit), true
 }
 
 // backgroundJob is the live, mutable tracking record for one background
@@ -106,6 +121,12 @@ type backgroundJob struct {
 	// can return the sub-agent's output as evidence instead of only a
 	// status label.
 	result string
+	// fullResult is the untruncated report when the runner returned a
+	// rendered envelope whose own result was already bounded (yaah-qqx9).
+	// Snapshot heads and ResultPage read this when present, so a marker's
+	// result_offset route reaches the report tail rather than cycling
+	// through slices of the envelope JSON.
+	fullResult string
 }
 
 // worldSnapshot reads the job's resolved dispatch world under the same lock
@@ -138,12 +159,12 @@ func (j *backgroundJob) snapshot() BackgroundJobStatus {
 		s.Error = j.err.Error()
 	}
 	s.World = j.world.Resolved
-	if j.finished && j.result != "" {
+	if j.finished && j.fullText() != "" {
 		// The snapshot is a signal, not the payload: it carries a page of the
 		// retained result plus the facts needed to ask for the next one
 		// (yaah-okcl). A job's result is never discarded — Result(id) and
 		// ResultPage read the full text back.
-		page := reportpage.Head(j.result, reportpage.DefaultBytes)
+		page := reportpage.Head(j.fullText(), reportpage.DefaultBytes)
 		s.Result = page.Text
 		s.ResultTotalBytes = page.Total
 		s.ResultLimit = page.Limit
@@ -477,6 +498,13 @@ func (m *BackgroundJobs) run(job *backgroundJob, jobCtx context.Context, jobCanc
 	defer jobCancel()
 	defer close(job.done)
 
+	// A runner whose result is a rendered envelope can hand us the full
+	// report separately; the marker it carries must remain pageable (yaah-qqx9).
+	jobCtx = withFullResultWriter(jobCtx, func(text string) {
+		job.mu.Lock()
+		job.fullResult = text
+		job.mu.Unlock()
+	})
 	result, runErr := runner(jobCtx, prompt, params)
 	if jobCtx.Err() != nil && runErr == nil {
 		runErr = jobCtx.Err()
@@ -517,6 +545,10 @@ func (m *BackgroundJobs) run(job *backgroundJob, jobCtx context.Context, jobCanc
 		onEnd(job.id, job.role, job.model, job.description, result, job.duration, errStr, job.worldSnapshot())
 	}
 	if m.Deliver != nil {
+		// The delivery hook's own contract is the runner's final text: a
+		// proposal lane hands a proposal envelope to the orchestrator. The
+		// completion envelope built from it now reads its head from the
+		// snapshot's full-report view (yaah-qqx9).
 		m.Deliver(job.snapshot(), result, runErr)
 	}
 
@@ -579,7 +611,7 @@ func (m *BackgroundJobs) Result(id string) (string, bool) {
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return j.result, true
+	return j.fullText(), true
 }
 
 // List returns snapshots of all known jobs, newest first.

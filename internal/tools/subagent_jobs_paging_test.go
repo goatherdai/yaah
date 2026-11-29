@@ -132,6 +132,118 @@ func TestSubAgentJobs_StatusPagesTheFullResult(t *testing.T) {
 	}
 }
 
+// TestBackgroundJobs_RunningJobExposesNoResult pins the invariant Robin found:
+// WriteFullResult fires from inside the runner, before run marks the job
+// finished, so a live job must not expose the retained report early.
+func TestBackgroundJobs_RunningJobExposesNoResult(t *testing.T) {
+	mgr := jobs.NewBackgroundJobs()
+	defer mgr.CloseAndWait(5 * time.Second)
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	runner := func(ctx context.Context, _ string, _ jobs.SubAgentParams) (string, error) {
+		jobs.WriteFullResult(ctx, "full report written early")
+		close(started)
+		<-release
+		return "rendered envelope", nil
+	}
+	id, err := mgr.Launch(context.Background(), runner, "reviewer", "live job", "go", jobs.SubAgentParams{}, 30*time.Second)
+	if err != nil {
+		t.Fatalf("Launch: %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("runner never started")
+	}
+
+	if st, ok := mgr.Status(id); !ok || st.ResultAvailable || st.Result != "" {
+		t.Errorf("running job exposed a result: %+v", st)
+	}
+	if got, ok := mgr.Result(id); !ok || got != "" {
+		t.Errorf("Result() of a running job = %q, want empty", got)
+	}
+	if page, ok := mgr.ResultPage(id, 0, 100); !ok || page.Text != "" {
+		t.Errorf("ResultPage() of a running job = %q, want empty", page.Text)
+	}
+
+	close(release)
+	waitForJob(t, mgr, id)
+}
+
+// TestSubAgentJobs_EnvelopeResultPagesTheFullReport pins yaah-qqx9: a proposal
+// lane's job result is a rendered envelope whose own result was already
+// bounded. The status head and result_offset pages must reach the sealed
+// report, not cycle through slices of the envelope JSON.
+func TestSubAgentJobs_EnvelopeResultPagesTheFullReport(t *testing.T) {
+	mgr := jobs.NewBackgroundJobs()
+	defer mgr.CloseAndWait(5 * time.Second)
+
+	report := bigJobReport("sealed")
+	envelope, err := json.Marshal(map[string]any{
+		"status":      "proposal",
+		"proposal_id": "prop-qqx9",
+		"result":      "envelope head ...[report truncated: showing bytes 1-10 of " + fmt.Sprint(len(report)) + "; retrieve more with subagent_jobs status]",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := func(ctx context.Context, _ string, _ jobs.SubAgentParams) (string, error) {
+		jobs.WriteFullResult(ctx, report)
+		return string(envelope), nil
+	}
+	id, err := mgr.Launch(context.Background(), runner, "reviewer", "enveloped report", "go", jobs.SubAgentParams{}, 30*time.Second)
+	if err != nil {
+		t.Fatalf("Launch: %v", err)
+	}
+	waitForJob(t, mgr, id)
+
+	tool := &SubAgentJobsTool{Jobs: mgr}
+	status := func(offset, limit int) jobs.BackgroundJobStatus {
+		t.Helper()
+		out, err := tool.executeStatus(id, offset, limit)
+		if err != nil {
+			t.Fatalf("executeStatus(%d, %d): %v", offset, limit, err)
+		}
+		var st jobs.BackgroundJobStatus
+		if err := json.Unmarshal([]byte(out), &st); err != nil {
+			t.Fatalf("status response is not JSON: %v", err)
+		}
+		return st
+	}
+
+	head := status(0, 0)
+	if !strings.HasPrefix(report, headText(head.Result)) || strings.Contains(headText(head.Result), "envelope head") {
+		t.Fatalf("status head did not come from the full report: %.200q", head.Result)
+	}
+	if head.ResultTotalBytes != len(report) {
+		t.Errorf("result_total_bytes = %d, want %d", head.ResultTotalBytes, len(report))
+	}
+
+	var got strings.Builder
+	offset := 0
+	for pages := 0; ; pages++ {
+		if pages > 200 {
+			t.Fatalf("paging never reached the end (offset %d of %d)", offset, len(report))
+		}
+		page := status(offset, 9000)
+		if strings.Contains(page.Result, "envelope head") || strings.Contains(page.Result, `"proposal_id"`) {
+			t.Fatalf("page %d returned envelope JSON, not the report: %.200q", pages, page.Result)
+		}
+		got.WriteString(page.Result)
+		if page.ResultNextOffset == 0 {
+			break
+		}
+		if page.ResultNextOffset <= offset {
+			t.Fatalf("paging stalled at offset %d (next %d)", offset, page.ResultNextOffset)
+		}
+		offset = page.ResultNextOffset
+	}
+	if got.String() != report {
+		t.Fatalf("paged bytes (%d) do not equal the sealed report (%d)", got.Len(), len(report))
+	}
+}
+
 // TestBackgroundJobs_ResultPage pins the underlying read: an exact page with the
 // true total, clamping at the bounds, and a false second value for an unknown
 // job (so a caller cannot mistake "no such job" for "empty page").

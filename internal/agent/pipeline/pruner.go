@@ -12,6 +12,7 @@ package pipeline
 
 import (
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"os"
 	"strconv"
@@ -45,6 +46,12 @@ const (
 	pruneTailLines = 10
 	pruneHeadBytes = 600
 	pruneTailBytes = 300
+
+	// pruneInlineMaxBytes is the knee for the byte-shaped path. It matches
+	// the smallest result the pruner bothers reclaiming (pruneMinResultTokens
+	// at four bytes per token): below it, a notice plus a refetch costs more
+	// than the bytes saved, so the result is inlined whole (yaah-pnv1).
+	pruneInlineMaxBytes = pruneMinResultTokens * 4
 )
 
 // PruneConfig tunes soft-prune behaviour. The shipped policy is enumerated
@@ -361,6 +368,11 @@ func (p *Pruner) Mark(messages []types.Message, reason string) PruneStats {
 		if est < pruneMinResultTokens {
 			continue
 		}
+		if len(m.Content) <= pruneInlineMaxBytes {
+			// A notice plus an inline-whole copy is larger than the original:
+			// stubbing this result would reclaim nothing and lose no bytes.
+			continue
+		}
 		prevTotal := total
 		total += est
 		if total <= p.cfg.ProtectTokens {
@@ -662,9 +674,17 @@ func truncateArgument(s string) string {
 // reads as a complete record, and half-cut identifiers pruned out of
 // listings have burned real batch runs (yaah-was9.13).
 func excerpt(content string) string {
+	// Below the knee, the notice plus a refetch costs more than the bytes
+	// reclaimed: keep the result whole (yaah-pnv1).
+	if len(content) <= pruneInlineMaxBytes {
+		return content
+	}
 	// Count newlines before splitting: a single huge line is common for
 	// minified JSON and should not allocate a one-element line slice.
 	if strings.Count(content, "\n") < pruneHeadLines+pruneTailLines+1 {
+		if jsonExcerpt, ok := jsonElementExcerpt(content); ok {
+			return jsonExcerpt
+		}
 		return byteExcerpt(content)
 	}
 	lines := strings.Split(content, "\n")
@@ -680,6 +700,111 @@ func excerpt(content string) string {
 	}
 	omitted := len(lines) - countLines(head) - countLines(tail)
 	return head + "\n[... " + strconv.Itoa(omitted) + " lines omitted ...]\n" + tail
+}
+
+// jsonElementExcerpt bounds a single-line JSON document at top-level element
+// boundaries instead of at raw bytes (yaah-pnv1). A fixed byte cut through a
+// beads/GitHub list keeps broken `"id":...` fragments and splices in a plain
+// text marker, so even the surviving elements cannot be parsed. Keeping whole
+// elements on both sides of a JSON marker preserves the shape and the records
+// the call was made for. Returns false for non-JSON, JSON that has no elidable
+// top-level elements, or documents whose elements alone exceed the budget.
+func jsonElementExcerpt(content string) (string, bool) {
+	trimmed := strings.TrimSpace(content)
+	if trimmed == "" || (trimmed[0] != '[' && trimmed[0] != '{') || !json.Valid([]byte(trimmed)) {
+		return "", false
+	}
+	dec := json.NewDecoder(strings.NewReader(trimmed))
+	open, err := dec.Token()
+	if err != nil {
+		return "", false
+	}
+	isArray := open == json.Delim('[')
+	var elements []string
+	for dec.More() {
+		if !isArray {
+			keyToken, err := dec.Token()
+			if err != nil {
+				return "", false
+			}
+			key, ok := keyToken.(string)
+			if !ok {
+				return "", false
+			}
+			encodedKey, err := json.Marshal(key)
+			if err != nil {
+				return "", false
+			}
+			var value json.RawMessage
+			if err := dec.Decode(&value); err != nil {
+				return "", false
+			}
+			elements = append(elements, string(encodedKey)+":"+strings.TrimSpace(string(value)))
+			continue
+		}
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return "", false
+		}
+		elements = append(elements, strings.TrimSpace(string(value)))
+	}
+	if _, err := dec.Token(); err != nil || len(elements) < 2 {
+		return "", false
+	}
+
+	headCount, headBytes := 0, 0
+	for _, element := range elements {
+		if headBytes+len(element)+1 > pruneHeadBytes {
+			break
+		}
+		headBytes += len(element) + 1
+		headCount++
+	}
+	tailCount, tailBytes := 0, 0
+	for i := len(elements) - 1; i >= headCount; i-- {
+		element := elements[i]
+		if tailBytes+len(element)+1 > pruneTailBytes {
+			break
+		}
+		tailBytes += len(element) + 1
+		tailCount++
+	}
+	if headCount == 0 || tailCount == 0 || headCount+tailCount >= len(elements) {
+		return "", false
+	}
+
+	omitted := len(elements) - headCount - tailCount
+	omittedBytes := len(trimmed) - headBytes - tailBytes
+	if omittedBytes < 0 {
+		omittedBytes = 0
+	}
+	markerText, _ := json.Marshal(fmt.Sprintf("[... %d elements, ~%d bytes omitted ...]", omitted, omittedBytes))
+	marker := string(markerText)
+	if !isArray {
+		// A real field with the marker's name would create a duplicate key.
+		markerKey := "__omitted__"
+		for {
+			collision := false
+			for _, element := range elements {
+				if strings.HasPrefix(element, `"`+markerKey+`"`) {
+					collision = true
+					break
+				}
+			}
+			if !collision {
+				break
+			}
+			markerKey += "_"
+		}
+		marker = `"` + markerKey + `":` + marker
+	}
+	head := strings.Join(elements[:headCount], ",")
+	tail := strings.Join(elements[len(elements)-tailCount:], ",")
+	openBrace, closeBrace := "[", "]"
+	if !isArray {
+		openBrace, closeBrace = "{", "}"
+	}
+	return openBrace + head + "," + marker + "," + tail + closeBrace, true
 }
 
 func byteExcerpt(content string) string {

@@ -115,7 +115,7 @@ func (t *SubAgentJobsTool) executeList() (string, error) {
 			pending++
 		}
 	}
-	out := jobListEnvelope{Jobs: list, Pending: pending}
+	out := jobListEnvelope{Jobs: compactJobRows(list), Pending: pending}
 	data, _ := json.Marshal(out)
 	return string(data), nil
 }
@@ -166,11 +166,49 @@ const (
 	cancelUnknown = "unknown"
 )
 
-// jobListEnvelope is the list result: every tracked job snapshot plus the
-// count that is still running.
+// jobListRow is the list projection of a job: metadata only, never the
+// result body. A list call is a lookup of job ids and pending count; reading
+// a result is status's job, which keeps the paged head on demand (yaah-89m6).
+type jobListRow struct {
+	ID          string `json:"id"`
+	Role        string `json:"role"`
+	Description string `json:"description"`
+	Model       string `json:"model,omitempty"`
+	Status      string `json:"status"`
+	// StillRunning distinguishes "wait timed out" from a job that finished.
+	StillRunning bool   `json:"still_running,omitempty"`
+	DurationMs   int64  `json:"duration_ms,omitempty"`
+	World        string `json:"world,omitempty"`
+	// ResultAvailable and ResultTotalBytes tell a caller that a result exists
+	// and how large it is without paying for its body in every list.
+	ResultAvailable  bool `json:"result_available,omitempty"`
+	ResultTotalBytes int  `json:"result_total_bytes,omitempty"`
+}
+
+func compactJobRows(statuses []jobs.BackgroundJobStatus) []jobListRow {
+	rows := make([]jobListRow, 0, len(statuses))
+	for _, st := range statuses {
+		rows = append(rows, jobListRow{
+			ID:               st.ID,
+			Role:             st.Role,
+			Description:      st.Description,
+			Model:            st.Model,
+			Status:           st.Status,
+			StillRunning:     st.StillRunning,
+			DurationMs:       st.DurationMs,
+			World:            st.World,
+			ResultAvailable:  st.ResultAvailable,
+			ResultTotalBytes: st.ResultTotalBytes,
+		})
+	}
+	return rows
+}
+
+// jobListEnvelope is the list result: compact rows for every tracked job plus
+// the count that is still running.
 type jobListEnvelope struct {
-	Jobs    []jobs.BackgroundJobStatus `json:"jobs"`
-	Pending int                        `json:"pending"`
+	Jobs    []jobListRow `json:"jobs"`
+	Pending int          `json:"pending"`
 }
 
 // cancelEnvelope is a cancel result: the verb's own outcome in Cancel, plus
