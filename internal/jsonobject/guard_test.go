@@ -14,11 +14,15 @@ import (
 // cannot drift apart (the decider cannot import the engine, which is why a
 // leaf package owns the scan).
 //
-// The marker is the suffix-decode idiom json.NewDecoder(<reader>(x[i:])) in
-// any spelling: the scan walks a shrinking suffix, so a renamed variable or a
-// bytes reader must not slip past the guard. A first-JSON-value reader over a
-// whole document (validate/valueshape.go, spec decoding) is a different
-// contract and does not match.
+// The marker is the suffix-decode idiom json.NewDecoder(<reader>(x[i:])) with
+// any variable names, over a strings or bytes reader — the shape a pasted
+// copy of the scan has; the historical drift was byte-identical duplication.
+// It is a tripwire, not a full match: a copy that rewrites the slice
+// expression (s[i+1:], s[i:len(s)], []byte(s)[i:]) or hides the reader
+// behind a helper escapes it — the same accepted scope as the textclip
+// guard's literal marker. A first-JSON-value reader over a whole document
+// (validate/valueshape.go, spec decoding) is a different contract and does
+// not match.
 // suffixScanRe matches a decoder reading a shrinking suffix — the scan shape
 // itself, independent of variable naming or the strings/bytes reader choice.
 var suffixScanRe = regexp.MustCompile(`json\.NewDecoder\((?:strings|bytes)\.NewReader\(\w+\[\w+:\]\)\)`)
