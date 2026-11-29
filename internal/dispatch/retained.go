@@ -45,8 +45,13 @@ type RetainedRuntime struct {
 	// Runner is the sub-agent execution closure (the same one delegate
 	// uses). Required.
 	Runner jobs.TaskRunner
-	// RepoPath is the git repository the worktree is cut from.
+	// RepoPath is the git repository the worktree is cut from. With a work
+	// unit bound, this is the unit's root worktree, not the process cwd.
 	RepoPath string
+	// WorkUnitID, when non-empty, identifies the work-unit root this runtime
+	// is bound to. It is consumed by world resolution to refuse container
+	// worlds, which cannot seed from a linked worktree.
+	WorkUnitID string
 	// ScopeManager is the session's scope registry. Required: a retained run
 	// forks an isolated scope through it.
 	ScopeManager *goatherd.ScopeManager
@@ -410,6 +415,7 @@ type retainedProposal struct {
 	// dispatch; artifactDir is the durable proposal directory; target is
 	// "host" or "session"; world records the lane for envelopes.
 	repoPath    string
+	workUnitID  string
 	basisState  kerneltrace.WorkspaceState
 	basisDigest string
 	artifactDir string
@@ -1388,6 +1394,8 @@ func startRetainedRun(
 		ID:            id,
 		SessionID:     rt.SessionID,
 		ParentScopeID: rt.RootScopeID,
+		WorkUnitID:    rt.WorkUnitID,
+		RepoPath:      rt.RepoPath,
 		// The report is sealed VERBATIM, never the envelope's head: this is the
 		// durable copy `proposal show` pages, so a bound here would be the loss
 		// the envelope's head-and-route exists to avoid (yaah-okcl).
@@ -1487,6 +1495,7 @@ func startRetainedRun(
 		parentID:       rt.RootScopeID,
 		mgr:            mgr,
 		repoPath:       rt.RepoPath,
+		workUnitID:     rt.WorkUnitID,
 		reviewProposal: reviewProposal,
 		reviewFactID:   reviewFactID,
 		transcript:     transcript,
@@ -1861,6 +1870,8 @@ func ContinueRetainedRun(ctx context.Context, rt RetainedRuntime, id string, ext
 		ID:                  newID,
 		SessionID:           rt.SessionID,
 		ParentScopeID:       rt.RootScopeID,
+		WorkUnitID:          rt.WorkUnitID,
+		RepoPath:            rt.RepoPath,
 		Result:              result, // verbatim: the durable copy `proposal show` pages
 		RunErr:              bodyFailure,
 		StopReason:          stopReason,
@@ -1960,6 +1971,7 @@ func ContinueRetainedRun(ctx context.Context, rt RetainedRuntime, id string, ext
 		parentID:       rt.RootScopeID,
 		mgr:            mgr,
 		repoPath:       rt.RepoPath,
+		workUnitID:     rt.WorkUnitID,
 		reviewProposal: reviewProposal,
 		reviewFactID:   reviewFactID,
 		transcript:     transcript,
@@ -2055,7 +2067,7 @@ func resolveDispatchWorld(rt RetainedRuntime, role string, report bool) (subagen
 	}, worldinfo.JailAvailable())
 
 	grants := dispatchGrants(rt, role)
-	return subagent.ResolveWorld(subagent.WorldRequest{
+	res, err := subagent.ResolveWorld(subagent.WorldRequest{
 		Requested:         requested,
 		Lane:              lane,
 		Retained:          !report,
@@ -2063,6 +2075,13 @@ func resolveDispatchWorld(rt RetainedRuntime, role string, report bool) (subagen
 		Network:           rt.Network,
 		RestrictiveGrants: len(grants) > 0,
 	}, av)
+	if err != nil {
+		return res, err
+	}
+	if rt.WorkUnitID != "" && strings.EqualFold(fmt.Sprint(res.Resolved), "container") {
+		return res, fmt.Errorf("container world is not available with work unit %s: its source is a linked worktree", rt.WorkUnitID)
+	}
+	return res, nil
 }
 
 // recordDispatchWorld publishes the resolved world to the run context so the
@@ -2383,6 +2402,8 @@ func (r *ProposalRegistry) settleRetainedProposalDefault(ctx context.Context, id
 		payload := map[string]any{
 			"proposal_id":           p.id,
 			"action":                action,
+			"work_unit_id":          p.workUnitID,
+			"repo_path":             p.repoPath,
 			"world":                 string(subagent.WorldWorktree),
 			"authority_plan_digest": p.authorityPlanDigest,
 			"files":                 env.Files,
@@ -2810,6 +2831,12 @@ func ensureWorktreeRootExcluded(ctx context.Context, rt RetainedRuntime) error {
 // appendGitInfoExclude appends a relative path (gitignore syntax, directory
 // semantics) to the target repo's .git/info/exclude, unless already present.
 func appendGitInfoExclude(ctx context.Context, repoPath, rel string) error {
+	return appendGitInfoExcludeLiteral(ctx, repoPath, strings.TrimSuffix(rel, "/")+"/")
+}
+
+// appendGitInfoExcludeLiteral appends a literal gitignore pattern (a file
+// path must not get the directory slash appendGitInfoExclude adds).
+func appendGitInfoExcludeLiteral(ctx context.Context, repoPath, line string) error {
 	excludePath, err := gitInfoExcludePath(ctx, repoPath)
 	if err != nil {
 		return err
@@ -2819,7 +2846,6 @@ func appendGitInfoExclude(ctx context.Context, repoPath, rel string) error {
 		return err
 	}
 
-	line := strings.TrimSuffix(rel, "/") + "/"
 	for _, existing := range strings.Split(string(data), "\n") {
 		if strings.TrimSpace(existing) == line {
 			return nil // already present

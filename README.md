@@ -268,6 +268,7 @@ yaah "prompt"                     # one-shot
 yaah --session <id> "continue"    # resume a session (also --resume=<id>)
 yaah --approval allow "..."       # override approval policy
 yaah --workspace ~/code "fix X"   # confine file tools to a directory
+yaah -w[=name] "fix X"            # isolated work-unit root for subagents (opt-in)
 yaah -d "always run tests first" "fix X"
 
 yaah tui                          # terminal UI

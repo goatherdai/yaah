@@ -183,6 +183,10 @@ type BatchConfig struct {
 	// target; it only leaves the membership and steer guards unset. Set it
 	// whenever the root's scope ID is known.
 	RootScopeID string
+	// RootScopes additionally protects work-unit root scopes. They are
+	// anchors like the session root: never batch members, never steer
+	// targets. Nil leaves the pre-work-unit behavior unchanged.
+	RootScopes *RootScopes
 	// Now is the clock used for record timestamps; nil means time.Now.
 	Now func() time.Time
 	// Wait sleeps one interval, cancellable by ctx; nil means a real timer
@@ -373,7 +377,7 @@ func (b *Batch) ensureIngested() {
 	}
 	b.ingested = true
 	b.snapshot = fresh
-	b.members = membersOf(fresh, b.cfg.RootScopeID)
+	b.members = membersOf(fresh, b.cfg.rootScopes())
 	b.changed = changedSince(supervisionapi.Snapshot{}, b.members)
 }
 
@@ -452,7 +456,7 @@ func (b *Batch) RefreshLive() bool {
 	prev := b.snapshot
 	b.ingested = true
 	b.snapshot = fresh
-	b.members = membersOf(fresh, b.cfg.RootScopeID)
+	b.members = membersOf(fresh, b.cfg.rootScopes())
 	b.pruneClaimsLocked()
 	b.bumpAgesLocked()
 	b.changed = changedSince(prev, b.members)
@@ -708,7 +712,7 @@ func (b *Batch) Next(ctx context.Context, decisions []supervisionapi.Decision) (
 	b.mu.Lock()
 	prev := b.snapshot
 	b.snapshot = fresh
-	b.members = membersOf(fresh, b.cfg.RootScopeID)
+	b.members = membersOf(fresh, b.cfg.rootScopes())
 	b.pruneClaimsLocked()
 	b.bumpAgesLocked()
 	b.changed = changedSince(prev, b.members)
@@ -767,16 +771,35 @@ func (b *Batch) takeSnapshot() supervisionapi.Snapshot {
 	return b.snap.Snapshot()
 }
 
+// isRootScope reports whether id is any protected anchor: the session root
+// or a work-unit root. Both are live registrations but neither is a target.
+func (c BatchConfig) isRootScope(id string) bool {
+	return (c.RootScopeID != "" && id == c.RootScopeID) || c.RootScopes.Contains(id)
+}
+
+// rootScopes returns the full anchor set, including the legacy single-root
+// field, for membership filtering.
+func (c BatchConfig) rootScopes() *RootScopes {
+	merged := NewRootScopes()
+	if c.RootScopeID != "" {
+		merged.Add(c.RootScopeID)
+	}
+	if c.RootScopes != nil {
+		merged.Add(c.RootScopes.IDs()...)
+	}
+	return merged
+}
+
 // membersOf is the batch's membership: the LIVE, non-root agents. A finished
 // agent stays in the snapshot (its facts are the last thing a supervisor
 // reads) but is not a target — the run it named is gone.
-func membersOf(snap supervisionapi.Snapshot, rootScopeID string) map[string]supervisionapi.AgentSnapshot {
+func membersOf(snap supervisionapi.Snapshot, roots *RootScopes) map[string]supervisionapi.AgentSnapshot {
 	out := make(map[string]supervisionapi.AgentSnapshot, len(snap.Agents))
 	for _, a := range snap.Agents {
 		if !a.StillRunning {
 			continue
 		}
-		if rootScopeID != "" && a.ScopeID == rootScopeID {
+		if roots.Contains(a.ScopeID) {
 			continue
 		}
 		out[a.ScopeID] = a
@@ -1062,7 +1085,7 @@ func (b *Batch) applyDecision(ctx context.Context, p policyPass, i int, d superv
 	// The root scope first: it is a live registration, so the membership check
 	// below would otherwise report it as merely "not live" and leave
 	// root_scope unreachable.
-	if b.cfg.RootScopeID != "" && d.Scope == b.cfg.RootScopeID {
+	if b.cfg.isRootScope(d.Scope) {
 		return b.dropRecord(tick, source, d.Scope, d.Action, d.Reason, d.Guidance,
 			supervisionapi.DropReasonRootScope, 0), true
 	}
@@ -1071,7 +1094,7 @@ func (b *Batch) applyDecision(ctx context.Context, p policyPass, i int, d superv
 		return b.dropRecord(tick, source, d.Scope, d.Action, d.Reason, d.Guidance,
 			supervisionapi.DropReasonStale, 0), true
 	}
-	if b.cfg.RootScopeID != "" && scopeID == b.cfg.RootScopeID {
+	if b.cfg.isRootScope(scopeID) {
 		return b.dropRecord(tick, source, scopeID, d.Action, d.Reason, d.Guidance,
 			supervisionapi.DropReasonRootScope, 0), true
 	}
@@ -1234,7 +1257,7 @@ func (b *Batch) applyRule(ctx context.Context, q queuedRule, tick int) []supervi
 	if q.stop {
 		return b.applyRuleStop(ctx, q, tick)
 	}
-	if b.cfg.RootScopeID != "" && q.scopeID == b.cfg.RootScopeID {
+	if b.cfg.isRootScope(q.scopeID) {
 		return []supervisionapi.InterventionRecord{b.dropRecord(tick, source, q.scopeID,
 			supervisionapi.ActionSteer, q.reason, q.guidance, supervisionapi.DropReasonRootScope, 0)}
 	}

@@ -134,6 +134,7 @@ type Service struct {
 	runs        *Registry
 	bus         *kerneltrace.EffectBus
 	rootScopeID string
+	rootScopes  *RootScopes
 	haltRoot    bool
 
 	// firings counts rule firings for `supervisor status` (adoption
@@ -643,6 +644,18 @@ func recordAllowlistDeny(rec []DenyRecorder, ownerID, tool, cmd, reason string) 
 // big hammer). The manual supervisor tool's root inject (A2) is
 // unaffected either way.
 func NewService(mgr *goatherd.ScopeManager, bus *kerneltrace.EffectBus, runs *Registry, rules AdvisoryRules, shellGuard, haltRoot bool, rootScopeID string) *Service {
+	return NewServiceWithRoots(mgr, bus, runs, rules, shellGuard, haltRoot, rootScopeID, nil)
+}
+
+// NewServiceWithRoots is NewService with the full set of protected roots.
+// Passing the roots at construction avoids registering them after Start has
+// launched the drain loop.
+func NewServiceWithRoots(mgr *goatherd.ScopeManager, bus *kerneltrace.EffectBus, runs *Registry, rules AdvisoryRules, shellGuard, haltRoot bool, rootScopeID string, roots *RootScopes) *Service {
+	// Keep the pointer non-nil for the service's lifetime so the drain loop
+	// never races a late pointer assignment.
+	if roots == nil {
+		roots = NewRootScopes()
+	}
 	errorThreshold := rules.ErrorRateThreshold
 	if errorThreshold <= 0 {
 		errorThreshold = defaultErrorRateThreshold
@@ -666,6 +679,7 @@ func NewService(mgr *goatherd.ScopeManager, bus *kerneltrace.EffectBus, runs *Re
 		runs:        runs,
 		bus:         bus,
 		rootScopeID: rootScopeID,
+		rootScopes:  roots,
 		haltRoot:    haltRoot,
 		factSem:     make(chan struct{}, maxPendingDenyFacts),
 	}
@@ -1043,7 +1057,7 @@ func (s *Service) drain() {
 
 		switch iv.Type {
 		case supervisor.InterventionInject:
-			if s.rootScopeID != "" && scopeID == s.rootScopeID {
+			if s.isRootScope(scopeID) {
 				// The parent's own calls already passed the approval
 				// middleware; rule-driven session steering is out of
 				// B1's scope (and the plan's exit criterion is
@@ -1081,7 +1095,7 @@ func (s *Service) drain() {
 				// its operator-visible Warn) unchanged: SetArbiter promises
 				// byte-for-byte direct delivery, and a Warn the operator
 				// never sees is a refusal nobody can act on.
-				if s.rootScopeID != "" && scopeID == s.rootScopeID && !s.haltRoot {
+				if s.isRootScope(scopeID) && !s.haltRoot {
 					slog.Debug("supervisor: rule halt against the root scope dropped",
 						"scope", scopeID)
 					s.recordRuleAction(scopeID, supervisionapi.ActionStop, guidance, "",
@@ -1150,6 +1164,21 @@ func (s *Service) deliverHalt(scopeID, reason string) {
 	s.recordRuleAction(scopeID, supervisionapi.ActionStop, reason, "", outcome, dropReason, gen)
 }
 
+// ProtectRootScopes adds work-unit roots to the set of scopes advisory
+// injections and halts must never target. Prefer NewServiceWithRoots; this
+// method remains for composition paths that construct the service before a
+// work unit is known, and is safe to call while the drain loop runs.
+func (s *Service) ProtectRootScopes(ids ...string) {
+	// Constructors install a non-nil set; this method only mutates it under
+	// RootScopes' own lock, so it is safe to call after Start.
+	s.rootScopes.Add(ids...)
+}
+
+// isRootScope reports whether id is the session root or a work-unit root.
+func (s *Service) isRootScope(id string) bool {
+	return (s.rootScopeID != "" && id == s.rootScopeID) || s.rootScopes.Contains(id)
+}
+
 // deliverHaltReport is deliverHalt with its verdict returned. delivered
 // reports that the halt actually landed; false is a REFUSAL this service
 // made on purpose — the supervisor.halt_root gate on the root scope, a
@@ -1171,7 +1200,7 @@ func (s *Service) deliverHalt(scopeID, reason string) {
 // recorded as refused, not as a stop the supervisor performed (design
 // §4.6, yaah-3l34).
 func (s *Service) deliverHaltReport(ctx context.Context, scopeID, reason string, record func()) (bool, error) {
-	if s.rootScopeID != "" && scopeID == s.rootScopeID && !s.haltRoot {
+	if s.isRootScope(scopeID) && !s.haltRoot {
 		slog.Warn("supervisor: rule-driven halt of the root scope refused — set supervisor.halt_root to allow it",
 			"scope", scopeID)
 		return false, nil

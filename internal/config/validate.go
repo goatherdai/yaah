@@ -85,6 +85,8 @@ func Validate(cfg *Config) error {
 			cfg.Agent.Default.Mode))
 	}
 
+	errs = append(errs, validateWorkUnits(cfg.Agent.Default.WorkUnits)...)
+
 	// Compaction threshold must be in [0, 1]. Zero means "use default"
 	// and is accepted; only negative values or values > 1 are rejected.
 	if t := cfg.Agent.Default.CompactionThreshold; t < 0 || t > 1 {

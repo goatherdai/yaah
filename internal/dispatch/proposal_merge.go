@@ -182,10 +182,12 @@ func (r *ProposalRegistry) settleWorktreeThreeWay(ctx context.Context, p *retain
 	if p.mgr != nil && p.parentID != "" {
 		if scope, ok := p.mgr.Get(p.parentID); ok {
 			payload := map[string]any{
-				"proposal_id": p.id,
-				"action":      "apply",
-				"strategy":    proposalApplyThreeWay,
-				"world":       "worktree",
+				"proposal_id":  p.id,
+				"action":       "apply",
+				"strategy":     proposalApplyThreeWay,
+				"world":        "worktree",
+				"work_unit_id": p.workUnitID,
+				"repo_path":    p.repoPath,
 				// The declaration this settlement is the commit-time monitor for:
 				// the digest the worktree seal cited, so a reader can tell whether
 				// the world that produced the merge and the settlement that landed

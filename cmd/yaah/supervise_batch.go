@@ -114,6 +114,19 @@ func registerSuperviseTool(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 // documented values (5s, one tick, unlimited, all three actions, always), so the
 // zero-value stanza and an absent stanza behave identically.
 func superviseBatchConfig(cfg *config.Config, callerScopeID string, stop supervision.StopFunc) supervision.BatchConfig {
+	return superviseBatchConfigWithRoots(cfg, callerScopeID, stop, nil)
+}
+
+// workUnitRootScopes returns the protected work-unit roots for this session,
+// or nil when no work unit was provisioned.
+func workUnitRootScopes(st *loopInfraStage) *supervision.RootScopes {
+	if st == nil || st.workUnitRootScopeID == "" {
+		return nil
+	}
+	return supervision.NewRootScopes(st.workUnitRootScopeID)
+}
+
+func superviseBatchConfigWithRoots(cfg *config.Config, callerScopeID string, stop supervision.StopFunc, roots *supervision.RootScopes) supervision.BatchConfig {
 	var sup config.SupervisorConfig
 	if cfg != nil {
 		sup = cfg.Agent.Default.Supervisor
@@ -125,6 +138,7 @@ func superviseBatchConfig(cfg *config.Config, callerScopeID string, stop supervi
 		// ancestor for a nested caller, so naming the caller here only
 		// turns "not live" into the honest root_scope drop.
 		RootScopeID:      callerScopeID,
+		RootScopes:       roots,
 		Interval:         sup.TickInterval(),
 		CooldownTicks:    sup.CooldownTicks(),
 		MaxInterventions: sup.MaxInterventions(),
@@ -173,7 +187,7 @@ func newSuperviseBatchFactory(st *loopInfraStage, cfg *config.Config, snap *supe
 			Source: snap,
 			Scopes: st.scopeMgr,
 			Caller: callerScopeID,
-		}, superviseBatchConfig(cfg, callerScopeID, superviseStopFunc(st.supervisorSvc)))
+		}, superviseBatchConfigWithRoots(cfg, callerScopeID, superviseStopFunc(st.supervisorSvc), workUnitRootScopes(st)))
 
 		binding := &tools.SuperviseBinding{Batch: batch}
 		if svc := st.supervisorSvc; svc != nil {

@@ -68,6 +68,25 @@ func TestReapOnceDiscardsOrphanAfterGrace(t *testing.T) {
 	}
 }
 
+func TestReapOnceSparesWorkUnitRoot(t *testing.T) {
+	r, mgr, _, _ := newReaperFixture(t)
+	wu, err := mgr.Create("wu:alpha", nil)
+	if err != nil {
+		t.Fatalf("create work unit root: %v", err)
+	}
+	r.ProtectRootScopes(wu.ID())
+	now := time.Now()
+	for range 3 {
+		reaped, stale, _ := r.ReapOnce(now.Add(3 * time.Second))
+		if reaped != 0 || stale != 0 {
+			t.Fatalf("work unit root was reaped: reaped=%d stale=%d", reaped, stale)
+		}
+	}
+	if _, ok := mgr.Get(wu.ID()); !ok {
+		t.Fatal("protected work unit root was discarded")
+	}
+}
+
 func TestReapOnceSparesBridgedScope(t *testing.T) {
 	r, mgr, runs, rootID := newReaperFixture(t)
 	forkChild(t, mgr, rootID, "bridged")

@@ -107,6 +107,12 @@ type DelegateTool struct {
 	// no path from this tool to the host tree while Retained is set.
 	Retained *RetainedRuntime
 
+	// WorkUnitID, when non-empty, is the work-unit root this tool's
+	// dispatches belong to. The actual repository binding lives in the
+	// RetainedRuntime built by the runner; this field is stamped into the
+	// params for Phase 2 per-dispatch routing.
+	WorkUnitID string
+
 	// Supervised, when true, runs this tool's dispatches through the
 	// supervised dispatch path (design §4.2, yaah-ugtl): a dispatch that
 	// lane routing would send to the SHARED lane is upgraded to the REPORT
@@ -279,6 +285,7 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 		BaseRef:        params.BaseRef,
 		Provider:       params.Provider,
 		Model:          params.Model,
+		WorkUnitID:     t.WorkUnitID,
 	}
 
 	timeout := resolveTaskTimeout(clampedTimeout, t.ResolveTimeout, subParams)
@@ -338,6 +345,7 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 		Description:             params.Description,
 		Prompt:                  params.Prompt,
 		Lane:                    lane,
+		WorkUnitID:              t.WorkUnitID,
 		Params:                  subParams,
 		Timeout:                 timeout,
 		Background:              params.Background,

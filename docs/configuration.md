@@ -352,6 +352,8 @@ The trace keys were renamed from `shepherd_trace{,_path}` to `goatherd_trace{,_p
 | `retained_repo_path` | cwd | Repository retained worktrees are cut from |
 | `retained_worktree_root` | .yaah/goatherd-worktrees | Parent directory for retained worktrees |
 | `retained_worktree_bootstrap` | — | Command run inside each retained worktree, e.g. `npm ci` |
+| `work_units.enabled` | `false` | Opt in to an isolated work-unit root worktree for subagent dispatch: `-w` forces one for a session, and this key enables it for every session. Proposals are cut from and settle into that root instead of the process cwd's repository; container sessions refuse it |
+| `work_units.root` | `.yaah/work-units` | Parent directory for work-unit root worktrees. Relative paths resolve against the canonical repository (not the process cwd); `~/` and absolute paths are accepted |
 | `turn_checkpoint_max` | 0 (unlimited) | Live turn checkpoints per run |
 | `max_turn_restores` | 3 | Turn-level restores per run |
 | `loop_detect_count` | 5 | Identical tool-call hashes within the window that trigger a halt |
@@ -804,6 +806,56 @@ Two consequences worth knowing:
 2. **Isolation is filesystem-level, not a sandbox.** Worktrees share the host
    process, network, and the repository's object store. Containment is the
    separate `agents.subagent.containment`/`network` axis below.
+
+### Work-unit root worktrees
+
+By default subagent worktrees are cut from the repository yaah was launched
+in. A **work unit** decouples that: it provisions one isolated root worktree
+`W` and makes every retained dispatch in the session cut its proposal
+worktree from `W` instead of from the process cwd's repository.
+
+```text
+R = /path/to/repo                       (canonical; orchestrator cwd)
+└─ .yaah/
+   ├─ work-units.json                   (inventory, atomic replace)
+   └─ work-units/<slug>/                W = root worktree, linked to R
+      └─ .yaah/goatherd-worktrees/
+         └─ proposal-<timestamp>-<seq>/  each subagent's world
+```
+
+Enable it with `agents.default.work_units.enabled: true` or per invocation
+with `yaah -w[=name]` (a bare `-w` auto-names the unit). Both patterns are
+added to the target repo's `.git/info/exclude` before `W` is created: the
+work-unit parent, and `.yaah/goatherd-worktrees/` so nested proposal
+worktrees stay invisible to `git status` in every worktree.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `work_units.enabled` | `false` | Bind all retained dispatches to a work-unit root worktree |
+| `work_units.root` | `.yaah/work-units` | Parent for root worktrees; relative paths resolve against the canonical repo, `~/` and absolute paths are accepted. Containment is enforced at session wiring, not config load |
+
+`retained_worktree_bootstrap` runs inside `W` with `YAAH_WORKUNIT_BASE`
+(the canonical repo) and `YAAH_WORKUNIT_PATH` (`W`) in its environment;
+a failing bootstrap fails creation and removes the worktree.
+
+Limits and lifecycle:
+
+- Proposals settle into `W`, not into `R`. Applying `W`'s aggregate delta
+  back to `R` is a deliberate separate step (`proposal release` exports a
+  patch for that).
+- `-w` cannot be combined with `--resume`/`--session`; a work unit starts a
+  new session. `work_units.enabled` with `--resume` is refused so sealed
+  proposals in the previous session's `W` cannot be stranded.
+- Container sessions and `world: container` refuse a work unit explicitly:
+  a linked worktree cannot seed a container copy-in.
+- The inventory is reconciled against `git worktree list` at startup;
+  stale entries are pruned. It is intentionally durable — a work unit may
+  hold unsettled proposals — so a later startup failure does not remove it.
+  Remove it explicitly once its proposals are settled; removal refuses a
+  dirty root and refuses to destroy nested proposal worktrees.
+- Phase 1 assumes one process owns a repo's inventory. It uses per-repo
+  in-process locking and atomic writes; cross-process coordination is
+  future work.
 
 ## Supervision
 

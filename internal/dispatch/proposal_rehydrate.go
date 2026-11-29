@@ -89,6 +89,20 @@ func LoadProposalRegistry(repoPath string, mgr *goatherd.ScopeManager, rootScope
 // snapshot supplies the conversation, and its retained diff is the review
 // text. Recovery also rebuilds the proposal half of the review pair, so the
 // decision can still be recorded after a restart.
+// recordedRepoPath resolves the repository a rehydrated proposal settles
+// into. The seal's path wins: a work-unit proposal was cut from its root
+// worktree, not from the repo this process happened to start in. A missing
+// recorded path is a hard refusal, never a silent re-binding.
+func recordedRepoPath(metaRepo, fallback string) (string, error) {
+	if metaRepo == "" {
+		return fallback, nil
+	}
+	if _, err := os.Stat(metaRepo); err != nil {
+		return "", fmt.Errorf("recorded repo %s unavailable: %w", metaRepo, err)
+	}
+	return metaRepo, nil
+}
+
 func loadWorktreeProposals(reg *ProposalRegistry, mgr *goatherd.ScopeManager, repoPath, rootScopeID, sessionID string) []string {
 	if mgr == nil {
 		return nil
@@ -140,6 +154,16 @@ func loadWorktreeProposals(reg *ProposalRegistry, mgr *goatherd.ScopeManager, re
 			if parent == "" && scope.Parent() != nil {
 				parent = scope.Parent().ID()
 			}
+			// The seal's repo path is authoritative: a work-unit proposal
+			// was cut from its root worktree W, not from the canonical repo
+			// this process was launched in. Re-binding it to the latter
+			// would make drift checks and release exports read/write the
+			// wrong tree. An unavailable recorded repo is a hard skip.
+			propRepo, rerr := recordedRepoPath(meta.RepoPath, repoPath)
+			if rerr != nil {
+				warnings = append(warnings, fmt.Sprintf("proposal %s: %v; not rehydrated", meta.ID, rerr))
+				continue
+			}
 			// Rebuild the review pair. A decided proposal is left without a
 			// fact id so settlement does not record a second decision.
 			var reviewProposal *goatherd.MergeProposal
@@ -161,7 +185,8 @@ func loadWorktreeProposals(reg *ProposalRegistry, mgr *goatherd.ScopeManager, re
 				stopReason:     meta.StopReason,
 				parentID:       parent,
 				mgr:            mgr,
-				repoPath:       repoPath,
+				repoPath:       propRepo,
+				workUnitID:     meta.WorkUnitID,
 				reviewProposal: reviewProposal,
 				reviewFactID:   reviewFactID,
 				// A rehydrated worktree proposal cites the same declaration the
@@ -272,6 +297,11 @@ func loadGitDeltaProposal(dir, repoPath string, mgr *goatherd.ScopeManager, root
 		return nil, "", fmt.Errorf("read review: %w", err)
 	}
 
+	propRepo, rerr := recordedRepoPath(meta.RepoPath, repoPath)
+	if rerr != nil {
+		return nil, "", fmt.Errorf("proposal %s: %w", meta.ID, rerr)
+	}
+
 	return &retainedProposal{
 		id:          meta.ID,
 		delta:       &delta,
@@ -280,7 +310,8 @@ func loadGitDeltaProposal(dir, repoPath string, mgr *goatherd.ScopeManager, root
 		runErr:      meta.RunErr,
 		parentID:    rootScopeID,
 		mgr:         mgr,
-		repoPath:    repoPath,
+		repoPath:    propRepo,
+		workUnitID:  meta.WorkUnitID,
 		basisState:  basis.State,
 		basisDigest: basis.Digest,
 		artifactDir: dir,

@@ -205,6 +205,12 @@ agents:
   not run.
 - `worktree` — never container. The existing behaviour, made explicit.
 
+A work unit changes **which repository** seeds the `worktree` world, not the
+world kind: the dispatch world is cut from the unit's isolated root worktree
+`W` instead of the session's canonical repo. `world: container` is refused
+for a work unit because a linked worktree cannot seed a container copy-in;
+see [configuration.md](./configuration.md#work-unit-root-worktrees).
+
 `world` is orthogonal to `mode` (`retained` / `shared`) and to `containment` /
 `network`: `mode` says whether the dispatch is settled, `world` says where it
 runs, `containment` / `network` say what bounds it. A `shared` dispatch has no

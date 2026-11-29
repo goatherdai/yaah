@@ -73,7 +73,14 @@ type DispatchRequest struct {
 	// Lane selects the substrate/output pairing. Empty means proposal.
 	Lane Lane
 
+	// WorkUnitID duplicates Params.WorkUnitID on the request envelope. It
+	// is reserved for Phase 2 routing; Phase 1 binding is carried by the
+	// RetainedRuntime built for the work unit.
+	WorkUnitID string
+
 	// Params carries the role, budgets, provider/model, and seed settings.
+	// Params.WorkUnitID names the root worktree this dispatch is bound to;
+	// empty means the session's default root.
 	Params jobs.SubAgentParams
 
 	// Timeout is the effective deadline. Zero means no timeout.

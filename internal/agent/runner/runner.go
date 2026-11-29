@@ -136,6 +136,16 @@ type DelegateToolOpts struct {
 	RetainedWorktreeRoot string
 	RetainedBootstrap    string
 
+	// WorkUnitID and its paths bind the retained lane to the isolated root
+	// worktree of a work unit. When set, they override the session's
+	// retained_* values: sub-agent scopes fork from the work unit's root
+	// scope, proposals are cut from its worktree, and runner defaults resolve
+	// against it instead of the process cwd.
+	WorkUnitID           string
+	WorkUnitRepoPath     string
+	WorkUnitWorktreeRoot string
+	WorkUnitRootScopeID  string
+
 	// SubNetwork is the egress posture for confined dispatches (Plan 7 Phase 3),
 	// lowered from agents.subagent.network with the session broker's port (see
 	// SubAgentNetworkPolicy). The zero value means allow_all — the config
@@ -177,6 +187,17 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 	// can spawn one level of sub-agents; sub-agents cannot spawn further
 	// sub-agents (remainingDepth reaches 0).
 	depth := 1
+	defaults := opts.Defaults
+	rootScopeID := opts.RootScopeID
+	repoPath := opts.RetainedRepoPath
+	worktreeRoot := opts.RetainedWorktreeRoot
+	if opts.WorkUnitID != "" {
+		defaults.RetainedRepoPath = opts.WorkUnitRepoPath
+		defaults.RetainedWorktreeRoot = opts.WorkUnitWorktreeRoot
+		rootScopeID = opts.WorkUnitRootScopeID
+		repoPath = opts.WorkUnitRepoPath
+		worktreeRoot = opts.WorkUnitWorktreeRoot
+	}
 	runnerFn := makeTaskRunner(taskRunnerOpts{
 		provider:              opts.Provider,
 		providerName:          opts.ProviderName,
@@ -195,11 +216,11 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 		subContextWindow:      opts.SubContextWindow,
 		outputLimit:           opts.OutputLimit,
 		providerMap:           opts.ProviderMap,
-		defaults:              opts.Defaults,
+		defaults:              defaults,
 		toolSpillDir:          opts.ToolSpillDir,
 		pathValidator:         opts.PathValidator,
 		workspace:             opts.Workspace,
-		rootScopeID:           opts.RootScopeID,
+		rootScopeID:           rootScopeID,
 		runs:                  opts.Runs,
 		scopeManager:          opts.ScopeManager,
 		maxDispatchScopes:     opts.MaxDispatchScopes,
@@ -221,6 +242,7 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 		RoleDescriptions: RoleDescriptionsFor(opts.RoleNames),
 		Tracker:          opts.Tracker,
 		Supervised:       opts.Supervised,
+		WorkUnitID:       opts.WorkUnitID,
 		// The tool enforces the half of supervisor.require_reversible the
 		// runner cannot see: the per-call `supervise: false` opt-out
 		// (yaah-ugtl review, finding M2). Same value, one wiring site.
@@ -230,7 +252,7 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 	// retained-run lane. It needs a scope manager and a root scope to fork from;
 	// without them the tool stays on the direct lane rather than failing each
 	// dispatch.
-	if opts.Retain && opts.ScopeManager != nil && opts.RootScopeID != "" {
+	if opts.Retain && opts.ScopeManager != nil && rootScopeID != "" {
 		// One proposal registry per constructed runtime, so isolation is a
 		// property of construction: any composition path that builds the tool
 		// gets its own registry, and startRetainedRun refuses one without it
@@ -240,23 +262,23 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 		// <repo>/.yaah/proposals. Rehydrate this session's entries so a
 		// restart does not strand a sealed proposal; bad artifacts are
 		// reported and skipped rather than guessed at.
-		repoPath := opts.RetainedRepoPath
 		if repoPath == "" {
 			repoPath, _ = os.Getwd()
 		}
-		proposals, warnings := dispatch.LoadProposalRegistry(repoPath, opts.ScopeManager, opts.RootScopeID, opts.SessionID)
+		proposals, warnings := dispatch.LoadProposalRegistry(repoPath, opts.ScopeManager, rootScopeID, opts.SessionID)
 		for _, warning := range warnings {
 			slog.Warn("proposal rehydration", "warning", warning)
 		}
 		tool.Retained = &tools.RetainedRuntime{
 			Runner:            runnerFn,
 			RepoPath:          repoPath,
+			WorkUnitID:        opts.WorkUnitID,
 			ScopeManager:      opts.ScopeManager,
 			MaxDispatchScopes: opts.MaxDispatchScopes,
 			ResumedScopes:     opts.ResumedScopes,
-			RootScopeID:       opts.RootScopeID,
+			RootScopeID:       rootScopeID,
 			SessionID:         opts.SessionID,
-			WorktreeRoot:      opts.RetainedWorktreeRoot,
+			WorktreeRoot:      worktreeRoot,
 			WorktreeBootstrap: opts.RetainedBootstrap,
 			Proposals:         proposals,
 			World:             opts.SubCfg.World,

@@ -48,6 +48,7 @@ func TestConfigAgentConfigParity(t *testing.T) {
 		"RetainedRepoPath":          true, // → retained-lane worktrees + root scope in wiring
 		"RetainedWorktreeRoot":      true, // → retained-lane worktrees in wiring
 		"RetainedWorktreeBootstrap": true, // → retained-lane worktrees in wiring
+		"WorkUnits":                 true, // → work-unit root worktree wiring, not an agent-loop knob
 		"TurnCheckpointMax":         true, // → sub-agent runner turn checkpointer
 		"MaxTurnRestores":           true, // → sub-agent runner turn checkpointer
 		"ConsolidateDeepEvery":      true, // → read directly from s.cfg in consolidateFn (cmd/yaah), not via AgentConfig

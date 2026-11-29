@@ -25,6 +25,7 @@ var agentFlagNames = []string{
 	"workspace",
 	"allow-home",
 	"workspace-ask",
+	"work-unit",
 }
 
 // agentCommandPaths lists, by full command path, every command that reads
@@ -67,6 +68,33 @@ func resolveListenAddr(cmd *cobra.Command, primaryName, legacyName, primaryVal, 
 	}
 }
 
+// rejectWorkUnitWithResume keeps Phase 1 honest: a work-unit root worktree
+// creates a fresh session, so combining it with resume-by-id would either
+// ignore the flag or move an existing session into a workspace it did not
+// ask for. Both are lies about the interface; refuse them instead.
+func rejectWorkUnitWithResume(cmd *cobra.Command) error {
+	workUnit := cmd.Flags().Lookup("work-unit")
+	if workUnit == nil || !workUnit.Changed {
+		return nil
+	}
+	for _, name := range []string{"resume", "session"} {
+		if f := cmd.Flags().Lookup(name); f != nil && f.Changed {
+			return fmt.Errorf("--work-unit and --%s are mutually exclusive: a work unit starts a new session", name)
+		}
+	}
+	return nil
+}
+
+// normalizeWorkUnitFlag treats an explicitly empty --work-unit= as the
+// auto-name sentinel. Without this, the flag is Changed (so the resume
+// conflict guard fires) but the session sees no work unit at all.
+func normalizeWorkUnitFlag(cmd *cobra.Command) {
+	f := cmd.Flags().Lookup("work-unit")
+	if f != nil && f.Changed && workUnitName == "" {
+		workUnitName = workUnitAutoName
+	}
+}
+
 // commandPath walks up from cmd to the root and returns the space-joined
 // command names, e.g. "yaah mcp serve".
 func commandPath(cmd *cobra.Command) string {
@@ -85,6 +113,11 @@ func resetAgentFlagChanged(cmd *cobra.Command) {
 	for _, name := range agentFlagNames {
 		if f := cmd.PersistentFlags().Lookup(name); f != nil {
 			f.Changed = false
+		}
+		if name == "work-unit" {
+			// pflag only writes the parse target when Set is called; a
+			// second Execute without -w would otherwise reuse this value.
+			workUnitName = ""
 		}
 	}
 }
