@@ -10,10 +10,12 @@ package pipeline
 //
 // This detector looks across turns: it normalizes the assistant's text
 // preamble, compares consecutive turns by token-set similarity, and counts
-// a streak of near-identical preambles. A mutating tool call means progress
-// and resets the streak. At the steer threshold the model is told, in the
-// conversation, to act or conclude; at the halt threshold the run ends
-// honestly instead of burning another hour.
+// a streak of near-identical preambles. A turn that makes progress — a file
+// mutation, or a coordination call such as dispatching a sub-agent, reading
+// its report, supervising it, or settling a proposal (see
+// coordinationTools) — resets the streak. At the steer threshold the model is
+// told, in the conversation, to act or conclude; at the halt threshold the run
+// ends honestly instead of burning another hour.
 
 import (
 	"context"
@@ -92,16 +94,100 @@ var delegateStatus = regexp.MustCompile(`^\s*\{\s*"status"\s*:\s*"([A-Za-z _-]+)
 // as {"error":"timed out",...} with a nil Go error.
 var delegateFailure = regexp.MustCompile(`^\s*\{\s*"error"\s*:`)
 
+// coordinationTools is the closed classification of COORDINATION verbs: the
+// dispatch-pattern calls that start delegated work (delegate), retrieve what
+// it produced (subagent_jobs), block until it settles (supervise, wait_for,
+// watch), and settle it (proposal). Each name is the tool's own Name().
+var coordinationTools = map[string]struct{}{
+	"delegate":      {},
+	"subagent_jobs": {},
+	"supervise":     {},
+	"proposal":      {},
+	"wait_for":      {},
+	"watch":         {},
+}
+
+// coordinationProgress reports whether a coordination call advanced the plan.
+// Dispatching a sub-agent, reading its report, supervising it, and settling a
+// proposal IS a coordinator's work even though none of it touches a file in
+// this loop's workspace, so these calls reset the streak. A failed or refused
+// attempt does not: it left the plan where it was.
+func coordinationProgress(r ToolResult) bool {
+	if _, ok := coordinationTools[r.Name]; !ok {
+		return false
+	}
+	switch r.Name {
+	case "delegate":
+		return delegateProgress(r.Result)
+	case "proposal":
+		// A refused settlement (conflict, error) returns a structured
+		// result with a nil Go error, so the status head is the only
+		// evidence it failed. Every other proposal action is inspection.
+		var p struct {
+			Action string `json:"action"`
+		}
+		if json.Unmarshal([]byte(r.Args), &p) == nil && (p.Action == "apply" || p.Action == "select") {
+			return !settlementRefused(r.Result)
+		}
+	}
+	return true
+}
+
+// settlementRefused reports whether a settlement result carries a refusal
+// status. A refused apply or select returns a structured result with a nil Go
+// error, so the head-anchored status — not the Go error — is the evidence.
+func settlementRefused(result string) bool {
+	match := delegateStatus.FindStringSubmatch(result)
+	return len(match) == 2 && (match[1] == "conflict" || match[1] == "error")
+}
+
+// delegateProgress classifies one delegate result. A dispatch that started or
+// delivered delegated work is progress, a background dispatch included: its
+// job id is work under way that this loop will supervise and read, and
+// treating that as "a turn spent talking" is the coordinator blind spot. The
+// failure shapes are still not progress. Only the HEAD of the result is
+// inspected — `status` is the first field and the tool-result cap truncates
+// the diff that follows — while the report and shared lanes return the report
+// text itself, with no envelope.
+func delegateProgress(result string) bool {
+	head := result
+	if len(head) > delegateStatusWindow {
+		head = head[:delegateStatusWindow]
+	}
+	// A timeout, stuck, or cancelled dispatch returns {"error": ...} with a
+	// nil Go error.
+	if delegateFailure.MatchString(head) {
+		return false
+	}
+	if m := delegateStatus.FindStringSubmatch(head); m != nil {
+		// error: the dispatch did not complete. seal_failed: the body ran
+		// but finalization failed, so the host must recover or discard the
+		// artifact rather than use it.
+		switch m[1] {
+		case "error", "seal_failed":
+			return false
+		}
+	}
+	return strings.TrimSpace(head) != ""
+}
+
 // madeProgress reports whether a successful tool call advanced the plan
-// rather than gathering more information. File mutations reuse
-// mutationSucceeded (which understands dry_run and per-tool read actions);
-// state-changing module, git, and plan actions count too. Unknown tools
-// (MCP) count as non-progress: the steer is advisory and the halt is the
-// backstop, and treating unclassifiable calls as progress would disable the
-// detector for the read-only loops it exists to catch.
+// rather than gathering more information. There are two kinds of progress.
+// Coordination — dispatching a sub-agent, reading its report, supervising it,
+// settling a proposal, waiting on external work (see coordinationTools) — is a
+// coordinator's work, and a coordinator may legitimately never edit a file
+// itself. Workspace change is the other kind: file mutations reuse
+// mutationSucceeded (which understands dry_run and per-tool read actions), and
+// state-changing module, git, and plan actions count too. Unknown tools (MCP)
+// count as non-progress: the steer is advisory and the halt is the backstop,
+// and a blanket "unknown is progress" would disable the detector for the
+// read-only loops it exists to catch.
 func madeProgress(r ToolResult) bool {
 	if r.Error != nil {
 		return false
+	}
+	if coordinationProgress(r) {
+		return true
 	}
 	if mutationSucceeded(r) {
 		return true
@@ -141,34 +227,6 @@ func madeProgress(r ToolResult) bool {
 		case "create", "edit", "delete", "approve":
 			return true
 		}
-	case "delegate":
-		// A dispatch counts as progress when it produced work: a sealed
-		// proposal or a report. Only the HEAD of the result is inspected
-		// — the tool-result cap truncates long proposal envelopes and
-		// `status` is the first field — and report lanes return the
-		// report text itself, with no envelope. Failure-shaped envelopes
-		// (timed out, stuck, cancelled, error) do not reset the streak.
-		head := r.Result
-		if len(head) > delegateStatusWindow {
-			head = head[:delegateStatusWindow]
-		}
-		if delegateFailure.MatchString(head) {
-			return false
-		}
-		if m := delegateStatus.FindStringSubmatch(head); m != nil {
-			switch m[1] {
-			case "proposal", "report", "shared":
-				return true
-			}
-			return false
-		}
-		// A background dispatch returns only a job id; it is a turn spent
-		// talking, not work this loop performed.
-		if strings.Contains(head, `"job_id"`) {
-			return false
-		}
-		// Report and shared lanes return the report text itself.
-		return strings.TrimSpace(head) != ""
 	case "background_process":
 		var p struct {
 			Action string `json:"action"`

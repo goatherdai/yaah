@@ -165,8 +165,10 @@ func TestIntentLoop_ShortPreamblesAreIgnored(t *testing.T) {
 }
 
 // TestIntentLoop_ProgressClassification: the reset must follow what actually
-// advances the plan — a proposal SELECT resets, a proposal LIST does not; a
-// real go_mod add resets, a dry_run does not.
+// advances the plan — a file mutation, or a coordination call (dispatching a
+// sub-agent, reading its report, supervising it, inspecting or settling a
+// proposal, waiting on external work). A refused settlement or a failed call
+// does not reset; a real go_mod add resets, a dry_run does not.
 func TestIntentLoop_ProgressClassification(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -175,7 +177,7 @@ func TestIntentLoop_ProgressClassification(t *testing.T) {
 	}{
 		{"edit", ToolResult{Name: "edit", Args: `{"filePath":"x.go"}`, Result: "ok"}, true},
 		{"replace dry-run", ToolResult{Name: "replace", Args: `{"dry_run":true}`, Result: "Would replace"}, false},
-		{"proposal list", ToolResult{Name: "proposal", Args: `{"action":"list"}`, Result: "{}"}, false},
+		{"proposal list", ToolResult{Name: "proposal", Args: `{"action":"list"}`, Result: "{}"}, true},
 		{"proposal select", ToolResult{Name: "proposal", Args: `{"action":"select"}`, Result: "settled"}, true},
 		{"proposal apply settled", ToolResult{Name: "proposal", Args: `{"action":"apply"}`, Result: `{"status":"settled"}`}, true},
 		{"proposal apply conflict", ToolResult{Name: "proposal", Args: `{"action":"apply"}`, Result: `{"status":"conflict"}`}, false},
@@ -197,7 +199,17 @@ func TestIntentLoop_ProgressClassification(t *testing.T) {
 		{"delegate plain report", ToolResult{Name: "delegate", Args: `{"role":"reviewer"}`, Result: "## Report\n\nEverything passed."}, true},
 		{"delegate error", ToolResult{Name: "delegate", Args: `{}`, Result: `{"status":"error"}`}, false},
 		{"delegate timed out", ToolResult{Name: "delegate", Args: `{}`, Result: `{"error":"timed out","role":"developer","timeout":"600s"}`}, false},
-		{"delegate background", ToolResult{Name: "delegate", Args: `{}`, Result: `{"job_id":"j1"}`}, false},
+		{"delegate background", ToolResult{Name: "delegate", Args: `{}`, Result: `{"job_id":"j1"}`}, true},
+		{"delegate running", ToolResult{Name: "delegate", Args: `{}`, Result: `{"status":"running","job_id":"j1","label":"developer"}`}, true},
+		{"delegate seal failed", ToolResult{Name: "delegate", Args: `{}`, Result: `{"status":"seal_failed","seal_error":"push refused"}`}, false},
+		{"subagent_jobs report", ToolResult{Name: "subagent_jobs", Args: `{"action":"status","job_id":"j1"}`, Result: "## Report\n\nAll checks passed."}, true},
+		{"subagent_jobs error", ToolResult{Name: "subagent_jobs", Args: `{"action":"status"}`, Error: errSentinel}, false},
+		{"supervise settled", ToolResult{Name: "supervise", Args: `{"wait":"settled"}`, Result: `{"settled":true}`}, true},
+		{"supervise error", ToolResult{Name: "supervise", Args: `{"wait":"settled"}`, Error: errSentinel}, false},
+		{"wait_for matched", ToolResult{Name: "wait_for", Args: `{"kind":"file"}`, Result: "matched"}, true},
+		{"wait_for error", ToolResult{Name: "wait_for", Args: `{"kind":"file"}`, Error: errSentinel}, false},
+		{"watch list", ToolResult{Name: "watch", Args: `{"action":"list"}`, Result: "[]"}, true},
+		{"watch error", ToolResult{Name: "watch", Args: `{"action":"list"}`, Error: errSentinel}, false},
 		{"failed edit", ToolResult{Name: "edit", Args: `{}`, Error: errSentinel}, false},
 	}
 	for _, tt := range tests {
@@ -347,5 +359,172 @@ func TestNewIntentLoopMiddlewareClampsHalt(t *testing.T) {
 	m := NewIntentLoopMiddleware(6, 6)
 	if m.haltAfter != 7 {
 		t.Errorf("haltAfter = %d, want 7 (steer+1)", m.haltAfter)
+	}
+}
+
+// orchestratorPlan is the plan statement a coordinator re-announces while it
+// dispatches, reads reports, supervises, and settles. Every turn appends a
+// different tail, so the preambles are near-identical rather than identical —
+// the shape this detector exists to catch — and the plan phrase dominates the
+// 24-word signature, so the detector definitely chains them (the control
+// subtest proves it with read-only bash results).
+const orchestratorPlan = "All eight dispatches are live and I am keeping the sub-agent reports coming before settling anything."
+
+// orchestratorPreamble returns turn i's coordinator preamble: the same plan,
+// a different next step.
+func orchestratorPreamble(i int) string {
+	tails := []string{
+		"Checking the first report now.",
+		"Paging the second sub-agent report now.",
+		"Waiting for the third dispatch to settle.",
+		"Reading the fourth report page now.",
+		"Settling the fifth proposal now.",
+		"Supervising the sixth dispatch until it settles.",
+		"Watching the seventh dispatch for completion.",
+		"Inspecting the eighth proposal now.",
+		"Waiting on the review dispatch before reporting back.",
+		"Reading the last report page before reporting back.",
+	}
+	return orchestratorPlan + " " + tails[i%len(tails)]
+}
+
+// coordinationResult is the tool result of one coordination turn, cycling the
+// whole dispatch pattern: start delegated work, read it, supervise it, settle
+// it, block on external work.
+func coordinationResult(turn int) []ToolResult {
+	calls := [][]ToolResult{
+		{{Name: "delegate", Args: `{"role":"developer"}`, Result: `{"status":"proposal","proposal_id":"proposal:1"}`}},
+		{{Name: "subagent_jobs", Args: `{"action":"status","job_id":"j1"}`, Result: "## Report\n\nAll checks passed."}},
+		{{Name: "supervise", Args: `{"wait":"settled"}`, Result: `{"settled":true,"workers":8}`}},
+		{{Name: "proposal", Args: `{"action":"list"}`, Result: `{"status":"open","proposals":[{"id":"proposal:1"}]}`}},
+		{{Name: "wait_for", Args: `{"kind":"file","path":".scratch/job.done"}`, Result: "matched: .scratch/job.done"}},
+		{{Name: "watch", Args: `{"action":"list"}`, Result: "[]"}},
+	}
+	return calls[turn%len(calls)]
+}
+
+// assertNotSteered replays coordinator turns and asserts the detector never
+// steers or halts: every turn's tool result is progress, so the streak stays
+// at zero however many turns the plan is re-announced.
+func assertNotSteered(t *testing.T, steer, halt, turns int, results func(turn int) []ToolResult) {
+	t.Helper()
+	m := NewIntentLoopMiddleware(steer, halt)
+	for i := 0; i < turns; i++ {
+		step, err := loopTurnWith(t, m, orchestratorPreamble(i), results(i))
+		if err != nil {
+			t.Fatalf("turn %d: PostTool: %v", i, err)
+		}
+		prep, err := m.PrepareStep(context.Background(), step)
+		if err != nil {
+			t.Fatalf("turn %d: coordinator work halted the run: %v", i, err)
+		}
+		for _, msg := range prep.Messages {
+			if strings.Contains(msg.Content, "[STEER]") {
+				t.Fatalf("turn %d: coordinator work was steered as an intent loop: %q", i, msg.Content)
+			}
+		}
+		if m.streak != 0 {
+			t.Fatalf("turn %d: streak = %d after coordination progress, want 0", i, m.streak)
+		}
+	}
+}
+
+// assertHalted replays coordinator turns whose tool result is NOT progress and
+// asserts the streak accumulates until the halt threshold.
+func assertHalted(t *testing.T, steer, halt, turns int, result ToolResult) {
+	t.Helper()
+	m := NewIntentLoopMiddleware(steer, halt)
+	haltedAt := 0
+	for i := 0; i < turns; i++ {
+		step, err := loopTurnWith(t, m, orchestratorPreamble(i), []ToolResult{result})
+		if err != nil {
+			t.Fatalf("turn %d: PostTool: %v", i, err)
+		}
+		if _, err := m.PrepareStep(context.Background(), step); err != nil {
+			if !errors.Is(err, IntentLoopError{}) {
+				t.Fatalf("turn %d: unexpected error %v", i, err)
+			}
+			haltedAt = i + 1
+			break
+		}
+	}
+	if haltedAt == 0 {
+		t.Fatal("the streak never reached the halt threshold")
+	}
+	if haltedAt < halt {
+		t.Errorf("halted at turn %d, want >= %d", haltedAt, halt)
+	}
+}
+
+// TestIntentLoop_OrchestratorCoordinationIsProgress: a coordinator that never
+// edits a file must not be steered or halted for it. Each subtest re-announces
+// one plan for more turns than the halt threshold while doing one kind of
+// coordination work every turn. The control subtest proves the same preambles
+// DO halt when the turns are read-only bash calls, so the assertions are about
+// the classification and not about preambles that never resembled each other.
+func TestIntentLoop_OrchestratorCoordinationIsProgress(t *testing.T) {
+	const (
+		steer = 3
+		halt  = 8
+		turns = 10
+	)
+
+	for _, call := range []struct {
+		name   string
+		result ToolResult
+	}{
+		{"delegate", ToolResult{Name: "delegate", Args: `{"role":"developer"}`, Result: `{"status":"proposal","proposal_id":"proposal:1"}`}},
+		{"delegate background", ToolResult{Name: "delegate", Args: `{"role":"developer"}`, Result: `{"status":"running","job_id":"j1","label":"developer"}`}},
+		{"subagent_jobs", ToolResult{Name: "subagent_jobs", Args: `{"action":"status","job_id":"j1"}`, Result: "## Report\n\nAll checks passed."}},
+		{"supervise", ToolResult{Name: "supervise", Args: `{"wait":"settled"}`, Result: `{"settled":true,"workers":8}`}},
+		{"proposal inspect", ToolResult{Name: "proposal", Args: `{"action":"list"}`, Result: `{"status":"open","proposals":[]}`}},
+		{"wait_for", ToolResult{Name: "wait_for", Args: `{"kind":"file","path":".scratch/job.done"}`, Result: "matched"}},
+		{"watch", ToolResult{Name: "watch", Args: `{"action":"list"}`, Result: "[]"}},
+	} {
+		t.Run(call.name, func(t *testing.T) {
+			assertNotSteered(t, steer, halt, turns, func(int) []ToolResult {
+				return []ToolResult{call.result}
+			})
+		})
+	}
+
+	t.Run("mixed orchestration", func(t *testing.T) {
+		assertNotSteered(t, steer, halt, turns, coordinationResult)
+	})
+
+	t.Run("read-only bash control still halts", func(t *testing.T) {
+		assertHalted(t, steer, halt, turns, ToolResult{
+			Name:   "bash",
+			Args:   `{"command":"gh pr view 597 --json comments"}`,
+			Result: "comment batch",
+		})
+	})
+}
+
+// TestIntentLoop_FailedCoordinationDoesNotCount is the other half of the
+// classification: a failed call is never progress, however coordination-shaped
+// the verb is. Each subtest re-announces the same plan while every turn's
+// coordination attempt fails, so the streak must accumulate to the halt.
+func TestIntentLoop_FailedCoordinationDoesNotCount(t *testing.T) {
+	const (
+		steer = 3
+		halt  = 8
+		turns = 10
+	)
+
+	for _, call := range []struct {
+		name   string
+		result ToolResult
+	}{
+		{"tool error", ToolResult{Name: "supervise", Args: `{"wait":"settled"}`, Error: errSentinel}},
+		{"subagent_jobs error", ToolResult{Name: "subagent_jobs", Args: `{"action":"status","job_id":"j1"}`, Error: errSentinel}},
+		{"delegate timed out", ToolResult{Name: "delegate", Args: `{"role":"developer"}`, Result: `{"error":"timed out","role":"developer","timeout":"600s"}`}},
+		{"delegate error envelope", ToolResult{Name: "delegate", Args: `{"role":"developer"}`, Result: `{"status":"error","stop_reason":"timeout"}`}},
+		{"delegate seal failed", ToolResult{Name: "delegate", Args: `{"role":"developer"}`, Result: `{"status":"seal_failed"}`}},
+		{"proposal conflict", ToolResult{Name: "proposal", Args: `{"action":"apply"}`, Result: `{"status":"conflict","conflicts":[]}`}},
+	} {
+		t.Run(call.name, func(t *testing.T) {
+			assertHalted(t, steer, halt, turns, call.result)
+		})
 	}
 }
