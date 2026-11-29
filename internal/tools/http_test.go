@@ -9,14 +9,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/goatherdai/goatherd-runtime/sandbox/landlock"
+	"github.com/goatherdai/yaah/internal/jail"
 )
 
 func TestMain(m *testing.M) {
 	// A confined exec (Workspace.Exec on a jailed workspace) re-enters this test
 	// binary with a trampoline sentinel as argv[1]; handle it before the test
 	// framework runs, exactly as main.go does for the yaah binary.
-	if code, handled := landlock.MaybeRunTrampoline(os.Args); handled {
+	// jail.MaybeRunTrampoline also refuses a nested trampoline.
+	if code, handled := jail.MaybeRunTrampoline(os.Args); handled {
 		os.Exit(code)
 	}
 	ssrfGuardEnabled = false

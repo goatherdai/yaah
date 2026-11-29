@@ -1,6 +1,8 @@
 package jail
 
 import (
+	"errors"
+	"os"
 	"runtime"
 	"slices"
 	"sort"
@@ -91,4 +93,110 @@ func TestBackendOnThisHost(t *testing.T) {
 			t.Errorf("Backend() = %v on %s, want nil (no detector entry)", Backend(), runtime.GOOS)
 		}
 	}
+}
+
+// TestMaybeRunTrampoline_NestingGuard pins the guard that stops a confined
+// `go test` from recursively re-entering its own test binary — the failure that
+// left 1942 runner.test processes live and OOMed the machine on 2026-11-28.
+func TestMaybeRunTrampoline_NestingGuard(t *testing.T) {
+	// Stub the delegation seam so the assertions are about this wrapper's
+	// decision, not about host Landlock availability or an argv shape.
+	withStub := func(t *testing.T, calls *int, code int, handled bool, wantMarker string) {
+		t.Helper()
+		prev := runTrampoline
+		runTrampoline = func([]string) (int, bool) {
+			*calls++
+			if got := os.Getenv(TrampolineActiveEnv); got != wantMarker {
+				t.Errorf("delegate saw marker %q, want %q", got, wantMarker)
+			}
+			return code, handled
+		}
+		t.Cleanup(func() { runTrampoline = prev })
+	}
+
+	t.Run("ordinary argv is delegated unchanged", func(t *testing.T) {
+		t.Setenv(TrampolineActiveEnv, "")
+		calls := 0
+		withStub(t, &calls, 0, false, "")
+		if code, handled := MaybeRunTrampoline([]string{"exe", "not-a-sentinel"}); handled || code != 0 {
+			t.Fatalf("ordinary argv = (%d, %v), want (0, false)", code, handled)
+		}
+		if calls != 1 {
+			t.Errorf("ordinary argv delegated %d times, want 1", calls)
+		}
+		if got := os.Getenv(TrampolineActiveEnv); got != "" {
+			t.Errorf("ordinary argv marked the tree: %q", got)
+		}
+	})
+
+	t.Run("refuses nested exec sentinel before delegating", func(t *testing.T) {
+		t.Setenv(TrampolineActiveEnv, "1")
+		calls := 0
+		withStub(t, &calls, 9, true, "1")
+		if code, handled := MaybeRunTrampoline([]string{"exe", landlock.ExecSentinel, "{}", "go", "version"}); !handled || code != landlock.ConfineFailedRC {
+			t.Fatalf("nested exec = (%d, %v), want (%d, true)", code, handled, landlock.ConfineFailedRC)
+		}
+		if calls != 0 {
+			t.Errorf("nested exec delegated %d times, want 0 (refused before delegation)", calls)
+		}
+	})
+
+	for _, sentinel := range []string{landlock.ProbeSentinel, landlock.NetProbeSentinel, "__landlock_future__"} {
+		t.Run("delegates "+sentinel+" even when nested", func(t *testing.T) {
+			t.Setenv(TrampolineActiveEnv, "1")
+			calls := 0
+			withStub(t, &calls, 7, true, "1")
+			if code, handled := MaybeRunTrampoline([]string{"exe", sentinel, "{}", "/tmp/probe"}); !handled || code != 7 {
+				t.Fatalf("nested %s = (%d, %v), want (7, true)", sentinel, code, handled)
+			}
+			if calls != 1 {
+				t.Errorf("nested %s delegated %d times, want 1", sentinel, calls)
+			}
+		})
+	}
+
+	t.Run("marks the tree before delegating", func(t *testing.T) {
+		t.Setenv(TrampolineActiveEnv, "")
+		calls := 0
+		withStub(t, &calls, 5, true, "1")
+		if code, handled := MaybeRunTrampoline([]string{"exe", landlock.ExecSentinel}); !handled || code != 5 {
+			t.Fatalf("exec sentinel = (%d, %v), want (5, true)", code, handled)
+		}
+		if calls != 1 {
+			t.Errorf("exec sentinel delegated %d times, want 1", calls)
+		}
+		if got := os.Getenv(TrampolineActiveEnv); got != "1" {
+			t.Errorf("process tree not marked: got %q, want %q", got, "1")
+		}
+	})
+
+	t.Run("clears the marker when the delegate does not handle it", func(t *testing.T) {
+		t.Setenv(TrampolineActiveEnv, "")
+		calls := 0
+		withStub(t, &calls, 0, false, "1")
+		if code, handled := MaybeRunTrampoline([]string{"exe", landlock.ExecSentinel, "{}", "go", "version"}); handled || code != 0 {
+			t.Fatalf("unhandled exec sentinel = (%d, %v), want (0, false)", code, handled)
+		}
+		if calls != 1 {
+			t.Errorf("unhandled exec sentinel delegated %d times, want 1", calls)
+		}
+		if got := os.Getenv(TrampolineActiveEnv); got != "" {
+			t.Errorf("marker left behind by an unhandled delegate: %q", got)
+		}
+	})
+
+	t.Run("fails closed when the tree cannot be marked", func(t *testing.T) {
+		t.Setenv(TrampolineActiveEnv, "")
+		prev := setTrampolineMarker
+		setTrampolineMarker = func(string, string) error { return errors.New("env unavailable") }
+		t.Cleanup(func() { setTrampolineMarker = prev })
+		calls := 0
+		withStub(t, &calls, 9, true, "")
+		if code, handled := MaybeRunTrampoline([]string{"exe", landlock.ExecSentinel, "{}", "go", "version"}); !handled || code != landlock.ConfineFailedRC {
+			t.Fatalf("unmarkable tree = (%d, %v), want (%d, true)", code, handled, landlock.ConfineFailedRC)
+		}
+		if calls != 0 {
+			t.Errorf("unmarkable tree delegated %d times, want 0", calls)
+		}
+	})
 }

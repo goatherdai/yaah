@@ -47,6 +47,7 @@ import (
 	"github.com/goatherdai/goatherd-runtime/sandbox/confinement"
 	"github.com/goatherdai/goatherd-runtime/sandbox/containment"
 	"github.com/goatherdai/goatherd-runtime/sandbox/landlock"
+	"github.com/goatherdai/yaah/internal/jail"
 )
 
 // confinedTestWorkspace mirrors the substrate test helper (test helpers do not
@@ -157,8 +158,25 @@ func TestConfinedBuild_Acceptance(t *testing.T) {
 		}
 	}
 
+	// Start with an empty marker so the probe below proves the trampoline set
+	// and forwarded it, rather than observing a value inherited from the host.
+	t.Setenv(jail.TrampolineActiveEnv, "")
+
 	// 1. A real build runs to completion inside the jail.
 	run("a real build must succeed inside the jail", goBin, "build", "./...")
+
+	// 1a. The trampoline nesting guard must reach the confined body. This shell
+	// probe proves the marker is set in the re-entered test binary and forwarded
+	// through os.Environ() to a confined process — the propagation a confined
+	// `go test` relies on when its suite re-enters its own binary (yaah-nbk1).
+	markerProbe := "printf %s \"$" + jail.TrampolineActiveEnv + "\""
+	res, rerr := exec("sh", "-c", markerProbe)
+	if rerr != nil || res.ExitCode != 0 {
+		t.Fatalf("confined env probe: exit=%d err=%v stderr=%s", res.ExitCode, rerr, res.Stderr)
+	}
+	if got := strings.TrimSpace(res.Stdout); got != "1" {
+		t.Fatalf("confined body saw trampoline marker %q, want %q", got, "1")
+	}
 
 	// 2. The redirect was in force: the build cache is in the worktree scratch,
 	// not the host's GOCACHE. (An empty cache would mean the build read the
@@ -202,7 +220,7 @@ func TestConfinedBuild_Acceptance(t *testing.T) {
 	// hint must ride along. This leg fails if the write ever starts succeeding,
 	// forcing the design note and the prompt guidance to be revisited rather than
 	// going stale.
-	res, rerr := exec("git", "add", "-A")
+	res, rerr = exec("git", "add", "-A")
 	if res.ExitCode == -1 {
 		t.Fatalf("the jail must establish, so the refusal is a denial and not a launch failure: %v", rerr)
 	}
