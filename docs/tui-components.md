@@ -51,15 +51,12 @@ columns, showing the current user prompt so it never scrolls away; it grows
 from 1 to at most 3 rows. When the pin appears it pushes both columns down
 equally, so the conversation and Info pane tops stay level.
 
-The pin row is **intentionally conversation-black across the full body width**
-(true RGB black, the pane's own resolved fill — not ANSI `ColorBlack`, which
-terminal palettes remap: Ubuntu renders it purple-tinted, clashing with the
-grey surround) — it does not stay inside the conversation pane's column. The
-black band is the pin's treatment, not a pane edge: it runs over the Info
-pane's column too, so the row reads as a lifted copy of the conversation
-surface rather than as chrome. Only the conversation pane's own fill is
-bounded by the pane; the surrounding grey (`SurroundBg`) covers everything
-else.
+The pin row is **chrome: it carries the surround background** (`SurroundBg`)
+across the full body width, matching the frame it sits in rather than the
+conversation pane (owner decision, yaah-wuny). It is not ANSI `ColorBlack`
+either — terminal palettes remap ANSI color 0 (Ubuntu renders it
+purple-tinted). The pin spans both columns, above the conversation and the
+Info pane; only the conversation pane's own fill is true black.
 
 ## Conversation pane and scrollbar
 

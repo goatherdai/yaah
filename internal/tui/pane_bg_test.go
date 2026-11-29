@@ -8,24 +8,22 @@ import (
 	"github.com/rivo/tview"
 )
 
-// TestConversationPaneIsTrueBlack pins the pane AND the sticky echo to true
-// #000000, not ANSI ColorBlack: terminal themes may remap ANSI color 0 to a
-// non-black shade (Ubuntu renders it purple-tinted), which clashed with the
-// explicit grey surround. The global primitive background is deliberately set
-// to a loud color first: both must read their fill from the theme, not from
-// the surround they are built against.
+// TestConversationPaneIsTrueBlack pins the pane to true #000000, not ANSI
+// ColorBlack: terminal themes may remap ANSI color 0 to a non-black shade
+// (Ubuntu renders it purple-tinted). The global primitive background is
+// deliberately set to a loud color first: the pane must read its fill from
+// the theme, not from the surround it is built against. The sticky echo is
+// chrome and carries the SURROUND instead (owner feedback, yaah-wuny).
 func TestConversationPaneIsTrueBlack(t *testing.T) {
 	saved := tview.Styles.PrimitiveBackgroundColor
 	tview.Styles.PrimitiveBackgroundColor = tcell.ColorRed
 	t.Cleanup(func() { tview.Styles.PrimitiveBackgroundColor = saved })
 	ui := New("test")
-	for name, bg := range map[string]tcell.Color{
-		"pane": ui.pane.GetBackgroundColor(),
-		"echo": ui.promptEcho.GetBackgroundColor(),
-	} {
-		if bg != tcell.NewRGBColor(0, 0, 0) {
-			t.Errorf("%s background = %v, want true black", name, bg)
-		}
+	if bg := ui.pane.GetBackgroundColor(); bg != tcell.NewRGBColor(0, 0, 0) {
+		t.Errorf("pane background = %v, want true black", bg)
+	}
+	if bg := ui.promptEcho.GetBackgroundColor(); bg != ui.Theme.SurroundColor() {
+		t.Errorf("echo background = %v, want the surround %v", bg, ui.Theme.SurroundColor())
 	}
 }
 
@@ -46,12 +44,10 @@ func TestEmptyConversationBgStillPaintsBlack(t *testing.T) {
 	}
 
 	ui := newApp("test", th)
-	for name, bg := range map[string]tcell.Color{
-		"pane": ui.pane.GetBackgroundColor(),
-		"echo": ui.promptEcho.GetBackgroundColor(),
-	} {
-		if bg != tcell.NewRGBColor(0, 0, 0) {
-			t.Errorf("%s background = %v, want true black: the sentinel must not render the conversation transparent", name, bg)
-		}
+	if bg := ui.pane.GetBackgroundColor(); bg != tcell.NewRGBColor(0, 0, 0) {
+		t.Errorf("pane background = %v, want true black: the sentinel must not render the conversation transparent", bg)
+	}
+	if bg := ui.promptEcho.GetBackgroundColor(); bg != th.SurroundColor() {
+		t.Errorf("echo background = %v, want the surround %v (the pin is chrome, unaffected by the conversation sentinel)", bg, th.SurroundColor())
 	}
 }
