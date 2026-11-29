@@ -2,6 +2,8 @@ package dispatch
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,6 +63,24 @@ func TestRetained_DefaultLaneLeavesUntrackedParentFileAlone(t *testing.T) {
 	// The proposal's own file lands.
 	if content, rerr := os.ReadFile(filepath.Join(repo, "work.txt")); rerr != nil || string(content) != "work\n" {
 		t.Fatalf("work.txt = %q (err=%v), want the proposal's content", content, rerr)
+	}
+}
+
+// TestGitDeltaSettle_ApplyStillDeletesCommittedFile pins that the untracked
+// filter does not over-strip: a delete for a path that IS committed in the
+// parent must still land.
+func TestGitDeltaSettle_ApplyStillDeletesCommittedFile(t *testing.T) {
+	f := newDeltaFixture(t)
+	// The fixture seeds a committed README.md; the manifest deletes it.
+	delta := &GitDelta{Changes: []DeltaChange{
+		{Path: "README.md", Kind: deltaKindDelete, Mode: 0o644},
+	}}
+	p := f.add(t, "proposal:tracked-delete", delta)
+
+	f.settle(t, p.id, "apply")
+
+	if _, err := os.Stat(filepath.Join(f.repo, "README.md")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("a committed file the proposal deleted must be removed (err=%v)", err)
 	}
 }
 

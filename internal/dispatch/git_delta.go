@@ -776,23 +776,39 @@ func applyGitDelta(_ context.Context, repoPath string, delta *GitDelta) error {
 // from HEAD is content the parent has never committed: a settle delete for it
 // is spurious, because it reached the manifest only via the dispatch basis
 // capture staging the parent's untracked files (yaah-3gxh).
+//
+// rels are manifest paths and are matched literally, never as globs; the batch
+// is chunked so a 10,000-file manifest cannot overflow the argument vector.
 func committedInHead(ctx context.Context, repoPath string, rels []string) (map[string]bool, error) {
 	set := make(map[string]bool, len(rels))
 	if len(rels) == 0 {
 		return set, nil
 	}
 	if _, err := exec.CommandContext(ctx, "git", "-C", repoPath, "rev-parse", "--verify", "--quiet", "HEAD").Output(); err != nil {
-		// Unborn HEAD: nothing is committed, so nothing is tracked.
-		return set, nil
+		// A rev-parse failure is not necessarily an empty repository. An unborn
+		// HEAD is still a symbolic ref (pointing at a branch with no commit),
+		// so only that shape means "nothing committed"; a detached HEAD over a
+		// missing or corrupt object is a real error that must fail settlement.
+		if _, symErr := exec.CommandContext(ctx, "git", "-C", repoPath, "symbolic-ref", "--quiet", "HEAD").Output(); symErr == nil {
+			return set, nil
+		}
+		return nil, fmt.Errorf("classify untracked deletes: HEAD does not resolve: %w", err)
 	}
-	args := append([]string{"-C", repoPath, "ls-tree", "-r", "-z", "HEAD", "--"}, rels...)
-	out, err := exec.CommandContext(ctx, "git", args...).Output()
-	if err != nil {
-		return nil, err
-	}
-	for _, entry := range bytes.Split(out, []byte{0}) {
-		if i := bytes.IndexByte(entry, '\t'); i >= 0 {
-			set[string(entry[i+1:])] = true
+	const chunk = 500
+	for start := 0; start < len(rels); start += chunk {
+		end := start + chunk
+		if end > len(rels) {
+			end = len(rels)
+		}
+		args := append([]string{"-C", repoPath, "--literal-pathspecs", "ls-tree", "-r", "-z", "HEAD", "--"}, rels[start:end]...)
+		out, err := exec.CommandContext(ctx, "git", args...).Output()
+		if err != nil {
+			return nil, err
+		}
+		for _, entry := range bytes.Split(out, []byte{0}) {
+			if i := bytes.IndexByte(entry, '\t'); i >= 0 {
+				set[string(entry[i+1:])] = true
+			}
 		}
 	}
 	return set, nil
