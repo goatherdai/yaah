@@ -10,6 +10,7 @@
 
 ### Bug Fixes
 
+* **dispatch:** follow-up hardening for work-unit repo discovery ([#525](https://github.com/goatherdai/yaah/issues/525)) ([9a1b2f3](https://github.com/goatherdai/yaah/commit/9a1b2f3d829834d056f65412aa04c71a314447b6))
 * **supervision:** close the generation before the halt stop capture; pin chained-revert context lifetime ([#523](https://github.com/goatherdai/yaah/issues/523)) ([e806d10](https://github.com/goatherdai/yaah/commit/e806d102c0b955e2aeff5e125e86e7d730361afc))
 
 ## [0.235.3](https://github.com/goatherdai/yaah/compare/v0.235.2...v0.235.3) (2026-11-29)
