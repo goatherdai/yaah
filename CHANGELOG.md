@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.238.0](https://github.com/goatherdai/yaah/compare/v0.237.6...v0.238.0) (2026-11-29)
+
+
+### Features
+
+* **tui:** input-class rendering — watch fires and pending steer/follow-up rows ([#539](https://github.com/goatherdai/yaah/issues/539)) ([92ed17d](https://github.com/goatherdai/yaah/commit/92ed17d0d5f5521c941f24b460b14a37b7ef29d7))
+
 ## [0.237.6](https://github.com/goatherdai/yaah/compare/v0.237.5...v0.237.6) (2026-11-29)
 
 
