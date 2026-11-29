@@ -29,9 +29,11 @@ func (t *App) buildUI() {
 	// shares the border's color.
 	convBorder := tcell.GetColor(t.Theme.ConversationBorder)
 	t.pane.SetBorder(true).SetBorderColor(convBorder).SetTitle(" Conversation ").SetTitleColor(convBorder)
-	t.pane.SetBackgroundColor(tcell.ColorBlack)
-	// Explicit black, like the prompt echo: the framed conversation reads
-	// as a black region regardless of the terminal's default background.
+	// True black (#000000), not ANSI ColorBlack: terminal themes may
+	// remap ANSI color 0 to a non-black shade. The pane, the echo, and
+	// the rule share it so the framed region reads as one black surface.
+	convoBg := tcell.NewRGBColor(0, 0, 0)
+	t.pane.SetBackgroundColor(convoBg)
 
 	// Prompt input: bordered TextArea with pink border. Grows up to
 	// promptMaxContentLines content rows as the user types, then the
@@ -60,7 +62,7 @@ func (t *App) buildUI() {
 		SetDynamicColors(true).
 		SetWrap(true).
 		SetWordWrap(true)
-	t.promptEcho.SetBackgroundColor(tcell.ColorBlack)
+	t.promptEcho.SetBackgroundColor(convoBg)
 
 	t.InfoPane = infopane.Build(t.Theme.InfoPaneBorder)
 	t.TodoPane = localTodo.Build(nil, t.Theme.TasksPaneBorder)
@@ -104,6 +106,7 @@ func (t *App) buildUI() {
 		ruleColor = ""
 	}
 	t.promptRule = rule.New(ruleColor)
+	t.promptRule.SetBackgroundColor(convoBg)
 	messagesCol := tview.NewFlex().
 		SetDirection(tview.FlexRow).
 		AddItem(t.pane, 0, 1, false)
