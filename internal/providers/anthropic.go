@@ -555,10 +555,12 @@ func lowerAnthropicRequest(req types.ChatRequest, replay string) anthropic.Messa
 // value from two event shapes; one mapping is what keeps their outputs
 // identical. tool_use and max_tokens are the two dispositions downstream
 // guards key on — a truncated response must stay visible as "length" so
-// partial tool calls can be discarded. Every other value — end_turn,
-// stop_sequence, an empty stop reason, or something the mapping has not met —
-// is the ordinary end of a turn, so "stop" is the canonical spelling rather
-// than a raw pass-through.
+// partial tool calls can be discarded. Every other value is treated as the
+// ordinary end of a turn and reported as "stop": end_turn, stop_sequence, an
+// empty stop reason, and the SDK's remaining known spellings (refusal,
+// pause_turn, model_context_window_exceeded). No downstream branch keys on
+// those, so the canonical spelling wins over a raw pass-through — at the
+// cost of a blander diagnostic where the raw value used to appear.
 func anthropicFinishReason(reason anthropic.StopReason) string {
 	switch reason {
 	case anthropic.StopReasonToolUse:
