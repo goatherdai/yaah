@@ -317,6 +317,27 @@ func TestAttachWorkUnitsDuplicateNameAcrossFlagAndConfig(t *testing.T) {
 	}
 }
 
+func TestAttachWorkUnitsRejectsSanitizedNameCollision(t *testing.T) {
+	repo := workUnitWiringRepo(t)
+	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
+	if err != nil {
+		t.Fatalf("open trace store: %v", err)
+	}
+	t.Cleanup(func() { store.Close(context.Background()) })
+	mgr := goatherd.NewScopeManager(store)
+	cfg := &config.Config{}
+	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
+	cfg.Agent.Default.WorkUnits.Units = []config.WorkUnitSpec{{Name: "Alpha"}, {Name: "alpha"}}
+	st := &loopInfraStage{}
+	_, err = attachWorkUnits(st, cfg, SessionOptions{}, mgr, repo, false)
+	if err == nil || !strings.Contains(err.Error(), "duplicate work unit name") {
+		t.Fatalf("attachWorkUnits = %v, want duplicate sanitized name error", err)
+	}
+	if st.workUnits != nil {
+		t.Fatal("failed attach must not leave a work-unit manager")
+	}
+}
+
 func TestAttachWorkUnitsUnknownRepoCleansUpEarlierUnits(t *testing.T) {
 	repoA := workUnitWiringRepo(t)
 	repoB := workUnitWiringRepo(t)

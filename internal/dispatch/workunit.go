@@ -491,6 +491,16 @@ func escapeGitignorePath(rel string) string {
 	return strings.Join(parts, "/")
 }
 
+// WorkUnitIDForName returns the canonical ID provisioning derives from a
+// configured name, or "" when the name cannot form a work unit. Wiring uses
+// it to reject name collisions before worktrees are created.
+func WorkUnitIDForName(name string) string {
+	if base := sanitizeWorkUnitName(name); base != "" {
+		return "wu:" + base
+	}
+	return ""
+}
+
 // sanitizeWorkUnitName returns a single safe path component or "".
 func sanitizeWorkUnitName(name string) string {
 	name = strings.TrimSpace(name)

@@ -652,7 +652,20 @@ func CheckWorkUnitRepos(cfg *config.Config, cfgErr error) Check {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	detail := fmt.Sprintf("%d repo(s) available, default %s", len(names), repos.Default)
+	available := len(names)
+	if repos.Default != "" {
+		counted := false
+		for _, repo := range repos.Named {
+			if repo == repos.Default {
+				counted = true
+				break
+			}
+		}
+		if !counted {
+			available++ // default/launch repo with no named entry
+		}
+	}
+	detail := fmt.Sprintf("%d repo(s) available, default %s", available, repos.Default)
 	if wu.Discover {
 		detail += ", discovery enabled"
 	}
