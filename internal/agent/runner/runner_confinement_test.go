@@ -2,6 +2,7 @@ package runner
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -591,5 +592,82 @@ func TestBuildSubAgentRegistry_UnknownRoleToolWarns(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "no_such_tool") {
 		t.Errorf("unknown role tool not warned:\n%s", buf.String())
+	}
+}
+
+// TestResolveSubAgentConfinement_AttachesScratchEnv pins the composition site
+// (yaah-90zc): the workspace resolveSubAgentConfinement returns must CARRY the
+// ConfinementScratchEnv redirect, so a confined body's housekeeping writes
+// land inside the worktree scratch. The seam tests prove the helper builds
+// the right env and the placement tests prove a workspace is built, but
+// nothing joined the two: dropping the WithEnv call left every test green
+// while jailed bodies lost HOME/TMPDIR and died on their first go command
+// with a missing scratch tmp — the exact failure shape that manufactured the
+// first yaah-1006 repro. The assertion is behavioral (a confined process must
+// SEE the redirect), so it fails at the composition site rather than against
+// a re-derived expectation. The expected values come from the lane's own
+// helper — the production source of truth — so this test cannot drift from
+// what the runner should attach; it can only catch the attachment going
+// missing. Linux/Landlock required; elsewhere the jail does not establish
+// and the probe would prove nothing.
+func TestResolveSubAgentConfinement_AttachesScratchEnv(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Landlock is Linux-only")
+	}
+	backend := landlock.Detect()
+	if backend == nil {
+		t.Skip("no Landlock on this host")
+	}
+	if ok, _ := backend.Available(); !ok {
+		t.Skip("Landlock present but unusable on this host")
+	}
+
+	workdir := t.TempDir()
+	// The validator the registry builds for a workdir dispatch: rooted at the
+	// worktree (WithWorkspaceRoot also sets WorkDir, which Exec runs against).
+	pv := tools.NewPathValidator(t.TempDir(), false, nil).WithWorkspaceRoot(workdir)
+	ws, rec, err := resolveSubAgentConfinement(pv, config.SubAgentConfig{Containment: "auto"}, "", workdir, allowAllNetwork())
+	if err != nil {
+		t.Fatalf("auto on a landlock host: %v", err)
+	}
+	if ws == nil {
+		t.Fatal("auto on a landlock host must return a confined workspace")
+	}
+	if rec == nil || !rec.Enforced {
+		t.Fatalf("the jail must be enforced for the probe to prove anything: %+v", rec)
+	}
+
+	wantEnv, err := tools.ConfinementScratchEnv(workdir)
+	if err != nil {
+		t.Fatalf("build the expected redirect: %v", err)
+	}
+	want := make(map[string]string, len(wantEnv))
+	for _, kv := range wantEnv {
+		key, val, _ := strings.Cut(kv, "=")
+		want[key] = val
+	}
+
+	// A confined body must see the redirect. The Windows-specific keys
+	// (TEMP/TMP/APPDATA/...) are unreachable here — the test is Linux-only —
+	// so the probe prints the POSIX housekeeping set the redirect owns.
+	keys := []string{"HOME", "TMPDIR", "XDG_CACHE_HOME", "GOCACHE", "npm_config_cache"}
+	var script strings.Builder
+	for _, k := range keys {
+		script.WriteString("printf '%s\\n' \"$" + k + "\"\n")
+	}
+	res, rerr := ws.Exec(context.Background(), tools.ExecRequest{
+		Command: "sh", Args: []string{"-c", script.String()}, Cwd: workdir, SeparateStreams: true,
+	})
+	if rerr != nil || res.ExitCode != 0 {
+		t.Fatalf("the env probe must run confined: exit=%d err=%v\nstderr: %s", res.ExitCode, rerr, res.Stderr)
+	}
+	got := strings.Split(strings.TrimSpace(res.Stdout), "\n")
+	for i, k := range keys {
+		if i >= len(got) {
+			t.Fatalf("%s: the probe printed no value (stdout: %q)", k, res.Stdout)
+		}
+		if got[i] != want[k] {
+			t.Errorf("%s inside the jail = %q, want the redirect's %q — the workspace no longer carries the scratch env", k, got[i], want[k])
+		}
 	}
 }
