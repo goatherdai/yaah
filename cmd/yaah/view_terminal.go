@@ -51,18 +51,18 @@ func (v *terminalView) HandleEvent(evt agent.Event) {
 		if e.Name == "delegate" {
 			return
 		}
-		fmt.Fprintf(os.Stderr, "\n  tool: %s", Bold(e.Name))
+		fmt.Fprintf(os.Stderr, "\n  tool: %s", BoldErr(e.Name))
 		if e.Args != "" {
 			args := e.Args
 			if len(args) > 60 {
 				args = args[:57] + "..."
 			}
-			fmt.Fprintf(os.Stderr, "(%s)", Dim(args))
+			fmt.Fprintf(os.Stderr, "(%s)", DimErr(args))
 		}
-		fmt.Fprintf(os.Stderr, " (%s)\n", Dim(formatDuration(e.Duration)))
+		fmt.Fprintf(os.Stderr, " (%s)\n", DimErr(formatDuration(e.Duration)))
 		if e.Outcome == types.ToolOutcomeCancelled {
 			// The call never ran: neither an error nor a silent success.
-			fmt.Fprintf(os.Stderr, "    %s\n", Dim("cancelled"))
+			fmt.Fprintf(os.Stderr, "    %s\n", DimErr("cancelled"))
 		} else if e.Error != "" {
 			fmt.Fprintf(os.Stderr, "    %s\n", replYellow("error: "+e.Error))
 		}
@@ -75,11 +75,11 @@ func (v *terminalView) HandleEvent(evt agent.Event) {
 		afterK := float64(e.AfterTokens) / 1000.0
 		pct := e.SavingsPct * 100
 		fmt.Fprintf(os.Stderr, "\n  %s %.0f%% (%.1fK → %.1fK, %s)\n",
-			Dim("compacted"), pct, beforeK, afterK, Dim(e.Method))
+			DimErr("compacted"), pct, beforeK, afterK, DimErr(e.Method))
 	case *agent.SubAgentStartEvent:
 		label := toolfmt.SubagentRoleLabel(e.Role)
 		world := worldSuffix(e.World, e.WorldDegraded, e.WorldReason)
-		fmt.Fprintf(os.Stderr, "\n╭─ sub-agent: %s · %s%s\n", Bold(label), e.Prompt, world)
+		fmt.Fprintf(os.Stderr, "\n╭─ sub-agent: %s · %s%s\n", BoldErr(label), e.Prompt, world)
 	case *agent.SubAgentEndEvent:
 		label := toolfmt.SubagentRoleLabel(e.Role)
 		status := "completed"
@@ -88,10 +88,10 @@ func (v *terminalView) HandleEvent(evt agent.Event) {
 		}
 		modelStr := ""
 		if e.Model != "" {
-			modelStr = " [" + Dim(e.Model) + "]"
+			modelStr = " [" + DimErr(e.Model) + "]"
 		}
 		world := worldSuffix(e.World, e.WorldDegraded, e.WorldReason)
-		fmt.Fprintf(os.Stderr, "╰─ sub-agent: %s%s · %s%s (%s)\n", Bold(label), modelStr, status, world, Dim(formatDuration(e.Duration)))
+		fmt.Fprintf(os.Stderr, "╰─ sub-agent: %s%s · %s%s (%s)\n", BoldErr(label), modelStr, status, world, DimErr(formatDuration(e.Duration)))
 	case *agent.TitleSetEvent:
 		// Intentionally ignored: the terminal view has no session-title
 		// line; pickers read titles from the store.
@@ -100,12 +100,12 @@ func (v *terminalView) HandleEvent(evt agent.Event) {
 		// including the deprecated mode aliases), drained like the compaction
 		// notes on the next run for buffered views: the transcript records
 		// which persona the session runs as and which regime it enforces.
-		fmt.Fprintf(os.Stderr, "\n  %s\n", Dim(e.Notice()))
+		fmt.Fprintf(os.Stderr, "\n  %s\n", DimErr(e.Notice()))
 	case *agent.ModeChangedEvent:
 		// In-band mode marker, drained like the persona notices: a
 		// mid-session regime switch (TUI/REPL :mode) is recorded in the
 		// transcript, not only in the next prompt's directive.
-		fmt.Fprintf(os.Stderr, "\n  %s\n", Dim(e.Notice()))
+		fmt.Fprintf(os.Stderr, "\n  %s\n", DimErr(e.Notice()))
 	case *agent.EscalationEvent:
 		severity := e.Severity
 		color := replYellow
@@ -113,20 +113,20 @@ func (v *terminalView) HandleEvent(evt agent.Event) {
 		case "blocker", "critical":
 			color = replRed
 		case "info":
-			color = Dim
+			color = DimErr
 		}
-		fmt.Fprintf(os.Stderr, "\n  %s ESCALATION [%s] %s: %s\n", color("⚠"), severity, Bold(e.SubAgentRole), e.Summary)
+		fmt.Fprintf(os.Stderr, "\n  %s ESCALATION [%s] %s: %s\n", color("⚠"), severity, BoldErr(e.SubAgentRole), e.Summary)
 		if e.Detail != "" {
-			fmt.Fprintf(os.Stderr, "  %s\n", Dim(e.Detail))
+			fmt.Fprintf(os.Stderr, "  %s\n", DimErr(e.Detail))
 		}
 		if e.Suggestion != "" {
-			fmt.Fprintf(os.Stderr, "  %s %s\n", Dim("→"), e.Suggestion)
+			fmt.Fprintf(os.Stderr, "  %s %s\n", DimErr("→"), e.Suggestion)
 		}
 		fmt.Fprintln(os.Stderr)
 	case *agent.WakeEvent:
 		// A watch woke the session between prompts: show the digest's first
 		// line so the output that follows has a visible trigger.
-		fmt.Fprintf(os.Stderr, "\n  %s %s\n", Dim("watch:"), firstLine(e.Text))
+		fmt.Fprintf(os.Stderr, "\n  %s %s\n", DimErr("watch:"), firstLine(e.Text))
 	case *agent.DoneEvent:
 		v.stopOnce.Do(v.spin.Stop)
 		if v.streamed {
@@ -160,5 +160,5 @@ func worldSuffix(world string, degraded bool, reason string) string {
 	if label == "" {
 		return ""
 	}
-	return " · " + Dim(label)
+	return " · " + DimErr(label)
 }

@@ -804,6 +804,7 @@ func Load() (*Config, error) {
 			fmt.Fprintf(os.Stderr, "warning: config key `tui:` is no longer used; toggle verbosity inside the TUI with :verbose\n")
 		}
 	}
+	warnUnknownConfigKeys(data)
 
 	if cfg.Hooks.Dir != "" {
 		cfg.Hooks.Dir = expandHomeDir(cfg.Hooks.Dir)

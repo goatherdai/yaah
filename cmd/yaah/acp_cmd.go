@@ -267,9 +267,9 @@ func acpListWorkflows() func(cwd string) ([]acp.WorkflowInfo, error) {
 
 func runACPServe(cmd *cobra.Command, args []string) error {
 	logf := func(format string, args ...any) {
-		fmt.Fprintf(os.Stderr, Dim("yaah acp-serve:")+" "+format+"\n", args...)
+		fmt.Fprintf(os.Stderr, DimErr("yaah acp-serve:")+" "+format+"\n", args...)
 	}
-	fmt.Fprintf(os.Stderr, "%s starting ACP server (stdio)...\n", Dim("yaah acp-serve:"))
+	fmt.Fprintf(os.Stderr, "%s starting ACP server (stdio)...\n", DimErr("yaah acp-serve:"))
 
 	// The engine-level session registry is the lifecycle seam: the
 	// session/list and session/delete callbacks below share it with the

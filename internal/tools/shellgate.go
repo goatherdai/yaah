@@ -66,10 +66,23 @@ var dangerousPatterns = []string{
 	"clear-disk", "initialize-disk",
 }
 
+// rmDotTargetRE anchors the "rm -rf ." deny-list entry to a complete target
+// token. As a substring it refused every harness-owned dot path — `rm -rf
+// .yaah/...`, `.scratch/...`, `.git/...` — which are exactly the paths the
+// documented cleanup commands operate on. The relative targets that really do
+// mean "the current directory or its parent" (., ./, .., ../) still match.
+var rmDotTargetRE = regexp.MustCompile(`(?:^|[[:space:];|&"'])rm -rf \.{1,2}/?(?:$|[[:space:];|&<>"'])`)
+
 // scanDenyPatterns returns the first deny-list pattern present in text.
 func scanDenyPatterns(text string) (string, bool) {
 	lower := strings.ToLower(text)
 	for _, pattern := range dangerousPatterns {
+		if pattern == "rm -rf ." {
+			if rmDotTargetRE.MatchString(lower) {
+				return pattern, true
+			}
+			continue
+		}
 		if strings.Contains(lower, pattern) {
 			return pattern, true
 		}

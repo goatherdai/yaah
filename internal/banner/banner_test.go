@@ -49,6 +49,7 @@ func TestLolcatWithNoColor(t *testing.T) {
 }
 
 func TestLolcatWithColor(t *testing.T) {
+	t.Setenv("FORCE_COLOR", "1")
 	t.Setenv("NO_COLOR", "")
 
 	result := Lolcat("ab")
@@ -112,6 +113,7 @@ func TestGenerate(t *testing.T) {
 }
 
 func TestGenerateWithColor(t *testing.T) {
+	t.Setenv("FORCE_COLOR", "1")
 	t.Setenv("NO_COLOR", "")
 
 	result, lineCount := Generate()
@@ -154,6 +156,7 @@ func TestRender(t *testing.T) {
 }
 
 func TestRenderWithColor(t *testing.T) {
+	t.Setenv("FORCE_COLOR", "1")
 	t.Setenv("NO_COLOR", "")
 
 	result := Render("v1.2.3-test")

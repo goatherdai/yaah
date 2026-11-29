@@ -54,7 +54,7 @@ func (s *agentSession) compactContext() {
 			default:
 			}
 		} else {
-			fmt.Fprintf(os.Stderr, "  %s\n", Dim(text))
+			fmt.Fprintf(os.Stderr, "  %s\n", DimErr(text))
 		}
 	}
 
@@ -174,7 +174,7 @@ func (s *agentSession) reloadRoles() {
 			default:
 			}
 		} else {
-			fmt.Fprintf(os.Stderr, "  %s\n", Dim(text))
+			fmt.Fprintf(os.Stderr, "  %s\n", DimErr(text))
 		}
 	}
 

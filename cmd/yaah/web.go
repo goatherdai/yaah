@@ -321,12 +321,12 @@ func runWeb(cmd *cobra.Command, args []string) error {
 	go func() { errCh <- srv.ListenAndServe() }()
 
 	fmt.Fprintf(os.Stderr, "%s listening on %s%s\n",
-		Bold("yaah web"), "http://"+webAddr, Dim(" (Ctrl-C to stop)"))
-	fmt.Fprintf(os.Stderr, "%s http://%s/?t=%s\n", Dim("open:"), webAddr, token)
+		BoldErr("yaah web"), "http://"+webAddr, DimErr(" (Ctrl-C to stop)"))
+	fmt.Fprintf(os.Stderr, "%s http://%s/?t=%s\n", DimErr("open:"), webAddr, token)
 
 	select {
 	case <-ctx.Done():
-		fmt.Fprintf(os.Stderr, "\n%s\n", Dim("shutting down..."))
+		fmt.Fprintf(os.Stderr, "\n%s\n", DimErr("shutting down..."))
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		srv.Shutdown(shutdownCtx)

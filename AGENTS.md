@@ -97,6 +97,7 @@ yaah/
 │   ├── skills/                  # SKILL.md discovery/parsing
 │   ├── spinner/                 # terminal spinner primitives
 │   ├── supervisionapi/          # neutral supervision errors and Firing shared by agent and tools
+│   ├── termcolor/               # single ANSI-colour decision for CLI output (NO_COLOR, TTY, force flags)
 │   ├── textclip/                # single owner of UTF-8-safe bounded string cuts
 │   ├── todo/                    # todo-list model shared by the views
 │   ├── toolargs/                # strict tool-argument decoding, unknown-key errors

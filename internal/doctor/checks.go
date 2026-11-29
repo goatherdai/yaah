@@ -20,6 +20,7 @@ import (
 	"github.com/goatherdai/yaah/internal/dispatch"
 	"github.com/goatherdai/yaah/internal/jail"
 	"github.com/goatherdai/yaah/internal/janitor"
+	"github.com/goatherdai/yaah/internal/termcolor"
 	"github.com/goatherdai/yaah/internal/tracestore"
 	"github.com/goatherdai/yaah/internal/update"
 	"github.com/goatherdai/yaah/internal/worldinfo"
@@ -38,8 +39,10 @@ type Options struct {
 	DirectiveOverrides []string
 }
 
-// doctorUseColor is set based on NO_COLOR environment variable.
-var doctorUseColor = os.Getenv("NO_COLOR") == ""
+// useColor is the doctor's view of the shared ANSI decision. It is a function
+// rather than an init-time variable so a per-command environment change (or a
+// test) is honored on every call.
+func useColor() bool { return termcolor.Enabled(os.Stdout) }
 
 // RunChecks executes all diagnostic checks and returns the results.
 func RunChecks(opts Options) []Check {
@@ -1096,7 +1099,7 @@ func joinPaths(first string, n int) string {
 
 // StatusLabel returns the status string with appropriate color coding.
 func StatusLabel(status string) string {
-	if !doctorUseColor {
+	if !useColor() {
 		return status
 	}
 	switch status {
@@ -1112,7 +1115,7 @@ func StatusLabel(status string) string {
 
 // GreenText returns the string in green color.
 func GreenText(s string) string {
-	if !doctorUseColor {
+	if !useColor() {
 		return s
 	}
 	return "\x1b[32m" + s + "\x1b[0m"
@@ -1120,7 +1123,7 @@ func GreenText(s string) string {
 
 // YellowText returns the string in yellow color.
 func YellowText(s string) string {
-	if !doctorUseColor {
+	if !useColor() {
 		return s
 	}
 	return "\x1b[33m" + s + "\x1b[0m"
@@ -1128,7 +1131,7 @@ func YellowText(s string) string {
 
 // DimText returns the string in dimmed color.
 func DimText(s string) string {
-	if !doctorUseColor {
+	if !useColor() {
 		return s
 	}
 	return "\x1b[2m" + s + "\x1b[0m"

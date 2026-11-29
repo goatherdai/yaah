@@ -97,7 +97,7 @@ func (s *agentSession) personaMsg() func(string) {
 			default:
 			}
 		} else {
-			fmt.Fprintf(os.Stderr, "  %s\n", Dim(text))
+			fmt.Fprintf(os.Stderr, "  %s\n", DimErr(text))
 		}
 	}
 }

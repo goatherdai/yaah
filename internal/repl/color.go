@@ -4,6 +4,7 @@ import (
 	"os"
 
 	"github.com/goatherdai/yaah/internal/banner"
+	"github.com/goatherdai/yaah/internal/termcolor"
 )
 
 const (
@@ -16,7 +17,7 @@ const (
 var useColor = true
 
 func InitNoColor() {
-	useColor = os.Getenv("NO_COLOR") == ""
+	useColor = termcolor.Enabled(os.Stdout)
 }
 
 func wrap(prefix, text string) string {

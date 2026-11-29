@@ -60,7 +60,7 @@ func registerServeTools(
 			totalTokens.TotalTokens += usage.TotalTokens
 			*promptCount++
 			mu.Unlock()
-			fmt.Fprintf(os.Stderr, "  %s prompt #%d (%s)\n", Dim("yaah serve:"), *promptCount, formatDuration(time.Since(start)))
+			fmt.Fprintf(os.Stderr, "  %s prompt #%d (%s)\n", DimErr("yaah serve:"), *promptCount, formatDuration(time.Since(start)))
 			if err != nil {
 				return "", err
 			}

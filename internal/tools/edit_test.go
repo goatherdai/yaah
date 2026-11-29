@@ -112,6 +112,54 @@ func TestEditTool_multiEdit(t *testing.T) {
 	}
 }
 
+func TestEditTool_singleEntryEditsArray(t *testing.T) {
+	tmp := t.TempDir()
+	path := filepath.Join(tmp, "file.txt")
+	os.WriteFile(path, []byte("alpha\nbeta\n"), 0o644)
+
+	et := &EditTool{}
+	args, _ := json.Marshal(map[string]any{
+		"filePath": path,
+		"edits": []map[string]string{
+			{"oldString": "alpha", "newString": "ALPHA"},
+		},
+	})
+	if _, err := et.Execute(context.Background(), string(args)); err != nil {
+		t.Fatalf("Execute() with a one-element edits[] error: %v", err)
+	}
+	data, _ := os.ReadFile(path)
+	if !contains(string(data), "ALPHA") {
+		t.Errorf("expected ALPHA in file, got %q", string(data))
+	}
+}
+
+func TestEditTool_suppliedButEmptyEditsNamesTheProblem(t *testing.T) {
+	et := &EditTool{}
+	_, err := et.Execute(context.Background(), `{"filePath":"x.go","edits":[]}`)
+	if err == nil {
+		t.Fatal("expected an error for an empty edits[]")
+	}
+	if !strings.Contains(err.Error(), "decoded to zero edits") {
+		t.Errorf("error = %q, want it to name the supplied-but-empty edits[]", err)
+	}
+}
+
+func TestEditTool_singleEditObjectShape(t *testing.T) {
+	tmp := t.TempDir()
+	path := filepath.Join(tmp, "file.txt")
+	os.WriteFile(path, []byte("alpha\nbeta\n"), 0o644)
+
+	et := &EditTool{}
+	args := `{"filePath":` + jsonString(path) + `,"edits":{"oldString":"alpha","newString":"ALPHA"}}`
+	if _, err := et.Execute(context.Background(), args); err != nil {
+		t.Fatalf("Execute() with a single edit object error: %v", err)
+	}
+	data, _ := os.ReadFile(path)
+	if !contains(string(data), "ALPHA") {
+		t.Errorf("expected ALPHA in file, got %q", string(data))
+	}
+}
+
 func TestEditTool_errorsForSameOldAndNew(t *testing.T) {
 	et := &EditTool{}
 	_, err := et.Execute(context.Background(), `{"filePath":"x","oldString":"a","newString":"a"}`)
