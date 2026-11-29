@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.239.1](https://github.com/goatherdai/yaah/compare/v0.239.0...v0.239.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **harness:** close three wake-lifecycle bugs ([#548](https://github.com/goatherdai/yaah/issues/548)) ([28ed0b9](https://github.com/goatherdai/yaah/commit/28ed0b984349ddcb5f732837e06b87045bcc1ee1))
+
 ## [0.239.0](https://github.com/goatherdai/yaah/compare/v0.238.2...v0.239.0) (2026-11-29)
 
 
