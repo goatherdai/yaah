@@ -70,8 +70,9 @@ var dangerousPatterns = []string{
 // token. As a substring it refused every harness-owned dot path — `rm -rf
 // .yaah/...`, `.scratch/...`, `.git/...` — which are exactly the paths the
 // documented cleanup commands operate on. The relative targets that really do
-// mean "the current directory or its parent" (., ./, .., ../) still match.
-var rmDotTargetRE = regexp.MustCompile(`(?:^|[[:space:];|&"'])rm -rf \.{1,2}/?(?:$|[[:space:];|&<>"'])`)
+// mean "the current directory or its parent" (., ./, .., ../) still match,
+// including their glob forms (./*, ../*, .*), which delete the same contents.
+var rmDotTargetRE = regexp.MustCompile(`(?:^|[[:space:];|&"'])rm -rf \.{1,2}/?(?:$|[[:space:];|&<>"'*])`)
 
 // scanDenyPatterns returns the first deny-list pattern present in text.
 func scanDenyPatterns(text string) (string, bool) {

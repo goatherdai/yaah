@@ -60,6 +60,7 @@ func TestDenyShellCommand_DotfileTargetsAreNotRefused(t *testing.T) {
 	cases := []string{
 		`rm -rf .yaah/goatherd-worktrees/proposal-123`,
 		`rm -rf .yaah/goatherd-worktrees/proposal-123 2>/dev/null`,
+		`rm -rf .yaah/*`,
 		`rm -rf .scratch/tmp`,
 		`rm -rf .agents/skills/old`,
 		`rm -rf .git/worktrees/x`,
@@ -82,6 +83,9 @@ func TestDenyShellCommand_RelativeDotTargetsStillRefused(t *testing.T) {
 		`rm -rf ./`,
 		`rm -rf ..`,
 		`rm -rf ../`,
+		`rm -rf ./*`,
+		`rm -rf ../*`,
+		`rm -rf .*`,
 		`rm -rf . 2>/dev/null`,
 		`ls && rm -rf .`,
 	}
