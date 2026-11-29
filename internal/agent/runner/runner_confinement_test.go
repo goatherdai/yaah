@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/goatherdai/goatherd-runtime/sandbox/confinement"
 	"github.com/goatherdai/goatherd-runtime/sandbox/containment"
@@ -623,6 +624,10 @@ func TestResolveSubAgentConfinement_AttachesScratchEnv(t *testing.T) {
 		t.Skip("Landlock present but unusable on this host")
 	}
 
+	// A confined Exec re-enters this test binary. Clear any inherited trampoline
+	// marker so a parent yaah lane cannot make the probe read as a nested
+	// confinement and refuse it (the tools acceptance tests do the same).
+	t.Setenv(jail.TrampolineActiveEnv, "")
 	workdir := t.TempDir()
 	// The validator the registry builds for a workdir dispatch: rooted at the
 	// worktree (WithWorkspaceRoot also sets WorkDir, which Exec runs against).
@@ -670,7 +675,12 @@ func TestResolveSubAgentConfinement_AttachesScratchEnv(t *testing.T) {
 	for _, k := range keys {
 		script.WriteString("printf '%s\\n' \"$" + k + "\"\n")
 	}
-	res, rerr := ws.Exec(context.Background(), tools.ExecRequest{
+	// The probe is bounded like the tools acceptance tests' exec: a hung
+	// trampoline fails the leg promptly instead of holding the suite until
+	// the global go test timeout.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	res, rerr := ws.Exec(ctx, tools.ExecRequest{
 		Command: "sh", Args: []string{"-c", script.String()}, Cwd: workdir, SeparateStreams: true,
 	})
 	if rerr != nil || res.ExitCode != 0 {
