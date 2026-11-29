@@ -210,18 +210,12 @@ func WithSubAgentUsage(ctx context.Context, usage *types.Usage) context.Context 
 }
 
 // AddSubAgentUsage adds delta to the usage accumulator in ctx, if present.
+// Usage.Accumulate owns the fold, including the CacheTokens normalization
+// (nested details on raw provider usage, top-level on aggregates — adding
+// both fields separately would double-count).
 func AddSubAgentUsage(ctx context.Context, delta types.Usage) {
 	if acc, ok := ctx.Value(subAgentUsageKey{}).(*types.Usage); ok {
-		acc.PromptTokens += delta.PromptTokens
-		acc.CompletionTokens += delta.CompletionTokens
-		acc.TotalTokens += delta.TotalTokens
-		if delta.PromptIncludesCache {
-			acc.PromptIncludesCache = true
-		}
-		// CacheTokens covers both shapes (nested details on raw
-		// provider usage, top-level on aggregates) — adding both
-		// fields separately would double-count.
-		acc.CachedPromptTokens += delta.CacheTokens()
+		acc.Accumulate(delta)
 	}
 }
 

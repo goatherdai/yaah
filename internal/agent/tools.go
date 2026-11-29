@@ -141,16 +141,12 @@ func (l *Loop) addUsage(u types.Usage) {
 }
 
 // addUsageLocked mutates the loop's running totals and returns the
-// snapshot after this call.
+// snapshot after this call. The shared fold is Usage.Accumulate; this
+// helper owns the locking and the Last* context-occupancy policy.
 func (l *Loop) addUsageLocked(u types.Usage) types.Usage {
 	l.usageMu.Lock()
 	defer l.usageMu.Unlock()
-	l.State.TotalTokens.PromptTokens += u.PromptTokens
-	l.State.TotalTokens.CompletionTokens += u.CompletionTokens
-	l.State.TotalTokens.TotalTokens += u.TotalTokens
-	if u.PromptIncludesCache {
-		l.State.TotalTokens.PromptIncludesCache = true
-	}
+	l.State.TotalTokens.Accumulate(u)
 	l.State.LastPromptTokens = u.PromptTokens
 	l.State.LastPromptTokensInclusive = u.InclusivePromptTokens()
 	l.State.LastPromptIncludesCache = u.PromptIncludesCache
@@ -159,7 +155,6 @@ func (l *Loop) addUsageLocked(u types.Usage) types.Usage {
 	}
 	if cached := u.CacheTokens(); cached > 0 {
 		l.State.TotalCachedPromptTokens += cached
-		l.State.TotalTokens.CachedPromptTokens += cached
 		l.State.LastCachedPromptTokens = cached
 	} else {
 		l.State.LastCachedPromptTokens = 0
@@ -171,14 +166,11 @@ func (l *Loop) addUsageLocked(u types.Usage) types.Usage {
 // touching LastPromptTokens/LastCachedPromptTokens: those describe the
 // parent's current context occupancy, and replacing them with a child's
 // cumulative spend would make compaction act on the wrong conversation.
+// Usage.Accumulate owns the fold; this helper owns the locking, the SubAgent
+// ledger, and the OnUsage callback.
 func (l *Loop) addSubAgentUsage(u types.Usage) {
 	l.usageMu.Lock()
-	l.State.TotalTokens.PromptTokens += u.PromptTokens
-	l.State.TotalTokens.CompletionTokens += u.CompletionTokens
-	l.State.TotalTokens.TotalTokens += u.TotalTokens
-	if u.PromptIncludesCache {
-		l.State.TotalTokens.PromptIncludesCache = true
-	}
+	l.State.TotalTokens.Accumulate(u)
 	l.State.SubAgentTokens.PromptTokens += u.PromptTokens
 	l.State.SubAgentTokens.CompletionTokens += u.CompletionTokens
 	l.State.SubAgentTokens.TotalTokens += u.TotalTokens
@@ -187,7 +179,6 @@ func (l *Loop) addSubAgentUsage(u types.Usage) {
 	}
 	if cached := u.CacheTokens(); cached > 0 {
 		l.State.TotalCachedPromptTokens += cached
-		l.State.TotalTokens.CachedPromptTokens += cached
 		l.State.SubAgentTokens.CachedPromptTokens += cached
 	}
 	running := l.State.TotalTokens
@@ -201,23 +192,19 @@ func (l *Loop) addSubAgentUsage(u types.Usage) {
 // output-budget exhaustion. It updates running totals but deliberately leaves
 // LastPromptTokens/LastCachedPromptTokens alone: those describe the final,
 // successful attempt's context occupancy, not the discarded attempt's prompt.
+// Usage.Accumulate owns the fold; this helper owns the zero-spend guard, the
+// locking, and the OnUsage callback.
 func (l *Loop) addRecoveryUsage(u types.Usage) {
 	if u.PromptTokens == 0 && u.CompletionTokens == 0 && u.TotalTokens == 0 {
 		return
 	}
 	l.usageMu.Lock()
-	l.State.TotalTokens.PromptTokens += u.PromptTokens
-	l.State.TotalTokens.CompletionTokens += u.CompletionTokens
-	l.State.TotalTokens.TotalTokens += u.TotalTokens
-	if u.PromptIncludesCache {
-		l.State.TotalTokens.PromptIncludesCache = true
-	}
+	l.State.TotalTokens.Accumulate(u)
 	if d := u.CompletionTokensDetails; d != nil {
 		l.State.TotalReasoningTokens += d.ReasoningTokens
 	}
 	if cached := u.CacheTokens(); cached > 0 {
 		l.State.TotalCachedPromptTokens += cached
-		l.State.TotalTokens.CachedPromptTokens += cached
 	}
 	running := l.State.TotalTokens
 	l.usageMu.Unlock()

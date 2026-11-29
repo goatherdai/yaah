@@ -462,16 +462,9 @@ func assembleStreamed(content string, toolCalls map[int]*types.ToolCall, reasoni
 // folding the per-chunk cache hits into the aggregate's top-level
 // CachedPromptTokens (the aggregate's PromptTokensDetails stays nil so
 // downstream accumulators cannot double-count via Usage.CacheTokens).
+// The fold itself is Usage.Accumulate.
 func addStreamUsage(total *types.Usage, u *types.Usage) {
-	total.PromptTokens += u.PromptTokens
-	total.CompletionTokens += u.CompletionTokens
-	total.TotalTokens += u.TotalTokens
-	if u.PromptIncludesCache {
-		total.PromptIncludesCache = true
-	}
-	if cached := u.CacheTokens(); cached > 0 {
-		total.CachedPromptTokens += cached
-	}
+	total.Accumulate(*u)
 }
 
 // setStreamUsageAttrs enriches a stream span with token detail attributes.

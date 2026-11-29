@@ -690,26 +690,10 @@ func captureUsage(resp *types.ChatResponse) types.Usage {
 
 // accumulateUsage folds one exhausted attempt's usage into the recovery
 // total, preserving reasoning details and normalizing cache reads through
-// CacheTokens so aggregate shapes are not double-counted.
+// CacheTokens so aggregate shapes are not double-counted. The fold itself
+// is Usage.Accumulate.
 func accumulateUsage(total *types.Usage, u types.Usage) {
-	total.PromptTokens += u.PromptTokens
-	total.CompletionTokens += u.CompletionTokens
-	total.TotalTokens += u.TotalTokens
-	if u.PromptIncludesCache {
-		total.PromptIncludesCache = true
-	}
-	if cached := u.CacheTokens(); cached > 0 {
-		total.CachedPromptTokens += cached
-	}
-	if d := u.CompletionTokensDetails; d != nil {
-		if total.CompletionTokensDetails == nil {
-			total.CompletionTokensDetails = &types.CompletionTokensDetails{}
-		}
-		total.CompletionTokensDetails.ReasoningTokens += d.ReasoningTokens
-		total.CompletionTokensDetails.AudioTokens += d.AudioTokens
-		total.CompletionTokensDetails.AcceptedPredictionTokens += d.AcceptedPredictionTokens
-		total.CompletionTokensDetails.RejectedPredictionTokens += d.RejectedPredictionTokens
-	}
+	total.Accumulate(u)
 }
 
 // recoveryFailure preserves the original output-budget diagnosis when the
