@@ -1098,6 +1098,10 @@ func attachWorkUnits(st *loopInfraStage, cfg *config.Config, opts SessionOptions
 	names := append([]string(nil), cfg.Agent.Default.WorkUnits.Units...)
 	if name != "" {
 		names = append([]string{name}, names...)
+	} else if requested {
+		// Bare -w is an explicit request for an auto-named unit even when
+		// the config also lists named units.
+		names = append(names, "")
 	}
 	if len(names) == 0 && !workUnitsRequested(cfg, opts) {
 		return false, nil
@@ -1131,6 +1135,14 @@ func attachWorkUnits(st *loopInfraStage, cfg *config.Config, opts SessionOptions
 		for _, unit := range created {
 			_ = inv.Remove(ctx, unit.ID, true)
 		}
+		// The kernel cannot Discard a root scope (it has no parent), so
+		// clear the session's references instead: no reaper or supervision
+		// component will protect those scopes, and the worktrees are gone.
+		st.workUnitRootScopeIDs = nil
+		st.workUnitID = ""
+		st.workUnitRepoPath = ""
+		st.workUnitWorktreeRoot = ""
+		st.workUnitRootScopeID = ""
 	}
 	for _, unitName := range names {
 		unit, err := inv.Create(ctx, cfg.Agent.Default.WorkUnits.Root, unitName, cfg.Agent.Default.RetainedWorktreeBootstrap)
@@ -1144,7 +1156,7 @@ func attachWorkUnits(st *loopInfraStage, cfg *config.Config, opts SessionOptions
 			cleanup()
 			return false, fmt.Errorf("create work unit root scope: %w", err)
 		}
-		proposals, warnings := dispatch.LoadProposalRegistry(unit.RootWorktree, mgr, root.ID(), st.sessionID)
+		proposals, warnings := dispatch.LoadProposalRegistry(unit.RootWorktree, mgr, root.ID(), st.sessionID, unit.ID)
 		for _, warning := range warnings {
 			slog.Warn("proposal rehydration", "work_unit", unit.ID, "warning", warning)
 		}

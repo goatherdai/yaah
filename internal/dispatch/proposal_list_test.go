@@ -20,17 +20,26 @@ func TestProposalToolListMultipleUnitsIsValidJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	var envelopes []json.RawMessage
-	if err := json.Unmarshal([]byte(out), &envelopes); err != nil {
-		t.Fatalf("list is not a JSON array: %v\n%s", err, out)
+	var payload struct {
+		Status string `json:"status"`
+		Units  []struct {
+			WorkUnit string          `json:"work_unit"`
+			Envelope json.RawMessage `json:"envelope"`
+		} `json:"units"`
 	}
-	if len(envelopes) != 2 {
-		t.Fatalf("list has %d unit envelopes, want 2", len(envelopes))
+	if err := json.Unmarshal([]byte(out), &payload); err != nil {
+		t.Fatalf("list is not a JSON object with units: %v\n%s", err, out)
 	}
-	for _, env := range envelopes {
+	if payload.Status != "open" || len(payload.Units) != 2 {
+		t.Fatalf("list = %+v, want status open and 2 units", payload)
+	}
+	for _, unit := range payload.Units {
+		if unit.WorkUnit == "" {
+			t.Error("unit envelope is missing work_unit")
+		}
 		var parsed map[string]any
-		if err := json.Unmarshal(env, &parsed); err != nil {
-			t.Errorf("unit envelope is not an object: %v\n%s", err, env)
+		if err := json.Unmarshal(unit.Envelope, &parsed); err != nil {
+			t.Errorf("unit envelope is not an object: %v\n%s", err, unit.Envelope)
 		}
 	}
 }

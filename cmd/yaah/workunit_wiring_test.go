@@ -181,6 +181,27 @@ func TestAttachWorkUnitsMultiple(t *testing.T) {
 	}
 }
 
+func TestAttachWorkUnitsBareFlagAddsToConfiguredList(t *testing.T) {
+	repo := workUnitWiringRepo(t)
+	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
+	if err != nil {
+		t.Fatalf("open trace store: %v", err)
+	}
+	t.Cleanup(func() { store.Close(context.Background()) })
+	mgr := goatherd.NewScopeManager(store)
+	cfg := &config.Config{}
+	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
+	cfg.Agent.Default.WorkUnits.Units = []string{"alpha", "beta"}
+
+	st := &loopInfraStage{}
+	if _, err := attachWorkUnits(st, cfg, SessionOptions{WorkUnitName: workUnitAutoName}, mgr, repo, false); err != nil {
+		t.Fatalf("attachWorkUnits: %v", err)
+	}
+	if got := len(st.workUnits.List()); got != 3 {
+		t.Fatalf("got %d units, want 2 configured plus bare -w", got)
+	}
+}
+
 func TestAttachWorkUnitBareFlagSentinel(t *testing.T) {
 	repo := workUnitWiringRepo(t)
 	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")

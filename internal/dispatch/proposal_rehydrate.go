@@ -28,7 +28,7 @@ import (
 // reason to stop and inspect, not to guess. A proposal that was already settled
 // (settled marker present, or its directory removed after the host write) is
 // consumed rather than resurrected.
-func LoadProposalRegistry(repoPath string, mgr *goatherd.ScopeManager, rootScopeID, sessionID string) (*ProposalRegistry, []string) {
+func LoadProposalRegistry(repoPath string, mgr *goatherd.ScopeManager, rootScopeID, sessionID string, workUnitID ...string) (*ProposalRegistry, []string) {
 	reg := NewProposalRegistry()
 	var warnings []string
 
@@ -69,7 +69,7 @@ func LoadProposalRegistry(repoPath string, mgr *goatherd.ScopeManager, rootScope
 
 	// Worktree proposals: the kernel recovered the scopes and sealed outputs
 	// from the trace; the sealed output carries the proposal state itself.
-	warnings = append(warnings, loadWorktreeProposals(reg, mgr, repoPath, rootScopeID, sessionID)...)
+	warnings = append(warnings, loadWorktreeProposals(reg, mgr, repoPath, rootScopeID, sessionID, workUnitID...)...)
 
 	// Failed-seal artifacts are open proposals too: the runtime kept their
 	// worktree and transcript, so a host can recover or discard them.
@@ -103,7 +103,23 @@ func recordedRepoPath(metaRepo, fallback string) (string, error) {
 	return metaRepo, nil
 }
 
-func loadWorktreeProposals(reg *ProposalRegistry, mgr *goatherd.ScopeManager, repoPath, rootScopeID, sessionID string) []string {
+// proposalBelongsToUnit decides whether a sealed proposal may enter a
+// work unit's registry. An empty unitID keeps the single-unit behavior.
+func proposalBelongsToUnit(meta retainedProposalMeta, rootScopeID, unitID string) bool {
+	if unitID == "" {
+		return true
+	}
+	if meta.WorkUnitID != "" {
+		return meta.WorkUnitID == unitID
+	}
+	return meta.ParentScopeID == rootScopeID
+}
+
+func loadWorktreeProposals(reg *ProposalRegistry, mgr *goatherd.ScopeManager, repoPath, rootScopeID, sessionID string, workUnitID ...string) []string {
+	var unitID string
+	if len(workUnitID) > 0 {
+		unitID = workUnitID[0]
+	}
 	if mgr == nil {
 		return nil
 	}
@@ -141,6 +157,13 @@ func loadWorktreeProposals(reg *ProposalRegistry, mgr *goatherd.ScopeManager, re
 			case meta.SessionID == "" && meta.ParentScopeID != rootScopeID:
 				// A seal from another session (or one that cannot prove its
 				// session): not ours to settle.
+				continue
+			}
+			// Work units share one ScopeManager and session id. A proposal
+			// must additionally belong to this unit, or every unit registry
+			// would contain every unit's proposals and FindProposal could
+			// settle one against the wrong root.
+			if !proposalBelongsToUnit(meta, rootScopeID, unitID) {
 				continue
 			}
 			id := meta.ID

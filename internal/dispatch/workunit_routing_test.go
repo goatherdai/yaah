@@ -2,6 +2,27 @@ package dispatch
 
 import "testing"
 
+func TestProposalBelongsToUnit(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		meta   retainedProposalMeta
+		unitID string
+		want   bool
+	}{
+		{"no unit filter", retainedProposalMeta{}, "", true},
+		{"matching work unit", retainedProposalMeta{WorkUnitID: "wu:alpha"}, "wu:alpha", true},
+		{"other work unit", retainedProposalMeta{WorkUnitID: "wu:beta"}, "wu:alpha", false},
+		{"legacy seal in this root", retainedProposalMeta{ParentScopeID: "scope:wu:alpha"}, "wu:alpha", true},
+		{"legacy seal in other root", retainedProposalMeta{ParentScopeID: "scope:wu:beta"}, "wu:alpha", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := proposalBelongsToUnit(tc.meta, "scope:wu:alpha", tc.unitID); got != tc.want {
+				t.Errorf("proposalBelongsToUnit = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestProposalToolSelectProposalUnit(t *testing.T) {
 	m := NewWorkUnitManager()
 	alpha := NewProposalRegistry()

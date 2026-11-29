@@ -163,13 +163,24 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 	switch raw.Action {
 	case "list":
 		if t.WorkUnits != nil {
-			// One valid JSON document for the whole session: an array of
-			// per-unit list envelopes, in registration order.
-			envelopes := make([]json.RawMessage, 0, len(t.WorkUnits.List()))
-			for _, unit := range t.WorkUnits.List() {
-				envelopes = append(envelopes, json.RawMessage(unit.Proposals.listEnvelope(ctx)))
+			// One valid JSON document for the whole session, with each
+			// per-unit envelope labeled by its work unit.
+			type unitList struct {
+				WorkUnit string          `json:"work_unit"`
+				Envelope json.RawMessage `json:"envelope"`
 			}
-			data, err := json.Marshal(envelopes)
+			units := t.WorkUnits.List()
+			payload := struct {
+				Status string     `json:"status"`
+				Units  []unitList `json:"units"`
+			}{Status: "open", Units: make([]unitList, 0, len(units))}
+			for _, unit := range units {
+				payload.Units = append(payload.Units, unitList{
+					WorkUnit: unit.UnitID,
+					Envelope: json.RawMessage(unit.Proposals.listEnvelope(ctx)),
+				})
+			}
+			data, err := json.Marshal(payload)
 			if err != nil {
 				return "", fmt.Errorf("proposal: marshal multi-unit list: %w", err)
 			}
