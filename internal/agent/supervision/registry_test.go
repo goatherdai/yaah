@@ -710,3 +710,131 @@ func TestRegistry_MarkReturnedClearsInFlight(t *testing.T) {
 		t.Errorf("a stale MarkReturned must leave the successor's table alone, got %+v", got)
 	}
 }
+
+// TestRegistry_InjectAfterMarkReturnedRefused pins the returned boundary's
+// steering half (yaah-v7ce, the yaah-o3e0 residue): the registration stays
+// live through its adoption window, so Inject must refuse it — a buffered
+// injection the returned loop will never drain would claim delivery that
+// never happens (PR #398 review finding).
+func TestRegistry_InjectAfterMarkReturnedRefused(t *testing.T) {
+	r := NewRegistry()
+	scope := "scope:inject-returned"
+	ch := make(chan string, SteerBuffer)
+	r.Register(scope, Run{SteerCh: ch})
+	gen, ok := r.Generation(scope)
+	if !ok {
+		t.Fatal("Generation must report the live registration")
+	}
+
+	// Before the return, guidance delivers.
+	if err := r.Inject(scope, "before"); err != nil {
+		t.Fatalf("Inject before return: %v", err)
+	}
+	if got := <-ch; got != "before" {
+		t.Fatalf("channel = %q, want the pre-return guidance delivered", got)
+	}
+
+	r.MarkReturned(scope, gen)
+
+	if err := r.Inject(scope, "after"); !errors.Is(err, ErrNoRun) {
+		t.Errorf("Inject after MarkReturned = %v, want ErrNoRun — the returned loop never drains the buffer", err)
+	}
+	select {
+	case got := <-ch:
+		t.Errorf("channel = %q, want no post-return guidance buffered", got)
+	default:
+	}
+	// A stale-generation MarkReturned must not arm the refusal for a
+	// successor: the new generation's loop is live and drains guidance.
+	r.Register(scope, Run{SteerCh: ch})
+	if err := r.Inject(scope, "successor"); err != nil {
+		t.Errorf("Inject on the successor = %v, want delivery", err)
+	}
+}
+
+// TestRegistry_CancelGenerationGenerationMismatch pins the stop's
+// generation check directly (yaah-v7ce, the yaah-74zs residue — previously
+// covered only transitively through runner adoption tests): a stop aimed at
+// a superseded generation must refuse with ErrNoRun instead of stopping
+// the replacement that already carries the guidance, while the current
+// generation's stop goes through.
+func TestRegistry_CancelGenerationGenerationMismatch(t *testing.T) {
+	r := NewRegistry()
+	scope := "scope:cancel-gen"
+
+	stopped := make(chan struct{}, 2)
+	cancel1 := func() { stopped <- struct{}{} }
+	cancel2 := func() { stopped <- struct{}{} }
+	quiesce := make(chan struct{})
+
+	r.Register(scope, Run{SteerCh: make(chan string, SteerBuffer), Cancel: cancel1, Done: quiesce})
+	gen1, ok := r.Generation(scope)
+	if !ok {
+		t.Fatal("Generation must report the live registration")
+	}
+	// A successor registers: gen1 is superseded.
+	r.Register(scope, Run{SteerCh: make(chan string, SteerBuffer), Cancel: cancel2, Done: quiesce})
+	gen2, ok := r.Generation(scope)
+	if !ok || gen2 == gen1 {
+		t.Fatalf("Generation after the successor = %d/%v, want a new incarnation", gen2, ok)
+	}
+
+	if _, err := r.CancelGeneration(scope, gen1); !errors.Is(err, ErrNoRun) {
+		t.Errorf("CancelGeneration at the superseded generation = %v, want ErrNoRun", err)
+	}
+	select {
+	case <-stopped:
+		t.Error("a stale-generation stop must not fire any cancellation")
+	default:
+	}
+
+	if _, err := r.CancelGeneration(scope, gen2); err != nil {
+		t.Errorf("CancelGeneration at the live generation: %v", err)
+	}
+	select {
+	case <-stopped:
+	default:
+		t.Error("the live generation's stop must fire its cancellation")
+	}
+
+	// An unregistered scope reports ErrNoRun, never a phantom halt.
+	if _, err := r.CancelGeneration("scope:gone", gen2); !errors.Is(err, ErrNoRun) {
+		t.Errorf("CancelGeneration at an unregistered scope = %v, want ErrNoRun", err)
+	}
+}
+
+// TestRegistry_CloseGenerationRefusesRedirect pins the teardown close that
+// ends the srl6 residual (yaah-v7ce): the adoption loop's terminal breaks
+// once left the generation registered and unclosed until the removal, so a
+// redirect claimed in the gap was reported as starting a successor and
+// then silently dropped. CloseGeneration makes the refusal honest without
+// unregistering, and a stale-generation close must not end a successor's
+// claimability.
+func TestRegistry_CloseGenerationRefusesRedirect(t *testing.T) {
+	r := NewRegistry()
+	scope := "scope:close-gen"
+	r.Register(scope, Run{SteerCh: make(chan string, SteerBuffer), Redirectable: true})
+	gen1, ok := r.Generation(scope)
+	if !ok {
+		t.Fatal("Generation must report the live registration")
+	}
+
+	r.CloseGeneration(scope, gen1)
+
+	// The registration stays live — the close ends claimability only.
+	if !r.Has(scope) {
+		t.Fatal("CloseGeneration must not unregister: the teardown owns the removal")
+	}
+	if _, err := r.Redirect(scope, gen1, RedirectRequest{Guidance: "plan B"}); !errors.Is(err, ErrNoRun) {
+		t.Errorf("Redirect at a closed generation = %v, want ErrNoRun — no successor will start", err)
+	}
+
+	// A successor's fresh generation is claimable, and a stale close
+	// (the old generation's teardown racing the swap) must not end it.
+	r.Register(scope, Run{SteerCh: make(chan string, SteerBuffer), Redirectable: true})
+	gen2, _ := r.Generation(scope)
+	r.CloseGeneration(scope, gen1) // stale: the superseded generation
+	if _, err := r.Redirect(scope, gen2, RedirectRequest{Guidance: "plan B"}); err != nil {
+		t.Errorf("Redirect at the successor after a stale close = %v, want the claim to stand", err)
+	}
+}

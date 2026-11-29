@@ -365,3 +365,58 @@ func TestTaskRunner_LiveRevertOnIsolatedScopeSkipsRollbackWithNote(t *testing.T)
 		t.Errorf("the note must say why the rollback was skipped, got: %q", logged)
 	}
 }
+
+// TestTaskRunner_LiveRevertFailedApplyEndsWithoutSuccessor pins the
+// failed-rollback branch (yaah-v7ce, the yaah-tgz5 residue — previously a
+// revert of the branch left the suite green): a revert whose workspace
+// Apply FAILS ends the dispatch with the explicit partially-reset error
+// and no successor loop — a successor must not start "as if" rolled back
+// against a workspace that may be half-reset.
+func TestTaskRunner_LiveRevertFailedApplyEndsWithoutSuccessor(t *testing.T) {
+	initTestRoles(t)
+
+	mgr, store, root, sb := newRevertFixture(t, "sess-revert-fail", false)
+	applyErr := errors.New("disk fell off the bus: apply aborted mid-reset")
+	sb.ApplyHook = func(kerneltrace.WorkspaceState) error { return applyErr }
+
+	runs := supervision.NewRegistry()
+	const guidance = "plan B: start over from the clean state"
+	provider := &revertAdoptionProvider{
+		runs:     runs,
+		sandbox:  sb,
+		started:  make(chan struct{}, 1),
+		guidance: guidance,
+	}
+
+	result, err := revertHandoff(t, mgr, store, root.ID(), runs, provider, true)
+	if err == nil {
+		t.Fatalf("a failed revert rollback must fail the dispatch, got result %q", result)
+	}
+	if !strings.Contains(err.Error(), "live revert failed") {
+		t.Errorf("dispatch error = %v, want the live-revert-failed report", err)
+	}
+	if !strings.Contains(err.Error(), "partially reset") {
+		t.Errorf("dispatch error = %v, want the inspect-before-retry warning", err)
+	}
+	if !errors.Is(err, applyErr) {
+		t.Errorf("dispatch error = %v, want the Apply failure wrapped", err)
+	}
+
+	// No successor loop may start: the fresh generation never registered
+	// its answer and the workspace probe never ran.
+	if gen := provider.genAt2.Load(); gen != 0 {
+		t.Errorf("a successor loop started at generation %d — a failed rollback must end the sequence", gen)
+	}
+	if provider.fileStateAtRun2 != "" {
+		t.Errorf("the successor probed the workspace (%q) — no successor may run after a failed rollback", provider.fileStateAtRun2)
+	}
+	if result != "" {
+		t.Errorf("dispatch result = %q, want empty — the cancelled run's report must not leak out", result)
+	}
+
+	// The teardown ran: the scope is gone from the registry, so a later
+	// supervisor action on it reports no run instead of finding a corpse.
+	if ids := runs.ScopeIDs(); len(ids) != 0 {
+		t.Errorf("ScopeIDs after the failed revert = %v, want the dispatch unregistered", ids)
+	}
+}

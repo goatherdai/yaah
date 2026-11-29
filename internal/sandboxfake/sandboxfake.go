@@ -50,6 +50,13 @@ type Sandbox struct {
 	// working in-memory filesystem cannot produce on demand.
 	ExecHook func(goatherdsandbox.ExecRequest) (goatherdsandbox.ExecResult, error)
 
+	// ApplyHook, when non-nil, is called instead of the snapshot swap for
+	// every Apply, after the request passes the usability and backend
+	// checks. It lets a test pin the failed-rollback branch (a workspace
+	// that may be partially reset) that a working in-memory state cannot
+	// produce on demand.
+	ApplyHook func(kerneltrace.WorkspaceState) error
+
 	mu        sync.Mutex
 	files     map[string]*entry
 	root      string // workspace root from SandboxSpec.Workdir; "/" when unset

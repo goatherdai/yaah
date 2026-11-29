@@ -1355,6 +1355,17 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 		// the run — then the generation-guarded removal, so this run's
 		// teardown can never remove a successor's registration.
 		if bridgeLive {
+			// Close the CURRENT generation's claimability before the
+			// capture write below widens the gap. The terminal breaks
+			// above (a halt that won over an adopted redirect, a
+			// failed revert rollback) exit with the generation still
+			// registered and open, so a redirect claimed between the
+			// break and the removal would be reported as starting a
+			// successor and then silently dropped — the srl6 shape
+			// (yaah-v7ce). Closing here refuses it honestly; on the
+			// unadopted exit the generation is already closed and
+			// this is a no-op.
+			opts.runs.CloseGeneration(bridgeScopeID, runGen)
 			// The sequence's one capture, after every generation has drained: the
 			// envelope states what the supervisor did to the dispatch as a whole,
 			// in the order it happened. WithoutCancel keeps the write alive when

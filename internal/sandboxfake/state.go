@@ -75,6 +75,9 @@ func (s *Sandbox) Apply(_ context.Context, ws kerneltrace.WorkspaceState) error 
 	if ws.Backend != s.Backend() {
 		return fmt.Errorf("sandboxfake: cannot apply state from backend %q", ws.Backend)
 	}
+	if s.ApplyHook != nil {
+		return s.ApplyHook(ws)
+	}
 	raw, ok := ws.Data["files"].(map[string]any)
 	if !ok {
 		return fmt.Errorf("sandboxfake: malformed state data: no files map")
