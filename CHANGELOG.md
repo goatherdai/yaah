@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.239.0](https://github.com/goatherdai/yaah/compare/v0.238.2...v0.239.0) (2026-11-29)
+
+
+### Features
+
+* **tui:** theme-driven conversation/surround backgrounds — black conversation, grey surround ([#545](https://github.com/goatherdai/yaah/issues/545)) ([e8abbff](https://github.com/goatherdai/yaah/commit/e8abbff2b0f5ce56b51010685ff715de35041f03))
+
 ## [0.238.2](https://github.com/goatherdai/yaah/compare/v0.238.1...v0.238.2) (2026-11-29)
 
 
