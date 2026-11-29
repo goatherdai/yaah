@@ -6,6 +6,13 @@ import (
 	"testing"
 )
 
+// TestPowerShellTool_schemaDeclaresDefault pins the shared shell default on
+// the Windows tool too: bash and powershell share shellDefaultTimeout, so a
+// change must not leave one schema stale (yaah-waxn.6 review).
+func TestPowerShellTool_schemaDeclaresDefault(t *testing.T) {
+	assertTimeoutDescription(t, (&PowerShellTool{}).Schema(), "default 120")
+}
+
 func TestPowerShellTool_runsSimpleCommand(t *testing.T) {
 	if psExecutable() == "" {
 		t.Skip("no PowerShell available")

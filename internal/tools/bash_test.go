@@ -158,18 +158,25 @@ func TestBashTool_defaultTimeoutCoversGates(t *testing.T) {
 // TestBashTool_schemaDeclaresDefault keeps the schema text in step with the
 // constant above, so the model is told the real default.
 func TestBashTool_schemaDeclaresDefault(t *testing.T) {
+	assertTimeoutDescription(t, (&BashTool{}).Schema(), "default 120", "600")
+}
+
+// assertTimeoutDescription checks the timeout field's schema text. Bash and
+// powershell share shellDefaultTimeout, so both schemas must be pinned.
+func assertTimeoutDescription(t *testing.T, raw json.RawMessage, want ...string) {
+	t.Helper()
 	var schema struct {
 		Properties map[string]struct {
 			Description string `json:"description"`
 		} `json:"properties"`
 	}
-	if err := json.Unmarshal((&BashTool{}).Schema(), &schema); err != nil {
+	if err := json.Unmarshal(raw, &schema); err != nil {
 		t.Fatalf("unmarshal schema: %v", err)
 	}
 	desc := schema.Properties["timeout"].Description
-	for _, want := range []string{"default 120", "600"} {
-		if !strings.Contains(desc, want) {
-			t.Errorf("timeout description = %q, want it to contain %q", desc, want)
+	for _, fragment := range want {
+		if !strings.Contains(desc, fragment) {
+			t.Errorf("timeout description = %q, want it to contain %q", desc, fragment)
 		}
 	}
 }
