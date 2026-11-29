@@ -58,6 +58,7 @@ func DiscoverRepos(root string, maxDepth int) ([]string, error) {
 		return nil, err
 	}
 	seen := make(map[string]bool)
+	valid := make(map[string]bool)
 	var visit func(string, int) error
 	visit = func(dir string, depth int) error {
 		canonical, err := cwdpath.Canonical(dir)
@@ -70,6 +71,7 @@ func DiscoverRepos(root string, maxDepth int) ([]string, error) {
 			if repo, err := CanonicalRepoRoot(canonical); err == nil {
 				isRepo = true
 				seen[repo] = true
+				valid[repo] = true
 			}
 		}
 		// A repo root is a boundary: nested worktrees are not separate
@@ -96,11 +98,11 @@ func DiscoverRepos(root string, maxDepth int) ([]string, error) {
 	if err := visit(abs, 0); err != nil {
 		return nil, err
 	}
-	out := make([]string, 0, len(seen))
-	for path := range seen {
-		if _, err := os.Stat(filepath.Join(path, ".git")); err == nil {
-			out = append(out, path)
-		}
+	// Only roots that git confirmed are discoverable: a stray .git marker
+	// must not become a repo a unit can target.
+	out := make([]string, 0, len(valid))
+	for path := range valid {
+		out = append(out, path)
 	}
 	sort.Strings(out)
 	return out, nil
@@ -108,10 +110,27 @@ func DiscoverRepos(root string, maxDepth int) ([]string, error) {
 
 // ResolveRepos builds the repo set for a session. Default precedence is the
 // supplied repo, then the launch repo, then the first discovered repo when
-// discovery is enabled. Explicit named repos are never overwritten by
-// discovered entries; a name collision is an error.
+// discovery is enabled, then the alphabetically first named repo. Explicit
+// named repos are never overwritten by discovered entries; a name collision
+// is an error.
 func ResolveRepos(launchDir, defaultRepo string, cfg config.WorkUnitsConfig) (RepoSet, error) {
 	set := RepoSet{Named: make(map[string]string)}
+	// Named repo paths may be relative to the launch directory, and discovery
+	// requires an absolute root. Normalize both bases once so they agree.
+	if launchDir != "" {
+		abs, err := filepath.Abs(launchDir)
+		if err != nil {
+			return set, fmt.Errorf("work unit launch path: %w", err)
+		}
+		launchDir = abs
+	}
+	if defaultRepo != "" {
+		abs, err := filepath.Abs(defaultRepo)
+		if err != nil {
+			return set, fmt.Errorf("work unit default repo path: %w", err)
+		}
+		defaultRepo = abs
+	}
 	for name, raw := range cfg.Repos {
 		path := raw
 		if !filepath.IsAbs(path) {

@@ -219,6 +219,45 @@ func TestDiscoverReposDepthAndSymlink(t *testing.T) {
 	t.Errorf("symlinked repo not discovered: %v", found)
 }
 
+func TestDiscoverReposSkipsInvalidGitMarkers(t *testing.T) {
+	parent := t.TempDir()
+	good := gitRepoAt(t, filepath.Join(parent, "good"))
+	corrupt := filepath.Join(parent, "corrupt")
+	if err := os.MkdirAll(filepath.Join(corrupt, ".git"), 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(corrupt, ".git", "HEAD"), []byte("garbage"), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	found, err := DiscoverRepos(parent, WorkUnitDiscoveryDepth)
+	if err != nil {
+		t.Fatalf("DiscoverRepos: %v", err)
+	}
+	if len(found) != 1 || found[0] != good {
+		t.Fatalf("discovered = %v, want only the valid repo %q", found, good)
+	}
+}
+
+func TestResolveReposRelativeLaunchDirWithDiscovery(t *testing.T) {
+	parent := t.TempDir()
+	gitRepoAt(t, filepath.Join(parent, "child"))
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("Getwd: %v", err)
+	}
+	rel, err := filepath.Rel(wd, parent)
+	if err != nil {
+		t.Fatalf("Rel: %v", err)
+	}
+	set, err := ResolveRepos(rel, "", config.WorkUnitsConfig{Discover: true})
+	if err != nil {
+		t.Fatalf("ResolveRepos(relative launch dir): %v", err)
+	}
+	if _, err := set.RepoForUnit(config.WorkUnitSpec{Name: "x", Repo: "child"}); err != nil {
+		t.Errorf("discovered repo not addressable: %v", err)
+	}
+}
+
 func TestResolveReposNoRepoFails(t *testing.T) {
 	if _, err := ResolveRepos(t.TempDir(), "", config.WorkUnitsConfig{}); err == nil {
 		t.Error("non-git launch dir with no repos should fail")

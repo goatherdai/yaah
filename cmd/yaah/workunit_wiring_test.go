@@ -440,6 +440,28 @@ func TestAttachWorkUnitsDiscoveredRepoFromNonGitParent(t *testing.T) {
 	}
 }
 
+func TestLoadWorkUnitsForRecoveryRejectsCrossRepoIDCollision(t *testing.T) {
+	repoA := workUnitWiringRepo(t)
+	repoB := workUnitWiringRepo(t)
+	ctx := context.Background()
+	for _, repo := range []string{repoA, repoB} {
+		inv, err := dispatch.LoadWorkUnitInventory(repo)
+		if err != nil {
+			t.Fatalf("load inventory: %v", err)
+		}
+		unit, err := inv.Create(ctx, ".yaah/work-units", "shared", "")
+		if err != nil {
+			t.Fatalf("create work unit: %v", err)
+		}
+		t.Cleanup(func() { _ = inv.Remove(ctx, unit.ID, true) })
+	}
+	cfg := &config.Config{}
+	cfg.Agent.Default.WorkUnits.Repos = map[string]string{"a": repoA, "b": repoB}
+	if _, err := loadWorkUnitsForRecovery(cfg, repoA); err == nil || !strings.Contains(err.Error(), "exists in both") {
+		t.Fatalf("loadWorkUnitsForRecovery = %v, want cross-repo ID collision error", err)
+	}
+}
+
 func TestLoadWorkUnitsForRecoveryUnionsRepos(t *testing.T) {
 	repoA := workUnitWiringRepo(t)
 	repoB := workUnitWiringRepo(t)

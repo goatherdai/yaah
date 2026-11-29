@@ -1099,15 +1099,21 @@ func loadWorkUnitsForRecovery(cfg *config.Config, repoPath string) ([]dispatch.W
 		paths[repo] = true
 	}
 	var all []dispatch.WorkUnit
-	seen := map[string]bool{}
+	seen := map[string]string{}
 	for repo := range paths {
 		inv, err := dispatch.LoadWorkUnitInventory(repo)
 		if err != nil {
 			return nil, fmt.Errorf("work unit inventory in %s: %w", repo, err)
 		}
 		for _, unit := range inv.List() {
-			if !seen[unit.ID] {
-				seen[unit.ID] = true
+			// IDs are name-derived and inventories are per-repo, so the
+			// same ID can exist in two repos. The resolver matches by ID;
+			// dropping one would re-bind its scopes to the wrong repo.
+			if prev, ok := seen[unit.ID]; ok && prev != repo {
+				return nil, fmt.Errorf("work unit %s exists in both %s and %s", unit.ID, prev, repo)
+			}
+			if _, ok := seen[unit.ID]; !ok {
+				seen[unit.ID] = repo
 				all = append(all, unit)
 			}
 		}
