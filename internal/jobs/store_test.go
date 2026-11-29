@@ -82,8 +82,8 @@ func TestBackgroundJobs_PersistAndRehydrate(t *testing.T) {
 	waitForJob(t, m, id, 2*time.Second)
 
 	stored := store.waitForRow(t, id)
-	if stored.Result != "the full report" || stored.Status != BGStatusCompleted {
-		t.Fatalf("stored job = %+v", stored)
+	if stored.Result != "the full report" || stored.Status != BGStatusCompleted || !stored.Delivered {
+		t.Fatalf("stored job = %+v, want a delivered completed record", stored)
 	}
 
 	// A restarted session gets a fresh manager over the same store.
@@ -148,8 +148,16 @@ func TestBackgroundJobs_RehydratedTerminalWaitAndError(t *testing.T) {
 
 	m := NewSessionBackgroundJobs("sess-1", store)
 	defer m.Close()
+	var woke int
+	m.SetWakeHook(func(job BackgroundJobStatus, result string, err error) { woke++ })
 	if err := m.Rehydrate(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+	if woke != 1 {
+		t.Errorf("rehydrate woke %d undelivered completions, want 1", woke)
+	}
+	if row := store.waitForRow(t, "bg-7"); !row.Delivered {
+		t.Error("rehydrated completion was not marked delivered")
 	}
 
 	start := time.Now()

@@ -216,6 +216,9 @@ type BackgroundJobs struct {
 	// Both are empty in tests and in process-local managers (yaah-1559).
 	sessionID string
 	store     Store
+	// pruneMu serializes durable cap enforcement: two jobs finishing at
+	// once must not list the same over-cap set and delete different rows.
+	pruneMu sync.Mutex
 
 	// MaxConcurrent bounds the number of simultaneously running
 	// background jobs. Zero disables the limit. When at capacity, Launch
@@ -386,6 +389,8 @@ func (m *BackgroundJobs) pruneStored() {
 	if m.store == nil || m.sessionID == "" || m.maxKept <= 0 {
 		return
 	}
+	m.pruneMu.Lock()
+	defer m.pruneMu.Unlock()
 	rows, err := m.store.ListFinished(m.sessionID)
 	if err != nil {
 		slog.Warn("background job: could not list stored records for pruning", "err", err)
@@ -394,11 +399,42 @@ func (m *BackgroundJobs) pruneStored() {
 	if len(rows) <= m.maxKept {
 		return
 	}
-	sort.Slice(rows, func(i, j int) bool { return rows[i].StartedAt < rows[j].StartedAt })
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].StartedAt == rows[j].StartedAt {
+			return rows[i].ID < rows[j].ID
+		}
+		return rows[i].StartedAt < rows[j].StartedAt
+	})
 	for _, row := range rows[:len(rows)-m.maxKept] {
 		if err := m.store.DeleteFinished(m.sessionID, row.ID); err != nil {
 			slog.Warn("background job: could not prune stored record", "id", row.ID, "err", err)
 		}
+	}
+}
+
+// markDelivered records that a terminal job's completion reached the session.
+// It shares pruneMu with the cap enforcement so a list/update cannot race
+// another job's prune.
+func (m *BackgroundJobs) markDelivered(id string) {
+	if m.store == nil || m.sessionID == "" {
+		return
+	}
+	m.pruneMu.Lock()
+	defer m.pruneMu.Unlock()
+	rows, err := m.store.ListFinished(m.sessionID)
+	if err != nil {
+		slog.Warn("background job: could not list records to mark delivered", "err", err)
+		return
+	}
+	for _, row := range rows {
+		if row.ID != id {
+			continue
+		}
+		row.Delivered = true
+		if err := m.store.SaveFinished(m.sessionID, row); err != nil {
+			slog.Warn("background job: could not mark record delivered", "id", id, "err", err)
+		}
+		return
 	}
 }
 
@@ -425,18 +461,29 @@ func (m *BackgroundJobs) Rehydrate(ctx context.Context) error {
 	}
 	sort.Slice(stored, func(i, j int) bool { return stored[i].StartedAt > stored[j].StartedAt })
 
+	type pendingWake struct {
+		id     string
+		status BackgroundJobStatus
+		result string
+		err    error
+	}
+	var (
+		pending []pendingWake
+		errOut  error
+	)
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	kept := 0
 	for _, row := range stored {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			errOut = ctx.Err()
+			break
 		}
 		if m.maxKept > 0 && kept >= m.maxKept {
 			// The in-memory cap and the durable cap are the same policy:
 			// drop the oldest excess records rather than accumulating forever.
 			if err := m.store.DeleteFinished(m.sessionID, row.ID); err != nil {
-				return fmt.Errorf("prune background job %s: %w", row.ID, err)
+				errOut = fmt.Errorf("prune background job %s: %w", row.ID, err)
+				break
 			}
 			continue
 		}
@@ -447,7 +494,7 @@ func (m *BackgroundJobs) Rehydrate(ctx context.Context) error {
 		if row.Error != "" {
 			jobErr = errors.New(row.Error)
 		}
-		m.jobs[row.ID] = &backgroundJob{
+		job := &backgroundJob{
 			id:          row.ID,
 			role:        row.Role,
 			description: row.Description,
@@ -460,7 +507,26 @@ func (m *BackgroundJobs) Rehydrate(ctx context.Context) error {
 			duration:    time.Duration(row.DurationMs) * time.Millisecond,
 			result:      row.Result,
 		}
+		m.jobs[row.ID] = job
+		if !row.Delivered {
+			pending = append(pending, pendingWake{row.ID, job.snapshot(), row.Result, jobErr})
+		}
 		kept++
+	}
+	m.mu.Unlock()
+	if errOut != nil {
+		return errOut
+	}
+
+	// A terminal row whose completion never reached the session is woken on
+	// resume: status alone would leave the model unaware the delegate finished.
+	if wake := m.WakeHook(); wake != nil {
+		for _, p := range pending {
+			wake(p.status, p.result, p.err)
+		}
+	}
+	for _, p := range pending {
+		m.markDelivered(p.id)
 	}
 	return nil
 }
@@ -707,6 +773,7 @@ func (m *BackgroundJobs) run(job *backgroundJob, jobCtx context.Context, jobCanc
 		// the views get a typed event (yaah-ul4w).
 		wake(snap, result, runErr)
 	}
+	m.markDelivered(job.id)
 
 	m.reapFinished()
 }

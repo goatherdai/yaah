@@ -17,6 +17,9 @@ type StoredJob struct {
 	ResultTotalBytes int
 	StartedAt        int64 // Unix milliseconds
 	DurationMs       int64
+	// Delivered records whose completion wake/follow-up reached the session.
+	// An undelivered terminal row is re-woken on resume (yaah-1559 review).
+	Delivered bool
 }
 
 // Store is the narrow persistence seam. The session owns the concrete store;

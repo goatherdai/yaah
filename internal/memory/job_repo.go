@@ -23,6 +23,7 @@ type SessionBackgroundJob struct {
 	ResultTotalBytes int
 	StartedAt        int64
 	DurationMs       int64
+	Delivered        bool
 }
 
 // SaveSessionBackgroundJob inserts or replaces one finished job row.
@@ -33,8 +34,8 @@ func (d *DB) SaveSessionBackgroundJob(sessionID string, job SessionBackgroundJob
 	_, err := d.sql.Exec(`
 		INSERT INTO session_background_jobs
 			(session_id, id, role, description, model, status, world, error, result,
-			 result_available, result_total_bytes, started_at, duration_ms)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			 result_available, result_total_bytes, started_at, duration_ms, delivered)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(session_id, id) DO UPDATE SET
 			role = excluded.role,
 			description = excluded.description,
@@ -46,10 +47,11 @@ func (d *DB) SaveSessionBackgroundJob(sessionID string, job SessionBackgroundJob
 			result_available = excluded.result_available,
 			result_total_bytes = excluded.result_total_bytes,
 			started_at = excluded.started_at,
-			duration_ms = excluded.duration_ms`,
+			duration_ms = excluded.duration_ms,
+			delivered = excluded.delivered`,
 		sessionID, job.ID, job.Role, job.Description, job.Model, job.Status,
 		job.World, job.Error, job.Result, job.ResultAvailable, job.ResultTotalBytes,
-		job.StartedAt, job.DurationMs)
+		job.StartedAt, job.DurationMs, job.Delivered)
 	if err != nil {
 		return fmt.Errorf("save background job: %w", err)
 	}
@@ -60,7 +62,7 @@ func (d *DB) SaveSessionBackgroundJob(sessionID string, job SessionBackgroundJob
 func (d *DB) ListSessionBackgroundJobs(sessionID string) ([]SessionBackgroundJob, error) {
 	rows, err := d.sql.QueryContext(context.Background(), `
 		SELECT id, role, description, model, status, world, error, result,
-		       result_available, result_total_bytes, started_at, duration_ms
+		       result_available, result_total_bytes, started_at, duration_ms, delivered
 		FROM session_background_jobs WHERE session_id = ? ORDER BY started_at DESC`, sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("list background jobs: %w", err)
@@ -72,7 +74,7 @@ func (d *DB) ListSessionBackgroundJobs(sessionID string) ([]SessionBackgroundJob
 		var job SessionBackgroundJob
 		if err := rows.Scan(&job.ID, &job.Role, &job.Description, &job.Model, &job.Status,
 			&job.World, &job.Error, &job.Result, &job.ResultAvailable, &job.ResultTotalBytes,
-			&job.StartedAt, &job.DurationMs); err != nil {
+			&job.StartedAt, &job.DurationMs, &job.Delivered); err != nil {
 			return nil, fmt.Errorf("scan background job: %w", err)
 		}
 		out = append(out, job)

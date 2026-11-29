@@ -152,6 +152,7 @@ func (d *DB) migrate() error {
 		result_total_bytes INTEGER NOT NULL DEFAULT 0,
 		started_at         INTEGER NOT NULL DEFAULT 0,
 		duration_ms        INTEGER NOT NULL DEFAULT 0,
+		delivered          INTEGER NOT NULL DEFAULT 0,
 		PRIMARY KEY (session_id, id)
 	);
 
@@ -432,6 +433,10 @@ func (d *DB) migrate() error {
 		{"sessions", "sub_tokens_out", "ALTER TABLE sessions ADD COLUMN sub_tokens_out INTEGER DEFAULT 0"},
 		{"sessions", "title", "ALTER TABLE sessions ADD COLUMN title TEXT DEFAULT ''"},
 		{"sessions", "updated_at", "ALTER TABLE sessions ADD COLUMN updated_at INTEGER DEFAULT 0"},
+		// A job persisted before the delivery flag existed was delivered in
+		// the process that wrote it (or lost that fact); defaulting to 1
+		// avoids replaying a completion on the next resume.
+		{"session_background_jobs", "delivered", "ALTER TABLE session_background_jobs ADD COLUMN delivered INTEGER NOT NULL DEFAULT 1"},
 		// Persisted session mode: additive with a '' default, so existing
 		// rows read as build and no backfill (and no schema-version bump)
 		// is needed — nothing has to run exactly once.

@@ -39,8 +39,11 @@ wins): a process that loses the claim cannot deliver a fire, so two processes
 do not double-wake. Delivered watches are removed from the store; when
 `hooks.dir` is configured, the `watch.fire` hook event is the durable
 history. `job:` and `process:` watches
-cannot survive a restart because those ids are process-local, so they are
-reported as missed and must be re-armed if still needed.
+cannot be re-armed after a restart because those watches are process-local, so
+they are reported as missed and must be armed again if still needed. A
+**finished** background job id is different: its terminal record is durable,
+so `subagent_jobs status` can still answer for a `bg-N` from before the
+restart. A still-running job id is process-local and does not survive.
 
 Guardrails: at most 32 armed watches per session, auto-expiry, and bounded
 evidence. Arming a `command` watch is dangerous and may require approval;
