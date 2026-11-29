@@ -84,6 +84,51 @@ func TestGitDeltaSettle_ApplyStillDeletesCommittedFile(t *testing.T) {
 	}
 }
 
+// TestCommittedInHead pins the classification helper directly: committed vs
+// untracked, unborn HEAD fail-closed, and literal (non-glob) path matching.
+func TestCommittedInHead(t *testing.T) {
+	t.Run("committed and untracked", func(t *testing.T) {
+		repo := newTestGitRepo(t) // commits README.md
+		writeTestFile(t, repo, "uncommitted.txt", "x\n")
+		set, err := committedInHead(context.Background(), repo, []string{"README.md", "uncommitted.txt"})
+		if err != nil {
+			t.Fatalf("committedInHead: %v", err)
+		}
+		if !set["README.md"] {
+			t.Error("README.md should be committed")
+		}
+		if set["uncommitted.txt"] {
+			t.Error("uncommitted.txt should not be committed")
+		}
+	})
+
+	t.Run("unborn head fails closed", func(t *testing.T) {
+		dir := t.TempDir()
+		mustRunGit(t, dir, "init")
+		if _, err := committedInHead(context.Background(), dir, []string{"x.txt"}); err == nil {
+			t.Fatal("an unborn HEAD must fail closed, not read as 'nothing committed'")
+		}
+	})
+
+	t.Run("literal pathspec", func(t *testing.T) {
+		repo := newTestGitRepo(t)
+		writeTestFile(t, repo, "a[1].txt", "x\n")
+		writeTestFile(t, repo, "a1.txt", "y\n")
+		mustRunGit(t, repo, "add", "-A")
+		mustRunGit(t, repo, "commit", "-m", "files")
+		set, err := committedInHead(context.Background(), repo, []string{"a[1].txt"})
+		if err != nil {
+			t.Fatalf("committedInHead: %v", err)
+		}
+		if !set["a[1].txt"] {
+			t.Error("literal path a[1].txt should be committed")
+		}
+		if set["a1.txt"] {
+			t.Error("a1.txt must not match the literal path a[1].txt as a glob")
+		}
+	})
+}
+
 // TestGitDeltaSettle_ApplyLeavesUntrackedParentFileAlone pins yaah-3gxh for the
 // container lane, where the physical delete lives in yaah's own applyGitDelta.
 // A manifest that carries a delete for a path the parent never committed must
