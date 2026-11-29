@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.235.2](https://github.com/goatherdai/yaah/compare/v0.235.1...v0.235.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **dispatch:** never delete an untracked parent path on settle (yaah-3gxh) ([#514](https://github.com/goatherdai/yaah/issues/514)) ([a097f44](https://github.com/goatherdai/yaah/commit/a097f44f1d5639d9e938143578fff0b295fd457b))
+* **pipeline:** carry the loop cap's truncation verdict on ToolResult (yaah-icem) ([#517](https://github.com/goatherdai/yaah/issues/517)) ([49cf342](https://github.com/goatherdai/yaah/commit/49cf3425ebc51c3734deeaf9278d47ee0cadb864))
+
 ## [0.235.1](https://github.com/goatherdai/yaah/compare/v0.235.0...v0.235.1) (2026-11-29)
 
 
