@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.234.0](https://github.com/goatherdai/yaah/compare/v0.233.3...v0.234.0) (2026-11-29)
+
+
+### Features
+
+* **dispatch:** work-unit root worktrees for subagent dispatch ([#508](https://github.com/goatherdai/yaah/issues/508)) ([aaeaeeb](https://github.com/goatherdai/yaah/commit/aaeaeebf932c7b0fcfea251641b4b51ab7d5ef2d))
+
+
+### Bug Fixes
+
+* **jail:** refuse nested confinement trampolines (yaah-nbk1) ([#509](https://github.com/goatherdai/yaah/issues/509)) ([9d6ac82](https://github.com/goatherdai/yaah/commit/9d6ac82fd5d8026713295fb9f648539677396318))
+
 ## [0.233.3](https://github.com/goatherdai/yaah/compare/v0.233.2...v0.233.3) (2026-11-28)
 
 
