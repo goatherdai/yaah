@@ -127,11 +127,14 @@ func (p *Pane) Draw(screen tcell.Screen) {
 	}
 }
 
-// keepFillInsideBorder repaints the border ring with the surrounding
-// chrome's ANSI black: Box.Draw paints the pane's background under the
-// border glyphs too, so a true-black fill reads as overrunning the frame.
-// The glyphs and title keep their foreground; only the ring's background
-// changes, matching the chrome around the pane.
+// keepFillInsideBorder repaints everything outside the inner rect with
+// the surrounding chrome's ANSI black: Box.Draw paints the pane's
+// background under border glyphs and padding too, so a true-black fill
+// reads as overrunning the frame. Border-ring cells keep their glyphs
+// and title foreground. Top/bottom padding bands become half-block
+// edges (▄ above, ▀ below) in the fill color, so the black starts and
+// ends at mid-cell — level with neighboring panes' border glyphs, which
+// sit at the cell center rather than its edge.
 func (p *Pane) keepFillInsideBorder(screen tcell.Screen) {
 	ox, oy, ow, oh := p.GetRect()
 	ix, iy, iw, ih := p.GetInnerRect()
@@ -139,11 +142,20 @@ func (p *Pane) keepFillInsideBorder(screen tcell.Screen) {
 		return
 	}
 	if ix == ox && iy == oy && iw == ow && ih == oh {
-		return // no border: the fill is the whole rect
+		return // no border or padding: the fill is the whole rect
 	}
+	edge := tcell.StyleDefault.Foreground(p.GetBackgroundColor()).Background(tcell.ColorBlack)
 	for sy := oy; sy < oy+oh; sy++ {
 		for sx := ox; sx < ox+ow; sx++ {
 			if sx >= ix && sx < ix+iw && sy >= iy && sy < iy+ih {
+				continue
+			}
+			if sy < iy {
+				screen.SetContent(sx, sy, '▄', nil, edge)
+				continue
+			}
+			if sy >= iy+ih {
+				screen.SetContent(sx, sy, '▀', nil, edge)
 				continue
 			}
 			str, st, _ := screen.Get(sx, sy)

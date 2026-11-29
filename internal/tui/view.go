@@ -30,6 +30,10 @@ func (t *App) buildUI() {
 	// prefers for the pin.
 	convoBg := tcell.NewRGBColor(0, 0, 0)
 	t.pane.SetBackgroundColor(convoBg)
+	// Top/bottom padding rows become half-block edges (Pane.Draw), so the
+	// black starts and ends at mid-cell — level with the Info pane's
+	// border glyphs, which sit at the cell center rather than its edge.
+	t.pane.SetBorderPadding(1, 1, 0, 0)
 
 	// Prompt input: bordered TextArea with pink border. Grows up to
 	// promptMaxContentLines content rows as the user types, then the

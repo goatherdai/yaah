@@ -86,8 +86,9 @@ func TestSetEphemeral_ClearsAfterTTL(t *testing.T) {
 }
 
 // TestPromptEchoSeamSpacer pins the seam between the sticky prompt echo
-// and the messages content: the rule row — scrolled conversation content
-// must never butt up against the user's question line.
+// and the messages content: the rule row plus the pane's half-block top
+// edge — scrolled conversation content must never butt up against the
+// user's question line.
 func TestPromptEchoSeamSpacer(t *testing.T) {
 	ui := New("test")
 	ui.SetCurrentPrompt("q")
@@ -97,8 +98,8 @@ func TestPromptEchoSeamSpacer(t *testing.T) {
 
 	_, ey, _, eh := ui.promptEcho.GetRect()
 	_, my, _, _ := ui.pane.GetInnerRect()
-	if gap := my - (ey + eh); gap != 1 {
-		t.Errorf("expected exactly one rule row between prompt echo and messages content, got %d", gap)
+	if gap := my - (ey + eh); gap != 2 {
+		t.Errorf("expected rule row + half-block edge (2 rows) between prompt echo and messages content, got %d", gap)
 	}
 }
 
