@@ -97,6 +97,14 @@ type ToolResult struct {
 	// supervision error rate — read this instead of Error (yaah-77f1.3).
 	Outcome types.ToolOutcome
 
+	// Truncated reports that the loop's outer context-safety cap cut Result
+	// before the middleware saw it (see truncateToolResultFlag in
+	// internal/agent/agent_truncation.go). It is the cutter's own verdict,
+	// carried here because only the dispatch knows: the kept head is intact and
+	// the tail is gone, so a consumer must not read an unparseable Result as a
+	// shape it has fallen behind (yaah-icem).
+	Truncated bool
+
 	// Meta carries tool-observed supervision facts (see
 	// tools.WithSupervisionMeta); the trace middleware copies it into
 	// the declaration payload for the advisory rules. Nil when the

@@ -179,6 +179,34 @@ func toolAction(args string) (string, bool) {
 	return p.Action, true
 }
 
+// A TRUNCATED result is not a shape this detector has fallen behind — it is a
+// result the loop's outer cap CUT, and the dispatch says so on the result itself
+// (ToolResult.Truncated). The distinction matters because the cap keeps the head
+// and drops the tail: a verdict field the cut left intact still counts, and only
+// a verdict the cut destroyed is no evidence. The classifiers below stay
+// fail-open for an unreadable result of UNKNOWN shape (see toolAction) and stop
+// being generous once the result is known to be truncated.
+//
+// The head readers below cover the verdicts that can survive a cut: they are
+// anchored on the field name instead of unmarshaling, because the tail is gone —
+// the same reason pageAdvanced and statusRefused read the head (yaah-icem).
+//
+// Each verb carries its verdict in a different field, which is why there are
+// several: a wait_for reply writes "fired" first, a subagent_jobs wait embeds the
+// job snapshot whose "status"/"still_running" answer the same question, and the
+// cancel verbs write "cancel"/"cancelled" after the snapshot but BEFORE the notes.
+//
+// None of these can be forged by embedded content: a nested occurrence lives
+// inside a JSON string, so it is escaped and the backslash breaks the match — the
+// same property pageContent relies on.
+var (
+	headFiredField     = regexp.MustCompile(`"fired"\s*:\s*(true|false)`)
+	headBusyField      = regexp.MustCompile(`"busy"\s*:\s*(true|false)`)
+	headJobStatusField = regexp.MustCompile(`"status"\s*:\s*"(running|completed|failed|cancelled)"`)
+	headCancelField    = regexp.MustCompile(`"cancel"\s*:\s*"(cancelled|already_finished|unknown)"`)
+	headCancelledField = regexp.MustCompile(`"cancelled"\s*:\s*(true|false)`)
+)
+
 // pageContent matches the report field of a paged read — `proposal show`'s
 // `result` and `subagent_jobs status`'s `result`, which share the envelope field
 // name — followed by at least one byte. An empty page OMITS the field
@@ -230,9 +258,9 @@ func subagentJobsProgress(r ToolResult) bool {
 	case "status":
 		return pageAdvanced(r.Result)
 	case "cancel":
-		return cancelProgress(r.Result)
+		return cancelProgress(r.Result, r.Truncated)
 	case "wait":
-		return waitProgress(r.Result)
+		return waitProgress(r.Result, r.Truncated)
 	}
 	return false
 }
@@ -247,17 +275,26 @@ func subagentJobsProgress(r ToolResult) bool {
 // permanent reset that loop_detection cannot see either (only the id varies).
 //
 // Decoded rather than matched at the head because the envelope embeds the whole
-// job snapshot, which is bounded (reportpage.DefaultBytes plus a marker) well
-// under the loop's byte cap — unlike a proposal's, no diff follows it.
-func cancelProgress(result string) bool {
+// job snapshot, which is bounded (reportpage.DefaultBytes plus a marker) — under
+// the default cap that keeps it whole, unlike a proposal's, no diff follows it.
+// A session that lowers the cap can still cut it, and then the "cancel" field
+// sits behind the snapshot: the cut removed the verdict, so no evidence is taken
+// from it.
+func cancelProgress(result string, truncated bool) bool {
 	var res struct {
 		Cancel string `json:"cancel"`
 	}
 	if err := json.Unmarshal([]byte(result), &res); err != nil {
-		// Unreadable result: the shape-change fallback argued on toolAction —
-		// the call demonstrably ran, so keep the verdict instead of
-		// manufacturing a steer from our own mismatch.
-		return true
+		if !truncated {
+			return true // unknown shape: the toolAction fallback
+		}
+		// The "cancel" field follows the embedded snapshot but precedes the
+		// notes, so a cut landing in the notes leaves the verdict readable —
+		// and a readable verdict beats no evidence either way.
+		if m := headCancelField.FindStringSubmatch(result); m != nil {
+			return m[1] == "cancelled"
+		}
+		return false
 	}
 	return res.Cancel == "cancelled"
 }
@@ -284,7 +321,15 @@ func superviseProgress(r ToolResult) bool {
 		Busy bool `json:"busy"`
 	}
 	if err := json.Unmarshal([]byte(r.Result), &res); err != nil {
-		return true
+		if !r.Truncated {
+			return true // unknown shape: the toolAction fallback
+		}
+		// Truncated, but "busy" is the second field written, so the kept head
+		// usually still carries it — and busy:false means this call ran a tick.
+		if m := headBusyField.FindStringSubmatch(r.Result); m != nil {
+			return m[1] == "false"
+		}
+		return false
 	}
 	return !res.Busy
 }
@@ -292,7 +337,9 @@ func superviseProgress(r ToolResult) bool {
 // watchProgress: arming and cancelling change the session's watch set, and a
 // watch that fires is what arm was for. A list is inspection, and a cancel that
 // cancelled nothing left the set exactly as it was. An unreadable reply keeps the
-// shape-change verdict the other results have (progress), argued on toolAction.
+// shape-change verdict the other results have (progress), argued on toolAction —
+// unless the loop's cap truncated it, which is damage rather than a new shape
+// (ToolResult.Truncated).
 func watchProgress(r ToolResult) bool {
 	action, ok := toolAction(r.Args)
 	if !ok {
@@ -306,7 +353,14 @@ func watchProgress(r ToolResult) bool {
 			Cancelled bool `json:"cancelled"`
 		}
 		if err := json.Unmarshal([]byte(r.Result), &res); err != nil {
-			return true
+			if !r.Truncated {
+				return true // unknown shape: the toolAction fallback
+			}
+			// A readable "cancelled" in the kept head still answers the question.
+			if m := headCancelledField.FindStringSubmatch(r.Result); m != nil {
+				return m[1] == "true"
+			}
+			return false
 		}
 		return res.Cancelled
 	}
@@ -325,7 +379,12 @@ func watchProgress(r ToolResult) bool {
 // mismatch with the shape; the asymmetry with unreadable ARGS is argued on
 // toolAction. Both envelopes are machine-marshaled, so an unreadable one means
 // the shape changed, and a false steer can walk a working run to its end
-// threshold while a missed steer costs one turn.
+// threshold while a missed steer costs one turn. Truncation is the exception
+// (ToolResult.Truncated): the cut is what removes those flags, and reading a cut
+// reply as progress is how a timed-out wait resets the streak again — the hole
+// yaah-er3w closed. The kept head still carries "fired", which both wait
+// envelopes write first, so a wait that fired counts even when its evidence was
+// the part the cut removed.
 //
 // ACCEPTED RESIDUAL: `wait_for` on a predicate that is ALREADY satisfied fires
 // immediately and counts as progress, although nothing changed while it waited.
@@ -334,20 +393,34 @@ func watchProgress(r ToolResult) bool {
 // threshold would demote real fires and count a coordinator's wait as no work.
 // What would close it is the predicate's state when the wait was submitted —
 // cross-turn state this per-call table does not carry.
-func waitProgress(result string) bool {
+func waitProgress(result string, truncated bool) bool {
 	var res struct {
 		TimedOut    bool `json:"timed_out"`
 		Interrupted bool `json:"interrupted"`
 	}
 	if err := json.Unmarshal([]byte(result), &res); err != nil {
-		return true
+		if !truncated {
+			return true // unknown shape: the toolAction fallback
+		}
+		// Read the verdict out of the kept head. The two wait verbs carry
+		// different evidence: wait_for writes "fired" first, while a
+		// subagent_jobs wait embeds the job snapshot and answers with "status"
+		// (a terminal status means the wait learned the outcome). Either
+		// readable field is enough.
+		if m := headFiredField.FindStringSubmatch(result); m != nil {
+			return m[1] == "true"
+		}
+		if m := headJobStatusField.FindStringSubmatch(result); m != nil {
+			return m[1] != "running"
+		}
+		return false
 	}
 	return !res.TimedOut && !res.Interrupted
 }
 
 // waitForProgress: the wait_for verb of the rule above.
 func waitForProgress(r ToolResult) bool {
-	return waitProgress(r.Result)
+	return waitProgress(r.Result, r.Truncated)
 }
 
 // proposalProgress: reading a proposal's report (show), extending or recovering

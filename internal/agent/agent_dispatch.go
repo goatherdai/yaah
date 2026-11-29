@@ -301,7 +301,7 @@ func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 	// it receives this value, so a deferred fold would race the parent's next
 	// turn (and its final usage flush).
 	d.finishSubAgent()
-	results <- toolExecResult{idx: d.idx, callID: d.call.ID, name: d.call.Function.Name, args: d.call.Function.Arguments, content: res, dur: duration, err: err, meta: supervisionMeta, outcome: outcome}
+	results <- toolExecResult{idx: d.idx, callID: d.call.ID, name: d.call.Function.Name, args: d.call.Function.Arguments, content: res, dur: duration, err: err, meta: supervisionMeta, outcome: outcome, truncated: truncated}
 }
 
 // executeTool runs the registered tool, converting a panic inside it into a
