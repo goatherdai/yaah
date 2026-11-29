@@ -25,8 +25,10 @@ func (t *App) buildUI() {
 	t.pane.SetMouseCapture(t.paneMouseCapture)
 	// The conversation pane carries a border: it frames the transcript
 	// (the scrollbar track lives inside its right edge) and gives the
-	// leading edge a visible boundary above the activity seam.
-	t.pane.SetBorder(true).SetBorderColor(tcell.ColorRed).SetTitle(" Conversation ")
+	// leading edge a visible boundary above the activity seam. The title
+	// shares the border's color.
+	convBorder := tcell.GetColor(t.Theme.ConversationBorder)
+	t.pane.SetBorder(true).SetBorderColor(convBorder).SetTitle(" Conversation ").SetTitleColor(convBorder)
 
 	// Prompt input: bordered TextArea with pink border. Grows up to
 	// promptMaxContentLines content rows as the user types, then the
@@ -92,9 +94,9 @@ func (t *App) buildUI() {
 	// reconcilePromptPin early-returns while both stay empty, so a
 	// nonzero seed would paint an empty echo row and a stray rule
 	// until the first prompt scrolls under the header.
-	// Blue so the line reads as the content region's top border — a
+	// Themed so the line reads as the content region's top border — a
 	// single full-width edge under the pin, no sides or bottom.
-	ruleColor := "blue"
+	ruleColor := t.Theme.PinRule
 	if t.Theme.NoColor {
 		ruleColor = ""
 	}
