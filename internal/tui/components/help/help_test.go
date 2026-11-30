@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gdamore/tcell/v2"
 	"github.com/goatherdai/yaah/internal/tui/components/command"
 	"github.com/rivo/tview"
 )
@@ -15,7 +16,7 @@ import (
 // the help menu picks it up (which it does automatically, being derived).
 func TestCommandLinesMatchPalette(t *testing.T) {
 	entries := command.DefaultEntries()
-	lines := CommandLines(entries)
+	lines := CommandLines(entries, tcell.ColorDefault)
 	if len(lines) != len(entries) {
 		t.Fatalf("help rendered %d command lines, want %d", len(lines), len(entries))
 	}
@@ -32,7 +33,7 @@ func TestCommandLinesMatchPalette(t *testing.T) {
 func TestCommandLinesUseAccurateUsage(t *testing.T) {
 	// The rendered lines carry tview style tags and escaped brackets;
 	// unescape first so the assertion checks what the user actually sees.
-	rendered := strings.Join(CommandLines(command.DefaultEntries()), "\n")
+	rendered := strings.Join(CommandLines(command.DefaultEntries(), tcell.ColorDefault), "\n")
 	lines := tview.Unescape(rendered)
 	for _, want := range []string{
 		":steer <text>", ":followup <text>", ":search <query>",
@@ -53,7 +54,7 @@ func TestCommandLinesUseAccurateUsage(t *testing.T) {
 // dynamic-colour TextView consumes "[name]" as a style tag and the help
 // overlay shows ":model" / ":agent" with no argument hint at all.
 func TestCommandLinesEscapeUsageTags(t *testing.T) {
-	rendered := strings.Join(CommandLines(command.DefaultEntries()), "\n")
+	rendered := strings.Join(CommandLines(command.DefaultEntries(), tcell.ColorDefault), "\n")
 	for _, raw := range []string{":model [name]", ":agent [name]"} {
 		if strings.Contains(rendered, raw) {
 			t.Errorf("usage %q was not escaped for tview: %q", raw, rendered)

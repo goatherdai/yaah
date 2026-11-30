@@ -54,7 +54,7 @@ func TestShow_FilterBackgroundComesFromTheCaller(t *testing.T) {
 	want := tcell.ColorGreen
 	Show(app, pages,
 		[]Entry{{Name: "spec", Path: "/tmp/spec.yml"}},
-		nil, nil, nil, want,
+		nil, nil, nil, want, tcell.ColorDefault,
 	)
 
 	_, bg, _ := filterField(t, pages).GetFieldStyle().Decompose()
@@ -76,7 +76,7 @@ func TestShow_ProgrammaticDismissNotifies(t *testing.T) {
 		[]Entry{{Name: "spec", Path: "/tmp/spec.yml"}},
 		func(n string) { selected = n },
 		func() { dismissed++ },
-		nil, tcell.ColorDefault,
+		nil, tcell.ColorDefault, tcell.ColorDefault,
 	)
 	if got := pages.GetPageCount(); got != 1 {
 		t.Fatalf("page count after Show = %d, want 1", got)
@@ -108,7 +108,7 @@ func TestShow_EscapeKeyDismisses(t *testing.T) {
 				[]Entry{{Name: "spec", Path: "/tmp/spec.yml"}},
 				func(n string) { selected = n },
 				func() { dismissed++ },
-				nil, tcell.ColorDefault,
+				nil, tcell.ColorDefault, tcell.ColorDefault,
 			)
 
 			// Same traversal as filterField: modal.Wrap's centered column

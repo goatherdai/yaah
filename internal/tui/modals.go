@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"github.com/gdamore/tcell/v2"
 	"github.com/goatherdai/yaah/internal/tui/components/agentpicker"
 	"github.com/goatherdai/yaah/internal/tui/components/approval"
 	"github.com/goatherdai/yaah/internal/tui/components/command"
@@ -47,7 +48,7 @@ func (t *App) ShowQuestion(header, questionText string, opts []struct{ Label, De
 		if onAnswer != nil {
 			onAnswer(a)
 		}
-	})
+	}, t.Theme.SurroundFgColor())
 }
 
 // ShowApproval displays an approval modal and returns via callback.
@@ -63,7 +64,19 @@ func (t *App) ShowApproval(name, args string, onAnswer func(bool)) {
 		t.ShowApprovalFn(name, args, done)
 		return
 	}
-	approval.Show(t.App, t.Pages, name, args, done, t.Theme.SurroundColor())
+	approval.Show(t.App, t.Pages, name, args, done,
+		t.Theme.SurroundColor(), t.Theme.SurroundFgColor(), t.accentColor())
+}
+
+// accentColor is the yellow-role accent the modals use for their headers: the
+// tasks-pane border, which is #ffff00 on the dark theme and a tuned yellow on a
+// light one. NO_COLOR resolves it to the terminal default, which the modals
+// render untagged rather than pinning a colour over the terminal's own.
+func (t *App) accentColor() tcell.Color {
+	if t.Theme.NoColor {
+		return tcell.ColorDefault
+	}
+	return tcell.GetColor(t.Theme.TasksPaneBorder)
 }
 
 // ShowModelPicker displays a model picker modal.
@@ -74,7 +87,7 @@ func (t *App) ShowModelPicker(models []string, providerNames map[string]string, 
 	// permanently unable to stop the turn.
 	modelpicker.Show(t.App, t.Pages, models, providerNames, onSelect, func(string) {
 		t.endModal()
-	}, t.Input, t.Theme.SurroundColor())
+	}, t.Input, t.Theme.SurroundColor(), t.Theme.SurroundFgColor())
 }
 
 // SetAgentPicker installs the persona list the :agent palette entry
@@ -87,7 +100,7 @@ func (t *App) SetAgentPicker(names []string, descriptions map[string]string) {
 // ShowAgentPicker displays the persona picker modal (yaah-21uk.10).
 func (t *App) ShowAgentPicker(names []string, descriptions map[string]string, onSelect func(string)) {
 	t.beginModal()
-	agentpicker.Show(t.App, t.Pages, names, descriptions, onSelect, t.endModal)
+	agentpicker.Show(t.App, t.Pages, names, descriptions, onSelect, t.endModal, t.Theme.SurroundFgColor())
 }
 
 // ShowWorkflowPicker displays the workflow selector modal (default-location
@@ -95,7 +108,7 @@ func (t *App) ShowAgentPicker(names []string, descriptions map[string]string, on
 // the bare name to onSelect, which the driver forwards to :workflow run.
 func (t *App) ShowWorkflowPicker(entries []workflowpicker.Entry, onSelect func(string)) {
 	t.beginModal()
-	workflowpicker.Show(t.App, t.Pages, entries, onSelect, t.endModal, t.Input, t.Theme.SurroundColor())
+	workflowpicker.Show(t.App, t.Pages, entries, onSelect, t.endModal, t.Input, t.Theme.SurroundColor(), t.Theme.SurroundFgColor())
 }
 
 // ShowHelp displays the help overlay.
@@ -105,7 +118,7 @@ func (t *App) ShowHelp() {
 		bindings = append(bindings, help.Binding{Label: b.Label, HelpText: b.HelpText})
 	}
 	t.beginModal()
-	help.Show(t.App, t.Pages, bindings, command.DefaultEntries(), t.endModal)
+	help.Show(t.App, t.Pages, bindings, command.DefaultEntries(), t.Theme.SurroundFgColor(), t.endModal)
 }
 
 // ShowMCPInfo displays the MCP server status overlay (:mcp). The data is

@@ -17,8 +17,12 @@ const modalPageName = "agentpicker_modal"
 // goes away — on selection AND on Escape — mirroring the model picker's
 // focus contract: it is the caller's bookkeeping hook, not a "cancelled"
 // signal. The returned func dismisses the picker programmatically, which
-// is also how tests exercise the Escape path.
-func Show(app *tview.Application, pages *tview.Pages, names []string, descriptions map[string]string, onSelect func(name string), onDismiss func()) func() {
+// is also how tests exercise the Escape path. mainText is the foreground the
+// caller resolved for untagged picker items (Theme.SurroundFgColor): the
+// picker carries no theme of its own, and the old hardcoded white was
+// invisible on a light surround. Selected-item colors stay fixed: the
+// dark-cyan selection bar is readable in both variants.
+func Show(app *tview.Application, pages *tview.Pages, names []string, descriptions map[string]string, onSelect func(name string), onDismiss func(), mainText tcell.Color) func() {
 	// Idempotent, like the model picker: the Escape capture and the
 	// item-selected callback share this closure.
 	closed := false
@@ -36,7 +40,7 @@ func Show(app *tview.Application, pages *tview.Pages, names []string, descriptio
 	list := tview.NewList().
 		ShowSecondaryText(true).
 		SetHighlightFullLine(true)
-	list.SetMainTextColor(tcell.ColorWhite).
+	list.SetMainTextColor(mainText).
 		SetSecondaryTextColor(tcell.ColorGray).
 		SetSelectedTextColor(tcell.ColorWhite).
 		SetSelectedBackgroundColor(tcell.ColorDarkCyan)

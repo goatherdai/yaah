@@ -1418,6 +1418,10 @@ connected: "#00ffff"            # active/connected indicator
 conversation_bg: "#000000"      # conversation pane fill (true black)
 surround_bg: "#262626"          # everything around the conversation
 
+# Default foregrounds for text with no colour tag of its own
+conversation_fg: "#ffffff"      # plain conversation text (assistant markdown)
+surround_fg: "#ffffff"          # chrome: input text, todo content, picker items, modal labels
+
 # Harness wake
 watch_fire: "#ff00ff"           # fired-watch transcript row
 
@@ -1452,7 +1456,20 @@ terminal through it. `NO_COLOR` wins over the surround setting: with it set, the
 resolves to the terminal default regardless of the configured value.
 
 `md_heading` must have exactly six entries when present (one per heading
-level). A light theme's conversation foregrounds are tuned for the dark pane;
-the pane is black in both variants, so a light theme keeps the dark surface.
+level).
+
+Two foreground values are the default for text that carries no colour tag of
+its own, and they are what make a light surface readable. `conversation_fg` is
+the foreground for plain conversation text (assistant markdown);
+`surround_fg` is the foreground for chrome on the surround — input text, todo
+content, picker items and modal labels, plus the `tview.Styles.PrimaryTextColor`
+fallback every untagged widget inherits. Both builtins keep a black
+conversation pane and so set `conversation_fg: "#ffffff"`; a theme file may set
+a light `conversation_bg` and pair it with a dark `conversation_fg` — untagged
+conversation text takes the theme's foreground, not the pane's chrome global.
+`surround_fg` follows `surround_bg` (the light builtin pairs its `#dcdcdc`
+chrome with `#333333`). Neither key accepts the empty string: an empty
+foreground would resolve to the terminal default and silently disappear.
+
 Selection backgrounds (command palette, question, pickers) and the startup
 banner are not yet part of the theme surface.

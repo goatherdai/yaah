@@ -16,8 +16,12 @@ const modalPageName = "modelpicker_modal"
 // programmatically, which is also how tests exercise the Escape path. bg is the
 // chrome background the caller resolved from its theme (Theme.SurroundColor):
 // the picker carries no theme of its own, and reading the live tview global at
-// Show time would ignore NO_COLOR and any future theme change.
-func Show(app *tview.Application, pages *tview.Pages, models []string, providerNames map[string]string, onSelect, onDismiss func(model string), focusAfter tview.Primitive, bg tcell.Color) func() {
+// Show time would ignore NO_COLOR and any future theme change. mainText is the
+// foreground the caller resolved for the item text (Theme.SurroundFgColor), for
+// the same reason — the old hardcoded white was invisible on a light surround.
+// The filter's own text and the selected-item colors keep fixed values that
+// read in both variants.
+func Show(app *tview.Application, pages *tview.Pages, models []string, providerNames map[string]string, onSelect, onDismiss func(model string), focusAfter tview.Primitive, bg, mainText tcell.Color) func() {
 	// Idempotent: the Escape capture and the item-selected callback share this
 	// closure, and the returned func is also the programmatic path, so a second
 	// call (double Escape, or a dismissal racing a selection) must not release a
@@ -39,7 +43,7 @@ func Show(app *tview.Application, pages *tview.Pages, models []string, providerN
 
 	list := tview.NewList().
 		ShowSecondaryText(true)
-	list.SetMainTextColor(tcell.ColorWhite).
+	list.SetMainTextColor(mainText).
 		SetSecondaryTextColor(tcell.ColorGray).
 		SetSelectedTextColor(tcell.ColorWhite).
 		SetSelectedBackgroundColor(tcell.ColorDarkCyan)

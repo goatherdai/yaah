@@ -30,10 +30,17 @@ func BuildPrompt(th *colors.Theme) *Prompt {
 		if th != nil && th.InputBorder != "" {
 			borderColor = tcell.GetColor(th.InputBorder)
 		}
+		// The typed text is untagged surround chrome, so its foreground is
+		// the theme's surround_fg: a light surround made the old hardcoded
+		// white invisible. A nil theme keeps the white fallback.
+		textColor := tcell.ColorWhite
+		if th != nil {
+			textColor = th.SurroundFgColor()
+		}
 		area.SetBorder(true).
 			SetBorderColor(borderColor)
 		area.SetPlaceholderStyle(tcell.StyleDefault.Foreground(tcell.ColorGray))
-		area.SetTextStyle(tcell.StyleDefault.Foreground(tcell.ColorWhite))
+		area.SetTextStyle(tcell.StyleDefault.Foreground(textColor))
 	}
 
 	return &Prompt{TextArea: area}

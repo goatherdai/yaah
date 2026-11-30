@@ -37,15 +37,24 @@ type Pane struct {
 	trackColor tcell.Color
 	thumbColor tcell.Color
 
+	// textColor is the default foreground for untagged rows — plain
+	// assistant markdown, which carries no colour tag of its own. It is
+	// captured from the model's theme at construction (NewPane), for the
+	// same reason surroundBg is: the pane must not read the live
+	// tview.Styles.PrimaryTextColor at paint time, which is the CHROME's
+	// default and would paint a light conversation pane white-on-white.
+	textColor tcell.Color
+
 	// surroundBg backs the cells outside the inner rect — the border
 	// ring and the half-block padding bands. It is set explicitly by the
 	// app (SetSurroundBg) rather than read from the live
 	// tview.Styles.PrimitiveBackgroundColor at paint time: the pane
-	// captures every other color it paints at construction, and a paint
-	// that consults a mutable global would be the one exception, decided
-	// by whatever the last buildUI left behind. The zero value is
-	// tcell.ColorDefault — the same "implicit terminal background"
-	// sentinel an empty Theme.SurroundBg resolves to.
+	// captures every other color it paints at construction (the fill, the
+	// scrollbar, textColor), and a paint that consults a mutable global
+	// would be the one exception, decided by whatever the last buildUI
+	// left behind. The zero value is tcell.ColorDefault — the same
+	// "implicit terminal background" sentinel an empty Theme.SurroundBg
+	// resolves to.
 	surroundBg tcell.Color
 }
 
@@ -57,6 +66,7 @@ func NewPane(m *Model) *Pane {
 	p := &Pane{Box: tview.NewBox(), model: m}
 	p.trackColor = tcell.ColorGray
 	p.thumbColor = tcell.ColorWhite
+	p.textColor = m.theme.ConversationFgColor()
 	p.SetRect(0, 0, 80, 24)
 	return p
 }
@@ -127,7 +137,7 @@ func (p *Pane) Draw(screen tcell.Screen) {
 	// own, and taking the global here would paint the conversation as
 	// surround like the one region it is not.
 	blank := tcell.StyleDefault.
-		Foreground(tview.Styles.PrimaryTextColor).
+		Foreground(p.textColor).
 		Background(p.GetBackgroundColor())
 	for r := 0; r < h; r++ {
 		sy := y + r
@@ -135,7 +145,9 @@ func (p *Pane) Draw(screen tcell.Screen) {
 			screen.SetContent(x+c, sy, ' ', nil, blank)
 		}
 		if idx := p.offset + r; idx < len(rows) {
-			tview.Print(screen, rows[idx], x, sy, cw, tview.AlignLeft, tview.Styles.PrimaryTextColor)
+			// textColor is the default for rows carrying no tag of their
+			// own: the theme's conversation_fg, not the chrome global.
+			tview.Print(screen, rows[idx], x, sy, cw, tview.AlignLeft, p.textColor)
 		}
 	}
 	if hasTrack {

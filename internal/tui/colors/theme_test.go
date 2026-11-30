@@ -288,3 +288,107 @@ func TestSurroundColorEmptyIsTerminalDefault(t *testing.T) {
 		t.Errorf("empty ConversationBg → %v, want tcell.ColorDefault", got)
 	}
 }
+
+// TestThemeForegrounds pins the two default foregrounds. The conversation's
+// text is white on the builtins' black pane in both variants; the surround's
+// chrome foreground follows the surface it sits on — white on the dark grey,
+// dark on the light one. That second value is what keeps a light theme
+// readable: untagged chrome (input text, todo content, picker items, modal
+// labels) used to be hardcoded white and vanished on a light surround.
+func TestThemeForegrounds(t *testing.T) {
+	dark, light := NewDarkTheme(), NewLightTheme()
+	cases := []struct {
+		name        string
+		th          Theme
+		wantConvHex string
+		wantSurrHex string
+	}{
+		{"dark", dark, "#ffffff", "#ffffff"},
+		{"light", light, "#ffffff", "#333333"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.th.ConversationFg != tc.wantConvHex {
+				t.Errorf("ConversationFg = %q, want %q", tc.th.ConversationFg, tc.wantConvHex)
+			}
+			if tc.th.SurroundFg != tc.wantSurrHex {
+				t.Errorf("SurroundFg = %q, want %q", tc.th.SurroundFg, tc.wantSurrHex)
+			}
+			if got := tc.th.ConversationFgColor(); got != tcell.GetColor(tc.wantConvHex) {
+				t.Errorf("ConversationFgColor = %v, want %v", got, tcell.GetColor(tc.wantConvHex))
+			}
+			if got := tc.th.SurroundFgColor(); got != tcell.GetColor(tc.wantSurrHex) {
+				t.Errorf("SurroundFgColor = %v, want %v", got, tcell.GetColor(tc.wantSurrHex))
+			}
+		})
+	}
+	// The light surround's foreground must differ from the dark one: the whole
+	// point is that the chrome text follows the surface.
+	if light.SurroundFgColor() == dark.SurroundFgColor() {
+		t.Error("light and dark surround foregrounds should differ")
+	}
+}
+
+// TestForegroundColorResolvers pins the sentinel and the NO_COLOR rule: an
+// empty foreground is the terminal's own, and NO_COLOR leaves the terminal's
+// appearance alone whatever the fields say — matching SurroundColor.
+func TestForegroundColorResolvers(t *testing.T) {
+	cases := []struct {
+		name     string
+		th       Theme
+		wantConv tcell.Color
+		wantSurr tcell.Color
+	}{
+		{
+			name:     "hex resolves",
+			th:       Theme{ConversationFg: "#101010", SurroundFg: "#202020"},
+			wantConv: tcell.GetColor("#101010"),
+			wantSurr: tcell.GetColor("#202020"),
+		},
+		{
+			name:     "empty is the terminal default",
+			th:       Theme{},
+			wantConv: tcell.ColorDefault,
+			wantSurr: tcell.ColorDefault,
+		},
+		{
+			name:     "no color leaves the terminal alone",
+			th:       Theme{ConversationFg: "#ffffff", SurroundFg: "#ffffff", NoColor: true},
+			wantConv: tcell.ColorDefault,
+			wantSurr: tcell.ColorDefault,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.th.ConversationFgColor(); got != tc.wantConv {
+				t.Errorf("ConversationFgColor = %v, want %v", got, tc.wantConv)
+			}
+			if got := tc.th.SurroundFgColor(); got != tc.wantSurr {
+				t.Errorf("SurroundFgColor = %v, want %v", got, tc.wantSurr)
+			}
+		})
+	}
+}
+
+// TestFgTag pins the tag spelling for a caller-resolved colour, including the
+// opt-out: tcell.ColorDefault (what NO_COLOR resolves to) must leave the text
+// untagged rather than emitting a tag that pins a colour over the terminal's
+// own.
+func TestFgTag(t *testing.T) {
+	cases := []struct {
+		name string
+		c    tcell.Color
+		want string
+	}{
+		{"resolved hex", tcell.GetColor("#7f6f00"), "[#7F6F00]Tool:[-]"},
+		{"terminal default", tcell.ColorDefault, "Tool:"},
+		{"unset", tcell.ColorReset, "Tool:"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := FgTag(tc.c, "Tool:"); got != tc.want {
+				t.Errorf("FgTag(%v, %q) = %q, want %q", tc.c, "Tool:", got, tc.want)
+			}
+		})
+	}
+}

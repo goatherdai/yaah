@@ -375,3 +375,93 @@ func TestLoad_AbsentVersusEmptyStillDistinct(t *testing.T) {
 		t.Fatal("Load accepted the empty string for a non-sentinel key")
 	}
 }
+
+// TestLoad_Foregrounds pins the two foreground keys the light-surface fix
+// added: absent keeps the template, an override merges, and the three failure
+// states (null, malformed hex, empty string) are hard errors. Neither key
+// carries the empty-string sentinel the two background keys document — an
+// empty foreground resolves to the terminal default and would silently
+// disappear, which is exactly what the loader exists to prevent.
+func TestLoad_Foregrounds(t *testing.T) {
+	base := NewDarkTheme()
+
+	t.Run("absent keeps the template", func(t *testing.T) {
+		clearLoaderEnv(t)
+		th, err := Load(writeTheme(t, "heading: \"#ff0000\"\n"))
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if th.ConversationFg != base.ConversationFg {
+			t.Errorf("conversation_fg = %q, want template %q", th.ConversationFg, base.ConversationFg)
+		}
+		if th.SurroundFg != base.SurroundFg {
+			t.Errorf("surround_fg = %q, want template %q", th.SurroundFg, base.SurroundFg)
+		}
+	})
+
+	t.Run("override merges", func(t *testing.T) {
+		clearLoaderEnv(t)
+		th, err := Load(writeTheme(t, "conversation_fg: \"#f0f0f0\"\nsurround_fg: \"#333333\"\n"))
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if th.ConversationFg != "#f0f0f0" {
+			t.Errorf("conversation_fg = %q, want #f0f0f0", th.ConversationFg)
+		}
+		if th.SurroundFg != "#333333" {
+			t.Errorf("surround_fg = %q, want #333333", th.SurroundFg)
+		}
+		// The resolvers read the merged value, not the template's.
+		if got := th.SurroundFgColor(); got != tcell.GetColor("#333333") {
+			t.Errorf("SurroundFgColor = %v, want #333333", got)
+		}
+		if got := th.ConversationFgColor(); got != tcell.GetColor("#f0f0f0") {
+			t.Errorf("ConversationFgColor = %v, want #f0f0f0", got)
+		}
+	})
+
+	t.Run("null rejected with the quoting hint", func(t *testing.T) {
+		for _, key := range []string{"conversation_fg", "surround_fg"} {
+			t.Run(key, func(t *testing.T) {
+				clearLoaderEnv(t)
+				// An unquoted value is consumed as a comment, so the key is
+				// present and null — the case a *string would silently treat
+				// as omitted.
+				_, err := Load(writeTheme(t, key+": #333333\n"))
+				if err == nil {
+					t.Fatalf("Load accepted a null %s", key)
+				}
+				if !strings.Contains(err.Error(), "quote the value") {
+					t.Errorf("error %q does not carry the quoting fix", err)
+				}
+			})
+		}
+	})
+
+	t.Run("malformed hex rejected", func(t *testing.T) {
+		for _, body := range []string{
+			"conversation_fg: \"#12345\"\n",
+			"surround_fg: \"333333\"\n",
+		} {
+			clearLoaderEnv(t)
+			if _, err := Load(writeTheme(t, body)); err == nil {
+				t.Fatalf("Load accepted malformed colour: %s", body)
+			}
+		}
+	})
+
+	t.Run("empty string rejected", func(t *testing.T) {
+		for _, key := range []string{"conversation_fg", "surround_fg"} {
+			t.Run(key, func(t *testing.T) {
+				clearLoaderEnv(t)
+				_, err := Load(writeTheme(t, key+": \"\"\n"))
+				if err == nil {
+					t.Fatalf("Load accepted the empty string for %s", key)
+				}
+				if !strings.Contains(err.Error(), "only a sentinel for surround_bg and conversation_bg") {
+					t.Errorf("error %q does not explain the sentinel rule", err)
+				}
+			})
+		}
+	})
+}

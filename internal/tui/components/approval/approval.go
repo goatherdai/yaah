@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/rivo/tview"
 )
 
@@ -21,11 +22,22 @@ const modalPageName = "approval_modal"
 //	bg — the chrome background the caller resolved from its theme
 //	     (Theme.SurroundColor), like the other modals; the modal carries
 //	     no theme of its own.
-func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswer func(bool), bg tcell.Color) {
-	text := fmt.Sprintf("[yellow]Approve tool call?[-]\n\n"+
-		"[white]Tool:[-] %s\n"+
-		"[white]Args:[-] %s\n\n"+
-		"[dim]Enter: Approve  Esc: Deny[-]", name, args)
+//	fg — the foreground for the untagged "Tool:"/"Args:" labels, resolved
+//	     the same way (Theme.SurroundFgColor). A hardcoded white here was
+//	     invisible on a light surround.
+//	accent — the yellow-role accent the header takes (the caller's
+//	     TasksPaneBorder: #ffff00 on the dark theme, the tuned yellow on a
+//	     light one). tcell.ColorDefault, which NO_COLOR resolves it to,
+//	     renders the header untagged instead of pinning a colour over the
+//	     terminal's own.
+func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswer func(bool), bg, fg, accent tcell.Color) {
+	text := fmt.Sprintf("%s\n\n"+
+		"%s %s\n"+
+		"%s %s\n\n"+
+		"[dim]Enter: Approve  Esc: Deny[-]",
+		colors.FgTag(accent, "Approve tool call?"),
+		colors.FgTag(fg, "Tool:"), name,
+		colors.FgTag(fg, "Args:"), args)
 
 	modal := tview.NewModal().
 		SetText(text).

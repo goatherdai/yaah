@@ -270,7 +270,7 @@ func (t *App) showCommandList() {
 	}, func() {
 		t.App.SetFocus(t.Input)
 		t.focus = focusNormal
-	})
+	}, t.Theme.SurroundFgColor())
 	t.focus = focusCommandPalette
 }
 

@@ -28,10 +28,12 @@ type Theme struct {
 
 	// ConversationBg fills the conversation pane. True black, not ANSI
 	// ColorBlack: terminal themes may remap ANSI color 0, and the
-	// conversation's colours are picked against black. Set in both
-	// variants — the pane reads as the same dark surface on a light
-	// theme. Empty is a legal-but-not-recommended sentinel: it resolves
-	// to tcell.ColorDefault, i.e. the terminal's own background showing
+	// conversation's colours are picked against black. Both BUILTINS set
+	// it black — the pane reads as the same dark surface on a light
+	// theme — but a theme file may set a light pane: untagged text then
+	// takes ConversationFg, so a light surface still reads. Empty is a
+	// legal-but-not-recommended sentinel: it resolves to
+	// tcell.ColorDefault, i.e. the terminal's own background showing
 	// through the conversation — the transparent-pane regression of
 	// 0.223.0. buildUI guards it and paints true black instead.
 	ConversationBg string
@@ -46,6 +48,22 @@ type Theme struct {
 	// available as an opt-out; SurroundColor also resolves to it when
 	// NO_COLOR is set, so the convention wins over the configured grey.
 	SurroundBg string
+
+	// ConversationFg is the default foreground for untagged conversation
+	// text — plain assistant markdown, which carries no colour tag of its
+	// own. It is theme-derived rather than taken from the tview global
+	// (see Pane.textColor): the conversation is a surface of its own, so a
+	// theme can pair a light ConversationBg with a dark foreground and
+	// still read, while the global stays chrome.
+	ConversationFg string
+
+	// SurroundFg is the default foreground for untagged chrome sitting on
+	// the surround: input text, todo content, picker main text, modal
+	// labels, and the tview.Styles.PrimaryTextColor fallback buildUI
+	// publishes for any widget that tags nothing. It exists for the same
+	// reason as ConversationFg in the other direction — a light surround
+	// with the old hardcoded white made every one of those unreadable.
+	SurroundFg string
 
 	// --- Harness wake ---
 	// WatchFire paints a fired-watch transcript row: its icon and the
@@ -167,7 +185,9 @@ func NewDarkTheme() Theme {
 		Error:              "#ff5555",
 		Connected:          "#00ffff",
 		ConversationBg:     "#000000",
+		ConversationFg:     "#ffffff",
 		SurroundBg:         "#262626",
+		SurroundFg:         "#ffffff",
 		InputBorder:        "#ff00ff",
 		InfoPaneBorder:     "#00ffff",
 		TasksPaneBorder:    "#ffff00",
@@ -199,7 +219,9 @@ func NewLightTheme() Theme {
 		Error:              "#d70000",
 		Connected:          "#005faf",
 		ConversationBg:     "#000000",
+		ConversationFg:     "#ffffff",
 		SurroundBg:         "#dcdcdc",
+		SurroundFg:         "#333333",
 		InputBorder:        "#d75f87",
 		InfoPaneBorder:     "#005faf",
 		TasksPaneBorder:    "#7f6f00",
@@ -252,6 +274,18 @@ func bgColor(hex string) tcell.Color {
 	return tcell.GetColor(hex)
 }
 
+// fgColor resolves a foreground hex, where the empty string is the sentinel
+// for the terminal's own foreground (tcell.ColorDefault). Unlike the two
+// background keys the loader refuses an empty foreground, so only a
+// hand-built Theme reaches this — where the terminal's default is still the
+// honest answer.
+func fgColor(hex string) tcell.Color {
+	if hex == "" {
+		return tcell.ColorDefault
+	}
+	return tcell.GetColor(hex)
+}
+
 // ConversationColor is the conversation pane's fill.
 func (th *Theme) ConversationColor() tcell.Color { return bgColor(th.ConversationBg) }
 
@@ -267,6 +301,29 @@ func (th *Theme) SurroundColor() tcell.Color {
 		return tcell.ColorDefault
 	}
 	return bgColor(th.SurroundBg)
+}
+
+// ConversationFgColor is the default foreground for untagged conversation
+// text. NO_COLOR resolves to the terminal's own foreground, matching
+// SurroundColor's convention: the opt-out means leaving the terminal's
+// appearance alone, foregrounds included.
+func (th *Theme) ConversationFgColor() tcell.Color {
+	if th.NoColor {
+		return tcell.ColorDefault
+	}
+	return fgColor(th.ConversationFg)
+}
+
+// SurroundFgColor is the default foreground for untagged chrome on the
+// surround — input text, todo content, picker main text, modal labels, and
+// the tview.Styles.PrimaryTextColor fallback. It resolves NO_COLOR and the
+// empty string exactly like SurroundColor does, so the opt-out stays one rule
+// rather than a per-widget check.
+func (th *Theme) SurroundFgColor() tcell.Color {
+	if th.NoColor {
+		return tcell.ColorDefault
+	}
+	return fgColor(th.SurroundFg)
 }
 
 func (th *Theme) ToolHex(name string) string {
@@ -288,6 +345,19 @@ func (th *Theme) Tag(color, text string) string {
 		return text
 	}
 	return "[" + color + "]" + text + "[-]"
+}
+
+// FgTag spells a foreground tag for an already-resolved colour, for a
+// component that carries no theme of its own (the approval and help modals
+// take caller-resolved colours). tcell.ColorDefault — what NO_COLOR resolves
+// every theme colour to — is spelled as no tag at all, so an opted-out
+// overlay renders plain text rather than pinning an explicit colour over the
+// terminal's own.
+func FgTag(c tcell.Color, text string) string {
+	if c == tcell.ColorDefault || !c.Valid() {
+		return text
+	}
+	return "[" + c.CSS() + "]" + text + "[-]"
 }
 
 func (th *Theme) TagBold(color, text string) string {
