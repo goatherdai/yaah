@@ -180,6 +180,7 @@ func workflowProgressMsg(p exec.ProgressEvent) *control.WorkflowProgress {
 		m.State = "cancelled"
 	case exec.EventRunFinished:
 		m.State = "finished"
+		m.RunStatus = string(p.RunStatus)
 	case exec.EventBudgetExceeded:
 		m.State = "finished"
 		m.Reason = "budget exceeded"

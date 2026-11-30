@@ -98,9 +98,15 @@ type WorkflowProgress struct {
 	// Attempt is the 1-based attempt ordinal when State is "running"; 0
 	// otherwise.
 	Attempt int
-	// Reason is the terminal fact's cause (failed/skipped/cancelled); empty
-	// otherwise.
+	// Reason is the terminal fact's cause (failed/skipped/cancelled), and on
+	// a finished run the run's own account of why it ended; empty otherwise.
 	Reason string
+	// RunStatus is the finished run's disposition ("succeeded", "failed",
+	// "aborted", "cancelled", "budget_exceeded") when State is "finished";
+	// empty otherwise. A view needs it because a run-level failure need not be
+	// any node's failure: the linearity guard and the abort residue fail a run
+	// whose nodes all ended cleanly, and that fact can arrive with no reason.
+	RunStatus string
 }
 
 func (*WorkflowProgress) marker() {}
