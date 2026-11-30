@@ -6,6 +6,8 @@ import (
 	"fmt"
 
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/toolcontract"
+	"github.com/goatherdai/yaah/internal/types"
 )
 
 // BashTool runs a shell command and returns its stdout.
@@ -55,6 +57,10 @@ func (t *BashTool) Execute(ctx context.Context, args string) (string, error) {
 	if params.Command == "" {
 		return "", fmt.Errorf("bash: command is required")
 	}
+	// Report a possible workspace mutation on the per-execution supervision
+	// sink. The intent-loop reads it instead of guessing from the tool name,
+	// so read-only shell turns stay non-progress (yaah-0sev).
+	toolcontract.SetSupervisionMeta(ctx, types.SupervisionKeyShellMayMutate, shellMayMutate(args))
 
 	// Best-effort dangerous-command guard (NOT a security boundary). It gates
 	// the verb, not substrings inside a read-only command's data arguments.

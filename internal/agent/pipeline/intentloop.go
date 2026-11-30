@@ -40,7 +40,7 @@ type IntentLoopError struct {
 }
 
 func (e IntentLoopError) Error() string {
-	return fmt.Sprintf("intent loop: the assistant re-announced the same plan %d turns in a row without changing the workspace or advancing delegated work — halting (steer %d, halt %d); progress is a workspace change (an edit, a commit, a dependency change, a plan update, a background process started) or a coordination step that moves already-delegated work — a dispatch, a cancel that cancelled a job, a report page with content, a settle, a wait that fired — while a timed-out or interrupted wait, a report page past the end of a report, a list, and a cancel of a finished job are not",
+	return fmt.Sprintf("intent loop: the assistant re-announced the same plan %d turns in a row without changing the workspace or advancing delegated work — halting (steer %d, halt %d); progress is a workspace change (an edit, a commit, a dependency change, a plan update, a background process started, a shell command that may change files) or a coordination step that moves already-delegated work — reading a report page with content, a cancel that cancelled a job, a settle, a wait that fired — while a fresh dispatch that only starts a job, a timed-out or interrupted wait, a report page past the end of a report, a list, and a cancel of a finished job are not",
 		e.Streak, e.Steer, e.Halt)
 }
 
@@ -506,6 +506,28 @@ func delegateProgress(r ToolResult) bool {
 	return strings.TrimSpace(head) != ""
 }
 
+// backgroundDispatchOnly reports a delegate that merely STARTED a job: it has
+// background:true in the request and only a fresh job_id in the reply. Starting
+// work is not evidence that already-delegated work advanced, so it must not
+// reset the intent-loop streak; the later status/wait/supervise call does
+// (yaah-hffa). Keeping this out of the pure madeProgress rule preserves the
+// per-call classification tests and the er3w inspection guardrails.
+func backgroundDispatchOnly(r ToolResult) bool {
+	if r.Name != "delegate" {
+		return false
+	}
+	var args struct {
+		Background bool `json:"background"`
+	}
+	if json.Unmarshal([]byte(r.Args), &args) != nil || !args.Background {
+		return false
+	}
+	var result struct {
+		JobID string `json:"job_id"`
+	}
+	return json.Unmarshal([]byte(r.Result), &result) == nil && result.JobID != ""
+}
+
 // dispatchFailed reports whether a dispatch-family result says IN BAND that the
 // run produced nothing usable: {"error": ...} (a timeout, stuck, or cancelled
 // dispatch) or a status head of "error" (the run, or its finalization, did not
@@ -543,6 +565,12 @@ func madeProgress(r ToolResult) bool {
 		return true
 	}
 	switch r.Name {
+	case "bash", "powershell":
+		// A shell tool that observed a possible workspace mutation reports it
+		// on the supervision sink (yaah-0sev). Read-only commands never set the
+		// fact, so this is not a blanket "bash is progress" rule.
+		mayMutate, ok := r.Meta[types.SupervisionKeyShellMayMutate].(bool)
+		return ok && mayMutate
 	case "git":
 		var p struct {
 			Action string `json:"action"`
@@ -688,6 +716,9 @@ func (m *IntentLoopMiddleware) sameIntent(tokens map[string]struct{}) bool {
 
 func (m *IntentLoopMiddleware) PostTool(ctx context.Context, results []ToolResult, step *Step) (*Step, error) {
 	for _, r := range results {
+		if backgroundDispatchOnly(r) {
+			continue
+		}
 		if madeProgress(r) {
 			// The plan changed the workspace: any following preamble is
 			// a new attempt, not a repetition.
@@ -711,8 +742,8 @@ func (m *IntentLoopMiddleware) PostTool(ctx context.Context, results []ToolResul
 // it round the same loop.
 func intentSteerMessage(streak int) string {
 	return fmt.Sprintf("[STEER] You have re-announced the same plan %d turns in a row without changing the workspace or advancing delegated work. "+
-		"Progress is a workspace change — an edit, a commit, a dependency change, a plan update, a background process started — or a coordination step that MOVES already-delegated work: dispatch a sub-agent (delegate), read the report it produced (subagent_jobs status, proposal show), supervise it (supervise), settle it (proposal select/apply/release/discard), or block on it (wait_for, subagent_jobs wait). "+
-		"A step that hands back the state you already had does not count: a wait that timed out or was interrupted, a report page past the end of the report, a list, or a cancel of a job that had already finished. "+
+		"Progress is a workspace change — an edit, a commit, a shell command that may change files, a dependency change, a plan update, a background process started — or a coordination step that MOVES already-delegated work: read the report a sub-agent produced (subagent_jobs status, proposal show), supervise it (supervise), settle it (proposal select/apply/release/discard), or block on it (wait_for, subagent_jobs wait). "+
+		"A step that hands back the state you already had does not count: starting a fresh dispatch that only returns a job_id, a wait that timed out or was interrupted, a report page past the end of the report, a list, or a cancel of a job that had already finished. "+
 		"Do one of those now, or conclude with what you already know. Another pass of reading the same material will not add information.", streak)
 }
 

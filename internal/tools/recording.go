@@ -447,6 +447,25 @@ func conflictWorkspaceRel(ws Workspace, abs string) string {
 }
 
 // shellMayMutate is deliberately conservative about what counts as evidence:
+// powershellMayMutate reports whether a PowerShell command may change the
+// workspace. Native write cmdlets are not POSIX verbs, so the shell classifier
+// alone would score real PowerShell edits as read-only (yaah-0sev review).
+// Anything the POSIX classifier recognizes still counts as well.
+func powershellMayMutate(cmd string) bool {
+	lower := strings.ToLower(cmd)
+	for _, cmdlet := range []string{
+		"set-content", "add-content", "clear-content", "remove-item",
+		"new-item", "copy-item", "move-item", "rename-item", "set-item",
+		"out-file", "tee-object", "new-itemproperty", "set-itemproperty",
+		"remove-itemproperty", "export-csv", "export-clixml",
+	} {
+		if strings.Contains(lower, cmdlet) {
+			return true
+		}
+	}
+	return shellCommandMayMutate(cmd)
+}
+
 // a shell command that may write is recorded as an unknown mutation rather than
 // letting it disappear from the conflict view.
 func shellMayMutate(args string) bool {
@@ -489,7 +508,7 @@ func shellCommandMayMutate(cmd string) bool {
 		switch {
 		case (word == "sed" || word == "perl") && (next == "-i" || strings.HasPrefix(next, "-i")):
 			return true
-		case word == "git" && (next == "apply" || next == "checkout" || next == "commit" || next == "clean" || next == "reset" || next == "stash"):
+		case word == "git" && (next == "add" || next == "apply" || next == "checkout" || next == "commit" || next == "clean" || next == "push" || next == "pull" || next == "reset" || next == "stash"):
 			return true
 		case word == "go" && (next == "generate" || next == "build" || next == "mod"):
 			return true

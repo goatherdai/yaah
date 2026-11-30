@@ -414,7 +414,9 @@ without progress — no workspace change and no coordination step that advanced
 delegated work. It steers after `intent_steer_after` (default 3) turns and
 halts after `intent_halt_after` (default 8), catching the paraphrased,
 read-only loops `loop_detection` cannot see. A coordinator loop is never
-steered, and progress requires evidence.
+steered, and progress requires evidence: a shell command counts only when the
+tool reports a possible workspace mutation, and a background `delegate` counts
+only when its result is later consumed, not when it merely returns a job id.
 
 #### EvidenceGuardMiddleware (`pipeline/evidence_guard.go`)
 

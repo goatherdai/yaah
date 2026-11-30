@@ -268,6 +268,12 @@ const (
 	// tool sets to report whether its target file existed before the
 	// call (bool).
 	SupervisionKeyFileExisted = "file_existed"
+
+	// SupervisionKeyShellMayMutate is set by the shell tools when the command
+	// they ran may have changed the workspace. It is a conservative admission
+	// (a build may only write a cache), but it lets the intent-loop distinguish
+	// a shell-driven change from a read-only shell turn (yaah-0sev).
+	SupervisionKeyShellMayMutate = "shell_may_mutate"
 )
 
 // ToolSchemaRef is the declaration SchemaRef for a tool name, the shape

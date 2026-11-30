@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/goatherdai/yaah/internal/types"
 )
 
 // TestShellTool_RunsInValidatorWorkDir pins the change that makes isolated
@@ -276,5 +278,91 @@ func TestBashTool_timeoutKillsShellChildren(t *testing.T) {
 	}
 	if !errors.Is(err, ToolTimeoutError{}) {
 		t.Fatalf("error = %v, want ToolTimeoutError", err)
+	}
+}
+
+// TestBashTool_ReportsShellMutationFact pins yaah-0sev: the shell tool reports
+// whether its command may have changed the workspace, so the intent-loop can
+// count shell-driven work without treating every bash call as progress.
+func TestShellMutationClassification(t *testing.T) {
+	for _, tc := range []struct {
+		command string
+		want    bool
+	}{
+		{"rm -f x.go", true},
+		{"git add -A && git commit -m x", true},
+		{"git push origin main", true},
+		{"sed -i 's/a/b/' x.go", true},
+		{"gh pr view 597 --json comments", false},
+		{"git status --porcelain", false},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			args, err := json.Marshal(map[string]any{"command": tc.command})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := shellMayMutate(string(args)); got != tc.want {
+				t.Errorf("shellMayMutate(%q) = %v, want %v", tc.command, got, tc.want)
+			}
+		})
+	}
+}
+
+// metaOnlyWorkspace refuses every execution: the supervision-fact test must
+// never run a real shell command on the developer's machine.
+type metaOnlyWorkspace struct{ Workspace }
+
+func (metaOnlyWorkspace) Shell() (string, string) { return "sh", "-c" }
+
+func (metaOnlyWorkspace) Exec(context.Context, ExecRequest) (ExecResult, error) {
+	return ExecResult{ExitCode: -1}, errors.New("exec disabled in test")
+}
+
+// TestBashTool_ReportsShellMutationFact pins the seam from the tool to the
+// intent-loop without executing anything: BashTool.Execute sets the fact on
+// the supervision sink before handing the command to the workspace.
+func TestBashTool_ReportsShellMutationFact(t *testing.T) {
+	for _, tc := range []struct {
+		command string
+		want    bool
+	}{
+		{"rm -f x.go", true},
+		{"git status --porcelain", false},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			meta := map[string]any{}
+			ctx := WithSupervisionMeta(context.Background(), &meta)
+			bt := &BashTool{WS: metaOnlyWorkspace{}}
+			args, err := json.Marshal(map[string]any{"command": tc.command, "timeout": 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := bt.Execute(ctx, string(args)); err == nil {
+				t.Fatal("the stub workspace was expected to refuse execution")
+			}
+			got, ok := meta[types.SupervisionKeyShellMayMutate].(bool)
+			if !ok || got != tc.want {
+				t.Errorf("shell_may_mutate = %v (present %v), want %v", got, ok, tc.want)
+			}
+		})
+	}
+}
+
+// TestPowerShellMutationClassification pins native PowerShell write cmdlets,
+// which the POSIX shell classifier does not recognize.
+func TestPowerShellMutationClassification(t *testing.T) {
+	for _, tc := range []struct {
+		command string
+		want    bool
+	}{
+		{"Set-Content -Path x.go -Value 'a'", true},
+		{"Remove-Item -Recurse .scratch", true},
+		{"Get-Content x.go", false},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			if got := powershellMayMutate(tc.command); got != tc.want {
+				t.Errorf("powershellMayMutate(%q) = %v, want %v", tc.command, got, tc.want)
+			}
+		})
 	}
 }
