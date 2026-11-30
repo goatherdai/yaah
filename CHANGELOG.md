@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.243.0](https://github.com/goatherdai/yaah/compare/v0.242.0...v0.243.0) (2026-11-30)
+
+
+### Features
+
+* **themes:** port Dracula, Catppuccin Mocha/Latte, Nord, Gruvbox Dark ([#582](https://github.com/goatherdai/yaah/issues/582)) ([e36fd83](https://github.com/goatherdai/yaah/commit/e36fd837b24b92b899f7ad37943731aba7d1d177))
+
 ## [0.242.0](https://github.com/goatherdai/yaah/compare/v0.241.1...v0.242.0) (2026-11-30)
 
 
