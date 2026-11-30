@@ -36,5 +36,5 @@ TUI startup (`yaah tui` only — it never blocks other commands).
 Every colour must be a quoted `#RRGGBB` — an unquoted `#` starts a YAML
 comment, and the loader rejects the resulting empty value rather than
 silently keeping the default. One YAML document per file; unknown keys are
-rejected. The two background keys (`conversation_bg`, `surround_bg`) also
-accept `""` as a sentinel for the terminal's own background.
+rejected. `surround_bg` also accepts `""` as a sentinel for the terminal's
+own background; `conversation_bg: ""` is accepted but the pane guards it and paints true black.
