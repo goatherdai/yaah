@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.239.3](https://github.com/goatherdai/yaah/compare/v0.239.2...v0.239.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* **workflow:** stop discovery from walking past the project root (yaah-1558.3) ([#555](https://github.com/goatherdai/yaah/issues/555)) ([c9addef](https://github.com/goatherdai/yaah/commit/c9addefe7d36a23f62faede0fa0af388fd8f3962))
+
+
+### Code Refactoring
+
+* **types:** one Usage.Accumulate fold for all token aggregation (yaah-70ay.5) ([#549](https://github.com/goatherdai/yaah/issues/549)) ([fb4d421](https://github.com/goatherdai/yaah/commit/fb4d42118ad52e778cb04a1a2665fd048660e3ec))
+
 ## [0.239.2](https://github.com/goatherdai/yaah/compare/v0.239.1...v0.239.2) (2026-11-30)
 
 
