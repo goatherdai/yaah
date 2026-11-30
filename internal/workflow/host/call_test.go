@@ -388,10 +388,18 @@ spec:
 	// The child's artifact belongs to the child's own Result; the parent folds
 	// the child's value, not its files. The file on disk is what pins the
 	// inherited root. The child id 'workflow:caller!steps.sub' sanitizes (the
-	// minted ':'), so its segment carries the collision-proof digest.
+	// minted ':'), so its segment carries the collision-proof digest — and the
+	// caller is one-shot (no store), so the deterministic minted form also
+	// carries a per-execution nonce (Robin round 2 on PR #590). Locate the
+	// directory by its stable prefix; exactly one run happened here.
 	childID := "workflow:caller!steps.sub"
 	sum := sha256.Sum256([]byte(childID))
-	want := filepath.Join(ws, ".yaah", "workflow-artifacts", "workflow-caller!steps.sub-"+hex.EncodeToString(sum[:])[:8], "artifacts", "child.md")
+	prefix := filepath.Join(ws, ".yaah", "workflow-artifacts", "workflow-caller!steps.sub-"+hex.EncodeToString(sum[:])[:8])
+	matches, gerr := filepath.Glob(prefix + "-*")
+	if gerr != nil || len(matches) != 1 {
+		t.Fatalf("child artifact directory: glob %q = %v (err %v), want exactly one", prefix+"-*", matches, gerr)
+	}
+	want := filepath.Join(matches[0], "artifacts", "child.md")
 	data, rerr := os.ReadFile(want)
 	if rerr != nil {
 		t.Fatalf("reading the child artifact at %s: %v", want, rerr)

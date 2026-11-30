@@ -986,7 +986,18 @@ func artifactRootOf(opts Options, runID string) string {
 	if opts.ArtifactRoot != "" {
 		return opts.ArtifactRoot
 	}
-	return defaultArtifactRoot(opts.WorkspaceRoot, runID)
+	root := defaultArtifactRoot(opts.WorkspaceRoot, runID)
+	// A one-shot run (no store) with the deterministic minted id
+	// "workflow:<graph>" would otherwise reuse ONE directory across runs of
+	// the same document and silently overwrite the previous run's artifacts —
+	// the only persisted output of a one-shot run (Robin round 2 on PR #590).
+	// Fold a per-execution nonce into the directory for that form only:
+	// durable runs carry a unique id (runIdentify adds a timestamp/random), so
+	// their directories stay stable and a resume repairs in place.
+	if root != "" && opts.Store == nil && strings.HasPrefix(runID, "workflow:") {
+		root += fmt.Sprintf("-%x", time.Now().UnixNano())
+	}
+	return root
 }
 
 // defaultArtifactRoot is <workspace>/.yaah/workflow-artifacts/<run-id>/. The
@@ -1016,13 +1027,15 @@ func defaultArtifactRoot(workspace, runID string) string {
 // parent id and a node path with — and everything else, a ':' from a minted id
 // or a separator from a caller's --run-id, becomes '-'. filepath.IsLocal then
 // rejects the forms that name a directory other than a child ("", ".", "..").
-// The cap keeps the segment inside every filesystem's name limit; run ids are
-// short in practice (a graph name plus a timestamp). When sanitizing changes
-// the id — a replaced character or a truncation — a short digest of the
-// ORIGINAL id rides the segment, so two distinct ids that sanitize alike
-// ("a/b" and "a-b", two long ids with one prefix) still name distinct
-// directories instead of overwriting each other's artifacts (Robin on PR
-// #590).
+// The cap keeps the segment inside every filesystem's name limit. A one-shot
+// run's minted id is just "workflow:<graph-name>" (no timestamp — runIdentify
+// adds one only for durable runs), so per-execution uniqueness for that form
+// is artifactRootOf's job, not this function's. When sanitizing changes
+// the id — a replaced character, a trimmed trailing dot, or a truncation — a
+// short digest of the ORIGINAL id rides the segment, so two distinct ids that
+// sanitize alike ("a/b" and "a-b", "a." and "a", two long ids with one prefix)
+// still name distinct directories instead of overwriting each other's
+// artifacts (Robin on PR #590).
 func artifactRunSegment(runID string) (string, bool) {
 	var b strings.Builder
 	for _, r := range runID {
@@ -1036,18 +1049,24 @@ func artifactRunSegment(runID string) (string, bool) {
 	}
 	name := b.String()
 	const maxSegment = 120
+	// A name may not end in '.': Windows drops the trailing dot, which would
+	// make the directory the segment names differ from the one recorded.
+	// Trim BEFORE deciding whether sanitizing changed the id, so ids that
+	// differ only by trailing dots ("a." vs "a") still get distinct digests
+	// (Robin round 2 on PR #590).
+	trimmed := strings.TrimRight(name, ".")
+	if trimmed == "" {
+		return "", false
+	}
 	suffix := ""
-	if name != runID || len(name) > maxSegment {
+	if trimmed != runID || len(name) > maxSegment {
 		sum := sha256.Sum256([]byte(runID))
 		suffix = "-" + hex.EncodeToString(sum[:])[:8]
 	}
-	if len(name)+len(suffix) > maxSegment {
-		name = name[:maxSegment-len(suffix)]
+	if len(trimmed)+len(suffix) > maxSegment {
+		trimmed = trimmed[:maxSegment-len(suffix)]
 	}
-	name += suffix
-	// A name may not end in '.': Windows drops the trailing dot, which would
-	// make the directory the segment names differ from the one recorded.
-	name = strings.TrimRight(name, ".")
+	name = trimmed + suffix
 	if !filepath.IsLocal(name) {
 		return "", false
 	}

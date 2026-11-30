@@ -533,6 +533,47 @@ func TestEmitArtifactDefaultsToWorkspaceRoot(t *testing.T) {
 	}
 }
 
+// TestOneShotRunsDoNotShareAnArtifactDirectory pins that two one-shot runs of
+// the SAME document (no --state, no --run-id: exec mints the deterministic id
+// "workflow:<graph>") write to DISTINCT default artifact directories — the
+// artifact is the only persisted output of a one-shot run, and a re-run must
+// not silently overwrite the previous one's (Robin round 2 on PR #590).
+func TestOneShotRunsDoNotShareAnArtifactDirectory(t *testing.T) {
+	y := strings.Replace(specHead, "%s", "oneshot", 1) + `  steps:
+    - id: note
+      kind: emit
+      value: text
+      path: out/note.md
+`
+	ws := t.TempDir()
+	runOnce := func() string {
+		res, err := Execute(context.Background(), Options{
+			Graph:         graphFromYAML(t, y),
+			Runner:        (&recorder{}).run,
+			WorkspaceRoot: ws,
+		})
+		if err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		if res.Run.Status != exec.RunSucceeded {
+			t.Fatalf("status = %s (%s)", res.Run.Status, res.Run.Reason)
+		}
+		if len(res.Artifacts) != 1 {
+			t.Fatalf("artifacts = %v, want one written", res.Artifacts)
+		}
+		return res.Artifacts[0].Path
+	}
+	first, second := runOnce(), runOnce()
+	if first == second {
+		t.Errorf("two one-shot runs of one document share the artifact path %q", first)
+	}
+	for _, p := range []string{first, second} {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("artifact %s not written: %v", p, err)
+		}
+	}
+}
+
 // TestEmitArtifactExplicitRootWins pins that a configured root is never
 // overridden by the default: both roots are offered, and the file lands under
 // the configured one with nothing written under the workspace.

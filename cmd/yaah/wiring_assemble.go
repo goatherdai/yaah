@@ -236,7 +236,7 @@ func newSessionFromStages(lc *sessionConfig, opts SessionOptions, ws *workspaceS
 			if mErr != nil {
 				data = []byte(fmt.Sprintf(`{"status":"error","dispatch_id":%q,"error":%q}`, job.ID, mErr.Error()))
 			}
-			return sess.deliverWakeResult(string(data), fmt.Sprintf("delegate %s %s", job.ID, job.Status))
+			return sess.deliverWakeResult(string(data), fmt.Sprintf("background job %s %s", job.ID, job.Status))
 		})
 	}
 	sess.seedRestoredUsage(loop.usage)

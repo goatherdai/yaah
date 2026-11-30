@@ -97,8 +97,10 @@ Flags:
   --param key=value    bind a declared parameter for resolution (the run's own
                        recorded values are what it executes under)
   --artifact-root dir  where emit artifact paths are resolved; empty uses the
-                       run's own default, .yaah/workflow-artifacts/<run-id>/,
-                       so a partial write is repaired rather than duplicated
+                       default .yaah/workflow-artifacts/<run-id>/ relative to
+                       the RESUME process's working directory — repairing a
+                       partial write in place requires resuming from the
+                       original run's directory or passing --artifact-root
   --workflow-root dir  directory call node names resolve against, for the
                        re-ask a resumed call node makes: a child run resumes
                        from its own record under a derived run id, rather than

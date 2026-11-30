@@ -150,3 +150,31 @@ func TestArtifactRunSegmentCollisionProof(t *testing.T) {
 		t.Errorf("segment over the 120-byte cap: %d / %d", len(s1), len(s2))
 	}
 }
+
+// TestArtifactRunSegmentTrailingDotCollision pins that the Windows trailing-dot
+// trim is part of the change detection: ids differing only by trailing dots
+// ("a." vs "a" vs "a..") sanitize alike after the trim, so each changed id must
+// still carry its own digest (Robin round 2 on PR #590).
+func TestArtifactRunSegmentTrailingDotCollision(t *testing.T) {
+	plain, ok := artifactRunSegment("a")
+	if !ok || plain != "a" {
+		t.Fatalf("unchanged id a = %q (ok=%v), want the exact segment", plain, ok)
+	}
+	one, ok := artifactRunSegment("a.")
+	if !ok {
+		t.Fatal("a. refused")
+	}
+	two, ok := artifactRunSegment("a..")
+	if !ok {
+		t.Fatal("a.. refused")
+	}
+	if one == plain || two == plain || one == two {
+		t.Errorf("trailing-dot ids collide: a=%q a.=%q a..=%q", plain, one, two)
+	}
+	// The unnameable forms stay unnameable after the trim reordering.
+	for _, id := range []string{"", ".", ".."} {
+		if got, ok := artifactRunSegment(id); ok || got != "" {
+			t.Errorf("unnameable id %q produced segment %q", id, got)
+		}
+	}
+}
