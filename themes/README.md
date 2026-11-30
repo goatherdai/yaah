@@ -27,6 +27,9 @@ TUI startup (`yaah tui` only — it never blocks other commands).
 |---|---|
 | `tokyo-night.yml` | [Tokyo Night](https://github.com/folke/tokyonight.nvim) (night variant) — `#1a1b26` surfaces, blue `#7aa2f7` primary, magenta `#bb9af7` accents; full colour surface including all tool and role colours |
 | `monokai.yml` | Classic Monokai (Sublime/TextMate) — `#272822` editor surface, pink `#f92672` user accent, rainbow markdown headings; full colour surface including all tool and role colours |
+| `newblue.yml` | Muted blue palette — blue-black `#161D27` surface, desaturated red/orange/blue accents; scalar overrides on the dark base |
+| `sunset.yml` | Warm red/orange/yellow palette on the dark base, with a few role/tool overrides |
+| `eighties.yml` | A full explicit copy of the builtin dark theme — a starting template for authoring your own |
 
 ## Writing a theme
 

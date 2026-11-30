@@ -1,0 +1,48 @@
+# sunset.yml — a warm red/orange/yellow palette on the dark base, for yaah
+# Merged onto the builtin dark template: omitted keys keep their defaults.
+# Activate with `theme: sunset` in ~/.yaah/config.yaml.
+# Every value is quoted: an unquoted #RRGGBB parses as a YAML comment.
+
+# Text hierarchy — warm accents
+heading: "#ff6b35"              # sunset orange
+detail: "#ffd166"               # warm yellow
+secondary: "#e09f3e"            # amber
+dim: "#8a7a66"                  # warm faded chrome
+
+# Message roles
+user: "#ff5d5d"                 # warm red
+system: "#a89078"               # warm grey
+error: "#ff4444"                # red
+
+# Status
+connected: "#ffb347"            # amber-orange
+
+# Backgrounds — kept dark, as default
+conversation_bg: "#000000"      # true black pane
+surround_bg: "#262626"          # default dark grey chrome
+
+# Harness wake
+watch_fire: "#ff6b35"
+
+# Borders — warm gradient
+input_border: "#ff6b35"
+info_pane_border: "#ffd166"
+tasks_pane_border: "#ffb347"
+subagents_border: "#e09f3e"
+conversation_border: "#ff8c42"
+
+# Markdown — six warm heading levels
+md_heading: ["#ff6b35", "#ff8c42", "#ffb347", "#ffd166", "#e09f3e", "#ff5d5d"]
+md_link: "#ffd166"
+md_code_fg: "#ffb347"
+md_quote_fg: "#e09f3e"
+md_hr: "#8a7a66"
+
+# A few role/tool overrides (maps merge entry-by-entry onto the defaults)
+role_colors:
+  developer: "#ff8c42"
+  reviewer: "#ffd166"
+tool_colors:
+  bash: "#ffd166"
+  read: "#ffb347"
+  edit: "#ff6b35"
