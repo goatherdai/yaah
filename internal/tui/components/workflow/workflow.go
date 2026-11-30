@@ -4,8 +4,9 @@
 // It is a pure view model: Apply folds one control-plane progress fact into an
 // ordered set of node rows, and Format paints them. Like components/todo it
 // carries no dependency on the control package — the caller passes the fact's
-// fields (path, state, attempt, reason), so the vocabulary lives in one place
-// (internal/control) and this package only knows the states it renders.
+// fields (path, state, attempt, reason, run status), so the vocabulary lives
+// in one place (internal/control) and this package only knows the states it
+// renders.
 package workflow
 
 import (
@@ -23,6 +24,13 @@ import (
 // a second consumer.
 var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
+// runStatusSucceeded is the one run disposition this pane treats as a clean
+// finish. The rest of the vocabulary — failed, aborted, cancelled,
+// budget_exceeded — is a failure from a reader's point of view: the run did not
+// deliver, so its header must not claim it did. The word is mirrored from the
+// scheduler's RunStatus rather than imported, like every other state here.
+const runStatusSucceeded = "succeeded"
+
 // nodeRow is one workflow step's live display state.
 type nodeRow struct {
 	path         string
@@ -39,8 +47,11 @@ type nodeRow struct {
 type Run struct {
 	started  bool
 	finished bool
-	// verdict is the run-level terminal cause (empty for a clean finish). A
-	// failed run is one with a non-empty verdict OR any failed node.
+	// verdict is the run-level terminal cause: the run's own reason when
+	// it gave one on a non-succeeded finish, else the bare disposition word
+	// for a run that did not succeed. Empty for a clean finish — a succeeded
+	// run's "all nodes terminated" reason is not a verdict. A failed run is
+	// one with a non-empty verdict OR any failed node.
 	verdict string
 	nodes   []*nodeRow
 	index   map[string]int
@@ -53,8 +64,10 @@ func New() *Run { return &Run{index: make(map[string]int)} }
 //
 // A run-level "started" resets the rows (a new run) and a "finished" marks the
 // run terminal while keeping the rows visible. Any other fact is a node fact
-// keyed by path, created on first arrival so rows appear in run order.
-func (r *Run) Apply(nodePath, state string, attempt int, reason string) {
+// keyed by path, created on first arrival so rows appear in run order. The
+// finished fact's runStatus is the scheduler's run disposition and is only
+// consulted on "finished".
+func (r *Run) Apply(nodePath, state string, attempt int, reason, runStatus string) {
 	switch state {
 	case "started":
 		r.nodes = nil
@@ -66,13 +79,26 @@ func (r *Run) Apply(nodePath, state string, attempt int, reason string) {
 	case "finished":
 		r.started = true
 		r.finished = true
-		// A reason-less terminal fact must not wipe a verdict already
-		// recorded: a budget breach projects "finished: budget exceeded",
-		// and the engine's subsequent run_finished projects an EMPTY reason
-		// (projectProgress does not carry RunFinishedEvent.Reason), so an
-		// unconditional store would repaint the failure as a clean finish.
-		if reason != "" {
+		// The verdict records why the run ended, from the most specific
+		// evidence available: the run's own reason first (the linearity
+		// guard's open-proposal list, the abort residue), then a
+		// disposition that is not a success — a cancelled run is not a
+		// clean finish either. A SUCCEEDED run's reason is not a verdict:
+		// the scheduler reports "all nodes terminated" on every clean
+		// finish (driver.go dispositionReason), and recording it would
+		// repaint success as failure (PR #587 review, HIGH). The budget
+		// fact carries an empty status, so its reason still records. A
+		// recorded verdict outranks the bare disposition word, so a rich
+		// cause is never repainted as one word, and a fact carrying
+		// neither reason nor a distinguishing status records nothing at
+		// all: a budget breach projects "finished: budget exceeded" and
+		// the engine's own run_finished must not wipe it (PR #577 review,
+		// MEDIUM).
+		switch {
+		case reason != "" && runStatus != runStatusSucceeded:
 			r.verdict = reason
+		case runStatus != "" && runStatus != runStatusSucceeded && r.verdict == "":
+			r.verdict = runStatus
 		}
 		return
 	}
@@ -179,7 +205,10 @@ func (r *Run) formatHeader(th *colors.Theme) string {
 		return fmt.Sprintf("  %sworkflow running%s", th.ColorTag(th.Heading), th.ResetTag())
 	case r.failed():
 		label := "✗ workflow failed"
-		if r.verdict != "" {
+		// The bare disposition word adds nothing to the label — render
+		// "✗ workflow failed", not "✗ workflow failed: failed" (PR #587
+		// review, LOW).
+		if r.verdict != "" && r.verdict != "failed" {
 			label += ": " + tview.Escape(r.verdict)
 		}
 		return fmt.Sprintf("  %s%s%s", th.ColorTag(th.Error), label, th.ResetTag())

@@ -140,8 +140,10 @@ type Event interface {
 
 // ProgressEvent is the live-progress projection of one committed external
 // event (workflow-in-session Scope B). It carries only what a view renders:
-// which node, what happened to it, and, for terminal facts, why. Run-level
-// facts (run_started, budget_exceeded, run_finished) carry an empty NodePath.
+// which node, what happened to it, and, for terminal facts, why. A finished
+// run carries its disposition too, because a run-level failure need not be any
+// node's failure — and it can arrive with no reason to render. Run-level facts
+// (run_started, budget_exceeded, run_finished) carry an empty NodePath.
 //
 // It is deliberately narrower than Event: the scheduler's full vocabulary
 // includes settlement, fanout, loop, branch, aggregate, select, and gate
@@ -157,8 +159,14 @@ type ProgressEvent struct {
 	// otherwise.
 	Attempt int
 	// Reason is the terminal fact's cause (node_failed, node_skipped,
-	// node_cancelled); empty otherwise.
+	// node_cancelled, run_finished); empty otherwise.
 	Reason string
+	// RunStatus is the finished run's disposition (RunStatus vocabulary:
+	// succeeded, failed, aborted, cancelled, budget_exceeded) on run_finished;
+	// empty otherwise. A view needs it because the run-level linearity guard
+	// and the abort residue fail a run whose nodes all ended cleanly, and the
+	// projection is what carries that fact out of the scheduler.
+	RunStatus RunStatus
 }
 
 // projectProgress reduces one committed event to a ProgressEvent.
@@ -175,6 +183,9 @@ func projectProgress(ev Event) ProgressEvent {
 		p.Reason = e.Reason
 	case NodeCancelledEvent:
 		p.Reason = e.Reason
+	case RunFinishedEvent:
+		p.Reason = e.Reason
+		p.RunStatus = e.Status
 	}
 	return p
 }

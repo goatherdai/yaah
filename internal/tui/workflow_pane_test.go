@@ -59,6 +59,28 @@ func TestWorkflowPane_SizesToRun(t *testing.T) {
 	}
 }
 
+// TestWorkflowPane_RunLevelFailureHeader pins the wiring from the control-plane
+// fact to the pane's header (yaah-9drc): a run that fails with no failed node
+// carries only its disposition (and reason), so the pane must receive the run
+// status or it paints a clean check over a failed run.
+func TestWorkflowPane_RunLevelFailureHeader(t *testing.T) {
+	ui := newTestUI()
+	ui.handleControlMsg(&control.WorkflowProgress{State: "started"})
+	ui.handleControlMsg(&control.WorkflowProgress{NodePath: "steps.work", State: "succeeded"})
+	ui.handleControlMsg(&control.WorkflowProgress{
+		State:     "finished",
+		RunStatus: "failed",
+		Reason:    "open_proposals_at_run_end: 1 proposal(s) left without a disposition",
+	})
+	out := ui.WorkflowPane.GetText(false)
+	if !strings.Contains(out, "workflow failed") {
+		t.Fatalf("pane rendered a clean header for a run-level failure: %q", out)
+	}
+	if !strings.Contains(out, "open_proposals_at_run_end") {
+		t.Fatalf("pane dropped the run's terminal reason: %q", out)
+	}
+}
+
 // TestWorkflowPane_LongReasonDoesNotPushNodesOut pins the one-row-per-node
 // contract at the painted-cell level: the pane's fixed height budgets one line
 // per node, so a long reason must clip at the pane edge, not wrap into rows

@@ -16,20 +16,40 @@ import (
 
 func TestWorkflowProgressMsg(t *testing.T) {
 	cases := []struct {
-		name string
-		ev   exec.ProgressEvent
-		want string // empty means the fact is filtered to nil
+		name       string
+		ev         exec.ProgressEvent
+		want       string // empty means the fact is filtered to nil
+		wantStatus string // control-plane run disposition; checked when State is "finished"
 	}{
-		{"run started", exec.ProgressEvent{Kind: exec.EventRunStarted}, "started"},
-		{"node ready", exec.ProgressEvent{Kind: exec.EventNodeReady, NodePath: "a"}, "queued"},
-		{"dispatch started", exec.ProgressEvent{Kind: exec.EventDispatchStarted, NodePath: "a", Attempt: 2}, "running"},
-		{"node succeeded", exec.ProgressEvent{Kind: exec.EventNodeSucceeded, NodePath: "a"}, "succeeded"},
-		{"node failed", exec.ProgressEvent{Kind: exec.EventNodeFailed, NodePath: "a", Reason: "boom"}, "failed"},
-		{"node skipped", exec.ProgressEvent{Kind: exec.EventNodeSkipped, NodePath: "a", Reason: "guard"}, "skipped"},
-		{"node cancelled", exec.ProgressEvent{Kind: exec.EventNodeCancelled, NodePath: "a", Reason: "halt"}, "cancelled"},
-		{"run finished", exec.ProgressEvent{Kind: exec.EventRunFinished}, "finished"},
-		{"attempt completed filtered", exec.ProgressEvent{Kind: exec.EventAttemptCompleted, NodePath: "a"}, ""},
-		{"mechanical fact filtered", exec.ProgressEvent{Kind: exec.EventFanoutExpanded, NodePath: "a"}, ""},
+		{"run started", exec.ProgressEvent{Kind: exec.EventRunStarted}, "started", ""},
+		{"node ready", exec.ProgressEvent{Kind: exec.EventNodeReady, NodePath: "a"}, "queued", ""},
+		{"dispatch started", exec.ProgressEvent{Kind: exec.EventDispatchStarted, NodePath: "a", Attempt: 2}, "running", ""},
+		{"node succeeded", exec.ProgressEvent{Kind: exec.EventNodeSucceeded, NodePath: "a"}, "succeeded", ""},
+		{"node failed", exec.ProgressEvent{Kind: exec.EventNodeFailed, NodePath: "a", Reason: "boom"}, "failed", ""},
+		{"node skipped", exec.ProgressEvent{Kind: exec.EventNodeSkipped, NodePath: "a", Reason: "guard"}, "skipped", ""},
+		{"node cancelled", exec.ProgressEvent{Kind: exec.EventNodeCancelled, NodePath: "a", Reason: "halt"}, "cancelled", ""},
+		{"run finished", exec.ProgressEvent{Kind: exec.EventRunFinished}, "finished", ""},
+		{
+			name: "run finished carries the run-level failure",
+			ev: exec.ProgressEvent{Kind: exec.EventRunFinished, RunStatus: exec.RunFailed,
+				Reason: "open_proposals_at_run_end: 1 proposal(s) left without a disposition"},
+			want:       "finished",
+			wantStatus: "failed",
+		},
+		{
+			name:       "run finished succeeded carries the status without a reason",
+			ev:         exec.ProgressEvent{Kind: exec.EventRunFinished, RunStatus: exec.RunSucceeded},
+			want:       "finished",
+			wantStatus: "succeeded",
+		},
+		{
+			name:       "run finished cancelled carries the status without a reason",
+			ev:         exec.ProgressEvent{Kind: exec.EventRunFinished, RunStatus: exec.RunCancelled},
+			want:       "finished",
+			wantStatus: "cancelled",
+		},
+		{"attempt completed filtered", exec.ProgressEvent{Kind: exec.EventAttemptCompleted, NodePath: "a"}, "", ""},
+		{"mechanical fact filtered", exec.ProgressEvent{Kind: exec.EventFanoutExpanded, NodePath: "a"}, "", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -45,6 +65,9 @@ func TestWorkflowProgressMsg(t *testing.T) {
 			}
 			if got.State != tc.want {
 				t.Errorf("workflowProgressMsg(%s).State = %q, want %q", tc.ev.Kind, got.State, tc.want)
+			}
+			if got.RunStatus != tc.wantStatus {
+				t.Errorf("workflowProgressMsg(%s).RunStatus = %q, want %q", tc.ev.Kind, got.RunStatus, tc.wantStatus)
 			}
 		})
 	}

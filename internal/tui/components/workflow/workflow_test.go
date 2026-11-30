@@ -8,16 +8,17 @@ import (
 )
 
 type fact struct {
-	path    string
-	state   string
-	attempt int
-	reason  string
+	path      string
+	state     string
+	attempt   int
+	reason    string
+	runStatus string
 }
 
 func runWith(facts ...fact) *Run {
 	r := New()
 	for _, f := range facts {
-		r.Apply(f.path, f.state, f.attempt, f.reason)
+		r.Apply(f.path, f.state, f.attempt, f.reason, f.runStatus)
 	}
 	return r
 }
@@ -86,7 +87,7 @@ func TestApply_ResetOnStarted(t *testing.T) {
 	if got := r.LineCount(); got != 2 {
 		t.Fatalf("LineCount after first run = %d, want 2 (header + node)", got)
 	}
-	r.Apply("", "started", 0, "")
+	r.Apply("", "started", 0, "", "")
 	if got := r.LineCount(); got != 1 {
 		t.Fatalf("LineCount after second started = %d, want 1 (header only)", got)
 	}
@@ -144,21 +145,139 @@ func TestHeader_FailedRun(t *testing.T) {
 	}
 }
 
-// TestFinished_EmptyReasonKeepsVerdict pins that a reason-less terminal fact
-// cannot wipe a recorded verdict: a budget breach projects "finished: budget
-// exceeded" and the engine's subsequent run_finished projects an empty reason,
-// so the failure must survive the second fact (PR #577 review, MEDIUM).
-func TestFinished_EmptyReasonKeepsVerdict(t *testing.T) {
+// TestHeader_RunLevelFailureOnly pins the defect yaah-9drc names: a run that
+// fails WITHOUT any failed node — the run-level linearity guard on a proposal
+// nobody disposed of, or an abort that left residue — must not render a clean
+// check header. The only evidence of that failure is the finished fact's run
+// status, plus the run's reason when it gives one.
+func TestHeader_RunLevelFailureOnly(t *testing.T) {
 	th := colors.NewDarkTheme()
-	r := runWith(
+	cases := []struct {
+		name      string
+		finished  fact
+		wantLabel string
+	}{
+		{
+			name:      "bare failed status",
+			finished:  fact{state: "finished", runStatus: "failed"},
+			wantLabel: "workflow failed",
+		},
+		{
+			name: "reason names the cause",
+			finished: fact{state: "finished", runStatus: "failed",
+				reason: "open_proposals_at_run_end: 1 proposal(s) left without a disposition"},
+			wantLabel: "open_proposals_at_run_end",
+		},
+		{
+			name:      "cancelled run is not a clean finish",
+			finished:  fact{state: "finished", runStatus: "cancelled"},
+			wantLabel: "cancelled",
+		},
+		{
+			name:      "aborted run is not a clean finish",
+			finished:  fact{state: "finished", runStatus: "aborted"},
+			wantLabel: "aborted",
+		},
+		{
+			name:      "budget-exceeded run is not a clean finish",
+			finished:  fact{state: "finished", runStatus: "budget_exceeded"},
+			wantLabel: "budget_exceeded",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out := runWith(
+				fact{state: "started"},
+				fact{path: "steps.work", state: "succeeded"},
+				tc.finished,
+			).Format(&th)
+			if !strings.Contains(out, "workflow failed") {
+				t.Fatalf("a run whose only failure is run-level rendered a clean header: %q", out)
+			}
+			if !strings.Contains(out, tc.wantLabel) {
+				t.Fatalf("header missing %q; got %q", tc.wantLabel, out)
+			}
+		})
+	}
+}
+
+// TestHeader_SucceededStatusStaysClean pins the other side of the same rule: a
+// succeeded disposition is not a verdict, so an ordinary finish keeps its check
+// header — including the real projection of a clean finish, which carries the
+// scheduler's success reason "all nodes terminated" (driver.go
+// dispositionReason). Recording that reason as a verdict would repaint every
+// successful run as a failure (PR #587 review, HIGH).
+func TestHeader_SucceededStatusStaysClean(t *testing.T) {
+	th := colors.NewDarkTheme()
+	cases := []struct {
+		name     string
+		finished fact
+	}{
+		{"status only", fact{state: "finished", runStatus: "succeeded"}},
+		{"status with the success reason", fact{state: "finished", runStatus: "succeeded", reason: "all nodes terminated"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out := runWith(
+				fact{state: "started"},
+				fact{path: "steps.a", state: "succeeded"},
+				tc.finished,
+			).Format(&th)
+			if strings.Contains(out, "workflow failed") {
+				t.Fatalf("a succeeded run rendered a failure header: %q", out)
+			}
+			if !strings.Contains(out, "✓ workflow finished") {
+				t.Fatalf("a clean finish lost its check header: %q", out)
+			}
+		})
+	}
+}
+
+// TestHeader_BareFailedNoDuplicateSuffix pins that the bare disposition word
+// does not repeat the header label: "✗ workflow failed", not "✗ workflow
+// failed: failed" (PR #587 review, LOW).
+func TestHeader_BareFailedNoDuplicateSuffix(t *testing.T) {
+	th := colors.NewDarkTheme()
+	out := runWith(
 		fact{state: "started"},
 		fact{path: "steps.a", state: "succeeded"},
-		fact{state: "finished", reason: "budget exceeded"},
-		fact{state: "finished"},
-	)
-	out := r.Format(&th)
-	if !strings.Contains(out, "workflow failed") || !strings.Contains(out, "budget exceeded") {
-		t.Fatalf("reason-less finished wiped the budget verdict: %q", out)
+		fact{state: "finished", runStatus: "failed"},
+	).Format(&th)
+	if strings.Contains(out, "failed: failed") {
+		t.Fatalf("bare failed status duplicated the label: %q", out)
+	}
+	if !strings.Contains(out, "✗ workflow failed") {
+		t.Fatalf("bare failed status lost the failure header: %q", out)
+	}
+}
+
+// TestFinished_EmptyReasonKeepsVerdict pins that a reason-less terminal fact
+// cannot wipe a recorded verdict: a budget breach projects "finished: budget
+// exceeded" and the engine's own run_finished carries the bare disposition with
+// an empty reason, so the richer cause must survive both that fact and the
+// status word that follows it (PR #577 review, MEDIUM).
+func TestFinished_EmptyReasonKeepsVerdict(t *testing.T) {
+	th := colors.NewDarkTheme()
+	cases := []struct {
+		name     string
+		finished fact
+	}{
+		{"no status", fact{state: "finished"}},
+		{"bare budget status", fact{state: "finished", runStatus: "budget_exceeded"}},
+		{"bare failed status", fact{state: "finished", runStatus: "failed"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out := runWith(
+				fact{state: "started"},
+				fact{path: "steps.a", state: "succeeded"},
+				fact{state: "finished", reason: "budget exceeded"},
+				tc.finished,
+			).Format(&th)
+			if !strings.Contains(out, "workflow failed") || !strings.Contains(out, "budget exceeded") {
+				t.Fatalf("reason-less finished wiped the budget verdict: %q", out)
+			}
+		})
 	}
 }
 
@@ -176,7 +295,7 @@ func TestRunning(t *testing.T) {
 	if !running.Running() {
 		t.Fatal("a running node must keep the run Running")
 	}
-	running.Apply("a", "succeeded", 0, "")
+	running.Apply("a", "succeeded", 0, "", "")
 	if running.Running() {
 		t.Fatal("a run whose node settled must not be Running")
 	}
@@ -195,7 +314,7 @@ func TestAdvanceSpinner_OnlyWhileRunning(t *testing.T) {
 		t.Fatalf("spinner did not advance: %q", after)
 	}
 
-	r.Apply("", "finished", 0, "")
+	r.Apply("", "finished", 0, "", "")
 	settled := r.Format(&th)
 	if r.AdvanceSpinner() {
 		t.Fatal("AdvanceSpinner should report no motion on a finished run")

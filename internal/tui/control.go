@@ -132,7 +132,7 @@ func (t *App) handleControlMsg(msg control.Msg) {
 		if t.workflowRun == nil {
 			t.workflowRun = workflow.New()
 		}
-		t.workflowRun.Apply(m.NodePath, m.State, m.Attempt, m.Reason)
+		t.workflowRun.Apply(m.NodePath, m.State, m.Attempt, m.Reason, m.RunStatus)
 		t.syncWorkflowBusy()
 		t.renderWorkflowPane()
 
