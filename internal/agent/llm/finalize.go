@@ -25,6 +25,9 @@ func (e *EmptyResponseError) Error() string {
 	if e.Finish == "length" {
 		return fmt.Sprintf("%s response produced no content (finish_reason=length): output token budget exhausted before any content — the model may have spent max_tokens on reasoning; raise max_tokens for this request (provider default or caller cap)", e.Path)
 	}
+	if e.Finish == "" {
+		return fmt.Sprintf("%s response produced no content", e.Path)
+	}
 	return fmt.Sprintf("%s response produced no content (finish_reason=%s)", e.Path, e.Finish)
 }
 

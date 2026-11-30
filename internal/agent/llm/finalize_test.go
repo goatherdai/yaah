@@ -33,8 +33,10 @@ func TestFinalizeMessage(t *testing.T) {
 			finish: "content_filter",
 		},
 		{
-			name:     "content filter with tool calls passes",
-			msg:      types.Message{Role: "assistant", ToolCalls: []types.ToolCall{{ID: "t1"}}},
+			name: "content filter with tool calls passes",
+			msg: types.Message{Role: "assistant", ToolCalls: []types.ToolCall{{
+				ID: "t1", Type: "function", Function: types.ToolCallFn{Name: "read", Arguments: "{}"},
+			}}},
 			finish:   "content_filter",
 			wantCall: 1,
 		},
