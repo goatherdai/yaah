@@ -154,6 +154,12 @@ func findInputField(p tview.Primitive) *tview.InputField {
 // any one of those call sites fails at least one assertion here.
 func TestModalOverlaysUseCallerResolvedColors(t *testing.T) {
 	clearThemeEnv(t)
+	// newApp is the production constructor: buildUI writes the process-wide
+	// tview.Styles globals to this test's hostile theme. Restore them so a
+	// later test under -shuffle=on cannot inherit the fixture (PR #586
+	// review, LOW; the same convention as fg_test.go).
+	savedStyles := tview.Styles
+	t.Cleanup(func() { tview.Styles = savedStyles })
 
 	t.Run("model picker", func(t *testing.T) {
 		ui := newApp("test", callerColorTheme())
@@ -245,6 +251,9 @@ func TestModalOverlaysUseCallerResolvedColors(t *testing.T) {
 		x, y, ok := grid.find("Approve tool call?")
 		if !ok {
 			t.Fatalf("the approval header was not painted")
+		}
+		if y == 0 {
+			t.Fatalf("the approval header is on the first row: no padding row above it to probe")
 		}
 		if r, _, _ := grid.at(x, y-1); r != ' ' {
 			t.Fatalf("cell above the header = %q, want blank padding", string(r))
