@@ -74,6 +74,7 @@ yaah/
 │   ├── jail/                    # per-platform containment backend selection
 │   ├── janitor/                 # dispatch-residue classifier + reclaimer: trace lifecycle + registry + filesystem
 │   ├── jobs/                    # background jobs + sub-agent I/O contract
+│   ├── joinwait/                # one cancel-then-bounded-join helper shared by acp and jobs
 │   ├── jsonobject/              # single owner of the bounded first-JSON-object scan
 │   ├── jsonrpc/                  # shared JSON-RPC 2.0 wire types + framing (mcp, acp)
 │   ├── mcp/                     # MCP client + server (stdio + HTTP)
