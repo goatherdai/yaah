@@ -127,3 +127,21 @@ func TestMemorySearchTool_TracksAccess(t *testing.T) {
 		t.Errorf("after search, access_count should be 1, got %d", results2[0].AccessCount)
 	}
 }
+
+// TestToolTimeoutError_namesOverrideWhenBounded pins the retry hint added for
+// yaah-waxn.6: a bounded timeout should tell the caller how to extend it.
+func TestToolTimeoutError_namesOverrideWhenBounded(t *testing.T) {
+	bounded := ToolTimeoutError{Tool: "bash", Timeout: "2m0s", MaxSeconds: 600}
+	msg := bounded.Error()
+	for _, want := range []string{"bash: timed out after 2m0s", "retry with timeout=<seconds>", "max 600"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("bounded Error() = %q, want it to contain %q", msg, want)
+		}
+	}
+
+	// Tools that do not declare a bound keep the old, hint-free text.
+	unbounded := ToolTimeoutError{Tool: "git", Timeout: "30s"}
+	if got, want := unbounded.Error(), "git: timed out after 30s"; got != want {
+		t.Errorf("unbounded Error() = %q, want %q", got, want)
+	}
+}

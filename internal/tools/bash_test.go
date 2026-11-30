@@ -2,11 +2,16 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestShellTool_RunsInValidatorWorkDir pins the change that makes isolated
@@ -140,5 +145,95 @@ func TestBashTool_isDangerous(t *testing.T) {
 	bt := &BashTool{}
 	if !bt.IsDangerous(`{}`) {
 		t.Error("BashTool should be dangerous")
+	}
+}
+
+// TestBashTool_defaultTimeoutCoversGates pins yaah-waxn.6: the old 30s
+// default killed go build/test gates that p95 at 69s in the 2026-11-29 trace
+// audit.
+func TestBashTool_defaultTimeoutCoversGates(t *testing.T) {
+	if shellDefaultTimeout < 120*time.Second {
+		t.Fatalf("shellDefaultTimeout = %s, want at least 120s", shellDefaultTimeout)
+	}
+}
+
+// TestBashTool_schemaDeclaresDefault keeps the schema text in step with the
+// constants above, so the model is told the real default and cap.
+func TestBashTool_schemaDeclaresDefault(t *testing.T) {
+	assertTimeoutDescription(t, (&BashTool{}).Schema(),
+		"default "+strconv.Itoa(int(shellDefaultTimeout/time.Second)),
+		strconv.Itoa(shellMaxTimeoutSeconds))
+}
+
+// TestResolveShellTimeout pins the shared default and clamp, including the
+// oversized request that would wrap negative if multiplied before clamping.
+func TestResolveShellTimeout(t *testing.T) {
+	tests := []struct {
+		name      string
+		requested int
+		want      time.Duration
+	}{
+		{"unset uses default", 0, shellDefaultTimeout},
+		{"negative uses default", -5, shellDefaultTimeout},
+		{"explicit seconds", 1, time.Second},
+		{"above cap clamps", 900, shellMaxTimeoutSeconds * time.Second},
+		{"max int clamps without wrapping", math.MaxInt64, shellMaxTimeoutSeconds * time.Second},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := resolveShellTimeout(tt.requested); got != tt.want {
+				t.Errorf("resolveShellTimeout(%d) = %s, want %s", tt.requested, got, tt.want)
+			}
+		})
+	}
+}
+
+// assertTimeoutDescription checks the timeout field's schema text. Bash and
+// powershell share shellDefaultTimeout, so both schemas must be pinned.
+func assertTimeoutDescription(t *testing.T, raw json.RawMessage, want ...string) {
+	t.Helper()
+	var schema struct {
+		Properties map[string]struct {
+			Description string `json:"description"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatalf("unmarshal schema: %v", err)
+	}
+	desc := schema.Properties["timeout"].Description
+	for _, fragment := range want {
+		if !strings.Contains(desc, fragment) {
+			t.Errorf("timeout description = %q, want it to contain %q", desc, fragment)
+		}
+	}
+}
+
+// TestBashTool_timeoutNamesOverride checks the error path a model hits when a
+// gate runs long: it must name the limit and the way to extend it.
+//
+// The command uses `exec` so the shell is replaced by sleep and the deadline
+// kills the process directly. A shell that spawns a child is a separate
+// process-group problem (see the follow-up filed from yaah-waxn.6).
+func TestBashTool_timeoutNamesOverride(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires sh")
+	}
+	bt := &BashTool{}
+	start := time.Now()
+	_, err := bt.Execute(context.Background(), `{"command":"exec sleep 5","timeout":1}`)
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Errorf("timeout returned after %s, want the direct child killed near 1s", elapsed)
+	}
+	if err == nil {
+		t.Fatal("expected a timeout error")
+	}
+	if !errors.Is(err, ToolTimeoutError{}) {
+		t.Fatalf("error = %v, want ToolTimeoutError", err)
+	}
+	msg := err.Error()
+	for _, want := range []string{"timed out after 1s", "retry with timeout=<seconds>", "max 600"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error = %q, want it to contain %q", msg, want)
+		}
 	}
 }

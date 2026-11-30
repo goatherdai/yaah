@@ -14,9 +14,24 @@ import (
 // Shared constants used across multiple tools.
 
 const (
-	bashDefaultTimeout    = 30 * time.Second
-	bashMaxTimeoutSeconds = 600
+	// shellDefaultTimeout covers build and test gates on both shell tools:
+	// go_test p95 was 69s and powershell p95 77s in the 2026-11-29 trace audit,
+	// and the old 30s default killed legitimate runs (yaah-waxn.6). Callers can
+	// still pass timeout to extend.
+	shellDefaultTimeout    = 120 * time.Second
+	shellMaxTimeoutSeconds = 600
 )
+
+// resolveShellTimeout turns a shell tool's requested timeout (seconds, 0 or
+// less when unset) into a bounded duration. Bash and powershell share it so
+// the default and the clamp cannot drift apart, and so an oversized request
+// clamps before the multiplication that would otherwise wrap negative.
+func resolveShellTimeout(requested int) time.Duration {
+	if requested <= 0 {
+		return shellDefaultTimeout
+	}
+	return time.Duration(clampPositiveInt(requested, shellMaxTimeoutSeconds)) * time.Second
+}
 
 // rgAvailable reports whether ripgrep is on PATH; the grep and glob tools
 // fall back to a pure-Go walk when it is not.
