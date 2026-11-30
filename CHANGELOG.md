@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.239.5](https://github.com/goatherdai/yaah/compare/v0.239.4...v0.239.5) (2026-11-30)
+
+
+### Code Refactoring
+
+* **llm:** one response finalization policy (yaah-70ay.6) ([#558](https://github.com/goatherdai/yaah/issues/558)) ([eb11b22](https://github.com/goatherdai/yaah/commit/eb11b22710a1226ed982653127a6b8a1777ef189))
+
+
+### Tests
+
+* **tools:** match the at-cap timeout message with its unit (yaah-waxn.6) ([#560](https://github.com/goatherdai/yaah/issues/560)) ([81b7098](https://github.com/goatherdai/yaah/commit/81b7098b07ee34466579473fa91035a1a3b1ab7a))
+
 ## [0.239.4](https://github.com/goatherdai/yaah/compare/v0.239.3...v0.239.4) (2026-11-30)
 
 
