@@ -28,6 +28,7 @@ func (s jobStore) SaveFinished(sessionID string, job jobs.StoredJob) error {
 		ResultTotalBytes: job.ResultTotalBytes,
 		StartedAt:        job.StartedAt,
 		DurationMs:       job.DurationMs,
+		Delivered:        job.Delivered,
 	})
 }
 
@@ -51,9 +52,14 @@ func (s jobStore) ListFinished(sessionID string) ([]jobs.StoredJob, error) {
 			ResultTotalBytes: row.ResultTotalBytes,
 			StartedAt:        row.StartedAt,
 			DurationMs:       row.DurationMs,
+			Delivered:        row.Delivered,
 		})
 	}
 	return out, nil
+}
+
+func (s jobStore) MarkDelivered(sessionID, id string) error {
+	return s.db.MarkSessionBackgroundJobDelivered(sessionID, id)
 }
 
 func (s jobStore) DeleteFinished(sessionID, id string) error {

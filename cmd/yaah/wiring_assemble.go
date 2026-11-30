@@ -231,12 +231,12 @@ func newSessionFromStages(lc *sessionConfig, opts SessionOptions, ws *workspaceS
 		// (yaah-ul4w). The session renders the same completion envelope the
 		// follow-up path would have delivered; Deliver skips its channel when
 		// this hook is installed so the completion is not delivered twice.
-		sess.backgroundJobs.SetWakeHook(func(job jobs.BackgroundJobStatus, result string, err error) {
+		sess.backgroundJobs.SetWakeHook(func(job jobs.BackgroundJobStatus, result string, err error) bool {
 			data, mErr := json.Marshal(dispatch.BackgroundCompletionEnvelope(job, result, err))
 			if mErr != nil {
 				data = []byte(fmt.Sprintf(`{"status":"error","dispatch_id":%q,"error":%q}`, job.ID, mErr.Error()))
 			}
-			sess.deliverWake(string(data), fmt.Sprintf("delegate %s %s", job.ID, job.Status))
+			return sess.deliverWakeResult(string(data), fmt.Sprintf("delegate %s %s", job.ID, job.Status))
 		})
 	}
 	sess.seedRestoredUsage(loop.usage)
