@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.239.7](https://github.com/goatherdai/yaah/compare/v0.239.6...v0.239.7) (2026-11-30)
+
+
+### Bug Fixes
+
+* **workflow:** honest settle door, real diff review, recoverable abort ([#563](https://github.com/goatherdai/yaah/issues/563)) ([6d7c61f](https://github.com/goatherdai/yaah/commit/6d7c61fa579baa0f1de3f5aa75a1ee3c89b765c2))
+
 ## [0.239.6](https://github.com/goatherdai/yaah/compare/v0.239.5...v0.239.6) (2026-11-30)
 
 
