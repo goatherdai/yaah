@@ -55,6 +55,7 @@ var readOnlyWorkspaceTools = []string{
 	"memory_update",
 	"question",
 	"read",
+	"relay",
 	"staticcheck",
 	"subagent_jobs",
 	"tail",

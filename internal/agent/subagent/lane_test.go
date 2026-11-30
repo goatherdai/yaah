@@ -21,6 +21,7 @@ func TestDispatchLaneFor(t *testing.T) {
 	setLaneRegistry(t, map[string][]byte{
 		"report-mutating.md":     []byte("---\noutput: report\ntools: [read, bash]\n---\nbody"),
 		"report-readonly.md":     []byte("---\noutput: report\ntools: [read, grep, glob]\n---\nbody"),
+		"report-relay.md":        []byte("---\noutput: report\ntools: [read, relay, grep]\n---\nbody"),
 		"report-unknown-tool.md": []byte("---\noutput: report\ntools: [read, some_future_tool]\n---\nbody"),
 		"proposal-explicit.md":   []byte("---\noutput: proposal\ntools: [read]\n---\nbody"),
 		"unmarked-mutating.md":   []byte("---\ntools: [read, write]\n---\nbody"),
@@ -34,6 +35,11 @@ func TestDispatchLaneFor(t *testing.T) {
 	}{
 		{"report-mutating", LaneRetainedReport},
 		{"report-readonly", LaneShared},
+		// The coop relay mutates only the run's in-process transcript, not
+		// the workspace: a report worker carrying relay stays shared. Its
+		// EffectMutate capability (send writes transcript state) must not
+		// leak into lane routing (Robin round 2, PR #589).
+		{"report-relay", LaneShared},
 		// Tools outside the read-only whitelist mark the role mutating, so
 		// a tool the classification has not caught up with still gets
 		// isolation.
