@@ -97,7 +97,7 @@ func (t *PowerShellTool) Execute(ctx context.Context, args string) (string, erro
 		Args:    []string{"-NoProfile", "-NonInteractive", "-Command", params.Command},
 	})
 	if ctx.Err() == context.DeadlineExceeded {
-		return "", ToolTimeoutError{Tool: "powershell", Timeout: timeout.String(), MaxSeconds: shellMaxTimeoutSeconds}
+		return "", shellTimeoutError("powershell", timeout)
 	}
 	output := truncateOutput([]byte(res.Stdout))
 	if err != nil {

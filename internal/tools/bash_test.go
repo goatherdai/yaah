@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -177,7 +176,7 @@ func TestResolveShellTimeout(t *testing.T) {
 		{"negative uses default", -5, shellDefaultTimeout},
 		{"explicit seconds", 1, time.Second},
 		{"above cap clamps", 900, shellMaxTimeoutSeconds * time.Second},
-		{"max int clamps without wrapping", math.MaxInt64, shellMaxTimeoutSeconds * time.Second},
+		{"max int clamps without wrapping", int(^uint(0) >> 1), shellMaxTimeoutSeconds * time.Second},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -205,6 +204,30 @@ func assertTimeoutDescription(t *testing.T, raw json.RawMessage, want ...string)
 		if !strings.Contains(desc, fragment) {
 			t.Errorf("timeout description = %q, want it to contain %q", desc, fragment)
 		}
+	}
+}
+
+// TestShellTimeoutError_omitsHintAtCap pins the at-cap case: when the caller
+// already used the 600s maximum there is nothing to extend to, so the error
+// must not tell the model to retry with a larger timeout.
+func TestShellTimeoutError_omitsHintAtCap(t *testing.T) {
+	below := shellTimeoutError("bash", time.Second)
+	if below.MaxSeconds != shellMaxTimeoutSeconds {
+		t.Fatalf("below cap MaxSeconds = %d, want %d", below.MaxSeconds, shellMaxTimeoutSeconds)
+	}
+	if !strings.Contains(below.Error(), "retry with timeout=<seconds>") {
+		t.Errorf("below cap error = %q, want the retry hint", below.Error())
+	}
+
+	atCap := shellTimeoutError("powershell", shellMaxTimeoutSeconds*time.Second)
+	if atCap.MaxSeconds != 0 {
+		t.Fatalf("at cap MaxSeconds = %d, want 0 (no hint)", atCap.MaxSeconds)
+	}
+	if strings.Contains(atCap.Error(), "retry with timeout") {
+		t.Errorf("at cap error = %q, must not offer an impossible extension", atCap.Error())
+	}
+	if got, want := atCap.Error(), "powershell: timed out after 10m0s"; got != want {
+		t.Errorf("at cap error = %q, want %q", got, want)
 	}
 }
 

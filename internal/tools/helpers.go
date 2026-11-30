@@ -33,6 +33,17 @@ func resolveShellTimeout(requested int) time.Duration {
 	return time.Duration(clampPositiveInt(requested, shellMaxTimeoutSeconds)) * time.Second
 }
 
+// shellTimeoutError builds the timeout error for bash and powershell. The
+// retry hint is omitted when the caller already used the cap: there is nothing
+// to extend to, and telling the model to retry would waste a turn.
+func shellTimeoutError(tool string, timeout time.Duration) ToolTimeoutError {
+	e := ToolTimeoutError{Tool: tool, Timeout: timeout.String()}
+	if timeout < shellMaxTimeoutSeconds*time.Second {
+		e.MaxSeconds = shellMaxTimeoutSeconds
+	}
+	return e
+}
+
 // rgAvailable reports whether ripgrep is on PATH; the grep and glob tools
 // fall back to a pure-Go walk when it is not.
 func rgAvailable() bool {
