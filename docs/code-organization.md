@@ -48,7 +48,7 @@ yaah/
 │   ├── janitor/                # dispatch-residue classifier + reclaimer: trace lifecycle + registry + filesystem
 │   ├── jobs/                   # background sub-agent jobs + I/O contract
 │   ├── joinwait/               # one cancel-then-bounded-join helper shared by acp and jobs
-│   ├── jsonobject/             # single owner of the bounded first-JSON-object scan
+│   ├── jsonobject/             # single owner of "read the JSON payload out of model text"
 │   ├── jsonrpc/                 # shared JSON-RPC 2.0 wire types + framing (mcp, acp)
 │   ├── mcp/                    # MCP client + server (stdio + HTTP)
 │   ├── memory/                 # SQLite sessions, memory, FTS5, embeddings

@@ -159,7 +159,7 @@ func parseDecisions(reply string, labels []renderer.Labeled) ([]supervisionapi.D
 	if len(reply) > maxDecisionReplyBytes {
 		return nil, fmt.Errorf("supervision: the headless decider's reply is %d bytes, over the %d-byte limit for a decision list", len(reply), maxDecisionReplyBytes)
 	}
-	obj, ok := jsonobject.FirstObject(reply)
+	obj, ok := jsonobject.Payload(reply)
 	if !ok {
 		return nil, errors.New(`supervision: the headless decider's reply is not a JSON object, so it carries no decision list`)
 	}
