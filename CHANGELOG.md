@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.239.8](https://github.com/goatherdai/yaah/compare/v0.239.7...v0.239.8) (2026-11-30)
+
+
+### Bug Fixes
+
+* **tools:** kill the whole shell tree on timeout ([#567](https://github.com/goatherdai/yaah/issues/567)) ([d55a8c9](https://github.com/goatherdai/yaah/commit/d55a8c9b6d55579c06f93f8116186b7689c046a3))
+
 ## [0.239.7](https://github.com/goatherdai/yaah/compare/v0.239.6...v0.239.7) (2026-11-30)
 
 
