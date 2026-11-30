@@ -110,6 +110,7 @@ func newToolColors() map[string]string {
 		"move":                   "#ffff00",
 		"move_tree":              "#ffff00",
 		"proposal":               "#cc99ff",
+		"relay":                  "#4488ff",
 		"rmdir":                  "#ff0044",
 		"subagent_jobs":          "#4488ff",
 		"supervise":              "#cc99ff",
