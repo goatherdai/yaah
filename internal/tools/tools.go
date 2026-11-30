@@ -101,7 +101,7 @@ func (e ToolTimeoutError) Error() string {
 	msg := fmt.Sprintf("%s: timed out after %s", e.Tool, e.Timeout)
 	switch {
 	case e.MaxSeconds > 0 && e.AtCap:
-		msg += fmt.Sprintf(" (max %d)", e.MaxSeconds)
+		msg += fmt.Sprintf(" (max %d seconds)", e.MaxSeconds)
 	case e.MaxSeconds > 0:
 		msg += fmt.Sprintf("; retry with timeout=<seconds> to extend (max %d)", e.MaxSeconds)
 	}
