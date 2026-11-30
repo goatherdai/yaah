@@ -13,7 +13,9 @@ import "time"
 //
 // Callers that join multiple targets under one total bound must compute a
 // deadline once and pass time.Until(deadline) per target: a wedged target
-// consumes the remaining bound instead of extending the total wait.
+// consumes the remaining bound instead of extending the total wait. A
+// non-positive timeout fires immediately, so a done that is not already
+// closed reports false without waiting.
 func JoinBounded(cancel func(), done <-chan struct{}, timeout time.Duration, sink func(format string, args ...any)) bool {
 	if cancel != nil {
 		cancel()

@@ -40,6 +40,13 @@ func TestJoinBounded(t *testing.T) {
 			want:    true,
 		},
 		{
+			name:    "nil cancel still waits for a pending done",
+			cancel:  nil,
+			done:    make(chan struct{}), // never closed
+			timeout: 50 * time.Millisecond,
+			want:    false,
+		},
+		{
 			name:    "nil done reports joined immediately",
 			done:    nil,
 			timeout: time.Minute,
@@ -62,16 +69,22 @@ func TestJoinBounded(t *testing.T) {
 
 func TestJoinBounded_CancelsTarget(t *testing.T) {
 	cancelled := false
-	done := make(chan struct{})
-	go func() {
-		<-time.After(10 * time.Millisecond)
-		close(done)
-	}()
+	done := chanClosingAfter(10 * time.Millisecond)
 	if got := JoinBounded(func() { cancelled = true }, done, time.Minute, nil); !got {
 		t.Fatal("JoinBounded = false, want true")
 	}
 	if !cancelled {
 		t.Error("JoinBounded did not invoke cancel before joining")
+	}
+}
+
+func TestJoinBounded_CancelsEvenWithNilDone(t *testing.T) {
+	cancelled := false
+	if got := JoinBounded(func() { cancelled = true }, nil, time.Minute, nil); !got {
+		t.Fatal("JoinBounded = false for nil done, want true")
+	}
+	if !cancelled {
+		t.Error("JoinBounded skipped cancel when done was nil")
 	}
 }
 
@@ -82,6 +95,17 @@ func TestJoinBounded_SinkLogsExpiry(t *testing.T) {
 	})
 	if !strings.Contains(got, "did not unwind within %s") || !strings.Contains(got, "proceeding with teardown") {
 		t.Errorf("sink format = %q, want the shared unwind warning", got)
+	}
+}
+
+func TestJoinBounded_SinkSilentOnSuccess(t *testing.T) {
+	called := false
+	sink := func(string, ...any) { called = true }
+	if got := JoinBounded(nil, chanClosingAfter(10*time.Millisecond), time.Minute, sink); !got {
+		t.Fatal("JoinBounded = false for done closing in time, want true")
+	}
+	if called {
+		t.Error("sink invoked on the success path; expiry logging must be silent when done closes within the bound")
 	}
 }
 
