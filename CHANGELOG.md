@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.240.1](https://github.com/goatherdai/yaah/compare/v0.240.0...v0.240.1) (2026-11-30)
+
+
+### Code Refactoring
+
+* **toolcontract:** one mutating-action classifier (yaah-70ay.15) ([#572](https://github.com/goatherdai/yaah/issues/572)) ([42e01be](https://github.com/goatherdai/yaah/commit/42e01be983002b273f14dac57bf4d756a0f62345))
+
 ## [0.240.0](https://github.com/goatherdai/yaah/compare/v0.239.10...v0.240.0) (2026-11-30)
 
 
