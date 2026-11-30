@@ -1,0 +1,49 @@
+# eighties.yml — a full explicit copy of the builtin DARK default, as a
+# starting point for authoring a theme. Every scalar matches NewDarkTheme();
+# edit any value to diverge. The tool_colors / role_colors maps are inherited
+# from the builtin (merge entry-by-entry).
+# Activate with `theme: eighties` in ~/.yaah/config.yaml.
+# Every value is quoted: an unquoted #RRGGBB parses as a YAML comment.
+
+# Text hierarchy
+heading: "#00ffff"
+detail: "#cc99ff"
+secondary: "#9988bb"
+dim: "#888888"
+
+# Message roles
+user: "#ff00ff"
+system: "#888888"
+error: "#ff5555"
+
+# Status
+connected: "#00ffff"
+
+# Backgrounds
+conversation_bg: "#000000"      # true black pane
+surround_bg: "#262626"          # dark grey chrome
+
+# Harness wake
+watch_fire: "#ff00ff"
+
+# Borders
+input_border: "#ff00ff"
+info_pane_border: "#00ffff"
+tasks_pane_border: "#ffff00"
+subagents_border: "#cc99ff"
+workflow_pane_border: "#4488ff"
+conversation_border: "#9988bb"
+
+# Markdown — six heading levels
+md_heading: ["#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff"]
+md_link: "#00ffff"
+md_code_fg: "#cc99ff"
+md_quote_fg: "#9988bb"
+md_hr: "#888888"
+
+# tool_colors / role_colors inherit the builtin maps; override individual
+# entries here if you want, e.g.:
+# role_colors:
+#   developer: "#00ff88"
+# tool_colors:
+#   bash: "#00ff88"

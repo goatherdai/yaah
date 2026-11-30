@@ -1,0 +1,46 @@
+# newblue.yml — a muted blue palette on a blue-black surface, for yaah
+# Merged onto the builtin dark template: omitted keys keep their defaults.
+# Activate with `theme: newblue` in ~/.yaah/config.yaml.
+# Every value is quoted: an unquoted #RRGGBB parses as a YAML comment.
+
+# Text hierarchy
+heading: "#00ffff"
+detail: "#cc99ff"
+secondary: "#9988bb"
+dim: "#888888"
+
+# Message roles
+user: "#B65958"
+system: "#888888"
+error: "#ff5555"
+
+# Status
+connected: "#00ffff"
+
+# Backgrounds
+conversation_bg: "#161D27"      # blue black pane
+surround_bg: "#232E3D"          # dark grey blue chrome
+
+# Harness wake
+watch_fire: "#ff00ff"
+
+# Borders
+input_border: "#B65958"
+info_pane_border: "#607CA5"
+tasks_pane_border: "#CD9033"
+subagents_border: "#CDA973"
+conversation_border: "#7B9ED3"
+
+# Markdown — six heading levels
+md_heading: ["#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff"]
+md_link: "#00ffff"
+md_code_fg: "#cc99ff"
+md_quote_fg: "#9988bb"
+md_hr: "#888888"
+
+# tool_colors / role_colors inherit the builtin maps; override individual
+# entries here if you want, e.g.:
+# role_colors:
+#   developer: "#00ff88"
+# tool_colors:
+#   bash: "#00ff88"

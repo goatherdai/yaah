@@ -1,0 +1,127 @@
+# tokyo-night.yml — Tokyo Night (night variant) for yaah
+# Palette: folke/tokyonight.nvim — bg #1a1b26, blue #7aa2f7, magenta #bb9af7,
+# cyan #7dcfff, fg #c0caf5, red #f7768e, green #9ece6a.
+# Activate with `theme: tokyo-night` in ~/.yaah/config.yaml.
+# Every value is quoted: an unquoted #RRGGBB parses as a YAML comment.
+
+# ── Text hierarchy ─────────────────────────────────────────────
+heading: "#7aa2f7"              # section headers, bold primary text (blue)
+detail: "#bb9af7"               # info pane data values (magenta / lavender)
+secondary: "#9d7cd8"            # descriptive text — task descs, elapsed times (purple)
+dim: "#565f89"                  # faded chrome — separators, placeholder text (comment)
+
+# ── Message roles ──────────────────────────────────────────────
+user: "#ff007c"                 # user messages (magenta2 — the hot-pink accent)
+system: "#737aa2"               # system/info messages (dark5)
+error: "#f7768e"                # error messages (red)
+
+# ── Status ─────────────────────────────────────────────────────
+connected: "#9ece6a"            # active/connected indicator (green)
+
+# ── Backgrounds ────────────────────────────────────────────────
+conversation_bg: "#1a1b26"      # conversation pane fill (Tokyo Night bg)
+surround_bg: "#16161e"          # everything around the conversation (bg_dark)
+
+# ── Harness wake ───────────────────────────────────────────────
+watch_fire: "#ff007c"           # fired-watch transcript row
+
+# ── Borders ────────────────────────────────────────────────────
+input_border: "#ff007c"
+info_pane_border: "#7dcfff"     # cyan
+tasks_pane_border: "#e0af68"    # yellow
+subagents_border: "#bb9af7"     # magenta / lavender
+workflow_pane_border: "#7aa2f7" # blue
+conversation_border: "#9d7cd8"  # purple
+
+# ── Markdown (tviewmd) ─────────────────────────────────────────
+md_heading: ["#7aa2f7", "#7aa2f7", "#7aa2f7", "#7aa2f7", "#7aa2f7", "#7aa2f7"]
+md_link: "#7dcfff"
+md_code_fg: "#73daca"           # green1
+md_quote_fg: "#9d7cd8"
+md_hr: "#565f89"
+
+# ── Tool colours (every builtin tool remapped off the neon defaults) ──
+tool_colors:
+  # reads / inspection (cyan)
+  read: "#7dcfff"
+  checksum: "#7dcfff"
+  tail: "#7dcfff"
+  http: "#7dcfff"
+  webfetch: "#7dcfff"
+  go_test: "#7dcfff"
+  go_outline: "#7dcfff"
+  go_refactor: "#7dcfff"
+  staticcheck: "#7dcfff"
+  go_mod: "#7dcfff"
+  task: "#7dcfff"
+  # writes / files (yellow)
+  write: "#e0af68"
+  edit: "#e0af68"
+  append: "#e0af68"
+  bulk_files: "#e0af68"
+  copy: "#e0af68"
+  copy_tree: "#e0af68"
+  mkdir: "#e0af68"
+  move: "#e0af68"
+  move_tree: "#e0af68"
+  json_query: "#e0af68"
+  # destructive (red)
+  delete: "#f7768e"
+  rmdir: "#f7768e"
+  skill: "#f7768e"
+  # patching (magenta)
+  apply_out: "#bb9af7"
+  patch: "#bb9af7"
+  replace: "#bb9af7"
+  calculate: "#bb9af7"
+  role: "#bb9af7"
+  # search / git / timing (orange)
+  grep: "#ff9e64"
+  glob: "#ff9e64"
+  find: "#ff9e64"
+  git: "#ff9e64"
+  diff: "#ff9e64"
+  bisect: "#ff9e64"
+  question: "#ff9e64"
+  wait_for: "#ff9e64"
+  watch: "#ff9e64"
+  # shell / listings (green)
+  bash: "#9ece6a"
+  ls: "#9ece6a"
+  file_info: "#9ece6a"
+  todowrite: "#9ece6a"
+  # orchestration (blue)
+  powershell: "#7aa2f7"
+  plan: "#7aa2f7"
+  list_subagents: "#7aa2f7"
+  subagent_jobs: "#7aa2f7"
+  workflow_run: "#7aa2f7"
+  workflow_list: "#7aa2f7"
+  # memory (magenta2)
+  memory_search: "#ff007c"
+  memory_add: "#ff007c"
+  memory_update: "#ff007c"
+  memory_delete: "#ff007c"
+  memory_promote: "#ff007c"
+  memory_search_sessions: "#ff007c"
+  # harness internals (purple)
+  mcp: "#9d7cd8"
+  proposal: "#9d7cd8"
+  supervise: "#9d7cd8"
+  supervisor: "#9d7cd8"
+  toolbelt: "#9d7cd8"
+  background_process: "#9d7cd8"
+
+# ── Role colours ───────────────────────────────────────────────
+role_colors:
+  analyst: "#7dcfff"
+  developer: "#9ece6a"
+  reviewer: "#e0af68"
+  tester: "#bb9af7"
+  checker: "#c0caf5"
+  counter: "#ff9e64"
+  security_auditor: "#f7768e"
+  goat-joke-teller: "#ff007c"
+  golang-developer: "#9ece6a"
+  golang-tester: "#73daca"
+  grump: "#9d7cd8"

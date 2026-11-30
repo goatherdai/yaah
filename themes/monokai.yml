@@ -1,0 +1,130 @@
+# monokai.yml — the classic Monokai palette (Sublime/TextMate) for yaah
+# Merged onto the builtin dark template.
+# Activate with `theme: monokai` in ~/.yaah/config.yaml.
+# Every value is quoted: an unquoted #RRGGBB parses as a YAML comment.
+#
+# Palette: bg #272822 · fg #f8f8f2 · comment #75715e · pink #f92672
+#          cyan #66d9ef · purple #ae81ff · yellow #e6db74 · green #a6e22e
+#          orange #fd971f · red #ff6188
+
+# Text hierarchy
+heading: "#66d9ef"              # function cyan
+detail: "#ae81ff"               # constant purple
+secondary: "#a59f85"            # lightened comment olive — descriptive text
+dim: "#75715e"                  # comment olive — faded chrome
+
+# Message roles
+user: "#f92672"                 # signature Monokai pink
+system: "#75715e"               # comments
+error: "#ff6188"                # soft red, distinct from user pink
+
+# Status
+connected: "#a6e22e"            # class-name green
+
+# Backgrounds — the authentic Monokai editor surface
+conversation_bg: "#272822"      # Monokai editor background
+surround_bg: "#3e3d32"          # Monokai line-highlight — chrome lighter than pane
+
+# Harness wake
+watch_fire: "#f92672"
+
+# Borders
+input_border: "#f92672"         # pink
+info_pane_border: "#66d9ef"     # cyan
+tasks_pane_border: "#e6db74"    # yellow
+subagents_border: "#ae81ff"     # purple
+workflow_pane_border: "#66d9ef" # cyan, matching the workflow tools below
+conversation_border: "#75715e"  # muted comment olive
+
+# Markdown — a rainbow across the six accents
+md_heading: ["#f92672", "#fd971f", "#e6db74", "#a6e22e", "#66d9ef", "#ae81ff"]
+md_link: "#66d9ef"
+md_code_fg: "#e6db74"           # strings are yellow in Monokai
+md_quote_fg: "#75715e"          # quotes render as comments
+md_hr: "#75715e"
+
+# Roles — semantic accents (maps merge entry-by-entry onto the builtin)
+role_colors:
+  analyst: "#66d9ef"
+  developer: "#a6e22e"
+  reviewer: "#e6db74"
+  tester: "#ae81ff"
+  checker: "#f8f8f2"
+  counter: "#fd971f"
+  security_auditor: "#f92672"
+  goat-joke-teller: "#ff6188"
+  golang-developer: "#a6e22e"
+  golang-tester: "#a6e22e"
+  grump: "#75715e"
+
+# Tools — grouped by class, mirroring the builtin's semantic grouping
+tool_colors:
+  # inspection / reads — cyan
+  read: "#66d9ef"
+  checksum: "#66d9ef"
+  tail: "#66d9ef"
+  http: "#66d9ef"
+  webfetch: "#66d9ef"
+  go_test: "#66d9ef"
+  go_outline: "#66d9ef"
+  go_refactor: "#66d9ef"
+  staticcheck: "#66d9ef"
+  go_mod: "#66d9ef"
+  task: "#66d9ef"
+  # writes / file ops — string yellow
+  write: "#e6db74"
+  edit: "#e6db74"
+  append: "#e6db74"
+  bulk_files: "#e6db74"
+  copy: "#e6db74"
+  copy_tree: "#e6db74"
+  mkdir: "#e6db74"
+  move: "#e6db74"
+  move_tree: "#e6db74"
+  json_query: "#e6db74"
+  # transforms — constant purple
+  apply_out: "#ae81ff"
+  patch: "#ae81ff"
+  replace: "#ae81ff"
+  calculate: "#ae81ff"
+  role: "#ae81ff"
+  # search / navigation / waits — parameter orange
+  find: "#fd971f"
+  grep: "#fd971f"
+  glob: "#fd971f"
+  wait_for: "#fd971f"
+  watch: "#fd971f"
+  git: "#fd971f"
+  diff: "#fd971f"
+  bisect: "#fd971f"
+  question: "#fd971f"
+  # execution / listing — green
+  ls: "#a6e22e"
+  file_info: "#a6e22e"
+  bash: "#a6e22e"
+  todowrite: "#a6e22e"
+  # destructive — pink/red
+  rmdir: "#f92672"
+  delete: "#f92672"
+  skill: "#ff6188"
+  # orchestration — purple
+  mcp: "#ae81ff"
+  proposal: "#ae81ff"
+  supervise: "#ae81ff"
+  supervisor: "#ae81ff"
+  toolbelt: "#ae81ff"
+  background_process: "#ae81ff"
+  # workflow / dispatch — cyan (matches workflow_pane_border)
+  subagent_jobs: "#66d9ef"
+  workflow_run: "#66d9ef"
+  workflow_list: "#66d9ef"
+  powershell: "#66d9ef"
+  plan: "#66d9ef"
+  list_subagents: "#66d9ef"
+  # memory — soft red-pink
+  memory_search: "#ff6188"
+  memory_add: "#ff6188"
+  memory_update: "#ff6188"
+  memory_delete: "#ff6188"
+  memory_promote: "#ff6188"
+  memory_search_sessions: "#ff6188"
