@@ -62,7 +62,7 @@ func (t *WorkflowRunTool) Schema() json.RawMessage {
   "properties": {
     "spec": {
       "type": "string",
-      "description": "Path to the workflow document to run (.yaml or .json), or a bare name resolved against the search directories (--workflow-dir entries, then ./workflows and each ancestor's workflows/ up to the git root, then ~/.yaah/workflows). Validated and resolved exactly as yaah workflow validate would."
+      "description": "Path to the workflow document to run (.yaml or .json), or a bare name resolved against the session's search directories (./workflows and each ancestor's workflows/ up to the git root, then ~/.yaah/workflows). --workflow-dir is CLI-only and does not apply here. Validated and resolved exactly as yaah workflow validate would."
     },
     "strict": {
       "type": "boolean",

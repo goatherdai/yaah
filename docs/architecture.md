@@ -482,7 +482,8 @@ Each sub-agent runs under a **role** that selects its tool set and default limit
 | `reviewer` (Tim) | 25 | 12 (8) | 600s | read/search + git/diff/staticcheck; no shell or web |
 
 Role iteration limits above the delegate schema's hard ceiling of 100 resolve
-to 100 (`budget.SchemaMaxIterations`); `max_turns` is capped at 50.
+to 100 (`budget.SchemaMaxIterations`). The schema clamps per-call `max_turns`
+to 1–50; final resolution bounds turns by the iteration ceiling, not by 50.
 
 There is no default role and no full-tools fallback. `RoleProfileFor(role)`
 reads from the global `RoleRegistry` installed at startup via

@@ -196,8 +196,9 @@ yaah workflow explain   [<spec>] [--param n=v]... [--json] [--strict]
 yaah workflow run       <spec>   [... validate flags ...]
                                  [--run-id <id>] [--state <db>] [--artifact-root <dir>]
                                  [--replay <run_id>]
-yaah workflow resume    <run_id> --state <db> [--param n=v]... [--workflow-root <dir>]
-                                 [--workflow-dir <dir>]... [--artifact-root <dir>] [--spec <path>]
+yaah workflow resume    <run_id> --state <db> [--param n=v]... [--strict] [--json]
+                                 [--workflow-root <dir>] [--workflow-dir <dir>]...
+                                 [--artifact-root <dir>] [--spec <path>]
 yaah workflow list      [--workflow-dir <dir>]... [--json]
 ```
 
@@ -238,7 +239,8 @@ same shape; `explain --from-trace --json` emits `yaah.workflow.trace.v1`
 ### In-session surfaces
 
 The same documents run from inside a session, and every surface resolves
-names through the search order above:
+names through the same discovery function (the `--workflow-dir` prefix is
+CLI-only; the in-session tools start from the session workspace):
 
 - **Tools.** `workflow_run` and `workflow_list` are on the default belt, so
   the orchestrator can run a spec and read its report without leaving the

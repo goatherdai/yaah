@@ -442,9 +442,12 @@ Floors apply after the pick: `min_iterations` (config, then role file) and
 `min_turns` (config, then role file, then `default_min_turns`) raise either
 dimension, including against per-call overrides. A floored turn budget that
 reaches the iteration cap *grows* iterations (headroom) instead of being cut —
-floors never shrink the other dimension. The delegate schema's
-`max_iterations` ceiling (100) bounds the final budget; `max_turns` is capped
-at 50. Unfloored turns are clamped to `iterations - 1`, so
+floors never shrink the other dimension. The delegate schema caps per-call
+`max_iterations` at 100 and per-call `max_turns` at 50
+(`clampMaxLoopCycles` / `clampMaxToolTurns`). Final resolution bounds
+iterations by `budget.SchemaMaxIterations` (100) and derives turns from that
+ceiling; role-file and config `max_turns` values are not clamped to 50 by
+validation. Unfloored turns are clamped to `iterations - 1`, so
 `max_iterations: 1` alone can still force a deliberate cheap probe.
 
 Validation rejects negative floors and `min > max` within a role config, and
