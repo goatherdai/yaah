@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.239.10](https://github.com/goatherdai/yaah/compare/v0.239.9...v0.239.10) (2026-11-30)
+
+
+### Bug Fixes
+
+* **workflow:** read a report-lane delegate's fenced JSON payload, not the first prose object (yaah-kjjq) ([#568](https://github.com/goatherdai/yaah/issues/568)) ([3d34dde](https://github.com/goatherdai/yaah/commit/3d34ddeae47d6e51b5d3b37d614881803ea2be4c))
+
 ## [0.239.9](https://github.com/goatherdai/yaah/compare/v0.239.8...v0.239.9) (2026-11-30)
 
 
