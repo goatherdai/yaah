@@ -445,7 +445,7 @@ type gateVerdict struct {
 
 // parseGateVerdict reads a judge's delivered result.
 func parseGateVerdict(text string) (gateVerdict, string) {
-	obj, ok := jsonobject.FirstObject(text)
+	obj, ok := jsonobject.Payload(text)
 	if !ok {
 		return gateVerdict{}, ReasonGateVerdictInvalid +
 			": the judge's result is not a JSON object, so it states no verdict"

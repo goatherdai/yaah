@@ -86,7 +86,7 @@ func (r *Run) stepValue(n *ir.Node, st *NodeState) any {
 		// step recorded, so `steps.<id>.output.summary` reads one binding a
 		// child emit produced, the same decode-on-demand walk a structured
 		// report's fields get (yaah-0u0v.23).
-		if obj, ok := jsonobject.FirstObject(st.Result); ok {
+		if obj, ok := jsonobject.Payload(st.Result); ok {
 			return obj
 		}
 		if st.CallRunID != "" {
@@ -126,7 +126,7 @@ func (r *Run) stepValue(n *ir.Node, st *NodeState) any {
 			// Per-binding values inside the delivered payload: a structured
 			// Report or Verdict body is walked by name, so `output.diff` and
 			// `output.verdict` read the same JSON the lane delivered.
-			if obj, ok := jsonobject.FirstObject(st.Result); ok {
+			if obj, ok := jsonobject.Payload(st.Result); ok {
 				for k, val := range obj {
 					if _, exists := m[k]; !exists {
 						m[k] = val
@@ -142,14 +142,17 @@ func (r *Run) stepValue(n *ir.Node, st *NodeState) any {
 // walkValue walks a dotted access path into a recorded value, decoding a JSON
 // object body on demand. It is the Scope-side half of the same rule
 // ir.template's walkPath applies to a rendered reference: a delivered result is
-// model text, so the object may be wrapped in prose or a fence, and the first
-// decodable object in the text is the payload a field is asked of.
+// model text, so the object may be wrapped in prose or a fence, and
+// jsonobject.Payload names the payload a field is asked of — the report's
+// ```json block when it declares one, else the first decodable object (a
+// report's prose holds brace pairs, so "the first object" alone is not a
+// payload; yaah-kjjq).
 func walkValue(v any, path []string) (any, error) {
 	for _, seg := range path {
 		m, ok := v.(map[string]any)
 		if !ok {
 			if s, isStr := v.(string); isStr {
-				if decoded, isObj := jsonobject.FirstObject(s); isObj {
+				if decoded, isObj := jsonobject.Payload(s); isObj {
 					m = decoded
 				}
 			}
@@ -197,10 +200,11 @@ func refsFromValue(v any) ([]ProposalRef, string) {
 		return out, ""
 	case string:
 		// A collected product is often the producer's report text, and a
-		// structured report names its proposal inside a JSON body — the
-		// same decode-on-demand a selector's elementField applies, so a
-		// handle set and a field filter read one record (yaah-0u0v.27).
-		if obj, ok := jsonobject.FirstObject(t); ok {
+		// structured report names its proposal inside its delivered JSON
+		// payload — the same decode-on-demand a selector's elementField
+		// applies, so a handle set and a field filter read one record
+		// (yaah-0u0v.27).
+		if obj, ok := jsonobject.Payload(t); ok {
 			return refsFromValue(obj)
 		}
 		if s := strings.TrimSpace(t); s != "" {

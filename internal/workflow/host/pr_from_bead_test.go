@@ -37,17 +37,28 @@ func prFromBeadSpec(t *testing.T) string {
 // name per proposal-lane dispatch, because the repair loop seals a second
 // proposal into the same repository and a repeated path would turn the second
 // apply into a conflict instead of a second change.
+//
+// The reviewer answers with reviewReportText — the multi-block report a real
+// reviewer delivers — rather than a bare JSON object, so this pin covers the
+// shape that broke the workflow (yaah-kjjq: the verdict was fenced and the
+// prose around it spelled a decodable `{}`, so a first-object read found no
+// verdict and the run aborted at steps.gate_review).
 type workflowRunner struct {
 	t          *testing.T
 	next       int
 	reviewSeen string
+	verdict    string
 }
 
 func (w *workflowRunner) run(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
 	switch {
 	case strings.Contains(prompt, "--- SEALED PROPOSAL DIFF ("):
 		w.reviewSeen = prompt
-		return `{"verdict":"pass","reasons":["the sealed diff is provided inline"]}`, nil
+		verdict := w.verdict
+		if verdict == "" {
+			verdict = "pass"
+		}
+		return reviewReportText(verdict), nil
 	case strings.Contains(prompt, "Triage this bead"):
 		return `{"summary":"add the thing","paths":["internal/x.go"],"approach":"small","risks":[],"tests":"unit"}`, nil
 	case strings.Contains(prompt, "Implement bead"), strings.Contains(prompt, "Repair the failures"):
@@ -121,5 +132,70 @@ func TestShippedPrFromBeadRunsEndToEnd(t *testing.T) {
 	// proposal, and the artifact was written.
 	if _, err := os.Stat(filepath.Join(artifacts, "artifacts", "pr-from-bead.md")); err != nil {
 		t.Errorf("the report artifact was not written: %v", err)
+	}
+}
+
+// TestShippedPrFromBeadFailVerdictReleases is the other half of the routing
+// pin, and the outcome the real run should have had: the reviewer's verdict was
+// genuinely "fail" (the sealed loader conflated an omitted colour key with a
+// null one), so the correct end-to-end result is the abandon arm — the sealed
+// proposal is RELEASED, the change is NOT applied, and not_shipped says so.
+//
+// The reviewer's verdict arrives in the multi-block report shape (prose with a
+// decodable `{}` in it, the verdict fenced, an escalation fenced separately), so
+// a regression in the payload read fails here as branch_source_unavailable.
+func TestShippedPrFromBeadFailVerdictReleases(t *testing.T) {
+	g := graphFromYAML(t, prFromBeadSpec(t))
+	scripts := &workflowRunner{t: t, verdict: "fail"}
+	env := retainedEnv(t, scripts.run)
+
+	artifacts := t.TempDir()
+	res, err := Execute(context.Background(), Options{
+		Graph:        g,
+		Params:       map[string]any{"issue": "yaah-test", "branch": ""},
+		Runner:       env.Runner,
+		Retained:     env,
+		ArtifactRoot: artifacts,
+	})
+	log := logOf(res.Run)
+	if err != nil {
+		t.Fatalf("Execute: %v\nlog:\n%s", err, log)
+	}
+	if strings.Contains(log, "branch_source_unavailable") || strings.Contains(log, "value has no field") {
+		t.Fatalf("the verdict in the reviewer's report was unreachable\nlog:\n%s", log)
+	}
+
+	// The gate routed on the delivered verdict: the fail arm ran, the apply arm
+	// did not.
+	if got := nodeState(t, res.Run, "steps.gate_review").Selected; got != "steps.abandon" {
+		t.Errorf("gate selected %q, want steps.abandon\nlog:\n%s", got, log)
+	}
+	if st := nodeState(t, res.Run, "steps.land"); st.State != exec.StateSkipped {
+		t.Errorf("land state = %s, want skipped (a failing review must not apply)\nlog:\n%s", st.State, log)
+	}
+	abandon := nodeState(t, res.Run, "steps.abandon")
+	if abandon.State != exec.StateSucceeded {
+		t.Fatalf("abandon state = %s reason=%q, want succeeded\nlog:\n%s", abandon.State, abandon.Reason, log)
+	}
+	if len(abandon.Settled) != 1 || abandon.Settled[0].Action != "release" {
+		t.Fatalf("abandon settled = %+v, want one release settlement\nlog:\n%s", abandon.Settled, log)
+	}
+
+	// Nothing landed on the host tree, and the sealed work was exported rather
+	// than destroyed (the workflow declares on_abort: release_all for the same
+	// reason).
+	if _, err := os.Stat(filepath.Join(env.RepoPath, "change-1.txt")); err == nil {
+		t.Errorf("a failing review applied its change to the host tree")
+	}
+
+	body, err := os.ReadFile(filepath.Join(artifacts, "artifacts", "pr-from-bead-review-failed.md"))
+	if err != nil {
+		t.Fatalf("not_shipped wrote no artifact: %v\nlog:\n%s", err, log)
+	}
+	if !strings.Contains(string(body), "Review failed for yaah-test") {
+		t.Errorf("the artifact does not state the outcome:\n%s", body)
+	}
+	if _, err := os.Stat(filepath.Join(artifacts, "artifacts", "pr-from-bead.md")); err == nil {
+		t.Errorf("the shipped arm wrote its artifact on a failing review")
 	}
 }

@@ -344,10 +344,12 @@ func walkPath(v any, path []string, r *Ref) (any, error) {
 		if !ok {
 			// A delegate's delivered result is text, so a structured
 			// output reaches the scope as a string. Decode a string
-			// holding a JSON object on demand — the same rule exec's
-			// walkValue applies to the values a settle reads.
+			// holding a JSON payload on demand — the same rule exec's
+			// walkValue applies to the values a settle reads, and the same
+			// reader (jsonobject.Payload), so a template and a branch
+			// selector cannot read two different objects out of one report.
 			if s, isStr := v.(string); isStr {
-				if decoded, isObj := jsonobject.FirstObject(s); isObj {
+				if decoded, isObj := jsonobject.Payload(s); isObj {
 					m = decoded
 				}
 			}

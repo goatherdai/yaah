@@ -433,7 +433,7 @@ func objectOf(v any) map[string]any {
 		return m
 	}
 	if s, isStr := v.(string); isStr {
-		if decoded, ok := jsonobject.FirstObject(s); ok {
+		if decoded, ok := jsonobject.Payload(s); ok {
 			return decoded
 		}
 	}

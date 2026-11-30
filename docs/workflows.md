@@ -109,8 +109,19 @@ Notes worth knowing per kind:
   retained proposal (a real worktree). `steps.<id>.output.proposal_id` is
   the handle a settle node disposes. With `lane: report` (or the default),
   the value is the report text; a report that carries a JSON object exposes
-  its fields as `steps.<id>.output.<field>` (prose-tolerant: prose around the
-  object is fine).
+  its fields as `steps.<id>.output.<field>`. Deliver that JSON inside a fenced
+  code block tagged `json`: the fenced block is read first, and only a report
+  with no fenced payload falls back to the first decodable object in the
+  text. The fence is what makes the read deterministic — a report's prose
+  holds brace pairs, and a Go `Theme{}` literal in it is a complete, empty
+  JSON object, so "the first object in the text" is neither reliably the
+  payload nor an error (on a branch it surfaced as `value has no field
+  "verdict"` before this rule existed). A fence tagged with any other language
+  (or with none) is not a *preferred* candidate, but the whole-text fallback
+  still scans it, so a decodable literal in a Go fence can still be read when
+  no `json` block yields a payload. A report that fences a schema example
+  before its real payload reads the example — the first block that decodes to
+  a non-empty object wins.
 - **External ACP agents.** A `delegate` role configured with
   `backend: acp` and `acp_agent: <name>` runs its turn in an external ACP
   agent instead of yaah's in-process loop; no new node kind is involved.
