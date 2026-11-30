@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.240.0](https://github.com/goatherdai/yaah/compare/v0.239.10...v0.240.0) (2026-11-30)
+
+
+### Features
+
+* **tui:** ~/.yaah/themes YAML loader with full colour surface (yaah-tjjk) ([#569](https://github.com/goatherdai/yaah/issues/569)) ([529c265](https://github.com/goatherdai/yaah/commit/529c265ee9816259631ce952bc577d1646f21c29))
+
 ## [0.239.10](https://github.com/goatherdai/yaah/compare/v0.239.9...v0.239.10) (2026-11-30)
 
 
