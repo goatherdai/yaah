@@ -1,0 +1,126 @@
+# dracula.yml — the classic Dracula palette for yaah
+# Palette: draculatheme.com — bg #282a36, purple #bd93f9, pink #ff79c6, cyan #8be9fd, green #50fa7b
+# Activate with 'theme: dracula' in ~/.yaah/config.yaml.
+# Every value is quoted: an unquoted #RRGGBB parses as a YAML comment.
+
+# Text hierarchy
+heading: "#bd93f9"
+detail: "#8be9fd"
+secondary: "#8892bf"         # lightened comment for readable descriptive text
+dim: "#6272a4"
+
+# Message roles
+user: "#ff79c6"
+system: "#6272a4"
+error: "#ff5555"
+
+# Status
+connected: "#50fa7b"
+
+# Backgrounds
+conversation_bg: "#282a36"
+surround_bg: "#21222c"
+
+# Harness wake
+watch_fire: "#ff79c6"
+
+# Borders
+input_border: "#ff79c6"
+info_pane_border: "#8be9fd"
+tasks_pane_border: "#f1fa8c"
+subagents_border: "#bd93f9"
+workflow_pane_border: "#8be9fd"
+conversation_border: "#6272a4"
+
+# Markdown — six heading levels across the accents
+md_heading: ["#ff79c6", "#ffb86c", "#f1fa8c", "#50fa7b", "#8be9fd", "#bd93f9"]
+md_link: "#8be9fd"
+md_code_fg: "#f1fa8c"
+md_quote_fg: "#6272a4"
+md_hr: "#6272a4"
+
+# Tool colours — semantic classes (maps merge entry-by-entry)
+tool_colors:
+  # reads / inspection
+  read: "#8be9fd"
+  checksum: "#8be9fd"
+  tail: "#8be9fd"
+  http: "#8be9fd"
+  webfetch: "#8be9fd"
+  go_test: "#8be9fd"
+  go_outline: "#8be9fd"
+  go_refactor: "#8be9fd"
+  staticcheck: "#8be9fd"
+  go_mod: "#8be9fd"
+  task: "#8be9fd"
+  # writes / file ops
+  write: "#f1fa8c"
+  edit: "#f1fa8c"
+  append: "#f1fa8c"
+  bulk_files: "#f1fa8c"
+  copy: "#f1fa8c"
+  copy_tree: "#f1fa8c"
+  mkdir: "#f1fa8c"
+  move: "#f1fa8c"
+  move_tree: "#f1fa8c"
+  json_query: "#f1fa8c"
+  # transforms / patching
+  apply_out: "#bd93f9"
+  patch: "#bd93f9"
+  replace: "#bd93f9"
+  calculate: "#bd93f9"
+  role: "#bd93f9"
+  # search / git / waits
+  find: "#ffb86c"
+  grep: "#ffb86c"
+  glob: "#ffb86c"
+  wait_for: "#ffb86c"
+  watch: "#ffb86c"
+  git: "#ffb86c"
+  diff: "#ffb86c"
+  bisect: "#ffb86c"
+  question: "#ffb86c"
+  # execution / listing
+  ls: "#50fa7b"
+  file_info: "#50fa7b"
+  bash: "#50fa7b"
+  todowrite: "#50fa7b"
+  # destructive
+  rmdir: "#ff5555"
+  delete: "#ff5555"
+  skill: "#ff5555"
+  # orchestration
+  mcp: "#bd93f9"
+  proposal: "#bd93f9"
+  supervise: "#bd93f9"
+  supervisor: "#bd93f9"
+  toolbelt: "#bd93f9"
+  background_process: "#bd93f9"
+  # workflow / dispatch
+  subagent_jobs: "#8be9fd"
+  workflow_run: "#8be9fd"
+  workflow_list: "#8be9fd"
+  powershell: "#8be9fd"
+  plan: "#8be9fd"
+  list_subagents: "#8be9fd"
+  # memory
+  memory_search: "#ff79c6"
+  memory_add: "#ff79c6"
+  memory_update: "#ff79c6"
+  memory_delete: "#ff79c6"
+  memory_promote: "#ff79c6"
+  memory_search_sessions: "#ff79c6"
+
+# Role colours
+role_colors:
+  analyst: "#8be9fd"
+  developer: "#50fa7b"
+  reviewer: "#f1fa8c"
+  tester: "#bd93f9"
+  checker: "#f8f8f2"
+  counter: "#ffb86c"
+  security_auditor: "#ff5555"
+  goat-joke-teller: "#ff79c6"
+  golang-developer: "#50fa7b"
+  golang-tester: "#50fa7b"
+  grump: "#6272a4"
