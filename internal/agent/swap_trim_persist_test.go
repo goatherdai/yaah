@@ -2,9 +2,9 @@ package agent
 
 import (
 	"context"
-	"errors"
 	"testing"
 
+	"github.com/goatherdai/yaah/internal/agent/llm"
 	"github.com/goatherdai/yaah/internal/providers"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -15,7 +15,7 @@ import (
 type swapTrimPrimary struct{}
 
 func (swapTrimPrimary) Send(ctx context.Context, req types.ChatRequest) (*types.ChatResponse, error) {
-	return nil, errors.New("non-streaming response produced no content")
+	return nil, &llm.EmptyResponseError{Path: "non-streaming", Finish: "stop"}
 }
 
 // swapTrimFallback models the swapped-to thinking-mode endpoint: it refuses any

@@ -392,33 +392,12 @@ func checkTruncatedStream(content string, toolCallMap map[int]*types.ToolCall, f
 			ErrPrematureStreamClose, len(content), len(msg.ToolCalls))
 	}
 
-	// Dialect recovery: tool-call markup leaked into content (DSML or the
-	// attribute style) is re-parsed into structured tool calls so it
-	// executes instead of surfacing as the answer (issue #314). Markup
-	// that cannot be safely synthesized (cut mid-parameter, missing a
-	// required argument) fails the turn explicitly instead of executing
-	// a partial call or silently dropping one.
-	if msg.Content != "" {
-		if cleaned, recoveredCalls, rejected, ok := recoverDialectToolCalls(msg.Content, dialectSeq, toolDefs); ok {
-			if len(rejected) > 0 {
-				return types.Message{}, finishReason, responseModel, usage, fmt.Errorf("streamed tool-call markup could not be safely recovered: %s", strings.Join(rejected, "; "))
-			}
-			msg.Content = cleaned
-			msg.ToolCalls = append(msg.ToolCalls, recoveredCalls...)
-		}
-	}
-
-	if finishReason == "content_filter" && content == "" && len(msg.ToolCalls) == 0 {
-		return types.Message{}, finishReason, responseModel, usage, fmt.Errorf("streamed response blocked by content filter")
-	}
-	if finishReason == "length" && len(msg.ToolCalls) > 0 {
-		return types.Message{}, finishReason, responseModel, usage, fmt.Errorf("streamed response truncated (finish_reason=length), discarding %d tool calls", len(msg.ToolCalls))
-	}
-	if msg.Content == "" && len(msg.ToolCalls) == 0 {
-		if finishReason == "length" {
-			return types.Message{}, finishReason, responseModel, usage, fmt.Errorf("streamed response produced no content (finish_reason=length): output token budget exhausted before any content — the model may have spent max_tokens on reasoning; raise max_tokens for this request (provider default or caller cap)")
-		}
-		return types.Message{}, finishReason, responseModel, usage, fmt.Errorf("streamed response produced no content (finish_reason=%s)", finishReason)
+	// Finalization: dialect markup recovery, content-filter/truncation
+	// rejection, and the empty-response guard share one policy with the
+	// non-streaming path (issue #314, #333 review).
+	msg, ferr := finalizeMessage(msg, finishReason, dialectSeq, toolDefs, "streamed")
+	if ferr != nil {
+		return types.Message{}, finishReason, responseModel, usage, ferr
 	}
 	return msg, finishReason, responseModel, usage, nil
 }

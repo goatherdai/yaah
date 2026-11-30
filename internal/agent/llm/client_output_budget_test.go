@@ -27,7 +27,7 @@ func (p *outputBudgetProvider) Send(ctx context.Context, req types.ChatRequest) 
 	p.calls++
 	p.caps = append(p.caps, req.MaxTokens)
 	if p.calls <= p.failCalls {
-		return nil, errors.New("non-streaming response produced no content (finish_reason=length): output token budget exhausted before any content")
+		return nil, &EmptyResponseError{Path: "non-streaming", Finish: "length"}
 	}
 	return okResponse, nil
 }
