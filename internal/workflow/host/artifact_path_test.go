@@ -1,6 +1,8 @@
 package host
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -56,9 +58,11 @@ func TestDefaultArtifactRoot(t *testing.T) {
 	t.Run("workspace and minted run id", func(t *testing.T) {
 		// 'workflow:' is the prefix exec mints an unlabelled run id with; ':'
 		// is not a legal filename character on every platform, so the segment
-		// is sanitised rather than joined raw.
+		// is sanitised rather than joined raw — and because sanitizing changed
+		// the id, a digest of the ORIGINAL rides the segment (collision-proof).
+		sum := sha256.Sum256([]byte("workflow:feature-kickoff"))
 		got := defaultArtifactRoot(ws, "workflow:feature-kickoff")
-		want := filepath.Join(ws, ".yaah", "workflow-artifacts", "workflow-feature-kickoff")
+		want := filepath.Join(ws, ".yaah", "workflow-artifacts", "workflow-feature-kickoff-"+hex.EncodeToString(sum[:])[:8])
 		if got != want {
 			t.Errorf("root = %q, want %q", got, want)
 		}
@@ -106,5 +110,43 @@ func TestArtifactRunSegmentStaysOneSegment(t *testing.T) {
 		if !filepath.IsLocal(seg) {
 			t.Errorf("segment %q for run id %q is not a local path element", seg, id)
 		}
+	}
+}
+
+// TestArtifactRunSegmentCollisionProof pins that sanitizing never merges two
+// distinct run ids into one artifact directory (Robin on PR #590): "a/b" and
+// "a-b" sanitize alike, and two long ids can share a 120-byte prefix, so a
+// changed id carries a digest of the original. An unchanged id keeps its
+// exact segment, and the mapping stays deterministic.
+func TestArtifactRunSegmentCollisionProof(t *testing.T) {
+	a, ok := artifactRunSegment("a/b")
+	if !ok {
+		t.Fatal("a/b refused")
+	}
+	b, ok := artifactRunSegment("a-b")
+	if !ok {
+		t.Fatal("a-b refused")
+	}
+	if a == b {
+		t.Errorf("distinct run ids a/b and a-b share the artifact segment %q", a)
+	}
+	if b != "a-b" {
+		t.Errorf("an unchanged id grew a suffix: %q", b)
+	}
+	if again, _ := artifactRunSegment("a/b"); again != a {
+		t.Errorf("segment for a/b is not deterministic: %q then %q", a, again)
+	}
+	long1 := strings.Repeat("x", 130) + "1"
+	long2 := strings.Repeat("x", 130) + "2"
+	s1, ok1 := artifactRunSegment(long1)
+	s2, ok2 := artifactRunSegment(long2)
+	if !ok1 || !ok2 {
+		t.Fatal("long ids refused")
+	}
+	if s1 == s2 {
+		t.Errorf("two long ids with one prefix share the artifact segment %q", s1)
+	}
+	if len(s1) > 120 || len(s2) > 120 {
+		t.Errorf("segment over the 120-byte cap: %d / %d", len(s1), len(s2))
 	}
 }

@@ -116,9 +116,13 @@ func TestSeedFromStartsRepairInSourceWorkspace(t *testing.T) {
 	}
 }
 
-// TestSeedFromUnresolvableRefusedAtDoor is the other half: an id the registry
-// does not hold open is a door refusal, not a dispatch that silently starts on a
-// fresh basis. A workflow must never claim to continue work it could not seed.
+// TestSeedFromUnresolvableRefusedAtDoor is the other half: a binding whose
+// source is not this run's steps is a door refusal, not a dispatch that
+// silently starts on a fresh (or another run's) basis. The registry is
+// session-scoped, so a params-sourced id could name another run's OPEN
+// proposal and pass the lookup; the structural steps-only check refuses it
+// before rendering (Robin on PR #590). A workflow must never claim to continue
+// work it could not seed.
 func TestSeedFromUnresolvableRefusedAtDoor(t *testing.T) {
 	y := strings.Replace(specHead, "%s", "seed-from-ghost", 1) + `  params:
     ghost: {type: string, required: true}
@@ -157,8 +161,8 @@ func TestSeedFromUnresolvableRefusedAtDoor(t *testing.T) {
 	if disp != 0 {
 		t.Errorf("sub-agent dispatched %d time(s) on an unresolvable seed_from, want 0", disp)
 	}
-	if !strings.Contains(log, "proposal:ghost") {
-		t.Errorf("failure does not name the unresolvable proposal id; log:\n%s", log)
+	if !strings.Contains(log, "params.ghost") {
+		t.Errorf("failure does not name the refused source; log:\n%s", log)
 	}
 	// The refusal must be the DOOR's, before anything asks the lane for a
 	// world: `runtime_error` is a door malfunction with no envelope behind it,
@@ -216,5 +220,50 @@ func TestSeedFromReportLaneStaysDeclined(t *testing.T) {
 		if req.Params.SeedFrom != "" {
 			t.Errorf("report-lane dispatch carried seed_from = %q, want none", req.Params.SeedFrom)
 		}
+	}
+}
+
+// TestSeedFromLiteralRefusedAtDoor pins the other structural half: a literal
+// id has no steps source at all, so it could name any open proposal in the
+// session — another run's work — and is refused before rendering, exactly like
+// a params-sourced binding.
+func TestSeedFromLiteralRefusedAtDoor(t *testing.T) {
+	y := strings.Replace(specHead, "%s", "seed-from-literal", 1) + `  on_abort: release_all
+  steps:
+    - id: repair
+      kind: delegate
+      role: developer
+      lane: proposal
+      seed_from: "proposal:1234:1"
+      prompt: repair the change
+    - id: land_repair
+      kind: settle
+      needs: [repair]
+      proposals: { from: steps.repair.output, as_list: true }
+      action: release
+      on_empty: pass
+`
+	env := retainedEnv(t, nil)
+	disp := 0
+	env.Runner = func(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+		disp++
+		return writeFileRunner("repair.txt", "the repair\n")(ctx, prompt, params)
+	}
+
+	res, err := Execute(context.Background(), Options{
+		Graph:    graphFromYAML(t, y),
+		Runner:   env.Runner,
+		Retained: env,
+	})
+	if err == nil && res.Run.Status == exec.RunSucceeded {
+		t.Fatalf("run succeeded on a literal seed_from; log:\n%s", logOf(res.Run))
+	}
+	if disp != 0 {
+		t.Errorf("sub-agent dispatched %d time(s) on a literal seed_from, want 0", disp)
+	}
+	repair := nodeState(t, res.Run, "steps.repair")
+	if !strings.HasPrefix(repair.Reason, exec.ReasonRuntimeError) {
+		t.Errorf("repair failed with reason %q, want a %s from the door; log:\n%s",
+			repair.Reason, exec.ReasonRuntimeError, logOf(res.Run))
 	}
 }

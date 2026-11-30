@@ -32,11 +32,12 @@ package host
 //
 // Same-run is a DOCUMENT fact, not a registry one: the registry is
 // session-scoped and a proposal records no run id, so the door cannot tell one
-// run's proposals from another's. What it can rely on is where the id came
-// from — the binding is a template over THIS run's steps, so an id it renders
-// names a proposal this run sealed. A `params.<x>` binding would step outside
-// that guarantee, which is why the door's error names the id it refused instead
-// of guessing.
+// run's proposals from another's by lookup. It enforces the guarantee
+// STRUCTURALLY instead: every reference in the binding must be rooted in this
+// run's steps, so an id it renders names a proposal this run sealed. A
+// `params.<x>`, item, index, run, or literal source could name a proposal the
+// run never sealed — another run's open proposal in the same session — and is
+// refused at the door before rendering (Robin on PR #590).
 //
 // seed_mode is not on the door's surface: the IR has no field for it, so a
 // seeded dispatch here means the default (`workspace`), which is the one a
@@ -63,6 +64,23 @@ func (rt *Runtime) sealedSeed(d exec.Dispatch, lane dispatch.Lane) (string, erro
 	tpl := d.Node.SeedFrom
 	if tpl == nil || lane != dispatch.LaneProposal {
 		return "", nil
+	}
+	// The same-run guarantee is structural: every reference must be rooted in
+	// this run's steps. A params/item/index/run or literal source could name a
+	// proposal this run never sealed — the registry is session-scoped, so an
+	// open proposal from another run would pass the lookup below — and is
+	// refused here, before rendering.
+	if len(tpl.Refs) == 0 {
+		return "", fmt.Errorf(
+			"workflow/host: node %s seed_from is a literal; name this run's proposal through a steps.* binding, so the seed cannot reach another run's work",
+			d.Node.Path)
+	}
+	for _, ref := range tpl.Refs {
+		if ref.Root != ir.RootSteps {
+			return "", fmt.Errorf(
+				"workflow/host: node %s seed_from reads %s; only steps.* sources are allowed, so the seed names a proposal this run sealed rather than another run's open proposal in the same session",
+				d.Node.Path, ref.String())
+		}
 	}
 	if rt.Retained == nil || rt.Retained.Proposals == nil {
 		return "", fmt.Errorf(

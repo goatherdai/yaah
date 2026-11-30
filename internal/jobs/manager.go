@@ -787,7 +787,14 @@ func (m *BackgroundJobs) run(job *backgroundJob, jobCtx context.Context, jobCanc
 	}
 
 	if span != nil && span.IsRecording() {
-		observability.FinishSubAgent(span, runErr)
+		// The span's kind must match its start: a dispatch opens StartSubAgent,
+		// a task job opens StartTool (LaunchTask), so finalizing a task span as
+		// a sub-agent completion mislabels the trace (Robin on PR #590).
+		if job.dispatch {
+			observability.FinishSubAgent(span, runErr)
+		} else {
+			observability.FinishTool(span, result, runErr)
+		}
 	}
 	if span != nil {
 		span.End()

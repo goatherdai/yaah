@@ -42,6 +42,8 @@ package host
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -1015,7 +1017,12 @@ func defaultArtifactRoot(workspace, runID string) string {
 // or a separator from a caller's --run-id, becomes '-'. filepath.IsLocal then
 // rejects the forms that name a directory other than a child ("", ".", "..").
 // The cap keeps the segment inside every filesystem's name limit; run ids are
-// short in practice (a graph name plus a timestamp).
+// short in practice (a graph name plus a timestamp). When sanitizing changes
+// the id — a replaced character or a truncation — a short digest of the
+// ORIGINAL id rides the segment, so two distinct ids that sanitize alike
+// ("a/b" and "a-b", two long ids with one prefix) still name distinct
+// directories instead of overwriting each other's artifacts (Robin on PR
+// #590).
 func artifactRunSegment(runID string) (string, bool) {
 	var b strings.Builder
 	for _, r := range runID {
@@ -1029,9 +1036,15 @@ func artifactRunSegment(runID string) (string, bool) {
 	}
 	name := b.String()
 	const maxSegment = 120
-	if len(name) > maxSegment {
-		name = name[:maxSegment]
+	suffix := ""
+	if name != runID || len(name) > maxSegment {
+		sum := sha256.Sum256([]byte(runID))
+		suffix = "-" + hex.EncodeToString(sum[:])[:8]
 	}
+	if len(name)+len(suffix) > maxSegment {
+		name = name[:maxSegment-len(suffix)]
+	}
+	name += suffix
 	// A name may not end in '.': Windows drops the trailing dot, which would
 	// make the directory the segment names differ from the one recorded.
 	name = strings.TrimRight(name, ".")

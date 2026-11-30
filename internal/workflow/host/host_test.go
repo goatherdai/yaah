@@ -2,6 +2,8 @@ package host
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -488,7 +490,9 @@ func TestEmitArtifactOutsideRootRefused(t *testing.T) {
 // artifact, under .yaah/workflow-artifacts/<run-id>/ in the run's workspace — a
 // 10-minute run's failure report must never be lost to a flag the caller
 // forgot. The run id is 'default@root' on purpose: the '@' of a minted id is
-// not path-safe, so the directory name also pins the sanitising.
+// not path-safe, so the directory name also pins the sanitising — and because
+// sanitizing changed the id, the collision-proof digest of the original rides
+// the segment (Robin on PR #590).
 func TestEmitArtifactDefaultsToWorkspaceRoot(t *testing.T) {
 	y := strings.Replace(specHead, "%s", "noroot", 1) + `  steps:
     - id: note
@@ -512,7 +516,8 @@ func TestEmitArtifactDefaultsToWorkspaceRoot(t *testing.T) {
 	if len(res.Warnings) != 0 {
 		t.Errorf("warnings = %v, want none — the default root is a write, not a decline", res.Warnings)
 	}
-	want := filepath.Join(ws, ".yaah", "workflow-artifacts", "default-root", "out", "note.md")
+	sum := sha256.Sum256([]byte("default@root"))
+	want := filepath.Join(ws, ".yaah", "workflow-artifacts", "default-root-"+hex.EncodeToString(sum[:])[:8], "out", "note.md")
 	if len(res.Artifacts) != 1 {
 		t.Fatalf("artifacts = %v, want one written", res.Artifacts)
 	}
