@@ -67,6 +67,13 @@ func TestFinalizeMessage(t *testing.T) {
 			isEmpty: true,
 		},
 		{
+			name:    "empty without finish reason omits the clause",
+			msg:     types.Message{Role: "assistant"},
+			finish:  "",
+			wantErr: "{path} response produced no content",
+			isEmpty: true,
+		},
+		{
 			name:     "recovered markup becomes structured tool calls",
 			msg:      types.Message{Role: "assistant", Content: issue314Fixture},
 			finish:   "stop",
@@ -106,6 +113,12 @@ func TestFinalizeMessage(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestEmptyResponseError_Rendering(t *testing.T) {
+	if got := (&EmptyResponseError{Path: "streamed"}).Error(); got != "streamed response produced no content" {
+		t.Errorf("empty finish renders %q, want the bare message with no finish_reason clause", got)
 	}
 }
 
