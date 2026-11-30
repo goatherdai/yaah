@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.245.0](https://github.com/goatherdai/yaah/compare/v0.244.1...v0.245.0) (2026-11-30)
+
+
+### Features
+
+* **workflow:** harness-friction trio — default artifact root, background workflow_run, door-side seed_from (yaah-f1ml, yaah-w0bd, yaah-lsis) ([#590](https://github.com/goatherdai/yaah/issues/590)) ([68ee42e](https://github.com/goatherdai/yaah/commit/68ee42e6aa1a140ff6118b6c066f4d6320d22d5f))
+
 ## [0.244.1](https://github.com/goatherdai/yaah/compare/v0.244.0...v0.244.1) (2026-11-30)
 
 
