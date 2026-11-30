@@ -13,8 +13,11 @@ type Prompt struct {
 }
 
 // BuildPrompt creates the prompt input. Returns a Prompt whose embedded
-// TextArea is the focusable, bordered input field — identical to the
-// original Build but with a placeholder that includes the ❯ glyph.
+// TextArea is the focusable, bordered input field. Text and placeholder
+// styles resolve from the theme: typed text is the surround_fg on the
+// surround background, and the placeholder (with its ❯ glyph) is the
+// theme's Dim. NO_COLOR keeps the terminal's own colors, and a nil theme
+// keeps the original white-on-terminal-default look.
 func BuildPrompt(th *colors.Theme) *Prompt {
 	area := tview.NewTextArea().
 		SetPlaceholder("❯ Type a message… (Enter to send, Ctrl+P commands)").

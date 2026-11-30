@@ -17,8 +17,9 @@ import (
 // ColorGray (ANSI 8, bright black). Both the empty (placeholder) and typed
 // (text style) rows must paint the surround everywhere.
 func TestPromptInputContentRowFollowsTheme(t *testing.T) {
+	// buildUI assigns the tview globals at construction; restore them so
+	// the mutation cannot leak into other tests.
 	saved := tview.Styles.PrimitiveBackgroundColor
-	tview.Styles.PrimitiveBackgroundColor = tcell.ColorRed
 	t.Cleanup(func() { tview.Styles.PrimitiveBackgroundColor = saved })
 
 	th := colors.NewDarkTheme()
