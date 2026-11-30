@@ -1904,9 +1904,12 @@ func wireBackgroundJobs(st *loopInfraStage, tr *toolRegistryStage) {
 	// internal/workflow/host imports internal/tools, so a tool there that
 	// reached the host would close an import cycle. It is registered
 	// unconditionally: unlike the gated lanes it needs no store, sandbox or
-	// scope tree, and a run it cannot complete reports why.
+	// scope tree, and a run it cannot complete reports why. It takes the
+	// session's background job registry so background: true can start the run
+	// as a job there (bead yaah-w0bd) — the same registry delegate's background
+	// dispatches land in, so subagent_jobs manages both.
 	tr.reg.Admit(toolcontract.ToolWorkflowRun)
-	tr.reg.Register(&WorkflowRunTool{})
+	tr.reg.Register(&WorkflowRunTool{Jobs: st.backgroundJobs})
 
 	// workflow_list (workflow default-location feature): the discovery
 	// companion to workflow_run. Same layering and registration shape — it

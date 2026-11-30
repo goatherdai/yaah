@@ -1,6 +1,7 @@
 package yaah
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/workflow/host"
+	"github.com/spf13/cobra"
 )
 
 // Tests for `yaah workflow run` (bead yaah-0u0v.12). The runner seam is
@@ -198,6 +200,67 @@ func TestWorkflowRunGoldenEndToEnd(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("report missing %q:\n%s", want, out)
 		}
+	}
+}
+
+// TestWorkflowRunWritesArtifactsUnderDefaultRoot pins the default artifact root
+// end to end (yaah-f1ml): with no --artifact-root the run still writes its emit
+// artifact, under <run workdir>/.yaah/workflow-artifacts/<run-id>/, and the
+// report's artifact view names the path it wrote. A long run's failure report
+// must never depend on a flag the caller forgot.
+func TestWorkflowRunWritesArtifactsUnderDefaultRoot(t *testing.T) {
+	swapRunRunner(t, echoRunner("PLAN "), nil)
+	ws := t.TempDir()
+	spec := filepath.Join(ws, "emit-only.yaml")
+	document := `apiVersion: yaah.workflow/v1
+kind: Workflow
+metadata:
+  name: emit-only
+spec:
+  steps:
+    - id: note
+      kind: emit
+      value: the run's own report
+      path: artifacts/report.md
+`
+	if werr := os.WriteFile(spec, []byte(document), 0o644); werr != nil {
+		t.Fatalf("writing the spec: %v", werr)
+	}
+	var buf bytes.Buffer
+	c := &cobra.Command{Use: "workflow run"}
+	c.SetOut(&buf)
+	c.SetErr(&buf)
+	c.SetContext(context.Background())
+	// workdir is the run's workspace: the default root is relative to it, and
+	// the process working directory is deliberately not what this pins.
+	opts := workflowRunOptions{
+		workflowOptions: workflowOptions{asJSON: true},
+		runID:           "default-root-1",
+		workdir:         ws,
+	}
+	if err := runWorkflowRun(c, spec, opts); err != nil {
+		t.Fatalf("run: %v\noutput:\n%s", err, buf.String())
+	}
+	var rep workflowRunReport
+	if jerr := json.Unmarshal(buf.Bytes(), &rep); jerr != nil {
+		t.Fatalf("decoding run report: %v\noutput:\n%s", jerr, buf.String())
+	}
+	if len(rep.Artifacts) != 1 {
+		t.Fatalf("artifacts = %v, want the emit artifact written", rep.Artifacts)
+	}
+	want := filepath.Join(ws, ".yaah", "workflow-artifacts", "default-root-1", "artifacts", "report.md")
+	if rep.Artifacts[0].Path != want {
+		t.Errorf("artifact path = %q, want the report to name %q", rep.Artifacts[0].Path, want)
+	}
+	if len(rep.Warnings) != 0 {
+		t.Errorf("warnings = %v, want none for a defaulted root", rep.Warnings)
+	}
+	data, rerr := os.ReadFile(want)
+	if rerr != nil {
+		t.Fatalf("reading the written artifact: %v", rerr)
+	}
+	if !strings.Contains(string(data), "the run's own report") {
+		t.Errorf("artifact content = %q, want the rendered emit value", data)
 	}
 }
 

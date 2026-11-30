@@ -2,6 +2,8 @@ package host
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -342,5 +344,67 @@ func TestCallResumesChildFromMidFlightRecord(t *testing.T) {
 	}
 	if final.Dispatches != 2 {
 		t.Errorf("final dispatches = %d, want 2 (the interrupted attempt and the resumed one)", final.Dispatches)
+	}
+}
+
+// TestCallChildArtifactRootsUnderTheWorkspaceRoot pins that a nested run owes
+// the same tree the root worked in (yaah-f1ml): with no configured artifact
+// root, the child's emit artifact is written under the workspace's default
+// .yaah/workflow-artifacts/<child run id>/ instead of being declined — the
+// child inherits the workspace, and its directory is its own run id.
+func TestCallChildArtifactRootsUnderTheWorkspaceRoot(t *testing.T) {
+	const childWithArtifact = `apiVersion: yaah.workflow/v1
+kind: Workflow
+metadata: {name: helper}
+spec:
+  params:
+    task: {type: string, required: true}
+  steps:
+    - {id: work, kind: delegate, role: developer, prompt: "do {{ params.task }}"}
+    - {id: summary, kind: emit, needs: [work], value: "done: {{ steps.work.output }}", path: artifacts/child.md}
+`
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "helper.yaml"), []byte(childWithArtifact), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reg, err := registry.Open(root)
+	if err != nil {
+		t.Fatalf("registry.Open: %v", err)
+	}
+	ws := t.TempDir()
+	runner := &promptRunner{results: []string{"the workstream", "child work"}}
+	res, xerr := Execute(context.Background(), Options{
+		Graph:         graphFromYAML(t, callerSpec),
+		Runner:        runner.run,
+		Calls:         reg,
+		WorkspaceRoot: ws,
+	})
+	if xerr != nil {
+		t.Fatalf("Execute: %v\nlog:\n%s", xerr, logOf(res.Run))
+	}
+	if res.Run.Status != exec.RunSucceeded {
+		t.Fatalf("status = %s (%s)\nlog:\n%s", res.Run.Status, res.Run.Reason, logOf(res.Run))
+	}
+	// The child's artifact belongs to the child's own Result; the parent folds
+	// the child's value, not its files. The file on disk is what pins the
+	// inherited root. The child id 'workflow:caller!steps.sub' sanitizes (the
+	// minted ':'), so its segment carries the collision-proof digest — and the
+	// caller is one-shot (no store), so the deterministic minted form also
+	// carries a per-execution nonce (Robin round 2 on PR #590). Locate the
+	// directory by its stable prefix; exactly one run happened here.
+	childID := "workflow:caller!steps.sub"
+	sum := sha256.Sum256([]byte(childID))
+	prefix := filepath.Join(ws, ".yaah", "workflow-artifacts", "workflow-caller!steps.sub-"+hex.EncodeToString(sum[:])[:8])
+	matches, gerr := filepath.Glob(prefix + "-*")
+	if gerr != nil || len(matches) != 1 {
+		t.Fatalf("child artifact directory: glob %q = %v (err %v), want exactly one", prefix+"-*", matches, gerr)
+	}
+	want := filepath.Join(matches[0], "artifacts", "child.md")
+	data, rerr := os.ReadFile(want)
+	if rerr != nil {
+		t.Fatalf("reading the child artifact at %s: %v", want, rerr)
+	}
+	if !strings.Contains(string(data), "done: child work") {
+		t.Errorf("child artifact content = %q, want the rendered child emit", data)
 	}
 }

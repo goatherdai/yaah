@@ -1,4 +1,12 @@
-Manage background sub-agent jobs dispatched via `delegate` with `background: true`. Provides `action: list` (all jobs), `status` (details for one `job_id`), `cancel` (abort a running job), and `wait` (block until a job finishes or `timeout_seconds` elapses — default 60s, max 300s). Use `list` first to discover job ids and pending count.
+Manage background jobs: sub-agent dispatches started by `delegate` with
+`background: true`, and workflow runs started by `workflow_run` with
+`background: true`. Both kinds live in one registry, so this one tool covers
+them: a job's `role` says which kind it is — the dispatched role for a
+delegate job, `workflow` for a workflow run, whose result is the run's own
+report. Provides `action: list` (all jobs), `status` (details for one
+`job_id`), `cancel` (abort a running job), and `wait` (block until a job
+finishes or `timeout_seconds` elapses — default 60s, max 300s). Use `list`
+first to discover job ids and pending count.
 
 `list` returns compact `jobs` rows and a `pending` count: each row carries
 `id`, `role`, `description`, `model` when known, `status`, `still_running`

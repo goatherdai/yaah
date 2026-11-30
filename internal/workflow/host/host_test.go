@@ -2,6 +2,8 @@ package host
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -483,16 +485,145 @@ func TestEmitArtifactOutsideRootRefused(t *testing.T) {
 	}
 }
 
-// TestEmitArtifactWithoutRootDeclines pins that a declared artifact with no
-// configured root is reported, never silently skipped.
-func TestEmitArtifactWithoutRootDeclines(t *testing.T) {
+// TestEmitArtifactDefaultsToWorkspaceRoot pins the default artifact root
+// (yaah-f1ml): a run that configures none still writes an emit node's declared
+// artifact, under .yaah/workflow-artifacts/<run-id>/ in the run's workspace — a
+// 10-minute run's failure report must never be lost to a flag the caller
+// forgot. The run id is 'default@root' on purpose: the '@' of a minted id is
+// not path-safe, so the directory name also pins the sanitising — and because
+// sanitizing changed the id, the collision-proof digest of the original rides
+// the segment (Robin on PR #590).
+func TestEmitArtifactDefaultsToWorkspaceRoot(t *testing.T) {
 	y := strings.Replace(specHead, "%s", "noroot", 1) + `  steps:
     - id: note
       kind: emit
       value: text
       path: out/note.md
 `
-	res, err := Execute(context.Background(), Options{Graph: graphFromYAML(t, y), Runner: (&recorder{}).run})
+	ws := t.TempDir()
+	res, err := Execute(context.Background(), Options{
+		Graph:         graphFromYAML(t, y),
+		RunID:         "default@root",
+		Runner:        (&recorder{}).run,
+		WorkspaceRoot: ws,
+	})
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if res.Run.Status != exec.RunSucceeded {
+		t.Fatalf("status = %s, want succeeded", res.Run.Status)
+	}
+	if len(res.Warnings) != 0 {
+		t.Errorf("warnings = %v, want none — the default root is a write, not a decline", res.Warnings)
+	}
+	sum := sha256.Sum256([]byte("default@root"))
+	want := filepath.Join(ws, ".yaah", "workflow-artifacts", "default-root-"+hex.EncodeToString(sum[:])[:8], "out", "note.md")
+	if len(res.Artifacts) != 1 {
+		t.Fatalf("artifacts = %v, want one written", res.Artifacts)
+	}
+	if res.Artifacts[0].Path != want {
+		t.Errorf("artifact path = %q, want %q", res.Artifacts[0].Path, want)
+	}
+	data, err := os.ReadFile(want)
+	if err != nil {
+		t.Fatalf("reading the default-root artifact: %v", err)
+	}
+	if string(data) != "text" {
+		t.Errorf("artifact content = %q, want the rendered emit value", data)
+	}
+}
+
+// TestOneShotRunsDoNotShareAnArtifactDirectory pins that two one-shot runs of
+// the SAME document (no --state, no --run-id: exec mints the deterministic id
+// "workflow:<graph>") write to DISTINCT default artifact directories — the
+// artifact is the only persisted output of a one-shot run, and a re-run must
+// not silently overwrite the previous one's (Robin round 2 on PR #590).
+func TestOneShotRunsDoNotShareAnArtifactDirectory(t *testing.T) {
+	y := strings.Replace(specHead, "%s", "oneshot", 1) + `  steps:
+    - id: note
+      kind: emit
+      value: text
+      path: out/note.md
+`
+	ws := t.TempDir()
+	runOnce := func() string {
+		res, err := Execute(context.Background(), Options{
+			Graph:         graphFromYAML(t, y),
+			Runner:        (&recorder{}).run,
+			WorkspaceRoot: ws,
+		})
+		if err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		if res.Run.Status != exec.RunSucceeded {
+			t.Fatalf("status = %s (%s)", res.Run.Status, res.Run.Reason)
+		}
+		if len(res.Artifacts) != 1 {
+			t.Fatalf("artifacts = %v, want one written", res.Artifacts)
+		}
+		return res.Artifacts[0].Path
+	}
+	first, second := runOnce(), runOnce()
+	if first == second {
+		t.Errorf("two one-shot runs of one document share the artifact path %q", first)
+	}
+	for _, p := range []string{first, second} {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("artifact %s not written: %v", p, err)
+		}
+	}
+}
+
+// TestEmitArtifactExplicitRootWins pins that a configured root is never
+// overridden by the default: both roots are offered, and the file lands under
+// the configured one with nothing written under the workspace.
+func TestEmitArtifactExplicitRootWins(t *testing.T) {
+	y := strings.Replace(specHead, "%s", "bothroots", 1) + `  steps:
+    - id: note
+      kind: emit
+      value: text
+      path: out/note.md
+`
+	root, ws := t.TempDir(), t.TempDir()
+	res, err := Execute(context.Background(), Options{
+		Graph:         graphFromYAML(t, y),
+		RunID:         "both@roots",
+		Runner:        (&recorder{}).run,
+		ArtifactRoot:  root,
+		WorkspaceRoot: ws,
+	})
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if len(res.Artifacts) != 1 {
+		t.Fatalf("artifacts = %v, want one written", res.Artifacts)
+	}
+	if want := filepath.Join(root, "out", "note.md"); res.Artifacts[0].Path != want {
+		t.Errorf("artifact path = %q, want the configured root %q", res.Artifacts[0].Path, want)
+	}
+	if _, statErr := os.Stat(filepath.Join(ws, ".yaah")); !os.IsNotExist(statErr) {
+		t.Errorf("the workspace default root was used even though a root was configured: %v", statErr)
+	}
+}
+
+// TestEmitArtifactUnnameableRunIDWarns pins the one remaining decline: a run id
+// with no path-safe content ('..' names a parent directory) cannot yield a
+// default root, and the skip is reported rather than written somewhere
+// unnamed.
+func TestEmitArtifactUnnameableRunIDWarns(t *testing.T) {
+	y := strings.Replace(specHead, "%s", "badrunid", 1) + `  steps:
+    - id: note
+      kind: emit
+      value: text
+      path: out/note.md
+`
+	ws := t.TempDir()
+	res, err := Execute(context.Background(), Options{
+		Graph:         graphFromYAML(t, y),
+		RunID:         "..",
+		Runner:        (&recorder{}).run,
+		WorkspaceRoot: ws,
+	})
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -502,8 +633,11 @@ func TestEmitArtifactWithoutRootDeclines(t *testing.T) {
 	if len(res.Artifacts) != 0 {
 		t.Errorf("artifacts = %v, want none", res.Artifacts)
 	}
-	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "no artifact root") {
-		t.Errorf("warnings = %v, want the declined artifact named", res.Warnings)
+	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "no artifact directory could be determined") {
+		t.Errorf("warnings = %v, want the unnameable directory reported", res.Warnings)
+	}
+	if _, statErr := os.Stat(filepath.Join(ws, ".yaah")); !os.IsNotExist(statErr) {
+		t.Errorf("an unnameable run id must not create the state tree: %v", statErr)
 	}
 }
 

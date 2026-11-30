@@ -37,6 +37,16 @@
 # the host door appends the implement proposal's sealed diff to the prompt; an
 # unknown or already-settled proposal id is refused at the door rather than
 # dispatched blind.
+#
+# Review-fail recovery is MANUAL today (yaah-lsis): the gate releases the sealed
+# work to the retention path named in the run report, and the run ends. To carry
+# the reviewer's fix-list forward without a cold re-run: apply the release patch
+# to a branch, commit it as the baseline, dispatch one repair developer against
+# the findings, settle, run the full gates, and open the PR by hand. A seeded
+# repair arm inside this document is blocked by the WF021 linearity proof
+# (yaah-m2b6): it cannot discharge a seed_from source on the repair path. The
+# host door already honors seed_from for proposal-lane delegates, so the arm
+# becomes expressible once that validator gap is closed.
 
 apiVersion: yaah.workflow/v1
 kind: Workflow

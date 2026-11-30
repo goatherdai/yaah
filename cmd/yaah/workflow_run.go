@@ -107,9 +107,9 @@ Flags:
                        each name loads <name>.yaml or <name>.json, is
                        validated and resolved like the root document, and a
                        document with calls is refused without the flag
-  --artifact-root dir  where emit artifact paths are resolved; empty records
-                       outputs without writing files (declined writes are
-                       listed as warnings)
+  --artifact-root dir  where emit artifact paths are resolved; empty uses the
+                       run's own default, .yaah/workflow-artifacts/<run-id>/
+                       under the run's working directory
   --state path         persist the run's reducer state to this database so
                        'yaah workflow resume <run_id>' can continue it
   --replay run_id      replay a COMPLETED run's recorded outputs from the
@@ -125,7 +125,7 @@ Flags:
 	}
 	opts.bind(cmd, false)
 	cmd.Flags().StringVar(&opts.runID, "run-id", "", "label the run (default: minted from the graph name)")
-	cmd.Flags().StringVar(&opts.artifactRoot, "artifact-root", "", "resolve emit artifact paths under this directory")
+	cmd.Flags().StringVar(&opts.artifactRoot, "artifact-root", "", "resolve emit artifact paths under this directory (default: <working dir>/.yaah/workflow-artifacts/<run-id>)")
 	cmd.Flags().StringVar(&opts.statePath, "state", "", "persist the run's reducer state to this database for `workflow resume`")
 	cmd.Flags().StringVar(&opts.replayRunID, "replay", "",
 		"replay a completed run's recorded outputs from the --state database with no model calls")
@@ -231,11 +231,15 @@ func runWorkflowRun(cmd *cobra.Command, path string, opts workflowRunOptions) er
 		Params:       params,
 		Runner:       run,
 		ArtifactRoot: opts.artifactRoot,
-		Store:        st,
-		SpecHash:     specHash,
-		SpecPath:     path,
-		Calls:        a.calls,
-		Progress:     opts.progress,
+		// The tree an emit artifact's default root is relative to: the
+		// directory the run's steps dispatch in, so a run driven by a session
+		// with its own workspace writes its artifacts there (yaah-f1ml).
+		WorkspaceRoot: opts.workdir,
+		Store:         st,
+		SpecHash:      specHash,
+		SpecPath:      path,
+		Calls:         a.calls,
+		Progress:      opts.progress,
 	}
 	// The retained runtime the seam composed, if any: proposal-lane
 	// dispatches and settle nodes need it. Nil for a report-only document

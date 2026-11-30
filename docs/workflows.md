@@ -243,7 +243,10 @@ yaah workflow list      [--workflow-dir <dir>]... [--json]
   between the document and what actually happened.
 - **`run`**: validate-and-execute. `--state` makes the run durable and
   gives `explain --from-trace`, `resume`, and `--replay` a record to read.
-  `--artifact-root` is where `emit`'s `path:` writes. `--replay <run_id>`
+  `--artifact-root` is where `emit`'s `path:` writes, relative to that
+  directory; without the flag an artifact lands under the run's own default,
+  `.yaah/workflow-artifacts/<run-id>/` in the run's working directory, so a
+  report a run produces is written whether or not the flag was passed. `--replay <run_id>`
   re-derives the same orchestration doors from the run's checkpoint with the
   runner never called (see [Replay](#durability-recovery-and-replay)).
 - **`resume`**: continue a durable run from its committed state — every

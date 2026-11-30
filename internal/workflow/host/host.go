@@ -31,8 +31,10 @@
 //
 // A node the lane cannot honor is declined at the door with an error rather
 // than run with a silently weaker meaning: a proposal-lane delegate needs the
-// settlement verbs (yaah-0u0v.13), as does a seed_from/continue_from/fork_from
-// binding. A node that declares a world, grants, or a network posture is
+// settlement verbs (yaah-0u0v.13), as does a continue_from/fork_from binding.
+// seed_from is honored for a proposal-lane dispatch — the binding resolves to
+// the open proposal the dispatch starts from (seed.go, yaah-lsis) — and stays
+// declined everywhere else. A node that declares a world, grants, or a network posture is
 // dispatched on the shared report lane and reported in Result.Warnings — the
 // dispatch happened, the isolation did not, and an author must be able to tell
 // those apart from the run's own output.
@@ -40,6 +42,8 @@ package host
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -88,12 +92,14 @@ type Runtime struct {
 	// calls is the subworkflow registry call nodes resolve against
 	// (yaah-0u0v.23); nil refuses calls at the door. See call.go.
 	calls *registry.Registry
-	// runStore and artifactRoot are the composition facts Runtime.Call needs
-	// to run a child the way the command ran the root: a durable resume and
-	// the artifact root the child's emit paths resolve under. runStore, not
-	// store: the completion store is a method and wins the name.
-	runStore     exec.Store
-	artifactRoot string
+	// runStore, artifactRoot, and workspaceRoot are the composition facts
+	// Runtime.Call needs to run a child the way the command ran the root: a
+	// durable resume, the artifact root the child's emit paths resolve under,
+	// and the tree that root's default is relative to. runStore, not store:
+	// the completion store is a method and wins the name.
+	runStore      exec.Store
+	artifactRoot  string
+	workspaceRoot string
 	// callFrames is the workflow-name path this run was composed under;
 	// empty for a root run. See call.go.
 	callFrames []string
@@ -163,11 +169,20 @@ func (rt *Runtime) Start(ctx context.Context, d exec.Dispatch) (exec.Handle, err
 		return exec.Handle{}, err
 	}
 	prompt += appendix
+	// A declared seed_from is resolved here, before anything runs: the id it
+	// names must be an open proposal or the dispatch would start on the wrong
+	// basis. See seed.go.
+	seedID, err := rt.sealedSeed(d, lane)
+	if err != nil {
+		return exec.Handle{}, err
+	}
+	params := paramsFor(d.Node)
+	params.SeedFrom = seedID
 	req := dispatch.DispatchRequest{
 		Description: descriptionFor(d.Node),
 		Prompt:      prompt,
 		Lane:        lane,
-		Params:      paramsFor(d.Node),
+		Params:      params,
 		Timeout:     d.Timeout,
 		Runner:      rt.Runner,
 	}
@@ -504,9 +519,12 @@ func renderPrompt(d exec.Dispatch) (string, error) {
 }
 
 // seedDeclined reports the delegate bindings this lane cannot honor yet.
+// seed_from is honored for a proposal-lane dispatch (seed.go); every other
+// reading of it — a report dispatch has no world of its own to seed, and
+// dispatch.Run refuses the request outright — stays declined.
 func seedDeclined(n *ir.Node) string {
 	switch {
-	case n.SeedFrom != nil:
+	case n.SeedFrom != nil && n.Lane != ir.LaneProposal:
 		return "seed_from"
 	case n.ContinueFrom != nil:
 		return "continue_from"
@@ -644,10 +662,16 @@ type Options struct {
 	// can settle.
 	Retained *dispatch.RetainedRuntime
 	// ArtifactRoot is the directory an emit node's declared artifact path is
-	// resolved under. Empty declines every artifact write and says so in
-	// Result.Warnings — the run still succeeds, because the value was
-	// produced and recorded; only the file was not asked for.
+	// resolved under. A configured root always wins. Empty means the run's
+	// own default — <WorkspaceRoot>/.yaah/workflow-artifacts/<run-id>/ — so
+	// an emit node's file is written rather than declined: a run's failure
+	// report must not be lost to a flag the caller forgot (yaah-f1ml). See
+	// defaultArtifactRoot.
 	ArtifactRoot string
+	// WorkspaceRoot is the tree the run works in: the base the default
+	// artifact root is relative to. Empty means the process working
+	// directory, which is the same rule an empty runner workdir follows.
+	WorkspaceRoot string
 
 	// Calls is the subworkflow registry a call node's name resolves against
 	// (yaah-0u0v.23): what --workflow-root loaded, validated, and resolved.
@@ -738,6 +762,7 @@ func Execute(ctx context.Context, opts Options) (Result, error) {
 		real.calls = opts.Calls
 		real.runStore = opts.Store
 		real.artifactRoot = opts.ArtifactRoot
+		real.workspaceRoot = opts.WorkspaceRoot
 		real.callFrames = opts.callFrames
 		rt = real
 	}
@@ -806,6 +831,7 @@ func Resume(ctx context.Context, opts Options, runID string) (Result, error) {
 	rt.calls = opts.Calls
 	rt.runStore = opts.Store
 	rt.artifactRoot = opts.ArtifactRoot
+	rt.workspaceRoot = opts.WorkspaceRoot
 	rt.callFrames = opts.callFrames
 	cfg := exec.Config{
 		RunID:    runID,
@@ -840,7 +866,7 @@ func finish(opts Options, out Result) (Result, error) {
 	// the warnings below cover what ran but did not get everything it asked
 	// for.
 	out.Warnings = append(out.Warnings, declinedNodes(opts.Graph, out.Run)...)
-	arts, warns, werr := writeArtifacts(opts.ArtifactRoot, out.Run)
+	arts, warns, werr := writeArtifacts(artifactRootOf(opts, out.Run.RunID), out.Run)
 	out.Artifacts = arts
 	out.Warnings = append(out.Warnings, warns...)
 	if werr != nil {
@@ -894,7 +920,9 @@ func declinedNodes(g *ir.Graph, res exec.Result) []string {
 // name a path inside it after cleaning, so a declared `../../etc/passwd` is a
 // refusal and not a write. An empty root declines every write and reports it —
 // silently skipping an artifact the author declared is the failure mode this
-// package exists to avoid.
+// package exists to avoid, and after yaah-f1ml an empty root means only that no
+// directory could be named at all (see defaultArtifactRoot), never that the
+// caller left a flag out.
 func writeArtifacts(root string, res exec.Result) ([]Artifact, []string, error) {
 	succeeded := map[string]bool{}
 	for _, n := range res.Nodes {
@@ -911,7 +939,8 @@ func writeArtifacts(root string, res exec.Result) ([]Artifact, []string, error) 
 		}
 		if root == "" {
 			warns = append(warns, fmt.Sprintf(
-				"%s: artifact %s not written — the run has no artifact root configured", o.NodePath, o.Artifact))
+				"%s: artifact %s not written — no artifact directory could be determined for run %s",
+				o.NodePath, o.Artifact, res.RunID))
 			continue
 		}
 		target, err := resolveArtifact(root, o.Artifact)
@@ -943,6 +972,105 @@ func writeArtifacts(root string, res exec.Result) ([]Artifact, []string, error) 
 		})
 	}
 	return arts, warns, first
+}
+
+// defaultArtifactDir is the .yaah state directory emit artifacts land under when
+// the caller configured no --artifact-root: relative to the run's workspace, so
+// a run's own report file sits with the rest of the run's state (yaah-f1ml).
+var defaultArtifactDir = filepath.Join(".yaah", "workflow-artifacts")
+
+// artifactRootOf resolves the directory the run's declared artifact paths
+// resolve under: the configured root when the caller named one, else the run's
+// own default.
+func artifactRootOf(opts Options, runID string) string {
+	if opts.ArtifactRoot != "" {
+		return opts.ArtifactRoot
+	}
+	root := defaultArtifactRoot(opts.WorkspaceRoot, runID)
+	// A one-shot run (no store) with the deterministic minted id
+	// "workflow:<graph>" would otherwise reuse ONE directory across runs of
+	// the same document and silently overwrite the previous run's artifacts —
+	// the only persisted output of a one-shot run (Robin round 2 on PR #590).
+	// Fold a per-execution nonce into the directory for that form only:
+	// durable runs carry a unique id (runIdentify adds a timestamp/random), so
+	// their directories stay stable and a resume repairs in place.
+	if root != "" && opts.Store == nil && strings.HasPrefix(runID, "workflow:") {
+		root += fmt.Sprintf("-%x", time.Now().UnixNano())
+	}
+	return root
+}
+
+// defaultArtifactRoot is <workspace>/.yaah/workflow-artifacts/<run-id>/. The
+// workspace is the caller's when it named one and the process working
+// directory otherwise, and the run id is reduced to a single path segment: an id
+// the caller wrote (--run-id) must not steer a write out of the .yaah state
+// tree. An empty answer means no directory could be named — an unusable
+// workspace or a run id with no path-safe content — and the caller then reports
+// the artifact it skipped rather than writing somewhere it cannot name.
+func defaultArtifactRoot(workspace, runID string) string {
+	segment, ok := artifactRunSegment(runID)
+	if !ok {
+		return ""
+	}
+	if workspace == "" {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return ""
+		}
+		workspace = cwd
+	}
+	return filepath.Join(workspace, defaultArtifactDir, segment)
+}
+
+// artifactRunSegment reduces a run id to one path segment: ASCII letters,
+// digits, '.', '-', '_', and '!' survive — '!' is what exec.ChildRunID joins a
+// parent id and a node path with — and everything else, a ':' from a minted id
+// or a separator from a caller's --run-id, becomes '-'. filepath.IsLocal then
+// rejects the forms that name a directory other than a child ("", ".", "..").
+// The cap keeps the segment inside every filesystem's name limit. A one-shot
+// run's minted id is just "workflow:<graph-name>" (no timestamp — runIdentify
+// adds one only for durable runs), so per-execution uniqueness for that form
+// is artifactRootOf's job, not this function's. When sanitizing changes
+// the id — a replaced character, a trimmed trailing dot, or a truncation — a
+// short digest of the ORIGINAL id rides the segment, so two distinct ids that
+// sanitize alike ("a/b" and "a-b", "a." and "a", two long ids with one prefix)
+// still name distinct directories instead of overwriting each other's
+// artifacts (Robin on PR #590).
+func artifactRunSegment(runID string) (string, bool) {
+	var b strings.Builder
+	for _, r := range runID {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9',
+			r == '.', r == '-', r == '_', r == '!':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('-')
+		}
+	}
+	name := b.String()
+	const maxSegment = 120
+	// A name may not end in '.': Windows drops the trailing dot, which would
+	// make the directory the segment names differ from the one recorded.
+	// Trim BEFORE deciding whether sanitizing changed the id, so ids that
+	// differ only by trailing dots ("a." vs "a") still get distinct digests
+	// (Robin round 2 on PR #590).
+	trimmed := strings.TrimRight(name, ".")
+	if trimmed == "" {
+		return "", false
+	}
+	suffix := ""
+	if trimmed != runID || len(name) > maxSegment {
+		sum := sha256.Sum256([]byte(runID))
+		suffix = "-" + hex.EncodeToString(sum[:])[:8]
+	}
+	if len(trimmed)+len(suffix) > maxSegment {
+		trimmed = trimmed[:maxSegment-len(suffix)]
+	}
+	name = trimmed + suffix
+	if !filepath.IsLocal(name) {
+		return "", false
+	}
+	return name, true
 }
 
 // resolveArtifact turns a declared world-relative path into a host path under

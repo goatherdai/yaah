@@ -391,7 +391,7 @@ const WorkflowRunSchemaJSON = `{
     },
     "artifacts": {
       "type": "array",
-      "description": "Artifacts the host door wrote for emit nodes under --artifact-root.",
+      "description": "Artifacts the host door wrote for emit nodes under --artifact-root, or under the run's default .yaah/workflow-artifacts/<run-id>/ when no root was configured.",
       "items": {
         "type": "object",
         "additionalProperties": true,

@@ -88,13 +88,17 @@ func (rt *Runtime) Call(ctx context.Context, req exec.CallRequest) (exec.CallRes
 		Runner:       rt.Runner,
 		Retained:     rt.Retained,
 		ArtifactRoot: rt.artifactRoot,
-		Store:        rt.runStore,
-		SpecHash:     entry.SpecHash,
-		SpecPath:     entry.Path,
-		Now:          rt.Clock,
-		Wait:         rt.Wait,
-		Calls:        rt.calls,
-		callFrames:   frames,
+		// The child owes the same tree the root worked in: an unset artifact
+		// root defaults per run id under it, so a child's emit file lands in
+		// its own directory beside its own state.
+		WorkspaceRoot: rt.workspaceRoot,
+		Store:         rt.runStore,
+		SpecHash:      entry.SpecHash,
+		SpecPath:      entry.Path,
+		Now:           rt.Clock,
+		Wait:          rt.Wait,
+		Calls:         rt.calls,
+		callFrames:    frames,
 	}
 	res, err := rt.runChild(ctx, opts, childID)
 	if err != nil {
