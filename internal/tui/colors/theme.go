@@ -214,7 +214,7 @@ func NewLightTheme() Theme {
 		Heading:            "#005faf",
 		Detail:             "#af005f",
 		Secondary:          "#775588",
-		Dim:                "#9e9e9e",
+		Dim:                "#8a8a8a",
 		User:               "#005faf",
 		System:             "#666666",
 		Error:              "#d70000",
