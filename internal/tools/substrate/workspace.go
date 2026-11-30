@@ -21,6 +21,7 @@ import (
 	"github.com/goatherdai/goatherd-runtime/sandbox/containment"
 
 	"github.com/goatherdai/yaah/internal/atomicfile"
+	"github.com/goatherdai/yaah/internal/process"
 )
 
 // ExecRequest describes a command to run in a workspace.
@@ -695,20 +696,38 @@ func (w *LocalWorkspace) advisoryExec(ctx context.Context, req ExecRequest) (Exe
 	if req.Stdin != nil {
 		cmd.Stdin = bytes.NewReader(req.Stdin)
 	}
+	// CommandContext's default Cancel kills only the direct child. A shell
+	// wrapper that spawned a grandchild keeps the output pipe open, so Wait
+	// blocks long past the deadline (yaah-waxn.7). Put the command in its own
+	// process group and kill the whole tree on cancellation. Reuse the process
+	// package's platform split rather than adding a second one here.
+	process.SetOwnProcessGroup(cmd)
+	cmd.Cancel = func() error {
+		if cmd.Process == nil {
+			return nil
+		}
+		return process.KillTree(cmd.Process)
+	}
 
 	var res ExecResult
-	var err error
+	var stdout, stderr bytes.Buffer
 	if req.SeparateStreams {
-		var stdout, stderr bytes.Buffer
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr
-		err = cmd.Run()
-		res.Stdout = stdout.String()
-		res.Stderr = stderr.String()
 	} else {
-		var out []byte
-		out, err = cmd.CombinedOutput()
-		res.Stdout = string(out)
+		// Same byte stream as CombinedOutput: both writers append to one
+		// buffer, preserving the interleaving the tool contract promises.
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stdout
+	}
+	err := cmd.Run()
+	res.Stdout = stdout.String()
+	res.Stderr = stderr.String()
+
+	if ctx.Err() != nil {
+		// The group kill surfaces as "signal: killed"; callers need the real
+		// cause (a deadline) so a timed-out call can never look like success.
+		return res, ctx.Err()
 	}
 
 	if err != nil {

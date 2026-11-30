@@ -33,3 +33,12 @@ func signalTree(p *os.Process, sig syscall.Signal) error {
 func signalDirect(p *os.Process, sig syscall.Signal) error {
 	return p.Signal(sig)
 }
+
+// SetOwnProcessGroup is the exported form used by workspace exec paths: a
+// shell wrapper's children must die with the shell when a deadline fires.
+func SetOwnProcessGroup(cmd *exec.Cmd) { setOwnProcessGroup(cmd) }
+
+// KillTree kills the process group led by p (or just p when no group was
+// established). It is the deadline path for exec.CommandContext callers whose
+// cmd.Cancel would otherwise kill only the direct shell.
+func KillTree(p *os.Process) error { return signalTree(p, syscall.SIGKILL) }

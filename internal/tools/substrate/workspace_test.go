@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	goatherdsandbox "github.com/goatherdai/goatherd-runtime/sandbox"
 	"github.com/goatherdai/yaah/internal/sandboxfake"
@@ -1093,5 +1094,28 @@ func TestWorkspaceParity_LocalVsSandbox(t *testing.T) {
 		if !slices.Contains(names, "weird\nname.txt") {
 			t.Errorf("%s: ReadDir names = %q, want the newline filename intact", tc.name, names)
 		}
+	}
+}
+
+// TestLocalWorkspace_ExecTimeoutKillsGrandchildren pins yaah-waxn.7: killing
+// only the shell leaves sleep holding the output pipe, so Wait (and the turn)
+// blocks until the grandchild exits. The whole process group must die with
+// the deadline.
+func TestLocalWorkspace_ExecTimeoutKillsGrandchildren(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires sh and POSIX process groups")
+	}
+	lw := newLocalWorkspace(nil)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	start := time.Now()
+	_, err := lw.Exec(ctx, ExecRequest{Command: "sh", Args: []string{"-c", "sleep 5 & wait"}})
+	elapsed := time.Since(start)
+	if elapsed > 3*time.Second {
+		t.Errorf("Exec returned after %s, want the whole tree killed near 1s", elapsed)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("error = %v, want context.DeadlineExceeded", err)
 	}
 }
