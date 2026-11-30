@@ -93,7 +93,7 @@ type ToolTimeoutError struct {
 	// set, Error names the cap: below it the message offers the override, and
 	// at it the message states the cap without inviting an impossible retry.
 	MaxSeconds int
-	// AtCap reports that the resolved timeout already equals MaxSeconds.
+	// AtCap reports that the resolved timeout is at or above MaxSeconds, so there is no retry headroom.
 	AtCap bool
 }
 
