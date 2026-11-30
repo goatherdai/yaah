@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.239.4](https://github.com/goatherdai/yaah/compare/v0.239.3...v0.239.4) (2026-11-30)
+
+
+### Bug Fixes
+
+* **jobs:** finish wake-lifecycle review follow-ups ([#552](https://github.com/goatherdai/yaah/issues/552)) ([74490fd](https://github.com/goatherdai/yaah/commit/74490fd271b148ce407e6246a5a6f7015a24499e))
+
+
+### Documentation
+
+* reconcile documentation drift and brag supervised agents ([#553](https://github.com/goatherdai/yaah/issues/553)) ([f0e532c](https://github.com/goatherdai/yaah/commit/f0e532c2f05dc2107ea30f8e1ef7855db6c26942))
+
 ## [0.239.3](https://github.com/goatherdai/yaah/compare/v0.239.2...v0.239.3) (2026-11-30)
 
 
