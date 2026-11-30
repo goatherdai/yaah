@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.239.6](https://github.com/goatherdai/yaah/compare/v0.239.5...v0.239.6) (2026-11-30)
+
+
+### Bug Fixes
+
+* **llm:** Robin round-2 follow-ups from [#558](https://github.com/goatherdai/yaah/issues/558) (yaah-70ay.6) ([#562](https://github.com/goatherdai/yaah/issues/562)) ([3f395f2](https://github.com/goatherdai/yaah/commit/3f395f26400379411d7098d6332a457378918ce1))
+
 ## [0.239.5](https://github.com/goatherdai/yaah/compare/v0.239.4...v0.239.5) (2026-11-30)
 
 
