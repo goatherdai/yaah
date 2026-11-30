@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.239.2](https://github.com/goatherdai/yaah/compare/v0.239.1...v0.239.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **tools:** raise the shell timeout default and name the override (yaah-waxn.6) ([#550](https://github.com/goatherdai/yaah/issues/550)) ([1228fe3](https://github.com/goatherdai/yaah/commit/1228fe36638ebee409ec39cb6c1d082fd1ee6422))
+
 ## [0.239.1](https://github.com/goatherdai/yaah/compare/v0.239.0...v0.239.1) (2026-11-29)
 
 
