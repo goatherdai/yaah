@@ -64,7 +64,8 @@ validate and explain are static analysis: neither dispatches an agent,
 starts a session, nor writes run state. run executes — through the host
 door and internal/dispatch, after the same validation gate.
 
-run, resume, and list accept a bare spec name, resolved against the search
+run accepts a bare spec name (resume resolves its recorded document, or
+--spec, the same way; list takes no spec argument), resolved against the search
 directories in order: --workflow-dir (repeatable), then ./workflows and each
 ancestor up to the git root, then ~/.yaah/workflows.
 
