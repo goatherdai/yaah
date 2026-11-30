@@ -98,14 +98,15 @@ func TestLoad_OmittedBackgroundKeepsTemplate(t *testing.T) {
 func TestLoad_MalformedHexRejected(t *testing.T) {
 	clearLoaderEnv(t)
 	cases := map[string]string{
-		"scalar heading":     "heading: \"#12345\"\n",
-		"scalar no hash":     "heading: \"00ffff\"\n",
-		"tool_colors value":  "tool_colors:\n  read: \"nothex\"\n",
-		"role_colors value":  "role_colors:\n  developer: \"#gg0000\"\n",
-		"md_heading element": "md_heading: [\"#00ffff\", \"#00ffff\", \"#00ffff\", \"bad\", \"#00ffff\", \"#00ffff\"]\n",
-		"empty non-sentinel": "dim: \"\"\n",
-		"empty tool value":   "tool_colors:\n  read: \"\"\n",
-		"short hash":         "surround_bg: \"#fff\"\n",
+		"scalar heading":       "heading: \"#12345\"\n",
+		"scalar no hash":       "heading: \"00ffff\"\n",
+		"tool_colors value":    "tool_colors:\n  read: \"nothex\"\n",
+		"role_colors value":    "role_colors:\n  developer: \"#gg0000\"\n",
+		"md_heading element":   "md_heading: [\"#00ffff\", \"#00ffff\", \"#00ffff\", \"bad\", \"#00ffff\", \"#00ffff\"]\n",
+		"empty non-sentinel":   "dim: \"\"\n",
+		"empty tool value":     "tool_colors:\n  read: \"\"\n",
+		"short hash":           "surround_bg: \"#fff\"\n",
+		"workflow pane border": "workflow_pane_border: \"nope\"\n",
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -163,6 +164,27 @@ func TestLoad_EmptyFileKeepsTemplate(t *testing.T) {
 	}
 	if th.Heading != base.Heading {
 		t.Errorf("heading = %q, want template %q", th.Heading, base.Heading)
+	}
+}
+
+func TestLoad_WorkflowPaneBorder(t *testing.T) {
+	clearLoaderEnv(t)
+	base := NewDarkTheme()
+	// Override accepted.
+	th, err := Load(writeTheme(t, "workflow_pane_border: \"#123456\"\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if th.WorkflowPaneBorder != "#123456" {
+		t.Errorf("workflow_pane_border = %q, want #123456", th.WorkflowPaneBorder)
+	}
+	// Absent keeps the template value.
+	th, err = Load(writeTheme(t, "heading: \"#ff0000\"\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if th.WorkflowPaneBorder != base.WorkflowPaneBorder {
+		t.Errorf("workflow_pane_border = %q, want template %q", th.WorkflowPaneBorder, base.WorkflowPaneBorder)
 	}
 }
 
@@ -283,6 +305,10 @@ func TestLoad_NullKeyRejected(t *testing.T) {
 		"scalar explicit null": {
 			body: "dim: null\n",
 			key:  "dim",
+		},
+		"workflow pane border comment": {
+			body: "workflow_pane_border: #4488ff\n",
+			key:  "workflow_pane_border",
 		},
 		"md_heading null node": {
 			body: "md_heading:\n",

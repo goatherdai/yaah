@@ -80,7 +80,7 @@ func (t *App) startControlLoop(done <-chan struct{}) {
 }
 
 // startActivityTicker drives the spinner/gauge animation at ~10 Hz, and
-// advances the dedicated Subagents pane's per-agent spinners while any
+// advances the dedicated Subagents and Workflow panes' spinners while any
 // activity is in flight. The tick is dropped (non-critical queue path)
 // when the UI event queue is saturated — worst case the animation
 // stutters, it never blocks or crashes.
@@ -93,7 +93,7 @@ func (t *App) startActivityTicker(done <-chan struct{}) {
 			case <-done:
 				return
 			case <-tick.C:
-				if !t.activityBusy.Load() && !t.subAgentsBusy.Load() {
+				if !t.activityBusy.Load() && !t.subAgentsBusy.Load() && !t.workflowBusy.Load() {
 					continue
 				}
 				t.queueUpdateDraw(func() {
@@ -101,6 +101,7 @@ func (t *App) startActivityTicker(done <-chan struct{}) {
 						t.activityLine.Pulse()
 					}
 					t.advanceSubAgentSpinners()
+					t.advanceWorkflowSpinner()
 				})
 			}
 		}

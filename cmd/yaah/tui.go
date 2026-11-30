@@ -20,6 +20,7 @@ import (
 	"github.com/goatherdai/yaah/internal/tui/components/workflowpicker"
 	"github.com/goatherdai/yaah/internal/tui/transcript"
 	"github.com/goatherdai/yaah/internal/workflow/discover"
+	"github.com/goatherdai/yaah/internal/workflow/exec"
 	"github.com/spf13/cobra"
 )
 
@@ -406,7 +407,18 @@ func runTUI(initialSpec string) error {
 			c := &cobra.Command{Use: "workflow run"}
 			c.SetOut(&buf) // capture the CLI's own report text
 			c.SetErr(&buf)
-			err := runWorkflowRun(c, specPath, workflowRunOptions{})
+			err := runWorkflowRun(c, specPath, workflowRunOptions{
+				// Feed each committed node/run transition to the TUI's Workflow
+				// pane as a control-plane message: the conversation keeps only
+				// the tool block (when the run came from the tool) or the
+				// durable report (the :workflow run path), and the live
+				// per-node progress shows in the right column (yaah-aez5).
+				progress: func(p exec.ProgressEvent) {
+					if msg := workflowProgressMsg(p); msg != nil {
+						sendCtrlMsg(controlCh, nil, msg, tuiSendTimeout)
+					}
+				},
+			})
 			report := buf.String()
 			if err != nil && strings.TrimSpace(report) == "" {
 				// The run failed before it could write a report; surface the

@@ -103,6 +103,17 @@ func (t *App) buildUI() {
 	t.BackgroundJobsPane.SetBorderColor(tcell.GetColor(t.Theme.SubAgentsBorder))
 	t.BackgroundJobsPane.SetTitleColor(tcell.GetColor(t.Theme.SubAgentsBorder))
 
+	// Workflow pane: live per-node progress for an in-session workflow run.
+	// Its size tracks the run dynamically (see renderWorkflowPane), like the
+	// Subagents and Tasks panes, and it is hidden (0 rows) until a run starts.
+	t.WorkflowPane = tview.NewTextView().
+		SetDynamicColors(true).
+		SetWordWrap(true)
+	t.WorkflowPane.SetBorder(true)
+	t.WorkflowPane.SetTitle(" Workflow ")
+	t.WorkflowPane.SetBorderColor(tcell.GetColor(t.Theme.WorkflowPaneBorder))
+	t.WorkflowPane.SetTitleColor(tcell.GetColor(t.Theme.WorkflowPaneBorder))
+
 	t.bannerLines = bannerLines
 	headerRows := bannerLines + 1 // + the padding row below the tagline
 	rows := make([]int, headerRows)
@@ -129,6 +140,7 @@ func (t *App) buildUI() {
 		SetDirection(tview.FlexRow)
 	rightPane.AddItem(t.InfoPane, 0, 3, false)
 	rightPane.AddItem(t.BackgroundJobsPane, 0, 0, false)
+	rightPane.AddItem(t.WorkflowPane, 0, 0, false)
 	rightPane.AddItem(t.TodoPane, 0, 1, false)
 	t.rightPane = rightPane
 

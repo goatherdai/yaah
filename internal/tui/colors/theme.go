@@ -57,6 +57,7 @@ type Theme struct {
 	InfoPaneBorder     string // info pane border (cyan)
 	TasksPaneBorder    string // tasks pane border (yellow)
 	SubAgentsBorder    string // sub-agents pane border (lavender)
+	WorkflowPaneBorder string // workflow pane border (blue, matching the workflow_run tool)
 	ConversationBorder string // conversation pane border + title (muted purple)
 
 	// --- Modifiers ---
@@ -171,6 +172,7 @@ func NewDarkTheme() Theme {
 		InfoPaneBorder:     "#00ffff",
 		TasksPaneBorder:    "#ffff00",
 		SubAgentsBorder:    "#cc99ff",
+		WorkflowPaneBorder: "#4488ff",
 		ConversationBorder: "#9988bb",
 		WatchFire:          "#ff00ff",
 		ToolColors:         newToolColors(),
@@ -202,6 +204,7 @@ func NewLightTheme() Theme {
 		InfoPaneBorder:     "#005faf",
 		TasksPaneBorder:    "#7f6f00",
 		SubAgentsBorder:    "#7f3faf",
+		WorkflowPaneBorder: "#005faf",
 		ConversationBorder: "#775588",
 		WatchFire:          "#d70087",
 		ToolColors:         newToolColors(),
