@@ -108,6 +108,7 @@ func Linearity(g *ir.Graph) []Diagnostic {
 	out = append(out, continuationTargets(l)...)
 	out = append(out, selectionDecidable(l)...)
 	out = append(out, dynamicFanoutBudget(g)...)
+	out = append(out, settleWhereSameSource(l)...)
 	return out
 }
 

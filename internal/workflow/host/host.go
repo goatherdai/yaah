@@ -155,6 +155,14 @@ func (rt *Runtime) Start(ctx context.Context, d exec.Dispatch) (exec.Handle, err
 	if err != nil {
 		return exec.Handle{}, err
 	}
+	// A declared include_diff is appended after the prompt renders, so an
+	// oversized diff is clipped by the registry's review budget instead of
+	// pushing the caller's own instruction over the prompt budget. See diff.go.
+	appendix, err := rt.sealedDiffAppendix(d)
+	if err != nil {
+		return exec.Handle{}, err
+	}
+	prompt += appendix
 	req := dispatch.DispatchRequest{
 		Description: descriptionFor(d.Node),
 		Prompt:      prompt,

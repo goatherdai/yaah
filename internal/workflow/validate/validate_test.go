@@ -250,6 +250,17 @@ var adversarialCases = []adversarialCase{
 		sub:       `unknown step id "ghost"`,
 	},
 	{
+		// The cross-step filter (yaah-xhbs): the settle's `where` reads the
+		// review arm's verdict while its `proposals` handle reads the
+		// implement arm's set. One finding, at the `where` the author has to
+		// restructure into declared routing.
+		file:      "cross_step_where.yaml",
+		wantCodes: seq(CodeWF038),
+		code:      CodeWF038,
+		path:      "steps.land.where",
+		sub:       "while proposals reads steps.implement.output",
+	},
+	{
 		// The cost bomb (yaah-0u0v.26): nested loops multiply one delegate
 		// past the budget the document itself declares. WF033 is an
 		// authority/cost finding, so the row needs the explain half.

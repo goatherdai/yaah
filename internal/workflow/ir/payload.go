@@ -21,6 +21,7 @@ var payloadFieldKinds = map[string][]Kind{
 	"Role":         {KindDelegate},
 	"Lane":         {KindDelegate},
 	"SeedFrom":     {KindDelegate},
+	"IncludeDiff":  {KindDelegate},
 	"ForkFrom":     {KindDelegate},
 	"Provider":     {KindDelegate},
 	"Model":        {KindDelegate},

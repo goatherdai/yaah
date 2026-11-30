@@ -826,19 +826,24 @@ func TestSelectorFieldReachesThePredicate(t *testing.T) {
 
 	// The goldens that depend on field projection agree.
 	for _, tc := range []struct {
-		name string
-		id   string
+		name  string
+		id    string
+		field string
 	}{
-		{"bounded_repair", "land"},
-		{"fanout_settle", "land"},
+		{"bounded_repair", "land", "verdict"},
+		// fanout_settle's land filters its OWN collect (the proposal-lane
+		// set it settles) on the sealed status: a cross-collect verdict
+		// filter is refused by WF038, and this row keeps the projection
+		// pinned on a second, differently-named field.
+		{"fanout_settle", "land", "status"},
 	} {
 		t.Run("golden "+tc.name, func(t *testing.T) {
 			gh, err := Resolve(goldenDoc(t, tc.name))
 			if err != nil {
 				t.Fatalf("Resolve: %v", err)
 			}
-			if f := nodeByID(t, gh, tc.id).Where.Predicate.Field; f != "verdict" {
-				t.Errorf("%s %s.Where.Predicate.Field = %q, want verdict", tc.name, tc.id, f)
+			if f := nodeByID(t, gh, tc.id).Where.Predicate.Field; f != tc.field {
+				t.Errorf("%s %s.Where.Predicate.Field = %q, want %s", tc.name, tc.id, f, tc.field)
 			}
 		})
 	}

@@ -528,6 +528,29 @@ func (r *ProposalRegistry) Has(id string) bool {
 	return err == nil
 }
 
+// ReviewDiff returns one sealed proposal's reviewable diff and the files it
+// changes (yaah-rkmw). It is the exported seam for a caller that must read the
+// change without holding the proposal: the workflow host door's `include_diff`
+// appends this text to a report-lane sub-agent's prompt, because that lane runs
+// in a clean world with no proposal tool and cannot reach the worktree.
+//
+// The diff is clipped exactly the way the `proposal show` envelope clips it —
+// clipDiff's retainedDiffMaxLines cap plus substrate's dropped marker — so a
+// reviewer reading the change through the door and an orchestrator reading it
+// through the tool see one change of the same size, described the same way. An
+// unknown or already-settled id is an error naming the id: a caller that
+// dispatches on a diff it could not read would be reviewing nothing.
+func (r *ProposalRegistry) ReviewDiff(id string) (string, []string, error) {
+	if r == nil {
+		return "", nil, fmt.Errorf("proposal %q not found — no proposal registry is configured", id)
+	}
+	p, err := r.get(id)
+	if err != nil {
+		return "", nil, err
+	}
+	return clipDiff(p.reviewDiff()), p.changedFiles(), nil
+}
+
 func (r *ProposalRegistry) get(id string) (*retainedProposal, error) {
 	r.mu.Lock()
 	p, ok := r.byID[id]

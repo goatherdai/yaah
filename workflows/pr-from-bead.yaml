@@ -16,6 +16,27 @@
 # - The reviewer is a report-lane sub-agent, not an external PR bot. External
 #   bot reviews must be polled with wait_for/watch inside a delegate.
 # - The PR is opened, NOT merged. Merge stays a human decision.
+#
+# Two defects found by running this workflow once, both fixed here:
+#
+# - `land` used to read the review verdict in its `where` while its
+#   `proposals` read the implement step's set. Two different sources is a join
+#   the scheduler does not have (settle_source_unavailable), so the run passed
+#   validation, dispatched brief/implement/review and then aborted at the
+#   settle — destroying exactly the work it had just paid for. The settle now
+#   reads ONE source, and the verdict gates it as declared routing: a `branch`
+#   on `steps.review.output.verdict` sends a pass to `land` (apply) and a fail
+#   to `abandon` (release). WF038 refuses the old shape at the door.
+# - `on_abort` was `discard_all`, so any failure after a seal destroyed the
+#   sealed proposal. It is `release_all` now: an abort exports the work to the
+#   retention path instead of deleting it.
+#
+# The review is a real diff review (yaah-rkmw). `review` runs on the report
+# lane, in a clean world with no proposal tool, so it used to be structurally
+# blind while its verdict gated the settle. It now declares `include_diff`, and
+# the host door appends the implement proposal's sealed diff to the prompt; an
+# unknown or already-settled proposal id is refused at the door rather than
+# dispatched blind.
 
 apiVersion: yaah.workflow/v1
 kind: Workflow
@@ -41,7 +62,10 @@ spec:
     max_dispatches: 12
     max_concurrent_dispatches: 2
     max_wall_clock_seconds: 3600
-  on_abort: discard_all
+  # An abort exports sealed work instead of destroying it: `release_all`
+  # returns each open proposal's worktree, which is recoverable. `discard_all`
+  # is a destructive opt-in and this workflow deliberately does not take it.
+  on_abort: release_all
 
   steps:
     - id: brief
@@ -78,23 +102,69 @@ spec:
       lane: report
       needs: [implement]
       output: ReviewVerdict
+      # This dispatch runs on the report lane: a clean world with no proposal
+      # tool, from which the implement step's worktree is unreadable. So the
+      # host door resolves this binding to the sealed proposal id and appends
+      # THAT proposal's sealed diff to the prompt (include_diff, yaah-rkmw).
+      # Unknown or already-settled id ⇒ the door refuses; nothing dispatches
+      # blind.
+      include_diff: "{{ steps.implement.output.proposal_id }}"
       prompt: |
-        Review the sealed proposal {{ steps.implement.output }} for
-        {{ params.issue }} against the brief below. Inspect the proposal's
-        diff with the proposal tool — do NOT assume any output field exists.
+        Review the sealed change for {{ params.issue }} against the brief
+        below.
+        The proposal's sealed diff is provided inline at the end of this
+        prompt, under a "--- SEALED PROPOSAL DIFF (<proposal id>) ---"
+        header. Review THAT diff. Do not try to open the proposal's worktree
+        (you cannot reach it) and do not assume any field exists that the diff
+        does not show.
         Brief: {{ steps.brief.output }}
-        Check correctness, AGENTS.md conventions, and test coverage.
+        Check the diff for correctness against the brief and for AGENTS.md
+        conventions: internal/ only, errors are values rather than panics,
+        tests next to the code, gofmt clean. Check that the change carries the
+        tests the brief names.
         Return JSON: {"verdict":"pass"|"fail","reasons":["..."]}
+
+    - id: gate_review
+      kind: branch
+      needs: [review]
+      on: steps.review.output.verdict
+      cases:
+        - {value: pass, then: land}
+        - {value: fail, then: abandon}
+      default: abandon
 
     - id: land
       kind: settle
-      needs: [implement, review]
+      needs: [implement, gate_review]
       proposals: { from: steps.implement.output, as_list: true }
-      where: { from: steps.review.output, field: verdict, equals: pass, as_list: true }
       action: apply
       policy: three_way
       on_conflict: stop
       on_empty: fail
+
+    - id: abandon
+      kind: settle
+      needs: [gate_review]
+      proposals: { from: steps.implement.output, as_list: true }
+      action: release
+      on_empty: pass
+
+    - id: not_shipped
+      kind: emit
+      needs: [abandon]
+      # NOTE: this value must NOT read steps.review.output. A template that
+      # reads the review step adds a data edge from an unsettled state into a
+      # guarded node, and the linearity proof may-unions that with the settled
+      # one — which reports the implement proposal as never settled (WF021)
+      # even though this node waits for `abandon` first. The reviewer's reasons
+      # are on the review step's own recorded output.
+      value: |
+        Review failed for {{ params.issue }}.
+        Released (NOT applied): {{ steps.abandon.output }}
+        The reviewer's reasons are recorded on the review step's output in
+        this run's trace; the sealed worktree is exported to the retention
+        path and can be resumed by hand.
+      path: artifacts/pr-from-bead-review-failed.md
 
     - id: verify
       kind: delegate
@@ -108,48 +178,53 @@ spec:
         go build ./..., go test ./..., gofmt -l ., staticcheck ./...
         Return JSON: {"verdict":"pass"|"fail","failures":["..."]}
 
+    # Repair is ONE bounded round, not a loop. Two engine facts force it: a
+    # loop body's nodes are not sequenced against each other (each starts as
+    # soon as the iteration does, so a settle in the body is planned before the
+    # dispatch beside it has sealed anything), and a settle inside a body cannot
+    # resolve a body-local sibling's output at all ("selector steps.fix.output
+    # names an out-of-scope step"). Both were found by running this workflow
+    # end to end; the fix that stays within the engine's reach is to keep every
+    # settle at the top level and give the repair a single round.
     - id: repair
-      kind: loop
+      kind: delegate
+      role: developer
       needs: [verify]
-      max_iterations: 2
-      until: { from: steps.repair.collect, field: verdict, equals: pass }
-      collect: rounds
-      on_failure: continue
-      body:
-        - id: fix
-          kind: delegate
-          role: developer
-          output: fix_proposal
-          prompt: |
-            The quality gates failed for {{ params.issue }}:
-            {{ steps.verify.output }}
-            Repair the failures and return a fresh proposal against the
-            current tree. Do not commit. Return ONLY the proposal_id string
-            from the delegate result — no prose, no JSON, no code fence.
-        - id: land_fix
-          kind: settle
-          proposals: { from: steps.fix.output, as_list: true }
-          action: apply
-          policy: three_way
-          on_conflict: stop
-          on_empty: fail
-        - id: recheck
-          kind: delegate
-          role: golang-tester
-          lane: report
-          timeout_seconds: 900
-          output: RecheckVerdict
-          prompt: |
-            Re-run go build ./..., go test ./..., gofmt -l ., staticcheck ./...
-            after the repair for {{ params.issue }}.
-            Return JSON: {"verdict":"pass"|"fail","failures":["..."]}
+      output: fix_proposal
+      prompt: |
+        The quality gates failed for {{ params.issue }}:
+        {{ steps.verify.output }}
+        Repair the failures and return a fresh proposal against the
+        current tree. Do not commit. Return ONLY the proposal_id string
+        from the delegate result — no prose, no JSON, no code fence.
+
+    - id: land_fix
+      kind: settle
+      needs: [repair]
+      proposals: { from: steps.repair.output, as_list: true }
+      action: apply
+      policy: three_way
+      on_conflict: stop
+      on_empty: skip
+
+    - id: recheck
+      kind: delegate
+      role: golang-tester
+      lane: report
+      needs: [land_fix]
+      timeout_seconds: 900
+      output: RecheckVerdict
+      prompt: |
+        Re-run go build ./..., go test ./..., gofmt -l ., staticcheck ./...
+        after the repair for {{ params.issue }}.
+        Return JSON: {"verdict":"pass"|"fail","failures":["..."]}
 
     - id: open_pr
       kind: delegate
       role: developer
       lane: report
       network: allow_all
-      needs: [repair]
+      needs: [recheck]
       timeout_seconds: 600
       output: Report
       prompt: |
@@ -170,6 +245,6 @@ spec:
       needs: [open_pr]
       value: |
         PR opened for {{ params.issue }}: {{ steps.open_pr.output }}
-        Repair rounds: {{ steps.repair.collect }}.
+        Repair (one bounded round): {{ steps.recheck.output }}
         Still human: review, PR-bot feedback, merge, bead close.
       path: artifacts/pr-from-bead.md

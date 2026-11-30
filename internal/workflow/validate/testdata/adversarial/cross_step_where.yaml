@@ -1,0 +1,33 @@
+# A settle whose `where` correlates two steps' sets (yaah-xhbs): the filter
+# reads the review arm's verdict while the proposals handle reads the implement
+# arm's proposal set. The scheduler has no join across two collects, so this
+# shape aborted at run time — after brief/implement/review had already run and
+# sealed. WF038 refuses it at the door instead. The executable shape is a
+# branch on the verdict whose arms settle the same set, or one collect whose
+# elements carry both the proposal id and the field.
+apiVersion: yaah.workflow/v1
+kind: Workflow
+metadata: {name: cross-step-where}
+spec:
+  on_abort: release_all
+  steps:
+    - id: implement
+      kind: delegate
+      role: developer
+      lane: proposal
+      prompt: implement the change
+    - id: review
+      kind: delegate
+      role: code-reviewer
+      lane: report
+      needs: [implement]
+      prompt: review the change
+    - id: land
+      kind: settle
+      needs: [implement, review]
+      proposals: {from: steps.implement.output, as_list: true}
+      where: {from: steps.review.output, field: verdict, equals: pass, as_list: true}
+      action: apply
+      policy: three_way
+      on_conflict: stop
+      on_empty: fail

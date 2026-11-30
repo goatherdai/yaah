@@ -66,7 +66,7 @@ type populatedField struct {
 // payloadFields maps each node kind to the payload fields ir.Resolve can
 // populate on it. Wire names, so a diagnostic reads like the document.
 var payloadFields = map[ir.Kind]map[string]bool{
-	ir.KindDelegate: names("role", "prompt", "lane", "seed_from", "continue_from",
+	ir.KindDelegate: names("role", "prompt", "lane", "seed_from", "include_diff", "continue_from",
 		"fork_from", "provider", "model", "max_turns", "grants", "network", "world"),
 	ir.KindFanout: names("over", "as", "max_parallel", "body", "collect",
 		"join", "quorum", "on_item_failure"),
@@ -100,6 +100,7 @@ func populatedPayloads(n *ir.Node) []populatedField {
 		{"prompt", n.Prompt != nil},
 		{"lane", n.Lane != ""},
 		{"seed_from", n.SeedFrom != nil},
+		{"include_diff", n.IncludeDiff != nil},
 		{"continue_from", n.ContinueFrom != nil},
 		{"fork_from", n.ForkFrom != nil},
 		{"provider", n.Provider != ""},

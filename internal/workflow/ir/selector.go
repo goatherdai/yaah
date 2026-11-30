@@ -43,6 +43,35 @@ func (s *Source) String() string {
 	return strings.Join(parts, ".")
 }
 
+// SameAs reports whether two sources name the same binding and the same
+// access path into it. It is the identity a settle's `where` must share with
+// its `proposals` (see exec/settle_handles.go): a filter is applied to the
+// elements of one set, so a `where` reading another binding — or another
+// field of the same step — is a cross-set join, not a filter.
+//
+// It lives here, beside the form it compares, because two packages ask the
+// question: the validator refuses the shape at the door (WF038), and the
+// executor refuses it at run time when a graph skipped that gate. A second
+// copy of this comparison is a drift between what the door accepts and what
+// the scheduler can execute, which is the defect WF038 exists to close.
+func (s *Source) SameAs(o *Source) bool {
+	if s == nil || o == nil {
+		return false
+	}
+	if s.Kind != o.Kind || s.Name != o.Name || s.StepID != o.StepID {
+		return false
+	}
+	if len(s.Path) != len(o.Path) {
+		return false
+	}
+	for i := range s.Path {
+		if s.Path[i] != o.Path[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // PredOp enumerates selector predicates (§5.4). A selector carries at most
 // one.
 type PredOp string

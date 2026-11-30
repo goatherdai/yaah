@@ -139,9 +139,29 @@ Notes worth knowing per kind:
   (`from: steps.<id>.collect`) and templates (`{{ steps.<id>.collect }}`).
 - **`settle`** requires its `proposals` and `where` to read the same source;
   a `where` may filter on the handle identity (`proposal_id`, `producer`) or
-  on the other fields the source element carried (the gate pattern: the check
-  report named the proposal *and* the verdict, so `where: {field: verdict,
-  equals: pass}` selects it). Cross-step joins are refused by name.
+  on the other fields the source element carried. The same-source gate pattern
+  is therefore ONE collect whose elements carry both the proposal id and the
+  verdict, filtered on its own field (`where: {from: steps.review.collect,
+  field: verdict, equals: pass}`). Making that shape executable on a review
+  fan-out is a tracked follow-on: a report-lane collect retains no proposal, so
+  the `proposals` handle must still name a proposal-lane producer today.
+  A `where` that reads a *different* source is a cross-step join, which the
+  scheduler has no mechanism for — **WF038** refuses it at the door, where it
+  used to surface only as a run-time abort (`settle_source_unavailable`) after
+  every upstream dispatch had already paid for the work. Express a cross-step
+  verdict gate as declared routing: a `branch` on the other step's verdict,
+  whose arms settle the same proposal set with their own verbs (apply on the
+  pass arm, release on the other). `workflows/pr-from-bead.yaml` is the worked
+  example. Note that a branch routes on one scalar — a fan-out's collected
+  verdicts are a list, so a fan-out's review cannot drive a single arm.
+- **`on_abort`** decides what an unsucceeded run does with the proposals it
+  has not disposed of. `halt` (the default) leaves them open and names them
+  in the close reason; `release_all` releases each one, which exports its
+  worktree to the retention path and is **recoverable**; `discard_all`
+  discards each one, which is destructive and is a deliberate opt-in. Choose
+  it only when the sealed work is worthless by definition: under
+  `discard_all` a failure in *any* downstream node destroys every proposal
+  still open upstream, including work that had already passed review.
 
 ## Values and templates
 
@@ -168,13 +188,13 @@ resolves, and runs five families:
 |---|---|
 | WF001–WF005 | structure: does the document describe a graph at all |
 | WF010–WF014 | values: does every value resolve, in scope, in shape |
-| WF020–WF029 | linearity: is every proposal settled exactly once |
+| WF020–WF029, WF038 | linearity: is every proposal settled exactly once, and does a settle's filter read the set it filters |
 | WF030–WF037 | authority and cost: what may it touch and spend, against *this* host |
 
 Findings print as `code path message`, ordered by code then path. Severity
 is a contract:
 
-- **Errors** (WF001–WF029 mostly) mean the document is invalid — it will
+- **Errors** (WF001–WF029, WF038 mostly) mean the document is invalid — it will
   never run.
 - **Warnings** (WF030, WF031, WF032, WF033, WF035) are host-relative
   facts: roles, worlds, network ceilings, budget ceilings, configured caps.
