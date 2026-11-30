@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/goatherdai/yaah/internal/coop"
 	"github.com/goatherdai/yaah/internal/dispatch"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/permissions"
@@ -148,6 +149,15 @@ type DelegateTool struct {
 	// runtime of its own and so sends its grandchild to the session tree.
 	Nested bool
 
+	// coopBus is the session's worker-to-worker relay (yaah-cny5) this
+	// tool's dispatches join, recorded by the runner that owns it
+	// (runner.NewDelegateTool) and read back through CoopBus. It is
+	// unexported because it is the runner's OUTPUT, not an input the
+	// composition root sets: an inbound bus arrives as
+	// DelegateToolOpts.CoopBus and is recorded here too, so the handle the
+	// session holds and the handle the dispatches use are one bus.
+	coopBus *coop.Bus
+
 	// WorkspaceRoot is the root the DISPATCHING agent's own file tools resolve
 	// in, and therefore the spelling of the paths in its tool results and tool
 	// docs. The session's composition root supplies the session workspace root;
@@ -161,6 +171,22 @@ type DelegateTool struct {
 }
 
 func (t *DelegateTool) Name() string { return "delegate" }
+
+// SetCoopBus records the session's worker-to-worker relay (yaah-cny5): the bus
+// every dispatch whose role names `relay` joins. The runner that builds the bus
+// calls it once at construction, so the tool is the session's handle on the
+// relay rather than a copy of it.
+func (t *DelegateTool) SetCoopBus(bus *coop.Bus) { t.coopBus = bus }
+
+// CoopBus returns the session relay this tool's dispatches join, or nil when
+// the coop arm is off (agents.subagent.coop unset, and no bus injected).
+//
+// It exists for the measurement side of the arm: the bus keeps an append-only
+// transcript of what the relay actually carried, and a run's pairing has to be
+// read after the fact. Nil is the honest answer on every other run, so a bench
+// that finds nil knows it measured a session with no relay rather than an empty
+// one. Nothing in the dispatch path reads it.
+func (t *DelegateTool) CoopBus() *coop.Bus { return t.coopBus }
 
 // retainedRuntimes lists every runtime whose scopes the reaper must spare:
 // all work units plus the single-unit fallback, deduplicated by pointer.

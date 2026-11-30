@@ -108,6 +108,15 @@ func TestAwaitInboxReturnsOnArrivalAndOnCancellation(t *testing.T) {
 
 func TestTranscriptOrder(t *testing.T) {
 	b := NewBus()
+	// A pinned clock keeps the ordering assertions off wall time: Seq, text and
+	// stamp all index off the same send, so a message that lands between the
+	// others is visible in every field rather than only in the seq.
+	base := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	sends := 0
+	b.SetClock(func() time.Time {
+		sends++
+		return base.Add(time.Duration(sends) * time.Second)
+	})
 	a := b.Join("a")
 	c := b.Join("c")
 	for i := range 3 {
@@ -125,6 +134,9 @@ func TestTranscriptOrder(t *testing.T) {
 		}
 		if want := fmt.Sprintf("m%d", i); m.Text != want {
 			t.Errorf("transcript[%d] = %q, want %q", i, m.Text, want)
+		}
+		if want := base.Add(time.Duration(i+1) * time.Second); !m.At.Equal(want) {
+			t.Errorf("transcript[%d].At = %v, want the pinned clock's %v", i, m.At, want)
 		}
 	}
 	// The transcript is a snapshot: mutating it must not change the bus.

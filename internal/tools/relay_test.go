@@ -57,7 +57,7 @@ func TestRelaySendThenInboxOnceOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("inbox: %v", err)
 	}
-	if !strings.Contains(first, "use the shared parser") || !strings.Contains(first, peer) == false {
+	if !strings.Contains(first, "use the shared parser") || !strings.Contains(first, tool.From) {
 		t.Fatalf("inbox = %q, want the relayed text", first)
 	}
 	second, err := peerTool.Execute(context.Background(), `{"action":"inbox"}`)

@@ -1,5 +1,7 @@
 Sends notes to, and reads notes from, the other workers on this run's relay. It exists for paired cooperative work — two workers on one repository that the benchmark measures with and without a relay — and it is available only in a run configured for it. If `relay` is not among your tools, this run has no relay: do the task yourself and say so, rather than reporting that you coordinated with someone.
 
+The `action` parameter selects `peers`, `send`, or `inbox`.
+
 `peers` lists the addresses currently on the relay, including yours. It is the first call to make if you did not note your own address from the environment header: coordination with a worker that has finished, or was never dispatched, fails.
 
 `send` posts one note to one peer. Notes are addressed, not broadcast: pick the address `peers` printed. Relaying is for the things a second worker cannot infer from the repository — a decision that constrains the other worker's side, a fact you learned that changes the plan, a request for one specific thing — not for narrating progress. A note is capped at 4096 bytes; a longer one is clipped, so put the essential statement first. Sending to yourself is refused.

@@ -65,6 +65,7 @@ yaah/
 │   ├── conflictapi/             # neutral conflict evidence shared by tools and the engine
 │   ├── config/                  # config load, env substitution, validation
 │   ├── control/                 # typed control-plane messages (todos, questions, approvals)
+│   ├── coop/                    # in-process worker-to-worker relay for the coop arm (yaah-cny5)
 │   ├── cwdpath/                 # cwd canonicalization shared by store + filters
 │   ├── dispatch/                # dispatch lanes, proposal settlement, git-delta apply
 │   ├── doctor/                  # `yaah doctor` checks

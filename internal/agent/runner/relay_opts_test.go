@@ -26,6 +26,7 @@ func relayOpts(bus *coop.Bus, relayID string) taskRunnerOpts {
 }
 
 func TestBuildSubAgentRegistry_RelayBoundToTheDispatchAddress(t *testing.T) {
+	initTestRoles(t)
 	bus := coop.NewBus()
 	addr := bus.Join("developer")
 	profile := subagent.RoleProfileFor("developer")
@@ -55,6 +56,7 @@ func TestBuildSubAgentRegistry_RelayBoundToTheDispatchAddress(t *testing.T) {
 // TestBuildSubAgentRegistry_NoRelayWithoutTheArm is the default-posture pin: no
 // bus, no tool, exactly the pre-cny5 registry.
 func TestBuildSubAgentRegistry_NoRelayWithoutTheArm(t *testing.T) {
+	initTestRoles(t)
 	reg, _, err := buildSubAgentRegistry(relayOpts(nil, ""), subagent.RoleProfileFor("developer"), "developer", 0, t.TempDir())
 	if err != nil {
 		t.Fatalf("buildSubAgentRegistry: %v", err)
@@ -92,6 +94,7 @@ func TestRelayIsNotAHostNetworkTool(t *testing.T) {
 }
 
 func TestSubAgentSysPromptNamesTheRelayAddress(t *testing.T) {
+	initTestRoles(t)
 	bus := coop.NewBus()
 	addr := bus.Join("developer")
 	profile := subagent.RoleProfileFor("developer")
@@ -115,5 +118,34 @@ func TestSubAgentSysPromptNamesTheRelayAddress(t *testing.T) {
 		"analyst", subagent.RoleProfile{Specialty: "analyst", Tools: []string{"read"}}, false, "", nil)
 	if strings.Contains(other, "## Relay") {
 		t.Fatal("a role that did not opt in was told about the relay")
+	}
+}
+
+// TestNewDelegateTool_ExposesTheCoopBus pins the bench's reach on the relay
+// (yaah-cny5): the bus the runner creates for the arm is readable from the tool
+// the composition root already holds, and nil — never an empty bus — is what
+// says the arm was off. Without this the bus's transcript has no reachable
+// caller and the arm cannot be measured at all.
+func TestNewDelegateTool_ExposesTheCoopBus(t *testing.T) {
+	initTestRoles(t)
+	on := NewDelegateTool(DelegateToolOpts{SubCfg: config.SubAgentConfig{Coop: true}})
+	bus := on.CoopBus()
+	if bus == nil {
+		t.Fatal("the coop arm is on but the tool exposes no relay bus")
+	}
+	// The exposed handle is the bus the dispatches join, not a copy of it: a
+	// join made through the transcript's handle is on the same bus.
+	addr := bus.Join("developer")
+	if !bus.Has(addr) {
+		t.Fatalf("the exposed bus does not carry the join %q", addr)
+	}
+
+	if off := NewDelegateTool(DelegateToolOpts{}); off.CoopBus() != nil {
+		t.Fatal("the coop arm is off but the tool exposes a bus")
+	}
+
+	injected := coop.NewBus()
+	if got := NewDelegateTool(DelegateToolOpts{CoopBus: injected}).CoopBus(); got != injected {
+		t.Fatal("an injected bus is not the one the tool exposes")
 	}
 }

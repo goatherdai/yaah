@@ -38,6 +38,7 @@ yaah/
 │   ├── conflictapi/            # neutral conflict evidence shared by tools and the engine
 │   ├── config/                 # config load/validate
 │   ├── control/                # control-plane message types
+│   ├── coop/                   # in-process worker-to-worker relay for the coop arm (yaah-cny5)
 │   ├── cwdpath/                # cwd canonicalization
 │   ├── dispatch/               # retained-dispatch lane: proposals, git delta, dispatch worlds
 │   ├── doctor/                 # diagnostics

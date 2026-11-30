@@ -811,7 +811,9 @@ The CooperBench `coop` arm gives two workers a message channel; `internal/coop`
 is yaah's (yaah-cny5, glossary §8 "Relay"). It is a host-owned, in-process bus —
 addressed mailboxes keyed by a per-dispatch address (`developer-1`), a
 per-recipient cursor so a note is read exactly once, and an append-only
-transcript the bench reads after a run. No sockets and no goroutines: a
+transcript the bench reads after a run (`DelegateTool.CoopBus().Transcript()` —
+the tool records the bus it created, and nil there means the arm was off). No
+sockets and no goroutines: a
 dispatch's jail admits only its worktree as writable and the arm runs under
 `network: deny_all`, so a relay with a listener would be unmeasurable in its
 own arm.

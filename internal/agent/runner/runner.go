@@ -300,6 +300,11 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 		// (yaah-ugtl review, finding M2). Same value, one wiring site.
 		RequireReversible: opts.RequireReversible,
 	}
+	// The relay's transcript has to be readable after the run, so the tool —
+	// the handle the composition root already holds — is where the bus is
+	// recorded. Off the arm the accessor answers nil, which is the honest
+	// answer: there was no relay to measure (yaah-cny5).
+	tool.SetCoopBus(coopBus)
 	// Retained mode (Plan 7 Phase 2): route delegate through the
 	// retained-run lane. It needs a scope manager and a root scope to fork from;
 	// without them the tool stays on the direct lane rather than failing each
