@@ -50,12 +50,13 @@ func TestMutatingActionConformance(t *testing.T) {
 
 		// apply_out and bulk delegate their dry_run consult to the
 		// shared table and fail closed on malformed args.
-		{"apply_out real apply", &tools.ApplyOutTool{}, `{"job":"j"}`, "ok", true, true, true, true},
-		{"apply_out dry run", &tools.ApplyOutTool{}, `{"job":"j","dry_run":true}`, "ok", false, false, false, false},
+		{"apply_out real apply", &tools.ApplyOutTool{}, `{}`, "ok", true, true, true, true},
+		{"apply_out empty args are a real apply", &tools.ApplyOutTool{}, ``, "ok", true, true, true, true},
+		{"apply_out dry run", &tools.ApplyOutTool{}, `{"dry_run":true}`, "ok", false, false, false, false},
 		{"apply_out malformed args fail closed", &tools.ApplyOutTool{}, `{"job":`, "ok", false, true, false, false},
-		{"bulk real run", &tools.BulkFilesTool{}, `{"action":"rename","pattern":"x"}`, "ok", true, true, true, true},
-		{"bulk real run matching nothing is a read in disguise", &tools.BulkFilesTool{}, `{"action":"rename","pattern":"x"}`, "No matches.", true, true, false, false},
-		{"bulk dry run", &tools.BulkFilesTool{}, `{"action":"rename","pattern":"x","dry_run":true}`, "ok", false, false, false, false},
+		{"bulk real run", &tools.BulkFilesTool{}, `{"action":"copy","pattern":"x","to":"out"}`, "ok", true, true, true, true},
+		{"bulk real run matching nothing is a read in disguise", &tools.BulkFilesTool{}, `{"action":"copy","pattern":"x","to":"out"}`, "No matches.", true, true, false, false},
+		{"bulk dry run", &tools.BulkFilesTool{}, `{"action":"copy","pattern":"x","to":"out","dry_run":true}`, "ok", false, false, false, false},
 		{"bulk malformed args fail closed", &tools.BulkFilesTool{}, `{"action":`, "ok", false, true, false, false},
 
 		// go_refactor: approval is unconditional, mutation is the
