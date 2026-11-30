@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/goatherdai/yaah/internal/types"
 )
 
 // TestShellTool_RunsInValidatorWorkDir pins the change that makes isolated
@@ -276,5 +278,38 @@ func TestBashTool_timeoutKillsShellChildren(t *testing.T) {
 	}
 	if !errors.Is(err, ToolTimeoutError{}) {
 		t.Fatalf("error = %v, want ToolTimeoutError", err)
+	}
+}
+
+// TestBashTool_ReportsShellMutationFact pins yaah-0sev: the shell tool reports
+// whether its command may have changed the workspace, so the intent-loop can
+// count shell-driven work without treating every bash call as progress.
+func TestBashTool_ReportsShellMutationFact(t *testing.T) {
+	for _, tc := range []struct {
+		command string
+		want    bool
+	}{
+		{"rm -f x.go", true},
+		{"git add -A && git commit -m x", true},
+		{"sed -i 's/a/b/' x.go", true},
+		{"gh pr view 597 --json comments", false},
+		{"git status --porcelain", false},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			meta := map[string]any{}
+			ctx := WithSupervisionMeta(context.Background(), &meta)
+			bt := &BashTool{}
+			args, err := json.Marshal(map[string]any{"command": tc.command, "timeout": 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The fact is observed before execution, so a command that fails
+			// (missing file, unavailable tool) still reports its shape.
+			_, _ = bt.Execute(ctx, string(args))
+			got, ok := meta[types.SupervisionKeyShellMayMutate].(bool)
+			if !ok || got != tc.want {
+				t.Errorf("shell_may_mutate = %v (present %v), want %v", got, ok, tc.want)
+			}
+		})
 	}
 }

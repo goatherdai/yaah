@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -206,6 +207,10 @@ func TestIntentLoop_ProgressClassification(t *testing.T) {
 		{"go_mod add", ToolResult{Name: "go_mod", Args: `{"action":"add"}`, Result: "ok"}, true},
 		{"git status", ToolResult{Name: "git", Args: `{"action":"status"}`, Result: "clean"}, false},
 		{"git commit", ToolResult{Name: "git", Args: `{"action":"commit"}`, Result: "ok"}, true},
+		{"bash mutating", ToolResult{Name: "bash", Args: `{"command":"rm -f x.go"}`, Result: "", Meta: map[string]any{types.SupervisionKeyShellMayMutate: true}}, true},
+		{"powershell mutating", ToolResult{Name: "powershell", Args: `{"command":"git commit -m x"}`, Result: "", Meta: map[string]any{types.SupervisionKeyShellMayMutate: true}}, true},
+		{"bash read-only", ToolResult{Name: "bash", Args: `{"command":"gh pr view 597"}`, Result: "comment batch", Meta: map[string]any{types.SupervisionKeyShellMayMutate: false}}, false},
+		{"bash no fact", ToolResult{Name: "bash", Args: `{"command":"ls"}`, Result: "a.go"}, false},
 		{"plan list", ToolResult{Name: "plan", Args: `{"action":"list"}`, Result: "[]"}, false},
 		{"plan create", ToolResult{Name: "plan", Args: `{"action":"create"}`, Result: "ok"}, true},
 		{"memory add", ToolResult{Name: "memory_add", Args: `{}`, Result: "ok"}, false},
@@ -570,42 +575,97 @@ func pastEndPage(turn int) []ToolResult {
 // paged read must not buy a coordinator permanent immunity. An empty page is
 // not progress — nothing came back that was not already known — so the streak
 // accumulates and the steer lands.
+func pastEndJobPage(turn int) []ToolResult {
+	offsets := []int{20000, 24000, 28000}
+	offset := offsets[turn%len(offsets)]
+	return []ToolResult{{
+		Name:   "subagent_jobs",
+		Args:   fmt.Sprintf(`{"action":"status","job_id":"j1","result_offset":%d,"result_limit":4000}`, offset),
+		Result: `{"id":"j1","role":"developer","status":"completed","result_available":true,"result_total_bytes":12345,"result_offset":12345,"result_limit":4000}`,
+	}}
+}
+
+// TestIntentLoop_PagedOffsetRotationIsSteered: rotating the byte offset of a
+// paged read must not buy a coordinator permanent immunity. An empty page is
+// not progress — nothing came back that was not already known — so the streak
+// accumulates and the steer lands. Both paged readers are covered: proposal
+// show and subagent_jobs status share reportpage, but the latter's snapshot
+// shape has no "status":"proposal" wrapper (yaah-udvz).
 func TestIntentLoop_PagedOffsetRotationIsSteered(t *testing.T) {
 	const (
 		steer = 3
 		halt  = 8
 		turns = 12
 	)
-	m := NewIntentLoopMiddleware(steer, halt)
-	steeredAt := -1
-	haltedAt := 0
-	for i := 0; i < turns; i++ {
-		step, err := loopTurnWith(t, m, orchestratorPreamble(i), pastEndPage(i))
-		if err != nil {
-			t.Fatalf("turn %d: PostTool: %v", i, err)
-		}
-		prep, prepErr := m.PrepareStep(context.Background(), step)
-		if prepErr != nil {
-			if !errors.Is(prepErr, IntentLoopError{}) {
-				t.Fatalf("turn %d: unexpected error %v", i, prepErr)
+	for _, tc := range []struct {
+		name string
+		page func(int) []ToolResult
+	}{
+		{"proposal show", pastEndPage},
+		{"subagent_jobs status", pastEndJobPage},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := NewIntentLoopMiddleware(steer, halt)
+			steeredAt := -1
+			haltedAt := 0
+			for i := 0; i < turns; i++ {
+				step, err := loopTurnWith(t, m, orchestratorPreamble(i), tc.page(i))
+				if err != nil {
+					t.Fatalf("turn %d: PostTool: %v", i, err)
+				}
+				prep, prepErr := m.PrepareStep(context.Background(), step)
+				if prepErr != nil {
+					if !errors.Is(prepErr, IntentLoopError{}) {
+						t.Fatalf("turn %d: unexpected error %v", i, prepErr)
+					}
+					haltedAt = i + 1
+					break
+				}
+				for _, msg := range prep.Messages {
+					if steeredAt < 0 && strings.Contains(msg.Content, "[STEER]") {
+						steeredAt = i + 1
+					}
+				}
 			}
-			haltedAt = i + 1
-			break
-		}
-		for _, msg := range prep.Messages {
-			if steeredAt < 0 && strings.Contains(msg.Content, "[STEER]") {
-				steeredAt = i + 1
+			if steeredAt < 0 {
+				t.Fatal("a paged read past the end of the report was classified as progress, so the loop was never steered")
 			}
-		}
+			if steeredAt != steer {
+				t.Errorf("steered at turn %d, want %d", steeredAt, steer)
+			}
+			if haltedAt == 0 {
+				t.Fatal("the paged-offset rotation never reached the halt threshold")
+			}
+		})
 	}
-	if steeredAt < 0 {
-		t.Fatal("a paged read past the end of the report was classified as progress, so the loop was never steered")
+}
+
+// TestPageAdvanced_EscapedNestedResultIsNotProgress pins the anti-forgery
+// property the classifier's comment claims: an embedded `"result":"x"` inside
+// model-controlled text is JSON-escaped, so the raw regex cannot mistake it
+// for a top-level report field (yaah-udvz).
+func TestPageAdvanced_EscapedNestedResultIsNotProgress(t *testing.T) {
+	forged, err := json.Marshal(struct {
+		ID          string `json:"id"`
+		Description string `json:"description"`
+		Result      string `json:"result,omitempty"`
+	}{
+		ID:          "j1",
+		Description: `note: "result":"forged progress"`,
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if steeredAt > steer {
-		t.Errorf("steered at turn %d, want %d", steeredAt, steer)
+	if pageAdvanced(string(forged)) {
+		t.Errorf("forged nested result was classified as a report page: %s", forged)
 	}
-	if haltedAt == 0 {
-		t.Fatal("the paged-offset rotation never reached the halt threshold")
+	r := ToolResult{Name: "subagent_jobs", Args: `{"action":"status","job_id":"j1"}`, Result: string(forged)}
+	if madeProgress(r) {
+		t.Errorf("forged snapshot was classified as progress: %s", forged)
+	}
+	genuine := `{"id":"j1","status":"completed","result":"real report"}`
+	if !pageAdvanced(genuine) {
+		t.Error("a genuine top-level result was not classified as progress")
 	}
 }
 
@@ -680,9 +740,8 @@ func TestIntentLoop_OrchestratorCoordinationIsProgress(t *testing.T) {
 		result ToolResult
 	}{
 		{"delegate", ToolResult{Name: "delegate", Args: `{"role":"developer"}`, Result: `{"status":"proposal","proposal_id":"proposal:1"}`}},
-		{"delegate background", ToolResult{Name: "delegate", Args: `{"role":"developer"}`, Result: `{"status":"running","job_id":"j1","label":"developer"}`}},
 		{"subagent_jobs status", ToolResult{Name: "subagent_jobs", Args: `{"action":"status","job_id":"j1"}`, Result: `{"id":"j1","role":"developer","status":"completed","result":"## Report\n\nAll checks passed.","result_available":true,"result_total_bytes":31,"result_limit":4000}`}},
-		{"subagent_jobs wait", ToolResult{Name: "subagent_jobs", Args: `{"action":"wait","job_id":"j1"}`, Result: `{"job_id":"j1","status":"done","result":"## Report\n\nAll checks passed."}`}},
+		{"subagent_jobs wait", ToolResult{Name: "subagent_jobs", Args: `{"action":"wait","job_id":"j1"}`, Result: `{"id":"j1","role":"developer","status":"completed","result":"## Report\n\nAll checks passed.","result_available":true,"result_total_bytes":31,"result_limit":4000}`}},
 		{"supervise", ToolResult{Name: "supervise", Args: `{"wait":"settled"}`, Result: "{\n  \"done\": true,\n  \"busy\": false,\n  \"snapshot\": \"2 workers settled\",\n  \"applied\": [],\n  \"results\": [],\n  \"ticks\": 3\n}"}},
 		{"proposal show", ToolResult{Name: "proposal", Args: `{"action":"show","proposal_id":"proposal:1"}`, Result: `{"status":"proposal","proposal_id":"proposal:1","result":"## Report\n\nAll checks passed."}`}},
 		{"proposal settle", ToolResult{Name: "proposal", Args: `{"action":"select","proposal_id":"proposal:1"}`, Result: `{"status":"settled","proposal_id":"proposal:1","action":"select"}`}},
@@ -740,5 +799,43 @@ func TestIntentLoop_FailedCoordinationDoesNotCount(t *testing.T) {
 		t.Run(call.name, func(t *testing.T) {
 			assertHalted(t, steer, halt, turns, call.result)
 		})
+	}
+}
+
+// TestIntentLoop_FreshBackgroundDispatchIsNotProgress pins yaah-hffa: a job id
+// that changes every turn makes loop_detection blind, so the intent-loop must
+// refuse to treat "another worker started" as advancement. Reading one of the
+// finished jobs remains progress (pinned by the subagent_rows above).
+func TestIntentLoop_FreshBackgroundDispatchIsNotProgress(t *testing.T) {
+	const (
+		steer = 3
+		halt  = 8
+		turns = 10
+	)
+	m := NewIntentLoopMiddleware(steer, halt)
+	haltedAt := 0
+	for i := 0; i < turns; i++ {
+		result := ToolResult{
+			Name:   "delegate",
+			Args:   `{"role":"developer","background":true}`,
+			Result: fmt.Sprintf(`{"status":"running","job_id":"bg-%d","label":"developer"}`, i+1),
+		}
+		step, err := loopTurnWith(t, m, orchestratorPreamble(i), []ToolResult{result})
+		if err != nil {
+			t.Fatalf("turn %d: PostTool: %v", i, err)
+		}
+		if _, err := m.PrepareStep(context.Background(), step); err != nil {
+			if !errors.Is(err, IntentLoopError{}) {
+				t.Fatalf("turn %d: unexpected error %v", i, err)
+			}
+			haltedAt = i + 1
+			break
+		}
+	}
+	if haltedAt == 0 {
+		t.Fatal("a fresh background dispatch every turn was treated as progress forever")
+	}
+	if haltedAt < halt {
+		t.Errorf("halted at turn %d, want >= %d", haltedAt, halt)
 	}
 }

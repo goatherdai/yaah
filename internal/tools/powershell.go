@@ -7,6 +7,8 @@ import (
 	"os/exec"
 
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/toolcontract"
+	"github.com/goatherdai/yaah/internal/types"
 )
 
 // PowerShellTool runs a PowerShell command and returns its stdout.
@@ -70,6 +72,7 @@ func (t *PowerShellTool) Execute(ctx context.Context, args string) (string, erro
 	if params.Command == "" {
 		return "", fmt.Errorf("powershell: command is required")
 	}
+	toolcontract.SetSupervisionMeta(ctx, types.SupervisionKeyShellMayMutate, shellMayMutate(args))
 
 	if isDangerous(params.Command) {
 		return "", fmt.Errorf("powershell: command matches a dangerous pattern; refused")

@@ -489,7 +489,7 @@ func shellCommandMayMutate(cmd string) bool {
 		switch {
 		case (word == "sed" || word == "perl") && (next == "-i" || strings.HasPrefix(next, "-i")):
 			return true
-		case word == "git" && (next == "apply" || next == "checkout" || next == "commit" || next == "clean" || next == "reset" || next == "stash"):
+		case word == "git" && (next == "add" || next == "apply" || next == "checkout" || next == "commit" || next == "clean" || next == "push" || next == "pull" || next == "reset" || next == "stash"):
 			return true
 		case word == "go" && (next == "generate" || next == "build" || next == "mod"):
 			return true
