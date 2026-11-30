@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.246.0](https://github.com/goatherdai/yaah/compare/v0.245.0...v0.246.0) (2026-11-30)
+
+
+### Features
+
+* **coop:** worker-to-worker relay for the CooperBench coop arm (yaah-cny5) ([#589](https://github.com/goatherdai/yaah/issues/589)) ([df311c6](https://github.com/goatherdai/yaah/commit/df311c6045408068cd2468f7b99e8fd6f8df864a))
+
 ## [0.245.0](https://github.com/goatherdai/yaah/compare/v0.244.1...v0.245.0) (2026-11-30)
 
 
