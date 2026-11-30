@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.242.0](https://github.com/goatherdai/yaah/compare/v0.241.1...v0.242.0) (2026-11-30)
+
+
+### Features
+
+* **themes:** ship bundled themes/ folder with tokyo-night (yaah-jq51) ([#580](https://github.com/goatherdai/yaah/issues/580)) ([aeb6910](https://github.com/goatherdai/yaah/commit/aeb69101c810f9b9de34911ca061935cabba95b1))
+
 ## [0.241.1](https://github.com/goatherdai/yaah/compare/v0.241.0...v0.241.1) (2026-11-30)
 
 
