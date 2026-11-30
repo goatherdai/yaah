@@ -28,4 +28,7 @@ type Store interface {
 	SaveFinished(sessionID string, job StoredJob) error
 	ListFinished(sessionID string) ([]StoredJob, error)
 	DeleteFinished(sessionID, id string) error
+	// MarkDelivered flips only the delivery flag; avoid reading and rewriting
+	// a retained result on every completion.
+	MarkDelivered(sessionID, id string) error
 }

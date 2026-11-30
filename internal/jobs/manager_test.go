@@ -656,8 +656,9 @@ func TestBackgroundJobs_CompletionWakeHook(t *testing.T) {
 		err    error
 	}
 	calls := make(chan wakeCall, 1)
-	m.SetWakeHook(func(job BackgroundJobStatus, result string, err error) {
+	m.SetWakeHook(func(job BackgroundJobStatus, result string, err error) bool {
 		calls <- wakeCall{job, result, err}
+		return true
 	})
 
 	runner := func(context.Context, string, SubAgentParams) (string, error) { return "the report", nil }

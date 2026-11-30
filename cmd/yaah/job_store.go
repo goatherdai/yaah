@@ -58,6 +58,10 @@ func (s jobStore) ListFinished(sessionID string) ([]jobs.StoredJob, error) {
 	return out, nil
 }
 
+func (s jobStore) MarkDelivered(sessionID, id string) error {
+	return s.db.MarkSessionBackgroundJobDelivered(sessionID, id)
+}
+
 func (s jobStore) DeleteFinished(sessionID, id string) error {
 	return s.db.DeleteSessionBackgroundJob(sessionID, id)
 }

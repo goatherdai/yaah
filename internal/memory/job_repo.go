@@ -85,6 +85,16 @@ func (d *DB) ListSessionBackgroundJobs(sessionID string) ([]SessionBackgroundJob
 	return out, nil
 }
 
+// MarkSessionBackgroundJobDelivered flips only the delivery flag on a stored
+// terminal job; the retained result is never read or rewritten.
+func (d *DB) MarkSessionBackgroundJobDelivered(sessionID, id string) error {
+	_, err := d.sql.Exec(`UPDATE session_background_jobs SET delivered = 1 WHERE session_id = ? AND id = ?`, sessionID, id)
+	if err != nil {
+		return fmt.Errorf("mark background job delivered: %w", err)
+	}
+	return nil
+}
+
 // DeleteSessionBackgroundJob removes one finished job row.
 func (d *DB) DeleteSessionBackgroundJob(sessionID, id string) error {
 	_, err := d.sql.Exec(`DELETE FROM session_background_jobs WHERE session_id = ? AND id = ?`, sessionID, id)

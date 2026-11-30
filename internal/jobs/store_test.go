@@ -31,6 +31,22 @@ func (s *memoryJobStore) waitForRow(t *testing.T, id string) StoredJob {
 	return StoredJob{}
 }
 
+func (s *memoryJobStore) waitForDelivered(t *testing.T, id string) StoredJob {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		s.mu.Lock()
+		row := s.rows[id]
+		s.mu.Unlock()
+		if row.Delivered {
+			return row
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("job %s was never marked delivered", id)
+	return StoredJob{}
+}
+
 func (s *memoryJobStore) count() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -58,6 +74,16 @@ func (s *memoryJobStore) ListFinished(sessionID string) ([]StoredJob, error) {
 	return out, nil
 }
 
+func (s *memoryJobStore) MarkDelivered(sessionID, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if row, ok := s.rows[id]; ok {
+		row.Delivered = true
+		s.rows[id] = row
+	}
+	return nil
+}
+
 func (s *memoryJobStore) DeleteFinished(sessionID, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -81,7 +107,7 @@ func TestBackgroundJobs_PersistAndRehydrate(t *testing.T) {
 	}
 	waitForJob(t, m, id, 2*time.Second)
 
-	stored := store.waitForRow(t, id)
+	stored := store.waitForDelivered(t, id)
 	if stored.Result != "the full report" || stored.Status != BGStatusCompleted || !stored.Delivered {
 		t.Fatalf("stored job = %+v, want a delivered completed record", stored)
 	}
@@ -149,7 +175,10 @@ func TestBackgroundJobs_RehydratedTerminalWaitAndError(t *testing.T) {
 	m := NewSessionBackgroundJobs("sess-1", store)
 	defer m.Close()
 	var woke int
-	m.SetWakeHook(func(job BackgroundJobStatus, result string, err error) { woke++ })
+	m.SetWakeHook(func(job BackgroundJobStatus, result string, err error) bool {
+		woke++
+		return true
+	})
 	if err := m.Rehydrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}

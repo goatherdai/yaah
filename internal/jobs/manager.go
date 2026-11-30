@@ -243,7 +243,7 @@ type BackgroundJobs struct {
 	// WakeEvent the views render (yaah-ul4w). The session renders the
 	// completion envelope from these inputs. Guarded by hookMu; set via
 	// SetWakeHook. Nil means only Deliver runs.
-	OnWake func(job BackgroundJobStatus, result string, err error)
+	OnWake func(job BackgroundJobStatus, result string, err error) bool
 
 	// OnUsage attributes a completed job's token usage to a persistent
 	// accumulator (typically the session total). Session-scoped: always
@@ -278,14 +278,14 @@ type BackgroundJobs struct {
 
 // SetWakeHook installs the session's completion-wake callback. Safe to call
 // while jobs are running.
-func (m *BackgroundJobs) SetWakeHook(onWake func(job BackgroundJobStatus, result string, err error)) {
+func (m *BackgroundJobs) SetWakeHook(onWake func(job BackgroundJobStatus, result string, err error) bool) {
 	m.hookMu.Lock()
 	m.OnWake = onWake
 	m.hookMu.Unlock()
 }
 
 // WakeHook returns the installed completion-wake callback, if any.
-func (m *BackgroundJobs) WakeHook() func(job BackgroundJobStatus, result string, err error) {
+func (m *BackgroundJobs) WakeHook() func(job BackgroundJobStatus, result string, err error) bool {
 	m.hookMu.RLock()
 	defer m.hookMu.RUnlock()
 	return m.OnWake
@@ -401,7 +401,7 @@ func (m *BackgroundJobs) pruneStored() {
 	}
 	sort.Slice(rows, func(i, j int) bool {
 		if rows[i].StartedAt == rows[j].StartedAt {
-			return rows[i].ID < rows[j].ID
+			return jobIDNumber(rows[i].ID) < jobIDNumber(rows[j].ID)
 		}
 		return rows[i].StartedAt < rows[j].StartedAt
 	})
@@ -421,20 +421,8 @@ func (m *BackgroundJobs) markDelivered(id string) {
 	}
 	m.pruneMu.Lock()
 	defer m.pruneMu.Unlock()
-	rows, err := m.store.ListFinished(m.sessionID)
-	if err != nil {
-		slog.Warn("background job: could not list records to mark delivered", "err", err)
-		return
-	}
-	for _, row := range rows {
-		if row.ID != id {
-			continue
-		}
-		row.Delivered = true
-		if err := m.store.SaveFinished(m.sessionID, row); err != nil {
-			slog.Warn("background job: could not mark record delivered", "id", id, "err", err)
-		}
-		return
+	if err := m.store.MarkDelivered(m.sessionID, id); err != nil {
+		slog.Warn("background job: could not mark record delivered", "id", id, "err", err)
 	}
 }
 
@@ -459,7 +447,12 @@ func (m *BackgroundJobs) Rehydrate(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("rehydrate background jobs: %w", err)
 	}
-	sort.Slice(stored, func(i, j int) bool { return stored[i].StartedAt > stored[j].StartedAt })
+	sort.Slice(stored, func(i, j int) bool {
+		if stored[i].StartedAt == stored[j].StartedAt {
+			return jobIDNumber(stored[i].ID) > jobIDNumber(stored[j].ID)
+		}
+		return stored[i].StartedAt > stored[j].StartedAt
+	})
 
 	type pendingWake struct {
 		id     string
@@ -522,11 +515,14 @@ func (m *BackgroundJobs) Rehydrate(ctx context.Context) error {
 	// resume: status alone would leave the model unaware the delegate finished.
 	if wake := m.WakeHook(); wake != nil {
 		for _, p := range pending {
-			wake(p.status, p.result, p.err)
+			if wake(p.status, p.result, p.err) {
+				m.markDelivered(p.id)
+			}
 		}
-	}
-	for _, p := range pending {
-		m.markDelivered(p.id)
+	} else {
+		for _, p := range pending {
+			m.markDelivered(p.id)
+		}
 	}
 	return nil
 }
@@ -767,13 +763,17 @@ func (m *BackgroundJobs) run(job *backgroundJob, jobCtx context.Context, jobCanc
 		// snapshot's full-report view (yaah-qqx9).
 		m.Deliver(snap, result, runErr)
 	}
+	accepted := true
 	if wake := m.WakeHook(); wake != nil {
 		// A completion with a session hook is a wake: the session renders the
 		// envelope and either starts an idle turn or queues a follow-up, and
-		// the views get a typed event (yaah-ul4w).
-		wake(snap, result, runErr)
+		// the views get a typed event (yaah-ul4w). A dropped wake (session
+		// closing) must stay undelivered so resume re-announces it.
+		accepted = wake(snap, result, runErr)
 	}
-	m.markDelivered(job.id)
+	if accepted {
+		m.markDelivered(job.id)
+	}
 
 	m.reapFinished()
 }

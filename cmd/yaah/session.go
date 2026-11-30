@@ -1112,17 +1112,25 @@ func (s *agentSession) StartWakeTurn(text string) bool {
 // like a completed background job's result, so a live turn drains it at its
 // next boundary and a headless session delivers it with the next prompt.
 func (s *agentSession) deliverWake(text, summary string) {
+	s.deliverWakeResult(text, summary)
+}
+
+// deliverWakeResult reports whether the wake was accepted. A closed session
+// drops it, and a dropped completion must stay undelivered in durable job
+// records so a later resume re-announces it (review finding M1).
+func (s *agentSession) deliverWakeResult(text, summary string) bool {
 	if s.closed.Load() {
-		return
+		return false
 	}
 	s.dispatchEvent(&agent.WakeEvent{Text: text, Summary: summary})
 	s.mu.RLock()
 	request := s.wakeTurnRequester
 	s.mu.RUnlock()
 	if request != nil && request(text) {
-		return
+		return true
 	}
 	s.queueWakeFollowup(text)
+	return true
 }
 
 // waitForRunGate waits — bounded — until no turn holds the run gate. It

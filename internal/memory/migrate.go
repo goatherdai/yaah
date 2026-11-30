@@ -152,7 +152,7 @@ func (d *DB) migrate() error {
 		result_total_bytes INTEGER NOT NULL DEFAULT 0,
 		started_at         INTEGER NOT NULL DEFAULT 0,
 		duration_ms        INTEGER NOT NULL DEFAULT 0,
-		delivered          INTEGER NOT NULL DEFAULT 0,
+		delivered          INTEGER NOT NULL DEFAULT 1,
 		PRIMARY KEY (session_id, id)
 	);
 
