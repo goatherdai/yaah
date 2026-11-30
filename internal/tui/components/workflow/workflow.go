@@ -47,10 +47,11 @@ type nodeRow struct {
 type Run struct {
 	started  bool
 	finished bool
-	// verdict is the run-level terminal cause: the run's own reason when it
-	// gave one, else the bare disposition word for a run that did not succeed.
-	// Empty for a clean finish. A failed run is one with a non-empty verdict OR
-	// any failed node.
+	// verdict is the run-level terminal cause: the run's own reason when
+	// it gave one on a non-succeeded finish, else the bare disposition word
+	// for a run that did not succeed. Empty for a clean finish — a succeeded
+	// run's "all nodes terminated" reason is not a verdict. A failed run is
+	// one with a non-empty verdict OR any failed node.
 	verdict string
 	nodes   []*nodeRow
 	index   map[string]int
@@ -82,14 +83,19 @@ func (r *Run) Apply(nodePath, state string, attempt int, reason, runStatus strin
 		// evidence available: the run's own reason first (the linearity
 		// guard's open-proposal list, the abort residue), then a
 		// disposition that is not a success — a cancelled run is not a
-		// clean finish either. A recorded verdict outranks the bare
-		// disposition word, so a rich cause is never repainted as one
-		// word, and a fact carrying neither reason nor a distinguishing
-		// status records nothing at all: a budget breach projects
-		// "finished: budget exceeded" and the engine's own run_finished
-		// must not wipe it (PR #577 review, MEDIUM).
+		// clean finish either. A SUCCEEDED run's reason is not a verdict:
+		// the scheduler reports "all nodes terminated" on every clean
+		// finish (driver.go dispositionReason), and recording it would
+		// repaint success as failure (PR #587 review, HIGH). The budget
+		// fact carries an empty status, so its reason still records. A
+		// recorded verdict outranks the bare disposition word, so a rich
+		// cause is never repainted as one word, and a fact carrying
+		// neither reason nor a distinguishing status records nothing at
+		// all: a budget breach projects "finished: budget exceeded" and
+		// the engine's own run_finished must not wipe it (PR #577 review,
+		// MEDIUM).
 		switch {
-		case reason != "":
+		case reason != "" && runStatus != runStatusSucceeded:
 			r.verdict = reason
 		case runStatus != "" && runStatus != runStatusSucceeded && r.verdict == "":
 			r.verdict = runStatus
@@ -199,7 +205,10 @@ func (r *Run) formatHeader(th *colors.Theme) string {
 		return fmt.Sprintf("  %sworkflow running%s", th.ColorTag(th.Heading), th.ResetTag())
 	case r.failed():
 		label := "✗ workflow failed"
-		if r.verdict != "" {
+		// The bare disposition word adds nothing to the label — render
+		// "✗ workflow failed", not "✗ workflow failed: failed" (PR #587
+		// review, LOW).
+		if r.verdict != "" && r.verdict != "failed" {
 			label += ": " + tview.Escape(r.verdict)
 		}
 		return fmt.Sprintf("  %s%s%s", th.ColorTag(th.Error), label, th.ResetTag())

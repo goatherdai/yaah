@@ -57,9 +57,13 @@ func TestProjectProgress(t *testing.T) {
 				Reason: ReasonOpenProposalsAtExit + ": 1 proposal(s) left without a disposition"},
 		},
 		{
-			name: "run finished succeeded carries status with no reason",
-			ev:   RunFinishedEvent{Status: RunSucceeded},
-			want: ProgressEvent{Kind: EventRunFinished, RunStatus: RunSucceeded},
+			// A clean finish carries the scheduler's success reason
+			// (dispositionReason: "all nodes terminated"); the projection
+			// copies it verbatim — the PANE decides it is not a verdict
+			// (PR #587 review, HIGH/MEDIUM).
+			name: "run finished succeeded carries status and the success reason",
+			ev:   RunFinishedEvent{Status: RunSucceeded, Reason: "all nodes terminated"},
+			want: ProgressEvent{Kind: EventRunFinished, RunStatus: RunSucceeded, Reason: "all nodes terminated"},
 		},
 		{
 			name: "run finished cancelled carries status with no reason",

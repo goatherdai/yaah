@@ -203,19 +203,51 @@ func TestHeader_RunLevelFailureOnly(t *testing.T) {
 
 // TestHeader_SucceededStatusStaysClean pins the other side of the same rule: a
 // succeeded disposition is not a verdict, so an ordinary finish keeps its check
-// header.
+// header — including the real projection of a clean finish, which carries the
+// scheduler's success reason "all nodes terminated" (driver.go
+// dispositionReason). Recording that reason as a verdict would repaint every
+// successful run as a failure (PR #587 review, HIGH).
 func TestHeader_SucceededStatusStaysClean(t *testing.T) {
+	th := colors.NewDarkTheme()
+	cases := []struct {
+		name     string
+		finished fact
+	}{
+		{"status only", fact{state: "finished", runStatus: "succeeded"}},
+		{"status with the success reason", fact{state: "finished", runStatus: "succeeded", reason: "all nodes terminated"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out := runWith(
+				fact{state: "started"},
+				fact{path: "steps.a", state: "succeeded"},
+				tc.finished,
+			).Format(&th)
+			if strings.Contains(out, "workflow failed") {
+				t.Fatalf("a succeeded run rendered a failure header: %q", out)
+			}
+			if !strings.Contains(out, "✓ workflow finished") {
+				t.Fatalf("a clean finish lost its check header: %q", out)
+			}
+		})
+	}
+}
+
+// TestHeader_BareFailedNoDuplicateSuffix pins that the bare disposition word
+// does not repeat the header label: "✗ workflow failed", not "✗ workflow
+// failed: failed" (PR #587 review, LOW).
+func TestHeader_BareFailedNoDuplicateSuffix(t *testing.T) {
 	th := colors.NewDarkTheme()
 	out := runWith(
 		fact{state: "started"},
 		fact{path: "steps.a", state: "succeeded"},
-		fact{state: "finished", runStatus: "succeeded"},
+		fact{state: "finished", runStatus: "failed"},
 	).Format(&th)
-	if strings.Contains(out, "workflow failed") {
-		t.Fatalf("a succeeded run rendered a failure header: %q", out)
+	if strings.Contains(out, "failed: failed") {
+		t.Fatalf("bare failed status duplicated the label: %q", out)
 	}
-	if !strings.Contains(out, "✓ workflow finished") {
-		t.Fatalf("a clean finish lost its check header: %q", out)
+	if !strings.Contains(out, "✗ workflow failed") {
+		t.Fatalf("bare failed status lost the failure header: %q", out)
 	}
 }
 
