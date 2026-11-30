@@ -134,7 +134,7 @@ func TestCall_compactionAdoptedOnError(t *testing.T) {
 // degenerate response is replayed without consuming a retry slot.
 func TestCall_degenerateStreamReplays(t *testing.T) {
 	p := &healingProvider{
-		failErr:  errors.New("non-streaming response produced no content (finish_reason=stop)"),
+		failErr:  &EmptyResponseError{Path: "non-streaming", Finish: "stop"},
 		response: okResponse,
 		maxFails: 1,
 	}

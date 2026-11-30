@@ -45,7 +45,7 @@ type degeneratePrimaryProvider struct{ calls int }
 
 func (p *degeneratePrimaryProvider) Send(ctx context.Context, req types.ChatRequest) (*types.ChatResponse, error) {
 	p.calls++
-	return nil, errors.New("non-streaming response produced no content")
+	return nil, &EmptyResponseError{Path: "non-streaming"}
 }
 
 // TestCall_swapStatePersistsAcrossTurns pins the yaah-31j wiring: the

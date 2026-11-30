@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"strings"
 	"sync"
 	"time"
 
@@ -271,37 +270,11 @@ func (c *Client) Call(ctx context.Context, req types.ChatRequest) (CallResult, e
 						c.OnThinking(msg.ReasoningContent)
 					}
 
-					var recoveryErr error
-					if cleaned, recovered, rejected, ok := recoverDialectToolCalls(msg.Content, &c.dialectSeq, req.Tools); ok {
-						if len(rejected) > 0 {
-							// Part of the model's tool-call markup could
-							// not be safely synthesized (cut mid-parameter
-							// or missing a required argument). Executing
-							// the remainder or accepting the content as
-							// the answer would both be a silent partial
-							// success — fail the turn explicitly.
-							recoveryErr = fmt.Errorf("model emitted tool-call markup that could not be safely recovered: %s", strings.Join(rejected, "; "))
-						} else {
-							msg.Content = cleaned
-							msg.ToolCalls = append(msg.ToolCalls, recovered...)
-						}
-					}
-
-					finish := resp.Choices[0].FinishReason
-					if recoveryErr != nil {
-						err = recoveryErr
-					} else if finish == "content_filter" && msg.Content == "" {
-						err = fmt.Errorf("response blocked by content filter")
-					} else if finish == "length" && len(msg.ToolCalls) > 0 {
-						err = fmt.Errorf("response truncated (finish_reason=length), discarding %d tool calls", len(msg.ToolCalls))
-					} else if msg.Content == "" && len(msg.ToolCalls) == 0 {
-						if finish == "length" {
-							err = fmt.Errorf("non-streaming response produced no content (finish_reason=length): output token budget exhausted before any content — the model may have spent max_tokens on reasoning; raise max_tokens for this request (provider default or caller cap)")
-						} else {
-							err = fmt.Errorf("non-streaming response produced no content (finish_reason=%s)", finish)
-						}
+					finalMsg, ferr := finalizeMessage(msg, resp.Choices[0].FinishReason, &c.dialectSeq, req.Tools, "non-streaming")
+					if ferr != nil {
+						err = ferr
 					} else {
-						result.Message = msg
+						result.Message = finalMsg
 					}
 				}
 			}
@@ -643,19 +616,15 @@ func (c *Client) startWaitHeartbeat(ctx context.Context) (stop func()) {
 // isDegenerateStream returns true if the error is from a model that produced
 // a stream or non-streaming response with no content or tool calls.
 func isDegenerateStream(err error) bool {
-	if err == nil {
+	var empty *EmptyResponseError
+	if !errors.As(err, &empty) {
 		return false
 	}
-	msg := err.Error()
 	// finish_reason=length is deterministic output-budget exhaustion:
 	// replaying the identical request cannot succeed. Let classification
 	// surface an actionable max_tokens error instead of burning two
 	// replays and a fallback swap.
-	if strings.Contains(msg, "finish_reason=length") {
-		return false
-	}
-	return strings.Contains(msg, "streamed response produced no content") ||
-		strings.Contains(msg, "non-streaming response produced no content")
+	return empty.Finish != "length"
 }
 
 // hasUnsignedAssistantTurns reports whether the history carries assistant turns
