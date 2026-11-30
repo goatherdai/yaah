@@ -24,6 +24,9 @@ func TestNewDarkTheme(t *testing.T) {
 	if th.WatchFire == "" {
 		t.Error("dark theme should have WatchFire")
 	}
+	if th.WorkflowPaneBorder == "" {
+		t.Error("dark theme should have WorkflowPaneBorder")
+	}
 	if len(th.ToolColors) == 0 {
 		t.Error("dark theme should have ToolColors")
 	}
@@ -39,6 +42,9 @@ func TestNewLightTheme(t *testing.T) {
 	}
 	if th.WatchFire == "" {
 		t.Error("light theme should have WatchFire")
+	}
+	if th.WorkflowPaneBorder == "" {
+		t.Error("light theme should have WorkflowPaneBorder")
 	}
 	if th.NoColor {
 		t.Error("light theme NoColor should default to false")

@@ -15,6 +15,7 @@ import (
 	"github.com/goatherdai/yaah/internal/tui/components/input"
 	"github.com/goatherdai/yaah/internal/tui/components/mcpinfo"
 	"github.com/goatherdai/yaah/internal/tui/components/subagent"
+	"github.com/goatherdai/yaah/internal/tui/components/workflow"
 	"github.com/goatherdai/yaah/internal/tui/transcript"
 	"github.com/goatherdai/yaah/internal/worldinfo"
 	"github.com/rivo/tview"
@@ -126,6 +127,7 @@ type App struct {
 	InfoPane           *tview.TextView
 	TodoPane           *tview.TextView
 	BackgroundJobsPane *tview.TextView
+	WorkflowPane       *tview.TextView
 	rightPane          *tview.Flex
 	Header             *tview.Grid
 
@@ -187,9 +189,13 @@ type App struct {
 	lastModel       string
 	lastMode        string
 	todoItems       []todo.Item
-	verbose         bool
-	showBanner      bool
-	ephemeralMsg    string
+	// workflowRun is the live workflow-run progress model for the dedicated
+	// Workflow pane; nil until the first progress fact arrives. The pane keeps
+	// the finished run's rows until the next run's "started" resets them.
+	workflowRun  *workflow.Run
+	verbose      bool
+	showBanner   bool
+	ephemeralMsg string
 	// ephemeralGen guards SetEphemeral: each call invalidates the
 	// previous timer so a stale clear cannot stomp a newer message.
 	ephemeralGen         atomic.Int64
@@ -211,6 +217,7 @@ type App struct {
 	stopEchoFlushed     atomic.Bool
 	subAgents           []*subagent.Block
 	subAgentsBusy       atomic.Bool
+	workflowBusy        atomic.Bool
 	activityBusy        atomic.Bool
 	tokensRx            atomic.Int64
 	charsWritten        atomic.Int64

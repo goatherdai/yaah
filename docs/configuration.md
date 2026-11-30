@@ -1426,6 +1426,7 @@ input_border: "#ff00ff"
 info_pane_border: "#00ffff"
 tasks_pane_border: "#ffff00"
 subagents_border: "#cc99ff"
+workflow_pane_border: "#4488ff"
 conversation_border: "#9988bb"
 
 # Markdown rendering in the conversation

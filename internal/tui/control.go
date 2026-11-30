@@ -13,6 +13,7 @@ import (
 	"github.com/goatherdai/yaah/internal/tui/components/question"
 	subagent "github.com/goatherdai/yaah/internal/tui/components/subagent"
 	todoview "github.com/goatherdai/yaah/internal/tui/components/todo"
+	"github.com/goatherdai/yaah/internal/tui/components/workflow"
 	"github.com/goatherdai/yaah/internal/tui/transcript"
 )
 
@@ -122,22 +123,18 @@ func (t *App) handleControlMsg(msg control.Msg) {
 		t.markDirty()
 
 	case *control.WorkflowProgress:
-		// Live per-node progress (workflow-in-session Scope B). In-flight
-		// transitions are ephemeral status — the node is still moving — while
-		// a run marker or a node's terminal outcome is a durable dim line the
-		// user can read after the run has advanced past it.
-		line := workflowProgressLine(m)
-		if m.State == "queued" || m.State == "running" {
-			t.SetEphemeral("workflow: " + line)
-			return
+		// Live per-node progress renders in the dedicated Workflow pane, not
+		// the transcript: the conversation keeps only the single workflow_run
+		// tool block (yaah-aez5). The tool block's own end seal is the "the
+		// call completed" signal; the per-node verdicts and their reasons live
+		// here, where a reader can watch a run advance without the transcript
+		// accumulating one dim line per transition.
+		if t.workflowRun == nil {
+			t.workflowRun = workflow.New()
 		}
-		t.flushPendingTokens()
-		theme := t.Theme.Dim
-		if m.State == "failed" {
-			theme = t.Theme.Error
-		}
-		t.tr.Append(transcript.TextItem(fmt.Sprintf("[%s]workflow: %s[-]", theme, line)))
-		t.markDirty()
+		t.workflowRun.Apply(m.NodePath, m.State, m.Attempt, m.Reason)
+		t.syncWorkflowBusy()
+		t.renderWorkflowPane()
 
 	case *control.WorkflowList:
 		// Durable dim entries, one per discovered spec (default-location
@@ -167,39 +164,6 @@ func (t *App) handleControlMsg(msg control.Msg) {
 		t.tr.Append(transcript.TextItem(fmt.Sprintf("[%s]error: %s[-]", t.Theme.Error, errText)))
 		t.markDirty()
 		t.showErrorDialog("Error", errText)
-	}
-}
-
-// workflowProgressLine renders one workflow progress fact as a compact,
-// tview-safe line. Node paths are escaped so a path cannot inject color tags.
-func workflowProgressLine(m *control.WorkflowProgress) string {
-	node := m.NodePath
-	if node == "" {
-		node = "run"
-	}
-	switch m.State {
-	case "started", "finished":
-		if m.Reason != "" {
-			return fmt.Sprintf("%s %s: %s", node, m.State, tview.Escape(m.Reason))
-		}
-		return fmt.Sprintf("%s %s", node, m.State)
-	case "queued", "succeeded", "skipped", "cancelled":
-		if m.Reason != "" {
-			return fmt.Sprintf("%s %s: %s", tview.Escape(node), m.State, tview.Escape(m.Reason))
-		}
-		return fmt.Sprintf("%s %s", tview.Escape(node), m.State)
-	case "running":
-		if m.Attempt > 1 {
-			return fmt.Sprintf("%s running (attempt %d)", tview.Escape(node), m.Attempt)
-		}
-		return fmt.Sprintf("%s running", tview.Escape(node))
-	case "failed":
-		if m.Reason != "" {
-			return fmt.Sprintf("%s failed: %s", tview.Escape(node), tview.Escape(m.Reason))
-		}
-		return fmt.Sprintf("%s failed", tview.Escape(node))
-	default:
-		return fmt.Sprintf("%s %s", tview.Escape(node), tview.Escape(m.State))
 	}
 }
 
@@ -264,6 +228,39 @@ func (t *App) renderTodoPane() {
 	} else {
 		t.rightPane.ResizeItem(t.TodoPane, len(t.todoItems)+2, 0)
 	}
+}
+
+// renderWorkflowPane rebuilds the dedicated Workflow pane from the live run
+// model. The pane is hidden (0 rows) until a run starts, then sized to its
+// content (header + one row per node + border), capped so a large run cannot
+// crowd out the Tasks pane.
+func (t *App) renderWorkflowPane() {
+	if t.workflowRun == nil {
+		setPaneText(t.WorkflowPane, "")
+		t.rightPane.ResizeItem(t.WorkflowPane, 0, 0)
+		return
+	}
+	text := t.workflowRun.Format(t.Theme)
+	setPaneText(t.WorkflowPane, text)
+	t.rightPane.ResizeItem(t.WorkflowPane, t.workflowPaneRows(), 0)
+}
+
+// workflowPaneRows is the Workflow pane's fixed height: its content lines plus
+// the top and bottom border, capped at 12 rows, and 0 when there is nothing to
+// show.
+func (t *App) workflowPaneRows() int {
+	if t.workflowRun == nil {
+		return 0
+	}
+	lines := t.workflowRun.LineCount()
+	if lines == 0 {
+		return 0
+	}
+	rows := lines + 2
+	if rows > 12 {
+		rows = 12
+	}
+	return rows
 }
 
 // collectSubagentBlocks returns the sub-agents shown in the dedicated pane.

@@ -75,6 +75,7 @@ type themeFile struct {
 	InfoPaneBorder     yaml.Node `yaml:"info_pane_border"`
 	TasksPaneBorder    yaml.Node `yaml:"tasks_pane_border"`
 	SubAgentsBorder    yaml.Node `yaml:"subagents_border"`
+	WorkflowPaneBorder yaml.Node `yaml:"workflow_pane_border"`
 	ConversationBorder yaml.Node `yaml:"conversation_border"`
 
 	ToolColors yaml.Node `yaml:"tool_colors"`
@@ -182,6 +183,7 @@ func mergeInto(base Theme, tf *themeFile, source string) (Theme, error) {
 		{"info_pane_border", tf.InfoPaneBorder, &base.InfoPaneBorder},
 		{"tasks_pane_border", tf.TasksPaneBorder, &base.TasksPaneBorder},
 		{"subagents_border", tf.SubAgentsBorder, &base.SubAgentsBorder},
+		{"workflow_pane_border", tf.WorkflowPaneBorder, &base.WorkflowPaneBorder},
 		{"conversation_border", tf.ConversationBorder, &base.ConversationBorder},
 		{"md_link", tf.MDLink, &base.MDLink},
 		{"md_code_fg", tf.MDCodeFG, &base.MDCodeFG},
