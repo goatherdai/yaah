@@ -245,6 +245,9 @@ hooks:
 # ── Editor ─────────────────────────────────────────────────────
 editor: code --wait
 
+# ── Theme ──────────────────────────────────────────────────────
+theme: light                           # dark | light | <name> under ~/.yaah/themes
+
 # ── Embeddings ─────────────────────────────────────────────────
 embedding:
   provider: ollama
@@ -1363,3 +1366,92 @@ editor: code --wait              # overrides $EDITOR and $VISUAL
 ```
 
 Resolution order: `editor` field → `$EDITOR` → `$VISUAL` → `vi`.
+
+## Theme reference
+
+```yaml
+theme: light                     # dark | light | a file name under ~/.yaah/themes
+```
+
+The `theme:` key selects the TUI's colour theme. Resolution order:
+
+1. `theme:` in config — `dark` or `light` picks the builtin theme; any other
+   name loads `~/.yaah/themes/<name>.yml` (or `<name>` when it already has an
+   extension). Only the base name is used, so the file always lives directly
+   under `~/.yaah/themes`.
+2. otherwise the environment default via `YAARH_THEME` (`light`, else `dark`),
+   honouring `NO_COLOR`.
+
+A `theme:` that names a missing or unreadable file is a hard error at TUI
+startup — never a silent fall-back to `dark`, because a theme that does not
+load is a misconfiguration you need to see. Theme selection is TUI-only: a bad
+theme fails `yaah tui` and never blocks `yaah run`, `yaah serve`, or any other
+command.
+
+### Writing a theme
+
+A theme file is YAML merged onto the builtin `dark` template, so you list only
+the colours you want to change; an omitted key keeps its default. Every colour
+must be `#RRGGBB` — an unparseable value is rejected at load rather than being
+silently painted as the terminal default. Quote every value: an unquoted
+`heading: #00ffff` parses as `heading:` plus a comment, i.e. an empty value, and
+a present-but-empty key is an error naming the key and the quoting fix — never a
+quiet fall-back to the default. The dark builtin theme in full (the light
+theme uses the same keys with its own values):
+
+```yaml
+# Text hierarchy
+heading: "#00ffff"               # section headers, bold primary text
+detail: "#cc99ff"               # info pane data values
+secondary: "#9988bb"            # descriptive text — task descs, elapsed times
+dim: "#888888"                  # faded chrome — separators, placeholder text
+
+# Message roles
+user: "#ff00ff"                 # user messages
+system: "#888888"               # system/info messages
+error: "#ff5555"                # error messages
+
+# Status
+connected: "#00ffff"            # active/connected indicator
+
+# Backgrounds
+conversation_bg: "#000000"      # conversation pane fill (true black)
+surround_bg: "#262626"          # everything around the conversation
+
+# Harness wake
+watch_fire: "#ff00ff"           # fired-watch transcript row
+
+# Borders
+input_border: "#ff00ff"
+info_pane_border: "#00ffff"
+tasks_pane_border: "#ffff00"
+subagents_border: "#cc99ff"
+conversation_border: "#9988bb"
+
+# Markdown rendering in the conversation
+md_heading: ["#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff"]
+md_link: "#00ffff"
+md_code_fg: "#cc99ff"
+md_quote_fg: "#9988bb"
+md_hr: "#888888"
+
+# Role / tool colour maps — merged entry-by-entry onto the builtin maps, so
+# you can add or override individual entries but not delete one.
+role_colors:
+  developer: "#00ff88"
+tool_colors:
+  bash: "#00ff88"
+```
+
+Two background values carry a special empty-string meaning: `surround_bg: ""`
+leaves the terminal's own background in place (an opt-out of the grey chrome),
+and `conversation_bg: ""` asks for a transparent conversation pane — though the
+pane guards that sentinel and paints true black rather than showing the
+terminal through it. `NO_COLOR` wins over the surround setting: with it set, the surround
+resolves to the terminal default regardless of the configured value.
+
+`md_heading` must have exactly six entries when present (one per heading
+level). A light theme's conversation foregrounds are tuned for the dark pane;
+the pane is black in both variants, so a light theme keeps the dark surface.
+Selection backgrounds (command palette, question, pickers) and the startup
+banner are not yet part of the theme surface.

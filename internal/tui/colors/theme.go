@@ -25,8 +25,6 @@ type Theme struct {
 	Connected string // active/connected indicator (green)
 
 	// --- Backgrounds ---
-	ToolBg string // collapsible tool-block background
-	CodeBg string // code-block background
 
 	// ConversationBg fills the conversation pane. True black, not ANSI
 	// ColorBlack: terminal themes may remap ANSI color 0, and the
@@ -60,7 +58,6 @@ type Theme struct {
 	TasksPaneBorder    string // tasks pane border (yellow)
 	SubAgentsBorder    string // sub-agents pane border (lavender)
 	ConversationBorder string // conversation pane border + title (muted purple)
-	PinRule            string // rule under the sticky prompt pin (yellow)
 
 	// --- Modifiers ---
 	NoColor bool // set when NO_COLOR is in the environment
@@ -168,8 +165,6 @@ func NewDarkTheme() Theme {
 		System:             "#888888",
 		Error:              "#ff5555",
 		Connected:          "#00ffff",
-		ToolBg:             "#1a1a2e",
-		CodeBg:             "#1e1e2e",
 		ConversationBg:     "#000000",
 		SurroundBg:         "#262626",
 		InputBorder:        "#ff00ff",
@@ -177,7 +172,6 @@ func NewDarkTheme() Theme {
 		TasksPaneBorder:    "#ffff00",
 		SubAgentsBorder:    "#cc99ff",
 		ConversationBorder: "#9988bb",
-		PinRule:            "#ffff00",
 		WatchFire:          "#ff00ff",
 		ToolColors:         newToolColors(),
 		RoleColors:         newRoleColors(),
@@ -202,8 +196,6 @@ func NewLightTheme() Theme {
 		System:             "#666666",
 		Error:              "#d70000",
 		Connected:          "#005faf",
-		ToolBg:             "#eeeeee",
-		CodeBg:             "#f0f0f0",
 		ConversationBg:     "#000000",
 		SurroundBg:         "#dcdcdc",
 		InputBorder:        "#d75f87",
@@ -211,7 +203,6 @@ func NewLightTheme() Theme {
 		TasksPaneBorder:    "#7f6f00",
 		SubAgentsBorder:    "#7f3faf",
 		ConversationBorder: "#775588",
-		PinRule:            "#7f6f00",
 		WatchFire:          "#d70087",
 		ToolColors:         newToolColors(),
 		RoleColors:         newRoleColors(),
@@ -234,6 +225,15 @@ func DetectTheme() Theme {
 	default:
 		th = NewDarkTheme()
 	}
+	return applyEnv(th)
+}
+
+// applyEnv layers the environment-only settings onto a theme. NO_COLOR is
+// presence-based (LookupEnv, not Getenv): an empty NO_COLOR still counts, the
+// convention every Theme tag helper already honours. Shared by DetectTheme
+// and the loader so a theme selected in config obeys the same opt-out as one
+// detected from the environment.
+func applyEnv(th Theme) Theme {
 	if _, ok := os.LookupEnv("NO_COLOR"); ok {
 		th.NoColor = true
 	}
