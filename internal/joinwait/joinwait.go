@@ -24,6 +24,21 @@ func JoinBounded(cancel func(), done <-chan struct{}, timeout time.Duration, sin
 	if done == nil {
 		return true
 	}
+	if timeout <= 0 {
+		// An expired bound must stay deterministic: with the bound
+		// spent, both select cases could be ready for an already-closed
+		// done and Go may pick the timer. Probe the channel
+		// non-blockingly instead.
+		select {
+		case <-done:
+			return true
+		default:
+			if sink != nil {
+				sink("prompt goroutine did not unwind within %s; proceeding with teardown", timeout)
+			}
+			return false
+		}
+	}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	select {

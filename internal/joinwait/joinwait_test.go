@@ -98,6 +98,23 @@ func TestJoinBounded_SinkLogsExpiry(t *testing.T) {
 	}
 }
 
+func TestJoinBounded_ExpiredBoundIsDeterministic(t *testing.T) {
+	called := false
+	sink := func(string, ...any) { called = true }
+	if got := JoinBounded(nil, closedChan(), 0, sink); !got {
+		t.Error("JoinBounded = false for an already-closed done with an expired bound, want true")
+	}
+	if called {
+		t.Error("sink invoked for an already-closed done with an expired bound")
+	}
+	if got := JoinBounded(nil, make(chan struct{}), 0, sink); got {
+		t.Error("JoinBounded = true for a pending done with an expired bound, want false")
+	}
+	if !called {
+		t.Error("sink not invoked for a pending done with an expired bound")
+	}
+}
+
 func TestJoinBounded_SinkSilentOnSuccess(t *testing.T) {
 	called := false
 	sink := func(string, ...any) { called = true }

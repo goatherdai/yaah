@@ -566,11 +566,14 @@ func (m *BackgroundJobs) CloseAndWait(timeout time.Duration) bool {
 	m.mu.Lock()
 	var running []*backgroundJob
 	for _, j := range m.jobs {
-		j.mu.Lock()
-		if !j.finished {
+		// The finished flag flips before finalization (status, store,
+		// hooks, span) and before done closes, so filter on the done
+		// channel itself: a job still finalizing must still be joined.
+		select {
+		case <-j.done:
+		default:
 			running = append(running, j)
 		}
-		j.mu.Unlock()
 	}
 	m.mu.Unlock()
 	if len(running) == 0 || timeout <= 0 {
