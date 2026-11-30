@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 )
 
 // JSONQueryTool reads, writes, and deletes values in JSON files using dot-notation paths.
@@ -49,13 +50,11 @@ func (t *JSONQueryTool) Schema() json.RawMessage {
 	}`)
 }
 
+// IsDangerous is the shared workspace-mutation table's verdict for this
+// tool: write, delete, and a write routed through the set path all
+// rewrite the document (yaah-70ay.15).
 func (t *JSONQueryTool) IsDangerous(argsJSON string) bool {
-	var params struct {
-		Set    string `json:"set"`
-		Action string `json:"action"`
-	}
-	json.Unmarshal([]byte(argsJSON), &params)
-	return params.Action == "write" || params.Action == "delete" || params.Set != ""
+	return toolcontract.MutatingAction(t.Name(), argsJSON)
 }
 
 func (t *JSONQueryTool) Execute(ctx context.Context, args string) (string, error) {

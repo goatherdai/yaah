@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 )
 
 // GoModTool performs Go module operations (tidy, verify, list, graph, etc.).
@@ -135,14 +136,13 @@ type goModResult struct {
 func (t *GoModTool) IsDangerous(argsJSON string) bool {
 	var params struct {
 		Action string `json:"action"`
-		DryRun bool   `json:"dry_run"`
 	}
 	if err := json.Unmarshal([]byte(argsJSON), &params); err != nil {
 		return true
 	}
 	// dry_run turns every action into a report: tidy prints the diff it would
 	// apply, add/remove/upgrade report versions, and nothing is written.
-	if params.DryRun {
+	if toolcontract.DryRun(argsJSON) {
 		return false
 	}
 	switch params.Action {
