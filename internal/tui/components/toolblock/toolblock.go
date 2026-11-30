@@ -86,6 +86,9 @@ func Icon(name string) string {
 		return "👑"
 	case "proposal":
 		return "🤝"
+	case "relay":
+		// The mailbox: the coop relay is addressed mailboxes (yaah-cny5).
+		return "📬"
 	case "toolbelt":
 		return "🧰"
 	case "wait_for":

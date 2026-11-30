@@ -444,6 +444,20 @@ type SubAgentConfig struct {
 	// working tree until then. "shared" keeps the older direct-to-host lane.
 	Mode string `yaml:"mode"`
 
+	// Coop switches on the worker-to-worker relay for this session (yaah-cny5,
+	// the CooperBench coop arm): the session owns an in-process bus, and a
+	// dispatch whose role names `relay` in its tool list joins it and can post
+	// notes to, and read notes from, the other workers of the same session.
+	//
+	// False — the default — is today's posture: no bus, no relay tool, no
+	// address in any prompt. Delivery is pull-based (a note arrives only as the
+	// result of the recipient's own inbox call), so a relay never changes a
+	// worker's context on its own; that is what keeps the supervision track's
+	// non-perturbation property true. Bench infrastructure for sub-agents, not a
+	// chat integration: the relay is never on the orchestrator's own surface,
+	// and it carries text between dispatches only.
+	Coop bool `yaml:"coop"`
+
 	// World selects the dispatch world (yaah-ihfh.3). "auto" (the default)
 	// takes a per-dispatch container when one is available and steps down to a
 	// worktree when it is not, recording every degradation. "container" fails

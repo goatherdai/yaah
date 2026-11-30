@@ -205,5 +205,17 @@ func buildSubAgentSysPrompt(opts taskRunnerOpts, role subagent.SubAgentRole, pro
 	}
 
 	sysPrompt += "\n\n" + prompts.EnvironmentHeader(envOS, envArch, envShell, envCwd)
+
+	// The coop relay's address (yaah-cny5) closes the prompt with the rest of
+	// the per-dispatch facts: it is who this worker IS on the run. Gated on the
+	// tool actually being registered, so a role that lists `relay` on a run
+	// with no relay is never told it can coordinate — the same rule the shell
+	// header follows. The address is minted per dispatch, so this line is
+	// volatile and stays out of the cacheable block above.
+	if opts.coop != nil && profileWantsRelay(profile) {
+		if note := prompts.CoopPeerNote(opts.relayID); note != "" {
+			sysPrompt += "\n\n" + note
+		}
+	}
 	return sysPrompt
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/coop"
 	"github.com/goatherdai/yaah/internal/dispatch"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/permissions"
@@ -45,6 +46,20 @@ type taskRunnerOpts struct {
 	db            *memory.DB
 	parentSession string
 	subCfg        config.SubAgentConfig
+
+	// coop is the session's worker-to-worker relay for the CooperBench coop
+	// arm (yaah-cny5), created by NewDelegateTool when
+	// agents.subagent.coop is on. Nil — the default — means no relay exists
+	// for this dispatch: a role that names `relay` gets nothing registered
+	// and no address in its prompt, exactly the pre-cny5 posture.
+	coop *coop.Bus
+
+	// relayID is THIS dispatch's address on coop, minted (and joined) when
+	// the dispatch starts on the coop arm and the role opted in. It is
+	// per-dispatch state carried on the shadow copy, so the registry that
+	// gets the relay tool and the prompt that names the address cannot
+	// disagree. Empty when the dispatch is not on the relay.
+	relayID string
 
 	// subNetwork is the egress posture for confined dispatches (Plan 7 Phase 3),
 	// lowered from agents.subagent.network with the session broker's port.
@@ -610,6 +625,22 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 			}
 			params.OutputLimit = outLimit
 			return runner(ctx, prompt, params)
+		}
+
+		// The coop relay (yaah-cny5). A dispatch whose role opted in joins the
+		// session's relay bus and carries its own address from here on, so
+		// the registry can bind the tool to it and the prompt can name it —
+		// one address, one source. Joining before the scope exists is
+		// deliberate: the address is the dispatch's, not its scope's, and a
+		// dispatch that never gets a scope (tracing off) must still be
+		// addressable. Leave retires the address when the run ends, so a
+		// finished worker is not a send target. relayID is cleared first: the
+		// shadow copy this closure holds is the PARENT's options, and a nested
+		// delegate must not inherit its parent's address as its own.
+		opts.relayID = ""
+		if opts.coop != nil && profileWantsRelay(profile) {
+			opts.relayID = opts.coop.Join(string(role))
+			defer opts.coop.Leave(opts.relayID)
 		}
 
 		// Is THIS dispatch supervised? (design §4.2, yaah-ugtl) The

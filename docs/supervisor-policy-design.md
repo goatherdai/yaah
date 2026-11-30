@@ -449,7 +449,16 @@ Residuals:
   worktree backend's restore does not undo changes to ignored files.
 - **The workers.** The paper ran opencode sessions on Haiku 4.5. This is
   parity of mechanism, not of score; yaah-1050.1.5 measures.
-- **The coop baseline's worker-to-worker relay.**
+- **The coop baseline's worker-to-worker relay** is built (yaah-cny5): an
+  in-process, host-owned bus (`internal/coop`) behind the `relay` tool, wired
+  only when `agents.subagent.coop` is on and the dispatch's role names it.
+  Delivery is pull-based — a peer's note arrives as the result of the
+  recipient's own `inbox` call — so the non-perturbation property §5 pins
+  still holds: merely having a relay changes no worker's context. What
+  remains is the measurement: the arm harness that pairs two workers and
+  reads the transcript afterwards (yaah-1050.1.5). The paper's literal HTTP
+  bus is not reproduced; a jail with deny_all egress cannot run one, and the
+  coop arm runs confined, so the bus is in-process and carries text only.
 
 ## 5. Testing / verification
 
@@ -543,5 +552,7 @@ Residuals:
 - **Per-effect timestamps** (yaah-k1qd): see §4.2.
 - **Incremental cursor reads.** `on-change` uses `Through` only as a change
   signal (yaah-m3o3).
-- **A worker-to-worker relay** for the coop arm of yaah-1050.1.5 (yaah-cny5).
+- **A worker-to-worker relay** for the coop arm of yaah-1050.1.5: shipped, as
+  the in-process bus described in §4.13 (yaah-cny5); what is left on that arm
+  is its measurement harness.
 - **Interactive interval and headless model choice** (yaah-dlrk).

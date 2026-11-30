@@ -805,6 +805,34 @@ Additional tools are registered by the CLI layer after `NewRegistry()`:
 - `role` (host mode), `supervisor` (advisory rules), `supervise` (when `supervisor.policy: agent`), `proposal` (retained mode), `apply_out` (isolated workspace)
 - Any MCP tools from connected servers
 
+### The coop relay (`internal/coop`)
+
+The CooperBench `coop` arm gives two workers a message channel; `internal/coop`
+is yaah's (yaah-cny5, glossary §8 "Relay"). It is a host-owned, in-process bus —
+addressed mailboxes keyed by a per-dispatch address (`developer-1`), a
+per-recipient cursor so a note is read exactly once, and an append-only
+transcript the bench reads after a run (`DelegateTool.CoopBus().Transcript()` —
+the tool records the bus it created, and nil there means the arm was off). No
+sockets and no goroutines: a
+dispatch's jail admits only its worktree as writable and the arm runs under
+`network: deny_all`, so a relay with a listener would be unmeasurable in its
+own arm.
+
+The worker-facing surface is the runtime-wired `relay` tool
+(`internal/tools/relay.go`, actions `send`/`inbox`/`peers`), registered by
+`buildSubAgentRegistry` only when `agents.subagent.coop` is on AND the role
+names `relay` in its tool list — the `delegate`/`memory_*` precedent, not a
+`leafTools` entry, because it needs the bus and the caller's own identity. With
+the arm off, nothing is registered and no prompt names an address: the default
+posture is unchanged, and the relay is never on the orchestrator's own surface.
+
+Delivery is **pull-based**: a peer's note reaches a worker only as the result of
+that worker's own `inbox` call, never as an injected user turn. That is what
+keeps the run's context byte-identical until the worker asks for mail — the
+non-perturbation property the supervision track rests on
+([supervisor-policy-design.md](./supervisor-policy-design.md) §5) — and it keeps
+peer text out of the `[STEER]` seam the guidance middleware owns.
+
 Two environment gates then subtract from that set, because a tool that
 cannot run in this session is per-call prompt cost that buys a failed
 call later:

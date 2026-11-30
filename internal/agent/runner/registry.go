@@ -76,6 +76,19 @@ func subAgentUnavailableTools(opts taskRunnerOpts, profile subagent.RoleProfile,
 	return unavailable
 }
 
+// profileWantsRelay reports whether a role opted in to the coop relay by
+// naming it in its tool list. The name is an ordinary tool-list entry — the same
+// way a role asks for memory_add — so the opt-in needs no second config key and
+// a role that does not ask stays exactly as it was.
+func profileWantsRelay(profile subagent.RoleProfile) bool {
+	for _, name := range profile.Tools {
+		if name == "relay" {
+			return true
+		}
+	}
+	return false
+}
+
 func buildSubAgentRegistry(opts taskRunnerOpts, profile subagent.RoleProfile, role subagent.SubAgentRole, remainingDepth int, workdir string) (*tools.Registry, *subAgentConfinement, error) {
 	resolveTimeout := subAgentTimeoutResolver(opts.subCfg)
 	registerTask := func(reg *tools.Registry) {
@@ -309,6 +322,22 @@ func buildSubAgentRegistry(opts taskRunnerOpts, profile subagent.RoleProfile, ro
 				// the parent session ID so it cannot rewrite global or
 				// other-session atoms.
 				reg.Register(&tools.MemoryUpdateTool{DB: opts.db, Scope: memory.ScopeSession, SessionID: opts.parentSession})
+			}
+			continue
+		case "relay":
+			// The coop relay (yaah-cny5) is runtime-wired like the memory
+			// tools: it needs the session's bus and THIS dispatch's own
+			// address, neither of which a leaf constructor can supply, and
+			// an unbound relay would let a worker claim it coordinated.
+			//
+			// It is not filtered by the egress gate and must not be: it
+			// makes no network call (it is not in hostNetworkLeafTools), so
+			// a deny_all dispatch — the coop arm's own configuration —
+			// still coordinates. Without the bus the name is skipped
+			// silently, like a memory_* tool with no store: a role that
+			// opted in keeps working unchanged on every other arm.
+			if opts.coop != nil && opts.relayID != "" {
+				reg.Register(&tools.RelayTool{Bus: opts.coop, From: opts.relayID})
 			}
 			continue
 		}

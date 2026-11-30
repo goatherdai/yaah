@@ -278,6 +278,46 @@ func TestLoad_goatherdTracePathDefaultsToHome(t *testing.T) {
 	}
 }
 
+// TestLoad_subAgentCoopFlag pins the coop arm's config gate (yaah-cny5, Robin
+// on PR #589): the boolean gates the whole relay, so a typo in the yaml tag or
+// the default would silently disable the arm. True must load; absent must be
+// false.
+func TestLoad_subAgentCoopFlag(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("YAAH_HOME", tmp)
+
+	configContent := `
+agents:
+  subagent:
+    coop: true
+`
+	if err := os.WriteFile(filepath.Join(tmp, "config.yaml"), []byte(configContent), 0o644); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if !cfg.Agent.SubAgent.Coop {
+		t.Error("agents.subagent.coop: true did not load; the coop arm would be silently disabled")
+	}
+}
+
+func TestLoad_subAgentCoopDefaultsFalse(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("YAAH_HOME", tmp)
+	if err := os.WriteFile(filepath.Join(tmp, "config.yaml"), []byte("agents:\n  subagent:\n    mode: \"\"\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if cfg.Agent.SubAgent.Coop {
+		t.Error("the coop arm must default to off")
+	}
+}
+
 func TestLoad_acpAgentAutoApprove(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("YAAH_HOME", tmp)
