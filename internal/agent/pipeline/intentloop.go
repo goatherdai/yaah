@@ -543,18 +543,6 @@ func madeProgress(r ToolResult) bool {
 		return true
 	}
 	switch r.Name {
-	case "go_mod":
-		var p struct {
-			Action string `json:"action"`
-			DryRun bool   `json:"dry_run"`
-		}
-		if json.Unmarshal([]byte(r.Args), &p) != nil || p.DryRun {
-			return false
-		}
-		switch p.Action {
-		case "add", "remove", "upgrade", "tidy":
-			return true
-		}
 	case "git":
 		var p struct {
 			Action string `json:"action"`
@@ -578,6 +566,9 @@ func madeProgress(r ToolResult) bool {
 			return true
 		}
 	case "background_process":
+		// Process state, not the workspace: stop is progress for the
+		// plan even though it is not dangerous (the conformance test
+		// pins the split).
 		var p struct {
 			Action string `json:"action"`
 		}

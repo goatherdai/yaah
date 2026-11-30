@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 )
 
 // BulkFilesTool applies one copy/move/delete action to every workspace file
@@ -83,12 +84,10 @@ func (t *BulkFilesTool) Schema() json.RawMessage {
 }
 
 func (t *BulkFilesTool) IsDangerous(args string) bool {
-	var params struct {
-		DryRun bool `json:"dry_run"`
-	}
 	// A dry run changes nothing, so it does not need approval. A malformed
-	// call stays on the conservative side.
-	return json.Unmarshal([]byte(args), &params) != nil || !params.DryRun
+	// call stays on the conservative side: DryRun reports false for
+	// arguments it cannot read, so the negation keeps them dangerous.
+	return !toolcontract.DryRun(args)
 }
 
 func (t *BulkFilesTool) Execute(ctx context.Context, args string) (string, error) {

@@ -11,6 +11,7 @@ import (
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	"github.com/goatherdai/goatherd-runtime/effect"
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 )
 
 // apply_out.go is the accept seam of the isolated workspace (plan §2.3,
@@ -303,15 +304,9 @@ func (t *ApplyOutTool) recordEffects(ctx context.Context) (int, error) {
 }
 
 // IsDangerous gates the real apply behind user approval. A dry run never
-// touches the host, so it is never dangerous; unparseable arguments are
-// treated as an apply — failing closed on the approval gate.
+// touches the host, so it is never dangerous; unparseable and empty
+// arguments are treated as an apply — failing closed on the approval
+// gate, because DryRun reports false for arguments it cannot read.
 func (t *ApplyOutTool) IsDangerous(argsJSON string) bool {
-	var p applyOutParams
-	if argsJSON == "" {
-		return true
-	}
-	if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
-		return true
-	}
-	return !p.DryRun
+	return !toolcontract.DryRun(argsJSON)
 }

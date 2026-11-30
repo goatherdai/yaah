@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -333,47 +334,24 @@ func (m *EvidenceGuardMiddleware) distinct() int {
 	return total
 }
 
+// mutationSucceeded reports whether a successful tool call changed the
+// workspace: file contents, the file set, or an in-place document state a
+// read can observe. The action-level verdict is the one shared
+// toolcontract.MutatingAction table (yaah-70ay.15); the result-text
+// refinements stay here because only the pipeline sees the result.
 func mutationSucceeded(result ToolResult) bool {
 	if result.Error != nil {
 		return false
 	}
+	if !toolcontract.MutatingAction(result.Name, result.Args) {
+		return false
+	}
 	switch result.Name {
-	case "write", "edit", "patch", "delete":
-		return true
 	case "replace":
-		var args struct {
-			DryRun bool `json:"dry_run"`
-		}
-		if err := json.Unmarshal([]byte(result.Args), &args); err != nil {
-			return false
-		}
-		return !args.DryRun && !strings.Contains(result.Result, "Replaced 0 match(es)")
-	case "apply_out":
-		var args struct {
-			DryRun bool `json:"dry_run"`
-		}
-		if err := json.Unmarshal([]byte(result.Args), &args); err != nil {
-			return false
-		}
-		return !args.DryRun
-	case "go_refactor":
-		var args struct {
-			Action string `json:"action"`
-		}
-		if err := json.Unmarshal([]byte(result.Args), &args); err != nil {
-			return false
-		}
-		return args.Action == "format"
+		// A replace that matched nothing is a read in disguise: it
+		// answers with a nil Go error but changed nothing.
+		return !strings.Contains(result.Result, "Replaced 0 match(es)")
 	case "proposal":
-		var args struct {
-			Action string `json:"action"`
-		}
-		if err := json.Unmarshal([]byte(result.Args), &args); err != nil {
-			return false
-		}
-		if args.Action != "apply" && args.Action != "select" {
-			return false
-		}
 		// A refused apply is returned as a structured result with a nil Go
 		// error, so the success flag alone is not evidence of progress. The
 		// head-anchored status is the evidence (statusRefused in
@@ -381,16 +359,8 @@ func mutationSucceeded(result ToolResult) bool {
 		// the loop caps tool output, so a long conflict envelope can be cut
 		// mid-JSON and a full parse would misread the refusal as progress.
 		return !statusRefused(result.Result)
-	case "json_query":
-		var args struct {
-			Action string `json:"action"`
-		}
-		if err := json.Unmarshal([]byte(result.Args), &args); err != nil {
-			return false
-		}
-		return args.Action == "write" || args.Action == "delete"
 	}
-	return false
+	return true
 }
 
 func callKey(name, rawArgs string) string {
