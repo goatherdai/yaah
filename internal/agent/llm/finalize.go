@@ -33,8 +33,12 @@ func (e *EmptyResponseError) Is(target error) bool { return target == ErrEmptyRe
 // finalizeMessage applies the one response-finalization policy shared by the
 // streamed and non-streaming paths: tool-call markup that leaked into content
 // is recovered into structured calls (or the turn fails explicitly), and
-// content-filtered, truncated, and empty replies are rejected. path supplies
-// the "streamed"/"non-streaming" qualifier for the error messages.
+// content-filtered replies with no content or tool calls, truncated
+// tool-call replies, and empty replies are rejected. A content_filter finish
+// that still carries complete structured tool calls passes — the calls
+// arrived whole from the provider, and discarding finished work because the
+// text portion was filtered would drop a turn the model spent its budget on.
+// path supplies the "streamed"/"non-streaming" qualifier for the errors.
 func finalizeMessage(msg types.Message, finish string, dialectSeq *int, toolDefs []types.ToolDef, path string) (types.Message, error) {
 	if msg.Content != "" {
 		if cleaned, recovered, rejected, ok := recoverDialectToolCalls(msg.Content, dialectSeq, toolDefs); ok {
