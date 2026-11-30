@@ -31,6 +31,9 @@ type Modal struct {
 	question string
 	multiple bool
 	selected map[int]bool
+	// mainText is the foreground the caller resolved for the option labels
+	// (Theme.SurroundFgColor); the modal carries no theme of its own.
+	mainText tcell.Color
 }
 
 type option struct {
@@ -40,8 +43,12 @@ type option struct {
 
 const modalPageName = "question_modal"
 
-// Show displays the question modal and returns answers via callback.
-func Show(app *tview.Application, pages *tview.Pages, header, questionText string, opts []struct{ Label, Description string }, multiple bool, onAnswer func(Answer)) {
+// Show displays the question modal and returns answers via callback. mainText
+// is the foreground the caller resolved for the option labels
+// (Theme.SurroundFgColor): the old hardcoded white was invisible on a light
+// surround. The header keeps its yellow accent and the selected-item colors
+// stay fixed, both readable in every variant.
+func Show(app *tview.Application, pages *tview.Pages, header, questionText string, opts []struct{ Label, Description string }, multiple bool, onAnswer func(Answer), mainText tcell.Color) {
 	m := &Modal{
 		app:      app,
 		pages:    pages,
@@ -50,6 +57,7 @@ func Show(app *tview.Application, pages *tview.Pages, header, questionText strin
 		multiple: multiple,
 		onAnswer: onAnswer,
 		selected: make(map[int]bool),
+		mainText: mainText,
 	}
 	for _, o := range opts {
 		m.options = append(m.options, option{Label: o.Label, Description: o.Description})
@@ -73,7 +81,7 @@ func (m *Modal) build() {
 
 	m.list = tview.NewList().
 		ShowSecondaryText(true)
-	m.list.SetMainTextColor(tcell.ColorWhite).
+	m.list.SetMainTextColor(m.mainText).
 		SetSecondaryTextColor(tcell.ColorGray).
 		SetSelectedTextColor(tcell.ColorWhite).
 		SetSelectedBackgroundColor(tcell.ColorDarkCyan)

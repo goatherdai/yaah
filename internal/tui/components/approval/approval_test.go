@@ -30,7 +30,7 @@ func TestShow_BackgroundFollowsSurround(t *testing.T) {
 
 	app := tview.NewApplication()
 	pages := tview.NewPages()
-	Show(app, pages, "bash", "git diff", nil, want)
+	Show(app, pages, "bash", "git diff", nil, want, tcell.ColorDefault, tcell.ColorDefault)
 
 	page := pages.GetPage(modalPageName)
 	if page == nil {

@@ -68,6 +68,8 @@ type themeFile struct {
 
 	ConversationBg yaml.Node `yaml:"conversation_bg"`
 	SurroundBg     yaml.Node `yaml:"surround_bg"`
+	ConversationFg yaml.Node `yaml:"conversation_fg"`
+	SurroundFg     yaml.Node `yaml:"surround_fg"`
 
 	WatchFire yaml.Node `yaml:"watch_fire"`
 
@@ -178,6 +180,8 @@ func mergeInto(base Theme, tf *themeFile, source string) (Theme, error) {
 		{"connected", tf.Connected, &base.Connected},
 		{"conversation_bg", tf.ConversationBg, &base.ConversationBg},
 		{"surround_bg", tf.SurroundBg, &base.SurroundBg},
+		{"conversation_fg", tf.ConversationFg, &base.ConversationFg},
+		{"surround_fg", tf.SurroundFg, &base.SurroundFg},
 		{"watch_fire", tf.WatchFire, &base.WatchFire},
 		{"input_border", tf.InputBorder, &base.InputBorder},
 		{"info_pane_border", tf.InfoPaneBorder, &base.InfoPaneBorder},

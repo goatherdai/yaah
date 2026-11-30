@@ -153,3 +153,73 @@ func TestRingKeepsTerminalDefaultWithoutSurround(t *testing.T) {
 		}
 	}
 }
+
+// TestPanePaintsConversationFg pins the pane's default foreground to the
+// THEME's conversation_fg, at the painted-cell level. An untagged row (plain
+// assistant text carries no colour tag) used to be printed with
+// tview.Styles.PrimaryTextColor — the CHROME default, white — so a theme with
+// a light conversation pane rendered white-on-white. The global is seeded loud
+// (red) and restored afterwards: a paint that reads it at paint time would
+// paint red, which is exactly what the construction-time capture exists to
+// stop (and under -shuffle=on the seed keeps a leaked value from satisfying
+// the assertion).
+func TestPanePaintsConversationFg(t *testing.T) {
+	saved := tview.Styles.PrimaryTextColor
+	tview.Styles.PrimaryTextColor = tcell.ColorRed
+	t.Cleanup(func() { tview.Styles.PrimaryTextColor = saved })
+
+	cases := []struct {
+		name        string
+		bg, fg      string
+		wantPainted tcell.Color
+	}{
+		{"light pane takes its dark foreground", "#ffffff", "#333333", tcell.GetColor("#333333")},
+		{"dark pane stays white", "#000000", "#ffffff", tcell.GetColor("#ffffff")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sim := tcell.NewSimulationScreen("UTF-8")
+			if err := sim.Init(); err != nil {
+				t.Fatalf("init simulation screen: %v", err)
+			}
+			t.Cleanup(sim.Fini)
+			sim.SetSize(20, 4)
+
+			th := colors.NewDarkTheme()
+			th.ConversationBg = tc.bg
+			th.ConversationFg = tc.fg
+			m := NewModel(&th)
+			m.Append(TextItem("hello"))
+			p := NewPane(m)
+			p.SetBackgroundColor(th.ConversationColor())
+			p.SetSurroundBg(th.SurroundColor())
+			p.SetRect(0, 0, 20, 4)
+			m.Repaint(p.ContentWidth())
+			p.Draw(sim)
+			sim.Show()
+
+			// The item's row sits below the seam row the transcript puts above
+			// a block, so locate it instead of assuming row 0.
+			cells, w, h := sim.GetContents()
+			textRow := -1
+			for y := 0; y < h && textRow < 0; y++ {
+				if runes := cells[y*w].Runes; len(runes) > 0 && runes[0] == 'h' {
+					textRow = y
+				}
+			}
+			if textRow < 0 {
+				t.Fatalf("the untagged row %q was not painted", "hello")
+			}
+			if fg, _, _ := cells[textRow*w].Style.Decompose(); fg != tc.wantPainted {
+				t.Errorf("painted foreground = %v, want the theme's conversation_fg %v (the chrome global was %v)",
+					fg, tc.wantPainted, tview.Styles.PrimaryTextColor)
+			}
+			// The blank fill carries the same foreground, so the two uses
+			// cannot drift apart.
+			blankRow := (textRow + 1) % h
+			if fg, _, _ := cells[blankRow*w+1].Style.Decompose(); fg != tc.wantPainted {
+				t.Errorf("blank fill foreground = %v, want %v", fg, tc.wantPainted)
+			}
+		})
+	}
+}

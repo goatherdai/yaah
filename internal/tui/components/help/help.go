@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/goatherdai/yaah/internal/tui/components/command"
 	"github.com/goatherdai/yaah/internal/tui/components/modal"
 	"github.com/rivo/tview"
@@ -25,8 +26,11 @@ const modalPageName = "help_modal"
 // entries. Deriving it from DefaultEntries keeps the help menu and the
 // palette in lockstep: ":agent" and ":mode" used to be missing here because
 // the list was hand-maintained. Usage() supplies the argument form for
-// arg-taking commands, so ":model [name]" is accurate too.
-func CommandLines(entries []command.Entry) []string {
+// arg-taking commands, so ":model [name]" is accurate too. fg is the
+// foreground the caller resolved for the command names
+// (Theme.SurroundFgColor): the overlay carries no theme of its own, and a
+// hardcoded white label was invisible on a light surround.
+func CommandLines(entries []command.Entry, fg tcell.Color) []string {
 	lines := make([]string, 0, len(entries))
 	for _, e := range entries {
 		spec := ":" + e.Label
@@ -37,21 +41,26 @@ func CommandLines(entries []command.Entry) []string {
 		// ":mode [read-only|full]"). The text view has dynamic colours
 		// on, so an unescaped "[name]" would be consumed as a style
 		// tag and the argument hint would vanish on screen.
-		lines = append(lines, fmt.Sprintf("  [white]%-22s[-] [dim]%s[-]", tview.Escape(spec), e.Desc))
+		lines = append(lines, fmt.Sprintf("  %s [dim]%s[-]", colors.FgTag(fg, tview.Escape(spec)), e.Desc))
 	}
 	return lines
 }
 
 // Show displays the help overlay with keybindings and command reference.
-// onDismiss is called when the overlay is dismissed (Escape or Enter).
-func Show(app *tview.Application, pages *tview.Pages, bindings []Binding, entries []command.Entry, onDismiss func()) {
+// fg is the foreground the caller resolved for the keybinding and command
+// labels (Theme.SurroundFgColor) — the overlay carries no theme of its own,
+// and a hardcoded white label was invisible on a light surround. The headers
+// keep their yellow accent and the descriptions stay dim, both readable in
+// every variant. onDismiss is called when the overlay is dismissed (Escape
+// or Enter).
+func Show(app *tview.Application, pages *tview.Pages, bindings []Binding, entries []command.Entry, fg tcell.Color, onDismiss func()) {
 	var lines []string
 	lines = append(lines, "[yellow]Keyboard Shortcuts[-]\n\n")
 	for _, b := range bindings {
-		lines = append(lines, fmt.Sprintf("  [white]%-12s[-] [dim]%s[-]", b.Label, b.HelpText))
+		lines = append(lines, fmt.Sprintf("  %s [dim]%s[-]", colors.FgTag(fg, b.Label), b.HelpText))
 	}
 	lines = append(lines, "\n[yellow]Commands (Ctrl+P → :command)[-]\n")
-	lines = append(lines, CommandLines(entries)...)
+	lines = append(lines, CommandLines(entries, fg)...)
 
 	textView := tview.NewTextView().
 		SetDynamicColors(true).

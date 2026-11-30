@@ -201,15 +201,19 @@ func DefaultEntries() []Entry {
 // PageName is the tview Pages name used for the command list modal.
 const PageName = "cmdlist_modal"
 
-// ShowList displays the command palette as a list-based modal.
+// Show displays the command palette as a list-based modal.
 // onSelect is called with the chosen command when an entry is selected.
-// onDismiss is called when the modal is dismissed with Escape.
-func ShowList(app *tview.Application, pages *tview.Pages, entries []Entry, onSelect func(Cmd), onDismiss func()) {
+// onDismiss is called when the modal is dismissed with Escape. mainText is
+// the foreground the caller resolved for the entry text
+// (Theme.SurroundFgColor): the palette carries no theme of its own, and the
+// old hardcoded white was invisible on a light surround. The selected-item
+// colors stay fixed — the dark-cyan bar reads in both variants.
+func ShowList(app *tview.Application, pages *tview.Pages, entries []Entry, onSelect func(Cmd), onDismiss func(), mainText tcell.Color) {
 	list := tview.NewList().
 		ShowSecondaryText(true).
 		SetHighlightFullLine(true).
 		SetWrapAround(false)
-	list.SetMainTextColor(tcell.ColorWhite).
+	list.SetMainTextColor(mainText).
 		SetSecondaryTextColor(tcell.ColorGray).
 		SetSelectedTextColor(tcell.ColorWhite).
 		SetSelectedBackgroundColor(tcell.ColorDarkCyan)

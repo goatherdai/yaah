@@ -22,6 +22,8 @@ connected: "#00ffff"
 # Backgrounds
 conversation_bg: "#000000"      # true black pane
 surround_bg: "#262626"          # dark grey chrome
+conversation_fg: "#ffffff"
+surround_fg: "#ffffff"
 
 # Harness wake
 watch_fire: "#ff00ff"

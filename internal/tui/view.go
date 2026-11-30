@@ -26,6 +26,15 @@ func (t *App) buildUI() {
 	// cells below.
 	surround := t.Theme.SurroundColor()
 	tview.Styles.PrimitiveBackgroundColor = surround
+	// The default foreground for untagged chrome — input text, todo
+	// content, picker items, modals — is the theme's surround_fg, not
+	// tcell.ColorWhite: a light surround rendered white-on-white. Like the
+	// background it must be assigned HERE, before the chrome below, because
+	// tview captures Styles.PrimaryTextColor at construction (the todo and
+	// echo TextViews included), so a later assignment would only reach
+	// primitives built afterwards. NO_COLOR resolves to the terminal's own
+	// foreground, the same opt-out the surround background takes.
+	tview.Styles.PrimaryTextColor = t.Theme.SurroundFgColor()
 
 	var bannerLines int
 	bannerLines, t.Banner = banner.Build(t.Theme.Dim)
@@ -205,9 +214,9 @@ func (t *App) buildUI() {
 
 	t.App.SetInputCapture(t.globalInputCapture)
 
-	// PrimitiveBackgroundColor is assigned at the top of buildUI, before
-	// the chrome exists (see there).
-	tview.Styles.PrimaryTextColor = tcell.ColorWhite
+	// PrimitiveBackgroundColor and PrimaryTextColor are assigned at the
+	// top of buildUI, before the chrome exists (see there). The remaining
+	// globals below touch only attributes no theme field owns.
 	tview.Styles.BorderColor = tcell.ColorGray
 	tview.Styles.TitleColor = tcell.ColorYellow
 	tview.Styles.ContrastBackgroundColor = tcell.ColorDarkCyan

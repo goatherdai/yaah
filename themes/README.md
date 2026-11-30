@@ -34,6 +34,7 @@ TUI startup (`yaah tui` only — it never blocks other commands).
 | `catppuccin-mocha.yml` | [Catppuccin](https://github.com/catppuccin/catppuccin) Mocha — pastel accents on deep blue-black `#1e1e2e`; full colour surface |
 | `nord.yml` | [Nord](https://www.nordtheme.com) — arctic muted blues on `#2e3440`; full colour surface |
 | `gruvbox-dark.yml` | [Gruvbox](https://github.com/morhetz/gruvbox) dark — retro earthy warmth on `#282828`; full colour surface |
+| `catppuccin-latte.yml` | [Catppuccin](https://github.com/catppuccin/catppuccin) Latte — the light flavor: dark accents on `#eff1f5`, paired with dark `conversation_fg`/`surround_fg`; full colour surface |
 
 ## Writing a theme
 

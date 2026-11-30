@@ -24,7 +24,10 @@ type Entry struct {
 // exercise the Escape path). bg is the chrome background the caller resolved
 // from its theme (Theme.SurroundColor): the picker carries no theme of its own,
 // and reading the live tview global at Show time would ignore NO_COLOR.
-func Show(app *tview.Application, pages *tview.Pages, entries []Entry, onSelect func(name string), onDismiss func(), focusAfter tview.Primitive, bg tcell.Color) func() {
+// mainText is the foreground the caller resolved for the item text
+// (Theme.SurroundFgColor), for the same reason: the old hardcoded white was
+// invisible on a light surround.
+func Show(app *tview.Application, pages *tview.Pages, entries []Entry, onSelect func(name string), onDismiss func(), focusAfter tview.Primitive, bg, mainText tcell.Color) func() {
 	closed := false
 	dismiss := func() {
 		if closed {
@@ -42,7 +45,7 @@ func Show(app *tview.Application, pages *tview.Pages, entries []Entry, onSelect 
 
 	list := tview.NewList().
 		ShowSecondaryText(true)
-	list.SetMainTextColor(tcell.ColorWhite).
+	list.SetMainTextColor(mainText).
 		SetSecondaryTextColor(tcell.ColorGray).
 		SetSelectedTextColor(tcell.ColorWhite).
 		SetSelectedBackgroundColor(tcell.ColorDarkCyan)

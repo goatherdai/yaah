@@ -22,7 +22,7 @@ func TestShow_DismissNotifiesAndLeavesNoPage(t *testing.T) {
 		func(string) { selected = true },
 		func(string) { dismissed++ },
 		nil,
-		tcell.ColorDefault,
+		tcell.ColorDefault, tcell.ColorDefault,
 	)
 
 	if got := pages.GetPageCount(); got != 1 {
@@ -53,7 +53,7 @@ func TestShow_DismissIsIdempotent(t *testing.T) {
 		nil,
 		func(string) { dismissed++ },
 		nil,
-		tcell.ColorDefault,
+		tcell.ColorDefault, tcell.ColorDefault,
 	)
 
 	dismiss()
@@ -111,7 +111,7 @@ func TestShow_FilterBackgroundComesFromTheCaller(t *testing.T) {
 	want := tcell.ColorGreen
 	Show(app, pages,
 		[]string{"provider/model"}, map[string]string{"provider/model": "Provider"},
-		nil, nil, nil, want,
+		nil, nil, nil, want, tcell.ColorDefault,
 	)
 
 	_, bg, _ := filterField(t, pages).GetFieldStyle().Decompose()

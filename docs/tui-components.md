@@ -81,8 +81,8 @@ the wrap width never changes when content becomes scrollable:
   search, text extraction, and wrapping never see scrollbar glyphs.
 
 Both backgrounds are theme fields (`internal/tui/colors/theme.go`):
-`ConversationBg` is the pane's fill — true black in both variants — and
-`SurroundBg` is everything around it: the side panes, the seams between
+`ConversationBg` is the pane's fill — true black in both builtin variants, and a
+theme file may set a light one — and `SurroundBg` is everything around it: the side panes, the seams between
 regions, the activity line, modals, and the outer half of the half-block
 edges. The surround is an explicit grey rather than the terminal's own
 background, so the pane's black stays a distinct surface on a terminal whose
@@ -95,6 +95,18 @@ An empty `ConversationBg` also resolves to the terminal default, but that
 sentinel is legal only as configuration, never as a rendering: a transparent
 conversation pane is the 0.223.0 regression class, so `buildUI` substitutes
 true black for it at the point of use.
+
+Untagged text takes a theme-derived default foreground rather than tview's
+chrome global. `ConversationFg` (`conversation_fg`) is the foreground for plain
+conversation text: the pane captures it at construction, like every other colour
+it paints, so a light `ConversationBg` pairs with a dark `conversation_fg`
+instead of white-on-white. `SurroundFg` (`surround_fg`) is the foreground for
+chrome on the surround — input text, todo content, picker main text, modal
+labels, and the `tview.Styles.PrimaryTextColor` fallback that `buildUI`
+publishes *before* the chrome is built, because tview captures that global at
+construction. The light builtin pairs its black pane with `#ffffff` and its
+`#dcdcdc` chrome with `#333333`; `NO_COLOR` resolves both to the terminal's own
+foreground, the same opt-out the surround background takes.
 
 ## Activity state machine
 
