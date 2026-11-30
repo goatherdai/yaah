@@ -34,6 +34,7 @@ func TestPromptInputContentRowFollowsTheme(t *testing.T) {
 	if err := screen.Init(); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(screen.Fini)
 	screen.SetSize(120, 40)
 
 	surround := th.SurroundColor()
