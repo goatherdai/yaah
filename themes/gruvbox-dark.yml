@@ -1,0 +1,126 @@
+# gruvbox-dark.yml — Gruvbox Dark — retro earthy warmth for yaah
+# Palette: github.com/morhetz/gruvbox — bg0 #282828, bright red #fb4934, yellow #fabd2f, green #b8bb26, blue #83a598, purple #d3869b, aqua #8ec07c, orange #fe8019
+# Activate with 'theme: gruvbox-dark' in ~/.yaah/config.yaml.
+# Every value is quoted: an unquoted #RRGGBB parses as a YAML comment.
+
+# Text hierarchy
+heading: "#83a598"
+detail: "#d3869b"
+secondary: "#a89984"         # gruvbox light gray
+dim: "#928374"
+
+# Message roles
+user: "#fe8019"
+system: "#928374"
+error: "#fb4934"
+
+# Status
+connected: "#b8bb26"
+
+# Backgrounds
+conversation_bg: "#282828"
+surround_bg: "#3c3836"
+
+# Harness wake
+watch_fire: "#fe8019"
+
+# Borders
+input_border: "#fe8019"
+info_pane_border: "#83a598"
+tasks_pane_border: "#fabd2f"
+subagents_border: "#d3869b"
+workflow_pane_border: "#8ec07c"
+conversation_border: "#7c6f64"
+
+# Markdown — six heading levels across the accents
+md_heading: ["#fb4934", "#fe8019", "#fabd2f", "#b8bb26", "#83a598", "#d3869b"]
+md_link: "#83a598"
+md_code_fg: "#b8bb26"
+md_quote_fg: "#a89984"
+md_hr: "#928374"
+
+# Tool colours — semantic classes (maps merge entry-by-entry)
+tool_colors:
+  # reads / inspection
+  read: "#83a598"
+  checksum: "#83a598"
+  tail: "#83a598"
+  http: "#83a598"
+  webfetch: "#83a598"
+  go_test: "#83a598"
+  go_outline: "#83a598"
+  go_refactor: "#83a598"
+  staticcheck: "#83a598"
+  go_mod: "#83a598"
+  task: "#83a598"
+  # writes / file ops
+  write: "#fabd2f"
+  edit: "#fabd2f"
+  append: "#fabd2f"
+  bulk_files: "#fabd2f"
+  copy: "#fabd2f"
+  copy_tree: "#fabd2f"
+  mkdir: "#fabd2f"
+  move: "#fabd2f"
+  move_tree: "#fabd2f"
+  json_query: "#fabd2f"
+  # transforms / patching
+  apply_out: "#d3869b"
+  patch: "#d3869b"
+  replace: "#d3869b"
+  calculate: "#d3869b"
+  role: "#d3869b"
+  # search / git / waits
+  find: "#fe8019"
+  grep: "#fe8019"
+  glob: "#fe8019"
+  wait_for: "#fe8019"
+  watch: "#fe8019"
+  git: "#fe8019"
+  diff: "#fe8019"
+  bisect: "#fe8019"
+  question: "#fe8019"
+  # execution / listing
+  ls: "#b8bb26"
+  file_info: "#b8bb26"
+  bash: "#b8bb26"
+  todowrite: "#b8bb26"
+  # destructive
+  rmdir: "#fb4934"
+  delete: "#fb4934"
+  skill: "#fb4934"
+  # orchestration
+  mcp: "#d3869b"
+  proposal: "#d3869b"
+  supervise: "#d3869b"
+  supervisor: "#d3869b"
+  toolbelt: "#d3869b"
+  background_process: "#d3869b"
+  # workflow / dispatch
+  subagent_jobs: "#8ec07c"
+  workflow_run: "#8ec07c"
+  workflow_list: "#8ec07c"
+  powershell: "#8ec07c"
+  plan: "#8ec07c"
+  list_subagents: "#8ec07c"
+  # memory
+  memory_search: "#d3869b"
+  memory_add: "#d3869b"
+  memory_update: "#d3869b"
+  memory_delete: "#d3869b"
+  memory_promote: "#d3869b"
+  memory_search_sessions: "#d3869b"
+
+# Role colours
+role_colors:
+  analyst: "#83a598"
+  developer: "#b8bb26"
+  reviewer: "#fabd2f"
+  tester: "#d3869b"
+  checker: "#ebdbb2"
+  counter: "#fe8019"
+  security_auditor: "#fb4934"
+  goat-joke-teller: "#fb4934"
+  golang-developer: "#b8bb26"
+  golang-tester: "#8ec07c"
+  grump: "#928374"
