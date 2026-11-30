@@ -136,7 +136,7 @@ var toolPolicies = map[string]Policy{
 	// host-owned in-process bus. No file, no process, no network, and the
 	// orchestrator's registry never holds it — a role opts in and the runner
 	// registers it only on the coop arm.
-	"relay": {Effects: EffectRead, Danger: DangerPolicySafe, Reason: "relayed notes stay inside this run's in-process bus; no file, process, or network effect"},
+	"relay": {Effects: EffectRead | EffectMutate, Danger: DangerPolicySafe, Reason: "relayed notes stay inside this run's in-process bus; send mutates the session transcript, not files, processes, or the network"},
 
 	// Retained proposals: settle/continue/fork mutate, list/show read.
 	"proposal": {Effects: EffectRead | EffectMutate, Danger: DangerPolicyClassifier},

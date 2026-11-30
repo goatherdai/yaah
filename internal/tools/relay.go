@@ -145,6 +145,13 @@ func (t *RelayTool) inbox(ctx context.Context, waitSeconds int) (string, error) 
 		wctx, cancel := context.WithTimeout(ctx, time.Duration(wait)*time.Second)
 		defer cancel()
 		msgs = t.Bus.AwaitInbox(wctx, t.From)
+		// A cancelled parent is not an empty mailbox: AwaitInbox returns nil
+		// on cancellation, and reporting "no new messages" here would make a
+		// supervisor halt read to the model as a successful empty inbox
+		// (Robin on PR #589). Check the ORIGINAL ctx, not the timeout child.
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 	}
 	if len(msgs) == 0 {
 		if wait > 0 {

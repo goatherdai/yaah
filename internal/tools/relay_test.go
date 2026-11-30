@@ -184,3 +184,21 @@ func TestRelayInboxDoesNotTouchTheBusTranscript(t *testing.T) {
 		t.Fatalf("transcript grew from %d to %d on a read; a read sends nothing", len(before), len(after))
 	}
 }
+
+// TestRelayInboxCancelledContextIsNotAnEmptyMailbox pins that a cancelled
+// parent context is reported as the cancellation, never as a successful empty
+// inbox: a supervisor halt must not read to the model as "no new messages"
+// (Robin on PR #589). AwaitInbox returns nil on cancellation, so the tool must
+// check the original ctx before rendering a success result.
+func TestRelayInboxCancelledContextIsNotAnEmptyMailbox(t *testing.T) {
+	_, tool, _ := relayFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	out, err := tool.Execute(ctx, `{"action":"inbox","wait_seconds":5}`)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled inbox err = %v (out %q), want context.Canceled", err, out)
+	}
+	if strings.Contains(out, "no new messages") {
+		t.Fatalf("cancelled inbox rendered a success result: %q", out)
+	}
+}
