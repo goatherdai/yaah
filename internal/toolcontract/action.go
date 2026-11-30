@@ -35,10 +35,11 @@ import (
 // pipeline's conformance test.
 //
 // Malformed JSON cannot be attributed and reports false. The approval
-// gates must still fail closed on their own: bulk_files, apply_out,
-// go_mod, and proposal wrap the call with their own unparseable-args
-// branch, and json_query's not-dangerous default is safe because
-// Execute's strict decoding rejects malformed args before anything runs.
+// gates must still fail closed on their own: go_mod and proposal keep an
+// explicit unparseable-args branch, bulk_files and apply_out fail closed
+// by negating DryRun's false-on-error verdict, and json_query's
+// not-dangerous default is safe because Execute's strict decoding
+// rejects malformed args before anything runs.
 func MutatingAction(tool, argsJSON string) bool {
 	// apply_out's Execute normalizes empty arguments to {} — a real
 	// apply (toolargs), matching its fail-closed approval gate.

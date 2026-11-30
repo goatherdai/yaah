@@ -62,6 +62,7 @@ func TestMutatingActionConformance(t *testing.T) {
 		// go_refactor: approval is unconditional, mutation is the
 		// format action alone.
 		{"go_refactor format", &tools.GoRefactorTool{}, `{"action":"format","file":"f.go"}`, "ok", true, true, true, true},
+		{"go_refactor format no-op is a read in disguise", &tools.GoRefactorTool{}, `{"action":"format","file":"f.go"}`, "f.go: already formatted", true, true, false, false},
 		{"go_refactor info is approved but not mutating", &tools.GoRefactorTool{}, `{"action":"info"}`, "ok", false, true, false, false},
 
 		// go_mod: the four write actions mutate go.mod/go.sum and are
