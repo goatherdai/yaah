@@ -1,0 +1,126 @@
+# nord.yml — Nord — arctic, muted blue palette for yaah
+# Palette: nordtheme.com — nord0 #2e3440, frost #88c0d0/#81a1c1, aurora #bf616a/#d08770/#ebcb8b/#a3be8c/#b48ead
+# Activate with 'theme: nord' in ~/.yaah/config.yaml.
+# Every value is quoted: an unquoted #RRGGBB parses as a YAML comment.
+
+# Text hierarchy
+heading: "#88c0d0"
+detail: "#b48ead"
+secondary: "#7b88a1"         # lightened nord3 for readable descriptive text
+dim: "#4c566a"
+
+# Message roles
+user: "#d08770"
+system: "#7b88a1"
+error: "#bf616a"
+
+# Status
+connected: "#a3be8c"
+
+# Backgrounds
+conversation_bg: "#2e3440"
+surround_bg: "#3b4252"
+
+# Harness wake
+watch_fire: "#d08770"
+
+# Borders
+input_border: "#d08770"
+info_pane_border: "#88c0d0"
+tasks_pane_border: "#ebcb8b"
+subagents_border: "#b48ead"
+workflow_pane_border: "#81a1c1"
+conversation_border: "#4c566a"
+
+# Markdown — six heading levels across the accents
+md_heading: ["#bf616a", "#d08770", "#ebcb8b", "#a3be8c", "#88c0d0", "#b48ead"]
+md_link: "#88c0d0"
+md_code_fg: "#ebcb8b"
+md_quote_fg: "#7b88a1"
+md_hr: "#4c566a"
+
+# Tool colours — semantic classes (maps merge entry-by-entry)
+tool_colors:
+  # reads / inspection
+  read: "#88c0d0"
+  checksum: "#88c0d0"
+  tail: "#88c0d0"
+  http: "#88c0d0"
+  webfetch: "#88c0d0"
+  go_test: "#88c0d0"
+  go_outline: "#88c0d0"
+  go_refactor: "#88c0d0"
+  staticcheck: "#88c0d0"
+  go_mod: "#88c0d0"
+  task: "#88c0d0"
+  # writes / file ops
+  write: "#ebcb8b"
+  edit: "#ebcb8b"
+  append: "#ebcb8b"
+  bulk_files: "#ebcb8b"
+  copy: "#ebcb8b"
+  copy_tree: "#ebcb8b"
+  mkdir: "#ebcb8b"
+  move: "#ebcb8b"
+  move_tree: "#ebcb8b"
+  json_query: "#ebcb8b"
+  # transforms / patching
+  apply_out: "#b48ead"
+  patch: "#b48ead"
+  replace: "#b48ead"
+  calculate: "#b48ead"
+  role: "#b48ead"
+  # search / git / waits
+  find: "#d08770"
+  grep: "#d08770"
+  glob: "#d08770"
+  wait_for: "#d08770"
+  watch: "#d08770"
+  git: "#d08770"
+  diff: "#d08770"
+  bisect: "#d08770"
+  question: "#d08770"
+  # execution / listing
+  ls: "#a3be8c"
+  file_info: "#a3be8c"
+  bash: "#a3be8c"
+  todowrite: "#a3be8c"
+  # destructive
+  rmdir: "#bf616a"
+  delete: "#bf616a"
+  skill: "#bf616a"
+  # orchestration
+  mcp: "#b48ead"
+  proposal: "#b48ead"
+  supervise: "#b48ead"
+  supervisor: "#b48ead"
+  toolbelt: "#b48ead"
+  background_process: "#b48ead"
+  # workflow / dispatch
+  subagent_jobs: "#81a1c1"
+  workflow_run: "#81a1c1"
+  workflow_list: "#81a1c1"
+  powershell: "#81a1c1"
+  plan: "#81a1c1"
+  list_subagents: "#81a1c1"
+  # memory
+  memory_search: "#bf616a"
+  memory_add: "#bf616a"
+  memory_update: "#bf616a"
+  memory_delete: "#bf616a"
+  memory_promote: "#bf616a"
+  memory_search_sessions: "#bf616a"
+
+# Role colours
+role_colors:
+  analyst: "#88c0d0"
+  developer: "#a3be8c"
+  reviewer: "#ebcb8b"
+  tester: "#b48ead"
+  checker: "#eceff4"
+  counter: "#d08770"
+  security_auditor: "#bf616a"
+  goat-joke-teller: "#d08770"
+  golang-developer: "#a3be8c"
+  golang-tester: "#8fbcbb"
+  grump: "#4c566a"
