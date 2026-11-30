@@ -32,6 +32,7 @@ func TestMutatingAction(t *testing.T) {
 		{"json_query delete", "json_query", `{"file":"d.json","action":"delete"}`, true},
 		{"json_query write routed through set", "json_query", `{"file":"d.json","set":"1"}`, true},
 		{"json_query read", "json_query", `{"file":"d.json","action":"read"}`, false},
+		{"json_query explicit read ignores a stray set", "json_query", `{"file":"d.json","action":"read","set":"1"}`, false},
 		{"proposal apply", "proposal", `{"action":"apply"}`, true},
 		{"proposal select", "proposal", `{"action":"select"}`, true},
 		{"proposal list", "proposal", `{"action":"list"}`, false},

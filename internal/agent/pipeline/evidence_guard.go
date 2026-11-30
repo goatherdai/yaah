@@ -351,6 +351,10 @@ func mutationSucceeded(result ToolResult) bool {
 		// A replace that matched nothing is a read in disguise: it
 		// answers with a nil Go error but changed nothing.
 		return !strings.Contains(result.Result, "Replaced 0 match(es)")
+	case "bulk_files":
+		// A real run whose pattern matched nothing is the same read in
+		// disguise: bulk.go answers "No matches." with a nil Go error.
+		return !strings.Contains(result.Result, "No matches.")
 	case "proposal":
 		// A refused apply is returned as a structured result with a nil Go
 		// error, so the success flag alone is not evidence of progress. The

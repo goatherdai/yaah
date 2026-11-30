@@ -32,8 +32,10 @@ import "encoding/json"
 // pipeline's conformance test.
 //
 // Malformed JSON cannot be attributed and reports false. The approval
-// gate must still fail closed on its own: the tools that delegate here
-// wrap the call with their own unparseable-args branch.
+// gates must still fail closed on their own: bulk_files, apply_out,
+// go_mod, and proposal wrap the call with their own unparseable-args
+// branch, and json_query's not-dangerous default is safe because
+// Execute's strict decoding rejects malformed args before anything runs.
 func MutatingAction(tool, argsJSON string) bool {
 	switch tool {
 	case "write", "edit", "patch", "delete":
@@ -63,9 +65,10 @@ func MutatingAction(tool, argsJSON string) bool {
 		}
 		return false
 	case "json_query":
-		// The set path counts: a write routed through the default
-		// action still mutates the document (json_query.go's own
-		// IsDangerous has always included it).
+		// The set path counts only as the default action: Execute turns
+		// an empty action plus set into a write, but an explicit read
+		// ignores set entirely. (json_query.go's own IsDangerous has
+		// always included the set path.)
 		var p struct {
 			Action string `json:"action"`
 			Set    string `json:"set"`
@@ -73,7 +76,7 @@ func MutatingAction(tool, argsJSON string) bool {
 		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
 			return false
 		}
-		return p.Action == "write" || p.Action == "delete" || p.Set != ""
+		return p.Action == "write" || p.Action == "delete" || (p.Action == "" && p.Set != "")
 	case "proposal":
 		return actionIs(argsJSON, "apply") || actionIs(argsJSON, "select")
 	}

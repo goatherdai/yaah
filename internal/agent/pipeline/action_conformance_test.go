@@ -54,6 +54,7 @@ func TestMutatingActionConformance(t *testing.T) {
 		{"apply_out dry run", &tools.ApplyOutTool{}, `{"job":"j","dry_run":true}`, "ok", false, false, false, false},
 		{"apply_out malformed args fail closed", &tools.ApplyOutTool{}, `{"job":`, "ok", false, true, false, false},
 		{"bulk real run", &tools.BulkFilesTool{}, `{"action":"rename","pattern":"x"}`, "ok", true, true, true, true},
+		{"bulk real run matching nothing is a read in disguise", &tools.BulkFilesTool{}, `{"action":"rename","pattern":"x"}`, "No matches.", true, true, false, false},
 		{"bulk dry run", &tools.BulkFilesTool{}, `{"action":"rename","pattern":"x","dry_run":true}`, "ok", false, false, false, false},
 		{"bulk malformed args fail closed", &tools.BulkFilesTool{}, `{"action":`, "ok", false, true, false, false},
 
@@ -78,6 +79,7 @@ func TestMutatingActionConformance(t *testing.T) {
 		{"json_query delete", &tools.JSONQueryTool{}, `{"file":"d.json","action":"delete"}`, "ok", true, true, true, true},
 		{"json_query write routed through set", &tools.JSONQueryTool{}, `{"file":"d.json","set":"1"}`, "ok", true, true, true, true},
 		{"json_query read", &tools.JSONQueryTool{}, `{"file":"d.json","action":"read"}`, "ok", false, false, false, false},
+		{"json_query explicit read ignores a stray set", &tools.JSONQueryTool{}, `{"file":"d.json","action":"read","set":"1"}`, "ok", false, false, false, false},
 		{"json_query malformed args", &tools.JSONQueryTool{}, `{"file":`, "ok", false, false, false, false},
 
 		// proposal: apply/select mutate through settlement (result-
