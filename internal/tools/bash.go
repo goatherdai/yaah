@@ -72,7 +72,7 @@ func (t *BashTool) Execute(ctx context.Context, args string) (string, error) {
 	ws := workspaceOf(t.WS, t.PV)
 	res, err := ws.Exec(ctx, shellCommand(ws, params.Command))
 	if ctx.Err() == context.DeadlineExceeded {
-		return "", ToolTimeoutError{Tool: "bash", Timeout: timeout.String(), MaxSeconds: shellMaxTimeoutSeconds}
+		return "", shellTimeoutError("bash", timeout)
 	}
 	output := truncateOutput([]byte(res.Stdout))
 	if err != nil {
