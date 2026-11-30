@@ -1110,12 +1110,15 @@ func TestLocalWorkspace_ExecTimeoutKillsGrandchildren(t *testing.T) {
 	defer cancel()
 
 	start := time.Now()
-	_, err := lw.Exec(ctx, ExecRequest{Command: "sh", Args: []string{"-c", "sleep 5 & wait"}})
+	res, err := lw.Exec(ctx, ExecRequest{Command: "sh", Args: []string{"-c", "sleep 5 & wait"}})
 	elapsed := time.Since(start)
 	if elapsed > 3*time.Second {
 		t.Errorf("Exec returned after %s, want the whole tree killed near 1s", elapsed)
 	}
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("error = %v, want context.DeadlineExceeded", err)
+	}
+	if res.ExitCode != -1 {
+		t.Errorf("ExitCode = %d, want -1 so callers never read a timeout as success", res.ExitCode)
 	}
 }

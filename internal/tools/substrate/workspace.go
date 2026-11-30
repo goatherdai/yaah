@@ -702,8 +702,15 @@ func (w *LocalWorkspace) advisoryExec(ctx context.Context, req ExecRequest) (Exe
 	// process group and kill the whole tree on cancellation. Reuse the process
 	// package's platform split rather than adding a second one here.
 	process.SetOwnProcessGroup(cmd)
+	// os/exec calls Cancel concurrently with Wait. A negated-pid group kill is
+	// only safe while the leader has not been reaped, so guard the group form
+	// with the same kind of mutex/reaped discipline Info.signal uses.
+	var cancelMu sync.Mutex
+	reaped := false
 	cmd.Cancel = func() error {
-		if cmd.Process == nil {
+		cancelMu.Lock()
+		defer cancelMu.Unlock()
+		if reaped || cmd.Process == nil {
 			return nil
 		}
 		return process.KillTree(cmd.Process)
@@ -721,12 +728,16 @@ func (w *LocalWorkspace) advisoryExec(ctx context.Context, req ExecRequest) (Exe
 		cmd.Stderr = &stdout
 	}
 	err := cmd.Run()
+	cancelMu.Lock()
+	reaped = true
+	cancelMu.Unlock()
 	res.Stdout = stdout.String()
 	res.Stderr = stderr.String()
 
 	if ctx.Err() != nil {
 		// The group kill surfaces as "signal: killed"; callers need the real
 		// cause (a deadline) so a timed-out call can never look like success.
+		res.ExitCode = -1
 		return res, ctx.Err()
 	}
 
