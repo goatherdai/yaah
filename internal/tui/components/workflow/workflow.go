@@ -66,7 +66,14 @@ func (r *Run) Apply(nodePath, state string, attempt int, reason string) {
 	case "finished":
 		r.started = true
 		r.finished = true
-		r.verdict = reason
+		// A reason-less terminal fact must not wipe a verdict already
+		// recorded: a budget breach projects "finished: budget exceeded",
+		// and the engine's subsequent run_finished projects an EMPTY reason
+		// (projectProgress does not carry RunFinishedEvent.Reason), so an
+		// unconditional store would repaint the failure as a clean finish.
+		if reason != "" {
+			r.verdict = reason
+		}
 		return
 	}
 	if nodePath == "" {

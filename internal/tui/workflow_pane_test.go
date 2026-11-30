@@ -59,6 +59,30 @@ func TestWorkflowPane_SizesToRun(t *testing.T) {
 	}
 }
 
+// TestWorkflowPane_LongReasonDoesNotPushNodesOut pins the one-row-per-node
+// contract at the painted-cell level: the pane's fixed height budgets one line
+// per node, so a long reason must clip at the pane edge, not wrap into rows
+// that push later nodes out of the rect (PR #577 review, LOW). With wrapping
+// enabled the 200-rune reason below spans ~5 painted rows at width 40 and
+// steps.b/steps.c disappear from the 6-row pane.
+func TestWorkflowPane_LongReasonDoesNotPushNodesOut(t *testing.T) {
+	ui := newTestUI()
+	ui.handleControlMsg(&control.WorkflowProgress{State: "started"})
+	ui.handleControlMsg(&control.WorkflowProgress{
+		NodePath: "steps.a", State: "failed", Reason: strings.Repeat("x", 200),
+	})
+	ui.handleControlMsg(&control.WorkflowProgress{NodePath: "steps.b", State: "queued"})
+	ui.handleControlMsg(&control.WorkflowProgress{NodePath: "steps.c", State: "queued"})
+	ui.renderWorkflowPane()
+	rows := drawRightPane(t, ui, 40, 20)
+	joined := strings.Join(rows, "\n")
+	for _, path := range []string{"steps.a", "steps.b", "steps.c"} {
+		if !strings.Contains(joined, path) {
+			t.Fatalf("node %s pushed out of the pane by a wrapped reason; rows: %q", path, rows)
+		}
+	}
+}
+
 // TestWorkflowPane_HeightCapped pins the 12-row cap.
 func TestWorkflowPane_HeightCapped(t *testing.T) {
 	ui := newTestUI()

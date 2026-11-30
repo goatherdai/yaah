@@ -144,6 +144,24 @@ func TestHeader_FailedRun(t *testing.T) {
 	}
 }
 
+// TestFinished_EmptyReasonKeepsVerdict pins that a reason-less terminal fact
+// cannot wipe a recorded verdict: a budget breach projects "finished: budget
+// exceeded" and the engine's subsequent run_finished projects an empty reason,
+// so the failure must survive the second fact (PR #577 review, MEDIUM).
+func TestFinished_EmptyReasonKeepsVerdict(t *testing.T) {
+	th := colors.NewDarkTheme()
+	r := runWith(
+		fact{state: "started"},
+		fact{path: "steps.a", state: "succeeded"},
+		fact{state: "finished", reason: "budget exceeded"},
+		fact{state: "finished"},
+	)
+	out := r.Format(&th)
+	if !strings.Contains(out, "workflow failed") || !strings.Contains(out, "budget exceeded") {
+		t.Fatalf("reason-less finished wiped the budget verdict: %q", out)
+	}
+}
+
 // TestRunning pins the ticker gate: only a running node in an unfinished run
 // keeps the animation alive.
 func TestRunning(t *testing.T) {

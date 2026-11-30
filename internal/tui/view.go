@@ -106,9 +106,13 @@ func (t *App) buildUI() {
 	// Workflow pane: live per-node progress for an in-session workflow run.
 	// Its size tracks the run dynamically (see renderWorkflowPane), like the
 	// Subagents and Tasks panes, and it is hidden (0 rows) until a run starts.
+	// No wrapping: the pane's height budget is one row per node, so a long
+	// path or reason clips at the pane edge instead of wrapping into rows the
+	// fixed height would clip away (the full reason stays in the run report /
+	// expanded tool result).
 	t.WorkflowPane = tview.NewTextView().
 		SetDynamicColors(true).
-		SetWordWrap(true)
+		SetWrap(false)
 	t.WorkflowPane.SetBorder(true)
 	t.WorkflowPane.SetTitle(" Workflow ")
 	t.WorkflowPane.SetBorderColor(tcell.GetColor(t.Theme.WorkflowPaneBorder))
