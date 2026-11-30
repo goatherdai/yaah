@@ -8,7 +8,7 @@ package runner
 //     it: turns at or above iterations raise iterations to turns+1,
 //   - without a floor, per-call overrides can still force a small
 //     budget (deliberate cheap probes stay possible),
-//   - the schema hard ceiling (50) bounds the final budget.
+//   - the schema hard ceiling (100) bounds the final budget.
 //
 // Resolution happens in one call — resolveSubAgentBudget — so both
 // dimensions reconcile against each other.

@@ -18,6 +18,7 @@ covered separately in [prompts.md](prompts.md).
 | Orchestrator guidance: delegating to a sub-agent | `internal/prompts/subagent_tools.md` (`prompts.SubAgentToolsGuidance`) | Local sessions (`cmd/yaah/wiring.go`) — an isolated session takes the workspace delta below instead |
 | Retained-lane guidance: proposals and settlement | `internal/prompts/retained.md` (`prompts.RetainedModeGuidance`) | Local sessions with the retained lane live (`agents.subagent.mode: retained` and a root scope) |
 | `supervisor` tool description + schema | `internal/prompts/tools/supervisor.md` (`prompts.ToolDescription`) plus the schema in `internal/tools/supervisor.go` | Always with the tool, when registered |
+| `supervise` tool description + schema | `internal/prompts/tools/supervise.md` plus the schema in `internal/tools/supervise.go` | Only when `supervisor.policy: agent`; one call is one tick of the Batch supervision loop |
 | `delegate` tool description | `internal/prompts/tools/delegate.md` | Always |
 | Sub-agent identity (batching, codebase respect, reporting) | `internal/prompts/subagent_identity.md` | Every sub-agent dispatch; orchestration guidance is deliberately omitted |
 | Loop-detection steering message (convergence rule) | `internal/prompts/steering_message.md`, emitted by `LoopDetectionMiddleware` (`internal/agent/pipeline/loopdetect.go`) | When one tool dominates consecutive turns |
@@ -125,6 +126,33 @@ Two behaviors the model will meet and should not fight:
 Injecting into the root scope steers the orchestrator's own session —
 that is why root `halt` is gated behind the
 `supervisor.halt_root` opt-in, off by default.
+
+## The `supervise` loop (agent policy)
+
+With `supervisor.policy: agent`, a second, higher-level instruction surface is
+registered: `internal/prompts/tools/supervise.md`. It tells the orchestrator
+that **one call is one tick** of the Batch supervision loop, and that the reply
+carries `done`, `ticks`, and a `snapshot` — a compact view of every supervised
+worker (label, feature, call and error counts, modified files, trailing tool
+calls, in-flight call, whether a revert is available, and ticks since the last
+intervention). The next call supplies `decisions` for the snapshot it just
+read, at most one per scope; an unlisted scope is left alone.
+
+The action ladder is `none` ≪ `steer` ≪ `redirect` = `revert`, with reasons
+(≤20 words) and guidance (≤60 words). `wait: "tick"` applies the decisions,
+advances one interval, and returns the next snapshot; `wait: "settled"` blocks
+until every supervised scope finishes and returns each decision's intervention
+record (outcome and drop reason). Decisions pass through one arbiter —
+cooldowns, action masks, intervention caps, precedence, and revert
+preconditions — and every action, taken or dropped, is recorded in the
+dispatch envelope and the trace.
+
+Two instructions in that doc protect against the loop being abandoned: do not
+intervene on a worker acted on in the last tick or two, and keep calling
+`supervise` with no decisions until `done` is true, because the advisory-rule
+queue stays armed while a batch is bound. With `policy: headless` the host runs
+this loop instead and no `supervise` tool is registered.
+See [supervisor-policy-design.md](./supervisor-policy-design.md) §4.7–4.9.
 
 ## What a sub-agent is told
 

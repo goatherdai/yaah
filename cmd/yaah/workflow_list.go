@@ -22,7 +22,8 @@ func newWorkflowListCmd() *cobra.Command {
 		Use:   "list",
 		Short: "List discovered workflow specs",
 		Long: `List the workflow documents found in the search directories, in order:
---workflow-dir (repeatable), then ./workflows, then ~/.yaah/workflows.
+--workflow-dir (repeatable), then ./workflows and each ancestor's workflows/
+up to the git root, then ~/.yaah/workflows.
 Documents are deduplicated by base name — an earlier directory wins — and
 printed name first, then path.
 
@@ -47,7 +48,7 @@ printed name first, then path.
 		},
 	}
 	cmd.Flags().StringArrayVar(&dirs, "workflow-dir", nil,
-		"prepend a directory to the search path (repeatable; the defaults are ./workflows then ~/.yaah/workflows)")
+		"prepend a directory to the search path (repeatable; the defaults are ./workflows and each ancestor up to the git root, then ~/.yaah/workflows)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "emit a JSON array of discovered specs instead of the text table")
 	return cmd
 }

@@ -363,12 +363,13 @@ supervise(
 
 ### 4.8 Headless mode
 
-`policy: headless` starts a host loop per supervised dispatch: tick, snapshot,
-`Decider.Decide`, `Next(decisions)`, until the batch settles. It holds no
-conversation and has no tools. It is the meta-agent as the paper measured it:
-a locked prompt under 3K tokens. `policy_model` is required, and a missing
-model is a config-validation error at load time. This is the mode for
-yaah-1050.1.5.
+`policy: headless` starts one host loop per session, not per dispatch: one
+`HeadlessHost` serves all of the session's supervised dispatches, building a
+fresh batch at each loop start (tick, snapshot, `Decider.Decide`,
+`Next(decisions)`) until that batch settles. It holds no conversation and has
+no tools. It is the meta-agent as the paper measured it: a locked prompt under
+3K tokens. `policy_model` is required, and a missing model is a
+config-validation error at load time. This is the mode for yaah-1050.1.5.
 
 ### 4.9 Config
 

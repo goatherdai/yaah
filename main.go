@@ -2,8 +2,8 @@
 //
 // yaah — Yet Another Agent Harness. A vendor-free, open-source AI agent
 // CLI that follows the emerging cross-tool standards (~/.agents/, SKILL.md,
-// AGENTS.md, MCP over stdio JSON-RPC). See ./README.md and the design plan
-// at Markdown/agentic/yaah-plan.md.
+// AGENTS.md, MCP over stdio JSON-RPC). See ./README.md for the user-facing
+// pitch and ./docs/architecture.md for the runtime design.
 package main
 
 import (

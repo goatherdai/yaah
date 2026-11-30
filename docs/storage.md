@@ -7,7 +7,7 @@ be byte-identical.
 | | `state.db` | `trace.db` |
 |---|---|---|
 | **Role** | Active conversation and retrieval model | Append-only evidence, causal record, and recovery source |
-| **Default path** | `~/.yaah/state.db` (or `$YAAH_HOME/state.db`) | `~/.yaah/trace.db` (configurable with `goatherd_trace_path`) |
+| **Default path** | `~/.yaah/state.db` (or `$YAAH_HOME/state.db`) | `~/.yaah/trace.db` for the `sqlite` backend; `goatherd_trace.{backend,dsn}` selects the backend and path (PostgreSQL is supported) |
 | **Primary consumer** | Resume, session picker, history, FTS5, embeddings | `goatherd-trace`, `proposal`/supervision provenance, contract recovery, `rebuild` |
 | **Mutation** | Positional rows are rebased/truncated on compaction or restore; sessions can be deleted | Append-only; facts are never rewritten |
 | **Message text** | The active rows the next Run resumes from | A content-bearing transcript mirror, capped at 64KiB per free-text field |
@@ -81,7 +81,8 @@ deleting rows behind the store's back.
 A single physical store would be simpler, but the current split is not just
 legacy:
 
-- the kernel owns its SQLite layout and does not expose the `TraceStore`
+- the kernel owns its store layout (SQLite by default, PostgreSQL via
+  `goatherd_trace.backend: postgres`) and does not expose the `TraceStore`
   interface needed for co-location;
 - the kernel has no FTS/vector query path, session pagination, or read model
   that `state.db` provides;

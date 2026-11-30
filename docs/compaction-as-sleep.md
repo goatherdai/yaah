@@ -6,6 +6,9 @@
 > **Last expanded:** 2026-10-22 (hermes learning-loop analysis folded in — see §3–§6)
 >
 > **Filename note:** this file was originally named `compaction-as-sleep.md`. The sleep analogy was retired; this is the design note for compaction and consolidation mechanics.
+> **Read §9 with this in mind:** it is a dated record of open questions from the
+> design review, not a to-do list. §8 tracks what shipped; for the current
+> configuration surface see [configuration.md](./configuration.md#agent-reference).
 
 ---
 

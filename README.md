@@ -27,9 +27,21 @@ running tests, and retrying. yaah splits that work:
 - **Confined where the host can.** Dispatches run inside a kernel-enforced jail
   (Landlock, winacl, or Seatbelt) whose only writable root is the dispatch
   world. See [confinement and egress](docs/configuration.md#sub-agent-dispatch-lane-and-confinement).
-- **Supervised while running.** The supervision kernel can steer or halt a
-  sub-agent on destructive commands or error-rate spikes instead of waiting for
-  the run to finish.
+- **Supervised while running.** A tick-based supervision loop watches every
+  dispatched sub-agent: a deterministic rules engine (destructive shell guard,
+  error-rate and stuck-call detection, evidence and intent loops) and a policy
+  decider can steer, redirect, or revert a live run — or halt it — instead of
+  waiting for the attempt to finish. See [Supervised agents](#supervised-agents).
+- **Waits, not polls.** `wait_for` blocks inside one turn on a predicate;
+  `watch` arms one that outlives the turn and wakes the session with a batched
+  digest, so a slow CI run or a long build costs no polling turns.
+- **Heterogeneous by default.** An external ACP agent (for example Mistral
+  Vibe's `vibe-acp`) can run as a `delegate` or workflow backend in its own
+  process, with its own credentials; its permission requests are denied by
+  default and can be surfaced to the user in an interactive session.
+- **Recovers its own attempts.** Dispatch-boundary retry, failed-seal recovery,
+  `base_ref` seeding, paged dispatch reports, and honest truncation notices
+  keep a long run inspectable instead of opaque.
 - **Speculative by design.** Compare several proposals and land the best one;
   sub-agents never commit.
 
@@ -66,6 +78,72 @@ workspace (`seed_mode: workspace`, or `conversation` for the same role).
 Worktree proposals survive a restart, and dispatch or continuation envelopes
 carry `stop_reason` so the orchestrator can choose continue, fork, or redispatch
 without parsing the prose.
+
+## Supervised agents
+
+A dispatch is not a fire-and-forget promise. Every retained run has its own
+world, and a supervised run captures a pre-run snapshot, so supervision can
+change course while the agent works instead of reviewing the wreckage
+afterwards.
+
+The `supervise` tool is one tick of that loop. Each call returns a compact
+snapshot — every worker's label, feature, call and error counts, modified
+files, trailing tool calls, in-flight call, whether a revert is available, and
+how many ticks since you last intervened — and your next call supplies
+`decisions` for the snapshot you just read. Actions are ordered by cost,
+`none` → `steer` → `redirect` → `revert`:
+
+- `steer` keeps the conversation and tool context and reads your guidance as
+  the next message — the cheap fix for drift or a missing fact.
+- `redirect` starts a fresh loop on the same scope with clean framing.
+- `revert` is redirect plus a workspace rollback to the pre-run snapshot, for
+  a destructive command or a corrupted tree.
+
+`wait: "tick"` (the default) applies the decisions, advances one interval and
+returns the next snapshot, so the agent's ordinary turn cycle *is* the
+supervision loop; `wait: "settled"` blocks until every supervised worker has
+finished and returns the intervention records. Decisions pass through one Batch
+arbiter — cooldowns, action masks, intervention caps,
+stop > revert > redirect > steer precedence, and revert preconditions — and
+every action, taken or dropped, is recorded in the dispatch envelope and the
+trace with its outcome and drop reason.
+
+Two layers watch a run:
+
+- **Advisory rules**, on by default: a per-role shell allowlist that denies
+  unapproved commands before execution, high error-rate and stuck-call
+  guidance, plus the orchestrator's `evidence_guard`, `intent_loop`, and
+  `loop_detection` middleware. Firings arrive as `[STEER]` messages.
+- **A policy decider.** `supervisor.policy: agent` registers `supervise` and
+  makes the dispatching agent the loop; `headless` runs a host loop instead —
+  one stateless JSON-mode completion per tick over the rendered snapshot with a
+  locked v1 meta-prompt — so a measurement or an unattended run needs no model
+  in the driving seat.
+
+Supervised dispatches are revertable by construction: a workspace-mutating
+dispatch that would otherwise run on the shared tree is upgraded to an isolated
+world, and a failed pre-run capture on a scope that owns one fails the dispatch
+instead of running unprotected. `supervisor.require_reversible: true` makes that
+refusal explicit for a scope with no isolated world.
+
+```yaml
+agents:
+  default:
+    supervisor:
+      enabled: true
+      policy: agent          # none | agent | headless
+      policy_model: ""       # required for headless
+      interval: 5s
+      actions: [steer, redirect, revert]
+      rules:
+        destructive_guard: { enabled: true }
+        high_error_rate: { threshold: 0.5, window: 10 }
+        stuck_detection: { repeat_threshold: 3 }
+```
+
+See [configuration.md](docs/configuration.md#supervision),
+[sub-agents.md](docs/sub-agents.md), and
+[supervisor-policy-design.md](docs/supervisor-policy-design.md).
 
 ## Memory and context
 
@@ -211,6 +289,15 @@ a confined sub-agent cannot commit — the orchestrator settles the proposal. A
 role can enable per-turn checkpoints so a failed or budget-exhausted turn
 rewinds instead of losing the attempt.
 
+A work unit takes isolation one step further. `yaah -w[=name]` (or
+`agents.default.work_units.enabled: true`) provisions one root worktree under
+`.yaah/work-units/` and binds it to a first-class work unit: dispatches are cut
+from and settle into that root, never the launch repository's cwd. Several work
+units can coexist, each targeting a named or auto-discovered repo
+(`work_units.repos`, `work_units.discover`), and
+`delegate(work_unit: "wu:name")` routes one dispatch to a chosen unit. See
+[work-unit root worktrees](docs/configuration.md#work-unit-root-worktrees).
+
 Resolution rules, platform mechanisms, and the isolation-vs-egress matrix are
 in [configuration.md](docs/configuration.md#sub-agent-dispatch-lane-and-confinement)
 and [goatherd-parity.md](docs/goatherd-parity.md#dispatch-worlds).
@@ -242,9 +329,9 @@ The orchestrator can drive the same surface mid-conversation: the
 `workflow_run` and `workflow_list` tools sit on the default belt, the TUI
 offers `:workflow run` and `:workflow list` (a picker when no argument is
 given), and ACP exposes read-only `workflow/list` for a client's selector —
-execution always goes through the permissioned `workflow_run` tool. Bare names
-resolve against `--workflow-dir`, then `./workflows`, then
-`~/.yaah/workflows`.
+execution goes through the `workflow_run` tool on the default belt. Bare names
+resolve against `--workflow-dir`, then `./workflows` and each ancestor up to the
+git root, then `~/.yaah/workflows`.
 
 ```bash
 yaah workflow explain workflows/security-audit.yaml --param target=internal/auth
@@ -255,8 +342,8 @@ yaah workflow run workflows/security-audit.yaml --param target=internal/auth \
 yaah "Run examples/workflows/dependency-upgrade.yaml against modernc.org/sqlite."
 ```
 
-Five ready specs ship in `workflows/` — `code-review`, `dev-issue`, `fix-bug`,
-`refactor`, `security-audit` — with two longer examples in
+Six ready specs ship in `workflows/` — `code-review`, `dev-issue`, `fix-bug`,
+`pr-from-bead`, `refactor`, `security-audit` — with two longer examples in
 `examples/workflows/`. Node kinds, the validation codes, durability and replay,
 and the security model are in [workflows.md](docs/workflows.md).
 
@@ -287,6 +374,7 @@ yaah mcp list|add|remove          # MCP servers
 yaah sessions list|show|delete    # inspect stored conversations
 yaah goatherd [containers | prune <path> | prune-container <id>]
 yaah goatherd-trace list|show|profile|conflicts|rebuild
+yaah janitor scan|run             # classify and reclaim dispatch residue
 yaah update [check]               # update the binary
 yaah version
 ```
@@ -304,7 +392,10 @@ yaah version
 | [configuration.md](./docs/configuration.md) | Full `config.yaml` reference: providers, agents, sub-agents, confinement, workspace, supervision, hooks, observability |
 | [features.md](./docs/features.md) | TUI/REPL/web, memory, MCP, tools, approval, workspace containment, tracing |
 | [prompts.md](./docs/prompts.md) | System prompt assembly and every injection point |
-| [agent-instructions.md](./docs/agent-instructions.md) | The exact sub-agent instructions the model receives |
+| [agent-instructions.md](./docs/agent-instructions.md) | The model-facing sub-agent instruction map and its injection points |
+| [agents.md](./docs/agents.md) | Personas, role files as orchestrator personas, mode/approval axes, selection and switching |
+| [glossary.md](./docs/glossary.md) | Supervision vocabulary and Shepherd ↔ yaah synonyms |
+| [supervisor-policy-design.md](./docs/supervisor-policy-design.md) | Batch arbiter, policy decider, `supervise` tool, and headless loop design |
 | [compaction-as-sleep.md](./docs/compaction-as-sleep.md) | Compaction, consolidation, and memory hygiene design |
 | [code-organization.md](./docs/code-organization.md) | Package layout and file-size guidelines |
 | [tui-components.md](./docs/tui-components.md) | TUI component system |

@@ -10,13 +10,15 @@ How to read it:
 - The bold word at the start of an entry is the one to use when writing.
 - *Also* lists the other names the same thing goes by, in code, tools,
   config or the paper.
-- *(planned)* marks something in the design that is not in the tree yet.
 - Some words have two different meanings in this repo. They are in §9;
   check there before reusing one.
 - Workflow words (proposal, settlement, skeleton, leaf) are defined in
   `workflow-dsl-plan.md` §17 and only summarized here.
 
 Living document, started 2026-11-24 from the yaah-1050.1.4 design review.
+The supervision surface it describes has **shipped** — the Batch arbiter,
+`supervise` tool, policy decider, and headless loop are all in the tree — so no
+entry carries a "planned" marker now.
 
 ## 1. Synonyms at a glance
 
@@ -27,18 +29,18 @@ Living document, started 2026-11-24 from the yaah-1050.1.4 design review.
 | The non-LLM process | host | task runner, registry, supervision service | — | orchestrator (paper), runtime (code) |
 | One sub-agent's work | dispatch | `dispatch_id` | — | agent |
 | The handle supervision acts on | scope | `scope_id`, `list_scopes` | — | agent |
-| One pass of the loop | tick | `Batch.Next` (planned) | `supervisor.interval` | tick |
+| One pass of the loop | tick | `Batch.Next` | `supervisor.interval` | tick |
 | The per-tick state summary | snapshot | `snapshot` verb, `Snapshotter` | — | snapshot (paper), representation (code) |
 | Add a message to a worker | steer | `inject` verb, `Registry.Inject` | `supervisor.actions` | inject (paper), steer (code) |
 | Restart a worker with new instructions | redirect | `redirect` verb, `Registry.Redirect` | `supervisor.actions` | handoff (paper), redirect (code) |
 | Roll back a worker, then restart | revert | `revert` verb | `supervisor.actions` | discard (paper), revert (code) |
 | Cancel a run | stop | `halt` verb, rules engine | `supervisor.halt_root` | — |
-| The LLM part that decides | policy | `Decider` (planned) | `supervisor.policy` | meta-agent |
+| The LLM part that decides | policy | `Decider` | `supervisor.policy` | meta-agent |
 | The model that decides | policy model | — | `supervisor.policy_model` | meta-agent model |
 | The fixed-rule part | rules engine | supervision service | `supervisor.rules` | — |
 | Which actions are allowed | mask | — | `supervisor.actions` | `available_actions` |
 | Interventions allowed per batch | cap | — | `supervisor.max_interventions` | `max_interventions` |
-| Ticks since the last intervention | age | `Batch` state (planned) | — | age (paper), `ticks_since_last_action` (code) |
+| Ticks since the last intervention | age | `Batch` state | — | age (paper), `ticks_since_last_action` (code) |
 | A dispatch's result | envelope | what `delegate` returns | — | — |
 
 ## 2. Who is who
@@ -105,7 +107,7 @@ cannot be redirected or reverted, and stopping it needs the
 generation and starts the next. Redirect claims are per generation, so a
 claim made against the old run cannot hit the new one.
 
-**Batch** *(planned)* — the set of scopes supervised together by one caller.
+**Batch** — the set of scopes supervised together by one caller.
 One snapshot per batch per tick. The batch is *settled* when every scope in
 it has finished.
 
@@ -124,8 +126,9 @@ exactly once with `select`, `apply`, `release` or `discard`. See
 
 **Envelope** — the typed result every dispatch returns, whatever its lane:
 `status`, `dispatch_id`, `role`, `lane`, `world`, `model`, `duration_ms`,
-`stop_reason`, `result`, plus lane-specific and failure fields. The design
-adds intervention records to it. *Also:* dispatch envelope, result envelope.
+`stop_reason`, `result`, plus lane-specific and failure fields. A supervised
+dispatch also carries intervention records. *Also:* dispatch envelope, result
+envelope.
 
 ## 4. The loop
 
@@ -152,7 +155,7 @@ revert restores (see §9). *Also:* representation (Shepherd code), the
 **Trail** — the last 25 tool calls of a scope, about 150 bytes each, with
 long arguments cut.
 
-**In-flight call** *(planned)* — a tool call that has started and not
+**In-flight call** — a tool call that has started and not
 returned. Held in memory by the batch and removed when the call returns.
 
 **Effect stream** — the host's record of what a run does: tool calls,
@@ -177,12 +180,12 @@ action.
 by the policy, the rules engine or the root agent by hand. A decision the
 arbiter dropped is recorded but is not an intervention.
 
-**Intervention record** *(planned)* — what is written down for each decision:
+**Intervention record** — what is written down for each decision:
 time, tick, scope, who decided (`policy`, `rules` or `root`), action, reason,
 guidance, outcome, generation. Appended to the trace and carried in the
 envelope.
 
-**Age** *(planned)* — for a scope, the number of ticks since the batch last
+**Age** — for a scope, the number of ticks since the batch last
 intervened in it. Shown as "last action, 3 ticks ago". *Also:*
 `ticks_since_last_action` (Shepherd code).
 
@@ -195,12 +198,12 @@ steer, redirect and revert. *Also:* `available_actions` (Shepherd).
 **Cap** — the most interventions one batch may make.
 `supervisor.max_interventions`; 0 means no limit.
 
-**Arbiter** *(planned)* — the single gate every intervention passes through,
+**Arbiter** — the single gate every intervention passes through,
 whoever it comes from. It checks the target, the mask, the cooldown, the
 action's preconditions and the cap, with the precedence
 stop > revert > redirect > steer.
 
-**Outcome** *(planned)* — what the arbiter did with a decision: `applied`,
+**Outcome** — what the arbiter did with a decision: `applied`,
 `claimed` (accepted; takes effect when the worker's current call returns) or
 `dropped`, with a reason.
 
@@ -245,34 +248,34 @@ returns decisions. `supervisor.policy` says who does it: `none`, `agent` or
 **Policy model** — the model that decides in headless mode.
 `supervisor.policy_model`. *Also:* decider model, meta-agent model.
 
-**Decider** *(planned)* — the Go interface for "snapshot in, decision list
+**Decider** — the Go interface for "snapshot in, decision list
 out". Only headless mode implements it.
 
-**Headless decider** *(planned)* — the one implementation: a single
+**Headless decider** — the one implementation: a single
 completion call per tick, with the paper's v1 prompt as system prompt and the
 snapshot as user message. No conversation, no tools, no memory.
 
-**Agent mode** *(planned)* — `policy: agent`. The dispatching agent runs the
+**Agent mode** — `policy: agent`. The dispatching agent runs the
 loop itself through the `supervise` tool, and its own model writes the
 decisions.
 
-**Headless mode** *(planned)* — `policy: headless`. The host runs the loop
+**Headless mode** — `policy: headless`. The host runs the loop
 and calls the policy model once per tick. Used for measurement and workflow
 nodes.
 
-**`policy: none`** *(planned key)* — the default. No `supervise` tool, no
-batch, no model calls. The rules engine still runs. This is today's behavior.
+**`policy: none`** — the default. No `supervise` tool, no batch, and no
+model-driven decisions. The advisory rules engine still runs.
 
 **Rules engine** — the non-LLM half: it watches effect events and fires fixed
 rules (destructive tool, high error rate, stuck run) that steer or stop a
-run. On by default whenever tracing is on, even with no `supervisor:`
+run. On by default (tracing is integral), even with no `supervisor:`
 stanza. *Also:* advisory rules, supervision service, `supervisor.rules`.
 
 **`supervisor` tool** — the existing root-only tool with seven verbs:
 `list_scopes`, `status`, `inject`, `halt`, `redirect`, `revert`, `snapshot`.
 For one-off use by the root agent. Its interventions go through the arbiter.
 
-**`supervise` tool** *(planned)* — the loop tool for agent mode. It binds to
+**`supervise` tool** — the loop tool for agent mode. It binds to
 the caller's running sub-agents, applies the decisions for the last snapshot,
 waits one tick or until settled, and returns the next snapshot and the
 results.
@@ -346,7 +349,7 @@ which revert rolls back. yaah uses worktrees instead.
   section, which holds both the rules and the policy. (c) The supervision
   service. (d) In the paper, the whole system. Use the word only for the tool
   and the config key; say *rules engine* and *policy* for the parts.
-- **`supervise` and `supervisor`.** Two tools. `supervise` (planned) is the
+- **`supervise` and `supervisor`.** Two tools. `supervise` is the
   loop tool for agent mode. `supervisor` (existing) is the seven-verb tool
   for one-off use.
 - **Orchestrator.** In yaah docs, the root agent: the one that settles

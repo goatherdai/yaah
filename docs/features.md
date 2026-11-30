@@ -204,7 +204,7 @@ yaah consumes Model Context Protocol servers over stdio and HTTP:
 
 ```bash
 yaah mcp list
-yaah mcp add <name> <command> [args...]
+yaah mcp add <name> -- <command> [args...]
 yaah mcp add <name> --url http://localhost:3000
 yaah mcp remove <name>
 ```
@@ -218,7 +218,8 @@ controls whether they are auto-approved, prompted, or denied. See
 yaah can also be driven by another agent:
 
 - `yaah mcp serve` exposes an MCP server with `prompt`, `traces`, `status`,
-  `steer`, and `compact` tools over stdio or HTTP+SSE.
+  `steer`, and `compact` tools over stdio; `--listen` switches to MCP
+  Streamable HTTP (the legacy HTTP+SSE endpoints remain served).
 - `yaah acp serve` exposes yaah as an Agent Client Protocol (ACP) v1
   agent over stdio (newline-delimited JSON-RPC), compatible with
   editor clients such as Zed and VS Code ACP extensions. See
@@ -284,7 +285,7 @@ Built-in tools include:
 | Web | `http`, `webfetch` |
 | Utility | `calculate`, `question` |
 | Memory | `memory_search`, `memory_add`, `memory_update`, `memory_delete`, `memory_promote`, `memory_search_sessions` |
-| Orchestration | `delegate`, `list_subagents`, `subagent_jobs`, `wait_for`, `watch`, `role`, `proposal`, `supervisor`, `workflow_run`, `workflow_list` |
+| Orchestration | `delegate`, `list_subagents`, `subagent_jobs`, `wait_for`, `watch`, `role`, `proposal`, `supervisor`, `supervise` (with `supervisor.policy: agent`), `workflow_run`, `workflow_list` |
 | Session | `plan`, `todowrite`, `skill`, `background_process`, `toolbelt` (the lazy toolbelt's mount loader) |
 | Isolated sessions | `apply_out` (only when a container-backed workspace is active) |
 
@@ -329,8 +330,10 @@ yaah --approval deny "deploy"   # block dangerous calls
 
 Approval runs in the `approval` middleware before tool dispatch. Denied calls
 are replaced with synthesized tool results so the model always sees a
-response. Sub-agents run with approval `allow`; the parent's path rules still
-apply.
+response. Sub-agents install no approval middleware: every terminal gate
+verdict is enforced at dispatch instead — a `deny` (user rule, MCP posture, or
+global posture) is refused, and an `ask` is refused with a distinct reason
+because no user is attached to the run. The parent's path rules still apply.
 
 ## Workspace containment
 
@@ -349,15 +352,16 @@ denials on top.
 
 Session path containment is one axis. Retained sub-agent dispatches can also
 carry OS-level confinement, where the host can provide one (Landlock's syscall
-filtering on Linux, winacl's write-restricted access checks on Windows): a
-kernel-enforced jail with a worktree-only writable root and read-only git for
-the confined body, plus — on Linux only; winacl has no network axis and refuses
-restrictive postures — governed egress (`deny_all` or a broker-pinned
-allowlist). It is placement-gated
+filtering on Linux, winacl's write-restricted access checks on Windows, and
+Seatbelt's SBPL profiles on macOS): a kernel-enforced jail with a
+worktree-only writable root and read-only git for the confined body, plus —
+where the platform has a network axis — governed egress (`deny_all` or a
+broker-pinned allowlist; winacl has no network axis and refuses restrictive
+postures). It is placement-gated
 and host-dependent — `containment: off`/`advisory`, `mode: shared`, and any
 host without a usable jail run the advisory or host path instead — with a
-per-platform containment table in the
-[README](../README.md#isolation-and-confinement); full semantics are
+per-platform containment table in
+[configuration.md](./configuration.md#containment-across-platforms); full semantics are
 in [configuration.md](./configuration.md#sub-agent-dispatch-lane-and-confinement),
 and the row-by-row statement of what isolation does and does not govern —
 filesystem versus egress — is the
@@ -399,8 +403,8 @@ The full table, the fixed order, and the two opt-in knobs
 
 ## Supervision lifecycle
 
-When a trace store is configured, startup rebuilds the supervision state from
-the durable trace: the scope tree, checkpoints, and sealed outputs come back,
+Tracing is integral, so startup rebuilds the supervision state from the
+durable trace: the scope tree, checkpoints, and sealed outputs come back,
 and isolated worktree children are re-adopted. The recovery report has four
 buckets:
 
@@ -417,6 +421,12 @@ ownership. `yaah goatherd containers` lists non-running per-dispatch
 containers; `yaah goatherd prune-container <id>` deletes one exact id after
 re-checking its label and task state.
 `yaah doctor` runs the same scan.
+
+For bulk residue, `yaah janitor scan` classifies stranded worktrees, scratch,
+and containers read-only, and `yaah janitor run` reclaims the safe set —
+scratch always, settled worktrees only once
+`agents.default.janitor.settled_worktree_age` has elapsed. See
+[configuration.md](./configuration.md#janitor).
 
 ## Providers
 
@@ -439,8 +449,9 @@ the search dirs (`--workflow-dir`, then `./workflows` up to the git root,
 then `~/.yaah/workflows`), and `run` executes one deterministically with
 every dispatch, proposal, and settlement recorded. In a session the same
 surface is two tools: `workflow_list` discovers the specs and `workflow_run`
-executes one behind the ordinary approval path, so an orchestrator can
-list-then-run without shelling out to the CLI. Runs are durable
+executes one from the default belt, so an orchestrator can list-then-run
+without shelling out to the CLI (an approval gate on `workflow_run` is not
+shipped yet). Runs are durable
 (`--state`), resumable (`yaah workflow resume <run_id>`), and replayable
 (`run --replay <run_id>`), with crash/resume idempotency proven by a seeded
 property suite. The full guide — node kinds, templates, validation codes,

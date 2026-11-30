@@ -44,7 +44,7 @@ flowchart TD
   USER -->|"prompt / session"| ORCH
 
   subgraph Control["Control & observation plane"]
-    SUP["Supervision (deterministic rules)<br/>advisory [STEER] · destructive guard<br/>per-role allow_commands<br/>supervisor tool: inject / halt / list_scopes"]
+    SUP["Supervision<br/>advisory rules · Batch tick arbiter<br/>supervise tool: steer / redirect / revert<br/>policy: agent loop or headless decider<br/>supervisor tool: inject / halt / list_scopes"]
     CTRL["Typed control<br/>todos · questions · approvals<br/>session/request_permission"]
     BROKER["Event broker<br/>pubsub.Broker[Event]<br/>→ TUI / REPL / web / ACP"]
   end
@@ -90,7 +90,7 @@ flowchart TD
   HOST -.-> ORCH
 
   subgraph Record["Trace & evidence — goatherd-kernel abi.v0"]
-    TRK["Trace ledger: witness chain · frontiers · cuts<br/>SQLite / PostgreSQL<br/>(exact Shepherd ABI parity)"]
+    TRK["Trace ledger: witness chain · frontiers · cuts<br/>SQLite / PostgreSQL<br/>(goatherd-kernel abi.v0)"]
     OBS["Observability<br/>goatherd_trace · OTel"]
     JAN["Janitor<br/>trace-derived residue reclamation"]
     TRK --- OBS
@@ -113,6 +113,20 @@ flowchart TD
   class PROP,DECIDE,DROP settle
   class TRK,OBS,JAN record
 ```
+
+The deterministic rules engine is only half of supervision. The
+`supervise` tool (`internal/tools/supervise.go`, driven by
+`internal/agent/supervision.Batch`) turns the dispatching agent's turn cycle
+into a meta-agent loop: one call renders a bounded snapshot of every live
+worker and applies the caller's `steer` / `redirect` / `revert` decisions
+through one arbiter (cooldowns, action masks, intervention caps, precedence,
+and revert preconditions). `supervisor.policy: headless` substitutes a host
+loop with a locked v1 meta-prompt, and every decision — taken or dropped — is
+written into the dispatch envelope and the trace as an intervention record.
+Supervised dispatches are revertible by construction: a mutating dispatch that
+would run on the shared tree is upgraded to an isolated world with a pre-run
+snapshot. See [configuration.md](./configuration.md#supervision) and
+[supervisor-policy-design.md](./supervisor-policy-design.md).
 
 ---
 
@@ -384,6 +398,51 @@ Runs after each tool batch in `PostTool`. When a `ConflictTracker` is configured
 
 Limits concurrent tool goroutines via a buffered channel semaphore. The Loop creates exactly one instance in `applyDefaults()` (`Loop.toolConcurrency`) and passes it to the pipeline via `PipelineConfig.ToolConc`, so `buildPipeline()` shares the same semaphore rather than allocating a second one; `toolDispatch` acquires/releases it around each tool call. The middleware hooks themselves are no-ops — the semaphore is driven directly by the dispatch loop.
 
+#### GoatherdTraceMiddleware (`pipeline/trace.go`, `pipeline/trace_content.go`)
+
+Writes the session transcript and tool facts into the kernel trace ledger:
+tool declarations, observations, assistant content plus reasoning content and
+signature, and tool output bodies. Free-text fields are capped at 64KiB and
+carry `*_truncated` markers; an oversized result carries its `output_spill`
+path instead. Tracing is integral, so this middleware is always on and runs in
+both the orchestrator and sub-agent pipelines. See [storage.md](./storage.md).
+
+#### IntentLoopMiddleware (`pipeline/intentloop.go`)
+
+Tracks consecutive turns in which the assistant re-announces the same plan
+without progress — no workspace change and no coordination step that advanced
+delegated work. It steers after `intent_steer_after` (default 3) turns and
+halts after `intent_halt_after` (default 8), catching the paraphrased,
+read-only loops `loop_detection` cannot see. A coordinator loop is never
+steered, and progress requires evidence.
+
+#### EvidenceGuardMiddleware (`pipeline/evidence_guard.go`)
+
+Counts calls that produce no new evidence — repeated identical calls or
+unchanged re-reads — and steers after `evidence_guard_nudge` (default 6).
+`evidence_guard_halt` (default 0 = never) can halt instead. It is the only
+orchestrator guard that also runs in the curated sub-agent pipeline.
+
+#### ConsolidateMiddleware (`pipeline/consolidate.go`)
+
+Counts turns and tool results and, when either configured interval is crossed,
+fires a fire-and-forget consolidation dispatch out of band, guarded so
+overlapping nudges cannot race on memory writes. It never mutates the
+conversation and is inert until `consolidate_turns_interval` or
+`consolidate_iters_interval` is set. See
+[compaction-as-sleep.md](./compaction-as-sleep.md).
+
+#### SupervisorGuardMiddleware (`pipeline/supervisor_guard.go`)
+
+Prepended to a sub-agent pipeline when a destructive guard is wired. It
+consults the supervision service's synchronous check *before* execution and
+synthesizes a denied-call result in the same shape the approval middleware
+produces, so the model still sees a response for every call. A shell call is
+denied unless the dispatching role's `allow_commands` admits its command
+(an empty list denies every shell call); the structured `write`/`edit`/`delete`
+tools remain the approved path for changes. This is the blocking net, not an
+advisory `[STEER]`.
+
 #### Sub-agent depth limiting (structural, no middleware)
 
 Nesting depth is bounded structurally. No built-in role registers the
@@ -422,7 +481,9 @@ Each sub-agent runs under a **role** that selects its tool set and default limit
 | `tester` (Casey) | 30 | 8 (4) | 300s | read/search + shell + go_test + git/diff |
 | `reviewer` (Tim) | 25 | 12 (8) | 600s | read/search + git/diff/staticcheck; no shell or web |
 
-Role iteration limits above the tool schema's hard ceiling of 50 resolve to 50.
+Role iteration limits above the delegate schema's hard ceiling of 100 resolve
+to 100 (`budget.SchemaMaxIterations`). The schema clamps per-call `max_turns`
+to 1–50; final resolution bounds turns by the iteration ceiling, not by 50.
 
 There is no default role and no full-tools fallback. `RoleProfileFor(role)`
 reads from the global `RoleRegistry` installed at startup via
@@ -625,7 +686,7 @@ A retained dispatch runs the sub-agent in an **isolated dispatch world** — a g
 
 A **work unit** (`internal/dispatch/workunit.go`) can interpose a second layer: a registered root worktree `W` under the canonical repo's `.yaah/work-units/`, owned by its own root scope (`scope:wu:<slug>`). `NewDelegateTool` overrides the retained runtime's `RepoPath`, `WorktreeRoot` and `RootScopeID` with `W`'s values, so both sub-agent scopes and proposal worktrees are based on `W`, never on the process cwd's repository. The work-unit root is a protected anchor in every supervision component (batch, reaper, rules service, and the operator `supervisor` tool), and recovery derives each nested worktree's provenance from the work-unit inventory rather than from a single trusted repo. See [configuration.md](./configuration.md#work-unit-root-worktrees) for the user-facing contract.
 
-- **The world.** A local session's worktree lane uses `ScopeManager.ForkIsolated` with a `NewWorktreeSandbox`; the container lane uses the wired per-dispatch container setup and destroys it at seal. A container session uses its session container for proposals and a sibling container for report dispatches. Retained is the default when a trace store is configured; `agents.subagent.mode: shared` is the explicit opt-out that runs the sub-agent directly on the host.
+- **The world.** A local session's worktree lane uses `ScopeManager.ForkIsolated` with a `NewWorktreeSandbox`; the container lane uses the wired per-dispatch container setup and destroys it at seal. A container session uses its session container for proposals and a sibling container for report dispatches. Retained is the default whenever the session root can capture a workspace (the trace store and scope manager started); `agents.subagent.mode: shared` is the explicit opt-out that runs the sub-agent directly on the host.
 - **The settlement.** `select` fast-forwards onto the dispatch basis and fails closed if the basis moved — which includes any dispatch seeded at a caller-named ref that is not the parent's HEAD, since that basis is a different commit; that is why `apply` is the settlement path for such a proposal, not a workaround for a broken `select` (a `base_ref` that names HEAD stays selectable, but only while the parent's working tree still matches that commit — the basis is the commit's tree and a ref carries no uncommitted state, so a parent holding an uncommitted edit makes `select` fail closed and `apply` the path); `apply` is path-disjoint and uses a three-way merge on the worktree lane or whole-path post-images on the container lane. `release` exports the sealed delta to a retention path before tearing a worktree down; a container world is already gone, so only its manifest is consumed. `discard` throws the work away and removes the worktree or manifest directory. A sealed output is consumed exactly once (`ErrOutputConsumed`), and a settlement that landed an effect but failed its causal merge reports the diagnostic instead of inviting a retry that would apply it twice.
 - **The judgement.** It is the orchestrator's, not a sub-agent's: the retained lane returns a diff and the orchestrator decides. No reviewer sub-agent is inserted automatically.
 - **The conflict view.** `proposal list` reports each open proposal's changed paths and post-image metadata (content digest and mode), the parent paths that moved since its dispatch basis, and a typed conflict view across open proposals. Identical post-images are `duplicates`, not conflicts; different content or mode is `same_path_divergent`; delete versus non-delete is `delete_modify`; a proposal path the parent moved is `parent_overlap`; `path_overlap` is the fallback when a post-image could not be inspected. Container post-images come from the persisted `GitDelta`; worktree post-images are read from the live worktree with a bounded hash. Detected conflicts are recorded as `yaah.proposal.conflict.v1` facts on the parent owner path; duplicates are not recorded as conflicts. Each conflict also carries bounded base/current/proposed excerpts where the content can be inspected. This is advisory evidence for choosing or discarding before settlement; `apply` remains authoritative and path-disjoint by default, so even a duplicate pair can only land one side. A refused apply returns a structured `status: "conflict"` envelope naming the overlap when it can be re-derived, and leaves the proposal open. An explicit `apply` with `strategy: "three_way"` is available only on the worktree lane: it runs Git's merge over overlapping text paths, records the strategy in the settled fact, and fails closed on a textual conflict without writing the parent. Container proposals remain whole-path. Preventive path claims and schedulers are declined for now; see [conflict-prevention-decision.md](./conflict-prevention-decision.md).
@@ -739,7 +800,7 @@ Additional tools are registered by the CLI layer after `NewRegistry()`:
   `wait_for` blocks inside the tool call (zero model turns); `watch` persists
   an armed predicate and delivers a batched wake follow-up when it fires, so
   a wait that outlives the turn needs no polling.
-- `role` (host mode), `supervisor` (when tracing/supervision is live), `proposal` (retained mode), `apply_out` (isolated workspace)
+- `role` (host mode), `supervisor` (advisory rules), `supervise` (when `supervisor.policy: agent`), `proposal` (retained mode), `apply_out` (isolated workspace)
 - Any MCP tools from connected servers
 
 Two environment gates then subtract from that set, because a tool that
@@ -775,38 +836,45 @@ the schemas save. Dropped names are recorded in the session's
 `workspace_omitted_tools`, keeping "the model didn't" distinguishable
 from "the model couldn't".
 
-### Workspace seam (`internal/tools/workspace.go`)
+### Workspace seam (`internal/tools/substrate/workspace.go`)
 
 Every filesystem and process operation a tool performs goes through one interface, so a single tool implementation can run on the host during a normal session and inside an isolated substrate during an isolated run:
 
 ```go
 type Workspace interface {
-    ResolvePath(path string) (string, error)   // containment
-    WorkDir() string                           // cwd for relative paths and commands
-    Local() bool                               // is this the host filesystem?
-    Shell() (string, string)                   // ("sh","-c") or ("pwsh","-Command")
+    ResolvePath(path string) (string, error)      // containment
+    ResolveWritePath(path string) (string, error) // + harness-config guard
+    WorkDir() string                              // cwd for relative paths and commands
+    Join(elem ...string) string                   // sandbox uses POSIX syntax
+    Local() bool                                  // is this the host filesystem?
+    Shell() (string, string)                      // ("sh","-c") or ("pwsh","-Command")
     ReadFile(ctx, path) ([]byte, error)
-    WriteFile(ctx, path, data, perm) error     // atomic
+    WriteFile(ctx, path, data, perm) error        // atomic
+    Append(ctx, path, data, perm) error
+    ReadRange(ctx, path, offset, length) ([]byte, error)
     Stat(ctx, path) (fs.FileInfo, error)
     Lstat(ctx, path) (fs.FileInfo, error)
-    ReadDir(ctx, path) ([]os.DirEntry, error)
+    ReadDir(ctx, path) ([]fs.DirEntry, error)
     Remove(ctx, path) error
+    RemoveAll(ctx, path) error
     MkdirAll(ctx, path, perm) error
-    Join(elem ...string) string
+    Move(ctx, src, dst) error
+    Copy(ctx, src, dst) error
     Exec(ctx, ExecRequest) (ExecResult, error)
 }
 ```
 
-Two implementations:
+Two implementations; `WorkspaceSetter` is the separate port the registry
+injects through:
 
 | | Backing | Writes | Exec |
 |---|---|---|---|
-| `localWorkspace` | the host filesystem, through the session's `PathValidator` | temp file plus rename (crash-safe) | `exec.CommandContext`, combined output |
-| `sandboxWorkspace` (`workspace_sandbox.go`) | a `goatherdsandbox.Sandbox` | temp file plus rename **inside** the sandbox | in-band through the sandbox |
+| `LocalWorkspace` | the host filesystem, through the session's `PathValidator` | temp file plus rename (crash-safe) | `exec.CommandContext`, combined output |
+| `SandboxWorkspace` (`workspace_sandbox.go`) | a `goatherdsandbox.Sandbox` | temp file plus rename **inside** the sandbox | in-band through the sandbox |
 
-**Injection.** `Registry` carries both a `PathValidator` and a `Workspace`. Setting only a validator — which every existing caller does — derives a `localWorkspace` from it, so migrating a tool needs no change at its construction site. Both are injected into each tool, because unmigrated tools still need the validator. `SetWorkspace` overrides the derived workspace with an isolated one.
+**Injection.** `Registry` carries both a `PathValidator` and a `Workspace`. Setting only a validator — which every existing caller does — derives a `LocalWorkspace` from it, so migrating a tool needs no change at its construction site. Both are injected into each tool, because unmigrated tools still need the validator. `SetWorkspace` overrides the derived workspace with an isolated one.
 
-**Why this is the prerequisite for a container backend.** Pointing the tools at a host-visible mount would isolate the *files* while leaving the *processes* on the host, which defeats the purpose of a container. `sandboxWorkspace` therefore routes commands through the sandbox, and `PowerShellTool` refuses a non-local workspace through `requireLocal` rather than silently running the command somewhere the caller did not intend.
+**Why this is the prerequisite for a container backend.** Pointing the tools at a host-visible mount would isolate the *files* while leaving the *processes* on the host, which defeats the purpose of a container. `SandboxWorkspace` therefore routes commands through the sandbox, and `PowerShellTool` refuses a non-local workspace through `requireLocal` rather than silently running the command somewhere the caller did not intend.
 
 Every filesystem tool routes its I/O through a `Workspace` — including the
 process-spawning tools (`git`, `diff`, `go_mod`, `go_test`, `staticcheck`,
@@ -1153,10 +1221,16 @@ fidelity, and retention contract.
 
 Files: `internal/runs/runs.go`, `internal/runs/state.go`
 
+> **Status: design skeleton, not a live component.** `internal/runs` has no
+> consumers today — neither the MCP serve surface nor an A2A adapter reads it —
+> and its persistence is deliberately unimplemented. The invariants below are
+> the contract those planned adapters are reviewed against; the package's own
+> doc comments are future tense.
+
 A run is a unit of work a caller starts and can poll until it settles: the
-shared shape behind yaah's task-style surfaces. The MCP serve concurrency
-work (yaah-okj0 Phase A) and the A2A adapter (Phase B) both project onto it,
-so the record is deliberately protocol-neutral (yaah-okj0.1). Four
+shared shape intended for yaah's task-style surfaces. The planned MCP serve
+concurrency work (yaah-okj0 Phase A) and A2A adapter (Phase B) would project
+onto it, so the record is deliberately protocol-neutral (yaah-okj0.1). Four
 constraints keep the two protocols honest; review Phase A and Phase B work
 against them:
 
@@ -1438,7 +1512,10 @@ Concrete event types (all pointer receivers for clean nil checks in type switche
 | `SubAgentStartEvent` | Sub-agent dispatch begins (role, model, prompt) |
 | `SubAgentEndEvent` | Sub-agent dispatch completes (role, duration, error) |
 | `EscalationEvent` | Sub-agent raises a structured escalation (severity, summary, detail, suggestion) |
+| `TitleSetEvent` | The session's first user message derives a title; `session/list` and `session_info_update` read it back |
 | `AgentChangedEvent` | Session persona start/switch announcement (persona name, read-only flag, in-band notice naming the persona and the regime it enforces) |
+| `ModeChangedEvent` | The session's mode axis changed; views refresh their read-only posture |
+| `WakeEvent` | A harness wake reached the loop — an armed watch digest or a background delegate completion (`Text` is the model-facing prompt, `Summary` the condition-only hot-pink TUI fire row) |
 | `DoneEvent` | Agent loop finishes (response, error, context stats) |
 | `CompactionStartedEvent` | Context compaction begins (before/target tokens, reason) |
 | `CompactionDoneEvent` | Context compaction finishes (before/after tokens, savings %, method, elapsed) |
@@ -1476,6 +1553,7 @@ The agent loop creates the broker and `BrokerView` internally in `applyDefaults`
 |----------|-----------|------|
 | TUI | `App.HandleEvent` (type switch; `App` is the `agent.View`) | `internal/tui/proxy.go` |
 | REPL | `terminalView` | `cmd/yaah/view_terminal.go` |
+| Web | `sseView` | `cmd/yaah/web_view.go` |
 | Sub-agents | `agent.NoopView` | `internal/agent/runner/runner.go` |
 | MCP serve | `agent.NoopView` | `cmd/yaah/serve.go` |
 | ACP serve | `acp.View` + `acp.ViewWithWrite` | `internal/acp/view.go` |

@@ -8,7 +8,7 @@ or splitting code.
 
 ```
 yaah/
-├── main.go                     # calls cmd/yaah.Execute()
+├── main.go                     # jail.MaybeRunTrampoline, then cmd/yaah.Execute()
 ├── cmd/yaah/                   # cobra commands + composition root
 │   ├── wiring*.go              # session construction: providers, tools, prompts
 │   ├── build_loop.go           # per-run agent loop builder

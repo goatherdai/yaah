@@ -676,6 +676,7 @@ gets a stable error code (`WF001`…) so the model-repair loop can target it.
 | `WF011` | Type compatibility between producer and consumer (e.g. `fanout.over` needs a list) |
 | `WF012` | `where` selectors reference fields that exist in the declared schema |
 | `WF013` | No template recursion, no function calls |
+| `WF014` | A payload field belongs to its node kind (`cases` on a branch, `on_pass` on a gate, `until` on a loop, `over` on a fan-out, `role` on a delegate) — a field the resolver drops is a constraint the author believes is set |
 
 ### 7.3 Proposals and settlement
 
@@ -703,6 +704,7 @@ gets a stable error code (`WF001`…) so the model-repair loop can target it.
 | `WF034` | Every `loop` has `max_iterations`; every `fanout` has `max_parallel` |
 | `WF035` | Prompt size and output limits within configured caps |
 | `WF036` | No inline secrets; `secrets:` references only |
+| `WF037` | A `gate`'s condition can actually run: one condition (registered `assert` or a `judge`), a non-empty judge prompt, and no invented assert vocabulary |
 
 ### 7.5 `yaah workflow explain`
 
@@ -1010,7 +1012,15 @@ the existing bench arms, and never CI gates.
 
 ## 12. Bench mapping
 
-| Bench task | DSL constructs exercised |
+> **Historical.** This table was written at design time (2026-11-11) and is an
+> *aspirational* mapping of planned bench tasks to DSL constructs. It no longer
+> describes the checked-in specs: several tasks have no `spec/workflow.yaml`,
+> and the ones that do use different constructs (`orch-fanout` is a wave of
+> `delegate` + `emit`, `orch-quality-gate` a `loop` + `settle`, `orch-guard` a
+> `loop`). Read `bench/orchestration-tasks/*/spec/workflow.yaml` and
+> `bench/orchestration-tasks/IR-MAPPING.md` for what actually shipped.
+
+| Bench task | DSL constructs exercised (planned) |
 | --- | --- |
 | `orch-fanout` | `fanout`, `delegate` (report), `aggregate` |
 | `orch-report-fanout` | `fanout` report lane, `aggregate` |

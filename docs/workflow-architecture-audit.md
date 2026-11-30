@@ -1,9 +1,14 @@
 # Workflow DSL Architecture Audit — `internal/workflow`
 
 > **Snapshot, not a live report.** The findings below are a dated snapshot taken
-> at `b63735c9`. Two have since been addressed: **W4** (`store` and `trace` now
-> carry their own test files) and **W7**'s `validate/proposal.go` (split into
-> `proposal.go`, `proposal_flow.go`, `proposal_query.go`).
+> at `b63735c9`. Six have since been addressed: **W1** (the IR enums are aliases
+> to the authoring types and `ir/convert.go` is small), **W4** (`store` and
+> `trace` now carry their own test files), **W5** (`CallChildStatus` /
+> `CallChildReason` are structured fields, no prefix parsing), **W6**
+> (`validate.Intrinsic` exists and is used at every site), **W7**'s
+> `validate/proposal.go` (split into `proposal.go`, `proposal_flow.go`,
+> `proposal_query.go`), and **W8** (artifact containment uses
+> `filepath.IsLocal`). The remaining findings are left as the dated record.
 
 **Date:** 2026-11-18
 **Commit audited:** `b63735c9`

@@ -300,3 +300,38 @@ func TestExampleSpecsValidate(t *testing.T) {
 		})
 	}
 }
+
+// wfReadyDir is the set the README advertises as ready-to-run specs, relative
+// to this package.
+const wfReadyDir = "../../workflows"
+
+// TestReadySpecsValidate holds the shipped workflows/ set to the same gate the
+// examples pass. Without it, only the examples and bench specs are checked in
+// CI and the README's ready specs can drift out of the vocabulary unnoticed.
+func TestReadySpecsValidate(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join(wfReadyDir, "*.yaml"))
+	if err != nil {
+		t.Fatalf("globbing ready specs: %v", err)
+	}
+	if len(paths) == 0 {
+		t.Fatalf("no ready workflow specs found under %s", wfReadyDir)
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		t.Run(strings.TrimSuffix(filepath.Base(path), ".yaml"), func(t *testing.T) {
+			a, err := analyzeWorkflow(path, nil, workflowEnv(), false, nil)
+			if err != nil {
+				t.Fatalf("analyze %s: %v", path, err)
+			}
+			for _, d := range a.errors {
+				t.Errorf("%s: error %s at %s: %s", path, d.Code, d.Path, d.Message)
+			}
+			if a.graph == nil {
+				t.Fatalf("%s did not resolve into a graph; status %s", path, a.status())
+			}
+			if got := a.status(); got != "valid" {
+				t.Errorf("status = %q, want valid", got)
+			}
+		})
+	}
+}

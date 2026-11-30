@@ -1,10 +1,17 @@
 # Live redirect, redesigned as an in-dispatch loop handoff
 
-- **Bead:** yaah-8gxg (P1, BUG) — blocks yaah-1050.1.2 (live redirect) and yaah-1050.1.3 (live revert)
+> **Status: landed.** The design below shipped as `feat: supervision
+> live-redirect/revert` (#398) and the follow-up handoff-lifecycle fixes
+> (#400). This document is retained as the design record, not a to-do.
+> The live redirect/revert surface now lives in the `supervisor` and
+> `supervise` tools and the Batch arbiter; see
+> [supervisor-policy-design.md](./supervisor-policy-design.md) (status: landed)
+> and [configuration.md](./configuration.md#supervision).
+
+- **Bead:** yaah-8gxg (P1, BUG) — unblocked yaah-1050.1.2 (live redirect) and yaah-1050.1.3 (live revert)
 - **Parent epic:** yaah-1050.1 — CooperBench-parity control surface
-- **Audit:** `docs/cooperbench-parity-audit.md` gap #2 ("redirect: abort live loop, fresh loop...") — currently "No live equivalent"
-- **Status:** design / analysis
-- **Dependency:** `github.com/goatherdai/goatherd-runtime` **v0.26.0 → v0.27.0**
+- **Audit:** `docs/cooperbench-parity-audit.md` gap #2 ("redirect: abort live loop, fresh loop...") — the gap is closed
+- **Dependency at design time:** `github.com/goatherdai/goatherd-runtime` **v0.26.0 → v0.27.0** (the tree now pins v0.28.0)
 
 ## 1. Problem
 
