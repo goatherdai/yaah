@@ -11,6 +11,7 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/goatherdai/yaah/internal/joinwait"
 	"github.com/goatherdai/yaah/internal/observability"
 	"github.com/goatherdai/yaah/internal/reportpage"
 	"github.com/goatherdai/yaah/internal/types"
@@ -565,22 +566,28 @@ func (m *BackgroundJobs) CloseAndWait(timeout time.Duration) bool {
 	m.mu.Lock()
 	var running []*backgroundJob
 	for _, j := range m.jobs {
-		j.mu.Lock()
-		if !j.finished {
+		// A rehydrated terminal record has no done channel and nothing
+		// to join. The finished flag cannot be the filter: it flips
+		// before finalization (status, store, hooks, span) and before
+		// done closes, so a job still finalizing must still be joined.
+		if j.done == nil {
+			continue
+		}
+		select {
+		case <-j.done:
+		default:
 			running = append(running, j)
 		}
-		j.mu.Unlock()
 	}
 	m.mu.Unlock()
 	if len(running) == 0 || timeout <= 0 {
 		return len(running) == 0
 	}
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
+	// One deadline across every target: each join gets the residual, so a
+	// wedged job consumes the bound instead of extending the total wait.
+	deadline := time.Now().Add(timeout)
 	for _, j := range running {
-		select {
-		case <-j.done:
-		case <-timer.C:
+		if !joinwait.JoinBounded(nil, j.done, time.Until(deadline), nil) {
 			return false
 		}
 	}

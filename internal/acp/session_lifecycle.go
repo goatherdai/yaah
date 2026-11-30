@@ -9,12 +9,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 
 	agentcontext "github.com/goatherdai/yaah/internal/agent/context"
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/cwdpath"
+	"github.com/goatherdai/yaah/internal/joinwait"
 	"github.com/goatherdai/yaah/internal/jsonrpc"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
@@ -618,17 +618,10 @@ func (s *Server) retireSession(st *sessionState) {
 	s.mu.Lock()
 	run := st.run
 	s.mu.Unlock()
-	if run != nil && run.cancel != nil {
-		run.cancel()
-		if run.done != nil {
-			timer := time.NewTimer(stopRunJoinTimeout)
-			select {
-			case <-run.done:
-			case <-timer.C:
-				s.logf("prompt goroutine did not unwind within %s; proceeding with teardown", stopRunJoinTimeout)
-			}
-			timer.Stop()
-		}
+	if run != nil {
+		// Cancel and join in one bounded step: a wedged stdout write must
+		// not hang the request.
+		joinwait.JoinBounded(run.cancel, run.done, stopRunJoinTimeout, s.logf)
 	}
 	s.mu.Lock()
 	delete(s.sessions, st.id)

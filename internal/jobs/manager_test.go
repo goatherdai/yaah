@@ -580,6 +580,21 @@ func TestBackgroundJobs_CloseAndWaitReturnsTrueWhenJobsFinish(t *testing.T) {
 	}
 }
 
+// TestBackgroundJobs_CloseAndWaitIgnoresRehydratedTerminalJobs pins that a
+// rehydrated terminal record (finished, no done channel — there is no
+// goroutine to join) is not counted as running: a timeout of 0 skips the
+// wait and reports done.
+func TestBackgroundJobs_CloseAndWaitIgnoresRehydratedTerminalJobs(t *testing.T) {
+	m := newTestManager()
+	defer m.Close()
+	m.mu.Lock()
+	m.jobs["bg-1"] = &backgroundJob{id: "bg-1", finished: true, status: BGStatusCompleted}
+	m.mu.Unlock()
+	if !m.CloseAndWait(0) {
+		t.Error("CloseAndWait(0) = false with only rehydrated terminal jobs, want true")
+	}
+}
+
 func TestBackgroundJobs_CloseAndWaitTimesOut(t *testing.T) {
 	m := newTestManager()
 	defer m.Close()

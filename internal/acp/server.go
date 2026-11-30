@@ -17,6 +17,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/joinwait"
 	"github.com/goatherdai/yaah/internal/jsonrpc"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
@@ -463,16 +464,10 @@ func (s *Server) stopRun() {
 		}
 	}
 	for _, r := range runs {
-		if r.done == nil {
-			continue
-		}
-		timer := time.NewTimer(stopRunJoinTimeout)
-		select {
-		case <-r.done:
-		case <-timer.C:
-			s.logf("prompt goroutine did not unwind within %s; proceeding with teardown", stopRunJoinTimeout)
-		}
-		timer.Stop()
+		// Bounded per run, matching the two-phase structure: every cancel
+		// fires before the first join waits, so one wedged run cannot
+		// delay another run's cancellation.
+		joinwait.JoinBounded(nil, r.done, stopRunJoinTimeout, s.logf)
 	}
 }
 
