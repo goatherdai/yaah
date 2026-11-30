@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -156,9 +158,34 @@ func TestBashTool_defaultTimeoutCoversGates(t *testing.T) {
 }
 
 // TestBashTool_schemaDeclaresDefault keeps the schema text in step with the
-// constant above, so the model is told the real default.
+// constants above, so the model is told the real default and cap.
 func TestBashTool_schemaDeclaresDefault(t *testing.T) {
-	assertTimeoutDescription(t, (&BashTool{}).Schema(), "default 120", "600")
+	assertTimeoutDescription(t, (&BashTool{}).Schema(),
+		"default "+strconv.Itoa(int(shellDefaultTimeout/time.Second)),
+		strconv.Itoa(shellMaxTimeoutSeconds))
+}
+
+// TestResolveShellTimeout pins the shared default and clamp, including the
+// oversized request that would wrap negative if multiplied before clamping.
+func TestResolveShellTimeout(t *testing.T) {
+	tests := []struct {
+		name      string
+		requested int
+		want      time.Duration
+	}{
+		{"unset uses default", 0, shellDefaultTimeout},
+		{"negative uses default", -5, shellDefaultTimeout},
+		{"explicit seconds", 1, time.Second},
+		{"above cap clamps", 900, shellMaxTimeoutSeconds * time.Second},
+		{"max int clamps without wrapping", math.MaxInt64, shellMaxTimeoutSeconds * time.Second},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := resolveShellTimeout(tt.requested); got != tt.want {
+				t.Errorf("resolveShellTimeout(%d) = %s, want %s", tt.requested, got, tt.want)
+			}
+		})
+	}
 }
 
 // assertTimeoutDescription checks the timeout field's schema text. Bash and

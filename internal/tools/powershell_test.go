@@ -3,14 +3,18 @@ package tools
 import (
 	"context"
 	"os/exec"
+	"strconv"
 	"testing"
+	"time"
 )
 
-// TestPowerShellTool_schemaDeclaresDefault pins the shared shell default on
-// the Windows tool too: bash and powershell share shellDefaultTimeout, so a
-// change must not leave one schema stale (yaah-waxn.6 review).
+// TestPowerShellTool_schemaDeclaresDefault pins the shared shell default and
+// cap on the Windows tool too: bash and powershell share shellDefaultTimeout,
+// so a change must not leave one schema stale (yaah-waxn.6 review).
 func TestPowerShellTool_schemaDeclaresDefault(t *testing.T) {
-	assertTimeoutDescription(t, (&PowerShellTool{}).Schema(), "default 120")
+	assertTimeoutDescription(t, (&PowerShellTool{}).Schema(),
+		"default "+strconv.Itoa(int(shellDefaultTimeout/time.Second)),
+		strconv.Itoa(shellMaxTimeoutSeconds))
 }
 
 func TestPowerShellTool_runsSimpleCommand(t *testing.T) {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"time"
 
 	"github.com/goatherdai/yaah/internal/prompts"
 )
@@ -63,10 +62,7 @@ func (t *BashTool) Execute(ctx context.Context, args string) (string, error) {
 		return "", fmt.Errorf("bash: command matches a dangerous pattern (%s); refused (enable approval gating for real protection)", denial)
 	}
 
-	timeout := shellDefaultTimeout
-	if params.Timeout > 0 {
-		timeout = time.Duration(clampPositiveInt(params.Timeout, bashMaxTimeoutSeconds)) * time.Second
-	}
+	timeout := resolveShellTimeout(params.Timeout)
 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -76,7 +72,7 @@ func (t *BashTool) Execute(ctx context.Context, args string) (string, error) {
 	ws := workspaceOf(t.WS, t.PV)
 	res, err := ws.Exec(ctx, shellCommand(ws, params.Command))
 	if ctx.Err() == context.DeadlineExceeded {
-		return "", ToolTimeoutError{Tool: "bash", Timeout: timeout.String(), MaxSeconds: bashMaxTimeoutSeconds}
+		return "", ToolTimeoutError{Tool: "bash", Timeout: timeout.String(), MaxSeconds: shellMaxTimeoutSeconds}
 	}
 	output := truncateOutput([]byte(res.Stdout))
 	if err != nil {
