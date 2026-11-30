@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.239.9](https://github.com/goatherdai/yaah/compare/v0.239.8...v0.239.9) (2026-11-30)
+
+
+### Code Refactoring
+
+* **acp,jobs:** one cancel-then-bounded-join helper (yaah-70ay.9) ([#566](https://github.com/goatherdai/yaah/issues/566)) ([14da302](https://github.com/goatherdai/yaah/commit/14da3022afa74d64ae6a8599629e11bf588d9f96))
+
 ## [0.239.8](https://github.com/goatherdai/yaah/compare/v0.239.7...v0.239.8) (2026-11-30)
 
 
