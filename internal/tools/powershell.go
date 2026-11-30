@@ -72,7 +72,7 @@ func (t *PowerShellTool) Execute(ctx context.Context, args string) (string, erro
 	if params.Command == "" {
 		return "", fmt.Errorf("powershell: command is required")
 	}
-	toolcontract.SetSupervisionMeta(ctx, types.SupervisionKeyShellMayMutate, shellMayMutate(args))
+	toolcontract.SetSupervisionMeta(ctx, types.SupervisionKeyShellMayMutate, powershellMayMutate(params.Command))
 
 	if isDangerous(params.Command) {
 		return "", fmt.Errorf("powershell: command matches a dangerous pattern; refused")
