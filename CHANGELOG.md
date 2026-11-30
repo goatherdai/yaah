@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.241.1](https://github.com/goatherdai/yaah/compare/v0.241.0...v0.241.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **pipeline:** correct intent-loop progress classification ([#575](https://github.com/goatherdai/yaah/issues/575)) ([aa8bd9d](https://github.com/goatherdai/yaah/commit/aa8bd9d896ae7882e11f63a4b58b638e007b82fa))
+
 ## [0.241.0](https://github.com/goatherdai/yaah/compare/v0.240.1...v0.241.0) (2026-11-30)
 
 
