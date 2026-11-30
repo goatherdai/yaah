@@ -132,6 +132,12 @@ var toolPolicies = map[string]Policy{
 	"wait_for":       {Effects: EffectRead, Danger: DangerPolicyClassifier},
 	"watch":          {Effects: EffectRead, Danger: DangerPolicyClassifier},
 
+	// The coop relay (yaah-cny5): peer-to-peer notes inside one run, over a
+	// host-owned in-process bus. No file, no process, no network, and the
+	// orchestrator's registry never holds it — a role opts in and the runner
+	// registers it only on the coop arm.
+	"relay": {Effects: EffectRead, Danger: DangerPolicySafe, Reason: "relayed notes stay inside this run's in-process bus; no file, process, or network effect"},
+
 	// Retained proposals: settle/continue/fork mutate, list/show read.
 	"proposal": {Effects: EffectRead | EffectMutate, Danger: DangerPolicyClassifier},
 }

@@ -30,6 +30,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/coop"
 	"github.com/goatherdai/yaah/internal/dispatch"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/tools"
@@ -191,12 +192,28 @@ type DelegateToolOpts struct {
 	// supervised start gate has passed. Nil — the default, and what policy none
 	// and policy agent get — means nothing host-side watches the dispatch.
 	SuperviseRun SuperviseRunHook
+
+	// CoopBus, when non-nil, is the session's worker-to-worker relay
+	// (yaah-cny5): every dispatch whose role names `relay` joins it and can
+	// coordinate with the other workers of this session. The composition root
+	// leaves it nil — NewDelegateTool creates one per session when
+	// agents.subagent.coop is on — and a test injects it to drive the arm
+	// without config. Nil WITH coop off is the default posture: no relay at
+	// all.
+	CoopBus *coop.Bus
 }
 
 // NewDelegateTool builds the planner's DelegateTool: it resolves the advertised
 // role names/descriptions and returns a DelegateTool whose Runner is a
 // makeTaskRunner closure bounded to one level of nesting.
 func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
+	// The coop relay (yaah-cny5): one bus per session, owned here, created only
+	// when the session asked for the arm. A per-call bus would give each
+	// dispatch an empty relay, which is the one thing a relay cannot be.
+	coopBus := opts.CoopBus
+	if coopBus == nil && opts.SubCfg.Coop {
+		coopBus = coop.NewBus()
+	}
 	// Shared mode has no retained runtimes to route to; installing the
 	// manager there would make every delegate call fail in selectWorkUnit.
 	if !opts.Retain {
@@ -225,6 +242,7 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 		db:                    opts.DB,
 		parentSession:         opts.SessionID,
 		subCfg:                opts.SubCfg,
+		coop:                  coopBus,
 		subNetwork:            opts.SubNetwork,
 		subAgentProvider:      opts.SubAgentProvider,
 		subAgentModel:         opts.SubAgentModel,

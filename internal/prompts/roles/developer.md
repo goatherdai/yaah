@@ -46,6 +46,7 @@ tools:
   - go_test
   - staticcheck
   - go_mod
+  - relay
 # Shell-command allowlist for the blocking sub-agent guard. The guard
 # matches a pattern in full against the raw command, and it refuses any
 # command carrying a shell control or redirection operator (`;`, `&&`,

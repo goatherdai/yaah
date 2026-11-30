@@ -327,7 +327,11 @@ alone), `coop` (workers plus a relay), `supervised` (coop plus a
 meta-agent).
 
 **Relay** — the message channel between workers in the coop and supervised
-arms. yaah does not have one yet (yaah-cny5).
+arms. yaah's is an in-process, host-owned bus (`internal/coop`) exposed to a
+worker as the `relay` tool: addressed notes, pull-based delivery, a transcript
+the bench reads afterwards. It is wired only when `agents.subagent.coop` is on
+and the role opts in, so it is never on the orchestrator's own surface
+(yaah-cny5).
 
 **Coverage** — the share of pairs in which the meta-agent used a given action
 at least once. Reported per model; the numbers do not add up to 100%.
