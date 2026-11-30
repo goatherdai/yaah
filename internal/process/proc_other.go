@@ -26,3 +26,10 @@ func signalTree(p *os.Process, _ syscall.Signal) error {
 func signalDirect(p *os.Process, _ syscall.Signal) error {
 	return p.Kill()
 }
+
+// SetOwnProcessGroup is a no-op here: Windows has no process groups.
+func SetOwnProcessGroup(cmd *exec.Cmd) { setOwnProcessGroup(cmd) }
+
+// KillTree terminates the direct process; a job object would be needed to
+// reach grandchildren on Windows (not implemented).
+func KillTree(p *os.Process) error { return p.Kill() }

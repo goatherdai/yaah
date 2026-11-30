@@ -260,3 +260,21 @@ func TestBashTool_timeoutNamesOverride(t *testing.T) {
 		}
 	}
 }
+
+// TestBashTool_timeoutKillsShellChildren pins yaah-waxn.7 at the tool seam:
+// the shell forks sleep instead of exec'ing it, so the old direct-child kill
+// left sleep holding the output pipe and Execute returned ~5s for a 1s limit.
+func TestBashTool_timeoutKillsShellChildren(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires sh")
+	}
+	bt := &BashTool{}
+	start := time.Now()
+	_, err := bt.Execute(context.Background(), `{"command":"sleep 5 & wait","timeout":1}`)
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Errorf("Execute returned after %s, want the process group killed near 1s", elapsed)
+	}
+	if !errors.Is(err, ToolTimeoutError{}) {
+		t.Fatalf("error = %v, want ToolTimeoutError", err)
+	}
+}
