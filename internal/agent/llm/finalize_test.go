@@ -33,8 +33,10 @@ func TestFinalizeMessage(t *testing.T) {
 			finish: "content_filter",
 		},
 		{
-			name:     "content filter with tool calls passes",
-			msg:      types.Message{Role: "assistant", ToolCalls: []types.ToolCall{{ID: "t1"}}},
+			name: "content filter with tool calls passes",
+			msg: types.Message{Role: "assistant", ToolCalls: []types.ToolCall{{
+				ID: "t1", Type: "function", Function: types.ToolCallFn{Name: "read", Arguments: "{}"},
+			}}},
 			finish:   "content_filter",
 			wantCall: 1,
 		},
@@ -62,6 +64,13 @@ func TestFinalizeMessage(t *testing.T) {
 			msg:     types.Message{Role: "assistant"},
 			finish:  "stop",
 			wantErr: "{path} response produced no content (finish_reason=stop)",
+			isEmpty: true,
+		},
+		{
+			name:    "empty without finish reason omits the clause",
+			msg:     types.Message{Role: "assistant"},
+			finish:  "",
+			wantErr: "{path} response produced no content",
 			isEmpty: true,
 		},
 		{
@@ -104,6 +113,12 @@ func TestFinalizeMessage(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestEmptyResponseError_Rendering(t *testing.T) {
+	if got := (&EmptyResponseError{Path: "streamed"}).Error(); got != "streamed response produced no content" {
+		t.Errorf("empty finish renders %q, want the bare message with no finish_reason clause", got)
 	}
 }
 
