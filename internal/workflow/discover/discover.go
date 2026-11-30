@@ -62,11 +62,19 @@ func projectDirs(cwd string) []string {
 	if root == "" {
 		return out
 	}
+	// cwd is the project boundary: <cwd>/workflows is the only dir inside it.
+	// Walking up from its parent could never reach root again, which is the
+	// repo-root hang (yaah-1558.3); projectDirs now returns immediately there.
+	if cwd == root {
+		return out
+	}
 	for cur := filepath.Dir(cwd); ; cur = filepath.Dir(cur) {
 		if d, ok := workflowsDir(cur); ok {
 			out = append(out, d)
 		}
-		if cur == root {
+		// The Dir guard keeps a malformed or symlinked root from looping
+		// forever when cur can never equal it.
+		if cur == root || filepath.Dir(cur) == cur {
 			break
 		}
 	}

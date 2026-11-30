@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, path, content string) {
@@ -238,6 +239,43 @@ func TestListWalksUpToProjectWorkflows(t *testing.T) {
 	}
 	if got, err := Resolve(nested, name); err != nil || got != wantPath {
 		t.Errorf("Resolve(nested, %q) = %q, %v; want %q", name, got, err, wantPath)
+	}
+}
+
+// TestSearchDirsFromProjectRoot pins yaah-1558.3: when cwd is itself the git
+// root, projectDirs must return <root>/workflows without walking above it.
+// The goroutine bound turns a regression into a failure instead of a hung
+// suite — before the fix the loop never returned.
+func TestSearchDirsFromProjectRoot(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("YAAH_HOME", home)
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan []string, 1)
+	go func() { done <- projectDirs(root) }()
+	select {
+	case got := <-done:
+		want := filepath.Join(root, "workflows")
+		if len(got) != 1 || got[0] != want {
+			t.Fatalf("projectDirs(root) = %v, want [%s]", got, want)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("projectDirs(root) did not return: repo-root walk regressed (yaah-1558.3)")
+	}
+
+	// SearchDirs appends the global tier after the project dirs.
+	got := SearchDirs(root)
+	want := []string{filepath.Join(root, "workflows"), filepath.Join(home, "workflows")}
+	if len(got) != len(want) {
+		t.Fatalf("SearchDirs(root) = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("SearchDirs(root)[%d] = %q, want %q", i, got[i], want[i])
+		}
 	}
 }
 
