@@ -30,7 +30,7 @@ func (r *Run) resolveHandles(n *ir.Node) (refs []ProposalRef, deferred bool, ref
 		return nil, false, refusal
 	}
 	if n.Where != nil && n.Where.From != nil {
-		if !sameSource(n.Proposals.From, n.Where.From) {
+		if !n.Proposals.From.SameAs(n.Where.From) {
 			return nil, false, ReasonSettleSourceUnavailable + ": where reads " + n.Where.From.String() +
 				" while proposals reads " + n.Proposals.From.String() +
 				"; correlating two steps' sets needs the join across two collects, which the scheduler does not perform yet"

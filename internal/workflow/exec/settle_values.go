@@ -352,24 +352,6 @@ func scalarText(v any) string {
 	}
 }
 
-func sameSource(a, b *ir.Source) bool {
-	if a == nil || b == nil {
-		return false
-	}
-	if a.Kind != b.Kind || a.Name != b.Name || a.StepID != b.StepID {
-		return false
-	}
-	if len(a.Path) != len(b.Path) {
-		return false
-	}
-	for i := range a.Path {
-		if a.Path[i] != b.Path[i] {
-			return false
-		}
-	}
-	return true
-}
-
 func dedupeRefs(refs []ProposalRef) []ProposalRef {
 	seen := map[string]bool{}
 	out := make([]ProposalRef, 0, len(refs))

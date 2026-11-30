@@ -82,7 +82,7 @@ func allCodes() []string {
 		CodeWF020, CodeWF021, CodeWF022, CodeWF023, CodeWF024,
 		CodeWF025, CodeWF026, CodeWF027, CodeWF028, CodeWF029,
 		CodeWF030, CodeWF031, CodeWF032, CodeWF033, CodeWF034,
-		CodeWF035, CodeWF036, CodeWF037,
+		CodeWF035, CodeWF036, CodeWF037, CodeWF038,
 	}
 }
 

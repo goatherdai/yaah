@@ -69,6 +69,11 @@
 //	       judge
 //	WF029  a fan-out over a run-time list stays inside the concurrency the
 //	       workflow budgets
+//	WF038  a settle's `where` reads the same source its `proposals` does, so a
+//	       filter selects from the set it filters instead of correlating two
+//	       steps' sets — a join the scheduler does not perform, which used to
+//	       surface only as a run-time abort after every dispatch had run
+//	       (yaah-xhbs)
 //
 // The analysis carries, for each proposal token — a producing node, keyed by
 // its path — the set of paths along which it is still open, already settled

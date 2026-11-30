@@ -348,3 +348,52 @@ func dynamicFanoutBudget(g *ir.Graph) []Diagnostic {
 	walk(g.Steps, 1)
 	return out
 }
+
+// -------------------------------------------------------------------- WF038
+
+// CodeWF038 marks a settle whose `where` reads a different source than its
+// `proposals`. It is declared here, with the rule, rather than in the
+// WF020–WF029 block: the linearity family's range is complete and the codes
+// are a stable contract, so an appended rule takes the next free code in the
+// catalog — the same shape WF014 has relative to WF010–WF013.
+const CodeWF038 = "WF038"
+
+// settleWhereSameSource checks WF038: a settle's `where` reads the same source
+// its `proposals` does.
+//
+// A `where` is a filter over one set: it keeps the elements of `proposals`
+// whose identity or payload satisfies the predicate (yaah-0u0v.27). A `where`
+// that reads another step's value is not that — it is a request to correlate
+// two sets, and the scheduler has no join. exec/settle_handles.go refuses the
+// shape at run time with settle_source_unavailable, and that refusal lands
+// AFTER every upstream dispatch has run and sealed: the document passes the
+// door, pays for its work, and then aborts (yaah-xhbs). The runtime refusal
+// stays as the backstop for a hand-built graph; this rule makes it a finding
+// about the document, at the node the author has to restructure.
+//
+// One comparison decides it on both sides — ir.Source.SameAs — so what the door
+// accepts and what the scheduler can execute cannot drift apart.
+//
+// The message names the executable shapes, because the fix is a restructuring
+// rather than a deletion: gate the verdict with a branch whose arms settle the
+// same proposal set (apply on the pass arm, release or discard on the other),
+// or filter one collect whose elements carry both the proposal id and the
+// field.
+func settleWhereSameSource(l *linearity) []Diagnostic {
+	var out []Diagnostic
+	for _, n := range l.order {
+		if n.Kind != ir.KindSettle || n.Proposals == nil || n.Proposals.From == nil {
+			continue
+		}
+		if n.Where == nil || n.Where.From == nil {
+			continue
+		}
+		if n.Proposals.From.SameAs(n.Where.From) {
+			continue
+		}
+		out = append(out, diag(CodeWF038, n.Path+".where",
+			"reads %s while proposals reads %s: a where filters the set its proposals names, and correlating two steps' sets needs the join across two collects, which the scheduler does not perform — gate the verdict with a branch whose arms settle the same proposal set, or filter one collect that carries both proposal_id and verdict",
+			n.Where.From.String(), n.Proposals.From.String()))
+	}
+	return out
+}

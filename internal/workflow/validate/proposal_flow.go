@@ -168,6 +168,7 @@ func (l *linearity) reads(n *ir.Node) []*ir.Source {
 	}
 	tpl(n.Prompt)
 	tpl(n.SeedFrom)
+	tpl(n.IncludeDiff)
 	tpl(n.ContinueFrom)
 	tpl(n.ForkFrom)
 	tpl(n.Value)

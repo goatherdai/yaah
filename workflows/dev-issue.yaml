@@ -21,7 +21,7 @@
 #   (conservative git + beads policy).
 # - Params feed templates only, never graph bounds (max_iterations is a
 #   literal by design).
-# - `continue_from` is not used in the repair loop: a proposal settles exactly
+# - `continue_from` is not used in the repair round: a proposal settles exactly
 #   once, so after `land` applies it, repair re-proposes from the current tree
 #   (which already contains the landed change) instead of forking a consumed
 #   proposal.
@@ -92,28 +92,67 @@ spec:
         no new direct dependencies without a stated reason, tests live next
         to the code, gofmt clean. Do NOT commit — return the proposal.
     # 3. Review: report-lane verdict on the sealed diff before it lands.
+    #    The report lane runs in a clean world with no proposal tool, so the
+    #    host door appends the implement proposal's sealed diff to the prompt
+    #    (include_diff, yaah-rkmw). Unknown/settled id ⇒ the door refuses.
     - id: review
       kind: delegate
       role: code-reviewer
       lane: report
       needs: [implement]
       output: ReviewVerdict
+      include_diff: "{{ steps.implement.output.proposal_id }}"
       prompt: |
-        Review this proposal against the brief for: {{ params.issue }}
+        Review the sealed change for {{ params.issue }} against the brief below.
+        The proposal's sealed diff is provided inline at the end of this prompt,
+        under a "--- SEALED PROPOSAL DIFF (<proposal id>) ---" header. Review
+        THAT diff; do not try to open the proposal's worktree (you cannot reach
+        it) and do not assume any field the diff does not show.
         Brief: {{ steps.brief.output }}
-        Diff: {{ steps.implement.output.diff }}
-        Check correctness, AGENTS.md conventions, and test coverage.
+        Check the diff for correctness against the brief and for AGENTS.md
+        conventions: internal/ only, errors are values rather than panics, tests
+        next to the code, gofmt clean. Check that the change carries the tests
+        the brief names.
         Return JSON: {"verdict":"pass"|"fail","reasons":["..."]}
-    # 4. Land: apply only on a passing review; conflicts stop for a human.
+    # 4. Gate the verdict as declared routing (WF038, yaah-xhbs): a settle's
+    #    `where` must read the SAME source as its `proposals`, so the old
+    #    cross-step `where: steps.review.output` join is refused at the door.
+    #    A branch on the verdict sends pass → land (apply), fail → abandon
+    #    (release); each arm settles the one implement set.
+    - id: gate_review
+      kind: branch
+      needs: [review]
+      on: steps.review.output.verdict
+      cases:
+        - {value: pass, then: land}
+        - {value: fail, then: abandon}
+      default: abandon
     - id: land
       kind: settle
-      needs: [implement, review]
+      needs: [implement, gate_review]
       proposals: { from: steps.implement.output, as_list: true }
-      where: { from: steps.review.output, field: verdict, equals: pass, as_list: true }
       action: apply
       policy: three_way
       on_conflict: stop
       on_empty: fail
+    - id: abandon
+      kind: settle
+      needs: [gate_review]
+      proposals: { from: steps.implement.output, as_list: true }
+      action: release
+      on_empty: pass
+    - id: not_shipped
+      kind: emit
+      needs: [abandon]
+      # Must NOT read steps.review.output: that data edge from an unsettled
+      # state into a guarded node may-unions the join and reports the implement
+      # proposal as never settled (WF021). Read the settled abandon output.
+      value: |
+        Review failed for {{ params.issue }}.
+        Released (NOT applied): {{ steps.abandon.output }}
+        The reviewer's reasons are on the review step's recorded output; the
+        sealed worktree is exported to the retention path for hand recovery.
+      path: artifacts/dev-issue-review-failed.md
     # 5. Verify: real gates on the landed tree (the proposal is applied now,
     #    so build/test/lint see the actual change).
     - id: verify
@@ -128,48 +167,47 @@ spec:
         quality gates: go build ., go test ./... (allow at least 540s — the
         full suite exceeds 420s on Windows), gofmt -l ., and staticcheck ./...
         Return JSON: {"verdict":"pass"|"fail","failures":["..."]}
-    # 6. Repair: bounded loop — re-propose against the current tree, re-apply,
-    #    re-check. max_iterations is a literal (params never feed graph bounds).
+    # 6. Repair: ONE bounded round, not a loop. Two engine facts force it
+    #    (yaah-z9jd / yaah-q52t): a loop body's nodes are not sequenced against
+    #    each other, and a settle inside a body cannot resolve a body-local
+    #    sibling's output ("selector steps.fix.output names an out-of-scope
+    #    step"). Keep every settle at the top level and give repair one round.
     - id: repair
-      kind: loop
+      kind: delegate
+      role: developer
       needs: [verify]
-      max_iterations: 2
-      until: { from: steps.repair.collect, field: verdict, equals: pass }
-      collect: rounds
-      on_failure: continue
-      body:
-        - id: fix
-          kind: delegate
-          role: developer
-          output: fix_proposal
-          prompt: |
-            The quality gates failed on the landed change for {{ params.issue }}:
-            {{ steps.verify.output }}
-            Repair the failures and return a fresh proposal against the
-            current tree.
-        - id: land_fix
-          kind: settle
-          proposals: { from: steps.fix.output, as_list: true }
-          action: apply
-          policy: three_way
-          on_conflict: stop
-          on_empty: fail
-        - id: recheck
-          kind: delegate
-          role: golang-tester
-          lane: report
-          timeout_seconds: 900
-          output: RecheckVerdict
-          prompt: |
-            Re-run the quality gates (go build ., go test ./..., gofmt -l .,
-            staticcheck ./...) after the repair for {{ params.issue }}.
-            Return JSON: {"verdict":"pass"|"fail","failures":["..."]}
+      output: fix_proposal
+      prompt: |
+        The quality gates failed on the landed change for {{ params.issue }}:
+        {{ steps.verify.output }}
+        Repair the failures and return a fresh proposal against the current
+        tree. Do not commit. Return ONLY the proposal_id string from the
+        delegate result — no prose, no JSON, no code fence.
+    - id: land_fix
+      kind: settle
+      needs: [repair]
+      proposals: { from: steps.repair.output, as_list: true }
+      action: apply
+      policy: three_way
+      on_conflict: stop
+      on_empty: skip
+    - id: recheck
+      kind: delegate
+      role: golang-tester
+      lane: report
+      needs: [land_fix]
+      timeout_seconds: 900
+      output: RecheckVerdict
+      prompt: |
+        Re-run the quality gates (go build ., go test ./..., gofmt -l .,
+        staticcheck ./...) after the repair for {{ params.issue }}.
+        Return JSON: {"verdict":"pass"|"fail","failures":["..."]}
     # 7. Report: what landed, and what stays human.
     - id: report
       kind: emit
-      needs: [repair]
+      needs: [recheck]
       value: |
         Issue {{ params.issue }}: landed {{ steps.land.output.settled }} proposal(s);
-        repair rounds: {{ steps.repair.collect }}.
+        repair (one bounded round): {{ steps.recheck.output }}.
         Still human: review the diff, close the bead with evidence (bd close <id>
         --reason "..."), commit and push only on request.

@@ -70,11 +70,25 @@ spec:
           Return JSON: {"verdict":"pass"|"fail","reasons":[]}.
         output: Verdict
       collect: reviews
+    # The settlement reads ONE source: the proposal-lane collect the build
+    # fan-out produced. It used to filter that set by the review arm's verdict
+    # (`where: {from: steps.review.collect, ...}`), which is a cross-step join:
+    # the scheduler has no join across two collects, so the document passed the
+    # door and then aborted at the settle after every dispatch had run and
+    # sealed it (yaah-xhbs). WF038 now refuses that shape, and the executable
+    # gate is declared routing — `branch` on a scalar verdict whose arms settle
+    # the same set, as workflows/pr-from-bead.yaml does. A fan-out's collected
+    # verdicts are a list, so this fixture's review fan-out cannot drive one
+    # branch arm; its verdicts stay recorded in `reviews` for the report, and
+    # the filter below keeps only what the seal recorded as succeeded.
     - id: land
       kind: settle
       needs: [build, review]
       proposals: { from: steps.build.collect }
-      where: { from: steps.review.collect, field: verdict, equals: pass }
+      # A SAME-SOURCE filter: the predicate reads the very set `proposals`
+      # names, so it selects elements rather than correlating two steps' sets
+      # (WF038). The element's own `status` is what the seal recorded.
+      where: { from: steps.build.collect, field: status, equals: succeeded }
       action: apply
       policy: path_disjoint
       order: smallest_diff_first

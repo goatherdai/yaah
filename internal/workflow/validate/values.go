@@ -202,6 +202,9 @@ func (c *valueCtx) eachTemplate(fn func(site, *ir.Template)) {
 		if n.SeedFrom != nil {
 			fn(valueSite(n, "seed_from"), n.SeedFrom)
 		}
+		if n.IncludeDiff != nil {
+			fn(valueSite(n, "include_diff"), n.IncludeDiff)
+		}
 		if n.ContinueFrom != nil {
 			fn(valueSite(n, "continue_from"), n.ContinueFrom)
 		}

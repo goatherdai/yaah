@@ -269,10 +269,13 @@ type Node struct {
 	Output         *OutputSpec   `json:"output,omitempty"`
 
 	// delegate.
-	Role         string      `json:"role,omitempty"`
-	Prompt       *Template   `json:"prompt,omitempty"`
-	Lane         Lane        `json:"lane,omitempty"`
-	SeedFrom     *Template   `json:"seed_from,omitempty"`
+	Role     string    `json:"role,omitempty"`
+	Prompt   *Template `json:"prompt,omitempty"`
+	Lane     Lane      `json:"lane,omitempty"`
+	SeedFrom *Template `json:"seed_from,omitempty"`
+	// IncludeDiff is the compiled template naming the sealed proposal whose
+	// diff the door appends to this dispatch's prompt (yaah-rkmw).
+	IncludeDiff  *Template   `json:"include_diff,omitempty"`
 	ContinueFrom *Template   `json:"continue_from,omitempty"`
 	ForkFrom     *Template   `json:"fork_from,omitempty"`
 	Provider     string      `json:"provider,omitempty"`

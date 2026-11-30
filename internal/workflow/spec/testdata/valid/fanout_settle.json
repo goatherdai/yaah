@@ -82,7 +82,7 @@
         "kind": "settle",
         "needs": ["build", "review"],
         "proposals": { "from": "steps.build.collect" },
-        "where": { "from": "steps.review.collect", "field": "verdict", "equals": "pass" },
+        "where": { "from": "steps.build.collect", "field": "status", "equals": "succeeded" },
         "action": "apply",
         "policy": "path_disjoint",
         "order": "smallest_diff_first",

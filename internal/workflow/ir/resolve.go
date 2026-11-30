@@ -256,6 +256,9 @@ func resolveDelegate(n *Node, in *spec.Node, path string, lex *lexscope, default
 	if n.SeedFrom, err = compileTemplate(path+".seed_from", in.SeedFrom, lex); err != nil {
 		return err
 	}
+	if n.IncludeDiff, err = compileTemplate(path+".include_diff", in.IncludeDiff, lex); err != nil {
+		return err
+	}
 	if n.ContinueFrom, err = compileTemplate(path+".continue_from", in.ContinueFrom, lex); err != nil {
 		return err
 	}

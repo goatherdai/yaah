@@ -348,10 +348,19 @@ type Node struct {
 	Output         *OutputSpec   `json:"output,omitempty"`
 
 	// delegate.
-	Role         string      `json:"role,omitempty"`
-	Prompt       string      `json:"prompt,omitempty"`
-	Lane         Lane        `json:"lane,omitempty"`
-	SeedFrom     string      `json:"seed_from,omitempty"`
+	Role     string `json:"role,omitempty"`
+	Prompt   string `json:"prompt,omitempty"`
+	Lane     Lane   `json:"lane,omitempty"`
+	SeedFrom string `json:"seed_from,omitempty"`
+	// IncludeDiff names, as a template resolving to one proposal id, a sealed
+	// proposal whose diff the host door appends to this dispatch's prompt
+	// (yaah-rkmw). It exists for the report lane: a report dispatch runs in a
+	// clean world, holds no proposal tool, and cannot read a proposal-lane
+	// worktree, so a review that judges a sealed change has no way to see it.
+	// The declaration is explicit and its meaning is the same everywhere — the
+	// named proposal's sealed diff, inline — never a weaker interpretation of
+	// another field (seed_from stays refused on the report lane).
+	IncludeDiff  string      `json:"include_diff,omitempty"`
 	ContinueFrom string      `json:"continue_from,omitempty"`
 	ForkFrom     string      `json:"fork_from,omitempty"`
 	Provider     string      `json:"provider,omitempty"`
