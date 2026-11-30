@@ -566,9 +566,13 @@ func (m *BackgroundJobs) CloseAndWait(timeout time.Duration) bool {
 	m.mu.Lock()
 	var running []*backgroundJob
 	for _, j := range m.jobs {
-		// The finished flag flips before finalization (status, store,
-		// hooks, span) and before done closes, so filter on the done
-		// channel itself: a job still finalizing must still be joined.
+		// A rehydrated terminal record has no done channel and nothing
+		// to join. The finished flag cannot be the filter: it flips
+		// before finalization (status, store, hooks, span) and before
+		// done closes, so a job still finalizing must still be joined.
+		if j.done == nil {
+			continue
+		}
 		select {
 		case <-j.done:
 		default:
