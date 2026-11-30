@@ -6,13 +6,16 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/goatherdai/yaah/internal/agent"
+	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/tui"
+	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/goatherdai/yaah/internal/tui/components/mcpinfo"
 	"github.com/goatherdai/yaah/internal/tui/components/workflowpicker"
 	"github.com/goatherdai/yaah/internal/tui/transcript"
@@ -177,6 +180,19 @@ func steerFollowUpHooks(app pendingEchoUI, sess promptQueue) (onSteer, onFollowU
 	return onSteer, onFollowUp
 }
 
+// resolveTUITheme resolves the TUI theme before the App is built. An explicit
+// config `theme:` (a builtin dark/light or a file under ~/.yaah/themes) wins;
+// otherwise the environment default applies via colors.DetectTheme. Resolving
+// here — and failing fast on a bad selection — mirrors the construction-time
+// capture buildUI performs, and keeps theme concerns out of config.Validate so
+// a bad theme can never block a non-TUI command.
+func resolveTUITheme(cfg *config.Config) (colors.Theme, error) {
+	if cfg == nil || cfg.Theme == "" {
+		return colors.DetectTheme(), nil
+	}
+	return colors.FromName(cfg.Theme, filepath.Join(config.HomeDir(), "themes"))
+}
+
 func runTUI(initialSpec string) error {
 	// Interactive surface: honor bare --resume before building the
 	// session (stderr is hijacked later; this runs on the real terminal).
@@ -198,7 +214,16 @@ func runTUI(initialSpec string) error {
 	controlCh := make(chan control.Msg, 64)
 	sess.SetCtrlCh(controlCh)
 
-	app := tui.New(version)
+	// The theme must resolve before the App is built: buildUI captures the
+	// colours at construction, so it cannot be applied afterwards.
+	th, err := resolveTUITheme(sess.cfg)
+	if err != nil {
+		// Load and FromName already prefix their errors with the theme source
+		// ("theme: read <path>", "theme <path>: <key> ..."), so wrapping again
+		// would read "theme: theme /home/...". The error is returned as-is.
+		return err
+	}
+	app := tui.NewWithTheme(version, th)
 
 	// A resumed session carries its transcript in the agent, not in the
 	// TUI's live event stream. Seed the conversation pane from the same

@@ -294,13 +294,20 @@ func (t *App) SetInitialPrompt(text string) {
 	t.initialPrompt = text
 }
 
-func New(version string) *App { return newApp(version, colors.DetectTheme()) }
+func New(version string) *App { return NewWithTheme(version, colors.DetectTheme()) }
 
-// newApp builds the UI for a given theme. New is the production entry point —
-// it detects the theme from the environment; the seam exists because
-// buildUI's theme handoff has properties the environment cannot produce (an
-// empty ConversationBg sentinel, say), and a test that only mutates App.Theme
-// after construction misses them: buildUI has already captured the values.
+// NewWithTheme builds the UI for an explicitly resolved theme. It is the
+// construction path for a theme selected in config or loaded from
+// ~/.yaah/themes: buildUI captures the theme's colours at construction, so a
+// caller cannot mutate App.Theme afterwards to change them — the theme has to
+// arrive here. New is the environment-driven wrapper around it.
+func NewWithTheme(version string, th colors.Theme) *App { return newApp(version, th) }
+
+// newApp builds the UI for a given theme. NewWithTheme is the production entry
+// point; the seam exists because buildUI's theme handoff has properties the
+// environment cannot produce (an empty ConversationBg sentinel, say), and a
+// test that only mutates App.Theme after construction misses them: buildUI has
+// already captured the values.
 func newApp(version string, th colors.Theme) *App {
 	t := &App{
 		App:             tview.NewApplication(),

@@ -85,3 +85,13 @@ agents:
 		t.Errorf("got generic warnings for already-handled keys: %q", got)
 	}
 }
+
+// TestThemeKeyIsKnown pins that `theme:` is a recognised config key: it was
+// added to Config as a top-level string, so the reflection-based unknown-key
+// walk must accept it silently.
+func TestThemeKeyIsKnown(t *testing.T) {
+	got := captureUnknownWarnings(t, []byte("theme: light\n"))
+	if strings.Contains(got, "theme") {
+		t.Errorf("theme: should be a known key, got warning %q", got)
+	}
+}

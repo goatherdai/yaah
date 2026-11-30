@@ -1,0 +1,351 @@
+package colors
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/gdamore/tcell/v2"
+)
+
+// clearLoaderEnv unsets the presence-based env vars the loader and DetectTheme
+// read. NO_COLOR is checked with LookupEnv, so an ambient NO_COLOR — even one
+// set to the empty string — would flip NoColor and make SurroundColor resolve
+// to the terminal default, masking the sentinel assertions. Mirrors the
+// clearThemeEnv helper the tui package tests use (yaah-wuny ordering lesson).
+func clearLoaderEnv(t *testing.T) {
+	t.Helper()
+	for _, k := range []string{"NO_COLOR", "YAARH_THEME"} {
+		if v, ok := os.LookupEnv(k); ok {
+			t.Cleanup(func() { os.Setenv(k, v) })
+			os.Unsetenv(k)
+		}
+	}
+}
+
+// writeTheme writes body to a fresh temp dir as t.yml and returns its path.
+func writeTheme(t *testing.T, body string) string {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "t.yml")
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatalf("write theme: %v", err)
+	}
+	return path
+}
+
+func TestLoad_PartialKeepsDefaults(t *testing.T) {
+	clearLoaderEnv(t)
+	base := NewDarkTheme()
+	th, err := Load(writeTheme(t, "heading: \"#ff0000\"\ntool_colors:\n  read: \"#123456\"\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if th.Heading != "#ff0000" {
+		t.Errorf("heading = %q, want #ff0000", th.Heading)
+	}
+	// Omitted scalars keep the template's values.
+	if th.Detail != base.Detail {
+		t.Errorf("detail = %q, want template %q", th.Detail, base.Detail)
+	}
+	if th.SurroundBg != base.SurroundBg {
+		t.Errorf("surround_bg = %q, want template %q", th.SurroundBg, base.SurroundBg)
+	}
+	// The tool map merges: the override lands, untouched entries keep defaults.
+	if th.ToolColors["read"] != "#123456" {
+		t.Errorf("tool_colors.read = %q, want #123456", th.ToolColors["read"])
+	}
+	if th.ToolColors["bash"] != base.ToolColors["bash"] {
+		t.Errorf("tool_colors.bash = %q, want template %q", th.ToolColors["bash"], base.ToolColors["bash"])
+	}
+}
+
+func TestLoad_EmptySentinelsPreserved(t *testing.T) {
+	clearLoaderEnv(t)
+	th, err := Load(writeTheme(t, "surround_bg: \"\"\nconversation_bg: \"\"\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if th.SurroundBg != "" {
+		t.Errorf("surround_bg = %q, want the empty sentinel preserved", th.SurroundBg)
+	}
+	if th.ConversationBg != "" {
+		t.Errorf("conversation_bg = %q, want the empty sentinel preserved", th.ConversationBg)
+	}
+	if got := th.SurroundColor(); got != tcell.ColorDefault {
+		t.Errorf("SurroundColor = %v, want tcell.ColorDefault for the empty sentinel", got)
+	}
+	if got := th.ConversationColor(); got != tcell.ColorDefault {
+		t.Errorf("ConversationColor = %v, want tcell.ColorDefault for the empty sentinel", got)
+	}
+}
+
+func TestLoad_OmittedBackgroundKeepsTemplate(t *testing.T) {
+	clearLoaderEnv(t)
+	base := NewDarkTheme()
+	th, err := Load(writeTheme(t, "heading: \"#ff0000\"\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	// Omitting is not the same as an explicit empty string: the default grey
+	// must survive.
+	if th.SurroundBg != base.SurroundBg {
+		t.Errorf("surround_bg = %q, want template %q (omitted != empty)", th.SurroundBg, base.SurroundBg)
+	}
+}
+
+func TestLoad_MalformedHexRejected(t *testing.T) {
+	clearLoaderEnv(t)
+	cases := map[string]string{
+		"scalar heading":     "heading: \"#12345\"\n",
+		"scalar no hash":     "heading: \"00ffff\"\n",
+		"tool_colors value":  "tool_colors:\n  read: \"nothex\"\n",
+		"role_colors value":  "role_colors:\n  developer: \"#gg0000\"\n",
+		"md_heading element": "md_heading: [\"#00ffff\", \"#00ffff\", \"#00ffff\", \"bad\", \"#00ffff\", \"#00ffff\"]\n",
+		"empty non-sentinel": "dim: \"\"\n",
+		"empty tool value":   "tool_colors:\n  read: \"\"\n",
+		"short hash":         "surround_bg: \"#fff\"\n",
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Load(writeTheme(t, body)); err == nil {
+				t.Fatalf("Load accepted malformed colour: %s", body)
+			}
+		})
+	}
+}
+
+func TestLoad_UnknownKeyRejected(t *testing.T) {
+	clearLoaderEnv(t)
+	// A misspelled/unknown key must be a hard error: yaml.v3 would otherwise
+	// drop it silently and the user would think their override applied.
+	if _, err := Load(writeTheme(t, "headingg: \"#ff0000\"\n")); err == nil {
+		t.Fatal("Load accepted an unknown key")
+	}
+}
+
+func TestLoad_MDHeadingLength(t *testing.T) {
+	clearLoaderEnv(t)
+	if _, err := Load(writeTheme(t, "md_heading: [\"#00ffff\", \"#00ffff\", \"#00ffff\"]\n")); err == nil {
+		t.Fatal("Load accepted md_heading with the wrong number of entries")
+	}
+	th, err := Load(writeTheme(t, "md_heading: [\"#010101\", \"#020202\", \"#030303\", \"#040404\", \"#050505\", \"#060606\"]\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if th.MDHeading[0] != "#010101" || th.MDHeading[5] != "#060606" {
+		t.Errorf("md_heading = %v, want the six supplied entries", th.MDHeading)
+	}
+}
+
+func TestLoad_NoColorHonoured(t *testing.T) {
+	clearLoaderEnv(t)
+	t.Setenv("NO_COLOR", "1")
+	th, err := Load(writeTheme(t, "surround_bg: \"#262626\"\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !th.NoColor {
+		t.Fatal("NO_COLOR should set NoColor on a loaded theme")
+	}
+	if got := th.SurroundColor(); got != tcell.ColorDefault {
+		t.Errorf("SurroundColor = %v, want tcell.ColorDefault under NO_COLOR", got)
+	}
+}
+
+func TestLoad_EmptyFileKeepsTemplate(t *testing.T) {
+	clearLoaderEnv(t)
+	base := NewDarkTheme()
+	th, err := Load(writeTheme(t, ""))
+	if err != nil {
+		t.Fatalf("Load of empty file: %v", err)
+	}
+	if th.Heading != base.Heading {
+		t.Errorf("heading = %q, want template %q", th.Heading, base.Heading)
+	}
+}
+
+func TestLoad_MissingFileErrors(t *testing.T) {
+	clearLoaderEnv(t)
+	if _, err := Load(filepath.Join(t.TempDir(), "nope.yml")); err == nil {
+		t.Fatal("Load of a missing file should error")
+	}
+}
+
+func TestLoad_MultipleDocumentsRejected(t *testing.T) {
+	clearLoaderEnv(t)
+	path := filepath.Join(t.TempDir(), "multi.yml")
+	// A second `---` document must be a hard error, not silently ignored —
+	// the same silent-degradation class as an unknown key or a null colour.
+	if err := os.WriteFile(path, []byte("heading: \"#abcdef\"\n---\nheading: \"#112233\"\n"), 0o644); err != nil {
+		t.Fatalf("write theme: %v", err)
+	}
+	if _, err := Load(path); err == nil {
+		t.Fatal("a theme file with a second YAML document should error, not apply only the first")
+	}
+}
+
+func TestFromName_Builtins(t *testing.T) {
+	clearLoaderEnv(t)
+	cases := map[string]string{
+		"":      NewDarkTheme().Heading,
+		"dark":  NewDarkTheme().Heading,
+		"LIGHT": NewLightTheme().Heading,
+	}
+	for name, wantHeading := range cases {
+		th, err := FromName(name, t.TempDir())
+		if err != nil {
+			t.Fatalf("FromName(%q): %v", name, err)
+		}
+		if th.Heading != wantHeading {
+			t.Errorf("FromName(%q).Heading = %q, want %q", name, th.Heading, wantHeading)
+		}
+	}
+}
+
+func TestFromName_LoadsFile(t *testing.T) {
+	clearLoaderEnv(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "aurora.yml"), []byte("heading: \"#abcdef\"\n"), 0o644); err != nil {
+		t.Fatalf("write theme: %v", err)
+	}
+	th, err := FromName("aurora", dir)
+	if err != nil {
+		t.Fatalf("FromName: %v", err)
+	}
+	if th.Heading != "#abcdef" {
+		t.Errorf("heading = %q, want #abcdef", th.Heading)
+	}
+}
+
+func TestFromName_MissingFileErrors(t *testing.T) {
+	clearLoaderEnv(t)
+	if _, err := FromName("does-not-exist", t.TempDir()); err == nil {
+		t.Fatal("FromName of a missing file should error, not fall back to dark")
+	}
+}
+
+func TestFromName_OnlyBaseName(t *testing.T) {
+	clearLoaderEnv(t)
+	dir := t.TempDir()
+	// A name with path components is reduced to its base, so it cannot escape
+	// the themes dir.
+	if err := os.WriteFile(filepath.Join(dir, "flat.yml"), []byte("heading: \"#112233\"\n"), 0o644); err != nil {
+		t.Fatalf("write theme: %v", err)
+	}
+	th, err := FromName("../flat", dir)
+	if err != nil {
+		t.Fatalf("FromName: %v", err)
+	}
+	if th.Heading != "#112233" {
+		t.Errorf("heading = %q, want #112233 via the base name", th.Heading)
+	}
+}
+
+func TestLoad_ErrorMessageNamesKey(t *testing.T) {
+	clearLoaderEnv(t)
+	_, err := Load(writeTheme(t, "tool_colors:\n  read: \"oops\"\n"))
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	// The failing key must be named so the user can find the typo.
+	if !strings.Contains(err.Error(), "tool_colors.read") {
+		t.Errorf("error %q does not name the failing key", err)
+	}
+}
+
+// TestLoad_NullKeyRejected pins the absent/null/empty discrimination the
+// loader's yaml.Node decode exists for. A key that is present but parses as
+// null carries NO value: the natural unquoted `heading: #00ffff` (the # starts
+// a comment), a bare `heading:`, and an explicit `~`/`null` all land there.
+// Treating them as omitted would keep the default silently — the same
+// silent-degradation class as an unparseable hex, which the loader already
+// rejects. Every one must be a hard error naming the key and the quoting fix.
+func TestLoad_NullKeyRejected(t *testing.T) {
+	clearLoaderEnv(t)
+	cases := map[string]struct {
+		body string
+		key  string // the key the error must name
+	}{
+		"scalar with a hex comment": {
+			body: "heading: #00ffff\n",
+			key:  "heading",
+		},
+		"scalar bare empty": {
+			body: "detail:\n",
+			key:  "detail",
+		},
+		"scalar explicit tilde": {
+			body: "surround_bg: ~\n",
+			key:  "surround_bg",
+		},
+		"scalar explicit null": {
+			body: "dim: null\n",
+			key:  "dim",
+		},
+		"md_heading null node": {
+			body: "md_heading:\n",
+			key:  "md_heading",
+		},
+		"md_heading null element": {
+			body: "md_heading: [\"#00ffff\", ~, \"#00ffff\", \"#00ffff\", \"#00ffff\", \"#00ffff\"]\n",
+			key:  "md_heading[1]",
+		},
+		"tool_colors null node": {
+			body: "tool_colors:\n",
+			key:  "tool_colors",
+		},
+		"tool_colors null entry": {
+			body: "tool_colors:\n  read:\n",
+			key:  "tool_colors.read",
+		},
+		"role_colors null node": {
+			body: "role_colors:\n",
+			key:  "role_colors",
+		},
+		"role_colors null entry": {
+			body: "role_colors:\n  developer: #00ff88\n",
+			key:  "role_colors.developer",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := Load(writeTheme(t, tc.body))
+			if err == nil {
+				t.Fatalf("Load accepted a null value for %s (body %q)", tc.key, tc.body)
+			}
+			msg := err.Error()
+			if !strings.Contains(msg, tc.key) {
+				t.Errorf("error %q does not name the key %q", msg, tc.key)
+			}
+			if !strings.Contains(msg, "quote the value") {
+				t.Errorf("error %q does not carry the quoting fix", msg)
+			}
+		})
+	}
+}
+
+// TestLoad_AbsentVersusEmptyStillDistinct guards the two legal states the null
+// rejection must not swallow: an omitted key keeps the template value, while an
+// explicit empty string is the documented sentinel (legal only for the two
+// background keys). They decode from the SAME struct, so a regression that
+// collapses them would show up here.
+func TestLoad_AbsentVersusEmptyStillDistinct(t *testing.T) {
+	clearLoaderEnv(t)
+	base := NewDarkTheme()
+	th, err := Load(writeTheme(t, "conversation_bg: \"\"\nsurround_bg: \"\"\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if th.ConversationBg != "" || th.SurroundBg != "" {
+		t.Errorf("explicit empty sentinels lost: conversation_bg=%q surround_bg=%q", th.ConversationBg, th.SurroundBg)
+	}
+	if th.Heading != base.Heading || th.Detail != base.Detail {
+		t.Errorf("omitted keys did not keep the template: heading=%q detail=%q", th.Heading, th.Detail)
+	}
+	// And an explicit empty string outside the two sentinels stays rejected.
+	if _, err := Load(writeTheme(t, "heading: \"\"\n")); err == nil {
+		t.Fatal("Load accepted the empty string for a non-sentinel key")
+	}
+}

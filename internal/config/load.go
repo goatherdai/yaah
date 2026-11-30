@@ -612,6 +612,13 @@ type Config struct {
 	Embedding     EmbeddingConfig            `yaml:"embedding"`
 	Workspace     WorkspaceConfig            `yaml:"workspace"`
 
+	// Theme selects the TUI colour theme: a builtin name ("dark" or "light")
+	// or a file base name under ~/.yaah/themes (e.g. "aurora" loads
+	// ~/.yaah/themes/aurora.yml). Empty uses the environment-detected default.
+	// Resolved by the TUI at startup, not here — a bad theme fails the TUI
+	// launch and never blocks a non-TUI command.
+	Theme string `yaml:"theme"`
+
 	// ExplicitDefaultBudget mirrors the agents.default budget keys the
 	// config file set explicitly (yaah-21uk.8). Not a file key: the
 	// decode above merges the file into the shipped defaults, which

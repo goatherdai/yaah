@@ -35,6 +35,24 @@ func TestLoad_returnsDefaultsWhenFileMissing(t *testing.T) {
 	}
 }
 
+func TestLoad_invalidThemeNameStillLoads(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("YAAH_HOME", tmp)
+	// A theme naming a file that does not exist must NOT fail Load: theme
+	// resolution is TUI-only (resolveTUITheme), so a bad theme fails `yaah tui`
+	// and never blocks `yaah run`, `yaah serve`, or any other command.
+	if err := os.WriteFile(filepath.Join(tmp, "config.yaml"), []byte("theme: does-not-exist\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() with an invalid theme name should still load, got: %v", err)
+	}
+	if cfg.Theme != "does-not-exist" {
+		t.Errorf("Theme = %q, want %q", cfg.Theme, "does-not-exist")
+	}
+}
+
 func TestLoad_parsesYAMLConfig(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("YAAH_HOME", tmp)
@@ -820,5 +838,23 @@ func TestLoad_prunePressureFraction(t *testing.T) {
 				t.Errorf("PrunePressureFraction = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestLoad_themeDecodes pins the new top-level `theme:` key: it must land on
+// Config.Theme, and (via the reflection walk) must not draw an unknown-key
+// warning.
+func TestLoad_themeDecodes(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("YAAH_HOME", tmp)
+	if err := os.WriteFile(filepath.Join(tmp, "config.yaml"), []byte("theme: light\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if cfg.Theme != "light" {
+		t.Errorf("Theme = %q, want light", cfg.Theme)
 	}
 }
