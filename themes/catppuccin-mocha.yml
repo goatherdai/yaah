@@ -1,0 +1,126 @@
+# catppuccin-mocha.yml — Catppuccin Mocha — pastel accents on deep blue-black for yaah
+# Palette: github.com/catppuccin/catppuccin — base #1e1e2e, mauve #cba6f7, pink #f5c2e7, blue #89b4fa
+# Activate with 'theme: catppuccin-mocha' in ~/.yaah/config.yaml.
+# Every value is quoted: an unquoted #RRGGBB parses as a YAML comment.
+
+# Text hierarchy
+heading: "#cba6f7"
+detail: "#b4befe"
+secondary: "#a6adc8"         # subtext0
+dim: "#6c7086"
+
+# Message roles
+user: "#f5c2e7"
+system: "#7f849c"
+error: "#f38ba8"
+
+# Status
+connected: "#a6e3a1"
+
+# Backgrounds
+conversation_bg: "#1e1e2e"
+surround_bg: "#181825"
+
+# Harness wake
+watch_fire: "#f5c2e7"
+
+# Borders
+input_border: "#f5c2e7"
+info_pane_border: "#89dceb"
+tasks_pane_border: "#f9e2af"
+subagents_border: "#cba6f7"
+workflow_pane_border: "#89b4fa"
+conversation_border: "#6c7086"
+
+# Markdown — six heading levels across the accents
+md_heading: ["#f5c2e7", "#fab387", "#f9e2af", "#a6e3a1", "#89dceb", "#cba6f7"]
+md_link: "#89b4fa"
+md_code_fg: "#a6e3a1"
+md_quote_fg: "#a6adc8"
+md_hr: "#6c7086"
+
+# Tool colours — semantic classes (maps merge entry-by-entry)
+tool_colors:
+  # reads / inspection
+  read: "#89dceb"
+  checksum: "#89dceb"
+  tail: "#89dceb"
+  http: "#89dceb"
+  webfetch: "#89dceb"
+  go_test: "#89dceb"
+  go_outline: "#89dceb"
+  go_refactor: "#89dceb"
+  staticcheck: "#89dceb"
+  go_mod: "#89dceb"
+  task: "#89dceb"
+  # writes / file ops
+  write: "#f9e2af"
+  edit: "#f9e2af"
+  append: "#f9e2af"
+  bulk_files: "#f9e2af"
+  copy: "#f9e2af"
+  copy_tree: "#f9e2af"
+  mkdir: "#f9e2af"
+  move: "#f9e2af"
+  move_tree: "#f9e2af"
+  json_query: "#f9e2af"
+  # transforms / patching
+  apply_out: "#cba6f7"
+  patch: "#cba6f7"
+  replace: "#cba6f7"
+  calculate: "#cba6f7"
+  role: "#cba6f7"
+  # search / git / waits
+  find: "#fab387"
+  grep: "#fab387"
+  glob: "#fab387"
+  wait_for: "#fab387"
+  watch: "#fab387"
+  git: "#fab387"
+  diff: "#fab387"
+  bisect: "#fab387"
+  question: "#fab387"
+  # execution / listing
+  ls: "#a6e3a1"
+  file_info: "#a6e3a1"
+  bash: "#a6e3a1"
+  todowrite: "#a6e3a1"
+  # destructive
+  rmdir: "#f38ba8"
+  delete: "#f38ba8"
+  skill: "#f38ba8"
+  # orchestration
+  mcp: "#b4befe"
+  proposal: "#b4befe"
+  supervise: "#b4befe"
+  supervisor: "#b4befe"
+  toolbelt: "#b4befe"
+  background_process: "#b4befe"
+  # workflow / dispatch
+  subagent_jobs: "#89b4fa"
+  workflow_run: "#89b4fa"
+  workflow_list: "#89b4fa"
+  powershell: "#89b4fa"
+  plan: "#89b4fa"
+  list_subagents: "#89b4fa"
+  # memory
+  memory_search: "#f5c2e7"
+  memory_add: "#f5c2e7"
+  memory_update: "#f5c2e7"
+  memory_delete: "#f5c2e7"
+  memory_promote: "#f5c2e7"
+  memory_search_sessions: "#f5c2e7"
+
+# Role colours
+role_colors:
+  analyst: "#89dceb"
+  developer: "#a6e3a1"
+  reviewer: "#f9e2af"
+  tester: "#cba6f7"
+  checker: "#cdd6f4"
+  counter: "#fab387"
+  security_auditor: "#f38ba8"
+  goat-joke-teller: "#f5c2e7"
+  golang-developer: "#a6e3a1"
+  golang-tester: "#94e2d5"
+  grump: "#6c7086"
