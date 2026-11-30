@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.244.1](https://github.com/goatherdai/yaah/compare/v0.244.0...v0.244.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **workflow:** project run-level terminal status/reason into progress (yaah-9drc) ([#587](https://github.com/goatherdai/yaah/issues/587)) ([9731842](https://github.com/goatherdai/yaah/commit/973184269916244ec86e3424d8fee68eafd574e8))
+
+
+### Tests
+
+* **tui:** pin caller-resolved modal colours at the assembly level (yaah-o4ff) ([#586](https://github.com/goatherdai/yaah/issues/586)) ([ca3de86](https://github.com/goatherdai/yaah/commit/ca3de867e280503357444fb111e2287795c7d0b4))
+
 ## [0.244.0](https://github.com/goatherdai/yaah/compare/v0.243.0...v0.244.0) (2026-11-30)
 
 
