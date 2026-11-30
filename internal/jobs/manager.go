@@ -95,12 +95,22 @@ func (m *BackgroundJobs) ResultPage(id string, offset, limit int) (reportpage.Pa
 }
 
 // backgroundJob is the live, mutable tracking record for one background
-// sub-agent. Callers interact with it only through BackgroundJobs methods.
+// sub-agent (or, for a task job, one non-dispatch unit of background work).
+// Callers interact with it only through BackgroundJobs methods.
 type backgroundJob struct {
 	id          string
 	role        string
 	description string
 	startedAt   time.Time
+
+	// dispatch marks a job that runs a sub-agent dispatch (Launch), as opposed
+	// to a task job (LaunchTask: one function call, e.g. a workflow run).
+	// Only a dispatch has the dispatch-only bookkeeping — sub-agent lifecycle
+	// hooks, usage attribution and the Deliver completion envelope. A task job
+	// must not be recorded as a dispatch it is not (bead yaah-w0bd). A
+	// rehydrated record is neither until it runs again, and a finished row
+	// takes no hook path at all.
+	dispatch bool
 
 	// model, world, and usage are written by the runner via context-injected
 	// pointers (WithSubAgentModelPtr / WithSubAgentWorldPtr / WithSubAgentUsage)
@@ -602,24 +612,10 @@ func (m *BackgroundJobs) CloseAndWait(timeout time.Duration) bool {
 // runner closure writes the resolved model and accumulated usage back
 // through context-injected pointers set up here.
 func (m *BackgroundJobs) Launch(callCtx context.Context, runner TaskRunner, role, description, prompt string, params SubAgentParams, timeout time.Duration) (string, error) {
-	m.mu.Lock()
-	if m.MaxConcurrent > 0 {
-		running := 0
-		for _, j := range m.jobs {
-			j.mu.Lock()
-			if !j.finished {
-				running++
-			}
-			j.mu.Unlock()
-		}
-		if running >= m.MaxConcurrent {
-			m.mu.Unlock()
-			return "", fmt.Errorf("delegate: background concurrency limit (%d) reached; wait for a running job to finish or cancel one with subagent_jobs", m.MaxConcurrent)
-		}
+	id, err := m.reserveJobID("delegate")
+	if err != nil {
+		return "", err
 	}
-	m.nextID++
-	id := fmt.Sprintf("bg-%d", m.nextID)
-	m.mu.Unlock()
 
 	// Create the sub-agent span as a child of the dispatching call's
 	// span while it is still alive. We keep this span object and carry
@@ -628,14 +624,9 @@ func (m *BackgroundJobs) Launch(callCtx context.Context, runner TaskRunner, role
 	_, span := observability.StartSubAgent(callCtx, role, description)
 
 	// Cancellation comes from the session root (survives the call/turn),
-	// optionally bounded by the job timeout.
-	jobCtx, jobCancel := context.WithCancel(m.rootCtx)
-	if timeout > 0 {
-		jobCtx, jobCancel = context.WithTimeout(jobCtx, timeout)
-	}
-	// Carry the sub-agent span so child spans created inside the runner
-	// are parented to it, and so the runner can set span attributes.
-	jobCtx = trace.ContextWithSpan(jobCtx, span)
+	// optionally bounded by the job timeout; the span travels on it so child
+	// spans created inside the runner are parented to it.
+	jobCtx, jobCancel := m.newJobContext(span, timeout)
 
 	job := &backgroundJob{
 		id:          id,
@@ -644,6 +635,7 @@ func (m *BackgroundJobs) Launch(callCtx context.Context, runner TaskRunner, role
 		startedAt:   time.Now(),
 		cancel:      jobCancel,
 		done:        make(chan struct{}),
+		dispatch:    true,
 	}
 	// Let the runner closure report its model and usage back into the job.
 	// The model writer is mutex-guarded because snapshot() may read
@@ -675,19 +667,68 @@ func (m *BackgroundJobs) Launch(callCtx context.Context, runner TaskRunner, role
 		}
 	})
 
-	m.mu.Lock()
-	m.jobs[id] = job
-	m.mu.Unlock()
+	m.publish(job)
 
 	jobCtx = seedBackgroundContext(callCtx, jobCtx)
-	go m.run(job, jobCtx, jobCancel, span, runner, prompt, params)
+	go m.run(job, jobCtx, jobCancel, span, func(ctx context.Context) (string, error) {
+		return runner(ctx, prompt, params)
+	})
 
 	return id, nil
 }
 
-// run executes the runner to completion, then finalizes the job's state,
-// tracing, usage, events, and result delivery.
-func (m *BackgroundJobs) run(job *backgroundJob, jobCtx context.Context, jobCancel context.CancelFunc, span trace.Span, runner TaskRunner, prompt string, params SubAgentParams) {
+// reserveJobID applies the concurrency bound and mints the next job id. Both
+// launch entry points pass through it, so a background task counts against
+// MaxConcurrent exactly like a dispatch does and every job shares one id space:
+// a bg-N id names one job whichever entry point minted it. label names the work
+// kind in the refusal, which is the caller's own surface name.
+func (m *BackgroundJobs) reserveJobID(label string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.MaxConcurrent > 0 {
+		running := 0
+		for _, j := range m.jobs {
+			j.mu.Lock()
+			if !j.finished {
+				running++
+			}
+			j.mu.Unlock()
+		}
+		if running >= m.MaxConcurrent {
+			return "", fmt.Errorf("%s: background concurrency limit (%d) reached; wait for a running job to finish or cancel one with subagent_jobs", label, m.MaxConcurrent)
+		}
+	}
+	m.nextID++
+	return fmt.Sprintf("bg-%d", m.nextID), nil
+}
+
+// newJobContext derives a job's context from the session root — never from the
+// dispatching call — so the job survives the tool call and the turn that
+// started it, optionally bounded by timeout. The caller's span is carried on it
+// so spans created inside the job stay parented to the originating trace even
+// after that trace's own dispatch span has ended.
+func (m *BackgroundJobs) newJobContext(span trace.Span, timeout time.Duration) (context.Context, context.CancelFunc) {
+	jobCtx, jobCancel := context.WithCancel(m.rootCtx)
+	if timeout > 0 {
+		jobCtx, jobCancel = context.WithTimeout(jobCtx, timeout)
+	}
+	return trace.ContextWithSpan(jobCtx, span), jobCancel
+}
+
+// publish makes a job visible to status/list/cancel before its goroutine
+// starts, so a caller that immediately asks about the id it was handed always
+// finds it.
+func (m *BackgroundJobs) publish(job *backgroundJob) {
+	m.mu.Lock()
+	m.jobs[job.id] = job
+	m.mu.Unlock()
+}
+
+// run executes the job's work to completion, then finalizes the job's state,
+// tracing, usage, events, and result delivery. work is the runner call for a
+// dispatch and the task's own function for a task job; everything after it is
+// the one lifecycle both kinds share.
+func (m *BackgroundJobs) run(job *backgroundJob, jobCtx context.Context, jobCancel context.CancelFunc, span trace.Span, work func(context.Context) (string, error)) {
 	defer jobCancel()
 	defer close(job.done)
 
@@ -698,7 +739,7 @@ func (m *BackgroundJobs) run(job *backgroundJob, jobCtx context.Context, jobCanc
 		job.fullResult = text
 		job.mu.Unlock()
 	})
-	result, runErr := runner(jobCtx, prompt, params)
+	result, runErr := work(jobCtx)
 	if jobCtx.Err() != nil && runErr == nil {
 		runErr = jobCtx.Err()
 	}
@@ -752,18 +793,26 @@ func (m *BackgroundJobs) run(job *backgroundJob, jobCtx context.Context, jobCanc
 		span.End()
 	}
 
-	if m.OnUsage != nil && (job.usage.TotalTokens > 0 || job.usage.PromptTokens > 0 || job.usage.CompletionTokens > 0) {
-		m.OnUsage(job.usage)
-	}
-	if onEnd := m.endHook(); onEnd != nil {
-		errStr := ""
-		if runErr != nil {
-			errStr = runErr.Error()
+	// Dispatch-only bookkeeping: a task job is not a sub-agent dispatch, so it
+	// has no usage to attribute, publishes no sub-agent lifecycle end event
+	// (there was no start event to pair with), and must not be delivered as a
+	// dispatch attempt — Deliver's consumer records one dispatch-attempt fact
+	// per envelope, which a workflow run is not (bead yaah-w0bd). The wake hook
+	// below IS shared: it is the path that reaches the orchestrator.
+	if job.dispatch {
+		if m.OnUsage != nil && (job.usage.TotalTokens > 0 || job.usage.PromptTokens > 0 || job.usage.CompletionTokens > 0) {
+			m.OnUsage(job.usage)
 		}
-		onEnd(job.id, job.role, job.model, job.description, result, job.duration, errStr, job.worldSnapshot())
+		if onEnd := m.endHook(); onEnd != nil {
+			errStr := ""
+			if runErr != nil {
+				errStr = runErr.Error()
+			}
+			onEnd(job.id, job.role, job.model, job.description, result, job.duration, errStr, job.worldSnapshot())
+		}
 	}
 	snap := job.snapshot()
-	if m.Deliver != nil {
+	if job.dispatch && m.Deliver != nil {
 		// The delivery hook's own contract is the runner's final text: a
 		// proposal lane hands a proposal envelope to the orchestrator. The
 		// completion envelope built from it now reads its head from the

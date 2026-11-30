@@ -118,8 +118,11 @@ func runWorkflowReplay(cmd *cobra.Command, path string, opts workflowRunOptions)
 		Params:       paramsOf(a),
 		Door:         door,
 		ArtifactRoot: opts.artifactRoot,
-		SpecHash:     hash,
-		SpecPath:     path,
+		// A replay re-walks the recorded answers; its artifacts are still
+		// files, so the default root applies here too (yaah-f1ml).
+		WorkspaceRoot: opts.workdir,
+		SpecHash:      hash,
+		SpecPath:      path,
 		// Store stays nil on purpose: the replay reads the original run's
 		// records and writes nothing, and a store would hand it the original
 		// run's namespace to mutate.

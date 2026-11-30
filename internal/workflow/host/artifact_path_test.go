@@ -1,6 +1,7 @@
 package host
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -45,4 +46,65 @@ func TestResolveArtifact(t *testing.T) {
 			t.Error("empty artifact path accepted")
 		}
 	})
+}
+
+// TestDefaultArtifactRoot pins the default root a run uses when no
+// --artifact-root was configured (yaah-f1ml): the workspace's
+// .yaah/workflow-artifacts/<run-id>/ directory.
+func TestDefaultArtifactRoot(t *testing.T) {
+	ws := t.TempDir()
+	t.Run("workspace and minted run id", func(t *testing.T) {
+		// 'workflow:' is the prefix exec mints an unlabelled run id with; ':'
+		// is not a legal filename character on every platform, so the segment
+		// is sanitised rather than joined raw.
+		got := defaultArtifactRoot(ws, "workflow:feature-kickoff")
+		want := filepath.Join(ws, ".yaah", "workflow-artifacts", "workflow-feature-kickoff")
+		if got != want {
+			t.Errorf("root = %q, want %q", got, want)
+		}
+	})
+	t.Run("child run id keeps its frame separator", func(t *testing.T) {
+		got := defaultArtifactRoot(ws, "parent!steps.child")
+		want := filepath.Join(ws, ".yaah", "workflow-artifacts", "parent!steps.child")
+		if got != want {
+			t.Errorf("root = %q, want %q", got, want)
+		}
+	})
+	t.Run("empty workspace means the process working directory", func(t *testing.T) {
+		cwd, err := os.Getwd()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := defaultArtifactRoot("", "run")
+		want := filepath.Join(cwd, ".yaah", "workflow-artifacts", "run")
+		if got != want {
+			t.Errorf("root = %q, want %q", got, want)
+		}
+	})
+	t.Run("unnameable run id has no default", func(t *testing.T) {
+		for _, id := range []string{"", ".", ".."} {
+			if got := defaultArtifactRoot(ws, id); got != "" {
+				t.Errorf("root for run id %q = %q, want no default", id, got)
+			}
+		}
+	})
+}
+
+// TestArtifactRunSegmentStaysOneSegment pins that a caller-written run id can
+// never steer the default root out of the .yaah state tree: separators and
+// traversal are reduced to '-' before the join, so the segment is always one
+// path element.
+func TestArtifactRunSegmentStaysOneSegment(t *testing.T) {
+	for _, id := range []string{"../../etc/passwd", `C:\\windows\\system32`, "/abs/run", "a/b"} {
+		seg, ok := artifactRunSegment(id)
+		if !ok {
+			t.Fatalf("segment for %q was refused; sanitising should keep it nameable", id)
+		}
+		if strings.ContainsAny(seg, `/\\:`) {
+			t.Errorf("segment %q for run id %q still holds a path character", seg, id)
+		}
+		if !filepath.IsLocal(seg) {
+			t.Errorf("segment %q for run id %q is not a local path element", seg, id)
+		}
+	}
 }

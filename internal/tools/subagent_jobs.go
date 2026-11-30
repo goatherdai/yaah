@@ -32,7 +32,7 @@ func (*SubAgentJobsTool) Schema() json.RawMessage {
 			},
 			"job_id": {
 				"type": "string",
-				"description": "Job identifier (from delegate background dispatch result). Required for status, cancel, and wait."
+				"description": "Job identifier: from a delegate background dispatch result, or from a workflow_run call with background set to true. Required for status, cancel, and wait."
 			},
 			"timeout_seconds": {
 				"type": "integer",

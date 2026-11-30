@@ -314,8 +314,11 @@ A `fanout` or `loop` body may be a single node or a list of nodes with unique
 local ids. Inside the body, earlier local ids are in scope; outside, reference
 the container with `steps.<container>.collect` (one value per item or
 iteration) or `steps.<container>.output` (the body's last node).
-`seed_from` starts a fresh dispatch from a sealed workspace; `continue_from`
-maps to `proposal continue` and supersedes the proposal.
+`seed_from` starts a fresh dispatch from a sealed workspace: on a
+proposal-lane delegate the host door resolves the binding to an open
+proposal id and refuses anything else before dispatch (yaah-lsis);
+`continue_from` maps to `proposal continue` and supersedes the proposal,
+and stays declined at the door alongside `fork_from`.
 
 `fanout` subsumes `parallel_all`; `join` covers `parallel`/`race`; `gate` covers
 `gate`/`critique` patterns; `settle` is the proposal-specific primitive no

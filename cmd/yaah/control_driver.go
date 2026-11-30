@@ -84,10 +84,12 @@ func installControlBridges(sess *agentSession, surface control.Surface) {
 				return control.AskQuestions(ctx, surface, entries)
 			}
 		}
-		// The workflow_run tool runs synchronously on the agent's goroutine;
-		// this bridge projects each committed lifecycle event onto the control
-		// surface so the TUI can show per-node progress live instead of only
-		// the report at completion (workflow-in-session Scope B).
+		// The workflow_run tool projects each committed lifecycle event onto the
+		// control surface so the TUI can show per-node progress live instead of
+		// only the report at completion (workflow-in-session Scope B). A
+		// background run (bead yaah-w0bd) projects from the job's own goroutine:
+		// it outlives this call, not the surface, and the surface's channel is
+		// bounded per send rather than per call.
 		if wt, ok := reg.Get(toolcontract.ToolWorkflowRun).(*WorkflowRunTool); ok {
 			wt.progress = func(p exec.ProgressEvent) {
 				if msg := workflowProgressMsg(p); msg != nil {

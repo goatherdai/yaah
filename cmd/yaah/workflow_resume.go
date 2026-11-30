@@ -96,9 +96,9 @@ Flags:
   --spec <path>        resolve this document instead of the recorded path
   --param key=value    bind a declared parameter for resolution (the run's own
                        recorded values are what it executes under)
-  --artifact-root dir  where emit artifact paths are resolved; artifacts are
-                       rewritten from the recorded values, so a partial write is
-                       repaired rather than duplicated
+  --artifact-root dir  where emit artifact paths are resolved; empty uses the
+                       run's own default, .yaah/workflow-artifacts/<run-id>/,
+                       so a partial write is repaired rather than duplicated
   --workflow-root dir  directory call node names resolve against, for the
                        re-ask a resumed call node makes: a child run resumes
                        from its own record under a derived run id, rather than
@@ -115,7 +115,7 @@ Exit codes:
 	opts.bind(cmd, false)
 	cmd.Flags().StringVar(&opts.statePath, "state", "", "state database the run was started against (required)")
 	cmd.Flags().StringVar(&opts.specPath, "spec", "", "resolve this document instead of the recorded spec path")
-	cmd.Flags().StringVar(&opts.artifactRoot, "artifact-root", "", "resolve emit artifact paths under this directory")
+	cmd.Flags().StringVar(&opts.artifactRoot, "artifact-root", "", "resolve emit artifact paths under this directory (default: <working dir>/.yaah/workflow-artifacts/<run-id>)")
 	return cmd
 }
 
@@ -188,10 +188,13 @@ func runWorkflowResume(cmd *cobra.Command, runID string, opts workflowResumeOpti
 		Params:       paramsOf(a),
 		Runner:       run,
 		ArtifactRoot: opts.artifactRoot,
-		Store:        st,
-		SpecHash:     hash,
-		SpecPath:     path,
-		Calls:        a.calls,
+		// The default artifact root is relative to this tree, the same rule
+		// the run command follows.
+		WorkspaceRoot: opts.workdir,
+		Store:         st,
+		SpecHash:      hash,
+		SpecPath:      path,
+		Calls:         a.calls,
 	}
 	// The retained runtime the seam composed for this process's resume, if
 	// any: proposal-lane dispatches and settle nodes need it. A resume of a
