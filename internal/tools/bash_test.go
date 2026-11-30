@@ -212,21 +212,21 @@ func assertTimeoutDescription(t *testing.T, raw json.RawMessage, want ...string)
 // must not tell the model to retry with a larger timeout.
 func TestShellTimeoutError_omitsHintAtCap(t *testing.T) {
 	below := shellTimeoutError("bash", time.Second)
-	if below.MaxSeconds != shellMaxTimeoutSeconds {
-		t.Fatalf("below cap MaxSeconds = %d, want %d", below.MaxSeconds, shellMaxTimeoutSeconds)
+	if below.MaxSeconds != shellMaxTimeoutSeconds || below.AtCap {
+		t.Fatalf("below cap = %+v, want MaxSeconds %d and AtCap false", below, shellMaxTimeoutSeconds)
 	}
 	if !strings.Contains(below.Error(), "retry with timeout=<seconds>") {
 		t.Errorf("below cap error = %q, want the retry hint", below.Error())
 	}
 
 	atCap := shellTimeoutError("powershell", shellMaxTimeoutSeconds*time.Second)
-	if atCap.MaxSeconds != 0 {
-		t.Fatalf("at cap MaxSeconds = %d, want 0 (no hint)", atCap.MaxSeconds)
+	if atCap.MaxSeconds != shellMaxTimeoutSeconds || !atCap.AtCap {
+		t.Fatalf("at cap = %+v, want MaxSeconds %d and AtCap true", atCap, shellMaxTimeoutSeconds)
 	}
 	if strings.Contains(atCap.Error(), "retry with timeout") {
 		t.Errorf("at cap error = %q, must not offer an impossible extension", atCap.Error())
 	}
-	if got, want := atCap.Error(), "powershell: timed out after 10m0s"; got != want {
+	if got, want := atCap.Error(), "powershell: timed out after 10m0s (max 600)"; got != want {
 		t.Errorf("at cap error = %q, want %q", got, want)
 	}
 }

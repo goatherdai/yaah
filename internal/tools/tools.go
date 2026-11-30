@@ -90,14 +90,19 @@ type ToolTimeoutError struct {
 	Tool    string
 	Timeout string
 	// MaxSeconds is the tool's upper bound for an explicit timeout. When it is
-	// set, Error names the override so the caller can retry in one turn
-	// instead of guessing.
+	// set, Error names the cap: below it the message offers the override, and
+	// at it the message states the cap without inviting an impossible retry.
 	MaxSeconds int
+	// AtCap reports that the resolved timeout already equals MaxSeconds.
+	AtCap bool
 }
 
 func (e ToolTimeoutError) Error() string {
 	msg := fmt.Sprintf("%s: timed out after %s", e.Tool, e.Timeout)
-	if e.MaxSeconds > 0 {
+	switch {
+	case e.MaxSeconds > 0 && e.AtCap:
+		msg += fmt.Sprintf(" (max %d)", e.MaxSeconds)
+	case e.MaxSeconds > 0:
 		msg += fmt.Sprintf("; retry with timeout=<seconds> to extend (max %d)", e.MaxSeconds)
 	}
 	return msg
