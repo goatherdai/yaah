@@ -226,7 +226,7 @@ func TestShellTimeoutError_omitsHintAtCap(t *testing.T) {
 	if strings.Contains(atCap.Error(), "retry with timeout") {
 		t.Errorf("at cap error = %q, must not offer an impossible extension", atCap.Error())
 	}
-	if got, want := atCap.Error(), "powershell: timed out after 10m0s (max 600)"; got != want {
+	if got, want := atCap.Error(), "powershell: timed out after 10m0s (max 600 seconds)"; got != want {
 		t.Errorf("at cap error = %q, want %q", got, want)
 	}
 }
