@@ -2,6 +2,7 @@ package types
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -242,6 +243,73 @@ func TestUsageInclusivePromptTokensShapes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := tc.u.InclusivePromptTokens(); got != tc.want {
 				t.Errorf("InclusivePromptTokens() = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestUsageAccumulate(t *testing.T) {
+	tests := []struct {
+		name string
+		base Usage
+		d    Usage
+		want Usage
+	}{
+		{
+			name: "nested details cache reads fold to top level",
+			d:    Usage{PromptTokens: 10, PromptTokensDetails: &PromptTokensDetails{CachedTokens: 90}},
+			want: Usage{PromptTokens: 10, CachedPromptTokens: 90},
+		},
+		{
+			name: "top-level cache reads fold",
+			d:    Usage{PromptTokens: 10, CachedPromptTokens: 90},
+			want: Usage{PromptTokens: 10, CachedPromptTokens: 90},
+		},
+		{
+			name: "both shapes set counts once, not twice",
+			d:    Usage{PromptTokens: 10, CachedPromptTokens: 90, PromptTokensDetails: &PromptTokensDetails{CachedTokens: 90}},
+			want: Usage{PromptTokens: 10, CachedPromptTokens: 90},
+		},
+		{
+			name: "prompt includes cache is sticky true",
+			d:    Usage{PromptTokens: 10, PromptIncludesCache: true},
+			want: Usage{PromptTokens: 10, PromptIncludesCache: true},
+		},
+		{
+			name: "prompt includes cache stays false when the delta says so",
+			d:    Usage{PromptTokens: 10},
+			want: Usage{PromptTokens: 10},
+		},
+		{
+			name: "prompt includes cache stays sticky across deltas",
+			base: Usage{PromptTokens: 5, PromptIncludesCache: true},
+			d:    Usage{CompletionTokens: 5},
+			want: Usage{PromptTokens: 5, CompletionTokens: 5, PromptIncludesCache: true},
+		},
+		{
+			name: "nil completion details stay nil",
+			base: Usage{PromptTokens: 5},
+			d:    Usage{CompletionTokens: 5},
+			want: Usage{PromptTokens: 5, CompletionTokens: 5},
+		},
+		{
+			name: "populated completion details fold field by field",
+			base: Usage{CompletionTokensDetails: &CompletionTokensDetails{ReasoningTokens: 3}},
+			d:    Usage{CompletionTokens: 5, CompletionTokensDetails: &CompletionTokensDetails{ReasoningTokens: 7, AudioTokens: 2, AcceptedPredictionTokens: 1, RejectedPredictionTokens: 4}},
+			want: Usage{CompletionTokens: 5, CompletionTokensDetails: &CompletionTokensDetails{ReasoningTokens: 10, AudioTokens: 2, AcceptedPredictionTokens: 1, RejectedPredictionTokens: 4}},
+		},
+		{
+			name: "populated completion details onto nil base",
+			d:    Usage{CompletionTokensDetails: &CompletionTokensDetails{ReasoningTokens: 7}},
+			want: Usage{CompletionTokensDetails: &CompletionTokensDetails{ReasoningTokens: 7}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := tt.base
+			got.Accumulate(tt.d)
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Accumulate(%+v) over base %+v = %+v, want %+v", tt.d, tt.base, got, tt.want)
 			}
 		})
 	}

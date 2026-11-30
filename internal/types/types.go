@@ -174,6 +174,39 @@ func (u Usage) CacheTokens() int {
 	return 0
 }
 
+// Accumulate folds delta's billable counters into u — the one usage fold
+// yaah's accumulators share, from the streaming chunk merger to the loop's
+// running totals, the recovery ledger, and the sub-agent context accumulator.
+// Cache reads normalize through CacheTokens so the nested-details and
+// top-level shapes fold identically without double-counting; an aggregate's
+// PromptTokensDetails stays nil for the same reason. PromptIncludesCache is
+// sticky: once any contributor says the prompt already included cached
+// tokens, the aggregate keeps saying so. Completion tokens details fold field
+// by field: wire usage from OpenAI-compatible reasoning models carries them,
+// and the one fold is where they survive into aggregates (the helpers this
+// replaced — all but the recovery ledger — used to discard them, which is
+// the single deliberate behavior change of the collapse).
+func (u *Usage) Accumulate(delta Usage) {
+	u.PromptTokens += delta.PromptTokens
+	u.CompletionTokens += delta.CompletionTokens
+	u.TotalTokens += delta.TotalTokens
+	if delta.PromptIncludesCache {
+		u.PromptIncludesCache = true
+	}
+	if cached := delta.CacheTokens(); cached > 0 {
+		u.CachedPromptTokens += cached
+	}
+	if d := delta.CompletionTokensDetails; d != nil {
+		if u.CompletionTokensDetails == nil {
+			u.CompletionTokensDetails = &CompletionTokensDetails{}
+		}
+		u.CompletionTokensDetails.ReasoningTokens += d.ReasoningTokens
+		u.CompletionTokensDetails.AudioTokens += d.AudioTokens
+		u.CompletionTokensDetails.AcceptedPredictionTokens += d.AcceptedPredictionTokens
+		u.CompletionTokensDetails.RejectedPredictionTokens += d.RejectedPredictionTokens
+	}
+}
+
 // InclusivePromptTokens returns the cache-INCLUSIVE prompt total for
 // display and GenAI semantic conventions. The shape comes from
 // PromptIncludesCache, set by the provider client, rather than from

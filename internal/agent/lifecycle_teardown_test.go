@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/pubsub"
+	"github.com/goatherdai/yaah/internal/types"
 )
 
 // logBrokerDrops is the retiring broker generation's only production reader
@@ -137,5 +138,103 @@ func TestPublishDoneReportsDrops(t *testing.T) {
 		}
 	default:
 		t.Error("wedge setup failed: the filler event is not in the subscription")
+	}
+}
+
+// TestPublishDoneMergesCompletionDetails pins the Done event's completion
+// details: the reasoning count comes from the loop's own ledger, every other
+// detail field survives from what Usage.Accumulate folded off the wire, and
+// the event never aliases loop state (the merge writes a clone, so the
+// state's own details are untouched after teardown).
+func TestPublishDoneMergesCompletionDetails(t *testing.T) {
+	broker := pubsub.NewBroker[Event]()
+	t.Cleanup(broker.Close)
+	sub := broker.Subscribe("done-probe", 1)
+
+	l := &Loop{}
+	l.broker = broker
+	l.brokerView = NewBrokerView(broker, NoopView{})
+	t.Cleanup(func() {
+		if !l.brokerClosed {
+			l.brokerView.Close()
+		}
+	})
+
+	// Wire usage folded audio/prediction details into the aggregate; the
+	// loop's reasoning ledger deliberately disagrees with the folded
+	// reasoning count so the merge can be observed, not guessed.
+	l.State.TotalTokens = types.Usage{
+		PromptTokens:     100,
+		CompletionTokens: 50,
+		TotalTokens:      150,
+		CompletionTokensDetails: &types.CompletionTokensDetails{
+			ReasoningTokens:          111,
+			AudioTokens:              2,
+			AcceptedPredictionTokens: 3,
+			RejectedPredictionTokens: 4,
+		},
+	}
+	l.State.TotalReasoningTokens = 1800
+
+	response := "done"
+	var runErr error
+	l.publishDone(&response, &runErr)
+
+	done, ok := (<-sub).(*DoneEvent)
+	if !ok {
+		t.Fatalf("expected a DoneEvent, got %T", done)
+	}
+	d := done.Usage.CompletionTokensDetails
+	if d == nil {
+		t.Fatal("Done event carries no completion details")
+	}
+	if d.ReasoningTokens != 1800 {
+		t.Errorf("ReasoningTokens = %d, want the ledger value 1800", d.ReasoningTokens)
+	}
+	if d.AudioTokens != 2 || d.AcceptedPredictionTokens != 3 || d.RejectedPredictionTokens != 4 {
+		t.Errorf("folded detail fields lost: audio=%d accepted=%d rejected=%d, want 2/3/4", d.AudioTokens, d.AcceptedPredictionTokens, d.RejectedPredictionTokens)
+	}
+	if state := l.State.TotalTokens.CompletionTokensDetails; state == nil || state.ReasoningTokens != 111 {
+		t.Errorf("loop state aliased through the event copy: %+v, want the original folded details", state)
+	}
+}
+
+// TestPublishDoneClonesDetailsWithoutReasoning pins the other aliasing half:
+// details folded off the wire with NO reasoning ledger still must not share
+// the loop's pointer — the clone cannot ride on TotalReasoningTokens > 0.
+func TestPublishDoneClonesDetailsWithoutReasoning(t *testing.T) {
+	broker := pubsub.NewBroker[Event]()
+	t.Cleanup(broker.Close)
+	sub := broker.Subscribe("done-probe", 1)
+
+	l := &Loop{}
+	l.broker = broker
+	l.brokerView = NewBrokerView(broker, NoopView{})
+	t.Cleanup(func() {
+		if !l.brokerClosed {
+			l.brokerView.Close()
+		}
+	})
+
+	// An audio-only response: details exist, the reasoning ledger does not.
+	l.State.TotalTokens = types.Usage{
+		PromptTokens:            100,
+		CompletionTokensDetails: &types.CompletionTokensDetails{AudioTokens: 2},
+	}
+
+	response := "done"
+	var runErr error
+	l.publishDone(&response, &runErr)
+
+	done, ok := (<-sub).(*DoneEvent)
+	if !ok {
+		t.Fatalf("expected a DoneEvent, got %T", done)
+	}
+	d := done.Usage.CompletionTokensDetails
+	if d == nil || d.AudioTokens != 2 {
+		t.Fatalf("Done event lost the folded details: %+v, want AudioTokens 2", d)
+	}
+	if d == l.State.TotalTokens.CompletionTokensDetails {
+		t.Error("Done event shares the loop state's details pointer; want an independent clone")
 	}
 }
