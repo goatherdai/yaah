@@ -287,6 +287,44 @@ func TestServer_sessionListPagingAndFilterValidation(t *testing.T) {
 	})
 }
 
+// TestServer_retireSessionJoinsDoneOnlyRun pins the join for the done-only
+// runningPrompt that prompt.go leaves behind when the prompt has returned
+// but its goroutine is still flushing updates: cancel is nil there, so
+// the pre-refactor code skipped the join and could free the session under
+// a still-unwinding goroutine. retireSession must wait for runDone (within
+// stopRunJoinTimeout) before freeing the session.
+func TestServer_retireSessionJoinsDoneOnlyRun(t *testing.T) {
+	runDone := make(chan struct{})
+	sess := &fakeSession{id: "sess-test"}
+	s := &Server{
+		logf:     func(string, ...any) {},
+		sessions: map[string]*sessionState{"sess-test": {id: "sess-test", sess: sess, run: &runningPrompt{done: runDone}}},
+	}
+	st := s.sessions["sess-test"]
+
+	freed := make(chan struct{})
+	go func() {
+		s.retireSession(st)
+		close(freed)
+	}()
+
+	select {
+	case <-freed:
+		t.Fatal("retireSession freed the session while the done-only run was still unwinding")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	close(runDone)
+	select {
+	case <-freed:
+	case <-time.After(stopRunJoinTimeout + time.Second):
+		t.Fatal("retireSession did not free the session after the run unwound")
+	}
+	if n := sess.closedCount(); n != 1 {
+		t.Fatalf("session closed %d time(s), want 1", n)
+	}
+}
+
 // TestServer_sessionCloseCancelsInFlightAndFrees pins the close
 // contract: an in-flight prompt resolves cancelled, the close request
 // answers {}, the underlying session is freed, and the retired id is no

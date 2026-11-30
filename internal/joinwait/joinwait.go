@@ -1,7 +1,8 @@
 // Package joinwait owns the one cancel-then-bounded-join helper shared by
 // the ACP server teardown and the background-jobs manager. Three call
-// sites previously carried the same cancel/wait-with-timer block, with the
-// same timeout and log message (yaah-70ay.9).
+// sites previously carried the same cancel/wait-with-timer shape: the two
+// ACP sites shared the timeout and log line, the jobs manager supplied its
+// own bound with no logging (yaah-70ay.9).
 package joinwait
 
 import "time"
