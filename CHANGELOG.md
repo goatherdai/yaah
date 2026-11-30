@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.241.0](https://github.com/goatherdai/yaah/compare/v0.240.1...v0.241.0) (2026-11-30)
+
+
+### Features
+
+* **tui:** workflow runs render as a single tool line + dedicated Workflow pane (yaah-aez5) ([#577](https://github.com/goatherdai/yaah/issues/577)) ([d8739ad](https://github.com/goatherdai/yaah/commit/d8739ad0c323d6f8154006042ed068e923c82206))
+
 ## [0.240.1](https://github.com/goatherdai/yaah/compare/v0.240.0...v0.240.1) (2026-11-30)
 
 
