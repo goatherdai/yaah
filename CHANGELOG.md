@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.244.0](https://github.com/goatherdai/yaah/compare/v0.243.0...v0.244.0) (2026-11-30)
+
+
+### Features
+
+* **tui:** theme-derived default foregrounds — light surfaces render readable (yaah-mug9) ([#584](https://github.com/goatherdai/yaah/issues/584)) ([2028d89](https://github.com/goatherdai/yaah/commit/2028d8908a035b2231ed6f0945b78d77df5f0fed))
+
 ## [0.243.0](https://github.com/goatherdai/yaah/compare/v0.242.0...v0.243.0) (2026-11-30)
 
 
