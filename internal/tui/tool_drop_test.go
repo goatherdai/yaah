@@ -94,7 +94,7 @@ func saturate(t *testing.T, ui *App) func() {
 	// at cleanup (drainUIEvents stops it and waits for the goroutine to
 	// exit), which would hang instead of reporting the failure.
 	var once sync.Once
-	release := func() {
+	release := func(fatal bool) {
 		t.Helper()
 		close(releaseConsumer)
 		for i := 0; i < uiMaxDirectFallbacks; i++ {
@@ -108,11 +108,18 @@ func saturate(t *testing.T, ui *App) func() {
 			time.Sleep(time.Millisecond)
 		}
 		if n := len(ui.uiEventCh); n != 0 {
-			t.Fatalf("the UI queue did not drain: %d events left", n)
+			// In-test restore is fatal; the cleanup path must stay non-fatal:
+			// t.Fatalf's runtime.Goexit aborts the remaining cleanups, skipping
+			// the drain-join registered earlier (which runs later) and leaking
+			// the consumer into the next test (yaah-aamw, Robin r1 Medium).
+			if fatal {
+				t.Fatalf("the UI queue did not drain: %d events left", n)
+			}
+			t.Errorf("the UI queue did not drain: %d events left", n)
 		}
 	}
-	t.Cleanup(func() { once.Do(release) })
-	return func() { once.Do(release) }
+	t.Cleanup(func() { once.Do(func() { release(false) }) })
+	return func() { once.Do(func() { release(true) }) }
 }
 
 // TestDroppedToolEndIsCountedAsDroppedEndNotSwept pins the accounting of a

@@ -47,6 +47,15 @@ func startDrainUIEvents(t testing.TB, ui *App) func() {
 			case <-done:
 				return
 			case ev := <-ui.uiEventCh:
+				// A closed done wins over a queued event: select may pick either
+				// ready case, so re-check done before painting — else an event
+				// left at test end could run after the test finished (yaah-aamw,
+				// Robin r1 Low).
+				select {
+				case <-done:
+					return
+				default:
+				}
 				if ev.fn != nil {
 					ev.fn()
 				}
@@ -123,9 +132,9 @@ func TestSetEphemeral_StaleTimerDoesNotClearNewerMessage(t *testing.T) {
 	ui := newTestUI()
 	drainUIEvents(t, ui)
 
-	ui.SetEphemeral("first")
+	onUI(t, ui, func() { ui.SetEphemeral("first") })
 	time.Sleep(5 * time.Millisecond) // let gen-1 timer get close to firing
-	ui.SetEphemeral("second")
+	onUI(t, ui, func() { ui.SetEphemeral("second") })
 
 	// Wait well past both timers.
 	time.Sleep(3 * ephemeralTTL)
@@ -143,7 +152,7 @@ func TestSetEphemeral_ClearsAfterTTL(t *testing.T) {
 	ui := newTestUI()
 	drainUIEvents(t, ui)
 
-	ui.SetEphemeral("only")
+	onUI(t, ui, func() { ui.SetEphemeral("only") })
 	time.Sleep(3 * ephemeralTTL)
 
 	if got := probeEphemeral(t, ui); got != "" {
