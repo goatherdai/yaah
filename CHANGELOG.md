@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.246.1](https://github.com/goatherdai/yaah/compare/v0.246.0...v0.246.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **themes:** readable dim for nord and builtin light + [#591](https://github.com/goatherdai/yaah/issues/591) review follow-ups (yaah-b2sg) ([#594](https://github.com/goatherdai/yaah/issues/594)) ([58c2796](https://github.com/goatherdai/yaah/commit/58c27967f5399cd2289f997a2c07b3a3a3195e96))
+
 ## [0.246.0](https://github.com/goatherdai/yaah/compare/v0.245.0...v0.246.0) (2026-11-30)
 
 
