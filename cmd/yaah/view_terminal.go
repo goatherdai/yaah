@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"github.com/goatherdai/yaah/internal/agent"
-	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/spinner"
 	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/types"
@@ -80,13 +79,14 @@ func (v *terminalView) HandleEvent(evt agent.Event) {
 		// Render the summary the pass produced (yaah-1061): the REPL user
 		// can read what replaced the context, like the TUI card and the
 		// manual :compact block. A pass that compacted nothing is
-		// stats-only (the TUI's skipped-pass rule); the trim fallback
-		// appends the shared no-summary note instead of staying silent.
+		// stats-only (the TUI's skipped-pass rule); the trim fallback gets
+		// a plain terminal line — NoSummaryNote's card-header form is
+		// built to suffix a header, not to follow "summary:".
 		if e.OldMsgCount > 0 {
 			if e.Summary != "" {
 				fmt.Fprintf(os.Stderr, "  summary:\n%s\n", e.Summary)
 			} else {
-				fmt.Fprintf(os.Stderr, "  summary:%s\n", control.NoSummaryNote)
+				fmt.Fprintf(os.Stderr, "  summary: no summary produced\n")
 			}
 		}
 	case *agent.SubAgentStartEvent:
