@@ -32,6 +32,14 @@ func (t *App) watchPromptDone(done <-chan struct{}, expire func()) {
 	stop := t.bgDone
 	t.bgMu.Unlock()
 	go func() {
+		if stop == nil {
+			// Embedded use before Run initialized bgDone: no app lifetime
+			// to bind to. Wait on Done alone — selecting on a nil channel
+			// would park this goroutine forever (Robin round 5, yaah-i8a8).
+			<-done
+			expire()
+			return
+		}
 		select {
 		case <-done:
 			expire()

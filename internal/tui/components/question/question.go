@@ -59,6 +59,11 @@ var current atomic.Pointer[Modal]
 // surround. The header keeps its yellow accent and the selected-item colors
 // stay fixed, both readable in every variant.
 //
+// Show assumes a single live App per process: the stale-expiry identity
+// guard (current) is package-level, so two Apps sharing this component
+// would interfere with each other's page bookkeeping (yaah runs one TUI
+// App; Robin round 5, yaah-i8a8).
+//
 // The returned expire removes the modal without answering, reporting whether
 // it was still open: the asker stopped waiting (timeout, cancelled run), so
 // the dialog must not stay on screen looking answerable (yaah-i8a8). Call it

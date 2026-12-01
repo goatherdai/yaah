@@ -43,6 +43,11 @@ var current atomic.Pointer[tview.Modal]
 // it was still open: the asker stopped waiting (timeout, cancelled run), so
 // the dialog must not stay on screen looking decidable (yaah-i8a8). Call it
 // on the UI goroutine; focus bookkeeping belongs to the caller.
+//
+// Show assumes a single live App per process: the stale-decision identity
+// guard (current) is package-level, so two Apps sharing this component
+// would interfere with each other's page bookkeeping (yaah runs one TUI
+// App; Robin round 5, yaah-i8a8).
 func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswer func(bool), bg, fg, accent tcell.Color) (expire func() bool) {
 	text := fmt.Sprintf("%s\n\n"+
 		"%s %s\n"+

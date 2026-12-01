@@ -107,6 +107,8 @@ All events use a single `sseWireEvent` struct with a `type` discriminator:
 | `ctrl.error` | Agent → Browser | Error messages |
 | `ctrl.question` | Agent → Browser → Agent | Interactive question modal |
 | `ctrl.approval` | Agent → Browser → Agent | Tool approval modal |
+| `ctrl.question_expired` | Agent → Browser | Question asker stopped waiting (timeout/cancel/teardown); dismiss the dialog (yaah-i8a8) |
+| `ctrl.approval_expired` | Agent → Browser | Approval asker stopped waiting; dismiss the dialog (yaah-i8a8) |
 | `ctrl.todos` | Agent → Browser | Todo list update |
 | `ctrl.context` | Agent → Browser | Context window fill percentage |
 | `ctrl.models` | Agent → Browser | Available model list |
@@ -129,8 +131,12 @@ stream. It handles:
 - **Questions** (`CtrlQuestion`): Generates a unique answer ID, registers a
   channel in the `answerMap`, and sends the question to the browser. The
   browser's answer is routed back through `POST /api/action` → `answerMap.deliver`.
+  When the asker stops waiting — its `Done` channel closes (decision timeout,
+  cancelled run) or the stream is torn down — the ID is released and a
+  `ctrl.question_expired` frame tells the browser to dismiss the dialog
+  (yaah-i8a8).
 - **Approvals** (`CtrlApproval`): Same pattern as questions, but the answer
-  is `"true"` or `"false"`.
+  is `"true"` or `"false"` and the expiry frame is `ctrl.approval_expired`.
 - **Todos** (`CtrlTodos`): Serialized as `wireTodo` items and sent to the
   browser for inline rendering.
 - **Context** (`CtrlContextInfo`): Token/Window ratio displayed as a
