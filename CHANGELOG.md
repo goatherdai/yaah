@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.250.0](https://github.com/goatherdai/yaah/compare/v0.249.2...v0.250.0) (2026-12-01)
+
+
+### Features
+
+* **tui:** themeable MCP tool label and tool detail colours (yaah-1616.8) ([#612](https://github.com/goatherdai/yaah/issues/612)) ([b9178ad](https://github.com/goatherdai/yaah/commit/b9178adbeec7d4fb11ca42de5d1203988e10c7d6))
+
+
+### Tests
+
+* **tui:** fix pre-existing test-harness data races under -race (yaah-aamw) ([#610](https://github.com/goatherdai/yaah/issues/610)) ([04d76b5](https://github.com/goatherdai/yaah/commit/04d76b5c207483907da3914baa5cf1fcffcd0849))
+
 ## [0.249.2](https://github.com/goatherdai/yaah/compare/v0.249.1...v0.249.2) (2026-12-01)
 
 
