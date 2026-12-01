@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -8,18 +9,35 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/goatherdai/yaah/internal/agent"
+	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/tui/components/activity"
 )
 
 // stop_test.go — the yaah-ny97 stop interaction: Esc arming, the stop line
 // (pending → terminal, one row), and the Ctrl-C confirm dialog.
 
-// The two renderings of the stop line. The pending one is asserted only in the
-// window between the stop request and the turn's DoneEvent, so the strings stay
-// local to the tests that pin that transition.
+// The three renderings of the stop line. The pending one is asserted only in
+// the window between the stop request and the turn's end, so the strings stay
+// local to the tests that pin that transition. There are two terminals because
+// the outcome decides which one is honest: the halt landed, or the turn ended
+// without it (yaah-e4j8).
 const (
-	stopPendingText  = "◌ interrupting"
-	stopTerminalText = "⏹ interrupted"
+	stopPendingText     = "◌ interrupting"
+	stopInterruptedText = "⏹ interrupted"
+	stopEndedText       = "⏹ turn ended"
 )
+
+// stopRowText returns the raw text of the transcript row carrying marker — tags
+// included, so a test can pin the row's style class and not just its word. Must
+// run on the UI goroutine (it reads the model).
+func stopRowText(ui *App, marker string) string {
+	for i := 0; i < ui.tr.Len(); i++ {
+		if txt := ui.tr.ItemAt(i).Text; strings.Contains(txt, marker) {
+			return txt
+		}
+	}
+	return ""
+}
 
 // TestEscapeIdleIsNoOp: with no turn running, Esc neither fires the stop
 // hooks nor arms — there is nothing to stop and nothing to arm against.
@@ -93,7 +111,7 @@ func TestRequestStopEchoesAndFires(t *testing.T) {
 
 	waitForUI(t, ui, func() bool {
 		painted := ui.tr.PaintedText()
-		return strings.Contains(painted, stopPendingText) && !strings.Contains(painted, stopTerminalText)
+		return strings.Contains(painted, stopPendingText) && !strings.Contains(painted, stopInterruptedText)
 	}, "the stop line never landed as in-progress")
 
 	// Waited, not fire-and-forget: the done-first drain consumer drops events
@@ -103,6 +121,11 @@ func TestRequestStopEchoesAndFires(t *testing.T) {
 	onUI(t, ui, func() {
 		if got := strings.Count(ui.tr.PaintedText(), stopPendingText); got != 1 {
 			t.Errorf("the stop line rendered %d times, want exactly 1", got)
+		}
+		// The pending form is chrome: it wears the dim style, not the user
+		// style the delivered halt earns (yaah-e4j8).
+		if got, want := stopRowText(ui, stopPendingText), ui.Theme.Tag(ui.Theme.Dim, stopPendingText); got != want {
+			t.Errorf("pending stop row = %q, want %q (dim chrome)", got, want)
 		}
 		// The hook runs synchronously inside requestStop; the stop line is the
 		// queued evidence that it ran.
@@ -143,7 +166,7 @@ func TestDoneEventInterruptedSealsWithoutDialog(t *testing.T) {
 
 	waitForUI(t, ui, func() bool {
 		painted := ui.tr.PaintedText()
-		return strings.Contains(painted, "the partial answer") && strings.Contains(painted, stopTerminalText)
+		return strings.Contains(painted, "the partial answer") && strings.Contains(painted, stopInterruptedText)
 	}, "the interrupted stop line never landed under the partial")
 
 	// Waited, not fire-and-forget: the done-first drain consumer drops events
@@ -152,7 +175,7 @@ func TestDoneEventInterruptedSealsWithoutDialog(t *testing.T) {
 	// until the check has run on the UI loop.
 	onUI(t, ui, func() {
 		painted := ui.tr.PaintedText()
-		if got := strings.Count(painted, stopTerminalText); got != 1 {
+		if got := strings.Count(painted, stopInterruptedText); got != 1 {
 			t.Errorf("stop line rendered %d times, want exactly 1: %q", got, painted)
 		}
 		if strings.Contains(painted, stopPendingText) {
@@ -163,6 +186,10 @@ func TestDoneEventInterruptedSealsWithoutDialog(t *testing.T) {
 		}
 		if ui.stopArmed() {
 			t.Error("a stale arm survived the turn's DoneEvent")
+		}
+		// The fallback row is the operator's marker: it wears the user style.
+		if got, want := stopRowText(ui, stopInterruptedText), ui.Theme.Tag(ui.Theme.User, stopInterruptedText); got != want {
+			t.Errorf("fallback stop row = %q, want %q (user style)", got, want)
 		}
 	})
 }
@@ -187,7 +214,7 @@ func TestStopLineTransitionsInPlace(t *testing.T) {
 	var itemsBefore int
 	onUI(t, ui, func() {
 		painted := ui.tr.PaintedText()
-		if strings.Contains(painted, stopTerminalText) {
+		if strings.Contains(painted, stopInterruptedText) {
 			t.Errorf("the stop line claimed the interrupt landed before the turn ended: %q", painted)
 		}
 		if got := strings.Count(painted, stopPendingText); got != 1 {
@@ -198,7 +225,7 @@ func TestStopLineTransitionsInPlace(t *testing.T) {
 
 	ui.HandleEvent(&agent.DoneEvent{Response: "the partial", Interrupted: true, ContextWindow: 8000})
 	waitForUI(t, ui, func() bool {
-		return strings.Contains(ui.tr.PaintedText(), stopTerminalText)
+		return strings.Contains(ui.tr.PaintedText(), stopInterruptedText)
 	}, "the stop line never settled to the terminal marker")
 
 	onUI(t, ui, func() {
@@ -206,7 +233,7 @@ func TestStopLineTransitionsInPlace(t *testing.T) {
 		if strings.Contains(painted, stopPendingText) {
 			t.Errorf("the in-progress stop line survived the settle: %q", painted)
 		}
-		if got := strings.Count(painted, stopTerminalText); got != 1 {
+		if got := strings.Count(painted, stopInterruptedText); got != 1 {
 			t.Errorf("terminal stop line rendered %d times, want exactly 1 (one stop, one line): %q", got, painted)
 		}
 		if got := ui.tr.Len(); got != itemsBefore {
@@ -215,13 +242,21 @@ func TestStopLineTransitionsInPlace(t *testing.T) {
 		if got := strings.Count(painted, "the partial"); got != 1 {
 			t.Errorf("the partial rendered %d times, want exactly 1", got)
 		}
+		// The delivered halt is the operator's doing, so the settled row wears
+		// the user style; the pending form was dim chrome (yaah-e4j8).
+		if got, want := stopRowText(ui, stopInterruptedText), ui.Theme.Tag(ui.Theme.User, stopInterruptedText); got != want {
+			t.Errorf("settled stop row = %q, want %q (user style)", got, want)
+		}
 	})
 }
 
 // TestStopLineSettlesWhenTheTurnEndsUninterrupted pins the honesty rule: a stop
-// request whose interrupt never landed (the turn finished on its own) still
-// ends with the turn — leaving "interrupting" behind would claim, forever, that
-// a halt is in flight (yaah-e4j8).
+// request whose interrupt never landed (the turn finished on its own, the hook
+// found nothing to stop) still ends with the turn — leaving "interrupting"
+// behind would claim, forever, that a halt is in flight — but it must not claim
+// the halt TOOK EFFECT either. The row settles in place to the neutral terminal,
+// so a full answer is never followed by a false "interrupted" (yaah-e4j8,
+// internal review F1).
 func TestStopLineSettlesWhenTheTurnEndsUninterrupted(t *testing.T) {
 	ui := gateApp()
 	drainUIEvents(t, ui)
@@ -231,14 +266,124 @@ func TestStopLineSettlesWhenTheTurnEndsUninterrupted(t *testing.T) {
 		return strings.Contains(ui.tr.PaintedText(), stopPendingText)
 	}, "the stop line never landed as in-progress")
 
-	ui.HandleEvent(&agent.DoneEvent{ContextWindow: 8000})
+	var itemsBefore int
+	onUI(t, ui, func() { itemsBefore = ui.tr.Len() })
+
+	ui.HandleEvent(&agent.DoneEvent{Response: "a full answer", ContextWindow: 8000})
 	waitForUI(t, ui, func() bool {
-		return strings.Contains(ui.tr.PaintedText(), stopTerminalText)
+		return strings.Contains(ui.tr.PaintedText(), stopEndedText)
 	}, "the stop line never settled at a turn end that was not interrupted")
 
 	onUI(t, ui, func() {
-		if got := strings.Count(ui.tr.PaintedText(), stopTerminalText); got != 1 {
-			t.Errorf("stop line rendered %d times, want exactly 1", got)
+		painted := ui.tr.PaintedText()
+		if strings.Contains(painted, stopInterruptedText) {
+			t.Errorf("a turn that finished on its own recorded an interrupt that never happened: %q", painted)
+		}
+		if got := strings.Count(painted, stopEndedText); got != 1 {
+			t.Errorf("neutral terminal rendered %d times, want exactly 1: %q", got, painted)
+		}
+		if strings.Contains(painted, stopPendingText) {
+			t.Errorf("the in-progress stop line outlived its turn: %q", painted)
+		}
+		// The neutral terminal keeps the chrome styling: the operator's demand
+		// is not what ended this turn (yaah-e4j8).
+		if got, want := stopRowText(ui, stopEndedText), ui.Theme.Tag(ui.Theme.Dim, stopEndedText); got != want {
+			t.Errorf("neutral stop row = %q, want %q (dim chrome)", got, want)
+		}
+		// Settled in place, and the response still landed: one row, never two.
+		if got := ui.tr.Len(); got != itemsBefore+1 {
+			t.Errorf("turn end grew the log %d -> %d; the settle must be in place", itemsBefore, got)
+		}
+	})
+}
+
+// TestStopLineSettlesAtTheControlErrorBoundary pins the second declared turn
+// boundary (activity_state.go: Done AND a control error land on Idle). A turn
+// that ends on a control error without a DoneEvent used to leave "interrupting"
+// on screen forever, and the dedupe then silently reused that dead row for every
+// later stop (yaah-e4j8, internal review F2).
+func TestStopLineSettlesAtTheControlErrorBoundary(t *testing.T) {
+	ui := gateApp()
+	drainUIEvents(t, ui)
+
+	ui.queueUpdate(func() { ui.requestStop() })
+	waitForUI(t, ui, func() bool {
+		return strings.Contains(ui.tr.PaintedText(), stopPendingText)
+	}, "the stop line never landed as in-progress")
+
+	onUI(t, ui, func() {
+		ui.handleControlMsg(&control.Error{Err: errors.New("provider exploded")})
+	})
+	waitForUI(t, ui, func() bool {
+		return strings.Contains(ui.tr.PaintedText(), "provider exploded")
+	}, "the control error never landed")
+
+	onUI(t, ui, func() {
+		painted := ui.tr.PaintedText()
+		if strings.Contains(painted, stopPendingText) {
+			t.Errorf("a stop line was left claiming a halt is in flight after the turn ended: %q", painted)
+		}
+		if strings.Contains(painted, stopInterruptedText) {
+			t.Errorf("the error boundary claimed an interrupt that never landed: %q", painted)
+		}
+		if got := strings.Count(painted, stopEndedText); got != 1 {
+			t.Errorf("neutral terminal rendered %d times, want exactly 1: %q", got, painted)
+		}
+		if got := ui.ActivityState(); got != activity.Idle {
+			t.Errorf("the error boundary did not land on Idle: state = %v", got)
+		}
+	})
+}
+
+// TestSecondStopReanchorsBelowTheStreamedPartial pins the re-anchor rule
+// (yaah-e4j8, internal review F3): the echo flushes the streamed partial ahead of
+// the row, so a second demand (:stop, Esc Esc Esc Esc) must carry its marker
+// below that text — a marker left where it was would sit above content it did
+// not stop — while staying one row.
+func TestSecondStopReanchorsBelowTheStreamedPartial(t *testing.T) {
+	ui := gateApp()
+	drainUIEvents(t, ui)
+
+	ui.HandleEvent(&agent.TokenDeltaEvent{Text: "first part"})
+	ui.queueUpdate(func() { ui.requestStop() })
+	waitForUI(t, ui, func() bool {
+		return strings.Contains(ui.tr.PaintedText(), stopPendingText)
+	}, "the stop line never landed as in-progress")
+
+	// More text streams in, then a second demand flushes it.
+	ui.HandleEvent(&agent.TokenDeltaEvent{Text: " second part"})
+	ui.queueUpdate(func() { ui.requestStop() })
+	waitForUI(t, ui, func() bool {
+		return strings.Contains(ui.tr.PaintedText(), "second part")
+	}, "the second demand never flushed the partial")
+
+	onUI(t, ui, func() {
+		painted := ui.tr.PaintedText()
+		if got := strings.Count(painted, stopPendingText); got != 1 {
+			t.Errorf("two demands of one turn rendered %d stop lines, want exactly 1: %q", got, painted)
+		}
+		marker, streamed := strings.Index(painted, stopPendingText), strings.Index(painted, "second part")
+		if marker < 0 || streamed < 0 || marker < streamed {
+			t.Errorf("the stop marker sits above text it did not stop: %q", painted)
+		}
+		if got := ui.tr.ItemAt(ui.tr.Len() - 1).Text; !strings.Contains(got, stopPendingText) {
+			t.Errorf("the stop row is not the last item: %q", got)
+		}
+	})
+
+	// The re-anchored row still settles in place to the earned terminal.
+	ui.HandleEvent(&agent.DoneEvent{Response: "first part second part", Interrupted: true, ContextWindow: 8000})
+	waitForUI(t, ui, func() bool {
+		return strings.Contains(ui.tr.PaintedText(), stopInterruptedText)
+	}, "the re-anchored stop line never settled")
+
+	onUI(t, ui, func() {
+		painted := ui.tr.PaintedText()
+		if got := strings.Count(painted, stopInterruptedText); got != 1 {
+			t.Errorf("terminal stop line rendered %d times, want exactly 1: %q", got, painted)
+		}
+		if got, want := stopRowText(ui, stopInterruptedText), ui.Theme.Tag(ui.Theme.User, stopInterruptedText); got != want {
+			t.Errorf("terminal stop row = %q, want %q (user style: the operator asked)", got, want)
 		}
 	})
 }
@@ -351,7 +496,7 @@ func TestStopEchoDoesNotDuplicateSealedPartial(t *testing.T) {
 	ui.HandleEvent(&agent.DoneEvent{Response: "the partial", Interrupted: true, ContextWindow: 8000})
 	waitForUI(t, ui, func() bool {
 		painted := ui.tr.PaintedText()
-		return strings.Contains(painted, stopTerminalText) && !strings.Contains(painted, stopPendingText)
+		return strings.Contains(painted, stopInterruptedText) && !strings.Contains(painted, stopPendingText)
 	}, "the stop line never settled to the terminal marker")
 
 	// Waited via onUI so the done-first drain cannot drop this final check
@@ -361,7 +506,7 @@ func TestStopEchoDoesNotDuplicateSealedPartial(t *testing.T) {
 		if got := strings.Count(painted, "the partial"); got != 1 {
 			t.Errorf("the partial rendered %d times, want exactly 1", got)
 		}
-		if got := strings.Count(painted, stopTerminalText); got != 1 {
+		if got := strings.Count(painted, stopInterruptedText); got != 1 {
 			t.Errorf("the stop line rendered %d times, want exactly 1", got)
 		}
 	})

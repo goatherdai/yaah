@@ -134,48 +134,99 @@ func (m *Model) SettlePendingPrompts(class PromptClass) int {
 	return settled
 }
 
-// BeginStopEcho appends the stop echo row: chrome text reading as pending
-// (the interrupt is being delivered) until SealStopEcho settles it to settled.
-// It reports whether a new row was written.
+// StopEcho is one stop line: the renderings the row wears as its interrupt
+// resolves, and the turn generation that demanded the stop.
+type StopEcho struct {
+	// Pending reads while the halt is being delivered.
+	Pending string
+	// Interrupted is the terminal rendering when the interrupt landed.
+	Interrupted string
+	// Ended is the terminal rendering when the turn ended without the
+	// interrupt landing: the neutral terminal, which must not claim the halt
+	// took effect.
+	Ended string
+	// Gen is the turn that demanded the stop. The generation advances only at a
+	// turn end, so a row whose Gen differs belongs to an older turn: it may not
+	// be reused for this demand, and this demand's outcome may not be written
+	// over it.
+	Gen uint64
+}
+
+// BeginStopEcho renders the stop echo row and reports whether a NEW row was
+// written: chrome text reading as pending (the interrupt is being delivered)
+// until SealStopEcho settles it to the terminal its outcome earned.
 //
-// One stop shows one row: while a stop row is still pending a second demand
-// (:stop, or a repeated Esc pair on an arm already spent) reuses that row
-// instead of stacking another line under it. The row is deliberately not a
-// prompt — a stop is not input, so it must not enter promptIdxs and anchor the
-// sticky header (yaah-e4j8).
-func (m *Model) BeginStopEcho(pending, settled string) bool {
+// One stop shows one row per demand. A demand of the SAME turn (:stop, or a
+// repeated Esc pair on an arm already spent) reuses the pending row instead of
+// stacking another line under it — but it re-anchors it to the tail, because
+// the echo flushes the streamed partial ahead of this call and a marker left
+// where it was would sit above text the demand did not stop (yaah-e4j8).
+//
+// A pending row of an OLDER turn is never reused: its turn ended (the
+// generation advances only at a turn end), so it settles to its neutral
+// terminal in place and the live demand gets a row of its own. That is what
+// keeps a stale row — one whose turn-end reconcile was dropped — from silently
+// swallowing a later stop's feedback.
+//
+// The row is deliberately not a prompt — a stop is not input, so it must not
+// enter promptIdxs and anchor the sticky header.
+func (m *Model) BeginStopEcho(e StopEcho) bool {
 	for i := range m.items {
-		if m.items[i].stopPending {
+		if m.items[i].stopPending && m.items[i].stopGen == e.Gen {
+			m.reanchorStopEcho(i, e)
 			return false
 		}
 	}
-	m.Append(stopEchoItem(pending, settled))
+	for i := range m.items {
+		if it := &m.items[i]; it.stopPending {
+			it.settleStop(it.stopEnded)
+		}
+	}
+	m.Append(stopEchoItem(e))
+	m.dirty = dirtyFull
 	return true
 }
 
-// SealStopEcho settles every pending stop echo row to its terminal rendering in
-// place — the row that read "interrupting" reads "interrupted" on the same line,
-// the chevron-to-terminal transition a tool block makes — and reports how many
-// rows it settled. Zero means no stop was echoed (a driver-side abort that never
-// went through the view's stop request), so the caller decides whether the run's
-// end still needs recording.
-func (m *Model) SealStopEcho() int {
-	settled := 0
+// reanchorStopEcho moves the pending stop row at index i to the tail — so the
+// live demand's marker sits below the content it stops — carrying its pending
+// state, its generation and the renderings of the latest demand with it.
+func (m *Model) reanchorStopEcho(i int, e StopEcho) {
+	it := m.items[i]
+	it.stopInterrupted, it.stopEnded = e.Interrupted, e.Ended
+	m.items = append(m.items[:i], m.items[i+1:]...)
+	m.rebuildPromptIdxs()
+	m.Append(it)
+	m.dirty = dirtyFull
+}
+
+// SealStopEcho settles every pending stop echo row in place — the row that read
+// "interrupting" takes its terminal rendering on the same line, the
+// chevron-to-terminal transition a tool block makes — and reports how many rows
+// it settled and how many of those belonged to gen, the settling turn.
+//
+// The outcome decides the rendering, and only the settling turn's own row may
+// claim an interrupt: a row of an older turn settles neutrally, because this
+// boundary never observed that turn's interrupt landing. Zero own rows means the
+// turn's stop was never echoed through this view (a driver-side abort), so the
+// caller decides whether the run's end still needs recording.
+func (m *Model) SealStopEcho(gen uint64, interrupted bool) (settled, own int) {
 	for i := range m.items {
 		it := &m.items[i]
 		if !it.stopPending {
 			continue
 		}
-		it.Text = it.stopSettled
-		it.stopPending = false
-		it.stopSettled = ""
-		it.gen++
+		if interrupted && it.stopGen == gen {
+			it.settleStop(it.stopInterrupted)
+			own++
+		} else {
+			it.settleStop(it.stopEnded)
+		}
 		settled++
 	}
 	if settled > 0 {
 		m.dirty = dirtyFull
 	}
-	return settled
+	return settled, own
 }
 
 // SweepRunningTools seals every still-Running tool block as interrupted. The

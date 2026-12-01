@@ -69,12 +69,18 @@ type Item struct {
 	Markdown bool
 
 	// stopPending marks the stop echo row while the interrupt it announced is
-	// still in flight, and stopSettled is the text that row takes once the
-	// interrupt lands (see BeginStopEcho / SealStopEcho). The pair is the stop
-	// line's whole state: one row, settled in place, never a second marker
-	// appended under it.
-	stopPending bool
-	stopSettled string
+	// still in flight. The row has two honest terminals and which one it takes
+	// is the OUTCOME of the interrupt, not the passage of time: it landed
+	// (stopInterrupted), or the turn ended without it (stopEnded — the neutral
+	// terminal, which must never claim a halt took effect). stopGen is the turn
+	// generation that demanded the stop, so the row can neither be reused by a
+	// later turn nor claim an interrupt a boundary never observed (see
+	// BeginStopEcho / SealStopEcho). One row, settled in place, never a second
+	// marker appended under it (yaah-e4j8).
+	stopPending     bool
+	stopGen         uint64
+	stopInterrupted string
+	stopEnded       string
 
 	// gen bumps whenever the item's block mutates in place (tool end or
 	// error, expand toggles), so the wrap and markdown caches re-render it.
@@ -225,15 +231,30 @@ func TextItem(text string) Item {
 }
 
 // stopEchoItem builds the stop echo row: chrome text that reads as the
-// interrupt in flight until SealStopEcho settles it to settled. It is
-// deliberately NOT a prompt — a stop is not input, so it must not anchor the
-// sticky header pin (promptIdxs) or replay as a user question.
-func stopEchoItem(pending, settled string) Item {
+// interrupt in flight until SealStopEcho settles it to the terminal its outcome
+// earned. It is deliberately NOT a prompt — a stop is not input, so it must not
+// anchor the sticky header pin (promptIdxs) or replay as a user question.
+func stopEchoItem(e StopEcho) Item {
 	return Item{
-		Item:        messages.Item{Text: pending},
-		stopPending: true,
-		stopSettled: settled,
+		Item:            messages.Item{Text: e.Pending},
+		stopPending:     true,
+		stopGen:         e.Gen,
+		stopInterrupted: e.Interrupted,
+		stopEnded:       e.Ended,
 	}
+}
+
+// settleStop writes one stop row's terminal rendering and drops its pending
+// state, bumping gen so its painted rows re-render. Which terminal it writes is
+// the caller's decision: the row must not lie about whether the interrupt
+// landed (yaah-e4j8).
+func (it *Item) settleStop(text string) {
+	it.Text = text
+	it.stopPending = false
+	it.stopGen = 0
+	it.stopInterrupted = ""
+	it.stopEnded = ""
+	it.gen++
 }
 
 // MarkdownItem builds an assistant-response item: raw markdown, rendered

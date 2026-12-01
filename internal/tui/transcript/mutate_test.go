@@ -79,18 +79,29 @@ func TestSweepRunningTools_MarksDirty(t *testing.T) {
 	}
 }
 
+// stopEchoTest is one stop line the way the App builds it: the pending
+// rendering, both honest terminals, and the turn that demanded the stop.
+func stopEchoTest(gen uint64) StopEcho {
+	return StopEcho{
+		Pending:     "◌ interrupting",
+		Interrupted: "⏹ interrupted",
+		Ended:       "⏹ turn ended",
+		Gen:         gen,
+	}
+}
+
 // TestStopEchoSettlesInPlace pins the stop line's single-row transition
 // (yaah-e4j8): the row renders pending until the interrupt lands, then takes
 // its terminal text on the SAME item, so the log never grows a second marker.
-// A second demand while the row is still pending reuses it, and the stop row
-// never enters the prompt index (it is chrome, not input).
+// A second demand of the same turn while the row is still pending reuses it, and
+// the stop row never enters the prompt index (it is chrome, not input).
 func TestStopEchoSettlesInPlace(t *testing.T) {
 	th := colors.NewDarkTheme()
 	m := NewModel(&th)
 	m.Append(TextItem("before"))
 	m.Repaint(80)
 
-	if !m.BeginStopEcho("◌ interrupting", "⏹ interrupted") {
+	if !m.BeginStopEcho(stopEchoTest(1)) {
 		t.Fatal("BeginStopEcho wrote no row")
 	}
 	m.Repaint(80)
@@ -106,15 +117,16 @@ func TestStopEchoSettlesInPlace(t *testing.T) {
 
 	// One stop, one row: a second demand on a row that is still pending reuses
 	// it instead of stacking another line.
-	if m.BeginStopEcho("◌ interrupting", "⏹ interrupted") {
+	if m.BeginStopEcho(stopEchoTest(1)) {
 		t.Fatal("a second BeginStopEcho stacked another stop row")
 	}
 	if m.Len() != 2 {
 		t.Fatalf("a second demand grew the log: Len = %d, want 2", m.Len())
 	}
 
-	if n := m.SealStopEcho(); n != 1 {
-		t.Fatalf("SealStopEcho settled %d rows, want 1", n)
+	settled, own := m.SealStopEcho(1, true)
+	if settled != 1 || own != 1 {
+		t.Fatalf("SealStopEcho settled %d rows (%d own), want 1 (1 own)", settled, own)
 	}
 	m.Repaint(80)
 	got := m.PaintedText()
@@ -124,11 +136,150 @@ func TestStopEchoSettlesInPlace(t *testing.T) {
 	if n := strings.Count(got, "⏹ interrupted"); n != 1 {
 		t.Fatalf("terminal stop row painted %d times, want exactly 1: %q", n, got)
 	}
+	if strings.Contains(got, "⏹ turn ended") {
+		t.Fatalf("a landed interrupt settled to the neutral terminal: %q", got)
+	}
 	if m.Len() != 2 {
 		t.Fatalf("settling appended an item: Len = %d, want 2", m.Len())
 	}
-	if n := m.SealStopEcho(); n != 0 {
-		t.Fatalf("second SealStopEcho settled %d rows, want 0", n)
+	if settled, own := m.SealStopEcho(1, true); settled != 0 || own != 0 {
+		t.Fatalf("second SealStopEcho settled %d rows (%d own), want 0 (0 own)", settled, own)
+	}
+}
+
+// TestStopEchoSettlesNeutrallyWhenTheInterruptDidNotLand pins the honesty rule
+// (yaah-e4j8, internal review F1): a stop request whose interrupt never landed —
+// the turn finished on its own, or the hook found nothing to stop — settles to a
+// DISTINCT neutral terminal on the same row. Writing "interrupted" there would
+// record a halted turn that was not halted.
+func TestStopEchoSettlesNeutrallyWhenTheInterruptDidNotLand(t *testing.T) {
+	th := colors.NewDarkTheme()
+	m := NewModel(&th)
+	m.BeginStopEcho(stopEchoTest(1))
+
+	settled, own := m.SealStopEcho(1, false)
+	if settled != 1 || own != 0 {
+		t.Fatalf("SealStopEcho settled %d rows (%d own), want 1 (0 own)", settled, own)
+	}
+	m.Repaint(80)
+	got := m.PaintedText()
+	if strings.Contains(got, "⏹ interrupted") {
+		t.Fatalf("an interrupt that never landed was recorded as one: %q", got)
+	}
+	if n := strings.Count(got, "⏹ turn ended"); n != 1 {
+		t.Fatalf("neutral terminal painted %d times, want exactly 1: %q", n, got)
+	}
+	if strings.Contains(got, "◌ interrupting") {
+		t.Fatalf("the pending rendering survived the settle: %q", got)
+	}
+	if m.Len() != 1 {
+		t.Fatalf("settling appended an item: Len = %d, want 1", m.Len())
+	}
+}
+
+// TestStopEchoStaleGenerationIsNeverReused pins the turn-generation guard
+// (yaah-e4j8, internal review F2): a row whose turn-end reconcile was dropped
+// stays pending past its turn, and it must not swallow a later stop's feedback.
+// The generation advances only at a turn end, so a differing generation proves
+// that row's turn is over: it settles neutrally in place and the live demand
+// gets a row of its own.
+func TestStopEchoStaleGenerationIsNeverReused(t *testing.T) {
+	th := colors.NewDarkTheme()
+	m := NewModel(&th)
+	m.BeginStopEcho(stopEchoTest(1)) // turn 1: its settle never ran
+
+	if !m.BeginStopEcho(stopEchoTest(2)) {
+		t.Fatal("a later turn's demand reused the stale pending row instead of writing its own")
+	}
+	m.Repaint(80)
+	got := m.PaintedText()
+	if n := strings.Count(got, "◌ interrupting"); n != 1 {
+		t.Fatalf("pending stop rows = %d, want exactly 1 (the live demand's): %q", n, got)
+	}
+	if n := strings.Count(got, "⏹ turn ended"); n != 1 {
+		t.Fatalf("the stale row was not settled neutrally: %q", got)
+	}
+	if m.Len() != 2 {
+		t.Fatalf("Len = %d, want 2 (stale row settled in place + one new row)", m.Len())
+	}
+
+	// And the new turn's own interrupt settles only its own row.
+	settled, own := m.SealStopEcho(2, true)
+	if settled != 1 || own != 1 {
+		t.Fatalf("SealStopEcho settled %d rows (%d own), want 1 (1 own)", settled, own)
+	}
+	m.Repaint(80)
+	got = m.PaintedText()
+	if strings.Contains(got, "◌ interrupting") {
+		t.Fatalf("the pending rendering survived the settle: %q", got)
+	}
+	if n := strings.Count(got, "⏹ interrupted"); n != 1 {
+		t.Fatalf("interrupted terminal painted %d times, want exactly 1: %q", n, got)
+	}
+	if n := strings.Count(got, "⏹ turn ended"); n != 1 {
+		t.Fatalf("the stale row was rewritten by the later turn's settle: %q", got)
+	}
+}
+
+// TestStopEchoReanchorsToTheTailOnASecondDemand pins the re-anchor rule
+// (yaah-e4j8, internal review F3): the echo flushes the streamed partial ahead of
+// BeginStopEcho, so a second demand of the same turn must move its marker to the
+// tail — a marker left where it was would sit above text it did not stop — while
+// staying one row.
+func TestStopEchoReanchorsToTheTailOnASecondDemand(t *testing.T) {
+	th := colors.NewDarkTheme()
+	m := NewModel(&th)
+	m.Append(TextItem("before"))
+	m.BeginStopEcho(stopEchoTest(1))
+	// Text streamed in after the first demand, flushed by the second one.
+	m.Append(TextItem("streamed after"))
+	m.Append(PromptItem("next question", "next question"))
+
+	if m.BeginStopEcho(stopEchoTest(1)) {
+		t.Fatal("a second demand of the same turn stacked another stop row")
+	}
+	if m.Len() != 4 {
+		t.Fatalf("Len = %d, want 4 (re-anchor, not append)", m.Len())
+	}
+	if got := m.ItemAt(m.Len() - 1).Text; !strings.Contains(got, "◌ interrupting") {
+		t.Fatalf("the re-anchored stop row is not the last item: %q", got)
+	}
+	m.Repaint(80)
+	painted := m.PaintedText()
+	marker, streamed := strings.Index(painted, "◌ interrupting"), strings.Index(painted, "streamed after")
+	if marker < 0 || streamed < 0 || marker < streamed {
+		t.Fatalf("the stop marker did not move below the text it stops: %q", painted)
+	}
+	// The re-anchor shifted the prompt index of the row that followed it.
+	if got := m.PromptIndices(); len(got) != 1 || got[0] != 2 {
+		t.Fatalf("prompt indices = %v, want [2] after the re-anchor", got)
+	}
+
+	// The pending state survived the move: the row still settles in place.
+	if settled, own := m.SealStopEcho(1, true); settled != 1 || own != 1 {
+		t.Fatalf("SealStopEcho settled %d rows (%d own), want 1 (1 own)", settled, own)
+	}
+}
+
+// TestSealStopEchoNeverClaimsAnotherTurnsInterrupt pins the other half of the
+// generation guard (yaah-e4j8, internal review F2): a boundary may not write an
+// interrupt over a row whose turn it did not observe.
+func TestSealStopEchoNeverClaimsAnotherTurnsInterrupt(t *testing.T) {
+	th := colors.NewDarkTheme()
+	m := NewModel(&th)
+	m.BeginStopEcho(stopEchoTest(1))
+
+	settled, own := m.SealStopEcho(2, true)
+	if settled != 1 || own != 0 {
+		t.Fatalf("SealStopEcho settled %d rows (%d own), want 1 (0 own)", settled, own)
+	}
+	m.Repaint(80)
+	got := m.PaintedText()
+	if strings.Contains(got, "⏹ interrupted") {
+		t.Fatalf("a later turn's boundary claimed an interrupt it never saw: %q", got)
+	}
+	if !strings.Contains(got, "⏹ turn ended") {
+		t.Fatalf("the other turn's row was not settled neutrally: %q", got)
 	}
 }
 

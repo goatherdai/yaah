@@ -24,12 +24,19 @@ var stopArmWindow = 2 * time.Second
 // halt honestly, transitioning in place exactly as a tool block goes from its
 // running spinner to its terminal marker (yaah-e4j8). The pending form wears
 // the in-progress vocabulary dimmed like chrome; the terminal form is the
-// square, styled like user input — the operator is who asked for the halt.
+// square. Only the delivered interrupt wears the user style — the operator is
+// who asked for the halt — while a turn that ended without it keeps the chrome
+// styling, because the operator's demand is not what ended that turn.
 const (
 	// stopEchoPending reads while the halt is being delivered.
 	stopEchoPending = "◌ interrupting"
-	// stopEchoDisplay reads once the run has ended.
-	stopEchoDisplay = "⏹ interrupted"
+	// stopEchoInterrupted reads once the run has ended and the halt landed.
+	stopEchoInterrupted = "⏹ interrupted"
+	// stopEchoEnded reads once the run has ended WITHOUT the halt landing (the
+	// turn finished on its own, or the stop hook found nothing left to stop).
+	// The square is earned — the turn did end — but the word is not: a demand
+	// that never took effect must not be recorded as one that did (yaah-e4j8).
+	stopEchoEnded = "⏹ turn ended"
 )
 
 // armStop arms the interrupt: the next Esc within stopArmWindow fires.
@@ -70,39 +77,42 @@ func (t *App) EchoStop() {
 	if t.flushPendingTokens() {
 		t.stopEchoFlushed.Store(true)
 	}
-	t.tr.BeginStopEcho(
-		t.Theme.Tag(t.Theme.Dim, stopEchoPending),
-		t.Theme.Tag(t.Theme.User, stopEchoDisplay),
-	)
+	t.tr.BeginStopEcho(transcript.StopEcho{
+		Pending:     t.Theme.Tag(t.Theme.Dim, stopEchoPending),
+		Interrupted: t.Theme.Tag(t.Theme.User, stopEchoInterrupted),
+		Ended:       t.Theme.Tag(t.Theme.Dim, stopEchoEnded),
+		Gen:         t.turnGen.Load(),
+	})
 	t.markDirty()
 }
 
-// settleStopEcho ends the stop line at the turn's end, reporting whether it
-// wrote one: the pending row settles in place to its terminal rendering, so one
-// stop stays one line. The three ends have to be told apart, and none may leave
-// the line lying about the world:
+// settleStopEcho ends the stop line at a turn boundary, reporting nothing (the
+// transcript is the record). gen is the generation of the turn that just ended,
+// read in event order by the caller; the pending row of that turn settles in
+// place to the terminal its OUTCOME earned, so one stop stays one line and the
+// line never lies about what happened:
 //
+//   - interrupted, echo pending: the row settles in place to "interrupted".
+//   - not interrupted: the halt did not land (the turn finished on its own, the
+//     stop hook found nothing left to stop), so the row settles in place to the
+//     neutral terminal — a pending row still settles, because "interrupting"
+//     claims a turn in flight and this turn is over.
 //   - interrupted, no echo behind it: an Interrupted DoneEvent can arrive with
 //     no stop request in this view at all (a driver-side abort, a queued stop
 //     answered outside the TUI). Nothing is pending to settle, and the run's end
 //     must still be recorded, so the terminal row is appended — one line, never
 //     two.
-//   - interrupted, echo pending: the row settles in place.
-//   - not interrupted: the halt did not land (the turn finished on its own, or
-//     the stop hook found nothing left to stop). A pending row is still settled,
-//     because "interrupting" claims a turn in flight and the turn is over; with
-//     nothing pending, a normal turn end writes nothing.
-func (t *App) settleStopEcho(interrupted bool) bool {
-	if t.tr.SealStopEcho() > 0 {
+//   - with nothing pending, a normal turn end writes nothing.
+func (t *App) settleStopEcho(gen uint64, interrupted bool) {
+	settled, own := t.tr.SealStopEcho(gen, interrupted)
+	if settled > 0 {
 		t.markDirty()
-		return true
 	}
-	if !interrupted {
-		return false
+	if !interrupted || own > 0 {
+		return
 	}
-	t.tr.Append(transcript.TextItem(t.Theme.Tag(t.Theme.User, stopEchoDisplay)))
+	t.tr.Append(transcript.TextItem(t.Theme.Tag(t.Theme.User, stopEchoInterrupted)))
 	t.markDirty()
-	return true
 }
 
 // confirmQuit is the Ctrl-C dialog. With a turn running, the primary

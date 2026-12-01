@@ -299,13 +299,17 @@ func (t *App) HandleEvent(event agent.Event) {
 			}
 			// The stop line settles in place (yaah-e4j8, yaah-ny97): the
 			// row that has read "interrupting" since the halt was
-			// requested takes the terminal rendering on the same line, so
-			// a deliberate stop is recorded once instead of twice. The
-			// turn end settles it whether or not the interrupt landed —
-			// "interrupting" must never outlive its turn — and an
-			// interrupted end with no echo behind it (a driver-side abort
-			// never called requestStop) still records the run's end.
-			t.settleStopEcho(e.Interrupted)
+			// requested takes the terminal its OUTCOME earned on the same
+			// line, so a deliberate stop is recorded once instead of
+			// twice — "interrupted" when the halt landed, the neutral
+			// "turn ended" when this turn ended without it ("interrupting"
+			// must never outlive its turn, and must never be recorded as a
+			// halt that did not happen). An interrupted end with no echo
+			// behind it (a driver-side abort never called requestStop)
+			// still records the run's end. The generation is the one
+			// captured above, in event order: this turn's row carries it,
+			// and an older turn's row can never claim this interrupt.
+			t.settleStopEcho(gen, e.Interrupted)
 			if e.Error != "" {
 				t.showErrorDialog("Error", e.Error)
 			}
