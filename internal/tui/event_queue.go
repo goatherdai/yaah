@@ -71,6 +71,15 @@ func (t *App) queueUpdateDrawCritical(fn func()) bool {
 
 func (t *App) queueThinkingUpdate(text string) {
 	t.coalesceMu.Lock()
+	// A delta with no phase open starts one: whatever ended the previous phase
+	// (an answer token, a tool call, the turn end) sealed it, so its text must
+	// not bleed into this block.
+	if !t.thinkingOpen {
+		t.thinkingOpen = true
+		t.thinkingPhase++
+		t.thinkingText.Reset()
+	}
+	t.thinkingText.WriteString(text)
 	t.pendingThinkingLabel = text
 	t.thinkingSeq++
 	if t.thinkingQueued {
@@ -90,10 +99,15 @@ func (t *App) runThinkingUpdate() {
 	t.coalesceMu.Lock()
 	label := t.pendingThinkingLabel
 	seq := t.thinkingSeq
+	phase, text := t.thinkingPhase, t.thinkingText.String()
 	t.coalesceMu.Unlock()
 
 	t.setBaseActivity(activity.Reasoning, "")
 	t.activityLine.SetPreview(label)
+	// The block capture rides the same coalesced update as the 60-rune
+	// preview: one queue slot serves both surfaces, and the coalescer's drops
+	// are what the phase's seal repairs with the full accumulated text.
+	t.applyReasoningText(phase, text)
 
 	t.coalesceMu.Lock()
 	if seq == t.thinkingSeq {

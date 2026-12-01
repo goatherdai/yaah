@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/goatherdai/yaah/internal/tui/components/reasoning"
 	"github.com/goatherdai/yaah/internal/tui/components/toolblock"
 )
 
@@ -227,6 +228,62 @@ func (m *Model) SealStopEcho(gen uint64, interrupted bool) (settled, own int) {
 		m.dirty = dirtyFull
 	}
 	return settled, own
+}
+
+// ReasoningUpsert classifies what one UpsertReasoning call changed.
+type ReasoningUpsert int
+
+const (
+	// ReasoningUnchanged: the block already held exactly this text, so nothing
+	// was written and nothing needs repainting.
+	ReasoningUnchanged ReasoningUpsert = iota
+	// ReasoningCreated: the phase had no block yet, so one was appended at the
+	// tail and the caller must paint it.
+	ReasoningCreated
+	// ReasoningPainted: the block's text grew in place while its section is
+	// expanded, so its painted rows are stale and the caller must repaint.
+	ReasoningPainted
+	// ReasoningCollapsed: the block's text grew in place while the section is
+	// collapsed, where only the label paints — independent of the text. The
+	// rows cache therefore stays valid and no repaint is scheduled: a folded
+	// reasoning section costs nothing to stream into, exactly as it did before
+	// live blocks existed. A future collapsed rendering that DOES depend on the
+	// text (a "still thinking" marker, say) must bump gen here instead, or that
+	// marker will never appear.
+	ReasoningCollapsed
+)
+
+// UpsertReasoning writes a live reasoning phase's accumulated text into its
+// block, creating the block on the phase's first update, and reports what it
+// changed. It is the live counterpart of the block history.go seeds for a
+// resumed conversation: same constructor, same seed, same theme, same
+// collapsed start — so one phase's text paints identical rows whether it
+// arrived as events or as a restored message (yaah-ztz5).
+//
+// Updates mutate the existing block rather than appending another one: a phase
+// is ONE item whose content grows, so no delta can leave a row behind in the
+// scrollback (the same in-place rule BeginStopEcho/SealStopEcho follow). The
+// block's expanded state is left untouched, so a reader who unfolded the
+// section mid-stream keeps reading it unfolded.
+func (m *Model) UpsertReasoning(id, text string) ReasoningUpsert {
+	for i := range m.items {
+		rb := m.items[i].ReasBlock
+		if rb == nil || rb.ID() != id {
+			continue
+		}
+		if rb.Content() == text {
+			return ReasoningUnchanged
+		}
+		rb.SetContent(text)
+		if !rb.IsExpanded() {
+			return ReasoningCollapsed
+		}
+		m.items[i].gen++
+		m.dirty = dirtyFull
+		return ReasoningPainted
+	}
+	m.Append(ReasoningItem(reasoning.New(id, text, 0, m.theme)))
+	return ReasoningCreated
 }
 
 // SweepRunningTools seals every still-Running tool block as interrupted. The

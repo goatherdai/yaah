@@ -41,6 +41,14 @@ func toolBlockKey(key string, id int64) string {
 }
 
 func (t *App) HandleEvent(event agent.Event) {
+	// Every event that is not a thinking delta bounds the live thinking phase
+	// (see sealThinking): a reasoning block is ONE phase's text, so whatever
+	// the model did next — emitted an answer token, called a tool, ended the
+	// turn — seals it here, before the event's own work is queued. That single
+	// seam also means no later event can resurrect a sealed block.
+	if _, thinking := event.(*agent.ThinkingEvent); !thinking {
+		t.sealThinking()
+	}
 	switch e := event.(type) {
 	case *agent.TokenDeltaEvent:
 		t.tokensRx.Add(1)

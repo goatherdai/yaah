@@ -170,6 +170,15 @@ type App struct {
 	thinkingQueued       bool
 	thinkingSeq          uint64
 	pendingThinkingLabel string
+	// Live reasoning phase state (yaah-ztz5), guarded by coalesceMu. A
+	// thinking phase is one run of ThinkingEvent deltas bounded by any other
+	// event; the deltas are CHUNKS, not snapshots (see reasoning_live.go), so
+	// thinkingText is their concatenation. thinkingPhase stamps the block's
+	// id, so a phase's updates land on its own block in place and the next
+	// phase opens a new one.
+	thinkingOpen         bool
+	thinkingPhase        uint64
+	thinkingText         strings.Builder
 	contextQueued        bool
 	contextSeq           uint64
 	pendingContextTokens int
