@@ -10,9 +10,10 @@ sub-agent team, see [sub-agents.md](./sub-agents.md); for agent personas, see
 
 `yaah tui` launches a full-screen tview interface with:
 
-- Streaming responses, collapsible reasoning blocks (`ctrl+r`), and
-  collapsible tool cards (`ctrl+t`)
-- A transcript zoom ladder: `ctrl+e` zooms in, `ctrl+y` zooms out, and
+- Streaming responses, collapsible reasoning blocks (`ctrl+r` — reasoning is
+  detail content, painted at zoom level 2 and up), and collapsible tool cards
+  (`ctrl+t`)
+- A transcript zoom ladder: `ctrl+g` zooms in, `ctrl+n` zooms out, and
   `:zoom in|out|0..4` sets a level directly. Level 0 paints prompts and the
   model's own text only, 1 (the default) adds one-line tool blocks and turn
   markers, 2 adds reasoning blocks, 3 expands tool arguments and (already

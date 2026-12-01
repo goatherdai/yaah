@@ -10,7 +10,7 @@ import (
 )
 
 // zoom_test.go — the app-level zoom ladder surface: the :zoom command, the
-// Ctrl+E/Ctrl+Y accelerators, the level indicator, scroll anchoring across a
+// Ctrl+G/Ctrl+N accelerators, the level indicator, scroll anchoring across a
 // level change, and the dead-knob guard.
 //
 // The dead-knob guard is what the retired :verbose knob earned (yaah-ukqp):
@@ -112,21 +112,39 @@ func TestZoomCommand_Ladder(t *testing.T) {
 	})
 }
 
-// TestZoomKeys_StepTheLadder pins the accelerators: Ctrl+E in, Ctrl+Y out,
+// TestZoomKeys_StepTheLadder pins the accelerators: Ctrl+G in, Ctrl+N out,
 // each consumed by the capture so the composer never sees them.
 func TestZoomKeys_StepTheLadder(t *testing.T) {
 	ui := gateApp()
-	if ev := ui.globalInputCapture(tcell.NewEventKey(tcell.KeyCtrlE, 0, tcell.ModNone)); ev != nil {
-		t.Error("Ctrl+E was not consumed by the zoom-in binding")
+	if ev := ui.globalInputCapture(tcell.NewEventKey(tcell.KeyCtrlG, 0, tcell.ModNone)); ev != nil {
+		t.Error("Ctrl+G was not consumed by the zoom-in binding")
 	}
 	if got, want := ui.ZoomLevel(), colors.LevelDetail; got != want {
-		t.Fatalf("Ctrl+E left level %d, want %d", got, want)
+		t.Fatalf("Ctrl+G left level %d, want %d", got, want)
 	}
-	if ev := ui.globalInputCapture(tcell.NewEventKey(tcell.KeyCtrlY, 0, tcell.ModNone)); ev != nil {
-		t.Error("Ctrl+Y was not consumed by the zoom-out binding")
+	if ev := ui.globalInputCapture(tcell.NewEventKey(tcell.KeyCtrlN, 0, tcell.ModNone)); ev != nil {
+		t.Error("Ctrl+N was not consumed by the zoom-out binding")
 	}
 	if got, want := ui.ZoomLevel(), colors.LevelSummary; got != want {
-		t.Fatalf("Ctrl+Y left level %d, want %d", got, want)
+		t.Fatalf("Ctrl+N left level %d, want %d", got, want)
+	}
+}
+
+// TestZoomKeys_LeaveEditorChordsAlone pins the review-r2 regression: Ctrl+E
+// (TextArea end-of-line) and Ctrl+Y (TextArea redo) must NOT be consumed by
+// the global capture — the zoom ladder moved to Ctrl+G/Ctrl+N precisely
+// because stealing editor chords from the composer is a real editing loss
+// (tview's textarea.go binds both). A future binding that takes them again
+// fails here.
+func TestZoomKeys_LeaveEditorChordsAlone(t *testing.T) {
+	ui := gateApp()
+	for _, key := range []tcell.Key{tcell.KeyCtrlE, tcell.KeyCtrlY} {
+		if ev := ui.globalInputCapture(tcell.NewEventKey(key, 0, tcell.ModNone)); ev == nil {
+			t.Errorf("global capture consumed %v — it belongs to the composer's TextArea (end-of-line / redo)", key)
+		}
+	}
+	if got := ui.ZoomLevel(); got != colors.DefaultLevel {
+		t.Errorf("editor chords changed the zoom level to %d", got)
 	}
 }
 

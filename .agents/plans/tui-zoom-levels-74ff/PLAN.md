@@ -26,7 +26,7 @@ Stage 1 (scrollbar) already shipped: PR #465, `f7c67294`. Re-audited at HEAD `55
 | Level | Name | Content |
 |---|---|---|
 | 0 | Output | prompts + model text only |
-| 1 | Summary (default = today) | + one-line tool blocks |
+| 1 | Summary (default) | + one-line tool blocks (pre-ladder rendering minus reasoning, which is detail content) |
 | 2 | Detail | + reasoning line per message, dispatch markers |
 | 3 | Full | + expanded tool args, folded (truncated) tool output |
 | 4 | Everything | + full reasoning, full results via spool, uncapped raw JSON, event lines |
@@ -35,7 +35,7 @@ Level indicator visible in UI (activity row or info pane — coordinate with yaa
 
 ## Design decisions (recommended; owner to confirm)
 
-1. **Surface**: `:zoom in|out|0..4` palette/typed command (rename dead `:verbose` → `:zoom`, absorbing ukqp) **plus single-key accelerators** to satisfy AC2's "one key action": recommend **Ctrl+E zoom in / Ctrl+Y zoom out** (verify against terminal matrix; fallbacks Ctrl+B/Ctrl+G).
+1. **Surface**: `:zoom in|out|0..4` palette/typed command (rename dead `:verbose` → `:zoom`, absorbing ukqp) **plus single-key accelerators** to satisfy AC2's "one key action": **Ctrl+G zoom in / Ctrl+N zoom out** (FINAL, owner-confirmed at review r2: the initial Ctrl+E/Ctrl+Y choice collided with tview TextArea editing — Ctrl+E is end-of-line, Ctrl+Y is redo; G/N are unbound by the TextArea and terminal-deliverable. G = grow detail, N = narrow to conversation).
 2. **Ctrl+T/Ctrl+R/Ctrl+O**: keep as per-block manual overrides layered over the level default (least churn, preserves muscle memory and existing tests), rather than converting them to level jumps. The bead's original wording says they "become levels" — override-layering is the cheaper reading; flag for owner.
 3. **Scroll anchoring on level change**: tail-follow stays following; when scrolled up, anchor the top visible ITEM (stable identity via `row_lookup.go`) across the re-wrap.
 4. **Persistence**: new `ui.zoom` config key via a node-splice writer modeled on mcp.go (new `internal/config/ui.go`), read at TUI startup beside `resolveTUITheme`. Use `internal/atomicfile` for the write (mcp.go's plain WriteFile is a latent corruption risk — see harness note). Fix `load.go:825` warning text to point at `:zoom`.

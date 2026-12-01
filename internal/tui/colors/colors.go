@@ -29,7 +29,7 @@ type RenderCtx struct {
 // The transcript zoom ladder: each level is a superset of the one below.
 //
 //	0 Output     prompts and model markdown text only
-//	1 Summary    + one-line tool blocks (the default; yaah's pre-ladder rendering)
+//	1 Summary    + one-line tool blocks (the default; pre-ladder rendering minus reasoning)
 //	2 Detail     + reasoning blocks and dispatch markers
 //	3 Full       + expanded tool arguments and folded (truncated) tool results
 //	4 Everything + full reasoning and full results — reserved, Stage D
@@ -41,9 +41,11 @@ const (
 	LevelEverything = 4
 )
 
-// DefaultLevel is the rung a fresh session paints. It is deliberately the
-// level that renders exactly what yaah painted before the ladder existed, so
-// the ladder is additive: a user who never zooms sees no change.
+// DefaultLevel is the rung a fresh session paints: the pre-ladder rendering
+// with ONE deliberate exception — reasoning sections are detail content now
+// (LevelDetail and up), where before the ladder a resumed session painted
+// them collapsed. A user who never zooms sees the conversation and tool rows
+// as before, and reaches reasoning at level 2 (:zoom 2 or the zoom-in key).
 const DefaultLevel = LevelSummary
 
 // MaxLevel is the top rung of the ladder.

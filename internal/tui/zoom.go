@@ -2,7 +2,7 @@ package tui
 
 // zoom.go — the transcript zoom ladder's app-level surface: the level state
 // (the render truth lives on transcript.Model), the level change with its
-// repaint and scroll anchoring, the :zoom command, and the Ctrl+E/Ctrl+Y
+// repaint and scroll anchoring, the :zoom command, and the Ctrl+G/Ctrl+N
 // accelerators.
 //
 // The level is a DEFAULT for how much of each item renders; the per-block

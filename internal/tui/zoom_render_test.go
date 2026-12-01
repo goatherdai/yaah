@@ -17,28 +17,28 @@ import (
 // TestInputEchoDuringRenderStorm (render_gate_test.go): same simulation-screen
 // loop, same 175-turn session scale, same budget shape (renders × oneRender +
 // slack) — only the storm's work differs. Instead of forcing bare repaints it
-// drives Ctrl+E / Ctrl+Y, so the queued work is exactly what the operator's own
+// drives Ctrl+G / Ctrl+N, so the queued work is exactly what the operator's own
 // keypress queues: a full window rebuild at a new level. If a level change ever
 // stopped being O(window) — if it walked every item, or re-wrapped the whole
 // transcript — the echo latency would breach this budget.
 
-// TestZoomKey_IsOneKeyAction pins the "one key action" half: a single Ctrl+E or
-// Ctrl+Y event, consumed by the global capture, steps the ladder. No chord, no
+// TestZoomKey_IsOneKeyAction pins the "one key action" half: a single Ctrl+G or
+// Ctrl+N event, consumed by the global capture, steps the ladder. No chord, no
 // two-step confirmation.
 func TestZoomKey_IsOneKeyAction(t *testing.T) {
 	ui := gateApp()
 	before := ui.ZoomLevel()
-	if ev := ui.globalInputCapture(tcell.NewEventKey(tcell.KeyCtrlE, 0, tcell.ModNone)); ev != nil {
-		t.Fatal("Ctrl+E was not consumed")
+	if ev := ui.globalInputCapture(tcell.NewEventKey(tcell.KeyCtrlG, 0, tcell.ModNone)); ev != nil {
+		t.Fatal("Ctrl+G was not consumed")
 	}
 	if got := ui.ZoomLevel(); got != before+1 {
-		t.Fatalf("one Ctrl+E moved the level %d -> %d, want %d", before, got, before+1)
+		t.Fatalf("one Ctrl+G moved the level %d -> %d, want %d", before, got, before+1)
 	}
-	if ev := ui.globalInputCapture(tcell.NewEventKey(tcell.KeyCtrlY, 0, tcell.ModNone)); ev != nil {
-		t.Fatal("Ctrl+Y was not consumed")
+	if ev := ui.globalInputCapture(tcell.NewEventKey(tcell.KeyCtrlN, 0, tcell.ModNone)); ev != nil {
+		t.Fatal("Ctrl+N was not consumed")
 	}
 	if got := ui.ZoomLevel(); got != before {
-		t.Fatalf("one Ctrl+Y moved the level back to %d, want %d", got, before)
+		t.Fatalf("one Ctrl+N moved the level back to %d, want %d", got, before)
 	}
 }
 
