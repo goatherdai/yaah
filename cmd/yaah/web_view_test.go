@@ -513,10 +513,13 @@ func TestForwardCtrlPromptExpiry(t *testing.T) {
 		}
 	})
 
-	// An answer buffered at the expiry instant must be honored even when
-	// select picks the closed Done channel — the control.awaitAnswer
-	// policy (Robin round 6, yaah-i8a8).
-	t.Run("answer at expiry boundary is honored", func(t *testing.T) {
+	// A browser answer buffered at the expiry instant is drained so the
+	// waiter reports "answered" and emits no expiry frame — the dialog
+	// already settled on the user's answer. The answer lands in the buffered
+	// channel even though a production asker that closed Done has stopped
+	// reading it (a late decision is never acted on); this test observes the
+	// delivery directly (Robin round 7, yaah-2qoy).
+	t.Run("answer at expiry boundary suppresses the expiry frame", func(t *testing.T) {
 		buf := newSyncBuffer()
 		am := newAnswerMap()
 		ch := make(chan control.Msg, 4)
@@ -532,7 +535,8 @@ func TestForwardCtrlPromptExpiry(t *testing.T) {
 
 		// Make both select cases ready at once: the answer is buffered,
 		// then Done closes. Without the post-select drain this flakes
-		// ~50% of runs; with it the answer always wins.
+		// ~50% of runs; with it the answer is always drained and no expiry
+		// frame is emitted.
 		if !am.deliver("q1", "yes") {
 			t.Fatal("question id not registered")
 		}

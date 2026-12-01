@@ -56,10 +56,35 @@ func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswe
 		colors.FgTag(accent, "Approve tool call?"),
 		colors.FgTag(fg, "Tool:"), name,
 		colors.FgTag(fg, "Args:"), args)
+	return show(app, pages, text, []string{"Yes", "No"}, "Yes", " Approve ", onAnswer, bg, fg, accent)
+}
 
+// ShowContinue displays the max-iterations continue prompt with continue-specific
+// wording — "Continue run?", a free-text message, and Continue/Stop buttons —
+// while sharing the approval modal's layer, identity guard, and expiry logic
+// (yaah-ob9p). The continue prompt is not a tool call, so it must not read as
+// one ("Approve tool call?", "Tool:/Args:", "Enter: Approve Esc: Deny").
+//
+//	message — the prompt body (e.g. "The agent reached the iteration limit (5). Continue?")
+//
+// The colors and the returned expire behave exactly as Show's.
+func ShowContinue(app *tview.Application, pages *tview.Pages, message string, onAnswer func(bool), bg, fg, accent tcell.Color) (expire func() bool) {
+	text := fmt.Sprintf("%s\n\n"+
+		"%s\n\n"+
+		"[dim]Enter: Continue  Esc: Stop[-]",
+		colors.FgTag(accent, "Continue run?"),
+		message)
+	return show(app, pages, text, []string{"Continue", "Stop"}, "Continue", " Continue ", onAnswer, bg, fg, accent)
+}
+
+// show is the one modal implementation behind Show and ShowContinue: the
+// layer, the package-level identity guard, and the expiry contract are shared
+// so the two prompts cannot drift in anything but wording (yaah-ob9p).
+// positive is the button label that decides true.
+func show(app *tview.Application, pages *tview.Pages, text string, buttons []string, positive, borderTitle string, onAnswer func(bool), bg, fg, accent tcell.Color) (expire func() bool) {
 	modal := tview.NewModal().
 		SetText(text).
-		AddButtons([]string{"Yes", "No"})
+		AddButtons(buttons)
 	modal.SetDoneFunc(func(buttonIndex int, buttonLabel string) {
 		// Stale-callback guard, as question.dismiss (Robin round 4, yaah-i8a8).
 		if current.Load() != modal {
@@ -68,7 +93,7 @@ func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswe
 		pages.RemovePage(ModalPageName)
 		current.CompareAndSwap(modal, nil)
 		if onAnswer != nil {
-			onAnswer(buttonLabel == "Yes")
+			onAnswer(buttonLabel == positive)
 		}
 	})
 
@@ -83,7 +108,7 @@ func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswe
 	modal.SetBackgroundColor(bg)
 	modal.Box.SetBackgroundColor(bg)
 	modal.SetBorder(true).
-		SetTitle(" Approve ").
+		SetTitle(borderTitle).
 		SetTitleColor(tcell.ColorYellow)
 
 	pages.AddPage(ModalPageName, modal, false, true)

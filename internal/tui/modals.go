@@ -68,7 +68,7 @@ func (t *App) ShowQuestion(header, questionText string, opts []struct{ Label, De
 // (yaah-i8a8); the late denial it may deliver is never read.
 func (t *App) ShowApproval(name, args string, onAnswer func(bool)) (expire func()) {
 	return t.showApprovalNotice(name, args, onAnswer,
-		"approval expired — the call was denied by timeout")
+		"approval expired — the call was denied by timeout", false)
 }
 
 // ShowContinue displays the continue-after-max-iterations prompt, which is
@@ -79,14 +79,14 @@ func (t *App) ShowApproval(name, args string, onAnswer func(bool)) (expire func(
 func (t *App) ShowContinue(maxIter int, onAnswer func(bool)) (expire func()) {
 	return t.showApprovalNotice("Max iterations",
 		fmt.Sprintf("The agent reached the iteration limit (%d). Continue?", maxIter),
-		onAnswer, "continue prompt expired — no answer, the run stopped")
+		onAnswer, "continue prompt expired — no answer, the run stopped", true)
 }
 
 // showApprovalNotice is the one implementation of the yes/no prompt modal:
 // approvals and the max-iterations continue prompt differ only in wording and
 // in what an expiry means, so they cannot drift in layering, activity
 // ownership, or the expiry mark.
-func (t *App) showApprovalNotice(name, args string, onAnswer func(bool), expiredNotice string) (expire func()) {
+func (t *App) showApprovalNotice(name, args string, onAnswer func(bool), expiredNotice string, isContinue bool) (expire func()) {
 	done := func(ok bool) {
 		t.endModal()
 		if onAnswer != nil {
@@ -130,8 +130,16 @@ func (t *App) showApprovalNotice(name, args string, onAnswer func(bool), expired
 	if !t.Pages.HasPage(approval.ModalPageName) {
 		t.beginModal()
 	}
-	componentExpire := approval.Show(t.App, t.Pages, name, args, done,
-		t.Theme.SurroundColor(), t.Theme.SurroundFgColor(), t.accentColor())
+	// The continue prompt shares the approval modal's layer/expiry logic but
+	// renders continue-specific wording (yaah-ob9p); args carries its message.
+	var componentExpire func() bool
+	if isContinue {
+		componentExpire = approval.ShowContinue(t.App, t.Pages, args, done,
+			t.Theme.SurroundColor(), t.Theme.SurroundFgColor(), t.accentColor())
+	} else {
+		componentExpire = approval.Show(t.App, t.Pages, name, args, done,
+			t.Theme.SurroundColor(), t.Theme.SurroundFgColor(), t.accentColor())
+	}
 	return t.promptExpire(componentExpire, expiredNotice)
 }
 
