@@ -38,10 +38,15 @@ func Approve(ctx context.Context, s Surface, callID, name, args string) bool {
 // test can exercise the timeout branch without waiting minutes for it.
 func ApproveWithin(ctx context.Context, s Surface, timeout time.Duration, callID, name, args string) bool {
 	decision := make(chan bool, 1)
-	gone, ok := s.Send(&Approval{CallID: callID, Name: name, Args: args, ApproveCh: decision})
+	done := make(chan struct{})
+	gone, ok := s.Send(&Approval{CallID: callID, Name: name, Args: args, ApproveCh: decision, Done: done})
 	if !ok {
+		close(done)
 		return false
 	}
 	approved, answered := awaitAnswer(ctx, decision, gone, timeout)
+	// Closed on every exit path so the surface dismisses the prompt it was
+	// shown; a late decision is never read (yaah-i8a8).
+	close(done)
 	return answered && approved
 }

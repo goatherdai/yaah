@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"sync"
+
 	"github.com/gdamore/tcell/v2"
 	"github.com/goatherdai/yaah/internal/tui/components/agentpicker"
 	"github.com/goatherdai/yaah/internal/tui/components/approval"
@@ -41,19 +43,29 @@ func (t *App) endModal() {
 }
 
 // ShowQuestion displays a question modal and returns answers via channel.
-func (t *App) ShowQuestion(header, questionText string, opts []struct{ Label, Description string }, multiple bool, onAnswer func(question.Answer)) {
-	t.beginModal()
-	question.Show(t.App, t.Pages, header, questionText, opts, multiple, func(a question.Answer) {
+// The returned expire dismisses the modal without answering when the asker
+// stops waiting (yaah-i8a8); it is safe to call from any goroutine and is a
+// no-op once the user has answered.
+func (t *App) ShowQuestion(header, questionText string, opts []struct{ Label, Description string }, multiple bool, onAnswer func(question.Answer)) (expire func()) {
+	// Same-type replacement reuses the modal layer: the replaced prompt's
+	// answer/expiry never releases a layer, so a second beginModal would
+	// leak one and strand focus in focusModal (Robin round 2, yaah-i8a8).
+	if !t.Pages.HasPage(question.ModalPageName) {
+		t.beginModal()
+	}
+	componentExpire := question.Show(t.App, t.Pages, header, questionText, opts, multiple, func(a question.Answer) {
 		t.endModal()
 		if onAnswer != nil {
 			onAnswer(a)
 		}
 	}, t.Theme.SurroundFgColor())
+	return t.promptExpire(componentExpire, "question expired — no answer is being waited for")
 }
 
-// ShowApproval displays an approval modal and returns via callback.
-func (t *App) ShowApproval(name, args string, onAnswer func(bool)) {
-	t.beginModal()
+// ShowApproval displays an approval modal and returns via callback. The
+// returned expire dismisses the modal when the asker stops waiting
+// (yaah-i8a8); the late denial it may deliver is never read.
+func (t *App) ShowApproval(name, args string, onAnswer func(bool)) (expire func()) {
 	done := func(ok bool) {
 		t.endModal()
 		if onAnswer != nil {
@@ -61,11 +73,64 @@ func (t *App) ShowApproval(name, args string, onAnswer func(bool)) {
 		}
 	}
 	if t.ShowApprovalFn != nil {
-		t.ShowApprovalFn(name, args, done)
-		return
+		// A custom approval UI owns its page and layering contract: each
+		// call takes one modal layer, released exactly once through its
+		// done callback — the one-shot below plus the expiry watcher
+		// guarantee it fires even if the embedder never answers. There is
+		// no shared page to reuse, so a replacement stacks a layer until
+		// the older callback fires (Robin round 3, yaah-i8a8).
+		t.beginModal()
+		var once sync.Once
+		var byExpiry bool
+		// Activity restoration is owned by the production onAnswer callback
+		// (handleControlMsg restores before delivering the decision); settle
+		// covers the nil-callback embedded case, so restoration happens
+		// exactly once no matter who wins the one-shot (Robin round 6).
+		settle := func(ok bool) {
+			done(ok)
+			if onAnswer == nil {
+				t.restoreActivity()
+			}
+		}
+		oneShot := func(ok bool) { once.Do(func() { settle(ok) }) }
+		t.ShowApprovalFn(name, args, oneShot)
+		return func() {
+			t.queueUpdateCritical(func() {
+				// Cleanup only when expiry wins the one-shot: a real
+				// decision (even a denial) must not be relabeled expired.
+				once.Do(func() { byExpiry = true; settle(false) })
+				if byExpiry {
+					t.SetEphemeral("approval expired — the call was denied by timeout")
+				}
+			})
+		}
 	}
-	approval.Show(t.App, t.Pages, name, args, done,
+	// Same-type layer reuse, as ShowQuestion (Robin round 2, yaah-i8a8).
+	if !t.Pages.HasPage(approval.ModalPageName) {
+		t.beginModal()
+	}
+	componentExpire := approval.Show(t.App, t.Pages, name, args, done,
 		t.Theme.SurroundColor(), t.Theme.SurroundFgColor(), t.accentColor())
+	return t.promptExpire(componentExpire, "approval expired — the call was denied by timeout")
+}
+
+// promptExpire wraps a component's expire into a goroutine-safe dismissal:
+// it runs on the UI queue, releases the modal layer and the activity overlay
+// only if the dialog was actually still open, and says so ephemerally. A
+// dialog the user already answered is untouched (yaah-i8a8).
+func (t *App) promptExpire(componentExpire func() bool, notice string) func() {
+	return func() {
+		// Critical: a dropped dismissal would leave the modal on screen
+		// looking answerable after the asker gave up — the exact defect
+		// yaah-i8a8 eliminates (Robin round 2).
+		t.queueUpdateCritical(func() {
+			if componentExpire() {
+				t.endModal()
+				t.restoreActivity()
+				t.SetEphemeral(notice)
+			}
+		})
+	}
 }
 
 // accentColor is the yellow-role accent the modals use for their headers: the

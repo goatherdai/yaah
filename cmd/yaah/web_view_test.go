@@ -381,3 +381,173 @@ func TestSSEView_CompactionDoneCarriesTheSummary(t *testing.T) {
 		t.Fatalf("no-op trim must stay a stats status line: %s", frames3)
 	}
 }
+
+// TestForwardCtrlPromptExpiry pins yaah-i8a8 on the web surface: when the
+// asker's Done closes without an answer, the browser is told to dismiss the
+// dialog, the answer id is released, and nothing is delivered to the tool.
+func TestForwardCtrlPromptExpiry(t *testing.T) {
+	t.Run("question", func(t *testing.T) {
+		buf := newSyncBuffer()
+		am := newAnswerMap()
+		ch := make(chan control.Msg, 4)
+		var idGen atomic.Int64
+		answers := make(chan string, 1)
+		done := make(chan struct{})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		go forwardCtrl(ctx, ch, &sseView{w: buf}, am, &idGen)
+		ch <- &control.Question{Header: "h", Question: "q", AnswerCh: answers, Done: done}
+		waitForFrame(t, buf, `"id":"q1"`)
+
+		close(done)
+		waitForFrame(t, buf, `ctrl.question_expired`)
+		waitAnswerMapEmpty(t, am)
+		select {
+		case a := <-answers:
+			t.Fatalf("expiry delivered a late answer %q", a)
+		default:
+		}
+	})
+
+	t.Run("approval", func(t *testing.T) {
+		buf := newSyncBuffer()
+		am := newAnswerMap()
+		ch := make(chan control.Msg, 4)
+		var idGen atomic.Int64
+		decisions := make(chan bool, 1)
+		done := make(chan struct{})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		go forwardCtrl(ctx, ch, &sseView{w: buf}, am, &idGen)
+		ch <- &control.Approval{Name: "bash", Args: "{}", ApproveCh: decisions, Done: done}
+		waitForFrame(t, buf, `"id":"q1"`)
+
+		close(done)
+		waitForFrame(t, buf, `ctrl.approval_expired`)
+		waitAnswerMapEmpty(t, am)
+		select {
+		case d := <-decisions:
+			t.Fatalf("expiry delivered a late decision %v", d)
+		default:
+		}
+	})
+
+	t.Run("answered question emits no expiry", func(t *testing.T) {
+		buf := newSyncBuffer()
+		am := newAnswerMap()
+		ch := make(chan control.Msg, 4)
+		var idGen atomic.Int64
+		answers := make(chan string, 1)
+		done := make(chan struct{})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		go forwardCtrl(ctx, ch, &sseView{w: buf}, am, &idGen)
+		ch <- &control.Question{Header: "h", Question: "q", AnswerCh: answers, Done: done}
+		waitForFrame(t, buf, `"id":"q1"`)
+		if !am.deliver("q1", "yes") {
+			t.Fatal("question id not registered")
+		}
+		select {
+		case <-answers:
+		case <-time.After(2 * time.Second):
+			t.Fatal("answer never delivered")
+		}
+		close(done)
+		waitAnswerMapEmpty(t, am)
+		if strings.Contains(buf.String(), "ctrl.question_expired") {
+			t.Fatalf("answered question emitted an expiry frame: %s", buf.String())
+		}
+	})
+
+	// Stream teardown (ctx cancelled, Done never closed) takes the same
+	// dismissal path: the id is released, the browser is told to dismiss,
+	// and nothing reaches the tool (Robin round 3, yaah-i8a8).
+	t.Run("stream teardown question", func(t *testing.T) {
+		buf := newSyncBuffer()
+		am := newAnswerMap()
+		ch := make(chan control.Msg, 4)
+		var idGen atomic.Int64
+		answers := make(chan string, 1)
+		done := make(chan struct{})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		go forwardCtrl(ctx, ch, &sseView{w: buf}, am, &idGen)
+		ch <- &control.Question{Header: "h", Question: "q", AnswerCh: answers, Done: done}
+		waitForFrame(t, buf, `"id":"q1"`)
+
+		cancel()
+		waitForFrame(t, buf, `ctrl.question_expired`)
+		waitAnswerMapEmpty(t, am)
+		select {
+		case a := <-answers:
+			t.Fatalf("teardown delivered a late answer %q", a)
+		default:
+		}
+	})
+
+	t.Run("stream teardown approval", func(t *testing.T) {
+		buf := newSyncBuffer()
+		am := newAnswerMap()
+		ch := make(chan control.Msg, 4)
+		var idGen atomic.Int64
+		decisions := make(chan bool, 1)
+		done := make(chan struct{})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		go forwardCtrl(ctx, ch, &sseView{w: buf}, am, &idGen)
+		ch <- &control.Approval{Name: "bash", Args: "{}", ApproveCh: decisions, Done: done}
+		waitForFrame(t, buf, `"id":"q1"`)
+
+		cancel()
+		waitForFrame(t, buf, `ctrl.approval_expired`)
+		waitAnswerMapEmpty(t, am)
+		select {
+		case d := <-decisions:
+			t.Fatalf("teardown delivered a late decision %v", d)
+		default:
+		}
+	})
+
+	// An answer buffered at the expiry instant must be honored even when
+	// select picks the closed Done channel — the control.awaitAnswer
+	// policy (Robin round 6, yaah-i8a8).
+	t.Run("answer at expiry boundary is honored", func(t *testing.T) {
+		buf := newSyncBuffer()
+		am := newAnswerMap()
+		ch := make(chan control.Msg, 4)
+		var idGen atomic.Int64
+		answers := make(chan string, 1)
+		done := make(chan struct{})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		go forwardCtrl(ctx, ch, &sseView{w: buf}, am, &idGen)
+		ch <- &control.Question{Header: "h", Question: "q", AnswerCh: answers, Done: done}
+		waitForFrame(t, buf, `"id":"q1"`)
+
+		// Make both select cases ready at once: the answer is buffered,
+		// then Done closes. Without the post-select drain this flakes
+		// ~50% of runs; with it the answer always wins.
+		if !am.deliver("q1", "yes") {
+			t.Fatal("question id not registered")
+		}
+		close(done)
+		select {
+		case a := <-answers:
+			if a != "yes" {
+				t.Fatalf("boundary answer = %q, want yes", a)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("boundary answer discarded")
+		}
+		waitAnswerMapEmpty(t, am)
+		if strings.Contains(buf.String(), "ctrl.question_expired") {
+			t.Fatalf("honored boundary answer emitted an expiry frame: %s", buf.String())
+		}
+	})
+}

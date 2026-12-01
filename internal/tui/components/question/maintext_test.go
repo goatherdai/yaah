@@ -56,7 +56,7 @@ func TestShow_MainTextComesFromTheCaller(t *testing.T) {
 	}
 	Show(app, pages, "Header", "Which one?", opts, false, nil, want)
 
-	fg, ok := paintedFG(t, pages.GetPage(modalPageName), "Beta")
+	fg, ok := paintedFG(t, pages.GetPage(ModalPageName), "Beta")
 	if !ok {
 		t.Fatalf("the second option was not painted")
 	}

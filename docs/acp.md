@@ -427,7 +427,13 @@ produced the request.
   cancel, or timeout records an empty answer — the auto-answer default
   never overrides a user who was actually offered the question. Without
   the capability the legacy path stands: status prose, auto-answered
-  with the first option when `AutoAnswerQuestions` (default on).
+  with the first option when `AutoAnswerQuestions` (default on). Fallbacks
+  are marked in the tool result so the model can tell a default from a user
+  decision (yaah-i8a8). The marks are the shared `internal/control`
+  constants: an auto-answer carries `UnansweredNote` ("— no user answer;
+  defaulted to first option"), an option-less entry `NoOptionsNote`
+  ("— no user answer; no options offered"), and an entry left unanswered
+  because auto-answer is disabled `NoAnswerNote` ("— no user answer").
 
 ### Diff content and locations
 

@@ -381,7 +381,7 @@ dialog article{max-width:480px;min-width:min(320px,100%)}
   </div>
 </div>
 
-<dialog x-ref="dlg" aria-labelledby="dlg-title" @close="modal.type === 'continue' && modal.aid && allow('no')" @cancel.prevent="dlgCancel()">
+<dialog x-ref="dlg" aria-labelledby="dlg-title" @close="modal && modal.type === 'continue' && modal.aid && allow('no')" @cancel.prevent="dlgCancel()">
   <article>
     <header id="dlg-title" x-text="modal.title"></header>
     <template x-if="modal.type === 'question'">
@@ -672,6 +672,14 @@ document.addEventListener('alpine:init', () => {
           case 'ctrl.approval':
             this.modal = {type:'approval', title:'Tool Approval', q:'', opts:[], multi:false, name:d.name, args:d.args||'', aid:d.id, err:''}
             this.$nextTick(() => this.openDialog()); break
+          case 'ctrl.question_expired':
+          case 'ctrl.approval_expired':
+            // The asker stopped waiting (timeout/cancel): dismiss the dialog
+            // so it cannot be answered into a channel nobody reads. Clear only
+            // the aid — the @close handler still reads this.modal, and nulling
+            // it here threw a TypeError on every expiry (Robin round 4).
+            if (this.modal && this.modal.aid === d.id) { this.modal.aid = null; this.closeDialog() }
+            break
           case 'ctrl.context':
             if (d.tokens && d.window) this.ctx = Math.min(Math.round(d.tokens / d.window * 100), 100); break
           case 'ctrl.todos':
@@ -808,6 +816,9 @@ document.addEventListener('alpine:init', () => {
         if (!id) { this.closeDialog(); return }
         this.modal.err = ''
         this.post({type:'answer', id, value}).then(res => {
+          // The expiry frame may have cleared the modal while this POST was
+          // in flight (the asker timed out): nothing left to mutate.
+          if (!this.modal || this.modal.aid !== id) return
           if (!res.ok) { this.modal.err = this.answerError(res); return }
           this.modal.aid = null
           this.closeDialog()

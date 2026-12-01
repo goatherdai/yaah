@@ -17,6 +17,38 @@ import (
 	"github.com/goatherdai/yaah/internal/tui/transcript"
 )
 
+// watchPromptDone dismisses a prompt's modal when the asker stops waiting
+// (answer landed, decision timeout, cancelled run, surface gone). The wait
+// is also bound to the App's background lifetime so a pending prompt's
+// goroutine cannot outlive the app (Robin, yaah-i8a8). A nil Done keeps the
+// pre-yaah-i8a8 behavior for producers that do not set one.
+func (t *App) watchPromptDone(done <-chan struct{}, expire func()) {
+	if done == nil || expire == nil {
+		return
+	}
+	// bgDone is written under bgMu by the Run/Stop goroutine; read it the
+	// same way (Robin round 2, yaah-i8a8).
+	t.bgMu.Lock()
+	stop := t.bgDone
+	t.bgMu.Unlock()
+	go func() {
+		if stop == nil {
+			// Embedded use before Run initialized bgDone: no app lifetime
+			// to bind to. Wait on Done alone — selecting on a nil channel
+			// would park this goroutine forever (Robin round 5, yaah-i8a8).
+			<-done
+			expire()
+			return
+		}
+		select {
+		case <-done:
+			expire()
+		case <-stop:
+			// App shutdown: the prompt dies with the app.
+		}
+	}()
+}
+
 func (t *App) handleControlMsg(msg control.Msg) {
 	switch m := msg.(type) {
 	case *control.Question:
@@ -29,18 +61,20 @@ func (t *App) handleControlMsg(msg control.Msg) {
 			opts[i].Description = o.Description
 		}
 		t.setActivity(activity.Asking, "")
-		t.ShowQuestion(m.Header, m.Question, opts, m.Multiple,
+		expire := t.ShowQuestion(m.Header, m.Question, opts, m.Multiple,
 			func(answer question.Answer) {
 				t.restoreActivity()
 				m.AnswerCh <- strings.Join(answer.Selected, ", ")
 			})
+		t.watchPromptDone(m.Done, expire)
 
 	case *control.Approval:
 		t.setActivity(activity.Approving, "")
-		t.ShowApproval(m.Name, m.Args, func(approved bool) {
+		expire := t.ShowApproval(m.Name, m.Args, func(approved bool) {
 			t.restoreActivity()
 			m.ApproveCh <- approved
 		})
+		t.watchPromptDone(m.Done, expire)
 
 	case *control.Continue:
 		t.setActivity(activity.Approving, "")

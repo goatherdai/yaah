@@ -52,10 +52,17 @@ func waitPainted(t *testing.T, ui *App, want string) string {
 }
 
 func seedCompactionConversation(ui *App) {
-	ui.AddPrompt("first question")
-	ui.appendMessage("first answer")
-	ui.AddPrompt("second question")
-	ui.appendMessage("second answer")
+	// Seed on the UI loop: the refresh goroutine paints the same model, so
+	// direct writes from the test goroutine race with it under -race.
+	seeded := make(chan struct{})
+	ui.queueUpdateCritical(func() {
+		ui.AddPrompt("first question")
+		ui.appendMessage("first answer")
+		ui.AddPrompt("second question")
+		ui.appendMessage("second answer")
+		close(seeded)
+	})
+	<-seeded
 }
 
 func assertScrollbackIntact(t *testing.T, painted string) {
@@ -189,10 +196,16 @@ func TestCompaction_NoOpTrimIsStatsOnly(t *testing.T) {
 // the summary survive.
 func TestCompaction_BoundsRetainedScrollback(t *testing.T) {
 	ui := newPendingUI(t)
-	for i := 0; i < compactionRetentionItems+100; i++ {
-		ui.appendMessage("filler")
-	}
-	ui.appendMessage("newest message before compaction")
+	// Seed on the UI loop (same reason as seedCompactionConversation).
+	seeded := make(chan struct{})
+	ui.queueUpdateCritical(func() {
+		for i := 0; i < compactionRetentionItems+100; i++ {
+			ui.appendMessage("filler")
+		}
+		ui.appendMessage("newest message before compaction")
+		close(seeded)
+	})
+	<-seeded
 
 	ui.HandleEvent(&agent.CompactionDoneEvent{
 		BeforeTokens: 1000, AfterTokens: 400, SavingsPct: 0.6, Method: "single",

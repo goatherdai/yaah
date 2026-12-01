@@ -6,13 +6,21 @@ package approval
 
 import (
 	"fmt"
+	"sync/atomic"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/rivo/tview"
 )
 
-const modalPageName = "approval_modal"
+// ModalPageName is the page the approval modal occupies; the App checks it
+// to reuse the modal layer on same-type replacement (yaah-i8a8).
+const ModalPageName = "approval_modal"
+
+// current is the modal whose page is up — the same identity guard the
+// question component carries: a stale expiry must not dismiss a newer
+// prompt's page (Robin, yaah-i8a8).
+var current atomic.Pointer[tview.Modal]
 
 // Show displays the approval modal for a tool call.
 //
@@ -30,7 +38,17 @@ const modalPageName = "approval_modal"
 //	     light one). tcell.ColorDefault, which NO_COLOR resolves it to,
 //	     renders the header untagged instead of pinning a colour over the
 //	     terminal's own.
-func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswer func(bool), bg, fg, accent tcell.Color) {
+//
+// The returned expire removes the modal without deciding, reporting whether
+// it was still open: the asker stopped waiting (timeout, cancelled run), so
+// the dialog must not stay on screen looking decidable (yaah-i8a8). Call it
+// on the UI goroutine; focus bookkeeping belongs to the caller.
+//
+// Show assumes a single live App per process: the stale-decision identity
+// guard (current) is package-level, so two Apps sharing this component
+// would interfere with each other's page bookkeeping (yaah runs one TUI
+// App; Robin round 5, yaah-i8a8).
+func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswer func(bool), bg, fg, accent tcell.Color) (expire func() bool) {
 	text := fmt.Sprintf("%s\n\n"+
 		"%s %s\n"+
 		"%s %s\n\n"+
@@ -41,13 +59,18 @@ func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswe
 
 	modal := tview.NewModal().
 		SetText(text).
-		AddButtons([]string{"Yes", "No"}).
-		SetDoneFunc(func(buttonIndex int, buttonLabel string) {
-			pages.RemovePage(modalPageName)
-			if onAnswer != nil {
-				onAnswer(buttonLabel == "Yes")
-			}
-		})
+		AddButtons([]string{"Yes", "No"})
+	modal.SetDoneFunc(func(buttonIndex int, buttonLabel string) {
+		// Stale-callback guard, as question.dismiss (Robin round 4, yaah-i8a8).
+		if current.Load() != modal {
+			return
+		}
+		pages.RemovePage(ModalPageName)
+		current.CompareAndSwap(modal, nil)
+		if onAnswer != nil {
+			onAnswer(buttonLabel == "Yes")
+		}
+	})
 
 	// The modal is surround chrome (docs/tui-components.md): it takes the
 	// caller's theme-resolved background rather than tcell.ColorDefault,
@@ -63,6 +86,15 @@ func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswe
 		SetTitle(" Approve ").
 		SetTitleColor(tcell.ColorYellow)
 
-	pages.AddPage(modalPageName, modal, false, true)
+	pages.AddPage(ModalPageName, modal, false, true)
 	app.SetFocus(modal)
+	current.Store(modal)
+	return func() bool {
+		if current.Load() != modal || !pages.HasPage(ModalPageName) {
+			return false
+		}
+		pages.RemovePage(ModalPageName)
+		current.CompareAndSwap(modal, nil)
+		return true
+	}
 }

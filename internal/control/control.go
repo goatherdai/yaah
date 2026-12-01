@@ -145,6 +145,13 @@ type Question struct {
 	Options  []Option
 	Multiple bool
 	AnswerCh chan<- string
+	// Done is closed when the asker stops waiting for an answer — the
+	// answer landed, the decision timeout expired, the run was cancelled,
+	// or the surface went away. The surface must dismiss or visibly expire
+	// the prompt then: a dialog left on screen after Done looks answerable
+	// but its answer is never read (yaah-i8a8). Nil keeps the pre-yaah-i8a8
+	// behavior for producers that do not set one.
+	Done <-chan struct{}
 }
 
 func (*Question) marker() {}
@@ -158,6 +165,10 @@ type Approval struct {
 	Name      string
 	Args      string
 	ApproveCh chan<- bool
+	// Done is closed when the asker stops waiting for a decision (see
+	// Question.Done). The surface must dismiss or visibly expire the
+	// prompt then; a late decision is never read (yaah-i8a8).
+	Done <-chan struct{}
 }
 
 func (*Approval) marker() {}

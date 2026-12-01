@@ -55,9 +55,9 @@ func TestShow_LabelsAndHeaderUseCallerColors(t *testing.T) {
 	fgWant, accentWant := tcell.GetColor("#00ff00"), tcell.GetColor("#808000")
 	Show(app, pages, "bash", "git diff", nil, tcell.ColorDefault, fgWant, accentWant)
 
-	page := pages.GetPage(modalPageName)
+	page := pages.GetPage(ModalPageName)
 	if page == nil {
-		t.Fatalf("page %q not found", modalPageName)
+		t.Fatalf("page %q not found", ModalPageName)
 	}
 	for _, tc := range []struct {
 		name string
@@ -88,7 +88,7 @@ func TestShow_NoColorRendersPlainText(t *testing.T) {
 	pages := tview.NewPages()
 	Show(app, pages, "bash", "git diff", nil, tcell.ColorDefault, tcell.ColorDefault, tcell.ColorDefault)
 
-	got, ok := paintedFG(t, pages.GetPage(modalPageName), "Tool:")
+	got, ok := paintedFG(t, pages.GetPage(ModalPageName), "Tool:")
 	if !ok {
 		t.Fatalf("the label was not painted")
 	}
