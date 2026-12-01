@@ -126,7 +126,11 @@ func TestDoneEventInterruptedSealsWithoutDialog(t *testing.T) {
 		return strings.Contains(painted, "the partial answer") && strings.Contains(painted, "◌ interrupted")
 	}, "the interrupted seal marker never landed under the partial")
 
-	ui.queueUpdate(func() {
+	// Waited, not fire-and-forget: the done-first drain consumer drops events
+	// still queued when cleanup closes done, so a bare queueUpdate assertion
+	// here could be silently skipped (yaah-aamw, Robin r2 Medium). onUI blocks
+	// until the check has run on the UI loop.
+	onUI(t, ui, func() {
 		if ui.Pages.HasPage("error_dialog") {
 			t.Error("an interrupted run opened the error dialog")
 		}
@@ -205,7 +209,9 @@ func TestStopEchoDoesNotDuplicateSealedPartial(t *testing.T) {
 		return strings.Contains(ui.tr.PaintedText(), "◌ interrupted")
 	}, "the seal marker never landed")
 
-	ui.queueUpdate(func() {
+	// Waited via onUI so the done-first drain cannot drop this final check
+	// (yaah-aamw, Robin r2 Medium).
+	onUI(t, ui, func() {
 		if got := strings.Count(ui.tr.PaintedText(), "the partial"); got != 1 {
 			t.Errorf("the partial rendered %d times, want exactly 1", got)
 		}

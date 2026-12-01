@@ -28,7 +28,12 @@ func drainUIEvents(t *testing.T, ui *App) {
 // cleanup's release would then wedge the join (yaah-aamw, Robin review F1).
 // The join is bounded so a consumer still parked at cleanup fails the test
 // fast with a diagnostic instead of hanging the package until the go-test
-// timeout.
+// timeout. The bounded join reports a straggler but cannot stop it: if it later
+// unblocks it would resume painting and race the next test's buildUI through
+// the shared tview.Styles globals. So any event capable of BLOCKING the
+// consumer must register a release cleanup that runs BEFORE this join (LIFO:
+// registered after it), exactly as saturate does — unpark first, then join
+// (yaah-aamw, Robin r2 Low).
 func startDrainUIEvents(t testing.TB, ui *App) func() {
 	t.Helper()
 	done := make(chan struct{})
