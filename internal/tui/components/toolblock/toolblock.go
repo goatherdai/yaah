@@ -280,8 +280,13 @@ func (b *Block) renderCollapsed() string {
 			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag(),
 			b.theme.ToolDetailTag(), b.tag, b.durationStr(), b.theme.ResetTag())
 	case Error:
-		return fmt.Sprintf(`  %s✗ %s %s%s %s· %s (%s)%s`,
-			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag(), b.theme.ToolDetailTag(), b.theme.Tag(b.theme.Error, b.tag), b.durationStr(), b.theme.ResetTag())
+		// Tag(Error) closes itself with a short [-] reset that would drop
+		// the detail tag mid-row: re-open it so the duration and closing
+		// paren render in tool_detail like the other collapsed states.
+		return fmt.Sprintf(`  %s✗ %s %s%s %s· %s%s (%s)%s`,
+			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag(),
+			b.theme.ToolDetailTag(), b.theme.Tag(b.theme.Error, b.tag),
+			b.theme.ToolDetailTag(), b.durationStr(), b.theme.ResetTag())
 	case Interrupted:
 		return fmt.Sprintf(`  %s◌ %s %s%s %s· %s (%s, %s)%s`,
 			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag(),
@@ -371,7 +376,7 @@ func (b *Block) renderExpanded(width int) string {
 			if line == "" {
 				bld.WriteString(fmt.Sprintf(`  %s│%s`, b.theme.ToolDetailTag(), b.theme.ResetTag()))
 			} else {
-				bld.WriteString(fmt.Sprintf(`  %s│%s %s`, b.theme.ToolDetailTag(), b.theme.ResetTag(), tview.Escape(line)))
+				bld.WriteString(fmt.Sprintf(`  %s│ %s%s`, b.theme.ToolDetailTag(), tview.Escape(line), b.theme.ResetTag()))
 			}
 			bld.WriteString("\n")
 		}
@@ -384,12 +389,12 @@ func (b *Block) renderExpanded(width int) string {
 			bld.WriteString("\n")
 		}
 	} else if b.args != "" {
-		bld.WriteString(fmt.Sprintf(`  %s│%s Args: %s`, b.theme.ToolDetailTag(), b.theme.ResetTag(), b.args))
+		bld.WriteString(fmt.Sprintf(`  %s│ Args: %s%s`, b.theme.ToolDetailTag(), b.args, b.theme.ResetTag()))
 		bld.WriteString("\n")
 	}
 
 	if b.state != Running {
-		bld.WriteString(fmt.Sprintf(`  %s│%s Duration: %s`, b.theme.ToolDetailTag(), b.theme.ResetTag(), b.durationStr()))
+		bld.WriteString(fmt.Sprintf(`  %s│ Duration: %s%s`, b.theme.ToolDetailTag(), b.durationStr(), b.theme.ResetTag()))
 		bld.WriteString("\n")
 	}
 
@@ -398,7 +403,7 @@ func (b *Block) renderExpanded(width int) string {
 		bld.WriteString("\n")
 		for _, line := range strings.Split(b.result, "\n") {
 			if line != "" {
-				bld.WriteString(fmt.Sprintf(`  %s│%s %s`, b.theme.ToolDetailTag(), b.theme.ResetTag(), line))
+				bld.WriteString(fmt.Sprintf(`  %s│ %s%s`, b.theme.ToolDetailTag(), line, b.theme.ResetTag()))
 			} else {
 				bld.WriteString(fmt.Sprintf(`  %s│%s`, b.theme.ToolDetailTag(), b.theme.ResetTag()))
 			}
@@ -407,12 +412,12 @@ func (b *Block) renderExpanded(width int) string {
 	}
 
 	if b.state == Error && b.result != "" {
-		bld.WriteString(fmt.Sprintf(`  %s│%s %s`, b.theme.ToolDetailTag(), b.theme.ResetTag(), b.theme.Tag(b.theme.Error, b.result)))
+		bld.WriteString(fmt.Sprintf(`  %s│ %s%s`, b.theme.ToolDetailTag(), b.theme.Tag(b.theme.Error, b.result), b.theme.ResetTag()))
 		bld.WriteString("\n")
 	}
 
 	if b.state == Interrupted {
-		bld.WriteString(fmt.Sprintf(`  %s│%s Interrupted: no result was delivered`, b.theme.ToolDetailTag(), b.theme.ResetTag()))
+		bld.WriteString(fmt.Sprintf(`  %s│ Interrupted: no result was delivered%s`, b.theme.ToolDetailTag(), b.theme.ResetTag()))
 		bld.WriteString("\n")
 	}
 

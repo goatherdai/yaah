@@ -329,10 +329,12 @@ func TestRender_EmptyArgs(t *testing.T) {
 	}
 }
 
-// TestRender_EndsWithFullReset pins the dim-attribute leak fix: the
-// collapsed line opens a dim attribute via DimTag and must close with the
-// full reset [-:-:-]. The short form [-] resets only the foreground color
-// in tview, leaving dim active for all following text in the buffer.
+// TestRender_EndsWithFullReset pins the tag-leak fix: the collapsed line
+// opens color and attribute tags and must close with the full reset
+// [-:-:-]. The short form [-] resets only the foreground color in tview,
+// leaving attributes active for all following text in the buffer. The rows
+// open ToolDetailTag (no ::d since yaah-1616.8), but a full reset stays the
+// contract for anything the render appends afterwards.
 func TestRender_EndsWithFullReset(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -383,8 +385,8 @@ func TestIconAndColor_CoverEveryBuiltIn(t *testing.T) {
 			if got := Icon(name); got == "🔧" {
 				t.Errorf("built-in %q renders the fallback icon; add a distinct entry to Icon()", name)
 			}
-			if got := th.ToolHex(name); got == th.Dim {
-				t.Errorf("built-in %q renders the fallback dim color; add an entry to newToolColors()", name)
+			if _, ok := th.ToolColors[name]; !ok {
+				t.Errorf("built-in %q renders the MCP fallback color; add an entry to newToolColors()", name)
 			}
 		})
 	}
@@ -392,8 +394,8 @@ func TestIconAndColor_CoverEveryBuiltIn(t *testing.T) {
 		if got := Icon(name); got == "🔧" {
 			t.Errorf("cmd-level tool %q renders the fallback icon; add a distinct entry to Icon()", name)
 		}
-		if got := th.ToolHex(name); got == th.Dim {
-			t.Errorf("cmd-level tool %q renders the fallback dim color; add an entry to newToolColors()", name)
+		if _, ok := th.ToolColors[name]; !ok {
+			t.Errorf("cmd-level tool %q renders the MCP fallback color; add an entry to newToolColors()", name)
 		}
 	}
 }
@@ -599,7 +601,7 @@ func TestRenderExpanded_EmptyArgLineKeepsTheBareGutter(t *testing.T) {
 	b.SetRawArgs("first\n\nthird")
 	b.Toggle()
 	out := b.Render()
-	// The gutter is dim-tagged, so the row ends with the reset tag right
+	// The gutter is detail-tagged, so the row ends with the reset tag right
 	// before the newline: `│<reset>\n`, never `│ <reset>\n`.
 	bare := "│" + th.ResetTag() + "\n"
 	if !strings.Contains(out, bare) {
