@@ -1,7 +1,6 @@
 package transcript
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -220,29 +219,22 @@ func (m *Model) CollapseAll() {
 	m.dirty = dirtyFull
 }
 
-// CollapseCompacted replaces the first boundary items of the log with a
-// one-line stub (yaah-30t6 AC 3): compaction removed those messages
-// from the agent's context, so the transcript stops painting them too.
-// The window resets because the log shrank, and the prompt index list
-// is rebuilt in one pass — the rewrite shifted every index.
-func (m *Model) CollapseCompacted(boundary int) {
-	if boundary <= 0 || boundary > len(m.items) {
+// TrimRetained bounds the retained log to the newest keep items
+// (yaah-i19k, Robin round 2): keeping the scrollback across compaction
+// must not grow memory without bound on a long session. The oldest items
+// are dropped and the tail is copied so the old backing array — and every
+// large tool result it holds — can be collected. The prompt index list is
+// rebuilt and the window recomputes at the next full repaint because every
+// index shifted.
+func (m *Model) TrimRetained(keep int) {
+	if keep <= 0 || len(m.items) <= keep {
 		return
 	}
-	stub := TextItem(fmt.Sprintf("[%s]· %d messages compacted[-]", m.theme.Dim, boundary))
-	rest := append([]Item{stub}, m.items[boundary:]...)
-	m.items = rest
+	drop := len(m.items) - keep
+	tail := make([]Item, keep)
+	copy(tail, m.items[drop:])
+	m.items = tail
 	m.rebuildPromptIdxs()
-	m.resetWindow()
-	m.dirty = dirtyFull
-}
-
-// Clear empties the log. The window is stale the moment the log empties:
-// recompute at the next repaint.
-func (m *Model) Clear() {
-	m.items = nil
-	m.promptIdxs = nil
-	m.userScrolled = false
 	m.resetWindow()
 	m.dirty = dirtyFull
 }
@@ -254,6 +246,16 @@ func (m *Model) rebuildPromptIdxs() {
 			m.promptIdxs = append(m.promptIdxs, i)
 		}
 	}
+}
+
+// Clear empties the log. The window is stale the moment the log empties:
+// recompute at the next repaint.
+func (m *Model) Clear() {
+	m.items = nil
+	m.promptIdxs = nil
+	m.userScrolled = false
+	m.resetWindow()
+	m.dirty = dirtyFull
 }
 
 func (m *Model) resetWindow() {

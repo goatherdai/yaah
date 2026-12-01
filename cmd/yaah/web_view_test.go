@@ -337,3 +337,47 @@ func TestSSEView_ToolFramesCarryTheSessionKey(t *testing.T) {
 		t.Fatalf("tool_key on %d frame(s), want 3 (two starts, one end): %s", got, frames)
 	}
 }
+
+// TestSSEView_CompactionDoneCarriesTheSummary pins yaah-i19k on the web
+// surface: the automatic path sends the same ctrl.compaction card the manual
+// :compact path sends, and a skipped pass stays a stats-only status line.
+func TestSSEView_CompactionDoneCarriesTheSummary(t *testing.T) {
+	buf := newSyncBuffer()
+	v := &sseView{w: buf}
+
+	v.HandleEvent(&agent.CompactionDoneEvent{
+		BeforeTokens: 1000, AfterTokens: 400, SavingsPct: 0.6, Method: "single",
+		OldMsgCount: 3, Summary: "## Earlier discussion\n\nWhat happened.",
+	})
+	frames := buf.String()
+	if !strings.Contains(frames, `"type":"ctrl.compaction"`) {
+		t.Fatalf("auto compaction did not send the compaction card: %s", frames)
+	}
+	if !strings.Contains(frames, "context compacted (single): 1000 → 400 tokens") {
+		t.Fatalf("card header missing: %s", frames)
+	}
+	if !strings.Contains(frames, "What happened.") {
+		t.Fatalf("summary body missing from the card: %s", frames)
+	}
+
+	skipped := newSyncBuffer()
+	v2 := &sseView{w: skipped}
+	v2.HandleEvent(&agent.CompactionDoneEvent{BeforeTokens: 1000, AfterTokens: 1000, Method: "skipped"})
+	frames2 := skipped.String()
+	if !strings.Contains(frames2, `"type":"ctrl.status"`) || strings.Contains(frames2, "ctrl.compaction") {
+		t.Fatalf("skipped pass must stay a stats status line: %s", frames2)
+	}
+
+	// The protected no-op trim emits OldMsgCount 0 (yaah-i19k, Robin
+	// round 3): same stats-only treatment, never a card.
+	noop := newSyncBuffer()
+	v3 := &sseView{w: noop}
+	v3.HandleEvent(&agent.CompactionDoneEvent{
+		BeforeTokens: 1000, AfterTokens: 1000, Method: "trim",
+		IneffectiveNote: "summarization failed (placeholder); trim dropped nothing",
+	})
+	frames3 := noop.String()
+	if !strings.Contains(frames3, `"type":"ctrl.status"`) || strings.Contains(frames3, "ctrl.compaction") {
+		t.Fatalf("no-op trim must stay a stats status line: %s", frames3)
+	}
+}

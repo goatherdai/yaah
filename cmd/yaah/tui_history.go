@@ -28,6 +28,13 @@ const toolErrorPrefix = "error: "
 // It skips what a live run never streamed: system rows, synthetic
 // tool-call carriers, agent-internal user rows, and bare tool-result
 // rows — those are folded into the matching call instead.
+//
+// Resume reconstructs the PERSISTED state, not the live scrollback
+// (yaah-i19k, Robin round 3): compaction replaces the active rows
+// (applyCompactedSummary), so pre-compaction messages are gone from
+// storage and the resumed record begins at the rollover card while a
+// live session keeps its full scrollback. Persisting the full transcript
+// for live/resume parity is tracked as yaah-mxly.
 func tuiHistoryFromMessages(history []types.Message) []tui.HistoryItem {
 	results := make(map[string]types.Message, len(history))
 	for _, m := range history {
@@ -39,6 +46,16 @@ func tuiHistoryFromMessages(history []types.Message) []tui.HistoryItem {
 	items := make([]tui.HistoryItem, 0, len(history))
 	for _, m := range history {
 		switch m.Role {
+		case "system":
+			// Compaction carriers replay as the compaction card (yaah-i19k):
+			// the anchored continuation notice carries the summary, and the
+			// trim fallback's marker carries its own explanation. Every other
+			// system row stays skipped — a live run never streamed it.
+			if summary, ok := agentcontext.SummaryFromContinuation(m.Content); ok {
+				items = append(items, tui.HistoryItem{Kind: tui.HistoryCompaction, Text: summary})
+			} else if strings.HasPrefix(m.Content, agentcontext.FallbackMarkerPrefix) {
+				items = append(items, tui.HistoryItem{Kind: tui.HistoryCompaction, Text: m.Content})
+			}
 		case "user":
 			if m.Content == "" || agentcontext.IsInternalUserContent(m.Content) {
 				continue
