@@ -124,7 +124,10 @@ func (t *App) handleControlMsg(msg control.Msg) {
 		// itself here (yaah-uite).
 		if m.Active {
 			t.setActivity(activity.Compacting, "")
-		} else {
+		} else if t.activityLine.State() == activity.Compacting {
+			// Guard the restore: if the start was dropped, or another
+			// overlay replaced the gauge meanwhile, this finish must not
+			// pop an unrelated overlay (Robin, yaah-uite).
 			t.restoreActivity()
 		}
 

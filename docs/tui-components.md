@@ -121,7 +121,7 @@ through 9 states with a depth-1 restore stack for overlay states:
 | `Responding` | First TokenDelta | Responding |
 | `Tool` | ToolStartEvent | Running \<name\>… |
 | `SubAgent` | SubAgentStartEvent | Sub-agent \<role\> ×N |
-| `Compacting` | CompactionStartedEvent | Compacting 12.3K→4.0K |
+| `Compacting` | CompactionStartedEvent; control.CompactionActivity (manual :compact) | Compacting 12.3K→4.0K (auto) / Compacting… (manual) |
 | `Approving` | Approval/Continue modal | Awaiting approval… |
 | `Asking` | Question modal | Awaiting input… |
 

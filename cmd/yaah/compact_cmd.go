@@ -83,16 +83,16 @@ func (s *agentSession) compactContext() {
 	// emits no surface events, so without this the only signal is the
 	// ephemeral stats line above, which clears after a few seconds while
 	// the provider call keeps running (yaah-uite).
+	//
+	// Bounded delivery, not the instant-drop default the one-shot notices
+	// here use: start/finish is a stateful pair, and a silently dropped
+	// finish would strand the gauge (Robin, yaah-uite). The TUI guards the
+	// restore on its own state so a dropped start cannot pop an unrelated
+	// overlay either.
 	if ch != nil {
-		select {
-		case ch <- &control.CompactionActivity{Active: true}:
-		default:
-		}
+		sendCtrlMsg(ch, nil, &control.CompactionActivity{Active: true}, tuiSendTimeout)
 		defer func() {
-			select {
-			case ch <- &control.CompactionActivity{Active: false}:
-			default:
-			}
+			sendCtrlMsg(ch, nil, &control.CompactionActivity{Active: false}, tuiSendTimeout)
 		}()
 	}
 

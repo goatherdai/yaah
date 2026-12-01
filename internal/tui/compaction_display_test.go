@@ -277,4 +277,13 @@ func TestCompaction_ManualActivityGauge(t *testing.T) {
 	if got := activityProbe(); got != activity.Thinking {
 		t.Fatalf("activity after finish over a thinking base = %v, want Thinking", got)
 	}
+
+	// A finish with no start (a dropped start) must not pop an unrelated
+	// overlay: the restore is guarded on the gauge actually being
+	// Compacting (Robin round 1, yaah-uite).
+	ui.setActivity(activity.Asking, "")
+	ui.handleControlMsg(&control.CompactionActivity{Active: false})
+	if got := activityProbe(); got != activity.Asking {
+		t.Fatalf("unstarted finish popped an unrelated overlay: %v, want Asking", got)
+	}
 }
