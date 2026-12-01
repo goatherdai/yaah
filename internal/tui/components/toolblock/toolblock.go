@@ -389,7 +389,7 @@ func (b *Block) renderExpanded(width int) string {
 			bld.WriteString("\n")
 		}
 	} else if b.args != "" {
-		bld.WriteString(fmt.Sprintf(`  %s│ Args: %s%s`, b.theme.ToolDetailTag(), b.args, b.theme.ResetTag()))
+		bld.WriteString(fmt.Sprintf(`  %s│ Args: %s%s`, b.theme.ToolDetailTag(), tview.Escape(b.args), b.theme.ResetTag()))
 		bld.WriteString("\n")
 	}
 
@@ -403,7 +403,7 @@ func (b *Block) renderExpanded(width int) string {
 		bld.WriteString("\n")
 		for _, line := range strings.Split(b.result, "\n") {
 			if line != "" {
-				bld.WriteString(fmt.Sprintf(`  %s│ %s%s`, b.theme.ToolDetailTag(), line, b.theme.ResetTag()))
+				bld.WriteString(fmt.Sprintf(`  %s│ %s%s`, b.theme.ToolDetailTag(), tview.Escape(line), b.theme.ResetTag()))
 			} else {
 				bld.WriteString(fmt.Sprintf(`  %s│%s`, b.theme.ToolDetailTag(), b.theme.ResetTag()))
 			}
@@ -412,7 +412,7 @@ func (b *Block) renderExpanded(width int) string {
 	}
 
 	if b.state == Error && b.result != "" {
-		bld.WriteString(fmt.Sprintf(`  %s│ %s%s`, b.theme.ToolDetailTag(), b.theme.Tag(b.theme.Error, b.result), b.theme.ResetTag()))
+		bld.WriteString(fmt.Sprintf(`  %s│ %s%s`, b.theme.ToolDetailTag(), b.theme.Tag(b.theme.Error, tview.Escape(b.result)), b.theme.ResetTag()))
 		bld.WriteString("\n")
 	}
 

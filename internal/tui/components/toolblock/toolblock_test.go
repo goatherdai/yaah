@@ -637,3 +637,47 @@ func TestSearchText_DoesNotDuplicateRestoredArgs(t *testing.T) {
 		t.Errorf("restored args appear %d times in SearchText; want 1", n)
 	}
 }
+
+// TestRender_ToolDetailTag pins the themeable detail colour (yaah-1616.8):
+// the args/tag/result rows render inside ToolDetailTag — a regression to
+// DimTag (or a dropped tag) must fail, not just change the look.
+func TestRender_ToolDetailTag(t *testing.T) {
+	th := colors.NewDarkTheme()
+
+	t.Run("collapsed row opens the detail tag", func(t *testing.T) {
+		b := New("t1", "bash", `{"command":"ls"}`, &th)
+		b.Complete("ok", "files")
+		out := b.Render()
+		if !strings.Contains(out, th.ToolDetailTag()) {
+			t.Errorf("collapsed output = %q, want the tool_detail tag", out)
+		}
+		if strings.Contains(out, th.DimTag()) {
+			t.Errorf("collapsed output = %q, a detail row must not fall back to dim", out)
+		}
+	})
+
+	t.Run("expanded rows open the detail tag", func(t *testing.T) {
+		b := New("t1", "bash", `{}`, &th)
+		b.Complete("ok", "result line")
+		b.Toggle()
+		out := b.Render()
+		for _, want := range []string{
+			th.ToolDetailTag() + "│ Duration:",
+			th.ToolDetailTag() + "│ " + tview.Escape("result line"),
+		} {
+			if !strings.Contains(out, want) {
+				t.Errorf("expanded output = %q, want %q", out, want)
+			}
+		}
+	})
+
+	t.Run("bracket-bearing result is escaped", func(t *testing.T) {
+		b := New("t1", "bash", `{}`, &th)
+		b.Complete("ok", "see [red] and [123] tags")
+		b.Toggle()
+		out := b.Render()
+		if !strings.Contains(out, tview.Escape("see [red] and [123] tags")) {
+			t.Errorf("expanded output = %q, result brackets must be escaped", out)
+		}
+	})
+}
