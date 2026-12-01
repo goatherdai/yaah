@@ -135,7 +135,7 @@ func (t *App) showApprovalNotice(name, args string, onAnswer func(bool), expired
 	var componentExpire func() bool
 	if isContinue {
 		componentExpire = approval.ShowContinue(t.App, t.Pages, args, done,
-			t.Theme.SurroundColor(), t.Theme.SurroundFgColor(), t.accentColor())
+			t.Theme.SurroundColor(), t.accentColor())
 	} else {
 		componentExpire = approval.Show(t.App, t.Pages, name, args, done,
 			t.Theme.SurroundColor(), t.Theme.SurroundFgColor(), t.accentColor())

@@ -1,7 +1,11 @@
-// Package approval renders interactive approval modals for tool calls.
+// Package approval renders the shared yes/no decision modal used by two
+// prompts: tool-call approval (Show) and the max-iterations continue prompt
+// (ShowContinue). Both share one modal core — layer, identity guard, and
+// expiry contract — and differ only in wording, so they cannot drift in
+// behavior (yaah-ob9p).
 //
-// Dispatched from CtrlApproval events, the modal shows the tool name,
-// arguments, and Yes/No buttons. The result is returned via a callback.
+// Dispatched from CtrlApproval / continue events, the modal shows a header,
+// a body, and two buttons; the result is returned via a callback.
 package approval
 
 import (
@@ -56,7 +60,7 @@ func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswe
 		colors.FgTag(accent, "Approve tool call?"),
 		colors.FgTag(fg, "Tool:"), name,
 		colors.FgTag(fg, "Args:"), args)
-	return show(app, pages, text, []string{"Yes", "No"}, "Yes", " Approve ", onAnswer, bg, fg, accent)
+	return show(app, pages, text, []string{"Yes", "No"}, "Yes", " Approve ", onAnswer, bg)
 }
 
 // ShowContinue displays the max-iterations continue prompt with continue-specific
@@ -66,22 +70,28 @@ func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswe
 // one ("Approve tool call?", "Tool:/Args:", "Enter: Approve Esc: Deny").
 //
 //	message — the prompt body (e.g. "The agent reached the iteration limit (5). Continue?")
+//	bg — the chrome background, as Show's.
+//	accent — the yellow-role accent the "Continue run?" header takes, as
+//	     Show's. There is no fg parameter: the continue prompt has no
+//	     "Tool:"/"Args:" labels to colour, so only the header is tagged.
 //
-// The colors and the returned expire behave exactly as Show's.
-func ShowContinue(app *tview.Application, pages *tview.Pages, message string, onAnswer func(bool), bg, fg, accent tcell.Color) (expire func() bool) {
+// The returned expire behaves exactly as Show's.
+func ShowContinue(app *tview.Application, pages *tview.Pages, message string, onAnswer func(bool), bg, accent tcell.Color) (expire func() bool) {
 	text := fmt.Sprintf("%s\n\n"+
 		"%s\n\n"+
 		"[dim]Enter: Continue  Esc: Stop[-]",
 		colors.FgTag(accent, "Continue run?"),
 		message)
-	return show(app, pages, text, []string{"Continue", "Stop"}, "Continue", " Continue ", onAnswer, bg, fg, accent)
+	return show(app, pages, text, []string{"Continue", "Stop"}, "Continue", " Continue ", onAnswer, bg)
 }
 
 // show is the one modal implementation behind Show and ShowContinue: the
 // layer, the package-level identity guard, and the expiry contract are shared
-// so the two prompts cannot drift in anything but wording (yaah-ob9p).
-// positive is the button label that decides true.
-func show(app *tview.Application, pages *tview.Pages, text string, buttons []string, positive, borderTitle string, onAnswer func(bool), bg, fg, accent tcell.Color) (expire func() bool) {
+// so the two prompts cannot drift in anything but wording (yaah-ob9p). The
+// callers tag their own header/label colours into text before calling, so
+// show only needs the chrome background. positive is the button label that
+// decides true.
+func show(app *tview.Application, pages *tview.Pages, text string, buttons []string, positive, borderTitle string, onAnswer func(bool), bg tcell.Color) (expire func() bool) {
 	modal := tview.NewModal().
 		SetText(text).
 		AddButtons(buttons)

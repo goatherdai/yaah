@@ -46,7 +46,7 @@ func TestShowContinue_ContinueWording(t *testing.T) {
 	app := tview.NewApplication()
 	pages := tview.NewPages()
 	ShowContinue(app, pages, "The agent reached the iteration limit (5). Continue?",
-		nil, tcell.ColorDefault, tcell.ColorDefault, tcell.ColorDefault)
+		nil, tcell.ColorDefault, tcell.ColorDefault)
 
 	page := pages.GetPage(ModalPageName)
 	if page == nil {
@@ -58,7 +58,11 @@ func TestShowContinue_ContinueWording(t *testing.T) {
 			t.Errorf("continue modal missing %q\npainted:\n%s", want, text)
 		}
 	}
-	for _, absent := range []string{"Approve tool call?", "Tool:", "Args:", "Enter: Approve", "Esc: Deny"} {
+	// "Yes"/"No"/"Approve" must be absent too: "Continue"/"Stop" also occur
+	// in the instruction line, so their presence alone would not catch a
+	// regression that kept the old Yes/No buttons or the " Approve " title
+	// (Robin round 1, yaah-ob9p).
+	for _, absent := range []string{"Approve tool call?", "Tool:", "Args:", "Enter: Approve", "Esc: Deny", "Yes", "No", "Approve"} {
 		if strings.Contains(text, absent) {
 			t.Errorf("continue modal still shows approval wording %q\npainted:\n%s", absent, text)
 		}
@@ -82,7 +86,7 @@ func TestShowContinue_DecisionMapping(t *testing.T) {
 			pages := tview.NewPages()
 			got := make(chan bool, 1)
 			ShowContinue(app, pages, "keep going?", func(yes bool) { got <- yes },
-				tcell.ColorDefault, tcell.ColorDefault, tcell.ColorDefault)
+				tcell.ColorDefault, tcell.ColorDefault)
 			page := pages.GetPage(ModalPageName)
 			modal := page.(*tview.Modal)
 			// Focus the target button and activate it with Enter, as a user
