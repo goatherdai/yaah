@@ -2175,8 +2175,8 @@ func TestServer_questionAutoAnswerWithoutElicitation(t *testing.T) {
 			continue
 		}
 		if msg.Method == "" && msg.Error == nil && sawStatus {
-			if answer != "Direction: left" {
-				t.Fatalf("answer = %q, want first option auto-answered", answer)
+			if answer != "Direction: left"+control.UnansweredNote {
+				t.Fatalf("answer = %q, want the marked first-option auto-answer", answer)
 			}
 			return
 		}
@@ -2321,8 +2321,8 @@ func TestServer_questionElicitationGarbageCapability(t *testing.T) {
 			if sawElicitation {
 				t.Fatal("garbage capability must not route through elicitation")
 			}
-			if answer != "Direction: left" {
-				t.Fatalf("answer = %q, want auto-answered first option", answer)
+			if answer != "Direction: left"+control.UnansweredNote {
+				t.Fatalf("answer = %q, want the marked auto-answered first option", answer)
 			}
 			return
 		}

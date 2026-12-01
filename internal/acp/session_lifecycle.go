@@ -752,9 +752,12 @@ func (s *Server) installQuestionHandler(st *sessionState) {
 				}
 			}
 			if s.AutoAnswerQuestions && len(e.Options) > 0 {
-				return control.FormatAnswer(e.Header, e.Options[0].Label)
+				// Marked like every surface's fallback: the model must be
+				// able to tell a headless default from a user decision
+				// (Robin, yaah-i8a8).
+				return control.FirstOptionAnswer(e)
 			}
-			return control.FormatAnswer(e.Header, "")
+			return control.FormatAnswer(e.Header, "") + " — no user answer"
 		})
 	}
 }

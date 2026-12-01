@@ -18,15 +18,22 @@ import (
 )
 
 // watchPromptDone dismisses a prompt's modal when the asker stops waiting
-// (answer landed, decision timeout, cancelled run, surface gone). A nil Done
-// keeps the pre-yaah-i8a8 behavior for producers that do not set one.
-func watchPromptDone(done <-chan struct{}, expire func()) {
+// (answer landed, decision timeout, cancelled run, surface gone). The wait
+// is also bound to the App's background lifetime so a pending prompt's
+// goroutine cannot outlive the app (Robin, yaah-i8a8). A nil Done keeps the
+// pre-yaah-i8a8 behavior for producers that do not set one.
+func (t *App) watchPromptDone(done <-chan struct{}, expire func()) {
 	if done == nil || expire == nil {
 		return
 	}
+	stop := t.bgDone
 	go func() {
-		<-done
-		expire()
+		select {
+		case <-done:
+			expire()
+		case <-stop:
+			// App shutdown: the prompt dies with the app.
+		}
 	}()
 }
 
@@ -47,7 +54,7 @@ func (t *App) handleControlMsg(msg control.Msg) {
 				t.restoreActivity()
 				m.AnswerCh <- strings.Join(answer.Selected, ", ")
 			})
-		watchPromptDone(m.Done, expire)
+		t.watchPromptDone(m.Done, expire)
 
 	case *control.Approval:
 		t.setActivity(activity.Approving, "")
@@ -55,7 +62,7 @@ func (t *App) handleControlMsg(msg control.Msg) {
 			t.restoreActivity()
 			m.ApproveCh <- approved
 		})
-		watchPromptDone(m.Done, expire)
+		t.watchPromptDone(m.Done, expire)
 
 	case *control.Continue:
 		t.setActivity(activity.Approving, "")

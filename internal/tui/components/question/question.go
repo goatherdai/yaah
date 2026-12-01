@@ -7,6 +7,7 @@ package question
 
 import (
 	"fmt"
+	"sync/atomic"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/goatherdai/yaah/internal/tui/components/modal"
@@ -43,6 +44,13 @@ type option struct {
 
 const modalPageName = "question_modal"
 
+// current is the instance whose page is up. Show replaces the page, and an
+// older prompt's Done can close before its expire runs on the UI queue —
+// without an identity check the stale expiry would dismiss the NEWER
+// prompt's modal (Robin, yaah-i8a8). Atomic because tests drive Show off
+// the UI goroutine; production reads/writes are UI-goroutine-confined.
+var current atomic.Pointer[Modal]
+
 // Show displays the question modal and returns answers via callback. mainText
 // is the foreground the caller resolved for the option labels
 // (Theme.SurroundFgColor): the old hardcoded white was invisible on a light
@@ -71,11 +79,13 @@ func Show(app *tview.Application, pages *tview.Pages, header, questionText strin
 	m.build()
 	pages.AddPage(modalPageName, m.flex, true, true)
 	app.SetFocus(m.list)
+	current.Store(m)
 	return func() bool {
-		if !pages.HasPage(modalPageName) {
+		if current.Load() != m || !pages.HasPage(modalPageName) {
 			return false
 		}
 		pages.RemovePage(modalPageName)
+		current.CompareAndSwap(m, nil)
 		return true
 	}
 }
@@ -161,6 +171,7 @@ func (m *Modal) toggle(idx int) {
 
 func (m *Modal) dismiss(labels []string) {
 	m.pages.RemovePage(modalPageName)
+	current.CompareAndSwap(m, nil)
 	if m.onAnswer != nil {
 		ans := Answer{Multiple: m.multiple}
 		if labels != nil {

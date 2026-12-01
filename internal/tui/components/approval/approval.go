@@ -6,6 +6,7 @@ package approval
 
 import (
 	"fmt"
+	"sync/atomic"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/goatherdai/yaah/internal/tui/colors"
@@ -13,6 +14,11 @@ import (
 )
 
 const modalPageName = "approval_modal"
+
+// current is the modal whose page is up — the same identity guard the
+// question component carries: a stale expiry must not dismiss a newer
+// prompt's page (Robin, yaah-i8a8).
+var current atomic.Pointer[tview.Modal]
 
 // Show displays the approval modal for a tool call.
 //
@@ -46,13 +52,14 @@ func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswe
 
 	modal := tview.NewModal().
 		SetText(text).
-		AddButtons([]string{"Yes", "No"}).
-		SetDoneFunc(func(buttonIndex int, buttonLabel string) {
-			pages.RemovePage(modalPageName)
-			if onAnswer != nil {
-				onAnswer(buttonLabel == "Yes")
-			}
-		})
+		AddButtons([]string{"Yes", "No"})
+	modal.SetDoneFunc(func(buttonIndex int, buttonLabel string) {
+		pages.RemovePage(modalPageName)
+		current.CompareAndSwap(modal, nil)
+		if onAnswer != nil {
+			onAnswer(buttonLabel == "Yes")
+		}
+	})
 
 	// The modal is surround chrome (docs/tui-components.md): it takes the
 	// caller's theme-resolved background rather than tcell.ColorDefault,
@@ -70,11 +77,13 @@ func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswe
 
 	pages.AddPage(modalPageName, modal, false, true)
 	app.SetFocus(modal)
+	current.Store(modal)
 	return func() bool {
-		if !pages.HasPage(modalPageName) {
+		if current.Load() != modal || !pages.HasPage(modalPageName) {
 			return false
 		}
 		pages.RemovePage(modalPageName)
+		current.CompareAndSwap(modal, nil)
 		return true
 	}
 }

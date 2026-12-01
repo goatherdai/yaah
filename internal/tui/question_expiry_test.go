@@ -105,3 +105,38 @@ func TestPromptExpireIsIdempotent(t *testing.T) {
 		t.Fatalf("modalDepth = %d after double expiry, want 0", ui.modalDepth)
 	}
 }
+
+// TestStaleExpiryDoesNotDismissNewerPrompt pins the replacement race
+// (Robin, yaah-i8a8): Show replaces the page, and an older prompt's Done
+// can close before its expire runs on the UI queue. The stale expiry must
+// be a no-op — the newer prompt's modal stays up until its own asker
+// stops waiting.
+func TestStaleExpiryDoesNotDismissNewerPrompt(t *testing.T) {
+	ui := newPendingUI(t)
+	oldAnswers := make(chan string, 1)
+	oldDone := make(chan struct{})
+	ui.handleControlMsg(&control.Question{
+		Header: "old", Question: "q",
+		Options:  []control.Option{{Label: "A"}},
+		AnswerCh: oldAnswers, Done: oldDone,
+	})
+	newAnswers := make(chan string, 1)
+	newDone := make(chan struct{})
+	ui.handleControlMsg(&control.Question{
+		Header: "new", Question: "q",
+		Options:  []control.Option{{Label: "B"}},
+		AnswerCh: newAnswers, Done: newDone,
+	})
+
+	// The old asker gives up AFTER the new prompt replaced the page.
+	close(oldDone)
+	barrier := make(chan struct{})
+	ui.queueUpdate(func() { close(barrier) })
+	<-barrier
+
+	if !pageProbe(t, ui, "question_modal") {
+		t.Fatal("stale expiry dismissed the newer prompt's modal")
+	}
+	close(newDone)
+	waitPageGone(t, ui, "question_modal")
+}
