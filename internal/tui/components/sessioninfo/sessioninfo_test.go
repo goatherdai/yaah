@@ -94,6 +94,23 @@ func TestHeader_CwdEscaped(t *testing.T) {
 	}
 }
 
+func TestHeader_CwdControlRunesStripped(t *testing.T) {
+	th := colors.NewDarkTheme()
+	out := Header(Yaah{Version: "1.2.3", Cwd: "/tmp/new\nline\x1b[31m"}, &th)
+	if strings.ContainsRune(out, '\x1b') {
+		t.Errorf("header = %q, ESC should be stripped from the cwd row", out)
+	}
+	// Four lines exactly: yaah, Version, Embedding, Cwd — the stripped
+	// newline must not add a fifth.
+	if got := strings.Count(out, "\n"); got != 4 {
+		t.Errorf("header = %q, want 4 newline-terminated rows, got %d", out, got)
+	}
+	want := "Cwd: " + th.Tag(th.Detail, tview.Escape("/tmp/newline[31m"))
+	if !strings.Contains(out, want) {
+		t.Errorf("header = %q, want %q", out, want)
+	}
+}
+
 func TestHeader_RowOrder(t *testing.T) {
 	th := colors.NewDarkTheme()
 	out := Header(Yaah{Version: "1.2.3", EmbeddingEnabled: true, Cwd: "/tmp"}, &th)

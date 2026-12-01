@@ -4,6 +4,7 @@ package sessioninfo
 import (
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/rivo/tview"
@@ -17,8 +18,9 @@ type Info struct {
 }
 
 // Format returns the agent info rows (provider, model, status). The "yaah"
-// section (version, embedding status) is rendered by Header and placed above
-// the Agent block by the info pane, so it stays out of these rows.
+// section (version, embedding status, working directory) is rendered by
+// Header and placed above the Agent block by the info pane, so it stays out
+// of these rows.
 func Format(s Info, th *colors.Theme) string {
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("  Provider: %s\n", th.Tag(th.Detail, s.Provider)))
@@ -57,7 +59,17 @@ func Header(y Yaah, th *colors.Theme) string {
 		b.WriteString(fmt.Sprintf("  Embedding: %s\n", th.Tag(th.Dim, "inactive")))
 	}
 	if y.Cwd != "" {
-		b.WriteString(fmt.Sprintf("  Cwd: %s\n", th.Tag(th.Detail, tview.Escape(y.Cwd))))
+		// Control runes cannot reach the fixed-row layout or the terminal:
+		// a directory name may legally contain a newline or an ESC (which
+		// tview.Escape does not strip), so drop them before tagging —
+		// same posture as the resume picker's safeLabel for titles.
+		clean := strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) {
+				return -1
+			}
+			return r
+		}, y.Cwd)
+		b.WriteString(fmt.Sprintf("  Cwd: %s\n", th.Tag(th.Detail, tview.Escape(clean))))
 	}
 	return b.String()
 }

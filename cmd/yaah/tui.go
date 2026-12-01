@@ -240,11 +240,11 @@ func runTUI(initialSpec string) error {
 	app.SetProvider(sess.ProviderName())
 	app.SetModel(sess.ModelName())
 	app.SetMode(sess.Mode())
-	// Spell the cwd the same way the session store does, so the pane's row
-	// matches what `yaah sessions` filters on.
-	if cwd, err := os.Getwd(); err == nil {
-		app.SetCwd(cwdpath.CanonicalStored(cwd))
-	}
+	// The session's resolved cwd, not a fresh os.Getwd: caller-supplied
+	// session cwds (ACP) are never applied with os.Chdir, so the process
+	// cwd can differ. CanonicalStored spells it the way the session store
+	// and `yaah sessions` filters do.
+	app.SetCwd(cwdpath.CanonicalStored(sess.cwd))
 
 	infos := sess.MCPInfos()
 	mcpServers := make([]mcpinfo.Server, 0, len(infos))
