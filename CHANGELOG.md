@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.248.0](https://github.com/goatherdai/yaah/compare/v0.247.0...v0.248.0) (2026-12-01)
+
+
+### Features
+
+* **themes:** port Synthwave 84; rename eighties to default (yaah-b2sg) ([#597](https://github.com/goatherdai/yaah/issues/597)) ([0aee77e](https://github.com/goatherdai/yaah/commit/0aee77e57536543fce2af6e601c42cdd91b5fae3))
+
+
+### Bug Fixes
+
+* **control:** expire question/approval dialogs when the asker stops waiting; mark defaulted answers (yaah-i8a8) ([#599](https://github.com/goatherdai/yaah/issues/599)) ([28134fd](https://github.com/goatherdai/yaah/commit/28134fdaf2623ffe0eb00533ee6a41b6c5b88c5b))
+* **tui:** show the Compacting gauge for manual :compact (yaah-uite) ([#602](https://github.com/goatherdai/yaah/issues/602)) ([4869a9a](https://github.com/goatherdai/yaah/commit/4869a9a6b17ed0b31422997798e094e212d60278))
+
 ## [0.247.0](https://github.com/goatherdai/yaah/compare/v0.246.1...v0.247.0) (2026-12-01)
 
 
