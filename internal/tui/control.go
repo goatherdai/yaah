@@ -235,6 +235,7 @@ func (t *App) renderInfoPane() {
 		Model:         t.lastModel,
 		SessionMode:   t.lastMode,
 		Version:       t.version,
+		Cwd:           t.cwd,
 		ContextTokens: t.contextTokens,
 		ContextWindow: t.contextWindow,
 		McpServers:    t.McpServers,

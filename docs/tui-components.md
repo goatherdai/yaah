@@ -156,8 +156,8 @@ durable conversation-log line; `DoneEvent.Error` is dialog-only.
 | `components/agentpicker` | Persona picker modal: one entry per primary-capable persona with its description; the driver switches the session's persona |
 | `components/help` | Keybinding reference overlay |
 | `components/banner` | Figlet+lolcat banner rendering |
-| `components/infopane` | Info pane container; embeds the session, context, and MCP sections and renders usage/sub-agents/embedding/middleware inline. Background jobs render in a separate right-pane item. |
-| `components/sessioninfo` | Agent provider/model/version/status section |
+| `components/infopane` | Info pane container; embeds the session, context, and MCP sections and renders usage/sub-agents inline. Background jobs render in a separate right-pane item. |
+| `components/sessioninfo` | The "yaah" section (version, embedding status, working directory) plus the Agent provider/model/status rows |
 | `components/contextinfo` | Context window usage section; "used" is the cache-inclusive provider prompt (`LastPromptTokensInclusive`), not the uncached input |
 | `components/mcpinfo` | Connected MCP servers section |
 | `components/backgroundjobs` | Running sub-agents in the Subagents pane, with animated spinners |

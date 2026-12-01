@@ -20,6 +20,7 @@ type State struct {
 	Model                 string
 	SessionMode           string
 	Version               string
+	Cwd                   string
 	ContextTokens         int
 	ContextWindow         int
 	McpServers            []mcpinfo.Server
@@ -80,15 +81,20 @@ func usageTotal(promptTokens, completionTokens, totalTokens int) int {
 	return totalTokens
 }
 
-// Format assembles the full info pane content. Pane order: version header,
-// Agent (with the dissolved workspace/scope posture), Context, Usage, the
-// Subagents posture (with the dissolved containment/dispatch/network rows),
-// Subagents Usage, then MCP, Embedding, Middleware, and Ephemeral.
+// Format assembles the full info pane content. Pane order: the yaah section
+// (version, embedding status, working directory), Agent (with the dissolved
+// workspace/scope posture), Context, Usage, the Subagents posture (with the
+// dissolved containment/dispatch/network rows), Subagents Usage, then MCP and
+// Ephemeral.
 func Format(s State, th *colors.Theme) string {
 	var b strings.Builder
 
-	// Version header.
-	b.WriteString(sessioninfo.Header(s.Version, th))
+	// yaah: version, embedding status, and working directory.
+	b.WriteString(sessioninfo.Header(sessioninfo.Yaah{
+		Version:          s.Version,
+		EmbeddingEnabled: s.Embedding.Enabled,
+		Cwd:              s.Cwd,
+	}, th))
 	b.WriteString("\n")
 
 	// Agent: provider/model/status/mode + workspace/scope posture.
@@ -152,14 +158,6 @@ func Format(s State, th *colors.Theme) string {
 	b.WriteString(th.TagBold(th.Heading, "MCP\n"))
 	b.WriteString(mcpinfo.Format(s.McpServers, th))
 	b.WriteString("\n")
-
-	if s.Embedding.Enabled {
-		b.WriteString(th.TagBold(th.Heading, "Embedding\n"))
-		b.WriteString(fmt.Sprintf("  Status: %s\n", th.Tag(th.Detail, "active")))
-	} else {
-		b.WriteString(th.TagBold(th.Heading, "Embedding\n"))
-		b.WriteString(th.Tag(th.Dim, "  (inactive)\n"))
-	}
 
 	if s.EphemeralMsg != "" {
 		b.WriteString("\n")

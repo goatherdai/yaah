@@ -14,6 +14,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/cwdpath"
 	"github.com/goatherdai/yaah/internal/tui"
 	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/goatherdai/yaah/internal/tui/components/mcpinfo"
@@ -239,6 +240,11 @@ func runTUI(initialSpec string) error {
 	app.SetProvider(sess.ProviderName())
 	app.SetModel(sess.ModelName())
 	app.SetMode(sess.Mode())
+	// The session's resolved cwd, not a fresh os.Getwd: caller-supplied
+	// session cwds (ACP) are never applied with os.Chdir, so the process
+	// cwd can differ. CanonicalStored spells it the way the session store
+	// and `yaah sessions` filters do.
+	app.SetCwd(cwdpath.CanonicalStored(sess.cwd))
 
 	infos := sess.MCPInfos()
 	mcpServers := make([]mcpinfo.Server, 0, len(infos))

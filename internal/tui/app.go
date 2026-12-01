@@ -186,6 +186,7 @@ type App struct {
 	lastProvider  string
 	lastModel     string
 	lastMode      string
+	cwd           string
 	todoItems     []todo.Item
 	// workflowRun is the live workflow-run progress model for the dedicated
 	// Workflow pane; nil until the first progress fact arrives. The pane keeps
@@ -368,6 +369,13 @@ func (t *App) SetModel(name string) {
 // SetMode updates the info pane's session-mode line.
 func (t *App) SetMode(mode string) {
 	t.lastMode = mode
+	t.renderInfoPane()
+}
+
+// SetCwd populates the info pane's working-directory row. Must be called
+// before Run(); the path is read by renderInfoPane from the UI thread.
+func (t *App) SetCwd(path string) {
+	t.cwd = path
 	t.renderInfoPane()
 }
 

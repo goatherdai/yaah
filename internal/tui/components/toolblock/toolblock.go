@@ -370,9 +370,10 @@ func (b *Block) renderExpanded(width int) string {
 		for _, line := range lines {
 			// Full arguments are arbitrary JSON, so brackets in them must be
 			// escaped: tview would read a `[name]` run as a tag and paint the
-			// row wrong. tview.Escape is class-restricted (it rewrites only
-			// [a-zA-Z0-9_,;: -.] runs), so a bracket-bearing arg is pinned by
-			// a test rather than trusted.
+			// row wrong. tview.Escape rewrites only
+			// [a-zA-Z0-9_,;: -."#] runs — which is every valid tag shape
+			// (named and hex colours, styles, regions) — so a bracket-bearing
+			// arg is pinned by a test rather than trusted.
 			if line == "" {
 				bld.WriteString(fmt.Sprintf(`  %s│%s`, b.theme.ToolDetailTag(), b.theme.ResetTag()))
 			} else {
