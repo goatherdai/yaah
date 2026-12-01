@@ -78,6 +78,12 @@ func (s ctrlSurface) bound() time.Duration {
 // SetApproveCallFn seam, so a decision travels with the provider's tool_call
 // id all the way to the surface instead of being reduced to name+args.
 func installControlBridges(sess *agentSession, surface control.Surface) {
+	// The continue ask rides the same surface (runPrompt), so record it
+	// before any run can start: one transport for every prompt, including
+	// the web's teardown-aware sseSurface (yaah-3p8y).
+	sess.mu.Lock()
+	sess.promptSurface = surface
+	sess.mu.Unlock()
 	if reg := sess.ToolReg(); reg != nil {
 		if qt, ok := reg.Get("question").(*tools.QuestionTool); ok {
 			qt.Handler = func(ctx context.Context, entries []tools.QuestionEntry) []string {

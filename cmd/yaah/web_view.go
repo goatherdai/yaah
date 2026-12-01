@@ -636,12 +636,16 @@ func forwardCtrl(ctx context.Context, ch <-chan control.Msg, v *sseView, am *ans
 						v.write(marshalWire(sseWireEvent{Type: "ctrl.continue_expired", ID: id}))
 						// Still deliver the stop: a stream that tears down
 						// while the asker is waiting would otherwise park it
-						// for the full answer timeout. The channel is
-						// buffered (control.AskContinue sizes it at cap 1),
-						// so the send cannot block, and it is harmless when
-						// the asker already exited — that decision is never
-						// read.
-						contCh <- false
+						// for the full answer timeout. Non-blocking, like the
+						// ACP path's equivalent send: control.AskContinue
+						// buffers the channel (cap 1) so this normally lands,
+						// but the guard keeps a future unbuffered producer
+						// from parking this goroutine forever after the asker
+						// exited (Robin, yaah-3p8y).
+						select {
+						case contCh <- false:
+						default:
+						}
 						return
 					}
 					contCh <- (ans == "yes")

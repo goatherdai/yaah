@@ -141,9 +141,11 @@ stream. It handles:
 - **Continue** (`CtrlContinue`): The continue-after-max-iterations prompt, on
   the same pattern again — the answer is `"yes"` or `"no"`, the expiry frame
   is `ctrl.continue_expired`, and expiry means the run stops, which is
-  `control.AskContinue`'s default for every failure (yaah-3p8y). On a stream
-  teardown the waiter also buffers a `false` answer so a still-waiting asker
-  is released instead of parked for the full decision timeout.
+  `control.AskContinue`'s default for every failure (yaah-3p8y). The ask
+  rides the same teardown-aware `sseSurface` as questions/approvals, so a
+  disconnect releases the asker immediately — even one that lands before the
+  prompt is drained from the channel — and the waiter additionally buffers a
+  guarded `false` answer for any asker still waiting.
 - **Todos** (`CtrlTodos`): Serialized as `wireTodo` items and sent to the
   browser for inline rendering.
 - **Context** (`CtrlContextInfo`): Token/Window ratio displayed as a
