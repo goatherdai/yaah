@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.249.1](https://github.com/goatherdai/yaah/compare/v0.249.0...v0.249.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **tui:** continue-prompt wording + honest expiry-drain docs (yaah-2qoy, yaah-ob9p) ([#606](https://github.com/goatherdai/yaah/issues/606)) ([11382f7](https://github.com/goatherdai/yaah/commit/11382f71aece0122a5003db64ab59f0ab961f95f))
+
 ## [0.249.0](https://github.com/goatherdai/yaah/compare/v0.248.0...v0.249.0) (2026-12-01)
 
 
