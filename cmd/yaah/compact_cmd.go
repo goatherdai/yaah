@@ -78,6 +78,24 @@ func (s *agentSession) compactContext() {
 
 	msg(fmt.Sprintf("context: %d/%d tokens (%d%%) — compacting...", estTokens, window, estTokens*100/window))
 
+	// Raise the surface's Compacting indicator for the whole pass and
+	// restore it on every exit path below. ForceCompact's View-less loop
+	// emits no surface events, so without this the only signal is the
+	// ephemeral stats line above, which clears after a few seconds while
+	// the provider call keeps running (yaah-uite).
+	if ch != nil {
+		select {
+		case ch <- &control.CompactionActivity{Active: true}:
+		default:
+		}
+		defer func() {
+			select {
+			case ch <- &control.CompactionActivity{Active: false}:
+			default:
+			}
+		}()
+	}
+
 	compactProvider, compactModel, fallbackProvider, fallbackModel, fallbackProviderName := s.auxProviders()
 
 	b := s.loopBuilder(s.provider, s.modelName, compactProvider, compactModel, fallbackProvider, fallbackModel, fallbackProviderName)

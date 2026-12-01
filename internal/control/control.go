@@ -47,6 +47,16 @@ type CompactionSummary struct {
 
 func (*CompactionSummary) marker() {}
 
+// CompactionActivity is the manual (:compact) compaction busy signal. The
+// automatic path drives the surface's Compacting indicator from
+// CompactionStartedEvent/CompactionDoneEvent, but ForceCompact runs on a
+// View-less loop whose events never reach a surface, so the manual path
+// announces its start and finish here (yaah-uite). Active=true raises the
+// indicator; Active=false restores whatever was underneath it.
+type CompactionActivity struct{ Active bool }
+
+func (*CompactionActivity) marker() {}
+
 // Header renders the one-line outcome shared by every surface: which path
 // ran and how the token count moved. Surfaces append the summary (or their
 // own no-summary notice) after it.

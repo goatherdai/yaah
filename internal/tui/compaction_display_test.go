@@ -13,6 +13,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/tui/components/activity"
 )
 
 // compactionProbe reads the transcript through the UI queue so the read
@@ -229,5 +230,51 @@ func TestCompaction_BoundsRetainedScrollback(t *testing.T) {
 	}
 	if !strings.Contains(painted, "context compacted (single)") {
 		t.Errorf("the compaction card itself was trimmed")
+	}
+}
+
+// TestCompaction_ManualActivityGauge pins the manual :compact busy signal
+// (yaah-uite): ForceCompact runs on a View-less loop whose events never
+// reach the TUI, so the command announces itself through
+// control.CompactionActivity. Active=true must raise the same Compacting
+// gauge the automatic path's started event drives; Active=false must
+// restore the state underneath, not force Idle.
+func TestCompaction_ManualActivityGauge(t *testing.T) {
+	ui := newPendingUI(t)
+
+	// activityProbe reads the activity line through the UI queue so the
+	// read serializes with the handler's queued mutation.
+	activityProbe := func() activity.State {
+		got := make(chan activity.State, 1)
+		ui.queueUpdate(func() { got <- ui.activityLine.State() })
+		select {
+		case s := <-got:
+			return s
+		case <-time.After(2 * time.Second):
+			t.Fatal("activity probe never serviced")
+			return activity.Idle
+		}
+	}
+
+	ui.handleControlMsg(&control.CompactionActivity{Active: true})
+	if got := activityProbe(); got != activity.Compacting {
+		t.Fatalf("activity during manual compaction = %v, want Compacting", got)
+	}
+
+	ui.handleControlMsg(&control.CompactionActivity{Active: false})
+	if got := activityProbe(); got != activity.Idle {
+		t.Fatalf("activity after manual compaction = %v, want Idle", got)
+	}
+
+	// A base state underneath survives the pass: finish restores it
+	// rather than clobbering it with Idle. (Overlay-under-overlay is a
+	// replace, not a stack — the depth-1 restore stack keeps the base.)
+	// All mutations run on the test goroutine, like the handleControlMsg
+	// calls above; the queued probe's channel orders the reads after them.
+	ui.setActivity(activity.Thinking, "")
+	ui.handleControlMsg(&control.CompactionActivity{Active: true})
+	ui.handleControlMsg(&control.CompactionActivity{Active: false})
+	if got := activityProbe(); got != activity.Thinking {
+		t.Fatalf("activity after finish over a thinking base = %v, want Thinking", got)
 	}
 }

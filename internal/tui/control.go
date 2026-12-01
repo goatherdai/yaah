@@ -117,6 +117,17 @@ func (t *App) handleControlMsg(msg control.Msg) {
 	case *control.Status:
 		t.SetEphemeral(m.Text)
 
+	case *control.CompactionActivity:
+		// Manual :compact busy state: the same Compacting gauge the
+		// automatic path's CompactionStartedEvent drives. ForceCompact's
+		// View-less loop emits no surface events, so the command announces
+		// itself here (yaah-uite).
+		if m.Active {
+			t.setActivity(activity.Compacting, "")
+		} else {
+			t.restoreActivity()
+		}
+
 	case *control.CompactionSummary:
 		// A durable conversation entry, not ephemeral status: the user
 		// should be able to read what just replaced their context
