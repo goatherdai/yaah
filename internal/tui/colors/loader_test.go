@@ -211,9 +211,10 @@ func TestLoad_MultipleDocumentsRejected(t *testing.T) {
 func TestFromName_Builtins(t *testing.T) {
 	clearLoaderEnv(t)
 	cases := map[string]string{
-		"":      NewDarkTheme().Heading,
-		"dark":  NewDarkTheme().Heading,
-		"LIGHT": NewLightTheme().Heading,
+		"":        NewDarkTheme().Heading,
+		"default": NewDarkTheme().Heading,
+		"dark":    NewDarkTheme().Heading,
+		"LIGHT":   NewLightTheme().Heading,
 	}
 	for name, wantHeading := range cases {
 		th, err := FromName(name, t.TempDir())
@@ -464,4 +465,32 @@ func TestLoad_Foregrounds(t *testing.T) {
 			})
 		}
 	})
+}
+
+// TestShippedThemeFilesLoad walks the theme files shipped in themes/ and runs
+// every one through the strict loader. A shipped file must never trip the
+// loader's hard errors — a typo'd hex, an unknown key, or a malformed document
+// would otherwise surface only at TUI startup.
+func TestShippedThemeFilesLoad(t *testing.T) {
+	dir := filepath.Join("..", "..", "..", "themes")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read themes dir: %v", err)
+	}
+	loaded := 0
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yml") {
+			continue
+		}
+		loaded++
+		t.Run(e.Name(), func(t *testing.T) {
+			clearLoaderEnv(t)
+			if _, err := Load(filepath.Join(dir, e.Name())); err != nil {
+				t.Fatalf("shipped theme does not load: %v", err)
+			}
+		})
+	}
+	if loaded == 0 {
+		t.Fatal("no theme files found; the walk is wrong")
+	}
 }

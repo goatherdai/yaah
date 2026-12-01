@@ -17,7 +17,7 @@ Then select it in `~/.yaah/config.yaml`:
 theme: tokyo-night
 ```
 
-`dark` and `light` are builtin names; any other name loads
+`default` (yaah's signature dark look), `dark`, and `light` are builtin names; any other name loads
 `~/.yaah/themes/<name>.yml`. A theme that fails to load is a hard error at
 TUI startup (`yaah tui` only — it never blocks other commands).
 
@@ -29,12 +29,13 @@ TUI startup (`yaah tui` only — it never blocks other commands).
 | `monokai.yml` | Classic Monokai (Sublime/TextMate) — `#272822` editor surface, pink `#f92672` user accent, rainbow markdown headings; full colour surface including all tool and role colours |
 | `newblue.yml` | Muted blue palette — blue-black `#161D27` surface, desaturated red/orange/blue accents; scalar overrides on the dark base |
 | `sunset.yml` | Warm red/orange/yellow palette on the dark base, with a few role/tool overrides |
-| `eighties.yml` | A full explicit copy of the builtin dark theme — a starting template for authoring your own |
+| `default.yml` | yaah's default look — a full explicit copy of the builtin dark theme, also a starting template for authoring your own |
 | `dracula.yml` | [Dracula](https://draculatheme.com) — `#282a36` surface, purple `#bd93f9` primary, pink `#ff79c6` user accent; full colour surface |
 | `catppuccin-mocha.yml` | [Catppuccin](https://github.com/catppuccin/catppuccin) Mocha — pastel accents on deep blue-black `#1e1e2e`; full colour surface |
 | `nord.yml` | [Nord](https://www.nordtheme.com) — arctic muted blues on `#2e3440`; full colour surface |
 | `gruvbox-dark.yml` | [Gruvbox](https://github.com/morhetz/gruvbox) dark — retro earthy warmth on `#282828`; full colour surface |
 | `catppuccin-latte.yml` | [Catppuccin](https://github.com/catppuccin/catppuccin) Latte — the light flavor: dark accents on `#eff1f5`, paired with dark `conversation_fg`/`surround_fg`; full colour surface |
+| `synthwave.yml` | [Synthwave '84](https://github.com/robb0wen/synthwave-vscode) — pastel neon on deep purple `#262335`, hot pink `#ff7edb` and cyan `#36f9f6` accents; full colour surface including all tool and role colours |
 
 ## Writing a theme
 

@@ -1,0 +1,130 @@
+# synthwave.yml — Synthwave '84 for yaah
+# Palette: robb0wen/synthwave-vscode — editor bg #262335, chrome #241b2f,
+# fg #ffffff, pink #ff7edb, cyan #36f9f6, mint #72f1b8, yellow #fede5d,
+# salmon #f97e72, orange #ff8b39, red #fe4450, comment #848bbd.
+# Activate with 'theme: synthwave' in ~/.yaah/config.yaml.
+# Every value is quoted: an unquoted #RRGGBB parses as a YAML comment.
+
+# ── Text hierarchy ─────────────────────────────────────────────
+heading: "#36f9f6"              # section headers (cyan — functions)
+detail: "#f97e72"               # info pane data values (salmon — constants/strings)
+secondary: "#b6b1b1"            # descriptive text (docstring grey)
+dim: "#848bbd"                  # faded chrome — separators, placeholder (comment)
+
+# ── Message roles ──────────────────────────────────────────────
+user: "#ff7edb"                 # user messages (the signature hot pink)
+system: "#848bbd"               # system/info messages (comment)
+error: "#fe4450"                # error messages (red)
+
+# ── Status ─────────────────────────────────────────────────────
+connected: "#72f1b8"            # active/connected indicator (mint)
+
+# ── Backgrounds ────────────────────────────────────────────────
+conversation_bg: "#262335"      # conversation pane fill (editor background)
+surround_bg: "#241b2f"          # everything around the conversation (sideBar background)
+conversation_fg: "#ffffff"
+surround_fg: "#ffffff"
+
+# ── Harness wake ───────────────────────────────────────────────
+watch_fire: "#ff7edb"           # fired-watch transcript row
+
+# ── Borders ────────────────────────────────────────────────────
+input_border: "#ff7edb"
+info_pane_border: "#36f9f6"     # cyan
+tasks_pane_border: "#fede5d"    # yellow
+subagents_border: "#72f1b8"     # mint
+workflow_pane_border: "#2ee2fa" # cyan2 (constants)
+conversation_border: "#848bbd"  # comment
+
+# ── Markdown (tviewmd) ─────────────────────────────────────────
+md_heading: ["#ff7edb", "#f97e72", "#fede5d", "#72f1b8", "#36f9f6", "#2ee2fa"]
+md_link: "#36f9f6"
+md_code_fg: "#f97e72"           # salmon — constants/strings
+md_quote_fg: "#b6b1b1"
+md_hr: "#848bbd"
+
+# ── Tool colours (every builtin tool remapped off the neon defaults) ──
+tool_colors:
+  # reads / inspection (cyan)
+  read: "#36f9f6"
+  checksum: "#36f9f6"
+  tail: "#36f9f6"
+  http: "#36f9f6"
+  webfetch: "#36f9f6"
+  go_test: "#36f9f6"
+  go_outline: "#36f9f6"
+  go_refactor: "#36f9f6"
+  staticcheck: "#36f9f6"
+  go_mod: "#36f9f6"
+  task: "#36f9f6"
+  # writes / files (yellow)
+  write: "#fede5d"
+  edit: "#fede5d"
+  append: "#fede5d"
+  bulk_files: "#fede5d"
+  copy: "#fede5d"
+  copy_tree: "#fede5d"
+  mkdir: "#fede5d"
+  move: "#fede5d"
+  move_tree: "#fede5d"
+  json_query: "#fede5d"
+  # destructive (red)
+  delete: "#fe4450"
+  rmdir: "#fe4450"
+  skill: "#fe4450"
+  # patching (salmon)
+  apply_out: "#f97e72"
+  patch: "#f97e72"
+  replace: "#f97e72"
+  calculate: "#f97e72"
+  role: "#f97e72"
+  # search / git / timing (orange)
+  grep: "#ff8b39"
+  glob: "#ff8b39"
+  find: "#ff8b39"
+  git: "#ff8b39"
+  diff: "#ff8b39"
+  bisect: "#ff8b39"
+  question: "#ff8b39"
+  wait_for: "#ff8b39"
+  watch: "#ff8b39"
+  # shell / listings (mint)
+  bash: "#72f1b8"
+  ls: "#72f1b8"
+  file_info: "#72f1b8"
+  todowrite: "#72f1b8"
+  # orchestration (cyan2)
+  powershell: "#2ee2fa"
+  plan: "#2ee2fa"
+  list_subagents: "#2ee2fa"
+  subagent_jobs: "#2ee2fa"
+  workflow_run: "#2ee2fa"
+  workflow_list: "#2ee2fa"
+  # memory (pink)
+  memory_search: "#ff7edb"
+  memory_add: "#ff7edb"
+  memory_update: "#ff7edb"
+  memory_delete: "#ff7edb"
+  memory_promote: "#ff7edb"
+  memory_search_sessions: "#ff7edb"
+  # harness internals (comment)
+  mcp: "#848bbd"
+  proposal: "#848bbd"
+  supervise: "#848bbd"
+  supervisor: "#848bbd"
+  toolbelt: "#848bbd"
+  background_process: "#848bbd"
+
+# ── Role colours ───────────────────────────────────────────────
+role_colors:
+  analyst: "#36f9f6"
+  developer: "#72f1b8"
+  reviewer: "#fede5d"
+  tester: "#f97e72"
+  checker: "#b6b1b1"
+  counter: "#ff8b39"
+  security_auditor: "#fe4450"
+  goat-joke-teller: "#ff7edb"
+  golang-developer: "#72f1b8"
+  golang-tester: "#2ee2fa"
+  grump: "#848bbd"

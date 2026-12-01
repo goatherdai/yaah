@@ -112,16 +112,16 @@ func Load(path string) (Theme, error) {
 
 // FromName resolves a theme selection (from config) to a loaded Theme.
 //
-// The empty string and the builtin names "dark" and "light" (case-insensitive)
-// return the builtin themes; builtin names take precedence over files of the
-// same name. Anything else is treated as a flat file base name under dir —
+// The empty string and the builtin names "default", "dark" and "light"
+// (case-insensitive) return the builtin themes; builtin names take precedence
+// over files of the same name. Anything else is treated as a flat file base name under dir —
 // <dir>/<name>.yml, or <dir>/<name> when it already has an extension. Only the
 // base name is used, so a name cannot escape dir. A missing or unreadable file
 // is an error, never a silent fall-back to dark: a configured theme that does
 // not load is a misconfiguration the user must see.
 func FromName(name, dir string) (Theme, error) {
 	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "", "dark":
+	case "", "default", "dark":
 		return applyEnv(NewDarkTheme()), nil
 	case "light":
 		return applyEnv(NewLightTheme()), nil
