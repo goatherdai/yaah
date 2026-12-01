@@ -221,6 +221,11 @@ func (d *DB) migrate() error {
 		run_id         TEXT PRIMARY KEY,
 		spec_hash      TEXT NOT NULL DEFAULT '',
 		spec_path      TEXT NOT NULL DEFAULT '',
+		-- workspace_root is the tree the run worked in, recorded so a resume
+		-- repairs the run's artifacts there instead of in the resume
+		-- process's directory (yaah-vzsw). Empty = unrecorded; see the
+		-- ALTER below for rows written before the column existed.
+		workspace_root TEXT NOT NULL DEFAULT '',
 		graph_name     TEXT NOT NULL DEFAULT '',
 		status         TEXT NOT NULL DEFAULT 'running',
 		reason         TEXT NOT NULL DEFAULT '',
@@ -487,6 +492,13 @@ func (d *DB) migrate() error {
 		// and a fire is delivered only by the owner that claims it.
 		{"session_watches", "owner", "ALTER TABLE session_watches ADD COLUMN owner TEXT NOT NULL DEFAULT ''"},
 		{"session_watches", "lease_until", "ALTER TABLE session_watches ADD COLUMN lease_until INTEGER NOT NULL DEFAULT 0"},
+		// The run's workspace root (yaah-vzsw): persisted so a resume repairs
+		// the run's artifacts in the original tree rather than in whatever
+		// directory the resume process runs from. Additive with a '' default
+		// — pre-column rows read as unrecorded, and the reader falls back to
+		// the process working directory exactly as it did before — so no
+		// backfill and no schema-version bump is needed.
+		{"workflow_runs", "workspace_root", "ALTER TABLE workflow_runs ADD COLUMN workspace_root TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, s := range steps {
 		if err := d.ensureColumn(s.table, s.column, s.ddl); err != nil {

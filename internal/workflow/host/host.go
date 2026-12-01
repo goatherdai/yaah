@@ -671,6 +671,12 @@ type Options struct {
 	// WorkspaceRoot is the tree the run works in: the base the default
 	// artifact root is relative to. Empty means the process working
 	// directory, which is the same rule an empty runner workdir follows.
+	//
+	// The resolved value is made absolute and persisted in the run's
+	// checkpoint (yaah-vzsw), so a resume repairs the run's artifacts in the
+	// ORIGINAL tree: on Resume an empty value inherits the recorded root
+	// instead of the resume process's directory. A non-empty value always
+	// wins, which is how a caller overrides a moved tree.
 	WorkspaceRoot string
 
 	// Calls is the subworkflow registry a call node's name resolves against
@@ -749,6 +755,12 @@ func Execute(ctx context.Context, opts Options) (Result, error) {
 	if opts.Graph == nil {
 		return Result{}, errors.New("workflow/host: nil graph")
 	}
+	// The tree the run works in is resolved once, here, as an absolute path:
+	// it is the base of the default artifact root AND it is persisted with
+	// every checkpoint, so a resume in another process repairs this run's
+	// artifacts in this directory rather than in the directory that process
+	// was started from (yaah-vzsw). A fresh run records nothing to inherit.
+	opts.WorkspaceRoot = resolvedWorkspaceRoot(opts.WorkspaceRoot, "")
 	rt := opts.Door
 	var real *Runtime
 	if rt == nil {
@@ -772,8 +784,11 @@ func Execute(ctx context.Context, opts Options) (Result, error) {
 		Limits:   exec.LimitsFromBudgets(opts.Graph.Budgets),
 		SpecHash: opts.SpecHash,
 		SpecPath: opts.SpecPath,
-		Store:    opts.Store,
-		Progress: opts.Progress,
+		// The resolved tree travels with the run so the record states where
+		// its artifacts belong (yaah-vzsw).
+		WorkspaceRoot: opts.WorkspaceRoot,
+		Store:         opts.Store,
+		Progress:      opts.Progress,
 		// Guard stays nil: `when` selectors are evaluated by the value-plumbing
 		// bead (yaah-0u0v.13). exec.New records that every guarded node was
 		// scheduled as if its guard passed in Result.Warnings, so the gap is
@@ -824,6 +839,12 @@ func Resume(ctx context.Context, opts Options, runID string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	// The run's own tree is the authority when the caller named none: one run's
+	// artifacts belong in ONE directory, and the directory a resume process
+	// happens to run from is not a fact about the run (yaah-vzsw). An explicit
+	// caller value still wins, and a record that carries none keeps today's
+	// process-cwd fallback.
+	opts.WorkspaceRoot = resolvedWorkspaceRoot(opts.WorkspaceRoot, cp.WorkspaceRoot)
 	rt := NewRuntime(opts.Runner)
 	rt.Retained = opts.Retained
 	rt.Clock = opts.Now
@@ -838,7 +859,10 @@ func Resume(ctx context.Context, opts Options, runID string) (Result, error) {
 		Limits:   exec.LimitsFromBudgets(opts.Graph.Budgets),
 		SpecHash: opts.SpecHash,
 		SpecPath: opts.SpecPath,
-		Store:    opts.Store,
+		// The resumed run carries the tree it is actually working in, so its
+		// own checkpoints keep stating the same directory (yaah-vzsw).
+		WorkspaceRoot: opts.WorkspaceRoot,
+		Store:         opts.Store,
 	}
 	run, xerr := exec.Resume(opts.Graph, rt, cfg, cp)
 	if xerr != nil {
@@ -1000,13 +1024,46 @@ func artifactRootOf(opts Options, runID string) string {
 	return root
 }
 
+// resolvedWorkspaceRoot is the tree a run (or a resume of one) works in, made
+// absolute. Three inputs, in priority order: the caller's requested root, the
+// root a checkpoint RECORDED (yaah-vzsw), and the process working directory.
+// The recording is what makes a resume cwd-independent; the fallback is what an
+// old checkpoint, or a caller that keeps no state, still gets. Abs — not
+// EvalSymlinks — is the only normalization applied: the recorded path must be
+// the one string that names the directory, and resolving links would rewrite it
+// into a different (if equivalent) tree than the one the run recorded. If even
+// Abs fails, the answer is "" rather than the raw (possibly relative) root: a
+// relative root persisted here would resolve against a different cwd on a later
+// resume, defeating the portability guarantee, so callers decline the artifact
+// write and resume falls back instead (Robin round 2, yaah-vzsw).
+func resolvedWorkspaceRoot(requested, recorded string) string {
+	root := requested
+	if root == "" {
+		root = recorded
+	}
+	if root == "" {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return ""
+		}
+		return cwd
+	}
+	if abs, err := filepath.Abs(root); err == nil {
+		return abs
+	}
+	return ""
+}
+
 // defaultArtifactRoot is <workspace>/.yaah/workflow-artifacts/<run-id>/. The
-// workspace is the caller's when it named one and the process working
-// directory otherwise, and the run id is reduced to a single path segment: an id
-// the caller wrote (--run-id) must not steer a write out of the .yaah state
-// tree. An empty answer means no directory could be named — an unusable
-// workspace or a run id with no path-safe content — and the caller then reports
-// the artifact it skipped rather than writing somewhere it cannot name.
+// workspace is the caller's when it named one; the production callers
+// (Execute/Resume) resolve it up front via resolvedWorkspaceRoot, so the
+// process-working-directory fallback below is reached only by a direct caller
+// that passes an empty workspace (and the unit test that pins it). The run id
+// is reduced to a single path segment: an id the caller wrote (--run-id) must
+// not steer a write out of the .yaah state tree. An empty answer means no
+// directory could be named — an unusable workspace or a run id with no
+// path-safe content — and the caller then reports the artifact it skipped
+// rather than writing somewhere it cannot name.
 func defaultArtifactRoot(workspace, runID string) string {
 	segment, ok := artifactRunSegment(runID)
 	if !ok {

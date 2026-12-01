@@ -39,15 +39,16 @@ func testStore(t *testing.T) *Store {
 // drops those fields from the payload cannot pass this test.
 func richCheckpoint() exec.Checkpoint {
 	return exec.Checkpoint{
-		RunID:        "run-1",
-		SpecHash:     "abc123",
-		SpecPath:     "flow.yaml",
-		GraphName:    "flow",
-		Status:       exec.RunRunning,
-		Dispatches:   3,
-		PeakInFlight: 2,
-		StartedAt:    time.Unix(1, 0).UTC(),
-		Params:       map[string]any{"version": "2.4", "dry_run": false, "ratio": 1.5},
+		RunID:         "run-1",
+		SpecHash:      "abc123",
+		SpecPath:      "flow.yaml",
+		GraphName:     "flow",
+		WorkspaceRoot: "/trees/flow",
+		Status:        exec.RunRunning,
+		Dispatches:    3,
+		PeakInFlight:  2,
+		StartedAt:     time.Unix(1, 0).UTC(),
+		Params:        map[string]any{"version": "2.4", "dry_run": false, "ratio": 1.5},
 		Ledger: exec.Ledger{
 			Open:       map[string]string{"p1": "steps.build"},
 			Claims:     map[string]string{"p2": "steps.review"},
@@ -145,6 +146,9 @@ func TestSaveLoadCheckpointRoundTrip(t *testing.T) {
 		t.Errorf("identity = %s/%s/%s/%s, want %s/%s/%s/%s",
 			got.RunID, got.SpecHash, got.SpecPath, got.GraphName,
 			want.RunID, want.SpecHash, want.SpecPath, want.GraphName)
+	}
+	if got.WorkspaceRoot != want.WorkspaceRoot {
+		t.Errorf("workspace root = %q, want %q", got.WorkspaceRoot, want.WorkspaceRoot)
 	}
 	if got.Status != want.Status || got.Dispatches != want.Dispatches || got.PeakInFlight != want.PeakInFlight || got.Seq != want.Seq {
 		t.Errorf("tallies = %s/%d/%d/%d, want %s/%d/%d/%d",

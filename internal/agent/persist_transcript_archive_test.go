@@ -112,6 +112,23 @@ func TestSplitDropped(t *testing.T) {
 		}
 	})
 
+	t.Run("identical carrier across rollovers is not archived twice", func(t *testing.T) {
+		// Two consecutive rollovers reuse identical carrier text: the live
+		// baseline reinstates the same leading notice the stored prefix still
+		// carries, with a dropped conversation row between it and the kept
+		// tail. The common leading-system prefix is two rows (identity prompt
+		// + identical notice); stripping only the first would leave the notice
+		// in both the archive and the baseline, rendering one card twice on
+		// resume (yaah-dspn).
+		old := rows(systemPrompt, notice("same summary"), types.UserMsg("dropped"), types.UserMsg("kept"))
+		baseline := rows(systemPrompt, notice("same summary"), notice("fresh summary"), types.UserMsg("kept"))
+
+		got := splitDropped(old, baseline)
+		if want := []string{"dropped"}; !equalStrings(contents(got), want) {
+			t.Fatalf("dropped = %v; want %v (the identical carrier must not be archived)", contents(got), want)
+		}
+	})
+
 	t.Run("trim baseline with no carrier drops the cut prefix", func(t *testing.T) {
 		old := rows(systemPrompt, types.UserMsg("cut 1"), types.AssistantMsg("cut 2", nil), types.UserMsg("kept"))
 		baseline := rows(systemPrompt, types.UserMsg("kept"))

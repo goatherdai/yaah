@@ -164,10 +164,10 @@ func TestClient_toolsListPagination(t *testing.T) {
 // TestClient_callHonoursContextDeadline pins the per-call deadline: a
 // silent server must not block a call past its context (review B13).
 func TestClient_callHonoursContextDeadline(t *testing.T) {
+	// fakeServer already starts the subprocess and the readLoop; calling
+	// Start again here reassigns c.reader/c.writer under the running
+	// readLoop (a data race) and leaks a second subprocess (yaah-q46v).
 	c := fakeServer(t, "silent")
-	if err := c.Start(context.Background()); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	if _, err := c.CallTool(ctx, "echo", json.RawMessage(`{}`)); err == nil {

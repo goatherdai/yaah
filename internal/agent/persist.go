@@ -304,6 +304,20 @@ func (p *SessionPersister) dropToolResultsFrom(n int) {
 // rewinds the conversation past it. Undo is a correction of the live turn, not
 // a claim about what the transcript showed; deleting archived rollovers would
 // make an undo silently rewrite scrollback a user already saw.
+//
+// Serialization invariant (yaah-dspn): the snapshot/delete/archive/re-persist
+// below are separate statements with no transaction of their own. They are
+// safe because both rebase callers — context rollover and the LLM's
+// overflow-recovery trim (llm.Client.OnMessagesReplaced) — run inside a prompt
+// run that holds the session's run gate (runMu); manual :compact TryLocks it
+// too. So within a process rebases are serialized and a concurrent writer
+// cannot slip between GetMessages and DeleteMessagesFrom, nor can two
+// compactions compute the same archive generation. Any new rebase caller must
+// uphold the same gate. Cross-process compaction of the SAME session is not a
+// supported flow; the archive is display-only and best-effort, so even an
+// unsynchronized writer would degrade to truncated resume scrollback, not lose
+// conversation data. A broad transaction is therefore deliberately not added;
+// the run gate is the guard.
 func (p *SessionPersister) Rebase(msgs []types.Message) {
 	if p.db == nil {
 		p.msgIdx = len(msgs)
@@ -429,11 +443,12 @@ func fingerprint(m memory.Message) rowFingerprint {
 //     than preserve them (a kept tail may still begin with a prior rollover's
 //     note, which is why the window is then EXTENDED backwards over leading
 //     system rows instead of stopping short).
-//   - The identity prompt is stripped from the dropped prefix: every rebase
-//     re-installs it verbatim, so archiving it would only duplicate the row
-//     (the resume projection skips non-carrier system rows) — and it would
-//     turn a rebase that dropped nothing but the prompt into a spurious
-//     generation.
+//   - The common leading system carriers (the identity prompt, and any
+//     rollover notice the baseline re-installs verbatim) are stripped from the
+//     dropped prefix: archiving a row the baseline still carries would only
+//     duplicate it (the resume projection skips non-carrier system rows) — and
+//     it would turn a rebase that dropped nothing but those carriers into a
+//     spurious generation.
 func splitDropped(old, baseline []memory.Message) []memory.Message {
 	if len(old) == 0 || len(baseline) == 0 {
 		return nil
@@ -459,9 +474,19 @@ func splitDropped(old, baseline []memory.Message) []memory.Message {
 		start--
 	}
 	dropped := old[:len(old)-kept]
-	if len(dropped) > 0 && baseline[0].Role == "system" && fingerprint(dropped[0]) == fingerprint(baseline[0]) {
-		dropped = dropped[1:]
+	// Strip the full common prefix of leading system rows shared by dropped
+	// and baseline. A rollover can reinstate several identical leading
+	// carriers (a repeated trim marker / identical summary) ahead of dropped
+	// conversation rows; stripping only the first would leave the rest in
+	// both the archived prefix and the live baseline, rendering the same
+	// compaction card twice on resume (yaah-dspn).
+	strip := 0
+	for strip < len(dropped) && strip < len(baseline) &&
+		dropped[strip].Role == "system" && baseline[strip].Role == "system" &&
+		fingerprint(dropped[strip]) == fingerprint(baseline[strip]) {
+		strip++
 	}
+	dropped = dropped[strip:]
 	if len(dropped) == 0 {
 		return nil
 	}

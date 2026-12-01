@@ -109,7 +109,9 @@ Flags:
                        document with calls is refused without the flag
   --artifact-root dir  where emit artifact paths are resolved; empty uses the
                        run's own default, .yaah/workflow-artifacts/<run-id>/
-                       under the run's working directory
+                       under the run's working directory, and with --state the
+                       working directory is recorded so 'resume' repairs the
+                       same tree from any directory
   --state path         persist the run's reducer state to this database so
                        'yaah workflow resume <run_id>' can continue it
   --replay run_id      replay a COMPLETED run's recorded outputs from the

@@ -26,6 +26,10 @@ type Run struct {
 	// compared at Resume, by the caller that already resolved a graph.
 	specHash string
 	specPath string
+	// workspaceRoot is the tree the run works in, recorded so a resume repairs
+	// the run's artifacts there instead of in the resume process's directory
+	// (yaah-vzsw). The scheduler never opens it; it is carried for the caller.
+	workspaceRoot string
 	// ctx is the context the driver was entered with, used only for store
 	// writes made from inside Apply. A store write races nothing and outlives no
 	// run, but it does need a context, and Apply — the reducer's one mutator —
@@ -188,6 +192,7 @@ func New(g *ir.Graph, rt Runtime, cfg Config) (*Run, error) {
 	}
 	r.specHash = cfg.SpecHash
 	r.specPath = cfg.SpecPath
+	r.workspaceRoot = cfg.WorkspaceRoot
 	// A guard the run cannot ask about is a fact the caller should not have to
 	// infer from a node that ran anyway.
 	for _, p := range r.paths {

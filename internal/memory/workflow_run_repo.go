@@ -52,6 +52,11 @@ type WorkflowRunRow struct {
 	RunID    string
 	SpecHash string
 	SpecPath string
+	// WorkspaceRoot is the tree the run worked in, recorded so a resume repairs
+	// the run's artifacts there rather than in the resume process's directory
+	// (yaah-vzsw). Additive: a row written before the column existed reads as
+	// '' and the caller falls back to its own working directory.
+	WorkspaceRoot string
 	// GraphName is the document's metadata.name.
 	GraphName string
 	Status    string
@@ -175,12 +180,13 @@ func (d *DB) SaveWorkflowCheckpoint(cp WorkflowCheckpoint) error {
 	run := cp.Run
 	if _, err := tx.Exec(`
 		INSERT INTO workflow_runs
-			(run_id, spec_hash, spec_path, graph_name, status, reason, dispatches, peak_in_flight,
+			(run_id, spec_hash, spec_path, workspace_root, graph_name, status, reason, dispatches, peak_in_flight,
 			 started_at, finished_at, params, ledger, warnings, seq, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(run_id) DO UPDATE SET
 			spec_hash = excluded.spec_hash,
 			spec_path = excluded.spec_path,
+			workspace_root = excluded.workspace_root,
 			graph_name = excluded.graph_name,
 			status = excluded.status,
 			reason = excluded.reason,
@@ -193,7 +199,7 @@ func (d *DB) SaveWorkflowCheckpoint(cp WorkflowCheckpoint) error {
 			warnings = excluded.warnings,
 			seq = excluded.seq,
 			updated_at = excluded.updated_at`,
-		run.RunID, run.SpecHash, run.SpecPath, run.GraphName, run.Status, run.Reason,
+		run.RunID, run.SpecHash, run.SpecPath, run.WorkspaceRoot, run.GraphName, run.Status, run.Reason,
 		run.Dispatches, run.PeakInFlight, run.StartedAt, run.FinishedAt,
 		orEmptyJSON(run.Params, "{}"), orEmptyJSON(run.Ledger, "{}"), orEmptyJSON(run.Warnings, "[]"),
 		run.Seq, run.UpdatedAt); err != nil {
@@ -298,10 +304,10 @@ func (d *DB) LoadWorkflowCheckpoint(runID string) (WorkflowCheckpoint, error) {
 	var cp WorkflowCheckpoint
 	run := &cp.Run
 	err := d.sql.QueryRow(`
-		SELECT run_id, spec_hash, spec_path, graph_name, status, reason, dispatches, peak_in_flight,
+		SELECT run_id, spec_hash, spec_path, workspace_root, graph_name, status, reason, dispatches, peak_in_flight,
 		       started_at, finished_at, params, ledger, warnings, seq, updated_at
 		FROM workflow_runs WHERE run_id = ?`, runID).Scan(
-		&run.RunID, &run.SpecHash, &run.SpecPath, &run.GraphName, &run.Status, &run.Reason,
+		&run.RunID, &run.SpecHash, &run.SpecPath, &run.WorkspaceRoot, &run.GraphName, &run.Status, &run.Reason,
 		&run.Dispatches, &run.PeakInFlight, &run.StartedAt, &run.FinishedAt,
 		&run.Params, &run.Ledger, &run.Warnings, &run.Seq, &run.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -455,7 +461,7 @@ func (d *DB) ListWorkflowRuns(limit int) ([]WorkflowRunRow, error) {
 		limit = 50
 	}
 	rows, err := d.sql.Query(`
-		SELECT run_id, spec_hash, spec_path, graph_name, status, reason, dispatches, peak_in_flight,
+		SELECT run_id, spec_hash, spec_path, workspace_root, graph_name, status, reason, dispatches, peak_in_flight,
 		       started_at, finished_at, params, ledger, warnings, seq, updated_at
 		FROM workflow_runs ORDER BY updated_at DESC, run_id LIMIT ?`, limit)
 	if err != nil {
@@ -465,7 +471,7 @@ func (d *DB) ListWorkflowRuns(limit int) ([]WorkflowRunRow, error) {
 	var out []WorkflowRunRow
 	for rows.Next() {
 		var r WorkflowRunRow
-		if err := rows.Scan(&r.RunID, &r.SpecHash, &r.SpecPath, &r.GraphName, &r.Status, &r.Reason,
+		if err := rows.Scan(&r.RunID, &r.SpecHash, &r.SpecPath, &r.WorkspaceRoot, &r.GraphName, &r.Status, &r.Reason,
 			&r.Dispatches, &r.PeakInFlight, &r.StartedAt, &r.FinishedAt,
 			&r.Params, &r.Ledger, &r.Warnings, &r.Seq, &r.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan workflow run: %w", err)

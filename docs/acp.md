@@ -512,9 +512,12 @@ Or the generic stdio client loop (any language; one JSON object per line):
 - **Compaction replay** — with the client advertising
   `clientCapabilities.session.compaction`, live compaction is sent as
   ID-addressed `compaction_update` /
-  `compaction_summary_chunk` updates on `session/update`; without it,
-  compaction degrades to plain text message chunks. However, loaded sessions
-  still do not replay compaction cards — the persisted
+  `compaction_summary_chunk` updates on `session/update`; the summary chunk
+  carries the pass's real compaction summary, followed by the shared stats
+  line (a pass that produced no summary sends the stats line alone), and
+  the completed update's `_meta` carries the structured tally. Without that
+  capability, compaction degrades to plain text message chunks. However,
+  loaded sessions still do not replay compaction cards — the persisted
   summary is a system prompt row that replay skips, so only live compaction
   is structured (a persisted compaction record would be needed to replay).
 
