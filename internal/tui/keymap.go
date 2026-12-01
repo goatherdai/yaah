@@ -23,6 +23,8 @@ const (
 	ActionNextPanel
 	ActionPrevPanel
 	ActionToggleBlockAtView
+	ActionZoomIn
+	ActionZoomOut
 )
 
 // Binding maps a tcell key event to an Action with a display label and help
@@ -47,6 +49,8 @@ func DefaultBindings() []Binding {
 		{Key: tcell.KeyCtrlR, Action: ActionToggleReasoning, Label: "Ctrl+R", HelpText: "toggle reasoning blocks"},
 		{Key: tcell.KeyCtrlT, Action: ActionToggleTools, Label: "Ctrl+T", HelpText: "toggle tool blocks"},
 		{Key: tcell.KeyCtrlO, Action: ActionToggleBlockAtView, Label: "Ctrl+O", HelpText: "toggle the block at the top of the view"},
+		{Key: tcell.KeyCtrlE, Action: ActionZoomIn, Label: "Ctrl+E", HelpText: "zoom in — more detail (no tag = level 1 summary)"},
+		{Key: tcell.KeyCtrlY, Action: ActionZoomOut, Label: "Ctrl+Y", HelpText: "zoom out — less transcript detail"},
 		{Key: tcell.KeyEnter, Action: ActionSend, Label: "Enter", HelpText: "send message / follow-up"},
 		{Key: tcell.KeyUp, Action: ActionScrollUp, Label: "↑", HelpText: "scroll up"},
 		{Key: tcell.KeyDown, Action: ActionScrollDown, Label: "↓", HelpText: "scroll down"},

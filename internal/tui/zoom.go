@@ -1,0 +1,116 @@
+package tui
+
+// zoom.go — the transcript zoom ladder's app-level surface: the level state
+// (the render truth lives on transcript.Model), the level change with its
+// repaint and scroll anchoring, the :zoom command, and the Ctrl+E/Ctrl+Y
+// accelerators.
+//
+// The level is a DEFAULT for how much of each item renders; the per-block
+// toggles (Ctrl+T, Ctrl+R, Ctrl+O) stay manual overrides layered on top of it,
+// with two deliberate limits: a manual EXPAND wins at any level that paints
+// the block, but LevelFull and above force every tool block expanded (Ctrl+T
+// cannot collapse one there), and LevelOutput/LevelSummary suppress tool and
+// reasoning items outright (no toggle reveals what the level hides). A
+// tri-state override that wins in both directions is a follow-up bead under
+// yaah-74ff.
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/goatherdai/yaah/internal/tui/colors"
+)
+
+// ZoomLevel reports the transcript's current zoom level (see the
+// colors.Level* ladder).
+func (t *App) ZoomLevel() int { return t.tr.Level() }
+
+// setZoomLevel applies level n, reporting whether it changed. It must run on
+// the UI goroutine.
+//
+// The repaint is scheduled here rather than by the caller because only the app
+// owns the two things a level change must not lose: the follow mode, and — when
+// the reader has scrolled up — the item at the top of the viewport. The
+// re-wrap moves every row below it, so the viewport is re-anchored on that
+// ITEM's identity (not its row number, which the re-wrap invalidates), and the
+// reader lands on the same content they were reading. In follow mode the
+// repaint re-snaps to the live tail as usual.
+func (t *App) setZoomLevel(n int) bool {
+	if !t.tr.SetLevel(n) {
+		return false
+	}
+	level := t.tr.Level()
+	// Capture the anchor before the repaint rewrites the row table.
+	anchorRow := t.pane.Offset()
+	anchorItem, anchorSub, anchored := -1, 0, false
+	if t.tr.UserScrolled() {
+		if i, ok := t.tr.ItemAtRow(anchorRow); ok {
+			if row, ok := t.tr.ItemRow(i); ok {
+				anchorItem, anchorSub, anchored = i, anchorRow-row, true
+			}
+		}
+	}
+
+	t.activityLine.SetZoom(level)
+	t.refreshMessages()
+
+	if anchored {
+		// The anchored item is re-entered at the same line of itself, but the
+		// re-wrap changes how tall it is: zooming out can shorten it below the
+		// captured offset, and an unclamped offset would land inside the NEXT
+		// item — the reader would be shown different content while the anchor
+		// claimed to hold. Clamp into the span the item has now.
+		if row, rows, ok := t.tr.ItemSpan(anchorItem); ok && rows > 0 {
+			t.pane.ScrollTo(row + min(anchorSub, rows-1))
+			return true
+		}
+		// The anchored item no longer paints at this level (output and summary
+		// hide tool and reasoning rows). Hold the reader's row instead of
+		// yanking them to the tail: the content around it still changed less
+		// than a jump would.
+		t.pane.ScrollTo(anchorRow)
+	}
+	return true
+}
+
+// zoomBy steps the ladder by delta, clamped to its bounds.
+func (t *App) zoomBy(delta int) {
+	t.setZoomLevel(t.tr.Level() + delta)
+}
+
+// zoomCommand implements :zoom. It reports whether it consumed the input, the
+// HandleCommand convention: a refusal (unparseable level) returns false so the
+// typed text stays in the composer for editing.
+func (t *App) zoomCommand(arg string) bool {
+	switch arg = strings.ToLower(strings.TrimSpace(arg)); arg {
+	case "":
+		t.SetEphemeral(zoomStatus(t.tr.Level()) + " — usage: " + ":zoom in|out|0..4")
+		return true
+	case "in":
+		if !t.setZoomLevel(t.tr.Level() + 1) {
+			t.SetEphemeral("already at the most detailed level — " + zoomStatus(t.tr.Level()))
+		}
+		return true
+	case "out":
+		if !t.setZoomLevel(t.tr.Level() - 1) {
+			t.SetEphemeral("already at the least detailed level — " + zoomStatus(t.tr.Level()))
+		}
+		return true
+	}
+	n, err := strconv.Atoi(arg)
+	if err != nil || n < colors.LevelOutput || n > colors.MaxLevel {
+		t.SetEphemeral("usage: :zoom in|out|0..4")
+		return false
+	}
+	if !t.setZoomLevel(n) {
+		t.SetEphemeral("already at " + zoomStatus(n))
+	}
+	return true
+}
+
+// zoomStatus renders the level the way the activity row does, without the
+// dim tag (SetEphemeral supplies it): "zoom 2 detail".
+func zoomStatus(level int) string {
+	return fmt.Sprintf("zoom %d %s", level, colors.LevelName(level))
+}

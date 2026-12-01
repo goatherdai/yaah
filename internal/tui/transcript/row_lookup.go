@@ -27,6 +27,31 @@ func (m *Model) ItemAtRow(row int) (int, bool) {
 	return m.start + j, true
 }
 
+// ItemSpan reports item i's first painted row and how many rows it paints,
+// reporting false when the item sits outside the painted window. The row count
+// is what a caller re-anchoring across a re-wrap needs: a level change changes
+// how tall an item is, so an offset INTO the item (captured before the change)
+// must be clamped to the span it has afterwards, or it overshoots into the
+// following item. A suppressed item legitimately paints no rows (span 0);
+// when rows == 0 the returned row is the slot the item WOULD occupy (its
+// successor's first row), not a row it owns — callers must require rows > 0
+// before scrolling to it.
+func (m *Model) ItemSpan(i int) (row, rows int, ok bool) {
+	if i < m.start || i >= m.end || i < 0 || i >= len(m.items) {
+		return 0, 0, false
+	}
+	row = m.prefix[i-m.start]
+	if i+1 < m.end {
+		rows = m.prefix[i+1-m.start] - row
+	} else {
+		rows = m.itemsEnd - row
+	}
+	if rows < 0 {
+		rows = 0
+	}
+	return row, rows, true
+}
+
 // ToggleableItemAtRow returns the block-bearing item (tool or reasoning) at
 // row, else the next one at or after it inside the painted window, else -1.
 // Falling forward is the useful reading of "the block I am looking at": the top

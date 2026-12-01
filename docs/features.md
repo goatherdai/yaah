@@ -12,10 +12,18 @@ sub-agent team, see [sub-agents.md](./sub-agents.md); for agent personas, see
 
 - Streaming responses, collapsible reasoning blocks (`ctrl+r`), and
   collapsible tool cards (`ctrl+t`)
+- A transcript zoom ladder: `ctrl+e` zooms in, `ctrl+y` zooms out, and
+  `:zoom in|out|0..4` sets a level directly. Level 0 paints prompts and the
+  model's own text only, 1 (the default) adds one-line tool blocks, 2 adds
+  reasoning blocks and markers, 3 expands tool arguments and (already
+  truncated) results, and 4 reserves the full-fidelity tier. The active level
+  is shown on the activity row (no tag means the default, level 1 summary).
+  The manual toggles stay per-block overrides, except that full detail forces
+  tool blocks expanded and the output level hides them outright.
 - Sub-agent dispatch cards with role, duration, and status
 - A command palette (`ctrl+p`) with `:help`, `:clear`, `:compact`, `:stop`,
   `:steer`, `:followup`, `:workflow`, `:model`, `:agent`, `:mode`, `:roles`,
-  `:login [provider]`, `:logout [provider]`, `:mcp`, `:search`, `:verbose`,
+  `:login [provider]`, `:logout [provider]`, `:mcp`, `:search`, `:zoom`,
   `:banner`, `:top`, `:bottom`, and `:quit`. `:workflow run
   <spec>` executes a workflow document (`:workflow run` with no spec opens the
   discovered-spec picker) and `:workflow list` lists what is discoverable. The

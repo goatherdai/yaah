@@ -51,6 +51,12 @@ func (t *App) globalInputCapture(ev *tcell.EventKey) *tcell.EventKey {
 	case ActionToggleBlockAtView:
 		t.toggleBlockAtView()
 		return nil
+	case ActionZoomIn:
+		t.zoomBy(1)
+		return nil
+	case ActionZoomOut:
+		t.zoomBy(-1)
+		return nil
 	case ActionSend:
 		if t.App.GetFocus() != t.Input {
 			return ev

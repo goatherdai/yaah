@@ -190,9 +190,10 @@ type Model struct {
 	anchors      []Anchor
 	paintedWidth int
 
-	// level is the zoom level, part of every render cache key from day
-	// one so the zoom ladder can land without re-keying the caches.
-	// Zero today; no path sets it yet.
+	// level is the zoom level, part of every render cache key so a level
+	// change re-renders exactly the painted window. See SetLevel and the
+	// colors.Level* ladder: the level decides which items paint at all and
+	// how blocks render (collapsed or expanded).
 	level int
 
 	fullRenders int
@@ -207,7 +208,28 @@ func NewModel(th *colors.Theme) *Model {
 		theme:       th,
 		windowStart: -1,
 		windowEnd:   -1,
+		level:       colors.DefaultLevel,
 	}
+}
+
+// Level reports the zoom level the row table renders at.
+func (m *Model) Level() int { return m.level }
+
+// SetLevel sets the zoom level (see the colors.Level* ladder), reporting
+// whether it changed. The render caches are keyed on the level, so the next
+// Repaint re-renders exactly the painted window at the new level — O(window),
+// never O(transcript); nothing outside the window is touched until it is
+// painted. This method only marks the row table stale: the caller schedules
+// the repaint, because only the caller knows what to anchor the viewport to
+// across the re-wrap (App.setZoomLevel does).
+func (m *Model) SetLevel(n int) bool {
+	n = colors.ClampLevel(n)
+	if n == m.level {
+		return false
+	}
+	m.level = n
+	m.dirty = dirtyFull
+	return true
 }
 
 // Item constructors. Appends go through Append, which maintains

@@ -822,7 +822,7 @@ func Load() (*Config, error) {
 	var rawKeys map[string]yaml.Node
 	if err := yaml.Unmarshal(data, &rawKeys); err == nil {
 		if _, ok := rawKeys["tui"]; ok {
-			fmt.Fprintf(os.Stderr, "warning: config key `tui:` is no longer used; toggle verbosity inside the TUI with :verbose\n")
+			fmt.Fprintf(os.Stderr, "warning: config key `tui:` is no longer used; adjust transcript detail inside the TUI with :zoom\n")
 		}
 	}
 	warnUnknownConfigKeys(data)

@@ -243,8 +243,15 @@ func (b *Block) SealState(state State, tag, result string, dur time.Duration) {
 
 func (b *Block) Render() string { return b.RenderCtx(colors.RenderCtx{Theme: b.theme}) }
 
+// RenderCtx renders the block in ctx's environment. The block renders
+// expanded when it is manually expanded or the zoom level's default asks for
+// it, so the two controls layer: Ctrl+T (Toggle) still overrides one block at
+// any level, while LevelFull expands every block the level paints. What
+// "expanded" shows is exactly what the manual toggle shows — the full
+// arguments and the result as published, which is already truncated at
+// publish; the untruncated bytes live in a spool the TUI does not read yet.
 func (b *Block) RenderCtx(ctx colors.RenderCtx) string {
-	if !b.expanded {
+	if !b.expanded && ctx.Level < colors.LevelFull {
 		return b.renderCollapsed()
 	}
 	return b.renderExpanded(ctx.Width)

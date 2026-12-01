@@ -27,7 +27,10 @@ func Complete(text string, entries []Entry) []Completion {
 		}
 		insert := ":" + e.Label
 		if RequiresArg(e.Cmd) || e.Cmd == CmdModel {
-			// Leave the cursor where the argument starts.
+			// Leave the cursor where the argument starts. Deliberately NOT
+			// every takesArg command: for :agent/:mode/:login/:logout a fully
+			// typed name must still dispatch on Enter, and an inserted trailing
+			// space would turn that keystroke into "argument in progress".
 			insert += " "
 		}
 		c := Completion{Label: e.Label, Desc: e.Desc, Insert: insert}
