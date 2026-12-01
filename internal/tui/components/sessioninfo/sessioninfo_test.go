@@ -94,6 +94,19 @@ func TestHeader_CwdEscaped(t *testing.T) {
 	}
 }
 
+func TestHeader_CwdHexTagEscaped(t *testing.T) {
+	// tview.Escape's class includes # and ", so a hex-color tag shaped by
+	// a directory name is neutralized rather than interpreted as dynamic
+	// colour formatting. Pinned here rather than trusted (same posture as
+	// the toolblock arg pin).
+	th := colors.NewDarkTheme()
+	out := Header(Yaah{Version: "1.2.3", Cwd: "/tmp/[#ff0000]"}, &th)
+	want := "Cwd: " + th.Tag(th.Detail, tview.Escape("/tmp/[#ff0000]"))
+	if !strings.Contains(out, want) {
+		t.Errorf("header = %q, want %q", out, want)
+	}
+}
+
 func TestHeader_CwdControlRunesStripped(t *testing.T) {
 	th := colors.NewDarkTheme()
 	out := Header(Yaah{Version: "1.2.3", Cwd: "/tmp/new\nline\x1b[31m"}, &th)
