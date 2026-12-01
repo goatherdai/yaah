@@ -26,6 +26,10 @@ surround_fg: "#4c4f69"          # chrome fg for the light surround
 # Harness wake
 watch_fire: "#ea76cb"
 
+# Tool blocks
+mcp_tool: "#7287fd" # MCP-served tool labels (tool_colors name misses)
+tool_detail: "#9ca0b0" # tool block args/duration/result rows
+
 # Borders
 input_border: "#ea76cb"
 info_pane_border: "#04a5e5"

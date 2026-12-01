@@ -1427,6 +1427,10 @@ surround_fg: "#ffffff"          # chrome: input text, todo content, picker items
 # Harness wake
 watch_fire: "#ff00ff"           # fired-watch transcript row
 
+# Tool blocks
+mcp_tool: "#cc99ff"             # MCP-served tool labels (tool_colors name misses)
+tool_detail: "#888888"          # tool block args/duration/result rows
+
 # Borders
 input_border: "#ff00ff"
 info_pane_border: "#00ffff"

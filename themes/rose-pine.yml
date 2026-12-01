@@ -12,6 +12,10 @@ surround_bg: "#1f1d2e"
 conversation_fg: "#e0def4"
 surround_fg: "#e0def4"
 watch_fire: "#ebbcba"
+
+# Tool blocks
+mcp_tool: "#c4a7e7" # MCP-served tool labels (tool_colors name misses)
+tool_detail: "#6e6a86" # tool block args/duration/result rows
 input_border: "#ebbcba"
 info_pane_border: "#9ccfd8"
 tasks_pane_border: "#f6c177"

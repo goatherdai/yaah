@@ -329,10 +329,12 @@ func TestRender_EmptyArgs(t *testing.T) {
 	}
 }
 
-// TestRender_EndsWithFullReset pins the dim-attribute leak fix: the
-// collapsed line opens a dim attribute via DimTag and must close with the
-// full reset [-:-:-]. The short form [-] resets only the foreground color
-// in tview, leaving dim active for all following text in the buffer.
+// TestRender_EndsWithFullReset pins the tag-leak fix: the collapsed line
+// opens color and attribute tags and must close with the full reset
+// [-:-:-]. The short form [-] resets only the foreground color in tview,
+// leaving attributes active for all following text in the buffer. The rows
+// open ToolDetailTag (no ::d since yaah-1616.8), but a full reset stays the
+// contract for anything the render appends afterwards.
 func TestRender_EndsWithFullReset(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -383,8 +385,8 @@ func TestIconAndColor_CoverEveryBuiltIn(t *testing.T) {
 			if got := Icon(name); got == "🔧" {
 				t.Errorf("built-in %q renders the fallback icon; add a distinct entry to Icon()", name)
 			}
-			if got := th.ToolHex(name); got == th.Dim {
-				t.Errorf("built-in %q renders the fallback dim color; add an entry to newToolColors()", name)
+			if _, ok := th.ToolColors[name]; !ok {
+				t.Errorf("built-in %q renders the MCP fallback color; add an entry to newToolColors()", name)
 			}
 		})
 	}
@@ -392,8 +394,8 @@ func TestIconAndColor_CoverEveryBuiltIn(t *testing.T) {
 		if got := Icon(name); got == "🔧" {
 			t.Errorf("cmd-level tool %q renders the fallback icon; add a distinct entry to Icon()", name)
 		}
-		if got := th.ToolHex(name); got == th.Dim {
-			t.Errorf("cmd-level tool %q renders the fallback dim color; add an entry to newToolColors()", name)
+		if _, ok := th.ToolColors[name]; !ok {
+			t.Errorf("cmd-level tool %q renders the MCP fallback color; add an entry to newToolColors()", name)
 		}
 	}
 }
@@ -599,7 +601,7 @@ func TestRenderExpanded_EmptyArgLineKeepsTheBareGutter(t *testing.T) {
 	b.SetRawArgs("first\n\nthird")
 	b.Toggle()
 	out := b.Render()
-	// The gutter is dim-tagged, so the row ends with the reset tag right
+	// The gutter is detail-tagged, so the row ends with the reset tag right
 	// before the newline: `│<reset>\n`, never `│ <reset>\n`.
 	bare := "│" + th.ResetTag() + "\n"
 	if !strings.Contains(out, bare) {
@@ -634,4 +636,48 @@ func TestSearchText_DoesNotDuplicateRestoredArgs(t *testing.T) {
 	if n := strings.Count(b.SearchText(), args); n != 1 {
 		t.Errorf("restored args appear %d times in SearchText; want 1", n)
 	}
+}
+
+// TestRender_ToolDetailTag pins the themeable detail colour (yaah-1616.8):
+// the args/tag/result rows render inside ToolDetailTag — a regression to
+// DimTag (or a dropped tag) must fail, not just change the look.
+func TestRender_ToolDetailTag(t *testing.T) {
+	th := colors.NewDarkTheme()
+
+	t.Run("collapsed row opens the detail tag", func(t *testing.T) {
+		b := New("t1", "bash", `{"command":"ls"}`, &th)
+		b.Complete("ok", "files")
+		out := b.Render()
+		if !strings.Contains(out, th.ToolDetailTag()) {
+			t.Errorf("collapsed output = %q, want the tool_detail tag", out)
+		}
+		if strings.Contains(out, th.DimTag()) {
+			t.Errorf("collapsed output = %q, a detail row must not fall back to dim", out)
+		}
+	})
+
+	t.Run("expanded rows open the detail tag", func(t *testing.T) {
+		b := New("t1", "bash", `{}`, &th)
+		b.Complete("ok", "result line")
+		b.Toggle()
+		out := b.Render()
+		for _, want := range []string{
+			th.ToolDetailTag() + "│ Duration:",
+			th.ToolDetailTag() + "│ " + tview.Escape("result line"),
+		} {
+			if !strings.Contains(out, want) {
+				t.Errorf("expanded output = %q, want %q", out, want)
+			}
+		}
+	})
+
+	t.Run("bracket-bearing result is escaped", func(t *testing.T) {
+		b := New("t1", "bash", `{}`, &th)
+		b.Complete("ok", "see [red] and [123] tags")
+		b.Toggle()
+		out := b.Render()
+		if !strings.Contains(out, tview.Escape("see [red] and [123] tags")) {
+			t.Errorf("expanded output = %q, result brackets must be escaped", out)
+		}
+	})
 }

@@ -188,6 +188,41 @@ func TestLoad_WorkflowPaneBorder(t *testing.T) {
 	}
 }
 
+// TestLoad_ToolBlockColors pins the two tool-block keys (yaah-1616.8):
+// mcp_tool is the MCP-served label fallback ToolHex returns for a name
+// tool_colors does not list; tool_detail is the detail-row colour, held
+// separately from dim so a theme can fade the chrome without fading the
+// payloads.
+func TestLoad_ToolBlockColors(t *testing.T) {
+	clearLoaderEnv(t)
+	base := NewDarkTheme()
+	th, err := Load(writeTheme(t, "mcp_tool: \"#123456\"\ntool_detail: \"#654321\"\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if th.MCPTool != "#123456" {
+		t.Errorf("mcp_tool = %q, want #123456", th.MCPTool)
+	}
+	if th.ToolDetail != "#654321" {
+		t.Errorf("tool_detail = %q, want #654321", th.ToolDetail)
+	}
+	if got := th.ToolHex("some_server_some_tool"); got != "#123456" {
+		t.Errorf("ToolHex(mcp name) = %q, want the mcp_tool override", got)
+	}
+	if got := th.ToolDetailTag(); got != "[#654321]" {
+		t.Errorf("ToolDetailTag() = %q, want [#654321]", got)
+	}
+	// Absent keeps the template values.
+	th, err = Load(writeTheme(t, "heading: \"#ff0000\"\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if th.MCPTool != base.MCPTool || th.ToolDetail != base.ToolDetail {
+		t.Errorf("tool block colours = %q/%q, want template %q/%q",
+			th.MCPTool, th.ToolDetail, base.MCPTool, base.ToolDetail)
+	}
+}
+
 func TestLoad_MissingFileErrors(t *testing.T) {
 	clearLoaderEnv(t)
 	if _, err := Load(filepath.Join(t.TempDir(), "nope.yml")); err == nil {

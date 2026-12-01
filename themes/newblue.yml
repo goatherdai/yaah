@@ -24,6 +24,10 @@ surround_bg: "#232E3D"          # dark grey blue chrome
 # Harness wake
 watch_fire: "#ff00ff"
 
+# Tool blocks
+mcp_tool: "#cc99ff" # MCP-served tool labels (tool_colors name misses)
+tool_detail: "#888888" # tool block args/duration/result rows
+
 # Borders
 input_border: "#B65958"
 info_pane_border: "#607CA5"

@@ -25,6 +25,10 @@ surround_bg: "#16161e"          # everything around the conversation (bg_dark)
 # ── Harness wake ───────────────────────────────────────────────
 watch_fire: "#ff007c"           # fired-watch transcript row
 
+# Tool blocks
+mcp_tool: "#9d7cd8" # MCP-served tool labels (tool_colors name misses)
+tool_detail: "#565f89" # tool block args/duration/result rows
+
 # ── Borders ────────────────────────────────────────────────────
 input_border: "#ff007c"
 info_pane_border: "#7dcfff"     # cyan
