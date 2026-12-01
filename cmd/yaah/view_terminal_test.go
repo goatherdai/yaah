@@ -71,6 +71,10 @@ func renderTerminalEvent(t *testing.T, evt agent.Event) string {
 	}
 	old := os.Stderr
 	os.Stderr = w
+	// Registered at swap time, not just restored below: if HandleEvent
+	// panics or a later edit fails the test mid-render, the process's
+	// stderr must still come back.
+	t.Cleanup(func() { os.Stderr = old })
 	out := make(chan string, 1)
 	go func() {
 		b, _ := io.ReadAll(r)
