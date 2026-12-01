@@ -26,8 +26,32 @@ func (t *App) setActivity(s activity.State, detail string) {
 	t.activityLine.SetState(s, detail)
 	busy := s != activity.Idle
 	t.activityBusy.Store(busy)
-	t.agentActive = busy
+	t.setAgentActive(busy)
 	t.renderInfoPane()
+}
+
+// setAgentActive records whether a turn is running and, on the crossing from
+// idle to active, pins the generation of the turn that just started
+// (yaah-e4j8, review M2). The pin is what EchoStop stamps the stop row with.
+//
+// turnGen alone cannot serve as that stamp. It is bumped on the broker's
+// forwarder when the DoneEvent is handled — in event order, deliberately, so a
+// turn's records cannot bleed into the next turn — which happens BEFORE this
+// turn's end-of-turn closure runs on the UI goroutine. In that window
+// agentActive still reads true, so a stop request passes the run gate while
+// turnGen already names the NEXT turn: the row would be stamped with a
+// generation this turn's settle can never claim, leaving "interrupting" on
+// screen and appending a second fallback marker. Pinning at the turn's start
+// keeps the row on the generation of the turn the operator is looking at.
+//
+// Only the idle→active crossing re-pins: within a turn the forwarder's
+// generation cannot change, so a re-pin would only ever capture a value that
+// has already advanced past the turn.
+func (t *App) setAgentActive(busy bool) {
+	if busy && !t.agentActive {
+		t.activeTurnGen = t.turnGen.Load()
+	}
+	t.agentActive = busy
 }
 
 // restoreActivity pops the activity line's restore stack and re-derives
@@ -46,7 +70,7 @@ func (t *App) setBaseActivity(s activity.State, detail string) {
 	t.activityLine.SetBase(s, detail)
 	busy := s != activity.Idle
 	t.activityBusy.Store(busy)
-	t.agentActive = busy
+	t.setAgentActive(busy)
 	t.renderInfoPane()
 }
 
@@ -79,7 +103,7 @@ func (t *App) syncToolActivity() {
 		t.activityLine.Restore()
 	}
 	t.activityBusy.Store(t.activityLine.Busy())
-	t.agentActive = t.activityLine.Busy()
+	t.setAgentActive(t.activityLine.Busy())
 	t.renderInfoPane()
 }
 
