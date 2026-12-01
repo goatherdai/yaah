@@ -78,12 +78,13 @@ func (t *App) handleControlMsg(msg control.Msg) {
 
 	case *control.Continue:
 		t.setActivity(activity.Approving, "")
-		t.ShowApproval("Max iterations",
-			fmt.Sprintf("The agent reached the iteration limit (%d). Continue?", m.MaxIter),
-			func(approved bool) {
-				t.restoreActivity()
-				m.AnswerCh <- approved
-			})
+		expire := t.ShowContinue(m.MaxIter, func(approved bool) {
+			t.restoreActivity()
+			m.AnswerCh <- approved
+		})
+		// The asker can stop waiting too — decision timeout, cancelled run —
+		// and the prompt must not linger looking answerable then (yaah-3p8y).
+		t.watchPromptDone(m.Done, expire)
 
 	case *control.ModelList:
 		t.availableModels = m.Models

@@ -500,25 +500,16 @@ func (am *answerMap) cancel(id string) {
 	delete(am.pending, id)
 }
 
-// awaitModal blocks until the browser answers the outstanding prompt or the
-// stream is torn down, and always releases the answer slot. Registering an id
-// without releasing it leaked one map entry per question/approval/continue for
-// the lifetime of the server (yaah-fcg); every exit path — answered,
-// abandoned, superseded stream — releases it here.
-func awaitModal(ctx context.Context, am *answerMap, id string, ansCh <-chan string) (string, bool) {
-	defer am.cancel(id)
-	select {
-	case ans := <-ansCh:
-		return ans, true
-	case <-ctx.Done():
-		return "", false
-	}
-}
-
-// awaitModalDone is awaitModal with the asker's stopped-waiting signal
-// (yaah-i8a8): when Done closes — decision timeout, cancelled run — the
-// wait ends and the caller tells the browser to dismiss the dialog, which
-// otherwise stays on screen looking answerable after the tool gave up.
+// awaitModalDone blocks until the browser answers the outstanding prompt, the
+// asker stops waiting, or the stream is torn down, and always releases the
+// answer slot. Registering an id without releasing it leaked one map entry per
+// question/approval/continue for the lifetime of the server (yaah-fcg); every
+// exit path — answered, expired, superseded stream — releases it here.
+//
+// The done argument is the asker's stopped-waiting signal (yaah-i8a8): when it
+// closes — decision timeout, cancelled run — the wait ends and the caller tells
+// the browser to dismiss the dialog, which otherwise stays on screen looking
+// answerable after the tool gave up.
 func awaitModalDone(ctx context.Context, am *answerMap, id string, ansCh <-chan string, done <-chan struct{}) (string, bool) {
 	defer am.cancel(id)
 	select {
@@ -553,7 +544,7 @@ func forwardCtrl(ctx context.Context, ch <-chan control.Msg, v *sseView, am *ans
 	// browser's single dialog shows the later one. That is a pre-existing
 	// limitation of the client, not something this loop can fix; queueing
 	// modals client-side is the follow-up. What this loop does guarantee is
-	// that no answer id outlives its prompt (see awaitModal).
+	// that no answer id outlives its prompt (see awaitModalDone).
 	for {
 		select {
 		case msg, ok := <-ch:
@@ -593,7 +584,7 @@ func forwardCtrl(ctx context.Context, ch <-chan control.Msg, v *sseView, am *ans
 				// Detached so the loop keeps draining: holding it here
 				// would stall delivery of every later control frame (and
 				// the producers feeding the channel) until this prompt was
-				// answered. awaitModal still releases the id on every exit
+				// answered. awaitModalDone still releases the id on every exit
 				// path, so the map cannot grow without bound.
 				answerCh := m.AnswerCh
 				done := m.Done
@@ -634,14 +625,27 @@ func forwardCtrl(ctx context.Context, ch <-chan control.Msg, v *sseView, am *ans
 					MaxIter: m.MaxIter,
 				}))
 				contCh := m.AnswerCh
+				done := m.Done
 				go func() {
-					ans, ok := awaitModal(ctx, am, id, ansCh)
+					ans, ok := awaitModalDone(ctx, am, id, ansCh, done)
 					if !ok {
-						// Stream torn down unanswered: tell the agent to
-						// stop rather than leave it waiting on an answer
-						// that can no longer arrive (the caller buffers
-						// this channel, so the send cannot block).
-						contCh <- false
+						// The asker stopped waiting (Done closed) or the
+						// stream was torn down: dismiss the browser dialog so
+						// it cannot be answered into a channel nobody reads
+						// (yaah-3p8y).
+						v.write(marshalWire(sseWireEvent{Type: "ctrl.continue_expired", ID: id}))
+						// Still deliver the stop: a stream that tears down
+						// while the asker is waiting would otherwise park it
+						// for the full answer timeout. Non-blocking, like the
+						// ACP path's equivalent send: control.AskContinue
+						// buffers the channel (cap 1) so this normally lands,
+						// but the guard keeps a future unbuffered producer
+						// from parking this goroutine forever after the asker
+						// exited (Robin, yaah-3p8y).
+						select {
+						case contCh <- false:
+						default:
+						}
 						return
 					}
 					contCh <- (ans == "yes")

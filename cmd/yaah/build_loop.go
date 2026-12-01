@@ -60,18 +60,23 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string) (string, bo
 	// Wire continuation callback for max iterations (UI modes: TUI, Web, ACP).
 	// REPL mode handles this differently (inline prompt in repl_loop.go).
 	if v != nil && ctrl != nil {
+		// The continue prompt rides the same surface the question/approval
+		// bridges use, so on web it is teardown-aware (sseSurface): an SSE
+		// disconnect releases the wait immediately — even one that lands
+		// before the prompt is drained from the channel — instead of
+		// parking the run for the full AnswerTimeout (Robin, yaah-3p8y).
+		// Frontends that install no bridges keep the channel-only surface.
+		s.mu.RLock()
+		surface := s.promptSurface
+		s.mu.RUnlock()
+		if surface == nil {
+			surface = ctrlSurface{ch: ctrl}
+		}
 		loop.ContinueAfterMaxIter = func() bool {
 			// The effective cap — the persona-applied budget the loop
 			// was built with — not the raw config value (yaah-21uk.8).
 			maxIter := loop.Config.MaxLoopCycles
-			ch := make(chan bool, 1)
-			select {
-			case ctrl <- &control.Continue{MaxIter: maxIter, AnswerCh: ch}:
-			default:
-				return false
-			}
-			answer, ok := <-ch
-			return ok && answer
+			return control.AskContinue(ctx, surface, maxIter, control.AnswerTimeout)
 		}
 	}
 

@@ -356,9 +356,16 @@ type agentSession struct {
 
 	cwd string
 
-	view      agent.View
-	ctrlCh    chan<- control.Msg
-	approveFn func(name, args string) bool
+	view   agent.View
+	ctrlCh chan<- control.Msg
+	// promptSurface is the control surface the question/approval bridges
+	// ride (installControlBridges). The continue ask reuses it so every
+	// prompt shares one transport: on web that is the teardown-aware
+	// sseSurface, whose gone channel releases a parked continue wait the
+	// instant the stream disconnects (Robin, yaah-3p8y). Nil when no
+	// bridges were installed; runPrompt falls back to the raw channel.
+	promptSurface control.Surface
+	approveFn     func(name, args string) bool
 	// approveCallFn is the call-id-aware approval bridge (ACP). When
 	// set it takes precedence over approveFn.
 	approveCallFn func(ctx context.Context, callID, name, args string) bool

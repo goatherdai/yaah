@@ -674,10 +674,13 @@ document.addEventListener('alpine:init', () => {
             this.$nextTick(() => this.openDialog()); break
           case 'ctrl.question_expired':
           case 'ctrl.approval_expired':
-            // The asker stopped waiting (timeout/cancel): dismiss the dialog
-            // so it cannot be answered into a channel nobody reads. Clear only
-            // the aid — the @close handler still reads this.modal, and nulling
-            // it here threw a TypeError on every expiry (Robin round 4).
+          case 'ctrl.continue_expired':
+            // The asker stopped waiting (timeout/cancel/teardown): dismiss the
+            // dialog so it cannot be answered into a channel nobody reads.
+            // Clear only the aid — the @close handler still reads this.modal,
+            // and nulling it here threw a TypeError on every expiry (Robin
+            // round 4). The identity guard keeps a stale expiry from closing a
+            // newer prompt's dialog (yaah-3p8y).
             if (this.modal && this.modal.aid === d.id) { this.modal.aid = null; this.closeDialog() }
             break
           case 'ctrl.context':
