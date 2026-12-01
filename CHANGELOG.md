@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.249.2](https://github.com/goatherdai/yaah/compare/v0.249.1...v0.249.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **budget:** close yaah-1613 residuals — usage pin, REPL summary, span model, warning test ([#609](https://github.com/goatherdai/yaah/issues/609)) ([c9d75f3](https://github.com/goatherdai/yaah/commit/c9d75f3643b617df9a37eb63de7a5e6e15d2d729))
+
 ## [0.249.1](https://github.com/goatherdai/yaah/compare/v0.249.0...v0.249.1) (2026-12-01)
 
 
