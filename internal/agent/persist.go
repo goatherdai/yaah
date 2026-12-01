@@ -24,6 +24,19 @@ type SessionPersister struct {
 	sessionID string
 	msgIdx    int
 
+	// archive is the store slice the compaction archive needs (yaah-mxly).
+	// Nil is the normal production state: archiveDropped then addresses db
+	// directly. It exists so a test can substitute a failing store and pin the
+	// fail-safe — archiving replay history must never block a rollover.
+	archive transcriptArchiveStore
+
+	// deleteMessages overrides the rebase delete for tests (yaah-mxly). Nil
+	// in production: Rebase calls db.DeleteMessagesFrom. It exists so a test
+	// can fail the delete while the old-row read still succeeds, pinning that
+	// the archive is written only AFTER the delete commits — a failed delete
+	// keeps the existing rows and must not also archive a duplicate copy.
+	deleteMessages func(sessionID string, n int) error
+
 	// Cross-link IDs for the current interaction: traceID joins a message
 	// row to its OTel span tree, turnID to the Goatherd turn facts. Both
 	// empty when OTel is disabled / before the first Run of a prompt.
@@ -51,6 +64,25 @@ type SessionPersister struct {
 	// clients display live session names.
 	OnTitle func(title string, updatedAt int64)
 }
+
+// transcriptArchiveStore is the slice of the store the compaction archive
+// needs: the rollover generation counter, the archive write, and retention
+// pruning. *memory.DB is the production implementation; the interface exists
+// only so the fail-safe can be pinned with a store that refuses.
+type transcriptArchiveStore interface {
+	MaxTranscriptGen(sessionID string) (int, error)
+	ArchiveMessages(sessionID string, gen int, msgs []memory.Message) error
+	PruneTranscriptArchive(sessionID string, maxRows int) error
+}
+
+// transcriptArchiveRowCap bounds a session's compaction archive in rows.
+// Retention parity (yaah-mxly): the live TUI bounds retained scrollback at
+// compactionRetentionItems (2000) display items, and the archive has to be
+// bounded for the same reason — a long session must not grow its store
+// without end. A display item is usually a pair of rows (the assistant call
+// and its tool result), so 4000 rows is the same window in row terms. Whole
+// rollovers are pruned, oldest first (PruneTranscriptArchive).
+const transcriptArchiveRowCap = 4000
 
 // NewSessionPersister creates a SessionPersister. Pass nil for db to
 // disable persistence entirely.
@@ -132,6 +164,26 @@ func (p *SessionPersister) Persist(msg types.Message) {
 // separate from Persist so the stale-cursor recovery can rebuild the row
 // (the deterministic ID and position both depend on the index).
 func (p *SessionPersister) newMessage(msg types.Message, idx int) memory.Message {
+	m := projectRow(msg)
+	m.ID = messageID(p.sessionID, idx, msg.Role, m.Content, msg.ReasoningContent, m.ToolName, msg.ToolCallID, m.ToolCalls)
+	m.SessionID = p.sessionID
+	m.Idx = idx
+	m.Timestamp = time.Now().Unix()
+	m.TraceID = p.traceID
+	m.TurnID = p.turnID
+	return m
+}
+
+// projectRow renders one conversation message as the store row the persister
+// writes for it, minus the position- and run-stamped fields (id, idx, ts,
+// trace_id, turn_id). It is the ONE projection: the writer (newMessage) and
+// the compaction archive's row matching (splitDropped) both go through it, so
+// the two sides of a rebase comparison are DB-shaped in exactly the same way.
+// The load-bearing case is the empty-content substitution below — an
+// in-memory assistant row that carried only tool calls has empty content
+// while its stored row carries the synthetic carrier, and comparing the raw
+// message against the row would never match.
+func projectRow(msg types.Message) memory.Message {
 	content := msg.Content
 	if content == "" {
 		content = agentcontext.SyntheticToolCarrier(msg.ToolCalls)
@@ -146,9 +198,6 @@ func (p *SessionPersister) newMessage(msg types.Message, idx int) memory.Message
 		toolName = msg.Name
 	}
 	return memory.Message{
-		ID:                 messageID(p.sessionID, idx, msg.Role, content, msg.ReasoningContent, toolName, msg.ToolCallID, toolCallsJSON),
-		SessionID:          p.sessionID,
-		Idx:                idx,
 		Role:               msg.Role,
 		Content:            content,
 		ReasoningContent:   msg.ReasoningContent,
@@ -162,9 +211,6 @@ func (p *SessionPersister) newMessage(msg types.Message, idx int) memory.Message
 		// empty outcome / zero duration means "not recorded".
 		Outcome:    string(msg.Outcome),
 		DurationMs: msg.Duration.Milliseconds(),
-		Timestamp:  time.Now().Unix(),
-		TraceID:    p.traceID,
-		TurnID:     p.turnID,
 	}
 }
 
@@ -245,25 +291,197 @@ func (p *SessionPersister) dropToolResultsFrom(n int) {
 // and tail persistence silently no-opped (review finding B7). Message
 // IDs are deterministic, so re-persisting an unchanged prefix is
 // idempotent in principle — the delete keeps positions unambiguous.
+//
+// The rows the baseline no longer contains are first copied to the
+// session's transcript archive (yaah-mxly): the re-base is lossy for the
+// MODEL on purpose — the kept tail IS the next prompt — but a live session
+// keeps its scrollback across a rollover, and a resumed one restored only the
+// post-rollover baseline. Archiving is display-only and best-effort; see
+// archiveDropped.
+//
+// Known limitation: TruncateFrom (turn restore) does not touch the archive,
+// so history dropped by a rollover stays archived even when a later undo
+// rewinds the conversation past it. Undo is a correction of the live turn, not
+// a claim about what the transcript showed; deleting archived rollovers would
+// make an undo silently rewrite scrollback a user already saw.
 func (p *SessionPersister) Rebase(msgs []types.Message) {
 	if p.db == nil {
 		p.msgIdx = len(msgs)
 		return
 	}
 	p.Flush()
-	if err := p.db.DeleteMessagesFrom(p.sessionID, 0); err != nil {
+	// Snapshot the rows the rebase will drop BEFORE the delete, but write the
+	// archive only AFTER the delete commits: a failed delete keeps the existing
+	// rows (the fail-safe below), and archiving a copy of rows that are still
+	// live would render the dropped prefix twice on every resume (Robin,
+	// yaah-mxly).
+	old, oldErr := p.db.GetMessages(p.sessionID)
+	del := p.deleteMessages
+	if del == nil {
+		del = p.db.DeleteMessagesFrom
+	}
+	if err := del(p.sessionID, 0); err != nil {
 		// Fail-safe: re-persisting over rows the delete failed to remove
 		// would create duplicate idx values with conflicting content.
 		// Keep the existing rows and cursor instead — the pre-compaction
-		// history stays persisted and new messages append past it.
+		// history stays persisted and new messages append past it. No archive
+		// generation is written, so the kept rows are not also duplicated.
 		fmt.Fprintf(os.Stderr, "warning: rebase persisted messages failed (keeping existing rows): %v\n", err)
 		return
+	}
+	if oldErr != nil {
+		fmt.Fprintf(os.Stderr, "warning: compaction archive skipped, cannot read pre-rebase messages: %v\n", oldErr)
+	} else {
+		p.archiveDropped(msgs, old)
 	}
 	p.msgIdx = 0
 	p.toolResultIdx = nil
 	for _, m := range msgs {
 		p.Persist(m)
 	}
+}
+
+// archiveDropped copies the rows a rebase dropped into the session's
+// transcript archive, as the next rollover generation. old is the row set
+// snapshotted BEFORE the delete; the caller invokes this only after the delete
+// commits, so a failed delete never leaves an archived duplicate of live rows.
+//
+// Best-effort by contract — it returns nothing and every failure is a
+// warning. Compaction is the session's own recovery path; a store that will
+// not take replay history must not stop the rollover that keeps the
+// conversation inside its context window. A missing generation costs a
+// resumed view its pre-rollover scrollback (today's behaviour); a blocked
+// rebase loses the session.
+func (p *SessionPersister) archiveDropped(baseline []types.Message, old []memory.Message) {
+	if p.db == nil || len(old) == 0 {
+		return
+	}
+	projected := make([]memory.Message, 0, len(baseline))
+	for _, m := range baseline {
+		projected = append(projected, projectRow(m))
+	}
+	dropped := splitDropped(old, projected)
+	if len(dropped) == 0 {
+		return
+	}
+	store := p.archive
+	if store == nil {
+		store = p.db
+	}
+	gen, err := store.MaxTranscriptGen(p.sessionID)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "warning: compaction archive skipped, cannot read generation: %v\n", err)
+		return
+	}
+	if err := store.ArchiveMessages(p.sessionID, gen+1, dropped); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: compaction archive skipped (%d rows dropped): %v\n", len(dropped), err)
+		return
+	}
+	if err := store.PruneTranscriptArchive(p.sessionID, transcriptArchiveRowCap); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: compaction archive prune failed: %v\n", err)
+	}
+}
+
+// rowFingerprint is the content identity of a persisted row for rebase
+// matching. Deliberately narrow: everything here is immutable conversation
+// content, while idx is REUSED by a rebase (the baseline restarts at 0) and
+// ts / id / trace_id / turn_id are run stamping. Including any of those would
+// make every rollover look like a mismatch and archive nothing.
+type rowFingerprint struct {
+	role       string
+	content    string
+	reasoning  string
+	toolName   string
+	toolCallID string
+	toolCalls  string
+}
+
+func fingerprint(m memory.Message) rowFingerprint {
+	return rowFingerprint{
+		role:       m.Role,
+		content:    m.Content,
+		reasoning:  m.ReasoningContent,
+		toolName:   m.ToolName,
+		toolCallID: m.ToolCallID,
+		toolCalls:  m.ToolCalls,
+	}
+}
+
+// splitDropped returns the leading rows of old that rebasing to baseline
+// removes — the pre-rollover scrollback — in the order they were persisted.
+// It returns nil when the two sides do not line up, because archiving a
+// guessed prefix is worse than archiving none: a wrong boundary duplicates
+// rows a resume would then render twice.
+//
+// A rollover KEEPS A TAIL. Compaction re-installs a summary head and preserves
+// the newest messages; a trim cuts the oldest and keeps the newest. So the
+// dropped prefix is "everything before the preserved tail", and it is found by
+// matching the baseline's preserved tail against the tail of what was stored.
+// Three details make the match exact rather than approximate:
+//
+//   - Both sides are projected store rows (projectRow), so an in-memory
+//     assistant row with empty content matches the stored row carrying the
+//     synthetic tool carrier.
+//   - The baseline's LEADING system rows are not part of the preserved tail.
+//     The identity prompt, the rollover's continuation notice and the
+//     re-injected active-task note are all installed BY the rebase; the
+//     identity prompt and the notice replace their old counterparts rather
+//     than preserve them (a kept tail may still begin with a prior rollover's
+//     note, which is why the window is then EXTENDED backwards over leading
+//     system rows instead of stopping short).
+//   - The identity prompt is stripped from the dropped prefix: every rebase
+//     re-installs it verbatim, so archiving it would only duplicate the row
+//     (the resume projection skips non-carrier system rows) — and it would
+//     turn a rebase that dropped nothing but the prompt into a spurious
+//     generation.
+func splitDropped(old, baseline []memory.Message) []memory.Message {
+	if len(old) == 0 || len(baseline) == 0 {
+		return nil
+	}
+	start := 0
+	for start < len(baseline) && baseline[start].Role == "system" {
+		start++
+	}
+	if start == len(baseline) {
+		// Nothing but system rows survived the rollover: there is no preserved
+		// conversation tail to anchor a boundary on.
+		return nil
+	}
+	kept := len(baseline) - start
+	if !sameTail(old, baseline[start:]) {
+		return nil
+	}
+	// Extend the kept window backwards over leading system rows the baseline
+	// still carries. Without this the archived prefix would claim a row the
+	// baseline keeps, and the same row would render twice on resume.
+	for start > 0 && kept < len(old) && fingerprint(old[len(old)-kept-1]) == fingerprint(baseline[start-1]) {
+		kept++
+		start--
+	}
+	dropped := old[:len(old)-kept]
+	if len(dropped) > 0 && baseline[0].Role == "system" && fingerprint(dropped[0]) == fingerprint(baseline[0]) {
+		dropped = dropped[1:]
+	}
+	if len(dropped) == 0 {
+		return nil
+	}
+	out := make([]memory.Message, len(dropped))
+	copy(out, dropped)
+	return out
+}
+
+// sameTail reports whether old ends with want, row for row.
+func sameTail(old, want []memory.Message) bool {
+	if len(want) > len(old) {
+		return false
+	}
+	off := len(old) - len(want)
+	for i := range want {
+		if fingerprint(old[off+i]) != fingerprint(want[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // persistMessage persists a message through the Loop's persister.

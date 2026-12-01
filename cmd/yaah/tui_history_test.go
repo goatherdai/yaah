@@ -417,12 +417,16 @@ func TestTUIHistory_CompactionCarriersReplayAsCard(t *testing.T) {
 	}
 }
 
-// TestTUIHistory_PostCompactionStateReplaysCardAtHead pins the documented
-// resume reconstruction (yaah-i19k, Robin round 3): storage holds only the
-// post-compaction state — system prompt, continuation carrier, preserved
-// tail — so the card lands at the head and no pre-compaction rows exist to
-// replay. Live scrollback parity awaits full-transcript persistence
-// (yaah-mxly).
+// TestTUIHistory_PostCompactionStateReplaysCardAtHead pins the projection's
+// post-compaction reconstruction (yaah-i19k, Robin round 3): given only the
+// post-compaction state — system prompt, continuation carrier, preserved tail
+// — the card lands at the head and no pre-compaction rows are replayed.
+//
+// The input is the LIVE rows of a compacted session, and that is still all
+// the projection ever sees: since yaah-mxly the pre-rollover rows reach it
+// prepended by DisplayHistory (from the compaction archive), so the
+// end-to-end resume renders them BEFORE this card. This test stays a
+// projection test — it pins what one segment renders, not the loader.
 func TestTUIHistory_PostCompactionStateReplaysCardAtHead(t *testing.T) {
 	summary := "## Goal\n- ship the fix"
 	history := []types.Message{
