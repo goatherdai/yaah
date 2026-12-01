@@ -92,7 +92,7 @@ func (t *App) handleControlMsg(msg control.Msg) {
 		t.flushPendingTokens()
 		header := m.Header()
 		if m.Summary == "" {
-			header += " — no summary produced"
+			header += control.NoSummaryNote
 		}
 		t.appendCompactionCard(header, m.Summary)
 		t.markDirty()

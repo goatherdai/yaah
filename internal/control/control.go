@@ -54,6 +54,22 @@ func (m *CompactionSummary) Header() string {
 	return fmt.Sprintf("context compacted (%s): %d → %d tokens", m.Method, m.Before, m.After)
 }
 
+// NoSummaryNote is the suffix every surface appends to a compaction card
+// header when the pass produced no summary (trim fallback). Shared so the
+// TUI and web wording cannot drift (yaah-i19k).
+const NoSummaryNote = " — no summary produced"
+
+// CompactionDetail renders the automatic path's savings/elapsed detail
+// shared by the TUI and web cards (yaah-i19k): "60% saved · 1.5s", plus the
+// ineffective note when present. One formatter, two surfaces, no drift.
+func CompactionDetail(savingsPct, elapsedSeconds float64, note string) string {
+	detail := fmt.Sprintf("%.0f%% saved · %.1fs", savingsPct*100, elapsedSeconds)
+	if note != "" {
+		detail += " — " + note
+	}
+	return detail
+}
+
 // WorkflowRunReport carries a completed :workflow run report so surfaces can
 // render it in the conversation stream. Render-only, like CompactionSummary:
 // the report already lives in the run record, so it must never be persisted

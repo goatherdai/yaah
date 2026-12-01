@@ -167,7 +167,7 @@ func (t *App) HandleEvent(event agent.Event) {
 	case *agent.CompactionStartedEvent:
 		t.queueUpdateCritical(func() {
 			t.flushPendingTokens()
-			detail := fmt.Sprintf("%.1fK\u2192%.1fK", float64(e.BeforeTokens)/1000, float64(e.TargetTokens)/1000)
+			detail := fmt.Sprintf("%.1fK→%.1fK", float64(e.BeforeTokens)/1000, float64(e.TargetTokens)/1000)
 			t.setActivity(activity.Compacting, detail)
 			msg := fmt.Sprintf("[%s]%s[-]", t.Theme.Dim, e.StartedSummary())
 			t.tr.Append(transcript.TextItem(msg))
@@ -196,13 +196,10 @@ func (t *App) HandleEvent(event agent.Event) {
 				}
 				header := card.Header()
 				if e.Summary == "" {
-					header += " \u2014 no summary produced"
+					header += control.NoSummaryNote
 				}
 				t.appendCompactionCard(header, e.Summary)
-				detail := fmt.Sprintf("%.0f%% saved \u00b7 %.1fs", e.SavingsPct*100, e.ElapsedSeconds)
-				if e.IneffectiveNote != "" {
-					detail += " \u2014 " + e.IneffectiveNote
-				}
+				detail := control.CompactionDetail(e.SavingsPct, e.ElapsedSeconds, e.IneffectiveNote)
 				t.tr.Append(transcript.TextItem(fmt.Sprintf("[%s]%s[-]", t.Theme.Dim, detail)))
 			}
 			t.markDirty()

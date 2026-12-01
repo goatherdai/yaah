@@ -368,14 +368,11 @@ func (v *sseView) HandleEvent(evt agent.Event) {
 				Before:  e.BeforeTokens,
 				After:   e.AfterTokens,
 			}
-			block := card.Header() + fmt.Sprintf(" — %.0f%% saved · %.1fs", e.SavingsPct*100, e.ElapsedSeconds)
-			if e.IneffectiveNote != "" {
-				block += " — " + e.IneffectiveNote
-			}
+			block := card.Header() + " — " + control.CompactionDetail(e.SavingsPct, e.ElapsedSeconds, e.IneffectiveNote)
 			if e.Summary != "" {
 				block += "\n\n" + e.Summary
 			} else {
-				block += " — no summary produced"
+				block += control.NoSummaryNote
 			}
 			we = sseWireEvent{Type: "ctrl.compaction", Text: block}
 		}
@@ -542,7 +539,7 @@ func forwardCtrl(ctx context.Context, ch <-chan control.Msg, v *sseView, am *ans
 				if m.Summary != "" {
 					block += "\n\n" + m.Summary
 				} else {
-					block += " — no summary produced"
+					block += control.NoSummaryNote
 				}
 				v.write(marshalWire(sseWireEvent{Type: "ctrl.compaction", Text: block}))
 			case *control.Error:

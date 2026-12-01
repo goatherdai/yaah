@@ -238,6 +238,14 @@ func TestCompactContextChunkedFallbackEmitsDone(t *testing.T) {
 	if e.Budget <= 0 {
 		t.Fatalf("budget = %v, want the preserve budget carried through", e.Budget)
 	}
+	// yaah-i19k: the merged chunk summary must ride the event, not just the
+	// state — the automatic-path card renders from the event.
+	if e.Summary == "" {
+		t.Fatal("accepted chunked compaction did not carry Summary on the event")
+	}
+	if e.Summary != cm.State.LastCompactionSummary {
+		t.Fatalf("event Summary = %q, want the applied chunk summary %q", e.Summary, cm.State.LastCompactionSummary)
+	}
 }
 
 // templateEchoResponse is the unfilled summary template — the recorded
@@ -284,6 +292,8 @@ func TestCompactContextRejectsTemplateEchoSummary(t *testing.T) {
 // TestCompactContextAcceptsSubstantiveSummary: the validator must not reject
 // a real summary — one substantive bullet anywhere carries it.
 func TestCompactContextAcceptsSubstantiveSummary(t *testing.T) {
+	broker := pubsub.NewBroker[Event]()
+	done := broker.Subscribe("done", 8)
 	p := &compactionRecordingProvider{responses: []*types.ChatResponse{
 		{Choices: []types.Choice{{Message: types.Message{
 			Role:    "assistant",
@@ -291,6 +301,8 @@ func TestCompactContextAcceptsSubstantiveSummary(t *testing.T) {
 		}}}},
 	}}
 	cm := compactionTestManager(p)
+	cm.Broker = broker
+	defer broker.Close()
 
 	cm.compactContext(context.Background(), 0.25)
 
@@ -299,6 +311,13 @@ func TestCompactContextAcceptsSubstantiveSummary(t *testing.T) {
 	}
 	if !strings.Contains(cm.State.PreviousSummary, "reasoning replay knob") {
 		t.Errorf("applied summary lost its substance: %q", cm.State.PreviousSummary)
+	}
+	// yaah-i19k: the accepted summary must ride the terminal event — the
+	// automatic-path card renders from it, and an empty Summary here would
+	// silently drop the body on every view.
+	e := waitCompactionDone(t, done)
+	if e.Summary != cm.State.PreviousSummary {
+		t.Fatalf("event Summary = %q, want the applied summary %q", e.Summary, cm.State.PreviousSummary)
 	}
 }
 
