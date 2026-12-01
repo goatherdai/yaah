@@ -205,3 +205,29 @@ func TestRestoreHistoryKeepsFullArgsForTheExpandedView(t *testing.T) {
 		t.Errorf("expanded restored block lost the full path: %q", out)
 	}
 }
+
+// TestRestoreHistoryCompactionCard pins the resumed compaction card
+// (yaah-i19k): a HistoryCompaction item restores through the shared card
+// renderer — dim header line followed by the summary as markdown — between
+// the surrounding prompts. The cmd/yaah mapping test alone would leave this
+// rendering path unpinned.
+func TestRestoreHistoryCompactionCard(t *testing.T) {
+	ui := New("test")
+	summary := "## Earlier discussion\n\nWhat happened."
+	ui.SetHistory([]HistoryItem{
+		{Kind: HistoryUser, Text: "before the rollover"},
+		{Kind: HistoryCompaction, Text: summary},
+		{Kind: HistoryUser, Text: "after the rollover"},
+	})
+	ui.restoreHistory()
+
+	if ui.tr.Len() != 4 {
+		t.Fatalf("transcript has %d items, want 4 (prompt, header, summary, prompt)", ui.tr.Len())
+	}
+	if !strings.Contains(ui.tr.ItemAt(1).Text, "context compacted") {
+		t.Errorf("item 1 = %+v, want the compaction card header", ui.tr.ItemAt(1))
+	}
+	if !ui.tr.ItemAt(2).Markdown || ui.tr.ItemAt(2).Text != summary {
+		t.Errorf("item 2 = %+v, want the summary as markdown", ui.tr.ItemAt(2))
+	}
+}

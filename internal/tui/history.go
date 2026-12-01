@@ -24,6 +24,11 @@ const (
 	// row, not a user prompt, so a resumed transcript matches the live one.
 	// Text carries the condition-only summary derived from the digest.
 	HistoryWatch
+	// HistoryCompaction is a persisted compaction carrier: the anchored
+	// continuation notice's summary, or the trim fallback's marker text.
+	// It replays as the compaction card so a resumed transcript keeps the
+	// record of what replaced the earlier context (yaah-i19k).
+	HistoryCompaction
 )
 
 // HistoryToolCall is one tool call from a restored assistant row, paired
@@ -83,6 +88,12 @@ func (t *App) restoreHistory() {
 			))
 		case HistoryWatch:
 			t.tr.Append(t.watchFireItem(item.Text))
+		case HistoryCompaction:
+			// The compaction card, resumed (yaah-i19k): the same shape the
+			// live paths render — dim header, markdown summary. Per-pass
+			// token counts are not persisted, so the resumed header names
+			// the rollover instead of the numbers.
+			t.appendCompactionCard("context compacted — earlier discussion summarized", item.Text)
 		case HistoryAssistant:
 			if item.Reasoning != "" {
 				id := "history-reason-" + strconv.Itoa(i)

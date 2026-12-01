@@ -1,6 +1,8 @@
 package transcript
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -74,5 +76,43 @@ func TestSweepRunningTools_MarksDirty(t *testing.T) {
 	}
 	if strings.Contains(m.PaintedText(), "▶") {
 		t.Fatalf("swept block still painted with the running chevron: %q", m.PaintedText())
+	}
+}
+
+// TestTrimRetained pins the bounded-retention rewrite (yaah-i19k, Robin
+// round 2): the newest keep items survive, the oldest are dropped, the
+// prompt index list is rebuilt for the shifted indices, and a keep at or
+// above the log length (or non-positive) is a no-op.
+func TestTrimRetained(t *testing.T) {
+	th := colors.NewDarkTheme()
+	m := NewModel(&th)
+	for i := 0; i < 6; i++ {
+		m.Append(PromptItem("q"+strconv.Itoa(i), "q"+strconv.Itoa(i)))
+		m.Append(TextItem("a" + strconv.Itoa(i)))
+	}
+	// 12 items; keep the newest 5: a3, q4, a4, q5, a5.
+	m.TrimRetained(5)
+	if m.Len() != 5 {
+		t.Fatalf("Len = %d, want 5", m.Len())
+	}
+	if m.ItemAt(0).Text != "a3" {
+		t.Fatalf("oldest retained item = %q, want a3", m.ItemAt(0).Text)
+	}
+	if m.ItemAt(4).Text != "a5" {
+		t.Fatalf("newest retained item = %q, want a5", m.ItemAt(4).Text)
+	}
+	if got, want := m.PromptIndices(), []int{1, 3}; !slices.Equal(got, want) {
+		t.Fatalf("promptIndices = %v, want %v", got, want)
+	}
+	if m.WindowStart() != -1 {
+		t.Fatalf("window must recompute after the rewrite, windowStart=%d", m.WindowStart())
+	}
+
+	// No-ops: keep >= len and keep <= 0 leave the log untouched.
+	m.TrimRetained(5)
+	m.TrimRetained(99)
+	m.TrimRetained(0)
+	if m.Len() != 5 {
+		t.Fatalf("no-op trim changed the log: Len = %d", m.Len())
 	}
 }

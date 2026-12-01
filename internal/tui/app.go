@@ -179,16 +179,14 @@ type App struct {
 	// end has not arrived (key -> name, in start order). The activity
 	// line's Tool overlay is derived from it (syncToolActivity); it is
 	// only touched on the UI goroutine.
-	inFlight        map[string]string
-	inFlightKeys    []string
-	compacting      bool
-	compactBoundary int
-	contextTokens   int
-	contextWindow   int
-	lastProvider    string
-	lastModel       string
-	lastMode        string
-	todoItems       []todo.Item
+	inFlight      map[string]string
+	inFlightKeys  []string
+	contextTokens int
+	contextWindow int
+	lastProvider  string
+	lastModel     string
+	lastMode      string
+	todoItems     []todo.Item
 	// workflowRun is the live workflow-run progress model for the dedicated
 	// Workflow pane; nil until the first progress fact arrives. The pane keeps
 	// the finished run's rows until the next run's "started" resets them.

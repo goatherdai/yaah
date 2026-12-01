@@ -364,6 +364,11 @@ type CompactionDoneEvent struct {
 	OldMsgCount     int    // messages compacted (summarized or dropped)
 	KeepMsgCount    int    // messages preserved verbatim
 	Budget          int    // preserve-budget tokens for the tail
+	// Summary is the compaction summary text when the pass produced one
+	// (single/chunked); empty for trim fallback and skipped passes. Views
+	// render it as the readable record of what replaced the context
+	// (yaah-i19k) — the event is the only carrier on the automatic path.
+	Summary string
 }
 
 func (*CompactionDoneEvent) eventMarker() {}

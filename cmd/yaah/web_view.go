@@ -355,7 +355,29 @@ func (v *sseView) HandleEvent(evt agent.Event) {
 	case *agent.CompactionStartedEvent:
 		we = sseWireEvent{Type: "ctrl.status", Text: e.StartedSummary()}
 	case *agent.CompactionDoneEvent:
-		we = sseWireEvent{Type: "ctrl.status", Text: e.DoneSummary()}
+		if e.OldMsgCount == 0 {
+			// Skipped/ineffective pass: history unchanged upstream — stats
+			// line only, no compaction claim (yaah-i19k).
+			we = sseWireEvent{Type: "ctrl.status", Text: e.DoneSummary()}
+		} else {
+			// The automatic path uses the same card renderer as the manual
+			// :compact path below (header + summary); it adds a savings/
+			// elapsed detail line the manual path does not measure
+			// (yaah-i19k).
+			card := &control.CompactionSummary{
+				Summary: e.Summary,
+				Method:  e.Method,
+				Before:  e.BeforeTokens,
+				After:   e.AfterTokens,
+			}
+			block := card.Header() + " — " + control.CompactionDetail(e.SavingsPct, e.ElapsedSeconds, e.IneffectiveNote)
+			if e.Summary != "" {
+				block += "\n\n" + e.Summary
+			} else {
+				block += control.NoSummaryNote
+			}
+			we = sseWireEvent{Type: "ctrl.compaction", Text: block}
+		}
 	case *agent.TitleSetEvent:
 		// Intentionally ignored: the web UI has no session-title display
 		// yet; the /api/sessions endpoint serves titles from the store.
@@ -519,7 +541,7 @@ func forwardCtrl(ctx context.Context, ch <-chan control.Msg, v *sseView, am *ans
 				if m.Summary != "" {
 					block += "\n\n" + m.Summary
 				} else {
-					block += " — no summary produced"
+					block += control.NoSummaryNote
 				}
 				v.write(marshalWire(sseWireEvent{Type: "ctrl.compaction", Text: block}))
 			case *control.Error:

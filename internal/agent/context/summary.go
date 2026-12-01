@@ -25,13 +25,42 @@ func BoundedSummaryPrefix(summary string) string {
 
 func isRuneStart(b byte) bool { return b&0xC0 != 0x80 }
 
+// continuationFraming is the fixed framing of a ContinuationNotice: it tells
+// the model the conversation is continuing rather than starting over.
+const continuationFraming = "You are continuing an ongoing conversation. Below is a summary of earlier discussion. Continue naturally — do not greet, reintroduce yourself, or act like the conversation is starting over.\n\n"
+
+// continuationSummaryAnchor introduces the summary inside the notice.
+const continuationSummaryAnchor = "Previous conversation summary:\n"
+
 // ContinuationNotice renders the head message compaction installs in front
 // of a rolled-over conversation: the anchored summary plus the framing that
 // tells the model the conversation is continuing rather than starting over.
 // Resume injects it too, in the same shape, so a restarted session's live
 // context matches what an in-process compaction would have installed.
 func ContinuationNotice(summary string) string {
-	return "You are continuing an ongoing conversation. Below is a summary of earlier discussion. Continue naturally — do not greet, reintroduce yourself, or act like the conversation is starting over.\n\nPrevious conversation summary:\n" + summary
+	return continuationFraming + continuationSummaryAnchor + summary
+}
+
+// SummaryFromContinuation extracts the summary a ContinuationNotice carries.
+// ok is false for any other content, so callers can tell a compaction carrier
+// from an ordinary system row — the TUI's history replay renders the carrier
+// as the compaction card (yaah-i19k).
+func SummaryFromContinuation(content string) (summary string, ok bool) {
+	if !strings.HasPrefix(content, continuationFraming) {
+		return "", false
+	}
+	rest := content[len(continuationFraming):]
+	if !strings.HasPrefix(rest, continuationSummaryAnchor) {
+		return "", false
+	}
+	summary = rest[len(continuationSummaryAnchor):]
+	// A legacy or malformed carrier with no summary text is not a
+	// compaction record: projecting it would render a card with an empty
+	// body (Robin round 2, yaah-i19k).
+	if strings.TrimSpace(summary) == "" {
+		return "", false
+	}
+	return summary, true
 }
 
 // FallbackMarkerPrefix begins the summary-shaped record the trim fallback

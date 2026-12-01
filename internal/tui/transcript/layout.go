@@ -98,7 +98,7 @@ func (m *Model) appendRows(w, n int, stats *Stats) {
 
 // rebuild re-wraps the painted window. windowStart pins the first
 // painted item (backfill moves it; -1 means recompute — resize,
-// compaction, clear, and return-to-tail reset it so the window tracks
+// clear, and return-to-tail reset it so the window tracks
 // the budgets). At the live tail the window recomputes on every full
 // repaint: a pinned start would let the painted range grow past the
 // budgets across a long session and reintroduce the freeze. While the

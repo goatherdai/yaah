@@ -238,6 +238,14 @@ func TestCompactContextChunkedFallbackEmitsDone(t *testing.T) {
 	if e.Budget <= 0 {
 		t.Fatalf("budget = %v, want the preserve budget carried through", e.Budget)
 	}
+	// yaah-i19k: the merged chunk summary must ride the event, not just the
+	// state — the automatic-path card renders from the event.
+	if e.Summary == "" {
+		t.Fatal("accepted chunked compaction did not carry Summary on the event")
+	}
+	if e.Summary != cm.State.LastCompactionSummary {
+		t.Fatalf("event Summary = %q, want the applied chunk summary %q", e.Summary, cm.State.LastCompactionSummary)
+	}
 }
 
 // templateEchoResponse is the unfilled summary template — the recorded
@@ -284,6 +292,8 @@ func TestCompactContextRejectsTemplateEchoSummary(t *testing.T) {
 // TestCompactContextAcceptsSubstantiveSummary: the validator must not reject
 // a real summary — one substantive bullet anywhere carries it.
 func TestCompactContextAcceptsSubstantiveSummary(t *testing.T) {
+	broker := pubsub.NewBroker[Event]()
+	done := broker.Subscribe("done", 8)
 	p := &compactionRecordingProvider{responses: []*types.ChatResponse{
 		{Choices: []types.Choice{{Message: types.Message{
 			Role:    "assistant",
@@ -291,6 +301,8 @@ func TestCompactContextAcceptsSubstantiveSummary(t *testing.T) {
 		}}}},
 	}}
 	cm := compactionTestManager(p)
+	cm.Broker = broker
+	defer broker.Close()
 
 	cm.compactContext(context.Background(), 0.25)
 
@@ -299,6 +311,13 @@ func TestCompactContextAcceptsSubstantiveSummary(t *testing.T) {
 	}
 	if !strings.Contains(cm.State.PreviousSummary, "reasoning replay knob") {
 		t.Errorf("applied summary lost its substance: %q", cm.State.PreviousSummary)
+	}
+	// yaah-i19k: the accepted summary must ride the terminal event — the
+	// automatic-path card renders from it, and an empty Summary here would
+	// silently drop the body on every view.
+	e := waitCompactionDone(t, done)
+	if e.Summary != cm.State.PreviousSummary {
+		t.Fatalf("event Summary = %q, want the applied summary %q", e.Summary, cm.State.PreviousSummary)
 	}
 }
 
@@ -471,6 +490,8 @@ func TestCompactContextCountTriggerResolvesTheCount(t *testing.T) {
 // tell resume that context was lost when none was. The no-record rule
 // is tied to messages actually dropping, not to the trigger that fired.
 func TestCompactContextProtectedCountTrimRecordsNothing(t *testing.T) {
+	broker := pubsub.NewBroker[Event]()
+	done := broker.Subscribe("done", 8)
 	p := &compactionRecordingProvider{placeholderAll: true}
 	db := newPersistTestDB(t, "sess-count-protected")
 	cm := &ContextManager{
@@ -488,6 +509,8 @@ func TestCompactContextProtectedCountTrimRecordsNothing(t *testing.T) {
 			CompactionBudgetMultiplier: 1.0,
 		},
 	}
+	cm.Broker = broker
+	defer broker.Close()
 	cm.State.Messages = append(cm.State.Messages, types.SystemMsg("sys"))
 	// The first conversation message is a reasoning-carrying assistant
 	// turn: ProtectReasoningTurns anchors to it and keeps everything
@@ -510,6 +533,13 @@ func TestCompactContextProtectedCountTrimRecordsNothing(t *testing.T) {
 	}
 	if got := strings.TrimSpace(session.CompactedSummary); got != "" {
 		t.Fatalf("a no-op trim recorded %q — no rollover happened, so resume must not be told context was lost", got)
+	}
+	// yaah-i19k (Robin round 3): the terminal event must report the ACTUAL
+	// dropped count — views gate on OldMsgCount, and a len(oldMsgs) count
+	// here rendered a false card and trimmed retained scrollback.
+	e := waitCompactionDone(t, done)
+	if e.Method != "trim" || e.OldMsgCount != 0 {
+		t.Fatalf("no-op trim event = method %q OldMsgCount %d, want trim/0", e.Method, e.OldMsgCount)
 	}
 }
 
