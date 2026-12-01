@@ -78,10 +78,6 @@ func TestTUIHistoryFromMessagesExcludedRows(t *testing.T) {
 		{"conflict", types.UserMsg("CONFLICT: workers disagreed")},
 		{"background", types.UserMsg("[BACKGROUND worker] job finished")},
 		{"tool result", types.ToolResultMsg("call-1", "read", "orphaned result")},
-		{"delegate call", types.Message{
-			Role:      "assistant",
-			ToolCalls: []types.ToolCall{{ID: "call-delegate", Function: types.ToolCallFn{Name: "delegate", Arguments: "{}"}}},
-		}},
 		{"empty assistant", types.Message{Role: "assistant", Content: ""}},
 	}
 	for _, tc := range cases {
@@ -105,6 +101,66 @@ func TestTUIHistoryFromMessagesCarrierPrefixWithoutCallsIsVisible(t *testing.T) 
 	if len(items) != 1 || items[0].Text != "[tool:question] asked" {
 		t.Fatalf("real assistant text was filtered as a carrier: %+v", items)
 	}
+}
+
+// A delegate call replays as the marker pair, not a tool block (yaah-3j3r):
+// the row must reach the TUI flagged, with the persisted facts settled by
+// the same status convention the block rows use — and it must pair with
+// its result exactly once, so a resumed transcript shows one start and one
+// end marker per dispatch.
+func TestTUIHistoryFromMessagesDelegateMarkers(t *testing.T) {
+	delegateCall := func(id string) types.Message {
+		return types.Message{
+			Role: "assistant",
+			ToolCalls: []types.ToolCall{{
+				ID: id,
+				Function: types.ToolCallFn{
+					Name:      "delegate",
+					Arguments: `{"role":"reviewer","prompt":"review the diff"}`,
+				},
+			}},
+		}
+	}
+
+	t.Run("report settles from the persisted status", func(t *testing.T) {
+		items := tuiHistoryFromMessages([]types.Message{
+			delegateCall("call-d1"),
+			types.Message{
+				Role: "tool", ToolCallID: "call-d1", Name: "delegate",
+				Content: `{"status":"report","warnings":["supervisor steered the run: budget"]}`,
+				Outcome: types.ToolOutcomeOK,
+			},
+		})
+		call := requireOneCall(t, items)
+		if !call.Delegate {
+			t.Errorf("the delegate row lost its marker flag: %+v", call)
+		}
+		if call.Result == "" || call.Error != "" || call.Interrupted {
+			t.Errorf("call = %+v, want the envelope result settled as a success", call)
+		}
+	})
+
+	t.Run("cancelled call replays interrupted", func(t *testing.T) {
+		items := tuiHistoryFromMessages([]types.Message{
+			delegateCall("call-d2"),
+			types.Message{
+				Role: "tool", ToolCallID: "call-d2", Name: "delegate",
+				Content: "cancelled", Outcome: types.ToolOutcomeCancelled,
+			},
+		})
+		call := requireOneCall(t, items)
+		if !call.Delegate || !call.Interrupted {
+			t.Errorf("call = %+v, want a flagged interrupted marker row", call)
+		}
+	})
+
+	t.Run("no result row replays interrupted", func(t *testing.T) {
+		items := tuiHistoryFromMessages([]types.Message{delegateCall("call-d3")})
+		call := requireOneCall(t, items)
+		if !call.Delegate || !call.Interrupted {
+			t.Errorf("call = %+v, want a flagged interrupted marker row", call)
+		}
+	})
 }
 
 func TestTUIHistoryFromMessagesToolCallStates(t *testing.T) {

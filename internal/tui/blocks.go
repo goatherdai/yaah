@@ -15,7 +15,9 @@ import (
 // and tool blocks are transcript items; their in-place mutations go
 // through the model's mutators, which bump the item's generation and
 // mark the model for a full repaint. Sub-agents are not transcript
-// items; they render in their own pane.
+// items; they render in their own pane as running work, and their
+// durable conversation trace is the delegate marker pair
+// (delegate_marker.go).
 
 // AddReasoningBlock creates a reasoning block and appends it to the
 // transcript.
@@ -218,9 +220,9 @@ func (t *App) sweepTurn(gen uint64) int {
 	return len(sealed)
 }
 
-// AddSubAgentStart adds a sub-agent to the dedicated Subagents pane.
-// Sub-agents are not part of the transcript; the pane is their only
-// display surface.
+// AddSubAgentStart adds a sub-agent to the dedicated Subagents pane. The
+// pane shows only running work; the conversation's durable record of the
+// dispatch is the delegate marker pair (delegate_marker.go).
 func (t *App) AddSubAgentStart(id, role, task, world string) {
 	sb := subagent.New(id, role, task)
 	sb.SetWorld(world)

@@ -267,6 +267,23 @@ type App struct {
 	// unmatched-end stash, lost-end slice and re-add rule (yaah-ol3r).
 	ledger *toolLedger
 
+	// delegateMu guards the delegate marker pairing state below. The marker
+	// appends run on the UI goroutine, but a start whose update could not
+	// be scheduled is settled from the event forwarder (proxy.go), so the
+	// maps take the same lock discipline the tool ledger's records do.
+	delegateMu sync.Mutex
+	// delegateStarted marks dispatch keys whose start marker's fate is
+	// settled — appended, or lost with a dropped update. An end marker
+	// appends only for a settled key and is held for one that is not
+	// (delegate_marker.go).
+	delegateStarted map[string]bool
+	// delegateHeldEnds holds end-marker text for dispatches whose end
+	// update ran before the start update (the saturated-queue fallback
+	// can apply an end first). An entry for a start that never lands is
+	// the same bounded loss class the tool ledger records for a dropped
+	// start: dispatch-keyed and per-session.
+	delegateHeldEnds map[string]string
+
 	availableModels []string
 	providerNames   map[string]string
 

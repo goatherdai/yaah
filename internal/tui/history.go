@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/tui/components/reasoning"
 	"github.com/goatherdai/yaah/internal/tui/components/toolblock"
 	"github.com/goatherdai/yaah/internal/tui/transcript"
@@ -51,6 +52,12 @@ type HistoryToolCall struct {
 	// live view's Interrupted state instead of implying a successful empty
 	// result.
 	Interrupted bool
+	// Delegate marks a restored delegate call: it replays as the one-line
+	// marker pair instead of a tool block, matching the live view's
+	// routing (proxy.go). Args still carry the call's full argument JSON,
+	// and Result/Error/Interrupted settle from the persisted status with
+	// the same convention the block rows use.
+	Delegate bool
 	// Duration is the measured execution time. Zero means no measurement
 	// (a row persisted before durations, or an interrupted call), which
 	// renders as no duration rather than 0ms.
@@ -108,6 +115,16 @@ func (t *App) restoreHistory() {
 				// namespace must therefore never coincide with a live one,
 				// or a live tool's settlement would land on the restored
 				// block and leave its own stuck as Running (yaah-77f1).
+				if call.Delegate {
+					// The delegate marker pair, resumed (yaah-3j3r): the
+					// same two lines the live view appends, from the same
+					// facts, so a restored conversation keeps the dispatch
+					// trace. No block is created, matching the live routing.
+					role := toolfmt.MatchJSONField(call.Args, "role")
+					t.tr.Append(t.delegateNotice(delegateStartLine(role)))
+					t.tr.Append(t.delegateNotice(delegateEndLine(call.Result, call.Error, call.Interrupted)))
+					continue
+				}
 				id := "history-tool-" + strconv.Itoa(i) + "-" + strconv.Itoa(j)
 				tb := toolblock.New(id, call.Name, call.Args, t.Theme)
 				// The stored call carries the provider's full argument JSON, so a
