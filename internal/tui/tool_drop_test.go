@@ -44,15 +44,18 @@ func toolBlocks(ui *App, key string) []*toolblock.Block {
 }
 
 // newQueuedApp returns an app with a live consumer draining its UI event
-// queue, and the func that stops that consumer.
-func newQueuedApp(t *testing.T) (*App, func()) {
+// queue. The consumer is joined at t.Cleanup, NOT via a returned stop func the
+// caller defers: a defer runs before later-registered cleanups (LIFO), so a
+// test that saturates and then fails would join the consumer before saturate's
+// release cleanup unparks it, wedging the suite (yaah-aamw, Robin review F1).
+// Cleanup ordering — release registered after this stop — unparks first.
+func newQueuedApp(t *testing.T) *App {
 	t.Helper()
 	ui := New("test")
 	ui.bgDone = make(chan struct{})
 	ui.uiEventCh = make(chan uiEvent, uiEventQueueSize)
-	stop := startDrainUIEvents(ui)
-	t.Cleanup(stop) // idempotent: the returned func may also be deferred
-	return ui, stop
+	t.Cleanup(startDrainUIEvents(t, ui))
+	return ui
 }
 
 // saturate drives the app into the exact state enqueueUIEvent calls a drop —
@@ -117,8 +120,7 @@ func saturate(t *testing.T, ui *App) func() {
 // the drop, at the drop, and the turn-end sweep still seals the block (so it
 // never renders a permanent chevron) without claiming that loss as its own.
 func TestDroppedToolEndIsCountedAsDroppedEndNotSwept(t *testing.T) {
-	ui, stop := newQueuedApp(t)
-	defer stop()
+	ui := newQueuedApp(t)
 
 	// The call's start lands normally, so its block exists and is Running.
 	ui.HandleEvent(&agent.ToolStartEvent{Key: "run1.1", ID: 1, Name: "read", Args: `{"path":"a"}`})
@@ -160,8 +162,7 @@ func TestDroppedToolEndIsCountedAsDroppedEndNotSwept(t *testing.T) {
 // only record of it. A delegate draws no tool block, so its loss is not
 // counted as a block loss.
 func TestDroppedToolStartIsCounted(t *testing.T) {
-	ui, stop := newQueuedApp(t)
-	defer stop()
+	ui := newQueuedApp(t)
 
 	restore := saturate(t, ui)
 	ui.HandleEvent(&agent.ToolStartEvent{Key: "run1.1", ID: 1, Name: "read", Args: `{"path":"a"}`})
@@ -331,8 +332,7 @@ func TestLateToolStartAfterTheSweepIsStillSettled(t *testing.T) {
 // UI goroutine) and re-queueing it could seal the next turn's blocks, so the
 // loss is recorded rather than recovered.
 func TestDroppedTurnEndReconciliationIsCounted(t *testing.T) {
-	ui, stop := newQueuedApp(t)
-	defer stop()
+	ui := newQueuedApp(t)
 
 	restore := saturate(t, ui)
 	ui.HandleEvent(&agent.DoneEvent{Response: "done", ContextWindow: 8000})
@@ -414,8 +414,7 @@ func TestKeylessEndCannotSettleAnotherTurn(t *testing.T) {
 // turn-scoped — it can attribute this turn's sweep, but its ordinal identifies no
 // later turn's call.
 func TestKeylessDroppedEndIsNotAlsoCountedAsSwept(t *testing.T) {
-	ui, stop := newQueuedApp(t)
-	defer stop()
+	ui := newQueuedApp(t)
 
 	// The keyless start lands first, so its block exists and is Running.
 	ui.HandleEvent(&agent.ToolStartEvent{ID: 1, Name: "read", Args: `{"path":"a"}`})

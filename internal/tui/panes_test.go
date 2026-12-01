@@ -18,13 +18,19 @@ import (
 // detector attributes the report to whichever test happened to be running.
 func drainUIEvents(t *testing.T, ui *App) {
 	t.Helper()
-	t.Cleanup(startDrainUIEvents(ui))
+	t.Cleanup(startDrainUIEvents(t, ui))
 }
 
 // startDrainUIEvents starts the consumer and returns the func that stops it
-// and waits for it to exit. The func is idempotent, so a caller that registers
-// it as cleanup may also defer it.
-func startDrainUIEvents(ui *App) func() {
+// and waits for it to exit. The func is idempotent and meant to run as a
+// t.Cleanup, NOT a defer: a test that also defers it would run the join before
+// the cleanups registered later (LIFO), and a queued fn parked behind a later
+// cleanup's release would then wedge the join (yaah-aamw, Robin review F1).
+// The join is bounded so a consumer still parked at cleanup fails the test
+// fast with a diagnostic instead of hanging the package until the go-test
+// timeout.
+func startDrainUIEvents(t testing.TB, ui *App) func() {
+	t.Helper()
 	done := make(chan struct{})
 	exited := make(chan struct{})
 	go func() {
@@ -51,24 +57,34 @@ func startDrainUIEvents(ui *App) func() {
 	return func() {
 		once.Do(func() {
 			close(done)
-			<-exited
+			select {
+			case <-exited:
+			case <-time.After(2 * time.Second):
+				t.Error("drain consumer still parked at cleanup: a queued fn blocked (register its release as an earlier cleanup)")
+			}
 		})
 	}
 }
 
-// onUI runs fn on the UI loop and returns once it has run, so a test's model
-// writes serialize with the refresh the drain goroutine performs. Writing the
-// transcript (AddPrompt / EchoPendingPrompt / appendMessage) or the theme
-// straight from the test goroutine races that painter under -race (yaah-aamw);
-// production never does it — every mutation arrives through HandleEvent or a
-// queued update.
+// onUI runs fn serialized with the drain goroutine's painting and returns once
+// it has run, so a test's model writes do not race that painter under -race
+// (yaah-aamw). Writing the transcript (AddPrompt / EchoPendingPrompt /
+// appendMessage) or the theme straight from the test goroutine races the
+// painter; production never does it — every mutation arrives through
+// HandleEvent or a queued update. The write rides queueUpdateCritical, which
+// serializes on the consumer while the managed queue has room; if the queue is
+// saturated the critical fallback may run fn off the consumer, so onUI is for
+// the empty-queue seeding the tests do, not for a saturated queue. A refused
+// enqueue fails loudly rather than surfacing later as a barrier timeout.
 func onUI(t *testing.T, ui *App, fn func()) {
 	t.Helper()
 	ran := make(chan struct{})
-	ui.queueUpdateCritical(func() {
+	if !ui.queueUpdateCritical(func() {
 		defer close(ran)
 		fn()
-	})
+	}) {
+		t.Fatal("model write could not be enqueued on the UI loop")
+	}
 	select {
 	case <-ran:
 	case <-time.After(2 * time.Second):
