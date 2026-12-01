@@ -243,13 +243,15 @@ const (
 	// ReasoningPainted: the block's text grew in place while its section is
 	// expanded, so its painted rows are stale and the caller must repaint.
 	ReasoningPainted
-	// ReasoningCollapsed: the block's text grew in place while the section is
-	// collapsed, where only the label paints — independent of the text. The
-	// rows cache therefore stays valid and no repaint is scheduled: a folded
-	// reasoning section costs nothing to stream into, exactly as it did before
-	// live blocks existed. A future collapsed rendering that DOES depend on the
-	// text (a "still thinking" marker, say) must bump gen here instead, or that
-	// marker will never appear.
+	// ReasoningCollapsed: the block paints nothing that depends on the text —
+	// either its section is collapsed (only the label paints) or the current
+	// level suppresses the item outright, as the summary and output levels do
+	// to every reasoning item. The rows cache therefore stays valid and no
+	// repaint is scheduled: streaming into a folded or hidden reasoning section
+	// costs nothing, exactly as it did before live blocks existed. A future
+	// rendering that DOES depend on the text where this class is returned (a
+	// "still thinking" marker, say) must bump gen here instead, or that marker
+	// will never appear.
 	ReasoningCollapsed
 )
 
@@ -266,7 +268,12 @@ const (
 // block's expanded state is left untouched, so a reader who unfolded the
 // section mid-stream keeps reading it unfolded.
 func (m *Model) UpsertReasoning(id, text string) ReasoningUpsert {
-	for i := range m.items {
+	// The scan runs BACKWARDS so the LAST block carrying the id wins, the rule
+	// SettleTool applies to a tool key. Ids are unique today, so this changes
+	// nothing observable — but a forward scan silently targets the FIRST match
+	// if that ever stops holding, and blocks are appended at the tail, so the
+	// live one is the cheap one to find.
+	for i := len(m.items) - 1; i >= 0; i-- {
 		rb := m.items[i].ReasBlock
 		if rb == nil || rb.ID() != id {
 			continue
@@ -275,7 +282,12 @@ func (m *Model) UpsertReasoning(id, text string) ReasoningUpsert {
 			return ReasoningUnchanged
 		}
 		rb.SetContent(text)
-		if !rb.IsExpanded() {
+		// Suppression is consulted BEFORE expansion: a level that hides the
+		// item paints none of it, so an expanded block there is as invisible as
+		// a folded one and streaming into it must not re-wrap the window per
+		// chunk. Reachable whenever a reader expands a section at the detail
+		// level and then zooms out mid-stream.
+		if m.suppressed(&m.items[i]) || !rb.IsExpanded() {
 			return ReasoningCollapsed
 		}
 		m.items[i].gen++

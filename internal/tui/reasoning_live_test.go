@@ -1,10 +1,10 @@
 package tui
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/tui/colors"
@@ -65,11 +65,59 @@ func collectReasoningTexts(ui *App) []string {
 }
 
 // waitReasoningBlocks waits until the reasoning blocks hold exactly want.
+//
+// The failure diagnostic is read NON-fatally. Reading the blocks through onUI
+// would t.Fatal from inside the probe — on a queue that stopped servicing
+// updates that abort replaces the report the caller needs, and a diagnostic is
+// not a place to fail the test a second way.
 func waitReasoningBlocks(t *testing.T, ui *App, want ...string) {
 	t.Helper()
-	waitForUI(t, ui, func() bool {
-		return slices.Equal(collectReasoningTexts(ui), want)
-	}, fmt.Sprintf("live reasoning blocks never became %q (have %q)", want, reasoningBlockTexts(t, ui)))
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		got := make(chan bool, 1)
+		ui.queueUpdate(func() { got <- slices.Equal(collectReasoningTexts(ui), want) })
+		select {
+		case v := <-got:
+			if v {
+				return
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("live reasoning blocks never became %q: the UI queue never serviced a probe", want)
+		}
+	}
+	have, ok := peekReasoningTexts(ui)
+	if !ok {
+		t.Fatalf("live reasoning blocks never became %q (the held blocks could not be read: the UI queue is stuck)", want)
+	}
+	t.Fatalf("live reasoning blocks never became %q (have %q)", want, have)
+}
+
+// peekReasoningTexts is the non-fatal twin of reasoningBlockTexts for use in a
+// failure diagnostic: it reports what it could read and whether the queue
+// serviced the read at all, instead of failing from inside the probe.
+func peekReasoningTexts(ui *App) ([]string, bool) {
+	got := make(chan []string, 1)
+	ui.queueUpdate(func() { got <- collectReasoningTexts(ui) })
+	select {
+	case v := <-got:
+		return v, true
+	case <-time.After(time.Second):
+		return nil, false
+	}
+}
+
+// activityRow returns the painted row carrying the activity line (the one that
+// shows the reasoning preview). Painted cells, not the widget's field: the
+// preview only counts if it reaches the screen.
+func activityRow(t *testing.T, rows []string) string {
+	t.Helper()
+	for _, r := range rows {
+		if strings.Contains(r, "Reasoning") {
+			return r
+		}
+	}
+	t.Fatalf("no painted row carries the activity line:\n%s", screenText(rows))
+	return ""
 }
 
 // blockRows returns the painted rows of every EXPANDED reasoning section — the
@@ -189,6 +237,11 @@ func TestLiveReasoning_SealedByTheAnswer(t *testing.T) {
 // TestLiveReasoning_TurnEndDoesNotDuplicate pins the turn-end seal: the sweep
 // at DoneEvent has nothing to settle in a reasoning block, so the turn must not
 // resurrect, re-text or duplicate it.
+//
+// The duplicate check alone is weak — the seal's rewrite is an Unchanged no-op,
+// so deleting the DoneEvent seal entirely leaves the painted rows identical. The
+// second leg closes that: a delta after the turn end opens a NEW phase, which
+// only holds if the turn end closed the first one.
 func TestLiveReasoning_TurnEndDoesNotDuplicate(t *testing.T) {
 	ui, paint := livePaintedApp(t)
 	onUI(t, ui, func() { ui.setZoomLevel(colors.LevelDetail) })
@@ -202,6 +255,66 @@ func TestLiveReasoning_TurnEndDoesNotDuplicate(t *testing.T) {
 	}
 	if got := screenText(paint()); strings.Count(got, "▶ Reasoning") != 1 {
 		t.Fatalf("the turn end painted a duplicate reasoning block:\n%s", got)
+	}
+
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "thought after the turn ended"})
+	waitReasoningBlocks(t, ui, "thought before the turn ended", "thought after the turn ended")
+	if got := screenText(paint()); strings.Count(got, "▶ Reasoning") != 2 {
+		t.Fatalf("a delta after the turn end extended the sealed phase instead of opening a new one:\n%s", got)
+	}
+}
+
+// TestLiveReasoning_ClearDropsTheOpenPhase pins :clear against the phase that
+// was open when the transcript went away. Left alone, the next non-thinking
+// event seals that phase and re-injects its ENTIRE pre-clear text into the
+// emptied transcript as a brand-new block — the clear would resurrect the
+// conversation it just deleted.
+func TestLiveReasoning_ClearDropsTheOpenPhase(t *testing.T) {
+	ui, paint := livePaintedApp(t)
+	onUI(t, ui, func() { ui.setZoomLevel(colors.LevelDetail) })
+
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "pre-clear thought "})
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "keeps growing"})
+	waitReasoningBlocks(t, ui, "pre-clear thought keeps growing")
+
+	onUI(t, ui, func() { ui.clearConversation() })
+
+	// A non-thinking event seals the phase: the emptied transcript stays empty.
+	ui.HandleEvent(&agent.TokenDeltaEvent{Text: "the answer"})
+	if got := reasoningBlockTexts(t, ui); len(got) != 0 {
+		t.Fatalf(":clear let the open phase seal its pre-clear text into the emptied transcript: %q", got)
+	}
+	if got := screenText(paint()); strings.Contains(got, "▶ Reasoning") {
+		t.Fatalf(":clear left a reasoning block painted:\n%s", got)
+	}
+
+	// A delta after the clear opens a FRESH phase holding only its own text.
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "fresh thought"})
+	waitReasoningBlocks(t, ui, "fresh thought")
+
+	// The phase id is monotonic, so the fresh block cannot collide with the one
+	// the cleared conversation dropped (a reset id would make a late update
+	// land on a block that no longer exists, or on one it never owned).
+	var ids []string
+	onUI(t, ui, func() {
+		for i := 0; i < ui.tr.Len(); i++ {
+			if rb := ui.tr.ItemAt(i).ReasBlock; rb != nil {
+				ids = append(ids, rb.ID())
+			}
+		}
+	})
+	if len(ids) != 1 || ids[0] != liveReasoningID(2) {
+		t.Fatalf("the post-clear phase's blocks = %q, want one %q (thinkingPhase must stay monotonic)",
+			ids, liveReasoningID(2))
+	}
+
+	onUI(t, ui, func() { ui.toggleAllReasoning() })
+	got := screenText(paint())
+	if !strings.Contains(got, "fresh thought") {
+		t.Fatalf("the post-clear phase's own text never painted:\n%s", got)
+	}
+	if strings.Contains(got, "pre-clear thought") {
+		t.Fatalf(":clear resurrected the pre-clear text:\n%s", got)
 	}
 }
 
@@ -234,28 +347,115 @@ func TestLiveReasoning_CtrlRTogglesTheBlock(t *testing.T) {
 // TestLiveReasoning_ActivityPreviewStillClipsTo60Runes pins that the capture is
 // ADDITIVE: the reasoning block keeps the whole phase while the activity line
 // keeps its 60-rune clip, which is the L0/L1 surface and must not change.
+//
+// "Clips" is not the pin — "to 60" is. The fixture is 76 runes, so the clip
+// boundary cuts the BOUNDARY token in half: "BOUN" goes with the dropped head
+// and "DARY" opens what the reader sees. Both sides are asserted, which is what
+// a 40-rune or 61-rune mis-edit would break (the earlier fixture only proved
+// that SOMETHING was clipped).
 func TestLiveReasoning_ActivityPreviewStillClipsTo60Runes(t *testing.T) {
 	ui, paint := livePaintedApp(t)
-	// 76 runes: more than the 60 the preview keeps, with unique tokens at both
-	// ends so a clipped prefix is distinguishable from a dropped one.
-	long := "PREFIX-UNIQUE " + strings.Repeat("x", 50) + " TAIL-UNIQUE"
+	long := "HEAD-DROPPED" + "BOUNDARY" + strings.Repeat("x", 44) + " TAIL-UNIQUE"
+	runes := []rune(long)
+	if len(runes) != 76 {
+		t.Fatalf("the fixture is %d runes, want 76: 16 the preview drops and 60 it keeps", len(runes))
+	}
 	ui.HandleEvent(&agent.ThinkingEvent{Text: long})
 	waitReasoningBlocks(t, ui, long)
 
-	got := screenText(paint())
-	if !strings.Contains(got, "TAIL-UNIQUE") {
-		t.Fatalf("the activity preview dropped the tail of the delta:\n%s", got)
+	row := activityRow(t, paint())
+	if !strings.HasSuffix(row, string(runes[16:])) {
+		t.Fatalf("the activity preview does not end with the delta's trailing 60 runes:\nrow=%q", row)
 	}
-	if strings.Contains(got, "PREFIX-UNIQUE") {
-		t.Fatalf("the activity preview no longer clips to 60 runes:\n%s", got)
+	if strings.HasSuffix(row, string(runes[15:])) {
+		t.Fatalf("the activity preview kept 61 runes; the clip is exactly 60:\nrow=%q", row)
+	}
+	if strings.Contains(row, "BOUN") {
+		t.Fatalf("the activity preview stopped clipping the head of the delta:\nrow=%q", row)
 	}
 
 	onUI(t, ui, func() {
 		ui.setZoomLevel(colors.LevelDetail)
 		ui.toggleAllReasoning()
 	})
-	if got := screenText(paint()); !strings.Contains(got, "PREFIX-UNIQUE") {
-		t.Fatalf("the reasoning block did not keep the whole phase text:\n%s", got)
+	if got := screenText(paint()); !strings.Contains(got, "BOUNDARY") {
+		t.Fatalf("the reasoning block did not keep the whole phase text (the head the preview drops):\n%s", got)
+	}
+}
+
+// TestLiveReasoning_SealRepairsADroppedTail is the seal's raison d'être. The
+// coalesced thinking update is LOSSY by design — a saturated queue drops it —
+// so a phase's trailing deltas may never reach a block through that path at all.
+// The seal's CRITICAL write is the only one no drop can take away, and the block
+// must hold the FULL phase text even though no coalesced update ever ran.
+func TestLiveReasoning_SealRepairsADroppedTail(t *testing.T) {
+	ui := newQueuedApp(t)
+	sim := setupSim(t, ui)
+	onUI(t, ui, func() { ui.setZoomLevel(colors.LevelDetail) })
+	paint := func() []string {
+		var rows []string
+		onUI(t, ui, func() {
+			ui.refreshMessages()
+			rows = paintScreen(t, ui, sim, 40)
+		})
+		return rows
+	}
+
+	// Saturation is the production drop made deterministic: the consumer is
+	// parked inside an event, the queue is full and every fallback runner is
+	// held, so the non-critical coalesced update is refused instead of scheduled.
+	restore := saturate(t, ui)
+	drops := ui.uiEventDrops.Load()
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "alpha "})
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "beta "})
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "gamma"})
+	dropped := ui.uiEventDrops.Load()
+	restore()
+	if dropped == drops {
+		t.Fatal("no coalesced thinking update was dropped; the fixture never exercised the repair")
+	}
+	if got := reasoningBlockTexts(t, ui); len(got) != 0 {
+		t.Fatalf("a dropped coalesced update still created a block: %q", got)
+	}
+
+	// Any non-thinking event seals, and the seal's critical write repairs the
+	// loss with the phase's whole accumulated text.
+	ui.HandleEvent(&agent.TokenDeltaEvent{Text: "the answer"})
+	waitReasoningBlocks(t, ui, "alpha beta gamma")
+
+	onUI(t, ui, func() { ui.toggleAllReasoning() })
+	if got := screenText(paint()); !strings.Contains(got, "alpha beta gamma") {
+		t.Fatalf("the seal did not repair the dropped tail; the block holds a fragment:\n%s", got)
+	}
+}
+
+// TestLiveReasoning_LiveBlockIsAdditionalToRestoredOnes pins the id namespace
+// split (live-reason-<n> vs history-reason-<i>): a live phase APPENDS to a
+// resumed transcript instead of mutating or reusing a restored block. Sharing
+// the namespace would make the first delta of a resumed session overwrite the
+// restored history-reason-0.
+func TestLiveReasoning_LiveBlockIsAdditionalToRestoredOnes(t *testing.T) {
+	ui, paint := livePaintedApp(t)
+	onUI(t, ui, func() {
+		ui.SetHistory([]HistoryItem{
+			{Kind: HistoryAssistant, Text: "first answer", Reasoning: "restored one"},
+			{Kind: HistoryAssistant, Text: "second answer", Reasoning: "restored two"},
+		})
+		ui.restoreHistory()
+		ui.setZoomLevel(colors.LevelDetail)
+	})
+
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "live phase "})
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "text"})
+	waitReasoningBlocks(t, ui, "restored one", "restored two", "live phase text")
+
+	onUI(t, ui, func() { ui.toggleAllReasoning() })
+	// The live block sits at the log tail, so it is inside the painted window:
+	// once only — a live phase that reused a restored block would paint its own
+	// text nowhere, and one that re-appended per delta would paint it twice.
+	if got := screenText(paint()); strings.Count(got, "live phase text") != 1 {
+		t.Fatalf("the live phase's own block painted %d times, want once:\n%s",
+			strings.Count(got, "live phase text"), got)
 	}
 }
 

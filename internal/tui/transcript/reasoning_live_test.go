@@ -96,6 +96,12 @@ func TestUpsertReasoning_ExpandedGrowthRepaints(t *testing.T) {
 // property that makes live capture affordable: while the section is folded, the
 // painted rows do not change with the text, so growing it must not re-wrap
 // anything.
+//
+// The painted rows alone cannot pin that: a growth that bumped the item's
+// generation and forced a full rebuild paints EXACTLY the same rows. The cost
+// is therefore asserted as work — one tail append after the growth keeps the
+// next Repaint's append fast path eligible, so a rebuild shows up as an extra
+// full render.
 func TestUpsertReasoning_CollapsedGrowthKeepsThePaintedRows(t *testing.T) {
 	th := colors.NewDarkTheme()
 	m := NewModel(&th)
@@ -107,10 +113,77 @@ func TestUpsertReasoning_CollapsedGrowthKeepsThePaintedRows(t *testing.T) {
 		t.Fatalf("the collapsed section painted its text: %q", before)
 	}
 
-	m.UpsertReasoning("live-reason-1", "one two three")
+	renders := m.FullRenders()
+	if got := m.UpsertReasoning("live-reason-1", "one two three"); got != ReasoningCollapsed {
+		t.Fatalf("a collapsed growth = %v, want ReasoningCollapsed", got)
+	}
+	m.Append(PromptItem("next prompt", "next prompt"))
 	m.Repaint(80)
-	if got := m.PaintedText(); got != before {
-		t.Fatalf("a collapsed growth changed the painted rows:\nbefore=%q\nafter=%q", before, got)
+	if got := m.FullRenders(); got != renders {
+		t.Fatalf("a collapsed growth forced %d full render(s), want none: every delta would re-wrap the window",
+			got-renders)
+	}
+	if got := lolcat.StripTags(m.PaintedText()); strings.Count(got, "Reasoning") != 1 {
+		t.Fatalf("a collapsed growth changed the painted rows, want the single folded label: %q", got)
+	}
+	if got := m.PaintedText(); strings.Contains(got, "one two three") {
+		t.Fatalf("a collapsed growth painted its text: %q", got)
+	}
+}
+
+// TestUpsertReasoning_SuppressedGrowthDoesNotRepaint pins the same cost
+// property for the OTHER way a reasoning block paints nothing: the zoom ladder
+// suppresses the item whole at the summary and output levels. A reader who
+// unfolds a section at the detail level and then zooms out mid-stream leaves an
+// EXPANDED block in a suppressed transcript, and consulting expansion alone
+// would re-wrap the window for every chunk while painting nothing.
+func TestUpsertReasoning_SuppressedGrowthDoesNotRepaint(t *testing.T) {
+	th := colors.NewDarkTheme()
+	m := NewModel(&th)
+	m.SetLevel(colors.LevelDetail)
+	m.UpsertReasoning("live-reason-1", "one")
+	m.ToggleAllReasoning() // the reader unfolds the section mid-stream
+	m.Repaint(80)
+	if got := m.PaintedText(); !strings.Contains(got, "one") {
+		t.Fatalf("the expanded section did not paint its text: %q", got)
+	}
+
+	steps := []struct {
+		level int
+		text  string
+	}{
+		{colors.LevelSummary, "one two"},
+		{colors.LevelOutput, "one two three"},
+	}
+	for _, step := range steps {
+		m.SetLevel(step.level) // zoom out with the block still expanded
+		m.Repaint(80)
+		if got := lolcat.StripTags(m.PaintedText()); strings.Contains(got, "Reasoning") {
+			t.Fatalf("level %d painted the suppressed reasoning block: %q", step.level, got)
+		}
+
+		renders := m.FullRenders()
+		if got := m.UpsertReasoning("live-reason-1", step.text); got != ReasoningCollapsed {
+			t.Fatalf("growth of a suppressed expanded block at level %d = %v, want ReasoningCollapsed",
+				step.level, got)
+		}
+		m.Append(PromptItem("next prompt", "next prompt"))
+		m.Repaint(80)
+		if got := m.FullRenders(); got != renders {
+			t.Fatalf("suppressed growth at level %d forced %d full render(s), want none",
+				step.level, got-renders)
+		}
+		if got := m.PaintedText(); strings.Contains(got, step.text) {
+			t.Fatalf("level %d painted the suppressed block's text: %q", step.level, got)
+		}
+	}
+
+	// The expansion was never dropped: back at the detail level the grown text
+	// paints, so ReasoningCollapsed suppressed the REPAINT, not the write.
+	m.SetLevel(colors.LevelDetail)
+	m.Repaint(80)
+	if got := m.PaintedText(); !strings.Contains(got, "one two three") {
+		t.Fatalf("the suppressed growth lost text: %q", got)
 	}
 }
 

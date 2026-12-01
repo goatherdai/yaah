@@ -48,8 +48,17 @@ func liveReasoningID(phase uint64) string {
 // them), and the deltas a phase ends with are exactly the text no later update
 // will ever carry again — a dropped tail would leave the block permanently
 // truncated at whatever the last serviced update happened to see. The update is
-// enqueued in event order, so it still lands ahead of the response or tool
-// block the sealing event goes on to paint.
+// queued in event order on the coalesced path, so ordering against the
+// response or tool block the sealing event goes on to paint holds there; the
+// critical direct-send fallback can run off the queue, so it does not promise
+// that ordering when the queue is saturated.
+//
+// Every non-thinking event seals a phase, including ones that have nothing to
+// do with reasoning: a background SubAgentEndEvent arrives through the same
+// HandleEvent, concurrently with the streaming deltas. That is by design — a
+// phase is bounded by any interleaved event, so two adjacent reasoning blocks
+// are one phase SPLIT, not a duplicated block, and no block ever grows across
+// an unrelated event.
 func (t *App) sealThinking() {
 	t.coalesceMu.Lock()
 	if !t.thinkingOpen {
@@ -67,7 +76,35 @@ func (t *App) sealThinking() {
 	if phase == 0 || text == "" {
 		return
 	}
-	t.queueUpdateCritical(func() { t.applyReasoningText(phase, text) })
+	write := func() { t.applyReasoningText(phase, text) }
+	if t.queueUpdateCritical(write) {
+		return
+	}
+	// The critical write can still be refused: a queue saturated past every
+	// fallback runner and waiter token, or a shutdown. The write is idempotent
+	// (UpsertReasoning's exact-string case reports Unchanged), so one retry is
+	// free and covers a transient saturation. A second refusal leaves the block
+	// truncated at the last serviced update — that residual loss is counted by
+	// uiEventDrops at the drop site rather than recovered here, because a third
+	// attempt would only prolong the same saturation.
+	t.queueUpdateCritical(write)
+}
+
+// resetThinkingPhase discards the open thinking phase's accumulated text
+// without sealing it into a block (:clear). The transcript is emptied under an
+// open phase, so a later seal must not resurrect the pre-clear conversation as
+// a fresh reasoning block, and the next delta must open a phase holding only
+// its own text.
+//
+// thinkingPhase is NEVER reset: it stamps the block id, so a reused id would
+// make the next phase's first update target a block from a conversation that no
+// longer exists (or one an in-flight update still names). Monotonic ids keep
+// every phase distinct for the life of the App.
+func (t *App) resetThinkingPhase() {
+	t.coalesceMu.Lock()
+	t.thinkingOpen = false
+	t.thinkingText.Reset()
+	t.coalesceMu.Unlock()
 }
 
 // applyReasoningText writes a phase's accumulated reasoning into its block and
