@@ -118,11 +118,16 @@ func (t *App) HandleEvent(event agent.Event) {
 			// the queued update carries the line it will append. The same
 			// derivation rule the tool block settlement applies below: the
 			// outcome decides — a cancelled end is interrupted regardless
-			// of its error text, anything else with error text is a
-			// failure (yaah-3j3r).
+			// of its error text, and an error outcome is a failure even
+			// with empty text (the refusal-with-empty-reason case,
+			// yaah-77f1), so it can never fall through to a success
+			// rendering (yaah-3j3r).
 			errText := ""
 			if e.Outcome != types.ToolOutcomeCancelled {
 				errText = e.Error
+				if errText == "" && e.Outcome == types.ToolOutcomeError {
+					errText = "error"
+				}
 			}
 			delegateEnd = delegateEndLine(e.Result, errText, e.Outcome == types.ToolOutcomeCancelled)
 		}
@@ -164,17 +169,23 @@ func (t *App) HandleEvent(event agent.Event) {
 			// showing while the call ran (syncToolActivity).
 			t.syncToolActivity()
 		})
-		if !scheduled && e.Name != "delegate" {
-			// The end will never be applied. Count it as the drop it is
-			// and record it, so the turn-end sweep — or, if the start is
-			// still in flight, the start itself — seals the block (never
-			// a permanent chevron) without claiming the loss as its own.
-			t.ledger.markEndLost(gen, key)
-			t.recordToolOrphan(orphanKindDroppedEnd)
+		if !scheduled {
+			if e.Name == "delegate" {
+				// The end marker's update will never run. Record the loss
+				// so the turn-end sweep — or a start that lands later —
+				// settles the pair with an interrupted marker instead of
+				// leaving a start line with nothing coming after it
+				// (sweepDroppedDelegateEnds).
+				t.recordDelegateEndLost(key)
+			} else {
+				// The end will never be applied. Count it as the drop it is
+				// and record it, so the turn-end sweep — or, if the start is
+				// still in flight, the start itself — seals the block (never
+				// a permanent chevron) without claiming the loss as its own.
+				t.ledger.markEndLost(gen, key)
+				t.recordToolOrphan(orphanKindDroppedEnd)
+			}
 		}
-		// A dropped delegate end loses its marker line: no block exists to
-		// seal and no later event repairs a trace line, the same documented
-		// loss class the ledger records above for block ends.
 	case *agent.SubAgentStartEvent:
 		t.queueUpdateDrawCritical(func() {
 			t.AddSubAgentStart(e.SubAgentID, e.Role, e.Prompt,
@@ -322,6 +333,9 @@ func (t *App) HandleEvent(event agent.Event) {
 			// permanent chevron (yaah-ebhe), and attribute this turn's
 			// losses once.
 			t.sweepTurn(gen)
+			// The marker pair's own reconciliation, same turn boundary: a
+			// delegate end lost to a dropped update settles here.
+			t.sweepDroppedDelegateEnds()
 			t.setActivity(activity.Idle, "")
 			// The response renders only when neither the stop echo's
 			// flush nor this flush painted it: the streamed buffer and

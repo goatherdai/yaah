@@ -118,13 +118,25 @@ func (t *App) delegateNotice(line string) transcript.Item {
 // waits in the queue (internal/tui/event_queue.go). The end marker is held
 // under the call's key in that case and lands here — immediately after the
 // start line it belongs to — so the pair renders in event order no matter
-// which order the updates ran in (yaah-3j3r AC4).
+// which order the updates ran in (yaah-3j3r AC4). An end whose update was
+// dropped is recorded under the same key and settles the pair here the way
+// a block is created terminal from the ledger's endLost record. Either way
+// the pair is complete, so the key retires: the pairing state holds only
+// dispatches whose pair has not finished (yaah-3j3r review r1).
 func (t *App) appendDelegateStart(key, role string) {
 	t.flushPendingTokens()
 	t.delegateStartSettled(key)
 	t.tr.Append(t.delegateNotice(delegateStartLine(role)))
+	pairDone := false
 	if end, ok := t.delegateTakeHeldEnd(key); ok {
 		t.tr.Append(t.delegateNotice(end))
+		pairDone = true
+	} else if t.delegateTakeEndLost(key) {
+		t.tr.Append(t.delegateNotice(delegateEndLine("", "", true)))
+		pairDone = true
+	}
+	if pairDone {
+		t.delegateRetireStart(key)
 	}
 	t.markDirty()
 }
@@ -134,7 +146,7 @@ func (t *App) appendDelegateStart(key, role string) {
 // appendDelegateStart). A start whose update was dropped never settles on
 // its own — dropDelegateStart has already settled the key, so the end
 // renders alone: one line beats a pair that waits forever for a start that
-// is never coming.
+// is never coming. The append completes the pair, so the key retires.
 func (t *App) appendDelegateEnd(key, end string) {
 	if !t.delegateStartDone(key) {
 		t.delegateHoldEnd(key, end)
@@ -142,6 +154,7 @@ func (t *App) appendDelegateEnd(key, end string) {
 	}
 	t.flushPendingTokens()
 	t.tr.Append(t.delegateNotice(end))
+	t.delegateRetireStart(key)
 	t.markDirty()
 }
 
@@ -151,6 +164,36 @@ func (t *App) appendDelegateEnd(key, end string) {
 // pairing maps take a mutex like the tool ledger's records do.
 func (t *App) dropDelegateStart(key string) {
 	t.delegateStartSettled(key)
+}
+
+// recordDelegateEndLost records a dispatch key whose end update could never
+// be scheduled. It runs on the event forwarder goroutine (proxy.go), and is
+// the marker analogue of the ledger's markEndLost: the turn-end sweep (or a
+// start that lands later, in appendDelegateStart) settles the pair with an
+// interrupted marker instead of leaving a start line with nothing coming
+// after it.
+func (t *App) recordDelegateEndLost(key string) {
+	t.delegateMu.Lock()
+	if t.delegateEndLost == nil {
+		t.delegateEndLost = make(map[string]bool)
+	}
+	t.delegateEndLost[key] = true
+	t.delegateMu.Unlock()
+}
+
+// sweepDroppedDelegateEnds is the marker pair's turn-end reconciliation,
+// the analogue of the seal sweepTurn performs for blocks (yaah-ebhe): an
+// end whose update was dropped leaves a start marker with no end marker
+// coming, so the sweep settles the pair with an interrupted marker. Keys
+// whose start has not settled are left alone — the start settles the pair
+// itself when it lands (appendDelegateStart reads the same record), exactly
+// as a late start creates its block terminal. Keys are session-unique, so
+// no generation is needed. It runs on the UI goroutine, from DoneEvent.
+func (t *App) sweepDroppedDelegateEnds() {
+	for range t.delegateSweepableEndLost() {
+		t.tr.Append(t.delegateNotice(delegateEndLine("", "", true)))
+		t.markDirty()
+	}
 }
 
 func (t *App) delegateStartSettled(key string) {
@@ -166,6 +209,12 @@ func (t *App) delegateStartDone(key string) bool {
 	t.delegateMu.Lock()
 	defer t.delegateMu.Unlock()
 	return t.delegateStarted[key]
+}
+
+func (t *App) delegateRetireStart(key string) {
+	t.delegateMu.Lock()
+	delete(t.delegateStarted, key)
+	t.delegateMu.Unlock()
 }
 
 func (t *App) delegateHoldEnd(key, end string) {
@@ -185,4 +234,32 @@ func (t *App) delegateTakeHeldEnd(key string) (string, bool) {
 		delete(t.delegateHeldEnds, key)
 	}
 	return end, ok
+}
+
+func (t *App) delegateTakeEndLost(key string) bool {
+	t.delegateMu.Lock()
+	defer t.delegateMu.Unlock()
+	if t.delegateEndLost[key] {
+		delete(t.delegateEndLost, key)
+		return true
+	}
+	return false
+}
+
+// delegateSweepableEndLost returns and retires the keys the turn-end sweep
+// must settle: an end lost to a dropped update whose start fate is already
+// settled — a start that appended, or one that was dropped too. A key whose
+// start has not settled stays recorded for the start itself.
+func (t *App) delegateSweepableEndLost() []string {
+	t.delegateMu.Lock()
+	defer t.delegateMu.Unlock()
+	var keys []string
+	for key := range t.delegateEndLost {
+		if t.delegateStarted[key] {
+			delete(t.delegateStarted, key)
+			delete(t.delegateEndLost, key)
+			keys = append(keys, key)
+		}
+	}
+	return keys
 }

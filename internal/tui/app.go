@@ -279,10 +279,13 @@ type App struct {
 	delegateStarted map[string]bool
 	// delegateHeldEnds holds end-marker text for dispatches whose end
 	// update ran before the start update (the saturated-queue fallback
-	// can apply an end first). An entry for a start that never lands is
-	// the same bounded loss class the tool ledger records for a dropped
-	// start: dispatch-keyed and per-session.
+	// can apply an end first). delegateEndLost records dispatches whose
+	// end update could not be scheduled at all, for the turn-end sweep
+	// to settle (sweepDroppedDelegateEnds). Keys retire when their pair
+	// completes, so all three maps hold only in-flight or lost dispatches
+	// — the marker analogue of the tool ledger's per-turn records.
 	delegateHeldEnds map[string]string
+	delegateEndLost  map[string]bool
 
 	availableModels []string
 	providerNames   map[string]string

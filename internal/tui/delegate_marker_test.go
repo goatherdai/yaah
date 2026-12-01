@@ -184,6 +184,130 @@ func TestDelegateDroppedStartWiring(t *testing.T) {
 	}
 }
 
+// TestDelegateRefusedEmptyReasonFails pins the empty-error outcome: a
+// refusal with an empty reason is an error end with empty text and must
+// render failed, not done — the same branch rule the block settlement
+// applies (yaah-77f1, Robin r1).
+func TestDelegateRefusedEmptyReasonFails(t *testing.T) {
+	ui := newQueuedApp(t)
+
+	ui.HandleEvent(&agent.ToolStartEvent{
+		Key: "run1.1", ID: 1, Name: "delegate",
+		Args:    `{"role":"developer"}`,
+		RawArgs: `{"role":"developer"}`,
+	})
+	ui.HandleEvent(&agent.ToolEndEvent{
+		Key: "run1.1", ID: 1, Name: "delegate",
+		Outcome: types.ToolOutcomeError,
+	})
+
+	want := []string{"delegate → developer", "delegate → failed: error"}
+	waitForUI(t, ui, func() bool {
+		return textLinesMatch(plainTextLines(ui), want)
+	}, "an empty-reason refusal must render failed, not done")
+}
+
+// TestDelegatePairingStateRetires pins that the pairing maps hold only
+// in-flight or lost dispatches: a completed pair retires its key, so a
+// long session's marker state does not grow with its dispatch count
+// (Robin r1).
+func TestDelegatePairingStateRetires(t *testing.T) {
+	ui := newQueuedApp(t)
+
+	ui.HandleEvent(&agent.ToolStartEvent{
+		Key: "run1.1", ID: 1, Name: "delegate",
+		Args: `{"role":"developer"}`, RawArgs: `{"role":"developer"}`,
+	})
+	ui.HandleEvent(&agent.ToolEndEvent{
+		Key: "run1.1", ID: 1, Name: "delegate",
+		Result: `{"status":"report"}`, Outcome: types.ToolOutcomeOK,
+	})
+	waitForUI(t, ui, func() bool {
+		return textLinesMatch(plainTextLines(ui),
+			[]string{"delegate → developer", "delegate → report"})
+	}, "the marker pair did not land")
+
+	waitForUI(t, ui, func() bool {
+		ui.delegateMu.Lock()
+		defer ui.delegateMu.Unlock()
+		return len(ui.delegateStarted) == 0 && len(ui.delegateHeldEnds) == 0
+	}, "a completed pair left its key in the pairing state")
+}
+
+// TestDelegateDroppedEndSettledBySweep pins the dangling-pair path: an end
+// whose update could not be scheduled leaves a start marker with nothing
+// coming after it, so the turn-end sweep settles the pair with an
+// interrupted marker — the marker analogue of the block seal (yaah-ebhe,
+// Robin r1).
+func TestDelegateDroppedEndSettledBySweep(t *testing.T) {
+	ui := newQueuedApp(t)
+
+	// The start lands normally.
+	ui.HandleEvent(&agent.ToolStartEvent{
+		Key: "run1.1", ID: 1, Name: "delegate",
+		Args: `{"role":"developer"}`, RawArgs: `{"role":"developer"}`,
+	})
+	waitForUI(t, ui, func() bool {
+		return textLinesMatch(plainTextLines(ui), []string{"delegate → developer"})
+	}, "the start marker never landed")
+
+	// The end's update is refused while saturated: recorded as lost.
+	restore := saturate(t, ui)
+	ui.HandleEvent(&agent.ToolEndEvent{
+		Key: "run1.1", ID: 1, Name: "delegate",
+		Result: `{"status":"report"}`, Outcome: types.ToolOutcomeOK,
+	})
+	restore()
+
+	// The turn ends: the sweep settles the pair.
+	ui.HandleEvent(&agent.DoneEvent{Response: "done", ContextWindow: 8000})
+
+	want := []string{"delegate → developer", "delegate → interrupted"}
+	waitForUI(t, ui, func() bool {
+		return textLinesMatch(plainTextLines(ui), want)
+	}, "the sweep did not settle the dangling start marker")
+
+	waitForUI(t, ui, func() bool {
+		ui.delegateMu.Lock()
+		defer ui.delegateMu.Unlock()
+		return len(ui.delegateStarted) == 0 && len(ui.delegateEndLost) == 0
+	}, "the settled pair left its records in the pairing state")
+}
+
+// TestDelegateDroppedEndBeforeDroppedStartSweptAlone pins the both-dropped
+// corner: the start settles its key on the forwarder, the end's update is
+// refused too, and the sweep then renders the interrupted end alone — the
+// same end-alone convention the dropped-start path renders live.
+func TestDelegateDroppedEndBeforeDroppedStartSweptAlone(t *testing.T) {
+	ui := newQueuedApp(t)
+
+	restore := saturate(t, ui)
+	ui.HandleEvent(&agent.ToolStartEvent{
+		Key: "run1.1", ID: 1, Name: "delegate",
+		Args: `{"role":"developer"}`, RawArgs: `{"role":"developer"}`,
+	})
+	restore()
+	restore = saturate(t, ui)
+	ui.HandleEvent(&agent.ToolEndEvent{
+		Key: "run1.1", ID: 1, Name: "delegate",
+		Result: "cancelled", Error: "context canceled", Outcome: types.ToolOutcomeCancelled,
+	})
+	restore()
+
+	ui.HandleEvent(&agent.DoneEvent{Response: "done", ContextWindow: 8000})
+
+	want := []string{"delegate → interrupted"}
+	waitForUI(t, ui, func() bool {
+		return textLinesMatch(plainTextLines(ui), want)
+	}, "the sweep did not settle the both-dropped dispatch")
+
+	blocks := 0
+	onUI(t, ui, func() { blocks = len(toolBlocks(ui, "run1.1")) })
+	if blocks != 0 {
+		t.Fatalf("a delegate call created a tool block: %d", blocks)
+	}
+}
+
 // TestDelegateEndLine pins the end marker's rendering: the outcome is
 // authoritative, the envelope's own vocabulary names what settled, and the
 // warnings — where a supervision intervention surfaces — ride the line
