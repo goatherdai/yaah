@@ -814,6 +814,9 @@ document.addEventListener('alpine:init', () => {
         if (!id) { this.closeDialog(); return }
         this.modal.err = ''
         this.post({type:'answer', id, value}).then(res => {
+          // The expiry frame may have cleared the modal while this POST was
+          // in flight (the asker timed out): nothing left to mutate.
+          if (!this.modal || this.modal.aid !== id) return
           if (!res.ok) { this.modal.err = this.answerError(res); return }
           this.modal.aid = null
           this.closeDialog()

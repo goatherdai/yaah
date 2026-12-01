@@ -13,7 +13,9 @@ import (
 	"github.com/rivo/tview"
 )
 
-const modalPageName = "approval_modal"
+// ModalPageName is the page the approval modal occupies; the App checks it
+// to reuse the modal layer on same-type replacement (yaah-i8a8).
+const ModalPageName = "approval_modal"
 
 // current is the modal whose page is up — the same identity guard the
 // question component carries: a stale expiry must not dismiss a newer
@@ -54,7 +56,7 @@ func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswe
 		SetText(text).
 		AddButtons([]string{"Yes", "No"})
 	modal.SetDoneFunc(func(buttonIndex int, buttonLabel string) {
-		pages.RemovePage(modalPageName)
+		pages.RemovePage(ModalPageName)
 		current.CompareAndSwap(modal, nil)
 		if onAnswer != nil {
 			onAnswer(buttonLabel == "Yes")
@@ -75,14 +77,14 @@ func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswe
 		SetTitle(" Approve ").
 		SetTitleColor(tcell.ColorYellow)
 
-	pages.AddPage(modalPageName, modal, false, true)
+	pages.AddPage(ModalPageName, modal, false, true)
 	app.SetFocus(modal)
 	current.Store(modal)
 	return func() bool {
-		if current.Load() != modal || !pages.HasPage(modalPageName) {
+		if current.Load() != modal || !pages.HasPage(ModalPageName) {
 			return false
 		}
-		pages.RemovePage(modalPageName)
+		pages.RemovePage(ModalPageName)
 		current.CompareAndSwap(modal, nil)
 		return true
 	}

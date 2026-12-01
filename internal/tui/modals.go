@@ -47,7 +47,12 @@ func (t *App) endModal() {
 // stops waiting (yaah-i8a8); it is safe to call from any goroutine and is a
 // no-op once the user has answered.
 func (t *App) ShowQuestion(header, questionText string, opts []struct{ Label, Description string }, multiple bool, onAnswer func(question.Answer)) (expire func()) {
-	t.beginModal()
+	// Same-type replacement reuses the modal layer: the replaced prompt's
+	// answer/expiry never releases a layer, so a second beginModal would
+	// leak one and strand focus in focusModal (Robin round 2, yaah-i8a8).
+	if !t.Pages.HasPage(question.ModalPageName) {
+		t.beginModal()
+	}
 	componentExpire := question.Show(t.App, t.Pages, header, questionText, opts, multiple, func(a question.Answer) {
 		t.endModal()
 		if onAnswer != nil {
@@ -61,7 +66,6 @@ func (t *App) ShowQuestion(header, questionText string, opts []struct{ Label, De
 // returned expire dismisses the modal when the asker stops waiting
 // (yaah-i8a8); the late denial it may deliver is never read.
 func (t *App) ShowApproval(name, args string, onAnswer func(bool)) (expire func()) {
-	t.beginModal()
 	done := func(ok bool) {
 		t.endModal()
 		if onAnswer != nil {
@@ -72,10 +76,15 @@ func (t *App) ShowApproval(name, args string, onAnswer func(bool)) (expire func(
 		// A custom approval UI owns its dismissal; the only lever is its
 		// done callback. One-shot it so expiry after a real decision cannot
 		// double-release the modal layer.
+		t.beginModal()
 		var once sync.Once
 		oneShot := func(ok bool) { once.Do(func() { done(ok) }) }
 		t.ShowApprovalFn(name, args, oneShot)
-		return func() { t.queueUpdate(func() { oneShot(false) }) }
+		return func() { t.queueUpdateCritical(func() { oneShot(false) }) }
+	}
+	// Same-type layer reuse, as ShowQuestion (Robin round 2, yaah-i8a8).
+	if !t.Pages.HasPage(approval.ModalPageName) {
+		t.beginModal()
 	}
 	componentExpire := approval.Show(t.App, t.Pages, name, args, done,
 		t.Theme.SurroundColor(), t.Theme.SurroundFgColor(), t.accentColor())
@@ -88,7 +97,10 @@ func (t *App) ShowApproval(name, args string, onAnswer func(bool)) (expire func(
 // dialog the user already answered is untouched (yaah-i8a8).
 func (t *App) promptExpire(componentExpire func() bool, notice string) func() {
 	return func() {
-		t.queueUpdate(func() {
+		// Critical: a dropped dismissal would leave the modal on screen
+		// looking answerable after the asker gave up — the exact defect
+		// yaah-i8a8 eliminates (Robin round 2).
+		t.queueUpdateCritical(func() {
 			if componentExpire() {
 				t.endModal()
 				t.restoreActivity()

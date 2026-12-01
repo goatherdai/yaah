@@ -139,4 +139,9 @@ func TestStaleExpiryDoesNotDismissNewerPrompt(t *testing.T) {
 	}
 	close(newDone)
 	waitPageGone(t, ui, "question_modal")
+	// Layer reuse: the replacement never added a second layer, so the
+	// newer prompt's expiry releases the only one (Robin round 2).
+	if ui.modalDepth != 0 {
+		t.Fatalf("modalDepth = %d after replacement + expiry, want 0", ui.modalDepth)
+	}
 }

@@ -42,7 +42,9 @@ type option struct {
 	Description string
 }
 
-const modalPageName = "question_modal"
+// ModalPageName is the page the question modal occupies; the App checks it
+// to reuse the modal layer on same-type replacement (yaah-i8a8).
+const ModalPageName = "question_modal"
 
 // current is the instance whose page is up. Show replaces the page, and an
 // older prompt's Done can close before its expire runs on the UI queue —
@@ -77,14 +79,14 @@ func Show(app *tview.Application, pages *tview.Pages, header, questionText strin
 	}
 
 	m.build()
-	pages.AddPage(modalPageName, m.flex, true, true)
+	pages.AddPage(ModalPageName, m.flex, true, true)
 	app.SetFocus(m.list)
 	current.Store(m)
 	return func() bool {
-		if current.Load() != m || !pages.HasPage(modalPageName) {
+		if current.Load() != m || !pages.HasPage(ModalPageName) {
 			return false
 		}
-		pages.RemovePage(modalPageName)
+		pages.RemovePage(ModalPageName)
 		current.CompareAndSwap(m, nil)
 		return true
 	}
@@ -170,7 +172,7 @@ func (m *Modal) toggle(idx int) {
 }
 
 func (m *Modal) dismiss(labels []string) {
-	m.pages.RemovePage(modalPageName)
+	m.pages.RemovePage(ModalPageName)
 	current.CompareAndSwap(m, nil)
 	if m.onAnswer != nil {
 		ans := Answer{Multiple: m.multiple}

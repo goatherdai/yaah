@@ -32,9 +32,9 @@ func TestShow_BackgroundFollowsSurround(t *testing.T) {
 	pages := tview.NewPages()
 	Show(app, pages, "bash", "git diff", nil, want, tcell.ColorDefault, tcell.ColorDefault)
 
-	page := pages.GetPage(modalPageName)
+	page := pages.GetPage(ModalPageName)
 	if page == nil {
-		t.Fatalf("page %q not found", modalPageName)
+		t.Fatalf("page %q not found", ModalPageName)
 	}
 	modal, ok := page.(*tview.Modal)
 	if !ok {

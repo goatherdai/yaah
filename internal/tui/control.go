@@ -26,7 +26,11 @@ func (t *App) watchPromptDone(done <-chan struct{}, expire func()) {
 	if done == nil || expire == nil {
 		return
 	}
+	// bgDone is written under bgMu by the Run/Stop goroutine; read it the
+	// same way (Robin round 2, yaah-i8a8).
+	t.bgMu.Lock()
 	stop := t.bgDone
+	t.bgMu.Unlock()
 	go func() {
 		select {
 		case <-done:
