@@ -28,15 +28,32 @@ func TestFormat_Basic(t *testing.T) {
 	}
 }
 
-func TestFormat_VersionHeader(t *testing.T) {
+func TestFormat_YaahSection(t *testing.T) {
 	th := colors.NewDarkTheme()
-	s := State{Version: "1.0.0"}
-	out := Format(s, &th)
-	if !strings.Contains(out, "Yaah v1.0.0") {
-		t.Errorf("should render a version header, got %q", out)
+	s := State{
+		Version: "1.0.0",
+		Cwd:     "/home/greg/Code/yaah",
 	}
-	if strings.Contains(out, "Version:") {
-		t.Errorf("should not render a Version row, got %q", out)
+	out := Format(s, &th)
+	if !strings.Contains(out, "yaah\n") {
+		t.Errorf("should render a yaah section heading, got %q", out)
+	}
+	if !strings.Contains(out, "Version: "+th.Tag(th.Detail, "1.0.0")) {
+		t.Errorf("should render a Version row, got %q", out)
+	}
+	if !strings.Contains(out, "Cwd: "+th.Tag(th.Detail, "/home/greg/Code/yaah")) {
+		t.Errorf("should render a Cwd row, got %q", out)
+	}
+	if strings.Contains(out, "Yaah v") {
+		t.Errorf("should not render the old version title, got %q", out)
+	}
+}
+
+func TestFormat_CwdHiddenWhenEmpty(t *testing.T) {
+	th := colors.NewDarkTheme()
+	out := Format(State{Version: "1.0.0"}, &th)
+	if strings.Contains(out, "Cwd:") {
+		t.Errorf("should omit the Cwd row when empty, got %q", out)
 	}
 }
 
@@ -196,8 +213,11 @@ func TestFormat_EmbeddingEnabled(t *testing.T) {
 		Embedding: EmbeddingInfo{Enabled: true, Model: "text-embedding-3-small"},
 	}
 	out := Format(s, &th)
-	if !strings.Contains(out, "active") {
-		t.Errorf("should show active for enabled embedding, got %q", out)
+	if !strings.Contains(out, "Embedding: "+th.Tag(th.Detail, "active")) {
+		t.Errorf("should show an Embedding: active row, got %q", out)
+	}
+	if strings.Contains(out, th.TagBold(th.Heading, "Embedding\n")) {
+		t.Errorf("should not render a standalone Embedding section, got %q", out)
 	}
 }
 
@@ -207,8 +227,11 @@ func TestFormat_EmbeddingDisabled(t *testing.T) {
 		Embedding: EmbeddingInfo{Enabled: false},
 	}
 	out := Format(s, &th)
-	if !strings.Contains(out, "inactive") {
-		t.Errorf("should show inactive for disabled embedding, got %q", out)
+	if !strings.Contains(out, "Embedding: "+th.Tag(th.Dim, "inactive")) {
+		t.Errorf("should show an Embedding: inactive row, got %q", out)
+	}
+	if strings.Contains(out, th.TagBold(th.Heading, "Embedding\n")) {
+		t.Errorf("should not render a standalone Embedding section, got %q", out)
 	}
 }
 

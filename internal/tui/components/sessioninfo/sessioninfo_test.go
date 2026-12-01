@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/tui/colors"
+	"github.com/rivo/tview"
 )
 
 func TestFormat(t *testing.T) {
@@ -17,7 +18,7 @@ func TestFormat(t *testing.T) {
 		t.Errorf("should contain model, got %q", out)
 	}
 	if strings.Contains(out, "Version:") {
-		t.Errorf("should not contain a Version row (promoted to header), got %q", out)
+		t.Errorf("should not contain a Version row (lives in the yaah section), got %q", out)
 	}
 }
 
@@ -31,9 +32,12 @@ func TestFormat_EmptyFields(t *testing.T) {
 
 func TestHeader_Release(t *testing.T) {
 	th := colors.NewDarkTheme()
-	out := Header("v1.2.3-9-gc9023a91", &th)
-	if !strings.Contains(out, "Yaah v1.2.3") {
-		t.Errorf("header = %q, want Yaah v1.2.3", out)
+	out := Header(Yaah{Version: "v1.2.3-9-gc9023a91", EmbeddingEnabled: true}, &th)
+	if !strings.Contains(out, "yaah\n") {
+		t.Errorf("header = %q, want yaah heading", out)
+	}
+	if !strings.Contains(out, "Version: "+th.Tag(th.Detail, "1.2.3")) {
+		t.Errorf("header = %q, want Version: 1.2.3", out)
 	}
 	if strings.Contains(out, "dev") {
 		t.Errorf("release header should not say dev, got %q", out)
@@ -42,19 +46,68 @@ func TestHeader_Release(t *testing.T) {
 
 func TestHeader_NoPrefix(t *testing.T) {
 	th := colors.NewDarkTheme()
-	out := Header("1.2.3", &th)
-	if !strings.Contains(out, "Yaah v1.2.3") {
-		t.Errorf("header = %q, want Yaah v1.2.3", out)
+	out := Header(Yaah{Version: "1.2.3"}, &th)
+	if !strings.Contains(out, "Version: "+th.Tag(th.Detail, "1.2.3")) {
+		t.Errorf("header = %q, want Version: 1.2.3", out)
 	}
 }
 
 func TestHeader_Dev(t *testing.T) {
 	th := colors.NewDarkTheme()
 	for _, v := range []string{"", "0.0.0", "dev", "(devel)"} {
-		out := Header(v, &th)
-		if !strings.Contains(out, "Yaah (dev)") {
-			t.Errorf("Header(%q) = %q, want Yaah (dev)", v, out)
+		out := Header(Yaah{Version: v}, &th)
+		if !strings.Contains(out, "Version: "+th.Tag(th.Detail, "dev")) {
+			t.Errorf("Header(%q) = %q, want Version: dev", v, out)
 		}
+	}
+}
+
+func TestHeader_Embedding(t *testing.T) {
+	th := colors.NewDarkTheme()
+	out := Header(Yaah{Version: "1.2.3", EmbeddingEnabled: true}, &th)
+	if !strings.Contains(out, "Embedding: "+th.Tag(th.Detail, "active")) {
+		t.Errorf("header = %q, want Embedding: active", out)
+	}
+	out = Header(Yaah{Version: "1.2.3"}, &th)
+	if !strings.Contains(out, "Embedding: "+th.Tag(th.Dim, "inactive")) {
+		t.Errorf("header = %q, want Embedding: inactive", out)
+	}
+}
+
+func TestHeader_Cwd(t *testing.T) {
+	th := colors.NewDarkTheme()
+	out := Header(Yaah{Version: "1.2.3", Cwd: "/home/greg/Code"}, &th)
+	if !strings.Contains(out, "Cwd: "+th.Tag(th.Detail, "/home/greg/Code")) {
+		t.Errorf("header = %q, want Cwd: /home/greg/Code", out)
+	}
+	out = Header(Yaah{Version: "1.2.3"}, &th)
+	if strings.Contains(out, "Cwd:") {
+		t.Errorf("empty cwd should omit the row, got %q", out)
+	}
+}
+
+func TestHeader_CwdEscaped(t *testing.T) {
+	th := colors.NewDarkTheme()
+	out := Header(Yaah{Version: "1.2.3", Cwd: "/tmp/weird [path]"}, &th)
+	if !strings.Contains(out, "Cwd: "+th.Tag(th.Detail, tview.Escape("/tmp/weird [path]"))) {
+		t.Errorf("header = %q, want escaped Cwd row", out)
+	}
+}
+
+func TestHeader_RowOrder(t *testing.T) {
+	th := colors.NewDarkTheme()
+	out := Header(Yaah{Version: "1.2.3", EmbeddingEnabled: true, Cwd: "/tmp"}, &th)
+	prev := strings.Index(out, "yaah\n")
+	for _, row := range []string{"Version:", "Embedding:", "Cwd:"} {
+		idx := strings.Index(out, row)
+		if idx < 0 {
+			t.Errorf("header = %q, want a %s row", out, row)
+			continue
+		}
+		if idx < prev {
+			t.Errorf("header = %q, %s should come after the previous row", out, row)
+		}
+		prev = idx
 	}
 }
 

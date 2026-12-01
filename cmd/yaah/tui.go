@@ -14,6 +14,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/cwdpath"
 	"github.com/goatherdai/yaah/internal/tui"
 	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/goatherdai/yaah/internal/tui/components/mcpinfo"
@@ -239,6 +240,11 @@ func runTUI(initialSpec string) error {
 	app.SetProvider(sess.ProviderName())
 	app.SetModel(sess.ModelName())
 	app.SetMode(sess.Mode())
+	// Spell the cwd the same way the session store does, so the pane's row
+	// matches what `yaah sessions` filters on.
+	if cwd, err := os.Getwd(); err == nil {
+		app.SetCwd(cwdpath.CanonicalStored(cwd))
+	}
 
 	infos := sess.MCPInfos()
 	mcpServers := make([]mcpinfo.Server, 0, len(infos))

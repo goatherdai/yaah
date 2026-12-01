@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/tui/colors"
+	"github.com/rivo/tview"
 )
 
 // Info holds the current agent details.
@@ -15,10 +16,9 @@ type Info struct {
 	Status   string
 }
 
-// Format returns the agent info rows (provider, model, status). The section
-// heading and the version header are rendered by the info pane so the version
-// can be promoted above the Agent block and the World posture rows can be
-// folded into it.
+// Format returns the agent info rows (provider, model, status). The "yaah"
+// section (version, embedding status) is rendered by Header and placed above
+// the Agent block by the info pane, so it stays out of these rows.
 func Format(s Info, th *colors.Theme) string {
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("  Provider: %s\n", th.Tag(th.Detail, s.Provider)))
@@ -27,17 +27,39 @@ func Format(s Info, th *colors.Theme) string {
 	return b.String()
 }
 
-// Header renders the version as a bold header line at the top of the pane.
-// Dev builds (no version baked in) render as "Yaah (dev)"; releases render as
-// "Yaah v<semver>".
-func Header(version string, th *colors.Theme) string {
-	v := shortVersion(strings.TrimPrefix(version, "v"))
+// Yaah holds the top "yaah" section facts: the binary's version, whether
+// embedding is active, and the working directory the harness was launched
+// from. Cwd is empty when the caller has none to show; the row is omitted
+// then.
+type Yaah struct {
+	Version          string
+	EmbeddingEnabled bool
+	Cwd              string
+}
+
+// Header renders the "yaah" section at the top of the pane: a bold lowercase
+// "yaah" heading with the version, embedding status, and working directory
+// as key-value rows. Dev builds (no version baked in) render "Version: dev";
+// releases render "Version: <semver>" with the v prefix and commit suffix
+// stripped.
+func Header(y Yaah, th *colors.Theme) string {
+	v := shortVersion(strings.TrimPrefix(y.Version, "v"))
 	switch v {
 	case "", "0.0.0", "dev", "(devel)":
-		return th.TagBold(th.Heading, "Yaah (dev)")
-	default:
-		return th.TagBold(th.Heading, "Yaah v"+v)
+		v = "dev"
 	}
+	var b strings.Builder
+	b.WriteString(th.TagBold(th.Heading, "yaah\n"))
+	b.WriteString(fmt.Sprintf("  Version: %s\n", th.Tag(th.Detail, v)))
+	if y.EmbeddingEnabled {
+		b.WriteString(fmt.Sprintf("  Embedding: %s\n", th.Tag(th.Detail, "active")))
+	} else {
+		b.WriteString(fmt.Sprintf("  Embedding: %s\n", th.Tag(th.Dim, "inactive")))
+	}
+	if y.Cwd != "" {
+		b.WriteString(fmt.Sprintf("  Cwd: %s\n", th.Tag(th.Detail, tview.Escape(y.Cwd))))
+	}
+	return b.String()
 }
 
 func shortVersion(v string) string {
