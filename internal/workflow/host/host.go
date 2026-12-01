@@ -1031,7 +1031,11 @@ func artifactRootOf(opts Options, runID string) string {
 // old checkpoint, or a caller that keeps no state, still gets. Abs — not
 // EvalSymlinks — is the only normalization applied: the recorded path must be
 // the one string that names the directory, and resolving links would rewrite it
-// into a different (if equivalent) tree than the one the run recorded.
+// into a different (if equivalent) tree than the one the run recorded. If even
+// Abs fails, the answer is "" rather than the raw (possibly relative) root: a
+// relative root persisted here would resolve against a different cwd on a later
+// resume, defeating the portability guarantee, so callers decline the artifact
+// write and resume falls back instead (Robin round 2, yaah-vzsw).
 func resolvedWorkspaceRoot(requested, recorded string) string {
 	root := requested
 	if root == "" {
@@ -1047,7 +1051,7 @@ func resolvedWorkspaceRoot(requested, recorded string) string {
 	if abs, err := filepath.Abs(root); err == nil {
 		return abs
 	}
-	return root
+	return ""
 }
 
 // defaultArtifactRoot is <workspace>/.yaah/workflow-artifacts/<run-id>/. The

@@ -62,7 +62,11 @@ type workflowResumeOptions struct {
 	// workdir threads through to the runner seam exactly as on
 	// workflowRunOptions. Empty means the run's own recorded workspace root,
 	// and only a run whose record carries none falls back to the process
-	// working directory (yaah-vzsw).
+	// working directory (yaah-vzsw). No CLI flag binds it yet: the explicit
+	// override is reachable through host.Options only, so a run whose original
+	// tree was MOVED cannot currently redirect the resumed dispatch cwd from
+	// the command line — --artifact-root relocates emit artifacts, but the
+	// runner still executes in the recorded root (Robin round 2, yaah-vzsw).
 	workdir string
 }
 
@@ -102,7 +106,11 @@ Flags:
                        workspace root the run RECORDED, so a resume repairs a
                        partial write in place from any directory (the resume
                        process's working directory is the fallback only for a
-                       record that carries no root)
+                       record that carries no root). The resumed dispatch still
+                       runs in that recorded root: if the original tree was
+                       moved, --artifact-root relocates the artifacts but the
+                       record's workspace_root must be edited to redirect the
+                       runner (no --workdir override is exposed yet)
   --workflow-root dir  directory call node names resolve against, for the
                        re-ask a resumed call node makes: a child run resumes
                        from its own record under a derived run id, rather than
