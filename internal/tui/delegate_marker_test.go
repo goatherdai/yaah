@@ -145,6 +145,45 @@ func TestDelegateDroppedStartEndRendersAlone(t *testing.T) {
 	}
 }
 
+// TestDelegateDroppedStartWiring drives the same loss path through
+// HandleEvent under a saturated queue, the way the tool-block drop tests do:
+// the start's update is refused while saturated (so the forwarder settles
+// the key), and the end's update — scheduled once the queue drains — must
+// render its marker alone, with no block and no ledger orphan.
+func TestDelegateDroppedStartWiring(t *testing.T) {
+	ui := newQueuedApp(t)
+
+	restore := saturate(t, ui)
+	ui.HandleEvent(&agent.ToolStartEvent{
+		Key: "run1.1", ID: 1, Name: "delegate",
+		Args:    `{"role":"developer"}`,
+		RawArgs: `{"role":"developer","prompt":"do the thing"}`,
+	})
+	restore()
+
+	ui.HandleEvent(&agent.ToolEndEvent{
+		Key: "run1.1", ID: 1, Name: "delegate",
+		Result:  "cancelled",
+		Error:   "context canceled",
+		Outcome: types.ToolOutcomeCancelled,
+	})
+
+	want := []string{"delegate → interrupted"}
+	waitForUI(t, ui, func() bool {
+		return textLinesMatch(plainTextLines(ui), want)
+	}, "the end marker did not render alone after its start update was dropped")
+
+	blocks := 0
+	onUI(t, ui, func() { blocks = len(toolBlocks(ui, "run1.1")) })
+	if blocks != 0 {
+		t.Fatalf("a delegate call created a tool block: %d", blocks)
+	}
+	counts := ui.toolOrphanCounts()
+	if len(counts) != 0 {
+		t.Fatalf("the marker paths polluted the block ledger's orphan tally: %v", counts)
+	}
+}
+
 // TestDelegateEndLine pins the end marker's rendering: the outcome is
 // authoritative, the envelope's own vocabulary names what settled, and the
 // warnings — where a supervision intervention surfaces — ride the line
@@ -257,6 +296,29 @@ func TestDelegateStartRoleFallback(t *testing.T) {
 	waitForUI(t, ui, func() bool {
 		return textLinesMatch(plainTextLines(ui), []string{"delegate → default"})
 	}, "a call with no role did not render the engine's default")
+}
+
+// TestDelegateRoleFromArgs pins the extraction: json.Unmarshal semantics,
+// exactly the engine's own parseTaskArgs, so a prompt carrying the literal
+// text of a role field can never leak into the marker.
+func TestDelegateRoleFromArgs(t *testing.T) {
+	tests := []struct {
+		name string
+		args string
+		want string
+	}{
+		{"role", `{"role":"reviewer","prompt":"p"}`, "reviewer"},
+		{"no role", `{"prompt":"p"}`, ""},
+		{"unparseable", `{"prompt":"use "role":"x" syntax"}`, ""},
+		{"task text never matches", `{"prompt":"now delegate with role developer"}`, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := delegateRoleFromArgs(tt.args); got != tt.want {
+				t.Fatalf("delegateRoleFromArgs(%q) = %q, want %q", tt.args, got, tt.want)
+			}
+		})
+	}
 }
 
 // TestRestoreHistoryDelegateMarkers pins the resumed path: a restored

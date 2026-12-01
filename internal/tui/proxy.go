@@ -74,9 +74,9 @@ func (t *App) HandleEvent(event agent.Event) {
 		var delegateRole string
 		if e.Name == "delegate" {
 			// The start marker names the role the engine resolves for the
-			// call — the schema value, with the same "default" fallback
-			// parseTaskArgs applies — and never the task text (yaah-3j3r).
-			delegateRole = toolfmt.MatchJSONField(e.RawArgs, "role")
+			// call — parsed from the full arguments exactly as parseTaskArgs
+			// parses them — and never the task text (yaah-3j3r).
+			delegateRole = delegateRoleFromArgs(e.RawArgs)
 		}
 		scheduled := t.queueUpdateCritical(func() {
 			if e.Name == "delegate" {

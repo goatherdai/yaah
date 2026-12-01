@@ -7,6 +7,7 @@ package tui
 // marker pair is the durable record the pane deliberately is not.
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -20,6 +21,21 @@ import (
 // carries. The line is a trace, not a report: the envelope's full text
 // stays in the conversation for the model, and in the spill for the human.
 const delegateMarkerClip = 120
+
+// delegateRoleFromArgs reads the role out of a delegate call's full argument
+// JSON exactly the way the engine's own argument parsing does
+// (parseTaskArgs: json.Unmarshal, not a text match), so the marker can never
+// show a fragment of the task text and an unparseable call resolves to the
+// same "default" the runner uses.
+func delegateRoleFromArgs(args string) string {
+	var p struct {
+		Role string `json:"role"`
+	}
+	if err := json.Unmarshal([]byte(args), &p); err != nil {
+		return ""
+	}
+	return p.Role
+}
 
 // delegateStartLine renders the start marker's text: the role the dispatch
 // runs as, and nothing else. An empty role renders the same "default" the

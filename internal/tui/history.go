@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/tui/components/reasoning"
 	"github.com/goatherdai/yaah/internal/tui/components/toolblock"
 	"github.com/goatherdai/yaah/internal/tui/transcript"
@@ -120,8 +119,9 @@ func (t *App) restoreHistory() {
 					// same two lines the live view appends, from the same
 					// facts, so a restored conversation keeps the dispatch
 					// trace. No block is created, matching the live routing.
-					role := toolfmt.MatchJSONField(call.Args, "role")
-					t.tr.Append(t.delegateNotice(delegateStartLine(role)))
+					// The error text rides the persisted row's content —
+					// engine-prefixed exactly as the block rows render it.
+					t.tr.Append(t.delegateNotice(delegateStartLine(delegateRoleFromArgs(call.Args))))
 					t.tr.Append(t.delegateNotice(delegateEndLine(call.Result, call.Error, call.Interrupted)))
 					continue
 				}
