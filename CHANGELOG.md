@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.251.0](https://github.com/goatherdai/yaah/compare/v0.250.1...v0.251.0) (2026-12-01)
+
+
+### Features
+
+* **tui:** fold version, embedding, and cwd into a 'yaah' info pane section (yaah-dqeu) ([#615](https://github.com/goatherdai/yaah/issues/615)) ([3fd1f05](https://github.com/goatherdai/yaah/commit/3fd1f05537c7afbe5dfabb29d0d0a3653391c1a7))
+
 ## [0.250.1](https://github.com/goatherdai/yaah/compare/v0.250.0...v0.250.1) (2026-12-01)
 
 
