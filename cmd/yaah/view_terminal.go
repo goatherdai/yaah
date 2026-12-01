@@ -76,6 +76,19 @@ func (v *terminalView) HandleEvent(evt agent.Event) {
 		pct := e.SavingsPct * 100
 		fmt.Fprintf(os.Stderr, "\n  %s %.0f%% (%.1fK → %.1fK, %s)\n",
 			DimErr("compacted"), pct, beforeK, afterK, DimErr(e.Method))
+		// Render the summary the pass produced (yaah-1061): the REPL user
+		// can read what replaced the context, like the TUI card and the
+		// manual :compact block. A pass that compacted nothing is
+		// stats-only (the TUI's skipped-pass rule); the trim fallback gets
+		// a plain terminal line — NoSummaryNote's card-header form is
+		// built to suffix a header, not to follow "summary:".
+		if e.OldMsgCount > 0 {
+			if e.Summary != "" {
+				fmt.Fprintf(os.Stderr, "  summary:\n%s\n", e.Summary)
+			} else {
+				fmt.Fprintf(os.Stderr, "  summary: no summary produced\n")
+			}
+		}
 	case *agent.SubAgentStartEvent:
 		label := toolfmt.SubagentRoleLabel(e.Role)
 		world := worldSuffix(e.World, e.WorldDegraded, e.WorldReason)

@@ -1,6 +1,9 @@
 package yaah
 
 import (
+	"bytes"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/config"
@@ -61,6 +64,34 @@ func TestResolveCompact_UnsetFallsBackToMain(t *testing.T) {
 	prov, model := resolveCompact(cfg)
 	if prov != nil || model != "" {
 		t.Fatalf("resolveCompact = (%v, %q), want (nil, \"\")", prov != nil, model)
+	}
+}
+
+// TestResolveCompact_WarnsWhenEqualToMain pins the degenerate-config warning
+// (yaah-1181): a compaction_model identical to the main model still resolves,
+// but the startup log must flag it — the 2026-10-26 incident (yaah-v378) ran
+// summaries on the main model silently.
+func TestResolveCompact_WarnsWhenEqualToMain(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	cfg := &config.Config{
+		Providers: map[string]config.Provider{
+			"p": {API: "anthropic", BaseURL: "https://example.invalid", APIKey: "k"},
+		},
+	}
+	cfg.Agent.Default.Provider = "p"
+	cfg.Agent.Default.Model = "main-model"
+	cfg.Agent.Default.CompactionModel = "main-model"
+
+	prov, model := resolveCompact(cfg)
+	if prov == nil || model != "main-model" {
+		t.Fatalf("resolveCompact = (%v, %q), want the configured pair", prov != nil, model)
+	}
+	if !strings.Contains(buf.String(), "compaction_model equals the main model") {
+		t.Errorf("degenerate-config warning not logged, log = %q", buf.String())
 	}
 }
 

@@ -530,7 +530,13 @@ func (cm *ContextManager) compactContext(ctx context.Context, threshold float64)
 	if span != nil {
 		accepted := err == nil && resp != nil && len(resp.Choices) > 0 &&
 			resp.Choices[0].Message.Content != "" && summaryRejected == ""
+		// The model name completes the audit record (yaah-1064): with
+		// excerpt size, acceptance, response prefix, and rejection reason
+		// already on the span, the model is the last field needed to
+		// answer "what ran, what did it return, was it accepted" from
+		// persisted trace data alone.
 		span.SetAttributes(
+			attribute.String("compaction.model", compactModel),
 			attribute.Int("compaction.excerpt_bytes", sb.Len()),
 			attribute.Bool("compaction.accepted", accepted),
 		)
