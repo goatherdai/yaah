@@ -285,3 +285,38 @@ func TestAccentColorFollowsTasksPaneBorder(t *testing.T) {
 		}
 	})
 }
+
+// TestShowContinue_AppRendersContinueWording pins the App-level isContinue
+// dispatch (yaah-ob9p, Robin round 2): the component test calls
+// approval.ShowContinue directly and the expiry test only checks the shared
+// page opens/closes, so neither would catch a regression that made
+// App.ShowContinue call approval.Show again. This opens the prompt through the
+// production App method (ShowApprovalFn nil, so the real modal is built) and
+// asserts the painted wording is continue-specific, not the approval tool-call
+// language. Distinctive phrases only — the whole chrome is painted too, so
+// short substrings like "Yes"/"No" are pinned at the component level instead.
+func TestShowContinue_AppRendersContinueWording(t *testing.T) {
+	clearThemeEnv(t)
+	savedStyles := tview.Styles
+	t.Cleanup(func() { tview.Styles = savedStyles })
+
+	ui := newApp("test", callerColorTheme())
+	ui.ShowContinue(5, nil)
+	grid := paintOverlay(t, ui)
+
+	// "reached" stands in for the message body: the full phrase wraps across
+	// modal rows, so a single-row find would miss it.
+	for _, want := range []string{"Continue run?", "Enter: Continue", "Esc: Stop", "reached"} {
+		if _, _, ok := grid.find(want); !ok {
+			t.Errorf("continue prompt missing %q", want)
+		}
+	}
+	for _, absent := range []string{"Approve tool call?", "Tool:", "Args:", "Enter: Approve", "Esc: Deny"} {
+		if _, _, ok := grid.find(absent); ok {
+			t.Errorf("continue prompt still renders approval wording %q", absent)
+		}
+	}
+	// The header takes the tasks-pane accent through the assembly, as the
+	// approval header does — a literal fixture, not ui.accentColor().
+	grid.wantFG(t, "Continue run?", tcell.GetColor("#ff0000"), "tasks-pane accent")
+}

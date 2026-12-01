@@ -516,10 +516,19 @@ func awaitModalDone(ctx context.Context, am *answerMap, id string, ansCh <-chan 
 	case ans := <-ansCh:
 		return ans, true
 	case <-done:
-		// select chooses uniformly among ready cases: an answer that landed
-		// at the expiry instant can still be buffered. Honor it, mirroring
-		// control.awaitAnswer's post-select drain — discarding it would deny
-		// a call nobody declined (Robin round 6, yaah-i8a8).
+		// select chooses uniformly among ready cases: a browser answer that
+		// landed at the expiry instant can still be buffered. Drain it so the
+		// waiter reports "answered" rather than "expired" — the user answered,
+		// the client dialog already settled on that answer, so no expiry frame
+		// is needed (Robin round 6, yaah-i8a8).
+		//
+		// This is NOT control.awaitAnswer's honor-the-answer drain: Done closes
+		// only AFTER the asker stopped waiting (askSurfaceWithin/ApproveWithin
+		// close it post-awaitAnswer), so the answer this returns is delivered to
+		// a buffered channel the asker may no longer read — a late decision is
+		// never acted on. The drain's job is solely to suppress a redundant
+		// expiry frame for a dialog the user already answered (Robin round 7,
+		// yaah-2qoy). The send cannot block: the answer channel is cap 1.
 		select {
 		case ans := <-ansCh:
 			return ans, true

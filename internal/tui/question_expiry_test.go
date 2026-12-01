@@ -6,6 +6,8 @@ import (
 
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/tui/components/activity"
+	"github.com/goatherdai/yaah/internal/tui/components/approval"
+	"github.com/goatherdai/yaah/internal/tui/components/question"
 )
 
 // question_expiry_test.go — yaah-i8a8: when the asker stops waiting (Done
@@ -48,12 +50,12 @@ func TestQuestionModalExpiresWhenAskerStopsWaiting(t *testing.T) {
 		AnswerCh: answers,
 		Done:     done,
 	})
-	if !pageProbe(t, ui, "question_modal") {
+	if !pageProbe(t, ui, question.ModalPageName) {
 		t.Fatal("question modal never opened")
 	}
 
 	close(done)
-	waitPageGone(t, ui, "question_modal")
+	waitPageGone(t, ui, question.ModalPageName)
 
 	if ui.modalDepth != 0 {
 		t.Errorf("modalDepth = %d after expiry, want 0", ui.modalDepth)
@@ -73,12 +75,12 @@ func TestApprovalModalExpiresWhenAskerStopsWaiting(t *testing.T) {
 	ui.handleControlMsg(&control.Approval{
 		Name: "bash", Args: "rm -rf /", ApproveCh: decisions, Done: done,
 	})
-	if !pageProbe(t, ui, "approval_modal") {
+	if !pageProbe(t, ui, approval.ModalPageName) {
 		t.Fatal("approval modal never opened")
 	}
 
 	close(done)
-	waitPageGone(t, ui, "approval_modal")
+	waitPageGone(t, ui, approval.ModalPageName)
 
 	if ui.modalDepth != 0 {
 		t.Errorf("modalDepth = %d after expiry, want 0", ui.modalDepth)
@@ -96,7 +98,7 @@ func TestPromptExpireIsIdempotent(t *testing.T) {
 	ui := newPendingUI(t)
 	expire := ui.ShowQuestion("h", "q", []struct{ Label, Description string }{{Label: "A"}}, false, nil)
 	expire()
-	waitPageGone(t, ui, "question_modal")
+	waitPageGone(t, ui, question.ModalPageName)
 	expire()
 	// Barrier: let the second (no-op) expiry run before asserting.
 	barrier := make(chan struct{})
@@ -135,11 +137,11 @@ func TestStaleExpiryDoesNotDismissNewerPrompt(t *testing.T) {
 	ui.queueUpdate(func() { close(barrier) })
 	<-barrier
 
-	if !pageProbe(t, ui, "question_modal") {
+	if !pageProbe(t, ui, question.ModalPageName) {
 		t.Fatal("stale expiry dismissed the newer prompt's modal")
 	}
 	close(newDone)
-	waitPageGone(t, ui, "question_modal")
+	waitPageGone(t, ui, question.ModalPageName)
 	// Layer reuse: the replacement never added a second layer, so the
 	// newer prompt's expiry releases the only one (Robin round 2).
 	if ui.modalDepth != 0 {

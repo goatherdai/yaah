@@ -148,7 +148,7 @@ durable conversation-log line; `DoneEvent.Error` is dialog-only.
 | `components/toolblock` | Collapsible tool-call card: header summary, duration, result body |
 | `components/reasoning` | Collapsible thinking/reasoning block with lolcat styling |
 | `components/subagent` | Sub-agent lifecycle state: role, task, elapsed time, spinner frame |
-| `components/approval` | Modal for dangerous-tool approval requests |
+| `components/approval` | Shared yes/no decision modal: dangerous-tool approval (`Show`) and the max-iterations continue prompt (`ShowContinue`) |
 | `components/question` | Modal for `question` tool prompts with selectable options |
 | `components/command` | Colon-command parser + Ctrl+P command palette |
 | `components/modal` | Shared modal wrapper for consistent sizing/centering |
