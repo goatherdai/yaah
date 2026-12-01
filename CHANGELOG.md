@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.247.0](https://github.com/goatherdai/yaah/compare/v0.246.1...v0.247.0) (2026-12-01)
+
+
+### Features
+
+* **tui:** compaction keeps scrollback and renders the summary card (yaah-i19k) ([#596](https://github.com/goatherdai/yaah/issues/596)) ([d88d819](https://github.com/goatherdai/yaah/commit/d88d8190802743d7e801081e43f597587fcd97e0))
+
 ## [0.246.1](https://github.com/goatherdai/yaah/compare/v0.246.0...v0.246.1) (2026-12-01)
 
 
