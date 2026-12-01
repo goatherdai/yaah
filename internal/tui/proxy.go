@@ -18,6 +18,12 @@ import (
 	"github.com/goatherdai/yaah/internal/types"
 )
 
+// compactionRetentionItems bounds the scrollback retained across an
+// effective compaction (yaah-i19k): the newest N items survive and older
+// history is dropped, so keeping the rendered record cannot grow a long
+// session's transcript memory without bound.
+const compactionRetentionItems = 2000
+
 // toolBlockKey picks the id a tool block is keyed on. The event's session-unique
 // Key is authoritative; a keyless event (a legacy or test dispatch) falls back to
 // the run-scoped ordinal, matching the pre-yaah-77f1 behaviour rather than
@@ -201,6 +207,11 @@ func (t *App) HandleEvent(event agent.Event) {
 				t.appendCompactionCard(header, e.Summary)
 				detail := control.CompactionDetail(e.SavingsPct, e.ElapsedSeconds, e.IneffectiveNote)
 				t.tr.Append(transcript.TextItem(fmt.Sprintf("[%s]%s[-]", t.Theme.Dim, detail)))
+				// Keeping the scrollback must not grow the transcript without
+				// bound: an effective compaction trims retention to the newest
+				// compactionRetentionItems items (the card just appended
+				// included). Robin round 2, yaah-i19k.
+				t.tr.TrimRetained(compactionRetentionItems)
 			}
 			t.markDirty()
 		})

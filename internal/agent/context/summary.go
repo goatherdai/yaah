@@ -53,7 +53,14 @@ func SummaryFromContinuation(content string) (summary string, ok bool) {
 	if !strings.HasPrefix(rest, continuationSummaryAnchor) {
 		return "", false
 	}
-	return rest[len(continuationSummaryAnchor):], true
+	summary = rest[len(continuationSummaryAnchor):]
+	// A legacy or malformed carrier with no summary text is not a
+	// compaction record: projecting it would render a card with an empty
+	// body (Robin round 2, yaah-i19k).
+	if strings.TrimSpace(summary) == "" {
+		return "", false
+	}
+	return summary, true
 }
 
 // FallbackMarkerPrefix begins the summary-shaped record the trim fallback

@@ -219,6 +219,35 @@ func (m *Model) CollapseAll() {
 	m.dirty = dirtyFull
 }
 
+// TrimRetained bounds the retained log to the newest keep items
+// (yaah-i19k, Robin round 2): keeping the scrollback across compaction
+// must not grow memory without bound on a long session. The oldest items
+// are dropped and the tail is copied so the old backing array — and every
+// large tool result it holds — can be collected. The prompt index list is
+// rebuilt and the window recomputes at the next full repaint because every
+// index shifted.
+func (m *Model) TrimRetained(keep int) {
+	if keep <= 0 || len(m.items) <= keep {
+		return
+	}
+	drop := len(m.items) - keep
+	tail := make([]Item, keep)
+	copy(tail, m.items[drop:])
+	m.items = tail
+	m.rebuildPromptIdxs()
+	m.resetWindow()
+	m.dirty = dirtyFull
+}
+
+func (m *Model) rebuildPromptIdxs() {
+	m.promptIdxs = m.promptIdxs[:0]
+	for i := range m.items {
+		if m.items[i].IsPrompt {
+			m.promptIdxs = append(m.promptIdxs, i)
+		}
+	}
+}
+
 // Clear empties the log. The window is stale the moment the log empties:
 // recompute at the next repaint.
 func (m *Model) Clear() {

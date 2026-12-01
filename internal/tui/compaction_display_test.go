@@ -155,3 +155,40 @@ func TestCompaction_ManualAndAutoCardsShareHeader(t *testing.T) {
 		t.Errorf("manual card body missing")
 	}
 }
+
+// TestCompaction_BoundsRetainedScrollback pins the retention bound (Robin
+// round 2, yaah-i19k): an effective compaction keeps the newest
+// compactionRetentionItems items — including the card — so a long session's
+// transcript memory cannot grow without bound, while recent scrollback and
+// the summary survive.
+func TestCompaction_BoundsRetainedScrollback(t *testing.T) {
+	ui := newPendingUI(t)
+	for i := 0; i < compactionRetentionItems+100; i++ {
+		ui.appendMessage("filler")
+	}
+	ui.appendMessage("newest message before compaction")
+
+	ui.HandleEvent(&agent.CompactionDoneEvent{
+		BeforeTokens: 1000, AfterTokens: 400, SavingsPct: 0.6, Method: "single",
+		OldMsgCount: 500, Summary: "the summary body",
+	})
+	waitPainted(t, ui, "the summary body")
+
+	got := make(chan int, 1)
+	ui.queueUpdate(func() { got <- ui.tr.Len() })
+	select {
+	case n := <-got:
+		if n != compactionRetentionItems {
+			t.Fatalf("retained %d items, want the bound %d", n, compactionRetentionItems)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("retention probe never serviced")
+	}
+	painted := compactionProbe(t, ui)
+	if !strings.Contains(painted, "newest message before compaction") {
+		t.Errorf("recent scrollback lost to the retention trim")
+	}
+	if !strings.Contains(painted, "context compacted (single)") {
+		t.Errorf("the compaction card itself was trimmed")
+	}
+}
