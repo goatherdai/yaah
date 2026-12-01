@@ -429,8 +429,11 @@ produced the request.
   the capability the legacy path stands: status prose, auto-answered
   with the first option when `AutoAnswerQuestions` (default on). Fallbacks
   are marked in the tool result so the model can tell a default from a user
-  decision (yaah-i8a8): an auto-answer carries "— no user answer; defaulted
-  to first option", an unanswered or option-less fallback "— no user answer".
+  decision (yaah-i8a8). The marks are the shared `internal/control`
+  constants: an auto-answer carries `UnansweredNote` ("— no user answer;
+  defaulted to first option"), an option-less entry `NoOptionsNote`
+  ("— no user answer; no options offered"), and an entry left unanswered
+  because auto-answer is disabled `NoAnswerNote` ("— no user answer").
 
 ### Diff content and locations
 

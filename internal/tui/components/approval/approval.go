@@ -56,6 +56,10 @@ func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswe
 		SetText(text).
 		AddButtons([]string{"Yes", "No"})
 	modal.SetDoneFunc(func(buttonIndex int, buttonLabel string) {
+		// Stale-callback guard, as question.dismiss (Robin round 4, yaah-i8a8).
+		if current.Load() != modal {
+			return
+		}
 		pages.RemovePage(ModalPageName)
 		current.CompareAndSwap(modal, nil)
 		if onAnswer != nil {

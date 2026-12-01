@@ -757,7 +757,12 @@ func (s *Server) installQuestionHandler(st *sessionState) {
 				// (Robin, yaah-i8a8).
 				return control.FirstOptionAnswer(e)
 			}
-			return control.FormatAnswer(e.Header, "") + " — no user answer"
+			// Shared marks, not ad-hoc literals, so the surfaces and the
+			// docs cannot drift (Robin round 4, yaah-i8a8).
+			if len(e.Options) == 0 {
+				return control.FormatAnswer(e.Header, "") + control.NoOptionsNote
+			}
+			return control.FormatAnswer(e.Header, "") + control.NoAnswerNote
 		})
 	}
 }

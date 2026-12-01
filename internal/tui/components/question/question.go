@@ -172,6 +172,11 @@ func (m *Modal) toggle(idx int) {
 }
 
 func (m *Modal) dismiss(labels []string) {
+	// A stale answer callback from a replaced prompt must not remove the
+	// newer page or release its reused layer (Robin round 4, yaah-i8a8).
+	if current.Load() != m {
+		return
+	}
 	m.pages.RemovePage(ModalPageName)
 	current.CompareAndSwap(m, nil)
 	if m.onAnswer != nil {

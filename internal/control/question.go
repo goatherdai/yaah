@@ -39,6 +39,11 @@ const UnansweredNote = " — no user answer; defaulted to first option"
 // NoOptionsNote marks a fallback for an entry that offered no options.
 const NoOptionsNote = " — no user answer; no options offered"
 
+// NoAnswerNote marks a fallback that supplied no answer at all (auto-answer
+// disabled on a headless surface). Unlike UnansweredNote nothing was
+// defaulted — the answer is empty and the model is told nobody chose.
+const NoAnswerNote = " — no user answer"
+
 // FirstOptionAnswer is the fallback for an entry that could not be put to the
 // user: the first declared option, or an empty answer when the entry offers
 // none. Answering beats blocking the turn on a surface that is gone. The
