@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.250.1](https://github.com/goatherdai/yaah/compare/v0.250.0...v0.250.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **tui:** single honest stop line — interrupting → interrupted in place (yaah-e4j8) ([#614](https://github.com/goatherdai/yaah/issues/614)) ([7772173](https://github.com/goatherdai/yaah/commit/77721739efa3ca45e193b48547f60f70084ac4b1))
+
 ## [0.250.0](https://github.com/goatherdai/yaah/compare/v0.249.2...v0.250.0) (2026-12-01)
 
 
