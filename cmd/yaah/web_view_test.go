@@ -461,4 +461,55 @@ func TestForwardCtrlPromptExpiry(t *testing.T) {
 			t.Fatalf("answered question emitted an expiry frame: %s", buf.String())
 		}
 	})
+
+	// Stream teardown (ctx cancelled, Done never closed) takes the same
+	// dismissal path: the id is released, the browser is told to dismiss,
+	// and nothing reaches the tool (Robin round 3, yaah-i8a8).
+	t.Run("stream teardown question", func(t *testing.T) {
+		buf := newSyncBuffer()
+		am := newAnswerMap()
+		ch := make(chan control.Msg, 4)
+		var idGen atomic.Int64
+		answers := make(chan string, 1)
+		done := make(chan struct{})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		go forwardCtrl(ctx, ch, &sseView{w: buf}, am, &idGen)
+		ch <- &control.Question{Header: "h", Question: "q", AnswerCh: answers, Done: done}
+		waitForFrame(t, buf, `"id":"q1"`)
+
+		cancel()
+		waitForFrame(t, buf, `ctrl.question_expired`)
+		waitAnswerMapEmpty(t, am)
+		select {
+		case a := <-answers:
+			t.Fatalf("teardown delivered a late answer %q", a)
+		default:
+		}
+	})
+
+	t.Run("stream teardown approval", func(t *testing.T) {
+		buf := newSyncBuffer()
+		am := newAnswerMap()
+		ch := make(chan control.Msg, 4)
+		var idGen atomic.Int64
+		decisions := make(chan bool, 1)
+		done := make(chan struct{})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		go forwardCtrl(ctx, ch, &sseView{w: buf}, am, &idGen)
+		ch <- &control.Approval{Name: "bash", Args: "{}", ApproveCh: decisions, Done: done}
+		waitForFrame(t, buf, `"id":"q1"`)
+
+		cancel()
+		waitForFrame(t, buf, `ctrl.approval_expired`)
+		waitAnswerMapEmpty(t, am)
+		select {
+		case d := <-decisions:
+			t.Fatalf("teardown delivered a late decision %v", d)
+		default:
+		}
+	})
 }

@@ -73,14 +73,28 @@ func (t *App) ShowApproval(name, args string, onAnswer func(bool)) (expire func(
 		}
 	}
 	if t.ShowApprovalFn != nil {
-		// A custom approval UI owns its dismissal; the only lever is its
-		// done callback. One-shot it so expiry after a real decision cannot
-		// double-release the modal layer.
+		// A custom approval UI owns its page and layering contract: each
+		// call takes one modal layer, released exactly once through its
+		// done callback — the one-shot below plus the expiry watcher
+		// guarantee it fires even if the embedder never answers. There is
+		// no shared page to reuse, so a replacement stacks a layer until
+		// the older callback fires (Robin round 3, yaah-i8a8).
 		t.beginModal()
 		var once sync.Once
+		var byExpiry bool
 		oneShot := func(ok bool) { once.Do(func() { done(ok) }) }
 		t.ShowApprovalFn(name, args, oneShot)
-		return func() { t.queueUpdateCritical(func() { oneShot(false) }) }
+		return func() {
+			t.queueUpdateCritical(func() {
+				// Cleanup only when expiry wins the one-shot: a real
+				// decision (even a denial) must not be relabeled expired.
+				once.Do(func() { byExpiry = true; done(false) })
+				if byExpiry {
+					t.restoreActivity()
+					t.SetEphemeral("approval expired — the call was denied by timeout")
+				}
+			})
+		}
 	}
 	// Same-type layer reuse, as ShowQuestion (Robin round 2, yaah-i8a8).
 	if !t.Pages.HasPage(approval.ModalPageName) {
