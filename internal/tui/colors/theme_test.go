@@ -103,9 +103,20 @@ func TestToolHex_Known(t *testing.T) {
 }
 
 func TestToolHex_Unknown(t *testing.T) {
+	// Unknown names are MCP-served tools ("<server>_<tool>"): the fallback
+	// is the themeable MCP colour, not Dim, so the label never renders like
+	// the detail text (yaah-1616.8).
 	th := NewDarkTheme()
-	if th.ToolHex("nonexistent") != th.Dim {
-		t.Errorf("unknown tool should return Dim (%s), got %s", th.Dim, th.ToolHex("nonexistent"))
+	if th.ToolHex("nonexistent") != th.MCPTool {
+		t.Errorf("unknown tool should return MCPTool (%s), got %s", th.MCPTool, th.ToolHex("nonexistent"))
+	}
+	if th.ToolHex("github_create_issue") != th.MCPTool {
+		t.Errorf("MCP-shaped name should return MCPTool (%s), got %s", th.MCPTool, th.ToolHex("github_create_issue"))
+	}
+	// A specific MCP tool stays overridable by its full name.
+	th.ToolColors["github_create_issue"] = "#00ff88"
+	if th.ToolHex("github_create_issue") != "#00ff88" {
+		t.Errorf("tool_colors entry should win over the MCP fallback, got %s", th.ToolHex("github_create_issue"))
 	}
 }
 

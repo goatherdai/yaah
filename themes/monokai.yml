@@ -28,6 +28,10 @@ surround_bg: "#3e3d32"          # Monokai line-highlight — chrome lighter than
 # Harness wake
 watch_fire: "#f92672"
 
+# Tool blocks
+mcp_tool: "#ae81ff" # MCP-served tool labels (tool_colors name misses)
+tool_detail: "#75715e" # tool block args/duration/result rows
+
 # Borders
 input_border: "#f92672"         # pink
 info_pane_border: "#66d9ef"     # cyan

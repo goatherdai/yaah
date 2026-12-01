@@ -274,18 +274,18 @@ func (b *Block) renderCollapsed() string {
 	case Running:
 		return fmt.Sprintf(`  %s▶ %s %s%s %s· %s%s`,
 			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag(),
-			b.theme.DimTag(), b.args, b.theme.ResetTag())
+			b.theme.ToolDetailTag(), b.args, b.theme.ResetTag())
 	case Done:
 		return fmt.Sprintf(`  %s✓ %s %s%s %s· %s (%s)%s`,
 			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag(),
-			b.theme.DimTag(), b.tag, b.durationStr(), b.theme.ResetTag())
+			b.theme.ToolDetailTag(), b.tag, b.durationStr(), b.theme.ResetTag())
 	case Error:
 		return fmt.Sprintf(`  %s✗ %s %s%s %s· %s (%s)%s`,
-			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag(), b.theme.DimTag(), b.theme.Tag(b.theme.Error, b.tag), b.durationStr(), b.theme.ResetTag())
+			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag(), b.theme.ToolDetailTag(), b.theme.Tag(b.theme.Error, b.tag), b.durationStr(), b.theme.ResetTag())
 	case Interrupted:
 		return fmt.Sprintf(`  %s◌ %s %s%s %s· %s (%s, %s)%s`,
 			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag(),
-			b.theme.DimTag(), b.args, b.tag, b.durationStr(), b.theme.ResetTag())
+			b.theme.ToolDetailTag(), b.args, b.tag, b.durationStr(), b.theme.ResetTag())
 	default:
 		return ""
 	}
@@ -369,9 +369,9 @@ func (b *Block) renderExpanded(width int) string {
 			// [a-zA-Z0-9_,;: -.] runs), so a bracket-bearing arg is pinned by
 			// a test rather than trusted.
 			if line == "" {
-				bld.WriteString(fmt.Sprintf(`  %s│%s`, b.theme.DimTag(), b.theme.ResetTag()))
+				bld.WriteString(fmt.Sprintf(`  %s│%s`, b.theme.ToolDetailTag(), b.theme.ResetTag()))
 			} else {
-				bld.WriteString(fmt.Sprintf(`  %s│%s %s`, b.theme.DimTag(), b.theme.ResetTag(), tview.Escape(line)))
+				bld.WriteString(fmt.Sprintf(`  %s│%s %s`, b.theme.ToolDetailTag(), b.theme.ResetTag(), tview.Escape(line)))
 			}
 			bld.WriteString("\n")
 		}
@@ -380,16 +380,16 @@ func (b *Block) renderExpanded(width int) string {
 			if dropped == 1 {
 				noun = "line"
 			}
-			bld.WriteString(fmt.Sprintf(`  %s│ … +%d more %s%s`, b.theme.DimTag(), dropped, noun, b.theme.ResetTag()))
+			bld.WriteString(fmt.Sprintf(`  %s│ … +%d more %s%s`, b.theme.ToolDetailTag(), dropped, noun, b.theme.ResetTag()))
 			bld.WriteString("\n")
 		}
 	} else if b.args != "" {
-		bld.WriteString(fmt.Sprintf(`  %s│%s Args: %s`, b.theme.DimTag(), b.theme.ResetTag(), b.args))
+		bld.WriteString(fmt.Sprintf(`  %s│%s Args: %s`, b.theme.ToolDetailTag(), b.theme.ResetTag(), b.args))
 		bld.WriteString("\n")
 	}
 
 	if b.state != Running {
-		bld.WriteString(fmt.Sprintf(`  %s│%s Duration: %s`, b.theme.DimTag(), b.theme.ResetTag(), b.durationStr()))
+		bld.WriteString(fmt.Sprintf(`  %s│%s Duration: %s`, b.theme.ToolDetailTag(), b.theme.ResetTag(), b.durationStr()))
 		bld.WriteString("\n")
 	}
 
@@ -398,21 +398,21 @@ func (b *Block) renderExpanded(width int) string {
 		bld.WriteString("\n")
 		for _, line := range strings.Split(b.result, "\n") {
 			if line != "" {
-				bld.WriteString(fmt.Sprintf(`  %s│%s %s`, b.theme.DimTag(), b.theme.ResetTag(), line))
+				bld.WriteString(fmt.Sprintf(`  %s│%s %s`, b.theme.ToolDetailTag(), b.theme.ResetTag(), line))
 			} else {
-				bld.WriteString(fmt.Sprintf(`  %s│%s`, b.theme.DimTag(), b.theme.ResetTag()))
+				bld.WriteString(fmt.Sprintf(`  %s│%s`, b.theme.ToolDetailTag(), b.theme.ResetTag()))
 			}
 			bld.WriteString("\n")
 		}
 	}
 
 	if b.state == Error && b.result != "" {
-		bld.WriteString(fmt.Sprintf(`  %s│%s %s`, b.theme.DimTag(), b.theme.ResetTag(), b.theme.Tag(b.theme.Error, b.result)))
+		bld.WriteString(fmt.Sprintf(`  %s│%s %s`, b.theme.ToolDetailTag(), b.theme.ResetTag(), b.theme.Tag(b.theme.Error, b.result)))
 		bld.WriteString("\n")
 	}
 
 	if b.state == Interrupted {
-		bld.WriteString(fmt.Sprintf(`  %s│%s Interrupted: no result was delivered`, b.theme.DimTag(), b.theme.ResetTag()))
+		bld.WriteString(fmt.Sprintf(`  %s│%s Interrupted: no result was delivered`, b.theme.ToolDetailTag(), b.theme.ResetTag()))
 		bld.WriteString("\n")
 	}
 

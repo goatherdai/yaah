@@ -28,6 +28,10 @@ surround_fg: "#ffffff"
 # ── Harness wake ───────────────────────────────────────────────
 watch_fire: "#ff7edb"           # fired-watch transcript row
 
+# Tool blocks
+mcp_tool: "#848bbd" # MCP-served tool labels (tool_colors name misses)
+tool_detail: "#848bbd" # tool block args/duration/result rows
+
 # ── Borders ────────────────────────────────────────────────────
 input_border: "#ff7edb"
 info_pane_border: "#36f9f6"     # cyan

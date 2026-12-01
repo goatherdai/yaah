@@ -70,6 +70,18 @@ type Theme struct {
 	// condition-only summary (hot pink). Named for the role, not the value.
 	WatchFire string
 
+	// --- Tool blocks ---
+	// MCPTool is the fallback colour for a tool block's label when
+	// ToolColors has no entry for the name. Every built-in tool has an
+	// entry, so a miss is an MCP-served tool's "<server>_<tool>" name:
+	// without its own key those labels sank into the detail text (yaah-1616.8).
+	MCPTool string
+	// ToolDetail is the colour of a tool block's detail rows — the
+	// abbreviated arguments, the tag/duration line, and the result lines.
+	// Held separately from Dim so a theme can keep the chrome faded while
+	// the payloads stay readable.
+	ToolDetail string
+
 	// --- Borders ---
 	InputBorder        string // input field border (hot pink)
 	InfoPaneBorder     string // info pane border (cyan)
@@ -196,6 +208,8 @@ func NewDarkTheme() Theme {
 		WorkflowPaneBorder: "#4488ff",
 		ConversationBorder: "#9988bb",
 		WatchFire:          "#ff00ff",
+		MCPTool:            "#cc99ff",
+		ToolDetail:         "#888888",
 		ToolColors:         newToolColors(),
 		RoleColors:         newRoleColors(),
 		MDHeading: [6]string{
@@ -230,6 +244,8 @@ func NewLightTheme() Theme {
 		WorkflowPaneBorder: "#005faf",
 		ConversationBorder: "#775588",
 		WatchFire:          "#d70087",
+		MCPTool:            "#7f3faf",
+		ToolDetail:         "#8a8a8a",
 		ToolColors:         newToolColors(),
 		RoleColors:         newRoleColors(),
 		MDHeading: [6]string{
@@ -331,7 +347,11 @@ func (th *Theme) ToolHex(name string) string {
 	if c, ok := th.ToolColors[name]; ok {
 		return c
 	}
-	return th.Dim
+	// Every built-in tool has an entry, so a miss is an MCP-served tool's
+	// "<server>_<tool>" name: fall back to the themeable MCP colour rather
+	// than Dim, so the label never sinks into the detail text. A specific
+	// MCP tool stays overridable by its full name in tool_colors.
+	return th.MCPTool
 }
 
 func (th *Theme) RoleHex(role string) string {
@@ -380,6 +400,17 @@ func (th *Theme) SecondaryTag() string {
 		return ""
 	}
 	return "[" + th.Secondary + "]"
+}
+
+// ToolDetailTag is the tag for a tool block's detail rows — arguments,
+// duration, results. It deliberately omits DimTag's "::d" modifier: a theme
+// that raises tool_detail above the dim chrome expects the hex it wrote, not
+// the hex dimmed a second time.
+func (th *Theme) ToolDetailTag() string {
+	if th.NoColor {
+		return ""
+	}
+	return "[" + th.ToolDetail + "]"
 }
 
 func (th *Theme) ColorTag(hex string) string {
