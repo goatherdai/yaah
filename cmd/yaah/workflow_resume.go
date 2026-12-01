@@ -123,6 +123,19 @@ Exit codes:
 	return cmd
 }
 
+// workflowRootOrRecorded selects the workspace root a resume/replay works in:
+// the caller's explicit root wins, else the run's recorded root (yaah-vzsw). An
+// empty result leaves the host's process-cwd fallback in charge — the behavior
+// a record written before the field existed still gets. Shared by resume and
+// replay and pinned by a direct test so the fallback cannot regress to ignoring
+// the record (Robin round 1, yaah-vzsw).
+func workflowRootOrRecorded(requested, recorded string) string {
+	if requested != "" {
+		return requested
+	}
+	return recorded
+}
+
 func runWorkflowResume(cmd *cobra.Command, runID string, opts workflowResumeOptions) error {
 	out := cmd.OutOrStdout()
 
@@ -145,10 +158,7 @@ func runWorkflowResume(cmd *cobra.Command, runID string, opts workflowResumeOpti
 	if err != nil {
 		return err
 	}
-	workdir := opts.workdir
-	if workdir == "" {
-		workdir = cp.WorkspaceRoot
-	}
+	workdir := workflowRootOrRecorded(opts.workdir, cp.WorkspaceRoot)
 
 	run, cleanup, rerr := workflowRunRunner(workdir, cmd.ErrOrStderr())
 	if rerr != nil {

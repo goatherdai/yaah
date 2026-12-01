@@ -155,16 +155,20 @@ func TestResolvedWorkspaceRootPrecedence(t *testing.T) {
 		t.Fatalf("Getwd: %v", err)
 	}
 	abs := t.TempDir()
+	// A platform-valid absolute recorded root: a hard-coded Unix path like
+	// "/recorded/tree" would be normalized by filepath.Abs to a Windows rooted
+	// path on the windows CI leg and fail the equality (Robin round 1, yaah-vzsw).
+	recorded := filepath.Join(abs, "recorded-tree")
 	cases := []struct {
 		name      string
 		requested string
 		recorded  string
 		want      string
 	}{
-		{"caller wins over the record", abs, "/recorded/tree", abs},
-		{"the record is used when the caller names none", "", "/recorded/tree", "/recorded/tree"},
+		{"caller wins over the record", abs, recorded, abs},
+		{"the record is used when the caller names none", "", recorded, recorded},
 		{"no root anywhere falls back to the process directory", "", "", cwd},
-		{"a relative caller root is made absolute", "sub", "/recorded/tree", filepath.Join(cwd, "sub")},
+		{"a relative caller root is made absolute", "sub", recorded, filepath.Join(cwd, "sub")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
