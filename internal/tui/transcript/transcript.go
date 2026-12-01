@@ -132,14 +132,14 @@ type Model struct {
 
 	items []Item
 	// promptIdxs lists the indices of prompt items in ascending order,
-	// maintained by Append and rebuilt by the log rewrites (compaction).
+	// maintained by Append and cleared by Clear.
 	// The anchor rebuild finds the last prompt above the painted window
 	// with one binary search over it.
 	promptIdxs []int
 
 	// Painted window (T2 semantics). windowStart is the first item a full
 	// render paints; -1 recomputes the trailing window at the next full
-	// repaint (resize, compaction, clear, and returning to the live tail
+	// repaint (resize, clear, and returning to the live tail
 	// reset it). windowWidth is the width the window was computed at, so a
 	// width change re-windows instead of reusing stale row budgets.
 	// windowEnd is the exclusive end; -1 extends to the live tail. Only

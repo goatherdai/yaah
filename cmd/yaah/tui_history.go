@@ -39,6 +39,16 @@ func tuiHistoryFromMessages(history []types.Message) []tui.HistoryItem {
 	items := make([]tui.HistoryItem, 0, len(history))
 	for _, m := range history {
 		switch m.Role {
+		case "system":
+			// Compaction carriers replay as the compaction card (yaah-i19k):
+			// the anchored continuation notice carries the summary, and the
+			// trim fallback's marker carries its own explanation. Every other
+			// system row stays skipped — a live run never streamed it.
+			if summary, ok := agentcontext.SummaryFromContinuation(m.Content); ok {
+				items = append(items, tui.HistoryItem{Kind: tui.HistoryCompaction, Text: summary})
+			} else if strings.HasPrefix(m.Content, agentcontext.FallbackMarkerPrefix) {
+				items = append(items, tui.HistoryItem{Kind: tui.HistoryCompaction, Text: m.Content})
+			}
 		case "user":
 			if m.Content == "" || agentcontext.IsInternalUserContent(m.Content) {
 				continue

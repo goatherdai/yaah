@@ -76,3 +76,20 @@ func TestValidateSummary_placeholderVariants(t *testing.T) {
 		})
 	}
 }
+
+func TestSummaryFromContinuation(t *testing.T) {
+	summary := "## What happened\n\nDetails."
+	got, ok := SummaryFromContinuation(ContinuationNotice(summary))
+	if !ok || got != summary {
+		t.Fatalf("round trip = (%q, %v), want (%q, true)", got, ok, summary)
+	}
+	for _, other := range []string{
+		"you are a helpful assistant",
+		"",
+		"You are continuing an ongoing conversation. Below is a summary of earlier discussion. Continue naturally — do not greet, reintroduce yourself, or act like the conversation is starting over.\n\nno anchor here",
+	} {
+		if _, ok := SummaryFromContinuation(other); ok {
+			t.Errorf("non-carrier accepted: %q", other)
+		}
+	}
+}

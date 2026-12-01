@@ -87,18 +87,14 @@ func (t *App) handleControlMsg(msg control.Msg) {
 		// A durable conversation entry, not ephemeral status: the user
 		// should be able to read what just replaced their context
 		// (yaah-v378.5). Render-only — the summary is never persisted as
-		// a chat message.
+		// a chat message. Shares the card renderer with the automatic
+		// path's CompactionDoneEvent (yaah-i19k).
 		t.flushPendingTokens()
-		header := fmt.Sprintf("[%s]%s[-]", t.Theme.Dim, m.Header())
+		header := m.Header()
 		if m.Summary == "" {
 			header += " — no summary produced"
 		}
-		t.tr.Append(transcript.TextItem(header))
-		if m.Summary != "" {
-			// The markdown renderer emits its own color tags; wrapping
-			// this item in tview tags would render them literally.
-			t.tr.Append(transcript.MarkdownItem(m.Summary))
-		}
+		t.appendCompactionCard(header, m.Summary)
 		t.markDirty()
 
 	case *control.WorkflowRunReport:

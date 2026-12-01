@@ -46,7 +46,6 @@ func (t *App) clearConversation() {
 	t.ledger.forget()
 	t.subAgents = nil
 	t.subAgentsBusy.Store(false)
-	t.compactBoundary = 0
 	t.renderBackgroundJobsPane()
 	t.refreshMessages()
 }

@@ -145,57 +145,6 @@ func TestRender_AppendWorksInsideWindow(t *testing.T) {
 	}
 }
 
-// TestCompaction_CollapsesPreCompactionItems pins the view reconciliation
-// on compaction (yaah-30t6 AC 3): items below the compaction boundary
-// collapse to a one-line stub, later items survive, and the next repaint
-// rebuilds anchors without the compacted prompts and re-windows.
-func TestCompaction_CollapsesPreCompactionItems(t *testing.T) {
-	ui := newTestUI()
-	setupSim(t, ui)
-
-	ui.AddPrompt("first question")
-	ui.appendMessage("first answer")
-	ui.AddPrompt("second question")
-	ui.appendMessage("second answer")
-	ui.refreshMessages()
-	if len(ui.tr.Anchors()) != 2 {
-		t.Fatalf("expected 2 prompt anchors before compaction, got %d", len(ui.tr.Anchors()))
-	}
-
-	// What CompactionStartedEvent records: the boundary is the log length
-	// when compaction begins.
-	ui.compactBoundary = 4
-	ui.appendMessage("post-boundary note")
-	ui.collapseCompacted()
-
-	if got := ui.tr.Len(); got != 2 {
-		t.Fatalf("transcript has %d items, want 2 (stub, post-boundary note)", got)
-	}
-	if !strings.Contains(ui.tr.ItemAt(0).Text, "4 messages compacted") {
-		t.Fatalf("first item must be the compaction stub: %q", ui.tr.ItemAt(0).Text)
-	}
-	for _, gone := range []string{"first question", "first answer", "second question", "second answer"} {
-		if containsItem(ui, gone) {
-			t.Fatalf("pre-compaction content must be collapsed: %q", gone)
-		}
-	}
-	if !containsItem(ui, "post-boundary note") {
-		t.Fatalf("post-boundary content lost")
-	}
-
-	// The repaint rebuilds anchors without the compacted prompts and
-	// re-windows (the log shrank below every budget).
-	ui.refreshMessages()
-	for _, a := range ui.tr.Anchors() {
-		if a.Text == "first question" || a.Text == "second question" {
-			t.Fatalf("anchor for a compacted prompt survived: %+v", ui.tr.Anchors())
-		}
-	}
-	if ws := ui.tr.WindowStart(); ws != 0 {
-		t.Fatalf("window must cover the compacted log, windowStart=%d", ws)
-	}
-}
-
 // TestReconcilePromptPin_AtSeam pins the sticky pin above the window: the
 // most recent prompt entirely above the painted window takes over when
 // the viewport is at the seam, so the pin survives the "earlier messages"
@@ -548,14 +497,9 @@ func TestPromptIndex_MaintainedAcrossRewrites(t *testing.T) {
 		t.Fatalf("preWindowPrompt = %q, want %q", got, "second question")
 	}
 
-	// Compaction rewrites the log; the index list is rebuilt to match.
-	ui.compactBoundary = 2
-	ui.collapseCompacted()
-	if got, want := ui.tr.PromptIndices(), []int{1}; !slices.Equal(got, want) {
-		t.Fatalf("promptIndices after compaction = %v, want %v", got, want)
-	}
-
-	// Clearing the conversation clears the index.
+	// Clearing the conversation clears the index. (Compaction no longer
+	// rewrites the log — yaah-i19k keeps the scrollback — so clear is the
+	// remaining index-resetting rewrite.)
 	ui.clearConversation()
 	if n := len(ui.tr.PromptIndices()); n != 0 {
 		t.Fatalf("promptIndices survived clear: %v", ui.tr.PromptIndices())
@@ -674,15 +618,6 @@ func TestBackfill_KeepsManualWindowOnWidthChange(t *testing.T) {
 	if ws := ui.tr.WindowStart(); ws != manual {
 		t.Fatalf("full repaint moved the manual window mid-backfill: %d -> %d", manual, ws)
 	}
-}
-
-func containsItem(ui *App, want string) bool {
-	for i := 0; i < ui.tr.Len(); i++ {
-		if strings.Contains(ui.tr.ItemAt(i).Text, want) {
-			return true
-		}
-	}
-	return false
 }
 
 // TestReveal_WindowContainsHitBehindHugeItem pins the reveal budget rule:

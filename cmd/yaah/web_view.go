@@ -355,7 +355,30 @@ func (v *sseView) HandleEvent(evt agent.Event) {
 	case *agent.CompactionStartedEvent:
 		we = sseWireEvent{Type: "ctrl.status", Text: e.StartedSummary()}
 	case *agent.CompactionDoneEvent:
-		we = sseWireEvent{Type: "ctrl.status", Text: e.DoneSummary()}
+		if e.OldMsgCount == 0 {
+			// Skipped/ineffective pass: history unchanged upstream — stats
+			// line only, no compaction claim (yaah-i19k).
+			we = sseWireEvent{Type: "ctrl.status", Text: e.DoneSummary()}
+		} else {
+			// The automatic path renders the same card the manual :compact
+			// path sends below (yaah-i19k): header, savings detail, summary.
+			card := &control.CompactionSummary{
+				Summary: e.Summary,
+				Method:  e.Method,
+				Before:  e.BeforeTokens,
+				After:   e.AfterTokens,
+			}
+			block := card.Header() + fmt.Sprintf(" — %.0f%% saved · %.1fs", e.SavingsPct*100, e.ElapsedSeconds)
+			if e.IneffectiveNote != "" {
+				block += " — " + e.IneffectiveNote
+			}
+			if e.Summary != "" {
+				block += "\n\n" + e.Summary
+			} else {
+				block += " — no summary produced"
+			}
+			we = sseWireEvent{Type: "ctrl.compaction", Text: block}
+		}
 	case *agent.TitleSetEvent:
 		// Intentionally ignored: the web UI has no session-title display
 		// yet; the /api/sessions endpoint serves titles from the store.

@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/goatherdai/yaah/internal/agent"
+	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/tui/components/activity"
 	"github.com/goatherdai/yaah/internal/tui/transcript"
@@ -166,11 +167,6 @@ func (t *App) HandleEvent(event agent.Event) {
 	case *agent.CompactionStartedEvent:
 		t.queueUpdateCritical(func() {
 			t.flushPendingTokens()
-			t.compacting = true
-			// Record the collapse boundary: if compaction completes, the
-			// view reconciles (yaah-30t6 AC 3) by replacing everything
-			// below this mark with a one-line stub.
-			t.compactBoundary = t.tr.Len()
 			detail := fmt.Sprintf("%.1fK\u2192%.1fK", float64(e.BeforeTokens)/1000, float64(e.TargetTokens)/1000)
 			t.setActivity(activity.Compacting, detail)
 			msg := fmt.Sprintf("[%s]%s[-]", t.Theme.Dim, e.StartedSummary())
@@ -180,17 +176,35 @@ func (t *App) HandleEvent(event agent.Event) {
 	case *agent.CompactionDoneEvent:
 		t.queueUpdateCritical(func() {
 			t.flushPendingTokens()
-			t.compacting = false
 			t.restoreActivity()
-			// The compacted-away messages no longer exist upstream;
-			// collapse them to a stub so the painted transcript
-			// matches the agent's context instead of keeping the full
-			// pre-compaction scrollback. The buffer head changes, so the
-			// next refresh is a full render (and re-windows).
-			t.collapseCompacted()
-			t.compactBoundary = 0
-			msg := fmt.Sprintf("[%s]%s[-]", t.Theme.Dim, e.DoneSummary())
-			t.tr.Append(transcript.TextItem(msg))
+			// yaah-i19k (reverses yaah-30t6 AC3): the transcript is the
+			// human record of the session, not a mirror of the model's
+			// context. Compaction rewrites the context, not the rendered
+			// history: the scrollback stays and the summary lands in band
+			// as a card — the same card the manual :compact path renders.
+			if e.OldMsgCount == 0 {
+				// Skipped/ineffective pass: history is unchanged upstream,
+				// so nothing is claimed or erased — stats line only.
+				msg := fmt.Sprintf("[%s]%s[-]", t.Theme.Dim, e.DoneSummary())
+				t.tr.Append(transcript.TextItem(msg))
+			} else {
+				card := &control.CompactionSummary{
+					Summary: e.Summary,
+					Method:  e.Method,
+					Before:  e.BeforeTokens,
+					After:   e.AfterTokens,
+				}
+				header := card.Header()
+				if e.Summary == "" {
+					header += " \u2014 no summary produced"
+				}
+				t.appendCompactionCard(header, e.Summary)
+				detail := fmt.Sprintf("%.0f%% saved \u00b7 %.1fs", e.SavingsPct*100, e.ElapsedSeconds)
+				if e.IneffectiveNote != "" {
+					detail += " \u2014 " + e.IneffectiveNote
+				}
+				t.tr.Append(transcript.TextItem(fmt.Sprintf("[%s]%s[-]", t.Theme.Dim, detail)))
+			}
 			t.markDirty()
 		})
 	case *agent.TitleSetEvent:
@@ -315,11 +329,16 @@ func (t *App) HandleEvent(event agent.Event) {
 	}
 }
 
-// collapseCompacted replaces the pre-compaction conversation prefix with a
-// one-line stub (yaah-30t6 AC 3): compaction removed those messages from
-// the agent's context, so the view stops painting them too.
-func (t *App) collapseCompacted() {
-	t.tr.CollapseCompacted(t.compactBoundary)
+// appendCompactionCard renders the compaction card shared by the automatic
+// path (CompactionDoneEvent) and the manual :compact path
+// (control.CompactionSummary): a dim header line followed by the summary as
+// markdown. The markdown renderer emits its own color tags, so the summary
+// item must not be wrapped in tview tags (yaah-v378.5, yaah-i19k).
+func (t *App) appendCompactionCard(header, summary string) {
+	t.tr.Append(transcript.TextItem(fmt.Sprintf("[%s]%s[-]", t.Theme.Dim, header)))
+	if summary != "" {
+		t.tr.Append(transcript.MarkdownItem(summary))
+	}
 }
 
 func (t *App) flushPendingTokens() bool {

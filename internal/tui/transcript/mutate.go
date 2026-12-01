@@ -1,7 +1,6 @@
 package transcript
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -220,23 +219,6 @@ func (m *Model) CollapseAll() {
 	m.dirty = dirtyFull
 }
 
-// CollapseCompacted replaces the first boundary items of the log with a
-// one-line stub (yaah-30t6 AC 3): compaction removed those messages
-// from the agent's context, so the transcript stops painting them too.
-// The window resets because the log shrank, and the prompt index list
-// is rebuilt in one pass — the rewrite shifted every index.
-func (m *Model) CollapseCompacted(boundary int) {
-	if boundary <= 0 || boundary > len(m.items) {
-		return
-	}
-	stub := TextItem(fmt.Sprintf("[%s]· %d messages compacted[-]", m.theme.Dim, boundary))
-	rest := append([]Item{stub}, m.items[boundary:]...)
-	m.items = rest
-	m.rebuildPromptIdxs()
-	m.resetWindow()
-	m.dirty = dirtyFull
-}
-
 // Clear empties the log. The window is stale the moment the log empties:
 // recompute at the next repaint.
 func (m *Model) Clear() {
@@ -245,15 +227,6 @@ func (m *Model) Clear() {
 	m.userScrolled = false
 	m.resetWindow()
 	m.dirty = dirtyFull
-}
-
-func (m *Model) rebuildPromptIdxs() {
-	m.promptIdxs = m.promptIdxs[:0]
-	for i := range m.items {
-		if m.items[i].IsPrompt {
-			m.promptIdxs = append(m.promptIdxs, i)
-		}
-	}
 }
 
 func (m *Model) resetWindow() {

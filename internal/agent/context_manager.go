@@ -593,6 +593,7 @@ func (cm *ContextManager) compactContext(ctx context.Context, threshold float64)
 							OldMsgCount:    len(oldMsgs),
 							KeepMsgCount:   len(keepMsgs),
 							Budget:         budget,
+							Summary:        chunkSummary,
 						})
 					}
 					observability.RecordCompaction(ctx, compactReason, time.Since(startTime), beforeEstimate, afterEstimate, savingsPct)
@@ -738,6 +739,7 @@ func (cm *ContextManager) compactContext(ctx context.Context, threshold float64)
 			OldMsgCount:     len(oldMsgs),
 			KeepMsgCount:    len(keepMsgs),
 			Budget:          budget,
+			Summary:         summary,
 		})
 	}
 
