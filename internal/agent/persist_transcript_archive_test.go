@@ -347,3 +347,45 @@ func TestSessionPersister_RebaseSurvivesArchiveFailure(t *testing.T) {
 		})
 	}
 }
+
+// TestSessionPersister_RebaseDeleteFailureWritesNoArchive pins the ordering
+// fix (Robin round 1, yaah-mxly): the archive generation is written only AFTER
+// the rebase delete commits. When the delete fails, the fail-safe keeps the
+// existing rows — and must NOT also archive a copy of them, which would render
+// the dropped prefix twice on every resume. The delete seam fails while the
+// old-row read still succeeds, isolating exactly that ordering.
+func TestSessionPersister_RebaseDeleteFailureWritesNoArchive(t *testing.T) {
+	db := newPersistTestDB(t, "sess-rb-delfail")
+	p := NewSessionPersister(db, nil, "sess-rb-delfail")
+	p.deleteMessages = func(string, int) error { return errors.New("delete unavailable") }
+
+	systemPrompt := types.SystemMsg("system prompt")
+	p.Persist(systemPrompt)
+	p.Persist(types.UserMsg("dropped prompt"))
+	p.Persist(types.UserMsg("kept prompt"))
+
+	p.Rebase([]types.Message{
+		systemPrompt,
+		types.SystemMsg(agentcontext.ContinuationNotice("summary")),
+		types.UserMsg("kept prompt"),
+	})
+
+	// The fail-safe kept the original rows (delete failed, nothing re-persisted).
+	live, err := db.GetMessages("sess-rb-delfail")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(live) != 3 {
+		t.Fatalf("live rows = %d; want the 3 kept rows", len(live))
+	}
+	// Crucially: no archive generation was written, so the kept rows are not
+	// also duplicated into the display transcript.
+	if arch, err := db.GetTranscriptArchive("sess-rb-delfail"); err != nil {
+		t.Fatal(err)
+	} else if len(arch) != 0 {
+		t.Fatalf("archived = %v; want nothing written when the delete fails", contents(arch))
+	}
+	if gens, err := db.TranscriptArchiveGenerations("sess-rb-delfail"); err != nil || len(gens) != 0 {
+		t.Fatalf("generations = %v, %v; want none", gens, err)
+	}
+}

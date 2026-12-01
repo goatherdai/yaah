@@ -30,6 +30,13 @@ type SessionPersister struct {
 	// fail-safe — archiving replay history must never block a rollover.
 	archive transcriptArchiveStore
 
+	// deleteMessages overrides the rebase delete for tests (yaah-mxly). Nil
+	// in production: Rebase calls db.DeleteMessagesFrom. It exists so a test
+	// can fail the delete while the old-row read still succeeds, pinning that
+	// the archive is written only AFTER the delete commits — a failed delete
+	// keeps the existing rows and must not also archive a duplicate copy.
+	deleteMessages func(sessionID string, n int) error
+
 	// Cross-link IDs for the current interaction: traceID joins a message
 	// row to its OTel span tree, turnID to the Goatherd turn facts. Both
 	// empty when OTel is disabled / before the first Run of a prompt.
@@ -303,14 +310,29 @@ func (p *SessionPersister) Rebase(msgs []types.Message) {
 		return
 	}
 	p.Flush()
-	p.archiveDropped(msgs)
-	if err := p.db.DeleteMessagesFrom(p.sessionID, 0); err != nil {
+	// Snapshot the rows the rebase will drop BEFORE the delete, but write the
+	// archive only AFTER the delete commits: a failed delete keeps the existing
+	// rows (the fail-safe below), and archiving a copy of rows that are still
+	// live would render the dropped prefix twice on every resume (Robin,
+	// yaah-mxly).
+	old, oldErr := p.db.GetMessages(p.sessionID)
+	del := p.deleteMessages
+	if del == nil {
+		del = p.db.DeleteMessagesFrom
+	}
+	if err := del(p.sessionID, 0); err != nil {
 		// Fail-safe: re-persisting over rows the delete failed to remove
 		// would create duplicate idx values with conflicting content.
 		// Keep the existing rows and cursor instead — the pre-compaction
-		// history stays persisted and new messages append past it.
+		// history stays persisted and new messages append past it. No archive
+		// generation is written, so the kept rows are not also duplicated.
 		fmt.Fprintf(os.Stderr, "warning: rebase persisted messages failed (keeping existing rows): %v\n", err)
 		return
+	}
+	if oldErr != nil {
+		fmt.Fprintf(os.Stderr, "warning: compaction archive skipped, cannot read pre-rebase messages: %v\n", oldErr)
+	} else {
+		p.archiveDropped(msgs, old)
 	}
 	p.msgIdx = 0
 	p.toolResultIdx = nil
@@ -319,8 +341,10 @@ func (p *SessionPersister) Rebase(msgs []types.Message) {
 	}
 }
 
-// archiveDropped copies the rows this rebase is about to delete into the
-// session's transcript archive, as the next rollover generation.
+// archiveDropped copies the rows a rebase dropped into the session's
+// transcript archive, as the next rollover generation. old is the row set
+// snapshotted BEFORE the delete; the caller invokes this only after the delete
+// commits, so a failed delete never leaves an archived duplicate of live rows.
 //
 // Best-effort by contract — it returns nothing and every failure is a
 // warning. Compaction is the session's own recovery path; a store that will
@@ -328,16 +352,8 @@ func (p *SessionPersister) Rebase(msgs []types.Message) {
 // conversation inside its context window. A missing generation costs a
 // resumed view its pre-rollover scrollback (today's behaviour); a blocked
 // rebase loses the session.
-func (p *SessionPersister) archiveDropped(baseline []types.Message) {
-	if p.db == nil {
-		return
-	}
-	old, err := p.db.GetMessages(p.sessionID)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "warning: compaction archive skipped, cannot read persisted messages: %v\n", err)
-		return
-	}
-	if len(old) == 0 {
+func (p *SessionPersister) archiveDropped(baseline []types.Message, old []memory.Message) {
+	if p.db == nil || len(old) == 0 {
 		return
 	}
 	projected := make([]memory.Message, 0, len(baseline))

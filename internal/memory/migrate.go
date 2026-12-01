@@ -186,10 +186,9 @@ func (d *DB) migrate() error {
 		PRIMARY KEY (session_id, gen, idx)
 	);
 
-	-- The read is every row of one session ordered by (gen, idx); the PK
-	-- prefix already serves the equality, so the index adds the ordering.
-	CREATE INDEX IF NOT EXISTS idx_transcript_archive_gen
-		ON transcript_archive(session_id, gen);
+	-- The read is every row of one session ordered by (gen, idx); the
+	-- PRIMARY KEY (session_id, gen, idx) already serves that equality and
+	-- ordering, so no secondary index is needed (Robin, yaah-mxly).
 
 	-- Saved approvals (yaah-x6vi.6, saved_permission_repo.go) are durable,
 	-- project-scoped "always" decisions. Additive and IF NOT EXISTS, so no
