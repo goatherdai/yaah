@@ -83,9 +83,13 @@ func (t *App) ShowContinue(maxIter int, onAnswer func(bool)) (expire func()) {
 }
 
 // showApprovalNotice is the one implementation of the yes/no prompt modal:
-// approvals and the max-iterations continue prompt differ only in wording and
-// in what an expiry means, so they cannot drift in layering, activity
-// ownership, or the expiry mark.
+// approvals and the max-iterations continue prompt share layering, activity
+// ownership, and the expiry mark, and differ in wording and in what an expiry
+// means. The built-in modal renders continue-specific wording via isContinue
+// (yaah-ob9p); a custom ShowApprovalFn is a test-only seam that receives the
+// continue prompt as a generic approval (name="Max iterations", args=message)
+// and does not distinguish it, so the wording split applies to the built-in
+// surface only.
 func (t *App) showApprovalNotice(name, args string, onAnswer func(bool), expiredNotice string, isContinue bool) (expire func()) {
 	done := func(ok bool) {
 		t.endModal()
