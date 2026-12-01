@@ -94,10 +94,8 @@ func (t *App) HandleCommand(cmd command.Cmd, arg string) bool {
 		}
 		t.Hooks.OnFollowUp(arg)
 		return true
-	case command.CmdVerbose:
-		t.verbose = !t.verbose
-		t.refreshMessages()
-		return true
+	case command.CmdZoom:
+		return t.zoomCommand(arg)
 	case command.CmdTop:
 		// Jump to the top of the painted window; when older items are
 		// collapsed behind the seam, load the next backfill batch first

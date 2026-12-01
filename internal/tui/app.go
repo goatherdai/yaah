@@ -192,7 +192,6 @@ type App struct {
 	// Workflow pane; nil until the first progress fact arrives. The pane keeps
 	// the finished run's rows until the next run's "started" resets them.
 	workflowRun  *workflow.Run
-	verbose      bool
 	showBanner   bool
 	ephemeralMsg string
 	// ephemeralGen guards SetEphemeral: each call invalidates the
@@ -343,6 +342,11 @@ func newApp(version string, th colors.Theme) *App {
 	}
 	t.pane.SetScrollbarColors(track, thumb)
 	t.buildUI()
+	// The activity row's indicator starts where the transcript does. Today
+	// both seed colors.DefaultLevel independently; this sync is the guard for
+	// the persisted-level startup read (Stage B) so the indicator can never
+	// name a different level than the transcript paints.
+	t.activityLine.SetZoom(t.tr.Level())
 	return t
 }
 

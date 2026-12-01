@@ -31,6 +31,11 @@ func (b *Block) SearchText() string { return b.content }
 
 func (b *Block) Render() string { return b.RenderCtx(colors.RenderCtx{Theme: b.theme}) }
 
+// RenderCtx renders the block. ctx.Level is deliberately IGNORED at Stage A
+// of the zoom ladder: reasoning visibility is whole-item suppression in the
+// transcript, and expansion stays the manual toggle. Stage D (full reasoning
+// at level 4) is the work that wires the level here — do not read the silence
+// as support.
 func (b *Block) RenderCtx(ctx colors.RenderCtx) string {
 	if !b.expanded {
 		return b.renderCollapsed()

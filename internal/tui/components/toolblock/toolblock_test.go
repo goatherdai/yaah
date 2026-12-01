@@ -681,3 +681,33 @@ func TestRender_ToolDetailTag(t *testing.T) {
 		}
 	})
 }
+
+// TestRenderCtx_LevelExpandsBlocks pins the expansion precedence AS SHIPPED:
+// expanded = manual || level >= LevelFull. A manual EXPAND wins at any level
+// that paints the block; LevelFull and above FORCE expansion, so a manual
+// collapse is inert there (the tri-state override that wins in both
+// directions is a follow-up bead under yaah-74ff). The table covers every
+// level × manual state so neither the boundary (LevelDetail vs LevelFull)
+// nor the forced direction can drift silently.
+func TestRenderCtx_LevelExpandsBlocks(t *testing.T) {
+	const result = "RESULT-BODY-ONLY-WHEN-EXPANDED"
+	for _, level := range []int{colors.LevelOutput, colors.LevelSummary, colors.LevelDetail, colors.LevelFull, colors.LevelEverything} {
+		for _, manual := range []bool{false, true} {
+			t.Run(fmt.Sprintf("level%d_manual%v", level, manual), func(t *testing.T) {
+				th := colors.NewDarkTheme()
+				b := New("t1", "bash", `{"command":"ls"}`, &th)
+				b.SetRawArgs(`{"command":"ls"}`)
+				b.Complete("done", result)
+				if manual {
+					b.Toggle()
+				}
+				out := b.RenderCtx(colors.RenderCtx{Width: 80, Theme: &th, Level: level})
+				wantExpanded := manual || level >= colors.LevelFull
+				if got := strings.Contains(out, result); got != wantExpanded {
+					t.Errorf("level %d manual=%v: result body painted=%v, want %v (expanded = manual || level>=LevelFull)",
+						level, manual, got, wantExpanded)
+				}
+			})
+		}
+	}
+}

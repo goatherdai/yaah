@@ -25,7 +25,7 @@ const (
 	CmdStop
 	CmdSteer
 	CmdFollowUp
-	CmdVerbose
+	CmdZoom
 	CmdSearch
 	CmdTop
 	CmdBottom
@@ -63,7 +63,7 @@ var commandNames = []struct {
 	{"stop", CmdStop},
 	{"steer", CmdSteer},
 	{"followup", CmdFollowUp},
-	{"verbose", CmdVerbose},
+	{"zoom", CmdZoom},
 	{"search", CmdSearch},
 	{"top", CmdTop},
 	{"bottom", CmdBottom},
@@ -91,7 +91,7 @@ func splitName(input string) (name, arg string) {
 // takesArg reports whether cmd consumes the rest of the line.
 func takesArg(cmd Cmd) bool {
 	switch cmd {
-	case CmdSteer, CmdFollowUp, CmdSearch, CmdModel, CmdAgent, CmdMode, CmdWorkflow, CmdLogin, CmdLogout:
+	case CmdSteer, CmdFollowUp, CmdSearch, CmdModel, CmdAgent, CmdMode, CmdWorkflow, CmdLogin, CmdLogout, CmdZoom:
 		return true
 	default:
 		return false
@@ -160,6 +160,8 @@ func Usage(cmd Cmd) string {
 		return ":logout [provider]"
 	case CmdWorkflow:
 		return ":workflow [run <spec.yaml|spec.json> | list]"
+	case CmdZoom:
+		return ":zoom in|out|0..4"
 	default:
 		return ""
 	}
@@ -190,7 +192,7 @@ func DefaultEntries() []Entry {
 		{"logout", "Remove stored OAuth credentials", CmdLogout},
 		{"mcp", "Show MCP server status", CmdMCP},
 		{"search", "Search messages (requires arg)", CmdSearch},
-		{"verbose", "Toggle verbose mode", CmdVerbose},
+		{"zoom", "Zoom the transcript: in, out, or 0-4 (level 1 is the default)", CmdZoom},
 		{"banner", "Toggle banner", CmdBanner},
 		{"top", "Scroll to top", CmdTop},
 		{"bottom", "Scroll to bottom", CmdBottom},

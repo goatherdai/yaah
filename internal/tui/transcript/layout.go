@@ -178,11 +178,23 @@ func (m *Model) itemRows(i, w int) []string {
 	return lines
 }
 
-// itemTagged emits the item's rendered tagged form. Markdown items
-// render through RenderMarkdown at display width (cached); the emission
-// itself is messages.EmitItem — the single source shared by painting
-// and any future text extraction.
+// itemTagged emits the item's rendered tagged form. Markdown items render
+// through RenderMarkdown at display width (cached); the emission itself is
+// messages.EmitItem — the single source shared by painting and any future
+// text extraction.
+//
+// The zoom level's whole-item suppression lives here, at the one seam that
+// knows what an item IS: messages.Item cannot tell a user prompt (always
+// painted) from a chrome row (a notice, a turn marker, the stop echo), so
+// hiding markers at the output level would have to guess. An item this level
+// hides emits nothing and therefore wraps to no rows, which the row tables
+// already support — an item that wrapped to no rows is never a row's owner
+// (see row_lookup.go) and the append path shares that first row with its
+// successor.
 func (m *Model) itemTagged(it *Item, w int) string {
+	if m.suppressed(it) {
+		return ""
+	}
 	mi := it.Item
 	if it.Markdown {
 		if it.cached == "" || it.cachedWidth != w || it.cachedLevel != m.level {
@@ -193,8 +205,30 @@ func (m *Model) itemTagged(it *Item, w int) string {
 		mi.Text = it.cached
 	}
 	var b strings.Builder
-	messages.EmitItem(&b, &mi, colors.RenderCtx{Width: w, Theme: m.theme})
+	messages.EmitItem(&b, &mi, colors.RenderCtx{Width: w, Theme: m.theme, Level: m.level})
 	return b.String()
+}
+
+// suppressed reports whether the zoom level hides the item outright.
+//
+// LevelOutput keeps only what the level is for: the prompts and the model's
+// own markdown, so a session can be read as a conversation. Everything else —
+// tool blocks, reasoning, and the chrome markers (notices, turn markers, the
+// stop echo) — is suppressed. LevelSummary keeps today's rendering minus the
+// reasoning sections, which are detail content and appear at LevelDetail.
+// Per-section gating (args, results) is the block renderers' business, not
+// this one's.
+func (m *Model) suppressed(it *Item) bool {
+	switch m.level {
+	case colors.LevelOutput:
+		// The block checks are defensive: ToolItem/ReasoningItem always build
+		// non-prompt, non-markdown items, so the last disjunct already covers
+		// them; naming them keeps the intent readable if a future item is both.
+		return it.ToolBlock != nil || it.ReasBlock != nil || (!it.IsPrompt && !it.Markdown)
+	case colors.LevelSummary:
+		return it.ReasBlock != nil
+	}
+	return false
 }
 
 // RenderMarkdown converts markdown to tview color-tagged text. Width

@@ -52,9 +52,44 @@ func TestParse_FollowUp(t *testing.T) {
 	}
 }
 
-func TestParse_Verbose(t *testing.T) {
-	if got := Parse("verbose"); got != CmdVerbose {
-		t.Errorf("Parse(verbose) = %v, want CmdVerbose", got)
+// TestParse_Zoom pins the command that replaced the dead :verbose: the name
+// parses bare and with its argument, and the old spelling is gone rather than
+// aliased, so stale muscle memory gets an "unknown command" instead of a
+// silent no-op on a knob nothing reads (yaah-ukqp, yaah-k4y9).
+func TestParse_Zoom(t *testing.T) {
+	for _, input := range []string{"zoom", "zoom in", "zoom out", "zoom 3"} {
+		if got := Parse(input); got != CmdZoom {
+			t.Errorf("Parse(%q) = %v, want CmdZoom", input, got)
+		}
+	}
+	if got := Parse("verbose"); got != CmdNone {
+		t.Errorf("Parse(verbose) = %v, want CmdNone (the dead knob is retired)", got)
+	}
+}
+
+func TestSplit_ZoomArgument(t *testing.T) {
+	tests := []struct {
+		input   string
+		wantArg string
+	}{
+		{"zoom", ""},
+		{"zoom in", "in"},
+		{"zoom out", "out"},
+		{"zoom 0", "0"},
+	}
+	for _, tt := range tests {
+		cmd, arg := Split(tt.input)
+		if cmd != CmdZoom || arg != tt.wantArg {
+			t.Errorf("Split(%q) = (%v, %q), want (CmdZoom, %q)", tt.input, cmd, arg, tt.wantArg)
+		}
+	}
+	// :zoom takes an argument but is not useless without one (bare :zoom
+	// reports the current level), so it owns a Usage but no RequiresArg.
+	if RequiresArg(CmdZoom) {
+		t.Error("RequiresArg(CmdZoom) = true, want false (bare :zoom reports the level)")
+	}
+	if got, want := Usage(CmdZoom), ":zoom in|out|0..4"; got != want {
+		t.Errorf("Usage(CmdZoom) = %q, want %q", got, want)
 	}
 }
 
@@ -259,6 +294,11 @@ func TestDefaultEntries_CoversArgCommands(t *testing.T) {
 		if !have[cmd] {
 			t.Errorf("palette is missing an entry for %v", cmd)
 		}
+	}
+	// :zoom takes an optional argument, so it is not covered by the loop
+	// above — but a palette entry the typeahead cannot reach is just as dead.
+	if !have[CmdZoom] {
+		t.Error("palette is missing an entry for CmdZoom")
 	}
 }
 

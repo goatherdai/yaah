@@ -110,6 +110,8 @@ foreground, the same opt-out the surround background takes.
 
 ## Activity state machine
 
+The activity line also carries the transcript **zoom level** indicator: `Row.SetZoom` appends a dim `zoom N name` to the label for every level except the default (1, summary), where it paints nothing so the row keeps its pre-ladder shape. The indicator lives here rather than in the info pane by design (`:zoom` / `ctrl+g` / `ctrl+n`).
+
 The activity line (`components/activity`) tracks the agent's current phase
 through 9 states with a depth-1 restore stack for overlay states:
 
