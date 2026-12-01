@@ -1376,8 +1376,9 @@ theme: light                     # dark | light | a file name under ~/.yaah/them
 
 The `theme:` key selects the TUI's colour theme. Resolution order:
 
-1. `theme:` in config — `dark` or `light` picks the builtin theme; any other
-   name loads `~/.yaah/themes/<name>.yml` (or `<name>` when it already has an
+1. `theme:` in config — `default` (yaah's signature dark look), `dark` or
+   `light` pick the builtin themes; any other name loads
+   `~/.yaah/themes/<name>.yml` (or `<name>` when it already has an
    extension). Only the base name is used, so the file always lives directly
    under `~/.yaah/themes`.
 2. otherwise the environment default via `YAARH_THEME` (`light`, else `dark`),

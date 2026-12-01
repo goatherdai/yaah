@@ -17,7 +17,7 @@ Then select it in `~/.yaah/config.yaml`:
 theme: tokyo-night
 ```
 
-`dark` and `light` are builtin names; any other name loads
+`default` (yaah's signature dark look), `dark`, and `light` are builtin names; any other name loads
 `~/.yaah/themes/<name>.yml`. A theme that fails to load is a hard error at
 TUI startup (`yaah tui` only — it never blocks other commands).
 
@@ -29,12 +29,27 @@ TUI startup (`yaah tui` only — it never blocks other commands).
 | `monokai.yml` | Classic Monokai (Sublime/TextMate) — `#272822` editor surface, pink `#f92672` user accent, rainbow markdown headings; full colour surface including all tool and role colours |
 | `newblue.yml` | Muted blue palette — blue-black `#161D27` surface, desaturated red/orange/blue accents; scalar overrides on the dark base |
 | `sunset.yml` | Warm red/orange/yellow palette on the dark base, with a few role/tool overrides |
-| `eighties.yml` | A full explicit copy of the builtin dark theme — a starting template for authoring your own |
+| `default.yml` | yaah's default look — a full explicit copy of the builtin dark theme, also a starting template for authoring your own |
 | `dracula.yml` | [Dracula](https://draculatheme.com) — `#282a36` surface, purple `#bd93f9` primary, pink `#ff79c6` user accent; full colour surface |
 | `catppuccin-mocha.yml` | [Catppuccin](https://github.com/catppuccin/catppuccin) Mocha — pastel accents on deep blue-black `#1e1e2e`; full colour surface |
 | `nord.yml` | [Nord](https://www.nordtheme.com) — arctic muted blues on `#2e3440`; full colour surface |
 | `gruvbox-dark.yml` | [Gruvbox](https://github.com/morhetz/gruvbox) dark — retro earthy warmth on `#282828`; full colour surface |
 | `catppuccin-latte.yml` | [Catppuccin](https://github.com/catppuccin/catppuccin) Latte — the light flavor: dark accents on `#eff1f5`, paired with dark `conversation_fg`/`surround_fg`; full colour surface |
+| `synthwave.yml` | [Synthwave '84](https://github.com/robb0wen/synthwave-vscode) — pastel neon on deep purple `#262335`, hot pink `#ff7edb` and cyan `#36f9f6` accents; full colour surface including all tool and role colours |
+| `catppuccin-frappe.yml` | [Catppuccin](https://github.com/catppuccin/catppuccin) Frappé — mid-dark pastel flavor on `#303446`; full colour surface |
+| `catppuccin-macchiato.yml` | [Catppuccin](https://github.com/catppuccin/catppuccin) Macchiato — darker pastel flavor on `#24273a`; full colour surface |
+| `gruvbox-light.yml` | [Gruvbox](https://github.com/morhetz/gruvbox) light — faded accents on cream `#fbf1c7` with dark `conversation_fg`/`surround_fg`; full colour surface |
+| `onedark.yml` | [Atom One Dark](https://github.com/atom/one-dark-syntax) — `#282c34` editor surface, `#abb2bf` text, hue-based accents (HSL from upstream less source); full colour surface |
+| `rose-pine.yml` | [Rosé Pine](https://github.com/rose-pine/rose-pine) main — moonlit `#191724`, love/iris/foam accents; full colour surface |
+| `rose-pine-moon.yml` | [Rosé Pine](https://github.com/rose-pine/rose-pine) moon — darker `#232136` variant; full colour surface |
+| `rose-pine-dawn.yml` | [Rosé Pine](https://github.com/rose-pine/rose-pine) dawn — light variant on `#faf4ed`; full colour surface |
+| `palenight.yml` | [Palenight](https://github.com/whizkydee/vscode-palenight-theme) — purple-tinted `#292d3e` surface, `#c792ea` keyword purple; full colour surface |
+| `ayu-dark.yml` | [Ayu](https://github.com/dempfi/ayu) dark (uniform port via [iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes)) — `#0b0e14` surface, warm `#ffb454` accents; full colour surface |
+| `ayu-mirage.yml` | Ayu Mirage (uniform port via iTerm2-Color-Schemes) — `#1f2430` surface variant; full colour surface |
+| `kanagawa.yml` | [Kanagawa](https://github.com/rebelot/kanagawa.nvim) wave — sumi ink `#1f1f28`, fuji white `#dcd7ba`, autumn/spring accents (named palette from upstream `colors.lua`); full colour surface |
+| `everforest.yml` | [Everforest](https://github.com/sainnhe/everforest) dark medium — green-grey `#2d353b` with `#a7c080` greens; full colour surface |
+| `solarized-dark.yml` | [Solarized](https://ethanschoonover.com/solarized/) dark — canonical Schoonover base03 `#002b36`; full colour surface |
+| `solarized-light.yml` | Solarized light — canonical base3 `#fdf6e3`; `connected` keeps the authentic `#859900` green (2.97:1 on base, upstream fidelity over the 3:1 UI floor) |
 
 ## Writing a theme
 

@@ -1,8 +1,8 @@
-# eighties.yml — a full explicit copy of the builtin DARK default, as a
-# starting point for authoring a theme. Every scalar matches NewDarkTheme();
-# edit any value to diverge. The tool_colors / role_colors maps are inherited
-# from the builtin (merge entry-by-entry).
-# Activate with `theme: eighties` in ~/.yaah/config.yaml.
+# default.yml — yaah's default look, in full. An explicit copy of the builtin
+# DARK theme and a starting point for authoring your own: every scalar matches
+# NewDarkTheme(); edit any value to diverge. The tool_colors / role_colors maps
+# are inherited from the builtin (merge entry-by-entry).
+# Activate with `theme: default` in ~/.yaah/config.yaml (or `theme: dark`).
 # Every value is quoted: an unquoted #RRGGBB parses as a YAML comment.
 
 # Text hierarchy
