@@ -6,8 +6,11 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/rivo/tview"
 
 	"github.com/goatherdai/yaah/internal/agent"
+	"github.com/goatherdai/yaah/internal/tui/components/activity"
+	"github.com/goatherdai/yaah/internal/tui/components/question"
 )
 
 // stop_test.go — the yaah-ny97 stop interaction: Esc arming, the stop line
@@ -34,6 +37,49 @@ func stopRowText(ui *App, marker string) string {
 		}
 	}
 	return ""
+}
+
+// startTurn marks a turn active through the production seam (setActivity), so
+// the turn-generation pin the stop echo stamps from is taken exactly as a real
+// turn start takes it (yaah-e4j8, review M2).
+func startTurn(t *testing.T, ui *App) {
+	t.Helper()
+	onUI(t, ui, func() { ui.setActivity(activity.Thinking, "") })
+}
+
+// findOptionList walks the open modal's primitive tree for its option list.
+func findOptionList(p tview.Primitive) *tview.List {
+	switch v := p.(type) {
+	case *tview.List:
+		return v
+	case *tview.Flex:
+		for i := 0; i < v.GetItemCount(); i++ {
+			if l := findOptionList(v.GetItem(i)); l != nil {
+				return l
+			}
+		}
+	}
+	return nil
+}
+
+// selectFirstOption answers the modal's option list as pressing Enter on its
+// first row does — the dialog's own selection path, not a direct call to the
+// callback it was built with. It reads the list off the page rather than off
+// the app's focus because a turn-end render moves focus back to the composer
+// while the dialog is still up (addAssistantResponse), so focus is not a
+// reliable handle on the open modal. Runs on the UI goroutine, where key
+// handling lives.
+func selectFirstOption(t *testing.T, ui *App) {
+	t.Helper()
+	enter := tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone)
+	onUI(t, ui, func() {
+		list := findOptionList(ui.Pages.GetPage(question.ModalPageName))
+		if list == nil {
+			t.Error("the open dialog has no option list")
+			return
+		}
+		list.InputHandler()(enter, func(tview.Primitive) {})
+	})
 }
 
 // TestEscapeIdleIsNoOp: with no turn running, Esc neither fires the stop
@@ -101,6 +147,7 @@ func TestEscapeArmExpires(t *testing.T) {
 func TestRequestStopEchoesAndFires(t *testing.T) {
 	ui := gateApp()
 	drainUIEvents(t, ui)
+	startTurn(t, ui)
 
 	stops := 0
 	ui.Hooks.OnStop = func() { stops++ }
@@ -198,6 +245,7 @@ func TestDoneEventInterruptedSealsWithoutDialog(t *testing.T) {
 func TestStopLineTransitionsInPlace(t *testing.T) {
 	ui := gateApp()
 	drainUIEvents(t, ui)
+	startTurn(t, ui)
 
 	ui.HandleEvent(&agent.TokenDeltaEvent{Text: "the partial"})
 	ui.queueUpdate(func() { ui.requestStop() })
@@ -257,6 +305,7 @@ func TestStopLineTransitionsInPlace(t *testing.T) {
 func TestStopLineSettlesWhenTheTurnEndsUninterrupted(t *testing.T) {
 	ui := gateApp()
 	drainUIEvents(t, ui)
+	startTurn(t, ui)
 
 	ui.queueUpdate(func() { ui.requestStop() })
 	waitForUI(t, ui, func() bool {
@@ -302,6 +351,7 @@ func TestStopLineSettlesWhenTheTurnEndsUninterrupted(t *testing.T) {
 func TestSecondStopReanchorsBelowTheStreamedPartial(t *testing.T) {
 	ui := gateApp()
 	drainUIEvents(t, ui)
+	startTurn(t, ui)
 
 	ui.HandleEvent(&agent.TokenDeltaEvent{Text: "first part"})
 	ui.queueUpdate(func() { ui.requestStop() })
@@ -371,6 +421,7 @@ func TestNormalTurnEndWritesNoStopLine(t *testing.T) {
 func TestRepeatedStopRequestsKeepOneStopLine(t *testing.T) {
 	ui := gateApp()
 	drainUIEvents(t, ui)
+	startTurn(t, ui)
 
 	ui.queueUpdate(func() {
 		ui.requestStop()
@@ -445,6 +496,7 @@ func TestCtrlCInModalKeepsEscapeHatch(t *testing.T) {
 func TestStopEchoDoesNotDuplicateSealedPartial(t *testing.T) {
 	ui := gateApp()
 	drainUIEvents(t, ui)
+	startTurn(t, ui)
 
 	ui.HandleEvent(&agent.TokenDeltaEvent{Text: "the partial"})
 	ui.queueUpdate(func() { ui.requestStop() })
@@ -467,6 +519,103 @@ func TestStopEchoDoesNotDuplicateSealedPartial(t *testing.T) {
 		}
 		if got := strings.Count(painted, stopInterruptedText); got != 1 {
 			t.Errorf("the stop line rendered %d times, want exactly 1", got)
+		}
+	})
+}
+
+// TestInterruptChoiceAfterTheTurnEndedStopsNothing pins review M1 (yaah-e4j8):
+// the Ctrl-C dialog is answered an arbitrary time after it was offered, so the
+// turn it offered to interrupt can have ended while the dialog was still up.
+// Choosing "Interrupt the turn" then must neither fire the stop hook nor
+// fabricate a pending stop line — there is nothing left to stop, and a pending
+// row would be stamped with the NEXT turn's generation.
+func TestInterruptChoiceAfterTheTurnEndedStopsNothing(t *testing.T) {
+	ui := gateApp()
+	drainUIEvents(t, ui)
+	startTurn(t, ui)
+
+	stops := 0
+	ui.Hooks.OnStop = func() { stops++ }
+
+	// Ctrl-C opens the confirm dialog while the turn runs: the interrupt
+	// choice is offered because a turn was active when the dialog was built.
+	ctrlC := tcell.NewEventKey(tcell.KeyCtrlC, 0, tcell.ModNone)
+	onUI(t, ui, func() {
+		if ret := ui.globalInputCapture(ctrlC); ret != nil {
+			t.Error("Ctrl-C was not consumed at normal focus")
+		}
+		if !ui.Pages.HasPage(question.ModalPageName) {
+			t.Error("Ctrl-C did not open the confirm dialog")
+		}
+	})
+
+	// The turn ends with the dialog still open — exactly the window the review
+	// named.
+	ui.HandleEvent(&agent.DoneEvent{Response: "the answer", ContextWindow: 8000})
+	waitForUI(t, ui, func() bool { return !ui.agentActive }, "the turn never ended")
+
+	// "Interrupt the turn" is the dialog's first option.
+	selectFirstOption(t, ui)
+
+	onUI(t, ui, func() {
+		if stops != 0 {
+			t.Errorf("OnStop fired %d times for a turn that had already ended, want 0", stops)
+		}
+		if painted := ui.tr.PaintedText(); strings.Contains(painted, "interrupt") {
+			t.Errorf("a stop request with no live turn rendered a stop line: %q", painted)
+		}
+	})
+}
+
+// TestStopRowUsesTheActiveTurnsGeneration pins review M2 (yaah-e4j8): the
+// broker's forwarder bumps turnGen when it handles the DoneEvent, which happens
+// BEFORE that turn's end-of-turn closure runs on the UI goroutine. A stop
+// requested in that window must still stamp its row with the generation of the
+// turn that was active when the operator asked; stamping it with the advanced
+// turnGen would leave "interrupting" on screen forever and append a second
+// fallback marker for one stop.
+func TestStopRowUsesTheActiveTurnsGeneration(t *testing.T) {
+	ui := gateApp()
+	drainUIEvents(t, ui)
+	startTurn(t, ui) // pins generation 0
+
+	// Park the UI consumer so the DoneEvent is handled — and turnGen advanced —
+	// before the queued stop request can run: the exact window M2 describes.
+	parked := make(chan struct{})
+	release := make(chan struct{})
+	ui.queueUpdate(func() {
+		close(parked)
+		<-release
+	})
+	<-parked
+
+	ui.queueUpdate(func() { ui.requestStop() })
+	ui.HandleEvent(&agent.DoneEvent{Response: "the partial", Interrupted: true, ContextWindow: 8000})
+
+	// The forwarder has closed the generation, and this turn's settle is still
+	// queued behind the parked consumer.
+	if got := ui.turnGen.Load(); got != 1 {
+		t.Fatalf("turnGen = %d after the DoneEvent, want 1 (the forwarder must bump it)", got)
+	}
+	close(release)
+
+	waitForUI(t, ui, func() bool {
+		return strings.Contains(ui.tr.PaintedText(), stopInterruptedText)
+	}, "the stop line never settled")
+
+	onUI(t, ui, func() {
+		painted := ui.tr.PaintedText()
+		if strings.Contains(painted, stopPendingText) {
+			t.Errorf("the stop row was stamped with the next turn's generation and never settled: %q", painted)
+		}
+		if strings.Contains(painted, stopEndedText) {
+			t.Errorf("the stop settled neutrally while the interrupt it asked for had landed: %q", painted)
+		}
+		if got := strings.Count(painted, stopInterruptedText); got != 1 {
+			t.Errorf("one stop rendered %d terminal markers, want exactly 1: %q", got, painted)
+		}
+		if got, want := stopRowText(ui, stopInterruptedText), ui.Theme.Tag(ui.Theme.User, stopInterruptedText); got != want {
+			t.Errorf("terminal stop row = %q, want %q (user style)", got, want)
 		}
 	})
 }

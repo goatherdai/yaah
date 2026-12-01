@@ -205,6 +205,13 @@ type App struct {
 	embeddingModel       string
 	worldStatus          worldinfo.Status
 	agentActive          bool
+	// activeTurnGen is the generation of the turn the UI goroutine currently
+	// considers active: pinned when agentActive becomes true (setAgentActive),
+	// and what the stop echo stamps its row with. turnGen is a forwarder-owned
+	// value that can already read the NEXT turn's generation while this turn's
+	// end-of-turn closure is still queued, so the stop row must not use it
+	// (yaah-e4j8).
+	activeTurnGen uint64
 	// stopArmedAt is the instant the first Esc of a stop arm was
 	// pressed (see stop.go); the zero time is disarmed.
 	stopArmedAt time.Time

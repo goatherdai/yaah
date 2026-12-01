@@ -24,9 +24,10 @@ var stopArmWindow = 2 * time.Second
 // halt honestly, transitioning in place exactly as a tool block goes from its
 // running spinner to its terminal marker (yaah-e4j8). The pending form wears
 // the in-progress vocabulary dimmed like chrome; the terminal form is the
-// square. Only the delivered interrupt wears the user style — the operator is
-// who asked for the halt — while a turn that ended without it keeps the chrome
-// styling, because the operator's demand is not what ended that turn.
+// square. The interrupted terminal always wears the user style — an interrupt
+// is the operator-visible outcome of the halt, whether the TUI asked for it
+// (Esc / :stop) or a driver-side abort produced it — while the neutral terminal
+// (the turn ended without the halt landing) keeps the dim chrome styling.
 const (
 	// stopEchoPending reads while the halt is being delivered.
 	stopEchoPending = "◌ interrupting"
@@ -54,7 +55,17 @@ func (t *App) stopArmed() bool {
 // instantly as PENDING (optimistically — the settle follows at DoneEvent), then
 // the driver's stop hook fires. The OnStop/OnAbort fallback order mirrors the
 // hook contract: OnAbort only runs when OnStop is unwired.
+//
+// With no turn active this is a no-op (yaah-e4j8, review M1). The Esc and
+// :stop paths gate on the run before they get here, but the Ctrl-C dialog's
+// "Interrupt the turn" choice is answered at an arbitrary time after it was
+// offered: the turn it offered to stop can have ended while the dialog was up.
+// Firing there would echo a PENDING row with no live turn behind it — a stuck
+// "interrupting" the next turn's settle could then mis-claim.
 func (t *App) requestStop() {
+	if !t.agentActive {
+		return
+	}
 	t.stopArmedAt = time.Time{}
 	t.EchoStop()
 	if t.Hooks.OnStop != nil {
@@ -73,6 +84,11 @@ func (t *App) requestStop() {
 // render DoneEvent.Response a second time — the response and the streamed
 // buffer are two renderings of one text, and the request-time flush already
 // chose the buffer.
+//
+// The row is stamped with activeTurnGen — the generation pinned when the turn
+// became active on the UI goroutine — and not with turnGen, which the broker's
+// forwarder may already have advanced at this turn's DoneEvent while that
+// turn's settle is still queued (yaah-e4j8, review M2).
 func (t *App) EchoStop() {
 	if t.flushPendingTokens() {
 		t.stopEchoFlushed.Store(true)
@@ -81,7 +97,7 @@ func (t *App) EchoStop() {
 		Pending:     t.Theme.Tag(t.Theme.Dim, stopEchoPending),
 		Interrupted: t.Theme.Tag(t.Theme.User, stopEchoInterrupted),
 		Ended:       t.Theme.Tag(t.Theme.Dim, stopEchoEnded),
-		Gen:         t.turnGen.Load(),
+		Gen:         t.activeTurnGen,
 	})
 	t.markDirty()
 }
