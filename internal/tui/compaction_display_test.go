@@ -133,17 +133,19 @@ func TestCompaction_TrimFallbackNotesNoSummary(t *testing.T) {
 	}
 }
 
-// TestCompaction_ManualAndAutoCardsShareHeader pins the unification: the
-// manual :compact card (control.CompactionSummary) and the automatic card
-// (CompactionDoneEvent) render the identical header line.
-func TestCompaction_ManualAndAutoCardsShareHeader(t *testing.T) {
+// TestCompaction_ManualAndAutoShareCardRenderer pins the unification and
+// its honest boundary (Robin round 3, yaah-i19k): both paths render the
+// identical header and a markdown body through the shared renderer; the
+// automatic path adds one savings/elapsed detail line the manual path does
+// not measure.
+func TestCompaction_ManualAndAutoShareCardRenderer(t *testing.T) {
 	ui := newPendingUI(t)
 
 	ui.handleControlMsg(&control.CompactionSummary{
 		Summary: "manual summary body", Method: "single", Before: 1000, After: 400,
 	})
 	ui.HandleEvent(&agent.CompactionDoneEvent{
-		BeforeTokens: 1000, AfterTokens: 400, Method: "single",
+		BeforeTokens: 1000, AfterTokens: 400, Method: "single", SavingsPct: 0.6, ElapsedSeconds: 1.5,
 		OldMsgCount: 2, Summary: "auto summary body",
 	})
 
@@ -151,8 +153,32 @@ func TestCompaction_ManualAndAutoCardsShareHeader(t *testing.T) {
 	if got := strings.Count(painted, "context compacted (single): 1000 → 400 tokens"); got != 2 {
 		t.Errorf("manual and auto card headers diverged: found %d identical headers, want 2", got)
 	}
-	if !strings.Contains(painted, "manual summary body") {
-		t.Errorf("manual card body missing")
+	for _, want := range []string{"manual summary body", "auto summary body"} {
+		if !strings.Contains(painted, want) {
+			t.Errorf("card body %q missing", want)
+		}
+	}
+	if got := strings.Count(painted, "60% saved · 1.5s"); got != 1 {
+		t.Errorf("detail line count = %d, want exactly 1 (automatic path only)", got)
+	}
+}
+
+// TestCompaction_NoOpTrimIsStatsOnly pins the emission fix (Robin round 3,
+// yaah-i19k): the protected no-op trim now emits OldMsgCount 0, and the view
+// renders stats only — no card, no retention trim, nothing erased.
+func TestCompaction_NoOpTrimIsStatsOnly(t *testing.T) {
+	ui := newPendingUI(t)
+	seedCompactionConversation(ui)
+
+	ui.HandleEvent(&agent.CompactionDoneEvent{
+		BeforeTokens: 1000, AfterTokens: 1000, Method: "trim",
+		IneffectiveNote: "summarization failed (placeholder); trim dropped nothing",
+	})
+
+	painted := waitPainted(t, ui, "trim dropped nothing")
+	assertScrollbackIntact(t, painted)
+	if strings.Contains(painted, "context compacted") {
+		t.Errorf("no-op trim rendered a compaction card")
 	}
 }
 

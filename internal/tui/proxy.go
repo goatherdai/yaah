@@ -187,7 +187,8 @@ func (t *App) HandleEvent(event agent.Event) {
 			// human record of the session, not a mirror of the model's
 			// context. Compaction rewrites the context, not the rendered
 			// history: the scrollback stays and the summary lands in band
-			// as a card — the same card the manual :compact path renders.
+			// through the shared card renderer (the automatic path adds a
+			// savings/elapsed detail line the manual path does not measure).
 			if e.OldMsgCount == 0 {
 				// Skipped/ineffective pass: history is unchanged upstream,
 				// so nothing is claimed or erased — stats line only.

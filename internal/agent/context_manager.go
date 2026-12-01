@@ -666,7 +666,8 @@ func (cm *ContextManager) compactContext(ctx context.Context, threshold float64)
 		// (which injects the row as a system message) that context was
 		// lost when none was. The in-memory summary stays empty either
 		// way: trim installs none.
-		if len(cm.State.Messages) < beforeTrim {
+		droppedByTrim := beforeTrim - len(cm.State.Messages)
+		if droppedByTrim > 0 {
 			// A trim that dropped the task's user prompt leaves the
 			// agent with a preserved tail and no record of what it was
 			// asked to do. The accepted path re-injects the live
@@ -685,14 +686,22 @@ func (cm *ContextManager) compactContext(ctx context.Context, threshold float64)
 			if beforeEstimate > 0 {
 				trimSavings = float64(beforeEstimate-afterTrim) / float64(beforeEstimate)
 			}
+			trimNote := "summarization failed (" + reason + "); old messages trimmed"
+			if droppedByTrim == 0 {
+				// A no-op trim (reasoning protection kept everything) is
+				// not an effective compaction: views gate on OldMsgCount
+				// and must render stats only — never a card, never a
+				// retention trim (Robin round 3, yaah-i19k).
+				trimNote = "summarization failed (" + reason + "); trim dropped nothing"
+			}
 			cm.Broker.PublishMustDeliver(&CompactionDoneEvent{
 				BeforeTokens:    beforeEstimate,
 				AfterTokens:     afterTrim,
 				SavingsPct:      trimSavings,
 				Method:          "trim",
 				ElapsedSeconds:  time.Since(startTime).Seconds(),
-				IneffectiveNote: "summarization failed (" + reason + "); old messages trimmed",
-				OldMsgCount:     len(oldMsgs),
+				IneffectiveNote: trimNote,
+				OldMsgCount:     droppedByTrim,
 				KeepMsgCount:    len(keepMsgs),
 				Budget:          budget,
 			})

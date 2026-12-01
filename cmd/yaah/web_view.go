@@ -360,8 +360,10 @@ func (v *sseView) HandleEvent(evt agent.Event) {
 			// line only, no compaction claim (yaah-i19k).
 			we = sseWireEvent{Type: "ctrl.status", Text: e.DoneSummary()}
 		} else {
-			// The automatic path renders the same card the manual :compact
-			// path sends below (yaah-i19k): header, savings detail, summary.
+			// The automatic path uses the same card renderer as the manual
+			// :compact path below (header + summary); it adds a savings/
+			// elapsed detail line the manual path does not measure
+			// (yaah-i19k).
 			card := &control.CompactionSummary{
 				Summary: e.Summary,
 				Method:  e.Method,

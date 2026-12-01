@@ -490,6 +490,8 @@ func TestCompactContextCountTriggerResolvesTheCount(t *testing.T) {
 // tell resume that context was lost when none was. The no-record rule
 // is tied to messages actually dropping, not to the trigger that fired.
 func TestCompactContextProtectedCountTrimRecordsNothing(t *testing.T) {
+	broker := pubsub.NewBroker[Event]()
+	done := broker.Subscribe("done", 8)
 	p := &compactionRecordingProvider{placeholderAll: true}
 	db := newPersistTestDB(t, "sess-count-protected")
 	cm := &ContextManager{
@@ -507,6 +509,8 @@ func TestCompactContextProtectedCountTrimRecordsNothing(t *testing.T) {
 			CompactionBudgetMultiplier: 1.0,
 		},
 	}
+	cm.Broker = broker
+	defer broker.Close()
 	cm.State.Messages = append(cm.State.Messages, types.SystemMsg("sys"))
 	// The first conversation message is a reasoning-carrying assistant
 	// turn: ProtectReasoningTurns anchors to it and keeps everything
@@ -529,6 +533,13 @@ func TestCompactContextProtectedCountTrimRecordsNothing(t *testing.T) {
 	}
 	if got := strings.TrimSpace(session.CompactedSummary); got != "" {
 		t.Fatalf("a no-op trim recorded %q — no rollover happened, so resume must not be told context was lost", got)
+	}
+	// yaah-i19k (Robin round 3): the terminal event must report the ACTUAL
+	// dropped count — views gate on OldMsgCount, and a len(oldMsgs) count
+	// here rendered a false card and trimmed retained scrollback.
+	e := waitCompactionDone(t, done)
+	if e.Method != "trim" || e.OldMsgCount != 0 {
+		t.Fatalf("no-op trim event = method %q OldMsgCount %d, want trim/0", e.Method, e.OldMsgCount)
 	}
 }
 

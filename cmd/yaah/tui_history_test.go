@@ -416,3 +416,29 @@ func TestTUIHistory_CompactionCarriersReplayAsCard(t *testing.T) {
 		t.Fatalf("fallback marker projected as %+v, want the compaction card carrying the marker", items)
 	}
 }
+
+// TestTUIHistory_PostCompactionStateReplaysCardAtHead pins the documented
+// resume reconstruction (yaah-i19k, Robin round 3): storage holds only the
+// post-compaction state — system prompt, continuation carrier, preserved
+// tail — so the card lands at the head and no pre-compaction rows exist to
+// replay. Live scrollback parity awaits full-transcript persistence
+// (yaah-mxly).
+func TestTUIHistory_PostCompactionStateReplaysCardAtHead(t *testing.T) {
+	summary := "## Goal\n- ship the fix"
+	history := []types.Message{
+		types.SystemMsg("the system prompt"),
+		types.SystemMsg(agentcontext.ContinuationNotice(summary)),
+		types.UserMsg("the preserved task"),
+		{Role: "assistant", Content: "the preserved answer"},
+	}
+	items := tuiHistoryFromMessages(history)
+	if len(items) != 3 {
+		t.Fatalf("got %d items, want 3 (card + preserved tail): %+v", len(items), items)
+	}
+	if items[0].Kind != tui.HistoryCompaction || items[0].Text != summary {
+		t.Fatalf("head item = %+v, want the rollover card", items[0])
+	}
+	if items[1].Kind != tui.HistoryUser || items[2].Kind != tui.HistoryAssistant {
+		t.Fatalf("tail = %+v, want the preserved user/assistant rows", items[1:])
+	}
+}

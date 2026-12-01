@@ -367,4 +367,17 @@ func TestSSEView_CompactionDoneCarriesTheSummary(t *testing.T) {
 	if !strings.Contains(frames2, `"type":"ctrl.status"`) || strings.Contains(frames2, "ctrl.compaction") {
 		t.Fatalf("skipped pass must stay a stats status line: %s", frames2)
 	}
+
+	// The protected no-op trim emits OldMsgCount 0 (yaah-i19k, Robin
+	// round 3): same stats-only treatment, never a card.
+	noop := newSyncBuffer()
+	v3 := &sseView{w: noop}
+	v3.HandleEvent(&agent.CompactionDoneEvent{
+		BeforeTokens: 1000, AfterTokens: 1000, Method: "trim",
+		IneffectiveNote: "summarization failed (placeholder); trim dropped nothing",
+	})
+	frames3 := noop.String()
+	if !strings.Contains(frames3, `"type":"ctrl.status"`) || strings.Contains(frames3, "ctrl.compaction") {
+		t.Fatalf("no-op trim must stay a stats status line: %s", frames3)
+	}
 }

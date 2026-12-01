@@ -28,6 +28,13 @@ const toolErrorPrefix = "error: "
 // It skips what a live run never streamed: system rows, synthetic
 // tool-call carriers, agent-internal user rows, and bare tool-result
 // rows — those are folded into the matching call instead.
+//
+// Resume reconstructs the PERSISTED state, not the live scrollback
+// (yaah-i19k, Robin round 3): compaction replaces the active rows
+// (applyCompactedSummary), so pre-compaction messages are gone from
+// storage and the resumed record begins at the rollover card while a
+// live session keeps its full scrollback. Persisting the full transcript
+// for live/resume parity is tracked as yaah-mxly.
 func tuiHistoryFromMessages(history []types.Message) []tui.HistoryItem {
 	results := make(map[string]types.Message, len(history))
 	for _, m := range history {
