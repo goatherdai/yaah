@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.249.0](https://github.com/goatherdai/yaah/compare/v0.248.0...v0.249.0) (2026-12-01)
+
+
+### Features
+
+* **control:** expire the continue prompt when the asker stops waiting (yaah-3p8y) ([#603](https://github.com/goatherdai/yaah/issues/603)) ([835f531](https://github.com/goatherdai/yaah/commit/835f5315383cb708a90925f1f6b97800014b79d2))
+* **memory:** archive compaction-dropped rows for resume scrollback parity (yaah-mxly) ([#604](https://github.com/goatherdai/yaah/issues/604)) ([ba61a7e](https://github.com/goatherdai/yaah/commit/ba61a7eeb069feca60f13e87c6ac2d2c3ec8a6ae))
+
 ## [0.248.0](https://github.com/goatherdai/yaah/compare/v0.247.0...v0.248.0) (2026-12-01)
 
 
