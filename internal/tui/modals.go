@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"sync"
 
 	"github.com/gdamore/tcell/v2"
@@ -66,6 +67,26 @@ func (t *App) ShowQuestion(header, questionText string, opts []struct{ Label, De
 // returned expire dismisses the modal when the asker stops waiting
 // (yaah-i8a8); the late denial it may deliver is never read.
 func (t *App) ShowApproval(name, args string, onAnswer func(bool)) (expire func()) {
+	return t.showApprovalNotice(name, args, onAnswer,
+		"approval expired — the call was denied by timeout")
+}
+
+// ShowContinue displays the continue-after-max-iterations prompt, which is
+// the same yes/no modal an approval uses. The returned expire dismisses the
+// modal when the asker stops waiting (yaah-3p8y); the expiry default is stop,
+// and the notice says so, so a reader can tell "the run stopped because
+// nobody answered" from "the user chose to stop".
+func (t *App) ShowContinue(maxIter int, onAnswer func(bool)) (expire func()) {
+	return t.showApprovalNotice("Max iterations",
+		fmt.Sprintf("The agent reached the iteration limit (%d). Continue?", maxIter),
+		onAnswer, "continue prompt expired — no answer, the run stopped")
+}
+
+// showApprovalNotice is the one implementation of the yes/no prompt modal:
+// approvals and the max-iterations continue prompt differ only in wording and
+// in what an expiry means, so they cannot drift in layering, activity
+// ownership, or the expiry mark.
+func (t *App) showApprovalNotice(name, args string, onAnswer func(bool), expiredNotice string) (expire func()) {
 	done := func(ok bool) {
 		t.endModal()
 		if onAnswer != nil {
@@ -100,7 +121,7 @@ func (t *App) ShowApproval(name, args string, onAnswer func(bool)) (expire func(
 				// decision (even a denial) must not be relabeled expired.
 				once.Do(func() { byExpiry = true; settle(false) })
 				if byExpiry {
-					t.SetEphemeral("approval expired — the call was denied by timeout")
+					t.SetEphemeral(expiredNotice)
 				}
 			})
 		}
@@ -111,7 +132,7 @@ func (t *App) ShowApproval(name, args string, onAnswer func(bool)) (expire func(
 	}
 	componentExpire := approval.Show(t.App, t.Pages, name, args, done,
 		t.Theme.SurroundColor(), t.Theme.SurroundFgColor(), t.accentColor())
-	return t.promptExpire(componentExpire, "approval expired — the call was denied by timeout")
+	return t.promptExpire(componentExpire, expiredNotice)
 }
 
 // promptExpire wraps a component's expire into a goroutine-safe dismissal:

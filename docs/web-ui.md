@@ -109,6 +109,7 @@ All events use a single `sseWireEvent` struct with a `type` discriminator:
 | `ctrl.approval` | Agent → Browser → Agent | Tool approval modal |
 | `ctrl.question_expired` | Agent → Browser | Question asker stopped waiting (timeout/cancel/teardown); dismiss the dialog (yaah-i8a8) |
 | `ctrl.approval_expired` | Agent → Browser | Approval asker stopped waiting; dismiss the dialog (yaah-i8a8) |
+| `ctrl.continue_expired` | Agent → Browser | Continue asker stopped waiting (timeout/cancel/teardown); dismiss the dialog (yaah-3p8y) |
 | `ctrl.todos` | Agent → Browser | Todo list update |
 | `ctrl.context` | Agent → Browser | Context window fill percentage |
 | `ctrl.models` | Agent → Browser | Available model list |
@@ -137,6 +138,12 @@ stream. It handles:
   (yaah-i8a8).
 - **Approvals** (`CtrlApproval`): Same pattern as questions, but the answer
   is `"true"` or `"false"` and the expiry frame is `ctrl.approval_expired`.
+- **Continue** (`CtrlContinue`): The continue-after-max-iterations prompt, on
+  the same pattern again — the answer is `"yes"` or `"no"`, the expiry frame
+  is `ctrl.continue_expired`, and expiry means the run stops, which is
+  `control.AskContinue`'s default for every failure (yaah-3p8y). On a stream
+  teardown the waiter also buffers a `false` answer so a still-waiting asker
+  is released instead of parked for the full decision timeout.
 - **Todos** (`CtrlTodos`): Serialized as `wireTodo` items and sent to the
   browser for inline rendering.
 - **Context** (`CtrlContextInfo`): Token/Window ratio displayed as a
@@ -166,9 +173,10 @@ Agent asks question
                   → Agent receives answer
 ```
 
-On SSE disconnect, the approval path calls `am.cancel(id)` to unblock its
-waiter. Pending question and continue-answer channels are not drained, so those
-entries can remain registered until the server exits.
+On SSE disconnect, every prompt waiter releases its answer id through the same
+`am.cancel(id)` path, so no entry outlives the stream that carried it
+(yaah-fcg) — a reader that reconnects never inherits an answer slot whose
+prompt it never saw.
 
 ## Frontend (`index.html`)
 

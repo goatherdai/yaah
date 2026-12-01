@@ -189,6 +189,12 @@ func (*Approval) marker() {}
 type Continue struct {
 	MaxIter  int
 	AnswerCh chan<- bool
+	// Done is closed when the asker stops waiting for a decision (see
+	// Question.Done). The surface must dismiss or visibly expire the
+	// prompt then; a late decision is never read, and the expiry default is
+	// stop — continuing spends another round of budget on a run nobody is
+	// watching (yaah-3p8y).
+	Done <-chan struct{}
 }
 
 func (*Continue) marker() {}

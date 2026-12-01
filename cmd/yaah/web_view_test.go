@@ -551,3 +551,136 @@ func TestForwardCtrlPromptExpiry(t *testing.T) {
 		}
 	})
 }
+
+// TestForwardCtrlContinueExpiry pins yaah-3p8y on the web surface: the
+// continue-after-max-iterations prompt takes the same stopped-waiting wait a
+// question and an approval take, so an asker that gives up dismisses the browser
+// dialog instead of leaving it looking answerable.
+//
+// Unlike those two prompts the continue waiter also buffers a stop on the
+// expiry path, because a stream that tears down while the asker is still waiting
+// would otherwise park it for the full decision timeout. The send is safe: the
+// channel is buffered (control.AskContinue sizes it at cap 1), and once the
+// asker has exited the decision is never read.
+func TestForwardCtrlContinueExpiry(t *testing.T) {
+	t.Run("expiry dismisses the dialog and stops the run", func(t *testing.T) {
+		buf := newSyncBuffer()
+		am := newAnswerMap()
+		ch := make(chan control.Msg, 4)
+		var idGen atomic.Int64
+		answers := make(chan bool, 1)
+		done := make(chan struct{})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		go forwardCtrl(ctx, ch, &sseView{w: buf}, am, &idGen)
+		ch <- &control.Continue{MaxIter: 12, AnswerCh: answers, Done: done}
+		waitForFrame(t, buf, `"id":"q1"`)
+
+		close(done)
+		waitForFrame(t, buf, `ctrl.continue_expired`)
+		waitAnswerMapEmpty(t, am)
+		// The buffered stop is delivered (documented above): a still-waiting
+		// asker is released, and an exited one never reads it.
+		select {
+		case a := <-answers:
+			if a {
+				t.Fatal("expiry told the loop to continue")
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("expiry never delivered the stop")
+		}
+	})
+
+	t.Run("stream teardown dismisses the dialog and stops the run", func(t *testing.T) {
+		buf := newSyncBuffer()
+		am := newAnswerMap()
+		ch := make(chan control.Msg, 4)
+		var idGen atomic.Int64
+		answers := make(chan bool, 1)
+		done := make(chan struct{})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		go forwardCtrl(ctx, ch, &sseView{w: buf}, am, &idGen)
+		ch <- &control.Continue{MaxIter: 12, AnswerCh: answers, Done: done}
+		waitForFrame(t, buf, `"id":"q1"`)
+
+		cancel()
+		waitForFrame(t, buf, `ctrl.continue_expired`)
+		waitAnswerMapEmpty(t, am)
+		select {
+		case a := <-answers:
+			if a {
+				t.Fatal("a torn-down stream told the loop to continue")
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("teardown never released the asker")
+		}
+	})
+
+	t.Run("answered continue emits no expiry", func(t *testing.T) {
+		buf := newSyncBuffer()
+		am := newAnswerMap()
+		ch := make(chan control.Msg, 4)
+		var idGen atomic.Int64
+		answers := make(chan bool, 1)
+		done := make(chan struct{})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		go forwardCtrl(ctx, ch, &sseView{w: buf}, am, &idGen)
+		ch <- &control.Continue{MaxIter: 12, AnswerCh: answers, Done: done}
+		waitForFrame(t, buf, `"id":"q1"`)
+		if !am.deliver("q1", "yes") {
+			t.Fatal("continue id not registered")
+		}
+		select {
+		case a := <-answers:
+			if !a {
+				t.Fatalf("continue answer = %v, want yes", a)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("answer never delivered")
+		}
+		close(done)
+		waitAnswerMapEmpty(t, am)
+		if strings.Contains(buf.String(), "ctrl.continue_expired") {
+			t.Fatalf("an answered continue emitted an expiry frame: %s", buf.String())
+		}
+	})
+
+	// An answer buffered at the expiry instant is honored even when select
+	// picks the closed Done channel — the control.awaitAnswer policy.
+	t.Run("answer at expiry boundary is honored", func(t *testing.T) {
+		buf := newSyncBuffer()
+		am := newAnswerMap()
+		ch := make(chan control.Msg, 4)
+		var idGen atomic.Int64
+		answers := make(chan bool, 1)
+		done := make(chan struct{})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		go forwardCtrl(ctx, ch, &sseView{w: buf}, am, &idGen)
+		ch <- &control.Continue{MaxIter: 12, AnswerCh: answers, Done: done}
+		waitForFrame(t, buf, `"id":"q1"`)
+
+		if !am.deliver("q1", "yes") {
+			t.Fatal("continue id not registered")
+		}
+		close(done)
+		select {
+		case a := <-answers:
+			if !a {
+				t.Fatalf("boundary answer = %v, want yes", a)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("boundary answer discarded")
+		}
+		waitAnswerMapEmpty(t, am)
+		if strings.Contains(buf.String(), "ctrl.continue_expired") {
+			t.Fatalf("honored boundary answer emitted an expiry frame: %s", buf.String())
+		}
+	})
+}
