@@ -107,6 +107,14 @@ type Config struct {
 	// caller named it. It is what `yaah workflow resume <run_id>` re-reads when
 	// no path is given. Informational: the scheduler never opens it.
 	SpecPath string
+	// WorkspaceRoot is the tree the run works in, as the caller resolved it —
+	// an absolute path is what makes the record portable, because a resume in
+	// another process must repair the run's artifacts in the ORIGINAL tree
+	// rather than in whatever directory it happens to be started from
+	// (yaah-vzsw). Like SpecPath it is informational to the scheduler, which
+	// never opens it: the value is persisted with every checkpoint and read
+	// back by the caller that decides where artifacts go.
+	WorkspaceRoot string
 	// Store is the durable projection of this run (yaah-0u0v.16). Nil means the
 	// run keeps no state, which is what a one-shot run and every deterministic
 	// test do.

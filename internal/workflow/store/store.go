@@ -84,21 +84,22 @@ func (s *Store) SaveCheckpoint(ctx context.Context, cp exec.Checkpoint) error {
 	}
 	out := memory.WorkflowCheckpoint{
 		Run: memory.WorkflowRunRow{
-			RunID:        cp.RunID,
-			SpecHash:     cp.SpecHash,
-			SpecPath:     cp.SpecPath,
-			GraphName:    cp.GraphName,
-			Status:       string(cp.Status),
-			Reason:       cp.Reason,
-			Dispatches:   cp.Dispatches,
-			PeakInFlight: cp.PeakInFlight,
-			StartedAt:    unixNano(cp.StartedAt),
-			FinishedAt:   unixNano(cp.FinishedAt),
-			Params:       params,
-			Ledger:       string(ledger),
-			Warnings:     warnings,
-			Seq:          cp.Seq,
-			UpdatedAt:    time.Now().UnixNano(),
+			RunID:         cp.RunID,
+			SpecHash:      cp.SpecHash,
+			SpecPath:      cp.SpecPath,
+			WorkspaceRoot: cp.WorkspaceRoot,
+			GraphName:     cp.GraphName,
+			Status:        string(cp.Status),
+			Reason:        cp.Reason,
+			Dispatches:    cp.Dispatches,
+			PeakInFlight:  cp.PeakInFlight,
+			StartedAt:     unixNano(cp.StartedAt),
+			FinishedAt:    unixNano(cp.FinishedAt),
+			Params:        params,
+			Ledger:        string(ledger),
+			Warnings:      warnings,
+			Seq:           cp.Seq,
+			UpdatedAt:     time.Now().UnixNano(),
 		},
 	}
 	for i, n := range cp.Nodes {
@@ -215,17 +216,18 @@ func (s *Store) LoadCheckpoint(ctx context.Context, runID string) (exec.Checkpoi
 		return exec.Checkpoint{}, err
 	}
 	cp := exec.Checkpoint{
-		RunID:        rows.Run.RunID,
-		SpecHash:     rows.Run.SpecHash,
-		SpecPath:     rows.Run.SpecPath,
-		GraphName:    rows.Run.GraphName,
-		Status:       exec.RunStatus(rows.Run.Status),
-		Reason:       rows.Run.Reason,
-		Dispatches:   rows.Run.Dispatches,
-		PeakInFlight: rows.Run.PeakInFlight,
-		StartedAt:    fromUnixNano(rows.Run.StartedAt),
-		FinishedAt:   fromUnixNano(rows.Run.FinishedAt),
-		Seq:          rows.Run.Seq,
+		RunID:         rows.Run.RunID,
+		SpecHash:      rows.Run.SpecHash,
+		SpecPath:      rows.Run.SpecPath,
+		WorkspaceRoot: rows.Run.WorkspaceRoot,
+		GraphName:     rows.Run.GraphName,
+		Status:        exec.RunStatus(rows.Run.Status),
+		Reason:        rows.Run.Reason,
+		Dispatches:    rows.Run.Dispatches,
+		PeakInFlight:  rows.Run.PeakInFlight,
+		StartedAt:     fromUnixNano(rows.Run.StartedAt),
+		FinishedAt:    fromUnixNano(rows.Run.FinishedAt),
+		Seq:           rows.Run.Seq,
 	}
 	if rows.Run.Ledger != "" {
 		if err := json.Unmarshal([]byte(rows.Run.Ledger), &cp.Ledger); err != nil {

@@ -60,8 +60,9 @@ type workflowResumeOptions struct {
 	specPath     string
 	artifactRoot string
 	// workdir threads through to the runner seam exactly as on
-	// workflowRunOptions; resume has no session-cwd source, so it stays empty
-	// (process working directory) unless a future caller supplies one.
+	// workflowRunOptions. Empty means the run's own recorded workspace root,
+	// and only a run whose record carries none falls back to the process
+	// working directory (yaah-vzsw).
 	workdir string
 }
 
@@ -97,10 +98,11 @@ Flags:
   --param key=value    bind a declared parameter for resolution (the run's own
                        recorded values are what it executes under)
   --artifact-root dir  where emit artifact paths are resolved; empty uses the
-                       default .yaah/workflow-artifacts/<run-id>/ relative to
-                       the RESUME process's working directory — repairing a
-                       partial write in place requires resuming from the
-                       original run's directory or passing --artifact-root
+                       default .yaah/workflow-artifacts/<run-id>/ under the
+                       workspace root the run RECORDED, so a resume repairs a
+                       partial write in place from any directory (the resume
+                       process's working directory is the fallback only for a
+                       record that carries no root)
   --workflow-root dir  directory call node names resolve against, for the
                        re-ask a resumed call node makes: a child run resumes
                        from its own record under a derived run id, rather than
@@ -117,7 +119,7 @@ Exit codes:
 	opts.bind(cmd, false)
 	cmd.Flags().StringVar(&opts.statePath, "state", "", "state database the run was started against (required)")
 	cmd.Flags().StringVar(&opts.specPath, "spec", "", "resolve this document instead of the recorded spec path")
-	cmd.Flags().StringVar(&opts.artifactRoot, "artifact-root", "", "resolve emit artifact paths under this directory (default: <working dir>/.yaah/workflow-artifacts/<run-id>)")
+	cmd.Flags().StringVar(&opts.artifactRoot, "artifact-root", "", "resolve emit artifact paths under this directory (default: <the run's recorded workspace root>/.yaah/workflow-artifacts/<run-id>)")
 	return cmd
 }
 
@@ -129,24 +131,35 @@ func runWorkflowResume(cmd *cobra.Command, runID string, opts workflowResumeOpti
 		return err
 	}
 	defer st.Close()
-	run, cleanup, rerr := workflowRunRunner(opts.workdir, cmd.ErrOrStderr())
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	// The record is read BEFORE the runner is composed: the tree the run works
+	// in is the record's own when the caller named none, so the resumed steps
+	// dispatch — and the run's artifacts are repaired — in the ORIGINAL run's
+	// workspace instead of in whatever directory this process was started from
+	// (yaah-vzsw). An explicit workdir still wins.
+	cp, err := st.LoadCheckpoint(ctx, runID)
+	if err != nil {
+		return err
+	}
+	workdir := opts.workdir
+	if workdir == "" {
+		workdir = cp.WorkspaceRoot
+	}
+
+	run, cleanup, rerr := workflowRunRunner(workdir, cmd.ErrOrStderr())
 	if rerr != nil {
 		return rerr
 	}
 	if cleanup != nil {
 		defer cleanup()
 	}
-	ctx := cmd.Context()
-	if ctx == nil {
-		ctx = context.Background()
-	}
 
 	// The record names the document; --spec overrides where it is READ from, but
 	// never which document the state belongs to.
-	cp, err := st.LoadCheckpoint(ctx, runID)
-	if err != nil {
-		return err
-	}
 	path := opts.specPath
 	if path == "" {
 		path = cp.SpecPath
@@ -190,9 +203,9 @@ func runWorkflowResume(cmd *cobra.Command, runID string, opts workflowResumeOpti
 		Params:       paramsOf(a),
 		Runner:       run,
 		ArtifactRoot: opts.artifactRoot,
-		// The default artifact root is relative to this tree, the same rule
-		// the run command follows.
-		WorkspaceRoot: opts.workdir,
+		// The default artifact root is relative to the tree the run recorded,
+		// which is this tree unless the caller named one (yaah-vzsw).
+		WorkspaceRoot: workdir,
 		Store:         st,
 		SpecHash:      hash,
 		SpecPath:      path,

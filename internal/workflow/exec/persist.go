@@ -113,6 +113,13 @@ type Checkpoint struct {
 	// SpecHash and SpecPath identify the document the run was started from.
 	SpecHash string `json:"spec_hash,omitempty"`
 	SpecPath string `json:"spec_path,omitempty"`
+	// WorkspaceRoot is the tree the run worked in, recorded so a resume
+	// repairs the run's artifacts in the original directory instead of in
+	// whatever directory the RESUME process runs from (yaah-vzsw). Empty
+	// means the run recorded none — a checkpoint written before the field
+	// existed, or a caller that keeps no tree — and the resume falls back to
+	// the process working directory, which is what it did before.
+	WorkspaceRoot string `json:"workspace_root,omitempty"`
 	// GraphName is the document's metadata.name, kept so a listing can say which
 	// workflow a run id belongs to without resolving the document.
 	GraphName string    `json:"graph_name,omitempty"`
@@ -205,16 +212,17 @@ func (r *Run) checkpoint() error {
 // immutable.
 func (r *Run) Checkpoint() Checkpoint {
 	cp := Checkpoint{
-		RunID:        r.runID,
-		SpecHash:     r.specHash,
-		SpecPath:     r.specPath,
-		Status:       r.status,
-		Reason:       r.reason,
-		Dispatches:   r.dispatches,
-		PeakInFlight: r.peakInFlight,
-		StartedAt:    r.startedAt,
-		FinishedAt:   r.finishedAt,
-		Params:       copyAnyMap(r.params),
+		RunID:         r.runID,
+		SpecHash:      r.specHash,
+		SpecPath:      r.specPath,
+		WorkspaceRoot: r.workspaceRoot,
+		Status:        r.status,
+		Reason:        r.reason,
+		Dispatches:    r.dispatches,
+		PeakInFlight:  r.peakInFlight,
+		StartedAt:     r.startedAt,
+		FinishedAt:    r.finishedAt,
+		Params:        copyAnyMap(r.params),
 		Ledger: Ledger{
 			Open:       copyStringMap(r.proposals.open),
 			Claims:     copyStringMap(r.proposals.claims),
@@ -302,6 +310,13 @@ func Resume(g *ir.Graph, rt Runtime, cfg Config, cp Checkpoint) (*Run, error) {
 	}
 	if r.specPath == "" {
 		r.specPath = cp.SpecPath
+	}
+	// The run's own tree comes back with it when the caller named none: the
+	// artifacts a resume repairs belong where the ORIGINAL run wrote them, not
+	// in the resume process's directory (yaah-vzsw). An empty record declines
+	// the substitution, leaving today's cwd fallback in place.
+	if r.workspaceRoot == "" {
+		r.workspaceRoot = cp.WorkspaceRoot
 	}
 	if err := r.install(cp); err != nil {
 		return nil, err

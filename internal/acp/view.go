@@ -102,6 +102,26 @@ func (v *View) currentCompactionID(sessionID string) string {
 	return v.compactionNext()
 }
 
+// compactionCardBody renders the body the ID-addressed summary chunk
+// carries for a completed compaction. Per the ACP spec a
+// compaction_summary_chunk's content blocks ARE the compaction's summary
+// (see CompactionSummaryChunk), so a pass that produced one streams that
+// text verbatim — the stats line standing in for it was the bug
+// (yaah-eb3l). The shared stats line follows as the card's detail line,
+// the same header/summary/detail split the TUI and web cards render
+// (yaah-i19k), because the structured tally in the completed update's
+// _meta is not something a client renders. A pass with no summary to show
+// — the heuristic trim fallback, or a pass that dropped nothing — falls
+// back to the stats line alone: the start event already opened the card
+// (start and done are a must-deliver pair), so the chunk must still carry
+// content to close it with.
+func compactionCardBody(e *agent.CompactionDoneEvent) string {
+	if e.Summary == "" {
+		return e.DoneSummary()
+	}
+	return e.Summary + "\n\n" + e.DoneSummary()
+}
+
 // claimCompactionID allocates an id via next and records it as the
 // session's open compaction.
 func (v *View) claimCompactionID(sessionID string) string {
@@ -368,7 +388,7 @@ func (v *View) SendTo(sessionID string, send updateSender, evt agent.Event) {
 			send(sessionID, CompactionSummaryChunk{
 				SessionUpdate: UpdateCompactionSummaryChunk,
 				CompactionID:  id,
-				Content:       textContent("[" + e.DoneSummary() + "]"),
+				Content:       textContent(compactionCardBody(e)),
 			})
 			send(sessionID, CompactionUpdate{
 				SessionUpdate: UpdateCompaction,

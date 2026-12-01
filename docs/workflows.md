@@ -246,7 +246,10 @@ yaah workflow list      [--workflow-dir <dir>]... [--json]
   `--artifact-root` is where `emit`'s `path:` writes, relative to that
   directory; without the flag an artifact lands under the run's own default,
   `.yaah/workflow-artifacts/<run-id>/` in the run's working directory, so a
-  report a run produces is written whether or not the flag was passed. `--replay <run_id>`
+  report a run produces is written whether or not the flag was passed. The
+  resolved working directory is part of a durable run's record, so `resume`
+  keeps writing there (see [Durability](#durability-recovery-and-replay)).
+  `--replay <run_id>`
   re-derives the same orchestration doors from the run's checkpoint with the
   runner never called (see [Replay](#durability-recovery-and-replay)).
 - **`resume`**: continue a durable run from its committed state — every
@@ -296,6 +299,15 @@ Not shipped: `propose` (model-authored specs plus a bounded repair loop),
 - **Durable runs.** `run --state <db>` commits node state per event, so a
   killed process leaves a record that `resume` continues: no completed node
   is re-dispatched, and no proposal is ever settled twice.
+- **The run's tree is recorded.** A durable run writes its resolved workspace
+  root (an absolute path) into the record, which is the base of the default
+  artifact root. `resume` therefore repairs a run's artifacts in the tree the
+  run worked in, no matter which directory the resuming process was started
+  from — resuming from elsewhere is no longer a way to scatter one run's
+  output across two trees. `--artifact-root` on the resume still wins, and a
+  record written before the field existed falls back to the resume process's
+  working directory (the old behavior). `run --replay` uses the recorded tree
+  the same way.
 - **Adoption** of a crashed session's orphaned worktree is a host command,
   not a graph edge: `yaah goatherd` scans the durable trace and reports the
   adopted worktrees. The workflow surface's part is reporting — the

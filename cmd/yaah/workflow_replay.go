@@ -112,6 +112,13 @@ func runWorkflowReplay(cmd *cobra.Command, path string, opts workflowRunOptions)
 	if runID == "" {
 		runID = "replay:" + cp.RunID
 	}
+	// A replay re-walks the recorded answers; its artifacts are still files, so
+	// they belong in the tree the ORIGINAL run worked in when the caller names
+	// none (yaah-vzsw). An explicit workdir still wins.
+	workspaceRoot := opts.workdir
+	if workspaceRoot == "" {
+		workspaceRoot = cp.WorkspaceRoot
+	}
 	hostOpts := host.Options{
 		Graph:        a.graph,
 		RunID:        runID,
@@ -119,8 +126,9 @@ func runWorkflowReplay(cmd *cobra.Command, path string, opts workflowRunOptions)
 		Door:         door,
 		ArtifactRoot: opts.artifactRoot,
 		// A replay re-walks the recorded answers; its artifacts are still
-		// files, so the default root applies here too (yaah-f1ml).
-		WorkspaceRoot: opts.workdir,
+		// files, so the default root applies here too (yaah-f1ml), under the
+		// tree the recorded run names.
+		WorkspaceRoot: workspaceRoot,
 		SpecHash:      hash,
 		SpecPath:      path,
 		// Store stays nil on purpose: the replay reads the original run's

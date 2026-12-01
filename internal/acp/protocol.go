@@ -628,7 +628,11 @@ type CompactionUpdate struct {
 // CompactionSummaryChunk appends one content block to a compaction's
 // summary. A first-seen compactionId creates an in-progress compaction;
 // chunks render in receive order. Also gated on the compaction
-// capability, exactly like CompactionUpdate.
+// capability, exactly like CompactionUpdate. Because the content block IS
+// the summary, yaah sends the pass's real summary text here, with the
+// shared stats line after it as the card's detail line (a pass that
+// produced no summary sends the stats line alone); the tally additionally
+// rides _meta on the completed CompactionUpdate (yaah-eb3l).
 type CompactionSummaryChunk struct {
 	SessionUpdate string         `json:"sessionUpdate"`
 	CompactionID  string         `json:"compactionId"`
