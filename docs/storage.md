@@ -45,6 +45,25 @@ cache; it is a **write-ahead/audit tier beside a mutable read model**.
   still holds the earlier facts. The two stores then describe different views
   of the same session on purpose.
 
+## Compaction archive (`transcript_archive`)
+
+Compaction REPLACES the active rows with a summary head plus the preserved
+tail, which is the right shape for the model's context and the wrong one for a
+transcript: `state.db` alone cannot rebuild the scrollback a live session
+kept. The rows a rollover drops are therefore copied to `transcript_archive`
+first, keyed by a rollover generation (`gen`), and a resume prepends them in
+order (yaah-mxly). The rollover cards land at their true positions with no
+projection change, because the archived rows include the carrier row each
+rollover installed — the TUI already replays a continuation notice or trim
+marker as a card.
+
+The archive is **display-only**. It is never loaded into the prompt, never
+embedded, never searched, so history compaction evicted cannot re-poison a
+turn. It is bounded by whole generations (the oldest rollovers are pruned once
+a session's archive passes a few thousand rows) and removed with the session.
+Only the TUI resume path reads it: ACP's `session/load` replay and the model's
+own transcript keep reading the post-rollover rows.
+
 ## Fidelity limits
 
 `trace.db` is a recovery/evidence store, not a backup of every byte:

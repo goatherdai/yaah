@@ -262,6 +262,12 @@ func (d *DB) DeleteSession(id string) error {
 	if _, err := tx.Exec(`DELETE FROM session_background_jobs WHERE session_id = ?`, id); err != nil {
 		return fmt.Errorf("delete session background jobs: %w", err)
 	}
+	// The compaction archive is display-only history OF this conversation
+	// (yaah-mxly): it must not outlive it, or a resumed view of another
+	// session could not exist but the rows would still sit on the pages.
+	if _, err := tx.Exec(`DELETE FROM transcript_archive WHERE session_id = ?`, id); err != nil {
+		return fmt.Errorf("delete transcript archive: %w", err)
+	}
 	res, err := tx.Exec(`DELETE FROM sessions WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("delete session: %w", err)

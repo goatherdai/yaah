@@ -29,12 +29,14 @@ const toolErrorPrefix = "error: "
 // tool-call carriers, agent-internal user rows, and bare tool-result
 // rows — those are folded into the matching call instead.
 //
-// Resume reconstructs the PERSISTED state, not the live scrollback
-// (yaah-i19k, Robin round 3): compaction replaces the active rows
-// (applyCompactedSummary), so pre-compaction messages are gone from
-// storage and the resumed record begins at the rollover card while a
-// live session keeps its full scrollback. Persisting the full transcript
-// for live/resume parity is tracked as yaah-mxly.
+// Resume reconstructs the PERSISTED state, plus the pre-rollover rows the
+// compaction archive kept (yaah-mxly): compaction replaces the active rows
+// (applyCompactedSummary) and drops the rest, so without the archive a
+// resumed record would begin at the rollover card while a live session keeps
+// its full scrollback. DisplayHistory prepends the archived generations, so
+// this projection renders the same conversation the live pane showed — the
+// cards fall out of the archived carrier rows at their true positions and
+// nothing here has to know where a rollover happened.
 func tuiHistoryFromMessages(history []types.Message) []tui.HistoryItem {
 	results := make(map[string]types.Message, len(history))
 	for _, m := range history {

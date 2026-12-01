@@ -156,6 +156,41 @@ func (d *DB) migrate() error {
 		PRIMARY KEY (session_id, id)
 	);
 
+	-- Compaction archive (yaah-mxly, transcript_archive_repo.go). A rollover
+	-- REPLACES the active conversation with a kept tail (internal/agent/
+	-- persist.go Rebase), so the rows it drops would otherwise be gone from
+	-- storage and a resume would reconstruct only the post-rollover baseline
+	-- while a live session keeps its full scrollback. The dropped rows are
+	-- copied here first, keyed by a rollover generation (gen, oldest
+	-- retained = smallest), so the resume view can prepend them and land the
+	-- compaction cards at their true positions. Display-only: no FTS or
+	-- vector mirrors, because nothing searches a superseded transcript row.
+	-- Additive and IF NOT EXISTS, so no schema-version bump.
+	CREATE TABLE IF NOT EXISTS transcript_archive (
+		session_id          TEXT NOT NULL,
+		gen                 INTEGER NOT NULL,
+		idx                 INTEGER NOT NULL,
+		role                TEXT NOT NULL,
+		content             TEXT NOT NULL,
+		reasoning_content   TEXT DEFAULT '',
+		reasoning_signature TEXT DEFAULT '',
+		tool_name           TEXT,
+		tool_call_id        TEXT,
+		tool_calls          TEXT,
+		ts                  INTEGER NOT NULL,
+		id                  TEXT DEFAULT '',
+		trace_id            TEXT DEFAULT '',
+		turn_id             TEXT DEFAULT '',
+		outcome             TEXT DEFAULT '',
+		duration_ms         INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (session_id, gen, idx)
+	);
+
+	-- The read is every row of one session ordered by (gen, idx); the PK
+	-- prefix already serves the equality, so the index adds the ordering.
+	CREATE INDEX IF NOT EXISTS idx_transcript_archive_gen
+		ON transcript_archive(session_id, gen);
+
 	-- Saved approvals (yaah-x6vi.6, saved_permission_repo.go) are durable,
 	-- project-scoped "always" decisions. Additive and IF NOT EXISTS, so no
 	-- schema-version bump is needed.

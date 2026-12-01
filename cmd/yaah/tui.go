@@ -227,10 +227,14 @@ func runTUI(initialSpec string) error {
 	app := tui.NewWithTheme(version, th)
 
 	// A resumed session carries its transcript in the agent, not in the
-	// TUI's live event stream. Seed the conversation pane from the same
-	// History() ACP replays on session/load so resuming lands the user back
-	// in the conversation instead of an empty pane.
-	app.SetHistory(tuiHistoryFromMessages(sess.History()))
+	// TUI's live event stream. Seed the conversation pane from
+	// DisplayHistory — the agent's history PLUS the pre-rollover rows the
+	// compaction archive kept — so a resume lands the user back in the
+	// scrollback they had, cards included, instead of at the last rollover.
+	// History() stays the model's context (and ACP's replay), which is
+	// deliberately narrower: compaction evicted those messages from the
+	// prompt (yaah-mxly).
+	app.SetHistory(tuiHistoryFromMessages(sess.DisplayHistory()))
 
 	app.SetProvider(sess.ProviderName())
 	app.SetModel(sess.ModelName())

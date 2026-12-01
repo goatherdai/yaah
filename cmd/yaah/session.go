@@ -953,6 +953,55 @@ func (s *agentSession) History() []types.Message {
 	return out
 }
 
+// DisplayHistory returns the session's scrollback as a resume should SHOW it:
+// the pre-rollover generations the compaction archive kept, oldest first,
+// followed by the live conversation history.
+//
+// This is deliberately NOT History(), which stays the model's context (and
+// ACP's session/load replay): compaction is supposed to evict the pre-rollover
+// messages from the prompt, and a resumed run must see exactly what an
+// in-process rollover would have left it. Only the display wants them back.
+//
+// Cards land at their true positions with no extra work, because the archive
+// stores the ROWS the rollover dropped — including the system carrier row that
+// each accepted compaction installs. The TUI projection already renders a
+// continuation notice / trim marker as a compaction card, so replaying the
+// rows in order reproduces the live transcript: pre-rollover messages, card,
+// preserved tail, next card, ... The newest rollover's card needs no archive
+// row at all: it is the first system row of the live history (persisted in
+// the baseline, or re-injected by restoreSession for a trim-marker rollover),
+// which is why this function must NOT prepend a boundary carrier of its own —
+// doing so would render that card twice.
+//
+// An empty archive (a session that never rolled over, one compacted before
+// this table existed, or persistence disabled) returns exactly History().
+func (s *agentSession) DisplayHistory() []types.Message {
+	current := s.History()
+	s.mu.RLock()
+	db, sessionID := s.db, s.sessionID
+	s.mu.RUnlock()
+	if db == nil || sessionID == "" {
+		return current
+	}
+	rows, err := db.GetTranscriptArchive(sessionID)
+	if err != nil {
+		// Display-only: a store that will not answer degrades to the
+		// post-rollover transcript rather than failing the resume.
+		slog.Warn("session: read compaction archive failed", "err", err)
+		return current
+	}
+	if len(rows) == 0 {
+		return current
+	}
+	// The same row→message projection a resume uses, so an archived row and
+	// the live rows it precedes are shaped identically (synthetic tool
+	// carriers stripped, tool outcomes parsed).
+	archived := restoreMessages(rows)
+	out := make([]types.Message, 0, len(archived)+len(current))
+	out = append(out, archived...)
+	return append(out, current...)
+}
+
 func (s *agentSession) ProviderName() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
