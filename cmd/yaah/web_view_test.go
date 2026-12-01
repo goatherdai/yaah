@@ -512,4 +512,42 @@ func TestForwardCtrlPromptExpiry(t *testing.T) {
 		default:
 		}
 	})
+
+	// An answer buffered at the expiry instant must be honored even when
+	// select picks the closed Done channel — the control.awaitAnswer
+	// policy (Robin round 6, yaah-i8a8).
+	t.Run("answer at expiry boundary is honored", func(t *testing.T) {
+		buf := newSyncBuffer()
+		am := newAnswerMap()
+		ch := make(chan control.Msg, 4)
+		var idGen atomic.Int64
+		answers := make(chan string, 1)
+		done := make(chan struct{})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		go forwardCtrl(ctx, ch, &sseView{w: buf}, am, &idGen)
+		ch <- &control.Question{Header: "h", Question: "q", AnswerCh: answers, Done: done}
+		waitForFrame(t, buf, `"id":"q1"`)
+
+		// Make both select cases ready at once: the answer is buffered,
+		// then Done closes. Without the post-select drain this flakes
+		// ~50% of runs; with it the answer always wins.
+		if !am.deliver("q1", "yes") {
+			t.Fatal("question id not registered")
+		}
+		close(done)
+		select {
+		case a := <-answers:
+			if a != "yes" {
+				t.Fatalf("boundary answer = %q, want yes", a)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("boundary answer discarded")
+		}
+		waitAnswerMapEmpty(t, am)
+		if strings.Contains(buf.String(), "ctrl.question_expired") {
+			t.Fatalf("honored boundary answer emitted an expiry frame: %s", buf.String())
+		}
+	})
 }

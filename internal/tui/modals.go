@@ -82,15 +82,24 @@ func (t *App) ShowApproval(name, args string, onAnswer func(bool)) (expire func(
 		t.beginModal()
 		var once sync.Once
 		var byExpiry bool
-		oneShot := func(ok bool) { once.Do(func() { done(ok) }) }
+		// Activity restoration is owned by the production onAnswer callback
+		// (handleControlMsg restores before delivering the decision); settle
+		// covers the nil-callback embedded case, so restoration happens
+		// exactly once no matter who wins the one-shot (Robin round 6).
+		settle := func(ok bool) {
+			done(ok)
+			if onAnswer == nil {
+				t.restoreActivity()
+			}
+		}
+		oneShot := func(ok bool) { once.Do(func() { settle(ok) }) }
 		t.ShowApprovalFn(name, args, oneShot)
 		return func() {
 			t.queueUpdateCritical(func() {
 				// Cleanup only when expiry wins the one-shot: a real
 				// decision (even a denial) must not be relabeled expired.
-				once.Do(func() { byExpiry = true; done(false) })
+				once.Do(func() { byExpiry = true; settle(false) })
 				if byExpiry {
-					t.restoreActivity()
 					t.SetEphemeral("approval expired — the call was denied by timeout")
 				}
 			})

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/tui/components/activity"
 )
 
 // question_expiry_test.go — yaah-i8a8: when the asker stops waiting (Done
@@ -144,4 +145,86 @@ func TestStaleExpiryDoesNotDismissNewerPrompt(t *testing.T) {
 	if ui.modalDepth != 0 {
 		t.Fatalf("modalDepth = %d after replacement + expiry, want 0", ui.modalDepth)
 	}
+}
+
+// TestCustomApprovalExpiryRestoresActivityOnce pins single ownership of
+// activity restoration on the custom-approval path (Robin round 6,
+// yaah-i8a8): the production callback restores, expiry adds only the
+// notice, and a late real decision cannot double-deliver.
+func TestCustomApprovalExpiryRestoresActivityOnce(t *testing.T) {
+	t.Run("production callback owns restore", func(t *testing.T) {
+		ui := newPendingUI(t)
+		var captured func(bool)
+		ui.ShowApprovalFn = func(_, _ string, done func(bool)) { captured = done }
+		decisions := make(chan bool, 1)
+		done := make(chan struct{})
+
+		ui.handleControlMsg(&control.Approval{
+			Name: "bash", Args: "{}",
+			ApproveCh: decisions,
+			Done:      done,
+		})
+		close(done)
+
+		// The denial is delivered inside the queued expiry after endModal
+		// and the callback's restore, so receiving it is the barrier.
+		select {
+		case d := <-decisions:
+			if d {
+				t.Fatal("expiry delivered an approval")
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("expiry never delivered the denial")
+		}
+		if ui.modalDepth != 0 {
+			t.Errorf("modalDepth = %d after expiry, want 0", ui.modalDepth)
+		}
+		state := make(chan activity.State, 1)
+		ui.queueUpdate(func() { state <- ui.activityLine.State() })
+		select {
+		case s := <-state:
+			if s != activity.Idle {
+				t.Fatalf("activity = %v after expiry, want Idle (restored exactly once)", s)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("activity probe never serviced")
+		}
+		// A late real decision through the captured callback must not
+		// double-deliver.
+		ui.queueUpdateCritical(func() { captured(true) })
+		select {
+		case d := <-decisions:
+			t.Fatalf("late decision delivered: %v", d)
+		default:
+		}
+	})
+
+	t.Run("nil callback settle owns restore", func(t *testing.T) {
+		ui := newPendingUI(t)
+		var captured func(bool)
+		ui.ShowApprovalFn = func(_, _ string, done func(bool)) { captured = done }
+		ui.setActivity(activity.Approving, "")
+		expire := ui.ShowApproval("bash", "{}", nil)
+		expire()
+		depth := make(chan int, 1)
+		state := make(chan activity.State, 1)
+		ui.queueUpdate(func() { depth <- ui.modalDepth; state <- ui.activityLine.State() })
+		select {
+		case d := <-depth:
+			if d != 0 {
+				t.Fatalf("modalDepth = %d after expiry, want 0", d)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("depth probe never serviced")
+		}
+		select {
+		case s := <-state:
+			if s != activity.Idle {
+				t.Fatalf("activity = %v after expiry with nil callback, want Idle", s)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("activity probe never serviced")
+		}
+		_ = captured
+	})
 }

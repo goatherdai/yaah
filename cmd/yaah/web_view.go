@@ -525,8 +525,19 @@ func awaitModalDone(ctx context.Context, am *answerMap, id string, ansCh <-chan 
 	case ans := <-ansCh:
 		return ans, true
 	case <-done:
+		// select chooses uniformly among ready cases: an answer that landed
+		// at the expiry instant can still be buffered. Honor it, mirroring
+		// control.awaitAnswer's post-select drain — discarding it would deny
+		// a call nobody declined (Robin round 6, yaah-i8a8).
+		select {
+		case ans := <-ansCh:
+			return ans, true
+		default:
+		}
 		return "", false
 	case <-ctx.Done():
+		// Stream teardown must NOT honor a late answer: the run behind the
+		// prompt is gone (same policy as control.awaitAnswer's ctx case).
 		return "", false
 	}
 }
