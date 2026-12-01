@@ -92,7 +92,14 @@ func (s *agentSession) compactContext() {
 	if ch != nil {
 		sendCtrlMsg(ch, nil, &control.CompactionActivity{Active: true}, tuiSendTimeout)
 		defer func() {
-			sendCtrlMsg(ch, nil, &control.CompactionActivity{Active: false}, tuiSendTimeout)
+			// A finish that cannot deliver strands the gauge, so give a
+			// transiently stalled control loop a second bounded window
+			// before giving up (Robin round 2, yaah-uite). Two windows
+			// cover a stall longer than any single send's bound; a loop
+			// stalled past both is a dead UI, not a transient.
+			if !sendCtrlMsg(ch, nil, &control.CompactionActivity{Active: false}, tuiSendTimeout) {
+				sendCtrlMsg(ch, nil, &control.CompactionActivity{Active: false}, tuiSendTimeout)
+			}
 		}()
 	}
 
