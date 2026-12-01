@@ -571,6 +571,10 @@ func forwardCtrl(ctx context.Context, ch <-chan control.Msg, v *sseView, am *ans
 					block += control.NoSummaryNote
 				}
 				v.write(marshalWire(sseWireEvent{Type: "ctrl.compaction", Text: block}))
+			case *control.CompactionActivity:
+				// TUI busy-gauge signal (yaah-uite). The web stream already
+				// carries the manual path's persistent "compacting…" status
+				// line and its summary card; there is no spinner to drive.
 			case *control.Error:
 				v.write(marshalWire(sseWireEvent{Type: "ctrl.error", Error: m.Err.Error()}))
 			case *control.Question:

@@ -78,6 +78,31 @@ func (s *agentSession) compactContext() {
 
 	msg(fmt.Sprintf("context: %d/%d tokens (%d%%) — compacting...", estTokens, window, estTokens*100/window))
 
+	// Raise the surface's Compacting indicator for the whole pass and
+	// restore it on every exit path below. ForceCompact's View-less loop
+	// emits no surface events, so without this the only signal is the
+	// ephemeral stats line above, which clears after a few seconds while
+	// the provider call keeps running (yaah-uite).
+	//
+	// Bounded delivery, not the instant-drop default the one-shot notices
+	// here use: start/finish is a stateful pair, and a silently dropped
+	// finish would strand the gauge (Robin, yaah-uite). The TUI guards the
+	// restore on its own state so a dropped start cannot pop an unrelated
+	// overlay either.
+	if ch != nil {
+		sendCtrlMsg(ch, nil, &control.CompactionActivity{Active: true}, tuiSendTimeout)
+		defer func() {
+			// A finish that cannot deliver strands the gauge, so give a
+			// transiently stalled control loop a second bounded window
+			// before giving up (Robin round 2, yaah-uite). Two windows
+			// cover a stall longer than any single send's bound; a loop
+			// stalled past both is a dead UI, not a transient.
+			if !sendCtrlMsg(ch, nil, &control.CompactionActivity{Active: false}, tuiSendTimeout) {
+				sendCtrlMsg(ch, nil, &control.CompactionActivity{Active: false}, tuiSendTimeout)
+			}
+		}()
+	}
+
 	compactProvider, compactModel, fallbackProvider, fallbackModel, fallbackProviderName := s.auxProviders()
 
 	b := s.loopBuilder(s.provider, s.modelName, compactProvider, compactModel, fallbackProvider, fallbackModel, fallbackProviderName)
