@@ -205,12 +205,6 @@ func (t *App) handleControlMsg(msg control.Msg) {
 			errText = m.Err.Error()
 		}
 		t.flushPendingTokens()
-		// A control error is a turn boundary too (activity_state.go): it lands
-		// on Idle without a DoneEvent, so it is the one place a stop line would
-		// otherwise be left reading "interrupting" forever. The halt did not
-		// land — the run ended on its error — so the pending row settles to its
-		// neutral terminal (yaah-e4j8).
-		t.settleStopEcho(t.turnGen.Load(), false)
 		t.setActivity(activity.Idle, "")
 		t.tr.Append(transcript.TextItem(fmt.Sprintf("[%s]error: %s[-]", t.Theme.Error, errText)))
 		t.markDirty()

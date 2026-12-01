@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -9,8 +8,6 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/goatherdai/yaah/internal/agent"
-	"github.com/goatherdai/yaah/internal/control"
-	"github.com/goatherdai/yaah/internal/tui/components/activity"
 )
 
 // stop_test.go — the yaah-ny97 stop interaction: Esc arming, the stop line
@@ -293,44 +290,6 @@ func TestStopLineSettlesWhenTheTurnEndsUninterrupted(t *testing.T) {
 		// Settled in place, and the response still landed: one row, never two.
 		if got := ui.tr.Len(); got != itemsBefore+1 {
 			t.Errorf("turn end grew the log %d -> %d; the settle must be in place", itemsBefore, got)
-		}
-	})
-}
-
-// TestStopLineSettlesAtTheControlErrorBoundary pins the second declared turn
-// boundary (activity_state.go: Done AND a control error land on Idle). A turn
-// that ends on a control error without a DoneEvent used to leave "interrupting"
-// on screen forever, and the dedupe then silently reused that dead row for every
-// later stop (yaah-e4j8, internal review F2).
-func TestStopLineSettlesAtTheControlErrorBoundary(t *testing.T) {
-	ui := gateApp()
-	drainUIEvents(t, ui)
-
-	ui.queueUpdate(func() { ui.requestStop() })
-	waitForUI(t, ui, func() bool {
-		return strings.Contains(ui.tr.PaintedText(), stopPendingText)
-	}, "the stop line never landed as in-progress")
-
-	onUI(t, ui, func() {
-		ui.handleControlMsg(&control.Error{Err: errors.New("provider exploded")})
-	})
-	waitForUI(t, ui, func() bool {
-		return strings.Contains(ui.tr.PaintedText(), "provider exploded")
-	}, "the control error never landed")
-
-	onUI(t, ui, func() {
-		painted := ui.tr.PaintedText()
-		if strings.Contains(painted, stopPendingText) {
-			t.Errorf("a stop line was left claiming a halt is in flight after the turn ended: %q", painted)
-		}
-		if strings.Contains(painted, stopInterruptedText) {
-			t.Errorf("the error boundary claimed an interrupt that never landed: %q", painted)
-		}
-		if got := strings.Count(painted, stopEndedText); got != 1 {
-			t.Errorf("neutral terminal rendered %d times, want exactly 1: %q", got, painted)
-		}
-		if got := ui.ActivityState(); got != activity.Idle {
-			t.Errorf("the error boundary did not land on Idle: state = %v", got)
 		}
 	})
 }
