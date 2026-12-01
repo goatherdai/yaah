@@ -21,15 +21,13 @@ func waitForRefreshed(t *testing.T, ui *App, within time.Duration) {
 
 func TestAdaptiveThrottleCoalescesDuringSlowRenders(t *testing.T) {
 	ui := newTestUI()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	// Simulate an expensive last render: the throttle window is 200ms.
 	ui.renderMinDelay.Store(int64(200 * time.Millisecond))
 	ui.lastRefreshUnixNano.Store(time.Now().UnixNano())
 
-	ui.appendMessage("throttle check") // markDirty → throttled requestRefresh
+	onUI(t, ui, func() { ui.appendMessage("throttle check") }) // markDirty → throttled requestRefresh
 
 	// Well inside the window the refresh must not have run yet.
 	time.Sleep(50 * time.Millisecond)
@@ -42,13 +40,11 @@ func TestAdaptiveThrottleCoalescesDuringSlowRenders(t *testing.T) {
 
 func TestRefreshImmediateWhenRenderFast(t *testing.T) {
 	ui := newTestUI()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	// No recorded render cost: no throttle window.
 	ui.renderMinDelay.Store(0)
-	ui.appendMessage("fast check")
+	onUI(t, ui, func() { ui.appendMessage("fast check") })
 	waitForRefreshed(t, ui, time.Second)
 }
 

@@ -329,7 +329,9 @@ func TestGlobalInputCapture_EscapeDismissesSuggestionsBeforeStopping(t *testing.
 // it degrades to a plain marker.
 func TestSuggestionLine_NoColorUsesMarker(t *testing.T) {
 	ui := newColonUI(t)
-	ui.Theme.NoColor = true
+	// The theme is read by the drain goroutine while it paints, so the flip
+	// rides the UI loop like every production theme mutation does.
+	onUI(t, ui, func() { ui.Theme.NoColor = true })
 
 	sel := ui.suggestionLine(command.Completion{Label: "steer", Desc: "Inject"}, true)
 	if !strings.HasPrefix(sel, "> ") || strings.Contains(sel, "[") {

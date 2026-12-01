@@ -2,6 +2,7 @@ package tui
 
 import (
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -49,9 +50,9 @@ func newQueuedApp(t *testing.T) (*App, func()) {
 	ui := New("test")
 	ui.bgDone = make(chan struct{})
 	ui.uiEventCh = make(chan uiEvent, uiEventQueueSize)
-	stop := make(chan struct{})
-	drainUIEvents(ui, stop)
-	return ui, func() { close(stop) }
+	stop := startDrainUIEvents(ui)
+	t.Cleanup(stop) // idempotent: the returned func may also be deferred
+	return ui, stop
 }
 
 // saturate drives the app into the exact state enqueueUIEvent calls a drop —
@@ -84,7 +85,13 @@ func saturate(t *testing.T, ui *App) func() {
 		ui.fallbackWaiters <- struct{}{}
 	}
 
-	return func() {
+	// Releasing is idempotent because it also runs at cleanup: a test that
+	// fails before calling the returned func would otherwise leave the
+	// consumer parked inside its event, and the harness joins that consumer
+	// at cleanup (drainUIEvents stops it and waits for the goroutine to
+	// exit), which would hang instead of reporting the failure.
+	var once sync.Once
+	release := func() {
 		t.Helper()
 		close(releaseConsumer)
 		for i := 0; i < uiMaxDirectFallbacks; i++ {
@@ -101,6 +108,8 @@ func saturate(t *testing.T, ui *App) func() {
 			t.Fatalf("the UI queue did not drain: %d events left", n)
 		}
 	}
+	t.Cleanup(func() { once.Do(release) })
+	return func() { once.Do(release) }
 }
 
 // TestDroppedToolEndIsCountedAsDroppedEndNotSwept pins the accounting of a

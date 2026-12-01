@@ -1,15 +1,42 @@
 package tui
 
 import (
+	"sync"
 	"testing"
 	"time"
 )
 
-// drainUIEvents consumes the app's UI event queue and runs each fn
-// synchronously, standing in for the real tview main loop in tests.
-func drainUIEvents(ui *App, done <-chan struct{}) {
+// drainUIEvents starts the test stand-in for tview's main loop: a consumer
+// goroutine that runs each queued event fn synchronously.
+//
+// The consumer is JOINED at test cleanup (yaah-aamw). Signalling a stop
+// channel alone is not enough: the goroutine may be mid-paint inside
+// refreshMessages when the test body returns, and App.buildUI publishes the
+// package-level tview.Styles globals (PrimitiveBackgroundColor,
+// PrimaryTextColor) that every WordWrap reads — so a straggler still painting
+// one test's transcript races the NEXT test's App construction, and the race
+// detector attributes the report to whichever test happened to be running.
+func drainUIEvents(t *testing.T, ui *App) {
+	t.Helper()
+	t.Cleanup(startDrainUIEvents(ui))
+}
+
+// startDrainUIEvents starts the consumer and returns the func that stops it
+// and waits for it to exit. The func is idempotent, so a caller that registers
+// it as cleanup may also defer it.
+func startDrainUIEvents(ui *App) func() {
+	done := make(chan struct{})
+	exited := make(chan struct{})
 	go func() {
+		defer close(exited)
 		for {
+			// Check done before taking another event: an event left in
+			// the queue when the test ends must not be painted.
+			select {
+			case <-done:
+				return
+			default:
+			}
 			select {
 			case <-done:
 				return
@@ -20,6 +47,33 @@ func drainUIEvents(ui *App, done <-chan struct{}) {
 			}
 		}
 	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			close(done)
+			<-exited
+		})
+	}
+}
+
+// onUI runs fn on the UI loop and returns once it has run, so a test's model
+// writes serialize with the refresh the drain goroutine performs. Writing the
+// transcript (AddPrompt / EchoPendingPrompt / appendMessage) or the theme
+// straight from the test goroutine races that painter under -race (yaah-aamw);
+// production never does it — every mutation arrives through HandleEvent or a
+// queued update.
+func onUI(t *testing.T, ui *App, fn func()) {
+	t.Helper()
+	ran := make(chan struct{})
+	ui.queueUpdateCritical(func() {
+		defer close(ran)
+		fn()
+	})
+	select {
+	case <-ran:
+	case <-time.After(2 * time.Second):
+		t.Fatal("model write never reached the UI loop")
+	}
 }
 
 // probeEphemeral reads ephemeralMsg through the UI queue so the access
@@ -51,9 +105,7 @@ func TestSetEphemeral_StaleTimerDoesNotClearNewerMessage(t *testing.T) {
 	t.Cleanup(func() { ephemeralTTL = oldTTL })
 
 	ui := newTestUI()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.SetEphemeral("first")
 	time.Sleep(5 * time.Millisecond) // let gen-1 timer get close to firing
@@ -73,9 +125,7 @@ func TestSetEphemeral_ClearsAfterTTL(t *testing.T) {
 	t.Cleanup(func() { ephemeralTTL = oldTTL })
 
 	ui := newTestUI()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.SetEphemeral("only")
 	time.Sleep(3 * ephemeralTTL)

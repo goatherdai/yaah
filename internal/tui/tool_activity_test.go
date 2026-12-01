@@ -48,9 +48,7 @@ func settleQueued(t *testing.T, ui *App) {
 
 func TestConcurrentToolsKeepTheOverlayUntilTheLastEnd(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(activityStart("run1.1", 1, "bash"))
 	ui.HandleEvent(activityStart("run1.2", 2, "read"))
@@ -77,9 +75,7 @@ func TestConcurrentToolsKeepTheOverlayUntilTheLastEnd(t *testing.T) {
 // instead, and the end must reveal it.
 func TestReasoningTickDuringAToolKeepsTheOverlayAndItsBase(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(activityStart("run1.1", 1, "bash"))
 	waitForUI(t, ui, func() bool { return ui.ActivityState() == activity.Tool }, "the start did not raise the overlay")
@@ -100,9 +96,7 @@ func TestReasoningTickDuringAToolKeepsTheOverlayAndItsBase(t *testing.T) {
 // leak into the next turn's label.
 func TestDoneClearsTheInFlightSet(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(activityStart("run1.1", 1, "bash"))
 	ui.HandleEvent(activityStart("run1.2", 2, "read"))
@@ -123,9 +117,7 @@ func TestDoneClearsTheInFlightSet(t *testing.T) {
 // pop the other call's overlay.
 func TestDelegatePairDoesNotTouchTheToolOverlay(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(activityStart("run1.0", 9, "bash"))
 	ui.HandleEvent(activityStart("run1.1", 1, "delegate"))
@@ -144,9 +136,7 @@ func TestDelegatePairDoesNotTouchTheToolOverlay(t *testing.T) {
 // popped whatever overlay was up.)
 func TestToolEndDoesNotPopAnotherOverlay(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(activityStart("run1.1", 1, "bash"))
 	waitForUI(t, ui, func() bool { return ui.ActivityState() == activity.Tool }, "the start did not raise the overlay")
@@ -172,9 +162,7 @@ func TestToolEndDoesNotPopAnotherOverlay(t *testing.T) {
 // (which would make the label depend on event order).
 func TestQuestionResolvedDuringADelegateLandsOnTheDelegate(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(activityStart("run1.0", 9, "bash"))
 	ui.HandleEvent(&agent.SubAgentStartEvent{SubAgentID: "sa1", Role: "developer", Prompt: "p"})
@@ -222,9 +210,7 @@ func TestToolActivityDetailNames(t *testing.T) {
 // longer exists.
 func TestStopDoesNotResurrectTheToolOverlay(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(activityStart("run1.1", 1, "bash"))
 	ui.HandleEvent(activityStart("run1.2", 2, "read"))

@@ -14,9 +14,7 @@ import (
 // DoneEvent seals it terminal with the interrupted marker.
 func TestDoneEventSweepsStuckToolBlocks(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(&agent.ToolStartEvent{Key: "run1.1", ID: 7, Name: "bash", Args: `{"command":"ls"}`})
 	ui.HandleEvent(&agent.DoneEvent{Response: "done", ContextWindow: 8000})
@@ -34,9 +32,7 @@ func TestDoneEventSweepsStuckToolBlocks(t *testing.T) {
 // turn-end sweep.
 func TestDoneEventLeavesSettledBlocks(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(&agent.ToolStartEvent{Key: "run1.1", ID: 1, Name: "read", Args: `{"path":"a"}`})
 	ui.HandleEvent(&agent.ToolEndEvent{Key: "run1.1", ID: 1, Name: "read", Args: `{"path":"a"}`, Result: "ok", Duration: time.Millisecond})
@@ -55,9 +51,7 @@ func TestDoneEventLeavesSettledBlocks(t *testing.T) {
 // drift is surfaced on the orphan counter instead.
 func TestUnmatchedToolEndIsCountedNotFatal(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(&agent.ToolEndEvent{Key: "run1.999", ID: 999, Name: "read", Args: `{}`, Result: "ok", Duration: time.Millisecond})
 	ui.HandleEvent(&agent.DoneEvent{Response: "all settled", ContextWindow: 8000})

@@ -76,9 +76,7 @@ func TestEscapeArmExpires(t *testing.T) {
 // was issued — and the driver hook fires exactly once.
 func TestRequestStopEchoesAndFires(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	stops := 0
 	ui.Hooks.OnStop = func() { stops++ }
@@ -119,9 +117,7 @@ func TestCmdStopRefusesWhenIdle(t *testing.T) {
 // error dialog — the "context canceled" modal was the yaah-ny97 AC.
 func TestDoneEventInterruptedSealsWithoutDialog(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(&agent.DoneEvent{Response: "the partial answer", Interrupted: true, ContextWindow: 8000})
 
@@ -144,9 +140,7 @@ func TestDoneEventInterruptedSealsWithoutDialog(t *testing.T) {
 // classification, not a blanket silence — a real run error still surfaces.
 func TestDoneEventErrorStillOpensDialog(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(&agent.DoneEvent{Response: "", Error: "provider exploded", ContextWindow: 8000})
 
@@ -198,9 +192,7 @@ func TestCtrlCInModalKeepsEscapeHatch(t *testing.T) {
 // partial, the DoneEvent must not paint it a second time.
 func TestStopEchoDoesNotDuplicateSealedPartial(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(&agent.TokenDeltaEvent{Text: "the partial"})
 	ui.queueUpdate(func() { ui.requestStop() })

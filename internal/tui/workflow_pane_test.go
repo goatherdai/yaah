@@ -172,9 +172,7 @@ func TestWorkflowBusy_DrivesAndClears(t *testing.T) {
 // verdict lives in the Workflow pane, not the block's error state).
 func TestWorkflowRunToolSealsDone(t *testing.T) {
 	ui := newTestUI()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(&agent.ToolStartEvent{Key: "run1.1", ID: 1, Name: "workflow_run", Args: `{"spec":"x"}`})
 	waitForUI(t, ui, func() bool {
