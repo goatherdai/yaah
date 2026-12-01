@@ -48,7 +48,12 @@ const modalPageName = "question_modal"
 // (Theme.SurroundFgColor): the old hardcoded white was invisible on a light
 // surround. The header keeps its yellow accent and the selected-item colors
 // stay fixed, both readable in every variant.
-func Show(app *tview.Application, pages *tview.Pages, header, questionText string, opts []struct{ Label, Description string }, multiple bool, onAnswer func(Answer), mainText tcell.Color) {
+//
+// The returned expire removes the modal without answering, reporting whether
+// it was still open: the asker stopped waiting (timeout, cancelled run), so
+// the dialog must not stay on screen looking answerable (yaah-i8a8). Call it
+// on the UI goroutine; focus bookkeeping belongs to the caller.
+func Show(app *tview.Application, pages *tview.Pages, header, questionText string, opts []struct{ Label, Description string }, multiple bool, onAnswer func(Answer), mainText tcell.Color) (expire func() bool) {
 	m := &Modal{
 		app:      app,
 		pages:    pages,
@@ -66,6 +71,13 @@ func Show(app *tview.Application, pages *tview.Pages, header, questionText strin
 	m.build()
 	pages.AddPage(modalPageName, m.flex, true, true)
 	app.SetFocus(m.list)
+	return func() bool {
+		if !pages.HasPage(modalPageName) {
+			return false
+		}
+		pages.RemovePage(modalPageName)
+		return true
+	}
 }
 
 func (m *Modal) build() {

@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"sync"
+
 	"github.com/gdamore/tcell/v2"
 	"github.com/goatherdai/yaah/internal/tui/components/agentpicker"
 	"github.com/goatherdai/yaah/internal/tui/components/approval"
@@ -41,18 +43,24 @@ func (t *App) endModal() {
 }
 
 // ShowQuestion displays a question modal and returns answers via channel.
-func (t *App) ShowQuestion(header, questionText string, opts []struct{ Label, Description string }, multiple bool, onAnswer func(question.Answer)) {
+// The returned expire dismisses the modal without answering when the asker
+// stops waiting (yaah-i8a8); it is safe to call from any goroutine and is a
+// no-op once the user has answered.
+func (t *App) ShowQuestion(header, questionText string, opts []struct{ Label, Description string }, multiple bool, onAnswer func(question.Answer)) (expire func()) {
 	t.beginModal()
-	question.Show(t.App, t.Pages, header, questionText, opts, multiple, func(a question.Answer) {
+	componentExpire := question.Show(t.App, t.Pages, header, questionText, opts, multiple, func(a question.Answer) {
 		t.endModal()
 		if onAnswer != nil {
 			onAnswer(a)
 		}
 	}, t.Theme.SurroundFgColor())
+	return t.promptExpire(componentExpire, "question expired — no answer is being waited for")
 }
 
-// ShowApproval displays an approval modal and returns via callback.
-func (t *App) ShowApproval(name, args string, onAnswer func(bool)) {
+// ShowApproval displays an approval modal and returns via callback. The
+// returned expire dismisses the modal when the asker stops waiting
+// (yaah-i8a8); the late denial it may deliver is never read.
+func (t *App) ShowApproval(name, args string, onAnswer func(bool)) (expire func()) {
 	t.beginModal()
 	done := func(ok bool) {
 		t.endModal()
@@ -61,11 +69,33 @@ func (t *App) ShowApproval(name, args string, onAnswer func(bool)) {
 		}
 	}
 	if t.ShowApprovalFn != nil {
-		t.ShowApprovalFn(name, args, done)
-		return
+		// A custom approval UI owns its dismissal; the only lever is its
+		// done callback. One-shot it so expiry after a real decision cannot
+		// double-release the modal layer.
+		var once sync.Once
+		oneShot := func(ok bool) { once.Do(func() { done(ok) }) }
+		t.ShowApprovalFn(name, args, oneShot)
+		return func() { t.queueUpdate(func() { oneShot(false) }) }
 	}
-	approval.Show(t.App, t.Pages, name, args, done,
+	componentExpire := approval.Show(t.App, t.Pages, name, args, done,
 		t.Theme.SurroundColor(), t.Theme.SurroundFgColor(), t.accentColor())
+	return t.promptExpire(componentExpire, "approval expired — the call was denied by timeout")
+}
+
+// promptExpire wraps a component's expire into a goroutine-safe dismissal:
+// it runs on the UI queue, releases the modal layer and the activity overlay
+// only if the dialog was actually still open, and says so ephemerally. A
+// dialog the user already answered is untouched (yaah-i8a8).
+func (t *App) promptExpire(componentExpire func() bool, notice string) func() {
+	return func() {
+		t.queueUpdate(func() {
+			if componentExpire() {
+				t.endModal()
+				t.restoreActivity()
+				t.SetEphemeral(notice)
+			}
+		})
+	}
 }
 
 // accentColor is the yellow-role accent the modals use for their headers: the

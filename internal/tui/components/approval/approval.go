@@ -30,7 +30,12 @@ const modalPageName = "approval_modal"
 //	     light one). tcell.ColorDefault, which NO_COLOR resolves it to,
 //	     renders the header untagged instead of pinning a colour over the
 //	     terminal's own.
-func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswer func(bool), bg, fg, accent tcell.Color) {
+//
+// The returned expire removes the modal without deciding, reporting whether
+// it was still open: the asker stopped waiting (timeout, cancelled run), so
+// the dialog must not stay on screen looking decidable (yaah-i8a8). Call it
+// on the UI goroutine; focus bookkeeping belongs to the caller.
+func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswer func(bool), bg, fg, accent tcell.Color) (expire func() bool) {
 	text := fmt.Sprintf("%s\n\n"+
 		"%s %s\n"+
 		"%s %s\n\n"+
@@ -65,4 +70,11 @@ func Show(app *tview.Application, pages *tview.Pages, name, args string, onAnswe
 
 	pages.AddPage(modalPageName, modal, false, true)
 	app.SetFocus(modal)
+	return func() bool {
+		if !pages.HasPage(modalPageName) {
+			return false
+		}
+		pages.RemovePage(modalPageName)
+		return true
+	}
 }

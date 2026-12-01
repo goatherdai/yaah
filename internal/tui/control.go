@@ -17,6 +17,19 @@ import (
 	"github.com/goatherdai/yaah/internal/tui/transcript"
 )
 
+// watchPromptDone dismisses a prompt's modal when the asker stops waiting
+// (answer landed, decision timeout, cancelled run, surface gone). A nil Done
+// keeps the pre-yaah-i8a8 behavior for producers that do not set one.
+func watchPromptDone(done <-chan struct{}, expire func()) {
+	if done == nil || expire == nil {
+		return
+	}
+	go func() {
+		<-done
+		expire()
+	}()
+}
+
 func (t *App) handleControlMsg(msg control.Msg) {
 	switch m := msg.(type) {
 	case *control.Question:
@@ -29,18 +42,20 @@ func (t *App) handleControlMsg(msg control.Msg) {
 			opts[i].Description = o.Description
 		}
 		t.setActivity(activity.Asking, "")
-		t.ShowQuestion(m.Header, m.Question, opts, m.Multiple,
+		expire := t.ShowQuestion(m.Header, m.Question, opts, m.Multiple,
 			func(answer question.Answer) {
 				t.restoreActivity()
 				m.AnswerCh <- strings.Join(answer.Selected, ", ")
 			})
+		watchPromptDone(m.Done, expire)
 
 	case *control.Approval:
 		t.setActivity(activity.Approving, "")
-		t.ShowApproval(m.Name, m.Args, func(approved bool) {
+		expire := t.ShowApproval(m.Name, m.Args, func(approved bool) {
 			t.restoreActivity()
 			m.ApproveCh <- approved
 		})
+		watchPromptDone(m.Done, expire)
 
 	case *control.Continue:
 		t.setActivity(activity.Approving, "")

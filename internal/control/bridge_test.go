@@ -64,8 +64,8 @@ func TestAskQuestionsUndeliverable(t *testing.T) {
 		Header:  "Deploy",
 		Options: []tools.QuestionOption{{Label: "first"}, {Label: "second"}},
 	}}
-	if got := AskQuestions(context.Background(), surface, entries); len(got) != 1 || got[0] != "Deploy: first" {
-		t.Fatalf("answers = %v, want the first option", got)
+	if got := AskQuestions(context.Background(), surface, entries); len(got) != 1 || got[0] != "Deploy: first"+UnansweredNote {
+		t.Fatalf("answers = %v, want the marked first-option fallback", got)
 	}
 }
 
@@ -81,8 +81,8 @@ func TestAskQuestionsSurfaceGoneIsBounded(t *testing.T) {
 	if elapsed := time.Since(begin); elapsed > 2*time.Second {
 		t.Fatalf("AskQuestions waited %v on a surface that was gone", elapsed)
 	}
-	if len(got) != 1 || got[0] != "Solo: " {
-		t.Fatalf("answers = %v, want the empty fallback", got)
+	if len(got) != 1 || got[0] != "Solo: "+NoOptionsNote {
+		t.Fatalf("answers = %v, want the marked empty fallback", got)
 	}
 }
 
@@ -180,12 +180,12 @@ func TestAnswerFormatting(t *testing.T) {
 		t.Errorf("FormatAnswer = %q, want \"H: a\"", got)
 	}
 	withOption := tools.QuestionEntry{Header: "Deploy", Options: []tools.QuestionOption{{Label: "first"}}}
-	if got := FirstOptionAnswer(withOption); got != "Deploy: first" {
-		t.Errorf("FirstOptionAnswer = %q, want \"Deploy: first\"", got)
+	if got := FirstOptionAnswer(withOption); got != "Deploy: first"+UnansweredNote {
+		t.Errorf("FirstOptionAnswer = %q, want the marked first option", got)
 	}
 	empty := tools.QuestionEntry{Header: "Solo"}
-	if got := FirstOptionAnswer(empty); got != "Solo: " {
-		t.Errorf("FirstOptionAnswer = %q, want \"Solo: \"", got)
+	if got := FirstOptionAnswer(empty); got != "Solo: "+NoOptionsNote {
+		t.Errorf("FirstOptionAnswer = %q, want the marked empty fallback", got)
 	}
 }
 
@@ -206,7 +206,7 @@ func TestAskEachFallbackKeepsOneAnswerPerEntry(t *testing.T) {
 		},
 		FirstOptionAnswer,
 	)
-	want := []string{"one: picked", "two: "}
+	want := []string{"one: picked", "two: " + NoOptionsNote}
 	if len(answers) != len(want) {
 		t.Fatalf("answers = %v, want %v", answers, want)
 	}
@@ -266,8 +266,8 @@ func TestQuestionReleasesOnRunCancel(t *testing.T) {
 
 	select {
 	case got := <-answers:
-		if len(got) != 1 || got[0] != "Direction: left" {
-			t.Errorf("answers = %v, want the first-option fallback for an abandoned ask", got)
+		if len(got) != 1 || got[0] != "Direction: left"+UnansweredNote {
+			t.Errorf("answers = %v, want the marked first-option fallback for an abandoned ask", got)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("AskQuestions kept waiting after its run was cancelled")

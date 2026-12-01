@@ -3,13 +3,15 @@ package control
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/goatherdai/yaah/internal/tools"
 )
 
 // NewQuestion maps one question-tool entry onto the control-plane message a
-// surface renders, wiring the channel the answer is returned on.
-func NewQuestion(e tools.QuestionEntry, ch chan<- string) *Question {
+// surface renders, wiring the channel the answer is returned on and the
+// signal that the asker has stopped waiting (yaah-i8a8).
+func NewQuestion(e tools.QuestionEntry, ch chan<- string, done <-chan struct{}) *Question {
 	opts := make([]Option, len(e.Options))
 	for i, o := range e.Options {
 		opts[i] = Option{Label: o.Label, Description: o.Description}
@@ -20,6 +22,7 @@ func NewQuestion(e tools.QuestionEntry, ch chan<- string) *Question {
 		Options:  opts,
 		Multiple: e.Multiple,
 		AnswerCh: ch,
+		Done:     done,
 	}
 }
 
@@ -28,14 +31,24 @@ func FormatAnswer(header, answer string) string {
 	return fmt.Sprintf("%s: %s", header, answer)
 }
 
+// UnansweredNote marks a fallback answer as a default, not a user decision:
+// the model must be able to tell "the user chose A" from "nobody answered
+// and we guessed A" (yaah-i8a8).
+const UnansweredNote = " — no user answer; defaulted to first option"
+
+// NoOptionsNote marks a fallback for an entry that offered no options.
+const NoOptionsNote = " — no user answer; no options offered"
+
 // FirstOptionAnswer is the fallback for an entry that could not be put to the
 // user: the first declared option, or an empty answer when the entry offers
-// none. Answering beats blocking the turn on a surface that is gone.
+// none. Answering beats blocking the turn on a surface that is gone. The
+// answer is marked as a default so the model can pause and re-confirm
+// instead of acting on a guess as if it were a decision (yaah-i8a8).
 func FirstOptionAnswer(e tools.QuestionEntry) string {
 	if len(e.Options) > 0 {
-		return FormatAnswer(e.Header, e.Options[0].Label)
+		return FormatAnswer(e.Header, e.Options[0].Label) + UnansweredNote
 	}
-	return FormatAnswer(e.Header, "")
+	return FormatAnswer(e.Header, "") + NoOptionsNote
 }
 
 // AskFunc answers one question-tool entry. answered is false when the surface
@@ -77,10 +90,23 @@ func AskQuestions(ctx context.Context, s Surface, entries []tools.QuestionEntry)
 
 // askSurface offers one entry to the surface and waits for its answer.
 func askSurface(ctx context.Context, s Surface, e tools.QuestionEntry) (string, bool) {
+	return askSurfaceWithin(ctx, s, e, AnswerTimeout)
+}
+
+// askSurfaceWithin is askSurface with an explicit decision timeout, so a
+// test can exercise the timeout branch without waiting minutes for it.
+// Done is closed on every exit path — answered, timed out, cancelled, or
+// undeliverable — so the surface can dismiss the prompt it was shown
+// (yaah-i8a8).
+func askSurfaceWithin(ctx context.Context, s Surface, e tools.QuestionEntry, timeout time.Duration) (string, bool) {
 	ch := make(chan string, 1)
-	gone, ok := s.Send(NewQuestion(e, ch))
+	done := make(chan struct{})
+	gone, ok := s.Send(NewQuestion(e, ch, done))
 	if !ok {
+		close(done)
 		return "", false
 	}
-	return awaitAnswer(ctx, ch, gone, AnswerTimeout)
+	answer, answered := awaitAnswer(ctx, ch, gone, timeout)
+	close(done)
+	return answer, answered
 }

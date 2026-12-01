@@ -672,6 +672,12 @@ document.addEventListener('alpine:init', () => {
           case 'ctrl.approval':
             this.modal = {type:'approval', title:'Tool Approval', q:'', opts:[], multi:false, name:d.name, args:d.args||'', aid:d.id, err:''}
             this.$nextTick(() => this.openDialog()); break
+          case 'ctrl.question_expired':
+          case 'ctrl.approval_expired':
+            // The asker stopped waiting (timeout/cancel): dismiss the dialog
+            // so it cannot be answered into a channel nobody reads.
+            if (this.modal && this.modal.aid === d.id) { this.modal = null; this.closeDialog() }
+            break
           case 'ctrl.context':
             if (d.tokens && d.window) this.ctx = Math.min(Math.round(d.tokens / d.window * 100), 100); break
           case 'ctrl.todos':

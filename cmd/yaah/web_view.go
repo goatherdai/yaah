@@ -515,6 +515,22 @@ func awaitModal(ctx context.Context, am *answerMap, id string, ansCh <-chan stri
 	}
 }
 
+// awaitModalDone is awaitModal with the asker's stopped-waiting signal
+// (yaah-i8a8): when Done closes — decision timeout, cancelled run — the
+// wait ends and the caller tells the browser to dismiss the dialog, which
+// otherwise stays on screen looking answerable after the tool gave up.
+func awaitModalDone(ctx context.Context, am *answerMap, id string, ansCh <-chan string, done <-chan struct{}) (string, bool) {
+	defer am.cancel(id)
+	select {
+	case ans := <-ansCh:
+		return ans, true
+	case <-done:
+		return "", false
+	case <-ctx.Done():
+		return "", false
+	}
+}
+
 func forwardCtrl(ctx context.Context, ch <-chan control.Msg, v *sseView, am *answerMap, idGen *atomic.Int64) {
 	// This loop must never park on a pending answer. Every frame is delivered
 	// straight through and each prompt waits for its answer in its own
@@ -565,12 +581,16 @@ func forwardCtrl(ctx context.Context, ch <-chan control.Msg, v *sseView, am *ans
 				// answered. awaitModal still releases the id on every exit
 				// path, so the map cannot grow without bound.
 				answerCh := m.AnswerCh
+				done := m.Done
 				go func() {
-					if ans, ok := awaitModal(ctx, am, id, ansCh); ok {
+					if ans, ok := awaitModalDone(ctx, am, id, ansCh, done); ok {
 						answerCh <- ans
+					} else {
+						// The asker stopped waiting (or the stream died):
+						// dismiss the browser dialog so it cannot be answered
+						// into a channel nobody reads (yaah-i8a8).
+						v.write(marshalWire(sseWireEvent{Type: "ctrl.question_expired", ID: id}))
 					}
-					// Stream gone: the question tool's own timeout
-					// supplies the fallback.
 				}()
 			case *control.Approval:
 				id := fmt.Sprintf("q%d", idGen.Add(1))
@@ -581,9 +601,12 @@ func forwardCtrl(ctx context.Context, ch <-chan control.Msg, v *sseView, am *ans
 					CallID: m.CallID, Name: m.Name, Args: m.Args,
 				}))
 				approveCh := m.ApproveCh
+				done := m.Done
 				go func() {
-					if ans, ok := awaitModal(ctx, am, id, ansCh); ok {
+					if ans, ok := awaitModalDone(ctx, am, id, ansCh, done); ok {
 						approveCh <- (ans == "true")
+					} else {
+						v.write(marshalWire(sseWireEvent{Type: "ctrl.approval_expired", ID: id}))
 					}
 				}()
 			case *control.Continue:
