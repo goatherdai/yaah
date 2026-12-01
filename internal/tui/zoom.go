@@ -9,10 +9,10 @@ package tui
 // toggles (Ctrl+T, Ctrl+R, Ctrl+O) stay manual overrides layered on top of it,
 // with two deliberate limits: a manual EXPAND wins at any level that paints
 // the block, but LevelFull and above force every tool block expanded (Ctrl+T
-// cannot collapse one there), and LevelOutput/LevelSummary suppress tool and
-// reasoning items outright (no toggle reveals what the level hides). A
-// tri-state override that wins in both directions is a follow-up bead under
-// yaah-74ff.
+// cannot collapse one there), and the output level suppresses tool and
+// reasoning items outright (summary keeps one-line tool blocks but hides
+// reasoning; no toggle reveals what the level hides). A tri-state override
+// that wins in both directions is a follow-up bead under yaah-74ff.
 
 import (
 	"fmt"

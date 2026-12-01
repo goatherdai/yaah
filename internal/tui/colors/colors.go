@@ -49,9 +49,11 @@ const DefaultLevel = LevelSummary
 // MaxLevel is the top rung of the ladder.
 const MaxLevel = LevelEverything
 
-// ClampLevel folds n into the ladder's bounds. Every entry point (the
-// :zoom command, the key accelerators, Model.SetLevel) clamps rather than
-// rejecting, so "one step past the top" is a no-op instead of an error.
+// ClampLevel folds n into the ladder's bounds. Model.SetLevel and the
+// in/out step paths (the key accelerators and :zoom in|out) clamp, so "one
+// step past the top" is a no-op instead of an error; a numeric :zoom N
+// argument is validated against 0..4 and refused with a usage message
+// instead of clamped.
 func ClampLevel(n int) int {
 	switch {
 	case n < LevelOutput:

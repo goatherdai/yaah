@@ -14,8 +14,8 @@ sub-agent team, see [sub-agents.md](./sub-agents.md); for agent personas, see
   collapsible tool cards (`ctrl+t`)
 - A transcript zoom ladder: `ctrl+e` zooms in, `ctrl+y` zooms out, and
   `:zoom in|out|0..4` sets a level directly. Level 0 paints prompts and the
-  model's own text only, 1 (the default) adds one-line tool blocks, 2 adds
-  reasoning blocks and markers, 3 expands tool arguments and (already
+  model's own text only, 1 (the default) adds one-line tool blocks and turn
+  markers, 2 adds reasoning blocks, 3 expands tool arguments and (already
   truncated) results, and 4 reserves the full-fidelity tier. The active level
   is shown on the activity row (no tag means the default, level 1 summary).
   The manual toggles stay per-block overrides, except that full detail forces
