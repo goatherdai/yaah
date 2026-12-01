@@ -12,8 +12,7 @@ import (
 // truncated line.
 
 func TestToolStartEventKeepsTheRawArgs(t *testing.T) {
-	ui, stop := newQueuedApp(t)
-	defer stop()
+	ui := newQueuedApp(t)
 
 	const full = `{"path":"internal/tui/blocks.go","edits":[{"oldString":"a","newString":"b"}]}`
 	ui.HandleEvent(&agent.ToolStartEvent{

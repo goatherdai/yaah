@@ -1,25 +1,109 @@
 package tui
 
 import (
+	"sync"
 	"testing"
 	"time"
 )
 
-// drainUIEvents consumes the app's UI event queue and runs each fn
-// synchronously, standing in for the real tview main loop in tests.
-func drainUIEvents(ui *App, done <-chan struct{}) {
+// drainUIEvents starts the test stand-in for tview's main loop: a consumer
+// goroutine that runs each queued event fn synchronously.
+//
+// The consumer is JOINED at test cleanup (yaah-aamw). Signalling a stop
+// channel alone is not enough: the goroutine may be mid-paint inside
+// refreshMessages when the test body returns, and App.buildUI publishes the
+// package-level tview.Styles globals (PrimitiveBackgroundColor,
+// PrimaryTextColor) that every WordWrap reads — so a straggler still painting
+// one test's transcript races the NEXT test's App construction, and the race
+// detector attributes the report to whichever test happened to be running.
+func drainUIEvents(t *testing.T, ui *App) {
+	t.Helper()
+	t.Cleanup(startDrainUIEvents(t, ui))
+}
+
+// startDrainUIEvents starts the consumer and returns the func that stops it
+// and waits for it to exit. The func is idempotent and meant to run as a
+// t.Cleanup, NOT a defer: a test that also defers it would run the join before
+// the cleanups registered later (LIFO), and a queued fn parked behind a later
+// cleanup's release would then wedge the join (yaah-aamw, Robin review F1).
+// The join is bounded so a consumer still parked at cleanup fails the test
+// fast with a diagnostic instead of hanging the package until the go-test
+// timeout. The bounded join reports a straggler but cannot stop it: if it later
+// unblocks it would resume painting and race the next test's buildUI through
+// the shared tview.Styles globals. So any event capable of BLOCKING the
+// consumer must register a release cleanup that runs BEFORE this join (LIFO:
+// registered after it), exactly as saturate does — unpark first, then join
+// (yaah-aamw, Robin r2 Low).
+func startDrainUIEvents(t testing.TB, ui *App) func() {
+	t.Helper()
+	done := make(chan struct{})
+	exited := make(chan struct{})
 	go func() {
+		defer close(exited)
 		for {
+			// Check done before taking another event: an event left in
+			// the queue when the test ends must not be painted.
+			select {
+			case <-done:
+				return
+			default:
+			}
 			select {
 			case <-done:
 				return
 			case ev := <-ui.uiEventCh:
+				// A closed done wins over a queued event: select may pick either
+				// ready case, so re-check done before painting — else an event
+				// left at test end could run after the test finished (yaah-aamw,
+				// Robin r1 Low).
+				select {
+				case <-done:
+					return
+				default:
+				}
 				if ev.fn != nil {
 					ev.fn()
 				}
 			}
 		}
 	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			close(done)
+			select {
+			case <-exited:
+			case <-time.After(2 * time.Second):
+				t.Error("drain consumer still parked at cleanup: a queued fn blocked (register its release as an earlier cleanup)")
+			}
+		})
+	}
+}
+
+// onUI runs fn serialized with the drain goroutine's painting and returns once
+// it has run, so a test's model writes do not race that painter under -race
+// (yaah-aamw). Writing the transcript (AddPrompt / EchoPendingPrompt /
+// appendMessage) or the theme straight from the test goroutine races the
+// painter; production never does it — every mutation arrives through
+// HandleEvent or a queued update. The write rides queueUpdateCritical, which
+// serializes on the consumer while the managed queue has room; if the queue is
+// saturated the critical fallback may run fn off the consumer, so onUI is for
+// the empty-queue seeding the tests do, not for a saturated queue. A refused
+// enqueue fails loudly rather than surfacing later as a barrier timeout.
+func onUI(t *testing.T, ui *App, fn func()) {
+	t.Helper()
+	ran := make(chan struct{})
+	if !ui.queueUpdateCritical(func() {
+		defer close(ran)
+		fn()
+	}) {
+		t.Fatal("model write could not be enqueued on the UI loop")
+	}
+	select {
+	case <-ran:
+	case <-time.After(2 * time.Second):
+		t.Fatal("model write never reached the UI loop")
+	}
 }
 
 // probeEphemeral reads ephemeralMsg through the UI queue so the access
@@ -51,13 +135,11 @@ func TestSetEphemeral_StaleTimerDoesNotClearNewerMessage(t *testing.T) {
 	t.Cleanup(func() { ephemeralTTL = oldTTL })
 
 	ui := newTestUI()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
-	ui.SetEphemeral("first")
+	onUI(t, ui, func() { ui.SetEphemeral("first") })
 	time.Sleep(5 * time.Millisecond) // let gen-1 timer get close to firing
-	ui.SetEphemeral("second")
+	onUI(t, ui, func() { ui.SetEphemeral("second") })
 
 	// Wait well past both timers.
 	time.Sleep(3 * ephemeralTTL)
@@ -73,11 +155,9 @@ func TestSetEphemeral_ClearsAfterTTL(t *testing.T) {
 	t.Cleanup(func() { ephemeralTTL = oldTTL })
 
 	ui := newTestUI()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
-	ui.SetEphemeral("only")
+	onUI(t, ui, func() { ui.SetEphemeral("only") })
 	time.Sleep(3 * ephemeralTTL)
 
 	if got := probeEphemeral(t, ui); got != "" {

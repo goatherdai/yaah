@@ -22,9 +22,7 @@ import (
 // failure. The block must settle as Interrupted instead.
 func TestCancelledToolEndRendersInterrupted(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(&agent.ToolStartEvent{Key: "run1.1", ID: 1, Name: "read", Args: `{"path":"a"}`})
 	ui.HandleEvent(&agent.ToolEndEvent{
@@ -81,9 +79,7 @@ func TestCancelledEndBeforeItsStartSettlesInterrupted(t *testing.T) {
 // success path (yaah-77f1).
 func TestErrorOutcomeWithEmptyErrorRendersError(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(&agent.ToolStartEvent{Key: "run1.1", ID: 1, Name: "read", Args: `{"path":"a"}`})
 	ui.HandleEvent(&agent.ToolEndEvent{

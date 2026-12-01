@@ -21,9 +21,7 @@ func newColonUI(t *testing.T) *App {
 
 	ui := newTestUI()
 	ui.App.SetFocus(ui.Input) // the composer holds the keys while typing
-	done := make(chan struct{})
-	drainUIEvents(ui, done)
-	t.Cleanup(func() { close(done) })
+	drainUIEvents(t, ui)
 	return ui
 }
 

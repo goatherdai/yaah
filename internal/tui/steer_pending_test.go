@@ -74,9 +74,7 @@ func waitPending(t *testing.T, ui *App, class transcript.PromptClass, want int) 
 func newPendingUI(t *testing.T) *App {
 	t.Helper()
 	ui := newTestUI()
-	done := make(chan struct{})
-	drainUIEvents(ui, done)
-	t.Cleanup(func() { close(done) })
+	drainUIEvents(t, ui)
 	return ui
 }
 
@@ -85,7 +83,7 @@ func newPendingUI(t *testing.T) *App {
 // buffer, so it must not render as a delivered prompt.
 func TestEchoPendingPrompt_SteerRendersPendingIcon(t *testing.T) {
 	ui := newPendingUI(t)
-	ui.EchoPendingPrompt("keep it short", transcript.PromptSteer)
+	onUI(t, ui, func() { ui.EchoPendingPrompt("keep it short", transcript.PromptSteer) })
 
 	pending, settled, painted := probePending(t, ui, transcript.PromptSteer)
 	if pending != 1 || settled != 0 {
@@ -107,8 +105,10 @@ func TestEchoPendingPrompt_SteerRendersPendingIcon(t *testing.T) {
 // buffer in one pass, so the notice covers every queued steer.
 func TestSettlePendingPrompt_BulkSteerDrainSettlesAll(t *testing.T) {
 	ui := newPendingUI(t)
-	ui.EchoPendingPrompt("first steer", transcript.PromptSteer)
-	ui.EchoPendingPrompt("second steer", transcript.PromptSteer)
+	onUI(t, ui, func() {
+		ui.EchoPendingPrompt("first steer", transcript.PromptSteer)
+		ui.EchoPendingPrompt("second steer", transcript.PromptSteer)
+	})
 	if pending, _, _ := probePending(t, ui, transcript.PromptSteer); pending != 2 {
 		t.Fatalf("pending steer rows = %d, want 2", pending)
 	}
@@ -134,7 +134,7 @@ func TestSettlePendingPrompt_BulkSteerDrainSettlesAll(t *testing.T) {
 // ingestion notice settles it, and a steer notice leaves it pending.
 func TestSettlePendingPrompt_FollowUpIngest(t *testing.T) {
 	ui := newPendingUI(t)
-	ui.EchoPendingPrompt("and then check the logs", transcript.PromptFollowUp)
+	onUI(t, ui, func() { ui.EchoPendingPrompt("and then check the logs", transcript.PromptFollowUp) })
 
 	// A steer drain says nothing about the follow-up queue.
 	ui.HandleEvent(&agent.SteerIngestedEvent{Count: 1})
@@ -156,7 +156,7 @@ func TestSettlePendingPrompt_FollowUpIngest(t *testing.T) {
 // queued classes: a submitted prompt is delivered immediately and stays 🍖.
 func TestAddPrompt_TypedPromptIsNeverPending(t *testing.T) {
 	ui := newPendingUI(t)
-	ui.AddPrompt("what changed?")
+	onUI(t, ui, func() { ui.AddPrompt("what changed?") })
 
 	pending, settled, painted := probePending(t, ui, transcript.PromptUser)
 	if pending != 0 || settled != 1 {

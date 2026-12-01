@@ -76,9 +76,7 @@ func TestEscapeArmExpires(t *testing.T) {
 // was issued — and the driver hook fires exactly once.
 func TestRequestStopEchoesAndFires(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	stops := 0
 	ui.Hooks.OnStop = func() { stops++ }
@@ -119,9 +117,7 @@ func TestCmdStopRefusesWhenIdle(t *testing.T) {
 // error dialog — the "context canceled" modal was the yaah-ny97 AC.
 func TestDoneEventInterruptedSealsWithoutDialog(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(&agent.DoneEvent{Response: "the partial answer", Interrupted: true, ContextWindow: 8000})
 
@@ -130,7 +126,11 @@ func TestDoneEventInterruptedSealsWithoutDialog(t *testing.T) {
 		return strings.Contains(painted, "the partial answer") && strings.Contains(painted, "◌ interrupted")
 	}, "the interrupted seal marker never landed under the partial")
 
-	ui.queueUpdate(func() {
+	// Waited, not fire-and-forget: the done-first drain consumer drops events
+	// still queued when cleanup closes done, so a bare queueUpdate assertion
+	// here could be silently skipped (yaah-aamw, Robin r2 Medium). onUI blocks
+	// until the check has run on the UI loop.
+	onUI(t, ui, func() {
 		if ui.Pages.HasPage("error_dialog") {
 			t.Error("an interrupted run opened the error dialog")
 		}
@@ -144,9 +144,7 @@ func TestDoneEventInterruptedSealsWithoutDialog(t *testing.T) {
 // classification, not a blanket silence — a real run error still surfaces.
 func TestDoneEventErrorStillOpensDialog(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(&agent.DoneEvent{Response: "", Error: "provider exploded", ContextWindow: 8000})
 
@@ -198,9 +196,7 @@ func TestCtrlCInModalKeepsEscapeHatch(t *testing.T) {
 // partial, the DoneEvent must not paint it a second time.
 func TestStopEchoDoesNotDuplicateSealedPartial(t *testing.T) {
 	ui := gateApp()
-	done := make(chan struct{})
-	defer close(done)
-	drainUIEvents(ui, done)
+	drainUIEvents(t, ui)
 
 	ui.HandleEvent(&agent.TokenDeltaEvent{Text: "the partial"})
 	ui.queueUpdate(func() { ui.requestStop() })
@@ -213,7 +209,9 @@ func TestStopEchoDoesNotDuplicateSealedPartial(t *testing.T) {
 		return strings.Contains(ui.tr.PaintedText(), "◌ interrupted")
 	}, "the seal marker never landed")
 
-	ui.queueUpdate(func() {
+	// Waited via onUI so the done-first drain cannot drop this final check
+	// (yaah-aamw, Robin r2 Medium).
+	onUI(t, ui, func() {
 		if got := strings.Count(ui.tr.PaintedText(), "the partial"); got != 1 {
 			t.Errorf("the partial rendered %d times, want exactly 1", got)
 		}
