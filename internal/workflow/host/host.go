@@ -1051,12 +1051,15 @@ func resolvedWorkspaceRoot(requested, recorded string) string {
 }
 
 // defaultArtifactRoot is <workspace>/.yaah/workflow-artifacts/<run-id>/. The
-// workspace is the caller's when it named one and the process working
-// directory otherwise, and the run id is reduced to a single path segment: an id
-// the caller wrote (--run-id) must not steer a write out of the .yaah state
-// tree. An empty answer means no directory could be named — an unusable
-// workspace or a run id with no path-safe content — and the caller then reports
-// the artifact it skipped rather than writing somewhere it cannot name.
+// workspace is the caller's when it named one; the production callers
+// (Execute/Resume) resolve it up front via resolvedWorkspaceRoot, so the
+// process-working-directory fallback below is reached only by a direct caller
+// that passes an empty workspace (and the unit test that pins it). The run id
+// is reduced to a single path segment: an id the caller wrote (--run-id) must
+// not steer a write out of the .yaah state tree. An empty answer means no
+// directory could be named — an unusable workspace or a run id with no
+// path-safe content — and the caller then reports the artifact it skipped
+// rather than writing somewhere it cannot name.
 func defaultArtifactRoot(workspace, runID string) string {
 	segment, ok := artifactRunSegment(runID)
 	if !ok {

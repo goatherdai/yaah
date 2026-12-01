@@ -2,17 +2,19 @@ package store
 
 // workspace_root_test.go pins the additive workspace-root column (yaah-vzsw)
 // against the adapter's own persistence: the run's tree must survive a round
-// trip, and a record written before the field existed must read back as
-// "unrecorded" rather than as some invented directory.
+// trip, and an unrecorded value must read back as "unrecorded" rather than as
+// some invented directory. (The ALTER that upgrades a real pre-column database
+// is exercised by memory.TestMigrateAddsWorkflowWorkspaceRoot; testStore opens
+// a fresh schema, where the column already exists.)
 
 import (
 	"testing"
 )
 
-// TestWorkspaceRootEmptyForALegacyCheckpoint pins the compatibility half of the
-// migration: an old checkpoint carries no workspace root, the column defaults to
-// ”, and the adapter reports exactly that — an empty string, never an invented
-// path — so the caller's process-cwd fallback stays in charge.
+// TestWorkspaceRootEmptyForALegacyCheckpoint pins the adapter's compatibility
+// half: a checkpoint saved with no workspace root reads back as exactly that —
+// an empty string, never an invented path — so the caller's process-cwd
+// fallback stays in charge.
 func TestWorkspaceRootEmptyForALegacyCheckpoint(t *testing.T) {
 	st := testStore(t)
 	ctx := t.Context()

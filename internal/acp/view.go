@@ -107,10 +107,12 @@ func (v *View) currentCompactionID(sessionID string) string {
 // compaction_summary_chunk's content blocks ARE the compaction's summary
 // (see CompactionSummaryChunk), so a pass that produced one streams that
 // text verbatim — the stats line standing in for it was the bug
-// (yaah-eb3l). The shared stats line follows as the card's detail line,
-// the same header/summary/detail split the TUI and web cards render
-// (yaah-i19k), because the structured tally in the completed update's
-// _meta is not something a client renders. A pass with no summary to show
+// (yaah-eb3l). The shared stats line follows as the card's trailing detail
+// line, because the structured tally in the completed update's _meta is not
+// something a client renders. (TUI and web show the same three pieces but
+// fold the detail into the header ahead of the summary, yaah-i19k; here the
+// header rides the start update, so the detail lands after the body.) A pass
+// with no summary to show
 // — the heuristic trim fallback, or a pass that dropped nothing — falls
 // back to the stats line alone: the start event already opened the card
 // (start and done are a must-deliver pair), so the chunk must still carry

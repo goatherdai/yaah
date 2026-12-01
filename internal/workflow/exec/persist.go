@@ -311,13 +311,11 @@ func Resume(g *ir.Graph, rt Runtime, cfg Config, cp Checkpoint) (*Run, error) {
 	if r.specPath == "" {
 		r.specPath = cp.SpecPath
 	}
-	// The run's own tree comes back with it when the caller named none: the
-	// artifacts a resume repairs belong where the ORIGINAL run wrote them, not
-	// in the resume process's directory (yaah-vzsw). An empty record declines
-	// the substitution, leaving today's cwd fallback in place.
-	if r.workspaceRoot == "" {
-		r.workspaceRoot = cp.WorkspaceRoot
-	}
+	// WorkspaceRoot is informational to the scheduler (see Config): the caller
+	// that decides where artifacts go resolves it — host.Resume reads the
+	// recorded root and passes it back in cfg.WorkspaceRoot — so unlike
+	// specHash/specPath there is no copy-back here; one owner, one rule
+	// (yaah-vzsw, yaah-dspn review).
 	if err := r.install(cp); err != nil {
 		return nil, err
 	}

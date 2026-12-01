@@ -307,14 +307,17 @@ func (p *SessionPersister) dropToolResultsFrom(n int) {
 //
 // Serialization invariant (yaah-dspn): the snapshot/delete/archive/re-persist
 // below are separate statements with no transaction of their own. They are
-// safe because compaction runs under the session's run gate (runMu) — manual
-// :compact TryLocks it too — so within a process rebases are serialized and a
-// concurrent writer cannot slip between GetMessages and DeleteMessagesFrom,
-// nor can two compactions compute the same archive generation. Cross-process
-// compaction of the SAME session is not a supported flow; the archive is
-// display-only and best-effort, so even an unsynchronized writer would degrade
-// to truncated resume scrollback, not lose conversation data. A broad
-// transaction is therefore deliberately not added; the run gate is the guard.
+// safe because both rebase callers — context rollover and the LLM's
+// overflow-recovery trim (llm.Client.OnMessagesReplaced) — run inside a prompt
+// run that holds the session's run gate (runMu); manual :compact TryLocks it
+// too. So within a process rebases are serialized and a concurrent writer
+// cannot slip between GetMessages and DeleteMessagesFrom, nor can two
+// compactions compute the same archive generation. Any new rebase caller must
+// uphold the same gate. Cross-process compaction of the SAME session is not a
+// supported flow; the archive is display-only and best-effort, so even an
+// unsynchronized writer would degrade to truncated resume scrollback, not lose
+// conversation data. A broad transaction is therefore deliberately not added;
+// the run gate is the guard.
 func (p *SessionPersister) Rebase(msgs []types.Message) {
 	if p.db == nil {
 		p.msgIdx = len(msgs)
@@ -440,11 +443,12 @@ func fingerprint(m memory.Message) rowFingerprint {
 //     than preserve them (a kept tail may still begin with a prior rollover's
 //     note, which is why the window is then EXTENDED backwards over leading
 //     system rows instead of stopping short).
-//   - The identity prompt is stripped from the dropped prefix: every rebase
-//     re-installs it verbatim, so archiving it would only duplicate the row
-//     (the resume projection skips non-carrier system rows) — and it would
-//     turn a rebase that dropped nothing but the prompt into a spurious
-//     generation.
+//   - The common leading system carriers (the identity prompt, and any
+//     rollover notice the baseline re-installs verbatim) are stripped from the
+//     dropped prefix: archiving a row the baseline still carries would only
+//     duplicate it (the resume projection skips non-carrier system rows) — and
+//     it would turn a rebase that dropped nothing but those carriers into a
+//     spurious generation.
 func splitDropped(old, baseline []memory.Message) []memory.Message {
 	if len(old) == 0 || len(baseline) == 0 {
 		return nil
