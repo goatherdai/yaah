@@ -79,6 +79,59 @@ func TestSweepRunningTools_MarksDirty(t *testing.T) {
 	}
 }
 
+// TestStopEchoSettlesInPlace pins the stop line's single-row transition
+// (yaah-e4j8): the row renders pending until the interrupt lands, then takes
+// its terminal text on the SAME item, so the log never grows a second marker.
+// A second demand while the row is still pending reuses it, and the stop row
+// never enters the prompt index (it is chrome, not input).
+func TestStopEchoSettlesInPlace(t *testing.T) {
+	th := colors.NewDarkTheme()
+	m := NewModel(&th)
+	m.Append(TextItem("before"))
+	m.Repaint(80)
+
+	if !m.BeginStopEcho("◌ interrupting", "⏹ interrupted") {
+		t.Fatal("BeginStopEcho wrote no row")
+	}
+	m.Repaint(80)
+	if got := m.PaintedText(); !strings.Contains(got, "◌ interrupting") || strings.Contains(got, "⏹ interrupted") {
+		t.Fatalf("pending stop row not painted pending: %q", got)
+	}
+	if m.Len() != 2 {
+		t.Fatalf("Len = %d, want 2", m.Len())
+	}
+	if got := m.PromptIndices(); len(got) != 0 {
+		t.Fatalf("the stop row entered the prompt index (sticky-header anchors): %v", got)
+	}
+
+	// One stop, one row: a second demand on a row that is still pending reuses
+	// it instead of stacking another line.
+	if m.BeginStopEcho("◌ interrupting", "⏹ interrupted") {
+		t.Fatal("a second BeginStopEcho stacked another stop row")
+	}
+	if m.Len() != 2 {
+		t.Fatalf("a second demand grew the log: Len = %d, want 2", m.Len())
+	}
+
+	if n := m.SealStopEcho(); n != 1 {
+		t.Fatalf("SealStopEcho settled %d rows, want 1", n)
+	}
+	m.Repaint(80)
+	got := m.PaintedText()
+	if strings.Contains(got, "◌ interrupting") {
+		t.Fatalf("the pending rendering survived the settle: %q", got)
+	}
+	if n := strings.Count(got, "⏹ interrupted"); n != 1 {
+		t.Fatalf("terminal stop row painted %d times, want exactly 1: %q", n, got)
+	}
+	if m.Len() != 2 {
+		t.Fatalf("settling appended an item: Len = %d, want 2", m.Len())
+	}
+	if n := m.SealStopEcho(); n != 0 {
+		t.Fatalf("second SealStopEcho settled %d rows, want 0", n)
+	}
+}
+
 // TestTrimRetained pins the bounded-retention rewrite (yaah-i19k, Robin
 // round 2): the newest keep items survive, the oldest are dropped, the
 // prompt index list is rebuilt for the shifted indices, and a keep at or

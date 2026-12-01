@@ -68,6 +68,14 @@ type Item struct {
 	// display width instead of painting the raw text.
 	Markdown bool
 
+	// stopPending marks the stop echo row while the interrupt it announced is
+	// still in flight, and stopSettled is the text that row takes once the
+	// interrupt lands (see BeginStopEcho / SealStopEcho). The pair is the stop
+	// line's whole state: one row, settled in place, never a second marker
+	// appended under it.
+	stopPending bool
+	stopSettled string
+
 	// gen bumps whenever the item's block mutates in place (tool end or
 	// error, expand toggles), so the wrap and markdown caches re-render it.
 	gen int
@@ -214,6 +222,18 @@ func PromptItem(display, input string) Item {
 // (notices, markers).
 func TextItem(text string) Item {
 	return Item{Item: messages.Item{Text: text}}
+}
+
+// stopEchoItem builds the stop echo row: chrome text that reads as the
+// interrupt in flight until SealStopEcho settles it to settled. It is
+// deliberately NOT a prompt — a stop is not input, so it must not anchor the
+// sticky header pin (promptIdxs) or replay as a user question.
+func stopEchoItem(pending, settled string) Item {
+	return Item{
+		Item:        messages.Item{Text: pending},
+		stopPending: true,
+		stopSettled: settled,
+	}
 }
 
 // MarkdownItem builds an assistant-response item: raw markdown, rendered

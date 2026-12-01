@@ -297,13 +297,15 @@ func (t *App) HandleEvent(event agent.Event) {
 			if !flushed && !echoFlushed && e.Response != "" {
 				t.addAssistantResponse(e.Response)
 			}
-			// A deliberate stop seals with the interrupted marker
-			// (yaah-ny97): the partial is already in the transcript —
-			// streamed, or just appended above — so the run's end is
-			// recorded, not raised as a "context canceled" error.
-			if e.Interrupted {
-				t.sealInterrupted()
-			}
+			// The stop line settles in place (yaah-e4j8, yaah-ny97): the
+			// row that has read "interrupting" since the halt was
+			// requested takes the terminal rendering on the same line, so
+			// a deliberate stop is recorded once instead of twice. The
+			// turn end settles it whether or not the interrupt landed —
+			// "interrupting" must never outlive its turn — and an
+			// interrupted end with no echo behind it (a driver-side abort
+			// never called requestStop) still records the run's end.
+			t.settleStopEcho(e.Interrupted)
 			if e.Error != "" {
 				t.showErrorDialog("Error", e.Error)
 			}

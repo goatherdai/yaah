@@ -134,6 +134,50 @@ func (m *Model) SettlePendingPrompts(class PromptClass) int {
 	return settled
 }
 
+// BeginStopEcho appends the stop echo row: chrome text reading as pending
+// (the interrupt is being delivered) until SealStopEcho settles it to settled.
+// It reports whether a new row was written.
+//
+// One stop shows one row: while a stop row is still pending a second demand
+// (:stop, or a repeated Esc pair on an arm already spent) reuses that row
+// instead of stacking another line under it. The row is deliberately not a
+// prompt — a stop is not input, so it must not enter promptIdxs and anchor the
+// sticky header (yaah-e4j8).
+func (m *Model) BeginStopEcho(pending, settled string) bool {
+	for i := range m.items {
+		if m.items[i].stopPending {
+			return false
+		}
+	}
+	m.Append(stopEchoItem(pending, settled))
+	return true
+}
+
+// SealStopEcho settles every pending stop echo row to its terminal rendering in
+// place — the row that read "interrupting" reads "interrupted" on the same line,
+// the chevron-to-terminal transition a tool block makes — and reports how many
+// rows it settled. Zero means no stop was echoed (a driver-side abort that never
+// went through the view's stop request), so the caller decides whether the run's
+// end still needs recording.
+func (m *Model) SealStopEcho() int {
+	settled := 0
+	for i := range m.items {
+		it := &m.items[i]
+		if !it.stopPending {
+			continue
+		}
+		it.Text = it.stopSettled
+		it.stopPending = false
+		it.stopSettled = ""
+		it.gen++
+		settled++
+	}
+	if settled > 0 {
+		m.dirty = dirtyFull
+	}
+	return settled
+}
+
 // SweepRunningTools seals every still-Running tool block as interrupted. The
 // turn is over when the sweep runs (the agent loop's DoneEvent), so a Running
 // block's end event never arrived — without the sweep it renders a permanent
