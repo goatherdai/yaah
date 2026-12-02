@@ -135,8 +135,11 @@ plus a store/seen sequence (`host/host.go:110-131`, `store`/`Block`/
 `Completed`): closing and replacing the channel wakes a wait already armed,
 while the sequence lets `Block` consume a completion that landed *before* it
 armed. Every nil return consumes the generation it waited for, every
-`Completed` read of a stored envelope consumes its generation, and cancelled
-handles never bump the sequence, so a stale wake cannot make the scheduler
+`Completed` read of a stored envelope consumes its generation, cancelled
+handles never bump the sequence, and the driver cancels an attempt on every
+path that drops it while it may still be running — timeout, join drain, run
+teardown, and the Block-malfunction abandon alike (`exec/driver.go`
+`abandonHead`, yaah-wcem) — so a stale wake cannot make the scheduler
 abandon a live attempt. `replay.Runtime` implements the same door with zero
 model calls as a property of the type, not of configuration.
 

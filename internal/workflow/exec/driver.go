@@ -320,9 +320,16 @@ func (r *Run) commitIfComplete(head *Attempt) (bool, error) {
 
 // abandonHead ends the attempt the run cannot get news about. The node's
 // dispatch already counted against the budget, so the tally is not rolled back;
-// what is reported is that the door stopped answering.
+// what is reported is that the door stopped answering. The attempt's work may
+// still be running out in the world: the door is asked to stop it, so the late
+// envelope of a handle nobody polls anymore cannot wake a later head's Block
+// and abort that head too with the same malfunction (yaah-wcem). A cancel that
+// could not stop real work joins the report it is part of.
 func (r *Run) abandonHead(a *Attempt, msg string) error {
 	r.popOutstanding()
+	if err := r.rt.Cancel(a.Handle); err != nil {
+		msg += " (cancel: " + err.Error() + ")"
+	}
 	return r.Apply(AttemptCompletedEvent{
 		NodePath:     a.NodePath,
 		DispatchID:   a.DispatchID,
