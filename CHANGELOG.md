@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.255.0](https://github.com/goatherdai/yaah/compare/v0.254.0...v0.255.0) (2026-12-02)
+
+
+### Features
+
+* **tui:** remove the misshapen box-drawing border from expanded tool output ([#626](https://github.com/goatherdai/yaah/issues/626)) ([2ce5aec](https://github.com/goatherdai/yaah/commit/2ce5aec1f7b4767ffe142a64f1831eb86e469756))
+
+
+### Bug Fixes
+
+* **tui:** restore an empty-content error tool row as a failed block (yaah-dstx) ([#629](https://github.com/goatherdai/yaah/issues/629)) ([a0f7dc0](https://github.com/goatherdai/yaah/commit/a0f7dc0656b7937952de239c033c3b897f3e6e78))
+
 ## [0.254.0](https://github.com/goatherdai/yaah/compare/v0.253.0...v0.254.0) (2026-12-02)
 
 
