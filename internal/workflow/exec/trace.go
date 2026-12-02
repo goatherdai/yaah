@@ -221,6 +221,14 @@ func (l *traceLedger) attemptRecords(v traceView, e AttemptCompletedEvent) []tra
 	rec.DispatchID = e.DispatchID
 	rec.Lane = l.laneOfCompletion(v, e.NodePath, c.Lane)
 	rec.Reason = firstSet(e.RuntimeError, c.StopReason, c.Error)
+	if e.CancelErr != "" {
+		// A cancel that failed is a fact about the world, not a state
+		// change, and the reason already says what the door did. Both go
+		// on the one line so the record is not a trimmed copy of the
+		// node's state — the way the cancellation record states its own
+		// failed stop.
+		rec.Reason = rec.Reason + " (cancel failed: " + e.CancelErr + ")"
+	}
 	rec.Result = c.Result
 	rec.OutputDigest = trace.Digest(c.Result)
 	// The error body and the recovery assert are what the fold reads after

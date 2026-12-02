@@ -232,6 +232,12 @@ type AttemptCompletedEvent struct {
 	// envelope behind it, so it asserts nothing about retryability and is
 	// terminal.
 	RuntimeError string
+	// CancelErr records a Runtime.Cancel door error from the abandon path
+	// (yaah-wcem): the run could not get news about the attempt and asked the
+	// door to stop it. An attempt it could not stop may still be running in
+	// the world, which the node's state carries the same way the timeout and
+	// cancellation paths do.
+	CancelErr string
 }
 
 func (AttemptCompletedEvent) Kind() EventKind  { return EventAttemptCompleted }
@@ -598,6 +604,9 @@ func detail(ev Event) string {
 		}
 		if e.RuntimeError != "" {
 			out += " runtime_error=" + e.RuntimeError
+		}
+		if e.CancelErr != "" {
+			out += " cancel_error=" + flatten(e.CancelErr)
 		}
 		return out
 	case AttemptTimedOutEvent:

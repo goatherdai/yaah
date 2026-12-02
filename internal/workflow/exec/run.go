@@ -603,6 +603,9 @@ func (r *Run) onAttemptCompleted(e AttemptCompletedEvent) error {
 			// as a terminal runtime error; no envelope ever came back, so there
 			// is no completion to fold.
 			r.retire(e.NodePath)
+			if e.CancelErr != "" {
+				st.CancelErr = e.CancelErr
+			}
 			return r.failTerminal(e.NodePath, ReasonRuntimeError+": "+e.RuntimeError)
 		}
 	}

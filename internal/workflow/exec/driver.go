@@ -320,14 +320,28 @@ func (r *Run) commitIfComplete(head *Attempt) (bool, error) {
 
 // abandonHead ends the attempt the run cannot get news about. The node's
 // dispatch already counted against the budget, so the tally is not rolled back;
-// what is reported is that the door stopped answering.
+// what is reported is that the door stopped answering. The attempt's work may
+// still be running out in the world: the door is asked to stop it, so the late
+// envelope of a handle nobody polls anymore cannot wake a later head's Block
+// and abort that head too with the same malfunction (yaah-wcem). A door that
+// could not stop real work is carried the way the timeout and cancellation
+// paths carry it: in the structured CancelErr, on the node.
 func (r *Run) abandonHead(a *Attempt, msg string) error {
 	r.popOutstanding()
+	var cancelErr string
+	if err := r.rt.Cancel(a.Handle); err != nil {
+		cancelErr = err.Error()
+	}
+	// The run stopped this attempt through the door, and the recorded
+	// attempt says so the way the timeout and cancellation paths do: its
+	// envelope, if it ever arrives, is dropped.
+	a.Cancelled = true
 	return r.Apply(AttemptCompletedEvent{
 		NodePath:     a.NodePath,
 		DispatchID:   a.DispatchID,
 		Attempt:      a.Number,
 		RuntimeError: msg,
+		CancelErr:    cancelErr,
 	})
 }
 
