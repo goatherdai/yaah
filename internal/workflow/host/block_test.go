@@ -155,7 +155,10 @@ func registerCancel(rt *Runtime, id string) {
 	rt.mu.Unlock()
 }
 
-func assertBlockWaits(t *testing.T, rt *Runtime) {
+// assertBlockWaits pins the door's silence after a store that must not wake
+// it — the source (a cancelled attempt, an observed completion) names the
+// stale-wake class under test — and then that a fresh live store still does.
+func assertBlockWaits(t *testing.T, rt *Runtime, wakeSource string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -163,13 +166,29 @@ func assertBlockWaits(t *testing.T, rt *Runtime) {
 	go func() { done <- rt.Block(ctx, time.Time{}) }()
 	select {
 	case err := <-done:
-		t.Fatalf("Block returned on a cancelled attempt's store: %v", err)
+		t.Fatalf("Block returned on a %s's stale wake: %v", wakeSource, err)
 	case <-time.After(30 * time.Millisecond):
 	}
 	rt.store("live", exec.Completion{})
 	if err := <-done; err != nil {
 		t.Fatalf("Block after live store = %v", err)
 	}
+}
+
+// TestBlock_ObservedCompletionDoesNotLeaveStaleWake pins the uwgz contract:
+// the scheduler consumes stored envelopes through Completed too — a head
+// commit at the top of the driver's loop, clearOrphanItem's drain of a
+// decided join's item — not only through Block. An envelope read that way
+// must consume its wake generation, or the next Block reports news nobody
+// can act on and the driver aborts a healthy head with "Runtime.Block
+// returned with no completable attempt" — the recurring CI flake.
+func TestBlock_ObservedCompletionDoesNotLeaveStaleWake(t *testing.T) {
+	rt := blockTestRuntime()
+	rt.store("drained", exec.Completion{Status: "completed"})
+	if _, ok := rt.Completed(exec.Handle{DispatchID: "drained"}); !ok {
+		t.Fatal("the stored completion is not observable")
+	}
+	assertBlockWaits(t, rt, "observed completion")
 }
 
 func TestBlock_LateCompletionAfterCancelDoesNotWake(t *testing.T) {
@@ -182,7 +201,7 @@ func TestBlock_LateCompletionAfterCancelDoesNotWake(t *testing.T) {
 	if _, ok := rt.Completed(exec.Handle{DispatchID: "cancelled"}); !ok {
 		t.Fatal("late envelope was not recorded")
 	}
-	assertBlockWaits(t, rt)
+	assertBlockWaits(t, rt, "cancelled attempt")
 }
 
 func TestBlock_CompletionStoredJustBeforeCancelDoesNotWake(t *testing.T) {
@@ -192,5 +211,5 @@ func TestBlock_CompletionStoredJustBeforeCancelDoesNotWake(t *testing.T) {
 	if err := rt.Cancel(exec.Handle{DispatchID: "cancelled"}); err != nil {
 		t.Fatal(err)
 	}
-	assertBlockWaits(t, rt)
+	assertBlockWaits(t, rt, "cancelled attempt")
 }

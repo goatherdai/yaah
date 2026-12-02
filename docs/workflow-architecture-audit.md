@@ -131,13 +131,14 @@ graph with differently ordered `needs` start the same node first.
 keeps the scheduler single-threaded. The contract is precise: `Start` must not
 block, `Completed` must be stable, and `Block` must not return without a
 completion. `host.Runtime` implements the wake as a generation-swap channel
-plus a store/seen sequence (`host/host.go:105-120`, `store`/`Block`): closing
-and replacing the channel wakes a wait already armed, while the sequence lets
-`Block` consume a completion that landed *before* it armed. Every nil return
-consumes the generation it waited for, and cancelled handles never bump the
-sequence, so a stale wake cannot make the scheduler abandon a live attempt.
-`replay.Runtime` implements the same door with zero model calls as a property
-of the type, not of configuration.
+plus a store/seen sequence (`host/host.go:110-131`, `store`/`Block`/
+`Completed`): closing and replacing the channel wakes a wait already armed,
+while the sequence lets `Block` consume a completion that landed *before* it
+armed. Every nil return consumes the generation it waited for, every
+`Completed` read of a stored envelope consumes its generation, and cancelled
+handles never bump the sequence, so a stale wake cannot make the scheduler
+abandon a live attempt. `replay.Runtime` implements the same door with zero
+model calls as a property of the type, not of configuration.
 
 ### 3.3 Write-ahead persistence
 
