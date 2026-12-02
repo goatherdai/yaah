@@ -143,25 +143,7 @@ func (l *lateEnvelopeDoor) Block(_ context.Context, _ time.Time) error {
 // nothing completable, and the second head aborts with the same malfunction
 // message the first earned and it did not.
 func TestAbandonHeadCancelsTheAttemptItsLateEnvelopeCannotAbortTheNextHead(t *testing.T) {
-	g := graphFromYAML(t, strings.Replace(abandonCascadeYAML, "%s", "abandon-cascade", 1))
-	fake := NewFakeRuntime(time.Unix(0, 0))
-	rt := &lateEnvelopeDoor{
-		FakeRuntime: fake,
-		headID:      "steps.flaky#1",
-		steadyID:    "steps.steady#1",
-		late:        Report("landed late", 2*time.Second),
-		steady:      Report("steady done", 3*time.Second),
-		stored:      map[string]bool{},
-		cancelled:   map[string]bool{},
-	}
-	r, err := New(g, rt, Config{})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	res, err := r.Execute(context.Background())
-	if err != nil {
-		t.Fatalf("Execute: %v\nlog:\n%s", err, eventLog(res))
-	}
+	res, fake := runAbandonCascade(t, nil)
 
 	if n := nodeOf(t, res, "steps.flaky"); n.State != StateFailed {
 		t.Errorf("flaky state = %s, want failed: the genuine door error stands (reason %q)", n.State, n.Reason)
@@ -179,4 +161,61 @@ func TestAbandonHeadCancelsTheAttemptItsLateEnvelopeCannotAbortTheNextHead(t *te
 		t.Errorf("door cancels = %v, want exactly the abandoned head: without the cancel its late envelope stays wakable\nlog:\n%s",
 			got, eventLog(res))
 	}
+}
+
+// TestAbandonHeadCancelErrorIsCarriedStructurally pins the other half of the
+// abandon discipline: a door that cannot stop the abandoned attempt is named
+// the way the timeout and cancellation paths name it — in the node's structured
+// CancelErr, not folded into the runtime-error prose. The stop the run could
+// not get does not change the abandon's protection: the late envelope stays
+// quiet and the steady head still commits on its own completion.
+func TestAbandonHeadCancelErrorIsCarriedStructurally(t *testing.T) {
+	res, fake := runAbandonCascade(t, map[string]error{"steps.flaky#1": errors.New("door lost the handle")})
+	if got := fake.Cancels(); len(got) != 1 || got[0] != "steps.flaky#1" {
+		t.Errorf("door cancels = %v, want exactly the abandoned head\nlog:\n%s", got, eventLog(res))
+	}
+
+	if n := nodeOf(t, res, "steps.flaky"); n.State != StateFailed {
+		t.Errorf("flaky state = %s, want failed: the door malfunction is terminal either way (reason %q)", n.State, n.Reason)
+	} else if n.CancelErr != "door lost the handle" {
+		t.Errorf("flaky CancelErr = %q, want the door's cancel error: an attempt the run could not stop may still be running", n.CancelErr)
+	} else if strings.Contains(n.Reason, "door lost the handle") {
+		t.Errorf("flaky reason = %q, want the runtime error alone: the cancel failure travels in CancelErr", n.Reason)
+	}
+	if n := nodeOf(t, res, "steps.steady"); n.State != StateSucceeded {
+		t.Errorf("steady state = %s, want succeeded: a cancel the door refused must not re-wake the late envelope\nlog:\n%s",
+			n.State, eventLog(res))
+	}
+	if strings.Contains(eventLog(res), "no completable attempt") {
+		t.Errorf("the run reported a door malfunction on a head that never saw one:\n%s", eventLog(res))
+	}
+}
+
+// runAbandonCascade executes the two-head abandon scenario on a fresh
+// lateEnvelopeDoor, with the scripted door-level cancel errors the caller wants
+// in play. The run is driven to completion; its result and the underlying fake
+// are the assertion surface.
+func runAbandonCascade(t *testing.T, cancelErr map[string]error) (Result, *FakeRuntime) {
+	t.Helper()
+	g := graphFromYAML(t, strings.Replace(abandonCascadeYAML, "%s", "abandon-cascade", 1))
+	fake := NewFakeRuntime(time.Unix(0, 0))
+	fake.CancelErr = cancelErr
+	rt := &lateEnvelopeDoor{
+		FakeRuntime: fake,
+		headID:      "steps.flaky#1",
+		steadyID:    "steps.steady#1",
+		late:        Report("landed late", 2*time.Second),
+		steady:      Report("steady done", 3*time.Second),
+		stored:      map[string]bool{},
+		cancelled:   map[string]bool{},
+	}
+	r, err := New(g, rt, Config{})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	res, err := r.Execute(context.Background())
+	if err != nil {
+		t.Fatalf("Execute: %v\nlog:\n%s", err, eventLog(res))
+	}
+	return res, fake
 }

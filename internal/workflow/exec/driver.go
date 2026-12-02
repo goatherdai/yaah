@@ -323,18 +323,21 @@ func (r *Run) commitIfComplete(head *Attempt) (bool, error) {
 // what is reported is that the door stopped answering. The attempt's work may
 // still be running out in the world: the door is asked to stop it, so the late
 // envelope of a handle nobody polls anymore cannot wake a later head's Block
-// and abort that head too with the same malfunction (yaah-wcem). A cancel that
-// could not stop real work joins the report it is part of.
+// and abort that head too with the same malfunction (yaah-wcem). A door that
+// could not stop real work is carried the way the timeout and cancellation
+// paths carry it: in the structured CancelErr, on the node.
 func (r *Run) abandonHead(a *Attempt, msg string) error {
 	r.popOutstanding()
+	var cancelErr string
 	if err := r.rt.Cancel(a.Handle); err != nil {
-		msg += " (cancel: " + err.Error() + ")"
+		cancelErr = err.Error()
 	}
 	return r.Apply(AttemptCompletedEvent{
 		NodePath:     a.NodePath,
 		DispatchID:   a.DispatchID,
 		Attempt:      a.Number,
 		RuntimeError: msg,
+		CancelErr:    cancelErr,
 	})
 }
 
