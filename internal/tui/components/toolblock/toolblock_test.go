@@ -313,8 +313,11 @@ func TestRenderCtx_Width(t *testing.T) {
 	b.Toggle()
 	wide := b.RenderCtx(colors.RenderCtx{Width: 120, Theme: &th})
 	narrow := b.RenderCtx(colors.RenderCtx{Width: 40, Theme: &th})
-	if len(wide) <= len(narrow) {
-		t.Error("wider context should produce more dashes")
+	// Borderless (yaah-t12a): the expanded block draws no width-sized rule,
+	// so the pane width no longer changes the output. A future width-sized
+	// border would make these differ and fail here.
+	if wide != narrow {
+		t.Errorf("borderless output must not depend on width:\nwide=%q\nnarrow=%q", wide, narrow)
 	}
 }
 
@@ -494,9 +497,10 @@ func TestRenderExpanded_CapsTheArgsLines(t *testing.T) {
 	}
 	content := 0
 	for _, line := range strings.Split(out, "\n") {
-		// The gutter marks every argument row; the truncation notice carries
-		// one too, so it is counted out by its own text.
-		if strings.Contains(line, "│") && !strings.Contains(line, "more lines") {
+		// Borderless (yaah-t12a): every argument row opens the detail tag at
+		// a 2-space indent; the truncation notice carries it too, so it is
+		// counted out by its own text.
+		if strings.Contains(line, th.ToolDetailTag()) && !strings.Contains(line, "more lines") {
 			content++
 		}
 	}
@@ -593,22 +597,47 @@ func TestRenderExpanded_KeepsBracketBearingArgsIntact(t *testing.T) {
 	}
 }
 
-// An empty argument line uses the bare gutter, matching the result section,
-// not a trailing space.
-func TestRenderExpanded_EmptyArgLineKeepsTheBareGutter(t *testing.T) {
+// An empty argument line renders a truly blank row — no gutter, no trailing
+// space (yaah-t12a removed the box-drawing border).
+func TestRenderExpanded_EmptyArgLineRendersBlankRow(t *testing.T) {
 	th := colors.NewDarkTheme()
 	b := New("t1", "bash", "{}", &th)
 	b.SetRawArgs("first\n\nthird")
 	b.Toggle()
 	out := b.Render()
-	// The gutter is detail-tagged, so the row ends with the reset tag right
-	// before the newline: `│<reset>\n`, never `│ <reset>\n`.
-	bare := "│" + th.ResetTag() + "\n"
-	if !strings.Contains(out, bare) {
-		t.Error("an empty arg line did not render the bare gutter")
+	// "first" ends with the reset tag + newline, then the empty arg line is a
+	// bare newline, then "third": a blank row between them, no gutter glyph.
+	if !strings.Contains(out, th.ResetTag()+"\n\n") {
+		t.Errorf("an empty arg line did not render a blank row: %q", out)
 	}
-	if strings.Contains(out, "│ "+th.ResetTag()) {
-		t.Error("an empty arg line kept a trailing space")
+	if strings.Contains(out, "│") {
+		t.Errorf("borderless output still draws a gutter glyph: %q", out)
+	}
+}
+
+// TestRenderExpanded_Borderless pins yaah-t12a: the expanded block draws no
+// box-drawing border in any state — no ─ header fill, no │ gutter, no │────
+// separator, no ╰──── closing rule. A regression that re-introduces any glyph
+// fails here rather than silently restoring the misshapen border.
+func TestRenderExpanded_Borderless(t *testing.T) {
+	th := colors.NewDarkTheme()
+	for _, state := range []string{"running", "done", "error", "interrupted"} {
+		b := New("t1", "bash", `{"command":"ls"}`, &th)
+		switch state {
+		case "done":
+			b.Complete("ok", "result line")
+		case "error":
+			b.Fail("boom", "error text")
+		case "interrupted":
+			b.Interrupt()
+		}
+		b.Toggle()
+		out := b.Render()
+		for _, glyph := range []string{"─", "│", "╰"} {
+			if strings.Contains(out, glyph) {
+				t.Errorf("%s expanded output still draws border glyph %q: %q", state, glyph, out)
+			}
+		}
 	}
 }
 
@@ -662,8 +691,8 @@ func TestRender_ToolDetailTag(t *testing.T) {
 		b.Toggle()
 		out := b.Render()
 		for _, want := range []string{
-			th.ToolDetailTag() + "│ Duration:",
-			th.ToolDetailTag() + "│ " + tview.Escape("result line"),
+			th.ToolDetailTag() + "Duration:",
+			th.ToolDetailTag() + tview.Escape("result line"),
 		} {
 			if !strings.Contains(out, want) {
 				t.Errorf("expanded output = %q, want %q", out, want)

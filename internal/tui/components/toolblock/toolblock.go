@@ -345,10 +345,16 @@ func argsLines(raw string) (lines []string, dropped int) {
 	return lines, dropped
 }
 
-func (b *Block) renderExpanded(width int) string {
-	if width <= 0 {
-		width = 58
-	}
+// renderExpanded paints the full block borderless: a header line (icon + name)
+// followed by the args, duration and result as plain text at a 2-space indent.
+// The box-drawing border this used to draw — a ─ fill rule after the header, │
+// prefixes on every body line, a │──── result separator and a ╰──── closing
+// rule sized to the pane width — was removed (yaah-t12a): the closing rule ran
+// to the full width while the content sat at a deeper indent, so the border
+// looked misshapen against wrapped rows. Plain indentation carries the same
+// nesting without the alignment hazard. The width argument is retained for the
+// callers' signature but no longer sizes anything.
+func (b *Block) renderExpanded(_ int) string {
 	hex := b.theme.ToolHex(b.name)
 	var bld strings.Builder
 
@@ -367,9 +373,7 @@ func (b *Block) renderExpanded(width int) string {
 		header = fmt.Sprintf(`  %s◌ %s %s%s`,
 			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag())
 	}
-	fill := max(2, width-colors.TaggedStringWidth(header)-2)
 	bld.WriteString(header)
-	bld.WriteString(fmt.Sprintf(`%s %s%s`, b.theme.DimTag(), strings.Repeat("─", fill), b.theme.ResetTag()))
 	bld.WriteString("\n")
 
 	if raw := strings.TrimSpace(b.rawArgs); raw != "" {
@@ -381,10 +385,8 @@ func (b *Block) renderExpanded(width int) string {
 			// [a-zA-Z0-9_,;: -."#] runs — which is every valid tag shape
 			// (named and hex colours, styles, regions) — so a bracket-bearing
 			// arg is pinned by a test rather than trusted.
-			if line == "" {
-				bld.WriteString(fmt.Sprintf(`  %s│%s`, b.theme.ToolDetailTag(), b.theme.ResetTag()))
-			} else {
-				bld.WriteString(fmt.Sprintf(`  %s│ %s%s`, b.theme.ToolDetailTag(), tview.Escape(line), b.theme.ResetTag()))
+			if line != "" {
+				bld.WriteString(fmt.Sprintf(`  %s%s%s`, b.theme.ToolDetailTag(), tview.Escape(line), b.theme.ResetTag()))
 			}
 			bld.WriteString("\n")
 		}
@@ -393,42 +395,37 @@ func (b *Block) renderExpanded(width int) string {
 			if dropped == 1 {
 				noun = "line"
 			}
-			bld.WriteString(fmt.Sprintf(`  %s│ … +%d more %s%s`, b.theme.ToolDetailTag(), dropped, noun, b.theme.ResetTag()))
+			bld.WriteString(fmt.Sprintf(`  %s… +%d more %s%s`, b.theme.ToolDetailTag(), dropped, noun, b.theme.ResetTag()))
 			bld.WriteString("\n")
 		}
 	} else if b.args != "" {
-		bld.WriteString(fmt.Sprintf(`  %s│ Args: %s%s`, b.theme.ToolDetailTag(), tview.Escape(b.args), b.theme.ResetTag()))
+		bld.WriteString(fmt.Sprintf(`  %sArgs: %s%s`, b.theme.ToolDetailTag(), tview.Escape(b.args), b.theme.ResetTag()))
 		bld.WriteString("\n")
 	}
 
 	if b.state != Running {
-		bld.WriteString(fmt.Sprintf(`  %s│ Duration: %s%s`, b.theme.ToolDetailTag(), b.durationStr(), b.theme.ResetTag()))
+		bld.WriteString(fmt.Sprintf(`  %sDuration: %s%s`, b.theme.ToolDetailTag(), b.durationStr(), b.theme.ResetTag()))
 		bld.WriteString("\n")
 	}
 
 	if b.state == Done && b.result != "" {
-		bld.WriteString(fmt.Sprintf(`  %s│────%s`, b.theme.DimTag(), b.theme.ResetTag()))
-		bld.WriteString("\n")
 		for _, line := range strings.Split(b.result, "\n") {
 			if line != "" {
-				bld.WriteString(fmt.Sprintf(`  %s│ %s%s`, b.theme.ToolDetailTag(), tview.Escape(line), b.theme.ResetTag()))
-			} else {
-				bld.WriteString(fmt.Sprintf(`  %s│%s`, b.theme.ToolDetailTag(), b.theme.ResetTag()))
+				bld.WriteString(fmt.Sprintf(`  %s%s%s`, b.theme.ToolDetailTag(), tview.Escape(line), b.theme.ResetTag()))
 			}
 			bld.WriteString("\n")
 		}
 	}
 
 	if b.state == Error && b.result != "" {
-		bld.WriteString(fmt.Sprintf(`  %s│ %s%s`, b.theme.ToolDetailTag(), b.theme.Tag(b.theme.Error, tview.Escape(b.result)), b.theme.ResetTag()))
+		bld.WriteString(fmt.Sprintf(`  %s%s%s`, b.theme.ToolDetailTag(), b.theme.Tag(b.theme.Error, tview.Escape(b.result)), b.theme.ResetTag()))
 		bld.WriteString("\n")
 	}
 
 	if b.state == Interrupted {
-		bld.WriteString(fmt.Sprintf(`  %s│ Interrupted: no result was delivered%s`, b.theme.ToolDetailTag(), b.theme.ResetTag()))
+		bld.WriteString(fmt.Sprintf(`  %sInterrupted: no result was delivered%s`, b.theme.ToolDetailTag(), b.theme.ResetTag()))
 		bld.WriteString("\n")
 	}
 
-	bld.WriteString(fmt.Sprintf(`  %s╰%s%s`, b.theme.DimTag(), strings.Repeat("─", width), b.theme.ResetTag()))
 	return bld.String()
 }

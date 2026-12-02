@@ -184,12 +184,15 @@ func (t *App) repaintOnResize(screen tcell.Screen) {
 		t.refreshMessages()
 		t.pane.Draw(screen)
 	}
-	// The status line is wrapped to the info pane's width, so a resize leaves
-	// the rendered rows wrapped for a width the pane no longer has — a message
-	// that no longer reconstructs (or no longer fits). Re-render and draw it
-	// here, the same correction the transcript above makes between a layout and
-	// the frame it is painted in.
-	if t.ephemeralMsg != "" && infoPaneTextWidth(t.InfoPane) != t.infoPaneWidth {
+	// Two info-pane rows are wrapped to the pane's width: the status line and
+	// the working directory, whose continuation rows align under its label.
+	// A resize leaves both rendered for a width the pane no longer has — a
+	// message that no longer reconstructs (or no longer fits), and a cwd row
+	// whose wrap no longer matches, which the TextView's own word wrap would
+	// then finish at column 0. Re-render and draw it here, the same correction
+	// the transcript above makes between a layout and the frame it is painted
+	// in.
+	if (t.ephemeralMsg != "" || t.cwd != "") && infoPaneTextWidth(t.InfoPane) != t.infoPaneWidth {
 		t.renderInfoPane()
 		t.InfoPane.Draw(screen)
 	}
