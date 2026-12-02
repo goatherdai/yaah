@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/goatherdai/yaah/internal/agent"
@@ -291,12 +292,20 @@ func TestLevelFour_ShowMoreMarkerStatesTheDrop(t *testing.T) {
 	// The marker must NAME the spill file: renderExpanded REPLACES the published
 	// result (whose notice named the path) with the spool lines, so without the
 	// path here no painted row names the file the reader is told to read
-	// (Robin round-1 Low on toolblock.go). The path can soft-wrap across painted
-	// rows (a Windows temp path is long enough to break at the pane width), so
-	// the filename is matched with whitespace normalized — a wrap inserts only
-	// spaces/newlines, never characters, and must not defeat the assertion.
-	squashed := strings.Join(strings.Fields(painted), "")
-	if !strings.Contains(painted, "full output at") || !strings.Contains(squashed, "1-tool.txt") {
+	// (Robin round-1 Low on toolblock.go). A Windows temp path is long enough to
+	// soft-wrap across several painted rows at the pane width, and the painted
+	// screen interleaves pane-border glyphs between the wrapped fragments. Strip
+	// whitespace and box-drawing runes so the path text is recovered contiguously:
+	// a wrap inserts only layout artifacts (spaces, newlines, borders), never path
+	// characters, and must not defeat the assertion.
+	var clean strings.Builder
+	for _, r := range painted {
+		if unicode.IsSpace(r) || (r >= 0x2500 && r <= 0x257F) {
+			continue
+		}
+		clean.WriteRune(r)
+	}
+	if !strings.Contains(painted, "full output at") || !strings.Contains(clean.String(), "1-tool.txt") {
 		t.Fatalf("the show-more marker did not name the spill path:\n%s", painted)
 	}
 	// The block's rows stay inside the window budget: an item taller than the
