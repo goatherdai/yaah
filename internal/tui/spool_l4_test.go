@@ -291,8 +291,12 @@ func TestLevelFour_ShowMoreMarkerStatesTheDrop(t *testing.T) {
 	// The marker must NAME the spill file: renderExpanded REPLACES the published
 	// result (whose notice named the path) with the spool lines, so without the
 	// path here no painted row names the file the reader is told to read
-	// (Robin round-1 Low on toolblock.go).
-	if !strings.Contains(painted, "full output at") || !strings.Contains(painted, "1-tool.txt") {
+	// (Robin round-1 Low on toolblock.go). The path can soft-wrap across painted
+	// rows (a Windows temp path is long enough to break at the pane width), so
+	// the filename is matched with whitespace normalized — a wrap inserts only
+	// spaces/newlines, never characters, and must not defeat the assertion.
+	squashed := strings.Join(strings.Fields(painted), "")
+	if !strings.Contains(painted, "full output at") || !strings.Contains(squashed, "1-tool.txt") {
 		t.Fatalf("the show-more marker did not name the spill path:\n%s", painted)
 	}
 	// The block's rows stay inside the window budget: an item taller than the
