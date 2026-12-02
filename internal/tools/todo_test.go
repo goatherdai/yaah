@@ -94,7 +94,8 @@ func (failingPersister) LoadTodos() ([]todo.Item, error) { return nil, nil }
 func TestTodoWriteTool_ExecuteSurfacesSaveError(t *testing.T) {
 	store := todo.NewStore()
 	store.SetPersister(failingPersister{})
-	tool := &TodoWriteTool{Store: store}
+	published := 0
+	tool := &TodoWriteTool{Store: store, OnWrite: func() { published++ }}
 
 	_, err := tool.Execute(context.Background(), `{"todos":[{"content":"task 1","status":"pending"}]}`)
 	if err == nil {
@@ -108,6 +109,11 @@ func TestTodoWriteTool_ExecuteSurfacesSaveError(t *testing.T) {
 	}
 	if todos := store.List(); len(todos) != 1 || todos[0].Content != "task 1" {
 		t.Errorf("List() = %+v, want the in-memory list updated despite the failed save", todos)
+	}
+	// The view must be republished even on the failed save: the memory-first
+	// contract is only real if the pane renders the fresh list (Robin r2).
+	if published != 1 {
+		t.Errorf("OnWrite called %d times, want 1 — the pane is left stale by a failed save", published)
 	}
 }
 

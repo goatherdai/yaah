@@ -136,6 +136,13 @@ func (t *TodoWriteTool) Execute(ctx context.Context, args string) (string, error
 	}
 
 	if err := t.Store.Replace(items); err != nil {
+		// The in-memory list still took the new items, so the view must be
+		// republished from it before the error short-circuits the normal
+		// publish below — otherwise the pane keeps rendering the old list
+		// while the session runs on the new one (Robin r2, PR #631).
+		if t.OnWrite != nil {
+			t.OnWrite()
+		}
 		return "", fmt.Errorf("todowrite: updated the session's todo list, but persisting it failed — a resumed session would restore the older list: %w", err)
 	}
 

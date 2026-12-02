@@ -112,7 +112,8 @@ func AllTerminal(items []Item) bool {
 // is reported through the returned error so the caller can warn that a
 // resume would restore the older list, while the running session keeps the
 // fresh state, the same memory-first rule a failed load follows (yaah-dax8).
-// It is the store's only mutation path (yaah-1616.5).
+// It is the only path that accepts caller-supplied items; LoadFromDB
+// restores the list from the persister (yaah-1616.5).
 func (s *Store) Replace(items []Item) error {
 	s.mu.Lock()
 	s.items = items
