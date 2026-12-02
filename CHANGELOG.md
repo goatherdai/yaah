@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.257.1](https://github.com/goatherdai/yaah/compare/v0.257.0...v0.257.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **workflow:** accept a seeded repair arm under WF021 (yaah-m2b6) ([#638](https://github.com/goatherdai/yaah/issues/638)) ([78ac8a2](https://github.com/goatherdai/yaah/commit/78ac8a290447e75d88de3c5f8bae280311a7c065))
+
+
+### Code Refactoring
+
+* **runner:** split task_runner.go god file into concern-named files (yaah-914.2) ([#637](https://github.com/goatherdai/yaah/issues/637)) ([8682ced](https://github.com/goatherdai/yaah/commit/8682ced8f66704ec1385f855d583b2dc7f9f9c00))
+
 ## [0.257.0](https://github.com/goatherdai/yaah/compare/v0.256.0...v0.257.0) (2026-12-02)
 
 
