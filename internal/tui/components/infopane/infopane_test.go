@@ -73,7 +73,7 @@ func TestFormat_ZoomRow(t *testing.T) {
 	// Tracking: a different level paints a different row. Asserted on a second
 	// call so the first assertion cannot be satisfied by a hardcoded string.
 	out = Format(State{Version: "1.0.0", Zoom: colors.LevelEverything}, &th)
-	if want := "Zoom: " + th.Tag(th.Detail, "4 everything"); !strings.Contains(out, want) {
+	if want := "Zoom: " + th.Tag(th.Detail, "3 full"); !strings.Contains(out, want) {
 		t.Errorf("the row did not track State.Zoom, want %q in %q", want, out)
 	}
 }

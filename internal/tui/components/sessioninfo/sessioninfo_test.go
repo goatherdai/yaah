@@ -79,8 +79,8 @@ func TestHeader_Zoom(t *testing.T) {
 	}{
 		{"default level", colors.DefaultLevel, "1 summary"},
 		{"output rung", colors.LevelOutput, "0 output"},
-		{"top rung", colors.LevelEverything, "4 everything"},
-		{"above the ladder", 9, "4 everything"},
+		{"top rung", colors.LevelEverything, "3 full"},
+		{"above the ladder", 9, "3 full"},
 		{"below the ladder", -3, "0 output"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

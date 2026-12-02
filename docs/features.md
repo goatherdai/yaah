@@ -10,29 +10,29 @@ sub-agent team, see [sub-agents.md](./sub-agents.md); for agent personas, see
 
 `yaah tui` launches a full-screen tview interface with:
 
-- Streaming responses, collapsible reasoning blocks (`ctrl+r` — the header is
-  painted at the default zoom level, the phase's text body at level 2 and up),
-  and collapsible tool cards
-  (`ctrl+t`). Reasoning blocks are live: each thinking phase streams into one
-  block in place while the model reasons, so `ctrl+r` and level 2+ work before
-  any resume. The activity row keeps its 60-rune preview at levels 0/1, while
-  the transcript additionally shows the one-line reasoning header from the
-  summary rung up.
+- Streaming responses, collapsible reasoning blocks (`ctrl+r` — the one-line
+  header is painted at the default zoom level, the phase's text body at level 2
+  and up), and collapsible tool cards (`ctrl+t`). Reasoning blocks are live: each
+  thinking phase streams into one block in place while the model reasons, so
+  `ctrl+r` and level 2+ work before any resume. The activity row keeps its
+  60-rune preview at levels 0/1, while the transcript additionally shows the
+  one-line reasoning header from the summary rung up.
 - A transcript zoom ladder: `ctrl+g` zooms in, `ctrl+n` zooms out, and
-  `:zoom in|out|0..4` sets a level directly. Level 0 paints prompts and the
-  model's own text only, 1 (the default) adds one-line tool blocks, the
-  reasoning block header and turn markers, 2 adds the reasoning bodies, 3
-  expands tool arguments and (already
-  truncated) results, and 4 paints the bounded full tool result read from the
-  spill file (the published truncated result when no readable spill exists;
-  uncapped arguments are a later stage). The active
+  `:zoom in|out|0..3` sets a level directly. Level 0 paints prompts and the
+  model's own text only, 1 (the default) adds one-line tool blocks, reasoning
+  one-line reasoning headers and turn markers, 2 adds the reasoning bodies (a
+  phase's full text) and dispatch markers, and 3 expands tool arguments and
+  (already truncated) results. Deeper tool output —
+  reading a spilled result in full — is a future design, deliberately not a rung
+  today. The active
   level
   is shown in the info pane's `yaah` section as a `Zoom: <level> <name>` row
   (`Zoom: 1 summary` at the default), the ladder's only indicator.
   The level survives a restart: every change is written back to `ui.zoom` in
-  config.yaml, and the next session opens at it. The manual toggles stay
-  per-block overrides, except that full detail forces tool blocks expanded and
-  the output level hides them outright.
+  config.yaml, and the next session opens at it (a stored `4` from an older
+  build opens at `3 full`). The manual toggles stay per-block overrides, except
+  that full detail forces tool blocks expanded and the output level hides them
+  outright.
 - Sub-agent dispatch cards with role, duration, and status
 - A command palette (`ctrl+p`) with `:help`, `:clear`, `:compact`, `:stop`,
   `:steer`, `:followup`, `:workflow`, `:model`, `:agent`, `:mode`, `:roles`,

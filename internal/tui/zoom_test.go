@@ -23,8 +23,9 @@ import (
 // the user sees, not just what a field holds.
 
 // TestZoomCommand_Ladder pins the argument grammar: in/out step and clamp,
-// 0..4 jump, anything else is refused with a usage message and NOT consumed
-// (HandleCommand returns false so the typed text stays editable).
+// 0..3 jump, anything else is refused with a usage message and NOT consumed
+// (HandleCommand returns false so the typed text stays editable). Rung 4 was
+// retired (yaah-fhot), so ":zoom 4" is now one of the refusals.
 func TestZoomCommand_Ladder(t *testing.T) {
 	ui := gateApp()
 	if got := ui.ZoomLevel(); got != colors.DefaultLevel {
@@ -47,7 +48,7 @@ func TestZoomCommand_Ladder(t *testing.T) {
 	})
 
 	t.Run("jumps to an absolute level", func(t *testing.T) {
-		for _, level := range []int{0, 3, 4, 1} {
+		for _, level := range []int{0, 3, 2, 1} {
 			if !ui.HandleCommand(command.CmdZoom, string(rune('0'+level))) {
 				t.Fatalf(":zoom %d was not consumed", level)
 			}
@@ -69,7 +70,7 @@ func TestZoomCommand_Ladder(t *testing.T) {
 	})
 
 	t.Run("clamps at the top", func(t *testing.T) {
-		ui.HandleCommand(command.CmdZoom, "4")
+		ui.HandleCommand(command.CmdZoom, "3")
 		ui.HandleCommand(command.CmdZoom, "in")
 		if got := ui.ZoomLevel(); got != colors.MaxLevel {
 			t.Fatalf("zooming in past the top left level %d, want %d", got, colors.MaxLevel)
@@ -105,11 +106,20 @@ func TestZoomCommand_Ladder(t *testing.T) {
 		if got := ui.ZoomLevel(); got != before {
 			t.Errorf(":zoom 9 changed the level %d -> %d", before, got)
 		}
-		if !strings.Contains(ui.ephemeralMsg, "usage: :zoom in|out|0..4") {
+		if !strings.Contains(ui.ephemeralMsg, "usage: :zoom in|out|0..3") {
 			t.Errorf(":zoom 9 said %q, want the usage message", ui.ephemeralMsg)
 		}
 		if ui.HandleCommand(command.CmdZoom, "lots") {
 			t.Error(":zoom lots was consumed, want a refusal")
+		}
+		// The retired rung is an out-of-range number, not a level: the ladder
+		// stops at "full" (yaah-fhot), and reaching it would leave the session
+		// on a rung the info pane cannot name.
+		if ui.HandleCommand(command.CmdZoom, "4") {
+			t.Error(":zoom 4 was consumed; rung 4 is retired")
+		}
+		if got := ui.ZoomLevel(); got != before {
+			t.Errorf(":zoom 4 changed the level %d -> %d", before, got)
 		}
 	})
 }
@@ -211,7 +221,6 @@ func TestZoomLevel_InfoPaneRowNamesTheLevel(t *testing.T) {
 		{"1", "Zoom: 1 summary"},
 		{"2", "Zoom: 2 detail"},
 		{"3", "Zoom: 3 full"},
-		{"4", "Zoom: 4 everything"},
 	} {
 		if !ui.HandleCommand(command.CmdZoom, tc.arg) {
 			t.Fatalf(":zoom %s was not consumed", tc.arg)

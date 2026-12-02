@@ -5,6 +5,15 @@ package tui
 // repaint and scroll anchoring, the :zoom command, the Ctrl+G/Ctrl+N
 // accelerators, and the persistence of a change (DriverHooks.OnZoom).
 //
+// The ladder a reader can walk is 0 output / 1 summary / 2 detail / 3 full
+// (colors.MaxLevel). Rung 4 "everything" was retired by yaah-fhot; its
+// full-result spool reader is still in the tree, dormant, keystoned on a level
+// no user action reaches. This file is therefore the boundary that matters: the
+// user-facing paths below clamp to colors.MaxLevel, so the retired rung cannot
+// be reached by ctrl+g, :zoom in, or a persisted ui.zoom, while
+// App.setZoomLevel — the internal change path — hands the model whatever it
+// was given and lets transcript.Model.SetLevel apply the render bound.
+//
 // The level survives a restart: every successful change is handed to the driver
 // to write back as ui.zoom, and App.SeedZoomLevel seeds the next session with
 // the value read at startup.
@@ -12,12 +21,13 @@ package tui
 // The level is a DEFAULT for how much of each item renders; the per-block
 // toggles (Ctrl+T, Ctrl+R, Ctrl+O) stay manual overrides layered on top of it,
 // with two deliberate limits: a manual EXPAND wins at any level that paints
-// the block, but LevelFull and above force every tool block expanded (Ctrl+T
-// cannot collapse one there), and the output level suppresses tool and
-// reasoning items outright (summary keeps one-line tool blocks and the
-// reasoning header; the detail rung adds the reasoning body; no toggle reveals
-// what the output level hides). A tri-state override
-// that wins in both directions is a follow-up bead under yaah-74ff.
+// the block, but LevelFull forces every tool block expanded (Ctrl+T cannot
+// collapse one there), and the output level suppresses tool and reasoning items
+// outright — no toggle reveals what the output level hides. Reasoning is gated
+// in two steps as it always was (yaah-u8pf): the summary rung paints each
+// phase's one-line header, the detail rung its body, and Ctrl+R unfolds a single
+// block at any rung. A tri-state override that wins in both directions is a
+// follow-up bead under yaah-74ff.
 
 import (
 	"fmt"
@@ -50,7 +60,10 @@ func (t *App) ZoomLevel() int { return t.tr.Level() }
 // back the value that was just read would turn every launch into a config
 // write. Persistence belongs to setZoomLevel, i.e. to changes the user makes.
 func (t *App) SeedZoomLevel(level int) {
-	if !t.tr.SetLevel(level) {
+	// The ladder's bound, not the render model's: this is a user-facing read of
+	// a persisted preference, so a ui.zoom of 4 written by an older build (or
+	// hand-edited) opens at the top NAMED rung instead of the retired one.
+	if !t.tr.SetLevel(colors.ClampLevel(level)) {
 		return
 	}
 	t.renderInfoPane()
@@ -58,6 +71,14 @@ func (t *App) SeedZoomLevel(level int) {
 
 // setZoomLevel applies level n, reporting whether it changed. It must run on
 // the UI goroutine.
+//
+// n is NOT clamped to the ladder here: transcript.Model.SetLevel applies the
+// render bound (0..MaxRenderLevel), which includes the retired everything rung
+// so the dormant spool reader and its tests stay exercisable (yaah-fhot). The
+// clamp a reader feels lives one level up, in the entry points — zoomBy,
+// zoomCommand and SeedZoomLevel all fold through colors.ClampLevel first — so
+// every path the user drives stops at "full" while this internal setter can
+// still be handed the dormant rung by a test.
 //
 // The repaint is scheduled here rather than by the caller because only the app
 // owns the two things a level change must not lose: the follow mode, and — when
@@ -125,9 +146,18 @@ func (t *App) setZoomLevel(n int) bool {
 	return true
 }
 
-// zoomBy steps the ladder by delta, clamped to its bounds.
-func (t *App) zoomBy(delta int) {
-	t.setZoomLevel(t.tr.Level() + delta)
+// zoomBy steps the ladder by delta, discarding the "did it change" report (the
+// key accelerators have nowhere to put it).
+func (t *App) zoomBy(delta int) { t.zoomStep(delta) }
+
+// zoomStep is the ONE step path: delta applied to the current level, clamped to
+// the LADDER's bounds. Both the key accelerators and :zoom in|out go through it,
+// which is what keeps the clamp from being re-derived (and forgotten) at each
+// call site — the retired rung must be unreachable by every user step, not just
+// by the one that happens to be tested. Stepping up from "full" is a no-op that
+// reports false, so the caller can say "already at the most detailed level".
+func (t *App) zoomStep(delta int) bool {
+	return t.setZoomLevel(colors.ClampLevel(t.tr.Level() + delta))
 }
 
 // persistZoom hands a successful level change to the driver's OnZoom sink,
@@ -167,22 +197,26 @@ func (t *App) persistZoom(level int) {
 func (t *App) zoomCommand(arg string) bool {
 	switch arg = strings.ToLower(strings.TrimSpace(arg)); arg {
 	case "":
-		t.SetEphemeral(zoomStatus(t.tr.Level()) + " — usage: " + ":zoom in|out|0..4")
+		t.SetEphemeral(zoomStatus(t.tr.Level()) + " — usage: " + ":zoom in|out|0..3")
 		return true
 	case "in":
-		if !t.setZoomLevel(t.tr.Level() + 1) {
+		if !t.zoomStep(1) {
 			t.SetEphemeral("already at the most detailed level — " + zoomStatus(t.tr.Level()))
 		}
 		return true
 	case "out":
-		if !t.setZoomLevel(t.tr.Level() - 1) {
+		if !t.zoomStep(-1) {
 			t.SetEphemeral("already at the least detailed level — " + zoomStatus(t.tr.Level()))
 		}
 		return true
 	}
 	n, err := strconv.Atoi(arg)
+	// MaxLevel, not MaxRenderLevel: the numeric form takes what the ladder
+	// names, so ":zoom 4" is refused (leaving the typed text editable) rather
+	// than landing the session on a rung the UI does not offer. The refusal
+	// shape matches the pre-yaah-fhot one for any other out-of-range number.
 	if err != nil || n < colors.LevelOutput || n > colors.MaxLevel {
-		t.SetEphemeral("usage: :zoom in|out|0..4")
+		t.SetEphemeral("usage: :zoom in|out|0..3")
 		return false
 	}
 	if !t.setZoomLevel(n) {

@@ -200,8 +200,16 @@ func resolveTUITheme(cfg *config.Config) (colors.Theme, error) {
 // failing: unlike a theme, which is a hard error because a theme that does not
 // load paints something wrong everywhere, a zoom level one rung past the top
 // still means "as much detail as there is", and a display preference must never
-// block a session. The ladder's bounds live in colors (ClampLevel) — the config
-// layer deliberately does not know them.
+// block a session. The ladder is 0 output / 1 summary / 2 detail / 3 full
+// (yaah-fhot retired the fifth rung), so a ui.zoom of 4 — hand-edited, or left
+// by a build that still offered "everything" — opens at full.
+//
+// The clamp is applied TWICE on purpose, and the duplication is pinned rather
+// than trusted: config.Load already folds the value through its own
+// ClampUIZoom (internal/config cannot import the TUI's colours), and this is
+// the TUI's own bound (colors.ClampLevel). tui_zoom_test.go asserts the two
+// agree at every rung, so config's copy cannot drift below the ladder's top and
+// silently cost a rung.
 //
 // A nil config or a Config that did not come through config.Load carries the
 // zero UIConfig, and zoom 0 is the real "output" rung, so it reads as level 0

@@ -222,8 +222,16 @@ func (m *Model) Level() int { return m.level }
 // painted. This method only marks the row table stale: the caller schedules
 // the repaint, because only the caller knows what to anchor the viewport to
 // across the re-wrap (App.setZoomLevel does).
+//
+// The bound applied here is the RENDER model's (colors.ClampRenderLevel), one
+// rung above the ladder a reader can walk: it also accepts the retired
+// LevelEverything rung, whose full-result spool reader is dormant rather than
+// deleted (yaah-fhot). Every user-facing path clamps to the ladder before
+// calling this, so the retired rung is reachable only from a test that drives
+// the dormant reader on purpose — and a model that folded it away would delete
+// the seam those tests use instead of keeping the code honest.
 func (m *Model) SetLevel(n int) bool {
-	n = colors.ClampLevel(n)
+	n = colors.ClampRenderLevel(n)
 	if n == m.level {
 		return false
 	}

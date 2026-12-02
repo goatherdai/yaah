@@ -145,9 +145,9 @@ func TestZoomLevel_Superset(t *testing.T) {
 		{"later model text", "Wrapping is bounded by the window.", colors.LevelOutput},
 		{"chrome marker", "mark: session restored", colors.LevelSummary},
 		{"tool block", "mytool", colors.LevelSummary},
-		// The reasoning HEADER is a tool-like line now, so it paints at the
-		// default rung (yaah-u8pf); the detail rung adds its BODY. No rung
-		// exists solely to reveal the block.
+		// The reasoning HEADER is a tool-like line, so it paints at the default
+		// rung (yaah-u8pf); the detail rung adds its BODY. No rung exists solely
+		// to reveal the block.
 		{"reasoning header", reasoning.Label, colors.LevelSummary},
 		{"reasoning body", "MYTOOL-REASONING-BODY", colors.LevelDetail},
 		{"tool args", `"command"`, colors.LevelFull},
@@ -213,6 +213,11 @@ func TestZoomLevel_LevelChangesPaintDifferently(t *testing.T) {
 	m, p := zoomFixture(t)
 	sim := newSim(t, 90, 40)
 
+	// Every adjacent pair must paint differently: a pair that paints the same
+	// rows is the inert-cache class this test exists for (the level never
+	// reached the renderers). The retired level 4 is outside the sweep — it is
+	// dormant, and with no loaded spool it paints exactly what level 3 paints
+	// (yaah-fhot).
 	for level := colors.LevelOutput; level < colors.LevelFull; level++ {
 		lower := strings.Join(paintAt(t, m, p, sim, level), "\n")
 		upper := strings.Join(paintAt(t, m, p, sim, level+1), "\n")
@@ -220,18 +225,6 @@ func TestZoomLevel_LevelChangesPaintDifferently(t *testing.T) {
 			t.Errorf("levels %d and %d painted identical output: the level never reached the renderers (inert cache key)",
 				level, level+1)
 		}
-	}
-
-	// Level 4's own content is the tool result's FULL output, which exists only
-	// when the block holds a loaded spool. This fixture has none — every result
-	// here fits under the cap, so nothing was spilled — which is exactly why the
-	// top rung must paint what the full rung paints: no spool, no difference.
-	// TestZoomLevel_FourPaintsTheLoadedSpool pins the other half, where a loaded
-	// spool makes level 4 paint content level 3 does not.
-	l3 := strings.Join(paintAt(t, m, p, sim, colors.LevelFull), "\n")
-	l4 := strings.Join(paintAt(t, m, p, sim, colors.LevelEverything), "\n")
-	if l3 != l4 {
-		t.Errorf("level 4 painted differently from level 3 with no spool present:\nL3:\n%s\nL4:\n%s", l3, l4)
 	}
 }
 
@@ -340,11 +333,18 @@ func TestSetLevel_ClampsAndReports(t *testing.T) {
 		}
 	})
 	t.Run("clamps high", func(t *testing.T) {
+		// The RENDER bound, one rung above the ladder's top: the model keeps
+		// accepting the retired everything rung so the dormant spool reader stays
+		// exercisable (yaah-fhot), and colors.ClampLevel is what a reader's step
+		// stops at.
 		if !m.SetLevel(99) {
 			t.Fatal("SetLevel above the ladder reported no change")
 		}
-		if got := m.Level(); got != colors.MaxLevel {
-			t.Errorf("level = %d, want the top rung %d", got, colors.MaxLevel)
+		if got := m.Level(); got != colors.MaxRenderLevel {
+			t.Errorf("level = %d, want the render bound %d", got, colors.MaxRenderLevel)
+		}
+		if got := colors.ClampLevel(99); got != colors.MaxLevel {
+			t.Errorf("ClampLevel(99) = %d, want the ladder's top %d", got, colors.MaxLevel)
 		}
 	})
 }

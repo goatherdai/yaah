@@ -30,10 +30,17 @@ func TestLoad_UIZoom(t *testing.T) {
 		{"summary rung", "ui:\n  zoom: 1\n", 1, false},
 		{"detail rung", "ui:\n  zoom: 2\n", 2, false},
 		{"full rung", "ui:\n  zoom: 3\n", 3, false},
-		{"top rung", "ui:\n  zoom: 4\n", 4, false},
-		// Out-of-range decodes verbatim; the TUI's resolver clamps it
-		// (colors.ClampLevel) because the ladder's bounds are the TUI's.
-		{"out of range decodes verbatim", "ui:\n  zoom: 9\n", 9, false},
+		// The retired fifth rung (yaah-fhot): a file written by a build that
+		// still offered "everything" decodes to the ladder's top instead of
+		// carrying a level the TUI cannot name.
+		{"a retired rung opens at the top", "ui:\n  zoom: 4\n", 3, false},
+		// Out of range clamps on READ (ClampUIZoom), so a hand-edited number
+		// becomes a level the TUI can paint rather than an error — a display
+		// preference never fails a session. The TUI's resolver clamps the same
+		// bounds again (colors.ClampLevel); tui_zoom_test.go pins that the two
+		// agree.
+		{"above the ladder clamps to the top", "ui:\n  zoom: 9\n", 3, false},
+		{"below the ladder clamps to the bottom", "ui:\n  zoom: -1\n", 0, false},
 		// A mistyped integer is a parse error like any other in this file
 		// (agents.default.max_iterations: lots behaves the same), not a
 		// silently ignored display preference.
@@ -233,8 +240,12 @@ func TestSetUIZoom_CreatesTheStanza(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Load: %v", err)
 		}
-		if cfg.UI.Zoom != 4 {
-			t.Errorf("UI.Zoom = %d, want 4", cfg.UI.Zoom)
+		// The writer stores what it was handed (4, the retired rung), and the READ
+		// folds it into the ladder: a file written by a build that still offered
+		// "everything" opens at the top NAMED rung instead of carrying a level the
+		// TUI cannot paint (yaah-fhot).
+		if cfg.UI.Zoom != 3 {
+			t.Errorf("UI.Zoom = %d, want the ladder's top 3", cfg.UI.Zoom)
 		}
 	})
 

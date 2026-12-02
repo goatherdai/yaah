@@ -18,6 +18,11 @@ import (
 // The content is written straight onto the block here, because this test pins
 // the RENDERER's contract; the ingestion seam (an event's spill path turning
 // into loaded content) is pinned in internal/tui on painted App cells.
+//
+// Level 4 is DORMANT since yaah-fhot (retired from the ladder, engine kept): the
+// level reaches paintAt through Model.SetLevel, whose bound is the RENDER
+// bound (colors.ClampRenderLevel) rather than the ladder's, which is the seam
+// that keeps this dormant rendering under test.
 func TestZoomLevel_FourPaintsTheLoadedSpool(t *testing.T) {
 	th := colors.NewDarkTheme()
 	m := NewModel(&th)
