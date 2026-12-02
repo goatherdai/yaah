@@ -43,10 +43,15 @@
 # the reviewer's fix-list forward without a cold re-run: apply the release patch
 # to a branch, commit it as the baseline, dispatch one repair developer against
 # the findings, settle, run the full gates, and open the PR by hand. A seeded
-# repair arm inside this document is blocked by the WF021 linearity proof
-# (yaah-m2b6): it cannot discharge a seed_from source on the repair path. The
-# host door already honors seed_from for proposal-lane delegates, so the arm
-# becomes expressible once that validator gap is closed.
+# repair arm inside this document is expressible now (yaah-m2b6): WF021 drops
+# a predecessor that another predecessor already waited for, so a repair
+# delegate seeded with seed_from, a release of its source, then an apply of
+# the repair proposal settles the source on every arm (the host door already
+# honors seed_from for proposal-lane delegates). Keep both arm applies on
+# policy: path_disjoint, not the three_way this document uses elsewhere:
+# three_way applies on both arms still draw WF023, which has no branch-arm
+# exclusivity model. This document is not restructured yet, so recovery here
+# stays manual.
 
 apiVersion: yaah.workflow/v1
 kind: Workflow

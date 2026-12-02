@@ -165,6 +165,11 @@ Notes worth knowing per kind:
   pass arm, release on the other). `workflows/pr-from-bead.yaml` is the worked
   example. Note that a branch routes on one scalar — a fan-out's collected
   verdicts are a list, so a fan-out's review cannot drive a single arm.
+  The fail arm may instead seed a repair delegate from the proposal
+  (`seed_from`) and release the source after it: WF021 accepts that arm
+  (yaah-m2b6), but keep both arm applies on the default `path_disjoint`
+  policy — `three_way` applies on both arms still draw WF023, which has no
+  branch-arm exclusivity model.
 - **`on_abort`** decides what an unsucceeded run does with the proposals it
   has not disposed of. `halt` (the default) leaves them open and names them
   in the close reason; `release_all` releases each one, which exports its

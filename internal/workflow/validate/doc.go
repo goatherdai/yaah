@@ -81,8 +81,16 @@
 // steps: needs and data dependencies are completions, so the later state
 // wins; branch arms and gate dispositions are alternatives, so they union,
 // which is what turns a proposal settled in one arm only into a leak on the
-// other. A body's proposals leave it through its container's collect and
-// nowhere else, and an empty SettlePolicy is read as the runtime default
+// other. A predecessor that another predecessor already waited for is
+// dropped before exit states are combined (`incoming` in proposal_flow.go,
+// yaah-m2b6), so a step that needs a release and also reads the delegate
+// that release waited for takes only the state after the release — which is
+// what lets a seeded repair arm (source released after the seeded delegate,
+// as the alternative to an arm that applies it) settle its source on every
+// arm; a settle behind a plain `when:` keeps its skip alternative, so a leak
+// or a double settle there is still reported.
+// A body's proposals leave it through its container's collect and nowhere
+// else, and an empty SettlePolicy is read as the runtime default
 // path_disjoint because resolve does not materialize it. Repetition is
 // collapsed: one token stands for a proposal produced per item or per
 // iteration, since a settlement expression is written over the set, and a
