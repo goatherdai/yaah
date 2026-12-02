@@ -1,57 +1,18 @@
 package todo
 
 import (
+	"errors"
+	"strings"
 	"testing"
 )
 
-func TestTodoStore_AddAndList(t *testing.T) {
-	store := NewStore()
-
-	store.Add("task-1", "Implement feature A", "pending", "high")
-	store.Add("task-2", "Write tests", "pending", "medium")
-
-	todos := store.List()
-	if len(todos) != 2 {
-		t.Fatalf("expected 2 todos, got %d", len(todos))
-	}
-	if todos[0].Content != "Implement feature A" {
-		t.Errorf("first todo content = %q", todos[0].Content)
-	}
-}
-
-func TestTodoStore_UpdateStatus(t *testing.T) {
-	store := NewStore()
-	store.Add("task-1", "Implement feature A", "pending", "high")
-
-	store.Update("task-1", "in_progress")
-	todos := store.List()
-	if todos[0].Status != "in_progress" {
-		t.Errorf("status = %q, want in_progress", todos[0].Status)
-	}
-
-	store.Update("task-1", "completed")
-	todos = store.List()
-	if todos[0].Status != "completed" {
-		t.Errorf("status = %q, want completed", todos[0].Status)
-	}
-}
-
-func TestTodoStore_UpdateContent(t *testing.T) {
-	store := NewStore()
-	store.Add("task-1", "Old content", "pending", "medium")
-
-	store.UpdateContent("task-1", "New content")
-	todos := store.List()
-	if todos[0].Content != "New content" {
-		t.Errorf("content = %q, want New content", todos[0].Content)
-	}
-}
-
 func TestTodoStore_Format(t *testing.T) {
 	store := NewStore()
-	store.Add("task-1", "Implement feature A", "completed", "high")
-	store.Add("task-2", "Write tests", "in_progress", "medium")
-	store.Add("task-3", "Deploy", "pending", "low")
+	store.Replace([]Item{
+		{ID: "task-1", Content: "Implement feature A", Status: "completed", Priority: "high"},
+		{ID: "task-2", Content: "Write tests", Status: "in_progress", Priority: "medium"},
+		{ID: "task-3", Content: "Deploy", Status: "pending", Priority: "low"},
+	})
 
 	output := store.Format()
 	if len(output) == 0 {
@@ -89,10 +50,14 @@ func searchString(s, substr string) bool {
 // fakePersister records the last saved list without any storage behind it.
 type fakePersister struct {
 	saved   []Item
+	saveErr error
 	loadErr error
 }
 
-func (f *fakePersister) SaveTodos(items []Item) error { f.saved = items; return nil }
+func (f *fakePersister) SaveTodos(items []Item) error {
+	f.saved = items
+	return f.saveErr
+}
 
 func (f *fakePersister) LoadTodos() ([]Item, error) { return f.saved, f.loadErr }
 
@@ -141,6 +106,25 @@ func TestTodoStore_OpenCount(t *testing.T) {
 	empty := NewStore()
 	if got := empty.OpenCount(); got != 0 {
 		t.Fatalf("OpenCount() = %d, want 0 on an empty list", got)
+	}
+}
+
+// TestTodoStore_ReplaceSurfacesSaveError pins the sole write path's failure
+// contract (yaah-1616.5, Robin r1 on PR #631): Replace reports a failed save
+// so the caller can warn that a resume restores the older list, while the
+// in-memory list still takes the new items — the running session is not
+// rolled back to a list the model just replaced.
+func TestTodoStore_ReplaceSurfacesSaveError(t *testing.T) {
+	store := NewStore()
+	p := &fakePersister{saveErr: errors.New("disk full")}
+	store.SetPersister(p)
+
+	err := store.Replace([]Item{{ID: "td-1", Content: "new list", Status: "pending"}})
+	if err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Fatalf("Replace() error = %v, want the persister's failure", err)
+	}
+	if todos := store.List(); len(todos) != 1 || todos[0].Content != "new list" {
+		t.Fatalf("List() = %+v, want the in-memory list to keep the new items", todos)
 	}
 }
 

@@ -107,57 +107,22 @@ func AllTerminal(items []Item) bool {
 	return true
 }
 
-// Replace replaces all todo items and persists if a DB is configured.
-func (s *Store) Replace(items []Item) {
+// Replace replaces all todo items and persists them when a persister is
+// attached. The in-memory list always takes the new items — a failed save
+// is reported through the returned error so the caller can warn that a
+// resume would restore the older list, while the running session keeps the
+// fresh state, the same memory-first rule a failed load follows (yaah-dax8).
+// It is the only path that accepts caller-supplied items; LoadFromDB
+// restores the list from the persister (yaah-1616.5).
+func (s *Store) Replace(items []Item) error {
 	s.mu.Lock()
 	s.items = items
+	var err error
 	if s.db != nil {
-		s.db.SaveTodos(items)
+		err = s.db.SaveTodos(items)
 	}
 	s.mu.Unlock()
-}
-
-// Add adds a new todo item.
-func (s *Store) Add(id, content, status, priority string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if priority == "" {
-		priority = "medium"
-	}
-	s.items = append(s.items, Item{ID: id, Content: content, Status: status, Priority: priority})
-	if s.db != nil {
-		s.db.SaveTodos(s.items)
-	}
-}
-
-// Update updates the status of a todo item by ID.
-func (s *Store) Update(id, status string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i := range s.items {
-		if s.items[i].ID == id {
-			s.items[i].Status = status
-			break
-		}
-	}
-	if s.db != nil {
-		s.db.SaveTodos(s.items)
-	}
-}
-
-// UpdateContent updates the content of a todo item by ID.
-func (s *Store) UpdateContent(id, content string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i := range s.items {
-		if s.items[i].ID == id {
-			s.items[i].Content = content
-			break
-		}
-	}
-	if s.db != nil {
-		s.db.SaveTodos(s.items)
-	}
+	return err
 }
 
 // List returns a copy of all todo items.
