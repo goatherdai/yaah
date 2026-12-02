@@ -13,10 +13,13 @@ import (
 // once every item is terminal instead of staying open as dead state.
 
 // TestDoneEventOpenTodoNotice pins the view half of the run-end
-// reconciliation: a run that ends with non-terminal items appends one dim
-// in-band line saying how many remain open; a run that ends with none
-// appends nothing further. One app for both phases — a second New() would
-// race the first app's drain goroutine inside tview's rune-width cache.
+// reconciliation: a run that ends with open items appends one dim in-band
+// line saying how many remain open; a run that ends with none appends
+// nothing further. The count rides on the event itself — the pane's
+// control-plane copy races the final Todos update across the two queues
+// (Robin r2) — so the test drives the event field, not todoItems. One app
+// for both phases: a second New() would race the first app's drain
+// goroutine inside tview's rune-width cache.
 func TestDoneEventOpenTodoNotice(t *testing.T) {
 	ui := newQueuedApp(t)
 
@@ -30,20 +33,11 @@ func TestDoneEventOpenTodoNotice(t *testing.T) {
 		return n
 	}
 
-	onUI(t, ui, func() {
-		ui.todoItems = []todo.Item{
-			{ID: "td-1", Content: "done", Status: "completed"},
-			{ID: "td-2", Content: "left open", Status: "in_progress"},
-		}
-	})
-	ui.HandleEvent(&agent.DoneEvent{Response: "done", ContextWindow: 8000})
+	ui.HandleEvent(&agent.DoneEvent{Response: "done", ContextWindow: 8000, OpenTodos: 2})
 	waitForUI(t, ui, func() bool { return countNotices() == 1 },
 		"a run ending with open todos did not append the notice")
 
 	// A run that ends with nothing open says nothing more.
-	onUI(t, ui, func() {
-		ui.todoItems = []todo.Item{{ID: "td-1", Content: "done", Status: "completed"}}
-	})
 	ui.HandleEvent(&agent.DoneEvent{Response: "done", ContextWindow: 8000})
 	waitForUI(t, ui, func() bool { return countNotices() == 1 },
 		"an all-terminal list appended another notice")
@@ -92,18 +86,15 @@ func TestRenderTodoPaneCollapsesWhenTerminal(t *testing.T) {
 	}
 }
 
-// TestOpenTodoCountAllTerminal helpers pin the classification both notice
-// surfaces share: pending and in_progress are open, completed and
-// cancelled are not.
-func TestOpenTodoCountAllTerminal(t *testing.T) {
+// TestAllTodosTerminalClassification pins the pane-collapse classification
+// shared with the loop's own count through todo.AllTerminal: pending and
+// in_progress are open, completed and cancelled are not.
+func TestAllTodosTerminalClassification(t *testing.T) {
 	items := []todo.Item{
 		{ID: "td-1", Status: "completed"},
 		{ID: "td-2", Status: "cancelled"},
 		{ID: "td-3", Status: "pending"},
 		{ID: "td-4", Status: "in_progress"},
-	}
-	if got := openTodoCount(items); got != 2 {
-		t.Fatalf("openTodoCount() = %d, want 2", got)
 	}
 	if allTodosTerminal(items) {
 		t.Fatal("allTodosTerminal() = true with open items")

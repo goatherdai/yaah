@@ -1,11 +1,10 @@
 package memory
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
-
-	"database/sql"
 
 	"github.com/goatherdai/yaah/internal/todo"
 )
@@ -13,10 +12,12 @@ import (
 // SessionTodos persists one session's todo list (yaah-dax8). The session
 // scope is the type: a persister bound to one session's id, so no session
 // can read or overwrite another's list and a fresh session starts empty by
-// construction. It replaces the pre-session-scope global row (id = 1), which
-// leaked every session's list into the next one; that row is not migrated —
-// pre-1.0 state can be nuked (plan alignment, .agents/plans/tui-improvements
-// §1.0) — and the old table is no longer created or read.
+// construction. It replaces the pre-session-scope global row (id = 1),
+// which leaked every session's list into the next one. That row is not
+// migrated (yaah-dax8's accepted decision): pre-1.0 state can be discarded,
+// and the global row could not be attributed to any one session anyway —
+// migrating it would be an arbitrary assignment. The old table is left in
+// place, no longer created or read; rolling back restores it untouched.
 type SessionTodos struct {
 	db        *DB
 	sessionID string

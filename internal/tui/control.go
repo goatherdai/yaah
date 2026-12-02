@@ -285,14 +285,6 @@ func (t *App) renderTodoPane() {
 	}
 }
 
-// openTodoCount returns how many items are still non-terminal: pending or
-// in progress. It is the count the run-end notice shows (proxy.go); the
-// classification itself lives in todo.CountOpen so it cannot drift from
-// the loop's run-start notice.
-func openTodoCount(items []todo.Item) int {
-	return todo.CountOpen(items)
-}
-
 // allTodosTerminal reports whether every item is completed or cancelled.
 func allTodosTerminal(items []todo.Item) bool {
 	return todo.AllTerminal(items)

@@ -340,6 +340,13 @@ type DoneEvent struct {
 	FinishReason              string
 	Usage                     types.Usage
 	ResponseModel             string
+	// OpenTodos is the session's non-terminal todo count at run end,
+	// read through the loop's own hook rather than a view's control-plane
+	// snapshot: the control.Todos update and this event travel separate
+	// queues, so a view reading its own copy can race the final update
+	// and report a stale count (yaah-dax8, Robin r2). Zero means nothing
+	// open — or no hook, for loops without the tool.
+	OpenTodos int
 }
 
 func (*DoneEvent) eventMarker() {}

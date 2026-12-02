@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
+	"github.com/goatherdai/yaah/internal/pubsub"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -91,4 +92,43 @@ func TestBuildTurnRequestNoOpenTodosNoNotice(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestPublishDoneCarriesOpenTodos pins the run-end count's source
+// (yaah-dax8, Robin r2): publishDone reads the session's store through the
+// loop's own hook — after the run's last todowrite executed — and rides
+// the count on the event, because a view reading its control-plane copy
+// races the final Todos update across the two queues. No hook, no count.
+func TestPublishDoneCarriesOpenTodos(t *testing.T) {
+	capture := func(hook func() int) *DoneEvent {
+		broker := pubsub.NewBroker[Event]()
+		t.Cleanup(broker.Close)
+		ch := broker.Subscribe("test", 4)
+		l := &Loop{}
+		l.broker = broker
+		l.brokerView = NewBrokerView(broker, NoopView{})
+		t.Cleanup(l.brokerView.Close)
+		l.Config.OpenTodos = hook
+		response := "done"
+		var runErr error
+		l.publishDone(&response, &runErr)
+		select {
+		case ev := <-ch:
+			done, ok := ev.(*DoneEvent)
+			if !ok {
+				t.Fatalf("publishDone delivered %T, want *DoneEvent", ev)
+			}
+			return done
+		default:
+			t.Fatal("publishDone delivered no DoneEvent")
+			return nil
+		}
+	}
+
+	if got := capture(func() int { return 3 }); got.OpenTodos != 3 {
+		t.Fatalf("DoneEvent.OpenTodos = %d, want the hook's 3", got.OpenTodos)
+	}
+	if got := capture(nil); got.OpenTodos != 0 {
+		t.Fatalf("DoneEvent.OpenTodos = %d with no hook, want 0", got.OpenTodos)
+	}
 }
