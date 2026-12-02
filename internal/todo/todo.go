@@ -107,14 +107,21 @@ func AllTerminal(items []Item) bool {
 	return true
 }
 
-// Replace replaces all todo items and persists if a DB is configured.
-func (s *Store) Replace(items []Item) {
+// Replace replaces all todo items and persists them when a persister is
+// attached. The in-memory list always takes the new items — a failed save
+// is reported through the returned error so the caller can warn that a
+// resume would restore the older list, while the running session keeps the
+// fresh state, the same memory-first rule a failed load follows (yaah-dax8).
+// It is the store's only mutation path (yaah-1616.5).
+func (s *Store) Replace(items []Item) error {
 	s.mu.Lock()
 	s.items = items
+	var err error
 	if s.db != nil {
-		s.db.SaveTodos(items)
+		err = s.db.SaveTodos(items)
 	}
 	s.mu.Unlock()
+	return err
 }
 
 // List returns a copy of all todo items.

@@ -135,7 +135,9 @@ func (t *TodoWriteTool) Execute(ctx context.Context, args string) (string, error
 		}
 	}
 
-	t.Store.Replace(items)
+	if err := t.Store.Replace(items); err != nil {
+		return "", fmt.Errorf("todowrite: updated the session's todo list, but persisting it failed — a resumed session would restore the older list: %w", err)
+	}
 
 	if t.OnWrite != nil {
 		t.OnWrite()
