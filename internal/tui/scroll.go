@@ -285,7 +285,17 @@ func (t *App) backfill() {
 // window ends at its bottom seam instead, so the tail must be repainted
 // before it can be shown.
 func (t *App) returnToTail() {
-	if t.tr.ReturnToTail() {
+	changed := t.tr.ReturnToTail()
+	if changed {
+		// Repaint first: on the live tail the painted range is exactly the rows
+		// the loader reads, and ReturnToTail only reset the window bookkeeping.
+		t.refreshMessages()
+	}
+	// The manual window deferred any spill that settled off-screen (see
+	// loadToolSpill's window gate). Now that the live tail is back in view,
+	// resolve them (O(window)); a load marks the model dirty, so repaint the
+	// full bodies in.
+	if t.loadWindowToolSpills() {
 		t.refreshMessages()
 	}
 }

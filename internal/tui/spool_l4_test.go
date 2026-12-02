@@ -288,6 +288,13 @@ func TestLevelFour_ShowMoreMarkerStatesTheDrop(t *testing.T) {
 	if !strings.Contains(painted, "+60 more lines") {
 		t.Fatalf("the line cap did not paint its show-more marker:\n%s", painted)
 	}
+	// The marker must NAME the spill file: renderExpanded REPLACES the published
+	// result (whose notice named the path) with the spool lines, so without the
+	// path here no painted row names the file the reader is told to read
+	// (Robin round-1 Low on toolblock.go).
+	if !strings.Contains(painted, "full output at") || !strings.Contains(painted, "1-tool.txt") {
+		t.Fatalf("the show-more marker did not name the spill path:\n%s", painted)
+	}
 	// The block's rows stay inside the window budget: an item taller than the
 	// window cannot be split, so an unbounded spool would defeat it.
 	rows := 0

@@ -139,6 +139,15 @@ func (t *App) restoreHistory() {
 					continue
 				}
 				id := "history-tool-" + strconv.Itoa(i) + "-" + strconv.Itoa(j)
+				// A resumed row carries NO spill path: the spill file the live
+				// run read is not referenced by the persisted result, so this
+				// block has nothing for the top zoom level to load and paints
+				// its published (truncated) body at level 4 exactly as it does
+				// at level 3 — a deliberate live-only limitation of Stage D1
+				// (yaah-zstk). The persisted result's own truncation notice
+				// still names where the full output went, so the reader is not
+				// left without a pointer; only the in-place full rendering is
+				// unavailable after a resume.
 				tb := toolblock.New(id, call.Name, call.Args, t.Theme)
 				// The stored call carries the provider's full argument JSON, so a
 				// restored row's expanded view shows the same detail a live one does.

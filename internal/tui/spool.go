@@ -80,9 +80,17 @@ var (
 // published truncated results, which is the pre-D1 rendering.
 func (t *App) SetSpillRoot(dir string) { t.spillRoot = dir }
 
-// loadToolSpill resolves the pending spill of the tool block carrying key, if
-// the current level will paint it. It must run on the UI goroutine, at an
-// ingestion boundary (settlement, or a level change) — never per frame.
+// loadToolSpill resolves the pending spill of the tool block carrying key when
+// that block is part of the window the reader is looking at. It must run on the
+// UI goroutine, at an ingestion boundary (settlement, or an inherited start) —
+// never per frame.
+//
+// The window gate is what keeps a burst of settled tools from reading every
+// off-screen spool: on a manual or reveal window, a block outside the window
+// keeps its spill PENDING and is resolved by the backfill/reveal hook when the
+// window paints it. On the live tail every settlement is at the visible tail,
+// so the read proceeds and a call settling in a live session still shows in
+// full — see transcript.Model.ToolSpillInLoadWindow.
 //
 // A block is read at most once: the block records the attempt whichever way it
 // went, so a missing file cannot cost a stat per repaint.
@@ -90,9 +98,26 @@ func (t *App) loadToolSpill(key string) {
 	if t.tr.Level() < colors.LevelEverything {
 		return
 	}
+	if !t.tr.ToolSpillInLoadWindow(key) {
+		return
+	}
+	t.resolveToolSpill(key)
+}
+
+// resolveToolSpill performs the bounded read for key and stores the result on
+// the block, reporting whether any content landed. It is the UNGATED half: its
+// callers have already vetted the key by window membership (loadWindowToolSpills
+// over PendingToolSpills), so it must not re-derive the gate from the painted
+// range — a backfill or reveal installs the window and loads BEFORE the
+// repaint, when the painted range is still the previous frame's and would
+// reject the very item the new window is showing.
+func (t *App) resolveToolSpill(key string) bool {
+	if t.tr.Level() < colors.LevelEverything {
+		return false
+	}
 	path, ok := t.tr.PendingToolSpill(key)
 	if !ok {
-		return
+		return false
 	}
 	content, err := loadSpoolContent(t.spillRoot, path)
 	if err != nil || content.Empty() {
@@ -102,19 +127,26 @@ func (t *App) loadToolSpill(key string) {
 		slog.Debug("tool result spool not painted in full",
 			"spill", path, "err", err, "empty", content.Empty())
 		t.tr.MarkToolSpillUnavailable(key)
-		return
+		return false
 	}
 	t.tr.SetToolSpillContent(key, content)
+	return true
 }
 
-// loadWindowToolSpills resolves every pending spill in the painted window. A
-// level change calls it BEFORE the repaint so the first frame at the top level
-// already shows the full results, instead of flashing the truncated bodies and
-// correcting itself one repaint later.
-func (t *App) loadWindowToolSpills() {
+// loadWindowToolSpills resolves every pending spill in the window the reader is
+// looking at, reporting whether any content landed (so a caller that must
+// repaint only for a load can skip the frame otherwise). A level change, a
+// backfill and a reveal each call it BEFORE their repaint so the frame that
+// lands already shows the full results, instead of flashing the truncated
+// bodies and correcting itself one repaint later.
+func (t *App) loadWindowToolSpills() bool {
+	loaded := false
 	for _, key := range t.tr.PendingToolSpills() {
-		t.loadToolSpill(key)
+		if t.resolveToolSpill(key) {
+			loaded = true
+		}
 	}
+	return loaded
 }
 
 // loadSpoolContent reads a spill file under root into bounded content.
@@ -176,15 +208,20 @@ func loadSpoolContent(root, path string) (toolblock.SpoolContent, error) {
 	if n := len(lines); n > 0 && lines[n-1] == "" {
 		lines = lines[:n-1]
 	}
+	// Apply the LINE budget before clipping line widths: a newline-flood spill
+	// is millions of short lines, and clipping every one of them before keeping
+	// the first SpoolMaxLines does the width work on lines that are never
+	// painted. Cutting first keeps the work bounded to the rows that render
+	// (the DroppedLines count still comes from the full line total).
+	if len(lines) > SpoolMaxLines {
+		content.DroppedLines = len(lines) - SpoolMaxLines
+		lines = lines[:SpoolMaxLines]
+	}
 	for i, line := range lines {
 		if clipped := textclip.HeadRunesWithin(line, toolblock.SpoolLineRunes, "\u2026"); clipped != line {
 			lines[i] = clipped
 			content.ClippedLines++
 		}
-	}
-	if len(lines) > SpoolMaxLines {
-		content.DroppedLines = len(lines) - SpoolMaxLines
-		lines = lines[:SpoolMaxLines]
 	}
 	content.Lines = lines
 	return content, nil

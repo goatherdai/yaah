@@ -179,3 +179,36 @@ func TestLoadSpoolContent_LineWidthCap(t *testing.T) {
 		t.Fatalf("ClippedLines = %d, want 1", got.ClippedLines)
 	}
 }
+
+// TestLoadSpoolContent_LineCapClipWorkBounded pins the ordering of the two
+// ingestion caps: the LINE budget is applied BEFORE the per-line width clip, so
+// a newline-flood spill does the width work only on the lines it keeps. Every
+// fixture line is wide enough to clip, so a clip-before-cut would report a
+// ClippedLines count equal to the FULL line total; the correct count is the
+// kept-line budget.
+func TestLoadSpoolContent_LineCapClipWorkBounded(t *testing.T) {
+	root := t.TempDir()
+	const total = SpoolMaxLines + 20
+	wide := strings.Repeat("z", toolblock.SpoolLineRunes+50)
+	var b strings.Builder
+	for i := 0; i < total; i++ {
+		b.WriteString(wide)
+		b.WriteByte('\n')
+	}
+	path := writeSpoolFile(t, root, "1-tool.txt", b.String())
+
+	got, err := loadSpoolContent(root, path)
+	if err != nil {
+		t.Fatalf("loadSpoolContent: %v", err)
+	}
+	if len(got.Lines) != SpoolMaxLines {
+		t.Fatalf("kept %d lines, want the %d-line budget", len(got.Lines), SpoolMaxLines)
+	}
+	if got.DroppedLines != total-SpoolMaxLines {
+		t.Fatalf("DroppedLines = %d, want %d", got.DroppedLines, total-SpoolMaxLines)
+	}
+	if got.ClippedLines != SpoolMaxLines {
+		t.Fatalf("ClippedLines = %d, want %d (clip must run only on the kept lines, not the dropped ones)",
+			got.ClippedLines, SpoolMaxLines)
+	}
+}

@@ -1412,7 +1412,7 @@ is the transcript zoom level the TUI opens at:
 | 1 | summary | the default: adds one-line tool blocks and turn markers |
 | 2 | detail | adds reasoning blocks and dispatch markers |
 | 3 | full | expands tool arguments and (truncated) tool results |
-| 4 | everything | reserved until its full-fidelity content lands; paints level 3 today |
+| 4 | everything | paints the bounded full tool result read from the spill file, falling back to the published truncated result when no readable spill exists; full reasoning bodies and uncapped arguments are a later stage |
 
 The level is changed in the TUI with `:zoom in|out|0..4`, `ctrl+g` (zoom in)
 and `ctrl+n` (zoom out), and the activity row shows it (no tag means the

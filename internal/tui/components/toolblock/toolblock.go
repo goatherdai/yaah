@@ -461,7 +461,16 @@ func (b *Block) spillMoreMarker() string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return "\u2026 " + strings.Join(parts, " \u00b7 ") + " \u2014 show more with the read tool against the spool named above"
+	// Name the PATH here: renderExpanded REPLACES the published result (whose
+	// truncation notice named the spill) with the spool lines, so at the top
+	// level no row above this one names the file. Without the path the marker
+	// tells the reader to read "the spool named above" when nothing above names
+	// it.
+	suffix := "show more with the read tool against the spool named above"
+	if b.spillPath != "" {
+		suffix = "full output at " + b.spillPath
+	}
+	return "\u2026 " + strings.Join(parts, " \u00b7 ") + " \u2014 " + suffix
 }
 
 // renderExpanded paints the full block borderless: a header line (icon + name)
