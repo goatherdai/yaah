@@ -3,7 +3,6 @@ package infopane
 import (
 	"fmt"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/goatherdai/yaah/internal/tui/colors"
@@ -109,11 +108,14 @@ func Format(s State, th *colors.Theme) string {
 		b.WriteString("\n\n")
 	}
 
-	// yaah: version, embedding status, and working directory.
+	// yaah: version, embedding status, and working directory. The width is
+	// threaded so a working directory longer than the pane wraps with a
+	// hanging indent instead of restarting at column 0.
 	b.WriteString(sessioninfo.Header(sessioninfo.Yaah{
 		Version:          s.Version,
 		EmbeddingEnabled: s.Embedding.Enabled,
 		Cwd:              s.Cwd,
+		Width:            s.Width,
 	}, th))
 	b.WriteString("\n")
 
@@ -192,30 +194,11 @@ func Format(s State, th *colors.Theme) string {
 // code is usually the one part of a message worth reading, and this exists
 // because a clipped cause is a message that says nothing. The split can land
 // mid-word, which is the price of never losing the tail.
+//
+// The wrap itself is sessioninfo.WrapIndented — the same routine, and the same
+// word-boundary rules, that wraps an over-long working directory under its
+// label. This call is the no-indent case: the status line starts at column 0
+// and needs no hanging indent.
 func wrapText(msg string, width int) string {
-	if width <= 0 {
-		return msg
-	}
-	var b strings.Builder
-	line := 0
-	for i, word := range strings.Fields(msg) {
-		if i > 0 {
-			if line+1+utf8.RuneCountInString(word) <= width {
-				b.WriteByte(' ')
-				line++
-			} else {
-				b.WriteByte('\n')
-				line = 0
-			}
-		}
-		for _, r := range word {
-			if line >= width {
-				b.WriteByte('\n')
-				line = 0
-			}
-			b.WriteRune(r)
-			line++
-		}
-	}
-	return b.String()
+	return sessioninfo.WrapIndented(msg, "", width)
 }

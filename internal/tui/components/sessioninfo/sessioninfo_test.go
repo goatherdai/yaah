@@ -164,3 +164,74 @@ func TestShortVersion_MultipleDashes(t *testing.T) {
 		t.Errorf("shortVersion should strip at first dash, got %q", got)
 	}
 }
+
+// cwdValueColumn is where a wrapped working directory's continuation rows must
+// align: the cell width of the "  Cwd: " label, i.e. the column the value
+// itself starts at.
+const cwdValueColumn = len("  Cwd: ")
+
+// TestHeader_WrappedCwdKeepsValueIndent is the info pane's half of the
+// hanging-indent fix (yaah-t12a): a working directory wider than the pane used
+// to soft-wrap to column 0 inside the TextView, where the tail read as a row of
+// its own. It is wrapped here instead, with every continuation row aligned to
+// the value's column.
+func TestHeader_WrappedCwdKeepsValueIndent(t *testing.T) {
+	th := colors.NewDarkTheme()
+	th.NoColor = true // plain rows: the indent is what this pins, not the colour
+	const width = 24
+	const cwd = "/home/greg/Code/Agentic/Frameworks/goatherdai/yaah"
+	out := Header(Yaah{Version: "1.2.3", Cwd: cwd, Width: width}, &th)
+
+	rows := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	start := -1
+	for i, r := range rows {
+		if strings.HasPrefix(r, cwdLabelText) {
+			start = i
+			break
+		}
+	}
+	if start < 0 {
+		t.Fatalf("no cwd row in the header:\n%s", out)
+	}
+	if len(rows)-start < 2 {
+		t.Fatalf("a %d-cell cwd did not wrap at width %d:\n%s", len(cwd), width, out)
+	}
+	value := strings.TrimPrefix(rows[start], cwdLabelText)
+	for i, r := range rows[start+1:] {
+		if !strings.HasPrefix(r, strings.Repeat(" ", cwdValueColumn)) {
+			t.Errorf("continuation row %d does not start at the value column: %q", i, r)
+			continue
+		}
+		if strings.HasPrefix(r[cwdValueColumn:], " ") {
+			t.Errorf("continuation row %d opens with a space past the indent: %q", i, r)
+		}
+		value += r[cwdValueColumn:]
+	}
+	for _, r := range rows[start:] {
+		if n := len([]rune(r)); n > width {
+			t.Errorf("cwd row %q is %d cells, want <= %d (the pane's text width)", r, n, width)
+		}
+	}
+	// A split mid-word loses nothing: the value reassembles.
+	squash := func(s string) string { return strings.Join(strings.Fields(s), "") }
+	if got, want := squash(value), squash(cwd); got != want {
+		t.Errorf("the wrap lost part of the cwd:\ngot  %q\nwant %q", got, want)
+	}
+}
+
+// TestHeader_CwdNotWrappedWithoutWidth pins the zero-width rule: before the
+// pane is laid out there is no width to wrap to, and the row is emitted on one
+// line rather than cut to a guess.
+func TestHeader_CwdNotWrappedWithoutWidth(t *testing.T) {
+	th := colors.NewDarkTheme()
+	th.NoColor = true
+	const cwd = "/home/greg/Code/Agentic/Frameworks/goatherdai/yaah"
+	out := Header(Yaah{Version: "1.2.3", Cwd: cwd}, &th)
+	if !strings.Contains(out, "Cwd: "+cwd+"\n") {
+		t.Errorf("a width-less header should keep the cwd on one row:\n%s", out)
+	}
+}
+
+// cwdLabelText mirrors the package's "  Cwd: " label for assertions written
+// against the rendered text.
+const cwdLabelText = "  Cwd: "

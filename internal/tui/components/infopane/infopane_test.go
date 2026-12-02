@@ -364,3 +364,61 @@ func TestWrapText(t *testing.T) {
 		}
 	})
 }
+
+// cwdValueIndent is where a wrapped cwd's continuation rows must align inside
+// the rendered pane: the cell width of the sessioninfo "  Cwd: " label, i.e. the
+// column the value starts at.
+const cwdValueIndent = len("  Cwd: ")
+
+// TestFormat_LongCwdWrapsUnderItsValue is the info pane's regression for the
+// reported soft-wrap defect (yaah-t12a): with a working directory longer than
+// the pane's text width, every continuation row of the cwd starts at the value's
+// column rather than at column 0. The wrap happens at the call site — the pane
+// threads State.Width down — so it is asserted through Format's output, which is
+// exactly what the TextView is handed.
+func TestFormat_LongCwdWrapsUnderItsValue(t *testing.T) {
+	th := colors.NewDarkTheme()
+	th.NoColor = true // plain rows: this pins the indent, not the colour
+	const width = 26
+	const cwd = "/home/greg/Code/Agentic/Frameworks/goatherdai/yaah"
+	out := Format(State{Version: "1.0.0", Cwd: cwd, Width: width}, &th)
+
+	rows := strings.Split(out, "\n")
+	start := -1
+	for i, r := range rows {
+		if strings.HasPrefix(r, "  Cwd: ") {
+			start = i
+			break
+		}
+	}
+	if start < 0 {
+		t.Fatalf("no cwd row in the pane text:\n%s", out)
+	}
+	value := strings.TrimPrefix(rows[start], "  Cwd: ")
+	cont := 0
+	for _, r := range rows[start+1:] {
+		// The cwd is the yaah section's last row; the block ends at the
+		// blank separator before "Agent".
+		if r == "" || !strings.HasPrefix(r, strings.Repeat(" ", cwdValueIndent)) {
+			break
+		}
+		if strings.HasPrefix(r[cwdValueIndent:], " ") {
+			t.Errorf("continuation row opens with a space past the indent: %q", r)
+		}
+		value += r[cwdValueIndent:]
+		cont++
+	}
+	if cont == 0 {
+		t.Fatalf("a %d-cell cwd did not wrap at the %d-cell pane width:\n%s", len(cwd), width, out)
+	}
+	squash := func(s string) string { return strings.Join(strings.Fields(s), "") }
+	if got, want := squash(value), squash(cwd); got != want {
+		t.Errorf("the wrap lost part of the cwd:\ngot  %q\nwant %q", got, want)
+	}
+	// Nothing anywhere in the cwd block overruns the pane's text width.
+	for _, r := range rows[start : start+1+cont] {
+		if n := len([]rune(r)); n > width {
+			t.Errorf("cwd row %q is %d cells, want <= %d", r, n, width)
+		}
+	}
+}
