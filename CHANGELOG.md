@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.254.0](https://github.com/goatherdai/yaah/compare/v0.253.0...v0.254.0) (2026-12-02)
+
+
+### Features
+
+* **todo:** session-scoped todo persistence with publish-on-attach and run-end reconciliation (yaah-dax8) ([#624](https://github.com/goatherdai/yaah/issues/624)) ([311d16b](https://github.com/goatherdai/yaah/commit/311d16b3c90ad2961396ff00856897bc6cb21c32))
+
 ## [0.253.0](https://github.com/goatherdai/yaah/compare/v0.252.0...v0.253.0) (2026-12-02)
 
 
