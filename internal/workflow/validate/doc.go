@@ -87,8 +87,11 @@
 // that release waited for takes only the state after the release — which is
 // what lets a seeded repair arm (source released after the seeded delegate,
 // as the alternative to an arm that applies it) settle its source on every
-// arm; a settle behind a plain `when:` keeps its skip alternative, so a leak
-// or a double settle there is still reported.
+// arm; a settle behind a plain `when:` keeps its skip alternative — and
+// `incoming` never subsumes a `when:`-guarded predecessor, whose edge may be
+// the only one still carrying it — so a leak or a double settle there is
+// still reported at the settle's own exit and wherever that state is unioned:
+// every guarded join, and every run end it reaches directly.
 // A body's proposals leave it through its container's collect and nowhere
 // else, and an empty SettlePolicy is read as the runtime default
 // path_disjoint because resolve does not materialize it. Repetition is

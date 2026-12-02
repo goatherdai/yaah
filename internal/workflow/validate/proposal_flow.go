@@ -240,6 +240,9 @@ func (l *linearity) rounds() int {
 // boundary states stop growing.
 func (l *linearity) propagate() {
 	l.markGuarded()
+	for _, n := range l.order {
+		l.entryPreds[n] = l.incoming(n)
+	}
 	for i := 0; i < l.rounds(); i++ {
 		changed := false
 		for _, n := range l.g.Steps {
@@ -333,33 +336,65 @@ func advanced(a, b uint8) uint8 {
 }
 
 // incoming are the predecessors whose exit state n's entry combines, less the
-// ones another predecessor already waited for. When p lies strictly upstream
-// of q and both precede n, every run at n has q finished, and q's own entry has
-// already folded p's exit into the state it handed on, so p's edge carries only
-// the stale reading of a path that continued past it. Where the predecessors
-// join, dropping it changes nothing: the descendant's more advanced count wins
-// there anyway. Where they union, it is what keeps an arm's own chain intact:
-// the settle that lands a repair reads the repair's output and waits on the
-// release that disposed of the seed source, and unioning the repair's exit —
-// recorded before that release — would re-open the source on the one arm that
-// had just settled it (yaah-m2b6). A predecessor that is only reachable from
-// its peer through a cycle is kept: in a hand-built graph neither can claim
-// to have waited for the other.
+// ones another predecessor already waited for (see subsumed). Where the
+// predecessors join, dropping such an edge changes nothing: the descendant's
+// more advanced count wins there anyway. Where they union, it is what keeps an
+// arm's own chain intact: the settle that lands a repair reads the repair's
+// output and waits on the release that disposed of the seed source, and
+// unioning the repair's exit — recorded before that release — would re-open
+// the source on the one arm that had just settled it (yaah-m2b6).
 func (l *linearity) incoming(n *ir.Node) []*ir.Node {
 	var out []*ir.Node
 	for _, p := range l.preds[n] {
-		subsumed := false
-		for _, q := range l.preds[n] {
-			if q != p && l.reachable(p, q) && !l.reachable(q, p) {
-				subsumed = true
-				break
-			}
-		}
-		if !subsumed {
+		if !l.subsumed(p, n) {
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+// subsumed reports whether another predecessor of n already waited for p: q
+// lies strictly downstream of p on a path that does not pass through n, and
+// nowhere upstream of it, so p's edge carries only the stale reading of a path
+// that continued past it. Two predecessors are kept regardless. One that can
+// be skipped: a `when:` guard is the one place transfer lets a node's entry
+// flow out beside its effect — a settle's on_conflict: skip is not modelled
+// there, it counts as naming its set — and the next unguarded join drops that
+// skip alternative, so p's edge may be the only one still carrying the open
+// token of a settle that was skipped. And one that reaches its peer only
+// through n: n sits between them on every path, so the peer's entry never
+// folded p's exit. A peer that reaches p back the same way closes a cycle in
+// which neither can claim to have waited for the other.
+func (l *linearity) subsumed(p, n *ir.Node) bool {
+	if p.When != nil {
+		return false
+	}
+	for _, q := range l.preds[n] {
+		if q != p && l.reachableAvoiding(p, q, n) && !l.reachableAvoiding(q, p, n) {
+			return true
+		}
+	}
+	return false
+}
+
+// reachableAvoiding is reachable for a walk that may not pass through avoid,
+// so a cycle through avoid does not make its nodes downstream of each other.
+func (l *linearity) reachableAvoiding(from, to, avoid *ir.Node) bool {
+	seen := map[*ir.Node]bool{avoid: true}
+	stack := []*ir.Node{from}
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if n == to {
+			return true
+		}
+		if seen[n] {
+			continue
+		}
+		seen[n] = true
+		stack = append(stack, l.succs[n]...)
+	}
+	return false
 }
 
 // compute evaluates one node and, if it is a container, its whole body. in is
@@ -368,7 +403,10 @@ func (l *linearity) incoming(n *ir.Node) []*ir.Node {
 // boundary state grew, which is what tells the caller the walk has settled.
 func (l *linearity) compute(n *ir.Node, in map[string]linearityState) bool {
 	entry := map[string]linearityState{}
-	preds := l.incoming(n)
+	preds := l.entryPreds[n]
+	// Subsumption leaves this flag alone: markGuarded spreads along the same
+	// succs relation the reachability walk follows, so whatever predecessor
+	// survives the filter in place of a subsumed guarded one is guarded too.
 	guarded := false
 	for _, p := range preds {
 		if l.guarded[p] {

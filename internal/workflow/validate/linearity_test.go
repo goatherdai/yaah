@@ -172,6 +172,10 @@ func TestSeededRepairArmSettlesOnEveryArm(t *testing.T) {
       kind: settle
       needs: [repair]
 `
+		landBRepair = `      proposals: { from: steps.repair.output, as_list: true }
+`
+		landBSource = `      proposals: { from: steps.work.output, as_list: true }
+`
 	)
 	// noPassArm turns the apply arm into a no-op, so the source is disposed
 	// of on the repair arm only.
@@ -182,9 +186,15 @@ func TestSeededRepairArmSettlesOnEveryArm(t *testing.T) {
 	cases := []struct {
 		name   string
 		mutate func(t *testing.T, doc string) string
-		// leaks are the producers WF021's leak must name, and the only
+		// leaks are the paths WF021 must anchor to — the producer for a leak,
+		// the second disposer's handle for a double settle — and the only
 		// finding the pipeline may emit; nil means the document is accepted.
+		// sub, when set, is wording that finding must carry. seq, when set, is
+		// the whole emission sequence in place of WF021 alone: a double apply
+		// is WF022's and WF023's subject too.
 		leaks []string
+		sub   string
+		seq   string
 	}{
 		{
 			name:   "each arm disposes of the source",
@@ -202,6 +212,20 @@ func TestSeededRepairArmSettlesOnEveryArm(t *testing.T) {
 			name:   "pass arm is a no-op",
 			mutate: noPassArm,
 			leaks:  []string{"steps.work"},
+		},
+		{
+			// The repair arm releases the source and then lands it again; the
+			// release is the one predecessor that survives the filter, so the
+			// double settle is read against the released state. The repair itself
+			// is left unsettled, and the second apply is WF022's and WF023's
+			// subject as well.
+			name: "repair arm settles the source twice",
+			mutate: func(t *testing.T, doc string) string {
+				return swapBlock(t, doc, landBRepair, landBSource)
+			},
+			leaks: []string{"steps.land_b.proposals"},
+			sub:   "already disposed of on the paths reaching it",
+			seq:   strings.Join([]string{CodeWF021, CodeWF021, CodeWF022, CodeWF023}, " "),
 		},
 		{
 			name: "nothing disposes of the source",
@@ -228,12 +252,20 @@ func TestSeededRepairArmSettlesOnEveryArm(t *testing.T) {
 				return
 			}
 			// The leak is the whole report: the fixture's on_abort discharges
-			// WF025 and no other rule has anything to say about the shape.
-			if got := codeList(diags); got != CodeWF021 {
-				t.Fatalf("emission sequence = %q, want exactly %s;%s", got, CodeWF021, render(diags))
+			// WF025 and no other rule has anything to say about the shape,
+			// unless the row names what a double apply earns from WF022 and WF023.
+			want := CodeWF021
+			if tc.seq != "" {
+				want = tc.seq
+			}
+			if got := codeList(diags); got != want {
+				t.Fatalf("emission sequence = %q, want exactly %s;%s", got, want, render(diags))
 			}
 			for _, p := range tc.leaks {
-				findingAt(t, diags, CodeWF021, p)
+				d := findingAt(t, diags, CodeWF021, p)
+				if tc.sub != "" && !strings.Contains(d.Message, tc.sub) {
+					t.Errorf("WF021 message = %q, want it to contain %q", d.Message, tc.sub)
+				}
 			}
 		})
 	}
@@ -305,6 +337,25 @@ func TestWhenGuardedSettleKeepsItsSkipAlternative(t *testing.T) {
       action: discard
       on_empty: fail
 `
+	// subsumer is an unguarded consumer of the guarded settle whose join drops
+	// the skip alternative, a branch downstream of it, and a node behind the
+	// branch's arm that needs the settle, the consumer and the arm. The arm
+	// makes that node a guarded union, and the settle is strictly upstream of
+	// the consumer and the arm alike, so the filter used to drop the one edge
+	// still carrying the skipped settle's open token, and the leak at the
+	// union went unreported.
+	subsumer := `    - { id: verify, kind: delegate, role: reviewer, lane: report, needs: [land], prompt: verify }
+    - id: pick
+      kind: branch
+      needs: [verify]
+      on: params.task
+      cases:
+        - { value: land, then: arm }
+      default: done
+    - { id: arm, kind: emit, value: ok }
+    - { id: done, kind: emit, value: ok }
+    - { id: n, kind: emit, needs: [arm, land, verify], value: ok }
+`
 	cases := []struct {
 		name string
 		doc  string
@@ -324,6 +375,12 @@ func TestWhenGuardedSettleKeepsItsSkipAlternative(t *testing.T) {
 			doc:  steps + catch,
 			at:   "steps.cleanup.proposals",
 			sub:  "already disposed of on the paths reaching it (apply by steps.land)",
+		},
+		{
+			name: "a subsumed predecessor still carries the skip at a guarded union",
+			doc:  steps + subsumer,
+			at:   "steps.build",
+			sub:  "never settled on every reachable path",
 		},
 	}
 	for _, tc := range cases {
