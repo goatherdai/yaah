@@ -399,11 +399,13 @@ func newApp(version string, th colors.Theme) *App {
 	}
 	t.pane.SetScrollbarColors(track, thumb)
 	t.buildUI()
-	// The activity row's indicator starts where the transcript does. Today
-	// both seed colors.DefaultLevel independently; this sync is the guard for
-	// the persisted-level startup read (Stage B) so the indicator can never
-	// name a different level than the transcript paints.
-	t.activityLine.SetZoom(t.tr.Level())
+	// The info pane is rendered once here, before any setter runs, so the
+	// "yaah" section already names the level the transcript starts at. It is
+	// the zoom ladder's only indicator (the activity line paints none), and it
+	// reads the level from the model at every render — there is no copied value
+	// to keep in sync, which is what the old activity-row SetZoom call here
+	// existed to guard.
+	t.renderInfoPane()
 	return t
 }
 

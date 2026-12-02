@@ -39,11 +39,11 @@ func (t *App) ZoomLevel() int { return t.tr.Level() }
 // persists nothing, repaints nothing and re-anchors nothing, because nothing is
 // on screen yet.
 //
-// It writes the transcript model and the activity row directly, exactly as the
-// history seed does, so the first frame paints the level the user left the
-// session at instead of flashing the default and then correcting itself. It
-// does not repaint: nothing is laid out yet, and SetLevel's full-dirty flag
-// makes the first Repaint build the window at this level.
+// It writes the transcript model and REBUILDS the info pane's text, exactly as
+// the history seed does, so the first frame names the level the user left the
+// session at instead of the default. The rebuild is text, not a draw: nothing
+// is laid out yet, and SetLevel's full-dirty flag makes the first Repaint build
+// the window at this level.
 //
 // It deliberately does NOT persist — this is the startup READ side, and writing
 // back the value that was just read would turn every launch into a config
@@ -52,7 +52,7 @@ func (t *App) SeedZoomLevel(level int) {
 	if !t.tr.SetLevel(level) {
 		return
 	}
-	t.activityLine.SetZoom(t.tr.Level())
+	t.renderInfoPane()
 }
 
 // setZoomLevel applies level n, reporting whether it changed. It must run on
@@ -89,7 +89,12 @@ func (t *App) setZoomLevel(n int) bool {
 		}
 	}
 
-	t.activityLine.SetZoom(level)
+	// The level's only indicator is the info pane's "Zoom:" row, so the pane
+	// is rebuilt with the transcript: it is the surface that has to agree with
+	// what the next frame paints, and renderInfoPane reads the level straight
+	// from the model rather than a copy. The rebuild is one string; the draw is
+	// still the caller's (persistZoom blits it before the write).
+	t.renderInfoPane()
 	t.refreshMessages()
 
 	if anchored {
@@ -185,8 +190,11 @@ func (t *App) zoomCommand(arg string) bool {
 	return true
 }
 
-// zoomStatus renders the level the way the activity row does, without the
-// dim tag (SetEphemeral supplies it): "zoom 2 detail".
+// zoomStatus renders the level for the :zoom command's own feedback (the
+// refusals and the failed-save report), without the dim tag (SetEphemeral
+// supplies it): "zoom 2 detail". It is command echo, not the ladder's
+// indicator — that is the info pane's "Zoom:" key/value row, which is the only
+// surface that always names the current level.
 func zoomStatus(level int) string {
 	return fmt.Sprintf("zoom %d %s", level, colors.LevelName(level))
 }

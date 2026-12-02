@@ -42,6 +42,10 @@ type State struct {
 	SubCompletionTokens   int
 	SubTotalTokens        int
 	SubCachedTokens       int
+	// Zoom is the transcript's current zoom level (colors.Level* ladder). It
+	// is read from the model at render time — never cached on the App — so the
+	// pane's row cannot name a level the renderers are not honouring.
+	Zoom int
 }
 
 // SubAgentInfo holds sub-agent configuration for display.
@@ -88,9 +92,9 @@ func usageTotal(promptTokens, completionTokens, totalTokens int) int {
 
 // Format assembles the full info pane content. Pane order: the ephemeral
 // status line (when there is one), the yaah section (version, embedding status,
-// working directory), Agent (with the dissolved workspace/scope posture),
-// Context, Usage, the Subagents posture (with the dissolved containment/
-// dispatch/network rows), Subagents Usage, then MCP.
+// zoom level, working directory), Agent (with the dissolved workspace/scope
+// posture), Context, Usage, the Subagents posture (with the dissolved
+// containment/dispatch/network rows), Subagents Usage, then MCP.
 //
 // The ephemeral line goes FIRST and not last, and it is wrapped here rather than
 // left to the TextView's own word wrap. The pane's sections already fill the
@@ -108,12 +112,13 @@ func Format(s State, th *colors.Theme) string {
 		b.WriteString("\n\n")
 	}
 
-	// yaah: version, embedding status, and working directory. The width is
-	// threaded so a working directory longer than the pane wraps with a
+	// yaah: version, embedding status, zoom level, and working directory. The
+	// width is threaded so a working directory longer than the pane wraps with a
 	// hanging indent instead of restarting at column 0.
 	b.WriteString(sessioninfo.Header(sessioninfo.Yaah{
 		Version:          s.Version,
 		EmbeddingEnabled: s.Embedding.Enabled,
+		Zoom:             s.Zoom,
 		Cwd:              s.Cwd,
 		Width:            s.Width,
 	}, th))

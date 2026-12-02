@@ -49,6 +49,35 @@ func TestFormat_YaahSection(t *testing.T) {
 	}
 }
 
+// TestFormat_ZoomRow pins the zoom row's PLACE and its source: the info pane
+// is the zoom ladder's only indicator (yaah-p4p5), so the row must sit under
+// the "yaah" heading and track State.Zoom — a constant, or a row that drifted
+// down into another section, would both read as an indicator that names the
+// wrong thing in the wrong place.
+func TestFormat_ZoomRow(t *testing.T) {
+	th := colors.NewDarkTheme()
+	out := Format(State{Version: "1.0.0", Zoom: colors.LevelDetail}, &th)
+
+	heading := strings.Index(out, "yaah\n")
+	row := strings.Index(out, "Zoom: ")
+	if row < 0 {
+		t.Fatalf("no Zoom row in the pane: %q", out)
+	}
+	if row < heading {
+		t.Errorf("the Zoom row must sit under the yaah heading: %q", out)
+	}
+	if want := "Zoom: " + th.Tag(th.Detail, "2 detail"); !strings.Contains(out, want) {
+		t.Errorf("zoom row missing %q in %q", want, out)
+	}
+
+	// Tracking: a different level paints a different row. Asserted on a second
+	// call so the first assertion cannot be satisfied by a hardcoded string.
+	out = Format(State{Version: "1.0.0", Zoom: colors.LevelEverything}, &th)
+	if want := "Zoom: " + th.Tag(th.Detail, "4 everything"); !strings.Contains(out, want) {
+		t.Errorf("the row did not track State.Zoom, want %q in %q", want, out)
+	}
+}
+
 func TestFormat_CwdHiddenWhenEmpty(t *testing.T) {
 	th := colors.NewDarkTheme()
 	out := Format(State{Version: "1.0.0"}, &th)

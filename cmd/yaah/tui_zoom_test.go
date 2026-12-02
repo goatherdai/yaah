@@ -156,12 +156,14 @@ func TestZoomPersistence_RoundTrip(t *testing.T) {
 	if got := restarted.ZoomLevel(); got != colors.LevelFull {
 		t.Fatalf("the restarted session opened at level %d, want %d", got, colors.LevelFull)
 	}
-	if painted := paintZoomRows(t, restarted); !strings.Contains(painted, "zoom 3 full") {
+	if painted := paintZoomRows(t, restarted); !strings.Contains(painted, "Zoom: 3 full") {
 		t.Fatalf("the restarted session did not PAINT the persisted level:\n%s", painted)
 	}
 
-	// And the control: an app whose config still says the default paints no tag,
-	// so the assertion above cannot pass on a constant.
+	// And the control: an app whose config still says the default paints the
+	// DEFAULT row, not the level above — so the assertion above cannot pass on a
+	// constant. The info pane row is always visible (yaah-p4p5), so the control
+	// pins that it names the default rung rather than vanishing.
 	if err := config.SetUIZoom(path, colors.DefaultLevel); err != nil {
 		t.Fatalf("SetUIZoom back to the default: %v", err)
 	}
@@ -171,8 +173,8 @@ func TestZoomPersistence_RoundTrip(t *testing.T) {
 	}
 	plain := tui.New("test")
 	wireZoomPersistence(plain, def)
-	if painted := paintZoomRows(t, plain); strings.Contains(painted, "zoom ") {
-		t.Fatalf("the default level painted a zoom tag:\n%s", painted)
+	if painted := paintZoomRows(t, plain); !strings.Contains(painted, "Zoom: 1 summary") || strings.Contains(painted, "Zoom: 3 full") {
+		t.Fatalf("the default level did not paint its own Zoom row:\n%s", painted)
 	}
 }
 
@@ -201,7 +203,7 @@ func TestWireZoomPersistence(t *testing.T) {
 	if got := app.ZoomLevel(); got != colors.LevelDetail {
 		t.Fatalf("level after wiring = %d, want the persisted %d", got, colors.LevelDetail)
 	}
-	if painted := paintZoomRows(t, app); !strings.Contains(painted, "zoom 2 detail") {
+	if painted := paintZoomRows(t, app); !strings.Contains(painted, "Zoom: 2 detail") {
 		t.Fatalf("the wired app did not paint the persisted level:\n%s", painted)
 	}
 

@@ -12,6 +12,7 @@ package tui
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -159,11 +160,23 @@ func TestZoomPersist_NewLevelIsPaintedBeforeTheWrite(t *testing.T) {
 		t.Fatal("the keypress never reached the sink: the level change did not run through the live loop")
 	}
 
-	// WHILE the write is in flight: read the painted cells. GetContents is the
-	// physical buffer the last Show() flushed, and the UI goroutine is parked
-	// in the sink, so nothing is drawing over it right now.
-	if got := flushedText(sim, 120, 40); !strings.Contains(got, zoomStatus(want)) {
-		t.Fatalf("while the save was still blocked the screen did not show the new level %q — the write gates the paint:\n%s", zoomStatus(want), got)
+	// WHILE the write is in flight: read what the pane is showing. The UI
+	// goroutine is parked in the sink, so nothing can rebuild the pane now.
+	//
+	// The observable here is the info pane's TEXT (the level's only indicator,
+	// yaah-p4p5), not a region of the simulation buffer. This app runs the REAL
+	// loop, and its first frames lay the pane out at the screen's initial size
+	// before the test's resize settles, so the pane's deepest "yaah" row can be
+	// clipped in the buffer at the instant the sink blocks — a painted-region
+	// assertion would then fail a correct render for layout reasons that have
+	// nothing to do with the write ordering this test pins. The paint ordering
+	// itself is production's: persistZoom calls ForceDraw BEFORE the sink.
+	wantRow := "Zoom: " + strconv.Itoa(want) + " " + colors.LevelName(want)
+	staleRow := "Zoom: " + strconv.Itoa(colors.DefaultLevel) + " " + colors.LevelName(colors.DefaultLevel)
+	if pane := ui.InfoPane.GetText(true); !strings.Contains(pane, wantRow) {
+		t.Fatalf("while the save was still blocked the pane did not show the new level %q — the write gates the paint:\n%s", wantRow, pane)
+	} else if strings.Contains(pane, staleRow) {
+		t.Fatalf("while the save was still blocked the pane still showed the old level %q:\n%s", staleRow, pane)
 	}
 
 	releaseSink()
@@ -179,8 +192,8 @@ func TestZoomPersist_NewLevelIsPaintedBeforeTheWrite(t *testing.T) {
 	// And the loop's own post-callback draw lands too: the barrier proves the
 	// frame carrying this change was flushed before the cells are read.
 	loopBarrier(t, ui, "the loop stopped servicing updates after the release")
-	if got := flushedText(sim, 120, 40); !strings.Contains(got, zoomStatus(want)) {
-		t.Fatalf("after the save the screen lost the new level %q:\n%s", zoomStatus(want), got)
+	if pane := ui.InfoPane.GetText(true); !strings.Contains(pane, wantRow) {
+		t.Fatalf("after the save the pane lost the new level %q:\n%s", wantRow, pane)
 	}
 }
 
@@ -287,27 +300,6 @@ func TestZoomPersist_NilHookIsNotAnError(t *testing.T) {
 	}
 }
 
-// flushedText renders a simulation screen's physical buffer — the cells the last
-// Show() flushed, i.e. what the terminal is showing — as text rows, without
-// drawing anything itself.
-func flushedText(sim tcell.SimulationScreen, w, h int) string {
-	cells, width, _ := sim.GetContents()
-
-	var b strings.Builder
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			i := y*width + x
-			if i >= len(cells) || len(cells[i].Runes) == 0 {
-				b.WriteRune(' ')
-				continue
-			}
-			b.WriteRune(cells[i].Runes[0])
-		}
-		b.WriteByte('\n')
-	}
-	return b.String()
-}
-
 // newUnpaintedUI is newPaintedUI without its construction-time Draw. The seed
 // has to land before the FIRST paint for "no flash of the default" to be a real
 // claim, so the test owns that first Draw: newPaintedUI already drew once, which
@@ -326,50 +318,51 @@ func newUnpaintedUI(t *testing.T) (*App, func() []string) {
 }
 
 // TestSeedZoomLevel_FirstFrameShowsThePersistedLevel is the READ side of AC4,
-// asserted on the very FIRST paint: the indicator must show the seeded level
-// before anything else has drawn, and the default rung must keep the row's
-// pre-ladder shape (no tag) so a user who never zooms sees no new chrome.
+// asserted on the very FIRST paint: the info pane's "Zoom:" row — the ladder's
+// only indicator (yaah-p4p5) — must name the seeded level before anything else
+// has drawn. The row is painted at every level including the default, so the
+// control cases assert the DEFAULT name rather than an absence of chrome.
 func TestSeedZoomLevel_FirstFrameShowsThePersistedLevel(t *testing.T) {
 	t.Run("persisted level paints on the first frame", func(t *testing.T) {
 		ui, paint := newUnpaintedUI(t)
 		ui.SeedZoomLevel(colors.LevelFull)
 
 		// The App's first Draw ever: no earlier paint can have produced this.
-		if got := strings.Join(paint(), "\n"); !strings.Contains(got, "zoom 3 full") {
+		if got := strings.Join(paint(), "\n"); !strings.Contains(got, "Zoom: 3 full") {
 			t.Fatalf("the first frame did not paint the seeded level:\n%s", got)
 		}
 	})
 
-	t.Run("persisted output rung paints its tag", func(t *testing.T) {
+	t.Run("persisted output rung paints its row", func(t *testing.T) {
 		ui, paint := newUnpaintedUI(t)
 		ui.SeedZoomLevel(colors.LevelOutput)
-		if got := strings.Join(paint(), "\n"); !strings.Contains(got, "zoom 0 output") {
+		if got := strings.Join(paint(), "\n"); !strings.Contains(got, "Zoom: 0 output") {
 			t.Fatalf("the first frame did not paint level 0:\n%s", got)
 		}
 	})
 
-	// The control: the same first frame paints no tag until a seed lands, and a
-	// DIFFERENT rung's tag then appears — so the assertions above cannot be
-	// passing on a constant.
-	t.Run("an unseeded first frame carries no tag", func(t *testing.T) {
+	// The control: the same first frame names the DEFAULT level until a seed
+	// lands, and a DIFFERENT level's row then appears — so the assertions above
+	// cannot be passing on a constant.
+	t.Run("an unseeded first frame names the default level", func(t *testing.T) {
 		ui, paint := newUnpaintedUI(t)
-		if got := strings.Join(paint(), "\n"); strings.Contains(got, "zoom ") {
-			t.Fatalf("an unseeded app painted a zoom tag:\n%s", got)
+		if got := strings.Join(paint(), "\n"); !strings.Contains(got, "Zoom: 1 summary") {
+			t.Fatalf("an unseeded app did not name the default level:\n%s", got)
 		}
 		ui.SeedZoomLevel(colors.LevelDetail)
-		if got := strings.Join(paint(), "\n"); !strings.Contains(got, "zoom 2 detail") {
+		if got := strings.Join(paint(), "\n"); !strings.Contains(got, "Zoom: 2 detail") {
 			t.Fatalf("the seeded level never reached the screen:\n%s", got)
 		}
 	})
 
-	t.Run("the default level paints no tag", func(t *testing.T) {
+	t.Run("the default level names itself", func(t *testing.T) {
 		ui, paint := newUnpaintedUI(t)
 		ui.SeedZoomLevel(colors.DefaultLevel)
 		if got := ui.ZoomLevel(); got != colors.DefaultLevel {
 			t.Fatalf("ZoomLevel() = %d, want the default %d", got, colors.DefaultLevel)
 		}
-		if got := strings.Join(paint(), "\n"); strings.Contains(got, "zoom ") {
-			t.Fatalf("the default level painted a zoom tag:\n%s", got)
+		if got := strings.Join(paint(), "\n"); !strings.Contains(got, "Zoom: 1 summary") {
+			t.Fatalf("the default level's row is missing (the owner wants it visible at every level):\n%s", got)
 		}
 	})
 

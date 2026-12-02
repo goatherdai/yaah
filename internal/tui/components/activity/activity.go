@@ -2,6 +2,12 @@
 // a tvxwidgets.Spinner (or ActivityModeGauge during compaction) plus a
 // state label, all in a single reserved Flex row that is never removed
 // from the layout.
+//
+// It carries ACTIVITY only. The transcript zoom level — which once appended a
+// dim "zoom N name" tag here — is a key/value row in the info pane's "yaah"
+// section and is named nowhere else (yaah-p4p5): this line is transient chrome
+// that blanks when the agent is idle, so a setting the reader looks up whenever
+// the transcript looks wrong cannot live on it.
 package activity
 
 import (
@@ -58,7 +64,6 @@ type Row struct {
 	detail     string
 	preview    string
 	ephemeral  string
-	zoom       int
 	prev       State
 	prevDetail string
 	enteredAt  time.Time
@@ -98,7 +103,6 @@ func NewRow(th *colors.Theme) *Row {
 		spinner: sp,
 		gauge:   gauge,
 		label:   lbl,
-		zoom:    colors.DefaultLevel,
 		th:      th,
 	}
 	r.applyChrome()
@@ -221,32 +225,6 @@ func (r *Row) Pulse() bool {
 // State returns the current activity state.
 func (r *Row) State() State { return r.state }
 
-// SetZoom records the transcript zoom level shown on the line, so the level
-// is visible wherever the user is: the activity row is the ladder's indicator
-// (the info pane carries other things). The default rung paints nothing —
-// that is what the row looked like before the ladder existed — and every
-// other rung appends a dim "zoom N name", so a non-default level can never be
-// silent.
-func (r *Row) SetZoom(level int) {
-	level = colors.ClampLevel(level)
-	if level == r.zoom {
-		return
-	}
-	r.zoom = level
-	r.renderLabel()
-}
-
-// Zoom reports the level the line is showing.
-func (r *Row) Zoom() int { return r.zoom }
-
-// zoomTag renders the dim level indicator, empty at the default rung.
-func (r *Row) zoomTag() string {
-	if r.zoom == colors.DefaultLevel {
-		return ""
-	}
-	return r.th.Tag(r.th.Dim, fmt.Sprintf("zoom %d %s", r.zoom, colors.LevelName(r.zoom)))
-}
-
 // Busy reports whether the agent is actively working (state != Idle).
 func (r *Row) Busy() bool { return r.state != Idle }
 
@@ -295,13 +273,6 @@ func (r *Row) renderLabel() {
 		}
 	default:
 		text = r.formatBusyLabel()
-	}
-	if z := r.zoomTag(); z != "" {
-		if text == "" {
-			text = z
-		} else {
-			text += r.th.Tag(r.th.Dim, " · ") + z
-		}
 	}
 	if text != r.lastLabel {
 		r.lastLabel = text

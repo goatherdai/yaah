@@ -26,7 +26,8 @@ sub-agent team, see [sub-agents.md](./sub-agents.md); for agent personas, see
   spill file (the published truncated result when no readable spill exists;
   full reasoning bodies and uncapped arguments are a later stage). The active
   level
-  is shown on the activity row (no tag means the default, level 1 summary).
+  is shown in the info pane's `yaah` section as a `Zoom: <level> <name>` row
+  (`Zoom: 1 summary` at the default), the ladder's only indicator.
   The level survives a restart: every change is written back to `ui.zoom` in
   config.yaml, and the next session opens at it. The manual toggles stay
   per-block overrides, except that full detail forces tool blocks expanded and

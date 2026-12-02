@@ -62,6 +62,36 @@ func TestHeader_Dev(t *testing.T) {
 	}
 }
 
+// TestHeader_Zoom pins the zoom row — the ladder's ONLY indicator (yaah-p4p5).
+// It is painted at EVERY level, the default included: a reader who has never
+// zoomed is exactly the reader who needs to be told what the ladder is doing,
+// so hiding the row at the default would hide it from everyone who has not
+// already worked the ladder out. The name comes from colors, the ladder's
+// owner, so the row cannot drift from what the renderers honour; a level
+// outside the ladder is folded to the rung the renderers would use rather than
+// printed as handed over.
+func TestHeader_Zoom(t *testing.T) {
+	th := colors.NewDarkTheme()
+	for _, tc := range []struct {
+		name string
+		zoom int
+		want string
+	}{
+		{"default level", colors.DefaultLevel, "1 summary"},
+		{"output rung", colors.LevelOutput, "0 output"},
+		{"top rung", colors.LevelEverything, "4 everything"},
+		{"above the ladder", 9, "4 everything"},
+		{"below the ladder", -3, "0 output"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := Header(Yaah{Version: "1.2.3", Zoom: tc.zoom}, &th)
+			if want := "Zoom: " + th.Tag(th.Detail, tc.want); !strings.Contains(out, want) {
+				t.Errorf("header = %q, want %q", out, want)
+			}
+		})
+	}
+}
+
 func TestHeader_Embedding(t *testing.T) {
 	th := colors.NewDarkTheme()
 	out := Header(Yaah{Version: "1.2.3", EmbeddingEnabled: true}, &th)
@@ -113,10 +143,10 @@ func TestHeader_CwdControlRunesStripped(t *testing.T) {
 	if strings.ContainsRune(out, '\x1b') {
 		t.Errorf("header = %q, ESC should be stripped from the cwd row", out)
 	}
-	// Four lines exactly: yaah, Version, Embedding, Cwd — the stripped
-	// newline must not add a fifth.
-	if got := strings.Count(out, "\n"); got != 4 {
-		t.Errorf("header = %q, want 4 newline-terminated rows, got %d", out, got)
+	// Five lines exactly: yaah, Version, Embedding, Zoom, Cwd — the stripped
+	// newline must not add a sixth.
+	if got := strings.Count(out, "\n"); got != 5 {
+		t.Errorf("header = %q, want 5 newline-terminated rows, got %d", out, got)
 	}
 	want := "Cwd: " + th.Tag(th.Detail, tview.Escape("/tmp/newline[31m"))
 	if !strings.Contains(out, want) {
@@ -126,9 +156,9 @@ func TestHeader_CwdControlRunesStripped(t *testing.T) {
 
 func TestHeader_RowOrder(t *testing.T) {
 	th := colors.NewDarkTheme()
-	out := Header(Yaah{Version: "1.2.3", EmbeddingEnabled: true, Cwd: "/tmp"}, &th)
+	out := Header(Yaah{Version: "1.2.3", EmbeddingEnabled: true, Cwd: "/tmp", Zoom: colors.LevelDetail}, &th)
 	prev := strings.Index(out, "yaah\n")
-	for _, row := range []string{"Version:", "Embedding:", "Cwd:"} {
+	for _, row := range []string{"Version:", "Embedding:", "Zoom:", "Cwd:"} {
 		idx := strings.Index(out, row)
 		if idx < 0 {
 			t.Errorf("header = %q, want a %s row", out, row)

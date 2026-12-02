@@ -6,12 +6,14 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/goatherdai/yaah/internal/tui/colors"
+	"github.com/goatherdai/yaah/internal/tui/components/activity"
 	"github.com/goatherdai/yaah/internal/tui/components/command"
 )
 
 // zoom_test.go — the app-level zoom ladder surface: the :zoom command, the
-// Ctrl+G/Ctrl+N accelerators, the level indicator, scroll anchoring across a
-// level change, and the dead-knob guard.
+// Ctrl+G/Ctrl+N accelerators, the level indicator (the info pane's "Zoom:"
+// key/value row, and nowhere else), scroll anchoring across a level change, and
+// the dead-knob guard.
 //
 // The dead-knob guard is what the retired :verbose knob earned (yaah-ukqp):
 // App.verbose was written by a palette command and read by nothing, so ":verbose"
@@ -185,38 +187,67 @@ func TestZoomCommand_ChangesPaintedOutput(t *testing.T) {
 	}
 }
 
-// TestZoomLevel_IndicatorFollowsTheLevel pins the visible indicator at the
-// PAINTED level, not the field: deleting the zoom tag from the activity row's
-// label must fail this test even though Row.Zoom() still reports the level.
-// That is the dead-knob class (yaah-ukqp) applied to the indicator itself —
-// an AC phrased as "visible" is asserted on painted cells.
-func TestZoomLevel_IndicatorFollowsTheLevel(t *testing.T) {
+// TestZoomLevel_InfoPaneRowNamesTheLevel is the indicator's dead-knob guard,
+// asserted on PAINTED CELLS: the info pane's "Zoom:" row is the ladder's ONLY
+// indicator (yaah-p4p5), so every level must reach that row, and no other
+// surface may name the level. The retired activity-row tag is the regression
+// this shape replaced — a level change that leaves the row alone is a knob that
+// does nothing, whichever field still reports it.
+//
+// The activity line is kept BUSY for the walk, so the "no indicator there"
+// assertion lands on a live label with room to append to, not on a blank row
+// that would pass for the wrong reason.
+func TestZoomLevel_InfoPaneRowNamesTheLevel(t *testing.T) {
 	ui, paint := newPaintedUI(t)
 	ui.appendMessage("check the indicator")
-	ui.addAssistantResponse("The indicator is on the activity row.")
+	ui.addAssistantResponse("The level is a key/value row in the info pane.")
+	ui.activityLine.SetState(activity.Tool, "bash")
 	ui.refreshMessages()
 
-	if got := strings.Join(paint(), "\n"); strings.Contains(got, "zoom ") {
-		t.Fatalf("the default level painted a zoom tag (the row must keep its pre-ladder shape):\n%s", got)
+	// Level 0 first, then up the rungs: every step is a real change, so no step
+	// is a no-op that leaves a stale "already at ..." report on the status line.
+	for _, tc := range []struct{ arg, want string }{
+		{"0", "Zoom: 0 output"},
+		{"1", "Zoom: 1 summary"},
+		{"2", "Zoom: 2 detail"},
+		{"3", "Zoom: 3 full"},
+		{"4", "Zoom: 4 everything"},
+	} {
+		if !ui.HandleCommand(command.CmdZoom, tc.arg) {
+			t.Fatalf(":zoom %s was not consumed", tc.arg)
+		}
+		rows := paint()
+		painted := strings.Join(rows, "\n")
+		if !strings.Contains(painted, tc.want) {
+			t.Fatalf(":zoom %s did not paint %q in the info pane (dead knob):\n%s", tc.arg, tc.want, painted)
+		}
+		if n := strings.Count(painted, "Zoom:"); n != 1 {
+			t.Errorf(":zoom %s named the level %d times, want exactly the one info-pane row:\n%s", tc.arg, n, painted)
+		}
+		if got := activityRowText(t, ui, rows); strings.Contains(strings.ToLower(got), "zoom") {
+			t.Errorf(":zoom %s painted the level on the ACTIVITY row, which must carry no indicator: %q", tc.arg, got)
+		}
 	}
-	ui.HandleCommand(command.CmdZoom, "2")
-	if got := ui.activityLine.Zoom(); got != colors.LevelDetail {
-		t.Fatalf("activity row field shows zoom %d after :zoom 2", got)
+}
+
+// activityRowText reassembles the painted ACTIVITY row alone — the rect the App
+// laid out for it — so an assertion about what the line does or does not carry
+// cannot be satisfied (or defeated) by text painted elsewhere on the screen.
+func activityRowText(t *testing.T, ui *App, rows []string) string {
+	t.Helper()
+	x, y, w, h := ui.activityLine.GetRect()
+	if w <= 0 || h <= 0 {
+		t.Fatalf("the activity row was not laid out by the App: rect %dx%d", w, h)
 	}
-	if got := strings.Join(paint(), "\n"); !strings.Contains(got, "zoom 2 detail") {
-		t.Fatalf(":zoom 2 did not PAINT the level indicator (dead knob):\n%s", got)
+	var b strings.Builder
+	for row := y; row < y+h && row < len(rows); row++ {
+		line := []rune(rows[row])
+		if x >= len(line) {
+			continue
+		}
+		b.WriteString(string(line[x:min(x+w, len(line))]))
 	}
-	// Level 4 is no longer a reserved rung: it paints the full tool result
-	// (yaah-zstk), so the indicator names it plainly. A name that still said
-	// "reserved" would advertise the dead knob the suffix was there to disclose.
-	ui.HandleCommand(command.CmdZoom, "4")
-	painted := strings.Join(paint(), "\n")
-	if !strings.Contains(painted, "zoom 4 everything") {
-		t.Fatalf(":zoom 4 did not PAINT the level indicator (dead knob):\n%s", painted)
-	}
-	if strings.Contains(painted, "reserved") {
-		t.Fatalf("the level-4 indicator still calls the rung reserved:\n%s", painted)
-	}
+	return b.String()
 }
 
 // TestZoomScrollAnchoring pins what a level change does to the viewport: in

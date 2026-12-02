@@ -1415,8 +1415,8 @@ is the transcript zoom level the TUI opens at:
 | 4 | everything | paints the bounded full tool result read from the spill file, falling back to the published truncated result when no readable spill exists; full reasoning bodies and uncapped arguments are a later stage |
 
 The level is changed in the TUI with `:zoom in|out|0..4`, `ctrl+g` (zoom in)
-and `ctrl+n` (zoom out), and the activity row shows it (no tag means the
-default). **Every change is written back to this key**, so the next launch opens
+and `ctrl+n` (zoom out), and the info pane's `yaah` section shows it as a
+`Zoom: <level> <name>` row (`Zoom: 1 summary` at the default). **Every change is written back to this key**, so the next launch opens
 at the same detail; the write is a node splice that keeps every other key and
 comment in the file, committed atomically. The number is written as you asked
 for it: clamping happens on read, not on write, so hand-editing the file to `9`

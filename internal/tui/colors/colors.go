@@ -64,8 +64,9 @@ func ClampLevel(n int) int {
 	return n
 }
 
-// LevelName returns the short human name of a zoom level, for the activity
-// row's indicator and the :zoom refusals.
+// LevelName returns the short human name of a zoom level, for the info pane's
+// "Zoom:" indicator row (the ladder's only surface) and the :zoom command's
+// own feedback.
 func LevelName(n int) string {
 	switch ClampLevel(n) {
 	case LevelOutput:
