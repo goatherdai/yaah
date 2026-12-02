@@ -129,7 +129,7 @@ func TestSweepRunningReasoning(t *testing.T) {
 		stray := reasoning.New("live-reason-2", "SUPPRESSED-PHASE", reasoning.Running, &th)
 		suppressed.Append(ReasoningItem(stray))
 		suppressed.Repaint(80)
-		if got := suppressed.PaintedText(); strings.Contains(got, "Reasoning") {
+		if got := suppressed.PaintedText(); strings.Contains(got, reasoning.Label) {
 			t.Fatalf("the fixture painted a suppressed reasoning block: %q", got)
 		}
 		if got := suppressed.SweepRunningReasoning(); got != 1 {

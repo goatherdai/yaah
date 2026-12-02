@@ -47,7 +47,7 @@ func TestRender_ReasoningBlock(t *testing.T) {
 	rb := reasoning.New("r1", "model thoughts", reasoning.Done, &th)
 	out := Render(Item{ReasBlock: rb}, colors.RenderCtx{Width: 80, Theme: &th})
 	plain := lolcat.StripTags(out)
-	if !strings.Contains(plain, "Reasoning") {
+	if !strings.Contains(plain, reasoning.Label) {
 		t.Errorf("should contain reasoning label, got %q", plain)
 	}
 }
@@ -66,7 +66,7 @@ func TestRender_MixedBlocks(t *testing.T) {
 	if !strings.Contains(Render(Item{ToolBlock: tb}, rctx), "read") {
 		t.Error("should contain tool")
 	}
-	if plain := lolcat.StripTags(Render(Item{ReasBlock: rb}, rctx)); !strings.Contains(plain, "Reasoning") {
+	if plain := lolcat.StripTags(Render(Item{ReasBlock: rb}, rctx)); !strings.Contains(plain, reasoning.Label) {
 		t.Error("should contain reasoning")
 	}
 }

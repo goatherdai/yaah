@@ -123,7 +123,7 @@ func TestUpsertReasoning_CollapsedGrowthKeepsThePaintedRows(t *testing.T) {
 		t.Fatalf("a collapsed growth forced %d full render(s), want none: every delta would re-wrap the window",
 			got-renders)
 	}
-	if got := lolcat.StripTags(m.PaintedText()); strings.Count(got, "Reasoning") != 1 {
+	if got := lolcat.StripTags(m.PaintedText()); strings.Count(got, reasoning.Label) != 1 {
 		t.Fatalf("a collapsed growth changed the painted rows, want the single folded label: %q", got)
 	}
 	if got := m.PaintedText(); strings.Contains(got, "one two three") {
@@ -160,7 +160,7 @@ func TestUpsertReasoning_SuppressedGrowthDoesNotRepaint(t *testing.T) {
 	for _, step := range steps {
 		m.SetLevel(step.level) // zoom out with the block still expanded
 		m.Repaint(80)
-		if got := lolcat.StripTags(m.PaintedText()); strings.Contains(got, "Reasoning") {
+		if got := lolcat.StripTags(m.PaintedText()); strings.Contains(got, reasoning.Label) {
 			t.Fatalf("level %d painted the suppressed reasoning block: %q", step.level, got)
 		}
 
@@ -207,14 +207,14 @@ func TestUpsertReasoning_HeaderPaintsAtTheDefaultLevel(t *testing.T) {
 
 	m.SetLevel(colors.LevelOutput)
 	m.Repaint(80)
-	if got := lolcat.StripTags(m.PaintedText()); strings.Contains(got, "Reasoning") {
+	if got := lolcat.StripTags(m.PaintedText()); strings.Contains(got, reasoning.Label) {
 		t.Fatalf("the output level painted the reasoning header: %q", got)
 	}
 
 	m.SetLevel(colors.DefaultLevel)
 	m.Repaint(80)
 	painted := lolcat.StripTags(m.PaintedText())
-	if !strings.Contains(painted, "Reasoning") {
+	if !strings.Contains(painted, reasoning.Label) {
 		t.Fatalf("the default level did not paint the reasoning header: %q", painted)
 	}
 	if !strings.Contains(painted, "▶") {
@@ -436,7 +436,7 @@ func TestReasoning_SeparatesWithBlankRows(t *testing.T) {
 	if !blankRow(rows[reasonRow]) {
 		t.Errorf("the row before the reasoning header is not blank: %q", rows[reasonRow])
 	}
-	if got := lolcat.StripTags(rows[reasonRow+1]); !strings.Contains(got, "Reasoning") {
+	if got := lolcat.StripTags(rows[reasonRow+1]); !strings.Contains(got, reasoning.Label) {
 		t.Errorf("the reasoning header is not the row after the separator: %q", got)
 	}
 	if nextRow-1 <= reasonRow || !blankRow(rows[nextRow-1]) {
@@ -479,7 +479,7 @@ func TestReasoning_SeparatesWithBlankRows(t *testing.T) {
 		rows := padded.Rows()
 		// The reasoning item's leading blank was dropped (the text item already
 		// painted its hand-off blank), so the header is the item's first row.
-		if got := lolcat.StripTags(rows[reasonRow]); !strings.Contains(got, "Reasoning") {
+		if got := lolcat.StripTags(rows[reasonRow]); !strings.Contains(got, reasoning.Label) {
 			t.Fatalf("the reasoning header is not the item's first painted row: %q", got)
 		}
 		if !blankRow(rows[reasonRow-1]) {
@@ -501,7 +501,7 @@ func TestReasoning_SeparatesWithBlankRows(t *testing.T) {
 		arows := after.Rows()
 		// reasoning rows are [blank, header, blank]; the text's leading blank is
 		// dropped, so exactly one blank follows the header before the answer.
-		if got := lolcat.StripTags(arows[hdr+1]); !strings.Contains(got, "Reasoning") {
+		if got := lolcat.StripTags(arows[hdr+1]); !strings.Contains(got, reasoning.Label) {
 			t.Fatalf("the reasoning header is not the row after its separator: %q", got)
 		}
 		if !blankRow(arows[hdr+2]) {

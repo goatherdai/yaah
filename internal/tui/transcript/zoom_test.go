@@ -148,7 +148,7 @@ func TestZoomLevel_Superset(t *testing.T) {
 		// The reasoning HEADER is a tool-like line now, so it paints at the
 		// default rung (yaah-u8pf); the detail rung adds its BODY. No rung
 		// exists solely to reveal the block.
-		{"reasoning header", "Reasoning", colors.LevelSummary},
+		{"reasoning header", reasoning.Label, colors.LevelSummary},
 		{"reasoning body", "MYTOOL-REASONING-BODY", colors.LevelDetail},
 		{"tool args", `"command"`, colors.LevelFull},
 		{"tool result", "MYTOOL-RESULT-BODY", colors.LevelFull},

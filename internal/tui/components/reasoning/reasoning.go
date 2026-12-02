@@ -24,9 +24,10 @@ import (
 const Icon = "🧠"
 
 // Label is the block's name, painted after the icon exactly where a tool's name
-// sits. There is no ellipsis: the "…" only ever stood in for the state (still
-// thinking) that the running chevron now states explicitly.
-const Label = "Reasoning"
+// sits. Lower case like the tool names (bash, read, …) so the header reads as
+// one more tool in the stream. There is no ellipsis: the "…" only ever stood in
+// for the state (still thinking) that the running chevron now states explicitly.
+const Label = "reasoning"
 
 // State is a reasoning block's lifecycle stage. It is a two-state projection of
 // the phase lifecycle in internal/tui/reasoning_live.go: a phase OPENS on the
