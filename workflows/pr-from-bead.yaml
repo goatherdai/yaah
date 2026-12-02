@@ -167,12 +167,13 @@ spec:
     - id: not_shipped
       kind: emit
       needs: [abandon]
-      # NOTE: this value must NOT read steps.review.output. A template that
-      # reads the review step adds a data edge from an unsettled state into a
-      # guarded node, and the linearity proof may-unions that with the settled
-      # one — which reports the implement proposal as never settled (WF021)
-      # even though this node waits for `abandon` first. The reviewer's reasons
-      # are on the review step's own recorded output.
+      # NOTE: this value MAY read steps.review.output. That read adds a data
+      # edge from `review` into this guarded node, but `abandon` — the other
+      # predecessor — is downstream of `review`, so WF021 drops the stale
+      # `review` edge before combining exit states instead of reporting the
+      # implement proposal as never settled (yaah-m2b6). A `when:` guard on
+      # `review` would exempt it from that drop. The template still leaves the
+      # reviewer's reasons on the review step's own recorded output by choice.
       value: |
         Review failed for {{ params.issue }}.
         Released (NOT applied): {{ steps.abandon.output }}

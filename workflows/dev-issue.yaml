@@ -144,9 +144,11 @@ spec:
     - id: not_shipped
       kind: emit
       needs: [abandon]
-      # Must NOT read steps.review.output: that data edge from an unsettled
-      # state into a guarded node may-unions the join and reports the implement
-      # proposal as never settled (WF021). Read the settled abandon output.
+      # May read steps.review.output: that data edge from `review` is dropped
+      # by WF021 because `abandon`, the other predecessor, is downstream of
+      # `review` (yaah-m2b6) — unless `review` gains a `when:` guard, which is
+      # exempt from the drop. The template still reads only the settled
+      # abandon output.
       value: |
         Review failed for {{ params.issue }}.
         Released (NOT applied): {{ steps.abandon.output }}
