@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.252.0](https://github.com/goatherdai/yaah/compare/v0.251.0...v0.252.0) (2026-12-02)
+
+
+### Features
+
+* **tui:** live reasoning blocks from ThinkingEvent — Stage C (yaah-ztz5) ([#621](https://github.com/goatherdai/yaah/issues/621)) ([6acdc89](https://github.com/goatherdai/yaah/commit/6acdc898169d9d16ae0febd1074f0cd04977ecfc))
+* **tui:** one-line delegate markers in the conversation (yaah-3j3r) ([#620](https://github.com/goatherdai/yaah/issues/620)) ([db4e09e](https://github.com/goatherdai/yaah/commit/db4e09edae7d861e1ce8ad4dd1dff3e0c873c895))
+* **tui:** transcript zoom ladder — :zoom + Ctrl+E/Y, levels 0-4 (yaah-k4y9) ([#617](https://github.com/goatherdai/yaah/issues/617)) ([bfe0590](https://github.com/goatherdai/yaah/commit/bfe059041f1a40271a8709cef361537fcc4aa968))
+
 ## [0.251.0](https://github.com/goatherdai/yaah/compare/v0.250.1...v0.251.0) (2026-12-01)
 
 
