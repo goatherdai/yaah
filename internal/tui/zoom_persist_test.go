@@ -345,6 +345,20 @@ func TestSeedZoomLevel_FirstFrameShowsThePersistedLevel(t *testing.T) {
 		}
 	})
 
+	// The retired rung folds to the ladder's top: a config an older build
+	// wrote (or a hand-edit) must open at full, never on a rung the UI no
+	// longer offers (yaah-fhot). This pins SeedZoomLevel's defensive clamp.
+	t.Run("a retired rung seeds at the top", func(t *testing.T) {
+		ui, paint := newUnpaintedUI(t)
+		ui.SeedZoomLevel(colors.LevelEverything)
+		if got := ui.ZoomLevel(); got != colors.LevelFull {
+			t.Fatalf("ZoomLevel() = %d, want the ladder's top %d", got, colors.LevelFull)
+		}
+		if got := strings.Join(paint(), "\n"); !strings.Contains(got, "Zoom: 3 full") {
+			t.Fatalf("the first frame did not fold the retired rung to full:\n%s", got)
+		}
+	})
+
 	// The control: the same first frame names the DEFAULT level until a seed
 	// lands, and a DIFFERENT level's row then appears — so the assertions above
 	// cannot be passing on a constant.

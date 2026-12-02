@@ -5,8 +5,9 @@ package tui
 //
 // The engine cuts an over-cap tool result and writes the raw output to a spill
 // file under the spill root, publishing the path on ToolEndEvent.SpillPath
-// (internal/agent/agent_truncation.go). The top zoom level paints that full
-// output (yaah-zstk); this file is the only place that opens the file.
+// (internal/agent/agent_truncation.go). The retired level-4 render rung painted
+// that full output (yaah-zstk); it is DORMANT under the 0-3 ladder (yaah-fhot),
+// kept compiling for a future design. This file is the only place that opens it.
 //
 // Two rules shape it:
 //
