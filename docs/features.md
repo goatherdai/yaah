@@ -22,8 +22,10 @@ sub-agent team, see [sub-agents.md](./sub-agents.md); for agent personas, see
   markers, 2 adds reasoning blocks, 3 expands tool arguments and (already
   truncated) results, and 4 reserves the full-fidelity tier. The active level
   is shown on the activity row (no tag means the default, level 1 summary).
-  The manual toggles stay per-block overrides, except that full detail forces
-  tool blocks expanded and the output level hides them outright.
+  The level survives a restart: every change is written back to `ui.zoom` in
+  config.yaml, and the next session opens at it. The manual toggles stay
+  per-block overrides, except that full detail forces tool blocks expanded and
+  the output level hides them outright.
 - Sub-agent dispatch cards with role, duration, and status
 - A command palette (`ctrl+p`) with `:help`, `:clear`, `:compact`, `:stop`,
   `:steer`, `:followup`, `:workflow`, `:model`, `:agent`, `:mode`, `:roles`,

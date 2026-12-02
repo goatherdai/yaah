@@ -248,6 +248,12 @@ editor: code --wait
 # ── Theme ──────────────────────────────────────────────────────
 theme: light                           # dark | light | <name> under ~/.yaah/themes
 
+# ── Terminal UI ────────────────────────────────────────────────
+ui:
+  zoom: 1                              # transcript detail: 0 output, 1 summary,
+                                       # 2 detail, 3 full, 4 everything
+                                       # (written by the TUI when you zoom)
+
 # ── Embeddings ─────────────────────────────────────────────────
 embedding:
   provider: ollama
@@ -1389,6 +1395,37 @@ startup — never a silent fall-back to `dark`, because a theme that does not
 load is a misconfiguration you need to see. Theme selection is TUI-only: a bad
 theme fails `yaah tui` and never blocks `yaah run`, `yaah serve`, or any other
 command.
+
+## Terminal UI reference
+
+```yaml
+ui:
+  zoom: 1                        # 0 output | 1 summary | 2 detail | 3 full | 4 everything
+```
+
+The `ui:` stanza holds the terminal UI's persisted display preferences. `zoom`
+is the transcript zoom level the TUI opens at:
+
+| Level | Name | Content |
+|---|---|---|
+| 0 | output | prompts and the model's own text only |
+| 1 | summary | the default: adds one-line tool blocks and turn markers |
+| 2 | detail | adds reasoning blocks and dispatch markers |
+| 3 | full | expands tool arguments and (truncated) tool results |
+| 4 | everything | reserved until its full-fidelity content lands; paints level 3 today |
+
+The level is changed in the TUI with `:zoom in|out|0..4`, `ctrl+g` (zoom in)
+and `ctrl+n` (zoom out), and the activity row shows it (no tag means the
+default). **Every change is written back to this key**, so the next launch opens
+at the same detail; the write is a node splice that keeps every other key and
+comment in the file, committed atomically. The number is written as you asked
+for it: clamping happens on read, not on write, so hand-editing the file to `9`
+leaves `9` in the file and opens the session at the top rung. If that write
+fails (a read-only home, a full disk) the level still changes for the session
+and the status line says `… not saved: <why>` instead of failing silently. Set
+it by hand to choose a starting level, or delete the key to fall back to the
+default. A value outside 0–4 is clamped on read rather than refused — a
+display preference never fails a session (unlike `theme:`).
 
 ### Writing a theme
 

@@ -195,6 +195,50 @@ func resolveTUITheme(cfg *config.Config) (colors.Theme, error) {
 	return colors.FromName(cfg.Theme, filepath.Join(config.HomeDir(), "themes"))
 }
 
+// resolveTUIZoom resolves the transcript zoom level the TUI opens at from the
+// persisted ui.zoom. An out-of-range value clamps into the ladder instead of
+// failing: unlike a theme, which is a hard error because a theme that does not
+// load paints something wrong everywhere, a zoom level one rung past the top
+// still means "as much detail as there is", and a display preference must never
+// block a session. The ladder's bounds live in colors (ClampLevel) — the config
+// layer deliberately does not know them.
+//
+// A nil config or a Config that did not come through config.Load carries the
+// zero UIConfig, and zoom 0 is the real "output" rung, so it reads as level 0
+// rather than the default 1. Load seeds the default, which is why every
+// production caller passes a loaded config.
+func resolveTUIZoom(cfg *config.Config) int {
+	if cfg == nil {
+		return colors.DefaultLevel
+	}
+	return colors.ClampLevel(cfg.UI.Zoom)
+}
+
+// wireZoomPersistence seeds the App with the level the session opens at and
+// installs the write-back sink for every later change.
+//
+// It is one function, not two statements inline in runTUI, because the halves
+// are useless apart and neither was reachable from a test that way: a seeded app
+// with no sink silently forgets every change, a sink with no seed repaints the
+// default on the first change, and hand-copying the two lines into a test (as it
+// used to) stayed green with the wiring deleted from production.
+//
+// The seed is the loaded config's level, clamped by resolveTUIZoom; the sink
+// resolves ConfigPath per call, so the TUI holds no path state and the driver
+// owns the file. The write is a node splice (config.SetUIZoom): the rest of the
+// file's keys and comments survive, and a failed write is reported by the TUI
+// without undoing the level.
+func wireZoomPersistence(app *tui.App, cfg *config.Config) {
+	app.SeedZoomLevel(resolveTUIZoom(cfg))
+	app.Hooks.OnZoom = func(level int) error {
+		path, err := config.ConfigPath()
+		if err != nil {
+			return err
+		}
+		return config.SetUIZoom(path, level)
+	}
+}
+
 func runTUI(initialSpec string) error {
 	// Interactive surface: honor bare --resume before building the
 	// session (stderr is hijacked later; this runs on the real terminal).
@@ -226,6 +270,14 @@ func runTUI(initialSpec string) error {
 		return err
 	}
 	app := tui.NewWithTheme(version, th)
+
+	// The transcript zoom level is a display preference, not a mode: seed it
+	// before the first frame so a session reopens at the detail it was left at,
+	// and write every later change back to the same config file. ONE helper owns
+	// both halves (wireZoomPersistence), so a caller cannot install the seed
+	// without the sink and silently forget every change, and deleting the wiring
+	// deletes testable code rather than two untested statements.
+	wireZoomPersistence(app, sess.cfg)
 
 	// A resumed session carries its transcript in the agent, not in the
 	// TUI's live event stream. Seed the conversation pane from

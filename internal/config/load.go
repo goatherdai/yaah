@@ -626,6 +626,12 @@ type Config struct {
 	Embedding     EmbeddingConfig            `yaml:"embedding"`
 	Workspace     WorkspaceConfig            `yaml:"workspace"`
 
+	// UI holds the terminal UI's persisted display preferences (`ui:` in
+	// config.yaml). The TUI writes them itself when the user changes one —
+	// today the transcript zoom level — so the next launch opens at the same
+	// detail (SetUIZoom).
+	UI UIConfig `yaml:"ui"`
+
 	// Theme selects the TUI colour theme: a builtin name ("dark" or "light")
 	// or a file base name under ~/.yaah/themes (e.g. "aurora" loads
 	// ~/.yaah/themes/aurora.yml). Empty uses the environment-detected default.
@@ -735,6 +741,13 @@ func defaultConfig() *Config {
 		Workspace: WorkspaceConfig{
 			Backend: BackendLocal,
 			Root:    "/workspace",
+		},
+		UI: UIConfig{
+			// Zoom 1 (summary) is the ladder's default rung: the pre-ladder
+			// rendering with one deliberate exception, reasoning is detail
+			// content (internal/tui/colors.DefaultLevel). Seeded here, not left
+			// to the zero value, because 0 is the real "output" rung.
+			Zoom: 1,
 		},
 		Observability: ObservabilityConfig{
 			Otel: OtelConfig{

@@ -60,6 +60,17 @@ type DriverHooks struct {
 	// driver hot-reloads the role registry from the session's search
 	// paths and reports the outcome through the control channel.
 	OnRolesReload func()
+
+	// OnZoom receives the transcript zoom level after every SUCCESSFUL level
+	// change (:zoom, ctrl+g, ctrl+n). The driver owns the config file, so it is
+	// the side that persists the level as ui.zoom; the TUI never writes
+	// preferences itself. A nil callback means "this session does not persist"
+	// (tests, embedders).
+	//
+	// An error means the level changed in-session but could not be saved: the
+	// TUI keeps the level and reports the failure on the status line, because a
+	// display preference is never worth failing a session over.
+	OnZoom func(level int) error
 	// OnLogin and OnLogout receive the OAuth provider name typed at
 	// :login / :logout, "" when none was. The driver resolves "": the
 	// single configured provider is picked automatically; multiple
@@ -208,6 +219,10 @@ type App struct {
 	workflowRun  *workflow.Run
 	showBanner   bool
 	ephemeralMsg string
+	// infoPaneWidth is the text width the info pane was last rendered at, so
+	// the after-draw resize seam knows when the rendered status line is wrapped
+	// for a width the pane no longer has.
+	infoPaneWidth int
 	// ephemeralGen guards SetEphemeral: each call invalidates the
 	// previous timer so a stale clear cannot stomp a newer message.
 	ephemeralGen         atomic.Int64

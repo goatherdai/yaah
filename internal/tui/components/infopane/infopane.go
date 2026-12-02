@@ -3,6 +3,7 @@ package infopane
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/goatherdai/yaah/internal/tui/colors"
@@ -16,15 +17,20 @@ import (
 
 // State carries live data for the info pane.
 type State struct {
-	Provider              string
-	Model                 string
-	SessionMode           string
-	Version               string
-	Cwd                   string
-	ContextTokens         int
-	ContextWindow         int
-	McpServers            []mcpinfo.Server
-	EphemeralMsg          string
+	Provider      string
+	Model         string
+	SessionMode   string
+	Version       string
+	Cwd           string
+	ContextTokens int
+	ContextWindow int
+	McpServers    []mcpinfo.Server
+	EphemeralMsg  string
+	// Width is the pane's usable TEXT width in cells — its rect minus the two
+	// border columns — so the ephemeral status line can be wrapped to what the
+	// pane can actually show. Zero means "not laid out yet", and the status
+	// line is then left on one line.
+	Width                 int
 	SubAgents             SubAgentInfo
 	Embedding             EmbeddingInfo
 	World                 worldinfo.Status
@@ -81,13 +87,27 @@ func usageTotal(promptTokens, completionTokens, totalTokens int) int {
 	return totalTokens
 }
 
-// Format assembles the full info pane content. Pane order: the yaah section
-// (version, embedding status, working directory), Agent (with the dissolved
-// workspace/scope posture), Context, Usage, the Subagents posture (with the
-// dissolved containment/dispatch/network rows), Subagents Usage, then MCP and
-// Ephemeral.
+// Format assembles the full info pane content. Pane order: the ephemeral
+// status line (when there is one), the yaah section (version, embedding status,
+// working directory), Agent (with the dissolved workspace/scope posture),
+// Context, Usage, the Subagents posture (with the dissolved containment/
+// dispatch/network rows), Subagents Usage, then MCP.
+//
+// The ephemeral line goes FIRST and not last, and it is wrapped here rather than
+// left to the TextView's own word wrap. The pane's sections already fill the
+// ~15 interior rows the default 120x40 layout gives it, so a message appended at
+// the bottom was clipped away entirely — the failure AND its cause both
+// invisible, which is precisely when the message matters (a refused config write
+// on a zoom keypress, PR #622 review). At the top it is always on screen, and
+// wrapping it to Width makes the row count explicit instead of leaving the tail
+// to be cut at the pane edge.
 func Format(s State, th *colors.Theme) string {
 	var b strings.Builder
+
+	if s.EphemeralMsg != "" {
+		b.WriteString(th.Tag(th.Heading, wrapText(s.EphemeralMsg, s.Width)))
+		b.WriteString("\n\n")
+	}
 
 	// yaah: version, embedding status, and working directory.
 	b.WriteString(sessioninfo.Header(sessioninfo.Yaah{
@@ -159,11 +179,43 @@ func Format(s State, th *colors.Theme) string {
 	b.WriteString(mcpinfo.Format(s.McpServers, th))
 	b.WriteString("\n")
 
-	if s.EphemeralMsg != "" {
-		b.WriteString("\n")
-		b.WriteString(th.Tag(th.Heading, s.EphemeralMsg))
-		b.WriteString("\n")
-	}
+	return b.String()
+}
 
+// wrapText hard-wraps msg to at most width CELLS per line, breaking on spaces
+// first and on the cell boundary when a single word is longer than the line.
+//
+// width <= 0 means the pane has not been laid out yet, so there is nothing to
+// wrap to and the message is returned as it came.
+//
+// A word longer than the width is SPLIT rather than dropped: a path or an error
+// code is usually the one part of a message worth reading, and this exists
+// because a clipped cause is a message that says nothing. The split can land
+// mid-word, which is the price of never losing the tail.
+func wrapText(msg string, width int) string {
+	if width <= 0 {
+		return msg
+	}
+	var b strings.Builder
+	line := 0
+	for i, word := range strings.Fields(msg) {
+		if i > 0 {
+			if line+1+utf8.RuneCountInString(word) <= width {
+				b.WriteByte(' ')
+				line++
+			} else {
+				b.WriteByte('\n')
+				line = 0
+			}
+		}
+		for _, r := range word {
+			if line >= width {
+				b.WriteByte('\n')
+				line = 0
+			}
+			b.WriteRune(r)
+			line++
+		}
+	}
 	return b.String()
 }

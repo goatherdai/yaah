@@ -78,6 +78,13 @@ agents:
 
 # editor: code --wait
 
+# ui:
+#   zoom: 1                   # transcript detail on launch: 0 output, 1 summary
+#                             # (default), 2 detail, 3 full, 4 everything
+#                             # (reserved until its full-fidelity content lands).
+#                             # :zoom in|out|0..4 or ctrl+g / ctrl+n; the TUI
+#                             # writes this key back on every change.
+
 # mcp_servers:
 #   filesystem:
 #     command: npx
