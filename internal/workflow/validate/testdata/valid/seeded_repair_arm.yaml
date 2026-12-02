@@ -1,0 +1,56 @@
+apiVersion: yaah.workflow/v1
+kind: Workflow
+metadata: { name: seeded-repair-arm, version: 1.0.0 }
+spec:
+  params:
+    task: { type: string, required: true }
+    verdict: { type: string, default: fail }
+  defaults: { lane: proposal }
+  budgets: { max_dispatches: 8, max_concurrent_dispatches: 1, max_wall_clock_seconds: 1800 }
+  on_abort: release_all
+  steps:
+    - id: work
+      kind: delegate
+      role: developer
+      output: proposal
+      prompt: |
+        Implement: {{ params.task }}. Do NOT commit.
+        Return ONLY the proposal_id string from the delegate result.
+    - id: gate
+      kind: branch
+      needs: [work]
+      on: params.verdict
+      cases:
+        - { value: fail, then: repair }
+      default: land_a
+    - id: land_a
+      kind: settle
+      needs: [gate]
+      proposals: { from: steps.work.output, as_list: true }
+      action: apply
+      policy: path_disjoint
+      on_conflict: stop
+      on_empty: fail
+    - id: repair
+      kind: delegate
+      role: developer
+      needs: [gate]
+      seed_from: "{{ steps.work.output.proposal_id }}"
+      output: fix_proposal
+      prompt: |
+        Repair the seeded proposal against the current tree. Do NOT commit.
+        Return ONLY the proposal_id string from the delegate result.
+    - id: release_a
+      kind: settle
+      needs: [repair]
+      proposals: { from: steps.work.output, as_list: true }
+      action: release
+      on_empty: pass
+    - id: land_b
+      kind: settle
+      needs: [release_a]
+      proposals: { from: steps.repair.output, as_list: true }
+      action: apply
+      policy: path_disjoint
+      on_conflict: stop
+      on_empty: fail

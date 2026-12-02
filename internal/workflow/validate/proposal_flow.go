@@ -282,6 +282,9 @@ func (l *linearity) propagate() {
 // conservative direction: a guarded graph falls back to the may-union it would
 // have had anyway, and only an unguarded chain gets the join that stops a
 // settle's own state from being diluted by an ancestor it already waited for.
+// The alternative is between arms, never between a node and its own ancestor:
+// a predecessor another predecessor already waited for is dropped before the
+// union (see incoming), so one arm's chain does not re-open what it settled.
 func (l *linearity) markGuarded() {
 	work := []*ir.Node{}
 	for _, n := range l.order {
@@ -329,14 +332,45 @@ func advanced(a, b uint8) uint8 {
 	return countNone
 }
 
+// incoming are the predecessors whose exit state n's entry combines, less the
+// ones another predecessor already waited for. When p lies strictly upstream
+// of q and both precede n, every run at n has q finished, and q's own entry has
+// already folded p's exit into the state it handed on, so p's edge carries only
+// the stale reading of a path that continued past it. Where the predecessors
+// join, dropping it changes nothing: the descendant's more advanced count wins
+// there anyway. Where they union, it is what keeps an arm's own chain intact:
+// the settle that lands a repair reads the repair's output and waits on the
+// release that disposed of the seed source, and unioning the repair's exit —
+// recorded before that release — would re-open the source on the one arm that
+// had just settled it (yaah-m2b6). A predecessor that is only reachable from
+// its peer through a cycle is kept: in a hand-built graph neither can claim
+// to have waited for the other.
+func (l *linearity) incoming(n *ir.Node) []*ir.Node {
+	var out []*ir.Node
+	for _, p := range l.preds[n] {
+		subsumed := false
+		for _, q := range l.preds[n] {
+			if q != p && l.reachable(p, q) && !l.reachable(q, p) {
+				subsumed = true
+				break
+			}
+		}
+		if !subsumed {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // compute evaluates one node and, if it is a container, its whole body. in is
 // the state arriving from the previous sibling in the same body, nil at the
 // top of a container or at the start of a body. It reports whether any
 // boundary state grew, which is what tells the caller the walk has settled.
 func (l *linearity) compute(n *ir.Node, in map[string]linearityState) bool {
 	entry := map[string]linearityState{}
+	preds := l.incoming(n)
 	guarded := false
-	for _, p := range l.preds[n] {
+	for _, p := range preds {
 		if l.guarded[p] {
 			guarded = true
 			break
@@ -349,7 +383,7 @@ func (l *linearity) compute(n *ir.Node, in map[string]linearityState) bool {
 			joinDefinite(entry, in)
 		}
 	}
-	for _, p := range l.preds[n] {
+	for _, p := range preds {
 		if guarded {
 			mergeInto(entry, l.exitState(p))
 			continue

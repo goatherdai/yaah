@@ -1,6 +1,8 @@
 package validate
 
 import (
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -86,4 +88,265 @@ func TestLinearitySmoke(t *testing.T) {
 	if len(proof.OpenAtExit) != 0 {
 		t.Errorf("OpenAtExit = %v, want none", proof.OpenAtExit)
 	}
+}
+
+// TestValidFixturesValidateClean walks the accepted-document corpus the way
+// TestAdversarialFixtures walks the malformed one: every document under
+// testdata/valid must come back with zero findings and a settlement proof in
+// which no proposal is open at the run end, settled twice, or stranded. The
+// corpus is enumerated rather than listed so a new fixture cannot land
+// without being asserted on.
+func TestValidFixturesValidateClean(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("testdata", "valid", "*.yaml"))
+	if err != nil {
+		t.Fatalf("glob valid fixtures: %v", err)
+	}
+	if len(files) == 0 {
+		t.Fatal("no documents matched testdata/valid/*.yaml")
+	}
+	for _, file := range files {
+		t.Run(filepath.Base(file), func(t *testing.T) {
+			g, diags := Validate(readFixtureFile(t, file))
+			if g == nil {
+				t.Fatalf("%s did not resolve:%s", file, render(diags))
+			}
+			if len(diags) != 0 {
+				t.Errorf("%s: want zero findings, got:%s", file, render(diags))
+			}
+			proof := Prove(g)
+			if len(proof.OpenAtExit) != 0 {
+				t.Errorf("%s: accepted document has proposals open at the run end:%v", file, proof.OpenAtExit)
+			}
+			for _, rec := range proof.Proposals {
+				if !rec.SettledOnEveryPath || !rec.OnceOnEveryPath || rec.Stranded {
+					t.Errorf("%s: proof record = %q, want settled once on every path", file, rec.String())
+				}
+			}
+		})
+	}
+}
+
+// TestSeededRepairArmSettlesOnEveryArm pins yaah-m2b6. seed_from is a pinning
+// read at the host door — the source must be OPEN at seed time and stays
+// open for its own settlement (internal/workflow/host/seed.go) — so a seeded
+// repair arm owes its source a release after the seeded delegate, beside an
+// arm that applies it. The arms are exclusive alternatives, so each arm
+// disposing of the source is disposal on every reachable path, and WF021 must
+// accept the shape; what it must still report is an arm that leaves the
+// source open.
+//
+// The negative rows are the fixture with step blocks swapped out, so each
+// differs from the accepted shape in exactly the step under test, and a
+// fixture edit that moves a block fails the swap instead of quietly testing
+// the accepted document again.
+func TestSeededRepairArmSettlesOnEveryArm(t *testing.T) {
+	const (
+		landA = `    - id: land_a
+      kind: settle
+      needs: [gate]
+      proposals: { from: steps.work.output, as_list: true }
+      action: apply
+      policy: path_disjoint
+      on_conflict: stop
+      on_empty: fail
+`
+		skipA = `    - id: skip_a
+      kind: emit
+      needs: [gate]
+      value: the verdict was pass
+`
+		defaultA    = "      default: land_a\n"
+		defaultSkip = "      default: skip_a\n"
+		releaseA    = `    - id: release_a
+      kind: settle
+      needs: [repair]
+      proposals: { from: steps.work.output, as_list: true }
+      action: release
+      on_empty: pass
+`
+		landB = `    - id: land_b
+      kind: settle
+      needs: [release_a]
+`
+		landBAfterRepair = `    - id: land_b
+      kind: settle
+      needs: [repair]
+`
+	)
+	// noPassArm turns the apply arm into a no-op, so the source is disposed
+	// of on the repair arm only.
+	noPassArm := func(t *testing.T, doc string) string {
+		doc = swapBlock(t, doc, landA, skipA)
+		return swapBlock(t, doc, defaultA, defaultSkip)
+	}
+	cases := []struct {
+		name   string
+		mutate func(t *testing.T, doc string) string
+		// leaks are the producers WF021's leak must name, and the only
+		// finding the pipeline may emit; nil means the document is accepted.
+		leaks []string
+	}{
+		{
+			name:   "each arm disposes of the source",
+			mutate: func(_ *testing.T, doc string) string { return doc },
+		},
+		{
+			name: "repair arm never releases the source",
+			mutate: func(t *testing.T, doc string) string {
+				doc = swapBlock(t, doc, releaseA, "")
+				return swapBlock(t, doc, landB, landBAfterRepair)
+			},
+			leaks: []string{"steps.work"},
+		},
+		{
+			name:   "pass arm is a no-op",
+			mutate: noPassArm,
+			leaks:  []string{"steps.work"},
+		},
+		{
+			name: "nothing disposes of the source",
+			mutate: func(t *testing.T, doc string) string {
+				doc = noPassArm(t, doc)
+				doc = swapBlock(t, doc, releaseA, "")
+				return swapBlock(t, doc, landB, landBAfterRepair)
+			},
+			leaks: []string{"steps.work"},
+		},
+	}
+	fixture := string(readFixtureFile(t, filepath.Join("testdata", "valid", "seeded_repair_arm.yaml")))
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g, diags := Validate([]byte(tc.mutate(t, fixture)))
+			if g == nil {
+				t.Fatalf("document did not resolve:%s", render(diags))
+			}
+			if len(tc.leaks) == 0 {
+				if len(diags) != 0 {
+					t.Fatalf("want zero findings, got:%s", render(diags))
+				}
+				assertSeededArmProof(t, Prove(g))
+				return
+			}
+			// The leak is the whole report: the fixture's on_abort discharges
+			// WF025 and no other rule has anything to say about the shape.
+			if got := codeList(diags); got != CodeWF021 {
+				t.Fatalf("emission sequence = %q, want exactly %s;%s", got, CodeWF021, render(diags))
+			}
+			for _, p := range tc.leaks {
+				findingAt(t, diags, CodeWF021, p)
+			}
+		})
+	}
+}
+
+// assertSeededArmProof reads the proof the accepted shape must carry: the
+// seed source disposed once on each arm by two different steps, the repair
+// disposed once after the release, and nothing open at the run end. Two
+// dispositions is not a double settle — one run takes exactly one arm.
+func assertSeededArmProof(t *testing.T, proof *SettlementProof) {
+	t.Helper()
+	if proof == nil || len(proof.Proposals) != 2 {
+		t.Fatalf("proof = %+v, want two proposals", proof)
+	}
+	want := map[string]struct {
+		actions      string
+		dispositions string
+	}{
+		"steps.work":   {"apply/release", "steps.land_a steps.release_a"},
+		"steps.repair": {"apply", "steps.land_b"},
+	}
+	for _, rec := range proof.Proposals {
+		w, ok := want[rec.Proposal]
+		if !ok {
+			t.Errorf("proof names %s, want only steps.work and steps.repair", rec.Proposal)
+			continue
+		}
+		if rec.Actions != w.actions || strings.Join(rec.Dispositions, " ") != w.dispositions {
+			t.Errorf("%s: %s by %v, want %s by %s", rec.Proposal, rec.Actions, rec.Dispositions, w.actions, w.dispositions)
+		}
+		if !rec.SettledOnEveryPath || !rec.OnceOnEveryPath || rec.Stranded {
+			t.Errorf("%s: proof record = %q, want settled once on every path", rec.Proposal, rec.String())
+		}
+	}
+	if len(proof.OpenAtExit) != 0 {
+		t.Errorf("OpenAtExit = %v, want none", proof.OpenAtExit)
+	}
+}
+
+// TestWhenGuardedSettleKeepsItsSkipAlternative pins the half of the guarded
+// join yaah-m2b6 must leave alone. A settle behind a plain `when:` can be
+// skipped, and the entry state it would have disposed of flows past it: branch
+// arms are alternatives the scheduler chooses between, while a `when:` is a
+// skip the same path can take. So a proposal whose only settle is guarded is
+// still a leak, and a later settle that catches it is still a double settle on
+// the paths that did run the guard.
+func TestWhenGuardedSettleKeepsItsSkipAlternative(t *testing.T) {
+	steps := `  on_abort: halt
+  params:
+    task: { type: string }
+  steps:
+    - id: build
+      kind: delegate
+      role: developer
+      lane: proposal
+      prompt: build it
+    - id: land
+      kind: settle
+      needs: [build]
+      when: { from: params.task, equals: land }
+      proposals: { from: steps.build.output }
+      action: apply
+      on_empty: fail
+`
+	catch := `    - id: cleanup
+      kind: settle
+      needs: [land]
+      proposals: { from: steps.build.output }
+      action: discard
+      on_empty: fail
+`
+	cases := []struct {
+		name string
+		doc  string
+		// at is the path WF021 anchors to: the producer for the leak, the
+		// second disposer's handle for the double settle.
+		at  string
+		sub string
+	}{
+		{
+			name: "only settle is guarded",
+			doc:  steps,
+			at:   "steps.build",
+			sub:  "never settled on every reachable path",
+		},
+		{
+			name: "a later settle catches the skip",
+			doc:  steps + catch,
+			at:   "steps.cleanup.proposals",
+			sub:  "already disposed of on the paths reaching it (apply by steps.land)",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := findingsOf(t, tc.doc)
+			if got := codeList(diags); got != CodeWF021 {
+				t.Fatalf("emission sequence = %q, want exactly %s;%s", got, CodeWF021, render(diags))
+			}
+			d := findingAt(t, diags, CodeWF021, tc.at)
+			if !strings.Contains(d.Message, tc.sub) {
+				t.Errorf("WF021 message = %q, want it to contain %q", d.Message, tc.sub)
+			}
+		})
+	}
+}
+
+// swapBlock replaces one exact block of a fixture and fails when the block is
+// not there, so a fixture edit cannot turn a negative row into the accepted
+// document unnoticed.
+func swapBlock(t *testing.T, doc, old, new string) string {
+	t.Helper()
+	if !strings.Contains(doc, old) {
+		t.Fatalf("fixture no longer holds the block to swap:\n%s", old)
+	}
+	return strings.Replace(doc, old, new, 1)
 }
