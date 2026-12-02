@@ -20,7 +20,7 @@ func TestDoneEventSweepsStuckToolBlocks(t *testing.T) {
 	ui.HandleEvent(&agent.DoneEvent{Response: "done", ContextWindow: 8000})
 
 	waitForUI(t, ui, func() bool {
-		return strings.Contains(ui.tr.PaintedText(), "◌")
+		return strings.Contains(ui.tr.PaintedText(), "⊘")
 	}, "the stuck block was not swept to the interrupted marker")
 	waitForUI(t, ui, func() bool {
 		return !strings.Contains(ui.tr.PaintedText(), "⟳")
@@ -42,7 +42,7 @@ func TestDoneEventLeavesSettledBlocks(t *testing.T) {
 		return strings.Contains(ui.tr.PaintedText(), "✓")
 	}, "the completed block was not rendered done")
 	waitForUI(t, ui, func() bool {
-		return !strings.Contains(ui.tr.PaintedText(), "◌")
+		return !strings.Contains(ui.tr.PaintedText(), "⊘")
 	}, "a settled block was disturbed by the sweep")
 }
 

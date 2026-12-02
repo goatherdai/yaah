@@ -72,7 +72,7 @@ func TestSweepRunningTools_MarksDirty(t *testing.T) {
 	m.Repaint(80)
 	m.SweepRunningTools()
 	m.Repaint(80) // the refresh the dirty flag schedules in production
-	if !strings.Contains(m.PaintedText(), "◌") {
+	if !strings.Contains(m.PaintedText(), "⊘") {
 		t.Fatalf("swept block not repainted terminal: %q", m.PaintedText())
 	}
 	if strings.Contains(m.PaintedText(), "⟳") {

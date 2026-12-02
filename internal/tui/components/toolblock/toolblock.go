@@ -380,7 +380,7 @@ func (b *Block) renderCollapsed() string {
 			b.theme.ToolDetailTag(), b.theme.Tag(b.theme.Error, b.tag),
 			b.theme.ToolDetailTag(), b.durationStr(), b.theme.ResetTag())
 	case Interrupted:
-		return fmt.Sprintf(`  %s◌ %s %s%s %s· %s (%s, %s)%s`,
+		return fmt.Sprintf(`  %s⊘ %s %s%s %s· %s (%s, %s)%s`,
 			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag(),
 			b.theme.ToolDetailTag(), b.args, b.tag, b.durationStr(), b.theme.ResetTag())
 	default:
@@ -498,7 +498,7 @@ func (b *Block) renderExpanded(ctx colors.RenderCtx) string {
 		header = fmt.Sprintf(`  %s✗ %s %s%s`,
 			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag())
 	case Interrupted:
-		header = fmt.Sprintf(`  %s◌ %s %s%s`,
+		header = fmt.Sprintf(`  %s⊘ %s %s%s`,
 			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag())
 	}
 	bld.WriteString(header)

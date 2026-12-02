@@ -408,8 +408,8 @@ func TestRender_InterruptedCollapsed(t *testing.T) {
 	b := New("t1", "bash", `{"command":"ls"}`, &th)
 	b.Interrupt()
 	out := b.Render()
-	if !strings.Contains(out, "◌") {
-		t.Errorf("interrupted collapsed should contain ◌, got %q", out)
+	if !strings.Contains(out, "⊘") {
+		t.Errorf("interrupted collapsed should contain ⊘, got %q", out)
 	}
 	if !strings.Contains(out, "interrupted") {
 		t.Errorf("interrupted collapsed should carry the marker, got %q", out)
@@ -428,8 +428,8 @@ func TestRender_InterruptedExpanded(t *testing.T) {
 	b.Toggle()
 	b.Interrupt()
 	out := b.Render()
-	if !strings.Contains(out, "◌") {
-		t.Errorf("interrupted expanded should contain ◌, got %q", out)
+	if !strings.Contains(out, "⊘") {
+		t.Errorf("interrupted expanded should contain ⊘, got %q", out)
 	}
 	if !strings.Contains(out, "Interrupted: no result was delivered") {
 		t.Errorf("interrupted expanded should explain the marker, got %q", out)
