@@ -351,6 +351,43 @@ func TestExpandedContent_BlankLineSurvives(t *testing.T) {
 	}
 }
 
+// TestExpandedContent_TrailingNewlineAddsNoBlankRow pins that a phase whose
+// stored text ends in a newline paints the same rows as one that does not
+// (yaah-u8pf review). Both sources of text can carry the trailing break: a
+// streamed phase's last delta, and a resumed row read back out of memory.
+//
+// The renderer splits the content, so a trailing content newline yields a final
+// empty element that writes a bare "\n" of its own — the render then ends in one
+// newline per trailing content newline. Dropping exactly one of them
+// (strings.TrimSuffix) left the rest in place, and the caller's emission
+// (messages.EmitItem appends "\n\n") turned that leftover into an extra BLANK
+// row INSIDE the item, between the body and the hand-off row.
+func TestExpandedContent_TrailingNewlineAddsNoBlankRow(t *testing.T) {
+	th := colors.NewDarkTheme()
+	clean := New("r1", "the thought", Done, &th)
+	clean.Toggle()
+	want := clean.Render()
+	// The reference must itself be header + one body row, or "identical to the
+	// clean render" would be satisfied by a shape that already carries the blank.
+	if got := len(strings.Split(want, "\n")); got != 2 {
+		t.Fatalf("the fixture paints %d lines, want header + one body row: %q", got, want)
+	}
+
+	for _, content := range []string{"the thought\n", "the thought\n\n", "the thought\n\n\n"} {
+		b := New("r1", content, Done, &th)
+		b.Toggle()
+		got := b.Render()
+		if got != want {
+			t.Errorf("content with %d trailing newline(s) rendered %q, want the newline-free %q",
+				strings.Count(content, "\n"), got, want)
+		}
+		if n := len(strings.Split(got, "\n")); n != 2 {
+			t.Errorf("content with %d trailing newline(s) painted %d lines, want header + one body row: %q",
+				strings.Count(content, "\n"), n, got)
+		}
+	}
+}
+
 func TestRender_RoundTripsCollapsedToExpanded(t *testing.T) {
 	th := colors.NewDarkTheme()
 	b := New("r1", "content", Done, &th)

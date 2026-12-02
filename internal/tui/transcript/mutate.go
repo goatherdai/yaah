@@ -471,6 +471,29 @@ func (m *Model) UpsertReasoning(id, text string) ReasoningUpsert {
 			}
 			return ReasoningCollapsed
 		}
+		// The body paints, so the growth changed visible rows: the item's
+		// generation is bumped and the next repaint is scheduled. dirtyFull is
+		// the honest classification here, and it is NOT a per-delta window
+		// re-wrap, for two reasons that a future reader deleting the comment and
+		// "optimising" it away would lose.
+		//
+		// First, the append fast path could not serve this mutation at all:
+		// canAppend requires NEW items at the TAIL (n > m.end), and an in-place
+		// growth never adds an item — so a repaint after this call rebuilds
+		// whatever the dirty bit says. Marking it dirtyFull therefore costs
+		// exactly nothing over leaving dirtyAppended behind, and pretending
+		// otherwise would only hide which path runs.
+		//
+		// Second, the rebuild's per-item work is a CACHE LOOKUP for every item
+		// whose key is unchanged: itemRows is keyed on (gen, width, level), so
+		// only the mutated item re-wraps and the rest of the rebuild is O(window)
+		// bookkeeping — row assembly and byte summing over the PAINTED window,
+		// never O(transcript). Combined with the coalescing that already fans
+		// many deltas into one repaint, a detail-level stream therefore costs one
+		// tail-item wrap per update rather than a wrap of the log.
+		// TestUpsertReasoning_DetailLevelGrowthRewrapsOnlyTheMutatedItem pins
+		// both halves: exactly one rebuild per coalesced delta, and an untouched
+		// neighbour's wrapped rows served from cache.
 		m.items[i].gen++
 		m.dirty = dirtyFull
 		return ReasoningPainted

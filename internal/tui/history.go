@@ -111,9 +111,6 @@ func (t *App) restoreHistory() {
 				id := "history-reason-" + strconv.Itoa(i)
 				// A restored phase is always settled: the stored turn finished,
 				// so the block paints the completed check the live block took on
-				// at its seal.
-				// A restored phase is always settled: the stored turn finished,
-				// so the block paints the completed check the live block took on
 				// at its seal. The state is spelled at the constructor because
 				// that is the only thing separating the two shapes (yaah-u8pf).
 				t.tr.Append(transcript.ReasoningItem(reasoning.New(id, item.Reasoning, reasoning.Done, t.Theme)))

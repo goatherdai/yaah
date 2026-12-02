@@ -149,7 +149,7 @@ durable conversation-log line; `DoneEvent.Error` is dialog-only.
 | `components/errdialog` | Error dialog using tvxwidgets.MessageDialog |
 | `components/messages` | Conversation view composition; delegates to the block components |
 | `components/toolblock` | Collapsible tool-call card: header summary, duration, result body |
-| `components/reasoning` | Collapsible thinking/reasoning block with lolcat styling |
+| `components/reasoning` | Collapsible thinking/reasoning block, drawn as a themed tool-like item: a one-line header (state glyph, brain icon, label) in the theme's single `reasoning` colour, then the borderless body under it |
 | `components/subagent` | Sub-agent lifecycle state: role, task, elapsed time, spinner frame |
 | `components/approval` | Shared yes/no decision modal: dangerous-tool approval (`Show`) and the max-iterations continue prompt (`ShowContinue`) |
 | `components/question` | Modal for `question` tool prompts with selectable options |
@@ -167,7 +167,7 @@ durable conversation-log line; `DoneEvent.Error` is dialog-only.
 | `components/todo` | Todo list sidebar |
 | `components/input` | Prompt input (bordered TextArea with pink border) |
 | `colors` | Theme tokens (single source of truth: `colors/theme.go`) |
-| `lolcat` | Rainbow color tags for banner/reasoning |
+| `lolcat` | Rainbow color tags for the activity line, plus the shared tag-stripping helper the transcript's row math reads |
 
 ## Event flow
 

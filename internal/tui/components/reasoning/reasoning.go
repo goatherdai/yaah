@@ -171,8 +171,14 @@ func (b *Block) renderExpanded() string {
 		}
 		bld.WriteString("\n")
 	}
-	// Drop the trailing newline: the caller's emission owns the blank hand-off
-	// row after the block (messages.EmitItem), and a second one would paint an
-	// extra empty row inside the item.
-	return strings.TrimSuffix(bld.String(), "\n")
+	// Drop the trailing newlines WHOLE, not one of them: the caller's emission
+	// owns the blank hand-off row after the block (messages.EmitItem writes the
+	// render and then "\n\n"), and any newline left here would paint an extra
+	// empty row inside the item. TrimRight, not TrimSuffix, because the CONTENT
+	// can end in a newline: a trailing newline in the phase text splits into a
+	// final empty element that writes a bare "\n" of its own, so the render
+	// ends in one newline per trailing content newline — one more than
+	// TrimSuffix removes, which is exactly the interior blank row a streamed
+	// tail or a resumed phase would otherwise leave behind (yaah-u8pf).
+	return strings.TrimRight(bld.String(), "\n")
 }

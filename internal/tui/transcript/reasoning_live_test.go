@@ -571,3 +571,82 @@ func TestFinishReasoning_SettlesTheHeader(t *testing.T) {
 		}
 	})
 }
+
+// TestUpsertReasoning_DetailLevelGrowthRewrapsOnlyTheMutatedItem pins the cost
+// of streaming into a block whose BODY paints (yaah-u8pf review). At the detail
+// rung ShowsBody is true without any manual toggle, so every delta is visible
+// work: it bumps the item's generation and schedules a repaint, and that
+// repaint must rebuild the window — the append fast path needs NEW items at the
+// tail (canAppend: n > m.end), which an in-place growth never has.
+//
+// The claim the fix rests on is what the rebuild then costs: itemRows is keyed
+// on (gen, width, level), so only the item whose key changed re-wraps and every
+// other item in the painted window is a cache HIT. Both halves are asserted as
+// WORK rather than as pixels, because a rebuild that re-wrapped the whole log
+// would paint exactly the same rows: one rebuild per coalesced delta, and an
+// untouched neighbour served straight from its cache.
+func TestUpsertReasoning_DetailLevelGrowthRewrapsOnlyTheMutatedItem(t *testing.T) {
+	th := colors.NewDarkTheme()
+	m := NewModel(&th)
+	m.SetLevel(colors.LevelDetail)
+	// A settled neighbour above the live block, so the painted window holds
+	// something other than the mutated item to (not) re-wrap.
+	m.Append(PromptItem("an earlier prompt", "an earlier prompt"))
+	m.Repaint(80)
+
+	// The fixture must actually cache rows for the neighbour, or "served from
+	// the cache" would be a vacuous claim.
+	if got := m.ItemAt(0).rows; len(got) == 0 {
+		t.Fatal("the neighbour item wrapped to no rows, so there is nothing to compare")
+	}
+
+	// The first delta CREATES the block, which appends an item and may still be
+	// served by the append fast path; start counting once the live shape exists
+	// and the window is pinned at this width.
+	m.UpsertReasoning("live-reason-1", "thought 1")
+	m.Repaint(80)
+	// held keeps the neighbour's wrapped slice alive for the whole test: a
+	// re-wrap must therefore land at a DIFFERENT address rather than reusing the
+	// freed memory, which is what makes the address comparison sound.
+	held := m.ItemAt(0).rows
+	if len(held) == 0 {
+		t.Fatal("the neighbour item has no painted rows after the window was established")
+	}
+
+	for i := 2; i <= 6; i++ {
+		text := fmt.Sprintf("thought %d", i)
+		if got := m.UpsertReasoning("live-reason-1", text); got != ReasoningPainted {
+			t.Fatalf("detail-level growth %d = %v, want ReasoningPainted", i, got)
+		}
+		before := m.FullRenders()
+		m.Repaint(80)
+		if got := m.FullRenders(); got != before+1 {
+			t.Fatalf("growth %d took %d rebuild(s), want exactly 1: one delta is one repaint, which rebuilds the window once",
+				i, got-before)
+		}
+		// Same first-row address = the same wrapped slice = a cache hit. A
+		// re-wrap would have allocated a fresh one for this item too.
+		if cur := m.ItemAt(0).rows; len(cur) == 0 || &cur[0] != &held[0] {
+			t.Fatalf("growth %d re-wrapped the untouched neighbour: only the mutated item's cache key changed, so itemRows must serve the neighbour from its cache", i)
+		}
+		// ...while the mutated item DID re-wrap: its new text is painted.
+		if got := m.PaintedText(); !strings.Contains(got, text) {
+			t.Fatalf("growth %d was not painted, so the mutated item never re-wrapped: %q", i, got)
+		}
+	}
+
+	// The coalescing half: N deltas between two repaints cost ONE rebuild, not
+	// N. The dirty bit is a flag, not a queue, which is what keeps a fast
+	// provider's burst of deltas off the wrap path.
+	before := m.FullRenders()
+	for j := 0; j < 8; j++ {
+		m.UpsertReasoning("live-reason-1", fmt.Sprintf("coalesced %d", j))
+	}
+	m.Repaint(80)
+	if got := m.FullRenders(); got != before+1 {
+		t.Fatalf("8 coalesced deltas took %d rebuild(s), want exactly 1", got-before)
+	}
+	if got := m.PaintedText(); !strings.Contains(got, "coalesced 7") {
+		t.Fatalf("the coalesced stream lost its tail: %q", got)
+	}
+}

@@ -24,7 +24,7 @@ sub-agent team, see [sub-agents.md](./sub-agents.md); for agent personas, see
   expands tool arguments and (already
   truncated) results, and 4 paints the bounded full tool result read from the
   spill file (the published truncated result when no readable spill exists;
-  full reasoning bodies and uncapped arguments are a later stage). The active
+  uncapped arguments are a later stage). The active
   level
   is shown in the info pane's `yaah` section as a `Zoom: <level> <name>` row
   (`Zoom: 1 summary` at the default), the ladder's only indicator.
