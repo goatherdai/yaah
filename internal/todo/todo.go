@@ -117,49 +117,6 @@ func (s *Store) Replace(items []Item) {
 	s.mu.Unlock()
 }
 
-// Add adds a new todo item.
-func (s *Store) Add(id, content, status, priority string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if priority == "" {
-		priority = "medium"
-	}
-	s.items = append(s.items, Item{ID: id, Content: content, Status: status, Priority: priority})
-	if s.db != nil {
-		s.db.SaveTodos(s.items)
-	}
-}
-
-// Update updates the status of a todo item by ID.
-func (s *Store) Update(id, status string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i := range s.items {
-		if s.items[i].ID == id {
-			s.items[i].Status = status
-			break
-		}
-	}
-	if s.db != nil {
-		s.db.SaveTodos(s.items)
-	}
-}
-
-// UpdateContent updates the content of a todo item by ID.
-func (s *Store) UpdateContent(id, content string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i := range s.items {
-		if s.items[i].ID == id {
-			s.items[i].Content = content
-			break
-		}
-	}
-	if s.db != nil {
-		s.db.SaveTodos(s.items)
-	}
-}
-
 // List returns a copy of all todo items.
 func (s *Store) List() []Item {
 	s.mu.RLock()

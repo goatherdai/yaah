@@ -12,11 +12,6 @@ import (
 	"github.com/rivo/tview"
 )
 
-// Item wraps a todo.Item for display formatting.
-type Item struct {
-	todo.Item
-}
-
 // Format returns a tview-tagged string for a single todo item.
 func Format(item todo.Item) string {
 	check := "\u2610" // ☐
@@ -56,13 +51,10 @@ func FormatList(items []todo.Item) string {
 	return b.String()
 }
 
-// Build creates a bordered TextView for the todo list.
-func Build(items []Item, borderColor string) *tview.TextView {
-	internal := make([]todo.Item, len(items))
-	for i, it := range items {
-		internal[i] = it.Item
-	}
-
+// Build creates a bordered TextView for the todo list. The pane is built
+// empty at startup (view.go) and repainted from FormatList by
+// renderTodoPane; this is widget construction, not the render path.
+func Build(items []todo.Item, borderColor string) *tview.TextView {
 	tv := tview.NewTextView().
 		SetTextAlign(tview.AlignLeft).
 		SetDynamicColors(true).
@@ -74,6 +66,6 @@ func Build(items []Item, borderColor string) *tview.TextView {
 		tv.SetTitleColor(tcell.GetColor(borderColor))
 	}
 
-	tv.SetText(FormatList(internal))
+	tv.SetText(FormatList(items))
 	return tv
 }
