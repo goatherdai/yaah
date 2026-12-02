@@ -183,8 +183,8 @@ func TestRender_RunningCollapsed(t *testing.T) {
 	th := colors.NewDarkTheme()
 	b := New("t1", "read", `{"path":"/foo"}`, &th)
 	out := b.Render()
-	if !strings.Contains(out, "▶") {
-		t.Errorf("running collapsed should contain ▶, got %q", out)
+	if !strings.Contains(out, "⟳") {
+		t.Errorf("running collapsed should contain ⟳, got %q", out)
 	}
 	if !strings.Contains(out, "read") {
 		t.Errorf("should contain tool name, got %q", out)
@@ -202,8 +202,8 @@ func TestRender_DoneCollapsed(t *testing.T) {
 	if !strings.Contains(out, "✓") {
 		t.Errorf("done collapsed should contain ✓, got %q", out)
 	}
-	if strings.Contains(out, "▶") {
-		t.Error("done collapsed should not contain ▶")
+	if strings.Contains(out, "⟳") {
+		t.Error("done collapsed should not contain ⟳")
 	}
 }
 
@@ -414,7 +414,7 @@ func TestRender_InterruptedCollapsed(t *testing.T) {
 	if !strings.Contains(out, "interrupted") {
 		t.Errorf("interrupted collapsed should carry the marker, got %q", out)
 	}
-	if strings.Contains(out, "▶") {
+	if strings.Contains(out, "⟳") {
 		t.Error("interrupted collapsed must not contain the running chevron")
 	}
 	if b.S() != Interrupted {
@@ -434,7 +434,7 @@ func TestRender_InterruptedExpanded(t *testing.T) {
 	if !strings.Contains(out, "Interrupted: no result was delivered") {
 		t.Errorf("interrupted expanded should explain the marker, got %q", out)
 	}
-	if strings.Contains(out, "▶") {
+	if strings.Contains(out, "⟳") {
 		t.Error("interrupted expanded must not contain the running chevron")
 	}
 }

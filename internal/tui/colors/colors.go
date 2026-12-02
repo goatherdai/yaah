@@ -42,7 +42,7 @@ const (
 // content (yaah-u8pf) — the ladder does not exist to reveal reasoning, and no
 // rung's job is "show the reasoning block". What the detail rung adds is the
 // phase's BODY, which Ctrl+R also unfolds at any level; a reader who never zooms
-// therefore sees that the model reasoned (▶/✓ header, sitting in the stream
+// therefore sees that the model reasoned (⟳/✓ header, sitting in the stream
 // beside the tool rows) without the text of it.
 const DefaultLevel = LevelSummary
 

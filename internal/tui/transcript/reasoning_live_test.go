@@ -217,7 +217,7 @@ func TestUpsertReasoning_HeaderPaintsAtTheDefaultLevel(t *testing.T) {
 	if !strings.Contains(painted, reasoning.Label) {
 		t.Fatalf("the default level did not paint the reasoning header: %q", painted)
 	}
-	if !strings.Contains(painted, "▶") {
+	if !strings.Contains(painted, "⟳") {
 		t.Fatalf("the running header lost its chevron: %q", painted)
 	}
 	if strings.Contains(painted, "LIVE-REASONING-BODY") {
@@ -273,7 +273,7 @@ func TestUpsertReasoning_PaintsLikeAResumedBlock(t *testing.T) {
 	resumed.Append(ReasoningItem(reasoning.New("history-reason-0", phaseText, reasoning.Done, &th)))
 
 	// The live block must be sealed too: the seal is the state transition that
-	// makes a live block paint what a resumed one paints (▶ → ✓). Nothing else
+	// makes a live block paint what a resumed one paints (⟳ → ✓). Nothing else
 	// about the two renderings may differ.
 	if !live.FinishReasoning("live-reason-1") {
 		t.Fatal("the seal of a live block reported no state change")
@@ -524,7 +524,7 @@ func TestFinishReasoning_SettlesTheHeader(t *testing.T) {
 	m.Repaint(80)
 
 	running := m.PaintedText()
-	if !strings.Contains(running, "▶") {
+	if !strings.Contains(running, "⟳") {
 		t.Fatalf("a running block did not paint the chevron: %q", running)
 	}
 	if strings.Contains(running, "✓") {
@@ -539,7 +539,7 @@ func TestFinishReasoning_SettlesTheHeader(t *testing.T) {
 	if !strings.Contains(settled, "✓") {
 		t.Fatalf("the settle did not paint the completed check: %q", settled)
 	}
-	if strings.Contains(settled, "▶") {
+	if strings.Contains(settled, "⟳") {
 		t.Fatalf("the settled block still paints the running chevron: %q", settled)
 	}
 	if got := m.Len(); got != 1 {

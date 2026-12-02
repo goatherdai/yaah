@@ -75,7 +75,7 @@ func TestSweepRunningTools_MarksDirty(t *testing.T) {
 	if !strings.Contains(m.PaintedText(), "◌") {
 		t.Fatalf("swept block not repainted terminal: %q", m.PaintedText())
 	}
-	if strings.Contains(m.PaintedText(), "▶") {
+	if strings.Contains(m.PaintedText(), "⟳") {
 		t.Fatalf("swept block still painted with the running chevron: %q", m.PaintedText())
 	}
 }
@@ -96,7 +96,7 @@ func TestSweepRunningReasoning(t *testing.T) {
 	m.Append(ReasoningItem(sealed))
 	m.Append(ReasoningItem(stray))
 	m.Repaint(80)
-	if got := m.PaintedText(); !strings.Contains(got, "▶") {
+	if got := m.PaintedText(); !strings.Contains(got, "⟳") {
 		t.Fatalf("the fixture did not paint a running reasoning block: %q", got)
 	}
 
@@ -107,7 +107,7 @@ func TestSweepRunningReasoning(t *testing.T) {
 		t.Error("the stray block is still running after the sweep")
 	}
 	m.Repaint(80) // the refresh a dirty flag schedules in production
-	if got := m.PaintedText(); strings.Contains(got, "▶") {
+	if got := m.PaintedText(); strings.Contains(got, "⟳") {
 		t.Fatalf("the swept block still paints the running chevron: %q", got)
 	}
 	if got := m.PaintedText(); !strings.Contains(got, "✓") {
@@ -137,7 +137,7 @@ func TestSweepRunningReasoning(t *testing.T) {
 		}
 		suppressed.SetLevel(colors.LevelDetail)
 		suppressed.Repaint(80)
-		if got := suppressed.PaintedText(); !strings.Contains(got, "✓") || strings.Contains(got, "▶") {
+		if got := suppressed.PaintedText(); !strings.Contains(got, "✓") || strings.Contains(got, "⟳") {
 			t.Fatalf("the zoomed-in block did not paint the recovered check: %q", got)
 		}
 	})

@@ -237,7 +237,7 @@ func TestSettleTool_SettledBlockRepaintsItsRows(t *testing.T) {
 	m.SettleTool("run1.1", ToolEnd{Summary: "ok", Result: "out"})
 	m.Repaint(80) // the refresh the dirty flag schedules in production
 
-	if strings.Contains(m.PaintedText(), "▶") {
+	if strings.Contains(m.PaintedText(), "⟳") {
 		t.Errorf("settled block still painted as running: %q", m.PaintedText())
 	}
 	if !strings.Contains(m.PaintedText(), "✓") {

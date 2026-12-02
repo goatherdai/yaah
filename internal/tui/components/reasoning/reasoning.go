@@ -32,7 +32,7 @@ const Label = "reasoning"
 // State is a reasoning block's lifecycle stage. It is a two-state projection of
 // the phase lifecycle in internal/tui/reasoning_live.go: a phase OPENS on the
 // model's first thinking delta and SEALS on the next non-thinking event, and the
-// block paints that distinction the way a tool block does — ▶ while it runs,
+// block paints that distinction the way a tool block does — ⟳ while it runs,
 // ✓ once it is done (yaah-u8pf).
 type State int
 
@@ -124,7 +124,7 @@ func (b *Block) RenderCtx(ctx colors.RenderCtx) string {
 	return b.renderExpanded()
 }
 
-// glyph is the running indicator the tool blocks use (▶ while running, ✓ once
+// glyph is the running indicator the tool blocks use (⟳ while running, ✓ once
 // settled). Reasoning has those two states and no third: it cannot fail and it
 // has no end event to be late, so there is no error or interrupted glyph. A
 // block still Running at turn end is not drawn as interrupted either — the
@@ -136,7 +136,7 @@ func (b *Block) glyph() string {
 	if b.state == Done {
 		return "✓"
 	}
-	return "▶"
+	return "⟳"
 }
 
 // header renders the block's one line: state glyph, brain icon, label, all in

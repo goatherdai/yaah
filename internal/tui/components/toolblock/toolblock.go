@@ -364,7 +364,7 @@ func (b *Block) renderCollapsed() string {
 	hex := b.theme.ToolHex(b.name)
 	switch b.state {
 	case Running:
-		return fmt.Sprintf(`  %s▶ %s %s%s %s· %s%s`,
+		return fmt.Sprintf(`  %s⟳ %s %s%s %s· %s%s`,
 			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag(),
 			b.theme.ToolDetailTag(), b.args, b.theme.ResetTag())
 	case Done:
@@ -489,7 +489,7 @@ func (b *Block) renderExpanded(ctx colors.RenderCtx) string {
 	var header string
 	switch b.state {
 	case Running:
-		header = fmt.Sprintf(`  %s▶ %s %s%s`,
+		header = fmt.Sprintf(`  %s⟳ %s %s%s`,
 			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag())
 	case Done:
 		header = fmt.Sprintf(`  %s✓ %s %s%s`,

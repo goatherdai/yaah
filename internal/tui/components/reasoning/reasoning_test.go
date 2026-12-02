@@ -96,7 +96,7 @@ func TestToggle(t *testing.T) {
 
 // TestRenderCollapsed_RunningPaintsChevronAndBrain pins the running header: the
 // FULL chevron the tool blocks use while a call runs, the brain icon, and the
-// label — in that order, so it reads as `▶ 🧠 Reasoning` beside `▶ 🔧 bash`.
+// label — in that order, so it reads as `⟳ 🧠 Reasoning` beside `⟳ 🔧 bash`.
 func TestRenderCollapsed_RunningPaintsChevronAndBrain(t *testing.T) {
 	th := colors.NewDarkTheme()
 	b := New("r1", "some reasoning", Running, &th)
@@ -104,7 +104,7 @@ func TestRenderCollapsed_RunningPaintsChevronAndBrain(t *testing.T) {
 	if !strings.Contains(out, Icon) {
 		t.Errorf("running header lost the brain icon %q: %q", Icon, out)
 	}
-	if !strings.Contains(out, "▶") {
+	if !strings.Contains(out, "⟳") {
 		t.Errorf("running header lost the running chevron: %q", out)
 	}
 	if strings.Contains(out, "✓") {
@@ -118,7 +118,7 @@ func TestRenderCollapsed_RunningPaintsChevronAndBrain(t *testing.T) {
 	}
 	// The exact header, so the glyph/icon/label order and the single colour tag
 	// cannot drift apart.
-	if want := "  [#cc99ff]▶ " + Icon + " " + Label + "[-:-:-]"; out != want {
+	if want := "  [#cc99ff]⟳ " + Icon + " " + Label + "[-:-:-]"; out != want {
 		t.Errorf("running header = %q, want %q", out, want)
 	}
 }
@@ -132,7 +132,7 @@ func TestRenderCollapsed_DonePaintsCompletedCheck(t *testing.T) {
 	if !strings.Contains(out, "✓") {
 		t.Errorf("settled header lost the completed check: %q", out)
 	}
-	if strings.Contains(out, "▶") {
+	if strings.Contains(out, "⟳") {
 		t.Errorf("a settled block still paints the running chevron: %q", out)
 	}
 	if want := "  [#cc99ff]✓ " + Icon + " " + Label + "[-:-:-]"; out != want {

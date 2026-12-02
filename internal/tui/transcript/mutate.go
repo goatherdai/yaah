@@ -522,7 +522,7 @@ func (m *Model) FinishReasoning(id string) bool {
 // and waiter token drops it — see App.sealThinking's retry rationale. The
 // residual TEXT loss that leaves behind is already counted where it was
 // observed, but the STATE has no other repair: without this sweep the block
-// paints its running chevron (▶) for the rest of the session while no later
+// paints its running chevron (⟳) for the rest of the session while no later
 // event can ever settle it. The turn is over, so nothing can still be growing.
 //
 // It reports a count rather than the sealed ids the tool sweep returns, because

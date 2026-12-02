@@ -44,7 +44,7 @@ func TestSweepStuckToolBlocks_SettlesStrayReasoning(t *testing.T) {
 	ui.SweepStuckToolBlocks()
 
 	if stray.IsRunning() {
-		t.Fatal("the turn-end sweep left a stray reasoning block running (permanent ▶)")
+		t.Fatal("the turn-end sweep left a stray reasoning block running (permanent ⟳)")
 	}
 	if got := stray.S(); got != reasoning.Done {
 		t.Fatalf("stray reasoning state = %v, want Done", got)

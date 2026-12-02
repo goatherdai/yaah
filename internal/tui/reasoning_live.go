@@ -201,7 +201,7 @@ func (t *App) applyReasoningText(phase uint64, text string) {
 
 // settleReasoning marks the phase's block settled and schedules the repaint its
 // state change earned. The repaint is the only visible cost of a seal — the
-// header's glyph changes (▶ → ✓), so a block that painted nothing while it grew
+// header's glyph changes (⟳ → ✓), so a block that painted nothing while it grew
 // (folded, or suppressed) still has to repaint once here.
 //
 // The :clear cutoff is the same one applyReasoningText enforces, for the same

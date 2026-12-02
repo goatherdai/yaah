@@ -16,7 +16,7 @@ import (
 // reasoning_live_test.go — the live reasoning path at the app level (Stage C of
 // yaah-74ff, yaah-ztz5; tool-like blocks from yaah-u8pf): ThinkingEvent deltas
 // captured into ONE reasoning block per thinking phase, whose HEADER paints at
-// the default zoom level as a running (▶) or completed (✓) tool-like line, whose
+// the default zoom level as a running (⟳) or completed (✓) tool-like line, whose
 // body the detail rung or Ctrl+R reveals, and which paints exactly like the
 // block a resume seeds once its phase has sealed.
 //
@@ -194,7 +194,7 @@ func TestLiveReasoning_HeaderPaintsAtTheDefaultLevel(t *testing.T) {
 	if len(headers) != 1 {
 		t.Fatalf("the default level painted %d reasoning headers, want exactly 1", len(headers))
 	}
-	if !strings.Contains(headers[0], "▶") {
+	if !strings.Contains(headers[0], "⟳") {
 		t.Fatalf("the running header lost its chevron: %q", headers[0])
 	}
 	if strings.Contains(headers[0], "✓") {
@@ -217,7 +217,7 @@ func TestLiveReasoning_HeaderPaintsAtTheDefaultLevel(t *testing.T) {
 	if !strings.Contains(headers[0], "✓") {
 		t.Fatalf("the sealed header lost the completed check: %q", headers[0])
 	}
-	if strings.Contains(headers[0], "▶") {
+	if strings.Contains(headers[0], "⟳") {
 		t.Fatalf("the sealed header still paints the running chevron: %q", headers[0])
 	}
 	if got := screenText(rows); strings.Contains(got, "consider the seam") {
@@ -313,7 +313,7 @@ func TestLiveReasoning_SealedByTheAnswer(t *testing.T) {
 	if !strings.Contains(headers[0], "✓") {
 		t.Errorf("the sealed first phase did not paint the completed check: %q", headers[0])
 	}
-	if !strings.Contains(headers[1], "▶") {
+	if !strings.Contains(headers[1], "⟳") {
 		t.Errorf("the still-open second phase did not paint the chevron: %q", headers[1])
 	}
 }
