@@ -243,15 +243,22 @@ const (
 	// ReasoningPainted: the block's text grew in place while its section is
 	// expanded, so its painted rows are stale and the caller must repaint.
 	ReasoningPainted
-	// ReasoningCollapsed: the block paints nothing that depends on the text —
-	// either its section is collapsed (only the label paints) or the current
-	// level suppresses the item outright, as the summary and output levels do
-	// to every reasoning item. The rows cache therefore stays valid and no
-	// repaint is scheduled: streaming into a folded or hidden reasoning section
-	// costs nothing, exactly as it did before live blocks existed. A future
-	// rendering that DOES depend on the text where this class is returned (a
-	// "still thinking" marker, say) must bump gen here instead, or that marker
-	// will never appear.
+	// ReasoningCollapsed: no repaint is scheduled — either its section is
+	// collapsed (only the label paints, which the text never changes) or the
+	// current level suppresses the item outright, as the summary and output
+	// levels do to every reasoning item. Streaming into a folded or hidden
+	// reasoning section therefore costs nothing, exactly as it did before live
+	// blocks existed: m.dirty stays clean and the painted window is not
+	// rebuilt, which is the only rebuild driver.
+	//
+	// The CACHE, however, is not the same question as the repaint. A suppressed
+	// block whose section is EXPANDED has content-dependent rows cached from the
+	// level that painted them, and that entry survives a zoom-out for any item
+	// outside the painted window — so the growth bumps the item's gen to
+	// invalidate it WITHOUT marking the model dirty (see UpsertReasoning). A
+	// future rendering that depends on the text where this class is returned (a
+	// "still thinking" marker, say) needs the same treatment: a gen bump here,
+	// never a dirty bit, or it re-wraps the window per chunk.
 	ReasoningCollapsed
 )
 
@@ -287,7 +294,31 @@ func (m *Model) UpsertReasoning(id, text string) ReasoningUpsert {
 		// a folded one and streaming into it must not re-wrap the window per
 		// chunk. Reachable whenever a reader expands a section at the detail
 		// level and then zooms out mid-stream.
-		if m.suppressed(&m.items[i]) || !rb.IsExpanded() {
+		if suppressed, expanded := m.suppressed(&m.items[i]), rb.IsExpanded(); suppressed || !expanded {
+			// Nothing visible changed here, so no repaint is scheduled and the
+			// cost invariant holds. But the item's ROWS CACHE can still hold a
+			// rendering from a level that DID paint its text: a block expanded
+			// and painted at the detail level, then zoomed out of, keeps that
+			// entry until some later wrap overwrites it — and a full repaint at
+			// the suppressed level only re-wraps the painted WINDOW, so a block
+			// the reader has scrolled away from keeps its detail-level entry
+			// untouched. Without invalidation, zooming back in is a cache HIT
+			// (same width, same gen, same level) and paints the pre-growth text.
+			//
+			// So a suppressed EXPANDED block bumps its generation. The bump is
+			// deliberately NOT paired with m.dirty: dirty is what schedules the
+			// rebuild, and a rebuild per chunk is the cost this class exists to
+			// avoid. gen alone makes the next wrap of this item re-render it,
+			// wherever that wrap comes from — SetLevel's window rebuild, a
+			// backfill, an append, a reveal: itemRows compares rowsGen to gen.
+			//
+			// A folded block needs no bump in either case: its rendering is the
+			// label alone, so a stale entry paints the same rows a fresh one
+			// would. (Inside this branch, expanded means suppressed — the
+			// disjunction above admitted it through the first term.)
+			if expanded {
+				m.items[i].gen++
+			}
 			return ReasoningCollapsed
 		}
 		m.items[i].gen++

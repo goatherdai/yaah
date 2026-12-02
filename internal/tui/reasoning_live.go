@@ -90,6 +90,41 @@ func (t *App) sealThinking() {
 	t.queueUpdateCritical(write)
 }
 
+// flushAnswerBeforePhase queues a flush of any buffered answer segment ahead of
+// a new thinking phase's block write, so the transcript keeps the model's own
+// order: the answer the model produced between two thinking phases paints
+// between their blocks instead of below both.
+//
+// The defect this closes is a Stage C one. Before live blocks, thinking painted
+// nothing, so a late-arriving answer item looked correctly placed. A
+// ThinkingEvent now queues this phase's block write immediately, while the
+// preceding answer's tokens are still only buffered — TokenDeltaEvent
+// accumulates, and nothing but a flush turns them into an item — so whatever
+// flushes later (FlushEvent, a tool start, a compaction card) appends the answer
+// AFTER the newer phase's block.
+//
+// Delivery class: CRITICAL, the class the sibling must-deliver writes use (the
+// seal's phase write in sealThinking, the tool block add in addToolStart). What
+// this flush buys is ORDER, and a non-critical drop would silently fall back to
+// the old answer-after-block order. It is not a durability claim: a dropped
+// flush loses no text, because flushPendingTokens only resets pendingTokens when
+// it actually runs, so a dropped one leaves the segment buffered for the next
+// flush. The gate is the cheap atomic — a boundary with nothing streaming queues
+// nothing — and flushPendingTokens re-checks under tokenMu, so a race with a
+// concurrent flush is a no-op rather than a double append. Like the seal write,
+// the critical direct-send fallback does not promise queue order once the queue
+// is saturated; on an unsaturated FIFO the flush lands after the sealed phase's
+// write (queued when the answer's first token sealed that phase) and before this
+// phase's block.
+func (t *App) flushAnswerBeforePhase() {
+	if !t.isStreaming.Load() {
+		return
+	}
+	t.queueUpdateCritical(func() {
+		t.flushPendingTokens()
+	})
+}
+
 // resetThinkingPhase discards the open thinking phase's accumulated text
 // without sealing it into a block (:clear). The transcript is emptied under an
 // open phase, so a later seal must not resurrect the pre-clear conversation as

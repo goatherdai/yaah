@@ -1,6 +1,7 @@
 package transcript
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -250,4 +251,105 @@ func TestUpsertReasoning_PaintsLikeAResumedBlock(t *testing.T) {
 	if got, want := live.PaintedText(), resumed.PaintedText(); got != want {
 		t.Fatalf("live and resumed blocks painted differently:\nlive=%q\nresumed=%q", got, want)
 	}
+}
+
+// TestUpsertReasoning_SuppressedGrowthInvalidatesTheCachedRows pins the one
+// growth a suppressed level can neither paint NOR leave cached (PR #621 review,
+// Stage C). A suppressed EXPANDED block paints nothing, so its growth schedules
+// no repaint — but the rows cache may still hold a DETAIL-level entry from
+// before the zoom-out, and a full repaint at the suppressed level only re-wraps
+// the painted WINDOW. Zooming back in is then a cache hit (same width, same
+// gen, same level) and paints the text the block held before it grew.
+//
+// Two shapes reach it: a level change the reader makes and undoes inside one
+// paint cycle, and — the production one — a block that is outside the painted
+// window while it grows. Both are pinned here; the second also pins the cost
+// invariant, because the fix must invalidate the cache WITHOUT marking the
+// model dirty (dirty is what schedules the rebuild, and a rebuild per chunk is
+// the cost the collapsed class exists to avoid).
+func TestUpsertReasoning_SuppressedGrowthInvalidatesTheCachedRows(t *testing.T) {
+	th := colors.NewDarkTheme()
+
+	t.Run("zoom round trip without an intervening repaint", func(t *testing.T) {
+		m := NewModel(&th)
+		m.SetLevel(colors.LevelDetail)
+		m.UpsertReasoning("live-reason-1", "ALPHA-ONLY-TOKEN")
+		m.ToggleAllReasoning() // expanded at the detail level: content-dependent rows
+		m.Repaint(80)
+		if got := m.PaintedText(); !strings.Contains(got, "ALPHA-ONLY-TOKEN") {
+			t.Fatalf("the expanded block did not paint its text: %q", got)
+		}
+
+		// Zoom out. Nothing has repainted yet, so the detail-level entry is
+		// still the block's cached rows — the state a chunk can land in.
+		m.SetLevel(colors.LevelOutput)
+		if got := m.UpsertReasoning("live-reason-1", "ALPHA-ONLY-TOKEN BRAVO-NEW"); got != ReasoningCollapsed {
+			t.Fatalf("a suppressed expanded growth = %v, want ReasoningCollapsed", got)
+		}
+		if got := m.PaintedText(); strings.Contains(got, "BRAVO-NEW") {
+			t.Fatalf("the suppressed growth painted at the output level: %q", got)
+		}
+
+		// Back at the detail level the block must paint what it holds NOW.
+		m.SetLevel(colors.LevelDetail)
+		m.Repaint(80)
+		if got := m.PaintedText(); !strings.Contains(got, "BRAVO-NEW") {
+			t.Fatalf("zooming back painted the PRE-growth rows the cache still held: %q", got)
+		}
+	})
+
+	t.Run("off-window block scrolled back into view", func(t *testing.T) {
+		m := NewModel(&th)
+		m.SetLevel(colors.LevelDetail)
+		m.UpsertReasoning("live-reason-1", "ALPHA-ONLY-TOKEN")
+		m.ToggleAllReasoning()
+		m.Repaint(80)
+
+		// Push the block out of the painted window. A reveal window is used
+		// rather than an append because an append extends the painted range
+		// instead of recomputing it: the block only leaves the window once the
+		// window is bounded away from item 0, which is also how the production
+		// case arrives (a scroll position the streaming block is not part of).
+		for i := 0; i < WindowItems+10; i++ {
+			label := fmt.Sprintf("filler %d", i)
+			m.Append(PromptItem(label, label))
+		}
+		m.Reveal(WindowItems, 80)
+		m.Repaint(80)
+		if got := m.WindowStart(); got == 0 {
+			t.Fatalf("the painted window still starts at item 0, so the block was never pushed out of it")
+		}
+		if got := m.PaintedText(); strings.Contains(got, "ALPHA-ONLY-TOKEN") {
+			t.Fatalf("the block is still inside the painted window: %q", got)
+		}
+
+		// Zoom out and let the repaint re-wrap the window — which no longer
+		// contains the block.
+		m.SetLevel(colors.LevelSummary)
+		m.Repaint(80)
+
+		// Cost invariant: the growth schedules no rebuild, so the next refresh
+		// still takes the append fast path. A fix that set the model dirty to
+		// invalidate the cache would show up here as an extra full render.
+		renders := m.FullRenders()
+		if got := m.UpsertReasoning("live-reason-1", "ALPHA-ONLY-TOKEN BRAVO-NEW"); got != ReasoningCollapsed {
+			t.Fatalf("a suppressed expanded growth = %v, want ReasoningCollapsed", got)
+		}
+		m.Append(PromptItem("tail prompt", "tail prompt"))
+		m.Repaint(80)
+		if got := m.FullRenders(); got != renders {
+			t.Fatalf("the suppressed growth forced %d full render(s), want none: every delta would re-wrap the window",
+				got-renders)
+		}
+
+		// Scrolled back into view, at the detail level, the block must paint the
+		// text it holds now.
+		m.SetLevel(colors.LevelDetail)
+		m.Repaint(80)
+		m.Reveal(0, 80)
+		m.Repaint(80)
+		if got := m.PaintedText(); !strings.Contains(got, "BRAVO-NEW") {
+			t.Fatalf("the off-window block painted its PRE-growth rows when it came back into view: %q", got)
+		}
+	})
 }

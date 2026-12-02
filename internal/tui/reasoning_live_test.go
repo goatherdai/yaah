@@ -662,3 +662,90 @@ func TestLiveReasoning_ClearDropsThePendingSeal(t *testing.T) {
 		t.Fatalf(":clear resurrected the pre-clear text:\n%s", got)
 	}
 }
+
+// TestLiveReasoning_SuppressedGrowthPaintsFreshText pins the rows-cache half of
+// the suppressed growth (PR #621 review, Stage C). A suppressed EXPANDED block
+// paints nothing, so growing it schedules no repaint — but the transcript's row
+// cache may still hold the DETAIL-level rendering from before the zoom-out, and
+// a repaint at the suppressed level only re-wraps the painted window. Zooming
+// back in is then a cache HIT (same width, same gen, same level) and paints the
+// text the block held before it grew.
+//
+// The zoom here is applied through the transcript's own level seam, which is
+// what setZoomLevel wraps: the state the model is in for the window between a
+// zoom and the repaint that follows it, where a streamed chunk can land. The
+// off-window shape — a block outside the painted window while it grows — is
+// pinned at the model layer in transcript/reasoning_live_test.go, where the
+// window mechanics live.
+func TestLiveReasoning_SuppressedGrowthPaintsFreshText(t *testing.T) {
+	ui, sim := heldQueueApp(t)
+	ui.setZoomLevel(colors.LevelDetail)
+
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "ALPHA-ONLY-TOKEN"})
+	drainHeld(t, ui)
+	ui.toggleAllReasoning() // the reader unfolds the section mid-stream
+	rows := paintHeld(t, ui, sim)
+	if !strings.Contains(screenText(rows), "ALPHA-ONLY-TOKEN") {
+		t.Fatalf("the expanded live block did not paint its text:\n%s", screenText(rows))
+	}
+	// Settle the refresh markDirty queued, so the cost measurement below sees
+	// only the growth's own work.
+	drainHeld(t, ui)
+
+	// Zoom out to the output level, which suppresses reasoning whole, and let a
+	// chunk land there: nothing may repaint, and no rebuild may be scheduled.
+	ui.tr.SetLevel(colors.LevelOutput)
+	renders := ui.tr.FullRenders()
+	ui.HandleEvent(&agent.ThinkingEvent{Text: " BRAVO-NEW"})
+	drainHeld(t, ui)
+	if got := ui.tr.FullRenders(); got != renders {
+		t.Fatalf("suppressed growth forced %d full render(s), want none: every delta would re-wrap the window",
+			got-renders)
+	}
+
+	// Back at the detail level the block must paint what it holds NOW.
+	ui.setZoomLevel(colors.LevelDetail)
+	rows = paintHeld(t, ui, sim)
+	if got := strings.Join(blockRows(rows, ui.pane.ContentWidth()), "\n"); !strings.Contains(got, "BRAVO-NEW") {
+		t.Fatalf("zooming back to the detail level painted the PRE-growth rows the cache still held:\n%s",
+			screenText(rows))
+	}
+}
+
+// TestLiveReasoning_AnswerOrderAcrossPhases pins where the answer goes when the
+// model thinks again after it (PR #621 review, Stage C). Answer tokens are only
+// BUFFERED by TokenDeltaEvent; nothing but a flush turns them into an item. A
+// ThinkingEvent queues the new phase's block write immediately, so without a
+// flush at that boundary the buffered answer is appended by whatever flushes
+// later — after the newer phase's block — and the reader sees thinking A,
+// thinking B, then the answer that was actually produced between them.
+//
+// Held queue throughout: the defect is a QUEUE ORDER, so the events must land
+// before the consumer runs at all.
+func TestLiveReasoning_AnswerOrderAcrossPhases(t *testing.T) {
+	ui, sim := heldQueueApp(t)
+	ui.setZoomLevel(colors.LevelDetail)
+
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "alpha phase "})
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "alpha grows"})
+	// The answer the model produced between the two phases: buffered, not an
+	// item, when the next phase starts.
+	ui.HandleEvent(&agent.TokenDeltaEvent{Text: "THEANSWERTOKEN"})
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "bravo phase "})
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "bravo grows"})
+	ui.HandleEvent(&agent.FlushEvent{})
+
+	if n := drainHeld(t, ui); n == 0 {
+		t.Fatal("no UI update was ever queued; the fixture never reached the queue")
+	}
+
+	ui.toggleAllReasoning()
+	rows := paintHeld(t, ui, sim)
+	alpha := paintedRow(t, rows, "alpha grows")
+	answer := paintedRow(t, rows, "THEANSWERTOKEN")
+	bravo := paintedRow(t, rows, "bravo phase")
+	if alpha >= answer || answer >= bravo {
+		t.Fatalf("painted rows alpha=%d answer=%d bravo=%d: the answer belongs between the phases it was produced between:\n%s",
+			alpha, answer, bravo, screenText(rows))
+	}
+}
