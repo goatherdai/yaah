@@ -131,6 +131,10 @@ func (t *App) addToolStart(gen uint64, key, name, args, rawArgs string) {
 				state = toolblock.Error
 			}
 			tb.SealState(state, loss.end.Summary, loss.end.Result, loss.end.Duration)
+			// The inherited end carries the spill path too; install it so the
+			// loadToolSpill below resolves the full result for a call whose end
+			// beat its start (the saturated-queue fallback this ledger exists for).
+			tb.SetSpillPath(loss.end.SpillPath)
 		} else if loss.endLost {
 			tb.Interrupt()
 		}

@@ -270,6 +270,10 @@ func (t *App) maybeBackfillAtSeam() {
 // scroll paths on the UI goroutine.
 func (t *App) backfill() {
 	if shift := t.tr.Backfill(t.pane.ContentWidth()); shift > 0 {
+		// Older oversized results entering the window carry spill paths too;
+		// resolve them here (O(window), idempotent) so the top rung paints
+		// their full bodies, not the truncated fallback, when scrolled to.
+		t.loadWindowToolSpills()
 		t.refreshMessages()
 		t.pane.Shift(shift)
 	}

@@ -134,6 +134,18 @@ func loadSpoolContent(root, path string) (toolblock.SpoolContent, error) {
 		return toolblock.SpoolContent{}, err
 	}
 
+	// Require a regular file BEFORE opening: os.Open(O_RDONLY) on a FIFO
+	// blocks until a writer appears, so a post-open IsRegular check would
+	// never fire and the read — on the tview UI goroutine — would freeze the
+	// whole TUI. Lstat rejects FIFO/dir/device/socket without an open attempt.
+	pre, err := os.Lstat(resolved)
+	if err != nil {
+		return toolblock.SpoolContent{}, err
+	}
+	if !pre.Mode().IsRegular() {
+		return toolblock.SpoolContent{}, ErrSpoolNotRegular
+	}
+
 	f, err := os.Open(resolved)
 	if err != nil {
 		return toolblock.SpoolContent{}, err
@@ -191,20 +203,28 @@ func resolveSpillPath(root, path string) (string, error) {
 		return "", ErrSpoolPathOutsideRoot
 	}
 	// Containment is checked twice because the lexical answer is not the one
-	// that matters: a symlink inside the root can name a file outside it. The
-	// resolved check is skipped when the link cannot be resolved at all (a
-	// missing file), where the open below reports the honest error.
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		realRoot, rootErr := filepath.EvalSymlinks(root)
-		if rootErr != nil {
-			realRoot = filepath.Clean(root)
+	// that matters: a symlink inside the root can name a file outside it.
+	// Fail CLOSED when the path cannot be resolved: rather than fall through
+	// to a lexical open whose safety rests on open/resolve agreeing, refuse.
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		// A missing file is an ordinary degradation, not an escape: let the
+		// open report ENOENT so the block falls back to its published result.
+		// Any OTHER resolution failure (unsearchable parent, link loop) fails
+		// CLOSED rather than falling through to a lexical open.
+		if os.IsNotExist(err) {
+			return filepath.Clean(path), nil
 		}
-		if !withinDir(realRoot, real) {
-			return "", ErrSpoolPathOutsideRoot
-		}
-		return real, nil
+		return "", ErrSpoolPathOutsideRoot
 	}
-	return filepath.Clean(path), nil
+	realRoot, rootErr := filepath.EvalSymlinks(root)
+	if rootErr != nil {
+		realRoot = filepath.Clean(root)
+	}
+	if !withinDir(realRoot, real) {
+		return "", ErrSpoolPathOutsideRoot
+	}
+	return real, nil
 }
 
 // withinDir reports whether path is root itself or sits under it. Both are
