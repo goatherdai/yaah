@@ -21,6 +21,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/goatherdai/yaah/internal/workflow/trace"
 )
 
 // abandonCascadeYAML puts both delegates in flight at once, so the second head
@@ -149,6 +151,8 @@ func TestAbandonHeadCancelsTheAttemptItsLateEnvelopeCannotAbortTheNextHead(t *te
 		t.Errorf("flaky state = %s, want failed: the genuine door error stands (reason %q)", n.State, n.Reason)
 	} else if !strings.Contains(n.Reason, "Runtime.Block: door stuck") {
 		t.Errorf("flaky reason = %q, want it to report the Block malfunction", n.Reason)
+	} else if !n.Attempts[0].Cancelled {
+		t.Errorf("the abandoned attempt is not marked cancelled: its late envelope would be committed as news if it were polled again")
 	}
 	if n := nodeOf(t, res, "steps.steady"); n.State != StateSucceeded {
 		t.Errorf("steady state = %s, want succeeded: the abandoned head's late envelope aborted a head the malfunction never touched\nlog:\n%s",
@@ -181,6 +185,15 @@ func TestAbandonHeadCancelErrorIsCarriedStructurally(t *testing.T) {
 		t.Errorf("flaky CancelErr = %q, want the door's cancel error: an attempt the run could not stop may still be running", n.CancelErr)
 	} else if strings.Contains(n.Reason, "door lost the handle") {
 		t.Errorf("flaky reason = %q, want the runtime error alone: the cancel failure travels in CancelErr", n.Reason)
+	}
+	var traced string
+	for _, rec := range res.Records {
+		if rec.Kind == trace.KindDispatch && rec.NodePath == "steps.flaky" {
+			traced = rec.Reason
+		}
+	}
+	if !strings.Contains(traced, "(cancel failed: door lost the handle)") {
+		t.Errorf("dispatch trace reason = %q, want the cancel failure stated the way the cancellation record states it", traced)
 	}
 	if n := nodeOf(t, res, "steps.steady"); n.State != StateSucceeded {
 		t.Errorf("steady state = %s, want succeeded: a cancel the door refused must not re-wake the late envelope\nlog:\n%s",
@@ -215,7 +228,7 @@ func runAbandonCascade(t *testing.T, cancelErr map[string]error) (Result, *FakeR
 	}
 	res, err := r.Execute(context.Background())
 	if err != nil {
-		t.Fatalf("Execute: %v\nlog:\n%s", err, eventLog(res))
+		t.Fatalf("Execute: %v\nlog:\n%s", err, strings.Join(r.Events(), "\n"))
 	}
 	return res, fake
 }

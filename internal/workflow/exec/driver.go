@@ -332,6 +332,10 @@ func (r *Run) abandonHead(a *Attempt, msg string) error {
 	if err := r.rt.Cancel(a.Handle); err != nil {
 		cancelErr = err.Error()
 	}
+	// The run stopped this attempt through the door, and the recorded
+	// attempt says so the way the timeout and cancellation paths do: its
+	// envelope, if it ever arrives, is dropped.
+	a.Cancelled = true
 	return r.Apply(AttemptCompletedEvent{
 		NodePath:     a.NodePath,
 		DispatchID:   a.DispatchID,
