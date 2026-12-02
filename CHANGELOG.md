@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.257.0](https://github.com/goatherdai/yaah/compare/v0.256.0...v0.257.0) (2026-12-02)
+
+
+### Features
+
+* **tui:** drop zoom rung 4 — ladder is 0-3 (yaah-fhot) ([#635](https://github.com/goatherdai/yaah/issues/635)) ([11adb3a](https://github.com/goatherdai/yaah/commit/11adb3a0f29c7c5cb72bad66107a12e0e555d276))
+* **tui:** reasoning as a tool-like block + info-pane zoom indicator (yaah-u8pf, yaah-p4p5) ([#632](https://github.com/goatherdai/yaah/issues/632)) ([37bda93](https://github.com/goatherdai/yaah/commit/37bda933b8319fe4a59d061315da36de5d0e5188))
+
+
+### Bug Fixes
+
+* **workflow:** cancel the attempt abandonHead drops, killing the late-envelope abort cascade (yaah-wcem) ([#636](https://github.com/goatherdai/yaah/issues/636)) ([e61d32f](https://github.com/goatherdai/yaah/commit/e61d32f9242b11aa1cc3ae74a4a3a0a367a6b799))
+* **workflow:** consume a wake generation on every Completed read (yaah-uwgz) ([#633](https://github.com/goatherdai/yaah/issues/633)) ([724d159](https://github.com/goatherdai/yaah/commit/724d15981c1318658c43f1dc62d05522a0c4c872))
+
 ## [0.256.0](https://github.com/goatherdai/yaah/compare/v0.255.0...v0.256.0) (2026-12-02)
 
 
