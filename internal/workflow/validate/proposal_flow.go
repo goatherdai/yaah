@@ -405,15 +405,24 @@ func (l *linearity) subsumed(p, n *ir.Node) bool {
 // a run, which is what lets propagate filter the predecessors once per node
 // (entryPreds) and keep the result through the rounds.
 func hasWhen(n *ir.Node) bool {
-	if n.When != nil {
-		return true
-	}
-	for _, b := range n.Body {
-		if b != nil && hasWhen(b) {
+	seen := map[*ir.Node]bool{}
+	var walk func(*ir.Node) bool
+	walk = func(m *ir.Node) bool {
+		if m == nil || seen[m] {
+			return false
+		}
+		seen[m] = true
+		if m.When != nil {
 			return true
 		}
+		for _, b := range m.Body {
+			if walk(b) {
+				return true
+			}
+		}
+		return false
 	}
-	return false
+	return walk(n)
 }
 
 // closure takes the transitive closure of succs over l.order once per graph:
