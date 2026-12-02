@@ -195,6 +195,25 @@ func resolveTUITheme(cfg *config.Config) (colors.Theme, error) {
 	return colors.FromName(cfg.Theme, filepath.Join(config.HomeDir(), "themes"))
 }
 
+// resolveTUIZoom resolves the transcript zoom level the TUI opens at from the
+// persisted ui.zoom. An out-of-range value clamps into the ladder instead of
+// failing: unlike a theme, which is a hard error because a theme that does not
+// load paints something wrong everywhere, a zoom level one rung past the top
+// still means "as much detail as there is", and a display preference must never
+// block a session. The ladder's bounds live in colors (ClampLevel) — the config
+// layer deliberately does not know them.
+//
+// A nil config or a Config that did not come through config.Load carries the
+// zero UIConfig, and zoom 0 is the real "output" rung, so it reads as level 0
+// rather than the default 1. Load seeds the default, which is why every
+// production caller passes a loaded config.
+func resolveTUIZoom(cfg *config.Config) int {
+	if cfg == nil {
+		return colors.DefaultLevel
+	}
+	return colors.ClampLevel(cfg.UI.Zoom)
+}
+
 func runTUI(initialSpec string) error {
 	// Interactive surface: honor bare --resume before building the
 	// session (stderr is hijacked later; this runs on the real terminal).
@@ -226,6 +245,20 @@ func runTUI(initialSpec string) error {
 		return err
 	}
 	app := tui.NewWithTheme(version, th)
+
+	// The transcript zoom level is a display preference, not a mode: seed it
+	// before the first frame so a session reopens at the detail it was left at,
+	// and write every later change back to the same config file. The write is a
+	// node splice (config.SetUIZoom), so the rest of the file's keys and
+	// comments survive; the TUI reports a failed write and keeps the level.
+	app.SetZoomLevel(resolveTUIZoom(sess.cfg))
+	app.Hooks.OnZoom = func(level int) error {
+		path, err := config.ConfigPath()
+		if err != nil {
+			return err
+		}
+		return config.SetUIZoom(path, level)
+	}
 
 	// A resumed session carries its transcript in the agent, not in the
 	// TUI's live event stream. Seed the conversation pane from

@@ -42,7 +42,7 @@ Level indicator visible in UI (activity row or info pane — coordinate with yaa
 
 ## Stages (each independently shippable)
 
-### Stage A — core ladder, levels 0–3 (the bulk)
+### Stage A — core ladder, levels 0–3 — LANDED (PR #617, squash bfe05904, yaah-k4y9)
 - Add `Level` to `colors.RenderCtx`; thread `Model.level` through `itemTagged` → `EmitItem` → block `RenderCtx` (must pair with the setter or the cache re-key is a no-op).
 - Per-level suppression in `messages.EmitItem` (whole items: tools/reasoning/markers) and block renderers (sections: args/result).
 - `Model.SetLevel(n)`: set level + `dirtyFull` + throttled `requestRefresh` — O(window) rebuild, never loop all items.
@@ -53,9 +53,11 @@ Level indicator visible in UI (activity row or info pane — coordinate with yaa
 ### Stage B — persistence (AC4)
 - `internal/config/ui.go` node-splice writer (atomicfile), `ui.zoom` read at startup, scaffold key in `create.go`, loader warning fix if not done in A.
 
-### Stage C — live reasoning (enables L2 reasoning line, L4 full reasoning)
-- Live caller of `AddReasoningBlock` from `ThinkingEvent` in proxy.go; stream updates via the in-place mutation machinery (`mutate.go` — same pattern as the e4j8 stop line); keep the 60-rune activity preview as the L0/L1 surface.
-- Resume path already seeds reasoning blocks — live and resume must converge on the same block shape.
+### Stage C — live reasoning — LANDED (PR #621, squash 6acdc898, yaah-ztz5)
+- Built as `transcript.Model.UpsertReasoning` (NOT a live caller of `AddReasoningBlock` — that API stays resume-era): ThinkingEvent deltas (verified DELTA at the publisher) concatenate into one block per thinking phase; seal on ANY non-thinking event via a critical write (retried once) that repairs the lossy coalescer's dropped tail; 60-rune preview untouched.
+- Hardened across two Robin rounds: coalesced slot captures its phase at enqueue (stale slots re-arm fresh — no reverse-order blocks); `:clear` publishes a `thinkingCutoff` rejected at application time (no resurrection by pending seal writes); suppressed expanded growth bumps the row-cache gen WITHOUT dirty (no stale rows on zoom-back-in, no per-chunk rebuild); buffered answer segments flush at the phase boundary (answer paints between its phases).
+- Resume/live converge on the identical item shape. `reasoning.RenderCtx` still ignores Level — L4 full reasoning stays Stage D. Multi-phase turns resume as fewer blocks (storage shape): yaah-0n5a, decide with D.
+- Follow-ups: yaah-7xrj (preview freeze on saturated queue, pre-existing), yaah-oull (paintScreen harness FailNow), yaah-cacm (joinwait CI flake).
 
 ### Stage D — full results + level 4 (the new engine seam)
 - Structured `SpillPath` on `ToolEndEvent` (additive; events exhaustive-test update); TUI spool reader (path validator already permits spool-root reads) feeding L4 result rendering; uncapped raw JSON + event lines at L4.
@@ -63,7 +65,7 @@ Level indicator visible in UI (activity row or info pane — coordinate with yaa
 
 ## Acceptance mapping (bead ACs)
 
-1. Five superset levels + visible indicator → A (0–3), C/D (2/4 content).
+1. Five superset levels + visible indicator → A landed (0–3), C landed (L2 reasoning live), D (L4 content).
 2. One key action, ≤ one throttled frame → A (keys + SetLevel + render-storm variant).
 3. L0 paints only prompts/model text; streaming consistent → A (filter + append-path tests).
 4. Survives restart → B.

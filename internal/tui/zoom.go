@@ -2,8 +2,12 @@ package tui
 
 // zoom.go — the transcript zoom ladder's app-level surface: the level state
 // (the render truth lives on transcript.Model), the level change with its
-// repaint and scroll anchoring, the :zoom command, and the Ctrl+G/Ctrl+N
-// accelerators.
+// repaint and scroll anchoring, the :zoom command, the Ctrl+G/Ctrl+N
+// accelerators, and the persistence of a change (DriverHooks.OnZoom).
+//
+// The level survives a restart: every successful change is handed to the driver
+// to write back as ui.zoom, and App.SetZoomLevel seeds the next session with
+// the value read at startup.
 //
 // The level is a DEFAULT for how much of each item renders; the per-block
 // toggles (Ctrl+T, Ctrl+R, Ctrl+O) stay manual overrides layered on top of it,
@@ -26,6 +30,25 @@ import (
 // colors.Level* ladder).
 func (t *App) ZoomLevel() int { return t.tr.Level() }
 
+// SetZoomLevel seeds the level the session STARTS at — the persisted ui.zoom,
+// resolved by the driver. Must be called before Run().
+//
+// It writes the transcript model and the activity row directly, exactly as the
+// history seed does, so the first frame paints the level the user left the
+// session at instead of flashing the default and then correcting itself. It
+// does not repaint: nothing is laid out yet, and SetLevel's full-dirty flag
+// makes the first Repaint build the window at this level.
+//
+// It deliberately does NOT persist — this is the startup READ side, and writing
+// back the value that was just read would turn every launch into a config
+// write. Persistence belongs to setZoomLevel, i.e. to changes the user makes.
+func (t *App) SetZoomLevel(level int) {
+	if !t.tr.SetLevel(level) {
+		return
+	}
+	t.activityLine.SetZoom(t.tr.Level())
+}
+
 // setZoomLevel applies level n, reporting whether it changed. It must run on
 // the UI goroutine.
 //
@@ -41,6 +64,7 @@ func (t *App) setZoomLevel(n int) bool {
 		return false
 	}
 	level := t.tr.Level()
+	t.persistZoom(level)
 	// Capture the anchor before the repaint rewrites the row table.
 	anchorRow := t.pane.Offset()
 	anchorItem, anchorSub, anchored := -1, 0, false
@@ -77,6 +101,24 @@ func (t *App) setZoomLevel(n int) bool {
 // zoomBy steps the ladder by delta, clamped to its bounds.
 func (t *App) zoomBy(delta int) {
 	t.setZoomLevel(t.tr.Level() + delta)
+}
+
+// persistZoom hands a successful level change to the driver's OnZoom sink,
+// which writes ui.zoom into the config file.
+//
+// The write is synchronous on the UI goroutine on purpose. It happens at most
+// once per user keypress, it is a few kilobytes, and doing it inline is what
+// keeps the level, the report of a failed write, and the next launch in one
+// order. A failure never undoes the level — the session keeps what the user
+// asked for — and lands on the status line rather than in an error the TUI has
+// nowhere to put.
+func (t *App) persistZoom(level int) {
+	if t.Hooks.OnZoom == nil {
+		return
+	}
+	if err := t.Hooks.OnZoom(level); err != nil {
+		t.SetEphemeral(zoomStatus(level) + " — not saved: " + err.Error())
+	}
 }
 
 // zoomCommand implements :zoom. It reports whether it consumed the input, the

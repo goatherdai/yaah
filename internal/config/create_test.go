@@ -62,3 +62,36 @@ default:
 		t.Errorf("CreateDefault overwrote existing config\ngot:\n%s", string(data))
 	}
 }
+
+// TestCreateDefault_carriesTheUIScaffold pins the `ui:` block (yaah-t1m8): the
+// TUI creates the key when the user first zooms, but the file a new user starts
+// from has to name it, or the persisted level is a preference nobody
+// discovers. A commented scaffold is the file's existing convention for
+// optional sections, so the key is present as text and inert as YAML — which is
+// also why the load below proves the DEFAULT rung, not the scaffold's number.
+func TestCreateDefault_carriesTheUIScaffold(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("YAAH_HOME", tmp)
+
+	if err := CreateDefault(); err != nil {
+		t.Fatalf("CreateDefault() error: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(tmp, "config.yaml"))
+	if err != nil {
+		t.Fatalf("read config: %v", err)
+	}
+	content := string(data)
+	for _, want := range []string{"# ui:", "zoom: 1", "0 output", "4 everything"} {
+		if !strings.Contains(content, want) {
+			t.Errorf("scaffold missing %q\ngot:\n%s", want, content)
+		}
+	}
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load of the scaffold: %v", err)
+	}
+	if cfg.UI.Zoom != 1 {
+		t.Errorf("UI.Zoom = %d, want the default 1", cfg.UI.Zoom)
+	}
+}
