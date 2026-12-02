@@ -211,10 +211,10 @@ func resolveTUITheme(cfg *config.Config) (colors.Theme, error) {
 // agree at every rung, so config's copy cannot drift below the ladder's top and
 // silently cost a rung.
 //
-// A nil config or a Config that did not come through config.Load carries the
-// zero UIConfig, and zoom 0 is the real "output" rung, so it reads as level 0
-// rather than the default 1. Load seeds the default, which is why every
-// production caller passes a loaded config.
+// A nil config opens at the default rung (1). A non-nil Config that did not
+// come through config.Load carries the zero UIConfig, and zoom 0 is the real
+// "output" rung, so it reads as level 0 rather than the default 1. Load seeds
+// the default, which is why every production caller passes a loaded config.
 func resolveTUIZoom(cfg *config.Config) int {
 	if cfg == nil {
 		return colors.DefaultLevel

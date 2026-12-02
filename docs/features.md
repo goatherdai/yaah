@@ -19,8 +19,8 @@ sub-agent team, see [sub-agents.md](./sub-agents.md); for agent personas, see
   one-line reasoning header from the summary rung up.
 - A transcript zoom ladder: `ctrl+g` zooms in, `ctrl+n` zooms out, and
   `:zoom in|out|0..3` sets a level directly. Level 0 paints prompts and the
-  model's own text only, 1 (the default) adds one-line tool blocks, reasoning
-  one-line reasoning headers and turn markers, 2 adds the reasoning bodies (a
+  model's own text only, 1 (the default) adds one-line tool blocks, the
+  reasoning block's one-line header, and turn markers, 2 adds the reasoning bodies (a
   phase's full text) and dispatch markers, and 3 expands tool arguments and
   (already truncated) results. Deeper tool output —
   reading a spilled result in full — is a future design, deliberately not a rung
