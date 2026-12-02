@@ -206,6 +206,43 @@ func TestRestoreHistoryKeepsFullArgsForTheExpandedView(t *testing.T) {
 	}
 }
 
+// TestRestoreHistoryEmptyErrorRowFails pins the empty-reason refusal resume
+// (yaah-dstx): a persisted error row with empty content carries only the
+// Failed flag from the driver, and the restore switch must settle it to the
+// failed block — the same state the live view renders for an error end with
+// empty text — instead of falling through to a Completed block with the tool
+// name as its summary.
+func TestRestoreHistoryEmptyErrorRowFails(t *testing.T) {
+	ui := New("test")
+	ui.SetHistory([]HistoryItem{{
+		Kind: HistoryAssistant,
+		ToolCalls: []HistoryToolCall{
+			// Exactly what applyToolResult settles for an empty-content
+			// ToolOutcomeError row, including the persisted measurement:
+			// the block must render the measured duration, not the no-data
+			// dash every zero-duration restore falls back to.
+			{ID: "call-refused", Name: "bash", Args: `{"command":"rm -rf /"}`, Failed: true, Duration: 350 * time.Millisecond},
+		},
+	}})
+	ui.restoreHistory()
+
+	tb := ui.tr.ItemAt(0).ToolBlock
+	if tb == nil {
+		t.Fatalf("item 0 = %+v, want the restored tool block", ui.tr.ItemAt(0))
+	}
+	if tb.S() != toolblock.Error {
+		t.Errorf("empty-error row restored as %v, want the Error state", tb.S())
+	}
+	ui.refreshMessages()
+	text := ui.tr.PaintedText()
+	if !strings.Contains(text, "bash ❌") {
+		t.Errorf("rendered transcript missing the failed label: %q", text)
+	}
+	if !strings.Contains(text, "350ms") || strings.Contains(text, "(—)") {
+		t.Errorf("failed block lost its measured duration: %q", text)
+	}
+}
+
 // TestRestoreHistoryCompactionCard pins the resumed compaction card
 // (yaah-i19k): a HistoryCompaction item restores through the shared card
 // renderer — dim header line followed by the summary as markdown — between

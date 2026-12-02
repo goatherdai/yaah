@@ -53,9 +53,9 @@ type HistoryToolCall struct {
 	Interrupted bool
 	// Failed marks a call the persisted status classifies as an error, set
 	// even when the persisted content is empty (the refusal-with-no-reason
-	// case, yaah-77f1). The block rows render from Error alone; the
-	// delegate marker pair reads Failed as well, so an empty-error resume
-	// row settles to the same failed marker the live view renders.
+	// case, yaah-77f1). Both the block rows and the delegate marker pair
+	// read it, so an empty-error resume row settles to the same failed
+	// state the live view renders.
 	Failed bool
 	// Delegate marks a restored delegate call: it replays as the one-line
 	// marker pair instead of a tool block, matching the live view's
@@ -147,6 +147,14 @@ func (t *App) restoreHistory() {
 				case call.Error != "":
 					// Match the live path (proxy.go): the failed block carries
 					// the tool name, not the computed result summary.
+					tb.Fail(call.Name+" \u274C", call.Error)
+				case call.Failed:
+					// A persisted error with no reason (the refusal case,
+					// yaah-77f1) must settle failed exactly as the live path
+					// does — an error end with empty text still renders the
+					// failed block — instead of falling through to a
+					// Completed block with the tool name as its summary
+					// (yaah-dstx).
 					tb.Fail(call.Name+" \u274C", call.Error)
 				case call.Interrupted:
 					// The live view's terminal state for a call whose result
