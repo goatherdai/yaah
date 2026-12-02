@@ -30,6 +30,11 @@ func (t *App) searchMessages(query string) {
 func (t *App) revealItem(k int) {
 	w := t.pane.ContentWidth()
 	t.tr.Reveal(k, w)
+	// A Reveal installs the window around the hit but does not repaint; resolve
+	// the spools that window now paints (O(window), idempotent) BEFORE the
+	// repaint, exactly as backfill does, so the frame that lands already shows
+	// the full results for a spilled block the reader searched to.
+	t.loadWindowToolSpills()
 	t.refreshMessages()
 	// The reveal window contains its hit by construction; a miss here
 	// means stale window bookkeeping, and not scrolling is better than

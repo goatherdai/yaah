@@ -210,7 +210,10 @@ func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 	if allowed && d.isDelegate && !d.isBackground && d.watchdogActive && ctx.Err() == nil && runCtx.Err() == context.Canceled {
 		err = d.killVerdict()
 		killBytes = len(res)
-		killPartial, killTruncated = l.truncateToolResultFlag(res)
+		// The kill's spill path is deliberately not carried onto the event: the
+		// end is an ERROR, and a view renders failure text as published rather
+		// than as full-result content (see events.ToolEndEvent.SpillPath).
+		killPartial, killTruncated, _ = l.truncateToolResultSpill(res)
 	}
 	if l.Config.OtelEnabled && toolSpan != nil {
 		if allowed && d.isDelegate && !d.isBackground {
@@ -231,6 +234,10 @@ func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 	// text carries a kill's partial output already cut.
 	var resultBytes int
 	truncated := false
+	// spillPath is the spilled location of the FULL result, reported so a view
+	// can show what the cap dropped (yaah-zstk). It stays empty for an error
+	// end on purpose: failure text is rendered as published.
+	spillPath := ""
 	if err != nil {
 		errStr = err.Error()
 		res = fmt.Sprintf("error: %v", err)
@@ -242,7 +249,7 @@ func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 		}
 	} else {
 		resultBytes = len(res)
-		res, truncated = l.truncateToolResultFlag(res)
+		res, truncated, spillPath = l.truncateToolResultSpill(res)
 	}
 	outcome := toolOutcomeFromErr(err)
 
@@ -261,6 +268,7 @@ func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 			Outcome:     outcome,
 			Truncated:   truncated,
 			ResultBytes: resultBytes,
+			SpillPath:   spillPath,
 			TurnID:      turnID,
 		}
 		if err != nil {

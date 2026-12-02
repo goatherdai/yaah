@@ -99,6 +99,12 @@ type App struct {
 
 	Theme *colors.Theme
 
+	// spillRoot is the tool-result spill directory (see SetSpillRoot): the
+	// directory every reported ToolEndEvent.SpillPath must resolve inside
+	// before the TUI reads it. Set before Run by the driver and read-only
+	// afterwards, so it needs no locking.
+	spillRoot string
+
 	// Hooks is the driver contract; see DriverHooks.
 	Hooks DriverHooks
 

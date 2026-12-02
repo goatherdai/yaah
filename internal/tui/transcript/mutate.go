@@ -27,6 +27,11 @@ type ToolEnd struct {
 	// shape the turn-end sweep and the restored transcript give an
 	// interrupted row (yaah-77f1).
 	Interrupted bool
+	// SpillPath is the absolute path of the spill file holding the call's
+	// untruncated result, empty when the result was published whole. The block
+	// keeps it for the top zoom level; reading it is the App's business (it
+	// owns the spill root and the bounded reader), never the renderer's.
+	SpillPath string
 }
 
 // Settlement classifies how one tool end event met the transcript's blocks.
@@ -103,8 +108,146 @@ func (m *Model) SettleTool(key string, end ToolEnd) Settlement {
 // the painted rows stale.
 func (m *Model) sealTool(i int, state toolblock.State, end ToolEnd) {
 	m.items[i].ToolBlock.SealState(state, end.Summary, end.Result, end.Duration)
+	// The spill path is recorded at seal time, on the block, so a view resolves
+	// it once (see PendingToolSpill) rather than re-deriving it from the event
+	// or from the notice's prose.
+	m.items[i].ToolBlock.SetSpillPath(end.SpillPath)
 	m.items[i].gen++
 	m.dirty = dirtyFull
+}
+
+// PendingToolSpill reports the spill path of the LAST tool block carrying key
+// when its full result has not been read yet. The backward scan follows
+// SettleTool's rule: a later run's call is the live one.
+func (m *Model) PendingToolSpill(key string) (string, bool) {
+	for i := len(m.items) - 1; i >= 0; i-- {
+		tb := m.items[i].ToolBlock
+		if tb == nil || tb.ID() != key {
+			continue
+		}
+		if !tb.SpillPending() {
+			return "", false
+		}
+		return tb.SpillPath(), true
+	}
+	return "", false
+}
+
+// toolSpillWindow reports the item range a spill load may resolve for the
+// window the reader is looking at.
+//
+// On a manual or reveal window (windowStart >= 0) it is the INTENDED window,
+// not the last PAINTED range (m.start/m.end): Backfill and Reveal install the
+// window and then load BEFORE the repaint runs, so m.start/m.end are still the
+// previous frame's range and would miss the very items the new window just
+// added. Reading the intended range is what lets the backfill/reveal hook
+// resolve a spool the moment it enters the window.
+//
+// On the live tail (windowStart < 0) there is no installed window ahead of the
+// repaint, so the painted range is exactly the rows the next frame shows and is
+// used as-is.
+func (m *Model) toolSpillWindow() (start, end int) {
+	if m.windowStart < 0 {
+		return m.start, m.end
+	}
+	end = len(m.items)
+	if m.windowEnd >= 0 && m.windowEnd < end {
+		end = m.windowEnd
+	}
+	return m.windowStart, end
+}
+
+// PendingToolSpills lists the keys of the tool blocks in the intended window
+// whose spilled full result nobody has read yet. Window-scoped on purpose: a
+// level change or a backfill/reveal must stay O(window), so blocks the reader
+// has scrolled away from are resolved when they are painted again, not
+// before.
+func (m *Model) PendingToolSpills() []string {
+	start, end := m.toolSpillWindow()
+	if start < 0 || start > end {
+		return nil
+	}
+	if end > len(m.items) {
+		end = len(m.items)
+	}
+	var keys []string
+	for i := start; i < end; i++ {
+		if tb := m.items[i].ToolBlock; tb != nil && tb.SpillPending() {
+			keys = append(keys, tb.ID())
+		}
+	}
+	return keys
+}
+
+// ToolSpillInLoadWindow reports whether a spill load for the block carrying key
+// belongs to the window the reader is looking at right now. It is the gate the
+// per-settlement and inherited-start reads apply (App.loadToolSpill): a burst
+// of settled tools must not read every off-screen spill, so a block outside the
+// intended window keeps its spill PENDING and is resolved by the
+// backfill/reveal hook when the window paints it. On the live tail (windowStart
+// < 0) every settlement is at the visible tail, so the read proceeds.
+//
+// The scan runs backwards so the LAST block carrying the key wins, the same
+// rule SettleTool and PendingToolSpill follow.
+func (m *Model) ToolSpillInLoadWindow(key string) bool {
+	if m.windowStart < 0 {
+		return true
+	}
+	start, end := m.toolSpillWindow()
+	if start < 0 || start > end {
+		return false
+	}
+	for i := len(m.items) - 1; i >= 0; i-- {
+		tb := m.items[i].ToolBlock
+		if tb == nil || tb.ID() != key {
+			continue
+		}
+		return i >= start && i < end
+	}
+	return false
+}
+
+// SetToolSpillContent stores the bounded spool content a caller read for the
+// block carrying key, and bumps that item's generation so the level-keyed row
+// cache re-renders it. It reports whether a block took the content.
+//
+// This is the write half of the ingestion seam: the read happens outside
+// Repaint (see App.loadToolSpill), and this call is what makes the loaded text
+// visible — without the gen bump the item's cached rows would survive, because
+// the wrap cache is keyed on width, level and gen and neither of the first two
+// changed.
+func (m *Model) SetToolSpillContent(key string, c toolblock.SpoolContent) bool {
+	for i := len(m.items) - 1; i >= 0; i-- {
+		tb := m.items[i].ToolBlock
+		if tb == nil || tb.ID() != key {
+			continue
+		}
+		tb.SetSpillContent(c)
+		m.items[i].gen++
+		m.dirty = dirtyFull
+		return true
+	}
+	return false
+}
+
+// MarkToolSpillUnavailable records that the block carrying key has a spill path
+// that cannot be read (gone, unreadable, or refused by the containment check).
+// The block degrades to its published truncated result; it must never be left
+// showing an empty body, and it must never be retried on every repaint.
+func (m *Model) MarkToolSpillUnavailable(key string) bool {
+	for i := len(m.items) - 1; i >= 0; i-- {
+		tb := m.items[i].ToolBlock
+		if tb == nil || tb.ID() != key {
+			continue
+		}
+		if !tb.SpillPending() {
+			return false
+		}
+		tb.MarkSpillUnavailable()
+		m.items[i].gen++
+		return true
+	}
+	return false
 }
 
 // SettlePendingPrompts settles every PENDING prompt row of class to its

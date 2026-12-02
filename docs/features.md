@@ -20,7 +20,10 @@ sub-agent team, see [sub-agents.md](./sub-agents.md); for agent personas, see
   `:zoom in|out|0..4` sets a level directly. Level 0 paints prompts and the
   model's own text only, 1 (the default) adds one-line tool blocks and turn
   markers, 2 adds reasoning blocks, 3 expands tool arguments and (already
-  truncated) results, and 4 reserves the full-fidelity tier. The active level
+  truncated) results, and 4 paints the bounded full tool result read from the
+  spill file (the published truncated result when no readable spill exists;
+  full reasoning bodies and uncapped arguments are a later stage). The active
+  level
   is shown on the activity row (no tag means the default, level 1 summary).
   The level survives a restart: every change is written back to `ui.zoom` in
   config.yaml, and the next session opens at it. The manual toggles stay

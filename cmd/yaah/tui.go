@@ -279,6 +279,13 @@ func runTUI(initialSpec string) error {
 	// deletes testable code rather than two untested statements.
 	wireZoomPersistence(app, sess.cfg)
 
+	// The top zoom level paints a tool result's FULL output, so the TUI needs
+	// the directory those spool files land in: it validates every reported spill
+	// path against it before reading (internal/tui/spool.go). Same single source
+	// the loop spills into — a different root here would refuse every read, and
+	// level 4 would silently paint the truncated bodies.
+	app.SetSpillRoot(toolSpillDir())
+
 	// A resumed session carries its transcript in the agent, not in the
 	// TUI's live event stream. Seed the conversation pane from
 	// DisplayHistory — the agent's history PLUS the pre-rollover rows the

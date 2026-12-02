@@ -206,9 +206,16 @@ func TestZoomLevel_IndicatorFollowsTheLevel(t *testing.T) {
 	if got := strings.Join(paint(), "\n"); !strings.Contains(got, "zoom 2 detail") {
 		t.Fatalf(":zoom 2 did not PAINT the level indicator (dead knob):\n%s", got)
 	}
+	// Level 4 is no longer a reserved rung: it paints the full tool result
+	// (yaah-zstk), so the indicator names it plainly. A name that still said
+	// "reserved" would advertise the dead knob the suffix was there to disclose.
 	ui.HandleCommand(command.CmdZoom, "4")
-	if got := strings.Join(paint(), "\n"); !strings.Contains(got, "reserved") {
-		t.Fatalf("the level-4 indicator must disclose the reserved rung:\n%s", got)
+	painted := strings.Join(paint(), "\n")
+	if !strings.Contains(painted, "zoom 4 everything") {
+		t.Fatalf(":zoom 4 did not PAINT the level indicator (dead knob):\n%s", painted)
+	}
+	if strings.Contains(painted, "reserved") {
+		t.Fatalf("the level-4 indicator still calls the rung reserved:\n%s", painted)
 	}
 }
 

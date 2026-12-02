@@ -26,7 +26,7 @@ type RenderCtx struct {
 //	1 Summary    + one-line tool blocks (the default; pre-ladder rendering minus reasoning)
 //	2 Detail     + reasoning blocks and dispatch markers
 //	3 Full       + expanded tool arguments and folded (truncated) tool results
-//	4 Everything + full reasoning and full results — reserved, Stage D
+//	4 Everything + the full tool result, read from the result's spill file
 const (
 	LevelOutput     = 0
 	LevelSummary    = 1
@@ -73,10 +73,11 @@ func LevelName(n int) string {
 	case LevelFull:
 		return "full"
 	default:
-		// Stage A: rung 4 paints what rung 3 paints (its full-fidelity content
-		// is Stage D). The name carries the reservation so the indicator and
-		// the :zoom report cannot advertise content that has not landed;
-		// Stage D drops the suffix.
-		return "everything (reserved)"
+		// Rung 4 names its full-result content without a reservation suffix: the
+		// top rung now paints the tool result from its spill file (yaah-zstk),
+		// so a named rung that painted nothing new — the dead-knob class — is
+		// gone. Full REASONING is still a later stage, so the name stays about
+		// what the rung does rather than claiming every rung above is complete.
+		return "everything"
 	}
 }

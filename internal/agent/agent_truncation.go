@@ -33,6 +33,21 @@ func (l *Loop) truncateToolResult(result string) string {
 // over the line cap), which makes "shorter than before" false exactly when
 // truncation happened (yaah-77f1).
 func (l *Loop) truncateToolResultFlag(result string) (string, bool) {
+	out, truncated, _ := l.truncateToolResultSpill(result)
+	return out, truncated
+}
+
+// truncateToolResultSpill is truncateToolResultFlag plus the location of the
+// bytes the cut dropped: the absolute path of the spill file holding the RAW
+// result, empty when no spill exists (the result was under the cap, no spill
+// directory is configured, or the write failed).
+//
+// The path is what lets a view show the untruncated output instead of sending
+// the reader to hunt for it inside the notice's prose (yaah-zstk): it is
+// returned here, where the write happened, rather than recovered downstream by
+// matching RecoveryClause's sentence — the same reason Truncated is the
+// cutter's verdict rather than a length comparison.
+func (l *Loop) truncateToolResultSpill(result string) (out string, truncated bool, spillPath string) {
 	maxLines := l.ctxMgr().ToolResultMaxLines
 	if maxLines <= 0 {
 		maxLines = agentctx.DefaultTruncateMaxLines
@@ -47,20 +62,20 @@ func (l *Loop) truncateToolResultFlag(result string) (string, bool) {
 	byteCount := len(result)
 
 	if lineCount <= maxLines && byteCount <= maxBytes {
-		return result, false
+		return result, false, ""
 	}
 
 	lineCapped := lineCount > maxLines
 	byteCapped := byteCount > maxBytes
 
 	var cutIdx int
-	var truncated string
+	var cutText string
 	var truncatedLines int
 
 	lineCutPos := agentctx.FindLineCutBytePos(result, maxLines)
 	if lineCapped && (!byteCapped || lineCutPos <= maxBytes) {
 		cutIdx = lineCutPos
-		truncated = result[:cutIdx]
+		cutText = result[:cutIdx]
 		truncatedLines = maxLines
 	} else {
 		cutIdx = maxBytes
@@ -70,8 +85,8 @@ func (l *Loop) truncateToolResultFlag(result string) (string, bool) {
 				cutIdx = lastNL
 			}
 		}
-		truncated = result[:cutIdx]
-		truncatedLines = strings.Count(truncated, "\n") + 1
+		cutText = result[:cutIdx]
+		truncatedLines = strings.Count(cutText, "\n") + 1
 	}
 
 	// Spill directory is injected via LoopConfig.ToolSpillDir by the
@@ -98,7 +113,7 @@ func (l *Loop) truncateToolResultFlag(result string) (string, bool) {
 			"\n...[output truncated at %d lines / %d bytes — %s. Or spawn a subagent for large analysis.]...",
 			truncatedLines, len(result), agentctx.RecoveryClause(fullPath, wrapped),
 		)
-		return truncated + hint, true
+		return cutText + hint, true, fullPath
 	}
 
 	// No spill landed, so the cut bytes exist nowhere. Say so: a notice that
@@ -107,8 +122,8 @@ func (l *Loop) truncateToolResultFlag(result string) (string, bool) {
 	if spillDir != "" {
 		reason = "the spill write failed"
 	}
-	return truncated + fmt.Sprintf(
+	return cutText + fmt.Sprintf(
 		"\n...[truncated at %d lines / %d bytes — %s]...",
 		truncatedLines, len(result), agentctx.NoSpoolClause(reason),
-	), true
+	), true, ""
 }

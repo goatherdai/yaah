@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/goatherdai/yaah/internal/tui/components/toolblock"
 )
 
@@ -266,5 +267,44 @@ func TestRestoreHistoryCompactionCard(t *testing.T) {
 	}
 	if !ui.tr.ItemAt(2).Markdown || ui.tr.ItemAt(2).Text != summary {
 		t.Errorf("item 2 = %+v, want the summary as markdown", ui.tr.ItemAt(2))
+	}
+}
+
+// TestRestoreHistory_LevelFourMatchesLevelThree pins the accepted D1 live-only
+// limitation (yaah-zstk): a resumed tool row carries NO spill path, so the top
+// zoom level paints the SAME published (truncated) body as the full level. The
+// comparison is on PAINTED rows, so a future change that invented full content
+// after a resume — or wrongly advertised level 4 as full on a resumed row —
+// would fail here.
+func TestRestoreHistory_LevelFourMatchesLevelThree(t *testing.T) {
+	ui, paint := newPaintedUI(t)
+	const truncated = "the published head kept under the cap\n...[output truncated — full output at the spill]..."
+	ui.SetHistory([]HistoryItem{{
+		Kind: HistoryAssistant,
+		ToolCalls: []HistoryToolCall{
+			{ID: "1", Name: "bash", Args: `{"command":"cat big.log"}`, Summary: "bash · cat", Result: truncated},
+		},
+	}})
+	ui.restoreHistory()
+
+	ui.setZoomLevel(colors.LevelFull)
+	ui.refreshMessages()
+	l3 := ui.tr.PaintedText()
+	l3Screen := strings.Join(paint(), "\n")
+	ui.setZoomLevel(colors.LevelEverything)
+	ui.refreshMessages()
+	l4 := ui.tr.PaintedText()
+
+	// The CONVERSATION must be identical across the two rungs; the activity row
+	// names the level, so the full screen is expected to differ there.
+	if l3 != l4 {
+		t.Fatalf("a resumed row painted differently at level 4 from level 3:\nL3:\n%s\nL4:\n%s", l3, l4)
+	}
+	if !strings.Contains(l4, "output truncated") || !strings.Contains(l3Screen, "output truncated") {
+		t.Fatalf("the resumed row did not paint its published truncated body:\nL4:\n%s", l4)
+	}
+	blk := ui.tr.ItemAt(0).ToolBlock
+	if blk == nil || blk.SpillLoaded() || blk.SpillPath() != "" {
+		t.Fatalf("a resumed block carried spill state (it must carry none): %+v", blk)
 	}
 }

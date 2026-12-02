@@ -130,6 +130,9 @@ func (t *App) HandleEvent(event agent.Event) {
 		// the turn-end sweep can attribute the block it could not settle.
 		key := toolBlockKey(e.Key, e.ID)
 		gen := t.turnGen.Load()
+		// Captured on the forwarder goroutine, in event order, like the delegate
+		// line: the closure below runs later, on the UI queue.
+		spillPath := e.SpillPath
 		var delegateEnd string
 		if e.Name == "delegate" {
 			// The end marker's facts are derived HERE, in event order, so
@@ -180,6 +183,11 @@ func (t *App) HandleEvent(event agent.Event) {
 					Summary:  toolfmt.Summary(e.Name, e.Args, e.Result),
 					Result:   e.Result,
 					Duration: e.Duration,
+					// Only a success end carries one: an error end's text is
+					// published as-is (events.ToolEndEvent.SpillPath), so
+					// forwarding it to the cancelled/error arms would advertise
+					// content no renderer paints.
+					SpillPath: spillPath,
 				})
 			}
 			// Only the tool overlay is settled here. Popping whatever overlay
