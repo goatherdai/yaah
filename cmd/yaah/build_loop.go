@@ -15,9 +15,8 @@ import (
 
 // openTodoCount reports the session's non-terminal todo count for the
 // run-start notice (yaah-dax8). It resolves through the registry, so a
-// session without the todowrite tool (belt-refused, one-shot, or a
-// hand-built session with no registry) reports zero and the loop injects
-// nothing.
+// session without the todowrite tool (belt-refused, or a hand-built
+// session with no registry) reports zero and the loop injects nothing.
 func (s *agentSession) openTodoCount() int {
 	if s.toolReg == nil {
 		return 0

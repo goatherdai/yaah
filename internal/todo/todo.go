@@ -27,14 +27,10 @@ type Persister interface {
 	LoadTodos() ([]Item, error)
 }
 
-// NewStore creates a new todo store.
+// NewStore creates a new todo store. Persistence is attached later, once
+// the session id exists, through SetPersister (yaah-dax8).
 func NewStore() *Store {
 	return &Store{}
-}
-
-// NewStoreWithDB creates a todo store backed by persistent storage.
-func NewStoreWithDB(db Persister) *Store {
-	return &Store{db: db}
 }
 
 // LoadFromDB loads todos from persistent storage.
@@ -69,14 +65,40 @@ func (s *Store) SetPersister(p Persister) {
 func (s *Store) OpenCount() int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	return CountOpen(s.items)
+}
+
+// CountOpen returns how many items are non-terminal. It is the single
+// owner of the "open" classification: the loop's run-start notice (through
+// Store.OpenCount), the view's run-end notice, and the pane's collapse
+// rule all read it, so a status added here cannot drift between surfaces
+// (yaah-dax8).
+func CountOpen(items []Item) int {
 	n := 0
-	for _, item := range s.items {
+	for _, item := range items {
 		switch item.Status {
 		case "pending", "in_progress":
 			n++
 		}
 	}
 	return n
+}
+
+// AllTerminal reports whether every item is completed or cancelled. An
+// empty list is terminal by convention — no work to show. The pane
+// collapses on it (yaah-dax8).
+func AllTerminal(items []Item) bool {
+	if len(items) == 0 {
+		return true
+	}
+	for _, item := range items {
+		switch item.Status {
+		case "completed", "cancelled":
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // Replace replaces all todo items and persists if a DB is configured.

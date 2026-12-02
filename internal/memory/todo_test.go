@@ -82,3 +82,27 @@ func TestSessionTodosSessionsDoNotLeak(t *testing.T) {
 		t.Fatalf("session b = %+v, want only its own list", gotB)
 	}
 }
+
+// TestDeleteSessionRemovesSessionTodos pins deletion parity: a session's
+// todo rows go with the session, so a reused id — or a resumed stranger —
+// cannot inherit them (yaah-dax8 review F1).
+func TestDeleteSessionRemovesSessionTodos(t *testing.T) {
+	db := openTodoDB(t)
+	if err := db.CreateSession(Session{ID: "sess-del", StartedAt: 1, CWD: "/tmp", Model: "m"}); err != nil {
+		t.Fatalf("CreateSession() error: %v", err)
+	}
+	s := NewSessionTodos(db, "sess-del")
+	if err := s.SaveTodos([]todo.Item{{ID: "td-1", Content: "gone with the session", Status: "pending"}}); err != nil {
+		t.Fatalf("SaveTodos() error: %v", err)
+	}
+	if err := db.DeleteSession("sess-del"); err != nil {
+		t.Fatalf("DeleteSession() error: %v", err)
+	}
+	got, err := s.LoadTodos()
+	if err != nil {
+		t.Fatalf("LoadTodos() after delete: %v", err)
+	}
+	if got != nil {
+		t.Fatalf("todo rows after session delete = %v; want nil", got)
+	}
+}

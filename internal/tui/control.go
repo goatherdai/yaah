@@ -287,32 +287,15 @@ func (t *App) renderTodoPane() {
 
 // openTodoCount returns how many items are still non-terminal: pending or
 // in progress. It is the count the run-end notice shows (proxy.go); the
-// loop's own notice reads the same rule through the store
-// (todo.Store.OpenCount).
+// classification itself lives in todo.CountOpen so it cannot drift from
+// the loop's run-start notice.
 func openTodoCount(items []todo.Item) int {
-	n := 0
-	for _, item := range items {
-		switch item.Status {
-		case "pending", "in_progress":
-			n++
-		}
-	}
-	return n
+	return todo.CountOpen(items)
 }
 
 // allTodosTerminal reports whether every item is completed or cancelled.
 func allTodosTerminal(items []todo.Item) bool {
-	if len(items) == 0 {
-		return true
-	}
-	for _, item := range items {
-		switch item.Status {
-		case "completed", "cancelled":
-		default:
-			return false
-		}
-	}
-	return true
+	return todo.AllTerminal(items)
 }
 
 // renderWorkflowPane rebuilds the dedicated Workflow pane from the live run
