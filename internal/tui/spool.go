@@ -1,0 +1,226 @@
+package tui
+
+// spool.go — the TUI's bounded reader for a tool result's SPILL file, and the
+// ingestion seam that feeds it to a tool block.
+//
+// The engine cuts an over-cap tool result and writes the raw output to a spill
+// file under the spill root, publishing the path on ToolEndEvent.SpillPath
+// (internal/agent/agent_truncation.go). The top zoom level paints that full
+// output (yaah-zstk); this file is the only place that opens the file.
+//
+// Two rules shape it:
+//
+//  1. The path came from an event, so it is UNTRUSTED here. It must be
+//     absolute and inside the spill root, resolved through symlinks, before a
+//     single byte is read — a forged or stale path must never turn a render
+//     into an arbitrary file read.
+//
+//  2. The read happens at an INGESTION boundary — block settlement, or a zoom
+//     to the top level — never inside Repaint/itemRows/renderExpanded, which
+//     run per painted frame. A multi-megabyte read in the render path is the
+//     yaah-30t6 freeze shape, and the render gate measures exactly that span.
+//     Loaded content is BOUNDED at ingestion (lines, bytes, line width) so no
+//     single block can outgrow the window budget: the transcript cannot split
+//     one item across windows, so an unbounded item defeats WindowRows.
+//
+// A missing, unreadable or refused spill is not an error the user sees: the
+// block keeps painting its published truncated result and that result's own
+// notice, which already says where the rest of the output went.
+
+import (
+	"errors"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/goatherdai/yaah/internal/textclip"
+	"github.com/goatherdai/yaah/internal/tui/colors"
+	"github.com/goatherdai/yaah/internal/tui/components/toolblock"
+)
+
+// Ingestion budgets for one spilled result. They bound what ONE block can add
+// to the painted buffer: SpoolMaxLines rows before wrapping, each at most
+// toolblock.SpoolLineRunes runes. Together they stay well under the
+// transcript's row window, so a spool paints as a large-but-finite block
+// instead of a freeze.
+//
+// SpoolMaxBytes is the read budget rather than a refusal: a bigger file is read
+// head-first and the marker states how many bytes were left, so a 200 MB log
+// still shows its beginning instead of nothing.
+const (
+	SpoolMaxBytes = 2 << 20
+	SpoolMaxLines = 200
+)
+
+// Errors a refused spill read returns. They are distinguishable so a test can
+// pin WHICH guard fired, and so a log line names the reason: the three cases
+// have different causes (a wiring bug, a forged path, a deleted file) and only
+// the last is routine.
+var (
+	// ErrSpoolRootUnset: the session wired no spill root, so no path can be
+	// validated and nothing is read.
+	ErrSpoolRootUnset = errors.New("no tool-result spill root is configured")
+	// ErrSpoolPathNotAbsolute: the reported path is not absolute. The engine
+	// always reports an absolute path, so this is a malformed event.
+	ErrSpoolPathNotAbsolute = errors.New("spill path is not absolute")
+	// ErrSpoolPathOutsideRoot: the path resolves outside the spill root. This
+	// is the guard that makes the path safe to open.
+	ErrSpoolPathOutsideRoot = errors.New("spill path is outside the spill root")
+	// ErrSpoolNotRegular: the path exists but is not a regular file (a
+	// directory, a device, a FIFO). Opening a FIFO would block the UI.
+	ErrSpoolNotRegular = errors.New("spill path is not a regular file")
+)
+
+// SetSpillRoot records the directory the engine spills oversized tool results
+// into (cmd/yaah's toolSpillDir). The App validates every reported spill path
+// against it, so this is what makes the path in an event safe to open; without
+// it the reader refuses everything (ErrSpoolRootUnset) and level 4 paints the
+// published truncated results, which is the pre-D1 rendering.
+func (t *App) SetSpillRoot(dir string) { t.spillRoot = dir }
+
+// loadToolSpill resolves the pending spill of the tool block carrying key, if
+// the current level will paint it. It must run on the UI goroutine, at an
+// ingestion boundary (settlement, or a level change) — never per frame.
+//
+// A block is read at most once: the block records the attempt whichever way it
+// went, so a missing file cannot cost a stat per repaint.
+func (t *App) loadToolSpill(key string) {
+	if t.tr.Level() < colors.LevelEverything {
+		return
+	}
+	path, ok := t.tr.PendingToolSpill(key)
+	if !ok {
+		return
+	}
+	content, err := loadSpoolContent(t.spillRoot, path)
+	if err != nil || content.Empty() {
+		// Debug, not a user-facing message: the block's own truncated result
+		// still carries the notice that names the spill, and a display detail
+		// is not worth interrupting the transcript for.
+		slog.Debug("tool result spool not painted in full",
+			"spill", path, "err", err, "empty", content.Empty())
+		t.tr.MarkToolSpillUnavailable(key)
+		return
+	}
+	t.tr.SetToolSpillContent(key, content)
+}
+
+// loadWindowToolSpills resolves every pending spill in the painted window. A
+// level change calls it BEFORE the repaint so the first frame at the top level
+// already shows the full results, instead of flashing the truncated bodies and
+// correcting itself one repaint later.
+func (t *App) loadWindowToolSpills() {
+	for _, key := range t.tr.PendingToolSpills() {
+		t.loadToolSpill(key)
+	}
+}
+
+// loadSpoolContent reads a spill file under root into bounded content.
+//
+// The path is validated before the open: absolute, inside root, and (when the
+// link can be resolved) still inside root after following symlinks, so a link
+// planted in the spill directory cannot point the reader at, say,
+// /etc/shadow. A resolved path that leaves the root is refused outright rather
+// than clamped.
+//
+// The read is bounded three ways — bytes off the file, lines kept, runes per
+// line — and every bound states what it dropped, so the rendering never claims
+// to be the whole output when it is not.
+func loadSpoolContent(root, path string) (toolblock.SpoolContent, error) {
+	resolved, err := resolveSpillPath(root, path)
+	if err != nil {
+		return toolblock.SpoolContent{}, err
+	}
+
+	f, err := os.Open(resolved)
+	if err != nil {
+		return toolblock.SpoolContent{}, err
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil {
+		return toolblock.SpoolContent{}, err
+	}
+	if !info.Mode().IsRegular() {
+		return toolblock.SpoolContent{}, ErrSpoolNotRegular
+	}
+
+	data, err := io.ReadAll(io.LimitReader(f, SpoolMaxBytes))
+	if err != nil {
+		return toolblock.SpoolContent{}, err
+	}
+
+	var content toolblock.SpoolContent
+	if size := info.Size(); size > int64(len(data)) {
+		content.DroppedBytes = int(size) - len(data)
+	}
+
+	lines := strings.Split(string(data), "\n")
+	// A file that ends with a newline splits into a final empty element; that
+	// is the line terminator, not an invisible extra line to paint.
+	if n := len(lines); n > 0 && lines[n-1] == "" {
+		lines = lines[:n-1]
+	}
+	for i, line := range lines {
+		if clipped := textclip.HeadRunesWithin(line, toolblock.SpoolLineRunes, "\u2026"); clipped != line {
+			lines[i] = clipped
+			content.ClippedLines++
+		}
+	}
+	if len(lines) > SpoolMaxLines {
+		content.DroppedLines = len(lines) - SpoolMaxLines
+		lines = lines[:SpoolMaxLines]
+	}
+	content.Lines = lines
+	return content, nil
+}
+
+// resolveSpillPath validates a reported spill path against the spill root and
+// returns the path to open.
+func resolveSpillPath(root, path string) (string, error) {
+	if root == "" {
+		return "", ErrSpoolRootUnset
+	}
+	if !filepath.IsAbs(path) {
+		return "", ErrSpoolPathNotAbsolute
+	}
+	if !withinDir(root, path) {
+		return "", ErrSpoolPathOutsideRoot
+	}
+	// Containment is checked twice because the lexical answer is not the one
+	// that matters: a symlink inside the root can name a file outside it. The
+	// resolved check is skipped when the link cannot be resolved at all (a
+	// missing file), where the open below reports the honest error.
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		realRoot, rootErr := filepath.EvalSymlinks(root)
+		if rootErr != nil {
+			realRoot = filepath.Clean(root)
+		}
+		if !withinDir(realRoot, real) {
+			return "", ErrSpoolPathOutsideRoot
+		}
+		return real, nil
+	}
+	return filepath.Clean(path), nil
+}
+
+// withinDir reports whether path is root itself or sits under it. Both are
+// cleaned first, so a ".." segment cannot sneak past the prefix test.
+func withinDir(root, path string) bool {
+	root = filepath.Clean(root)
+	path = filepath.Clean(path)
+	if root == path {
+		return true
+	}
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return false
+	}
+	if rel == "." {
+		return true
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}

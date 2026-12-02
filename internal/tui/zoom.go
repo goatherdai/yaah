@@ -70,6 +70,14 @@ func (t *App) setZoomLevel(n int) bool {
 		return false
 	}
 	level := t.tr.Level()
+	// Resolve the spooled full results the new level paints BEFORE the repaint,
+	// so the frame that lands is already complete rather than showing truncated
+	// bodies for one refresh. Window-scoped (transcript.PendingToolSpills), so a
+	// level change stays O(window); a block outside the window is resolved when
+	// it is painted again.
+	if level >= colors.LevelEverything {
+		t.loadWindowToolSpills()
+	}
 	// Capture the anchor before the repaint rewrites the row table.
 	anchorRow := t.pane.Offset()
 	anchorItem, anchorSub, anchored := -1, 0, false

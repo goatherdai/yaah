@@ -137,6 +137,10 @@ func (t *App) addToolStart(gen uint64, key, name, args, rawArgs string) {
 	}
 	t.tr.Append(transcript.ToolItem(tb))
 	t.markDirty()
+	// An inherited end can carry a spill path, and this start is the moment the
+	// block that owns it appears. The load is a no-op below the top level and
+	// for a block with nothing spilled.
+	t.loadToolSpill(key)
 }
 
 // AddToolEnd settles the block carrying key with the call's result.
@@ -168,6 +172,12 @@ func (t *App) settleToolEnd(gen uint64, key string, end transcript.ToolEnd) {
 		t.ledger.stashEnd(gen, key, end)
 		t.recordToolOrphan(orphanKindUnmatchedEnd)
 	}
+	// The settlement is what installs the block's spill path, so the full
+	// result can only be read after it — here, at the ingestion boundary the
+	// end event already runs on, never inside a repaint. A no-op at the lower
+	// levels (nothing paints the full body there) and for a block with nothing
+	// spilled.
+	t.loadToolSpill(key)
 }
 
 // SweepStuckToolBlocks seals every still-Running tool block as interrupted and

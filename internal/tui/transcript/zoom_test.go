@@ -221,14 +221,16 @@ func TestZoomLevel_LevelChangesPaintDifferently(t *testing.T) {
 		}
 	}
 
-	// Stage A ends at 3: level 4 renders today's content, so it matches level
-	// 3 exactly. Pinning the equality records that level 4's own content
-	// (full reasoning, spooled results) has not landed — Stage D replaces this
-	// assertion with a difference.
+	// Level 4's own content is the tool result's FULL output, which exists only
+	// when the block holds a loaded spool. This fixture has none — every result
+	// here fits under the cap, so nothing was spilled — which is exactly why the
+	// top rung must paint what the full rung paints: no spool, no difference.
+	// TestZoomLevel_FourPaintsTheLoadedSpool pins the other half, where a loaded
+	// spool makes level 4 paint content level 3 does not.
 	l3 := strings.Join(paintAt(t, m, p, sim, colors.LevelFull), "\n")
 	l4 := strings.Join(paintAt(t, m, p, sim, colors.LevelEverything), "\n")
 	if l3 != l4 {
-		t.Errorf("level 4 painted differently from level 3, which Stage A does not provide")
+		t.Errorf("level 4 painted differently from level 3 with no spool present:\nL3:\n%s\nL4:\n%s", l3, l4)
 	}
 }
 

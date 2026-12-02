@@ -126,6 +126,22 @@ type ToolEndEvent struct {
 	// consumer must not read a truncated Result as the tool's whole output.
 	Truncated   bool
 	ResultBytes int
+	// SpillPath is the ABSOLUTE path of the spill file holding the
+	// untruncated result, measured at the emit site like Truncated and
+	// ResultBytes: the loop writes the raw output there before it cuts, so
+	// the path is a fact about this call rather than something a consumer
+	// recovers by parsing Result's notice.
+	//
+	// Empty means no spill exists for this call, in each of the three cases
+	// it can be: the result was under the cap (nothing was cut, so nothing
+	// was spilled), the call never ran (the cancelled end), or the spill
+	// write failed (the notice says the dropped bytes are stored nowhere).
+	// An ERROR end also leaves it empty even when a killed delegate's partial
+	// output was spilled: the failure text is not full-result content, so a
+	// view renders it as published. A consumer must treat the path as
+	// untrusted input — it names a file to read, so validate it against the
+	// spill root before opening it.
+	SpillPath string
 	// TurnID is the run's turn id, matching ToolStartEvent.TurnID and the
 	// turn_id on the run's persisted message rows.
 	TurnID string

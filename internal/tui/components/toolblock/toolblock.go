@@ -138,7 +138,40 @@ type Block struct {
 	// whose timing data was not persisted.
 	durationLabel string
 	theme         *colors.Theme
+
+	// spill is the block's full-result spool state (yaah-zstk). spillPath is
+	// the ABSOLUTE path the end event reported, empty when the call's result
+	// was published whole (under the cap, cancelled, or the spill write
+	// failed). spillTried records that a load was attempted — success or
+	// failure — so the block is never read twice; spill carries the bounded
+	// content once it landed. It is populated at an INGESTION boundary
+	// (settlement or a zoom to the top level), never while rendering: see
+	// transcript.Model.SetToolSpillContent and App.loadToolSpill.
+	spillPath   string
+	spillTried  bool
+	spill       SpoolContent
+	spillLoaded bool
 }
+
+// SpoolContent is the bounded slice of a tool result's spilled full output that
+// a block renders at the top zoom level. It is bounded on purpose: the file may
+// be megabytes, and every painted row is a row the transcript wraps and draws,
+// so the reader caps lines, width and bytes and states what it dropped rather
+// than letting one spool dominate the pane (the maxArgsLines rule, applied to
+// results).
+//
+// Dropped* count what the caps removed from the file; Clipped counts the lines
+// that were shortened to fit SpoolLineRunes.
+type SpoolContent struct {
+	Lines        []string
+	DroppedLines int
+	DroppedBytes int
+	ClippedLines int
+}
+
+// Empty reports whether there is nothing to paint. An empty payload keeps the
+// block on its published result instead of painting an empty body.
+func (c SpoolContent) Empty() bool { return len(c.Lines) == 0 }
 
 // New builds a Running block. It stamps startTime here, at construction, and
 // Seal derives the end from it when a duration is known: a block built by New
@@ -171,6 +204,50 @@ func (b *Block) SetRawArgs(raw string) { b.rawArgs = raw }
 
 // RawArgs returns the full argument text, empty when the caller supplied none.
 func (b *Block) RawArgs() string { return b.rawArgs }
+
+// SetSpillPath records where the call's untruncated result was spilled. An
+// empty path means there is nothing more to show, and clears any content a
+// previous seal of this block loaded.
+func (b *Block) SetSpillPath(path string) {
+	if b.spillPath == path {
+		return
+	}
+	b.spillPath = path
+	b.spillTried = false
+	b.spillLoaded = false
+	b.spill = SpoolContent{}
+}
+
+// SpillPath returns the spill path the end event reported, empty when none.
+func (b *Block) SpillPath() string { return b.spillPath }
+
+// SpillPending reports whether the block carries a spill nobody has read yet.
+// The caller resolves it with SetSpillContent or MarkSpillUnavailable; either
+// clears this state, so a spool is read at most once per block.
+func (b *Block) SpillPending() bool { return b.spillPath != "" && !b.spillTried }
+
+// SetSpillContent stores the bounded spool content the block paints at the top
+// zoom level. It marks the load attempted, so a failed-then-retried read cannot
+// double-apply.
+func (b *Block) SetSpillContent(c SpoolContent) {
+	b.spillTried = true
+	b.spill = c
+	b.spillLoaded = !c.Empty()
+}
+
+// MarkSpillUnavailable records that the block's spill could not be read
+// (missing, unreadable, or refused by the containment check). The block keeps
+// rendering its published truncated result and its notice, which is the
+// honest degradation: the full text is unreachable, not absent.
+func (b *Block) MarkSpillUnavailable() {
+	b.spillTried = true
+	b.spillLoaded = false
+	b.spill = SpoolContent{}
+}
+
+// SpillLoaded reports whether bounded full-result content is painted at the top
+// level.
+func (b *Block) SpillLoaded() bool { return b.spillLoaded }
 
 // IsRunning reports whether the block is still waiting for its end
 // event; the turn-end sweep uses it so callers do not need this
@@ -247,14 +324,22 @@ func (b *Block) Render() string { return b.RenderCtx(colors.RenderCtx{Theme: b.t
 // expanded when it is manually expanded or the zoom level's default asks for
 // it, so the two controls layer: Ctrl+T (Toggle) still overrides one block at
 // any level, while LevelFull expands every block the level paints. What
-// "expanded" shows is exactly what the manual toggle shows — the full
-// arguments and the result as published, which is already truncated at
-// publish; the untruncated bytes live in a spool the TUI does not read yet.
+// "expanded" shows is the full arguments (bounded, see maxArgsLines) and the
+// result as published, which is already truncated at publish.
+//
+// LevelEverything is a second gate on ONE section: the result body. When the
+// block has loaded the bounded content of its spilled full output, that body
+// replaces the published truncated one, so the top rung shows what the caps
+// dropped. Without a spool — an under-cap result, a cancelled call, a failed
+// spill write, an unreadable file — the top rung paints exactly what the full
+// rung paints. Reading the spool is never done here: rendering runs per
+// repaint, and a file read inside it would put disk latency in the measured
+// frame (see the transcript's ingestion seam).
 func (b *Block) RenderCtx(ctx colors.RenderCtx) string {
 	if !b.expanded && ctx.Level < colors.LevelFull {
 		return b.renderCollapsed()
 	}
-	return b.renderExpanded(ctx.Width)
+	return b.renderExpanded(ctx)
 }
 
 // DurationLabel formats a measured duration the way a live block does
@@ -345,6 +430,40 @@ func argsLines(raw string) (lines []string, dropped int) {
 	return lines, dropped
 }
 
+// SpoolLineRunes bounds how wide one spooled result line paints. A spilled
+// result is arbitrary text — a minified JSON blob is ONE line of megabytes —
+// so the line budget alone would not bound the rows the block emits: without a
+// width cap, WordWrap turns such a line into thousands of painted rows, which
+// is the freeze the window budget exists to prevent (an item taller than
+// WindowRows loads wholesale, so the cap cannot save the frame).
+const SpoolLineRunes = 400
+
+// spillMoreMarker states, in one row, what the reader's bounded spool view
+// left out. It follows the args section's "… +N more" convention so a dropped
+// line reads the same wherever it happens, and it appears ONLY when something
+// was dropped: a spool that fits the budgets paints without a marker, so the
+// marker is a statement about this rendering rather than a permanent footer.
+func (b *Block) spillMoreMarker() string {
+	var parts []string
+	if n := b.spill.DroppedLines; n > 0 {
+		noun := "lines"
+		if n == 1 {
+			noun = "line"
+		}
+		parts = append(parts, fmt.Sprintf("+%d more %s", n, noun))
+	}
+	if n := b.spill.DroppedBytes; n > 0 {
+		parts = append(parts, fmt.Sprintf("+%d more bytes", n))
+	}
+	if n := b.spill.ClippedLines; n > 0 {
+		parts = append(parts, fmt.Sprintf("%d clipped at %d chars", n, SpoolLineRunes))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "\u2026 " + strings.Join(parts, " \u00b7 ") + " \u2014 show more with the read tool against the spool named above"
+}
+
 // renderExpanded paints the full block borderless: a header line (icon + name)
 // followed by the args, duration and result as plain text at a 2-space indent.
 // The box-drawing border this used to draw — a ─ fill rule after the header, │
@@ -352,9 +471,9 @@ func argsLines(raw string) (lines []string, dropped int) {
 // rule sized to the pane width — was removed (yaah-t12a): the closing rule ran
 // to the full width while the content sat at a deeper indent, so the border
 // looked misshapen against wrapped rows. Plain indentation carries the same
-// nesting without the alignment hazard. The width argument is retained for the
-// callers' signature but no longer sizes anything.
-func (b *Block) renderExpanded(_ int) string {
+// nesting without the alignment hazard. ctx.Width is retained for the callers'
+// signature but no longer sizes anything; ctx.Level gates the full spool view.
+func (b *Block) renderExpanded(ctx colors.RenderCtx) string {
 	hex := b.theme.ToolHex(b.name)
 	var bld strings.Builder
 
@@ -409,11 +528,25 @@ func (b *Block) renderExpanded(_ int) string {
 	}
 
 	if b.state == Done && b.result != "" {
-		for _, line := range strings.Split(b.result, "\n") {
+		full := ctx.Level >= colors.LevelEverything && b.spillLoaded
+		lines := strings.Split(b.result, "\n")
+		if full {
+			// The loaded spool is the untruncated output, so the published
+			// notice that accompanies a truncated result is not painted here:
+			// it describes a cut that this rendering does not show.
+			lines = b.spill.Lines
+		}
+		for _, line := range lines {
 			if line != "" {
 				bld.WriteString(fmt.Sprintf(`  %s%s%s`, b.theme.ToolDetailTag(), tview.Escape(line), b.theme.ResetTag()))
 			}
 			bld.WriteString("\n")
+		}
+		if full {
+			if marker := b.spillMoreMarker(); marker != "" {
+				bld.WriteString(fmt.Sprintf(`  %s%s%s`, b.theme.ToolDetailTag(), marker, b.theme.ResetTag()))
+				bld.WriteString("\n")
+			}
 		}
 	}
 
