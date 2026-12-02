@@ -12,10 +12,16 @@
 //
 // The package is split by concern: this file holds the delegate entry point
 // (DelegateToolOpts/NewDelegateTool); task_runner.go the per-dispatch task
-// runner closure; registry.go the per-role tool registry; subagent_prompt.go
+// runner construction, with task_runner_opts.go the shared option state,
+// dispatch_route.go the provider/model chain, dispatch_acp.go the external
+// backend path, dispatch_id.go the dispatch identity, dispatch_bridge.go the
+// supervision bridge, dispatch_run.go the loop sequence, supervised_start.go
+// the supervised start gate, and revert.go the rollback substrate;
+// registry.go the per-role tool registry; subagent_prompt.go
 // the system prompt; scope.go the scope tree; budget.go the timeout and
 // iteration/turn adapters; usage.go the trace facts; confinement.go the
-// jail/egress posture; delegate_roles.go role discovery; checkpoint.go and
+// jail/egress posture; delegate_roles.go role discovery; retained_context.go
+// the trace substrate binding; checkpoint.go and
 // role_resolver.go their own adapters.
 package runner
 
