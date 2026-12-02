@@ -1,3 +1,12 @@
+// Package reasoning renders the transcript's reasoning section: one collapsible
+// block per thinking phase, drawn as a TOOL-LIKE block rather than as a special
+// decoration (yaah-u8pf).
+//
+// The shape mirrors internal/tui/components/toolblock on purpose, because the
+// two now sit in the same stream and must read as siblings: a header line at a
+// 2-space indent carrying a state glyph, a themed colour and an icon, then (when
+// the reader unfolded it) the body as plain text at the same indent. The header
+// is what the transcript paints at the DEFAULT zoom level; the body is detail.
 package reasoning
 
 import (
@@ -5,25 +14,77 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/tui/colors"
-	"github.com/goatherdai/yaah/internal/tui/lolcat"
+	"github.com/rivo/tview"
+)
+
+// Icon is the block's glyph: a brain, in the same emoji register as the tool
+// icons (toolblock.Icon) so a reasoning header reads as one more block in the
+// stream rather than as chrome. The state is carried by the leading glyph, not
+// by the icon, so the icon never changes.
+const Icon = "🧠"
+
+// Label is the block's name, painted after the icon exactly where a tool's name
+// sits. There is no ellipsis: the "…" only ever stood in for the state (still
+// thinking) that the running chevron now states explicitly.
+const Label = "Reasoning"
+
+// State is a reasoning block's lifecycle stage. It is a two-state projection of
+// the phase lifecycle in internal/tui/reasoning_live.go: a phase OPENS on the
+// model's first thinking delta and SEALS on the next non-thinking event, and the
+// block paints that distinction the way a tool block does — ▶ while it runs,
+// ✓ once it is done (yaah-u8pf).
+type State int
+
+const (
+	// Running is a live phase that has not sealed yet: its text may still grow.
+	Running State = iota
+	// Done is a settled block: the phase sealed, or the block came from a
+	// resumed transcript, which only ever holds sealed phases.
+	Done
 )
 
 type Block struct {
 	content  string
 	expanded bool
 	id       string
-	seed     float64
+	state    State
 	theme    *colors.Theme
 }
 
-func New(id, content string, seed float64, th *colors.Theme) *Block {
-	return &Block{id: id, content: content, seed: seed, theme: th}
+// New builds a RUNNING block — the live shape. UpsertReasoning creates blocks
+// through it, and Finish is what settles one.
+func New(id, content string, th *colors.Theme) *Block {
+	return &Block{id: id, content: content, state: Running, theme: th}
 }
 
-func (b *Block) Toggle()              { b.expanded = !b.expanded }
-func (b *Block) IsExpanded() bool     { return b.expanded }
-func (b *Block) ID() string           { return b.id }
-func (b *Block) SetSeed(seed float64) { b.seed = seed }
+// Settled builds a settled block — the resumed shape (history.go seeds these)
+// and what a live block becomes at its seal. A resumed block is always settled:
+// the transcript it comes from only ever holds phases that already finished. The
+// name is Settled rather than Done because Done already names the State it
+// starts in.
+func Settled(id, content string, th *colors.Theme) *Block {
+	return &Block{id: id, content: content, state: Done, theme: th}
+}
+
+func (b *Block) Toggle()          { b.expanded = !b.expanded }
+func (b *Block) IsExpanded() bool { return b.expanded }
+func (b *Block) ID() string       { return b.id }
+func (b *Block) S() State         { return b.state }
+
+// IsRunning reports whether the block is still waiting for its phase to seal.
+func (b *Block) IsRunning() bool { return b.state == Running }
+
+// Finish settles a running block, reporting whether this call changed it. It is
+// idempotent: the seal write that calls it is retried, and a phase is sealed by
+// whichever non-thinking event arrives first, so "already done" must be a quiet
+// no-op rather than a second repaint.
+func (b *Block) Finish() bool {
+	if b.state == Done {
+		return false
+	}
+	b.state = Done
+	return true
+}
 
 // SearchText returns the block's searchable content: the raw reasoning
 // text, independent of the rendered/collapsed form and paint width.
@@ -39,48 +100,76 @@ func (b *Block) Content() string { return b.content }
 // who unfolded the section mid-stream keeps reading it unfolded.
 func (b *Block) SetContent(content string) { b.content = content }
 
+// ShowsBody reports whether the block paints its reasoning text at level: the
+// reader unfolded it, or the zoom ladder's detail rung asks for bodies. It is
+// the single expansion rule — RenderCtx renders it and UpsertReasoning consults
+// it when deciding whether a growth is visible — because two copies of it would
+// let the model believe a block paints nothing while the renderer paints it.
+func (b *Block) ShowsBody(level int) bool {
+	return b.expanded || level >= colors.LevelDetail
+}
+
 func (b *Block) Render() string { return b.RenderCtx(colors.RenderCtx{Theme: b.theme}) }
 
-// RenderCtx renders the block. ctx.Level is deliberately IGNORED at Stage A
-// of the zoom ladder: reasoning visibility is whole-item suppression in the
-// transcript, and expansion stays the manual toggle. Stage D (full reasoning
-// at level 4) is the work that wires the level here — do not read the silence
-// as support.
+// RenderCtx renders the block in ctx's environment. The level decides whether
+// the BODY paints (ShowsBody); it never decides whether the block paints at all
+// — whole-item suppression is the transcript's business (Model.suppressed),
+// which is what keeps the one-line header on the default rung (yaah-u8pf: no
+// zoom level exists solely to reveal the reasoning block). ctx.Width is accepted
+// for the shared RenderCtx signature and sizes nothing: the borderless shape has
+// no width-filling rule to size.
 func (b *Block) RenderCtx(ctx colors.RenderCtx) string {
-	if !b.expanded {
-		return b.renderCollapsed()
+	if !b.ShowsBody(ctx.Level) {
+		return b.header()
 	}
-	return b.renderExpanded(ctx.Width)
+	return b.renderExpanded()
 }
 
-func (b *Block) renderCollapsed() string {
-	label := b.reasoningLabel()
-	return fmt.Sprintf(`  %s▶ %s%s`, b.theme.DimTag(), label, b.theme.ResetTag())
+// glyph is the running indicator the tool blocks use (▶ while running, ✓ once
+// settled). Reasoning has those two states and no third: it cannot fail, and a
+// block still open at turn end is sealed by the same event that ends the turn,
+// so there is no interrupted rendering to draw.
+func (b *Block) glyph() string {
+	if b.state == Done {
+		return "✓"
+	}
+	return "▶"
 }
 
-func (b *Block) renderExpanded(width int) string {
-	if width <= 0 {
-		width = 60
-	}
-	label := b.reasoningLabel()
-	labelLen := len(lolcat.StripTags(label))
-	dashLen := max(4, width-labelLen-4)
-	header := fmt.Sprintf(`  %s▼ %s %s%s%s`, b.theme.DimTag(), label, b.theme.DimTag(),
-		strings.Repeat("─", dashLen), b.theme.ResetTag())
+// header renders the block's one line: state glyph, brain icon, label, all in
+// the theme's single reasoning colour. One colour for the whole header is
+// deliberate — it is what replaced the per-rune lolcat rainbow, which no theme
+// could reach (yaah-u8pf).
+func (b *Block) header() string {
+	return fmt.Sprintf(`  %s%s %s %s%s`,
+		b.theme.ColorTag(b.theme.ReasoningHex()), b.glyph(), Icon, Label, b.theme.ResetTag())
+}
+
+// renderExpanded paints the block BORDERLESS, matching the tool block shape from
+// yaah-t12a: the header line, then the reasoning text as plain text at the same
+// 2-space indent. The header rule, the │ gutters and the ╰──── closing rule this
+// used to draw are gone — a closing rule sized to the pane width did not line up
+// with content at a deeper indent, and the plain indent carries the nesting
+// without that hazard.
+//
+// The body is untagged, unlike a tool block's detail rows: the reasoning text IS
+// the content the reader came for, not a call payload, so painting it in the
+// faded tool_detail colour would make the pane's main reading surface the
+// dimmest thing on it. tview.Escape keeps a bracket-bearing thought from being
+// parsed as a colour tag, the rule toolblock's args and results already follow.
+func (b *Block) renderExpanded() string {
 	var bld strings.Builder
-	bld.WriteString(header)
+	bld.WriteString(b.header())
 	bld.WriteString("\n")
 	for _, line := range strings.Split(b.content, "\n") {
-		bld.WriteString(fmt.Sprintf(`  %s│%s %s`, b.theme.DimTag(), b.theme.ResetTag(), line))
+		if line != "" {
+			bld.WriteString("  ")
+			bld.WriteString(tview.Escape(line))
+		}
 		bld.WriteString("\n")
 	}
-	bld.WriteString(fmt.Sprintf(`  %s╰%s%s`, b.theme.DimTag(), strings.Repeat("─", width), b.theme.ResetTag()))
-	return bld.String()
-}
-
-func (b *Block) reasoningLabel() string {
-	if b.theme != nil && b.theme.NoColor {
-		return "Reasoning..."
-	}
-	return lolcat.Rainbow("Reasoning...", b.seed)
+	// Drop the trailing newline: the caller's emission owns the blank hand-off
+	// row after the block (messages.EmitItem), and a second one would paint an
+	// extra empty row inside the item.
+	return strings.TrimSuffix(bld.String(), "\n")
 }

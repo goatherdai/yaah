@@ -44,7 +44,7 @@ func TestRender_ToolBlock(t *testing.T) {
 
 func TestRender_ReasoningBlock(t *testing.T) {
 	th := colors.NewDarkTheme()
-	rb := reasoning.New("r1", "model thoughts", 0, &th)
+	rb := reasoning.Settled("r1", "model thoughts", &th)
 	out := Render(Item{ReasBlock: rb}, colors.RenderCtx{Width: 80, Theme: &th})
 	plain := lolcat.StripTags(out)
 	if !strings.Contains(plain, "Reasoning") {
@@ -56,7 +56,7 @@ func TestRender_MixedBlocks(t *testing.T) {
 	th := colors.NewDarkTheme()
 	tb := toolblock.New("t1", "read", `{"path":"/foo"}`, &th)
 	tb.Complete("done", "content")
-	rb := reasoning.New("r1", "thoughts", 0, &th)
+	rb := reasoning.Settled("r1", "thoughts", &th)
 	rctx := colors.RenderCtx{Width: 80, Theme: &th}
 
 	out := Render(Item{Text: "User: do something"}, rctx)
@@ -82,5 +82,30 @@ func TestRender_WidthPropagation(t *testing.T) {
 	// width no longer changes the rendered block.
 	if wide != narrow {
 		t.Errorf("borderless output must not depend on width:\nwide=%q\nnarrow=%q", wide, narrow)
+	}
+}
+
+// TestRender_ReasoningSeparatedByBlankRows pins the separator requirement
+// (yaah-u8pf): a reasoning block must stand out from the blocks around it, so
+// its emission hands itself a leading blank row and closes with a blank hand-off
+// row. It is the shape a text item already had; a tool block deliberately keeps
+// its tight one so the two stay distinguishable in a stream of calls.
+func TestRender_ReasoningSeparatedByBlankRows(t *testing.T) {
+	th := colors.NewDarkTheme()
+	rctx := colors.RenderCtx{Width: 80, Theme: &th}
+
+	out := Render(Item{ReasBlock: reasoning.Settled("r1", "thoughts", &th)}, rctx)
+	if !strings.HasPrefix(out, "\n") {
+		t.Errorf("a reasoning item must open with a separator row, got %q", out)
+	}
+	if !strings.HasSuffix(out, "\n\n") {
+		t.Errorf("a reasoning item must close with a blank hand-off row, got %q", out)
+	}
+
+	tb := toolblock.New("t1", "bash", `{"command":"ls"}`, &th)
+	tb.Complete("done", "out")
+	toolOut := Render(Item{ToolBlock: tb}, rctx)
+	if strings.HasPrefix(toolOut, "\n") || strings.HasSuffix(toolOut, "\n\n") {
+		t.Errorf("the tool block gained a separator of its own: %q", toolOut)
 	}
 }

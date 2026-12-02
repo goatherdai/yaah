@@ -76,6 +76,13 @@ type Theme struct {
 	// entry, so a miss is an MCP-served tool's "<server>_<tool>" name:
 	// without its own key those labels sank into the detail text (yaah-1616.8).
 	MCPTool string
+	// Reasoning is a reasoning block's header colour: the state glyph, the
+	// brain icon and the label. ONE colour for the whole header, held here
+	// rather than taken from ToolColors because a reasoning block is not a
+	// tool call (there is no tool name to look up). Before it existed the
+	// header was painted by the lolcat rainbow, which no theme could reach
+	// (yaah-u8pf).
+	Reasoning string
 	// ToolDetail is the colour of a tool block's detail rows — the
 	// abbreviated arguments, the tag/duration line, and the result lines.
 	// Held separately from Dim so a theme can keep the chrome faded while
@@ -209,6 +216,7 @@ func NewDarkTheme() Theme {
 		ConversationBorder: "#9988bb",
 		WatchFire:          "#ff00ff",
 		MCPTool:            "#cc99ff",
+		Reasoning:          "#cc99ff",
 		ToolDetail:         "#888888",
 		ToolColors:         newToolColors(),
 		RoleColors:         newRoleColors(),
@@ -245,6 +253,7 @@ func NewLightTheme() Theme {
 		ConversationBorder: "#775588",
 		WatchFire:          "#d70087",
 		MCPTool:            "#7f3faf",
+		Reasoning:          "#7f3faf",
 		ToolDetail:         "#8a8a8a",
 		ToolColors:         newToolColors(),
 		RoleColors:         newRoleColors(),
@@ -353,6 +362,11 @@ func (th *Theme) ToolHex(name string) string {
 	// MCP tool stays overridable by its full name in tool_colors.
 	return th.MCPTool
 }
+
+// ReasoningHex is the reasoning header's themeable colour. The block resolves
+// it once per render rather than per glyph, so a header keeps one colour for
+// its glyph, its icon and its label.
+func (th *Theme) ReasoningHex() string { return th.Reasoning }
 
 func (th *Theme) RoleHex(role string) string {
 	if c, ok := th.RoleColors[role]; ok {

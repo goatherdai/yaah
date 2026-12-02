@@ -214,10 +214,15 @@ func (m *Model) itemTagged(it *Item, w int) string {
 // LevelOutput keeps only what the level is for: the prompts and the model's
 // own markdown, so a session can be read as a conversation. Everything else —
 // tool blocks, reasoning, and the chrome markers (notices, turn markers, the
-// stop echo) — is suppressed. LevelSummary keeps today's rendering minus the
-// reasoning sections, which are detail content and appear at LevelDetail.
-// Per-section gating (args, results) is the block renderers' business, not
-// this one's.
+// stop echo) — is suppressed. Every level above it paints every item, and
+// per-item detail (a reasoning body, tool args and results) is the block
+// renderers' business, not this one's.
+//
+// A reasoning block used to be hidden at LevelSummary as well, on the theory
+// that it was detail content. It is a TOOL-LIKE block now, and the default rung
+// paints its one-line header, so no level exists solely to reveal the block and
+// scrolling a session at the default verbosity shows where the model reasoned
+// (yaah-u8pf). What the higher rungs add is its BODY.
 func (m *Model) suppressed(it *Item) bool {
 	switch m.level {
 	case colors.LevelOutput:
@@ -225,8 +230,6 @@ func (m *Model) suppressed(it *Item) bool {
 		// non-prompt, non-markdown items, so the last disjunct already covers
 		// them; naming them keeps the intent readable if a future item is both.
 		return it.ToolBlock != nil || it.ReasBlock != nil || (!it.IsPrompt && !it.Markdown)
-	case colors.LevelSummary:
-		return it.ReasBlock != nil
 	}
 	return false
 }

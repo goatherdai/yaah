@@ -7,6 +7,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/goatherdai/yaah/internal/tui/components/reasoning"
+	"github.com/goatherdai/yaah/internal/tui/components/toolblock"
 	"github.com/goatherdai/yaah/internal/tui/lolcat"
 )
 
@@ -72,8 +73,7 @@ func TestUpsertReasoning_OneBlockPerPhase(t *testing.T) {
 // and the repaint that follows grows the SAME item, never the log.
 func TestUpsertReasoning_ExpandedGrowthRepaints(t *testing.T) {
 	th := colors.NewDarkTheme()
-	m := NewModel(&th)
-	m.SetLevel(colors.LevelDetail)
+	m := NewModel(&th) // the default (summary) rung: the body needs the toggle
 	m.UpsertReasoning("live-reason-1", "one")
 	m.ToggleAllReasoning()
 	m.Repaint(80)
@@ -105,8 +105,7 @@ func TestUpsertReasoning_ExpandedGrowthRepaints(t *testing.T) {
 // full render.
 func TestUpsertReasoning_CollapsedGrowthKeepsThePaintedRows(t *testing.T) {
 	th := colors.NewDarkTheme()
-	m := NewModel(&th)
-	m.SetLevel(colors.LevelDetail)
+	m := NewModel(&th) // folded bodies live at the summary rung and below
 	m.UpsertReasoning("live-reason-1", "one")
 	m.Repaint(80)
 	before := m.PaintedText()
@@ -149,11 +148,13 @@ func TestUpsertReasoning_SuppressedGrowthDoesNotRepaint(t *testing.T) {
 		t.Fatalf("the expanded section did not paint its text: %q", got)
 	}
 
+	// Only the output rung suppresses a reasoning item whole (the summary rung
+	// paints its header, yaah-u8pf), so that is the level this zip-out uses.
 	steps := []struct {
 		level int
 		text  string
 	}{
-		{colors.LevelSummary, "one two"},
+		{colors.LevelOutput, "one two"},
 		{colors.LevelOutput, "one two three"},
 	}
 	for _, step := range steps {
@@ -188,37 +189,68 @@ func TestUpsertReasoning_SuppressedGrowthDoesNotRepaint(t *testing.T) {
 	}
 }
 
-// TestUpsertReasoning_FollowsTheZoomLadder pins that a live block is gated by
-// the zoom level exactly as a resumed one is: the level decides whether the
-// item paints at all, expansion decides whether its text does.
-func TestUpsertReasoning_FollowsTheZoomLadder(t *testing.T) {
+// TestUpsertReasoning_HeaderPaintsAtTheDefaultLevel pins the ladder's new shape
+// (yaah-u8pf): a reasoning block is a TOOL-LIKE item, so its one-line header
+// paints at the DEFAULT rung and no level exists solely to reveal it. Only the
+// output rung hides it, and what the detail rung adds is its BODY — which the
+// reader can also get at any level with the manual toggle.
+func TestUpsertReasoning_HeaderPaintsAtTheDefaultLevel(t *testing.T) {
 	th := colors.NewDarkTheme()
 	m := NewModel(&th)
 	m.UpsertReasoning("live-reason-1", "LIVE-REASONING-BODY")
 
-	for _, level := range []int{colors.LevelOutput, colors.LevelSummary} {
-		m.SetLevel(level)
-		m.Repaint(80)
-		if got := lolcat.StripTags(m.PaintedText()); strings.Contains(got, "Reasoning") {
-			t.Fatalf("level %d painted the live reasoning block: %q", level, got)
-		}
+	// The fixture must be at the default rung, or the first half of this test
+	// says nothing about the default rendering.
+	if got := m.Level(); got != colors.DefaultLevel {
+		t.Fatalf("the fixture starts at level %d, want the default %d", got, colors.DefaultLevel)
 	}
 
+	m.SetLevel(colors.LevelOutput)
+	m.Repaint(80)
+	if got := lolcat.StripTags(m.PaintedText()); strings.Contains(got, "Reasoning") {
+		t.Fatalf("the output level painted the reasoning header: %q", got)
+	}
+
+	m.SetLevel(colors.DefaultLevel)
+	m.Repaint(80)
+	painted := lolcat.StripTags(m.PaintedText())
+	if !strings.Contains(painted, "Reasoning") {
+		t.Fatalf("the default level did not paint the reasoning header: %q", painted)
+	}
+	if !strings.Contains(painted, "▶") {
+		t.Fatalf("the running header lost its chevron: %q", painted)
+	}
+	if strings.Contains(painted, "LIVE-REASONING-BODY") {
+		t.Fatalf("the default level painted the reasoning body: %q", painted)
+	}
+
+	// The body is the detail rung's addition — and it needs no toggle there.
 	m.SetLevel(colors.LevelDetail)
 	m.Repaint(80)
-	// The label is a rainbow, one tag per rune, so the PaintedText assertion
-	// strips tags: the reader sees the word, the row table holds the colouring.
-	if got := lolcat.StripTags(m.PaintedText()); !strings.Contains(got, "Reasoning") {
-		t.Fatalf("the detail level did not paint the live reasoning label: %q", got)
+	if got := m.PaintedText(); !strings.Contains(got, "LIVE-REASONING-BODY") {
+		t.Fatalf("the detail level did not paint the live text: %q", got)
 	}
-	for _, level := range []int{colors.LevelDetail, colors.LevelFull, colors.LevelEverything} {
+
+	// Above it the body stays painted (the ladder is a superset), and the
+	// manual toggle still folds it back at the default rung.
+	for _, level := range []int{colors.LevelFull, colors.LevelEverything} {
 		m.SetLevel(level)
-		m.ToggleAllReasoning()
 		m.Repaint(80)
 		if got := m.PaintedText(); !strings.Contains(got, "LIVE-REASONING-BODY") {
-			t.Fatalf("level %d did not paint the expanded live text: %q", level, got)
+			t.Fatalf("level %d dropped the expanded live text: %q", level, got)
 		}
-		m.ToggleAllReasoning() // collapse again for the next rung
+	}
+	m.SetLevel(colors.DefaultLevel)
+	m.Repaint(80)
+	m.ToggleAllReasoning()
+	m.Repaint(80)
+	if got := m.PaintedText(); !strings.Contains(got, "LIVE-REASONING-BODY") {
+		t.Fatalf("Ctrl+R did not expand the body at the default level: %q", got)
+	}
+	m.ToggleAllReasoning()
+	m.Repaint(80)
+	if got := m.PaintedText(); strings.Contains(got, "LIVE-REASONING-BODY") {
+		t.Fatalf("Ctrl+R did not collapse the body again: %q", got)
 	}
 }
 
@@ -236,20 +268,35 @@ func TestUpsertReasoning_PaintsLikeAResumedBlock(t *testing.T) {
 	}
 
 	// The resumed shape: what history.go seeds for one assistant turn's
-	// reasoning.
+	// reasoning. A resumed block is always SETTLED.
 	resumed := NewModel(&th)
-	resumed.Append(ReasoningItem(reasoning.New("history-reason-0", phaseText, 0, &th)))
+	resumed.Append(ReasoningItem(reasoning.Settled("history-reason-0", phaseText, &th)))
 
-	for _, m := range []*Model{live, resumed} {
-		m.SetLevel(colors.LevelDetail)
-		m.ToggleAllReasoning() // compare the expanded section: all of the content
-		m.Repaint(80)
+	// The live block must be sealed too: the seal is the state transition that
+	// makes a live block paint what a resumed one paints (▶ → ✓). Nothing else
+	// about the two renderings may differ.
+	if !live.FinishReasoning("live-reason-1") {
+		t.Fatal("the seal of a live block reported no state change")
 	}
+
+	for _, level := range []int{colors.LevelSummary, colors.LevelDetail} {
+		for _, m := range []*Model{live, resumed} {
+			m.SetLevel(level)
+			m.Repaint(80)
+		}
+		if got, want := live.PaintedText(), resumed.PaintedText(); got != want {
+			t.Fatalf("live and resumed blocks painted differently at level %d:\nlive=%q\nresumed=%q",
+				level, got, want)
+		}
+	}
+
+	live.SetLevel(colors.LevelDetail)
+	live.Repaint(80)
 	if got := live.PaintedText(); !strings.Contains(got, phaseText) {
 		t.Fatalf("the fixture must paint the reasoning body; painted %q", got)
 	}
-	if got, want := live.PaintedText(), resumed.PaintedText(); got != want {
-		t.Fatalf("live and resumed blocks painted differently:\nlive=%q\nresumed=%q", got, want)
+	if got := live.PaintedText(); !strings.Contains(got, "✓") {
+		t.Fatalf("a sealed live block did not paint the completed check: %q", got)
 	}
 }
 
@@ -323,9 +370,10 @@ func TestUpsertReasoning_SuppressedGrowthInvalidatesTheCachedRows(t *testing.T) 
 			t.Fatalf("the block is still inside the painted window: %q", got)
 		}
 
-		// Zoom out and let the repaint re-wrap the window — which no longer
-		// contains the block.
-		m.SetLevel(colors.LevelSummary)
+		// Zoom out to the one level that suppresses a reasoning item whole and
+		// let the repaint re-wrap the window — which no longer contains the
+		// block.
+		m.SetLevel(colors.LevelOutput)
 		m.Repaint(80)
 
 		// Cost invariant: the growth schedules no rebuild, so the next refresh
@@ -350,6 +398,123 @@ func TestUpsertReasoning_SuppressedGrowthInvalidatesTheCachedRows(t *testing.T) 
 		m.Repaint(80)
 		if got := m.PaintedText(); !strings.Contains(got, "BRAVO-NEW") {
 			t.Fatalf("the off-window block painted its PRE-growth rows when it came back into view: %q", got)
+		}
+	})
+}
+
+// blankRow reports whether a painted row holds nothing a reader can see — the
+// separator rows this file asserts on. It strips tags first: a blank row can
+// inherit the previous row's carrying colour tag from the wrap.
+func blankRow(row string) bool { return strings.TrimSpace(lolcat.StripTags(row)) == "" }
+
+// TestReasoning_SeparatesWithBlankRows pins the separator requirement
+// (yaah-u8pf): the reasoning header stands out from the blocks above and below
+// it, so one blank row precedes and one follows it. The blank rows belong to the
+// reasoning item itself (the prefix table points at them), which is what keeps
+// the separation from vanishing when a neighbour is suppressed and wraps to no
+// rows at all.
+func TestReasoning_SeparatesWithBlankRows(t *testing.T) {
+	th := colors.NewDarkTheme()
+	m := NewModel(&th)
+
+	first := toolblock.New("t1", "bash", `{"command":"ls"}`, &th)
+	m.Append(ToolItem(first))
+	m.Append(ReasoningItem(reasoning.New("live-reason-1", "a thought", &th)))
+	second := toolblock.New("t2", "read", `{"path":"/x"}`, &th)
+	m.Append(ToolItem(second))
+	m.Repaint(80)
+
+	reasonRow, ok := m.ItemRow(1)
+	if !ok {
+		t.Fatal("the reasoning item is outside the painted window")
+	}
+	nextRow, ok := m.ItemRow(2)
+	if !ok {
+		t.Fatal("the trailing tool item is outside the painted window")
+	}
+	rows := m.Rows()
+	if !blankRow(rows[reasonRow]) {
+		t.Errorf("the row before the reasoning header is not blank: %q", rows[reasonRow])
+	}
+	if got := lolcat.StripTags(rows[reasonRow+1]); !strings.Contains(got, "Reasoning") {
+		t.Errorf("the reasoning header is not the row after the separator: %q", got)
+	}
+	if nextRow-1 <= reasonRow || !blankRow(rows[nextRow-1]) {
+		t.Errorf("the row after the reasoning block is not blank: %q", rows[nextRow-1])
+	}
+
+	// The separator is the reasoning block's own: two adjacent tool blocks stay
+	// tight, or every block in the stream would gain the row.
+	t.Run("adjacent tool blocks stay tight", func(t *testing.T) {
+		tight := NewModel(&th)
+		tight.Append(ToolItem(toolblock.New("t1", "bash", `{"command":"ls"}`, &th)))
+		tight.Append(ToolItem(toolblock.New("t2", "read", `{"path":"/x"}`, &th)))
+		tight.Repaint(80)
+		second, ok := tight.ItemRow(1)
+		if !ok {
+			t.Fatal("the second tool item is outside the painted window")
+		}
+		if blankRow(tight.Rows()[second-1]) {
+			t.Errorf("two tool blocks were separated by a blank row: %q", tight.Rows()[second-1])
+		}
+	})
+}
+
+// TestFinishReasoning_SettlesTheHeader pins the running→done transition at the
+// model seam: a live block paints the running chevron until its phase seals and
+// the completed check afterwards, and the transition is a state change on the
+// SAME item — never a second block, never a re-keyed one.
+func TestFinishReasoning_SettlesTheHeader(t *testing.T) {
+	th := colors.NewDarkTheme()
+	m := NewModel(&th)
+	m.UpsertReasoning("live-reason-1", "the phase text")
+	m.Repaint(80)
+
+	running := m.PaintedText()
+	if !strings.Contains(running, "▶") {
+		t.Fatalf("a running block did not paint the chevron: %q", running)
+	}
+	if strings.Contains(running, "✓") {
+		t.Fatalf("a running block painted the completed check: %q", running)
+	}
+
+	if !m.FinishReasoning("live-reason-1") {
+		t.Fatal("FinishReasoning reported no repaint for a running block")
+	}
+	m.Repaint(80)
+	settled := m.PaintedText()
+	if !strings.Contains(settled, "✓") {
+		t.Fatalf("the settle did not paint the completed check: %q", settled)
+	}
+	if strings.Contains(settled, "▶") {
+		t.Fatalf("the settled block still paints the running chevron: %q", settled)
+	}
+	if got := m.Len(); got != 1 {
+		t.Fatalf("the settle changed the item count to %d, want the same single block", got)
+	}
+	// The seal write is retried, so a second settle must paint nothing new.
+	if m.FinishReasoning("live-reason-1") {
+		t.Error("a second FinishReasoning reported a repaint")
+	}
+	if m.FinishReasoning("no-such-block") {
+		t.Error("FinishReasoning reported a repaint for an unknown id")
+	}
+
+	t.Run("a suppressed block settles without a repaint", func(t *testing.T) {
+		m := NewModel(&th)
+		m.SetLevel(colors.LevelOutput)
+		m.UpsertReasoning("live-reason-1", "hidden phase")
+		m.Repaint(80)
+		renders := m.FullRenders()
+		if m.FinishReasoning("live-reason-1") {
+			t.Error("the settle of a suppressed block reported a repaint")
+		}
+		// Cost: no rebuild is scheduled, so the next refresh keeps the append
+		// fast path — the same invariant the suppressed growth holds.
+		m.Append(PromptItem("next prompt", "next prompt"))
+		m.Repaint(80)
+		if got := m.FullRenders(); got != renders {
+			t.Errorf("settling a suppressed block forced %d full render(s), want none", got-renders)
 		}
 	})
 }

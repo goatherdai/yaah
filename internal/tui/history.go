@@ -109,7 +109,10 @@ func (t *App) restoreHistory() {
 		case HistoryAssistant:
 			if item.Reasoning != "" {
 				id := "history-reason-" + strconv.Itoa(i)
-				t.tr.Append(transcript.ReasoningItem(reasoning.New(id, item.Reasoning, 0, t.Theme)))
+				// A restored phase is always settled: the stored turn finished,
+				// so the block paints the completed check the live block took on
+				// at its seal.
+				t.tr.Append(transcript.ReasoningItem(reasoning.Settled(id, item.Reasoning, t.Theme)))
 			}
 			if item.Text != "" {
 				t.tr.Append(transcript.MarkdownItem(item.Text))

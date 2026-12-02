@@ -20,9 +20,12 @@ import (
 // (delegate_marker.go).
 
 // AddReasoningBlock creates a reasoning block and appends it to the
-// transcript.
+// transcript. The block is created SETTLED: this API appends content that is
+// already complete (a resumed or synthesised section), while the live path
+// streams into a running block through transcript.Model.UpsertReasoning and
+// settles it at the phase seal (yaah-u8pf).
 func (t *App) AddReasoningBlock(id, content string) {
-	rb := reasoning.New(id, content, 0, t.Theme)
+	rb := reasoning.Settled(id, content, t.Theme)
 	t.tr.Append(transcript.ReasoningItem(rb))
 	t.markDirty()
 }
