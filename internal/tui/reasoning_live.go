@@ -100,10 +100,22 @@ func (t *App) sealThinking() {
 // make the next phase's first update target a block from a conversation that no
 // longer exists (or one an in-flight update still names). Monotonic ids keep
 // every phase distinct for the life of the App.
+//
+// Clearing the OPEN phase is not the whole job, which is why the discard is
+// also recorded as a CUTOFF: a phase that was already SEALED when the clear ran
+// can still have its write sitting on the UI queue, holding the whole pre-clear
+// text. That write runs after Tr.Clear(), finds no block under its id and
+// appends one — resurrecting the conversation the clear just deleted. Nothing
+// reachable from here can cancel a queued update, so the discard is published
+// as state that applyReasoningText consults when the write finally lands.
 func (t *App) resetThinkingPhase() {
 	t.coalesceMu.Lock()
 	t.thinkingOpen = false
 	t.thinkingText.Reset()
+	// Every phase up to and including the live one belongs to the conversation
+	// that is going away. The next delta opens cutoff+1, so ids stay monotonic
+	// and a fresh phase is never rejected by the clear that preceded it.
+	t.thinkingCutoff = t.thinkingPhase
 	t.coalesceMu.Unlock()
 }
 
@@ -113,8 +125,24 @@ func (t *App) resetThinkingPhase() {
 //
 // A collapsed block's growth paints nothing new, so no repaint is scheduled —
 // see transcript.ReasoningCollapsed.
+//
+// This is the SINGLE choke point every live-reasoning write passes through —
+// the coalesced slot and the seal's critical write both land here — so the
+// :clear cutoff is enforced here rather than at either caller. It is checked at
+// APPLICATION time and not at enqueue time on purpose: the writes it has to
+// reject were already scheduled when the clear ran, so the last moment that can
+// still observe the discard is the moment the write touches the transcript.
+// That single check covers both in-flight shapes: a seal write for a phase
+// sealed before the clear, and a stale coalesced slot for one of the discarded
+// phases.
 func (t *App) applyReasoningText(phase uint64, text string) {
 	if phase == 0 || text == "" {
+		return
+	}
+	t.coalesceMu.Lock()
+	cutoff := t.thinkingCutoff
+	t.coalesceMu.Unlock()
+	if phase <= cutoff {
 		return
 	}
 	switch t.tr.UpsertReasoning(liveReasoningID(phase), text) {

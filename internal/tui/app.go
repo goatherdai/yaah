@@ -176,8 +176,13 @@ type App struct {
 	// thinkingText is their concatenation. thinkingPhase stamps the block's
 	// id, so a phase's updates land on its own block in place and the next
 	// phase opens a new one.
-	thinkingOpen         bool
-	thinkingPhase        uint64
+	thinkingOpen  bool
+	thinkingPhase uint64
+	// thinkingCutoff is the highest phase a :clear discarded: every phase at or
+	// below it is dead, and applyReasoningText refuses it. It exists because a
+	// seal write can already be ON the UI queue when the clear runs, which no
+	// reset of the open phase can reach (reasoning_live.go resetThinkingPhase).
+	thinkingCutoff       uint64
 	thinkingText         strings.Builder
 	contextQueued        bool
 	contextSeq           uint64

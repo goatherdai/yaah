@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gdamore/tcell/v2"
+
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/tui/colors"
 )
@@ -496,5 +498,167 @@ func TestLiveReasoning_MatchesTheResumedRendering(t *testing.T) {
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("live and resumed reasoning blocks paint differently:\nlive:\n%s\nresumed:\n%s",
 			strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// heldQueueApp returns an app whose UI event queue is never consumed, plus the
+// simulation screen it paints on. A HELD queue is what the two tests below
+// need: the windows they pin are PENDING queued writes, so the queue has to be
+// able to hold them and let the test decide when they run. gateApp's queue is
+// undrained by construction (render_gate_test.go), and with no consumer
+// goroutine there is no painter to race, so the model writes and paints below
+// run directly on the test goroutine — the shape the render-gate tests use.
+func heldQueueApp(t *testing.T) (*App, tcell.SimulationScreen) {
+	t.Helper()
+	ui := gateApp()
+	sim := setupSim(t, ui)
+	return ui, sim
+}
+
+// drainNextHeld runs the oldest queued UI event on the test goroutine — one
+// step of a live consumer's work — and reports whether there was one.
+func drainNextHeld(t *testing.T, ui *App) bool {
+	t.Helper()
+	var ev uiEvent
+	select {
+	case ev = <-ui.uiEventCh:
+	default:
+		return false
+	}
+	if ev.fn != nil {
+		ev.fn()
+	}
+	return true
+}
+
+// drainHeld runs every queued UI event on the test goroutine in queue order,
+// including the ones events themselves enqueue (a re-armed coalesced slot, a
+// markDirty refresh) — exactly what a consumer picks up. It reports how many
+// ran. The bound turns a runaway re-arm into a diagnostic instead of a hang.
+func drainHeld(t *testing.T, ui *App) int {
+	t.Helper()
+	n := 0
+	for drainNextHeld(t, ui) {
+		n++
+		if n > 4*uiEventQueueSize {
+			t.Fatalf("the UI queue never went quiet: %d events drained", n)
+		}
+	}
+	return n
+}
+
+// paintHeld refreshes and paints on the test goroutine (see heldQueueApp).
+func paintHeld(t *testing.T, ui *App, sim tcell.SimulationScreen) []string {
+	t.Helper()
+	ui.refreshMessages()
+	return paintScreen(t, ui, sim, 40)
+}
+
+// paintedRow returns the index of the first painted row containing text.
+func paintedRow(t *testing.T, rows []string, text string) int {
+	t.Helper()
+	for i, r := range rows {
+		if strings.Contains(r, text) {
+			return i
+		}
+	}
+	t.Fatalf("%q never painted:\n%s", text, screenText(rows))
+	return -1
+}
+
+// TestLiveReasoning_BlockOrderFollowsPhaseOrder pins the coalesced slot's PHASE
+// CAPTURE (PR #621 review finding 1). The slot coalesces, so phase A's slot can
+// still be PENDING when a non-thinking event seals A — queuing A's seal write
+// behind it — and phase B's deltas have already coalesced into that same slot.
+// A slot that reads the phase at SERVICE time then writes B into the transcript
+// first, and A's seal write lands behind it: the blocks paint in REVERSE phase
+// order on an ordinary, unsaturated FIFO.
+//
+// The fixture delivers both phases before the queue is allowed to run at all,
+// which is the only shape that reaches the defect — draining in between lets
+// the slot serve its own phase and hides it.
+func TestLiveReasoning_BlockOrderFollowsPhaseOrder(t *testing.T) {
+	ui, sim := heldQueueApp(t)
+	ui.setZoomLevel(colors.LevelDetail)
+
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "alpha phase "})
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "alpha grows"})
+	// Any non-thinking event seals phase A, queuing its critical write.
+	ui.HandleEvent(&agent.TokenDeltaEvent{Text: "the answer"})
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "bravo phase "})
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "bravo grows"})
+
+	if n := drainHeld(t, ui); n == 0 {
+		t.Fatal("no UI update was ever queued; the fixture never reached the queue")
+	}
+
+	// Log order first: each phase reached its OWN block, whole. Reported with
+	// Errorf, not Fatalf, so a mutant run shows this facet AND the painted one
+	// below instead of stopping at the first.
+	want := []string{"alpha phase alpha grows", "bravo phase bravo grows"}
+	if got := collectReasoningTexts(ui); !slices.Equal(got, want) {
+		t.Errorf("reasoning blocks = %q, want %q (log order: the sealed phase first)", got, want)
+	}
+
+	ui.toggleAllReasoning()
+	rows := paintHeld(t, ui, sim)
+	alpha, bravo := paintedRow(t, rows, "alpha phase"), paintedRow(t, rows, "bravo phase")
+	if alpha > bravo {
+		t.Fatalf("the sealed phase painted BELOW the phase that followed it (rows %d and %d): a stale coalesced slot materialised the later phase first:\n%s",
+			alpha, bravo, screenText(rows))
+	}
+	got := screenText(rows)
+	if !strings.Contains(got, "alpha grows") || !strings.Contains(got, "bravo grows") {
+		t.Fatalf("a phase painted incompletely:\n%s", got)
+	}
+}
+
+// TestLiveReasoning_ClearDropsThePendingSeal is the other half of :clear (PR
+// #621 review finding 2).
+// TestLiveReasoning_ClearDropsTheOpenPhase covers a phase still OPEN at the
+// clear; this covers one already SEALED, whose critical write is sitting on the
+// UI queue holding the phase's whole pre-clear text. Nothing reachable from
+// :clear can cancel a queued update, so that write runs after Tr.Clear(), finds
+// no block under its id and APPENDS one — the clear resurrects the conversation
+// it just deleted.
+func TestLiveReasoning_ClearDropsThePendingSeal(t *testing.T) {
+	ui, sim := heldQueueApp(t)
+	ui.setZoomLevel(colors.LevelDetail)
+
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "pre-clear thought "})
+	ui.HandleEvent(&agent.ThinkingEvent{Text: "keeps growing"})
+	// Let the phase's coalesced slot run, so what stays pending below is the
+	// SEAL write alone — the write this test is about.
+	if !drainNextHeld(t, ui) {
+		t.Fatal("the coalesced thinking update was never queued")
+	}
+	if got, want := collectReasoningTexts(ui), []string{"pre-clear thought keeps growing"}; !slices.Equal(got, want) {
+		t.Fatalf("the live block before the seal = %q, want %q", got, want)
+	}
+
+	// A non-thinking event SEALS the phase: its critical write carries the
+	// captured pre-clear text and is now queued, unserviced.
+	ui.HandleEvent(&agent.TokenDeltaEvent{Text: "the answer"})
+
+	// :clear runs while that write is still pending. Draining first would
+	// service it and hide the defect this test exists for.
+	ui.clearConversation()
+
+	if !drainNextHeld(t, ui) {
+		t.Fatal("the seal write was never queued; the fixture never exercised a pending seal")
+	}
+	drainHeld(t, ui)
+
+	if got := collectReasoningTexts(ui); len(got) != 0 {
+		t.Fatalf("the pending seal write resurrected the cleared phase as %q", got)
+	}
+
+	ui.toggleAllReasoning()
+	got := screenText(paintHeld(t, ui, sim))
+	if strings.Contains(got, "▶ Reasoning") || strings.Contains(got, "▼ Reasoning") {
+		t.Fatalf(":clear left a reasoning block painted at the detail level:\n%s", got)
+	}
+	if strings.Contains(got, "pre-clear thought") {
+		t.Fatalf(":clear resurrected the pre-clear text:\n%s", got)
 	}
 }
