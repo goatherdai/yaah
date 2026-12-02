@@ -31,6 +31,7 @@ watch_fire: "#ff7edb"           # fired-watch transcript row
 # Tool blocks
 mcp_tool: "#848bbd" # MCP-served tool labels (tool_colors name misses)
 tool_detail: "#848bbd" # tool block args/duration/result rows
+reasoning: "#848bbd" # reasoning block header (glyph, icon, label)
 
 # ── Borders ────────────────────────────────────────────────────
 input_border: "#ff7edb"
