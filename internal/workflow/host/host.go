@@ -247,17 +247,21 @@ func (rt *Runtime) Start(ctx context.Context, d exec.Dispatch) (exec.Handle, err
 // dispatch order until that attempt's turn to commit arrives.
 //
 // Reading a stored envelope also consumes its wake generation: the scheduler
-// observes completions through this call — a head commit at the top of the
-// driver's loop, clearOrphanItem's drain of a decided join's item, a deadline
-// poll — not only through Block, and a wake for an envelope the scheduler has
-// already observed would hand a later Block news nobody can act on. That is
-// the stale wake whose nil with nothing completable made the driver abort
-// healthy heads with "Runtime.Block returned with no completable attempt"
-// (uwgz). The consume is coarse — it syncs to the current storeSeq, and it
-// fires on any stored read, including a cancelled handle's late envelope,
-// which carries no generation of its own — because any generation it
-// absorbs belongs to an attempt the scheduler polls every cycle through
-// this same call, so its news cannot be lost, only its redundant wake.
+// observes completions through this call — a head commit, clearOrphanItem's
+// drain of a decided join's item, a deadline poll — not only through Block,
+// and a wake for an envelope the scheduler has already observed would hand a
+// later Block news nobody can act on. That is the stale wake whose nil with
+// nothing completable made the driver abort healthy heads with
+// "Runtime.Block returned with no completable attempt" (uwgz). The consume is
+// coarse — it syncs to the current storeSeq, and it fires on any stored read,
+// including a cancelled handle's late envelope, which carries no generation of
+// its own — because any generation it absorbs belongs to an attempt the
+// scheduler polls every cycle through this same call, so its news cannot be
+// lost, only its redundant wake. The one discipline this imposes on a caller
+// that arms Block after polling: re-sample the attempt it waits on after the
+// last poll, or a wake its own poll consumed could strand a completed head on
+// a channel nothing will close — commitHead's post-poll re-sample is that
+// discipline (Robin r1 on PR #633).
 func (rt *Runtime) Completed(h exec.Handle) (exec.Completion, bool) {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
