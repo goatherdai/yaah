@@ -599,7 +599,7 @@ func TestRenderExpanded_KeepsBracketBearingArgsIntact(t *testing.T) {
 
 // An empty argument line renders a truly blank row — no gutter, no trailing
 // space (yaah-t12a removed the box-drawing border).
-func TestRenderExpanded_EmptyArgLineKeepsTheBareGutter(t *testing.T) {
+func TestRenderExpanded_EmptyArgLineRendersBlankRow(t *testing.T) {
 	th := colors.NewDarkTheme()
 	b := New("t1", "bash", "{}", &th)
 	b.SetRawArgs("first\n\nthird")
