@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.253.0](https://github.com/goatherdai/yaah/compare/v0.252.0...v0.253.0) (2026-12-02)
+
+
+### Features
+
+* **tui:** persist ui.zoom across sessions — Stage B of yaah-74ff ([#622](https://github.com/goatherdai/yaah/issues/622)) ([403440b](https://github.com/goatherdai/yaah/commit/403440b1e05463ed3f7d5d6a05e25d0dc6a40d2d))
+
 ## [0.252.0](https://github.com/goatherdai/yaah/compare/v0.251.0...v0.252.0) (2026-12-02)
 
 
