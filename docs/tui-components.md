@@ -31,9 +31,10 @@ The app is a `Pages → Flex` hierarchy owned by the `App` struct in
 └──────────────────────────────────────────────┘
 ```
 
-Sub-agents are rendered **only** in the dedicated Subagents pane; the
-conversation pane does not show sub-agent rows. The pane is collapsed when no
-sub-agent is running.
+The Subagents pane shows only running sub-agent work and collapses when no
+sub-agent is running; the durable trace of a dispatch lives in the
+conversation as a one-line delegate marker pair (start and end,
+`internal/tui/delegate_marker.go`).
 
 The bottom three rows are **dedicated**:
 

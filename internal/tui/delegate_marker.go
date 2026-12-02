@@ -127,6 +127,7 @@ func (t *App) appendDelegateStart(key, role string) {
 	t.flushPendingTokens()
 	t.delegateStartSettled(key)
 	t.tr.Append(t.delegateNotice(delegateStartLine(role)))
+	t.delegateMarkAppended(key)
 	pairDone := false
 	if end, ok := t.delegateTakeHeldEnd(key); ok {
 		t.tr.Append(t.delegateNotice(end))
@@ -181,16 +182,21 @@ func (t *App) recordDelegateEndLost(key string) {
 	t.delegateMu.Unlock()
 }
 
-// sweepDroppedDelegateEnds is the marker pair's turn-end reconciliation,
-// the analogue of the seal sweepTurn performs for blocks (yaah-ebhe): an
-// end whose update was dropped leaves a start marker with no end marker
-// coming, so the sweep settles the pair with an interrupted marker. Keys
-// whose start has not settled are left alone — the start settles the pair
-// itself when it lands (appendDelegateStart reads the same record), exactly
-// as a late start creates its block terminal. Keys are session-unique, so
-// no generation is needed. It runs on the UI goroutine, from DoneEvent.
-func (t *App) sweepDroppedDelegateEnds() {
-	for range t.delegateSweepableEndLost() {
+// sweepDanglingDelegateEnds is the marker pair's turn-end reconciliation,
+// the analogue of the seal sweepTurn performs for blocks (yaah-ebhe): a
+// dispatch whose end never lands — its update dropped, or its end event
+// never arriving at all — leaves a start line with nothing coming after
+// it, so the sweep settles the pair with an interrupted marker. Only
+// settled starts are swept: an appended start renders the settlement
+// behind its start line, a dropped start renders it alone (the end-alone
+// convention), and a key whose start has not settled yet is left for the
+// start itself to settle, exactly as a late start creates its block
+// terminal. Keys carry toolBlockKey's identity scope: session-unique for
+// engine events, the run-scoped ordinal fallback for the legacy keyless
+// class, the same keying every per-key view state here already uses. It
+// runs on the UI goroutine, from DoneEvent.
+func (t *App) sweepDanglingDelegateEnds() {
+	for range t.delegateSweepablePairs() {
 		t.tr.Append(t.delegateNotice(delegateEndLine("", "", true)))
 		t.markDirty()
 	}
@@ -205,6 +211,15 @@ func (t *App) delegateStartSettled(key string) {
 	t.delegateMu.Unlock()
 }
 
+func (t *App) delegateMarkAppended(key string) {
+	t.delegateMu.Lock()
+	if t.delegateAppended == nil {
+		t.delegateAppended = make(map[string]bool)
+	}
+	t.delegateAppended[key] = true
+	t.delegateMu.Unlock()
+}
+
 func (t *App) delegateStartDone(key string) bool {
 	t.delegateMu.Lock()
 	defer t.delegateMu.Unlock()
@@ -214,6 +229,7 @@ func (t *App) delegateStartDone(key string) bool {
 func (t *App) delegateRetireStart(key string) {
 	t.delegateMu.Lock()
 	delete(t.delegateStarted, key)
+	delete(t.delegateAppended, key)
 	t.delegateMu.Unlock()
 }
 
@@ -246,17 +262,19 @@ func (t *App) delegateTakeEndLost(key string) bool {
 	return false
 }
 
-// delegateSweepableEndLost returns and retires the keys the turn-end sweep
-// must settle: an end lost to a dropped update whose start fate is already
-// settled — a start that appended, or one that was dropped too. A key whose
-// start has not settled stays recorded for the start itself.
-func (t *App) delegateSweepableEndLost() []string {
+// delegateSweepablePairs returns and retires the keys the turn-end sweep
+// must settle: a start whose fate is settled (appended, or dropped with a
+// lost end) whose pair cannot complete on its own — an end lost to a
+// dropped update, or no end record at all. A key whose start has not
+// settled stays recorded for the start itself.
+func (t *App) delegateSweepablePairs() []string {
 	t.delegateMu.Lock()
 	defer t.delegateMu.Unlock()
 	var keys []string
-	for key := range t.delegateEndLost {
-		if t.delegateStarted[key] {
+	for key := range t.delegateStarted {
+		if t.delegateEndLost[key] || t.delegateAppended[key] {
 			delete(t.delegateStarted, key)
+			delete(t.delegateAppended, key)
 			delete(t.delegateEndLost, key)
 			keys = append(keys, key)
 		}

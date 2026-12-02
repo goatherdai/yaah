@@ -273,15 +273,17 @@ type App struct {
 	// maps take the same lock discipline the tool ledger's records do.
 	delegateMu sync.Mutex
 	// delegateStarted marks dispatch keys whose start marker's fate is
-	// settled — appended, or lost with a dropped update. An end marker
-	// appends only for a settled key and is held for one that is not
-	// (delegate_marker.go).
-	delegateStarted map[string]bool
+	// settled — appended, or lost with a dropped update. delegateAppended
+	// marks the keys whose start marker actually rendered; the turn-end
+	// sweep settles appended-but-unended pairs the way sweepTurn seals a
+	// still-Running block. Keys retire when their pair completes.
+	delegateStarted  map[string]bool
+	delegateAppended map[string]bool
 	// delegateHeldEnds holds end-marker text for dispatches whose end
 	// update ran before the start update (the saturated-queue fallback
 	// can apply an end first). delegateEndLost records dispatches whose
 	// end update could not be scheduled at all, for the turn-end sweep
-	// to settle (sweepDroppedDelegateEnds). Keys retire when their pair
+	// to settle (sweepDanglingDelegateEnds). Keys retire when their pair
 	// completes, so all three maps hold only in-flight or lost dispatches
 	// — the marker analogue of the tool ledger's per-turn records.
 	delegateHeldEnds map[string]string

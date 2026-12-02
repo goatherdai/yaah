@@ -334,8 +334,8 @@ func (t *App) HandleEvent(event agent.Event) {
 			// losses once.
 			t.sweepTurn(gen)
 			// The marker pair's own reconciliation, same turn boundary: a
-			// delegate end lost to a dropped update settles here.
-			t.sweepDroppedDelegateEnds()
+			// delegate dispatch whose end never lands settles here.
+			t.sweepDanglingDelegateEnds()
 			t.setActivity(activity.Idle, "")
 			// The response renders only when neither the stop echo's
 			// flush nor this flush painted it: the streamed buffer and

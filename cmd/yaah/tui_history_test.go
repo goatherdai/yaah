@@ -154,6 +154,26 @@ func TestTUIHistoryFromMessagesDelegateMarkers(t *testing.T) {
 		}
 	})
 
+	t.Run("empty-content error row settles failed", func(t *testing.T) {
+		// A refusal with no reason persists as an error row with empty
+		// content (yaah-77f1): the failure must survive the projection
+		// even though the error text did not.
+		items := tuiHistoryFromMessages([]types.Message{
+			delegateCall("call-d4"),
+			types.Message{
+				Role: "tool", ToolCallID: "call-d4", Name: "delegate",
+				Content: "", Outcome: types.ToolOutcomeError,
+			},
+		})
+		call := requireOneCall(t, items)
+		if !call.Delegate || !call.Failed {
+			t.Errorf("call = %+v, want a flagged failed marker row", call)
+		}
+		if call.Error != "" || call.Interrupted {
+			t.Errorf("call = %+v, want the empty error text and no interruption", call)
+		}
+	})
+
 	t.Run("no result row replays interrupted", func(t *testing.T) {
 		items := tuiHistoryFromMessages([]types.Message{delegateCall("call-d3")})
 		call := requireOneCall(t, items)

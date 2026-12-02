@@ -230,7 +230,7 @@ func TestDelegatePairingStateRetires(t *testing.T) {
 	waitForUI(t, ui, func() bool {
 		ui.delegateMu.Lock()
 		defer ui.delegateMu.Unlock()
-		return len(ui.delegateStarted) == 0 && len(ui.delegateHeldEnds) == 0
+		return len(ui.delegateStarted) == 0 && len(ui.delegateAppended) == 0 && len(ui.delegateHeldEnds) == 0
 	}, "a completed pair left its key in the pairing state")
 }
 
@@ -305,6 +305,57 @@ func TestDelegateDroppedEndBeforeDroppedStartSweptAlone(t *testing.T) {
 	onUI(t, ui, func() { blocks = len(toolBlocks(ui, "run1.1")) })
 	if blocks != 0 {
 		t.Fatalf("a delegate call created a tool block: %d", blocks)
+	}
+}
+
+// TestDelegateMissingEndSettledBySweep pins the missing-end path: a start
+// marker whose end event never arrives at all — not merely a dropped
+// update — settles at the turn boundary, mirroring the seal sweepTurn
+// performs for a still-Running block (yaah-ebhe, Robin r2).
+func TestDelegateMissingEndSettledBySweep(t *testing.T) {
+	ui := newQueuedApp(t)
+
+	ui.HandleEvent(&agent.ToolStartEvent{
+		Key: "run1.1", ID: 1, Name: "delegate",
+		Args: `{"role":"developer"}`, RawArgs: `{"role":"developer"}`,
+	})
+	waitForUI(t, ui, func() bool {
+		return textLinesMatch(plainTextLines(ui), []string{"delegate → developer"})
+	}, "the start marker never landed")
+
+	// No ToolEndEvent arrives; the turn ends.
+	ui.HandleEvent(&agent.DoneEvent{Response: "done", ContextWindow: 8000})
+
+	want := []string{"delegate → developer", "delegate → interrupted"}
+	waitForUI(t, ui, func() bool {
+		return textLinesMatch(plainTextLines(ui), want)
+	}, "the sweep did not settle the start marker with no end coming")
+
+	waitForUI(t, ui, func() bool {
+		ui.delegateMu.Lock()
+		defer ui.delegateMu.Unlock()
+		return len(ui.delegateStarted) == 0 && len(ui.delegateAppended) == 0
+	}, "the settled pair left its records in the pairing state")
+}
+
+// TestRestoreHistoryDelegateEmptyError pins the empty-error resume row: a
+// persisted refusal with no reason settles to the same failed marker the
+// live view renders, not a success (yaah-77f1, Robin r2).
+func TestRestoreHistoryDelegateEmptyError(t *testing.T) {
+	ui := New("test")
+	ui.SetHistory([]HistoryItem{
+		{
+			Kind: HistoryAssistant,
+			ToolCalls: []HistoryToolCall{
+				{ID: "call-1", Name: "delegate", Delegate: true, Failed: true},
+			},
+		},
+	})
+	ui.restoreHistory()
+
+	want := []string{"delegate → default", "delegate → failed: error"}
+	if got := plainTextLines(ui); !textLinesMatch(got, want) {
+		t.Fatalf("the empty-error delegate markers are wrong: %v", got)
 	}
 }
 

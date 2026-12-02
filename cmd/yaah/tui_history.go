@@ -138,6 +138,10 @@ func applyToolResult(hc *tui.HistoryToolCall, res types.Message, found bool) {
 		hc.Summary = toolfmt.Summary(hc.Name, hc.Args, res.Content)
 	case types.ToolOutcomeError:
 		hc.Error = res.Content
+		// Set even when the content is empty — a refusal with no reason
+		// (yaah-77f1) persists as an error row with no text, and the views
+		// that settle from Error alone must not mistake it for a success.
+		hc.Failed = true
 	case types.ToolOutcomeInterrupted, types.ToolOutcomeCancelled:
 		// Cancelled IS written by the engine (yaah-77f1.2: a call cancelled
 		// while queued for a slot, or removed by middleware for capacity);
