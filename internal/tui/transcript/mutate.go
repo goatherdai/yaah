@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/goatherdai/yaah/internal/tui/components/reasoning"
 	"github.com/goatherdai/yaah/internal/tui/components/toolblock"
 )
 
@@ -227,6 +228,105 @@ func (m *Model) SealStopEcho(gen uint64, interrupted bool) (settled, own int) {
 		m.dirty = dirtyFull
 	}
 	return settled, own
+}
+
+// ReasoningUpsert classifies what one UpsertReasoning call changed.
+type ReasoningUpsert int
+
+const (
+	// ReasoningUnchanged: the block already held exactly this text, so nothing
+	// was written and nothing needs repainting.
+	ReasoningUnchanged ReasoningUpsert = iota
+	// ReasoningCreated: the phase had no block yet, so one was appended at the
+	// tail and the caller must paint it.
+	ReasoningCreated
+	// ReasoningPainted: the block's text grew in place while its section is
+	// expanded, so its painted rows are stale and the caller must repaint.
+	ReasoningPainted
+	// ReasoningCollapsed: no repaint is scheduled — either its section is
+	// collapsed (only the label paints, which the text never changes) or the
+	// current level suppresses the item outright, as the summary and output
+	// levels do to every reasoning item. Streaming into a folded or hidden
+	// reasoning section therefore costs nothing, exactly as it did before live
+	// blocks existed: m.dirty stays clean and the painted window is not
+	// rebuilt, which is the only rebuild driver.
+	//
+	// The CACHE, however, is not the same question as the repaint. A suppressed
+	// block whose section is EXPANDED has content-dependent rows cached from the
+	// level that painted them, and that entry survives a zoom-out for any item
+	// outside the painted window — so the growth bumps the item's gen to
+	// invalidate it WITHOUT marking the model dirty (see UpsertReasoning). A
+	// future rendering that depends on the text where this class is returned (a
+	// "still thinking" marker, say) needs the same treatment: a gen bump here,
+	// never a dirty bit, or it re-wraps the window per chunk.
+	ReasoningCollapsed
+)
+
+// UpsertReasoning writes a live reasoning phase's accumulated text into its
+// block, creating the block on the phase's first update, and reports what it
+// changed. It is the live counterpart of the block history.go seeds for a
+// resumed conversation: same constructor, same seed, same theme, same
+// collapsed start — so one phase's text paints identical rows whether it
+// arrived as events or as a restored message (yaah-ztz5).
+//
+// Updates mutate the existing block rather than appending another one: a phase
+// is ONE item whose content grows, so no delta can leave a row behind in the
+// scrollback (the same in-place rule BeginStopEcho/SealStopEcho follow). The
+// block's expanded state is left untouched, so a reader who unfolded the
+// section mid-stream keeps reading it unfolded.
+func (m *Model) UpsertReasoning(id, text string) ReasoningUpsert {
+	// The scan runs BACKWARDS so the LAST block carrying the id wins, the rule
+	// SettleTool applies to a tool key. Ids are unique today, so this changes
+	// nothing observable — but a forward scan silently targets the FIRST match
+	// if that ever stops holding, and blocks are appended at the tail, so the
+	// live one is the cheap one to find.
+	for i := len(m.items) - 1; i >= 0; i-- {
+		rb := m.items[i].ReasBlock
+		if rb == nil || rb.ID() != id {
+			continue
+		}
+		if rb.Content() == text {
+			return ReasoningUnchanged
+		}
+		rb.SetContent(text)
+		// Suppression is consulted BEFORE expansion: a level that hides the
+		// item paints none of it, so an expanded block there is as invisible as
+		// a folded one and streaming into it must not re-wrap the window per
+		// chunk. Reachable whenever a reader expands a section at the detail
+		// level and then zooms out mid-stream.
+		if suppressed, expanded := m.suppressed(&m.items[i]), rb.IsExpanded(); suppressed || !expanded {
+			// Nothing visible changed here, so no repaint is scheduled and the
+			// cost invariant holds. But the item's ROWS CACHE can still hold a
+			// rendering from a level that DID paint its text: a block expanded
+			// and painted at the detail level, then zoomed out of, keeps that
+			// entry until some later wrap overwrites it — and a full repaint at
+			// the suppressed level only re-wraps the painted WINDOW, so a block
+			// the reader has scrolled away from keeps its detail-level entry
+			// untouched. Without invalidation, zooming back in is a cache HIT
+			// (same width, same gen, same level) and paints the pre-growth text.
+			//
+			// So a suppressed EXPANDED block bumps its generation. The bump is
+			// deliberately NOT paired with m.dirty: dirty is what schedules the
+			// rebuild, and a rebuild per chunk is the cost this class exists to
+			// avoid. gen alone makes the next wrap of this item re-render it,
+			// wherever that wrap comes from — SetLevel's window rebuild, a
+			// backfill, an append, a reveal: itemRows compares rowsGen to gen.
+			//
+			// A folded block needs no bump in either case: its rendering is the
+			// label alone, so a stale entry paints the same rows a fresh one
+			// would. (Inside this branch, expanded means suppressed — the
+			// disjunction above admitted it through the first term.)
+			if expanded {
+				m.items[i].gen++
+			}
+			return ReasoningCollapsed
+		}
+		m.items[i].gen++
+		m.dirty = dirtyFull
+		return ReasoningPainted
+	}
+	m.Append(ReasoningItem(reasoning.New(id, text, 0, m.theme)))
+	return ReasoningCreated
 }
 
 // SweepRunningTools seals every still-Running tool block as interrupted. The

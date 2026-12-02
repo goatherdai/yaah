@@ -147,3 +147,31 @@ func TestRender_RoundTripsCollapsedToExpanded(t *testing.T) {
 		t.Error("collapsed and expanded renders should differ")
 	}
 }
+
+// TestSetContent pins the live-capture seam (yaah-ztz5): a block's text grows
+// after construction without disturbing its identity, its expansion, or its
+// seed — so a resumed block and a streamed one render from the same fields.
+func TestSetContent(t *testing.T) {
+	th := colors.NewDarkTheme()
+	b := New("live-reason-1", "first", 0, &th)
+	b.Toggle() // the reader unfolded it mid-stream
+
+	b.SetContent("first and second")
+
+	if got := b.Content(); got != "first and second" {
+		t.Errorf("Content = %q, want the written text", got)
+	}
+	if got := b.SearchText(); got != "first and second" {
+		t.Errorf("SearchText = %q, want the written text (search reads the raw block)", got)
+	}
+	if !b.IsExpanded() {
+		t.Error("SetContent collapsed the block: it must not disturb the reader's expansion")
+	}
+	if got := b.ID(); got != "live-reason-1" {
+		t.Errorf("ID = %q, want it unchanged", got)
+	}
+	b.Toggle()
+	if got := b.Render(); got == "" {
+		t.Error("Render returned empty after SetContent")
+	}
+}

@@ -29,6 +29,16 @@ func (b *Block) SetSeed(seed float64) { b.seed = seed }
 // text, independent of the rendered/collapsed form and paint width.
 func (b *Block) SearchText() string { return b.content }
 
+// Content returns the block's raw reasoning text.
+func (b *Block) Content() string { return b.content }
+
+// SetContent replaces the block's reasoning text. A resumed block takes its
+// whole text at construction; a LIVE block grows through this setter as the
+// model thinks, which is what makes one thinking phase one block instead of
+// one block per delta (yaah-ztz5). The expanded state is untouched: a reader
+// who unfolded the section mid-stream keeps reading it unfolded.
+func (b *Block) SetContent(content string) { b.content = content }
+
 func (b *Block) Render() string { return b.RenderCtx(colors.RenderCtx{Theme: b.theme}) }
 
 // RenderCtx renders the block. ctx.Level is deliberately IGNORED at Stage A

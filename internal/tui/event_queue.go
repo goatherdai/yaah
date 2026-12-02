@@ -71,8 +71,25 @@ func (t *App) queueUpdateDrawCritical(fn func()) bool {
 
 func (t *App) queueThinkingUpdate(text string) {
 	t.coalesceMu.Lock()
+	// A delta with no phase open starts one: whatever ended the previous phase
+	// (an answer token, a tool call, the turn end) sealed it, so its text must
+	// not bleed into this block.
+	if !t.thinkingOpen {
+		t.thinkingOpen = true
+		t.thinkingPhase++
+		t.thinkingText.Reset()
+	}
+	t.thinkingText.WriteString(text)
 	t.pendingThinkingLabel = text
 	t.thinkingSeq++
+	// The phase a new slot serves is captured HERE, in the same locked section
+	// that marks the slot queued, and the closure carries it. A slot that is
+	// already pending does not re-capture (the coalesced early return below):
+	// it keeps serving the phase it was queued for. Reading the phase at
+	// service time instead let a slot queued for phase A write phase B into the
+	// transcript, because B's deltas coalesce into A's still-pending slot while
+	// A's seal write sits behind it in the queue — see runThinkingUpdate.
+	phase := t.thinkingPhase
 	if t.thinkingQueued {
 		t.coalesceMu.Unlock()
 		observability.RecordTUIQueueEvent(context.Background(), "thinking", "coalesced", t.uiQueueDepth())
@@ -82,29 +99,57 @@ func (t *App) queueThinkingUpdate(text string) {
 	t.coalesceMu.Unlock()
 
 	t.queueUpdateDraw(func() {
-		t.runThinkingUpdate()
+		t.runThinkingUpdate(phase)
 	})
 }
 
-func (t *App) runThinkingUpdate() {
+// runThinkingUpdate services the coalesced thinking slot queued for captured.
+//
+// INVARIANT: a coalesced slot serves only its originating phase. The slot
+// coalesces, so it can still be pending after the phase it was queued for is
+// sealed and a later phase has opened; the state read here is whichever phase
+// is open NOW. Writing that to the slot's block would materialise the LATER
+// phase first — the sealed phase's critical write is queued behind this slot
+// — and the blocks would paint in reverse phase order even on an unsaturated
+// FIFO. So a slot whose captured phase is no longer the current one applies
+// nothing (the sealed phase's own seal write owns its text) and re-arms itself
+// for the current phase, capturing it FRESH so the new phase gets its own
+// callback behind that seal write.
+func (t *App) runThinkingUpdate(captured uint64) {
 	t.coalesceMu.Lock()
 	label := t.pendingThinkingLabel
 	seq := t.thinkingSeq
+	phase, text := t.thinkingPhase, t.thinkingText.String()
 	t.coalesceMu.Unlock()
 
 	t.setBaseActivity(activity.Reasoning, "")
 	t.activityLine.SetPreview(label)
+	// The block capture rides the same coalesced update as the 60-rune
+	// preview: one queue slot serves both surfaces, and the coalescer's drops
+	// are what the phase's seal repairs with the full accumulated text. A
+	// stale slot writes neither the block (it belongs to another phase) nor a
+	// different preview (the preview always shows the newest delta).
+	if phase == captured {
+		t.applyReasoningText(phase, text)
+	}
 
 	t.coalesceMu.Lock()
-	if seq == t.thinkingSeq {
+	if phase == captured && seq == t.thinkingSeq {
 		t.thinkingQueued = false
 		t.coalesceMu.Unlock()
 		return
 	}
+	// Either a delta arrived while this slot was serviced (seq advanced) or
+	// the slot is stale (a later phase opened before it ran). Both re-arm, and
+	// the re-arm captures the phase open NOW, never the one this slot was
+	// queued for: re-arming with a stale phase would skip forever instead of
+	// serving the phase that owns the accumulated text. thinkingQueued stays
+	// set, so deltas arriving meanwhile coalesce into this re-armed slot.
+	rearm := t.thinkingPhase
 	t.coalesceMu.Unlock()
 
 	t.queueUpdateDraw(func() {
-		t.runThinkingUpdate()
+		t.runThinkingUpdate(rearm)
 	})
 }
 
