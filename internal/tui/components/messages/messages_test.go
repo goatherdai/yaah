@@ -78,7 +78,9 @@ func TestRender_WidthPropagation(t *testing.T) {
 	tb.Toggle()
 	wide := Render(Item{ToolBlock: tb}, colors.RenderCtx{Width: 120, Theme: &th})
 	narrow := Render(Item{ToolBlock: tb}, colors.RenderCtx{Width: 40, Theme: &th})
-	if len(wide) <= len(narrow) {
-		t.Error("wider context should produce longer output")
+	// Borderless tool output (yaah-t12a): no width-sized rule, so the pane
+	// width no longer changes the rendered block.
+	if wide != narrow {
+		t.Errorf("borderless output must not depend on width:\nwide=%q\nnarrow=%q", wide, narrow)
 	}
 }
