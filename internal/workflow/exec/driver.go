@@ -259,14 +259,7 @@ func (r *Run) commitHead(ctx context.Context) (bool, error) {
 			return false, nil
 		}
 		head := r.outstanding[0]
-		if c, ok := r.rt.Completed(head.Handle); ok {
-			r.popOutstanding()
-			err := r.Apply(AttemptCompletedEvent{
-				NodePath:   head.NodePath,
-				DispatchID: head.DispatchID,
-				Attempt:    head.Number,
-				Completion: c,
-			})
+		if committed, err := r.commitIfComplete(head); committed {
 			return true, err
 		}
 		if err := ctx.Err(); err != nil {
@@ -275,7 +268,18 @@ func (r *Run) commitHead(ctx context.Context) (bool, error) {
 		if a, timeout, ok := r.timedOut(); ok {
 			return true, r.timeoutAttempt(a, timeout)
 		}
-		if err := r.rt.Block(ctx, r.nextDeadline()); err != nil {
+		// The polls above read Completed, and the real door consumes a wake
+		// generation on every stored read (uwgz): an envelope landing between
+		// the head check and those polls retires its own wake, and nextDeadline
+		// skips the head it completed, so Block would arm on a channel nothing
+		// will ever close. Re-sample the head after the last poll and commit it
+		// here — the re-sample is load-bearing, and only a head that is still
+		// incomplete reaches Block (Robin r1 on PR #633).
+		deadline := r.nextDeadline()
+		if committed, err := r.commitIfComplete(head); committed {
+			return true, err
+		}
+		if err := r.rt.Block(ctx, deadline); err != nil {
 			if cerr := ctx.Err(); cerr != nil {
 				return true, r.stop(RunCancelled, "context ended: "+cerr.Error())
 			}
@@ -292,6 +296,26 @@ func (r *Run) commitHead(ctx context.Context) (bool, error) {
 		}
 		return true, r.abandonHead(head, "Runtime.Block returned with no completable attempt")
 	}
+}
+
+// commitIfComplete commits the head when the door holds its envelope. It is
+// commitHead's completion-commit path — the top of the commit loop and the
+// post-poll re-sample that keeps a wake consumed by a poll from stranding a
+// completed head (uwgz); clearOrphanItem (join.go) is the driver's other
+// Completed reader besides the polls, committing a decided join's drained
+// item directly.
+func (r *Run) commitIfComplete(head *Attempt) (bool, error) {
+	c, ok := r.rt.Completed(head.Handle)
+	if !ok {
+		return false, nil
+	}
+	r.popOutstanding()
+	return true, r.Apply(AttemptCompletedEvent{
+		NodePath:   head.NodePath,
+		DispatchID: head.DispatchID,
+		Attempt:    head.Number,
+		Completion: c,
+	})
 }
 
 // abandonHead ends the attempt the run cannot get news about. The node's

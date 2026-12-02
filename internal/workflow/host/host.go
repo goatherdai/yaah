@@ -112,10 +112,17 @@ type Runtime struct {
 	// replaced, so a Block already waiting cannot miss one. Close alone is not
 	// enough: a completion can land between the scheduler's Completed check and
 	// Block arming, in which case Block would wait on the replacement channel
-	// forever. storeSeq counts wakable stores and seenSeq the ones Block has
-	// already reported; Block consumes the difference under mu before arming
-	// and on every nil return. Cancelled handles are excluded from both, so a
-	// stale wake can never make a later head look completable when it is not.
+	// forever. storeSeq counts wakable stores and seenSeq the ones the
+	// scheduler has already observed — through a Block wait or through a
+	// Completed read (a head commit at the top of the driver loop, an orphan
+	// drain, a deadline poll): the scheduler consumes envelopes outside Block
+	// too, and a wake for news it has already observed would be reported to a
+	// later Block as fresh with nothing left to act on — the stale wake whose
+	// "no completable attempt" nil aborted healthy runs (uwgz). Block consumes
+	// the difference under mu before arming and on every nil return; Completed
+	// consumes the generation of every envelope it reports. Cancelled handles
+	// are excluded from both, so a stale wake can never make a later head look
+	// completable when it is not.
 	wake     chan struct{}
 	storeSeq uint64
 	seenSeq  uint64
@@ -238,10 +245,30 @@ func (rt *Runtime) Start(ctx context.Context, d exec.Dispatch) (exec.Handle, err
 // Completed reports the stored envelope for a started attempt. The answer is
 // stable once given, which is what lets the scheduler poll the head of its
 // dispatch order until that attempt's turn to commit arrives.
+//
+// Reading a stored envelope also consumes its wake generation: the scheduler
+// observes completions through this call — a head commit, clearOrphanItem's
+// drain of a decided join's item, a deadline poll — not only through Block,
+// and a wake for an envelope the scheduler has already observed would hand a
+// later Block news nobody can act on. That is the stale wake whose nil with
+// nothing completable made the driver abort healthy heads with
+// "Runtime.Block returned with no completable attempt" (uwgz). The consume is
+// coarse — it syncs to the current storeSeq, and it fires on any stored read,
+// including a cancelled handle's late envelope, which carries no generation of
+// its own — because any generation it absorbs belongs to an attempt the
+// scheduler polls every cycle through this same call, so its news cannot be
+// lost, only its redundant wake. The one discipline this imposes on a caller
+// that arms Block after polling: re-sample the attempt it waits on after the
+// last poll, or a wake its own poll consumed could strand a completed head on
+// a channel nothing will close — commitHead's post-poll re-sample is that
+// discipline (Robin r1 on PR #633).
 func (rt *Runtime) Completed(h exec.Handle) (exec.Completion, bool) {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	c, ok := rt.completions[h.DispatchID]
+	if ok {
+		rt.seenSeq = rt.storeSeq
+	}
 	return c, ok
 }
 
@@ -255,7 +282,8 @@ func (rt *Runtime) Completed(h exec.Handle) (exec.Completion, bool) {
 // returns immediately; a store that lands after arming closes the channel this
 // wait holds. A nil therefore means either a real completion is available to
 // re-sample or a deadline elapsed; every nil path consumes the generation it
-// consumed the wait for, so a later head never sees a stale wake.
+// consumed the wait for, and Completed consumes the generation of every
+// envelope it reports, so a later head never sees a stale wake.
 func (rt *Runtime) Block(ctx context.Context, until time.Time) error {
 	rt.mu.Lock()
 	if rt.storeSeq > rt.seenSeq {

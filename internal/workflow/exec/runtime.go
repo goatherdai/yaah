@@ -104,7 +104,10 @@ type Runtime interface {
 	// has finished. It must not block, and its answer must be stable: an
 	// attempt once reported complete stays complete, because the scheduler
 	// polls the oldest outstanding attempt until its turn to commit comes
-	// and must not lose a completion it looked at early.
+	// and must not lose a completion it looked at early. A real adapter may
+	// retire the wake a Block would report for an envelope this call returns:
+	// a caller that polls Completed and then arms Block must re-sample the
+	// attempt it waits on after its last poll, which the driver does.
 	Completed(h Handle) (Completion, bool)
 
 	// Block waits until at least one started attempt has become completable,
