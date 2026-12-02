@@ -361,16 +361,38 @@ func (l *linearity) incoming(n *ir.Node) []*ir.Node {
 // flow out beside its effect — a settle's on_conflict: skip is not modelled
 // there, it counts as naming its set — and the next unguarded join drops that
 // skip alternative, so p's edge may be the only one still carrying the open
-// token of a settle that was skipped. And one that reaches its peer only
-// through n: n sits between them on every path, so the peer's entry never
-// folded p's exit. A peer that reaches p back the same way closes a cycle in
-// which neither can claim to have waited for the other.
+// token of a settle that was skipped. The exemption covers a node whose body
+// carries a guard as well (see hasWhen): a container's exit is its body's last
+// exit, so the skip alternative leaves under the container's own name. And
+// one that reaches its peer only through n: n sits between them on every
+// path, so the peer's entry never folded p's exit. A peer that reaches p back
+// the same way closes a cycle in which neither can claim to have waited for
+// the other.
 func (l *linearity) subsumed(p, n *ir.Node) bool {
-	if p.When != nil {
+	if hasWhen(p) {
 		return false
 	}
 	for _, q := range l.preds[n] {
 		if q != p && l.reachableAvoiding(p, q, n) && !l.reachableAvoiding(q, p, n) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasWhen reports whether n or, transitively, any node in its body carries a
+// `when:` guard. compute takes a container's exit from its body's last exit,
+// so a guard on the body's last node hands the container the same skip
+// alternative the guard hands that node; any guard in the body counts, the
+// conservative reading. The answer is a property of the graph alone, never of
+// a run, which is what lets propagate filter the predecessors once per node
+// (entryPreds) and keep the result through the rounds.
+func hasWhen(n *ir.Node) bool {
+	if n.When != nil {
+		return true
+	}
+	for _, b := range n.Body {
+		if b != nil && hasWhen(b) {
 			return true
 		}
 	}
@@ -385,11 +407,11 @@ func (l *linearity) reachableAvoiding(from, to, avoid *ir.Node) bool {
 	for len(stack) > 0 {
 		n := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		if n == to {
-			return true
-		}
 		if seen[n] {
 			continue
+		}
+		if n == to {
+			return true
 		}
 		seen[n] = true
 		stack = append(stack, l.succs[n]...)

@@ -195,6 +195,9 @@ func TestSeededRepairArmSettlesOnEveryArm(t *testing.T) {
 		leaks []string
 		sub   string
 		seq   string
+		// anchors are further WF021 paths the row must report, pinned by
+		// location alone: a second leak beside the one leaks words.
+		anchors []string
 	}{
 		{
 			name:   "each arm disposes of the source",
@@ -226,6 +229,8 @@ func TestSeededRepairArmSettlesOnEveryArm(t *testing.T) {
 			leaks: []string{"steps.land_b.proposals"},
 			sub:   "already disposed of on the paths reaching it",
 			seq:   strings.Join([]string{CodeWF021, CodeWF021, CodeWF022, CodeWF023}, " "),
+			// The repair itself is left unsettled: the second WF021.
+			anchors: []string{"steps.repair"},
 		},
 		{
 			name: "nothing disposes of the source",
@@ -266,6 +271,9 @@ func TestSeededRepairArmSettlesOnEveryArm(t *testing.T) {
 				if tc.sub != "" && !strings.Contains(d.Message, tc.sub) {
 					t.Errorf("WF021 message = %q, want it to contain %q", d.Message, tc.sub)
 				}
+			}
+			for _, p := range tc.anchors {
+				findingAt(t, diags, CodeWF021, p)
 			}
 		})
 	}
@@ -313,7 +321,7 @@ func assertSeededArmProof(t *testing.T, proof *SettlementProof) {
 // still a leak, and a later settle that catches it is still a double settle on
 // the paths that did run the guard.
 func TestWhenGuardedSettleKeepsItsSkipAlternative(t *testing.T) {
-	steps := `  on_abort: halt
+	build := `  on_abort: halt
   params:
     task: { type: string }
   steps:
@@ -322,7 +330,8 @@ func TestWhenGuardedSettleKeepsItsSkipAlternative(t *testing.T) {
       role: developer
       lane: proposal
       prompt: build it
-    - id: land
+`
+	steps := build + `    - id: land
       kind: settle
       needs: [build]
       when: { from: params.task, equals: land }
@@ -356,6 +365,34 @@ func TestWhenGuardedSettleKeepsItsSkipAlternative(t *testing.T) {
     - { id: done, kind: emit, value: ok }
     - { id: n, kind: emit, needs: [arm, land, verify], value: ok }
 `
+	// looped moves the guarded settle to the end of a loop body. compute takes
+	// a container's exit from its body's last exit, so the loop hands on the
+	// skip alternative while carrying no guard of its own, and the filter used
+	// to read it as plain and drop its edge at the union the way it once
+	// dropped the settle's.
+	looped := build + `    - id: loop
+      kind: loop
+      needs: [build]
+      max_iterations: 1
+      body:
+        - id: land
+          kind: settle
+          proposals: { from: steps.build.output }
+          action: apply
+          on_empty: fail
+          when: { from: params.task, equals: land }
+    - { id: r, kind: emit, needs: [loop], value: ok }
+    - id: pick
+      kind: branch
+      needs: [r]
+      on: params.task
+      cases:
+        - { value: land, then: arm }
+      default: done
+    - { id: arm, kind: emit, value: ok }
+    - { id: done, kind: emit, value: ok }
+    - { id: n, kind: emit, needs: [loop, arm], value: ok }
+`
 	cases := []struct {
 		name string
 		doc  string
@@ -379,6 +416,12 @@ func TestWhenGuardedSettleKeepsItsSkipAlternative(t *testing.T) {
 		{
 			name: "a subsumed predecessor still carries the skip at a guarded union",
 			doc:  steps + subsumer,
+			at:   "steps.build",
+			sub:  "never settled on every reachable path",
+		},
+		{
+			name: "a guarded settle ending a loop body keeps its skip alternative",
+			doc:  looped,
 			at:   "steps.build",
 			sub:  "never settled on every reachable path",
 		},
