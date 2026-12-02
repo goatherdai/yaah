@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.256.0](https://github.com/goatherdai/yaah/compare/v0.255.0...v0.256.0) (2026-12-02)
+
+
+### Features
+
+* **tui:** zoom level 4 full tool results via structured spool seam — Stage D1 of yaah-74ff ([#625](https://github.com/goatherdai/yaah/issues/625)) ([f403a05](https://github.com/goatherdai/yaah/commit/f403a05f7553f1a32debcf252ca672a6f052fbdc))
+
 ## [0.255.0](https://github.com/goatherdai/yaah/compare/v0.254.0...v0.255.0) (2026-12-02)
 
 
