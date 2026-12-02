@@ -40,7 +40,7 @@ func zoomFixture(t *testing.T) (*Model, *Pane) {
 	tb.SetRawArgs(`{"command":"mytool --raw-args"}`)
 	tb.Seal(toolblock.Done, "mytool \u00b7 done", "MYTOOL-RESULT-BODY", time.Second)
 	m.Append(ToolItem(tb))
-	m.Append(ReasoningItem(reasoning.Settled("r1", "MYTOOL-REASONING-BODY", &th)))
+	m.Append(ReasoningItem(reasoning.New("r1", "MYTOOL-REASONING-BODY", reasoning.Done, &th)))
 	m.Append(MarkdownItem("Wrapping is bounded by the window."))
 
 	p := NewPane(m)

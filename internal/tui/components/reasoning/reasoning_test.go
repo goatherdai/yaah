@@ -18,9 +18,14 @@ import (
 // colour the theme holds.
 func hexTagCount(s string) int { return strings.Count(s, "[#") }
 
-func TestNew_IsRunningAndCollapsed(t *testing.T) {
+// TestNew_RunningIsTheLiveShape pins the live shape: the caller that builds a
+// block for a streaming phase passes Running, and the block stays collapsed with
+// the id and text it was handed. The state is an ARGUMENT of the one constructor
+// (yaah-u8pf review), so this test and its Done sibling below pin the two states
+// a caller can ask for instead of two constructors.
+func TestNew_RunningIsTheLiveShape(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := New("r1", "some reasoning", &th)
+	b := New("r1", "some reasoning", Running, &th)
 	if b == nil {
 		t.Fatal("New returned nil")
 	}
@@ -33,20 +38,21 @@ func TestNew_IsRunningAndCollapsed(t *testing.T) {
 	// The live shape: a block created for a streaming phase is RUNNING until its
 	// phase seals.
 	if !b.IsRunning() {
-		t.Error("New must build a running block")
+		t.Error("a Running block must report running")
 	}
 	if got := b.S(); got != Running {
 		t.Errorf("state = %v, want Running", got)
 	}
 }
 
-// TestSettled_IsDone pins the resumed shape: a block restored from history comes
-// from a turn that already finished, so it never paints as running.
-func TestSettled_IsDone(t *testing.T) {
+// TestNew_DoneIsTheResumedShape pins the resumed shape: a block restored from
+// history comes from a turn that already finished, so it never paints as
+// running — and it keeps the stored text it was given.
+func TestNew_DoneIsTheResumedShape(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := Settled("history-reason-0", "restored thinking", &th)
+	b := New("history-reason-0", "restored thinking", Done, &th)
 	if b.IsRunning() {
-		t.Error("Settled must not build a running block")
+		t.Error("a Done block must not report running")
 	}
 	if got := b.S(); got != Done {
 		t.Errorf("state = %v, want Done", got)
@@ -58,7 +64,7 @@ func TestSettled_IsDone(t *testing.T) {
 
 func TestFinish(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := New("r1", "reasoning", &th)
+	b := New("r1", "reasoning", Running, &th)
 	if !b.Finish() {
 		t.Fatal("Finish on a running block reported no change")
 	}
@@ -74,7 +80,7 @@ func TestFinish(t *testing.T) {
 
 func TestToggle(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := New("r1", "reasoning", &th)
+	b := New("r1", "reasoning", Running, &th)
 	if b.IsExpanded() {
 		t.Error("should start collapsed")
 	}
@@ -93,7 +99,7 @@ func TestToggle(t *testing.T) {
 // label — in that order, so it reads as `▶ 🧠 Reasoning` beside `▶ 🔧 bash`.
 func TestRenderCollapsed_RunningPaintsChevronAndBrain(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := New("r1", "some reasoning", &th)
+	b := New("r1", "some reasoning", Running, &th)
 	out := b.Render()
 	if !strings.Contains(out, Icon) {
 		t.Errorf("running header lost the brain icon %q: %q", Icon, out)
@@ -121,7 +127,7 @@ func TestRenderCollapsed_RunningPaintsChevronAndBrain(t *testing.T) {
 // glyph a Done tool block paints, in the same position.
 func TestRenderCollapsed_DonePaintsCompletedCheck(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := Settled("history-reason-0", "some reasoning", &th)
+	b := New("history-reason-0", "some reasoning", Done, &th)
 	out := b.Render()
 	if !strings.Contains(out, "✓") {
 		t.Errorf("settled header lost the completed check: %q", out)
@@ -144,7 +150,7 @@ func TestRender_HeaderUsesOneThemeColor(t *testing.T) {
 	t.Run("theme colour reaches the header", func(t *testing.T) {
 		th := base
 		th.Reasoning = "#123456"
-		out := New("r1", "body", &th).Render()
+		out := New("r1", "body", Running, &th).Render()
 		if !strings.Contains(out, "[#123456]") {
 			t.Errorf("header does not carry the theme's reasoning colour: %q", out)
 		}
@@ -158,7 +164,7 @@ func TestRender_HeaderUsesOneThemeColor(t *testing.T) {
 
 	t.Run("rainbow is gone in every state", func(t *testing.T) {
 		th := base
-		for _, b := range []*Block{New("r1", "body", &th), Settled("r2", "body", &th)} {
+		for _, b := range []*Block{New("r1", "body", Running, &th), New("r2", "body", Done, &th)} {
 			if got := hexTagCount(b.Render()); got != 1 {
 				t.Errorf("state %v paints %d hex colour tags, want exactly 1: %q", b.S(), got, b.Render())
 			}
@@ -170,7 +176,7 @@ func TestRender_HeaderUsesOneThemeColor(t *testing.T) {
 			if got := th.ReasoningHex(); got == "" {
 				t.Errorf("%s theme has no reasoning colour", name)
 			}
-			if out := New("r1", "body", &th).Render(); !strings.Contains(out, "["+th.ReasoningHex()+"]") {
+			if out := New("r1", "body", Running, &th).Render(); !strings.Contains(out, "["+th.ReasoningHex()+"]") {
 				t.Errorf("%s theme's reasoning colour never reached the header: %q", name, out)
 			}
 		}
@@ -182,7 +188,7 @@ func TestRender_HeaderUsesOneThemeColor(t *testing.T) {
 // no │ gutter, no ─ rule, no ╰ closing rule.
 func TestRenderExpanded_IsBorderless(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := Settled("r1", "the model thought about this\nand then some", &th)
+	b := New("r1", "the model thought about this\nand then some", Done, &th)
 	b.Toggle()
 	out := b.Render()
 
@@ -215,7 +221,7 @@ func TestRenderExpanded_IsBorderless(t *testing.T) {
 // which is the rule the tool block's args and results already follow.
 func TestRenderExpanded_EscapesBrackets(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := Settled("r1", "see [red] and [1]", &th)
+	b := New("r1", "see [red] and [1]", Done, &th)
 	b.Toggle()
 	out := b.Render()
 	if hexTagCount(out) != 1 {
@@ -230,7 +236,7 @@ func TestRenderExpanded_EscapesBrackets(t *testing.T) {
 // share: the reader's toggle, or the zoom ladder's detail rung.
 func TestShowsBody(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := Settled("r1", "body", &th)
+	b := New("r1", "body", Done, &th)
 	tests := []struct {
 		level int
 		want  bool
@@ -259,7 +265,7 @@ func TestShowsBody(t *testing.T) {
 // what the detail rung adds — there is no rung that exists to reveal the block.
 func TestRenderCtx_LevelDrivesTheBody(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := Settled("r1", "REASONING-BODY-TOKEN", &th)
+	b := New("r1", "REASONING-BODY-TOKEN", Done, &th)
 
 	summary := b.RenderCtx(colors.RenderCtx{Theme: &th, Level: colors.LevelSummary})
 	if !strings.Contains(summary, Label) {
@@ -282,7 +288,7 @@ func TestRenderCtx_LevelDrivesTheBody(t *testing.T) {
 // its own: the body follows the manual toggle without a level change.
 func TestRenderCtx_ToggleExpandsAtTheDefaultLevel(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := Settled("r1", "TOGGLE-BODY-TOKEN", &th)
+	b := New("r1", "TOGGLE-BODY-TOKEN", Done, &th)
 	rctx := colors.RenderCtx{Theme: &th, Level: colors.LevelSummary}
 	if got := b.RenderCtx(rctx); strings.Contains(got, "TOGGLE-BODY-TOKEN") {
 		t.Fatalf("the body painted before the toggle: %q", got)
@@ -295,7 +301,7 @@ func TestRenderCtx_ToggleExpandsAtTheDefaultLevel(t *testing.T) {
 
 func TestRenderCtx_ZeroWidth(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := Settled("r1", "content", &th)
+	b := New("r1", "content", Done, &th)
 	b.Toggle()
 	// Width sizes nothing in the borderless shape; the render must not depend on
 	// it (a width-sized rule was the box the shape dropped).
@@ -309,7 +315,7 @@ func TestRenderCtx_ZeroWidth(t *testing.T) {
 func TestNoColor_HeaderHasNoTags(t *testing.T) {
 	th := colors.NewDarkTheme()
 	th.NoColor = true
-	out := New("r1", "reasoning", &th).Render()
+	out := New("r1", "reasoning", Running, &th).Render()
 	if strings.Contains(out, "[#") || strings.Contains(out, "[-") {
 		t.Errorf("NoColor render should not contain tags, got %q", out)
 	}
@@ -320,7 +326,7 @@ func TestNoColor_HeaderHasNoTags(t *testing.T) {
 
 func TestExpandedContent_Multiline(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := Settled("r1", "line1\nline2\nline3", &th)
+	b := New("r1", "line1\nline2\nline3", Done, &th)
 	b.Toggle()
 	out := b.Render()
 	for _, want := range []string{"line1", "line2", "line3"} {
@@ -334,7 +340,7 @@ func TestExpandedContent_Multiline(t *testing.T) {
 // phase stays a blank row rather than becoming an indented empty one.
 func TestExpandedContent_BlankLineSurvives(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := Settled("r1", "para one\n\npara two", &th)
+	b := New("r1", "para one\n\npara two", Done, &th)
 	b.Toggle()
 	lines := strings.Split(b.Render(), "\n")
 	if len(lines) != 4 {
@@ -347,7 +353,7 @@ func TestExpandedContent_BlankLineSurvives(t *testing.T) {
 
 func TestRender_RoundTripsCollapsedToExpanded(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := Settled("r1", "content", &th)
+	b := New("r1", "content", Done, &th)
 	collapsed := b.Render()
 	b.Toggle()
 	expanded := b.Render()
@@ -366,7 +372,7 @@ func TestRender_RoundTripsCollapsedToExpanded(t *testing.T) {
 // state — so a resumed block and a streamed one render from the same fields.
 func TestSetContent(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := New("live-reason-1", "first", &th)
+	b := New("live-reason-1", "first", Running, &th)
 	b.Toggle() // the reader unfolded it mid-stream
 
 	b.SetContent("first and second")

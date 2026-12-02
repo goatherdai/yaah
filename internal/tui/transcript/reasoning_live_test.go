@@ -270,7 +270,7 @@ func TestUpsertReasoning_PaintsLikeAResumedBlock(t *testing.T) {
 	// The resumed shape: what history.go seeds for one assistant turn's
 	// reasoning. A resumed block is always SETTLED.
 	resumed := NewModel(&th)
-	resumed.Append(ReasoningItem(reasoning.Settled("history-reason-0", phaseText, &th)))
+	resumed.Append(ReasoningItem(reasoning.New("history-reason-0", phaseText, reasoning.Done, &th)))
 
 	// The live block must be sealed too: the seal is the state transition that
 	// makes a live block paint what a resumed one paints (▶ → ✓). Nothing else
@@ -419,7 +419,7 @@ func TestReasoning_SeparatesWithBlankRows(t *testing.T) {
 
 	first := toolblock.New("t1", "bash", `{"command":"ls"}`, &th)
 	m.Append(ToolItem(first))
-	m.Append(ReasoningItem(reasoning.New("live-reason-1", "a thought", &th)))
+	m.Append(ReasoningItem(reasoning.New("live-reason-1", "a thought", reasoning.Running, &th)))
 	second := toolblock.New("t2", "read", `{"path":"/x"}`, &th)
 	m.Append(ToolItem(second))
 	m.Repaint(80)
@@ -456,6 +456,45 @@ func TestReasoning_SeparatesWithBlankRows(t *testing.T) {
 		}
 		if blankRow(tight.Rows()[second-1]) {
 			t.Errorf("two tool blocks were separated by a blank row: %q", tight.Rows()[second-1])
+		}
+	})
+
+	// A TEXT neighbour brings a blank row of its own — EmitItem opens a text item
+	// with a separator and closes it with the blank hand-off row — so the space
+	// between a text item and a reasoning header is TWO blank rows, where a tool
+	// neighbour gets one. That asymmetry is the documented shape rather than a
+	// doubled separator: it is exactly why the reasoning item owns its own pair
+	// (see messages.EmitItem) instead of borrowing a row from each neighbour, and
+	// pinning it here keeps a future "tighten the spacing" edit from silently
+	// flattening the stream back to tool-only spacing.
+	t.Run("a text neighbour contributes its own blank row", func(t *testing.T) {
+		padded := NewModel(&th)
+		padded.Append(TextItem("TEXT-NEIGHBOUR"))
+		padded.Append(ReasoningItem(reasoning.New("live-reason-1", "a thought", reasoning.Running, &th)))
+		padded.Repaint(80)
+		reasonRow, ok := padded.ItemRow(1)
+		if !ok {
+			t.Fatal("the reasoning item is outside the painted window")
+		}
+		rows := padded.Rows()
+		// The item's first row is its own leading separator, so the header is the
+		// row after it.
+		header := reasonRow + 1
+		if got := lolcat.StripTags(rows[header]); !strings.Contains(got, "Reasoning") {
+			t.Fatalf("the reasoning header is not the row after the item's separator: %q", got)
+		}
+		if !blankRow(rows[reasonRow]) {
+			t.Errorf("the reasoning item's own separator row is not blank: %q", rows[reasonRow])
+		}
+		// The text item's hand-off row sits directly above it: two blank rows in
+		// all, and the row before them is the neighbour's text — which is what
+		// makes the count exactly two rather than "at least one".
+		if !blankRow(rows[header-2]) {
+			t.Errorf("the text item's hand-off row is not blank: %q", rows[header-2])
+		}
+		if blankRow(rows[header-3]) {
+			t.Errorf("three blank rows stand between the text item and the header: the text "+
+				"neighbour must contribute exactly one: %q", rows[header-3])
 		}
 	})
 }

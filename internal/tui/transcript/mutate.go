@@ -475,7 +475,7 @@ func (m *Model) UpsertReasoning(id, text string) ReasoningUpsert {
 		m.dirty = dirtyFull
 		return ReasoningPainted
 	}
-	m.Append(ReasoningItem(reasoning.New(id, text, m.theme)))
+	m.Append(ReasoningItem(reasoning.New(id, text, reasoning.Running, m.theme)))
 	return ReasoningCreated
 }
 
@@ -513,6 +513,49 @@ func (m *Model) FinishReasoning(id string) bool {
 		return true
 	}
 	return false
+}
+
+// SweepRunningReasoning settles every still-Running reasoning block at the turn
+// boundary and reports how many it sealed. It is the reasoning sibling of
+// SweepRunningTools, and it exists for the same reason (yaah-u8pf review): the
+// phase seal is a queued write, and a queue saturated past every fallback runner
+// and waiter token drops it — see App.sealThinking's retry rationale. The
+// residual TEXT loss that leaves behind is already counted where it was
+// observed, but the STATE has no other repair: without this sweep the block
+// paints its running chevron (▶) for the rest of the session while no later
+// event can ever settle it. The turn is over, so nothing can still be growing.
+//
+// It reports a count rather than the sealed ids the tool sweep returns, because
+// there is nothing to attribute: a reasoning block has no turn-stamped ledger
+// (a dropped phase is counted at the drop site, and there is no end event whose
+// loss could be matched against a block), so the count IS the whole report.
+//
+// Suppression is honoured the way FinishReasoning honours it: below the level
+// that paints reasoning the sealed block owes no repaint, so its generation
+// still bumps — the rows cache may hold a higher-level rendering — but the model
+// is not marked dirty for it. The caller decides whether its own paint layer
+// still needs a refresh; App.sweepTurn marks it, mirroring the tool sweep.
+func (m *Model) SweepRunningReasoning() int {
+	sealed := 0
+	dirty := false
+	for i := range m.items {
+		rb := m.items[i].ReasBlock
+		if rb == nil || !rb.IsRunning() {
+			continue
+		}
+		if !rb.Finish() {
+			continue
+		}
+		sealed++
+		m.items[i].gen++
+		if !m.suppressed(&m.items[i]) {
+			dirty = true
+		}
+	}
+	if dirty {
+		m.dirty = dirtyFull
+	}
+	return sealed
 }
 
 // SweepRunningTools seals every still-Running tool block as interrupted. The

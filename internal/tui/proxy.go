@@ -357,7 +357,9 @@ func (t *App) HandleEvent(event agent.Event) {
 			// event coming — the turn is over. Sweep it to a terminal
 			// state with an interrupted marker instead of leaving a
 			// permanent chevron (yaah-ebhe), and attribute this turn's
-			// losses once.
+			// losses once. The same boundary settles stray reasoning
+			// (sweepTurn), whose seal write is droppable in exactly the
+			// same way.
 			t.sweepTurn(gen)
 			// The marker pair's own reconciliation, same turn boundary: a
 			// delegate dispatch whose end never lands settles here.

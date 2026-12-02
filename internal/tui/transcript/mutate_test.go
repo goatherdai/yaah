@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/tui/colors"
+	"github.com/goatherdai/yaah/internal/tui/components/reasoning"
 	"github.com/goatherdai/yaah/internal/tui/components/toolblock"
 )
 
@@ -77,6 +78,69 @@ func TestSweepRunningTools_MarksDirty(t *testing.T) {
 	if strings.Contains(m.PaintedText(), "▶") {
 		t.Fatalf("swept block still painted with the running chevron: %q", m.PaintedText())
 	}
+}
+
+// TestSweepRunningReasoning pins the reasoning half of the turn-end seal
+// (yaah-u8pf review). A phase's seal is the only thing that turns its running
+// chevron into the completed check, and it is a QUEUED write a saturated queue
+// can drop past both fallbacks — so a block still Running when the turn ends has
+// no later event that could ever settle it. The sweep is the recovery seam, and
+// the assertion is on the PAINTED glyph, not the state field: a sweep that
+// flipped the enum without invalidating the rows would leave the chevron on
+// screen, which is the whole defect.
+func TestSweepRunningReasoning(t *testing.T) {
+	th := colors.NewDarkTheme()
+	m := NewModel(&th)
+	stray := reasoning.New("live-reason-1", "STRAY-PHASE-TEXT", reasoning.Running, &th)
+	sealed := reasoning.New("live-reason-0", "already sealed", reasoning.Done, &th)
+	m.Append(ReasoningItem(sealed))
+	m.Append(ReasoningItem(stray))
+	m.Repaint(80)
+	if got := m.PaintedText(); !strings.Contains(got, "▶") {
+		t.Fatalf("the fixture did not paint a running reasoning block: %q", got)
+	}
+
+	if got := m.SweepRunningReasoning(); got != 1 {
+		t.Fatalf("the sweep settled %d reasoning block(s), want 1", got)
+	}
+	if stray.IsRunning() {
+		t.Error("the stray block is still running after the sweep")
+	}
+	m.Repaint(80) // the refresh a dirty flag schedules in production
+	if got := m.PaintedText(); strings.Contains(got, "▶") {
+		t.Fatalf("the swept block still paints the running chevron: %q", got)
+	}
+	if got := m.PaintedText(); !strings.Contains(got, "✓") {
+		t.Fatalf("the swept block did not paint the completed check: %q", got)
+	}
+
+	// Idempotent: the turn-end path can reach the sweep more than once (the
+	// DoneEvent's own, and the saturation fallback's direct call).
+	if got := m.SweepRunningReasoning(); got != 0 {
+		t.Fatalf("a second sweep settled %d block(s), want 0", got)
+	}
+
+	// At the output level the block is suppressed, so the sweep must settle the
+	// STATE without claiming a repaint — and the repair must still be visible
+	// once the reader zooms back in.
+	t.Run("settles a suppressed block without painting it", func(t *testing.T) {
+		suppressed := NewModel(&th)
+		suppressed.SetLevel(colors.LevelOutput)
+		stray := reasoning.New("live-reason-2", "SUPPRESSED-PHASE", reasoning.Running, &th)
+		suppressed.Append(ReasoningItem(stray))
+		suppressed.Repaint(80)
+		if got := suppressed.PaintedText(); strings.Contains(got, "Reasoning") {
+			t.Fatalf("the fixture painted a suppressed reasoning block: %q", got)
+		}
+		if got := suppressed.SweepRunningReasoning(); got != 1 {
+			t.Fatalf("the sweep settled %d suppressed block(s), want 1", got)
+		}
+		suppressed.SetLevel(colors.LevelDetail)
+		suppressed.Repaint(80)
+		if got := suppressed.PaintedText(); !strings.Contains(got, "✓") || strings.Contains(got, "▶") {
+			t.Fatalf("the zoomed-in block did not paint the recovered check: %q", got)
+		}
+	})
 }
 
 // stopEchoTest is one stop line the way the App builds it: the pending

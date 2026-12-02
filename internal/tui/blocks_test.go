@@ -2,6 +2,9 @@ package tui
 
 import (
 	"testing"
+
+	"github.com/goatherdai/yaah/internal/tui/components/reasoning"
+	"github.com/goatherdai/yaah/internal/tui/transcript"
 )
 
 func TestAddReasoningBlock(t *testing.T) {
@@ -23,6 +26,28 @@ func TestAddReasoningBlock(t *testing.T) {
 	}
 	if ui.tr.ItemAt(0).ReasBlock.ID() != "reason-1" {
 		t.Errorf("Expected reasoningBlock ID to be 'reason-1', got %q", ui.tr.ItemAt(0).ReasBlock.ID())
+	}
+}
+
+// TestSweepStuckToolBlocks_SettlesStrayReasoning pins the SEAM rather than the
+// model method (yaah-u8pf review): the turn-end reconciliation is the only place
+// that knows a turn ended, so it is what has to settle a reasoning block whose
+// seal write was dropped past both queue fallbacks. A model-level sweep with no
+// caller would leave the running chevron on screen; this test fails if the
+// wiring in App.sweepTurn is removed, which is exactly the half a model test
+// cannot see.
+func TestSweepStuckToolBlocks_SettlesStrayReasoning(t *testing.T) {
+	ui := New("test")
+	stray := reasoning.New("live-reason-1", "a phase whose seal was dropped", reasoning.Running, ui.Theme)
+	ui.tr.Append(transcript.ReasoningItem(stray))
+
+	ui.SweepStuckToolBlocks()
+
+	if stray.IsRunning() {
+		t.Fatal("the turn-end sweep left a stray reasoning block running (permanent ▶)")
+	}
+	if got := stray.S(); got != reasoning.Done {
+		t.Fatalf("stray reasoning state = %v, want Done", got)
 	}
 }
 

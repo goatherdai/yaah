@@ -51,19 +51,17 @@ type Block struct {
 	theme    *colors.Theme
 }
 
-// New builds a RUNNING block — the live shape. UpsertReasoning creates blocks
-// through it, and Finish is what settles one.
-func New(id, content string, th *colors.Theme) *Block {
-	return &Block{id: id, content: content, state: Running, theme: th}
-}
-
-// Settled builds a settled block — the resumed shape (history.go seeds these)
-// and what a live block becomes at its seal. A resumed block is always settled:
-// the transcript it comes from only ever holds phases that already finished. The
-// name is Settled rather than Done because Done already names the State it
-// starts in.
-func Settled(id, content string, th *colors.Theme) *Block {
-	return &Block{id: id, content: content, state: Done, theme: th}
+// New builds a block in state: the ONE constructor, with the lifecycle stage
+// as an argument rather than behind a second constructor (yaah-u8pf review).
+// Two constructors differing only in an enum let a caller reach the wrong one
+// silently — the resumed path taking the live one would paint a permanent
+// chevron — so the state is spelled at every call site and the compiler asks
+// for the choice: the live stream opens a block Running (UpsertReasoning), and
+// a resumed or synthesised section is born Done (history.go,
+// App.AddReasoningBlock), because a transcript only ever holds phases that
+// already finished.
+func New(id, content string, state State, th *colors.Theme) *Block {
+	return &Block{id: id, content: content, state: state, theme: th}
 }
 
 func (b *Block) Toggle()          { b.expanded = !b.expanded }
@@ -126,9 +124,13 @@ func (b *Block) RenderCtx(ctx colors.RenderCtx) string {
 }
 
 // glyph is the running indicator the tool blocks use (▶ while running, ✓ once
-// settled). Reasoning has those two states and no third: it cannot fail, and a
-// block still open at turn end is sealed by the same event that ends the turn,
-// so there is no interrupted rendering to draw.
+// settled). Reasoning has those two states and no third: it cannot fail and it
+// has no end event to be late, so there is no error or interrupted glyph. A
+// block still Running at turn end is not drawn as interrupted either — the
+// turn-end sweep settles it to Done (transcript.Model.SweepRunningReasoning),
+// the same boundary that seals a tool whose end never arrived (yaah-u8pf
+// review). That sweep, not the renderer, is what makes a stray running block a
+// repairable transient rather than a permanent chevron.
 func (b *Block) glyph() string {
 	if b.state == Done {
 		return "✓"

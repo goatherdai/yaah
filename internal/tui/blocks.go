@@ -20,12 +20,12 @@ import (
 // (delegate_marker.go).
 
 // AddReasoningBlock creates a reasoning block and appends it to the
-// transcript. The block is created SETTLED: this API appends content that is
+// transcript. The block is created DONE: this API appends content that is
 // already complete (a resumed or synthesised section), while the live path
 // streams into a running block through transcript.Model.UpsertReasoning and
 // settles it at the phase seal (yaah-u8pf).
 func (t *App) AddReasoningBlock(id, content string) {
-	rb := reasoning.Settled(id, content, t.Theme)
+	rb := reasoning.New(id, content, reasoning.Done, t.Theme)
 	t.tr.Append(transcript.ReasoningItem(rb))
 	t.markDirty()
 }
@@ -187,14 +187,17 @@ func (t *App) settleToolEnd(gen uint64, key string, end transcript.ToolEnd) {
 	t.loadToolSpill(key)
 }
 
-// SweepStuckToolBlocks seals every still-Running tool block as interrupted and
-// attributes this turn's losses. It is the turn-end reconciliation.
+// SweepStuckToolBlocks seals every still-Running tool block as interrupted,
+// settles any stray running reasoning block, and attributes this turn's tool
+// losses. It is the turn-end reconciliation, and it returns the number of TOOL
+// blocks it sealed (the tool ledger's unit of account).
 func (t *App) SweepStuckToolBlocks() int {
 	return t.sweepTurn(t.turnGen.Load())
 }
 
-// sweepTurn closes generation gen: seal what is Running, attribute each loss
-// exactly once, and retire the records the sweep is responsible for.
+// sweepTurn closes generation gen: seal what is Running (tool blocks and
+// reasoning blocks alike), attribute each tool loss exactly once, and retire the
+// records the sweep is responsible for.
 //
 // The sweep can run while a start from this same turn is still in flight — the
 // critical fallback runs the reconciliation directly, ahead of a start still
@@ -205,6 +208,16 @@ func (t *App) SweepStuckToolBlocks() int {
 func (t *App) sweepTurn(gen uint64) int {
 	entries := t.ledger.closeTurn(gen)
 	sealed := t.tr.SweepRunningTools()
+	// The reasoning sweep rides the SAME turn boundary, and deliberately not a
+	// separate one (yaah-u8pf review): a phase's seal is a queued write that a
+	// saturated queue can drop past both fallbacks, and the state transition is
+	// the one part of that loss no later event repairs — without this the block
+	// paints a running chevron for the rest of the session. Placed here, the
+	// sweep covers every entry into the turn-end reconciliation, including the
+	// saturation fallback's direct SweepStuckToolBlocks call, which is exactly
+	// the state a dropped seal leaves behind. It contributes nothing to the
+	// tool orphan accounting: reasoning blocks have no turn-stamped ledger.
+	sealedReasoning := t.tr.SweepRunningReasoning()
 
 	for _, key := range sealed {
 		// Attribute to the drop when a record explains this seal, so a loss
@@ -231,7 +244,7 @@ func (t *App) sweepTurn(gen uint64) int {
 		}
 		t.recordToolOrphan(orphanKindSwept)
 	}
-	if len(sealed) > 0 {
+	if len(sealed) > 0 || sealedReasoning > 0 {
 		t.markDirty()
 	}
 	return len(sealed)
