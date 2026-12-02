@@ -23,8 +23,8 @@ type RenderCtx struct {
 // The transcript zoom ladder: each level is a superset of the one below.
 //
 //	0 Output     prompts and model markdown text only
-//	1 Summary    + one-line tool blocks (the default; pre-ladder rendering minus reasoning)
-//	2 Detail     + reasoning blocks and dispatch markers
+//	1 Summary    + one-line tool blocks, the reasoning HEADER, and turn markers (the default)
+//	2 Detail     + reasoning BODIES and dispatch markers
 //	3 Full       + expanded tool arguments and folded (truncated) tool results
 //	4 Everything + the full tool result, read from the result's spill file
 const (
@@ -35,11 +35,15 @@ const (
 	LevelEverything = 4
 )
 
-// DefaultLevel is the rung a fresh session paints: the pre-ladder rendering
-// with ONE deliberate exception — reasoning sections are detail content now
-// (LevelDetail and up), where before the ladder a resumed session painted
-// them collapsed. A user who never zooms sees the conversation and tool rows
-// as before, and reaches reasoning at level 2 (:zoom 2 or the zoom-in key).
+// DefaultLevel is the rung a fresh session paints: the conversation, one-line
+// tool blocks, and a line per reasoning phase.
+//
+// A reasoning block is a TOOL-LIKE item, so its one-line header is SUMMARY
+// content (yaah-u8pf) — the ladder does not exist to reveal reasoning, and no
+// rung's job is "show the reasoning block". What the detail rung adds is the
+// phase's BODY, which Ctrl+R also unfolds at any level; a reader who never zooms
+// therefore sees that the model reasoned (⟳/✓ header, sitting in the stream
+// beside the tool rows) without the text of it.
 const DefaultLevel = LevelSummary
 
 // MaxLevel is the top rung of the ladder.
@@ -60,8 +64,9 @@ func ClampLevel(n int) int {
 	return n
 }
 
-// LevelName returns the short human name of a zoom level, for the activity
-// row's indicator and the :zoom refusals.
+// LevelName returns the short human name of a zoom level, for the info pane's
+// "Zoom:" indicator row (the ladder's only surface) and the :zoom command's
+// own feedback.
 func LevelName(n int) string {
 	switch ClampLevel(n) {
 	case LevelOutput:

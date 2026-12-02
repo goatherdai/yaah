@@ -8,6 +8,7 @@ import (
 	"github.com/buchenberg/tviewmd"
 	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/goatherdai/yaah/internal/tui/components/messages"
+	"github.com/goatherdai/yaah/internal/tui/lolcat"
 )
 
 // layout.go — the row model: Repaint turns the painted window into
@@ -83,7 +84,7 @@ func (m *Model) appendRows(w, n int, stats *Stats) {
 		if it.IsPrompt {
 			m.anchors = append(m.anchors, Anchor{Item: i, Row: len(m.rows), Text: it.Prompt})
 		}
-		m.rows = append(m.rows, m.itemRows(i, w)...)
+		m.rows = append(m.rows, m.itemRowsJoined(i, w, true)...)
 	}
 	stats.WrapDur = time.Since(wrapStart)
 	assembleStart := time.Now()
@@ -138,7 +139,7 @@ func (m *Model) rebuild(w, n int, stats *Stats) {
 		if it.IsPrompt {
 			m.anchors = append(m.anchors, Anchor{Item: i, Row: len(m.rows), Text: it.Prompt})
 		}
-		m.rows = append(m.rows, m.itemRows(i, w)...)
+		m.rows = append(m.rows, m.itemRowsJoined(i, w, i > start)...)
 	}
 	m.itemsEnd = len(m.rows)
 	m.rows = append(m.rows, m.seamBottomRows(n-end, w)...)
@@ -178,6 +179,40 @@ func (m *Model) itemRows(i, w int) []string {
 	return lines
 }
 
+// blankPaintedRow reports whether a painted row carries no visible text. A blank
+// source line wraps to a row that may still carry the active color tag, so the
+// tags are stripped before the emptiness test (the same rule the tests use).
+func blankPaintedRow(row string) bool { return strings.TrimSpace(lolcat.StripTags(row)) == "" }
+
+// itemRowsJoined returns item i's wrapped rows with its leading blank row
+// dropped when that blank would DOUBLE a separator a reasoning block already
+// painted (yaah-u8pf). A reasoning item owns a blank row on each side so it
+// stands out; a text item also opens with a blank of its own, so at a
+// reasoning↔text boundary the two stack into two blank rows. The reader asked
+// for a SINGLE line of space around the reasoning block, so at any boundary
+// where either neighbour is a reasoning block and the previous painted item
+// ends in a blank, this item's leading blank is dropped — the previous item's
+// trailing blank is the one separator that remains. Tool↔tool (no leading
+// blank, tight) and text↔text (neither is reasoning) are untouched, and a
+// reasoning block beside a tool keeps its own blank because the tool paints no
+// leading blank to double it. prevPainted is false at the window's first item,
+// whose predecessor is not in the painted rows (the seam owns that boundary).
+func (m *Model) itemRowsJoined(i, w int, prevPainted bool) []string {
+	rows := m.itemRows(i, w)
+	if !prevPainted || i == 0 || len(rows) == 0 || !blankPaintedRow(rows[0]) {
+		return rows
+	}
+	prev := &m.items[i-1]
+	cur := &m.items[i]
+	if prev.ReasBlock == nil && cur.ReasBlock == nil {
+		return rows
+	}
+	if len(prev.rows) == 0 || !blankPaintedRow(prev.rows[len(prev.rows)-1]) {
+		return rows
+	}
+	return rows[1:]
+}
+
 // itemTagged emits the item's rendered tagged form. Markdown items render
 // through RenderMarkdown at display width (cached); the emission itself is
 // messages.EmitItem — the single source shared by painting and any future
@@ -214,10 +249,15 @@ func (m *Model) itemTagged(it *Item, w int) string {
 // LevelOutput keeps only what the level is for: the prompts and the model's
 // own markdown, so a session can be read as a conversation. Everything else —
 // tool blocks, reasoning, and the chrome markers (notices, turn markers, the
-// stop echo) — is suppressed. LevelSummary keeps today's rendering minus the
-// reasoning sections, which are detail content and appear at LevelDetail.
-// Per-section gating (args, results) is the block renderers' business, not
-// this one's.
+// stop echo) — is suppressed. Every level above it paints every item, and
+// per-item detail (a reasoning body, tool args and results) is the block
+// renderers' business, not this one's.
+//
+// A reasoning block used to be hidden at LevelSummary as well, on the theory
+// that it was detail content. It is a TOOL-LIKE block now, and the default rung
+// paints its one-line header, so no level exists solely to reveal the block and
+// scrolling a session at the default verbosity shows where the model reasoned
+// (yaah-u8pf). What the higher rungs add is its BODY.
 func (m *Model) suppressed(it *Item) bool {
 	switch m.level {
 	case colors.LevelOutput:
@@ -225,8 +265,6 @@ func (m *Model) suppressed(it *Item) bool {
 		// non-prompt, non-markdown items, so the last disjunct already covers
 		// them; naming them keeps the intent readable if a future item is both.
 		return it.ToolBlock != nil || it.ReasBlock != nil || (!it.IsPrompt && !it.Markdown)
-	case colors.LevelSummary:
-		return it.ReasBlock != nil
 	}
 	return false
 }

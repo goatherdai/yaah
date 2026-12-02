@@ -10,12 +10,15 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/tui/colors"
+	"github.com/goatherdai/yaah/internal/tui/components/reasoning"
 )
 
-// reasoning_live_test.go — Stage C of the zoom ladder at the app level
-// (yaah-74ff, yaah-ztz5): ThinkingEvent deltas captured into ONE reasoning
-// block per thinking phase, painted at zoom 2+, hidden below it, toggled by
-// Ctrl+R, and rendered exactly like the block a resume seeds for the same text.
+// reasoning_live_test.go — the live reasoning path at the app level (Stage C of
+// yaah-74ff, yaah-ztz5; tool-like blocks from yaah-u8pf): ThinkingEvent deltas
+// captured into ONE reasoning block per thinking phase, whose HEADER paints at
+// the default zoom level as a running (⟳) or completed (✓) tool-like line, whose
+// body the detail rung or Ctrl+R reveals, and which paints exactly like the
+// block a resume seeds once its phase has sealed.
 //
 // Every "visible" assertion reads PAINTED CELLS through the simulation screen
 // (yaah-k4y9's rule on this ladder): a block's field content proves nothing
@@ -111,10 +114,13 @@ func peekReasoningTexts(ui *App) ([]string, bool) {
 // activityRow returns the painted row carrying the activity line (the one that
 // shows the reasoning preview). Painted cells, not the widget's field: the
 // preview only counts if it reaches the screen.
+//
+// The reasoning BLOCK's header names the section too, so the block row is
+// excluded: the activity line is the row without the block's brain icon.
 func activityRow(t *testing.T, rows []string) string {
 	t.Helper()
 	for _, r := range rows {
-		if strings.Contains(r, "Reasoning") {
+		if strings.Contains(r, "Reasoning") && !strings.Contains(r, reasoning.Icon) {
 			return r
 		}
 	}
@@ -122,54 +128,117 @@ func activityRow(t *testing.T, rows []string) string {
 	return ""
 }
 
-// blockRows returns the painted rows of every EXPANDED reasoning section — the
-// header through its footer — clipped to the transcript's content width. It is
-// the comparable unit for the live-versus-resumed convergence check: the rows
-// around the section belong to the rest of the session, and everything to the
-// right of the message column belongs to the info pane, whose content reflects
-// per-app state (provider, usage) that has nothing to do with the block.
-func blockRows(rows []string, width int) []string {
+// reasoningHeaderRows returns the painted rows carrying a reasoning block's
+// header. The brain icon is the discriminator: it is on the header and nowhere
+// else on screen (the activity line has no icon, and a tool block names a tool).
+func reasoningHeaderRows(rows []string) []string {
 	var out []string
-	collecting := false
 	for _, r := range rows {
-		if strings.Contains(r, "▼ Reasoning") {
-			collecting = true
-		}
-		if !collecting {
-			continue
-		}
-		runes := []rune(r)
-		if width > 0 && len(runes) > width {
-			runes = runes[:width]
-		}
-		out = append(out, string(runes))
-		if strings.Contains(r, "╰") {
-			collecting = false
+		if strings.Contains(r, reasoning.Icon) && strings.Contains(r, reasoning.Label) {
+			out = append(out, r)
 		}
 	}
 	return out
 }
 
-// TestLiveReasoning_PaintsAtDetailLevelsOnly pins the ladder gate for a LIVE
-// block: it is a reasoning item, so the summary and output levels suppress it
-// whole and the detail level paints it collapsed.
-func TestLiveReasoning_PaintsAtDetailLevelsOnly(t *testing.T) {
+// blockRows returns the painted rows of every reasoning section — the header
+// plus the body below it, clipped to the transcript's content width. It is the
+// comparable unit for the live-versus-resumed convergence check: the rows around
+// the section belong to the rest of the session, and everything to the right of
+// the message column belongs to the info pane, whose content reflects per-app
+// state (provider, usage) that has nothing to do with the block.
+//
+// The section ends at the blank separator row that follows it (messages.EmitItem
+// hands every reasoning block one). The blank test runs on the CLIPPED row, not
+// on the screen row: a blank conversation row still carries the info pane at the
+// right margin, so the raw row never trims to empty and an unclipped test would
+// run on to the input box. The fixtures here hold no blank line inside a phase
+// body, so the first blank row after header+body is the section's end.
+func blockRows(rows []string, width int) []string {
+	var out []string
+	collecting := false
+	for _, r := range rows {
+		runes := []rune(r)
+		if width > 0 && len(runes) > width {
+			runes = runes[:width]
+		}
+		row := string(runes)
+		if strings.Contains(r, reasoning.Icon) && strings.Contains(r, reasoning.Label) {
+			collecting = true
+		} else if collecting && len(out) >= 2 && strings.TrimSpace(row) == "" {
+			break
+		}
+		if !collecting {
+			continue
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+// TestLiveReasoning_HeaderPaintsAtTheDefaultLevel is requirement 6 of
+// yaah-u8pf: the reasoning HEADER is a tool-like line, so it paints at the
+// DEFAULT zoom level — no rung exists solely to reveal the block — and it
+// carries the running chevron while its phase streams and the completed check
+// once the phase seals. The BODY is the detail rung's (or Ctrl+R's) addition.
+func TestLiveReasoning_HeaderPaintsAtTheDefaultLevel(t *testing.T) {
 	ui, paint := livePaintedApp(t)
+	if got := ui.tr.Level(); got != colors.DefaultLevel {
+		t.Fatalf("the fixture starts at level %d, want the default %d", got, colors.DefaultLevel)
+	}
+
+	// RUNNING: the phase is open, so the header paints the running chevron.
 	ui.HandleEvent(&agent.ThinkingEvent{Text: "consider the seam"})
 	waitReasoningBlocks(t, ui, "consider the seam")
-
-	if got := screenText(paint()); strings.Contains(got, "▶") {
-		t.Fatalf("the default (summary) level painted the live reasoning block:\n%s", got)
+	headers := reasoningHeaderRows(paint())
+	if len(headers) != 1 {
+		t.Fatalf("the default level painted %d reasoning headers, want exactly 1", len(headers))
+	}
+	if !strings.Contains(headers[0], "⟳") {
+		t.Fatalf("the running header lost its chevron: %q", headers[0])
+	}
+	if strings.Contains(headers[0], "✓") {
+		t.Fatalf("a running phase painted the completed check: %q", headers[0])
+	}
+	if !strings.Contains(headers[0], reasoning.Icon) {
+		t.Fatalf("the header lost its brain icon: %q", headers[0])
 	}
 
+	// DONE: the answer token seals the phase, and the same header becomes the
+	// completed check a Done tool block paints. Sealing first is also what takes
+	// the text off the activity line, so the body assertion below is about the
+	// transcript and not about the preview.
+	ui.HandleEvent(&agent.TokenDeltaEvent{Text: "the answer"})
+	rows := paint()
+	headers = reasoningHeaderRows(rows)
+	if len(headers) != 1 {
+		t.Fatalf("the seal painted %d reasoning headers, want exactly 1", len(headers))
+	}
+	if !strings.Contains(headers[0], "✓") {
+		t.Fatalf("the sealed header lost the completed check: %q", headers[0])
+	}
+	if strings.Contains(headers[0], "⟳") {
+		t.Fatalf("the sealed header still paints the running chevron: %q", headers[0])
+	}
+	if got := screenText(rows); strings.Contains(got, "consider the seam") {
+		t.Fatalf("the default level painted the reasoning body:\n%s", got)
+	}
+
+	// The BODY is what the detail rung adds — no toggle needed there.
 	onUI(t, ui, func() { ui.setZoomLevel(colors.LevelDetail) })
-	if got := screenText(paint()); !strings.Contains(got, "▶ Reasoning") {
-		t.Fatalf("zoom 2 did not paint the live reasoning block:\n%s", got)
+	if got := screenText(paint()); !strings.Contains(got, "consider the seam") {
+		t.Fatalf("the detail level did not paint the reasoning body:\n%s", got)
 	}
 
+	// The output rung still hides the block whole: level 0 is prompts and the
+	// model's own text.
 	onUI(t, ui, func() { ui.setZoomLevel(colors.LevelOutput) })
-	if got := screenText(paint()); strings.Contains(got, "▶") {
-		t.Fatalf("the output level painted the live reasoning block:\n%s", got)
+	rows = paint()
+	if got := reasoningHeaderRows(rows); len(got) != 0 {
+		t.Fatalf("the output level painted the reasoning header: %q", got)
+	}
+	if got := screenText(rows); strings.Contains(got, "consider the seam") {
+		t.Fatalf("the output level painted the reasoning body:\n%s", got)
 	}
 }
 
@@ -181,7 +250,8 @@ func TestLiveReasoning_PaintsAtDetailLevelsOnly(t *testing.T) {
 // copy of the whole phase.
 func TestLiveReasoning_GrowsInPlaceWithoutDuplicates(t *testing.T) {
 	ui, paint := livePaintedApp(t)
-	onUI(t, ui, func() { ui.setZoomLevel(colors.LevelDetail) })
+	// The default rung: there the body is folded, so "the collapsed block paints
+	// no body" is a claim about the header-only rendering.
 
 	ui.HandleEvent(&agent.ThinkingEvent{Text: "alpha "})
 	ui.HandleEvent(&agent.ThinkingEvent{Text: "beta "})
@@ -197,10 +267,13 @@ func TestLiveReasoning_GrowsInPlaceWithoutDuplicates(t *testing.T) {
 	// Seal before expanding: the activity line also shows the last delta
 	// while thinking, and this assertion counts painted occurrences.
 	ui.HandleEvent(&agent.TokenDeltaEvent{Text: "the answer"})
-	onUI(t, ui, func() { ui.toggleAllReasoning() })
+	onUI(t, ui, func() {
+		ui.setZoomLevel(colors.LevelDetail) // the body, without a toggle
+		ui.toggleAllReasoning()
+	})
 
 	got := screenText(paint())
-	if n := strings.Count(got, "▼ Reasoning"); n != 1 {
+	if n := len(reasoningHeaderRows(paint())); n != 1 {
 		t.Fatalf("three deltas painted %d reasoning sections, want 1:\n%s", n, got)
 	}
 	if n := strings.Count(got, "alpha beta gamma"); n != 1 {
@@ -231,8 +304,17 @@ func TestLiveReasoning_SealedByTheAnswer(t *testing.T) {
 	ui.HandleEvent(&agent.ThinkingEvent{Text: "second phase"})
 	waitReasoningBlocks(t, ui, "first phase", "second phase")
 
-	if got := screenText(paint()); strings.Count(got, "▶ Reasoning") != 2 {
-		t.Fatalf("two phrases did not paint two reasoning blocks:\n%s", got)
+	rows := paint()
+	headers := reasoningHeaderRows(rows)
+	if len(headers) != 2 {
+		t.Fatalf("two phases did not paint two reasoning blocks:\n%s", screenText(rows))
+	}
+	// The first sealed (the answer token bounded it), the second is still open.
+	if !strings.Contains(headers[0], "✓") {
+		t.Errorf("the sealed first phase did not paint the completed check: %q", headers[0])
+	}
+	if !strings.Contains(headers[1], "⟳") {
+		t.Errorf("the still-open second phase did not paint the chevron: %q", headers[1])
 	}
 }
 
@@ -255,14 +337,20 @@ func TestLiveReasoning_TurnEndDoesNotDuplicate(t *testing.T) {
 	if got := reasoningBlockTexts(t, ui); len(got) != 1 || got[0] != "thought before the turn ended" {
 		t.Fatalf("the turn end changed the reasoning blocks: %q", got)
 	}
-	if got := screenText(paint()); strings.Count(got, "▶ Reasoning") != 1 {
-		t.Fatalf("the turn end painted a duplicate reasoning block:\n%s", got)
+	if rows := paint(); len(reasoningHeaderRows(rows)) != 1 {
+		t.Fatalf("the turn end painted a duplicate reasoning block:\n%s", screenText(rows))
+	}
+	// The turn end SEALS the open phase, so the block settles to the completed
+	// check rather than keeping a chevron nothing will ever retire.
+	if headers := reasoningHeaderRows(paint()); !strings.Contains(headers[0], "✓") {
+		t.Fatalf("the turn end left the block painting as running: %q", headers[0])
 	}
 
 	ui.HandleEvent(&agent.ThinkingEvent{Text: "thought after the turn ended"})
 	waitReasoningBlocks(t, ui, "thought before the turn ended", "thought after the turn ended")
-	if got := screenText(paint()); strings.Count(got, "▶ Reasoning") != 2 {
-		t.Fatalf("a delta after the turn end extended the sealed phase instead of opening a new one:\n%s", got)
+	if rows := paint(); len(reasoningHeaderRows(rows)) != 2 {
+		t.Fatalf("a delta after the turn end extended the sealed phase instead of opening a new one:\n%s",
+			screenText(rows))
 	}
 }
 
@@ -286,8 +374,8 @@ func TestLiveReasoning_ClearDropsTheOpenPhase(t *testing.T) {
 	if got := reasoningBlockTexts(t, ui); len(got) != 0 {
 		t.Fatalf(":clear let the open phase seal its pre-clear text into the emptied transcript: %q", got)
 	}
-	if got := screenText(paint()); strings.Contains(got, "▶ Reasoning") {
-		t.Fatalf(":clear left a reasoning block painted:\n%s", got)
+	if rows := paint(); len(reasoningHeaderRows(rows)) != 0 {
+		t.Fatalf(":clear left a reasoning block painted:\n%s", screenText(rows))
 	}
 
 	// A delta after the clear opens a FRESH phase holding only its own text.
@@ -327,8 +415,9 @@ func TestLiveReasoning_ClearDropsTheOpenPhase(t *testing.T) {
 // the key reaches.
 func TestLiveReasoning_CtrlRTogglesTheBlock(t *testing.T) {
 	ui, paint := livePaintedApp(t)
-	onUI(t, ui, func() { ui.setZoomLevel(colors.LevelDetail) })
-
+	// The DEFAULT level on purpose: there the body is folded, so the toggle is
+	// the only thing that can reveal it (at the detail rung the level already
+	// expands bodies and the toggle would prove nothing).
 	ui.HandleEvent(&agent.ThinkingEvent{Text: "toggle-visible-body"})
 	ui.HandleEvent(&agent.TokenDeltaEvent{Text: "the answer"})
 	waitReasoningBlocks(t, ui, "toggle-visible-body")
@@ -462,9 +551,11 @@ func TestLiveReasoning_LiveBlockIsAdditionalToRestoredOnes(t *testing.T) {
 }
 
 // TestLiveReasoning_MatchesTheResumedRendering is Stage C's convergence
-// requirement: the same text, reached by live streaming and by a resumed
-// message, must paint the same rows. A live-only marker, a different seed or a
-// different constructor splits the two renderings and fails here.
+// requirement, extended by yaah-u8pf to the block STATE: the same text, reached
+// by live streaming and by a resumed message, must paint the same rows once the
+// live phase has sealed. The seal is the only difference the two may ever have —
+// a live-only marker, a different colour, a different constructor or a settled
+// resumed block against a running live one splits the renderings and fails here.
 func TestLiveReasoning_MatchesTheResumedRendering(t *testing.T) {
 	const phaseText = "the seam converges"
 
@@ -474,7 +565,6 @@ func TestLiveReasoning_MatchesTheResumedRendering(t *testing.T) {
 	live.HandleEvent(&agent.ThinkingEvent{Text: "converges"})
 	live.HandleEvent(&agent.TokenDeltaEvent{Text: "the answer"})
 	waitReasoningBlocks(t, live, phaseText)
-	onUI(t, live, func() { live.toggleAllReasoning() })
 
 	resumed, resumedPaint := livePaintedApp(t)
 	onUI(t, resumed, func() {
@@ -485,7 +575,6 @@ func TestLiveReasoning_MatchesTheResumedRendering(t *testing.T) {
 		}})
 		resumed.restoreHistory()
 		resumed.setZoomLevel(colors.LevelDetail)
-		resumed.toggleAllReasoning()
 	})
 
 	var width int
@@ -654,11 +743,11 @@ func TestLiveReasoning_ClearDropsThePendingSeal(t *testing.T) {
 	}
 
 	ui.toggleAllReasoning()
-	got := screenText(paintHeld(t, ui, sim))
-	if strings.Contains(got, "▶ Reasoning") || strings.Contains(got, "▼ Reasoning") {
-		t.Fatalf(":clear left a reasoning block painted at the detail level:\n%s", got)
+	rows := paintHeld(t, ui, sim)
+	if got := reasoningHeaderRows(rows); len(got) != 0 {
+		t.Fatalf(":clear left a reasoning block painted at the detail level: %q", got)
 	}
-	if strings.Contains(got, "pre-clear thought") {
+	if got := screenText(rows); strings.Contains(got, "pre-clear thought") {
 		t.Fatalf(":clear resurrected the pre-clear text:\n%s", got)
 	}
 }

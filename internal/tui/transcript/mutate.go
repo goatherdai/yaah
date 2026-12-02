@@ -383,16 +383,17 @@ const (
 	// ReasoningCreated: the phase had no block yet, so one was appended at the
 	// tail and the caller must paint it.
 	ReasoningCreated
-	// ReasoningPainted: the block's text grew in place while its section is
-	// expanded, so its painted rows are stale and the caller must repaint.
+	// ReasoningPainted: the block's body grew while it paints, so its painted
+	// rows are stale and the caller must repaint.
 	ReasoningPainted
-	// ReasoningCollapsed: no repaint is scheduled — either its section is
-	// collapsed (only the label paints, which the text never changes) or the
-	// current level suppresses the item outright, as the summary and output
-	// levels do to every reasoning item. Streaming into a folded or hidden
-	// reasoning section therefore costs nothing, exactly as it did before live
-	// blocks existed: m.dirty stays clean and the painted window is not
-	// rebuilt, which is the only rebuild driver.
+	// ReasoningCollapsed: no repaint is scheduled — either the block's body is
+	// not painting (the reader left it folded and the level is below the detail
+	// rung, so only the header paints, which the text never changes) or the
+	// current level suppresses the item outright, as the output level does to
+	// every reasoning item. Streaming into a folded or hidden reasoning section
+	// therefore costs nothing, exactly as it did before live blocks existed:
+	// m.dirty stays clean and the painted window is not rebuilt, which is the
+	// only rebuild driver.
 	//
 	// The CACHE, however, is not the same question as the repaint. A suppressed
 	// block whose section is EXPANDED has content-dependent rows cached from the
@@ -408,9 +409,10 @@ const (
 // UpsertReasoning writes a live reasoning phase's accumulated text into its
 // block, creating the block on the phase's first update, and reports what it
 // changed. It is the live counterpart of the block history.go seeds for a
-// resumed conversation: same constructor, same seed, same theme, same
-// collapsed start — so one phase's text paints identical rows whether it
-// arrived as events or as a restored message (yaah-ztz5).
+// resumed conversation: same constructor shape, same theme, same collapsed
+// start — so one phase's text paints identical rows whether it arrived as
+// events or as a restored message (yaah-ztz5), once the seal settles the
+// difference in state (FinishReasoning).
 //
 // Updates mutate the existing block rather than appending another one: a phase
 // is ONE item whose content grows, so no delta can leave a row behind in the
@@ -432,12 +434,17 @@ func (m *Model) UpsertReasoning(id, text string) ReasoningUpsert {
 			return ReasoningUnchanged
 		}
 		rb.SetContent(text)
-		// Suppression is consulted BEFORE expansion: a level that hides the
-		// item paints none of it, so an expanded block there is as invisible as
-		// a folded one and streaming into it must not re-wrap the window per
-		// chunk. Reachable whenever a reader expands a section at the detail
-		// level and then zooms out mid-stream.
-		if suppressed, expanded := m.suppressed(&m.items[i]), rb.IsExpanded(); suppressed || !expanded {
+		// Suppression is consulted BEFORE the body: a level that hides the item
+		// paints none of it, so a block there is as invisible as a folded one and
+		// streaming into it must not re-wrap the window per chunk. Reachable
+		// whenever a reader expands a section and then zooms out mid-stream.
+		//
+		// "Body paints" is the BLOCK's rule (ShowsBody): the reader's toggle, or
+		// a level at the detail rung, which auto-expands bodies. Consulting only
+		// IsExpanded here would let a level-expanded body paint stale text — the
+		// model would decide nothing visible changed while the renderer painted
+		// the growth.
+		if suppressed, body := m.suppressed(&m.items[i]), rb.ShowsBody(m.level); suppressed || !body {
 			// Nothing visible changed here, so no repaint is scheduled and the
 			// cost invariant holds. But the item's ROWS CACHE can still hold a
 			// rendering from a level that DID paint its text: a block expanded
@@ -456,20 +463,122 @@ func (m *Model) UpsertReasoning(id, text string) ReasoningUpsert {
 			// backfill, an append, a reveal: itemRows compares rowsGen to gen.
 			//
 			// A folded block needs no bump in either case: its rendering is the
-			// label alone, so a stale entry paints the same rows a fresh one
-			// would. (Inside this branch, expanded means suppressed — the
+			// header alone, so a stale entry paints the same rows a fresh one
+			// would. (Inside this branch, a painting body means suppressed — the
 			// disjunction above admitted it through the first term.)
-			if expanded {
+			if body {
 				m.items[i].gen++
 			}
 			return ReasoningCollapsed
 		}
+		// The body paints, so the growth changed visible rows: the item's
+		// generation is bumped and the next repaint is scheduled. dirtyFull is
+		// the honest classification here, and it is NOT a per-delta window
+		// re-wrap, for two reasons that a future reader deleting the comment and
+		// "optimising" it away would lose.
+		//
+		// First, the append fast path could not serve this mutation at all:
+		// canAppend requires NEW items at the TAIL (n > m.end), and an in-place
+		// growth never adds an item — so a repaint after this call rebuilds
+		// whatever the dirty bit says. Marking it dirtyFull therefore costs
+		// exactly nothing over leaving dirtyAppended behind, and pretending
+		// otherwise would only hide which path runs.
+		//
+		// Second, the rebuild's per-item work is a CACHE LOOKUP for every item
+		// whose key is unchanged: itemRows is keyed on (gen, width, level), so
+		// only the mutated item re-wraps and the rest of the rebuild is O(window)
+		// bookkeeping — row assembly and byte summing over the PAINTED window,
+		// never O(transcript). Combined with the coalescing that already fans
+		// many deltas into one repaint, a detail-level stream therefore costs one
+		// tail-item wrap per update rather than a wrap of the log.
+		// TestUpsertReasoning_DetailLevelGrowthRewrapsOnlyTheMutatedItem pins
+		// both halves: exactly one rebuild per coalesced delta, and an untouched
+		// neighbour's wrapped rows served from cache.
 		m.items[i].gen++
 		m.dirty = dirtyFull
 		return ReasoningPainted
 	}
-	m.Append(ReasoningItem(reasoning.New(id, text, 0, m.theme)))
+	m.Append(ReasoningItem(reasoning.New(id, text, reasoning.Running, m.theme)))
 	return ReasoningCreated
+}
+
+// FinishReasoning settles the live phase's block: a running block paints the
+// chevron, and the seal is what turns it into the completed check a Done tool
+// shows (yaah-u8pf). It reports whether a repaint is needed.
+//
+// The block is settled IN PLACE and never appended or re-keyed, so a sealed
+// phase stays one item whose text the seal already repaired (see
+// App.sealThinking) — this call contributes only the state transition. It is
+// idempotent, because the seal write that reaches it is retried: a second call
+// finds the block Done and repaints nothing.
+//
+// Like every reasoning mutation, the level is consulted here rather than left to
+// the renderer: at the output level the item is suppressed whole, so the seal
+// must still bump the item's generation (the rows cache may hold a
+// detail-level rendering) but must NOT mark the model dirty — a repaint at a
+// level that paints nothing is the cost the collapsed class exists to avoid.
+func (m *Model) FinishReasoning(id string) bool {
+	// Backwards for the same reason UpsertReasoning scans backwards: the live
+	// block is at the tail.
+	for i := len(m.items) - 1; i >= 0; i-- {
+		rb := m.items[i].ReasBlock
+		if rb == nil || rb.ID() != id {
+			continue
+		}
+		if !rb.Finish() {
+			return false
+		}
+		m.items[i].gen++
+		if m.suppressed(&m.items[i]) {
+			return false
+		}
+		m.dirty = dirtyFull
+		return true
+	}
+	return false
+}
+
+// SweepRunningReasoning settles every still-Running reasoning block at the turn
+// boundary and reports how many it sealed. It is the reasoning sibling of
+// SweepRunningTools, and it exists for the same reason (yaah-u8pf review): the
+// phase seal is a queued write, and a queue saturated past every fallback runner
+// and waiter token drops it — see App.sealThinking's retry rationale. The
+// residual TEXT loss that leaves behind is already counted where it was
+// observed, but the STATE has no other repair: without this sweep the block
+// paints its running chevron (⟳) for the rest of the session while no later
+// event can ever settle it. The turn is over, so nothing can still be growing.
+//
+// It reports a count rather than the sealed ids the tool sweep returns, because
+// there is nothing to attribute: a reasoning block has no turn-stamped ledger
+// (a dropped phase is counted at the drop site, and there is no end event whose
+// loss could be matched against a block), so the count IS the whole report.
+//
+// Suppression is honoured the way FinishReasoning honours it: below the level
+// that paints reasoning the sealed block owes no repaint, so its generation
+// still bumps — the rows cache may hold a higher-level rendering — but the model
+// is not marked dirty for it. The caller decides whether its own paint layer
+// still needs a refresh; App.sweepTurn marks it, mirroring the tool sweep.
+func (m *Model) SweepRunningReasoning() int {
+	sealed := 0
+	dirty := false
+	for i := range m.items {
+		rb := m.items[i].ReasBlock
+		if rb == nil || !rb.IsRunning() {
+			continue
+		}
+		if !rb.Finish() {
+			continue
+		}
+		sealed++
+		m.items[i].gen++
+		if !m.suppressed(&m.items[i]) {
+			dirty = true
+		}
+	}
+	if dirty {
+		m.dirty = dirtyFull
+	}
+	return sealed
 }
 
 // SweepRunningTools seals every still-Running tool block as interrupted. The

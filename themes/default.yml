@@ -31,6 +31,7 @@ watch_fire: "#ff00ff"
 # Tool blocks
 mcp_tool: "#cc99ff" # MCP-served tool labels (tool_colors name misses)
 tool_detail: "#888888" # tool block args/duration/result rows
+reasoning: "#cc99ff" # reasoning block header (glyph, icon, label)
 
 # Borders
 input_border: "#ff00ff"

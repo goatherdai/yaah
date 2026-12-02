@@ -26,8 +26,8 @@ Stage 1 (scrollbar) already shipped: PR #465, `f7c67294`. Re-audited at HEAD `55
 | Level | Name | Content |
 |---|---|---|
 | 0 | Output | prompts + model text only |
-| 1 | Summary (default) | + one-line tool blocks (pre-ladder rendering minus reasoning, which is detail content) |
-| 2 | Detail | + reasoning line per message, dispatch markers |
+| 1 | Summary (default) | + one-line tool blocks, the reasoning block HEADER, turn markers |
+| 2 | Detail | + reasoning BODIES, dispatch markers |
 | 3 | Full | + expanded tool args, folded (truncated) tool output |
 | 4 | Everything | + full reasoning, full results via spool, uncapped raw JSON, event lines |
 

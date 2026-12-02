@@ -74,6 +74,7 @@ type themeFile struct {
 	WatchFire yaml.Node `yaml:"watch_fire"`
 
 	MCPTool    yaml.Node `yaml:"mcp_tool"`
+	Reasoning  yaml.Node `yaml:"reasoning"`
 	ToolDetail yaml.Node `yaml:"tool_detail"`
 
 	InputBorder        yaml.Node `yaml:"input_border"`
@@ -187,6 +188,7 @@ func mergeInto(base Theme, tf *themeFile, source string) (Theme, error) {
 		{"surround_fg", tf.SurroundFg, &base.SurroundFg},
 		{"watch_fire", tf.WatchFire, &base.WatchFire},
 		{"mcp_tool", tf.MCPTool, &base.MCPTool},
+		{"reasoning", tf.Reasoning, &base.Reasoning},
 		{"tool_detail", tf.ToolDetail, &base.ToolDetail},
 		{"input_border", tf.InputBorder, &base.InputBorder},
 		{"info_pane_border", tf.InfoPaneBorder, &base.InfoPaneBorder},

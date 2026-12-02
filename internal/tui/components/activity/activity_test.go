@@ -337,3 +337,41 @@ func TestRow_SurroundBackground(t *testing.T) {
 		t.Errorf("label background = %v, want the terminal default", got)
 	}
 }
+
+// TestRow_LabelCarriesNoZoomIndicator pins the retirement (yaah-p4p5): the
+// transcript zoom level is a key/value row in the info pane's yaah section and
+// is named NOWHERE else, so this line must paint no level tag in any state —
+// busy, idle, or carrying an ephemeral toast (the three shapes the retired tag
+// used to decorate). The assertion is on the RENDERED label rather than on the
+// absence of a field: a re-added tag would land in lastLabel, and a field-only
+// check would stay green while the screen grew chrome again.
+func TestRow_LabelCarriesNoZoomIndicator(t *testing.T) {
+	r := newTestRow()
+	for _, tc := range []struct {
+		state  State
+		detail string
+	}{
+		{Idle, ""},
+		{Thinking, ""},
+		{Reasoning, ""},
+		{Responding, ""},
+		{Tool, "bash"},
+		{SubAgent, "explorer ×2"},
+		{Compacting, "12.3K→4.0K"},
+		{Approving, ""},
+		{Asking, ""},
+	} {
+		r.SetState(tc.state, tc.detail)
+		r.renderLabel()
+		if got := lolcat.StripTags(r.lastLabel); strings.Contains(strings.ToLower(got), "zoom") {
+			t.Errorf("state %v painted %q on the activity label; the zoom level belongs in the info pane", tc.state, got)
+		}
+	}
+
+	r.SetState(Idle, "")
+	r.SetEphemeral("Found at line 42")
+	r.renderLabel()
+	if got := lolcat.StripTags(r.lastLabel); strings.Contains(strings.ToLower(got), "zoom") {
+		t.Errorf("the ephemeral label carries %q; a status toast is not the ladder's indicator", got)
+	}
+}

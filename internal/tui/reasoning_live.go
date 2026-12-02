@@ -26,10 +26,11 @@ import (
 // Lifecycle, in one sentence per seam: a phase OPENS on the first delta with no
 // phase open, GROWS in place on every further delta, and SEALS on any event
 // that is not a thinking delta (sealThinking, called from HandleEvent before
-// the event's own work is queued). The rendering carries no "in progress"
-// state at all, deliberately: a live block and a resumed block with the same
-// text must paint the same rows, so there is nothing to settle at the seal
-// beyond the phase's final text.
+// the event's own work is queued). The seal is also what settles the block's
+// STATE: a block paints the tool-like running chevron until its phase seals and
+// the completed check afterwards (yaah-u8pf), which is the one live-versus-
+// resumed difference — a resumed block is always settled, and once a live phase
+// seals the two paint identically.
 
 // liveReasoningID names a live phase's block. The prefix must never collide
 // with the restored namespace ("history-reason-<i>", history.go): a live block
@@ -76,18 +77,33 @@ func (t *App) sealThinking() {
 	if phase == 0 || text == "" {
 		return
 	}
-	write := func() { t.applyReasoningText(phase, text) }
+	write := func() { t.sealReasoningPhase(phase, text) }
 	if t.queueUpdateCritical(write) {
 		return
 	}
 	// The critical write can still be refused: a queue saturated past every
 	// fallback runner and waiter token, or a shutdown. The write is idempotent
-	// (UpsertReasoning's exact-string case reports Unchanged), so one retry is
-	// free and covers a transient saturation. A second refusal leaves the block
-	// truncated at the last serviced update — that residual loss is counted by
-	// uiEventDrops at the drop site rather than recovered here, because a third
-	// attempt would only prolong the same saturation.
+	// (UpsertReasoning's exact-string case reports Unchanged, and FinishReasoning
+	// finds the block already settled), so one retry is free and covers a
+	// transient saturation. A second refusal leaves the block truncated at the
+	// last serviced update and still painting the running chevron — that residual
+	// loss is counted by uiEventDrops at the drop site rather than recovered
+	// here, because a third attempt would only prolong the same saturation.
 	t.queueUpdateCritical(write)
+}
+
+// sealReasoningPhase is the write a phase's seal runs: the whole accumulated
+// text, then the state transition that turns the running chevron into the
+// completed check (yaah-u8pf). Both go through one closure so a retried seal is
+// idempotent as a whole — the text write reports Unchanged the second time and
+// FinishReasoning reports nothing to settle.
+//
+// ORDER matters: the text goes first, because a seal can be the first write a
+// phase's block ever sees (the coalescer dropped every delta) and the state
+// transition of a block that does not exist yet has nothing to settle.
+func (t *App) sealReasoningPhase(phase uint64, text string) {
+	t.applyReasoningText(phase, text)
+	t.settleReasoning(phase)
 }
 
 // flushAnswerBeforePhase queues a flush of any buffered answer segment ahead of
@@ -174,14 +190,40 @@ func (t *App) applyReasoningText(phase uint64, text string) {
 	if phase == 0 || text == "" {
 		return
 	}
-	t.coalesceMu.Lock()
-	cutoff := t.thinkingCutoff
-	t.coalesceMu.Unlock()
-	if phase <= cutoff {
+	if t.reasoningDiscarded(phase) {
 		return
 	}
 	switch t.tr.UpsertReasoning(liveReasoningID(phase), text) {
 	case transcript.ReasoningCreated, transcript.ReasoningPainted:
 		t.markDirty()
 	}
+}
+
+// settleReasoning marks the phase's block settled and schedules the repaint its
+// state change earned. The repaint is the only visible cost of a seal — the
+// header's glyph changes (⟳ → ✓), so a block that painted nothing while it grew
+// (folded, or suppressed) still has to repaint once here.
+//
+// The :clear cutoff is the same one applyReasoningText enforces, for the same
+// reason: a seal write can be sitting on the queue when the conversation it
+// belonged to is cleared, and a settlement must not resurrect an item the clear
+// removed. It is also what makes this a no-op for a discarded phase's id — the
+// block no longer exists, so there would be nothing to find anyway.
+func (t *App) settleReasoning(phase uint64) {
+	if phase == 0 || t.reasoningDiscarded(phase) {
+		return
+	}
+	if t.tr.FinishReasoning(liveReasoningID(phase)) {
+		t.markDirty()
+	}
+}
+
+// reasoningDiscarded reports whether the :clear cutoff has retired phase. Both
+// live-reasoning writes consult it at APPLICATION time; see applyReasoningText
+// for why the check cannot live at enqueue time.
+func (t *App) reasoningDiscarded(phase uint64) bool {
+	t.coalesceMu.Lock()
+	cutoff := t.thinkingCutoff
+	t.coalesceMu.Unlock()
+	return phase <= cutoff
 }

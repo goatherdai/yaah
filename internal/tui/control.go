@@ -267,6 +267,10 @@ func (t *App) renderInfoPane() {
 		SubCompletionTokens:   subCompletion,
 		SubTotalTokens:        t.subUsage.TotalTokens,
 		SubCachedTokens:       t.subUsage.CachedTokens,
+		// Read live from the model, the render truth: the pane is the zoom
+		// ladder's only indicator, and a copied level would be a second
+		// source of truth for what the transcript is painting.
+		Zoom: t.tr.Level(),
 	}, t.Theme))
 }
 

@@ -31,9 +31,11 @@ func Format(s Info, th *colors.Theme) string {
 }
 
 // Yaah holds the top "yaah" section facts: the binary's version, whether
-// embedding is active, and the working directory the harness was launched
-// from. Cwd is empty when the caller has none to show; the row is omitted
-// then.
+// embedding is active, the transcript's zoom level, and the working directory
+// the harness was launched from. Cwd is empty when the caller has none to show;
+// the row is omitted then. Zoom has no such omission: rung 0 (output) is a real
+// level, so the zero value is a level the pane must name rather than a "not
+// set" sentinel, and the row is always painted.
 //
 // Width is the pane's usable TEXT width in cells, and it exists for the one
 // row that can outrun the pane: a working directory is routinely longer than
@@ -45,8 +47,14 @@ func Format(s Info, th *colors.Theme) string {
 type Yaah struct {
 	Version          string
 	EmbeddingEnabled bool
-	Cwd              string
-	Width            int
+	// Zoom is the transcript's current zoom level (see the colors.Level*
+	// ladder). The info pane is the ladder's ONLY indicator — deliberately a
+	// key/value row here rather than chrome on the activity line, which is
+	// transient (it blanks when idle) and therefore the wrong home for a
+	// setting the reader looks up whenever the transcript looks wrong.
+	Zoom  int
+	Cwd   string
+	Width int
 }
 
 // cwdLabel is the prefix the working-directory row renders at. A wrapped cwd's
@@ -56,17 +64,26 @@ type Yaah struct {
 const cwdLabel = "  Cwd: "
 
 // Header renders the "yaah" section at the top of the pane: a bold lowercase
-// "yaah" heading with the version, embedding status, and working directory
-// as key-value rows. Dev builds (no version baked in) render "Version: dev";
-// releases render "Version: <semver>" with the v prefix and commit suffix
-// stripped. A working directory wider than the pane wraps with a hanging
-// indent (see Yaah.Width).
+// "yaah" heading with the version, embedding status, zoom level, and working
+// directory as key-value rows. Dev builds (no version baked in) render
+// "Version: dev"; releases render "Version: <semver>" with the v prefix and
+// commit suffix stripped. A working directory wider than the pane wraps with a
+// hanging indent (see Yaah.Width).
+//
+// The zoom row reads "Zoom: <level> <name>" (e.g. "Zoom: 1 summary") and is
+// painted at EVERY level, the default included. Without that it would be
+// indistinguishable from not existing: the reader who wants to know why the
+// transcript is terse is precisely the reader who has never left the default,
+// so hiding the row there hides it from everyone who has not already worked
+// the ladder out. The level is clamped and named through colors, the ladder's
+// owner, so the row cannot drift from what the renderers honour.
 func Header(y Yaah, th *colors.Theme) string {
 	v := shortVersion(strings.TrimPrefix(y.Version, "v"))
 	switch v {
 	case "", "0.0.0", "dev", "(devel)":
 		v = "dev"
 	}
+	level := colors.ClampLevel(y.Zoom)
 	var b strings.Builder
 	b.WriteString(th.TagBold(th.Heading, "yaah\n"))
 	b.WriteString(fmt.Sprintf("  Version: %s\n", th.Tag(th.Detail, v)))
@@ -75,6 +92,7 @@ func Header(y Yaah, th *colors.Theme) string {
 	} else {
 		b.WriteString(fmt.Sprintf("  Embedding: %s\n", th.Tag(th.Dim, "inactive")))
 	}
+	b.WriteString(fmt.Sprintf("  Zoom: %s\n", th.Tag(th.Detail, fmt.Sprintf("%d %s", level, colors.LevelName(level)))))
 	if y.Cwd != "" {
 		// Control runes cannot reach the fixed-row layout or the terminal:
 		// a directory name may legally contain a newline or an ESC (which

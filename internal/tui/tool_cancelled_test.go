@@ -37,7 +37,7 @@ func TestCancelledToolEndRendersInterrupted(t *testing.T) {
 	})
 
 	waitForUI(t, ui, func() bool {
-		return strings.Contains(ui.tr.PaintedText(), "◌")
+		return strings.Contains(ui.tr.PaintedText(), "⊘")
 	}, "a cancelled end did not render the interrupted marker")
 	waitForUI(t, ui, func() bool {
 		return !strings.Contains(ui.tr.PaintedText(), "✗")
@@ -68,7 +68,7 @@ func TestCancelledEndBeforeItsStartSettlesInterrupted(t *testing.T) {
 	if n := runningToolBlocks(ui); n != 0 {
 		t.Fatalf("%d block(s) left Running", n)
 	}
-	if rendered := blocks[0].Render(); !strings.Contains(rendered, "◌") {
+	if rendered := blocks[0].Render(); !strings.Contains(rendered, "⊘") {
 		t.Errorf("block not rendered interrupted: %q", rendered)
 	}
 }

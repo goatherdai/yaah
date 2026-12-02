@@ -40,7 +40,7 @@ func zoomFixture(t *testing.T) (*Model, *Pane) {
 	tb.SetRawArgs(`{"command":"mytool --raw-args"}`)
 	tb.Seal(toolblock.Done, "mytool \u00b7 done", "MYTOOL-RESULT-BODY", time.Second)
 	m.Append(ToolItem(tb))
-	m.Append(ReasoningItem(reasoning.New("r1", "MYTOOL-REASONING-BODY", 0.25, &th)))
+	m.Append(ReasoningItem(reasoning.New("r1", "MYTOOL-REASONING-BODY", reasoning.Done, &th)))
 	m.Append(MarkdownItem("Wrapping is bounded by the window."))
 
 	p := NewPane(m)
@@ -145,10 +145,11 @@ func TestZoomLevel_Superset(t *testing.T) {
 		{"later model text", "Wrapping is bounded by the window.", colors.LevelOutput},
 		{"chrome marker", "mark: session restored", colors.LevelSummary},
 		{"tool block", "mytool", colors.LevelSummary},
-		// The reasoning SECTION appears at detail; its body needs the block
-		// expanded, which is Stage D's full-reasoning content — today the
-		// collapsed one-line label is all the level paints.
-		{"reasoning block", "Reasoning", colors.LevelDetail},
+		// The reasoning HEADER is a tool-like line now, so it paints at the
+		// default rung (yaah-u8pf); the detail rung adds its BODY. No rung
+		// exists solely to reveal the block.
+		{"reasoning header", reasoning.Label, colors.LevelSummary},
+		{"reasoning body", "MYTOOL-REASONING-BODY", colors.LevelDetail},
 		{"tool args", `"command"`, colors.LevelFull},
 		{"tool result", "MYTOOL-RESULT-BODY", colors.LevelFull},
 	}

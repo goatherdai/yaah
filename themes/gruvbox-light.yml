@@ -16,6 +16,7 @@ watch_fire: "#b16286"
 # Tool blocks
 mcp_tool: "#b16286" # MCP-served tool labels (tool_colors name misses)
 tool_detail: "#928374" # tool block args/duration/result rows
+reasoning: "#b16286" # reasoning block header (glyph, icon, label)
 input_border: "#b16286"
 info_pane_border: "#427b58"
 tasks_pane_border: "#b57614"

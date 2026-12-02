@@ -1409,14 +1409,14 @@ is the transcript zoom level the TUI opens at:
 | Level | Name | Content |
 |---|---|---|
 | 0 | output | prompts and the model's own text only |
-| 1 | summary | the default: adds one-line tool blocks and turn markers |
-| 2 | detail | adds reasoning blocks and dispatch markers |
+| 1 | summary | the default: adds one-line tool blocks, the reasoning block header and turn markers |
+| 2 | detail | adds reasoning bodies and dispatch markers |
 | 3 | full | expands tool arguments and (truncated) tool results |
-| 4 | everything | paints the bounded full tool result read from the spill file, falling back to the published truncated result when no readable spill exists; full reasoning bodies and uncapped arguments are a later stage |
+| 4 | everything | paints the bounded full tool result read from the spill file, falling back to the published truncated result when no readable spill exists; uncapped arguments are a later stage |
 
 The level is changed in the TUI with `:zoom in|out|0..4`, `ctrl+g` (zoom in)
-and `ctrl+n` (zoom out), and the activity row shows it (no tag means the
-default). **Every change is written back to this key**, so the next launch opens
+and `ctrl+n` (zoom out), and the info pane's `yaah` section shows it as a
+`Zoom: <level> <name>` row (`Zoom: 1 summary` at the default). **Every change is written back to this key**, so the next launch opens
 at the same detail; the write is a node splice that keeps every other key and
 comment in the file, committed atomically. The number is written as you asked
 for it: clamping happens on read, not on write, so hand-editing the file to `9`
@@ -1467,6 +1467,7 @@ watch_fire: "#ff00ff"           # fired-watch transcript row
 # Tool blocks
 mcp_tool: "#cc99ff"             # MCP-served tool labels (tool_colors name misses)
 tool_detail: "#888888"          # tool block args/duration/result rows
+reasoning: "#cc99ff"            # reasoning block header (glyph, icon, label)
 
 # Borders
 input_border: "#ff00ff"

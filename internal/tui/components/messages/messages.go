@@ -32,6 +32,15 @@ type Content struct {
 // emission is a self-contained tagged string: text items open with a
 // separator newline and close with the blank line that hands the next
 // item its own leading row, and block items carry their own layout.
+//
+// A reasoning block gets BOTH separators even though a tool block gets
+// neither (yaah-u8pf): its header must stand out from the blocks around it, so
+// one blank row precedes it and one follows it. The blank row that follows
+// survives the wrap: wrapTagged drops the single trailing empty element a
+// trailing newline would hand the next item, and this emission's "\n\n" is one
+// beyond that. Splitting the separation across the neighbours instead would put
+// half of it outside the item, where a suppressed neighbour (a block hidden at
+// the output level wraps to no rows) would take it away.
 func EmitItem(b *strings.Builder, item *Item, rctx colors.RenderCtx) {
 	switch {
 	case item.Text != "":
