@@ -14,7 +14,9 @@ package config
 // TUI.
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -44,7 +46,15 @@ type UIConfig struct {
 //
 // The value is written as given: the ladder's bounds belong to the TUI
 // (colors.ClampLevel), which is where every caller gets the level from, and a
-// value outside 0..4 clamps back into range on the next startup read anyway.
+// value outside 0..4 clamps back into range on the next startup read anyway. So
+// the file keeps the number it was handed; clamping is a READ-side concern.
+//
+// The write is a read-modify-write of the whole document, so two yaah instances
+// writing this file concurrently resolve last-writer-wins: the later commit
+// carries its own view of every other key, and an edit the other instance made
+// in between is lost. That is acceptable for a display preference written on a
+// keypress — this is not a general-purpose config editor, and it is no
+// substitute for editing the file by hand.
 func SetUIZoom(path string, zoom int) error {
 	doc, err := readConfigNode(path)
 	if err != nil {
@@ -53,7 +63,7 @@ func SetUIZoom(path string, zoom int) error {
 
 	mapping := doc.Content[0]
 	if mapping.Kind != yaml.MappingNode {
-		return fmt.Errorf("config root is not a mapping")
+		return fmt.Errorf("write config: the config root is not a mapping")
 	}
 
 	ui := findValueByKey(mapping, "ui")
@@ -69,23 +79,47 @@ func SetUIZoom(path string, zoom int) error {
 		// decoder reads it as "no preferences set".
 		toMapping(ui)
 	case ui.Kind != yaml.MappingNode:
-		return fmt.Errorf("config key `ui` is not a mapping")
+		return fmt.Errorf("write config: the config key `ui` is not a mapping")
 	}
 
 	setIntKey(ui, "zoom", zoom)
-	return writeConfigNodeAtomic(path, doc)
+	// One prefix for everything this function refuses or fails with: the status
+	// line the TUI paints reads "zoom 3 full — not saved: write config: <why>",
+	// so a shape refusal and an I/O failure must not arrive spelled differently.
+	if err := writeConfigNodeAtomic(path, doc); err != nil {
+		return fmt.Errorf("write config: %w", err)
+	}
+	return nil
 }
 
 // writeConfigNodeAtomic marshals doc and replaces path with it atomically: a
 // temp file in the same directory, synced and renamed over the target, so an
-// interrupted write leaves either the old file or the complete new one and
-// never a truncated config.
+// interrupted write never leaves a truncated config — the file holds either the
+// old bytes or the complete new ones. That is CONTENT atomicity, not crash
+// durability: the rename is not followed by a directory fsync, so a crash in
+// that window can still leave the temp file orphaned beside the target (the gap
+// is in internal/atomicfile and filed as a follow-up).
+//
+// The write preserves the target's IDENTITY instead of replacing it:
+//
+//   - A symlinked config.yaml is written THROUGH the link. Renaming over the
+//     link path would put a regular file where the link was, quietly unhooking
+//     a dotfiles setup on the first zoom keypress; mcp.go's os.WriteFile already
+//     writes through a link, so this path must not regress it.
+//   - An existing file keeps its permission bits. A config carrying provider
+//     credentials is routinely 0600, and handing back a 0644 inode on every
+//     keypress would loosen it; 0644 applies only when the file is created
+//     fresh (CreateTemp's own 0600 would be too tight for the shared case).
 //
 // It is the writeConfigNode mcp.go should be using; that file still writes in
 // place (the migration is a separate follow-up, so its behaviour is unchanged
 // here).
 func writeConfigNodeAtomic(path string, doc *yaml.Node) error {
-	dir := filepath.Dir(path)
+	target, err := resolveWriteTarget(path)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(target)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -93,40 +127,77 @@ func writeConfigNodeAtomic(path string, doc *yaml.Node) error {
 	if err != nil {
 		return fmt.Errorf("marshal config: %w", err)
 	}
-	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp*")
+	// The mode the committed file should carry: its own when it already exists,
+	// else the 0644 every other file yaah writes gets.
+	mode := fs.FileMode(0o644)
+	if fi, statErr := os.Stat(target); statErr == nil {
+		mode = fi.Mode().Perm()
+	}
+	f, err := os.CreateTemp(dir, "."+filepath.Base(target)+".tmp*")
 	if err != nil {
-		return fmt.Errorf("write config: %w", err)
+		return err
 	}
 	tmp := f.Name()
 	// Cleanup is explicit rather than deferred: once the replace is attempted
 	// the temp file is the only copy of the new bytes, so a failed replace must
 	// not delete the write (atomicfile.ReplaceError names the path). Every
 	// failure before that point removes it — nothing has been delivered yet.
+	// A Close failure belongs here too (closing twice is harmless): the file is
+	// caught mid-flight, so its bytes were never delivered.
 	discard := func(err error) error {
 		f.Close()
 		_ = os.Remove(tmp)
 		return err
 	}
 	if _, err := f.Write(out); err != nil {
-		return discard(fmt.Errorf("write config: %w", err))
+		return discard(err)
 	}
 	// Sync before the rename: without it a crash can leave the renamed file
-	// present but empty, which atomicity against interruption does not cover.
+	// present but empty, which content atomicity against interruption does not
+	// cover.
 	if err := f.Sync(); err != nil {
-		return discard(fmt.Errorf("write config: %w", err))
+		return discard(err)
 	}
-	// CreateTemp makes the file 0600; the config file is user-readable like
-	// every other file yaah writes.
-	if err := f.Chmod(0o644); err != nil {
-		return discard(fmt.Errorf("write config: %w", err))
+	if err := f.Chmod(mode); err != nil {
+		return discard(err)
 	}
 	if err := f.Close(); err != nil {
-		return fmt.Errorf("write config: %w", err)
+		return discard(err)
 	}
-	if err := atomicfile.Replace(tmp, path); err != nil {
-		return fmt.Errorf("write config: %w", err)
+	// Not discarded on failure: at that point the temp file is the only copy of
+	// the new bytes, and atomicfile.ReplaceError names it for recovery.
+	return atomicfile.Replace(tmp, target)
+}
+
+// resolveWriteTarget follows path through any symlink, so the write lands in the
+// file the link points at and the link itself survives.
+//
+// filepath.EvalSymlinks fails on a path that does not exist, so the create-fresh
+// case falls back to the literal path. A DANGLING link is the one shape where
+// that fallback would destroy something: the rename would put a regular file
+// where the link was. Its destination is read instead — that is where the link
+// is meant to point, and writing it leaves the link intact and usable.
+func resolveWriteTarget(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		return resolved, nil
 	}
-	return nil
+	if !errors.Is(err, fs.ErrNotExist) {
+		// A link loop or an unreadable component: a rename here would either
+		// fail or land somewhere unexpected, so refuse rather than guess.
+		return "", err
+	}
+	if fi, lerr := os.Lstat(path); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+		dest, rerr := os.Readlink(path)
+		if rerr != nil {
+			return "", rerr
+		}
+		if !filepath.IsAbs(dest) {
+			dest = filepath.Join(filepath.Dir(path), dest)
+		}
+		return dest, nil
+	}
+	return path, nil
 }
 
 // setIntKey sets mapping[key] to the integer n. An existing pair is mutated in

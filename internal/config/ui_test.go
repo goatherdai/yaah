@@ -7,6 +7,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -63,9 +64,10 @@ func TestLoad_UIZoom(t *testing.T) {
 	}
 }
 
-// scafoldWithUI is a config file with the shapes the writer must not disturb:
-// a leading comment, comments beside keys, a nested comment, and an unrelated
-// top-level key after `ui:`.
+// uiWriterFixture is a config file holding every shape the writer must not
+// disturb: a leading comment, comments beside keys, a comment beside the very
+// value being replaced, a nested section, and an unrelated top-level key after
+// `ui:`.
 const uiWriterFixture = `# leading comment — keep me
 providers:
   ollama:
@@ -114,6 +116,22 @@ func TestSetUIZoom_PreservesTheRestOfTheFile(t *testing.T) {
 	}
 	if strings.Contains(got, "zoom: 1") {
 		t.Errorf("written config still carries the old level:\n%s", got)
+	}
+
+	// ORDER, not just presence: a splice that moved a key would satisfy every
+	// substring above while rewriting the file's shape. Compare where the
+	// landmarks sit in the document.
+	order := []string{"# leading comment — keep me", "providers:", "agents:", "ui:", "zoom: 3", "theme: light"}
+	prev, prevName := -1, ""
+	for _, landmark := range order {
+		i := strings.Index(got, landmark)
+		if i < 0 {
+			t.Fatalf("written config lost %q:\n%s", landmark, got)
+		}
+		if i < prev {
+			t.Fatalf("%q moved ahead of %q in the written config:\n%s", landmark, prevName, got)
+		}
+		prev, prevName = i, landmark
 	}
 
 	// Round trip through the loader: the file the writer produced is the file
@@ -219,6 +237,49 @@ func TestSetUIZoom_CreatesTheStanza(t *testing.T) {
 			t.Errorf("UI.Zoom = %d, want 4", cfg.UI.Zoom)
 		}
 	})
+
+	// The scaffold is the file every user starts from, so it is the one the
+	// writer meets in practice: it carries a COMMENTED `ui:` sample that is
+	// documentation, not configuration. The writer must append a live stanza
+	// beside it rather than resurrect or eat the sample, and the result must
+	// still decode.
+	t.Run("the scaffold keeps its commented sample", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("YAAH_HOME", home)
+		if err := CreateDefault(); err != nil {
+			t.Fatalf("CreateDefault: %v", err)
+		}
+		path, err := ConfigPath()
+		if err != nil {
+			t.Fatalf("ConfigPath: %v", err)
+		}
+
+		if err := SetUIZoom(path, 3); err != nil {
+			t.Fatalf("SetUIZoom on the scaffold: %v", err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read config: %v", err)
+		}
+		got := string(data)
+		for _, want := range []string{
+			"# ui:",
+			"#   zoom: 1                   # transcript detail on launch",
+			"zoom: 3",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("the written scaffold lost %q:\n%s", want, got)
+			}
+		}
+
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load of the written scaffold: %v", err)
+		}
+		if cfg.UI.Zoom != 3 {
+			t.Errorf("UI.Zoom = %d, want the written 3", cfg.UI.Zoom)
+		}
+	})
 }
 
 func TestSetUIZoom_RefusesAShapeItCannotWrite(t *testing.T) {
@@ -236,9 +297,191 @@ func TestSetUIZoom_RefusesAShapeItCannotWrite(t *testing.T) {
 	if !strings.Contains(err.Error(), "not a mapping") {
 		t.Errorf("error = %v, want it to name the mapping shape", err)
 	}
+	// The status line the TUI paints is "zoom N <name> — not saved: <err>", so
+	// a shape refusal has to arrive with the same prefix as an I/O failure.
+	if !strings.HasPrefix(err.Error(), "write config: ") {
+		t.Errorf("error = %v, want the `write config:` prefix the write failures carry", err)
+	}
+	// The status line the TUI paints is "zoom N <name> — not saved: <err>", so
+	// a shape refusal has to arrive with the same prefix as an I/O failure.
+	if !strings.HasPrefix(err.Error(), "write config: ") {
+		t.Errorf("error = %v, want the `write config:` prefix the write failures carry", err)
+	}
 	data, _ := os.ReadFile(path)
 	if string(data) != fixture {
 		t.Errorf("a refused write changed the file:\n%s", data)
+	}
+}
+
+// TestSetUIZoom_PreservesTheFileMode pins the permission half of "replace the
+// contents, not the file". A config holding provider credentials is routinely
+// 0600, and CreateTemp+rename hands back a NEW inode: a hardcoded 0644 there
+// would loosen the user's file on every zoom keypress, while CreateTemp's own
+// 0600 would tighten a fresh file the other way. So the mode is carried over
+// from the file being replaced, and only a fresh file gets 0644.
+func TestSetUIZoom_PreservesTheFileMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("windows has no unix permission bits: chmod only toggles the read-only flag")
+	}
+
+	t.Run("an existing 0600 file stays 0600", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "config.yaml")
+		if err := os.WriteFile(path, []byte("ui:\n  zoom: 1\n"), 0o600); err != nil {
+			t.Fatalf("write config: %v", err)
+		}
+		// Chmod explicitly: os.WriteFile's mode is filtered by the umask.
+		if err := os.Chmod(path, 0o600); err != nil {
+			t.Fatalf("chmod config: %v", err)
+		}
+
+		if err := SetUIZoom(path, 3); err != nil {
+			t.Fatalf("SetUIZoom: %v", err)
+		}
+
+		fi, err := os.Stat(path)
+		if err != nil {
+			t.Fatalf("stat config: %v", err)
+		}
+		if got := fi.Mode().Perm(); got != 0o600 {
+			t.Errorf("mode = %04o after the write, want the file's own 0600", got)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read config: %v", err)
+		}
+		if !strings.Contains(string(data), "zoom: 3") {
+			t.Errorf("the write did not land:\n%s", data)
+		}
+	})
+
+	t.Run("a fresh file is 0644", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := SetUIZoom(path, 2); err != nil {
+			t.Fatalf("SetUIZoom: %v", err)
+		}
+		fi, err := os.Stat(path)
+		if err != nil {
+			t.Fatalf("stat config: %v", err)
+		}
+		if got := fi.Mode().Perm(); got != 0o644 {
+			t.Errorf("mode = %04o for a fresh config, want 0644", got)
+		}
+	})
+}
+
+// TestSetUIZoom_WritesThroughASymlink pins the other half of "replace the
+// contents, not the file": a dotfiles user points ~/.yaah/config.yaml at a
+// tracked file, and a rename over the LINK path would put a regular file where
+// the link was — unhooking the dotfiles repo, and with it every later edit it
+// makes. mcp.go's os.WriteFile already writes through a link; the atomic path
+// must not regress that.
+func TestSetUIZoom_WritesThroughASymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks needs elevation on windows")
+	}
+
+	const fixture = "# dotfiles — keep me\neditor: vim\nui:\n  zoom: 1   # transcript detail\n"
+
+	t.Run("a live link stays a link", func(t *testing.T) {
+		dir := t.TempDir()
+		dots := filepath.Join(dir, "dotfiles")
+		if err := os.MkdirAll(dots, 0o755); err != nil {
+			t.Fatalf("mkdir dotfiles: %v", err)
+		}
+		real := filepath.Join(dots, "config.yaml")
+		if err := os.WriteFile(real, []byte(fixture), 0o644); err != nil {
+			t.Fatalf("write config: %v", err)
+		}
+		link := filepath.Join(dir, "config.yaml")
+		if err := os.Symlink(real, link); err != nil {
+			t.Skipf("cannot create symlink on this platform: %v", err)
+		}
+
+		if err := SetUIZoom(link, 3); err != nil {
+			t.Fatalf("SetUIZoom through a symlink: %v", err)
+		}
+
+		fi, err := os.Lstat(link)
+		if err != nil {
+			t.Fatalf("lstat link: %v", err)
+		}
+		if fi.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("the write replaced the symlink with a regular file (mode %v)", fi.Mode())
+		}
+		dest, err := os.Readlink(link)
+		if err != nil {
+			t.Fatalf("readlink: %v", err)
+		}
+		if dest != real {
+			t.Errorf("link now points at %q, want %q", dest, real)
+		}
+
+		data, err := os.ReadFile(real)
+		if err != nil {
+			t.Fatalf("read target: %v", err)
+		}
+		for _, want := range []string{"zoom: 3", "# dotfiles — keep me", "editor: vim", "# transcript detail"} {
+			if !strings.Contains(string(data), want) {
+				t.Errorf("the write through the link lost %q:\n%s", want, data)
+			}
+		}
+		if strings.Contains(string(data), "zoom: 1") {
+			t.Errorf("the write through the link left the old level:\n%s", data)
+		}
+
+		// The link is still the config the next launch reads.
+		t.Setenv("YAAH_HOME", dir)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load through the link: %v", err)
+		}
+		if cfg.UI.Zoom != 3 {
+			t.Errorf("UI.Zoom = %d through the link, want 3", cfg.UI.Zoom)
+		}
+	})
+
+	t.Run("a dangling link is written through too", func(t *testing.T) {
+		dir := t.TempDir()
+		target := filepath.Join(dir, "dotfiles", "config.yaml")
+		link := filepath.Join(dir, "config.yaml")
+		if err := os.Symlink(target, link); err != nil {
+			t.Skipf("cannot create symlink on this platform: %v", err)
+		}
+
+		if err := SetUIZoom(link, 2); err != nil {
+			t.Fatalf("SetUIZoom through a dangling symlink: %v", err)
+		}
+		fi, err := os.Lstat(link)
+		if err != nil {
+			t.Fatalf("lstat link: %v", err)
+		}
+		if fi.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("the write replaced the dangling symlink with a regular file (mode %v)", fi.Mode())
+		}
+		data, err := os.ReadFile(target)
+		if err != nil {
+			t.Fatalf("the write did not create the link's target: %v", err)
+		}
+		if !strings.Contains(string(data), "zoom: 2") {
+			t.Errorf("the target does not carry the level:\n%s", data)
+		}
+	})
+}
+
+// assertNoTempFiles checks that a failed write cleaned up after itself: the
+// `.<name>.tmp*` drafts live beside the config, so a leak on a failure path is
+// residue that accumulates one file per failed zoom keypress.
+func assertNoTempFiles(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read dir: %v", err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".") && strings.Contains(e.Name(), ".tmp") {
+			t.Errorf("the failed write left the temp file %q behind", e.Name())
+		}
 	}
 }
 
@@ -265,6 +508,7 @@ func TestSetUIZoom_NoPartialFile(t *testing.T) {
 		if string(data) != string(broken) {
 			t.Errorf("the failed write touched the file:\n%s", data)
 		}
+		assertNoTempFiles(t, dir)
 	})
 
 	t.Run("an unreachable path leaves nothing behind", func(t *testing.T) {
@@ -279,6 +523,11 @@ func TestSetUIZoom_NoPartialFile(t *testing.T) {
 
 		if err := SetUIZoom(path, 2); err == nil {
 			t.Fatal("SetUIZoom below a regular file should error")
+		} else if !strings.HasPrefix(err.Error(), "write config: ") && !strings.HasPrefix(err.Error(), "read config: ") {
+			// Every error out of SetUIZoom names its phase, so the TUI's status
+			// line ("… not saved: <err>") has one shape. This path fails while
+			// READING the file it was asked to splice.
+			t.Errorf("error = %v, want a `read config:` or `write config:` prefix", err)
 		}
 		if _, err := os.Stat(path); err == nil {
 			t.Errorf("a failed write left %s behind", path)
@@ -290,6 +539,7 @@ func TestSetUIZoom_NoPartialFile(t *testing.T) {
 		if string(data) != "not a directory\n" {
 			t.Errorf("the failed write modified the blocking file: %q", data)
 		}
+		assertNoTempFiles(t, dir)
 	})
 
 	t.Run("no temp files survive a successful write", func(t *testing.T) {

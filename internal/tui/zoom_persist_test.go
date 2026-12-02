@@ -3,18 +3,19 @@ package tui
 // zoom_persist_test.go — Stage B of the zoom ladder (yaah-t1m8): the level
 // survives a restart.
 //
-// Two seams are pinned here. The WRITE side: every successful level change is
-// handed to the driver exactly once (both entry routes, :zoom and the
-// accelerators), a no-op change is not a write, and a refused write costs the
-// user nothing but a status line. The READ side: a level seeded at startup
-// paints from the first frame — on cells, not on the field, because "the
-// session reopens at the same detail" is an AC about what the user sees.
+// Pinned here. The WRITE side: every successful level change is handed to the
+// driver exactly once (both entry routes, :zoom and the accelerators), a no-op
+// change is not a write, the repaint does not wait on the write, and a refused
+// write costs the user nothing but a status line. The READ side: a level seeded
+// at startup paints on the FIRST frame — on cells, not on the field, because
+// "the session reopens at the same detail" is an AC about what the user sees.
 
 import (
 	"errors"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/goatherdai/yaah/internal/tui/colors"
@@ -85,11 +86,48 @@ func TestZoomPersist_OnEverySuccessfulChange(t *testing.T) {
 	}
 }
 
+// TestZoomPersist_RepaintHappensBeforeTheWrite pins the ORDER inside a level
+// change: the repaint (and the indicator on it) lands BEFORE the save is
+// attempted. The write is synchronous and reaches the disk — temp file, fsync,
+// rename — so saving first put the filesystem between the keypress and the
+// paint, and on a slow disk every zoom step waited on an fsync before the
+// transcript moved.
+//
+// The sink paints the screen itself: whatever it sees IS the state at the moment
+// the write happens. Persisting first leaves the OLD level on those cells.
+func TestZoomPersist_RepaintHappensBeforeTheWrite(t *testing.T) {
+	ui, paint := newPaintedUI(t)
+	var atSave string
+	ui.Hooks.OnZoom = func(int) error {
+		atSave = strings.Join(paint(), "\n")
+		return nil
+	}
+
+	if !ui.HandleCommand(command.CmdZoom, "3") {
+		t.Fatal(":zoom 3 was not consumed")
+	}
+	if atSave == "" {
+		t.Fatal("the sink was never consulted, so nothing was pinned")
+	}
+	if !strings.Contains(atSave, "zoom 3 full") {
+		t.Fatalf("at save time the screen still showed the old level — the write gates the repaint:\n%s", atSave)
+	}
+}
+
 // TestZoomPersist_FailedWriteKeepsTheLevel pins the failure contract: a config
-// write that fails never undoes the level the user asked for, and it says so —
-// silently losing the persistence is the dead-knob class one launch later.
+// write that fails never undoes the level the user asked for, and it says so on
+// the status line — silently losing the persistence is the dead-knob class one
+// launch later.
+//
+// The assertion is on PAINTED CELLS, not on App.ephemeralMsg: a field read would
+// stay green with the status line's rendering deleted, which is exactly how a
+// "we tell the user" claim rots into a comment.
 func TestZoomPersist_FailedWriteKeepsTheLevel(t *testing.T) {
-	ui := gateApp()
+	oldTTL := ephemeralTTL
+	ephemeralTTL = time.Hour // keep the auto-clear timer out of the way
+	t.Cleanup(func() { ephemeralTTL = oldTTL })
+
+	ui, _ := newPaintedUI(t)
 	ui.Hooks.OnZoom = func(int) error { return errors.New("disk on fire") }
 
 	if !ui.HandleCommand(command.CmdZoom, "2") {
@@ -98,14 +136,16 @@ func TestZoomPersist_FailedWriteKeepsTheLevel(t *testing.T) {
 	if got := ui.ZoomLevel(); got != colors.LevelDetail {
 		t.Fatalf("a failed save left the level at %d, want the requested %d", got, colors.LevelDetail)
 	}
-	if !strings.Contains(ui.ephemeralMsg, "not saved") {
-		t.Errorf("status line = %q, want it to report the failed save", ui.ephemeralMsg)
+
+	painted := paintInfoPane(t, ui)
+	if !strings.Contains(painted, "not saved") {
+		t.Errorf("the info pane does not report the failed save:\n%s", painted)
 	}
-	if !strings.Contains(ui.ephemeralMsg, "disk on fire") {
-		t.Errorf("status line = %q, want the write error in it", ui.ephemeralMsg)
+	if !strings.Contains(painted, "disk on fire") {
+		t.Errorf("the info pane does not carry the write error:\n%s", painted)
 	}
-	if !strings.Contains(ui.ephemeralMsg, "zoom 2 detail") {
-		t.Errorf("status line = %q, want it to name the level that was kept", ui.ephemeralMsg)
+	if !strings.Contains(painted, "zoom 2 detail") {
+		t.Errorf("the info pane does not name the level that was kept:\n%s", painted)
 	}
 }
 
@@ -124,34 +164,98 @@ func TestZoomPersist_NilHookIsNotAnError(t *testing.T) {
 	}
 }
 
-// TestSetZoomLevel_FirstFrameShowsThePersistedLevel is the READ side of AC4,
-// asserted on PAINTED CELLS: the indicator must show the seeded level on the
-// very first frame, and the default rung must keep the row's pre-ladder shape
-// (no tag) so a user who never zooms sees no new chrome.
-func TestSetZoomLevel_FirstFrameShowsThePersistedLevel(t *testing.T) {
-	t.Run("persisted level paints from the first frame", func(t *testing.T) {
-		ui, paint := newPaintedUI(t)
-		ui.SetZoomLevel(colors.LevelFull)
+// paintInfoPane draws the info pane — the widget the status line lives in — onto
+// a simulated screen wide enough for a whole message, and returns the painted
+// text. The App's laid-out pane is ~24 cells wide, which truncates the status to
+// "zoom 2 detail — not", so the pane is painted at its own wide rect: the text
+// still comes from renderInfoPane, i.e. from the production status-line path, so
+// a deleted render leaves these cells empty.
+func paintInfoPane(t *testing.T, ui *App) string {
+	t.Helper()
+	const w, h = 120, 20
+	sim := tcell.NewSimulationScreen("UTF-8")
+	if err := sim.Init(); err != nil {
+		t.Fatalf("init simulation screen: %v", err)
+	}
+	t.Cleanup(sim.Fini)
+	sim.SetSize(w, h)
+	ui.InfoPane.SetRect(0, 0, w, h)
+	ui.InfoPane.Draw(sim)
+	sim.Show()
+	cells, width, _ := sim.GetContents()
 
-		if got := ui.ZoomLevel(); got != colors.LevelFull {
-			t.Fatalf("ZoomLevel() = %d, want the seeded %d", got, colors.LevelFull)
+	var b strings.Builder
+	for y := 0; y < h; y++ {
+		for x := 0; x < width; x++ {
+			i := y*width + x
+			if i >= len(cells) || len(cells[i].Runes) == 0 {
+				b.WriteRune(' ')
+				continue
+			}
+			b.WriteRune(cells[i].Runes[0])
 		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+// newUnpaintedUI is newPaintedUI without its construction-time Draw. The seed
+// has to land before the FIRST paint for "no flash of the default" to be a real
+// claim, so the test owns that first Draw: newPaintedUI already drew once, which
+// makes its paint() a re-draw that would pass whatever the seed did.
+func newUnpaintedUI(t *testing.T) (*App, func() []string) {
+	t.Helper()
+	sim := tcell.NewSimulationScreen("UTF-8")
+	if err := sim.Init(); err != nil {
+		t.Fatalf("init simulation screen: %v", err)
+	}
+	t.Cleanup(sim.Fini)
+	sim.SetSize(120, 40)
+	ui := New("test")
+	ui.Root.SetRect(0, 0, 120, 40)
+	return ui, func() []string { return paintScreen(t, ui, sim, 40) }
+}
+
+// TestSeedZoomLevel_FirstFrameShowsThePersistedLevel is the READ side of AC4,
+// asserted on the very FIRST paint: the indicator must show the seeded level
+// before anything else has drawn, and the default rung must keep the row's
+// pre-ladder shape (no tag) so a user who never zooms sees no new chrome.
+func TestSeedZoomLevel_FirstFrameShowsThePersistedLevel(t *testing.T) {
+	t.Run("persisted level paints on the first frame", func(t *testing.T) {
+		ui, paint := newUnpaintedUI(t)
+		ui.SeedZoomLevel(colors.LevelFull)
+
+		// The App's first Draw ever: no earlier paint can have produced this.
 		if got := strings.Join(paint(), "\n"); !strings.Contains(got, "zoom 3 full") {
 			t.Fatalf("the first frame did not paint the seeded level:\n%s", got)
 		}
 	})
 
 	t.Run("persisted output rung paints its tag", func(t *testing.T) {
-		ui, paint := newPaintedUI(t)
-		ui.SetZoomLevel(colors.LevelOutput)
+		ui, paint := newUnpaintedUI(t)
+		ui.SeedZoomLevel(colors.LevelOutput)
 		if got := strings.Join(paint(), "\n"); !strings.Contains(got, "zoom 0 output") {
 			t.Fatalf("the first frame did not paint level 0:\n%s", got)
 		}
 	})
 
-	t.Run("default level paints no tag", func(t *testing.T) {
-		ui, paint := newPaintedUI(t)
-		ui.SetZoomLevel(colors.DefaultLevel)
+	// The control: the same first frame paints no tag until a seed lands, and a
+	// DIFFERENT rung's tag then appears — so the assertions above cannot be
+	// passing on a constant.
+	t.Run("an unseeded first frame carries no tag", func(t *testing.T) {
+		ui, paint := newUnpaintedUI(t)
+		if got := strings.Join(paint(), "\n"); strings.Contains(got, "zoom ") {
+			t.Fatalf("an unseeded app painted a zoom tag:\n%s", got)
+		}
+		ui.SeedZoomLevel(colors.LevelDetail)
+		if got := strings.Join(paint(), "\n"); !strings.Contains(got, "zoom 2 detail") {
+			t.Fatalf("the seeded level never reached the screen:\n%s", got)
+		}
+	})
+
+	t.Run("the default level paints no tag", func(t *testing.T) {
+		ui, paint := newUnpaintedUI(t)
+		ui.SeedZoomLevel(colors.DefaultLevel)
 		if got := ui.ZoomLevel(); got != colors.DefaultLevel {
 			t.Fatalf("ZoomLevel() = %d, want the default %d", got, colors.DefaultLevel)
 		}
@@ -163,7 +267,7 @@ func TestSetZoomLevel_FirstFrameShowsThePersistedLevel(t *testing.T) {
 	t.Run("seeding is not a change and never persists", func(t *testing.T) {
 		ui := gateApp()
 		saved := zoomRecorder(ui)
-		ui.SetZoomLevel(3)
+		ui.SeedZoomLevel(3)
 		if got := saved(); len(got) != 0 {
 			t.Fatalf("the startup seed saved %v: a launch read must never write back", got)
 		}

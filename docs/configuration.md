@@ -1418,10 +1418,14 @@ The level is changed in the TUI with `:zoom in|out|0..4`, `ctrl+g` (zoom in)
 and `ctrl+n` (zoom out), and the activity row shows it (no tag means the
 default). **Every change is written back to this key**, so the next launch opens
 at the same detail; the write is a node splice that keeps every other key and
-comment in the file, committed atomically. Set it by hand to choose a starting
-level, or delete the key to fall back to the default. A value outside 0–4 is
-clamped on read rather than refused — a display preference never fails a
-session (unlike `theme:`).
+comment in the file, committed atomically. The number is written as you asked
+for it: clamping happens on read, not on write, so hand-editing the file to `9`
+leaves `9` in the file and opens the session at the top rung. If that write
+fails (a read-only home, a full disk) the level still changes for the session
+and the status line says `… not saved: <why>` instead of failing silently. Set
+it by hand to choose a starting level, or delete the key to fall back to the
+default. A value outside 0–4 is clamped on read rather than refused — a
+display preference never fails a session (unlike `theme:`).
 
 ### Writing a theme
 

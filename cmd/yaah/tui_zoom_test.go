@@ -74,7 +74,8 @@ func TestResolveTUIZoom(t *testing.T) {
 // cells joined into one string. AC4 says the level survives a restart, which is
 // only true if the NEW session paints it — so the assertion is on cells, never
 // on App.ZoomLevel() (the dead-knob discipline: a field read would stay green
-// with the indicator deleted).
+// with the indicator deleted). internal/tui/append_render_test.go's newPaintedUI
+// is the in-package twin of this helper.
 func paintZoomRows(t *testing.T, app *tui.App) string {
 	t.Helper()
 	sim := tcell.NewSimulationScreen("UTF-8")
@@ -122,12 +123,7 @@ func TestZoomPersistence_RoundTrip(t *testing.T) {
 	}
 
 	app := tui.New("test")
-	app.SetZoomLevel(resolveTUIZoom(cfg))
-	app.Hooks.OnZoom = func(level int) error {
-		// The same wiring runTUI installs: no path state in the TUI, the driver
-		// owns ConfigPath + the atomic node splice.
-		return config.SetUIZoom(path, level)
-	}
+	wireZoomPersistence(app, cfg)
 
 	if !app.HandleCommand(command.CmdZoom, "3") {
 		t.Fatal(":zoom 3 was not consumed")
@@ -156,7 +152,7 @@ func TestZoomPersistence_RoundTrip(t *testing.T) {
 	}
 
 	restarted := tui.New("test")
-	restarted.SetZoomLevel(resolveTUIZoom(reloaded))
+	wireZoomPersistence(restarted, reloaded)
 	if got := restarted.ZoomLevel(); got != colors.LevelFull {
 		t.Fatalf("the restarted session opened at level %d, want %d", got, colors.LevelFull)
 	}
@@ -174,8 +170,58 @@ func TestZoomPersistence_RoundTrip(t *testing.T) {
 		t.Fatalf("reload: %v", err)
 	}
 	plain := tui.New("test")
-	plain.SetZoomLevel(resolveTUIZoom(def))
+	wireZoomPersistence(plain, def)
 	if painted := paintZoomRows(t, plain); strings.Contains(painted, "zoom ") {
 		t.Fatalf("the default level painted a zoom tag:\n%s", painted)
+	}
+}
+
+// TestWireZoomPersistence pins the composition root's zoom wiring. runTUI's
+// wiring is now one call to this helper, and the helper is what this test
+// drives: the round trip below used to hand-reproduce the two statements, which
+// stayed green with the wiring deleted from production. Both halves are
+// load-bearing — a seeded app with no sink forgets every change, a sink with no
+// seed launches at the default.
+func TestWireZoomPersistence(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("YAAH_HOME", home)
+	path := filepath.Join(home, "config.yaml")
+	if err := os.WriteFile(path, []byte("editor: vim\nui:\n  zoom: 2\n"), 0o644); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	app := tui.New("test")
+	wireZoomPersistence(app, cfg)
+
+	// The seed: the session opens at the persisted level, and paints it.
+	if got := app.ZoomLevel(); got != colors.LevelDetail {
+		t.Fatalf("level after wiring = %d, want the persisted %d", got, colors.LevelDetail)
+	}
+	if painted := paintZoomRows(t, app); !strings.Contains(painted, "zoom 2 detail") {
+		t.Fatalf("the wired app did not paint the persisted level:\n%s", painted)
+	}
+
+	// The sink: a later change goes through config.ConfigPath + SetUIZoom, with
+	// no hand-written closure in the loop.
+	if !app.HandleCommand(command.CmdZoom, "4") {
+		t.Fatal(":zoom 4 was not consumed")
+	}
+	written, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read config: %v", err)
+	}
+	if !strings.Contains(string(written), "zoom: 4") || !strings.Contains(string(written), "editor: vim") {
+		t.Fatalf("the wired sink did not write through ConfigPath:\n%s", written)
+	}
+	reloaded, err := config.Load()
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if got := resolveTUIZoom(reloaded); got != colors.LevelEverything {
+		t.Fatalf("the next launch resolves %d, want %d", got, colors.LevelEverything)
 	}
 }
