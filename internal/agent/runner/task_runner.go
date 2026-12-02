@@ -259,7 +259,7 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 		// host-side supervision for the workers still running. Captured
 		// unconditionally at its declaration (PR #417 review finding 7): the
 		// bridge guard below decides WHETHER supervision happens, not what its
-		// context is, and the hook call site has its own bridgeLive check.
+		// context is, and the hook call site has its own bridge.isLive() check.
 		superviseCtx := ctx
 		bridge := newDispatchBridge(opts.runs, subScope, role, params.Workdir, feature, ctx)
 		if bridge != nil {

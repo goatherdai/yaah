@@ -72,7 +72,7 @@ type dispatchRun struct {
 // live redirect.
 func (d *dispatchRun) runOnce(ctx context.Context, prompt string) (string, error) {
 	// The feed seam (yaah-k0x1): THIS generation's in-flight table,
-	// fetched after registerBridge stamped runGen. The observer
+	// fetched after bridge.register stamped bridge.generation. The observer
 	// closure forwards the loop's tool start/end events into it; the
 	// per-run closure is what supplies the scope, since events carry
 	// none. A nil table — no bridge — leaves the observer nil and
@@ -363,16 +363,16 @@ func (d *dispatchRun) runSequence(ctx context.Context, prompt string) (string, e
 		// gated, and a redirect/revert claimed THIS generation and
 		// deposited its guidance — failing here would destroy the
 		// supervisor's decision. The successor simply reads Reversible
-		// false, which is the honest report; capturePreRun has already
+		// false, which is the honest report; capture.capture() has already
 		// warned.
 		//
-		// The error is discarded on purpose, and nothing is lost: the
-		// closure maintains preRunOK itself (cleared on entry, set only on
-		// success), so the call REPLACES the first run's outcome — a stale
-		// failure cannot veto the mark below when this capture succeeded
-		// (review finding L5) — and the start gate that reads captureErr
-		// already ran, before the sequence. A second writer of preRunOK here
-		// would be two owners for one invariant.
+		// The error is discarded on purpose, and nothing is lost:
+		// capture.capture() maintains capture.ok itself (cleared on entry,
+		// set only on success), so the call REPLACES the first run's
+		// outcome — a stale failure cannot veto the mark below when this
+		// capture succeeded (review finding L5) — and the start gate that
+		// reads captureErr already ran, before the sequence. A second
+		// writer of capture.ok here would be two owners for one invariant.
 		_ = d.capture.capture(ctx)
 		// The successor's own mark (yaah-k0x1): the same predicate the
 		// first run's mark used, so the flag stays honest across the

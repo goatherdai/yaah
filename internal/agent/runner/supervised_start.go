@@ -56,7 +56,7 @@ type supervisedStart struct {
 	role              subagent.SubAgentRole
 	subScope          *goatherd.Scope
 	// runsAvailable records that the dispatch HAD the seam that arms the
-	// capture: capturePreRun is called from inside the supervision bridge
+	// capture: capture.capture() is called from inside the supervision bridge
 	// block, which is entered only when the dispatch has both a scope and a
 	// runs registry. It is the fact rule 2 reads alongside captureAttempted
 	// (yaah-ugtl review M2): without the registry the capture was never
@@ -65,7 +65,7 @@ type supervisedStart struct {
 	// captureAttempted records that the pre-run capture actually ran.
 	// INVARIANT: a supervised dispatch that entered the bridge block — a
 	// scope with a sandbox AND a runs registry — always attempts it,
-	// because capturePreRun is called unconditionally right after the run
+	// because capture.capture() is called unconditionally right after the run
 	// registers, before anything else can start the loop. A false here with
 	// a sandbox and the registry present means an edit routed around that
 	// call, and the gate fails closed rather than start a run nothing
@@ -74,7 +74,7 @@ type supervisedStart struct {
 	// false with no capture, so require_reversible is what refuses it).
 	captureAttempted bool
 	// captured records that the capture succeeded; captureErr names why it
-	// did not. captureErr WINS if both are set: capturePreRun clears
+	// did not. captureErr WINS if both are set: capture.capture() clears
 	// captured before it returns an error, so only a hand-assembled value
 	// can set both, and reading the success first would pass a failed
 	// capture.
@@ -105,7 +105,7 @@ func (in supervisedStart) hasSandbox() bool {
 //     world), so a transient snapshot failure there breaks no guarantee and
 //     must not abort a dispatch deliberately kept shared (a read-only role,
 //     mode: shared). Rule 3 still refuses it under require_reversible, and
-//     without the flag it runs with Reversible false — capturePreRun's
+//     without the flag it runs with Reversible false — capture.capture()'s
 //     warning on the record (review M-r5).
 //
 //  2. A dispatch that HAS a workspace, HAD the seam that arms the capture
