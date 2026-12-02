@@ -459,15 +459,15 @@ func TestReasoning_SeparatesWithBlankRows(t *testing.T) {
 		}
 	})
 
-	// A TEXT neighbour brings a blank row of its own — EmitItem opens a text item
-	// with a separator and closes it with the blank hand-off row — so the space
-	// between a text item and a reasoning header is TWO blank rows, where a tool
-	// neighbour gets one. That asymmetry is the documented shape rather than a
-	// doubled separator: it is exactly why the reasoning item owns its own pair
-	// (see messages.EmitItem) instead of borrowing a row from each neighbour, and
-	// pinning it here keeps a future "tighten the spacing" edit from silently
-	// flattening the stream back to tool-only spacing.
-	t.Run("a text neighbour contributes its own blank row", func(t *testing.T) {
+	// A TEXT neighbour also opens with a blank row of its own, so without care the
+	// reasoning block's own separator and the text item's would stack into TWO
+	// blank rows. The reader asked for a SINGLE line of space around the reasoning
+	// block (yaah-u8pf), so itemRowsJoined drops the duplicate at a reasoning
+	// boundary: exactly one blank row separates a reasoning header from a text
+	// neighbour, on either side, while tool↔tool stays tight and text↔text keeps
+	// its own spacing.
+	t.Run("a text neighbour shares a single blank row", func(t *testing.T) {
+		// text BEFORE reasoning: one blank between the text and the header.
 		padded := NewModel(&th)
 		padded.Append(TextItem("TEXT-NEIGHBOUR"))
 		padded.Append(ReasoningItem(reasoning.New("live-reason-1", "a thought", reasoning.Running, &th)))
@@ -477,24 +477,38 @@ func TestReasoning_SeparatesWithBlankRows(t *testing.T) {
 			t.Fatal("the reasoning item is outside the painted window")
 		}
 		rows := padded.Rows()
-		// The item's first row is its own leading separator, so the header is the
-		// row after it.
-		header := reasonRow + 1
-		if got := lolcat.StripTags(rows[header]); !strings.Contains(got, "Reasoning") {
-			t.Fatalf("the reasoning header is not the row after the item's separator: %q", got)
+		// The reasoning item's leading blank was dropped (the text item already
+		// painted its hand-off blank), so the header is the item's first row.
+		if got := lolcat.StripTags(rows[reasonRow]); !strings.Contains(got, "Reasoning") {
+			t.Fatalf("the reasoning header is not the item's first painted row: %q", got)
 		}
-		if !blankRow(rows[reasonRow]) {
-			t.Errorf("the reasoning item's own separator row is not blank: %q", rows[reasonRow])
+		if !blankRow(rows[reasonRow-1]) {
+			t.Errorf("the single separator above the header is not blank: %q", rows[reasonRow-1])
 		}
-		// The text item's hand-off row sits directly above it: two blank rows in
-		// all, and the row before them is the neighbour's text — which is what
-		// makes the count exactly two rather than "at least one".
-		if !blankRow(rows[header-2]) {
-			t.Errorf("the text item's hand-off row is not blank: %q", rows[header-2])
+		if blankRow(rows[reasonRow-2]) {
+			t.Errorf("two blank rows stand above the header; want exactly one: %q", rows[reasonRow-2])
 		}
-		if blankRow(rows[header-3]) {
-			t.Errorf("three blank rows stand between the text item and the header: the text "+
-				"neighbour must contribute exactly one: %q", rows[header-3])
+
+		// text AFTER reasoning: one blank between the header and the text.
+		after := NewModel(&th)
+		after.Append(ReasoningItem(reasoning.New("live-reason-1", "a thought", reasoning.Running, &th)))
+		after.Append(TextItem("THE-ANSWER"))
+		after.Repaint(80)
+		hdr, ok := after.ItemRow(0)
+		if !ok {
+			t.Fatal("the reasoning item is outside the painted window")
+		}
+		arows := after.Rows()
+		// reasoning rows are [blank, header, blank]; the text's leading blank is
+		// dropped, so exactly one blank follows the header before the answer.
+		if got := lolcat.StripTags(arows[hdr+1]); !strings.Contains(got, "Reasoning") {
+			t.Fatalf("the reasoning header is not the row after its separator: %q", got)
+		}
+		if !blankRow(arows[hdr+2]) {
+			t.Errorf("the single separator below the header is not blank: %q", arows[hdr+2])
+		}
+		if blankRow(arows[hdr+3]) {
+			t.Errorf("two blank rows stand below the header; want exactly one: %q", arows[hdr+3])
 		}
 	})
 }

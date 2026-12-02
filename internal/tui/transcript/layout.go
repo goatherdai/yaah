@@ -8,6 +8,7 @@ import (
 	"github.com/buchenberg/tviewmd"
 	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/goatherdai/yaah/internal/tui/components/messages"
+	"github.com/goatherdai/yaah/internal/tui/lolcat"
 )
 
 // layout.go — the row model: Repaint turns the painted window into
@@ -83,7 +84,7 @@ func (m *Model) appendRows(w, n int, stats *Stats) {
 		if it.IsPrompt {
 			m.anchors = append(m.anchors, Anchor{Item: i, Row: len(m.rows), Text: it.Prompt})
 		}
-		m.rows = append(m.rows, m.itemRows(i, w)...)
+		m.rows = append(m.rows, m.itemRowsJoined(i, w, true)...)
 	}
 	stats.WrapDur = time.Since(wrapStart)
 	assembleStart := time.Now()
@@ -138,7 +139,7 @@ func (m *Model) rebuild(w, n int, stats *Stats) {
 		if it.IsPrompt {
 			m.anchors = append(m.anchors, Anchor{Item: i, Row: len(m.rows), Text: it.Prompt})
 		}
-		m.rows = append(m.rows, m.itemRows(i, w)...)
+		m.rows = append(m.rows, m.itemRowsJoined(i, w, i > start)...)
 	}
 	m.itemsEnd = len(m.rows)
 	m.rows = append(m.rows, m.seamBottomRows(n-end, w)...)
@@ -176,6 +177,40 @@ func (m *Model) itemRows(i, w int) []string {
 	it.rowsGen = it.gen
 	it.rowsLevel = m.level
 	return lines
+}
+
+// blankPaintedRow reports whether a painted row carries no visible text. A blank
+// source line wraps to a row that may still carry the active color tag, so the
+// tags are stripped before the emptiness test (the same rule the tests use).
+func blankPaintedRow(row string) bool { return strings.TrimSpace(lolcat.StripTags(row)) == "" }
+
+// itemRowsJoined returns item i's wrapped rows with its leading blank row
+// dropped when that blank would DOUBLE a separator a reasoning block already
+// painted (yaah-u8pf). A reasoning item owns a blank row on each side so it
+// stands out; a text item also opens with a blank of its own, so at a
+// reasoning↔text boundary the two stack into two blank rows. The reader asked
+// for a SINGLE line of space around the reasoning block, so at any boundary
+// where either neighbour is a reasoning block and the previous painted item
+// ends in a blank, this item's leading blank is dropped — the previous item's
+// trailing blank is the one separator that remains. Tool↔tool (no leading
+// blank, tight) and text↔text (neither is reasoning) are untouched, and a
+// reasoning block beside a tool keeps its own blank because the tool paints no
+// leading blank to double it. prevPainted is false at the window's first item,
+// whose predecessor is not in the painted rows (the seam owns that boundary).
+func (m *Model) itemRowsJoined(i, w int, prevPainted bool) []string {
+	rows := m.itemRows(i, w)
+	if !prevPainted || i == 0 || len(rows) == 0 || !blankPaintedRow(rows[0]) {
+		return rows
+	}
+	prev := &m.items[i-1]
+	cur := &m.items[i]
+	if prev.ReasBlock == nil && cur.ReasBlock == nil {
+		return rows
+	}
+	if len(prev.rows) == 0 || !blankPaintedRow(prev.rows[len(prev.rows)-1]) {
+		return rows
+	}
+	return rows[1:]
 }
 
 // itemTagged emits the item's rendered tagged form. Markdown items render
