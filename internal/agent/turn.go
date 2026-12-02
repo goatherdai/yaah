@@ -73,6 +73,17 @@ func (l *Loop) buildTurnRequest(ctx context.Context, iter int, messages []types.
 		l.injectWrapUpNotice(&req, turnSpan, l.Config.MaxLoopCycles-iter)
 	}
 
+	// The run-start todo notice (yaah-dax8): a run that begins while the
+	// session's todo list still holds non-terminal items tells the model,
+	// once, how many remain open and asks it to finish or cancel them. Like
+	// the wrap-up notice it is transient — appended to the request only,
+	// never persisted — so it nudges without becoming part of the record.
+	if iter == 0 && l.Config.OpenTodos != nil {
+		if open := l.Config.OpenTodos(); open > 0 {
+			req.Messages = append(req.Messages, types.UserMsg(prompts.OpenTodoMessage(open)))
+		}
+	}
+
 	if l.Config.JSONMode {
 		req.ResponseFormat = &types.ResponseFormat{Type: "json_object"}
 	}

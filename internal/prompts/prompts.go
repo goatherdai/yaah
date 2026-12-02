@@ -64,6 +64,18 @@ var steeringMessageRaw string
 //go:embed wrap_up.md
 var wrapUpMessageRaw string
 
+//go:embed open_todos.md
+var openTodosMessageRaw string
+
+// OpenTodoMessage returns the notice injected at the start of a run whose
+// todo list still holds non-terminal items (yaah-dax8): the model is told
+// how many remain open and asked to finish or cancel them. Like the wrap-up
+// notice it is transient — it lives in the request only.
+func OpenTodoMessage(count int) string {
+	s := strings.TrimSpace(openTodosMessageRaw)
+	return strings.ReplaceAll(s, "{{COUNT}}", fmt.Sprint(count))
+}
+
 //go:embed budget_exhausted.md
 var budgetExhaustedMessageRaw string
 

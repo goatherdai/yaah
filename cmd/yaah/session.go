@@ -1450,6 +1450,13 @@ func (s *agentSession) SetCtrlCh(ch chan<- control.Msg) {
 			ttp.OnWrite = func() {
 				ch <- &control.Todos{Items: ttp.Store.List()}
 			}
+			// Publish the stored list now that a control channel is
+			// attached, so the pane shows it from the first frame — before
+			// any todowrite call. A resumed session restores its own list
+			// (the store's persister is session-scoped); a fresh one
+			// attaches to an empty list and the pane stays collapsed
+			// (yaah-dax8).
+			s.sendCtrlLocked(&control.Todos{Items: ttp.Store.List()})
 		}
 	}
 }

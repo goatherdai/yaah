@@ -52,6 +52,33 @@ func (s *Store) LoadFromDB() error {
 	return nil
 }
 
+// SetPersister attaches (or replaces) the store's persistence. The session
+// scope is the persister's own type (memory.SessionTodos): the store is
+// built before the session id exists and the persister is attached once
+// that id resolves, so a store can never read or write another session's
+// list (yaah-dax8).
+func (s *Store) SetPersister(p Persister) {
+	s.mu.Lock()
+	s.db = p
+	s.mu.Unlock()
+}
+
+// OpenCount returns the number of non-terminal items: pending or in
+// progress. It is the count the run-start notice and the run-end view
+// notice report (yaah-dax8).
+func (s *Store) OpenCount() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	n := 0
+	for _, item := range s.items {
+		switch item.Status {
+		case "pending", "in_progress":
+			n++
+		}
+	}
+	return n
+}
+
 // Replace replaces all todo items and persists if a DB is configured.
 func (s *Store) Replace(items []Item) {
 	s.mu.Lock()

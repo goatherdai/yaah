@@ -7,6 +7,7 @@ import (
 	"github.com/rivo/tview"
 
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/todo"
 	"github.com/goatherdai/yaah/internal/tui/components/activity"
 	"github.com/goatherdai/yaah/internal/tui/components/backgroundjobs"
 	"github.com/goatherdai/yaah/internal/tui/components/infopane"
@@ -270,16 +271,48 @@ func (t *App) renderInfoPane() {
 }
 
 // renderTodoPane rebuilds the dedicated task pane from live todo items.
-// The pane is hidden when the list is empty and sized proportionally to
-// the item count when active.
+// The pane is hidden when the list is empty and when every item is
+// terminal — an all-done list has no work to show and must not stay open
+// as dead state (yaah-dax8) — and is sized proportionally to the item
+// count when active.
 func (t *App) renderTodoPane() {
 	text := todoview.FormatList(t.todoItems)
 	setPaneText(t.TodoPane, text)
-	if len(t.todoItems) == 0 {
+	if len(t.todoItems) == 0 || allTodosTerminal(t.todoItems) {
 		t.rightPane.ResizeItem(t.TodoPane, 0, 0)
 	} else {
 		t.rightPane.ResizeItem(t.TodoPane, len(t.todoItems)+2, 0)
 	}
+}
+
+// openTodoCount returns how many items are still non-terminal: pending or
+// in progress. It is the count the run-end notice shows (proxy.go); the
+// loop's own notice reads the same rule through the store
+// (todo.Store.OpenCount).
+func openTodoCount(items []todo.Item) int {
+	n := 0
+	for _, item := range items {
+		switch item.Status {
+		case "pending", "in_progress":
+			n++
+		}
+	}
+	return n
+}
+
+// allTodosTerminal reports whether every item is completed or cancelled.
+func allTodosTerminal(items []todo.Item) bool {
+	if len(items) == 0 {
+		return true
+	}
+	for _, item := range items {
+		switch item.Status {
+		case "completed", "cancelled":
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // renderWorkflowPane rebuilds the dedicated Workflow pane from the live run

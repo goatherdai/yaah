@@ -250,6 +250,12 @@ type AgentConfig struct {
 	PruneMinTurns         int
 	PrunePressureFraction float64
 	JSONMode              bool
+
+	// OpenTodos reports how many todo items are still non-terminal. When
+	// non-nil and non-zero at a run's first request, the loop injects a
+	// transient notice telling the model to finish or cancel them
+	// (yaah-dax8). Nil means the session has no todo surface.
+	OpenTodos func() int
 }
 
 // WithAgentConfig applies all tuning parameters from an AgentConfig.
@@ -284,6 +290,9 @@ func WithAgentConfig(cfg AgentConfig) Option {
 		l.Config.ConsolidateItersInterval = cfg.ConsolidateItersInterval
 		l.Config.ToolSpillDir = cfg.ToolSpillDir
 		l.Config.JSONMode = cfg.JSONMode
+		if cfg.OpenTodos != nil {
+			l.Config.OpenTodos = cfg.OpenTodos
+		}
 		if l.CtxMgr == nil {
 			l.CtxMgr = &ContextManager{}
 		}

@@ -354,6 +354,16 @@ func (t *App) HandleEvent(event agent.Event) {
 			// The marker pair's own reconciliation, same turn boundary: a
 			// delegate dispatch whose end never lands settles here.
 			t.sweepDanglingDelegateEnds()
+			// The run ended with todos still open (yaah-dax8): say so in
+			// band, next to the other harness notices, so the open work
+			// is visible in the conversation — the pane alone does not
+			// say the run is over with items unfinished.
+			if open := openTodoCount(t.todoItems); open > 0 {
+				t.tr.Append(transcript.TextItem(fmt.Sprintf(
+					"[%s]%d todo(s) remain open — finish or cancel them[-]",
+					t.Theme.Dim, open)))
+				t.markDirty()
+			}
 			t.setActivity(activity.Idle, "")
 			// The response renders only when neither the stop echo's
 			// flush nor this flush painted it: the streamed buffer and

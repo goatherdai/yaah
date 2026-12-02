@@ -7,23 +7,42 @@ import (
 	"github.com/goatherdai/yaah/internal/todo"
 )
 
-// SaveTodos persists the todo list as a JSON blob.
-func (d *DB) SaveTodos(items []todo.Item) error {
+// SessionTodos persists one session's todo list (yaah-dax8). The session
+// scope is the type: a persister bound to one session's id, so no session
+// can read or overwrite another's list and a fresh session starts empty by
+// construction. It replaces the pre-session-scope global row (id = 1), which
+// leaked every session's list into the next one; that row is not migrated —
+// pre-1.0 state can be nuked (plan alignment, .agents/plans/tui-improvements
+// §1.0) — and the old table is no longer created or read.
+type SessionTodos struct {
+	db        *DB
+	sessionID string
+}
+
+// NewSessionTodos returns the todo persister for one session.
+func NewSessionTodos(db *DB, sessionID string) *SessionTodos {
+	return &SessionTodos{db: db, sessionID: sessionID}
+}
+
+// SaveTodos persists the session's todo list as a JSON blob.
+func (s *SessionTodos) SaveTodos(items []todo.Item) error {
 	data, err := json.Marshal(items)
 	if err != nil {
 		return fmt.Errorf("marshal todos: %w", err)
 	}
-	_, err = d.sql.Exec(
-		"INSERT OR REPLACE INTO todos (id, data, updated_at) VALUES (1, ?, unixepoch())",
-		string(data),
+	_, err = s.db.sql.Exec(
+		"INSERT OR REPLACE INTO session_todos (session_id, data, updated_at) VALUES (?, ?, unixepoch())",
+		s.sessionID, string(data),
 	)
 	return err
 }
 
-// LoadTodos retrieves the persisted todo list.
-func (d *DB) LoadTodos() ([]todo.Item, error) {
+// LoadTodos retrieves the session's persisted todo list. A session with no
+// row — every fresh session — returns nil, which is the empty list, not an
+// error.
+func (s *SessionTodos) LoadTodos() ([]todo.Item, error) {
 	var data string
-	err := d.sql.QueryRow("SELECT data FROM todos WHERE id = 1").Scan(&data)
+	err := s.db.sql.QueryRow("SELECT data FROM session_todos WHERE session_id = ?", s.sessionID).Scan(&data)
 	if err != nil {
 		return nil, nil
 	}

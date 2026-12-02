@@ -317,6 +317,11 @@ type toolRegistryStage struct {
 	toolbeltTool     *tools.ToolbeltTool
 	db               *memory.DB
 	embedderAttached bool
+	// todoStore is the session's todo store, built unpersisted here and
+	// given its session-scoped persister in restoreTranscript once the
+	// session id resolves (yaah-dax8). The loop's open-todo hook and the
+	// control-plane attach publish read through it.
+	todoStore *todo.Store
 
 	// personaName/personaTools carry the resolved session persona into
 	// the guidance-time unknown-name check (yaah-21uk.7). personaTools
@@ -671,15 +676,13 @@ func buildMCPSkills(cfg *config.Config, opts SessionOptions, lc *sessionConfig, 
 		tr.belt.Know("role")
 	}
 
-	var todoStore *todo.Store
-	if tr.db != nil {
-		todoStore = todo.NewStoreWithDB(tr.db)
-		if err := todoStore.LoadFromDB(); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: could not load todos: %v\n", err)
-		}
-	} else {
-		todoStore = todo.NewStore()
-	}
+	// The store is built without its persister: the session id does not
+	// exist yet at registry-build time, and the persister — whose type is
+	// the session scope — is attached in restoreTranscript once that id
+	// resolves (yaah-dax8). Without a DB the list stays in-memory, as
+	// before.
+	todoStore := todo.NewStore()
+	tr.todoStore = todoStore
 	tr.reg.Register(&tools.TodoWriteTool{
 		Store: todoStore,
 		OnWrite: func() {
@@ -1005,6 +1008,18 @@ func restoreTranscript(st *loopInfraStage, cfg *config.Config, opts SessionOptio
 	// system prompt. systemPrompt stays clean so child sub-agent prompts
 	// never inherit top-level directives.
 	st.mainPrompt = buildMainPrompt(cfg, opts, st.systemPrompt, st.identityEnd)
+
+	// The todo store's session scope resolves with the session id: the
+	// persister's type carries the scope, so a fresh session (a new id)
+	// loads nothing — the list starts empty — and a resume loads its own
+	// list, never another session's (yaah-dax8). Without a DB the store
+	// stays in-memory, exactly as a DB-less build always did.
+	if tr.db != nil && tr.todoStore != nil {
+		tr.todoStore.SetPersister(memory.NewSessionTodos(tr.db, st.sessionID))
+		if err := tr.todoStore.LoadFromDB(); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: could not load todos: %v\n", err)
+		}
+	}
 	return nil
 }
 
