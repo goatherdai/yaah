@@ -299,9 +299,11 @@ func (r *Run) commitHead(ctx context.Context) (bool, error) {
 }
 
 // commitIfComplete commits the head when the door holds its envelope. It is
-// the driver's only commit path and its only other Completed reader besides
-// the polls — the top of the commit loop and the post-poll re-sample that
-// keeps a wake consumed by a poll from stranding a completed head (uwgz).
+// commitHead's completion-commit path — the top of the commit loop and the
+// post-poll re-sample that keeps a wake consumed by a poll from stranding a
+// completed head (uwgz); clearOrphanItem (join.go) is the driver's other
+// Completed reader besides the polls, committing a decided join's drained
+// item directly.
 func (r *Run) commitIfComplete(head *Attempt) (bool, error) {
 	c, ok := r.rt.Completed(head.Handle)
 	if !ok {

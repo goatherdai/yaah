@@ -191,6 +191,25 @@ func TestBlock_ObservedCompletionDoesNotLeaveStaleWake(t *testing.T) {
 	assertBlockWaits(t, rt, "observed completion")
 }
 
+// TestBlock_CoarseConsumeAbsorbsOtherPendingWake pins the consume's
+// coarseness: reading one stored envelope syncs seenSeq to the current
+// storeSeq, absorbing a second unseen envelope's wake with it. The second
+// envelope's news is not lost — it stays observable through Completed,
+// which is what the scheduler polls — but its wake is gone, and only a
+// fresh store wakes a waiting Block.
+func TestBlock_CoarseConsumeAbsorbsOtherPendingWake(t *testing.T) {
+	rt := blockTestRuntime()
+	rt.store("one", exec.Completion{Status: "completed"})
+	rt.store("two", exec.Completion{Status: "completed"})
+	if _, ok := rt.Completed(exec.Handle{DispatchID: "one"}); !ok {
+		t.Fatal("the first stored completion is not observable")
+	}
+	assertBlockWaits(t, rt, "absorbed wake")
+	if _, ok := rt.Completed(exec.Handle{DispatchID: "two"}); !ok {
+		t.Fatal("the second stored completion lost its news with its wake")
+	}
+}
+
 func TestBlock_LateCompletionAfterCancelDoesNotWake(t *testing.T) {
 	rt := blockTestRuntime()
 	registerCancel(rt, "cancelled")

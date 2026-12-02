@@ -31,19 +31,22 @@ const midCycleYAML = specHead + `  steps:
 `
 
 // midCycleEnvelope models the real door's consume-on-read around one
-// envelope: the first Completed poll (the commit loop's head check) misses
-// it, every later poll sees it — the store goroutine landed in between — and
-// a Block with nothing left to report waits for ctx like an armed channel
-// nothing will close.
+// envelope with the read ORDER the driver performs: the first three polls —
+// the commit loop's head check, timedOut's poll, nextDeadline's poll — all
+// miss it, and it becomes visible only on the fourth read, the post-poll
+// re-sample, exactly where a driver that re-samples too early would still
+// find nothing and hand a consumed wake to Block. A Block with nothing left
+// to report waits for ctx like an armed channel nothing will close.
 type midCycleEnvelope struct {
 	*FakeRuntime
-	seen bool
+	polls int
 }
 
 func (m *midCycleEnvelope) Completed(h Handle) (Completion, bool) {
-	if !m.seen {
-		// The head check: the envelope has not landed yet.
-		m.seen = true
+	m.polls++
+	if m.polls < 4 {
+		// Head check, then the two deadline polls: the envelope has not
+		// landed yet.
 		return Completion{}, false
 	}
 	return m.FakeRuntime.Completed(h)
