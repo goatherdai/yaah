@@ -101,7 +101,8 @@ func (t *App) setZoomLevel(n int) bool {
 		}
 	}
 
-	// Persistence runs AFTER the repaint. The write is synchronous and reaches
+	// Persistence runs AFTER the repaint, and the repaint is blitted before the
+	// write is attempted (see persistZoom). The write is synchronous and reaches
 	// the disk (temp file, fsync, rename), so doing it first put the filesystem
 	// between the keypress and the paint — on a slow disk every zoom step waited
 	// on an fsync before the transcript moved. The reporting order is unchanged:
@@ -121,14 +122,26 @@ func (t *App) zoomBy(delta int) {
 // The write is synchronous on the UI goroutine on purpose. It happens at most
 // once per user keypress, it is a few kilobytes, and doing it inline is what
 // keeps the level, the report of a failed write, and the next launch in one
-// order. It runs AFTER the repaint has been scheduled (see setZoomLevel), so the
-// disk never gates the paint. A failure never undoes the level — the session
-// keeps what the user asked for — and lands on the status line rather than in an
-// error the TUI has nowhere to put.
+// order. A failure never undoes the level — the session keeps what the user
+// asked for — and lands on the status line rather than in an error the TUI has
+// nowhere to put.
+//
+// The frame carrying the new level is BLITTED before the write, by ForceDraw.
+// refreshMessages (setZoomLevel) has rebuilt the model's rows by now, but tview
+// paints only once per handled event and that draw runs AFTER this callback
+// returns, so "repaint first" was not yet "painted first": the temp file, its
+// fsync and the rename still sat between the keypress and the visible change.
+// ForceDraw moves that frame earlier rather than adding a frame class — it is
+// the draw the loop was going to perform anyway, pulled forward on a rare,
+// user-initiated keypress (the AC2 throttle governs render storms, not this).
+// tview documents it safe during direct event handling and queued updates, the
+// two ways a level change arrives (the global input capture, and a queued
+// :zoom), and before Run it is a no-op because there is no screen to blit.
 func (t *App) persistZoom(level int) {
 	if t.Hooks.OnZoom == nil {
 		return
 	}
+	t.App.ForceDraw()
 	if err := t.Hooks.OnZoom(level); err != nil {
 		t.SetEphemeral(zoomStatus(level) + " — not saved: " + err.Error())
 	}

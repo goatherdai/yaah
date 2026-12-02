@@ -469,6 +469,168 @@ func TestSetUIZoom_WritesThroughASymlink(t *testing.T) {
 	})
 }
 
+// TestSetUIZoom_FollowsTheDanglingChain pins the END of a dangling chain as the
+// write target. A dotfiles setup routinely points one link at another (the
+// tracked file), and that second link at the per-machine file; resolving a
+// SINGLE hop returns the intermediate LINK, and the rename then replaces that
+// link with a regular file — the identity loss the live-link test above forbids,
+// one link later.
+func TestSetUIZoom_FollowsTheDanglingChain(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks needs elevation on windows")
+	}
+
+	t.Run("a multi-hop chain writes the final destination", func(t *testing.T) {
+		dir := t.TempDir()
+		// config.yaml -> dotfiles/config.yaml -> machine/config.yaml (missing)
+		link := filepath.Join(dir, "config.yaml")
+		middle := filepath.Join(dir, "dotfiles", "config.yaml")
+		final := filepath.Join(dir, "machine", "config.yaml")
+		if err := os.MkdirAll(filepath.Dir(middle), 0o755); err != nil {
+			t.Fatalf("mkdir dotfiles: %v", err)
+		}
+		if err := os.Symlink(final, middle); err != nil {
+			t.Skipf("cannot create symlink on this platform: %v", err)
+		}
+		if err := os.Symlink(middle, link); err != nil {
+			t.Skipf("cannot create symlink on this platform: %v", err)
+		}
+
+		target, err := resolveWriteTarget(link)
+		if err != nil {
+			t.Fatalf("resolveWriteTarget: %v", err)
+		}
+		if target != final {
+			t.Fatalf("resolveWriteTarget(%q) = %q, want the chain's end %q", link, target, final)
+		}
+
+		if err := SetUIZoom(link, 3); err != nil {
+			t.Fatalf("SetUIZoom through a dangling chain: %v", err)
+		}
+
+		// Every link in the chain survives, still pointing where it did.
+		for _, l := range []struct{ path, want string }{
+			{link, middle},
+			{middle, final},
+		} {
+			fi, err := os.Lstat(l.path)
+			if err != nil {
+				t.Fatalf("lstat %s: %v", l.path, err)
+			}
+			if fi.Mode()&os.ModeSymlink == 0 {
+				t.Fatalf("the write replaced %s with a regular file (mode %v)", l.path, fi.Mode())
+			}
+			dest, err := os.Readlink(l.path)
+			if err != nil {
+				t.Fatalf("readlink %s: %v", l.path, err)
+			}
+			if dest != l.want {
+				t.Errorf("%s points at %q, want %q", l.path, dest, l.want)
+			}
+		}
+
+		data, err := os.ReadFile(final)
+		if err != nil {
+			t.Fatalf("the write did not create the chain's final destination: %v", err)
+		}
+		if !strings.Contains(string(data), "zoom: 3") {
+			t.Errorf("the final destination does not carry the level:\n%s", data)
+		}
+
+		// The chain is still the config the next launch reads.
+		t.Setenv("YAAH_HOME", dir)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load through the chain: %v", err)
+		}
+		if cfg.UI.Zoom != 3 {
+			t.Errorf("UI.Zoom = %d through the chain, want 3", cfg.UI.Zoom)
+		}
+	})
+
+	t.Run("relative targets resolve against the link's own directory", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "dotfiles"), 0o755); err != nil {
+			t.Fatalf("mkdir dotfiles: %v", err)
+		}
+		// config.yaml -> dotfiles/config.yaml -> ../machine.yaml, both relative,
+		// so each hop has to be joined against the LINK's directory (the second
+		// one would land in dotfiles/../machine.yaml, not next to the first).
+		link := filepath.Join(dir, "config.yaml")
+		middle := filepath.Join(dir, "dotfiles", "config.yaml")
+		final := filepath.Join(dir, "machine.yaml")
+		if err := os.Symlink("../machine.yaml", middle); err != nil {
+			t.Skipf("cannot create symlink on this platform: %v", err)
+		}
+		if err := os.Symlink(filepath.Join("dotfiles", "config.yaml"), link); err != nil {
+			t.Skipf("cannot create symlink on this platform: %v", err)
+		}
+
+		target, err := resolveWriteTarget(link)
+		if err != nil {
+			t.Fatalf("resolveWriteTarget: %v", err)
+		}
+		if target != final {
+			t.Fatalf("resolveWriteTarget(%q) = %q, want %q", link, target, final)
+		}
+
+		if err := SetUIZoom(link, 2); err != nil {
+			t.Fatalf("SetUIZoom through relative links: %v", err)
+		}
+		data, err := os.ReadFile(final)
+		if err != nil {
+			t.Fatalf("the write did not create %s: %v", final, err)
+		}
+		if !strings.Contains(string(data), "zoom: 2") {
+			t.Errorf("the final destination does not carry the level:\n%s", data)
+		}
+		fi, err := os.Lstat(middle)
+		if err != nil {
+			t.Fatalf("lstat %s: %v", middle, err)
+		}
+		if fi.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("the write replaced the intermediate link %s (mode %v)", middle, fi.Mode())
+		}
+	})
+
+	t.Run("a cycle is refused and nothing is written", func(t *testing.T) {
+		dir := t.TempDir()
+		a := filepath.Join(dir, "config.yaml")
+		b := filepath.Join(dir, "other.yaml")
+		if err := os.Symlink(b, a); err != nil {
+			t.Skipf("cannot create symlink on this platform: %v", err)
+		}
+		if err := os.Symlink(a, b); err != nil {
+			t.Skipf("cannot create symlink on this platform: %v", err)
+		}
+
+		if _, err := resolveWriteTarget(a); err == nil {
+			t.Fatal("resolveWriteTarget followed a link cycle instead of refusing it")
+		}
+		// The dangling walker's own guard: a chain that revisits a path is a
+		// cycle, not a 40-hop chain, and it says so rather than looping.
+		if _, err := resolveDanglingChain(a); err == nil {
+			t.Fatal("resolveDanglingChain followed a link cycle instead of refusing it")
+		} else if !strings.Contains(err.Error(), "cycle") {
+			t.Errorf("error = %v, want it to name the cycle", err)
+		}
+		if err := SetUIZoom(a, 3); err == nil {
+			t.Fatal("SetUIZoom behind a link cycle should error, not write")
+		}
+
+		for _, p := range []string{a, b} {
+			fi, err := os.Lstat(p)
+			if err != nil {
+				t.Fatalf("lstat %s: %v", p, err)
+			}
+			if fi.Mode()&os.ModeSymlink == 0 {
+				t.Errorf("the refused write replaced the link %s (mode %v)", p, fi.Mode())
+			}
+		}
+		assertNoTempFiles(t, dir)
+	})
+}
+
 // assertNoTempFiles checks that a failed write cleaned up after itself: the
 // `.<name>.tmp*` drafts live beside the config, so a leak on a failure path is
 // residue that accumulates one file per failed zoom keypress.

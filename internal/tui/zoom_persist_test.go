@@ -5,7 +5,7 @@ package tui
 //
 // Pinned here. The WRITE side: every successful level change is handed to the
 // driver exactly once (both entry routes, :zoom and the accelerators), a no-op
-// change is not a write, the repaint does not wait on the write, and a refused
+// change is not a write, the painted frame does not wait on the write, and a refused
 // write costs the user nothing but a status line. The READ side: a level seeded
 // at startup paints on the FIRST frame — on cells, not on the field, because
 // "the session reopens at the same detail" is an AC about what the user sees.
@@ -86,31 +86,120 @@ func TestZoomPersist_OnEverySuccessfulChange(t *testing.T) {
 	}
 }
 
-// TestZoomPersist_RepaintHappensBeforeTheWrite pins the ORDER inside a level
-// change: the repaint (and the indicator on it) lands BEFORE the save is
-// attempted. The write is synchronous and reaches the disk — temp file, fsync,
-// rename — so saving first put the filesystem between the keypress and the
-// paint, and on a slow disk every zoom step waited on an fsync before the
-// transcript moved.
+// TestZoomPersist_NewLevelIsPaintedBeforeTheWrite pins the ORDER inside a level
+// change against the REAL draw cycle: by the time the save is attempted, the new
+// level is already on the screen.
 //
-// The sink paints the screen itself: whatever it sees IS the state at the moment
-// the write happens. Persisting first leaves the OLD level on those cells.
-func TestZoomPersist_RepaintHappensBeforeTheWrite(t *testing.T) {
-	ui, paint := newPaintedUI(t)
-	var atSave string
-	ui.Hooks.OnZoom = func(int) error {
-		atSave = strings.Join(paint(), "\n")
+// The order is not self-evident from the code and an earlier version of this
+// test proved nothing about production: it painted the screen from inside the
+// sink, which only showed that refreshMessages had rebuilt the rows. tview
+// paints once per handled event, AFTER the callback returns, so the synchronous
+// write (temp file, fsync, rename) still sat between the keypress and the
+// visible change — on a slow disk the transcript did not move until the disk
+// was done. Here the loop is the real one, the sink BLOCKS, and the cells are
+// read while it is still blocked: whatever they show at that instant is what
+// the user sees with the write still in flight.
+func TestZoomPersist_NewLevelIsPaintedBeforeTheWrite(t *testing.T) {
+	ui := New("test")
+	sim := tcell.NewSimulationScreen("UTF-8")
+	if err := sim.Init(); err != nil {
+		t.Fatalf("init simulation screen: %v", err)
+	}
+	t.Cleanup(sim.Fini)
+	sim.SetSize(120, 40)
+
+	// One Ctrl+G from the rung a fresh session opens at.
+	want := colors.DefaultLevel + 1
+
+	entered := make(chan int, 1)
+	release := make(chan struct{})
+	saved := make(chan int, 1)
+	var releaseOnce sync.Once
+	releaseSink := func() { releaseOnce.Do(func() { close(release) }) }
+	ui.Hooks.OnZoom = func(level int) error {
+		entered <- level
+		<-release
+		saved <- level
 		return nil
 	}
 
-	if !ui.HandleCommand(command.CmdZoom, "3") {
-		t.Fatal(":zoom 3 was not consumed")
+	ui.App.SetScreen(sim)
+	runErr := make(chan error, 1)
+	go func() { runErr <- ui.App.Run() }()
+	t.Cleanup(func() {
+		// Unblock the sink first: a Fatalf between "sink entered" and the
+		// release would otherwise park the UI goroutine in the sink forever
+		// and Stop() would wait on a loop it cannot reach. Cleanups are LIFO,
+		// so this runs before the screen is finalized above.
+		releaseSink()
+		ui.App.Stop()
+		select {
+		case err := <-runErr:
+			if err != nil {
+				t.Errorf("event loop: %v", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Error("the event loop did not return after Stop()")
+		}
+	})
+
+	// The keypress below must not race the app's startup: a serviced no-op
+	// proves the loop is running.
+	loopBarrier(t, ui, "the app never started")
+
+	// The user action, through the real event loop: one Ctrl+G keypress.
+	sim.InjectKey(tcell.KeyCtrlG, 0, tcell.ModNone)
+
+	select {
+	case level := <-entered:
+		if level != want {
+			t.Fatalf("the sink was asked to save level %d, want %d", level, want)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the keypress never reached the sink: the level change did not run through the live loop")
 	}
-	if atSave == "" {
-		t.Fatal("the sink was never consulted, so nothing was pinned")
+
+	// WHILE the write is in flight: read the painted cells. GetContents is the
+	// physical buffer the last Show() flushed, and the UI goroutine is parked
+	// in the sink, so nothing is drawing over it right now.
+	if got := flushedText(sim, 120, 40); !strings.Contains(got, zoomStatus(want)) {
+		t.Fatalf("while the save was still blocked the screen did not show the new level %q — the write gates the paint:\n%s", zoomStatus(want), got)
 	}
-	if !strings.Contains(atSave, "zoom 3 full") {
-		t.Fatalf("at save time the screen still showed the old level — the write gates the repaint:\n%s", atSave)
+
+	releaseSink()
+	select {
+	case level := <-saved:
+		if level != want {
+			t.Fatalf("the save landed with level %d, want %d", level, want)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the blocked save never completed after the sink was released")
+	}
+
+	// And the loop's own post-callback draw lands too: the barrier proves the
+	// frame carrying this change was flushed before the cells are read.
+	loopBarrier(t, ui, "the loop stopped servicing updates after the release")
+	if got := flushedText(sim, 120, 40); !strings.Contains(got, zoomStatus(want)) {
+		t.Fatalf("after the save the screen lost the new level %q:\n%s", zoomStatus(want), got)
+	}
+}
+
+// loopBarrier waits until the running tview loop has serviced a queued no-op.
+// QueueUpdate returns only once the event loop has run the callback, so its
+// return proves the loop is alive and that every draw queued ahead of it has
+// been flushed. The timeout turns a wedged loop into a named failure instead of
+// letting the test binary's own deadline report it.
+func loopBarrier(t *testing.T, ui *App, what string) {
+	t.Helper()
+	serviced := make(chan struct{})
+	go func() {
+		ui.App.QueueUpdate(func() {})
+		close(serviced)
+	}()
+	select {
+	case <-serviced:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the event loop never serviced a queued no-op: %s", what)
 	}
 }
 
@@ -182,11 +271,18 @@ func paintInfoPane(t *testing.T, ui *App) string {
 	ui.InfoPane.SetRect(0, 0, w, h)
 	ui.InfoPane.Draw(sim)
 	sim.Show()
+	return flushedText(sim, w, h)
+}
+
+// flushedText renders a simulation screen's physical buffer — the cells the last
+// Show() flushed, i.e. what the terminal is showing — as text rows, without
+// drawing anything itself.
+func flushedText(sim tcell.SimulationScreen, w, h int) string {
 	cells, width, _ := sim.GetContents()
 
 	var b strings.Builder
 	for y := 0; y < h; y++ {
-		for x := 0; x < width; x++ {
+		for x := 0; x < w; x++ {
 			i := y*width + x
 			if i >= len(cells) || len(cells[i].Runes) == 0 {
 				b.WriteRune(' ')

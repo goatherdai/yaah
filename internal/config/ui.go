@@ -169,6 +169,11 @@ func writeConfigNodeAtomic(path string, doc *yaml.Node) error {
 	return atomicfile.Replace(tmp, target)
 }
 
+// maxWriteTargetHops bounds the dangling-chain walk in resolveDanglingChain.
+// 40 is the kernel's ELOOP convention (MAXSYMLINKS on the BSDs): a chain longer
+// than that is treated as a cycle instead of followed forever.
+const maxWriteTargetHops = 40
+
 // resolveWriteTarget follows path through any symlink, so the write lands in the
 // file the link points at and the link itself survives.
 //
@@ -177,6 +182,14 @@ func writeConfigNodeAtomic(path string, doc *yaml.Node) error {
 // that fallback would destroy something: the rename would put a regular file
 // where the link was. Its destination is read instead — that is where the link
 // is meant to point, and writing it leaves the link intact and usable.
+//
+// That destination is the END of the chain, not one hop away. A dotfiles setup
+// regularly points config.yaml at a tracked config.yaml that is ITSELF a link
+// (to the per-machine file, say): resolving a single hop returns the
+// intermediate link, and the rename then replaces that link with a regular file
+// — the same identity loss, one link later. So the walk keeps reading links
+// until the path is no longer one, or until its parent directory does not exist
+// (which is the file the write is meant to create).
 func resolveWriteTarget(path string) (string, error) {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err == nil {
@@ -187,17 +200,58 @@ func resolveWriteTarget(path string) (string, error) {
 		// fail or land somewhere unexpected, so refuse rather than guess.
 		return "", err
 	}
-	if fi, lerr := os.Lstat(path); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
-		dest, rerr := os.Readlink(path)
-		if rerr != nil {
-			return "", rerr
+	return resolveDanglingChain(path)
+}
+
+// resolveDanglingChain walks a symlink chain whose end (or whose middle) does
+// not exist — EvalSymlinks already refused the live case — and returns the first
+// path in it that is not a symlink. That path may not exist either: then it is
+// the file the write creates, and writeConfigNodeAtomic's MkdirAll supplies its
+// parents.
+//
+// Relative link targets resolve against the LINK's own directory
+// (filepath.Join(filepath.Dir(link), target)), which is what the kernel does and
+// what a one-hop fallback already had to do.
+//
+// The walk is bounded and cycle-aware: revisiting a path, or exceeding
+// maxWriteTargetHops, is an error rather than an infinite loop — and nothing has
+// been written by then, so a refused chain leaves the filesystem untouched.
+func resolveDanglingChain(path string) (string, error) {
+	seen := make(map[string]bool, 4)
+	current := path
+	for hop := 0; hop <= maxWriteTargetHops; hop++ {
+		current = filepath.Clean(current)
+		if seen[current] {
+			return "", fmt.Errorf("resolve %s: symlink cycle through %s", path, current)
+		}
+		seen[current] = true
+
+		fi, err := os.Lstat(current)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			// Not a link — or a link under a parent that is missing, which
+			// cannot be represented as a symlink either. This is the path the
+			// write creates.
+			return current, nil
+		case err != nil:
+			// An unreadable component: refuse rather than guess, exactly as
+			// the EvalSymlinks failure above does.
+			return "", err
+		case fi.Mode()&os.ModeSymlink == 0:
+			// The chain ends in something that exists and is not a link.
+			return current, nil
+		}
+
+		dest, err := os.Readlink(current)
+		if err != nil {
+			return "", err
 		}
 		if !filepath.IsAbs(dest) {
-			dest = filepath.Join(filepath.Dir(path), dest)
+			dest = filepath.Join(filepath.Dir(current), dest)
 		}
-		return dest, nil
+		current = dest
 	}
-	return path, nil
+	return "", fmt.Errorf("resolve %s: more than %d symlink hops (link cycle?)", path, maxWriteTargetHops)
 }
 
 // setIntKey sets mapping[key] to the integer n. An existing pair is mutated in
