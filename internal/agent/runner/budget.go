@@ -135,3 +135,22 @@ func formatBytes(n int) string {
 	prefix := prefixes[exp]
 	return fmt.Sprintf("%.1f %s", float64(n)/float64(div), prefix)
 }
+
+// capSubAgentOutput applies the dispatch's two output budgets to the final
+// report: the resolved byte cap, then the context-window share.
+func capSubAgentOutput(result string, outLimit, effectiveCW int) string {
+	if outLimit > 0 && len(result) > outLimit {
+		result = safeTruncateBytes(result, outLimit)
+		result += "\n...[sub-agent output capped at " + formatBytes(outLimit) + "]"
+	}
+
+	// Summary budgeting: if the result exceeds 25% of the sub-agent's
+	// context window, trim it to prevent sub-agent output from consuming
+	// the parent's entire context headroom.
+	if effectiveCW > 0 && len(result) > effectiveCW/4 {
+		budget := effectiveCW / 4
+		result = safeTruncateBytes(result, budget)
+		result += "\n...[sub-agent output trimmed to context budget " + formatBytes(budget) + "]"
+	}
+	return result
+}
