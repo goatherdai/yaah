@@ -1013,10 +1013,15 @@ func restoreTranscript(st *loopInfraStage, cfg *config.Config, opts SessionOptio
 	// persister's type carries the scope, so a fresh session (a new id)
 	// loads nothing — the list starts empty — and a resume loads its own
 	// list, never another session's (yaah-dax8). Without a DB the store
-	// stays in-memory, exactly as a DB-less build always did.
+	// stays in-memory, exactly as a DB-less build always did. A failed
+	// load also leaves the store unpersisted: continuing with the
+	// persister attached would let the next todowrite persist an empty
+	// list over the session's real one (Robin r1) — the session runs
+	// in-memory only, and the stored list survives for a later resume.
 	if tr.db != nil && tr.todoStore != nil {
 		tr.todoStore.SetPersister(memory.NewSessionTodos(tr.db, st.sessionID))
 		if err := tr.todoStore.LoadFromDB(); err != nil {
+			tr.todoStore.SetPersister(nil)
 			fmt.Fprintf(os.Stderr, "warning: could not load todos: %v\n", err)
 		}
 	}

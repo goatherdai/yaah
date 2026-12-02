@@ -143,3 +143,27 @@ func TestTodoStore_OpenCount(t *testing.T) {
 		t.Fatalf("OpenCount() = %d, want 0 on an empty list", got)
 	}
 }
+
+// TestStoreSetPersisterLoadFromDBConcurrent pins the LoadFromDB
+// synchronization (Robin r1): SetPersister mutates the persister under the
+// store lock, so a load in flight must snapshot it under the same lock.
+// The race is only observable under -race; the loop hands the detector
+// both orderings.
+func TestStoreSetPersisterLoadFromDBConcurrent(t *testing.T) {
+	store := NewStore()
+	store.SetPersister(&fakePersister{saved: []Item{{ID: "td-1"}}})
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 200; i++ {
+			store.SetPersister(&fakePersister{})
+		}
+	}()
+	for i := 0; i < 200; i++ {
+		if err := store.LoadFromDB(); err != nil {
+			t.Fatalf("LoadFromDB() error: %v", err)
+		}
+	}
+	<-done
+}

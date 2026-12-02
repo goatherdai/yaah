@@ -35,10 +35,16 @@ func NewStore() *Store {
 
 // LoadFromDB loads todos from persistent storage.
 func (s *Store) LoadFromDB() error {
-	if s.db == nil {
+	// Snapshot the persister under the same lock SetPersister writes
+	// with: the store is documented thread-safe, and the persister can
+	// be attached while a load is in flight (Robin r1).
+	s.mu.RLock()
+	db := s.db
+	s.mu.RUnlock()
+	if db == nil {
 		return nil
 	}
-	items, err := s.db.LoadTodos()
+	items, err := db.LoadTodos()
 	if err != nil {
 		return err
 	}

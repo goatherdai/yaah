@@ -106,3 +106,21 @@ func TestDeleteSessionRemovesSessionTodos(t *testing.T) {
 		t.Fatalf("todo rows after session delete = %v; want nil", got)
 	}
 }
+
+// TestSessionTodosLoadCorruptRowErrors pins the read's failure contract
+// (yaah-dax8 review F2, Robin r1): a corrupt row surfaces as an error, not
+// as an empty list — an empty read would let the session's next write
+// persist emptiness over the corrupt-but-real row. The row is corrupted
+// in-package because the public API can only write valid JSON.
+func TestSessionTodosLoadCorruptRowErrors(t *testing.T) {
+	db := openTodoDB(t)
+	if _, err := db.sql.Exec(
+		`INSERT INTO session_todos (session_id, data, updated_at) VALUES (?, ?, unixepoch())`,
+		"sess-bad", "{not json",
+	); err != nil {
+		t.Fatalf("seed corrupt row: %v", err)
+	}
+	if _, err := NewSessionTodos(db, "sess-bad").LoadTodos(); err == nil {
+		t.Fatal("LoadTodos() on a corrupt row = nil error, want the unmarshal failure surfaced")
+	}
+}
