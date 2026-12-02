@@ -89,16 +89,17 @@ func tuiHistoryFromMessages(history []types.Message) []tui.HistoryItem {
 				if call.ID == "" {
 					continue
 				}
-				// The live TUI routes delegate calls to the Subagents pane
-				// and never adds a conversation block for them (proxy.go).
-				if call.Function.Name == "delegate" {
-					continue
-				}
+				// A delegate replays as the one-line marker pair, not a
+				// tool block — the same routing the live view applies
+				// (proxy.go). The row carries the call's full arguments and
+				// the persisted result; the TUI renders the start and end
+				// lines from them (yaah-3j3r).
 				hc := tui.HistoryToolCall{
 					ID:   call.ID,
 					Name: call.Function.Name,
 					Args: call.Function.Arguments,
 				}
+				hc.Delegate = call.Function.Name == "delegate"
 				res, ok := results[call.ID]
 				applyToolResult(&hc, res, ok)
 				item.ToolCalls = append(item.ToolCalls, hc)
@@ -137,6 +138,10 @@ func applyToolResult(hc *tui.HistoryToolCall, res types.Message, found bool) {
 		hc.Summary = toolfmt.Summary(hc.Name, hc.Args, res.Content)
 	case types.ToolOutcomeError:
 		hc.Error = res.Content
+		// Set even when the content is empty — a refusal with no reason
+		// (yaah-77f1) persists as an error row with no text, and the views
+		// that settle from Error alone must not mistake it for a success.
+		hc.Failed = true
 	case types.ToolOutcomeInterrupted, types.ToolOutcomeCancelled:
 		// Cancelled IS written by the engine (yaah-77f1.2: a call cancelled
 		// while queued for a slot, or removed by middleware for capacity);
