@@ -251,7 +251,7 @@ theme: light                           # dark | light | <name> under ~/.yaah/the
 # ── Terminal UI ────────────────────────────────────────────────
 ui:
   zoom: 1                              # transcript detail: 0 output, 1 summary,
-                                       # 2 detail, 3 full, 4 everything
+                                       # 2 detail, 3 full
                                        # (written by the TUI when you zoom)
 
 # ── Embeddings ─────────────────────────────────────────────────
@@ -1400,7 +1400,7 @@ command.
 
 ```yaml
 ui:
-  zoom: 1                        # 0 output | 1 summary | 2 detail | 3 full | 4 everything
+  zoom: 1                        # 0 output | 1 summary | 2 detail | 3 full
 ```
 
 The `ui:` stanza holds the terminal UI's persisted display preferences. `zoom`
@@ -1409,12 +1409,17 @@ is the transcript zoom level the TUI opens at:
 | Level | Name | Content |
 |---|---|---|
 | 0 | output | prompts and the model's own text only |
-| 1 | summary | the default: adds one-line tool blocks, the reasoning block header and turn markers |
-| 2 | detail | adds reasoning bodies and dispatch markers |
+| 1 | summary | the default: adds one-line tool blocks, the reasoning block's one-line header, and turn markers |
+| 2 | detail | adds reasoning bodies (a thinking phase's full text) and dispatch markers |
 | 3 | full | expands tool arguments and (truncated) tool results |
-| 4 | everything | paints the bounded full tool result read from the spill file, falling back to the published truncated result when no readable spill exists; uncapped arguments are a later stage |
 
-The level is changed in the TUI with `:zoom in|out|0..4`, `ctrl+g` (zoom in)
+There is no fifth rung. The ladder used to end at `4 everything`, which
+repainted a size-limited tool result from the spill file the engine wrote when it
+truncated one; that rung is retired, and painting a tool result at full depth is
+a future design rather than a level you can select. A `ui.zoom` of `4` written
+by a build that still had it opens at `3 full`.
+
+The level is changed in the TUI with `:zoom in|out|0..3`, `ctrl+g` (zoom in)
 and `ctrl+n` (zoom out), and the info pane's `yaah` section shows it as a
 `Zoom: <level> <name>` row (`Zoom: 1 summary` at the default). **Every change is written back to this key**, so the next launch opens
 at the same detail; the write is a node splice that keeps every other key and
@@ -1424,7 +1429,7 @@ leaves `9` in the file and opens the session at the top rung. If that write
 fails (a read-only home, a full disk) the level still changes for the session
 and the status line says `… not saved: <why>` instead of failing silently. Set
 it by hand to choose a starting level, or delete the key to fall back to the
-default. A value outside 0–4 is clamped on read rather than refused — a
+default. A value outside 0–3 is clamped on read rather than refused — a
 display preference never fails a session (unlike `theme:`).
 
 ### Writing a theme

@@ -18,6 +18,16 @@ import (
 // of yaah-74ff): a tool result the engine cut must paint IN FULL at level 4,
 // read from the spill file the end event named.
 //
+// Level 4 is DORMANT since yaah-fhot: the retired rung is gone from the ladder,
+// so no user action reaches it, but the reader it drives is still in the tree
+// and still has to work when something asks for it. These tests drive it through
+// the model seam — App.setZoomLevel, which hands the level to
+// transcript.Model.SetLevel and lets the RENDER bound
+// (colors.ClampRenderLevel) accept the retired rung — rather than through any
+// user-facing path, where colors.ClampLevel would fold 4 down to 3. That seam
+// is deliberate: it keeps the dormant code covered instead of letting it rot
+// behind an unreachable clamp.
+//
 // The events exhaustive gate cannot cover this: it is per event TYPE, so adding
 // a field to ToolEndEvent trips nothing and a published-but-never-honoured
 // SpillPath would sail through every existing test — the dead-knob class this

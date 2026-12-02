@@ -81,7 +81,7 @@ func TestCreateDefault_carriesTheUIScaffold(t *testing.T) {
 		t.Fatalf("read config: %v", err)
 	}
 	content := string(data)
-	for _, want := range []string{"# ui:", "zoom: 1", "0 output", "4 everything"} {
+	for _, want := range []string{"# ui:", "zoom: 1", "0 output", "3 full"} {
 		if !strings.Contains(content, want) {
 			t.Errorf("scaffold missing %q\ngot:\n%s", want, content)
 		}

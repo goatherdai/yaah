@@ -327,12 +327,13 @@ func (b *Block) Render() string { return b.RenderCtx(colors.RenderCtx{Theme: b.t
 // "expanded" shows is the full arguments (bounded, see maxArgsLines) and the
 // result as published, which is already truncated at publish.
 //
-// LevelEverything is a second gate on ONE section: the result body. When the
-// block has loaded the bounded content of its spilled full output, that body
-// replaces the published truncated one, so the top rung shows what the caps
+// LevelEverything (the retired level-4 render rung, DORMANT under the 0-3
+// ladder — yaah-fhot) is a second gate on ONE section: the result body. When
+// the block has loaded the bounded content of its spilled full output, that
+// body replaces the published truncated one, so that rung shows what the caps
 // dropped. Without a spool — an under-cap result, a cancelled call, a failed
-// spill write, an unreadable file — the top rung paints exactly what the full
-// rung paints. Reading the spool is never done here: rendering runs per
+// spill write, an unreadable file — it paints exactly what the full rung
+// paints. No user action reaches it today; it is kept for a future design. Reading the spool is never done here: rendering runs per
 // repaint, and a file read inside it would put disk latency in the measured
 // frame (see the transcript's ingestion seam).
 func (b *Block) RenderCtx(ctx colors.RenderCtx) string {

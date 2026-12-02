@@ -34,13 +34,16 @@ func TestResolveTUIZoom(t *testing.T) {
 		{"summary rung", &config.Config{UI: config.UIConfig{Zoom: colors.LevelSummary}}, colors.LevelSummary},
 		{"detail rung", &config.Config{UI: config.UIConfig{Zoom: colors.LevelDetail}}, colors.LevelDetail},
 		{"full rung", &config.Config{UI: config.UIConfig{Zoom: colors.LevelFull}}, colors.LevelFull},
-		{"top rung", &config.Config{UI: config.UIConfig{Zoom: colors.LevelEverything}}, colors.LevelEverything},
+		// Rung 4 is retired (yaah-fhot): a config file that still holds it — an
+		// older build wrote it, or someone hand-edited it — opens at the ladder's
+		// top rather than on a rung the UI does not offer.
+		{"a retired rung opens at the top", &config.Config{UI: config.UIConfig{Zoom: colors.LevelEverything}}, colors.LevelFull},
 		// Out of range CLAMPS instead of falling back: the ladder already
 		// treats "one step past the top" as a no-op, and a level below the
 		// bottom still means "the least detail there is". A hand-edited number
 		// is not worth refusing a session over.
 		{"below the ladder clamps to the bottom rung", &config.Config{UI: config.UIConfig{Zoom: -1}}, colors.LevelOutput},
-		{"above the ladder clamps to the top rung", &config.Config{UI: config.UIConfig{Zoom: 9}}, colors.LevelEverything},
+		{"above the ladder clamps to the top rung", &config.Config{UI: config.UIConfig{Zoom: 9}}, colors.LevelFull},
 		// The zero-value caveat, pinned rather than left to be discovered: zoom
 		// 0 is a REAL rung, so a Config that never went through Load carries
 		// "output", not the default. Production reads only loaded configs.
@@ -209,21 +212,49 @@ func TestWireZoomPersistence(t *testing.T) {
 
 	// The sink: a later change goes through config.ConfigPath + SetUIZoom, with
 	// no hand-written closure in the loop.
-	if !app.HandleCommand(command.CmdZoom, "4") {
-		t.Fatal(":zoom 4 was not consumed")
+	if !app.HandleCommand(command.CmdZoom, "3") {
+		t.Fatal(":zoom 3 was not consumed")
 	}
 	written, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read config: %v", err)
 	}
-	if !strings.Contains(string(written), "zoom: 4") || !strings.Contains(string(written), "editor: vim") {
+	if !strings.Contains(string(written), "zoom: 3") || !strings.Contains(string(written), "editor: vim") {
 		t.Fatalf("the wired sink did not write through ConfigPath:\n%s", written)
 	}
 	reloaded, err := config.Load()
 	if err != nil {
 		t.Fatalf("reload: %v", err)
 	}
-	if got := resolveTUIZoom(reloaded); got != colors.LevelEverything {
-		t.Fatalf("the next launch resolves %d, want %d", got, colors.LevelEverything)
+	if got := resolveTUIZoom(reloaded); got != colors.LevelFull {
+		t.Fatalf("the next launch resolves %d, want %d", got, colors.LevelFull)
+	}
+}
+
+// TestUIZoomBoundsMatchTheLadder pins the DUPLICATED ladder bounds.
+// internal/config is a leaf the TUI imports, so it cannot name colors.MaxLevel
+// and spells the range as data (config.ClampUIZoom); the TUI clamps with the
+// ladder itself (colors.ClampLevel). Duplicated bounds drift silently — the
+// config layer would keep honouring a rung the ladder had retired, or fold a
+// legal rung away — so the two are asserted against each other here, the one
+// package that imports both.
+func TestUIZoomBoundsMatchTheLadder(t *testing.T) {
+	for level := colors.LevelOutput; level <= colors.MaxLevel; level++ {
+		if got := config.ClampUIZoom(level); got != level {
+			t.Errorf("ClampUIZoom(%d) = %d: a rung the ladder offers must survive the config read", level, got)
+		}
+		if got := colors.ClampLevel(level); got != level {
+			t.Errorf("ClampLevel(%d) = %d: the ladder folded a rung it names", level, got)
+		}
+	}
+	if got := config.ClampUIZoom(colors.LevelEverything); got != colors.MaxLevel {
+		t.Errorf("ClampUIZoom(%d) = %d, want the ladder's top %d (the retired rung must not reopen)",
+			colors.LevelEverything, got, colors.MaxLevel)
+	}
+	if got := config.ClampUIZoom(9); got != colors.MaxLevel {
+		t.Errorf("ClampUIZoom(9) = %d, want %d", got, colors.MaxLevel)
+	}
+	if got := config.ClampUIZoom(-1); got != colors.LevelOutput {
+		t.Errorf("ClampUIZoom(-1) = %d, want %d", got, colors.LevelOutput)
 	}
 }

@@ -51,25 +51,29 @@ func TestZoomPersist_OnEverySuccessfulChange(t *testing.T) {
 	ui := gateApp()
 	saved := zoomRecorder(ui)
 
+	// The walk starts at the DETAIL rung, not at the top: the ladder ends at
+	// "full" (3), so a zoom-in from 3 is the clamped step (yaah-fhot retired rung
+	// 4), and starting there would make "zoom in saves" and "a clamped zoom in
+	// saves nothing" the same case.
 	steps := []struct {
 		name string
 		run  func()
 		want []int
 	}{
-		{"a jump saves once", func() { ui.HandleCommand(command.CmdZoom, "3") }, []int{3}},
-		{"a repeated jump saves nothing", func() { ui.HandleCommand(command.CmdZoom, "3") }, []int{3}},
+		{"a jump saves once", func() { ui.HandleCommand(command.CmdZoom, "2") }, []int{2}},
+		{"a repeated jump saves nothing", func() { ui.HandleCommand(command.CmdZoom, "2") }, []int{2}},
 		{"zoom in saves the new level", func() {
 			ui.globalInputCapture(tcell.NewEventKey(tcell.KeyCtrlG, 0, tcell.ModNone))
-		}, []int{3, 4}},
+		}, []int{2, 3}},
 		{"a clamped zoom in saves nothing", func() {
 			ui.globalInputCapture(tcell.NewEventKey(tcell.KeyCtrlG, 0, tcell.ModNone))
-		}, []int{3, 4}},
+		}, []int{2, 3}},
 		{"zoom out saves the new level", func() {
 			ui.globalInputCapture(tcell.NewEventKey(tcell.KeyCtrlN, 0, tcell.ModNone))
-		}, []int{3, 4, 3}},
-		{"stepping out saves", func() { ui.HandleCommand(command.CmdZoom, "out") }, []int{3, 4, 3, 2}},
-		{"a refused argument saves nothing", func() { ui.HandleCommand(command.CmdZoom, "9") }, []int{3, 4, 3, 2}},
-		{"bare report saves nothing", func() { ui.HandleCommand(command.CmdZoom, "") }, []int{3, 4, 3, 2}},
+		}, []int{2, 3, 2}},
+		{"stepping out saves", func() { ui.HandleCommand(command.CmdZoom, "out") }, []int{2, 3, 2, 1}},
+		{"a refused argument saves nothing", func() { ui.HandleCommand(command.CmdZoom, "9") }, []int{2, 3, 2, 1}},
+		{"bare report saves nothing", func() { ui.HandleCommand(command.CmdZoom, "") }, []int{2, 3, 2, 1}},
 	}
 	for _, step := range steps {
 		t.Run(step.name, func(t *testing.T) {
@@ -338,6 +342,20 @@ func TestSeedZoomLevel_FirstFrameShowsThePersistedLevel(t *testing.T) {
 		ui.SeedZoomLevel(colors.LevelOutput)
 		if got := strings.Join(paint(), "\n"); !strings.Contains(got, "Zoom: 0 output") {
 			t.Fatalf("the first frame did not paint level 0:\n%s", got)
+		}
+	})
+
+	// The retired rung folds to the ladder's top: a config an older build
+	// wrote (or a hand-edit) must open at full, never on a rung the UI no
+	// longer offers (yaah-fhot). This pins SeedZoomLevel's defensive clamp.
+	t.Run("a retired rung seeds at the top", func(t *testing.T) {
+		ui, paint := newUnpaintedUI(t)
+		ui.SeedZoomLevel(colors.LevelEverything)
+		if got := ui.ZoomLevel(); got != colors.LevelFull {
+			t.Fatalf("ZoomLevel() = %d, want the ladder's top %d", got, colors.LevelFull)
+		}
+		if got := strings.Join(paint(), "\n"); !strings.Contains(got, "Zoom: 3 full") {
+			t.Fatalf("the first frame did not fold the retired rung to full:\n%s", got)
 		}
 	})
 

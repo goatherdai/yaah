@@ -813,6 +813,7 @@ func Load() (*Config, error) {
 			cfg := defaultConfig()
 			normalizeWorkspace(&cfg.Workspace)
 			normalizeWorkUnits(&cfg.Agent.Default.WorkUnits)
+			cfg.UI.Zoom = ClampUIZoom(cfg.UI.Zoom)
 			return cfg, nil
 		}
 		return nil, fmt.Errorf("cannot read config %s: %w", path, err)
@@ -909,6 +910,12 @@ func Load() (*Config, error) {
 
 	normalizeWorkspace(&cfg.Workspace)
 	normalizeWorkUnits(&cfg.Agent.Default.WorkUnits)
+	// The persisted zoom level folds into the ladder as it is read (yaah-fhot):
+	// a hand-edited number, or a 4 left by a build that still had the fifth
+	// rung, becomes the top NAMED rung here rather than travelling further as a
+	// level the TUI would have to remember to clamp. Read-side only — the file
+	// keeps whatever it holds until the TUI writes a change back.
+	cfg.UI.Zoom = ClampUIZoom(cfg.UI.Zoom)
 
 	return cfg, nil
 }

@@ -29,8 +29,10 @@ import (
 // UIConfig holds the TUI's persisted display preferences (`ui:` in config.yaml).
 type UIConfig struct {
 	// Zoom is the transcript zoom level the TUI opens at: 0 output, 1 summary,
-	// 2 detail, 3 full, 4 everything (internal/tui/colors owns the ladder and
-	// clamps the value on the way in).
+	// 2 detail, 3 full. Four rungs; the fifth ("everything", full tool results
+	// read from the spill file) was retired in yaah-fhot, so a file written by
+	// an older build can hold a 4 that no longer names a rung — ClampUIZoom
+	// folds it to the top on read, which is also what the TUI does.
 	//
 	// The zero value is a REAL rung (0, output), not "unset" — which is why
 	// Load seeds the shipped default (1) from defaultConfig rather than relying
@@ -42,13 +44,39 @@ type UIConfig struct {
 	Zoom int `yaml:"zoom"`
 }
 
+// The ladder's bounds, spelled as data: internal/config is a leaf the TUI
+// imports, so it cannot name colors.MaxLevel, and the TUI's resolver clamps
+// with the same numbers (colors.ClampLevel). A test pins the two against each
+// other (cmd/yaah/tui_zoom_test.go), because duplicated bounds drift silently
+// — the config layer would keep honouring a rung the ladder had already
+// retired.
+const (
+	minUIZoom = 0
+	maxUIZoom = 3
+)
+
+// ClampUIZoom folds n into the ladder's bounds (0..3). Read-side only: a
+// hand-edited `zoom: 9` or a file written by a build that still had the fifth
+// rung decodes into a level the TUI can paint, instead of being refused — a
+// display preference never fails a session (unlike `theme:`).
+func ClampUIZoom(n int) int {
+	switch {
+	case n < minUIZoom:
+		return minUIZoom
+	case n > maxUIZoom:
+		return maxUIZoom
+	}
+	return n
+}
+
 // SetUIZoom writes the transcript zoom level into the config file at path,
 // preserving every other key, comment and the rest of the file's formatting.
 //
 // The value is written as given: the ladder's bounds belong to the TUI
 // (colors.ClampLevel), which is where every caller gets the level from, and a
-// value outside 0..4 clamps back into range on the next startup read anyway. So
-// the file keeps the number it was handed; clamping is a READ-side concern.
+// value outside 0..3 clamps back into range on the next startup read anyway
+// (ClampUIZoom here, colors.ClampLevel again in the resolver). So the file
+// keeps the number it was handed; clamping is a READ-side concern.
 //
 // The write is a read-modify-write of the whole document, so two yaah instances
 // writing this file concurrently resolve last-writer-wins: the later commit

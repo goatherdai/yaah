@@ -88,7 +88,7 @@ func TestSplit_ZoomArgument(t *testing.T) {
 	if RequiresArg(CmdZoom) {
 		t.Error("RequiresArg(CmdZoom) = true, want false (bare :zoom reports the level)")
 	}
-	if got, want := Usage(CmdZoom), ":zoom in|out|0..4"; got != want {
+	if got, want := Usage(CmdZoom), ":zoom in|out|0..3"; got != want {
 		t.Errorf("Usage(CmdZoom) = %q, want %q", got, want)
 	}
 }

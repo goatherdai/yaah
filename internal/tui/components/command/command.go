@@ -161,7 +161,7 @@ func Usage(cmd Cmd) string {
 	case CmdWorkflow:
 		return ":workflow [run <spec.yaml|spec.json> | list]"
 	case CmdZoom:
-		return ":zoom in|out|0..4"
+		return ":zoom in|out|0..3"
 	default:
 		return ""
 	}
@@ -192,7 +192,7 @@ func DefaultEntries() []Entry {
 		{"logout", "Remove stored OAuth credentials", CmdLogout},
 		{"mcp", "Show MCP server status", CmdMCP},
 		{"search", "Search messages (requires arg)", CmdSearch},
-		{"zoom", "Zoom the transcript: in, out, or 0-4 (level 1 is the default)", CmdZoom},
+		{"zoom", "Zoom the transcript: in, out, or 0-3 (level 1 is the default)", CmdZoom},
 		{"banner", "Toggle banner", CmdBanner},
 		{"top", "Scroll to top", CmdTop},
 		{"bottom", "Scroll to bottom", CmdBottom},
