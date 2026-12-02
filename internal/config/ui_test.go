@@ -365,6 +365,24 @@ func TestSetUIZoom_PreservesTheFileMode(t *testing.T) {
 	})
 }
 
+// physicalTempDir is t.TempDir() with every symlink in its path resolved.
+//
+// The dangling walk resolves symlink COMPONENTS the way the kernel does, so the
+// path it returns is the physical one. On macOS t.TempDir() lives under /var,
+// which is itself a symlink to private/var, so a bare t.TempDir() names the
+// logical spelling and every want/beside/sentinel built from it would disagree
+// with the walker. Starting the fixture at the physical spelling makes both
+// sides agree on every platform; on Linux /var is a real directory and
+// EvalSymlinks is a no-op.
+func physicalTempDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+	return dir
+}
+
 // TestSetUIZoom_WritesThroughASymlink pins the other half of "replace the
 // contents, not the file": a dotfiles user points ~/.yaah/config.yaml at a
 // tracked file, and a rename over the LINK path would put a regular file where
@@ -379,7 +397,7 @@ func TestSetUIZoom_WritesThroughASymlink(t *testing.T) {
 	const fixture = "# dotfiles — keep me\neditor: vim\nui:\n  zoom: 1   # transcript detail\n"
 
 	t.Run("a live link stays a link", func(t *testing.T) {
-		dir := t.TempDir()
+		dir := physicalTempDir(t)
 		dots := filepath.Join(dir, "dotfiles")
 		if err := os.MkdirAll(dots, 0o755); err != nil {
 			t.Fatalf("mkdir dotfiles: %v", err)
@@ -437,7 +455,7 @@ func TestSetUIZoom_WritesThroughASymlink(t *testing.T) {
 	})
 
 	t.Run("a dangling link is written through too", func(t *testing.T) {
-		dir := t.TempDir()
+		dir := physicalTempDir(t)
 		target := filepath.Join(dir, "dotfiles", "config.yaml")
 		link := filepath.Join(dir, "config.yaml")
 		if err := os.Symlink(target, link); err != nil {
@@ -476,7 +494,7 @@ func TestSetUIZoom_FollowsTheDanglingChain(t *testing.T) {
 	}
 
 	t.Run("a multi-hop chain writes the final destination", func(t *testing.T) {
-		dir := t.TempDir()
+		dir := physicalTempDir(t)
 		// config.yaml -> dotfiles/config.yaml -> machine/config.yaml (missing)
 		link := filepath.Join(dir, "config.yaml")
 		middle := filepath.Join(dir, "dotfiles", "config.yaml")
@@ -544,7 +562,7 @@ func TestSetUIZoom_FollowsTheDanglingChain(t *testing.T) {
 	})
 
 	t.Run("relative targets resolve against the link's own directory", func(t *testing.T) {
-		dir := t.TempDir()
+		dir := physicalTempDir(t)
 		if err := os.MkdirAll(filepath.Join(dir, "dotfiles"), 0o755); err != nil {
 			t.Fatalf("mkdir dotfiles: %v", err)
 		}
@@ -589,7 +607,7 @@ func TestSetUIZoom_FollowsTheDanglingChain(t *testing.T) {
 	})
 
 	t.Run("a cycle is refused and nothing is written", func(t *testing.T) {
-		dir := t.TempDir()
+		dir := physicalTempDir(t)
 		a := filepath.Join(dir, "config.yaml")
 		b := filepath.Join(dir, "other.yaml")
 		if err := os.Symlink(b, a); err != nil {
@@ -602,8 +620,10 @@ func TestSetUIZoom_FollowsTheDanglingChain(t *testing.T) {
 		if _, err := resolveWriteTarget(a); err == nil {
 			t.Fatal("resolveWriteTarget followed a link cycle instead of refusing it")
 		}
-		// The dangling walker's own guard: a chain that revisits a path is a
-		// cycle, not a 40-hop chain, and it says so rather than looping.
+		// The dangling walker's own guard: a cycle is refused when the symlink
+		// BUDGET runs out, not when a path is seen twice — the kernel's rule,
+		// and the reason an absolute link target may walk /var again. a -> b ->
+		// a therefore burns all 40 hops and reports a cycle.
 		if _, err := resolveDanglingChain(a); err == nil {
 			t.Fatal("resolveDanglingChain followed a link cycle instead of refusing it")
 		} else if !strings.Contains(err.Error(), "cycle") {
@@ -736,7 +756,7 @@ func TestSetUIZoom_DotDotResolvesTheWayTheKernelDoes(t *testing.T) {
 	const sentinel = "# unrelated file — keep me\neditor: vim\n"
 
 	t.Run("a directory symlink inside the relative target", func(t *testing.T) {
-		dir := t.TempDir()
+		dir := physicalTempDir(t)
 		// dir/config.yaml -> "alias/../machine.yaml", and dir/alias is a
 		// directory symlink to dir/dotfiles/nested. Resolved, the target is
 		// dotfiles/nested and `..` is dotfiles, so the write belongs at
@@ -799,7 +819,7 @@ func TestSetUIZoom_DotDotResolvesTheWayTheKernelDoes(t *testing.T) {
 	})
 
 	t.Run("a `..` under a symlinked config directory", func(t *testing.T) {
-		dir := t.TempDir()
+		dir := physicalTempDir(t)
 		// The directory HOLDING the config is itself a symlink:
 		// dir/confdir -> dir/real/dots, and dir/confdir/config.yaml points at
 		// "../machine/config.yaml". Resolved, the link's directory is

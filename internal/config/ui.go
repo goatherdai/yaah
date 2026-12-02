@@ -234,9 +234,16 @@ func resolveWriteTarget(path string) (string, error) {
 // component can be a symlink, so the rest is appended lexically (`..` pops, `.`
 // is dropped) rather than looked up.
 //
-// The walk is bounded and cycle-aware: a symlink reached twice, or exceeding
-// maxWriteTargetHops in total, is an error rather than an infinite walk. Nothing
-// has been written by then, so a refused chain leaves the filesystem untouched.
+// The walk is bounded by a symlink BUDGET, not by a set of visited paths: once
+// maxWriteTargetHops symlink resolutions have happened the chain is refused,
+// exactly as the kernel bounds a lookup (MAXSYMLINKS/ELOOP is a COUNT of
+// resolutions, not a visited set). A genuine cycle therefore exhausts the
+// budget and is reported as one. Remembering revisited paths instead refuses a
+// legitimate walk: an ABSOLUTE link target restarts the lookup at its own root,
+// so the walk passes through / a second time and re-reads every symlinked
+// component on the way — macOS's /var -> private/var made every absolute link
+// under a temp dir look like a cycle through /var. Nothing has been written by
+// then, so a refused chain leaves the filesystem untouched.
 func resolveDanglingChain(path string) (string, error) {
 	resolved, err := seedWalk(path)
 	if err != nil {
@@ -244,7 +251,6 @@ func resolveDanglingChain(path string) (string, error) {
 	}
 	_, pending := splitRoot(path)
 
-	links := make(map[string]bool, 4)
 	hops := 0
 	for len(pending) > 0 {
 		comp := pending[0]
@@ -279,12 +285,8 @@ func resolveDanglingChain(path string) (string, error) {
 			continue
 		}
 
-		// A symlink: splice its target into the walk. Re-reaching one is a
-		// cycle however short the chain looks.
-		if links[candidate] {
-			return "", fmt.Errorf("resolve %s: symlink cycle through %s", path, candidate)
-		}
-		links[candidate] = true
+		// A symlink: splice its target into the walk. The budget below is the
+		// only bound — see the doc comment for why a visited-path set is wrong.
 		if hops++; hops > maxWriteTargetHops {
 			return "", fmt.Errorf("resolve %s: more than %d symlink hops (link cycle?)", path, maxWriteTargetHops)
 		}
