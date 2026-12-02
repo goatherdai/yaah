@@ -14,8 +14,9 @@ package tui
 // with two deliberate limits: a manual EXPAND wins at any level that paints
 // the block, but LevelFull and above force every tool block expanded (Ctrl+T
 // cannot collapse one there), and the output level suppresses tool and
-// reasoning items outright (summary keeps one-line tool blocks but hides
-// reasoning; no toggle reveals what the level hides). A tri-state override
+// reasoning items outright (summary keeps one-line tool blocks and the
+// reasoning header; the detail rung adds the reasoning body; no toggle reveals
+// what the output level hides). A tri-state override
 // that wins in both directions is a follow-up bead under yaah-74ff.
 
 import (

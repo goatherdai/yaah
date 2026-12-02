@@ -15,8 +15,9 @@ sub-agent team, see [sub-agents.md](./sub-agents.md); for agent personas, see
   and collapsible tool cards
   (`ctrl+t`). Reasoning blocks are live: each thinking phase streams into one
   block in place while the model reasons, so `ctrl+r` and level 2+ work before
-  any resume. The activity row keeps its 60-rune preview as the level 0/1
-  surface.
+  any resume. The activity row keeps its 60-rune preview at levels 0/1, while
+  the transcript additionally shows the one-line reasoning header from the
+  summary rung up.
 - A transcript zoom ladder: `ctrl+g` zooms in, `ctrl+n` zooms out, and
   `:zoom in|out|0..4` sets a level directly. Level 0 paints prompts and the
   model's own text only, 1 (the default) adds one-line tool blocks, the
