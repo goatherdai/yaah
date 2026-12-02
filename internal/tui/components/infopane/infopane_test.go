@@ -284,3 +284,83 @@ func TestUsageTotal(t *testing.T) {
 		t.Errorf("usageTotal(0, 0, 0) = %d, want 0", got)
 	}
 }
+
+// TestFormat_EphemeralMsgComesFirst pins the status line's POSITION. The pane's
+// sections already fill the interior rows the default 120x40 layout gives it, so
+// a message rendered after them is scrolled out of the pane entirely — the
+// failure invisible exactly when it matters.
+func TestFormat_EphemeralMsgComesFirst(t *testing.T) {
+	th := colors.NewDarkTheme()
+	th.NoColor = true
+	out := Format(State{EphemeralMsg: "zoom 2 detail — not saved: write config: disk full", Version: "test", Width: 22}, &th)
+
+	// Wrapped to the pane's width AT THE CALL SITE, not just by wrapText: the
+	// block reads as the status line's own lines, none wider than the pane.
+	block, _, _ := strings.Cut(out, "\n\n")
+	for _, line := range strings.Split(block, "\n") {
+		if n := len([]rune(line)); n > 22 {
+			t.Errorf("status line %q is %d cells, want <= 22 (the pane's text width)", line, n)
+		}
+	}
+
+	block2, rest, ok := strings.Cut(out, "\n\n")
+	if !ok || !strings.Contains(block2, "zoom 2 detail") {
+		t.Fatalf("the status line is not the pane's first block:\n%s", out)
+	}
+	if !strings.Contains(rest, "yaah") {
+		t.Errorf("the pane's sections do not follow the status line:\n%s", out)
+	}
+	if strings.Contains(rest, "not saved") {
+		t.Errorf("the status line is rendered twice (once below the sections, where the default layout clips it):\n%s", out)
+	}
+}
+
+// TestWrapText pins the wrapping that makes the status line readable in the real
+// pane. The load-bearing property is that nothing is LOST: the cause of a failed
+// config write is usually its tail (a path, a permission), and a wrap that drops
+// it re-creates the blind status line this replaced.
+func TestWrapText(t *testing.T) {
+	const msg = "zoom 2 detail — not saved: write config: open /home/u/.yaah/config.yaml: permission denied"
+
+	t.Run("every line fits the width", func(t *testing.T) {
+		out := wrapText(msg, 22)
+		lines := strings.Split(out, "\n")
+		if len(lines) < 2 {
+			t.Fatalf("a %d-cell message was not wrapped at width 22: %q", len([]rune(msg)), out)
+		}
+		for _, line := range lines {
+			if n := len([]rune(line)); n > 22 {
+				t.Errorf("line %q is %d cells, want <= 22", line, n)
+			}
+		}
+		// Nothing dropped: a split word keeps every character.
+		squash := func(s string) string { return strings.Join(strings.Fields(s), "") }
+		if got, want := squash(out), squash(msg); got != want {
+			t.Errorf("the wrap lost characters:\ngot  %q\nwant %q", got, want)
+		}
+	})
+
+	t.Run("a word wider than the line is split, not dropped", func(t *testing.T) {
+		const long = "open /home/u/.yaah/config.yaml ok"
+		out := wrapText(long, 10)
+		for _, line := range strings.Split(out, "\n") {
+			if n := len([]rune(line)); n > 10 {
+				t.Fatalf("line %q is %d cells, want <= 10", line, n)
+			}
+		}
+		// Every character of the path survives, across the split.
+		squash := func(s string) string { return strings.Join(strings.Fields(s), "") }
+		if got, want := squash(out), squash(long); got != want {
+			t.Errorf("the split lost characters:\ngot  %q\nwant %q", got, want)
+		}
+		if !strings.HasSuffix(out, "ok") {
+			t.Errorf("the wrap lost the message's tail:\n%s", out)
+		}
+	})
+
+	t.Run("an unknown width leaves the message alone", func(t *testing.T) {
+		if got := wrapText(msg, 0); got != msg {
+			t.Errorf("wrapText(width 0) = %q, want the message unchanged", got)
+		}
+	})
+}

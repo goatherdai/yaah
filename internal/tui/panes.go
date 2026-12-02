@@ -2,9 +2,22 @@ package tui
 
 import (
 	"time"
+
+	"github.com/rivo/tview"
 )
 
 // Panes — right-pane update methods.
+
+// infoPaneTextWidth is the info pane's usable text width in cells: its rect
+// minus the two border columns. Zero means the pane has not been laid out yet —
+// tview sizes children inside Draw, so the rect is empty until the first frame
+// — and the status line is then left unwrapped rather than wrapped to a guess.
+func infoPaneTextWidth(tv *tview.TextView) int {
+	if _, _, w, _ := tv.GetRect(); w > 2 {
+		return w - 2
+	}
+	return 0
+}
 
 // ephemeralTTL is how long an ephemeral message stays visible. A var so
 // tests can shrink it.

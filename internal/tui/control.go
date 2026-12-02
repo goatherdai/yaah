@@ -224,6 +224,11 @@ func setPaneText(tv *tview.TextView, text string) {
 
 // renderInfoPane rebuilds the info pane from live state.
 func (t *App) renderInfoPane() {
+	// The width the status line is wrapped to: the pane's own text width, or 0
+	// before the first layout (tview sizes children inside Draw). Recorded so
+	// the resize seam can tell when the rendered wrapping is stale.
+	t.infoPaneWidth = infoPaneTextWidth(t.InfoPane)
+
 	agentPrompt := t.agentUsage.PromptTokens
 	agentCompletion := t.agentUsage.CompletionTokens
 
@@ -240,6 +245,7 @@ func (t *App) renderInfoPane() {
 		ContextWindow: t.contextWindow,
 		McpServers:    t.McpServers,
 		EphemeralMsg:  t.ephemeralMsg,
+		Width:         t.infoPaneWidth,
 		SubAgents: infopane.SubAgentInfo{
 			Enabled:     t.subAgentsEnabled,
 			Provider:    t.subAgentsProvider,

@@ -184,6 +184,15 @@ func (t *App) repaintOnResize(screen tcell.Screen) {
 		t.refreshMessages()
 		t.pane.Draw(screen)
 	}
+	// The status line is wrapped to the info pane's width, so a resize leaves
+	// the rendered rows wrapped for a width the pane no longer has — a message
+	// that no longer reconstructs (or no longer fits). Re-render and draw it
+	// here, the same correction the transcript above makes between a layout and
+	// the frame it is painted in.
+	if t.ephemeralMsg != "" && infoPaneTextWidth(t.InfoPane) != t.infoPaneWidth {
+		t.renderInfoPane()
+		t.InfoPane.Draw(screen)
+	}
 }
 
 // wheelStep is the rows one mouse-wheel notch scrolls the transcript.

@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/goatherdai/yaah/internal/atomicfile"
 	"gopkg.in/yaml.v3"
@@ -169,9 +170,11 @@ func writeConfigNodeAtomic(path string, doc *yaml.Node) error {
 	return atomicfile.Replace(tmp, target)
 }
 
-// maxWriteTargetHops bounds the dangling-chain walk in resolveDanglingChain.
-// 40 is the kernel's ELOOP convention (MAXSYMLINKS on the BSDs): a chain longer
-// than that is treated as a cycle instead of followed forever.
+// maxWriteTargetHops bounds the symlink budget of the dangling walk in
+// resolveDanglingChain. 40 is the kernel's ELOOP convention (MAXSYMLINKS on the
+// BSDs): a chain longer than that is treated as a cycle instead of followed
+// forever. The budget covers the WHOLE component walk, not one hop per
+// iteration of a link-to-link chase.
 const maxWriteTargetHops = 40
 
 // resolveWriteTarget follows path through any symlink, so the write lands in the
@@ -203,55 +206,174 @@ func resolveWriteTarget(path string) (string, error) {
 	return resolveDanglingChain(path)
 }
 
-// resolveDanglingChain walks a symlink chain whose end (or whose middle) does
-// not exist — EvalSymlinks already refused the live case — and returns the first
-// path in it that is not a symlink. That path may not exist either: then it is
-// the file the write creates, and writeConfigNodeAtomic's MkdirAll supplies its
-// parents.
+// resolveDanglingChain resolves a path whose end — or one of whose middle
+// components — does not exist (EvalSymlinks already refused the live case), and
+// returns the path the write should land on. That path need not exist: then it
+// is the file the write creates, and writeConfigNodeAtomic's MkdirAll supplies
+// its parents.
 //
-// Relative link targets resolve against the LINK's own directory
-// (filepath.Join(filepath.Dir(link), target)), which is what the kernel does and
-// what a one-hop fallback already had to do.
+// The resolution is COMPONENT-WISE, left to right, the way the kernel performs a
+// lookup: `resolved` is a fully-resolved prefix, and each component is appended
+// to it only after the filesystem has been asked about it. Two consequences are
+// load-bearing, and both were wrong in a previous single-chase implementation:
 //
-// The walk is bounded and cycle-aware: revisiting a path, or exceeding
-// maxWriteTargetHops, is an error rather than an infinite loop — and nothing has
-// been written by then, so a refused chain leaves the filesystem untouched.
+//   - A component that IS a symlink is replaced by its target: the target's
+//     components are spliced in front of the remaining ones, so the walk
+//     continues through the link instead of past it. A relative target is
+//     relative to the link's own (resolved) directory, and an absolute one
+//     restarts the walk at its own root — both exactly as the kernel does.
+//   - `..` pops the RESOLVED prefix. That is the whole point of the walk: the
+//     kernel applies `..` after resolving the components to its left, so for a
+//     config.yaml -> "alias/../machine.yaml" with alias -> dotfiles/nested the
+//     parent is dotfiles, not the directory holding the link. A lexical join
+//     (filepath.Join(filepath.Dir(link), target)) reads the same text as
+//     "machine.yaml beside the link" and would rename over whatever unrelated
+//     file lives there.
+//
+// The first component that does not exist ends the walk: nothing below a missing
+// component can be a symlink, so the rest is appended lexically (`..` pops, `.`
+// is dropped) rather than looked up.
+//
+// The walk is bounded and cycle-aware: a symlink reached twice, or exceeding
+// maxWriteTargetHops in total, is an error rather than an infinite walk. Nothing
+// has been written by then, so a refused chain leaves the filesystem untouched.
 func resolveDanglingChain(path string) (string, error) {
-	seen := make(map[string]bool, 4)
-	current := path
-	for hop := 0; hop <= maxWriteTargetHops; hop++ {
-		current = filepath.Clean(current)
-		if seen[current] {
-			return "", fmt.Errorf("resolve %s: symlink cycle through %s", path, current)
-		}
-		seen[current] = true
+	resolved, err := seedWalk(path)
+	if err != nil {
+		return "", err
+	}
+	_, pending := splitRoot(path)
 
-		fi, err := os.Lstat(current)
+	links := make(map[string]bool, 4)
+	hops := 0
+	for len(pending) > 0 {
+		comp := pending[0]
+		pending = pending[1:]
+
+		switch comp {
+		case ".":
+			continue
+		case "..":
+			// Pop the RESOLVED prefix: every component in it has been looked
+			// up and any symlink among them already spliced away, so this is
+			// the kernel's parent directory. At the root, `..` stays put.
+			if len(resolved) > 1 {
+				resolved = resolved[:len(resolved)-1]
+			}
+			continue
+		}
+
+		candidate := filepath.Join(append(resolved[:len(resolved):len(resolved)], comp)...)
+		fi, err := os.Lstat(candidate)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			// Not a link — or a link under a parent that is missing, which
-			// cannot be represented as a symlink either. This is the path the
-			// write creates.
-			return current, nil
+			// The first missing component. Nothing below it can be a symlink,
+			// so the rest of the path is arithmetic (see appendLexical).
+			return filepath.Join(appendLexical(resolved, append([]string{comp}, pending...))...), nil
 		case err != nil:
 			// An unreadable component: refuse rather than guess, exactly as
 			// the EvalSymlinks failure above does.
-			return "", err
+			return "", fmt.Errorf("resolve %s: %w", path, err)
 		case fi.Mode()&os.ModeSymlink == 0:
-			// The chain ends in something that exists and is not a link.
-			return current, nil
+			resolved = append(resolved, comp)
+			continue
 		}
 
-		dest, err := os.Readlink(current)
+		// A symlink: splice its target into the walk. Re-reaching one is a
+		// cycle however short the chain looks.
+		if links[candidate] {
+			return "", fmt.Errorf("resolve %s: symlink cycle through %s", path, candidate)
+		}
+		links[candidate] = true
+		if hops++; hops > maxWriteTargetHops {
+			return "", fmt.Errorf("resolve %s: more than %d symlink hops (link cycle?)", path, maxWriteTargetHops)
+		}
+		dest, err := os.Readlink(candidate)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("resolve %s: %w", path, err)
 		}
-		if !filepath.IsAbs(dest) {
-			dest = filepath.Join(filepath.Dir(current), dest)
+		root, parts := splitRoot(dest)
+		if root != "" {
+			// An absolute target restarts the lookup at its own root.
+			resolved = []string{root}
 		}
-		current = dest
+		pending = append(parts, pending...)
 	}
-	return "", fmt.Errorf("resolve %s: more than %d symlink hops (link cycle?)", path, maxWriteTargetHops)
+	return filepath.Join(resolved...), nil
+}
+
+// seedWalk is the component walk's starting point: a fully-resolved prefix for
+// the components path is relative to.
+//
+// An absolute path starts at its own root. A relative one starts at the process
+// working directory — resolved first, because the kernel's parent of the cwd is
+// the PHYSICAL parent, not the one spelled by the text (a cwd reached through a
+// symlink would otherwise give `..` a different answer than the kernel's). The
+// returned slice's first element is the root ("/", "C:\\", "\\\\host\\share\\");
+// the rest are components.
+func seedWalk(path string) ([]string, error) {
+	if root, _ := splitRoot(path); root != "" {
+		// An absolute path contributes nothing but its root: its components
+		// are still pending, to be looked up one at a time.
+		return []string{root}, nil
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return nil, fmt.Errorf("resolve %s: %w", path, err)
+	}
+	if physical, evalErr := filepath.EvalSymlinks(wd); evalErr == nil {
+		wd = physical
+	}
+	root, parts := splitRoot(wd)
+	if root == "" {
+		return nil, fmt.Errorf("resolve %s: working directory %q is not absolute", path, wd)
+	}
+	return append([]string{root}, parts...), nil
+}
+
+// splitRoot splits p into its root element and its remaining components.
+//
+// The root is the volume plus one separator for an absolute path ("/",
+// "C:\\", "\\\\host\\share\\"), and empty for a relative one — including a
+// drive-relative "C:foo", which names no root the walk can pop towards.
+func splitRoot(p string) (string, []string) {
+	vol := filepath.VolumeName(p)
+	rest := p[len(vol):]
+	if !filepath.IsAbs(p) {
+		return "", splitComponents(rest)
+	}
+	root := vol
+	if len(rest) > 0 && (rest[0] == '/' || rest[0] == os.PathSeparator) {
+		root += string(os.PathSeparator)
+		rest = rest[1:]
+	}
+	return root, splitComponents(rest)
+}
+
+// splitComponents breaks a path tail into its components, dropping the empty
+// runs a doubled separator leaves behind. Both separators are accepted so a
+// windows path written with forward slashes splits the same way.
+func splitComponents(p string) []string {
+	return strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == os.PathSeparator })
+}
+
+// appendLexical applies comps to base by path arithmetic alone: `.` is dropped
+// and `..` pops the last element (never the root). It is only ever used BELOW
+// the first missing component, where nothing on disk is left to look up — the
+// kernel would fail there, and the write is creating the path instead.
+func appendLexical(base []string, comps []string) []string {
+	for _, comp := range comps {
+		switch comp {
+		case ".":
+		case "..":
+			if len(base) > 1 {
+				base = base[:len(base)-1]
+			}
+		default:
+			base = append(base, comp)
+		}
+	}
+	return base
 }
 
 // setIntKey sets mapping[key] to the integer n. An existing pair is mutated in

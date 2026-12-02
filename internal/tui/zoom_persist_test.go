@@ -208,16 +208,23 @@ func loopBarrier(t *testing.T, ui *App, what string) {
 // the status line — silently losing the persistence is the dead-knob class one
 // launch later.
 //
-// The assertion is on PAINTED CELLS, not on App.ephemeralMsg: a field read would
-// stay green with the status line's rendering deleted, which is exactly how a
-// "we tell the user" claim rots into a comment.
+// The assertion is on the DEFAULT layout's painted cells — 120x40, the info pane
+// exactly as the App lays it out (24 cells, 22 of text), no widening. That is the
+// frame the user is looking at when they press the key, and it is the frame the
+// first version of this test dodged: it painted the pane at its own wide rect,
+// which hid the fact that the status line was clipped to "zoom 2 detail — not"
+// at the pane edge AND pushed off the bottom by the sections above it — both the
+// failure and its cause invisible (PR #622 review).
 func TestZoomPersist_FailedWriteKeepsTheLevel(t *testing.T) {
 	oldTTL := ephemeralTTL
 	ephemeralTTL = time.Hour // keep the auto-clear timer out of the way
 	t.Cleanup(func() { ephemeralTTL = oldTTL })
 
-	ui, _ := newPaintedUI(t)
-	ui.Hooks.OnZoom = func(int) error { return errors.New("disk on fire") }
+	ui, paint := newPaintedUI(t)
+	// The error shape the driver really hands back: cmd/yaah's sink returns
+	// config.SetUIZoom's error, and every write failure out of it carries the
+	// `write config:` prefix.
+	ui.Hooks.OnZoom = func(int) error { return errors.New("write config: disk full") }
 
 	if !ui.HandleCommand(command.CmdZoom, "2") {
 		t.Fatal(":zoom 2 was not consumed")
@@ -226,16 +233,43 @@ func TestZoomPersist_FailedWriteKeepsTheLevel(t *testing.T) {
 		t.Fatalf("a failed save left the level at %d, want the requested %d", got, colors.LevelDetail)
 	}
 
-	painted := paintInfoPane(t, ui)
-	if !strings.Contains(painted, "not saved") {
-		t.Errorf("the info pane does not report the failed save:\n%s", painted)
+	// The whole sentence, in the pane's own cells: the level that was kept, the
+	// fact that it was not saved, and the cause. A clipping render cannot
+	// reassemble it — it loses either the tail (the cause) or the entire block
+	// (sections above it fill the pane's rows).
+	painted := infoPaneText(t, ui, paint())
+	for _, want := range []string{
+		zoomStatus(colors.LevelDetail),
+		"— not saved: write config: disk full",
+	} {
+		if !strings.Contains(painted, want) {
+			t.Errorf("the default layout's info pane does not show %q — the failed save is not reported:\n%s", want, painted)
+		}
 	}
-	if !strings.Contains(painted, "disk on fire") {
-		t.Errorf("the info pane does not carry the write error:\n%s", painted)
+}
+
+// infoPaneText reassembles the painted info pane into one line: only the pane's
+// OWN cells are read (the rect the App laid out for it, border columns removed)
+// and its rows are joined with single spaces, so a wrapped status line reads as
+// the sentence it is. The assertions built on it therefore fail both when the
+// message is cut at the pane edge and when it is pushed out of the pane's rows
+// entirely — the two ways the old single-line render lost it.
+func infoPaneText(t *testing.T, ui *App, rows []string) string {
+	t.Helper()
+	x, y, w, h := ui.InfoPane.GetRect()
+	if w <= 2 || h <= 2 {
+		t.Fatalf("the info pane was not laid out by the App: rect %dx%d", w, h)
 	}
-	if !strings.Contains(painted, "zoom 2 detail") {
-		t.Errorf("the info pane does not name the level that was kept:\n%s", painted)
+	lines := make([]string, 0, h)
+	for row := y + 1; row < y+h-1 && row < len(rows); row++ {
+		line := []rune(rows[row])
+		if x+1 >= len(line) {
+			continue
+		}
+		end := min(x+w-1, len(line))
+		lines = append(lines, string(line[x+1:end]))
 	}
+	return strings.Join(strings.Fields(strings.Join(lines, " ")), " ")
 }
 
 // TestZoomPersist_NilHookIsNotAnError keeps embedders safe: a session that
@@ -251,27 +285,6 @@ func TestZoomPersist_NilHookIsNotAnError(t *testing.T) {
 	if ui.ephemeralMsg != "" {
 		t.Errorf("status line = %q, want empty (nothing to report without a sink)", ui.ephemeralMsg)
 	}
-}
-
-// paintInfoPane draws the info pane — the widget the status line lives in — onto
-// a simulated screen wide enough for a whole message, and returns the painted
-// text. The App's laid-out pane is ~24 cells wide, which truncates the status to
-// "zoom 2 detail — not", so the pane is painted at its own wide rect: the text
-// still comes from renderInfoPane, i.e. from the production status-line path, so
-// a deleted render leaves these cells empty.
-func paintInfoPane(t *testing.T, ui *App) string {
-	t.Helper()
-	const w, h = 120, 20
-	sim := tcell.NewSimulationScreen("UTF-8")
-	if err := sim.Init(); err != nil {
-		t.Fatalf("init simulation screen: %v", err)
-	}
-	t.Cleanup(sim.Fini)
-	sim.SetSize(w, h)
-	ui.InfoPane.SetRect(0, 0, w, h)
-	ui.InfoPane.Draw(sim)
-	sim.Show()
-	return flushedText(sim, w, h)
 }
 
 // flushedText renders a simulation screen's physical buffer — the cells the last

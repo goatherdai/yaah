@@ -219,6 +219,10 @@ type App struct {
 	workflowRun  *workflow.Run
 	showBanner   bool
 	ephemeralMsg string
+	// infoPaneWidth is the text width the info pane was last rendered at, so
+	// the after-draw resize seam knows when the rendered status line is wrapped
+	// for a width the pane no longer has.
+	infoPaneWidth int
 	// ephemeralGen guards SetEphemeral: each call invalidates the
 	// previous timer so a stale clear cannot stomp a newer message.
 	ephemeralGen         atomic.Int64

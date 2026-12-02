@@ -302,11 +302,6 @@ func TestSetUIZoom_RefusesAShapeItCannotWrite(t *testing.T) {
 	if !strings.HasPrefix(err.Error(), "write config: ") {
 		t.Errorf("error = %v, want the `write config:` prefix the write failures carry", err)
 	}
-	// The status line the TUI paints is "zoom N <name> — not saved: <err>", so
-	// a shape refusal has to arrive with the same prefix as an I/O failure.
-	if !strings.HasPrefix(err.Error(), "write config: ") {
-		t.Errorf("error = %v, want the `write config:` prefix the write failures carry", err)
-	}
 	data, _ := os.ReadFile(path)
 	if string(data) != fixture {
 		t.Errorf("a refused write changed the file:\n%s", data)
@@ -718,6 +713,143 @@ func TestSetUIZoom_NoPartialFile(t *testing.T) {
 			if e.Name() != "config.yaml" {
 				t.Errorf("the atomic write left %q behind", e.Name())
 			}
+		}
+	})
+}
+
+// TestSetUIZoom_DotDotResolvesTheWayTheKernelDoes pins the one resolution rule a
+// lexical join gets wrong: `..` applies to the RESOLVED directory, not to the
+// text.
+//
+// The kernel resolves a lookup left to right, so a symlink's target is woven in
+// BEFORE any `..` to its right is applied. Reading `alias/../machine.yaml` as
+// text — filepath.Join of the link's own directory and the target, whose Clean
+// eats the `..` — picks the directory BESIDE the link instead, and the rename
+// then overwrites whatever unrelated file lives there while reporting success.
+// Both regressions below fail on that implementation, and each plants an
+// unrelated file at the lexical-wrong location and asserts it is untouched.
+func TestSetUIZoom_DotDotResolvesTheWayTheKernelDoes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks needs elevation on windows")
+	}
+
+	const sentinel = "# unrelated file — keep me\neditor: vim\n"
+
+	t.Run("a directory symlink inside the relative target", func(t *testing.T) {
+		dir := t.TempDir()
+		// dir/config.yaml -> "alias/../machine.yaml", and dir/alias is a
+		// directory symlink to dir/dotfiles/nested. Resolved, the target is
+		// dotfiles/nested and `..` is dotfiles, so the write belongs at
+		// dir/dotfiles/machine.yaml.
+		if err := os.MkdirAll(filepath.Join(dir, "dotfiles", "nested"), 0o755); err != nil {
+			t.Fatalf("mkdir dotfiles/nested: %v", err)
+		}
+		if err := os.Symlink(filepath.Join("dotfiles", "nested"), filepath.Join(dir, "alias")); err != nil {
+			t.Skipf("cannot create symlink on this platform: %v", err)
+		}
+		link := filepath.Join(dir, "config.yaml")
+		// The target is written as TEXT on purpose: filepath.Join would clean
+		// the `..` away before the link ever existed, which is the very bug
+		// this test is about.
+		if err := os.Symlink("alias/../machine.yaml", link); err != nil {
+			t.Skipf("cannot create symlink on this platform: %v", err)
+		}
+
+		// The lexical reading of the same target is dir/machine.yaml, beside
+		// the link. That file belongs to somebody else.
+		beside := filepath.Join(dir, "machine.yaml")
+		if err := os.WriteFile(beside, []byte(sentinel), 0o644); err != nil {
+			t.Fatalf("write the unrelated file: %v", err)
+		}
+
+		want := filepath.Join(dir, "dotfiles", "machine.yaml")
+		got, err := resolveWriteTarget(link)
+		if err != nil {
+			t.Fatalf("resolveWriteTarget: %v", err)
+		}
+		if got != want {
+			t.Fatalf("resolveWriteTarget(%q) = %q, want the kernel's %q — a lexical `..` picks the file beside the link", link, got, want)
+		}
+
+		if err := SetUIZoom(link, 2); err != nil {
+			t.Fatalf("SetUIZoom through the relative target: %v", err)
+		}
+		data, err := os.ReadFile(want)
+		if err != nil {
+			t.Fatalf("the write did not land at %s: %v", want, err)
+		}
+		if !strings.Contains(string(data), "zoom: 2") {
+			t.Errorf("the kernel-resolved destination does not carry the level:\n%s", data)
+		}
+		kept, err := os.ReadFile(beside)
+		if err != nil {
+			t.Fatalf("read the unrelated file: %v", err)
+		}
+		if string(kept) != sentinel {
+			t.Errorf("the write overwrote the unrelated file beside the link:\n%s", kept)
+		}
+		// The link itself survives, still pointing where it did.
+		fi, err := os.Lstat(link)
+		if err != nil {
+			t.Fatalf("lstat link: %v", err)
+		}
+		if fi.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("the write replaced the link with a regular file (mode %v)", fi.Mode())
+		}
+	})
+
+	t.Run("a `..` under a symlinked config directory", func(t *testing.T) {
+		dir := t.TempDir()
+		// The directory HOLDING the config is itself a symlink:
+		// dir/confdir -> dir/real/dots, and dir/confdir/config.yaml points at
+		// "../machine/config.yaml". Resolved, the link's directory is
+		// dir/real/dots, so `..` is dir/real — not dir.
+		if err := os.MkdirAll(filepath.Join(dir, "real", "dots"), 0o755); err != nil {
+			t.Fatalf("mkdir real/dots: %v", err)
+		}
+		if err := os.Symlink(filepath.Join(dir, "real", "dots"), filepath.Join(dir, "confdir")); err != nil {
+			t.Skipf("cannot create symlink on this platform: %v", err)
+		}
+		link := filepath.Join(dir, "confdir", "config.yaml")
+		if err := os.Symlink(filepath.Join("..", "machine", "config.yaml"), link); err != nil {
+			t.Skipf("cannot create symlink on this platform: %v", err)
+		}
+
+		// The lexical reading: dir/confdir/../machine/config.yaml is dir/machine,
+		// which is a different, existing file.
+		beside := filepath.Join(dir, "machine", "config.yaml")
+		if err := os.MkdirAll(filepath.Dir(beside), 0o755); err != nil {
+			t.Fatalf("mkdir the unrelated dir: %v", err)
+		}
+		if err := os.WriteFile(beside, []byte(sentinel), 0o644); err != nil {
+			t.Fatalf("write the unrelated file: %v", err)
+		}
+
+		want := filepath.Join(dir, "real", "machine", "config.yaml")
+		got, err := resolveWriteTarget(link)
+		if err != nil {
+			t.Fatalf("resolveWriteTarget: %v", err)
+		}
+		if got != want {
+			t.Fatalf("resolveWriteTarget(%q) = %q, want the kernel's %q — `..` must resolve against the symlinked directory's target", link, got, want)
+		}
+
+		if err := SetUIZoom(link, 3); err != nil {
+			t.Fatalf("SetUIZoom below a symlinked config directory: %v", err)
+		}
+		data, err := os.ReadFile(want)
+		if err != nil {
+			t.Fatalf("the write did not land at %s: %v", want, err)
+		}
+		if !strings.Contains(string(data), "zoom: 3") {
+			t.Errorf("the kernel-resolved destination does not carry the level:\n%s", data)
+		}
+		kept, err := os.ReadFile(beside)
+		if err != nil {
+			t.Fatalf("read the unrelated file: %v", err)
+		}
+		if string(kept) != sentinel {
+			t.Errorf("the write overwrote the unrelated file a lexical `..` picks:\n%s", kept)
 		}
 	})
 }
