@@ -328,6 +328,13 @@ type linearity struct {
 	// graph-static, and compute would otherwise redo its uncached
 	// reachability walks once per node per fixed-point round.
 	entryPreds map[*ir.Node][]*ir.Node
+	// index, reach and onCycle are the transitive closure of succs taken
+	// once per graph (see closure), and skippable caches hasWhen per node:
+	// subsumed's pairwise question is a lookup into them.
+	index     map[*ir.Node]int
+	reach     [][]bool
+	onCycle   map[*ir.Node]bool
+	skippable map[*ir.Node]bool
 }
 
 // analyze builds the flow relation and runs the dataflow to a fixed point.
@@ -350,6 +357,7 @@ func analyze(g *ir.Graph) *linearity {
 	}
 	l.order, l.parent = graphNodes(g)
 	l.build()
+	l.closure()
 	l.propagate()
 	l.indexDispositions()
 	l.claimScope()

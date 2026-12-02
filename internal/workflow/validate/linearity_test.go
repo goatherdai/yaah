@@ -1,9 +1,11 @@
 package validate
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestLinearitySmoke is the compile-and-behaves check the rest of the family's
@@ -449,4 +451,47 @@ func swapBlock(t *testing.T, doc, old, new string) string {
 		t.Fatalf("fixture no longer holds the block to swap:\n%s", old)
 	}
 	return strings.Replace(doc, old, new, 1)
+}
+
+// TestLinearityDenseForwardNeedsIsBounded pins the cost of the predecessor
+// filter on the densest graph the spec accepts: N emit steps where step i
+// needs every earlier one. Each node's fan-in is its index, and subsumed asks
+// a pairwise question per predecessor pair, so a filter answered by a
+// reachability walk per pair is cubic in N over a walk that is itself linear
+// in the graph — minutes on a document that is legal and dispatches nothing.
+// The closure answers the question once per graph instead. The bound is
+// generous so a slow CI runner does not flake, and far below what the
+// walk-per-pair version takes.
+func TestLinearityDenseForwardNeedsIsBounded(t *testing.T) {
+	const steps = 200 // under spec.MaxNodes, which counts every node
+	var doc strings.Builder
+	doc.WriteString("apiVersion: yaah.workflow/v1\nkind: Workflow\nmetadata: {name: dense-forward-needs}\nspec:\n  steps:\n")
+	for i := 0; i < steps; i++ {
+		fmt.Fprintf(&doc, "    - { id: s%d, kind: emit", i)
+		if i > 0 {
+			doc.WriteString(", needs: [")
+			for j := 0; j < i; j++ {
+				if j > 0 {
+					doc.WriteString(", ")
+				}
+				fmt.Fprintf(&doc, "s%d", j)
+			}
+			doc.WriteString("]")
+		}
+		doc.WriteString(", value: ok }\n")
+	}
+	start := time.Now()
+	g, diags := Validate([]byte(doc.String()))
+	if g == nil {
+		t.Fatalf("document did not resolve:%s", render(diags))
+	}
+	if len(diags) != 0 {
+		t.Fatalf("want zero findings for a legal document, got:%s", render(diags))
+	}
+	Prove(g)
+	elapsed := time.Since(start)
+	t.Logf("%d densely needing steps validated and proved in %s", steps, elapsed)
+	if elapsed > 5*time.Second {
+		t.Errorf("validating and proving %d densely needing steps took %s; want under 5s", steps, elapsed)
+	}
 }

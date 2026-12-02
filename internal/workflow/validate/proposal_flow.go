@@ -368,12 +368,29 @@ func (l *linearity) incoming(n *ir.Node) []*ir.Node {
 // path, so the peer's entry never folded p's exit. A peer that reaches p back
 // the same way closes a cycle in which neither can claim to have waited for
 // the other.
+//
+// Both walks are read from the closure (see closure) whenever n is on no
+// cycle: for a predecessor q of n, any walk p ⇝ q that visits n puts n on a
+// cycle — the suffix of that walk is n ⇝ q, and q → n is an edge — so when n
+// is on none, no walk from p to q passes through it and avoiding n changes
+// nothing. Only a cyclic n — needs and data references mixed, which no
+// document the earlier families accept produces — falls back to the walks,
+// because there the closure over-approximates and the walk decides.
 func (l *linearity) subsumed(p, n *ir.Node) bool {
-	if hasWhen(p) {
+	if l.skippable[p] {
 		return false
 	}
 	for _, q := range l.preds[n] {
-		if q != p && l.reachableAvoiding(p, q, n) && !l.reachableAvoiding(q, p, n) {
+		if q == p {
+			continue
+		}
+		if !l.onCycle[n] {
+			if l.reaches(p, q) && !l.reaches(q, p) {
+				return true
+			}
+			continue
+		}
+		if l.reachableAvoiding(p, q, n) && !l.reachableAvoiding(q, p, n) {
 			return true
 		}
 	}
@@ -397,6 +414,52 @@ func hasWhen(n *ir.Node) bool {
 		}
 	}
 	return false
+}
+
+// closure takes the transitive closure of succs over l.order once per graph:
+// reach[i][j] says a walk of at least one edge s_i ⇝ s_j exists, and onCycle
+// keeps the diagonal, the nodes that lie on a cycle. subsumed asks a pairwise
+// question per predecessor pair, and a spec-legal node may need every earlier
+// step, so answering it with walks is two walks per pair over a graph that
+// takes a walk to cover — billions of steps at spec.MaxNodes, on input that
+// is legal and dispatches nothing. One closure is V · (V + E) for the whole
+// document: milliseconds at that size. It also caches hasWhen per node in
+// skippable, which the fill of entryPreds would otherwise ask once per
+// predecessor.
+func (l *linearity) closure() {
+	l.index = make(map[*ir.Node]int, len(l.order))
+	for i, n := range l.order {
+		l.index[n] = i
+	}
+	l.reach = make([][]bool, len(l.order))
+	l.onCycle = map[*ir.Node]bool{}
+	l.skippable = map[*ir.Node]bool{}
+	for i, n := range l.order {
+		row := make([]bool, len(l.order))
+		l.reach[i] = row
+		// The walk starts at n's successors, so the diagonal says "on a
+		// cycle" and not "reaches itself".
+		stack := append([]*ir.Node(nil), l.succs[n]...)
+		for len(stack) > 0 {
+			m := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			j, ok := l.index[m]
+			if !ok || row[j] {
+				continue
+			}
+			row[j] = true
+			stack = append(stack, l.succs[m]...)
+		}
+		if row[i] {
+			l.onCycle[n] = true
+		}
+		l.skippable[n] = hasWhen(n)
+	}
+}
+
+// reaches reports whether from ⇝ to is a walk along succs.
+func (l *linearity) reaches(from, to *ir.Node) bool {
+	return l.reach[l.index[from]][l.index[to]]
 }
 
 // reachableAvoiding is reachable for a walk that may not pass through avoid,
