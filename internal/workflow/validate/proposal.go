@@ -324,6 +324,17 @@ type linearity struct {
 	// disposition, whose state therefore describes an alternative path rather
 	// than a step the scheduler waited for.
 	guarded map[*ir.Node]bool
+	// entryPreds caches incoming(n) for every node: the filter is
+	// graph-static, and compute would otherwise redo its uncached
+	// reachability walks once per node per fixed-point round.
+	entryPreds map[*ir.Node][]*ir.Node
+	// index, reach and onCycle are the transitive closure of succs taken
+	// once per graph (see closure), and skippable caches hasWhen per node:
+	// subsumed's pairwise question is a lookup into them.
+	index     map[*ir.Node]int
+	reach     [][]bool
+	onCycle   map[*ir.Node]bool
+	skippable map[*ir.Node]bool
 }
 
 // analyze builds the flow relation and runs the dataflow to a fixed point.
@@ -342,9 +353,11 @@ func analyze(g *ir.Graph) *linearity {
 		consumedBy: map[string][]*ir.Node{},
 		claimed:    map[string]bool{},
 		guarded:    map[*ir.Node]bool{},
+		entryPreds: map[*ir.Node][]*ir.Node{},
 	}
 	l.order, l.parent = graphNodes(g)
 	l.build()
+	l.closure()
 	l.propagate()
 	l.indexDispositions()
 	l.claimScope()

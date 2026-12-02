@@ -43,10 +43,15 @@
 # the reviewer's fix-list forward without a cold re-run: apply the release patch
 # to a branch, commit it as the baseline, dispatch one repair developer against
 # the findings, settle, run the full gates, and open the PR by hand. A seeded
-# repair arm inside this document is blocked by the WF021 linearity proof
-# (yaah-m2b6): it cannot discharge a seed_from source on the repair path. The
-# host door already honors seed_from for proposal-lane delegates, so the arm
-# becomes expressible once that validator gap is closed.
+# repair arm inside this document is expressible now (yaah-m2b6): WF021 drops
+# a predecessor that another predecessor already waited for, so a repair
+# delegate seeded with seed_from, a release of its source, then an apply of
+# the repair proposal settles the source on every arm (the host door already
+# honors seed_from for proposal-lane delegates). Keep both arm applies on
+# policy: path_disjoint, not the three_way this document uses elsewhere:
+# three_way applies on both arms still draw WF023, which has no branch-arm
+# exclusivity model. This document is not restructured yet, so recovery here
+# stays manual.
 
 apiVersion: yaah.workflow/v1
 kind: Workflow
@@ -162,12 +167,13 @@ spec:
     - id: not_shipped
       kind: emit
       needs: [abandon]
-      # NOTE: this value must NOT read steps.review.output. A template that
-      # reads the review step adds a data edge from an unsettled state into a
-      # guarded node, and the linearity proof may-unions that with the settled
-      # one — which reports the implement proposal as never settled (WF021)
-      # even though this node waits for `abandon` first. The reviewer's reasons
-      # are on the review step's own recorded output.
+      # NOTE: this value MAY read steps.review.output. That read adds a data
+      # edge from `review` into this guarded node, but `abandon` — the other
+      # predecessor — is downstream of `review`, so WF021 drops the stale
+      # `review` edge before combining exit states instead of reporting the
+      # implement proposal as never settled (yaah-m2b6). A `when:` guard on
+      # `review` would exempt it from that drop. The template still leaves the
+      # reviewer's reasons on the review step's own recorded output by choice.
       value: |
         Review failed for {{ params.issue }}.
         Released (NOT applied): {{ steps.abandon.output }}

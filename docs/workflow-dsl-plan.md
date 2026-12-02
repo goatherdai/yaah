@@ -318,7 +318,12 @@ iteration) or `steps.<container>.output` (the body's last node).
 proposal-lane delegate the host door resolves the binding to an open
 proposal id and refuses anything else before dispatch (yaah-lsis);
 `continue_from` maps to `proposal continue` and supersedes the proposal,
-and stays declined at the door alongside `fork_from`.
+and stays declined at the door alongside `fork_from`. The WF021 linearity
+proof accepts a seeded repair arm (yaah-m2b6): the source may be released
+after the seeded delegate, as the alternative to an arm that applies it,
+because a predecessor that another predecessor already waited for is
+dropped before exit states are combined (`incoming` in
+`internal/workflow/validate/proposal_flow.go`).
 
 `fanout` subsumes `parallel_all`; `join` covers `parallel`/`race`; `gate` covers
 `gate`/`critique` patterns; `settle` is the proposal-specific primitive no
@@ -686,7 +691,7 @@ gets a stable error code (`WF001`…) so the model-repair loop can target it.
 | Code | Rule |
 | --- | --- |
 | `WF020` | `settle.proposals` refers to a proposal-lane collection |
-| `WF021` | Every proposal is settled exactly once on every reachable path |
+| `WF021` | Every proposal is settled exactly once on every reachable path; a predecessor that another predecessor already waited for is dropped before exit states are combined, so a seeded repair arm — source released after the seeded delegate — is accepted (yaah-m2b6) |
 | `WF022` | `settle.action: select/apply` targets are not `release`/`discard`ed earlier |
 | `WF023` | Parallel `apply` branches declare disjoint path intent, or are serialized by `needs` |
 | `WF024` | `on_conflict: skip` has a later `settle` that catches the skipped set |
