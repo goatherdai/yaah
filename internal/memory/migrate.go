@@ -108,8 +108,12 @@ func (d *DB) migrate() error {
 		digest      TEXT
 	);
 
-	CREATE TABLE IF NOT EXISTS todos (
-		id         INTEGER PRIMARY KEY,
+	-- Per-session todo lists (yaah-dax8): the scope is the session id, so
+	-- a fresh session starts empty and a resume restores its own list. The
+	-- pre-session-scope single-row todos table is not migrated (pre-1.0
+	-- state can be nuked) and is no longer created.
+	CREATE TABLE IF NOT EXISTS session_todos (
+		session_id TEXT PRIMARY KEY,
 		data       TEXT NOT NULL,
 		updated_at INTEGER NOT NULL
 	);

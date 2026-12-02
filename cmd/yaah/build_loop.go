@@ -9,8 +9,25 @@ import (
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/providers"
+	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
 )
+
+// openTodoCount reports the session's non-terminal todo count for the
+// run-start notice (yaah-dax8). It resolves through the registry, so a
+// session without the todowrite tool (belt-refused, or a hand-built
+// session with no registry) reports zero and the loop injects nothing.
+func (s *agentSession) openTodoCount() int {
+	if s.toolReg == nil {
+		return 0
+	}
+	if tt := s.toolReg.Get("todowrite"); tt != nil {
+		if ttp, ok := tt.(*tools.TodoWriteTool); ok {
+			return ttp.Store.OpenCount()
+		}
+	}
+	return 0
+}
 
 // runPrompt executes a single agent prompt with the session's shared
 // infrastructure. The caller must set a view via SetView before calling.
@@ -336,6 +353,11 @@ func (s *agentSession) loopBuilder(
 			PruneMinReclaim:          s.cfg.Agent.Default.PruneMinReclaim,
 			PruneMinTurns:            s.cfg.Agent.Default.PruneMinTurns,
 			PrunePressureFraction:    s.cfg.Agent.Default.PrunePressureFraction,
+			// The run-start open-todo notice reads the session's store
+			// through the tool (yaah-dax8): no store (a belt-refused or
+			// one-shot session without the tool) means no hook and no
+			// notice.
+			OpenTodos: s.openTodoCount,
 		},
 	}
 }

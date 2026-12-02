@@ -64,6 +64,7 @@ func TestConfigAgentConfigParity(t *testing.T) {
 		"ToolSpillDir":          true, // ← derived from config.HomeDir() at wiring time
 		"ProviderName":          true, // ← derived from provider resolution at wiring time
 		"FallbackProviderName":  true, // ← derived from fallback resolution at wiring time
+		"OpenTodos":             true, // ← the session's todo store hook, resolved at wiring time (yaah-dax8)
 	}
 
 	// Check every Defaults field has a matching AgentConfig field.

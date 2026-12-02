@@ -277,6 +277,12 @@ type LoopConfig struct {
 	// file path.
 	ToolSpillDir string
 
+	// OpenTodos reports how many todo items are still non-terminal, read
+	// at a run's first request: when it returns more than zero the loop
+	// injects a transient notice telling the model to finish or cancel
+	// them (yaah-dax8). Nil means the session has no todo surface.
+	OpenTodos func() int
+
 	WrapUpThreshold int
 	// Turn checkpointing for sub-agent loops only.
 	TurnCheckpointer      TurnCheckpointer

@@ -34,6 +34,13 @@ func (l *Loop) publishDone(response *string, runErr *error) {
 	done.FinishReason = l.State.LastFinishReason
 	done.ResponseModel = l.State.LastResponseModel
 	done.Usage = l.State.TotalTokens
+	// The run-end todo count rides on the event, read through the loop's
+	// own hook after the run's last todowrite executed: a view reading its
+	// control-plane copy races the final Todos update across the two
+	// queues (yaah-dax8, Robin r2). No hook, no count.
+	if l.Config.OpenTodos != nil {
+		done.OpenTodos = l.Config.OpenTodos()
+	}
 	// The event's usage is a shallow copy of the state, so the details
 	// are cloned whenever they exist: an audio/prediction response can
 	// carry details with no reasoning ledger to force the copy, and the

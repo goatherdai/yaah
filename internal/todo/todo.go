@@ -27,22 +27,24 @@ type Persister interface {
 	LoadTodos() ([]Item, error)
 }
 
-// NewStore creates a new todo store.
+// NewStore creates a new todo store. Persistence is attached later, once
+// the session id exists, through SetPersister (yaah-dax8).
 func NewStore() *Store {
 	return &Store{}
 }
 
-// NewStoreWithDB creates a todo store backed by persistent storage.
-func NewStoreWithDB(db Persister) *Store {
-	return &Store{db: db}
-}
-
 // LoadFromDB loads todos from persistent storage.
 func (s *Store) LoadFromDB() error {
-	if s.db == nil {
+	// Snapshot the persister under the same lock SetPersister writes
+	// with: the store is documented thread-safe, and the persister can
+	// be attached while a load is in flight (Robin r1).
+	s.mu.RLock()
+	db := s.db
+	s.mu.RUnlock()
+	if db == nil {
 		return nil
 	}
-	items, err := s.db.LoadTodos()
+	items, err := db.LoadTodos()
 	if err != nil {
 		return err
 	}
@@ -50,6 +52,59 @@ func (s *Store) LoadFromDB() error {
 	s.items = items
 	s.mu.Unlock()
 	return nil
+}
+
+// SetPersister attaches (or replaces) the store's persistence. The session
+// scope is the persister's own type (memory.SessionTodos): the store is
+// built before the session id exists and the persister is attached once
+// that id resolves, so a store can never read or write another session's
+// list (yaah-dax8).
+func (s *Store) SetPersister(p Persister) {
+	s.mu.Lock()
+	s.db = p
+	s.mu.Unlock()
+}
+
+// OpenCount returns the number of non-terminal items: pending or in
+// progress. It is the count the run-start notice and the run-end view
+// notice report (yaah-dax8).
+func (s *Store) OpenCount() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return CountOpen(s.items)
+}
+
+// CountOpen returns how many items are non-terminal. It is the single
+// owner of the "open" classification: the loop's run-start notice (through
+// Store.OpenCount), the view's run-end notice, and the pane's collapse
+// rule all read it, so a status added here cannot drift between surfaces
+// (yaah-dax8).
+func CountOpen(items []Item) int {
+	n := 0
+	for _, item := range items {
+		switch item.Status {
+		case "pending", "in_progress":
+			n++
+		}
+	}
+	return n
+}
+
+// AllTerminal reports whether every item is completed or cancelled. An
+// empty list is terminal by convention — no work to show. The pane
+// collapses on it (yaah-dax8).
+func AllTerminal(items []Item) bool {
+	if len(items) == 0 {
+		return true
+	}
+	for _, item := range items {
+		switch item.Status {
+		case "completed", "cancelled":
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // Replace replaces all todo items and persists if a DB is configured.

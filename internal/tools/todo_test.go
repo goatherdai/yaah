@@ -75,3 +75,13 @@ func TestTodoWriteTool_Execute(t *testing.T) {
 		})
 	}
 }
+
+// TestNewLeafTool_TodoWriteNotALeaf pins yaah-dax8 AC5 from the leaf side:
+// todowrite is host-session state — session-scoped persistence, a store
+// shared with the view — so it has no leaf factory and a sub-agent lane
+// that names it gets nothing rather than a private list.
+func TestNewLeafTool_TodoWriteNotALeaf(t *testing.T) {
+	if got := NewLeafTool("todowrite"); got != nil {
+		t.Fatalf("NewLeafTool(todowrite) = %T, want nil", got)
+	}
+}

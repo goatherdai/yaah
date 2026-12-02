@@ -229,9 +229,10 @@ func (d *DB) ListSessionsPage(filter SessionListFilter) ([]SessionSummary, strin
 // messages has a foreign key to sessions(id) but foreign_keys
 // enforcement is not guaranteed (modernc.org/sqlite defaults it off), so
 // children are deleted explicitly — inside one transaction, so a mid-way
-// failure never leaves an emptied session row still on the pages. todos
-// is not session-keyed and memory entries are global; trace_owners rows
-// pointing at the session are stale after deletion and are removed too.
+// failure never leaves an emptied session row still on the pages. Todos
+// are session-keyed (session_todos, yaah-dax8) and go with the session;
+// memory entries are global; trace_owners rows pointing at the session
+// are stale after deletion and are removed too.
 func (d *DB) DeleteSession(id string) error {
 	vecActive := d.messagesVecPresent()
 	tx, err := d.sql.BeginTx(context.Background(), nil)
@@ -267,6 +268,11 @@ func (d *DB) DeleteSession(id string) error {
 	// session could not exist but the rows would still sit on the pages.
 	if _, err := tx.Exec(`DELETE FROM transcript_archive WHERE session_id = ?`, id); err != nil {
 		return fmt.Errorf("delete transcript archive: %w", err)
+	}
+	// The todo list belongs to the conversation (yaah-dax8): a deleted
+	// session must not leave its rows for a reused id to inherit.
+	if _, err := tx.Exec(`DELETE FROM session_todos WHERE session_id = ?`, id); err != nil {
+		return fmt.Errorf("delete session todos: %w", err)
 	}
 	res, err := tx.Exec(`DELETE FROM sessions WHERE id = ?`, id)
 	if err != nil {

@@ -149,3 +149,21 @@ func TestNewDelegateTool_ExposesTheCoopBus(t *testing.T) {
 		t.Fatal("an injected bus is not the one the tool exposes")
 	}
 }
+
+// TestBuildSubAgentRegistry_TodoWriteRefusedForSubAgents pins yaah-dax8
+// AC5: the todo list is host-session state, so a role profile that names
+// todowrite anyway gets nothing for it — the rest of the profile survives.
+func TestBuildSubAgentRegistry_TodoWriteRefusedForSubAgents(t *testing.T) {
+	reg, _, err := buildSubAgentRegistry(relayOpts(nil, ""),
+		subagent.RoleProfile{Specialty: "developer", Tools: []string{"todowrite", "read"}},
+		"developer", 0, t.TempDir())
+	if err != nil {
+		t.Fatalf("buildSubAgentRegistry: %v", err)
+	}
+	if reg.Get("todowrite") != nil {
+		t.Fatal("todowrite is registered for a sub-agent; the host session owns the list")
+	}
+	if reg.Get("read") == nil {
+		t.Fatal("read is missing, so the rest of the profile was dropped wholesale")
+	}
+}

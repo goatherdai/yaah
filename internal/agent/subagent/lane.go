@@ -34,6 +34,11 @@ const (
 // tooling write to their own stores, not the workspace tree; go_test
 // executes repo code (tests can rewrite golden files), so it stays off
 // the whitelist.
+//
+// todowrite is deliberately absent (yaah-dax8): it is not a leaf tool,
+// so no sub-agent registry can ever hold one — a role that names it is
+// warn-and-dropped (runner registry) — and the orchestrator's list is
+// session-scoped; a sub-agent must not replace it.
 var readOnlyWorkspaceTools = []string{
 	"calculate",
 	"checksum",
@@ -59,7 +64,6 @@ var readOnlyWorkspaceTools = []string{
 	"staticcheck",
 	"subagent_jobs",
 	"tail",
-	"todowrite",
 	"webfetch",
 }
 

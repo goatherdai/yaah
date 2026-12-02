@@ -1,0 +1,1 @@
+[system] Todo notice: {{COUNT}} todo item(s) from earlier work are still open (pending or in progress). Before finishing, either complete them or cancel them with todowrite — an item left open stays open for the rest of the session.
