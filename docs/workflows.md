@@ -85,7 +85,7 @@ spec:
   it ends without succeeding — `halt` (leave them open and report; the default),
   `release_all`, or `discard_all`. It is a document-level declaration, not a
   per-producer one. WF025 demands it wherever a proposal may remain open at
-  exit; `workflows/pr-from-bead.yaml` uses `on_abort: discard_all`.
+  exit; `workflows/pr-from-bead.yaml` uses `on_abort: release_all`.
 
 ## Node kinds
 
