@@ -1,7 +1,6 @@
 package colors
 
 import (
-	"os"
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
@@ -52,16 +51,19 @@ func TestNewLightTheme(t *testing.T) {
 }
 
 func TestDetectTheme_DefaultDark(t *testing.T) {
-	os.Unsetenv("YAARH_THEME")
-	os.Unsetenv("NO_COLOR")
+	clearLoaderEnv(t)
 	th := DetectTheme()
 	if th.NoColor {
 		t.Error("default theme should not have NoColor set")
 	}
+	if th.Heading != "#00ffff" {
+		t.Errorf("default theme should be dark, got heading %s", th.Heading)
+	}
 }
 
 func TestDetectTheme_Light(t *testing.T) {
-	t.Setenv("YAARH_THEME", "light")
+	clearLoaderEnv(t)
+	t.Setenv("YAAH_THEME", "light")
 	th := DetectTheme()
 	if th.Heading != "#005faf" {
 		t.Errorf("light theme heading should be #005faf, got %s", th.Heading)
@@ -77,7 +79,8 @@ func TestDetectTheme_NoColor(t *testing.T) {
 }
 
 func TestDetectTheme_DarkExplicit(t *testing.T) {
-	t.Setenv("YAARH_THEME", "dark")
+	clearLoaderEnv(t)
+	t.Setenv("YAAH_THEME", "dark")
 	th := DetectTheme()
 	if th.NoColor {
 		t.Error("explicit dark theme should not have NoColor")
@@ -85,7 +88,8 @@ func TestDetectTheme_DarkExplicit(t *testing.T) {
 }
 
 func TestDetectTheme_UnknownDefaultsDark(t *testing.T) {
-	t.Setenv("YAARH_THEME", "unicorn")
+	clearLoaderEnv(t)
+	t.Setenv("YAAH_THEME", "unicorn")
 	th := DetectTheme()
 	if th.Heading != "#00ffff" {
 		t.Errorf("unknown theme should default to dark, got heading %s", th.Heading)

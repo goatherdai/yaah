@@ -270,7 +270,7 @@ func NewLightTheme() Theme {
 
 func DetectTheme() Theme {
 	var th Theme
-	switch strings.ToLower(os.Getenv("YAARH_THEME")) {
+	switch strings.ToLower(os.Getenv("YAAH_THEME")) {
 	case "light":
 		th = NewLightTheme()
 	default:

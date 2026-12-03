@@ -17,7 +17,7 @@ import (
 func TestResolveTUITheme(t *testing.T) {
 	// Clear the ambient theme env so DetectTheme is deterministic (NO_COLOR is
 	// read by presence, so it must be unset, not set empty).
-	for _, k := range []string{"NO_COLOR", "YAARH_THEME"} {
+	for _, k := range []string{"NO_COLOR", "YAAH_THEME"} {
 		if v, ok := os.LookupEnv(k); ok {
 			t.Cleanup(func() { os.Setenv(k, v) })
 			os.Unsetenv(k)
