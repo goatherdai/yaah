@@ -72,7 +72,7 @@ func (w *workflowRunner) run(ctx context.Context, prompt string, params jobs.Sub
 		return reviewReportText(verdict), nil
 	case strings.Contains(prompt, "Triage this bead"):
 		return `{"summary":"add the thing","paths":["internal/x.go"],"approach":"small","risks":[],"tests":"unit"}`, nil
-	case strings.Contains(prompt, "Implement bead"), strings.Contains(prompt, "Repair the failures"), strings.Contains(prompt, "Repair the reviewed change"):
+	case strings.Contains(prompt, "Implement bead"), strings.Contains(prompt, "Repair any reported failures"), strings.Contains(prompt, "Repair the reviewed change"):
 		if strings.Contains(prompt, "Repair the reviewed change") {
 			w.reviewRepairSeen = prompt
 		}
@@ -389,5 +389,39 @@ func TestShippedPrFromBeadQualityFailureSkipsPR(t *testing.T) {
 				t.Error("a failed final recheck wrote the PR report")
 			}
 		})
+	}
+}
+
+// TestShippedPrFromBeadUnknownRepairVerdictReleases pins the re-review
+// default separately from the initial review default: anything outside
+// pass/fail releases the repaired proposal rather than applying it.
+func TestShippedPrFromBeadUnknownRepairVerdictReleases(t *testing.T) {
+	g := graphFromYAML(t, prFromBeadSpec(t))
+	scripts := &workflowRunner{t: t, verdict: "fail", repairVerdict: "meh"}
+	env := retainedEnv(t, scripts.run)
+
+	res, err := Execute(context.Background(), Options{
+		Graph:        g,
+		Params:       map[string]any{"issue": "yaah-test", "branch": ""},
+		Runner:       env.Runner,
+		Retained:     env,
+		ArtifactRoot: t.TempDir(),
+	})
+	log := logOf(res.Run)
+	if err != nil {
+		t.Fatalf("Execute: %v\nlog:\n%s", err, log)
+	}
+	if res.Run.Status != exec.RunSucceeded {
+		t.Fatalf("status = %s reason=%q, want succeeded\nlog:\n%s", res.Run.Status, res.Run.Reason, log)
+	}
+	if got := nodeState(t, res.Run, "steps.gate_repair_review").Selected; got != "steps.release_review_repair" {
+		t.Errorf("repair gate selected %q, want final release", got)
+	}
+	released := nodeState(t, res.Run, "steps.release_review_repair")
+	if len(released.Settled) != 1 || released.Settled[0].Action != "release" {
+		t.Errorf("repair settlement = %+v, want one release", released.Settled)
+	}
+	if _, err := os.Stat(filepath.Join(env.RepoPath, "change-1.txt")); err == nil {
+		t.Error("an unrecognized re-review verdict applied the repaired change")
 	}
 }

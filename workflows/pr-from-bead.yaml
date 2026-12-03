@@ -277,10 +277,10 @@ spec:
       needs: [verify_review_repair]
       output: review_gate_fix_proposal
       prompt: |
-        The quality gates failed after the review repair for {{ params.issue }}:
+        The quality gate results after the review repair for {{ params.issue }} are:
         {{ steps.verify_review_repair.output }}
-        Repair the failures and return a fresh proposal against the current
-        tree. Do not commit. Return ONLY the proposal_id string from the
+        Repair any reported failures; if every gate already passed, make no
+        changes. Do not commit. Return ONLY the proposal_id string from the
         delegate result — no prose, no JSON, no code fence.
 
     - id: land_review_repair_fix
@@ -379,11 +379,11 @@ spec:
       needs: [verify]
       output: fix_proposal
       prompt: |
-        The quality gates failed for {{ params.issue }}:
+        The quality gate results for {{ params.issue }} are:
         {{ steps.verify.output }}
-        Repair the failures and return a fresh proposal against the
-        current tree. Do not commit. Return ONLY the proposal_id string
-        from the delegate result — no prose, no JSON, no code fence.
+        Repair any reported failures; if every gate already passed, make no
+        changes. Do not commit. Return ONLY the proposal_id string from the
+        delegate result — no prose, no JSON, no code fence.
 
     - id: land_fix
       kind: settle
