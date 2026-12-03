@@ -3,7 +3,8 @@
 # `yaah workflow run pr-from-bead --param issue=<bead id>` takes one bead from
 # triage to an open PR. It reuses the verified `dev-issue` shape (brief →
 # proposal → review → settle → verify → bounded repair) and adds a final
-# `open_pr` delegate that commits, pushes, and calls `gh pr create`.
+# `open_pr` delegate on each passing arm that commits, pushes, and calls
+# `gh pr create`.
 #
 # Honesty notes:
 # - This is a one-PR workflow, not the whole parity epic. Chain runs or use a
@@ -12,7 +13,7 @@
 #   emitted artifact and start a NEW run if the spec has to change.
 # - The workflow applies sealed changes to the host tree (`settle`), then the
 #   final delegate performs the irreversible external actions (push, PR).
-#   Keep `network: allow_all` scoped to that one node.
+#   Keep `network: allow_all` scoped to the final node on each passing arm.
 # - The reviewer is a report-lane sub-agent, not an external PR bot. External
 #   bot reviews must be polled with wait_for/watch inside a delegate.
 # - The PR is opened, NOT merged. Merge stays a human decision.
@@ -26,7 +27,7 @@
 #   settle — destroying exactly the work it had just paid for. The settle now
 #   reads ONE source, and the verdict gates it as declared routing: a `branch`
 #   on `steps.review.output.verdict` sends a pass to `land` (apply) and a fail
-#   to `abandon` (release). WF038 refuses the old shape at the door.
+#   to the seeded repair below. WF038 refuses the old shape at the door.
 # - `on_abort` was `discard_all`, so any failure after a seal destroyed the
 #   sealed proposal. It is `release_all` now: an abort exports the work to the
 #   retention path instead of deleting it.
@@ -38,20 +39,18 @@
 # unknown or already-settled proposal id is refused at the door rather than
 # dispatched blind.
 #
-# Review-fail recovery is MANUAL today (yaah-lsis): the gate releases the sealed
-# work to the retention path named in the run report, and the run ends. To carry
-# the reviewer's fix-list forward without a cold re-run: apply the release patch
-# to a branch, commit it as the baseline, dispatch one repair developer against
-# the findings, settle, run the full gates, and open the PR by hand. A seeded
-# repair arm inside this document is expressible now (yaah-m2b6): WF021 drops
-# a predecessor that another predecessor already waited for, so a repair
-# delegate seeded with seed_from, a release of its source, then an apply of
-# the repair proposal settles the source on every arm (the host door already
-# honors seed_from for proposal-lane delegates). Keep both arm applies on
-# policy: path_disjoint, not the three_way this document uses elsewhere:
-# three_way applies on both arms still draw WF023, which has no branch-arm
-# exclusivity model. This document is not restructured yet, so recovery here
-# stays manual.
+# Review-fail recovery is ONE bounded seeded repair (yaah-lsis): the fail arm
+# dispatches a developer with the original findings and seed_from pointing at
+# the still-open implement proposal, releases that source after the repair
+# seals, and re-reviews the repaired diff once. A passing re-review applies the
+# repair and continues through the quality gates and PR; a failing one releases
+# the repair and stops. An unrecognized initial verdict still releases the
+# original without attempting a repair. The source is never settled before the
+# seed is taken, and every proposal is settled exactly once on every path.
+#
+# All applies on these exclusive arms use policy: path_disjoint. WF023 does not
+# model branch-arm exclusivity, so three_way applies on alternative arms are
+# refused even though only one can run.
 
 apiVersion: yaah.workflow/v1
 kind: Workflow
@@ -74,7 +73,7 @@ spec:
   defaults:
     lane: proposal
   budgets:
-    max_dispatches: 12
+    max_dispatches: 13
     max_concurrent_dispatches: 2
     max_wall_clock_seconds: 3600
   # An abort exports sealed work instead of destroying it: `release_all`
@@ -145,7 +144,7 @@ spec:
       on: steps.review.output.verdict
       cases:
         - {value: pass, then: land}
-        - {value: fail, then: abandon}
+        - {value: fail, then: review_repair}
       default: abandon
 
     - id: land
@@ -153,7 +152,7 @@ spec:
       needs: [implement, gate_review]
       proposals: { from: steps.implement.output, as_list: true }
       action: apply
-      policy: three_way
+      policy: path_disjoint
       on_conflict: stop
       on_empty: fail
 
@@ -167,20 +166,175 @@ spec:
     - id: not_shipped
       kind: emit
       needs: [abandon]
-      # NOTE: this value MAY read steps.review.output. That read adds a data
-      # edge from `review` into this guarded node, but `abandon` — the other
-      # predecessor — is downstream of `review`, so WF021 drops the stale
-      # `review` edge before combining exit states instead of reporting the
-      # implement proposal as never settled (yaah-m2b6). A `when:` guard on
-      # `review` would exempt it from that drop. The template still leaves the
-      # reviewer's reasons on the review step's own recorded output by choice.
+      # This is the unrecognized-verdict arm. An explicit fail takes the seeded
+      # repair below instead; an unreadable verdict gets no speculative repair.
       value: |
-        Review failed for {{ params.issue }}.
+        Review did not return a usable pass/fail verdict for {{ params.issue }}.
         Released (NOT applied): {{ steps.abandon.output }}
-        The reviewer's reasons are recorded on the review step's output in
-        this run's trace; the sealed worktree is exported to the retention
-        path and can be resumed by hand.
+        The review output is recorded on the review step in this run's trace;
+        the sealed worktree is exported to the retention path for hand recovery.
       path: artifacts/pr-from-bead-review-failed.md
+
+    # Review-fail repair: seed from the OPEN original, then release the source.
+    # Re-review is a fresh report-lane dispatch with the repaired proposal's
+    # diff; it is deliberately bounded to one round.
+    - id: review_repair
+      kind: delegate
+      role: developer
+      needs: [gate_review]
+      seed_from: "{{ steps.implement.output.proposal_id }}"
+      output: review_fix_proposal
+      prompt: |
+        Repair the reviewed change for {{ params.issue }} in the seeded
+        workspace. The original implementation is already present there.
+        Original review findings: {{ steps.review.output.reasons }}
+        Brief: {{ steps.brief.output }}
+        Address every finding, follow AGENTS.md, and add the tests the findings
+        require. Do NOT commit. Return ONLY the proposal_id string from the
+        delegate result — no prose, no JSON, no code fence.
+
+    - id: release_review_source
+      kind: settle
+      needs: [review_repair]
+      proposals: { from: steps.implement.output, as_list: true }
+      action: release
+      on_empty: pass
+
+    - id: re_review
+      kind: delegate
+      role: code-reviewer
+      lane: report
+      needs: [release_review_source]
+      output: RepairReviewVerdict
+      include_diff: "{{ steps.review_repair.output.proposal_id }}"
+      prompt: |
+        Re-review the repaired change for {{ params.issue }} against the brief
+        and the original findings below. This is the one bounded re-review.
+        Original review findings: {{ steps.review.output.reasons }}
+        Brief: {{ steps.brief.output }}
+        The repaired proposal's sealed diff is provided inline at the end of
+        this prompt under "--- SEALED PROPOSAL DIFF (<proposal id>) ---".
+        Review THAT diff, including whether it resolves every original finding
+        and preserves AGENTS.md conventions. Do not open the proposal worktree.
+        Return JSON: {"verdict":"pass"|"fail","reasons":["..."]}
+
+    - id: gate_repair_review
+      kind: branch
+      needs: [re_review]
+      on: steps.re_review.output.verdict
+      cases:
+        - {value: pass, then: land_review_repair}
+        - {value: fail, then: release_review_repair}
+      default: release_review_repair
+
+    - id: land_review_repair
+      kind: settle
+      needs: [gate_repair_review]
+      proposals: { from: steps.review_repair.output, as_list: true }
+      action: apply
+      policy: path_disjoint
+      on_conflict: stop
+      on_empty: fail
+
+    - id: release_review_repair
+      kind: settle
+      needs: [gate_repair_review]
+      proposals: { from: steps.review_repair.output, as_list: true }
+      action: release
+      on_empty: pass
+
+    - id: review_repair_failed
+      kind: emit
+      needs: [release_review_repair]
+      value: |
+        The repaired change for {{ params.issue }} did not pass its re-review.
+        Original findings: {{ steps.review.output.reasons }}
+        Re-review findings: {{ steps.re_review.output.reasons }}
+        Released (NOT applied): {{ steps.release_review_repair.output }}
+        The bounded repair round is exhausted; further recovery is manual.
+      path: artifacts/pr-from-bead-review-repair-failed.md
+
+    # A repaired proposal that passes review gets the same verify → one quality
+    # repair → recheck → open_pr tail as an originally passing proposal. Branch
+    # joins are all-needs in v1, so the exclusive arm keeps its own tail rather
+    # than depending on a skipped node from the other arm.
+    - id: verify_review_repair
+      kind: delegate
+      role: golang-tester
+      lane: report
+      needs: [land_review_repair]
+      timeout_seconds: 900
+      output: RepairVerifyVerdict
+      prompt: |
+        The repaired change for {{ params.issue }} has landed.
+        Run the quality gates: go build ./..., go test ./..., gofmt -l .,
+        staticcheck ./...
+        Return JSON: {"verdict":"pass"|"fail","failures":["..."]}
+
+    - id: repair_review_repair
+      kind: delegate
+      role: developer
+      needs: [verify_review_repair]
+      output: review_gate_fix_proposal
+      prompt: |
+        The quality gates failed after the review repair for {{ params.issue }}:
+        {{ steps.verify_review_repair.output }}
+        Repair the failures and return a fresh proposal against the current
+        tree. Do not commit. Return ONLY the proposal_id string from the
+        delegate result — no prose, no JSON, no code fence.
+
+    - id: land_review_repair_fix
+      kind: settle
+      needs: [repair_review_repair]
+      proposals: { from: steps.repair_review_repair.output, as_list: true }
+      action: apply
+      policy: path_disjoint
+      on_conflict: stop
+      on_empty: skip
+
+    - id: recheck_review_repair
+      kind: delegate
+      role: golang-tester
+      lane: report
+      needs: [land_review_repair_fix]
+      timeout_seconds: 900
+      output: RepairRecheckVerdict
+      prompt: |
+        Re-run go build ./..., go test ./..., gofmt -l ., staticcheck ./...
+        after the quality repair for {{ params.issue }}.
+        Return JSON: {"verdict":"pass"|"fail","failures":["..."]}
+
+    - id: open_pr_review_repair
+      kind: delegate
+      role: developer
+      lane: report
+      network: allow_all
+      needs: [recheck_review_repair]
+      timeout_seconds: 600
+      output: RepairPRReport
+      prompt: |
+        The repaired change for {{ params.issue }} is gate-clean on the host
+        tree. Perform these external actions now, in order:
+        1. Create a branch named "{{ params.branch }}" if that param is
+           non-empty; otherwise use "agent/{{ params.issue }}".
+        2. `git add` the files changed for this bead only and commit with a
+           conventional message naming the bead.
+        3. `git push -u origin <branch>`.
+        4. `gh pr create --base main --head <branch> --title "<conventional
+           title>" --body "<summary, bead id, validation performed>"`.
+        Do NOT merge the PR, do NOT close the bead, and do not touch any
+        unrelated staged files. Return ONLY the resulting PR URL.
+
+    - id: report_review_repair
+      kind: emit
+      needs: [open_pr_review_repair]
+      value: |
+        PR opened for {{ params.issue }} after one review repair:
+        {{ steps.open_pr_review_repair.output }}
+        Re-review: {{ steps.re_review.output }}
+        Quality repair (one bounded round): {{ steps.recheck_review_repair.output }}
+        Still human: review, PR-bot feedback, merge, bead close.
+      path: artifacts/pr-from-bead.md
 
     - id: verify
       kind: delegate
@@ -219,7 +373,7 @@ spec:
       needs: [repair]
       proposals: { from: steps.repair.output, as_list: true }
       action: apply
-      policy: three_way
+      policy: path_disjoint
       on_conflict: stop
       on_empty: skip
 
