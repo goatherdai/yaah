@@ -304,12 +304,29 @@ spec:
         after the quality repair for {{ params.issue }}.
         Return JSON: {"verdict":"pass"|"fail","failures":["..."]}
 
+    - id: gate_repair_recheck
+      kind: branch
+      needs: [recheck_review_repair]
+      on: steps.recheck_review_repair.output.verdict
+      cases:
+        - {value: pass, then: open_pr_review_repair}
+      default: review_repair_quality_failed
+
+    - id: review_repair_quality_failed
+      kind: emit
+      needs: [gate_repair_recheck]
+      value: |
+        Quality gates still failing for {{ params.issue }} after the bounded
+        review and quality repairs; no PR was opened.
+        Final gate report: {{ steps.recheck_review_repair.output }}
+      path: artifacts/pr-from-bead-review-repair-quality-failed.md
+
     - id: open_pr_review_repair
       kind: delegate
       role: developer
       lane: report
       network: allow_all
-      needs: [recheck_review_repair]
+      needs: [gate_repair_recheck]
       timeout_seconds: 600
       output: RepairPRReport
       prompt: |
@@ -389,12 +406,29 @@ spec:
         after the repair for {{ params.issue }}.
         Return JSON: {"verdict":"pass"|"fail","failures":["..."]}
 
+    - id: gate_recheck
+      kind: branch
+      needs: [recheck]
+      on: steps.recheck.output.verdict
+      cases:
+        - {value: pass, then: open_pr}
+      default: quality_failed
+
+    - id: quality_failed
+      kind: emit
+      needs: [gate_recheck]
+      value: |
+        Quality gates still failing for {{ params.issue }} after the bounded
+        quality repair; no PR was opened.
+        Final gate report: {{ steps.recheck.output }}
+      path: artifacts/pr-from-bead-quality-failed.md
+
     - id: open_pr
       kind: delegate
       role: developer
       lane: report
       network: allow_all
-      needs: [recheck]
+      needs: [gate_recheck]
       timeout_seconds: 600
       output: Report
       prompt: |

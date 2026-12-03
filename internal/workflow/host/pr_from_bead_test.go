@@ -34,7 +34,7 @@ func prFromBeadSpec(t *testing.T) string {
 }
 
 // workflowRunner answers the pr-from-bead prompts. It returns a distinct file
-// name per proposal-lane dispatch, because a repair seals another proposal
+// name per proposal-lane dispatch, because a repair seals another
 // proposal into the same repository and a repeated path would turn the second
 // apply into a conflict instead of a second change.
 //
@@ -51,6 +51,7 @@ type workflowRunner struct {
 	repairReviewSeen string
 	verdict          string
 	repairVerdict    string
+	qualityVerdict   string
 }
 
 func (w *workflowRunner) run(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
@@ -79,6 +80,9 @@ func (w *workflowRunner) run(ctx context.Context, prompt string, params jobs.Sub
 		name := "change-" + string(rune('0'+w.next)) + ".txt"
 		return writeFileRunner(name, "implemented by the sub-agent\n")(ctx, prompt, params)
 	case strings.Contains(prompt, "quality gates"), strings.Contains(prompt, "Re-run go build"):
+		if w.qualityVerdict == "fail" {
+			return `{"verdict":"fail","failures":["scripted quality failure"]}`, nil
+		}
 		return `{"verdict":"pass","failures":[]}`, nil
 	case strings.Contains(prompt, "gh pr create"):
 		return "https://example.invalid/pr/1", nil
@@ -270,5 +274,120 @@ func TestShippedPrFromBeadReviewRepairFailReleases(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(artifacts, "artifacts", "pr-from-bead.md")); err == nil {
 		t.Errorf("the shipped arm wrote its artifact after a failed re-review")
+	}
+}
+
+// TestShippedPrFromBeadUnknownVerdictReleases keeps the safe default arm
+// pinned: a readable verdict outside pass/fail releases the original proposal
+// without speculatively repairing it, and records the manual recovery path.
+func TestShippedPrFromBeadUnknownVerdictReleases(t *testing.T) {
+	g := graphFromYAML(t, prFromBeadSpec(t))
+	scripts := &workflowRunner{t: t, verdict: "meh"}
+	env := retainedEnv(t, scripts.run)
+
+	artifacts := t.TempDir()
+	res, err := Execute(context.Background(), Options{
+		Graph:        g,
+		Params:       map[string]any{"issue": "yaah-test", "branch": ""},
+		Runner:       env.Runner,
+		Retained:     env,
+		ArtifactRoot: artifacts,
+	})
+	log := logOf(res.Run)
+	if err != nil {
+		t.Fatalf("Execute: %v\nlog:\n%s", err, log)
+	}
+	if res.Run.Status != exec.RunSucceeded {
+		t.Fatalf("status = %s reason=%q, want succeeded\nlog:\n%s", res.Run.Status, res.Run.Reason, log)
+	}
+	if got := nodeState(t, res.Run, "steps.gate_review").Selected; got != "steps.abandon" {
+		t.Errorf("gate selected %q, want steps.abandon", got)
+	}
+	if st := nodeState(t, res.Run, "steps.review_repair"); st.State != exec.StateSkipped {
+		t.Errorf("review_repair state = %s, want skipped", st.State)
+	}
+	abandon := nodeState(t, res.Run, "steps.abandon")
+	if len(abandon.Settled) != 1 || abandon.Settled[0].Action != "release" {
+		t.Fatalf("abandon settled = %+v, want one release", abandon.Settled)
+	}
+	if _, err := os.Stat(filepath.Join(env.RepoPath, "change-1.txt")); err == nil {
+		t.Error("an unrecognized verdict applied the original change")
+	}
+	body, err := os.ReadFile(filepath.Join(artifacts, "artifacts", "pr-from-bead-review-failed.md"))
+	if err != nil {
+		t.Fatalf("default arm wrote no artifact: %v", err)
+	}
+	if !strings.Contains(string(body), "did not return a usable pass/fail verdict") {
+		t.Errorf("default artifact does not state the outcome:\n%s", body)
+	}
+}
+
+// TestShippedPrFromBeadQualityFailureSkipsPR proves that a failed final
+// recheck is a routing decision, not cosmetic JSON: neither arm may push or
+// open a PR after the bounded quality repair still fails.
+func TestShippedPrFromBeadQualityFailureSkipsPR(t *testing.T) {
+	cases := []struct {
+		name          string
+		reviewVerdict string
+		gate          string
+		wantRoute     string
+		openPR        string
+		artifact      string
+	}{
+		{
+			name:          "original review pass",
+			reviewVerdict: "pass",
+			gate:          "steps.gate_recheck",
+			wantRoute:     "steps.quality_failed",
+			openPR:        "steps.open_pr",
+			artifact:      "pr-from-bead-quality-failed.md",
+		},
+		{
+			name:          "review repair pass",
+			reviewVerdict: "fail",
+			gate:          "steps.gate_repair_recheck",
+			wantRoute:     "steps.review_repair_quality_failed",
+			openPR:        "steps.open_pr_review_repair",
+			artifact:      "pr-from-bead-review-repair-quality-failed.md",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := graphFromYAML(t, prFromBeadSpec(t))
+			scripts := &workflowRunner{t: t, verdict: tc.reviewVerdict, repairVerdict: "pass", qualityVerdict: "fail"}
+			env := retainedEnv(t, scripts.run)
+
+			artifacts := t.TempDir()
+			res, err := Execute(context.Background(), Options{
+				Graph:        g,
+				Params:       map[string]any{"issue": "yaah-test", "branch": ""},
+				Runner:       env.Runner,
+				Retained:     env,
+				ArtifactRoot: artifacts,
+			})
+			log := logOf(res.Run)
+			if err != nil {
+				t.Fatalf("Execute: %v\nlog:\n%s", err, log)
+			}
+			if res.Run.Status != exec.RunSucceeded {
+				t.Fatalf("status = %s reason=%q, want succeeded\nlog:\n%s", res.Run.Status, res.Run.Reason, log)
+			}
+			if got := nodeState(t, res.Run, tc.gate).Selected; got != tc.wantRoute {
+				t.Errorf("quality gate selected %q, want %s", got, tc.wantRoute)
+			}
+			if st := nodeState(t, res.Run, tc.openPR); st.State != exec.StateSkipped {
+				t.Errorf("%s state = %s, want skipped", tc.openPR, st.State)
+			}
+			body, err := os.ReadFile(filepath.Join(artifacts, "artifacts", tc.artifact))
+			if err != nil {
+				t.Fatalf("quality-failure arm wrote no artifact: %v", err)
+			}
+			if !strings.Contains(string(body), "Quality gates still failing") || !strings.Contains(string(body), "no PR was opened") {
+				t.Errorf("quality artifact does not state the outcome:\n%s", body)
+			}
+			if _, err := os.Stat(filepath.Join(artifacts, "artifacts", "pr-from-bead.md")); err == nil {
+				t.Error("a failed final recheck wrote the PR report")
+			}
+		})
 	}
 }
