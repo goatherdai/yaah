@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.258.0](https://github.com/goatherdai/yaah/compare/v0.257.1...v0.258.0) (2026-12-03)
+
+
+### Features
+
+* **workflow:** add review-fail repair to pr-from-bead (yaah-lsis) ([#640](https://github.com/goatherdai/yaah/issues/640)) ([0ccd7f4](https://github.com/goatherdai/yaah/commit/0ccd7f4c6251ac7a8149dd4b18c30945e335a68a))
+
+
+### Bug Fixes
+
+* **tui:** honor YAAH_THEME environment selection (yaah-5aht) ([#641](https://github.com/goatherdai/yaah/issues/641)) ([81659d3](https://github.com/goatherdai/yaah/commit/81659d372e089be73a57ecfa1164750f242136a6))
+
 ## [0.257.1](https://github.com/goatherdai/yaah/compare/v0.257.0...v0.257.1) (2026-12-02)
 
 
