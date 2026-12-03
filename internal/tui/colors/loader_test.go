@@ -16,7 +16,7 @@ import (
 // clearThemeEnv helper the tui package tests use (yaah-wuny ordering lesson).
 func clearLoaderEnv(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{"NO_COLOR", "YAARH_THEME"} {
+	for _, k := range []string{"NO_COLOR", "YAAH_THEME"} {
 		if v, ok := os.LookupEnv(k); ok {
 			t.Cleanup(func() { os.Setenv(k, v) })
 			os.Unsetenv(k)

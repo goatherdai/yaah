@@ -1387,7 +1387,7 @@ The `theme:` key selects the TUI's colour theme. Resolution order:
    `~/.yaah/themes/<name>.yml` (or `<name>` when it already has an
    extension). Only the base name is used, so the file always lives directly
    under `~/.yaah/themes`.
-2. otherwise the environment default via `YAARH_THEME` (`light`, else `dark`),
+2. otherwise the environment default via `YAAH_THEME` (`light`, else `dark`),
    honouring `NO_COLOR`.
 
 A `theme:` that names a missing or unreadable file is a hard error at TUI
