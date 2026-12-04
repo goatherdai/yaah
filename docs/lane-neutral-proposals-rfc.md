@@ -65,7 +65,8 @@ proposal behavior.
   plus the proposal's current state.
 - **Capability** — a verb-level property at a point in time: `select`, `apply`,
   `apply_three_way`, `release`, `discard`, `continue`, `fork`, `resume_in_place`,
-  `seed_from_source`, `base_ref_seed`, `checkpoint`, `work_unit_member`, `recover`.
+  `continue_from` (report lane), `seed_from_source`, `base_ref_seed`, `checkpoint`,
+  `work_unit_member`, `recover`.
   A capability is absent when the precondition is not met, not merely when the
   lane "doesn't do that" in the abstract. `resume_in_place` is the narrow
   optimization of resuming a still-live retained task; losing it leaves
@@ -87,7 +88,7 @@ ProposalView {
   id, status, ...
   world:             "worktree" | "container" | <future lane>
   world_state:       "active" | "paused" | "snapshotted" | "reclaimed"
-  capabilities:      ["select", "apply", "apply_three_way", "continue", "resume_in_place", ...]
+  capabilities:      ["select", "apply", "apply_three_way", "continue", "resume_in_place", "continue_from", ...]
   enforcement:       { tier, backend, enforced, requested, resolved }
   basis:             { kind: "git" | "snapshot", digest }
   plan_digest, manifest_digest?     // currently trace-only
@@ -263,8 +264,11 @@ paused task degrades to `snapshotted` and only drops `resume_in_place`.
 - **Snapshot durability.** Snapshot leases and the proposal→world mapping must
   survive daemon restarts, or D5's authoritative fallback is not authoritative.
 - **Transcript persistence.** The container path currently installs no
-  transcript sink (`dispatch_container.go:382-398`); `seed_from`/`continue_from`
-  depend on it.
+  transcript sink (`dispatch_container.go:382-398`); conversation-mode
+  `seed_from` and `continue_from` depend on it. Workspace-mode `seed_from`
+  seeds from the source's sealed workspace state and recorded basis instead
+  (`resolveThreadSeed`, `retained.go:1781-1783`), so phase 1's snapshot work
+  is not blocked on transcript persistence.
 - **Base content for session-target `three_way`.** The manifest stores post-images
   only (`git_delta.go:83-95`); session-target proposals need base images
   persisted at seal or a retained snapshot to merge against.
