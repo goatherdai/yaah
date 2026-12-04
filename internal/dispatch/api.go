@@ -634,7 +634,12 @@ func Settle(ctx context.Context, registry *ProposalRegistry, id string, verb Set
 			next := proposalVerbs()
 			if perr == nil {
 				conflictView = attachProposalConflictDetails(ctx, []proposalConflict{conflictView}, []proposalAnalysis{{proposal: p}})[0]
-				next = nextVerbsFor(p)
+				// A conflict is a settlement response, so it carries no
+				// selectable field; but a next list that offers a select the
+				// moved basis would refuse is exactly the dishonesty this
+				// narrows, so compute eligibility for `next` only.
+				selectable, _ := p.selectEligibility(ctx)
+				next = nextVerbsFor(p, selectable)
 			}
 			conflictEnv := proposalEnvelope{
 				Status:     "conflict",

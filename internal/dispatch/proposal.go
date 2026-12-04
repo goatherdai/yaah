@@ -58,7 +58,7 @@ func (*ProposalTool) Schema() json.RawMessage {
 			"action": {
 				"type": "string",
 				"enum": ["list", "show", "select", "apply", "release", "discard", "continue", "fork", "recover"],
-				"description": "list: show open proposals, their parent drift, and typed content-aware conflicts; show: one proposal's diff, files, changes, and conflicts; select: fast-forward onto the dispatch basis — fails closed if the basis moved since the dispatch; apply: apply path-disjoint onto a moved tree (a worktree proposal merges three-way, a container proposal writes whole-path post-images), refused on a parent edit to a proposal-owned path since the dispatch, with a machine-readable conflict (details in the tool docs); release: export the delta to a retention path (and tear a worktree down; a container world already ended at seal); discard: throw the proposal away; continue: re-run a turn-exhausted worktree proposal with extra_turns more turns, seeded from its captured conversation and sealed workspace, and seal the result as a new superseding proposal; fork: the same re-run but leaves the original open for comparison"
+				"description": "list: show open proposals, their parent drift, and typed content-aware conflicts; show: one proposal's diff, files, changes, and conflicts; select: fast-forward onto the dispatch basis — fails closed if the basis moved since the dispatch; apply: apply path-disjoint onto a moved tree (a worktree proposal merges three-way, a container proposal writes whole-path post-images), refused on a parent edit to a proposal-owned path since the dispatch, with a machine-readable conflict (details in the tool docs); release: export the delta to a retention path in every lane (a worktree lane also tears its worktree down afterward; a container lane has no live world — its manifest is exported to .yaah/proposal-releases/<id> so the work survives consumption); discard: throw the proposal away; continue: re-run a turn-exhausted worktree proposal with extra_turns more turns, seeded from its captured conversation and sealed workspace, and seal the result as a new superseding proposal; fork: the same re-run but leaves the original open for comparison; recover: reseed and consume a seal_failed artifact (identical to continue restricted to failed-seal proposals); rejected on an ordinary proposal"
 			},
 			"proposal_id": {
 				"type": "string",
@@ -74,11 +74,11 @@ func (*ProposalTool) Schema() json.RawMessage {
 				"minimum": 1,
 				"maximum": 50,
 				"default": 5,
-				"description": "continue/fork only: how many additional tool turns to grant the continuation (default 5, max 50)"
+				"description": "continue/fork/recover only: how many additional tool turns to grant the continuation (default 5, max 50; out-of-range values are refused, not clamped)"
 			},
 			"prompt": {
 				"type": "string",
-				"description": "continue/fork only: optional instruction for the continuation; defaults to a supervisor wrap-up prompt"
+				"description": "continue/fork/recover only: optional instruction for the re-run; defaults to a supervisor wrap-up prompt"
 			},
 			"report_offset": {
 				"type": "integer",
@@ -166,6 +166,13 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 	if raw.Verbose && raw.Action != "list" {
 		return "", fmt.Errorf("proposal: verbose is only valid with list")
 	}
+	isReRun := raw.Action == "continue" || raw.Action == "fork" || raw.Action == "recover"
+	if (raw.Prompt != "" || raw.ExtraTurns != 0) && !isReRun {
+		return "", fmt.Errorf("proposal: prompt and extra_turns are only valid with continue, fork, or recover")
+	}
+	if isReRun && raw.ExtraTurns != 0 && (raw.ExtraTurns < 0 || raw.ExtraTurns > maxContinueTurns) {
+		return "", fmt.Errorf("proposal: extra_turns must be between 1 and %d; got %d (out-of-range values are refused, not clamped)", maxContinueTurns, raw.ExtraTurns)
+	}
 	if t.WorkUnits == nil && t.Proposals == nil {
 		return "", fmt.Errorf("proposal: no session registry configured — this tool is registered with the registry runner.NewDelegateTool creates")
 	}
@@ -221,17 +228,46 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 		if err != nil {
 			return "", err
 		}
+		// One analysis pass serves both the conflict view and this proposal's
+		// selectability, and it runs BEFORE the envelope so the eligibility
+		// predicate can reuse the parent drift it already measured: otherwise
+		// show pays a second full git diff of the same tree for the same answer
+		// (yaah-lwkz). It also records any newly observed conflict fact, so a
+		// caller that inspects one proposal still leaves the evidence behind.
+		analyses := proposals.analyzeProposals(ctx)
+		conflicts, duplicates := proposalConflicts(analyses)
+		conflicts = attachProposalConflictDetails(ctx, conflicts, analyses)
+		proposals.recordConflictFacts(ctx, analyses, conflicts)
+		var shown *proposalAnalysis
+		for i := range analyses {
+			if analyses[i].proposal.id == p.id {
+				shown = &analyses[i]
+				break
+			}
+		}
 		status := "proposal"
 		if p.failedSeal != nil {
 			status = p.status
+		}
+		// A failed-seal artifact is excluded from pairwise analysis, so it has no
+		// entry above; selectEligibility answers it directly (and refuses either
+		// way). A live proposal reuses THIS pass's drift, so show and list report
+		// the same selectable for the same proposal and show pays no second diff.
+		var selectable bool
+		var selectableReason string
+		if shown != nil {
+			selectable, selectableReason = selectEligibleFromDrift(p, shown.drift, shown.driftErr)
+		} else {
+			selectable, selectableReason = p.selectEligibility(ctx)
 		}
 		env := proposalEnvelope{
 			Status:     status,
 			ProposalID: p.id,
 			Error:      p.runErr,
 			StopReason: p.stopReason,
-			Next:       nextVerbsFor(p),
+			Next:       nextVerbsFor(p, selectable),
 		}
+		env.setSelectable(selectable, selectableReason)
 		// The sealed report is paged, never dumped (yaah-okcl): a page is the
 		// exact requested byte window with no marker spliced in, so pages
 		// concatenate back to the report. A show without paging parameters
@@ -290,22 +326,11 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 			}
 		}
 
-		// show carries the same typed conflict view as list, filtered to this
-		// proposal. It also records any newly observed conflict fact, so a
-		// caller that inspects one proposal still leaves the evidence behind.
-		analyses := proposals.analyzeProposals(ctx)
-		conflicts, duplicates := proposalConflicts(analyses)
-		conflicts = attachProposalConflictDetails(ctx, conflicts, analyses)
-		proposals.recordConflictFacts(ctx, analyses, conflicts)
-		for _, analysis := range analyses {
-			if analysis.proposal.id != p.id {
-				continue
+		if shown != nil {
+			env.Changes = shown.changes
+			if shown.changesErr != nil {
+				env.ChangesError = shown.changesErr.Error()
 			}
-			env.Changes = analysis.changes
-			if analysis.changesErr != nil {
-				env.ChangesError = analysis.changesErr.Error()
-			}
-			break
 		}
 		env.Conflicts = conflictsWith(conflicts, p.id)
 		env.Duplicates = conflictsWith(duplicates, p.id)
@@ -326,8 +351,10 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 		if runtime == nil {
 			return "", fmt.Errorf("proposal: %s needs the session retained runtime — runner.NewDelegateTool wires it", raw.Action)
 		}
+		// Out-of-range values were refused at the top; 0 means the caller
+		// omitted extra_turns, so the schema default applies.
 		extraTurns := raw.ExtraTurns
-		if extraTurns <= 0 {
+		if extraTurns == 0 {
 			extraTurns = defaultContinueTurns
 		}
 		var p *retainedProposal

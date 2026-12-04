@@ -151,7 +151,7 @@ func (m *WorkUnitManager) FindProposal(proposalID string) (*ManagedWorkUnit, err
 			return unit, nil
 		}
 	}
-	return nil, fmt.Errorf("proposal %s not found in any work unit", proposalID)
+	return nil, proposalNotFoundError(proposalID)
 }
 
 // SortedIDs returns unit IDs sorted for stable display and tests.
