@@ -36,7 +36,14 @@ func TestFailureClass(t *testing.T) {
 
 		{"turn budget", FailureInput{Status: EnvelopeStatusProposal, StopReason: "turn_budget"}, FailureClassSealed},
 		{"iteration budget", FailureInput{Status: EnvelopeStatusProposal, StopReason: "iteration_budget"}, FailureClassSealed},
-		{"max tokens", FailureInput{Status: EnvelopeStatusReport, StopReason: "max_tokens"}, FailureClassSealed},
+		// A report/shared lane seals nothing: a budget stop makes the
+		// deliverable a fragment, so the class is configuration (final for the
+		// retry policy; recovery is paging the retained text + a budget-fitting
+		// re-dispatch), while the proposal lane's sealed partial stays sealed
+		// (yaah-tv32).
+		{"max tokens", FailureInput{Status: EnvelopeStatusReport, StopReason: "max_tokens"}, FailureClassConfiguration},
+		{"max tokens, shared", FailureInput{Status: EnvelopeStatusShared, StopReason: "max_tokens"}, FailureClassConfiguration},
+		{"max tokens, proposal", FailureInput{Status: EnvelopeStatusProposal, StopReason: "max_tokens"}, FailureClassSealed},
 
 		{"provider error, unclassified", FailureInput{Status: EnvelopeStatusError, StopReason: "provider_error"}, FailureClassProviderTransient},
 		{"unclassified failure", FailureInput{Status: EnvelopeStatusError}, FailureClassProviderTransient},

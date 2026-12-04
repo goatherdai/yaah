@@ -164,6 +164,19 @@ type DispatchResult struct {
 	// (yaah-szyp). Both ride the envelope; only the report lane ever sets them.
 	TranscriptID      string
 	TranscriptOmitted bool
+
+	// StopReason is why a COMPLETED run ended, in the envelope's stop_reason
+	// vocabulary (yaah-tv32). Empty means the lane learned nothing and the
+	// envelope reports "completed"; a run the generator stopped short —
+	// max_tokens, turn_budget — sets it, and the envelope then says
+	// partial:true instead of stamping a fragment as a finished deliverable.
+	StopReason string
+
+	// RetainedResultID names the jobs-registry record holding this dispatch's
+	// FULL report text, when the lane retained one because the envelope is
+	// going to bound it (yaah-tv32). The envelope turns it into the retrieval
+	// route its marker names; there is no separate model-facing field.
+	RetainedResultID string
 }
 
 // Run executes one sub-agent dispatch through the runtime's only scheduler and
@@ -376,13 +389,16 @@ func Run(ctx context.Context, req DispatchRequest) (DispatchResult, error) {
 			switch lane {
 			case LaneReport:
 				res, err := startRetainedRun(ctx, parent, *req.Retained, req.Prompt, params, timeout, remaining, true)
-				out := ClassifyRunnerResult(res.Report, err, role, timeout, ctx).
+				out := ClassifyRunnerResultWithStop(res.Report, err, res.StopReason, role, timeout, ctx).
 					withMeta(meta.after(time.Since(attemptStarted)))
 				out.FailureClass = failedAttemptClass(parent, res.Stage, out, err)
 				out.MutableWorld = res.SessionFallback
 				out.Warnings = res.Warnings
 				out.TranscriptID = res.TranscriptID
 				out.TranscriptOmitted = res.TranscriptOmitted
+				if id, retained := retainReport(req.BackgroundJobs, out, req.Description); id != "" {
+					out.RetainedResultID, out.Result = id, retained
+				}
 				return out
 			case LaneShared:
 				// A shared-lane role cannot mutate the tree; isolation buys
@@ -428,12 +444,20 @@ func Run(ctx context.Context, req DispatchRequest) (DispatchResult, error) {
 		// at settle, and they ride the envelope beside the guard refusals.
 		var interventions []jobs.SubAgentIntervention
 		runCtx = jobs.WithSubAgentInterventions(runCtx, &interventions)
+		// The direct runner reports its typed stop through the same sink a
+		// retained body uses, so a shared-lane generator cut at its output token
+		// limit is not stamped completed either (yaah-tv32).
+		var stop jobs.SubAgentStop
+		runCtx = jobs.WithSubAgentStop(runCtx, &stop)
 		result, err := runner(runCtx, req.Prompt, params)
-		out := ClassifyRunnerResult(result, err, role, timeout, runCtx).
+		out := ClassifyRunnerResultWithStop(result, err, stopReasonFromStop(&stop), role, timeout, runCtx).
 			withMeta(meta.after(time.Since(attemptStarted)))
 		out.FailureClass = failedAttemptClass(parent, RetainedStageNone, out, err)
 		out.Warnings = append(out.Warnings, denialWarnings(denials)...)
 		out.Warnings = append(out.Warnings, interventionWarnings(interventions)...)
+		if id, retained := retainReport(req.BackgroundJobs, out, req.Description); id != "" {
+			out.RetainedResultID, out.Result = id, retained
+		}
 		return out
 	}
 
@@ -451,9 +475,24 @@ func Run(ctx context.Context, req DispatchRequest) (DispatchResult, error) {
 // ClassifyRunnerResult maps a runner outcome to the typed dispatch result. A
 // non-empty result alongside an error is treated as the partial output the
 // sub-agent produced before stopping.
+//
+// It knows nothing about why a SUCCESSFUL run ended, so it reports a completed
+// run as completed. A caller that captured the runner's typed stop uses
+// ClassifyRunnerResultWithStop instead (yaah-tv32): a generator cut at its
+// output token limit returns text and no error, and stamping that fragment
+// "completed" is exactly the dishonest completion that bead exists to remove.
 func ClassifyRunnerResult(result string, err error, role string, timeout time.Duration, runCtx context.Context) DispatchResult {
+	return ClassifyRunnerResultWithStop(result, err, "", role, timeout, runCtx)
+}
+
+// ClassifyRunnerResultWithStop is ClassifyRunnerResult plus the run's stop
+// reason, in the envelope's stop_reason vocabulary. The reason is used only for
+// a run that returned NO error: an error already classifies itself from its
+// shape (timeout, stuck, cancelled, failed), and letting a stop flag override
+// that would relabel a timeout as a budget stop and change the recovery advice.
+func ClassifyRunnerResultWithStop(result string, err error, stopReason string, role string, timeout time.Duration, runCtx context.Context) DispatchResult {
 	if err == nil {
-		return DispatchResult{Status: DispatchCompleted, Role: role, Timeout: timeout, Result: result}
+		return DispatchResult{Status: DispatchCompleted, Role: role, Timeout: timeout, Result: result, StopReason: stopReason}
 	}
 	// A report-lane failure carries its caveat out of band, so it never has to
 	// be parsed back out of model output.
@@ -489,6 +528,30 @@ func ClassifyRunnerResult(result string, err error, role string, timeout time.Du
 			Err:     fmt.Errorf("%w\n%s", cause, foldRetainedPartial(result, note)),
 		}
 	}
+}
+
+// stopReasonFromStop reports why a run that returned NO error ended, in the
+// envelope's stop_reason vocabulary: the runner's typed stop wins over the
+// language model's prose (yaah-tv32). A nil stop, or one that says nothing about
+// a short ending, is a completed run.
+func stopReasonFromStop(stop *jobs.SubAgentStop) string {
+	if stop == nil {
+		return "completed"
+	}
+	switch {
+	case stop.HaltedBySupervisor:
+		return "halted"
+	case stop.IterationBudgetExhausted:
+		return "iteration_budget"
+	case stop.TurnBudgetExhausted:
+		return "turn_budget"
+	case stop.FinishReason == "length":
+		// The provider stopped the final answer at its output token limit. The
+		// run returned text and no error, so nothing else in the result says the
+		// deliverable is a fragment.
+		return "max_tokens"
+	}
+	return "completed"
 }
 
 // SettleVerb is the fixed settlement vocabulary. There is no extension point:

@@ -12,9 +12,11 @@ package dispatch
 
 import (
 	"fmt"
-	"github.com/goatherdai/yaah/internal/textclip"
+	"strings"
 
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/reportpage"
+	"github.com/goatherdai/yaah/internal/textclip"
 )
 
 // reportHeadBytes is the envelope's head window for a dispatch report. It is
@@ -95,4 +97,51 @@ func (e *proposalEnvelope) setReport(report string, retrieve func(next int) stri
 // concatenate back to the report.
 func reportPage(report string, offset, limit int) reportpage.Page {
 	return reportpage.At(report, offset, limit)
+}
+
+// retainReport records a foreground REPORT or SHARED dispatch's full report on
+// the session's jobs registry, so the envelope can carry a head plus a route
+// instead of a truncation with nowhere to go (yaah-tv32).
+//
+// Those two lanes own no durable artifact: the report world is torn down when
+// the dispatch returns and a shared dispatch never had one, so the jobs record
+// is the only copy that outlives the call — and it puts the tail on the same
+// `subagent_jobs status` paging surface a background job already uses.
+//
+// It returns the id the route names and the text that was retained. Nothing is
+// retained when there is no tail to retrieve (a report inside the head window
+// is carried verbatim, and a record for it would only add noise to the job
+// list), when the dispatch did not complete (its partial rides the failure
+// fields), or when the session has no jobs registry at all — a hand-built tool
+// or a test harness can dispatch without one.
+//
+// An empty id means the envelope is NOT bounded: retention is what buys the
+// head-plus-route shape, so with no copy to page there is nothing to withhold,
+// no marker to write, and no route to name, and the report is carried whole.
+// The lane bounds its envelope only where it also kept a copy (yaah-tv32 review
+// r2); truncating here would throw away bytes the envelope can still hold.
+func retainReport(bg *jobs.BackgroundJobs, res DispatchResult, description string) (id, retained string) {
+	if bg == nil || res.Status != DispatchCompleted || strings.TrimSpace(res.Result) == "" {
+		return "", ""
+	}
+	if !reportpage.Head(res.Result, reportHeadBytes).Truncated() {
+		return "", ""
+	}
+	// The retained copy is bounded by the same durable cap the proposal lane's
+	// sealed metadata uses, and the envelope pages the TEXT THAT WAS RETAINED:
+	// result_total_bytes must describe what paging can actually serve.
+	text := capDurableReport(res.Result)
+	id, err := bg.RetainResult(jobs.ResultRecord{
+		Role:        res.Meta.Role,
+		Description: description,
+		Model:       res.Meta.Model,
+		World:       res.Meta.World,
+		Status:      jobs.BGStatusCompleted,
+		Result:      text,
+		Duration:    res.Meta.Duration,
+	})
+	if err != nil {
+		return "", ""
+	}
+	return id, text
 }

@@ -114,6 +114,14 @@ func FailureClass(in FailureInput) string {
 	case "canceled", "cancelled", "halted":
 		return FailureClassCancelled
 	case "turn_budget", "iteration_budget", "max_tokens":
+		// A sealed proposal stopped at a budget with reviewable work, so its
+		// recovery is continue/fork. A report or shared lane seals NOTHING: the
+		// same stop means the deliverable itself is a fragment, and only a
+		// budget/ask change produces a complete one. Final for the retry policy
+		// either way — which is why this is configuration, not a retry.
+		if in.Status == EnvelopeStatusReport || in.Status == EnvelopeStatusShared {
+			return FailureClassConfiguration
+		}
 		return FailureClassSealed
 	case "", "provider_error":
 		// Both fall through to the provider classification: provider_error has

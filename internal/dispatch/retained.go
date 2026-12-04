@@ -886,6 +886,12 @@ func sessionContainerFallback(
 		runCtx, cancel = context.WithTimeout(ctx, budget)
 		defer cancel()
 	}
+	// Which deadline governs this run, so a parent deadline (or a provider's own
+	// per-request timeout) is not misreported as role-budget exhaustion — the
+	// same bookkeeping the retained body does (yaah-dgkh review).
+	budgetDeadline := time.Now().Add(budget)
+	parentDeadline, parentHasDeadline := ctx.Deadline()
+	budgetGoverns := budget > 0 && (!parentHasDeadline || !parentDeadline.Before(budgetDeadline))
 	// The world this dispatch runs in is the session container itself, and
 	// it already exists: the child starts here, so the stuck-child deadline
 	// may start counting (yaah-95ri.2).
@@ -897,12 +903,27 @@ func sessionContainerFallback(
 	runCtx = jobs.WithSubAgentDenials(runCtx, &denials)
 	var interventions []jobs.SubAgentIntervention
 	runCtx = jobs.WithSubAgentInterventions(runCtx, &interventions)
+	// The runner reports its typed stop through the same sink the retained body
+	// and the direct shared runner install, so a report the provider cut at its
+	// output token limit — or one that ended on a turn/iteration budget — is
+	// classified as a fragment here too instead of being stamped completed on the
+	// one report path that had no body sink of its own (yaah-tv32).
+	var stop jobs.SubAgentStop
+	runCtx = jobs.WithSubAgentStop(runCtx, &stop)
 	result, err := rt.Runner(runCtx, prompt, subParams)
+	runErr := runCtx.Err()
+	// The stop reason is read the way the retained body reads it: the runner's
+	// typed stop wins over the error's shape (a budget end can surface as a nil
+	// error), and the error's own shape names the budget or parent deadline that
+	// actually fired. Both return paths below carry it — the dispatch boundary
+	// classifies a successful run from this string alone, and the error's shape
+	// still decides an error's class (yaah-tv32).
+	stopReason := retainedStopReason(&stop, err, classifyRetainedBodyFailure(err, budget, runErr, ctx.Err(), budgetGoverns))
 	warnings := append(denialWarnings(denials), interventionWarnings(interventions)...)
 	if err != nil {
-		return fallback(retainedRunResult{Warnings: warnings}), err
+		return fallback(retainedRunResult{Warnings: warnings, StopReason: stopReason}), err
 	}
-	return fallback(retainedRunResult{Report: retainedNote(result, "dispatch world degraded: "+reason), Warnings: warnings}), nil
+	return fallback(retainedRunResult{Report: retainedNote(result, "dispatch world degraded: "+reason), Warnings: warnings, StopReason: stopReason}), nil
 }
 
 // retainedRunResult is the typed result of one retained dispatch. Exactly one
@@ -915,6 +936,12 @@ type retainedRunResult struct {
 	// head. A background job retains it separately so result_offset pages
 	// reach the sealed report (yaah-qqx9); foreground callers ignore it.
 	FullReport string
+
+	// StopReason is why this run ended, in the envelope's stop_reason
+	// vocabulary (yaah-tv32). The report lane computes it for the envelope it
+	// does not build, so it is what keeps a generator cut at its output token
+	// limit from being classified as a completed run by the dispatch boundary.
+	StopReason string
 
 	// Stage records how far the start got before it failed (yaah-dgkh review),
 	// so the dispatch boundary can tell a retryable provisioning failure from a
@@ -1518,7 +1545,7 @@ func startRetainedRun(
 			// legitimately contain "note: " lines, so re-parsing the result to
 			// find the caveat would misattribute one of them. The caller folds
 			// both halves back together with the right bounds.
-			return retainedRunResult{Report: result, Warnings: warnings, TranscriptID: transcriptID, TranscriptOmitted: transcriptOmitted}, &RetainedRunError{cause: bodyErr, note: caveat}
+			return retainedRunResult{Report: result, Warnings: warnings, TranscriptID: transcriptID, TranscriptOmitted: transcriptOmitted, StopReason: env.StopReason}, &RetainedRunError{cause: bodyErr, note: caveat}
 		}
 		// A continuation that produced its report has spent its source transcript
 		// (yaah-szyp), so a second continue_from of the same id is refused rather
@@ -1527,7 +1554,7 @@ func startRetainedRun(
 		if subParams.ContinueFrom != "" {
 			rt.Proposals.consumeTranscript(subParams.ContinueFrom)
 		}
-		return retainedRunResult{Report: retainedNote(result, caveat), Warnings: warnings}, nil
+		return retainedRunResult{Report: retainedNote(result, caveat), Warnings: warnings, StopReason: env.StopReason}, nil
 	}
 
 	// Scrub the confinement scratch before sealing: the env redirect keeps the
@@ -1847,11 +1874,10 @@ func retainedStopReason(stop *jobs.SubAgentStop, bodyErr error, source retainedF
 		}
 		return "provider_error"
 	}
-	if stop != nil && stop.FinishReason == "length" {
-		// The provider truncated the successful final answer on max_tokens.
-		return "max_tokens"
-	}
-	return "completed"
+	// No terminal error: the runner's typed stop decides, through the one
+	// mapping the whole dispatch boundary shares — a provider that truncated
+	// the successful final answer (max_tokens), a budget flag, a halt.
+	return stopReasonFromStop(stop)
 }
 
 // withWorkspaceNotice prepends the live workspace root to a re-run prompt.
