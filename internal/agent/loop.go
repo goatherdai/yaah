@@ -229,8 +229,6 @@ func (l *Loop) toPipelineConfig() pipeline.PipelineConfig {
 	}
 }
 
-// Run executes the full conversation loop for a single user message
-// using the middleware pipeline.
 // lastAssistantText returns the content of the most recent assistant message
 // that carried text, or "" when none did. A deadline between turns keeps it as
 // the run's partial result, the same honesty the turn-error path gives a
@@ -244,6 +242,8 @@ func lastAssistantText(messages []types.Message) string {
 	return ""
 }
 
+// Run executes the full conversation loop for a single user message
+// using the middleware pipeline.
 func (l *Loop) Run(ctx context.Context, userInput string) (response string, runErr error) {
 	// turnID is the stable per-interaction cross-link shared by the OTel
 	// spans, the persisted messages, and the Goatherd turn facts of this

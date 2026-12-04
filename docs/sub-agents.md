@@ -246,8 +246,9 @@ before suspecting the provider or the network.
 A **report-lane** dispatch (a role whose role file declares `output: report`)
 that stops early keeps the conversation it had captured. The transcript is
 written to the trace store before the dispatch world is torn down, and the
-completion envelope carries it as `transcript_id`; `recovery.recommended` then
-names the continuation route. Nothing else survives: the report world is
+foreground completion envelope carries it as `transcript_id` (a background
+job's completion envelope does not carry the transcript fields yet — yaah-2aba);
+`recovery.recommended` then names the continuation route. Nothing else survives: the report world is
 destroyed with the attempt, so `continue_from` reseeds the **conversation on a
 fresh worktree at your current tree** — any edits the stopped attempt made are
 gone, and the result's `warnings` says so. The resumed run is asked for the
