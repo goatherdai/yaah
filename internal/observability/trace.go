@@ -287,6 +287,136 @@ func FinishStream(span trace.Span, ttftMs int64, totalTokens int, toolCalls int)
 	))
 }
 
+// StartWorkflowRun opens the span that owns one workflow execution. The run
+// id may be empty when the scheduler will mint one; FinishWorkflowRun carries
+// the final id as an attribute so a consumer can always group by it.
+func StartWorkflowRun(ctx context.Context, specPath string) (context.Context, trace.Span) {
+	ctx, span := tracer().Start(ctx, "workflow.run")
+	if specPath != "" {
+		span.SetAttributes(attribute.String("workflow.spec_path", safeString(specPath)))
+	}
+	return ctx, span
+}
+
+// FinishWorkflowRun stamps a run span with its final disposition.
+func FinishWorkflowRun(span trace.Span, runID, status, reason string, dispatches int, elapsed time.Duration, err error) {
+	if span == nil {
+		return
+	}
+	span.SetAttributes(
+		attribute.String("workflow.run_id", runID),
+		attribute.String("workflow.status", status),
+		attribute.String("workflow.reason", safeString(reason)),
+		attribute.Int("workflow.dispatches", dispatches),
+		attribute.Int64("workflow.elapsed_ms", elapsed.Milliseconds()),
+	)
+	if err != nil {
+		RecordError(span, err)
+		return
+	}
+	if isFailedWorkflowStatus(status) {
+		span.SetStatus(codes.Error, reason)
+		return
+	}
+	span.SetStatus(codes.Ok, "")
+}
+
+func isFailedWorkflowStatus(status string) bool {
+	switch status {
+	case "failed", "aborted", "budget_exceeded", "cancelled":
+		return true
+	default:
+		return false
+	}
+}
+
+// WorkflowNodeAttrs are the facts a workflow node span carries. They are kept
+// in one struct so the progress observer and the dispatch attribution path
+// cannot drift to different attribute names.
+type WorkflowNodeAttrs struct {
+	RunID      string
+	NodePath   string
+	NodeID     string
+	NodeKind   string
+	ScopeID    string
+	Lane       string
+	Attempt    int
+	DispatchID string
+}
+
+// StartWorkflowNode opens a span for one node instance. It is started from the
+// run-span context so every node joins the run in SigNoz without placing OTel
+// inside the deterministic reducer.
+func StartWorkflowNode(ctx context.Context, a WorkflowNodeAttrs) (context.Context, trace.Span) {
+	ctx, span := tracer().Start(ctx, "workflow.node")
+	attrs := []attribute.KeyValue{
+		attribute.String("workflow.run_id", a.RunID),
+		attribute.String("workflow.node_id", a.NodeID),
+		attribute.String("workflow.node_path", a.NodePath),
+		attribute.String("workflow.node_kind", a.NodeKind),
+		attribute.String("workflow.scope_id", a.ScopeID),
+		attribute.String("workflow.lane", a.Lane),
+	}
+	if a.Attempt > 0 {
+		attrs = append(attrs, attribute.Int("workflow.attempt", a.Attempt))
+	}
+	if a.DispatchID != "" {
+		attrs = append(attrs, attribute.String("workflow.dispatch_id", a.DispatchID))
+	}
+	span.SetAttributes(attrs...)
+	return ctx, span
+}
+
+// DispatchAttributes returns the attempt-specific attributes that can be set
+// on a node span after a dispatch starts.
+func DispatchAttributes(a WorkflowNodeAttrs) []attribute.KeyValue {
+	attrs := []attribute.KeyValue{}
+	if a.Attempt > 0 {
+		attrs = append(attrs, attribute.Int("workflow.attempt", a.Attempt))
+	}
+	if a.DispatchID != "" {
+		attrs = append(attrs, attribute.String("workflow.dispatch_id", a.DispatchID))
+	}
+	return attrs
+}
+
+// FinishWorkflowNode stamps a node span with its terminal disposition.
+func FinishWorkflowNode(span trace.Span, status, reason string) {
+	if span == nil {
+		return
+	}
+	span.SetAttributes(
+		attribute.String("workflow.node_status", status),
+		attribute.String("workflow.node_reason", safeString(reason)),
+	)
+	if status == "failed" || status == "timeout" {
+		span.SetStatus(codes.Error, reason)
+		return
+	}
+	span.SetStatus(codes.Ok, "")
+}
+
+type workflowAttrsKey struct{}
+
+// WithWorkflowAttrs attaches workflow identity to a dispatch context so the
+// sub-agent span can name the run and node that dispatched it, even though
+// that span is created deep inside the agent loop.
+func WithWorkflowAttrs(ctx context.Context, a WorkflowNodeAttrs) context.Context {
+	return context.WithValue(ctx, workflowAttrsKey{}, a)
+}
+
+// WorkflowAttrsFromContext reads the workflow identity attached to a dispatch
+// context. A zero value means this sub-agent was not dispatched by a workflow.
+func WorkflowAttrsFromContext(ctx context.Context) WorkflowNodeAttrs {
+	if ctx == nil {
+		return WorkflowNodeAttrs{}
+	}
+	if a, ok := ctx.Value(workflowAttrsKey{}).(WorkflowNodeAttrs); ok {
+		return a
+	}
+	return WorkflowNodeAttrs{}
+}
+
 // StartSubAgent creates a span for a sub-agent dispatched by the task
 // tool. The operation name includes role and description so the
 // waterfall bar itself is readable.
@@ -300,6 +430,14 @@ func StartSubAgent(ctx context.Context, role, description string) (context.Conte
 		attribute.String("subagent.role", role),
 		attribute.String("subagent.description", safeString(description)),
 	)
+	if a := WorkflowAttrsFromContext(ctx); a.RunID != "" || a.NodeID != "" {
+		span.SetAttributes(
+			attribute.String("workflow.run_id", a.RunID),
+			attribute.String("workflow.node_id", a.NodeID),
+			attribute.String("workflow.node_path", a.NodePath),
+			attribute.String("workflow.dispatch_id", a.DispatchID),
+		)
+	}
 	span.AddEvent("dispatched", trace.WithAttributes(
 		attribute.String("subagent.role", role),
 		attribute.String("subagent.task", safeString(description)),

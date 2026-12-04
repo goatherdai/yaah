@@ -54,6 +54,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/dispatch"
 	"github.com/goatherdai/yaah/internal/jobs"
+	"github.com/goatherdai/yaah/internal/observability"
 	"github.com/goatherdai/yaah/internal/workflow/exec"
 	"github.com/goatherdai/yaah/internal/workflow/ir"
 	"github.com/goatherdai/yaah/internal/workflow/registry"
@@ -103,6 +104,9 @@ type Runtime struct {
 	// callFrames is the workflow-name path this run was composed under;
 	// empty for a root run. See call.go.
 	callFrames []string
+	// runID is the scheduler-assigned identity of the run this door serves. It
+	// is set by Execute/Resume and used only to attribute dispatched work.
+	runID string
 
 	mu          sync.Mutex
 	completions map[string]exec.Completion
@@ -228,6 +232,15 @@ func (rt *Runtime) Start(ctx context.Context, d exec.Dispatch) (exec.Handle, err
 	// The envelope names the dispatch it describes, so a trace joins request
 	// and completion on the same id the scheduler minted.
 	runCtx = jobs.WithDispatchID(runCtx, d.DispatchID)
+	runCtx = observability.WithWorkflowAttrs(runCtx, observability.WorkflowNodeAttrs{
+		RunID:      rt.runID,
+		NodeID:     d.Node.ID,
+		NodePath:   d.Node.Path,
+		NodeKind:   string(d.Node.Kind),
+		Lane:       string(lane),
+		Attempt:    d.Attempt,
+		DispatchID: d.DispatchID,
+	})
 
 	rt.mu.Lock()
 	rt.cancels[d.DispatchID] = cancel
@@ -806,6 +819,7 @@ func Execute(ctx context.Context, opts Options) (Result, error) {
 		real.callFrames = opts.callFrames
 		rt = real
 	}
+	ctx, progress, finishRun := startRunTelemetry(ctx, opts.Progress, opts.SpecPath)
 	cfg := exec.Config{
 		RunID:    opts.RunID,
 		Params:   opts.Params,
@@ -816,7 +830,7 @@ func Execute(ctx context.Context, opts Options) (Result, error) {
 		// its artifacts belong (yaah-vzsw).
 		WorkspaceRoot: opts.WorkspaceRoot,
 		Store:         opts.Store,
-		Progress:      opts.Progress,
+		Progress:      progress,
 		// Guard stays nil: `when` selectors are evaluated by the value-plumbing
 		// bead (yaah-0u0v.13). exec.New records that every guarded node was
 		// scheduled as if its guard passed in Result.Warnings, so the gap is
@@ -825,9 +839,14 @@ func Execute(ctx context.Context, opts Options) (Result, error) {
 	}
 	run, err := exec.New(opts.Graph, rt, cfg)
 	if err != nil {
+		finishRun(exec.Result{}, err)
 		return Result{}, err
 	}
+	if real != nil {
+		real.runID = run.RunID()
+	}
 	res, err := run.Execute(ctx)
+	finishRun(res, err)
 	out := Result{
 		Run: res,
 		// A replay door is not the dispatch door: Result.Runtime stays nil
@@ -882,6 +901,7 @@ func Resume(ctx context.Context, opts Options, runID string) (Result, error) {
 	rt.artifactRoot = opts.ArtifactRoot
 	rt.workspaceRoot = opts.WorkspaceRoot
 	rt.callFrames = opts.callFrames
+	ctx, progress, finishRun := startRunTelemetry(ctx, opts.Progress, opts.SpecPath)
 	cfg := exec.Config{
 		RunID:    runID,
 		Limits:   exec.LimitsFromBudgets(opts.Graph.Budgets),
@@ -891,12 +911,16 @@ func Resume(ctx context.Context, opts Options, runID string) (Result, error) {
 		// own checkpoints keep stating the same directory (yaah-vzsw).
 		WorkspaceRoot: opts.WorkspaceRoot,
 		Store:         opts.Store,
+		Progress:      progress,
 	}
 	run, xerr := exec.Resume(opts.Graph, rt, cfg, cp)
 	if xerr != nil {
+		finishRun(exec.Result{}, xerr)
 		return Result{}, xerr
 	}
+	rt.runID = run.RunID()
 	res, xerr := run.Execute(ctx)
+	finishRun(res, xerr)
 	out := Result{
 		Run:     res,
 		Runtime: rt,
