@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.258.1](https://github.com/goatherdai/yaah/compare/v0.258.0...v0.258.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **providers:** separate merged Anthropic user text (yaah-vkbu) ([#643](https://github.com/goatherdai/yaah/issues/643)) ([9d1c135](https://github.com/goatherdai/yaah/commit/9d1c135cdcb8742ca8642b5e33fb30c5a9f40dcb))
+
 ## [0.258.0](https://github.com/goatherdai/yaah/compare/v0.257.1...v0.258.0) (2026-12-03)
 
 
