@@ -40,6 +40,8 @@ var (
 
 	memoryEmbedFailures metric.Int64Counter
 
+	workflowRunsActive metric.Int64UpDownCounter
+
 	tuiToolOrphans metric.Int64Counter
 )
 
@@ -149,6 +151,21 @@ func initMetrics() {
 		"yaah.memory.embed_failures",
 		metric.WithDescription("Number of memory embedding operations that failed"),
 	)
+
+	workflowRunsActive, _ = meter.Int64UpDownCounter(
+		"yaah.workflow.runs.active",
+		metric.WithDescription("Number of workflow runs currently executing"),
+	)
+}
+
+// RecordWorkflowRunActive adjusts the live workflow-run gauge. A process crash
+// cannot decrement it, so dashboards should treat it as a live signal rather
+// than an audit count.
+func RecordWorkflowRunActive(ctx context.Context, delta int64) {
+	if workflowRunsActive == nil || delta == 0 {
+		return
+	}
+	workflowRunsActive.Add(ctx, delta)
 }
 
 // RecordToolCall records a tool execution outcome.

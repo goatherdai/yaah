@@ -153,11 +153,24 @@ type Event interface {
 type ProgressEvent struct {
 	// Kind is the EventKind of the event this projection came from.
 	Kind EventKind
+	// RunID identifies the run that emitted the fact. It is filled by emitProgress
+	// rather than projectProgress because the run id can be minted at start.
+	RunID string
 	// NodePath is the node the fact is about; empty for run-level facts.
 	NodePath string
+	// NodeID, NodeKind, ScopeID, and Lane are the immutable identity facts a
+	// host-side observer needs to attribute a node span. They are filled by
+	// emitProgress from the graph and instance ledger, never by the reducer's
+	// event fixtures.
+	NodeID   string
+	NodeKind string
+	ScopeID  string
+	Lane     string
 	// Attempt is the 1-based attempt ordinal for dispatch_started; zero
 	// otherwise.
 	Attempt int
+	// DispatchID names the attempt whose start was projected, when any.
+	DispatchID string
 	// Reason is the terminal fact's cause (node_failed, node_skipped,
 	// node_cancelled, run_finished); empty otherwise.
 	Reason string
@@ -176,6 +189,7 @@ func projectProgress(ev Event) ProgressEvent {
 	case DispatchStartedEvent:
 		if e.Attempt != nil {
 			p.Attempt = e.Attempt.Number
+			p.DispatchID = e.Attempt.DispatchID
 		}
 	case NodeFailedEvent:
 		p.Reason = e.Reason

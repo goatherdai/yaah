@@ -1611,7 +1611,7 @@ Component inventory and rendering rules: [TUI component system](./tui-components
 
 ## OpenTelemetry observability
 
-Files: `internal/observability/`, `internal/agent/loop.go`, `internal/config/load.go`
+Files: `internal/observability/`, `internal/agent/loop.go`, `internal/workflow/host/telemetry.go`, `internal/config/load.go`
 
 yaah emits traces via OTLP HTTP to any OpenTelemetry-compatible backend. Tracing is off by default; enable with `observability.otel.enabled: true` in `config.yaml`.
 
@@ -1635,6 +1635,8 @@ yaah emits traces via OTLP HTTP to any OpenTelemetry-compatible backend. Tracing
 | `prune` | `SoftPruneMiddleware` (`PrepareStep` / `PostTool`) → `observability/trace.go` | `prune.reason`, `prune.candidates`, `prune.marked`, `prune.reclaimed_tokens`, `prune.protected_skipped`, `prune.committed`, `prune.total_marked`. Emitted after each pass, including non-committed passes. |
 | `yaah.wait` | `wake.Observer` → `observability/trace.go` | `wake.kind`, `wake.fired`, `wake.timed_out`, `wake.interrupted`, `wake.errored`, `wake.elapsed_ms`. The predicate target is not recorded. |
 | `yaah.watch.arm` / `yaah.watch.fire` | `wake.Observer` → `observability/trace.go` | `wake.kind`, `wake.id`, and on fire `wake.state` and `wake.missed`. Short spans; the predicate target is not recorded. |
+| `workflow.run` | `host.Execute` / `host.Resume` → `internal/workflow/host/telemetry.go` | `workflow.run_id`, `workflow.spec_path`, `workflow.status`, `workflow.reason`, `workflow.dispatches`, `workflow.elapsed_ms`. Parented to the calling turn when launched from the `workflow_run` tool. |
+| `workflow.node` | `host` progress observer → `internal/workflow/host/telemetry.go` | One per terminal node. `workflow.run_id`, `workflow.node_id`, `workflow.node_path`, `workflow.node_kind`, `workflow.scope_id`, `workflow.lane`, and on dispatch `workflow.attempt`, `workflow.dispatch_id`. |
 
 `conflict.check` is a hook event, not a span; the turn span carries
 `conflict.files` and a `conflict.detected` event when conflicts are found.
@@ -1642,6 +1644,8 @@ yaah emits traces via OTLP HTTP to any OpenTelemetry-compatible backend. Tracing
 ### Propagation to sub-agents
 
 `Loop.Config.OtelEnabled` is propagated through `taskRunnerOpts.OtelEnabled` → `makeTaskRunner` → `subLoop.Config.OtelEnabled`. The parent span context flows via `context.Context` through `Registry.Execute(runCtx, ...)`, so sub-agent tool spans appear as children of the sub-agent span in the trace waterfall.
+
+Workflow dispatches carry `workflow.run_id`, `workflow.node_id`, `workflow.node_path`, and `workflow.dispatch_id` as context attributes. `observability.StartSubAgent` copies those onto the sub-agent span, so a dispatched role can be joined back to its workflow run even when it outlives the tool span that requested the run. The `workflow.runs.active` UpDownCounter is incremented at run start and decremented at every terminal disposition; it is a live signal, not an audit count (a killed process cannot decrement it).
 
 ### Configuration
 

@@ -397,9 +397,24 @@ func (r *Run) fold(ev Event) error {
 // terminal node states are derived by the reducer rather than submitted, so
 // Apply-only delivery would never surface them.
 func (r *Run) emitProgress(ev Event) {
-	if r.cfg.Progress != nil {
-		r.cfg.Progress(projectProgress(ev))
+	if r.cfg.Progress == nil {
+		return
 	}
+	p := projectProgress(ev)
+	p.RunID = r.runID
+	if p.NodePath != "" {
+		if n := r.byPath[p.NodePath]; n != nil {
+			p.NodeID = n.ID
+			p.NodeKind = string(n.Kind)
+			if p.Lane == "" {
+				p.Lane = string(n.Lane)
+			}
+		}
+		if inst := r.inst.instances[p.NodePath]; inst != nil {
+			p.ScopeID = inst.owner
+		}
+	}
+	r.cfg.Progress(p)
 }
 
 func (r *Run) derive(ev Event) error { return r.commit(ev, false) }
@@ -1063,6 +1078,10 @@ func (r *Run) Events() []string { return append([]string(nil), r.trace.events...
 
 // Status reports the run's disposition, terminal or not.
 func (r *Run) Status() RunStatus { return r.status }
+
+// RunID reports the identity this run will put on its result. A caller that
+// only needs the id avoids copying the whole result snapshot.
+func (r *Run) RunID() string { return r.runID }
 
 // Result is what a finished run says about itself.
 type Result struct {
