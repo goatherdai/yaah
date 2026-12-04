@@ -242,3 +242,121 @@ func TestJanitorRunForceStillValidatesConfig(t *testing.T) {
 		t.Errorf("worktree touched despite config error: %v", err)
 	}
 }
+
+// TestJanitorScanReclaimableAgeGate pins yaah-8esy Robin r3: the scan's
+// reclaimable-now total must equal what a non-force `janitor run` would
+// reclaim given the configured settled_worktree_age. A FRESH settled proposal
+// artifact — and every settled artifact while the age gate is disabled — is
+// listed as residue but must NOT be counted reclaimable (`run` skips it inside
+// the review window); an artifact past the threshold IS counted. The scan
+// still LISTS the fresh artifact as a candidate finding.
+func TestJanitorScanReclaimableAgeGate(t *testing.T) {
+	old := time.Now().Add(-72 * time.Hour)
+
+	// setup seeds <repo>/.yaah/proposals with a fresh and an aged settled
+	// artifact and points an isolated YAAH_HOME config at it. The trace DSN is
+	// absent, so only the filesystem artifact scan runs — no worktree
+	// classification pollutes the totals.
+	setup := func(t *testing.T, ageCfg string) (fresh, aged string) {
+		t.Helper()
+		home := filepath.Join(t.TempDir(), "home")
+		root := filepath.Dir(home)
+		if err := os.MkdirAll(home, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("YAAH_HOME", home)
+		repo := filepath.Join(root, "repo")
+		fresh = filepath.Join(repo, ".yaah", "proposals", "proposal-fresh")
+		aged = filepath.Join(repo, ".yaah", "proposals", "proposal-aged")
+		for _, d := range []string{fresh, aged} {
+			if err := os.MkdirAll(d, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(d, dispatch.ProposalSettled), []byte("{}"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Age the directory AFTER writing the marker (writing bumps the dir
+		// mtime); the age gate reads the directory's mtime.
+		if err := os.Chtimes(aged, old, old); err != nil {
+			t.Fatal(err)
+		}
+		cfg := fmt.Sprintf(`agents:
+  default:
+    retained_repo_path: %s
+    goatherd_trace:
+      dsn: %s
+    janitor:
+      settled_worktree_age: %s
+`, repo, filepath.Join(home, "trace.db"), ageCfg)
+		if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(cfg), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return fresh, aged
+	}
+
+	artifactFindings := func(report *janitor.Report) map[string]janitor.Finding {
+		m := map[string]janitor.Finding{}
+		for _, f := range report.Findings {
+			if f.Kind == janitor.KindProposalArtifact {
+				m[f.Path] = f
+			}
+		}
+		return m
+	}
+
+	t.Run("fresh_listed_but_not_reclaimable", func(t *testing.T) {
+		fresh, aged := setup(t, `"24h"`)
+		report, cleanup, err := janitorScan(context.Background())
+		if cleanup != nil {
+			defer cleanup()
+		}
+		if err != nil {
+			t.Fatalf("janitorScan: %v", err)
+		}
+		got := artifactFindings(report)
+		f, ok := got[fresh]
+		if !ok {
+			t.Fatalf("fresh settled artifact not listed as a finding: %#v", report.Findings)
+		}
+		if f.SafeToDelete {
+			t.Errorf("fresh settled artifact marked reclaimable — it is inside the age window")
+		}
+		a, ok := got[aged]
+		if !ok {
+			t.Fatalf("aged settled artifact not listed as a finding: %#v", report.Findings)
+		}
+		if !a.SafeToDelete {
+			t.Errorf("aged settled artifact (past the threshold) not marked reclaimable: %+v", a)
+		}
+		if report.ReclaimableBytes != a.Bytes {
+			t.Errorf("ReclaimableBytes = %d, want %d (only the aged artifact; the fresh one is residue but not reclaimable now)",
+				report.ReclaimableBytes, a.Bytes)
+		}
+	})
+
+	t.Run("disabled_age_is_never_reclaimable_now", func(t *testing.T) {
+		fresh, aged := setup(t, `""`)
+		report, cleanup, err := janitorScan(context.Background())
+		if cleanup != nil {
+			defer cleanup()
+		}
+		if err != nil {
+			t.Fatalf("janitorScan: %v", err)
+		}
+		got := artifactFindings(report)
+		for _, p := range []string{fresh, aged} {
+			f, ok := got[p]
+			if !ok {
+				t.Fatalf("settled artifact %s not listed while the age gate is disabled", filepath.Base(p))
+			}
+			if f.SafeToDelete {
+				t.Errorf("artifact %s marked reclaimable with settled_worktree_age disabled", filepath.Base(p))
+			}
+		}
+		if report.ReclaimableBytes != 0 {
+			t.Errorf("ReclaimableBytes = %d, want 0 — run reclaims no settled artifact while the age gate is disabled",
+				report.ReclaimableBytes)
+		}
+	})
+}
