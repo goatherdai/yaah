@@ -424,3 +424,78 @@ func TestSettlementReservation_IndependentParentTreesDoNotBlock(t *testing.T) {
 	}
 	releaseB()
 }
+
+// TestProposalTool_ThreeWayRefusesStaleJournal pins the restart guard
+// (yaah-km2s, Robin #653 r1): a journal left by an interrupted apply must
+// refuse a later three_way apply — the parent may carry writes this
+// settlement knows nothing about — until an operator removes it.
+func TestProposalTool_ThreeWayRefusesStaleJournal(t *testing.T) {
+	fx, repo, rootID := newSessionFixtures(t)
+	writeTestFile(t, repo, "README.md", "line1\nline2\nline3\n")
+	mustRunGit(t, repo, "add", "-A")
+	mustRunGit(t, repo, "commit", "-m", "readme")
+
+	runner := &sessionRunner{}
+	runner.sideEffect = func(call int, _ string) {
+		writeTestFile(t, runner.workdirFor(t, call), "README.md", "proposal1\nline2\nline3\n")
+	}
+	rt := RetainedRuntime{
+		Runner:       runner.run(),
+		RepoPath:     repo,
+		ScopeManager: fx.mgr,
+		RootScopeID:  rootID,
+		WorktreeRoot: t.TempDir(),
+		Proposals:    NewProposalRegistry(),
+	}
+	res, err := StartRetainedRun(context.Background(), rt, "change the first line", SubAgentParams{Role: "worker"}, 0, false)
+	if err != nil {
+		t.Fatalf("dispatch: %v", err)
+	}
+	env := decodeProposalEnvelope(t, res)
+	journalPath := proposalSettlementJournalPath(repo, env.ProposalID)
+
+	// Simulate a crashed prior apply: a journal left on disk.
+	if err := os.MkdirAll(filepath.Dir(journalPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(journalPath, []byte(`{"proposal_id":"stale"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, repo, "README.md", "line1\nline2\nhost3\n")
+	apply := `{"action":"apply","proposal_id":` + jsonString(env.ProposalID) + `,"strategy":"three_way"}`
+	if _, err := (&ProposalTool{Proposals: rt.Proposals}).Execute(context.Background(), apply); err == nil || !strings.Contains(err.Error(), "merge journal") {
+		t.Fatalf("expected a stale-journal refusal naming the journal, got %v", err)
+	}
+	// The refusal wrote nothing and consumed nothing: removing the journal
+	// re-enables the same apply.
+	if err := os.Remove(journalPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&ProposalTool{Proposals: rt.Proposals}).Execute(context.Background(), apply); err != nil {
+		t.Fatalf("apply after journal removal: %v", err)
+	}
+}
+
+// TestRemoveDismissesPartialApplyJournal pins the terminal-verb cleanup
+// (yaah-km2s, Robin #653 r1): any verb that consumes the proposal — including
+// discard/release after a partial three_way apply — dismisses the journal, so
+// a consumed proposal never leaves a marker reading as an interrupted merge.
+func TestRemoveDismissesPartialApplyJournal(t *testing.T) {
+	dir := t.TempDir()
+	r := NewProposalRegistry()
+	id := "proposal:123:1"
+	jp := proposalSettlementJournalPath(dir, id)
+	if err := os.MkdirAll(filepath.Dir(jp), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(jp, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.byID[id] = &retainedProposal{id: id, repoPath: dir}
+	r.mu.Unlock()
+	r.remove(id)
+	if _, err := os.Stat(jp); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a consumed proposal must leave no merge journal at %s (err=%v)", jp, err)
+	}
+}

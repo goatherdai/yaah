@@ -333,6 +333,16 @@ func (r *ProposalRegistry) settleWorktreeThreeWay(ctx context.Context, p *retain
 	// record: it names the plan before the first write, and each path moves from
 	// in-flight to landed as it is written.
 	journalPath := proposalSettlementJournalPath(p.repoPath, p.id)
+	// A journal already on disk means a previous apply of this proposal was
+	// interrupted mid-write — a crash, or a partial failure that deliberately
+	// left it. The parent may carry writes this settlement knows nothing about,
+	// so refuse until an operator inspects the tree and removes the journal;
+	// release/discard stay available and dismiss it (yaah-km2s).
+	if _, err := os.Stat(journalPath); err == nil {
+		return Settlement{}, fmt.Errorf("proposal %s: three_way: an interrupted apply left a merge journal at %s — the parent tree may already carry some of this proposal's writes; inspect the parent tree, then remove the journal to retry (or release/discard the proposal, which dismisses it)", p.id, journalPath)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return Settlement{}, fmt.Errorf("proposal %s: three_way: cannot check the merge journal at %s: %w", p.id, journalPath, err)
+	}
 	// Keep the journal out of the target repo's git status for the same reason
 	// the container lane excludes its artifact directory: the git backend's
 	// capture stages untracked files, so a visible journal would move the basis a
@@ -368,7 +378,7 @@ func (r *ProposalRegistry) settleWorktreeThreeWay(ctx context.Context, p *retain
 		// undo log, and reverting them could itself destroy parent content. What
 		// the caller needs is to know exactly what landed, so the error names the
 		// paths and points at the journal that records them.
-		return Settlement{}, fmt.Errorf("proposal %s: three_way: %w; %d of %d parent paths had ALREADY been written (%s) and were not rolled back — the merge journal at %s records what landed, so inspect the parent tree before retrying, releasing, or discarding", p.id, writeErr, len(landed), len(writes), strings.Join(landed, ", "), journalPath)
+		return Settlement{}, fmt.Errorf("proposal %s: three_way: %w; %d of %d parent paths had ALREADY been written (%s) and were not rolled back — the merge journal at %s records what landed — inspect the parent tree and remove the journal before retrying; releasing or discarding dismisses it", p.id, writeErr, len(landed), len(writes), strings.Join(landed, ", "), journalPath)
 	}
 
 	files := p.changedFiles()

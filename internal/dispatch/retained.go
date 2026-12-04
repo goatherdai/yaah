@@ -593,11 +593,20 @@ func (r *ProposalRegistry) get(id string) (*retainedProposal, error) {
 	return p, nil
 }
 
-// remove consumes a settled proposal: settlement is exactly once.
+// remove consumes a settled proposal: settlement is exactly once. Any terminal
+// verb also dismisses a partial-apply merge journal: a consumed proposal must
+// not leave a marker that reads as an interrupted merge forever (yaah-km2s).
 func (r *ProposalRegistry) remove(id string) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	p := r.byID[id]
 	delete(r.byID, id)
+	r.mu.Unlock()
+	// Best effort, outside the registry lock: the journal only exists on the
+	// worktree lane, a missing one is success, and a cleanup failure must not
+	// fail an otherwise complete settlement.
+	if p != nil && p.repoPath != "" {
+		_ = clearSettlementJournal(proposalSettlementJournalPath(p.repoPath, id))
+	}
 }
 
 // claimContinue reserves a proposal for one continue/fork. It reports false

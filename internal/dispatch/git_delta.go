@@ -464,11 +464,15 @@ func ensureProposalPathsExcluded(ctx context.Context, repoPath string) error {
 	if err != nil {
 		return err
 	}
-	for _, rel := range []string{".yaah/proposals", ".yaah/proposal-releases", proposalSettlementJournalDir} {
+	for _, rel := range []string{".yaah/proposals", ".yaah/proposal-releases"} {
 		if err := appendGitInfoExclude(ctx, abs, rel); err != nil {
 			return err
 		}
 	}
+	// The settlement journal dir is best-effort here: a secondary exclude
+	// failure must not fail an unrelated container settlement. The three_way
+	// path appends it itself (also best-effort) before writing its journal.
+	_ = appendGitInfoExclude(ctx, abs, proposalSettlementJournalDir)
 	return nil
 }
 

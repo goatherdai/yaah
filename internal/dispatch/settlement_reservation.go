@@ -162,5 +162,5 @@ func inFlightRefusal(id, holder string) error {
 	if holder == reservationContinue {
 		what = "a continue/fork of this proposal"
 	}
-	return fmt.Errorf("proposal %q: %s is in progress, so this settlement was refused before any parent-tree write: %w", id, what, ErrSettlementInFlight)
+	return fmt.Errorf("proposal %q: %s is in progress, so this request was refused before any parent-tree write: %w", id, what, ErrSettlementInFlight)
 }
