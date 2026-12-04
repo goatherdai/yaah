@@ -208,11 +208,29 @@ type proposalEnvelope struct {
 	// one. Passing it back as `report_offset` (or `result_offset` on
 	// subagent_jobs) continues the read; a page carries no marker, so pages
 	// concatenate to the report exactly.
-	ResultNextOffset int      `json:"result_next_offset,omitempty"`
-	Diff             string   `json:"diff,omitempty"`
-	Files            []string `json:"files,omitempty"`
-	Action           string   `json:"action,omitempty"`
-	Error            string   `json:"error,omitempty"`
+	ResultNextOffset int `json:"result_next_offset,omitempty"`
+	// Diff is the proposal's reviewable diff: the whole text when it fits the
+	// envelope's head window, otherwise that head plus a marker naming the
+	// total byte count and the `proposal show` retrieval route (yaah-9w01).
+	// The FULL diff is never lost — the kernel sealed it — and it is paged back
+	// through `proposal show` with `diff_offset`/`diff_limit`.
+	Diff string `json:"diff,omitempty"`
+	// DiffTotalBytes is the full length of the reviewable diff in bytes. It is
+	// present when the diff was paged (and on every `proposal show` response),
+	// so a caller can plan its reads.
+	DiffTotalBytes int `json:"diff_total_bytes,omitempty"`
+	// DiffOffset is the byte offset `diff` starts at within the retained diff.
+	// Absent means 0, the head page.
+	DiffOffset int `json:"diff_offset,omitempty"`
+	// DiffLimit is the page window applied to this read.
+	DiffLimit int `json:"diff_limit,omitempty"`
+	// DiffNextOffset is the offset of the next diff page, present when there is
+	// one; pass it back as `diff_offset` to continue. A page carries no marker,
+	// so pages concatenate to the diff exactly.
+	DiffNextOffset int      `json:"diff_next_offset,omitempty"`
+	Files          []string `json:"files,omitempty"`
+	Action         string   `json:"action,omitempty"`
+	Error          string   `json:"error,omitempty"`
 	// Retained is the path of the exported delta for a release, proving the
 	// work survived the teardown that follows it.
 	Retained string `json:"retained,omitempty"`
@@ -569,12 +587,12 @@ func (r *ProposalRegistry) Has(id string) bool {
 // appends this text to a report-lane sub-agent's prompt, because that lane runs
 // in a clean world with no proposal tool and cannot reach the worktree.
 //
-// The diff is clipped exactly the way the `proposal show` envelope clips it —
-// clipDiff's retainedDiffMaxLines cap plus substrate's dropped marker — so a
-// reviewer reading the change through the door and an orchestrator reading it
-// through the tool see one change of the same size, described the same way. An
-// unknown or already-settled id is an error naming the id: a caller that
-// dispatches on a diff it could not read would be reviewing nothing.
+// The diff is the FULL sealed text, the same text `proposal show` pages from —
+// not a display clip. Bounding a diff is a DISPLAY concern the envelopes own
+// (they page it and name a retrieval route, yaah-9w01); this seam is the door's
+// content read, so it must not silently drop bytes a reviewer was asked to
+// judge. An unknown or already-settled id is an error naming the id: a caller
+// that dispatches on a diff it could not read would be reviewing nothing.
 func (r *ProposalRegistry) ReviewDiff(id string) (string, []string, error) {
 	if r == nil {
 		return "", nil, fmt.Errorf("proposal %q not found — no proposal registry is configured", id)
@@ -583,7 +601,7 @@ func (r *ProposalRegistry) ReviewDiff(id string) (string, []string, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	return clipDiff(p.reviewDiff()), p.changedFiles(), nil
+	return p.reviewDiff(), p.changedFiles(), nil
 }
 
 func (r *ProposalRegistry) get(id string) (*retainedProposal, error) {
@@ -700,12 +718,28 @@ type proposalSummary struct {
 	// ParentDriftError is set when the basis could not be inspected; it is not
 	// the same fact as an empty ParentDrift.
 	ParentDriftError string `json:"parent_drift_error,omitempty"`
-	// Conflicts carries the typed conflicts that involve this proposal.
+	// Conflicts carries the typed conflicts that involve this proposal. In the
+	// compact list each entry is trimmed to kind/paths/proposals — its
+	// base/current/proposed Details are dropped and DetailsAvailable says so,
+	// because those excerpts are the list's largest per-path cost (yaah-9w01).
 	Conflicts []proposalConflict `json:"conflicts,omitempty"`
-	// Duplicates carries identical-post-image pairs involving this proposal.
+	// Duplicates carries identical-post-image pairs involving this proposal,
+	// compacted the same way as Conflicts.
 	Duplicates []proposalConflict `json:"duplicates,omitempty"`
+	// ConflictCount is how many typed conflicts involve this proposal. It is
+	// present on every list response, compact or verbose, so a caller still
+	// sees how much friction an entry carries without the bytes.
+	ConflictCount int `json:"conflict_count,omitempty"`
+	// DetailsAvailable reports that this entry's content was withheld from the
+	// compact list — its conflict/duplicate detail views and/or its per-path
+	// `changes` — and can be read with `proposal show {"proposal_id": …}` or by
+	// passing `verbose: true`. It tracks what was actually dropped, so an entry
+	// whose only withheld content is `changes` does not report false
+	// (yaah-9w01).
+	DetailsAvailable bool `json:"details_available,omitempty"`
 	// Changes carries the per-path content, mode, and basis metadata used for
-	// conflict classification.
+	// conflict classification. Omitted in the compact list; `verbose: true`
+	// restores it.
 	Changes []proposalChange `json:"changes,omitempty"`
 	// ChangesError is set when the post-images could not be inspected.
 	ChangesError string `json:"changes_error,omitempty"`
@@ -734,7 +768,16 @@ type proposalListEnvelope struct {
 	// Duplicates is always present; identical post-images are not conflicts,
 	// but apply is path-disjoint, so only one side can land.
 	Duplicates []proposalConflict `json:"duplicates"`
-	Next       []string           `json:"next,omitempty"`
+	// ProposalCount is how many proposals this list carries.
+	ProposalCount int `json:"proposal_count,omitempty"`
+	// ConflictCount is how many typed conflicts this list carries, so a caller
+	// can gauge friction without reading each entry's conflicts.
+	ConflictCount int `json:"conflict_count,omitempty"`
+	// Note states what the compact default withheld and how to retrieve it (the
+	// `proposal show` route or `verbose: true`), present only when something was
+	// omitted — the list-level analogue of a page marker (yaah-9w01).
+	Note string   `json:"note,omitempty"`
+	Next []string `json:"next,omitempty"`
 }
 
 // summaries renders the open proposals as prose, for a human reader.
@@ -764,12 +807,29 @@ func (r *ProposalRegistry) summaries() string {
 // shape the other verbs use, so a caller parses one format. An empty registry
 // still carries "proposals": [], because "nothing is open" must be a parsed
 // fact rather than prose a caller cannot tell from a failed parse (yaah-yox).
-func (r *ProposalRegistry) listEnvelope(ctx context.Context) string {
+//
+// The default list is COMPACT (yaah-9w01): each entry omits its per-path
+// `changes` and each conflict's base/current/proposed detail views — the list's
+// largest unbounded cost — and carries counts plus a list-level note naming the
+// `proposal show` route (or `verbose: true`). This is the JSON analogue of a
+// report page: bounded, with the totals present and the route to the full text.
+// `verbose` restores the dropped content in full.
+func (r *ProposalRegistry) listEnvelope(ctx context.Context, verbose bool) string {
 	analyses := r.analyzeProposals(ctx)
 	conflicts, duplicates := proposalConflicts(analyses)
-	conflicts = attachProposalConflictDetails(ctx, conflicts, analyses)
+	if verbose {
+		// Only the verbose list emits the detail views, so only the verbose
+		// list pays for them: attaching builds a base/current/proposed window
+		// per conflicting path, which is a whole-path read plus a base lookup
+		// each. The compact default would discard every one of those views
+		// below, so attaching there was pure read amplification with no output
+		// change (yaah-9w01). The conflict FACTS still record, because
+		// conflictFactPayload reads Changes, never Details.
+		conflicts = attachProposalConflictDetails(ctx, conflicts, analyses)
+	}
 	r.recordConflictFacts(ctx, analyses, conflicts)
 
+	omittedChanges := false
 	list := make([]proposalSummary, 0, len(analyses))
 	for _, analysis := range analyses {
 		p := analysis.proposal
@@ -800,7 +860,36 @@ func (r *ProposalRegistry) listEnvelope(ctx context.Context) string {
 		if analysis.changesErr != nil {
 			summary.ChangesError = analysis.changesErr.Error()
 		}
+		summary.ConflictCount = len(summary.Conflicts)
+		if !verbose {
+			// Drop the compact list's two big surfaces: the per-path changes and
+			// each conflict entry's base/current/proposed detail views. The
+			// entry keeps kind/paths/proposals so conflicts stay legible, and
+			// DetailsAvailable says the full views live behind `proposal show`.
+			//
+			// It reports ANYTHING withheld for this entry, not only conflict
+			// views: a changes-only entry also has content behind the route, so
+			// it must not say details_available=false (yaah-9w01).
+			if len(summary.Changes) > 0 || len(summary.Conflicts) > 0 || len(summary.Duplicates) > 0 {
+				summary.DetailsAvailable = true
+			}
+			if len(summary.Changes) > 0 {
+				omittedChanges = true
+			}
+			summary.Changes = nil
+			summary.Conflicts = compactConflictEntries(summary.Conflicts, false)
+			summary.Duplicates = compactConflictEntries(summary.Duplicates, false)
+		}
 		list = append(list, summary)
+	}
+	if !verbose {
+		// The global conflict/duplicate views keep their comparison metadata
+		// (kind/paths/proposals/changes) but drop the base/current/proposed
+		// detail views, which is what the note routes to `proposal show`. They
+		// are compacted AFTER the per-entry copies are built, so each entry saw
+		// the full conflict before trimming its own copy.
+		conflicts = compactConflictEntries(conflicts, true)
+		duplicates = compactConflictEntries(duplicates, true)
 	}
 	if conflicts == nil {
 		conflicts = []proposalConflict{}
@@ -834,12 +923,46 @@ func (r *ProposalRegistry) listEnvelope(ctx context.Context) string {
 			}
 		}
 	}
-	env := proposalListEnvelope{Status: "open", Proposals: list, Conflicts: conflicts, Duplicates: duplicates, Next: next}
+	env := proposalListEnvelope{
+		Status:        "open",
+		Proposals:     list,
+		Conflicts:     conflicts,
+		Duplicates:    duplicates,
+		ProposalCount: len(list),
+		ConflictCount: len(conflicts),
+		Next:          next,
+	}
+	if !verbose && (omittedChanges || len(conflicts) > 0 || len(duplicates) > 0) {
+		env.Note = `compact list: per-proposal ` + "`changes`" + ` and conflict detail views are omitted; ` +
+			`read one proposal with proposal show {"proposal_id":"<id>"} for its changes and details, ` +
+			`or pass verbose:true for every entry`
+	}
 	data, err := json.Marshal(env)
 	if err != nil {
 		return `{"status":"open","proposals":[],"conflicts":[],"duplicates":[]}`
 	}
 	return string(data)
+}
+
+// compactConflictEntries returns copies of conflicts with their heavy detail
+// views stripped for the compact list. When keepChanges is true the comparison
+// metadata (per-proposal digests/modes) stays; when false the entry is reduced
+// to kind/paths/proposals only. It never mutates the input slice: the compact
+// list runs after each summary captured its own copy, so trimming one view must
+// not trim another.
+func compactConflictEntries(conflicts []proposalConflict, keepChanges bool) []proposalConflict {
+	if len(conflicts) == 0 {
+		return conflicts
+	}
+	out := make([]proposalConflict, len(conflicts))
+	for i, c := range conflicts {
+		c.Details = nil
+		if !keepChanges {
+			c.Changes = nil
+		}
+		out[i] = c
+	}
+	return out
 }
 
 // sessionContainerFallback runs a report dispatch in the container session
@@ -1750,7 +1873,7 @@ func startRetainedRun(
 
 	env.Status = "proposal"
 	env.setReport(result, retrieveProposalReport(id))
-	env.Diff = clipDiff(output.Diff())
+	env.setDiff(output.Diff(), retrieveProposalDiff(id))
 	env.Files = changesPaths(output.Changes())
 	env.setBasis(proposal.dispatchBasisRecord())
 	return retainedRunResult{Proposal: &env, FullReport: result}, nil
@@ -2266,7 +2389,7 @@ func ContinueRetainedRun(ctx context.Context, rt RetainedRuntime, id string, ext
 
 	env.Status = "proposal"
 	env.setReport(result, retrieveProposalReport(newID))
-	env.Diff = clipDiff(output.Diff())
+	env.setDiff(output.Diff(), retrieveProposalDiff(newID))
 	env.Files = changesPaths(output.Changes())
 	env.setBasis(cont.dispatchBasisRecord())
 	return marshalProposalEnvelope(env), nil
@@ -3217,22 +3340,6 @@ func retainedBodyFailure(err error, role string, timeout time.Duration, source r
 	// unclassified deadline): preserve the original error.
 	return errorString(err)
 }
-
-// clipDiff bounds a sealed output's diff to the envelope's line budget.
-// The kernel seals diffs unbounded; an envelope must not bloat the
-// orchestrator's context.
-func clipDiff(diff string) string {
-	lines := strings.Split(diff, "\n")
-	if len(lines) <= retainedDiffMaxLines {
-		return diff
-	}
-	return strings.Join(lines[:retainedDiffMaxLines], "\n") + substrate.DroppedMarker
-}
-
-// retainedDiffMaxLines bounds a proposal envelope's diff. It matches the review
-// envelope's old budget: an orchestrator settling a proposal needs the change,
-// and a diff it cannot read is a proposal it cannot judge.
-const retainedDiffMaxLines = 2000
 
 // changesPaths projects a sealed output's frozen changes as the changed file
 // list the envelopes carry.

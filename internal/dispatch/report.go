@@ -24,6 +24,18 @@ import (
 // route rather than the size of a read.
 const reportHeadBytes = reportpage.DefaultBytes
 
+// diffHeadBytes is the envelope's head window for a proposal diff. It is the
+// same byte window a report head uses, so a diff and a report are bounded by
+// one rule and paged the same way (yaah-9w01). This bounds the DISPLAY, never
+// the retention: retrieval is a byte window over p.reviewDiff(), the same text
+// the show arms read. How far that reaches is lane-specific — a worktree
+// proposal retains its full sealed diff, while a container proposal retains the
+// review it sealed, which clipDeltaReview bounds (gitDeltaMaxReviewBytes) with
+// its own in-band truncation marker. Paging past that marker on a container
+// proposal reaches nothing more: beyond the clipped review only the manifest is
+// recoverable, so "every byte stays retrievable" is a worktree-lane claim.
+const diffHeadBytes = reportpage.DefaultBytes
+
 // maxDurableReportBytes caps the report copy sealed into a DURABLE artifact:
 // the worktree lane's SealOptions.Metadata (a trace-store row) and the
 // container lane's meta.json. Reports are model-authored text and the page
@@ -68,6 +80,43 @@ func retrieveJobReport(jobID string) func(next int) string {
 		return fmt.Sprintf(`retrieve more with subagent_jobs status {"job_id":%q,"result_offset":%d,"result_limit":%d}`,
 			jobID, next, reportHeadBytes)
 	}
+}
+
+// retrieveProposalDiff renders the route a bounded proposal diff names:
+// `proposal show` paged at the byte offset the head stopped at, over the same
+// diff the show arm serves. An empty id yields the no-route explanation,
+// because nothing was registered to page.
+func retrieveProposalDiff(proposalID string) func(next int) string {
+	return func(next int) string {
+		if proposalID == "" {
+			return ""
+		}
+		return fmt.Sprintf(`retrieve more with proposal show {"proposal_id":%q,"diff_offset":%d,"diff_limit":%d}`,
+			proposalID, next, diffHeadBytes)
+	}
+}
+
+// setDiff bounds a proposal diff for this envelope, recording what was
+// withheld and how to page it — the diff analogue of setReport (yaah-9w01). A
+// diff that fits is carried verbatim and adds no paging fields. A longer one
+// arrives as its head page plus a marker that says exactly that (label "diff",
+// not "report") and names the `proposal show` route. What paging reaches is
+// what the proposal retained (see diffHeadBytes): the full sealed diff on the
+// worktree lane, the clipped review on the container lane.
+func (e *proposalEnvelope) setDiff(diff string, retrieve func(next int) string) {
+	page := reportpage.Head(diff, diffHeadBytes)
+	if !page.Truncated() {
+		e.Diff = diff
+		return
+	}
+	var route string
+	if retrieve != nil {
+		route = retrieve(page.Next())
+	}
+	e.Diff = page.Text + reportpage.MarkerNamed(page, "diff", route)
+	e.DiffTotalBytes = page.Total
+	e.DiffLimit = page.Limit
+	e.DiffNextOffset = page.Next()
 }
 
 // setReport bounds a report for this envelope, recording what was withheld and

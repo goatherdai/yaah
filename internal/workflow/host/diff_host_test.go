@@ -9,6 +9,7 @@ package host
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -96,6 +97,121 @@ func TestIncludeDiffReachesReportLanePrompt(t *testing.T) {
 	if !strings.Contains(reviewPrompt, "change.txt") {
 		t.Errorf("review prompt does not carry the changed-file list:\n%s", reviewPrompt)
 	}
+	// A diff that fits the door budget is carried whole: no marker, no route.
+	// The bound exists for a diff that would otherwise be an unbounded prompt,
+	// not as a display clip on an ordinary change.
+	if strings.Contains(reviewPrompt, "sealed diff truncated for the reviewer prompt") {
+		t.Errorf("a small sealed diff was clipped at the door:\n%s", reviewPrompt)
+	}
+}
+
+// oversizedDiffTail is the last line the oversized fixture writes. It sits at
+// the very end of the sealed diff, so finding it in a reviewer's prompt means
+// the door carried the whole unbounded change.
+const oversizedDiffTail = "TAIL-SENTINEL-must-not-reach-the-prompt"
+
+// TestIncludeDiffOversizedDiffIsBoundedAtTheDoor is the regression pin for the
+// one thing the door can do that the registry deliberately no longer does:
+// bound. ReviewDiff returns the FULL sealed diff, because `proposal show` pages
+// it; this door pastes that diff into a reviewer's PROMPT, so an oversized
+// proposal must arrive as a bounded head plus a marker naming the omitted bytes
+// and the paging route — never as an unbounded prompt and never as a fragment
+// that reads like the complete change.
+//
+// The fixture is sized between the door budget and the kernel's own seal cap
+// (DefaultDiffCap, 1 MiB), so the SEAL retains the diff whole and the cut this
+// test observes can only be the door's.
+func TestIncludeDiffOversizedDiffIsBoundedAtTheDoor(t *testing.T) {
+	y := strings.Replace(specHead, "%s", "include-diff-huge", 1) + includeDiffSpec
+	// One line per repeat, so git renders a new-file diff a little larger than
+	// the content itself: comfortably past the door budget, still under the cap.
+	line := "0123456789abcdef0123456789abcdef\n"
+	content := strings.Repeat(line, 3*sealedDiffAppendixMaxBytes/2/len(line)) + oversizedDiffTail + "\n"
+
+	env := retainedEnv(t, nil)
+	// The fixture writes the oversized change on the proposal lane and answers
+	// the report lane from a script (no provider is called).
+	write := writeFileRunner("change.txt", content)
+	env.Runner = func(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+		if strings.Contains(prompt, "--- SEALED PROPOSAL DIFF (") {
+			return `{"verdict":"pass","reasons":["read the bounded diff"]}`, nil
+		}
+		return write(ctx, prompt, params)
+	}
+
+	res, err := Execute(context.Background(), Options{
+		Graph:    graphFromYAML(t, y),
+		Params:   map[string]any{"task": "review"},
+		Runner:   env.Runner,
+		Retained: env,
+	})
+	if err != nil {
+		t.Fatalf("Execute: %v\nlog:\n%s", err, logOf(res.Run))
+	}
+
+	var reviewPrompt string
+	for _, req := range res.Requests() {
+		if strings.Contains(req.Prompt, "review the change") {
+			reviewPrompt = req.Prompt
+		}
+	}
+	if reviewPrompt == "" {
+		t.Fatalf("no review dispatch reached the door; requests = %d", len(res.Requests()))
+	}
+
+	// The bound: the appendix cannot carry the whole change, so the prompt stays
+	// near the door budget instead of growing with the proposal.
+	const slack = 16 << 10 // header, files line, the caller's prompt, the marker
+	if len(reviewPrompt) > sealedDiffAppendixMaxBytes+slack {
+		t.Errorf("review prompt is %d bytes, want <= %d: the door did not bound the sealed diff",
+			len(reviewPrompt), sealedDiffAppendixMaxBytes+slack)
+	}
+	if len(content) > sealedDiffAppendixMaxBytes && len(reviewPrompt) >= len(content) {
+		t.Errorf("review prompt (%d bytes) is as large as the sealed change (%d bytes): unbounded",
+			len(reviewPrompt), len(content))
+	}
+	if strings.Contains(reviewPrompt, oversizedDiffTail) {
+		t.Errorf("the tail of an oversized sealed diff reached the reviewer's prompt: the appendix is unbounded")
+	}
+	// The seal kept the whole change (this fixture fits its cap), so the cut
+	// above is the door's, not the kernel's.
+	if strings.Contains(reviewPrompt, "goatherd: diff truncated") {
+		t.Fatalf("the fixture hit the kernel's seal cap instead of the door budget; the door was never exercised")
+	}
+	// What it kept is the real head of the diff, not a substitute.
+	if !strings.Contains(reviewPrompt, "+"+line) {
+		t.Errorf("the bounded appendix does not carry the head of the sealed diff:\n%.400s", reviewPrompt)
+	}
+	// And what it withheld is stated, with a route to it.
+	if !strings.Contains(reviewPrompt, "sealed diff truncated for the reviewer prompt") {
+		t.Errorf("a bounded appendix carries no truncation marker:\n%s", headOf(reviewPrompt, 400))
+	}
+	if !strings.Contains(reviewPrompt, "bytes omitted") {
+		t.Errorf("the truncation marker does not state how much was omitted")
+	}
+	work := nodeState(t, res.Run, "steps.work")
+	if work.Proposal == nil || work.Proposal.ProposalID == "" {
+		t.Fatalf("work node recorded no proposal handle\nlog:\n%s", logOf(res.Run))
+	}
+	route := fmt.Sprintf(`retrieve more with proposal show {"proposal_id":%q,"diff_offset":`, work.Proposal.ProposalID)
+	if !strings.Contains(reviewPrompt, route) {
+		t.Errorf("the truncation marker does not name the `proposal show` diff paging route %q", route)
+	}
+	// The route points at the byte the door stopped at, so a page continues
+	// exactly where the appendix ends.
+	if !strings.Contains(reviewPrompt, fmt.Sprintf(`"diff_offset":%d`, sealedDiffAppendixMaxBytes)) {
+		t.Errorf("the route does not resume at the door budget (%d bytes); the paged read would skip or repeat text",
+			sealedDiffAppendixMaxBytes)
+	}
+}
+
+// headOf returns at most n bytes of s, for a failure message that does not
+// print a megabyte of prompt.
+func headOf(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "\n...(truncated for the failure message)"
 }
 
 // TestIncludeDiffUnknownProposalRefusedAtDoor is the other half: an id the

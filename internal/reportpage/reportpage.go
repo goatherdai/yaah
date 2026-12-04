@@ -109,17 +109,27 @@ func runeStart(s string, i int) int {
 	return i
 }
 
-// Marker renders the truncation note a bounded head carries. It states which
-// bytes are shown and out of how many, then names the caller's retrieval route
-// so the tail is never "somewhere else, find it yourself". An empty route is
-// not silence: it says the rest was not retained, because a marker that only
+// Marker renders the truncation note a bounded report head carries. It states
+// which bytes are shown and out of how many, then names the caller's retrieval
+// route so the tail is never "somewhere else, find it yourself". An empty route
+// is not silence: it says the rest was not retained, because a marker that only
 // says "truncated" reads as if a route exists.
 func Marker(p Page, route string) string {
+	return MarkerNamed(p, "report", route)
+}
+
+// MarkerNamed is Marker for any retained artifact, not only a report: a diff
+// bounded the same way must say "diff truncated", never "report truncated",
+// because the label names the thing whose bytes were withheld. Everything else
+// — the head/total byte accounting and the route wording — is identical, so a
+// caller cannot tell the two apart except by the word it named, which is the
+// point: the marker must describe what it was asked to bound.
+func MarkerNamed(p Page, label, route string) string {
 	if !p.Truncated() {
 		return ""
 	}
 	if route == "" {
 		route = "the rest was not retained; nothing beyond this head is retrievable"
 	}
-	return fmt.Sprintf("\n...[report truncated: showing bytes %d-%d of %d; %s]", p.Offset, p.End(), p.Total, route)
+	return fmt.Sprintf("\n...[%s truncated: showing bytes %d-%d of %d; %s]", label, p.Offset, p.End(), p.Total, route)
 }
