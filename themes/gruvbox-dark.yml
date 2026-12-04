@@ -102,6 +102,7 @@ tool_colors:
   toolbelt: "#d3869b"
   background_process: "#d3869b"
   # workflow / dispatch
+  delegate: "#8ec07c"
   subagent_jobs: "#8ec07c"
   workflow_run: "#8ec07c"
   workflow_list: "#8ec07c"

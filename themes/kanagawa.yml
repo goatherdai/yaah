@@ -46,6 +46,7 @@ tool_colors:
   "copy": "#e6c384"
   "copy_tree": "#e6c384"
   "delete": "#e46876"
+  "delegate": "#7e9cd8"
   "diff": "#ffa066"
   "edit": "#e6c384"
   "file_info": "#98bb6c"
