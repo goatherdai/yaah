@@ -26,10 +26,13 @@ import (
 
 const (
 	// modelCatalogBudget bounds the single network round of model discovery.
-	// A provider endpoint that is slow or unreachable must not hold up a
-	// surface, so the fetch is abandoned at the deadline and the catalog
-	// keeps whatever config already declares.
-	modelCatalogBudget = 2 * time.Second
+	// Providers are fetched CONCURRENTLY (yaah-5p7y) under one shared
+	// deadline, so an early slow provider no longer consumes the budget left
+	// for later ones; 5s covers a three-request probe chain over a
+	// transcontinental link. A provider endpoint that is slow or unreachable
+	// must not hold up a surface, so the fetch is abandoned at the deadline
+	// and the catalog keeps whatever config already declares.
+	modelCatalogBudget = 5 * time.Second
 
 	// modelCatalogWait bounds how long a request-path caller waits for a
 	// discovery attempt that is already running. Discovery keeps going in
