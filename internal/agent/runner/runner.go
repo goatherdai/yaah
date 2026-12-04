@@ -120,6 +120,13 @@ type DelegateToolOpts struct {
 	// Nil when tracing is off.
 	TraceStore pipeline.TraceSink
 
+	// Transcripts reads a durable attempt transcript back by fact id, which is
+	// what a continue_from dispatch reseeds from (yaah-szyp). It is the concrete
+	// store reader, separate from TraceStore above because the sink can only
+	// append: reading a transcript needs the store's read API. Nil leaves
+	// continue_from refused with its own message.
+	Transcripts dispatch.TranscriptSource
+
 	// GuardCheck is the supervision service's blocking pre-dispatch
 	// check (adoption plan B2), passed through to every sub-agent loop's
 	// pipeline: a non-empty reason denies the tool call before
@@ -344,6 +351,7 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 			WorktreeRoot:      worktreeRoot,
 			WorktreeBootstrap: opts.RetainedBootstrap,
 			Proposals:         proposals,
+			Transcripts:       opts.Transcripts,
 			World:             opts.SubCfg.World,
 			WorldForRole: func(role string) string {
 				if rc, ok := opts.SubCfg.Roles[role]; ok {

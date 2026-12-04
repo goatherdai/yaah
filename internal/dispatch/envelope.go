@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -300,6 +301,7 @@ func (e *proposalEnvelope) finalize() {
 	e.SetAttempts()
 	e.SetProposalArtifacts()
 	e.SetRecovery()
+	e.applyTranscriptRecovery()
 	e.SetFailureClass()
 	if e.Status == EnvelopeStatusSealFailed {
 		// A failed seal is not a redispatch candidate: the durable artifact
@@ -308,6 +310,31 @@ func (e *proposalEnvelope) finalize() {
 		e.Recovery = &ResultRecovery{
 			Recommended: "inspect the failed-seal proposal with proposal show, then recover it (or discard it explicitly); do not auto-redispatch",
 		}
+	}
+}
+
+// applyTranscriptRecovery rewrites the recovery advice around the durable
+// conversation the attempt left behind (yaah-szyp). A retry clause that says
+// "dispatch again" is the wrong advice when the conversation survived: the
+// findings are still there, and continue_from spends them instead of paying for
+// the same exploration twice. An omitted (over-cap) conversation is the case the
+// envelope must be honest about — nothing was kept, so a redispatch really is
+// the only route.
+func (e *proposalEnvelope) applyTranscriptRecovery() {
+	if e.Recovery == nil {
+		return
+	}
+	switch {
+	case e.TranscriptID != "":
+		route := fmt.Sprintf("continue this dispatch's conversation with delegate continue_from: %q — it re-runs the report lane seeded from the retained transcript, on a fresh worktree at the parent's current state (not the stopped attempt's worktree, whose edits are gone)", e.TranscriptID)
+		e.Recovery.Retryable = true
+		if e.Recovery.Recommended == "" {
+			e.Recovery.Recommended = route
+			return
+		}
+		e.Recovery.Recommended += "; " + route
+	case e.TranscriptOmitted:
+		e.Recovery.Recommended = strings.TrimSpace(e.Recovery.Recommended + " the captured conversation was too large to retain durably, so it cannot be continued: dispatching again is the only route")
 	}
 }
 
@@ -476,6 +503,8 @@ func (r DispatchResult) Envelope() ProposalEnvelope {
 	env.StopReason = stopReasonForStatus(r.Status)
 	env.Error = errorString(r.Err)
 	env.Partial = strings.TrimSpace(r.Partial) != ""
+	env.TranscriptID = r.TranscriptID
+	env.TranscriptOmitted = r.TranscriptOmitted
 	if r.Timeout > 0 {
 		env.Timeout = r.Timeout.String()
 	}

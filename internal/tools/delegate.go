@@ -260,7 +260,8 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 	strict, err := DecodeStrictObject("delegate", args,
 		"description", "prompt", "role", "timeout_seconds", "max_iterations",
 		"max_turns", "json_mode", "output_limit", "background", "seed_from",
-		"seed_mode", "provider", "model", "supervise", "base_ref", "work_unit")
+		"seed_mode", "provider", "model", "supervise", "base_ref", "work_unit",
+		"continue_from")
 	if err != nil {
 		return "", err
 	}
@@ -300,6 +301,7 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 		SeedFrom       string `json:"seed_from"`
 		SeedMode       string `json:"seed_mode"`
 		BaseRef        string `json:"base_ref"`
+		ContinueFrom   string `json:"continue_from"`
 		WorkUnit       string `json:"work_unit"`
 		Provider       string `json:"provider"`
 		Model          string `json:"model"`
@@ -385,6 +387,7 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 		SeedFrom:       params.SeedFrom,
 		SeedMode:       params.SeedMode,
 		BaseRef:        params.BaseRef,
+		ContinueFrom:   params.ContinueFrom,
 		Provider:       params.Provider,
 		Model:          params.Model,
 		WorkUnitID:     workUnitID,

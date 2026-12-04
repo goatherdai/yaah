@@ -587,6 +587,27 @@ instead of a Go error, so the parent can retry, continue, or report. The role
 and resolved budget tell the orchestrator which timeout to raise; any partial
 output is surfaced alongside the error.
 
+The **report lane** keeps a little more than the partial: a report dispatch
+(a role declaring `output: report`) that stops early persists the conversation
+it captured — `persistProposalTranscript` before the world is torn down, on a
+`context.WithoutCancel` — and the envelope carries it as `transcript_id`, with
+`transcript_omitted` when the conversation exceeded the 8 MiB durable cap and
+was dropped rather than truncated. `recovery.recommended` then names the
+continuation route, and `delegate continue_from: "<transcript_id>"` re-enters
+the SAME report lane with `SubAgentParams.SeedMessages` set from the transcript
+and a fresh basis from `parent.CaptureWorkspace` (`freshForkSeed` +
+`forkOptionsFor`, so the single fork-construction site holds), the prompt
+replaced by the wrap-up ask and wrapped in `withWorkspaceNotice` — the
+continuation's world is the parent's CURRENT tree, never the timed-out
+attempt's worktree. The read half of the transcript is
+`internal/dispatch/retained_transcript.go`: the kernel `ScopeManager` can only
+write one, so the fact (`goatherd.attempt.transcript.v1`) is read back through
+`SQLiteTraceStore.ReadFact` + `GetBlob` with its sha256 digest verified, and the
+reader reaches the lane as `RetainedRuntime.Transcripts`
+(`dispatch.NewTraceTranscriptSource(st.traceStore)` in the composition root).
+Consume-once is a host-side claim on the session's `ProposalRegistry`
+(`claimTranscript`/`consumeTranscript`), in-process only by design.
+
 ### Parallel dispatch and concurrency cap
 
 Multiple `delegate` calls in one turn are dispatched concurrently by
