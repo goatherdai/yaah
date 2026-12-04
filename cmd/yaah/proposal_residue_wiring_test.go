@@ -52,7 +52,10 @@ func TestProposalResidueScanReadsRetainedRepo(t *testing.T) {
 	}
 	t.Cleanup(func() { store.Close(ctx) })
 
-	scan := proposalResidueScan(cfg, store, janitor.SweepOptions{})
+	// Empty session id + nil db scopes to nothing-but-deleted-residue: the
+	// deleted-session entry survives the owner filter, which is what this test
+	// proves (the retained-repo resolution, not the session scoping).
+	scan := proposalResidueScan(cfg, store, janitor.SweepOptions{}, "", nil)
 
 	// The tool passes runtime.RepoPath — here a work-unit root worktree, which
 	// in a real work-unit session is NOT the retained repo. The scan must read

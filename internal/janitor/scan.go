@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	shepherdtrace "github.com/goatherdai/goatherd-kernel"
@@ -47,6 +48,24 @@ type ScanOptions struct {
 	// Sweep is the age and force configuration `janitor run` would use, so a
 	// scan's verdicts are judged by the same gate.
 	Sweep SweepOptions
+	// Owners, when non-nil, scopes the listing to the trace owners the CALLER
+	// may see (its session id plus the sub-agent owners it spawned). It is
+	// applied only by ResidueJSON (the model-facing `residue` action), never by
+	// the repo-wide CLI scan (`yaah janitor scan` / `run`), which leaves it nil.
+	//
+	// The boundary it draws (yaah-8esy PR-B review MEDIUM, session isolation):
+	// a live scope's worktree finding carries the owning scope's id in ScopeID,
+	// so an unfiltered listing lets a model in one session read another LIVE
+	// session's worktree paths, scope ids and proposal ids — bypassing the
+	// per-session proposal registry (yaah-yox). With Owners set, a live-scope
+	// finding is kept only when its owner is in Owners. Deleted-session residue
+	// (owner gone from the trace, so no live session owns it) and repo-level
+	// proposal-artifact directories (filesystem janitor residue, not a live
+	// session's private state) are kept: they leak no other LIVE session's
+	// state. Ownerless live findings (adopted/quarantined carry no ScopeID) are
+	// dropped when scoped — the safe direction, since they cannot be attributed
+	// to the caller.
+	Owners map[string]bool
 }
 
 // Scan classifies a repository's dispatch residue and reconciles every
@@ -91,15 +110,26 @@ func Scan(ctx context.Context, opts ScanOptions) (*Report, error) {
 		return nil, fmt.Errorf("classify: %w", err)
 	}
 	reclaimable := make(map[string]bool, len(targets))
+	targetBytes := make(map[string]int64, len(targets))
 	report.ReclaimableBytes, report.TotalBytes = 0, 0
 	for _, t := range targets {
 		reclaimable[t.Path] = true
+		targetBytes[t.Path] = t.Bytes
 		report.ReclaimableBytes += t.Bytes
 	}
 	for i := range report.Findings {
 		f := &report.Findings[i]
 		if f.Kind == KindScratch {
 			continue
+		}
+		// A deleted-session-residue finding is reported without walking the
+		// directory (yaah-8esy PR-B review LOW: the scan phase must not
+		// dirSize every ledger entry, live ones included). Its size is only
+		// known when the collector selected it after the age/provenance/
+		// liveness gates, so take that lazily-measured value and leave a
+		// report-only (live/unproven) row at 0 rather than walking it here.
+		if f.Kind == KindDeletedSessionResidue {
+			f.Bytes = targetBytes[f.Path]
 		}
 		report.TotalBytes += f.Bytes
 		f.SafeToDelete = reclaimable[f.Path]
@@ -140,6 +170,23 @@ func ResidueJSON(ctx context.Context, opts ScanOptions, offset, limit int) (json
 	if err != nil {
 		return nil, err
 	}
+	// Scope the model-facing listing to the caller's own trace owners so a
+	// session cannot read another LIVE session's residue (yaah-8esy PR-B
+	// review MEDIUM). The CLI scan leaves opts.Owners nil and stays repo-wide.
+	if opts.Owners != nil {
+		report.Findings = filterFindingsToOwners(report.Findings, opts.Owners)
+		report.TotalBytes, report.ReclaimableBytes = 0, 0
+		for i := range report.Findings {
+			f := &report.Findings[i]
+			if f.Kind == KindScratch {
+				continue
+			}
+			report.TotalBytes += f.Bytes
+			if f.SafeToDelete {
+				report.ReclaimableBytes += f.Bytes
+			}
+		}
+	}
 	entries := make([]residueEntry, 0, len(report.Findings))
 	for _, f := range report.Findings {
 		entries = append(entries, residueEntry{
@@ -178,6 +225,31 @@ func ResidueJSON(ctx context.Context, opts ScanOptions, offset, limit int) (json
 		payload.Note = "reclaimable_bytes counts only what `yaah janitor run` would act on today (past the age threshold); this action is read-only and reclaims nothing"
 	}
 	return json.Marshal(payload)
+}
+
+// filterFindingsToOwners keeps only the findings a calling session may see:
+// live-scope findings whose owning trace owner is in owners, plus the classes
+// that are not another live session's private state — deleted-session residue
+// (its owner is gone from the trace, so no live session owns it) and
+// repo-level proposal-artifact directories (filesystem janitor residue). A
+// live finding with no attributable owner (adopted/quarantined carry no
+// ScopeID) is dropped: it cannot be proven to be the caller's, and leaking it
+// is the failure this filter exists to prevent.
+func filterFindingsToOwners(findings []Finding, owners map[string]bool) []Finding {
+	kept := make([]Finding, 0, len(findings))
+	for _, f := range findings {
+		switch f.Kind {
+		case KindDeletedSessionResidue, KindProposalArtifact:
+			kept = append(kept, f)
+			continue
+		}
+		owner := strings.TrimPrefix(f.ScopeID, "scope:")
+		if owner == "" || !owners[owner] {
+			continue
+		}
+		kept = append(kept, f)
+	}
+	return kept
 }
 
 // residueEntry is one finding as the `residue` action reports it. Fields

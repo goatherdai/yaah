@@ -98,11 +98,15 @@ func ownerGone(ctx context.Context, store *shepherdtrace.SQLiteTraceStore, owner
 func ScanDeletedSessionResidue(ctx context.Context, store *shepherdtrace.SQLiteTraceStore, repoPath string) []Finding {
 	var out []Finding
 	for _, e := range orphanedResidue(ctx, store, repoPath) {
+		// Bytes is left at 0 here: the scan reports the entry without walking
+		// the directory. A live registered worktree must not be walked just to
+		// report a size, so the size is filled lazily by Scan from the
+		// collector's age/provenance/liveness-gated target set — 0 only for a
+		// report-only (live/unproven) row (yaah-8esy PR-B review LOW).
 		f := Finding{
 			Kind:    KindDeletedSessionResidue,
 			Path:    e.Path,
 			ScopeID: e.Owner,
-			Bytes:   dirSize(e.Path),
 			ModTime: modTime(e.Path),
 			Repo:    e.Repo,
 			Reason: fmt.Sprintf("the session that recorded this worktree was deleted, so its trace owner %s no longer exists — %s",

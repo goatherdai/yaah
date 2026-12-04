@@ -1981,13 +1981,44 @@ func registerWakeTools(st *loopInfraStage, tr *toolRegistryStage, oneShot bool) 
 // repository. The repoPath argument the tool passes is therefore deliberately
 // ignored: writer and reader agree on the configured repo (yaah-8esy PR-B
 // review MEDIUM).
-func proposalResidueScan(cfg *config.Config, store *kerneltrace.SQLiteTraceStore, sweep janitor.SweepOptions) func(ctx context.Context, repoPath string, offset, limit int) (json.RawMessage, error) {
+//
+// The listing is ALSO scoped to the calling session's trace owners (yaah-8esy
+// PR-B review MEDIUM, session isolation): in a shared-trace multi-session
+// backend a model must not read another LIVE session's worktree paths, scope
+// ids or proposal ids. Deleted-session residue and repo-level proposal
+// artifacts are not another live session's private state and stay reported;
+// see janitor.ScanOptions.Owners for the exact boundary.
+func proposalResidueScan(cfg *config.Config, store *kerneltrace.SQLiteTraceStore, sweep janitor.SweepOptions, sessionID string, db *memory.DB) func(ctx context.Context, repoPath string, offset, limit int) (json.RawMessage, error) {
 	repoPath := retainedRepoPath(cfg)
+	// The owners set is resolved lazily at call time: sub-agent owners are
+	// recorded as dispatches run, so a set computed once at wiring would miss
+	// the children spawned later in the session.
 	return func(ctx context.Context, _ string, offset, limit int) (json.RawMessage, error) {
+		owners := sessionOwnerSet(sessionID, db)
 		return janitor.ResidueJSON(ctx, janitor.ScanOptions{
-			Store: store, RepoPath: repoPath, Sweep: sweep,
+			Store: store, RepoPath: repoPath, Sweep: sweep, Owners: owners,
 		}, offset, limit)
 	}
+}
+
+// sessionOwnerSet returns the trace owners a calling session may see residue
+// for: the session id itself (the main agent's trace owner) plus every
+// sub-agent owner recorded for it. A nil db or empty session id yields an
+// empty-but-non-nil set, so the listing is scoped to nothing the caller cannot
+// prove it owns rather than falling back to the repo-wide view.
+func sessionOwnerSet(sessionID string, db *memory.DB) map[string]bool {
+	owners := map[string]bool{}
+	if sessionID != "" {
+		owners[sessionID] = true
+	}
+	if db != nil && sessionID != "" {
+		if subs, err := db.TraceOwnersForSession(sessionID); err == nil {
+			for _, o := range subs {
+				owners[o] = true
+			}
+		}
+	}
+	return owners
 }
 
 // registerSubAgentTools registers the tools that ride the infrastructure above:
@@ -2079,7 +2110,7 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			if sweep, serr := janitorSweepOptions(cfg, false); serr != nil {
 				slog.Warn("proposal residue action unavailable: janitor sweep options invalid", "err", serr)
 			} else {
-				residueScan = proposalResidueScan(cfg, st.traceStore, sweep)
+				residueScan = proposalResidueScan(cfg, st.traceStore, sweep, st.sessionID, tr.db)
 			}
 			tr.reg.Register(&dispatch.ProposalTool{
 				Proposals:   defaultProposals,

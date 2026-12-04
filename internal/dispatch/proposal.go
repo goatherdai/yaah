@@ -378,10 +378,20 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 		// and it advertises no reclaim verb — reclamation stays `yaah janitor
 		// run`, behind its own age, provenance and liveness gates (yaah-8esy
 		// PR-B).
-		if t.ResidueScan == nil || runtime == nil || runtime.RepoPath == "" {
-			return "", fmt.Errorf("proposal: residue needs the session retained runtime and its trace wiring — runner.NewDelegateTool wires both")
+		// The scan is the real requirement: it resolves and scans the
+		// configured retained repository itself, so the runtime (and its
+		// RepoPath, which the scan deliberately ignores) is not needed here.
+		// Guarding on runtime.RepoPath was misleading — it made a working scan
+		// look unconfigured whenever the runtime differed from the scanned
+		// repo (yaah-8esy PR-B review LOW).
+		if t.ResidueScan == nil {
+			return "", fmt.Errorf("proposal: residue needs the session's janitor scan wiring — runner.NewDelegateTool wires it")
 		}
-		payload, err := t.ResidueScan(ctx, runtime.RepoPath, raw.ResidueOffset, raw.ResidueLimit)
+		repoArg := ""
+		if runtime != nil {
+			repoArg = runtime.RepoPath
+		}
+		payload, err := t.ResidueScan(ctx, repoArg, raw.ResidueOffset, raw.ResidueLimit)
 		if err != nil {
 			return "", fmt.Errorf("proposal: residue: %w", err)
 		}
