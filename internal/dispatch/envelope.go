@@ -312,8 +312,10 @@ func (e *proposalEnvelope) finalize() {
 }
 
 // RecoveryFor derives retryable/recommended from a stop_reason. Budget and
-// deadline stops are retryable through continue/fork (the sealed work survives);
-// a cancelled or provider-errored run is worth re-dispatching; completed and
+// deadline stops on a sealed proposal are retryable through continue/fork (the
+// sealed work survives); a report-lane run keeps only what its envelope
+// carries, so the advice must not promise continue/fork unconditionally.
+// A cancelled or provider-errored run is worth re-dispatching; completed and
 // halted runs are not automatically repeatable.
 func RecoveryFor(stopReason string) *ResultRecovery {
 	r := &ResultRecovery{}
@@ -326,7 +328,7 @@ func RecoveryFor(stopReason string) *ResultRecovery {
 		r.Recommended = "the provider truncated the final answer at max_tokens: continue or fork the proposal, or dispatch again with a smaller output_limit and a tighter ask"
 	case "timeout":
 		r.Retryable = true
-		r.Recommended = "the run hit its wall-clock budget: dispatch again with a larger timeout_seconds, or continue or fork the proposal"
+		r.Recommended = "the run hit its wall-clock budget: dispatch again with a larger timeout_seconds or a tighter ask; if the dispatch sealed a proposal, continue or fork it instead"
 	case "stuck":
 		r.Retryable = true
 		r.Recommended = "the child went silent and the stuck-child watchdog killed it: dispatch again — a repeat points at the provider or the prompt"

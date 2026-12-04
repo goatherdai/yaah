@@ -56,3 +56,39 @@ func TestLoop_RunKeepsPartialContentOnDeadline(t *testing.T) {
 		}
 	}
 }
+
+// TestLastAssistantText pins the between-turns deadline partial (yaah-szyp):
+// when the deadline fires outside a completion, the loop keeps the model's
+// last completed text instead of discarding it, skipping assistant turns that
+// carried only tool calls.
+func TestLastAssistantText(t *testing.T) {
+	tests := []struct {
+		name string
+		msgs []types.Message
+		want string
+	}{
+		{"empty conversation", nil, ""},
+		{"no assistant message", []types.Message{{Role: "user", Content: "q"}}, ""},
+		{"last assistant text wins", []types.Message{
+			{Role: "assistant", Content: "first"},
+			{Role: "user", Content: "q"},
+			{Role: "assistant", Content: "second"},
+		}, "second"},
+		{"skips a tool-only assistant turn", []types.Message{
+			{Role: "assistant", Content: "analysis so far"},
+			{Role: "tool", Content: "tool result"},
+			{Role: "assistant", Content: ""},
+		}, "analysis so far"},
+		{"all assistant turns empty", []types.Message{
+			{Role: "assistant", Content: ""},
+			{Role: "assistant", Content: ""},
+		}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := lastAssistantText(tc.msgs); got != tc.want {
+				t.Errorf("lastAssistantText = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

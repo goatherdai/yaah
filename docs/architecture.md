@@ -478,7 +478,7 @@ Each sub-agent runs under a **role** that selects its tool set and default limit
 
 | Role | Iterations | Turns (floor) | Timeout | Tools |
 |---|---|---|---|---|
-| `analyst` (Jack) | 75 | 24 (5) | 600s | read/search/web + shell, git, diff, go_outline |
+| `analyst` (Jack) | 75 | 24 (5) | 1200s | read/search/web + shell, git, diff, go_outline |
 | `developer` (Charley) | 100 | 50 (6) | 900s | analyst set + write/edit/delete/patch + Go tools |
 | `tester` (Casey) | 30 | 8 (4) | 300s | read/search + shell + go_test + git/diff |
 | `reviewer` (Tim) | 25 | 12 (8) | 600s | read/search + git/diff/staticcheck; no shell or web |
@@ -578,7 +578,7 @@ view. Role colors come from `Theme.RoleHex` in
 
 `DelegateTool.Execute` (`internal/tools/delegate.go`) wraps the runner call
 in `context.WithTimeout`. The effective timeout resolves in this order:
-per-call `timeout_seconds` (values above 600 are clamped), per-role
+per-call `timeout_seconds` (values above 1800 are clamped), per-role
 `agents.subagent.roles.<role>.timeout`, the role file's `timeout`, then
 `agents.subagent.default_timeout`. On deadline or cancellation the tool
 returns a structured JSON result

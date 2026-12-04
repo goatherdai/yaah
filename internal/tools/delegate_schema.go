@@ -22,6 +22,12 @@ const superviseParamDescription = "Optional per-dispatch supervision override. U
 // internal/prompts/tools/delegate.md carries the human-facing restatement.
 const baseRefParamDescription = "Optional ref (branch, tag or commit) to seed this dispatch's world from, resolved in the PARENT repository before the worktree exists, instead of the parent's workspace at dispatch time. The dispatch starts at that commit and its delta is measured against it. An alternative basis source to seed_from, never a modifier of it: passing both is refused. Worktree lane only (proposal or report). A base_ref proposal settles with apply whenever the ref names a commit other than the parent's HEAD, because select fails closed against a basis that is not the parent's HEAD (a base_ref naming HEAD stays selectable, but only while the parent's working tree still matches that commit: a ref carries no uncommitted state, so a pending edit makes select fail closed there too); apply lands when the parent's current content on the proposal's own paths still matches that basis (a content comparison, not a commit-time one), so a basis behind HEAD, or divergence that predates the dispatch, can be refused as a path overlap — correctly. A ref that is not already present locally cannot be used — a dispatch cannot fetch."
 
+// timeoutParamDescription is the "timeout_seconds" parameter's schema text,
+// derived from maxDispatchTimeoutSeconds so the number in the prose cannot
+// drift from the enforced ceiling — the same one-source reason
+// superviseParamDescription exists.
+var timeoutParamDescription = fmt.Sprintf("Optional wall-clock cap in seconds for the whole dispatch. 0 or omitted uses the role's configured timeout; values above %d are clamped.", maxDispatchTimeoutSeconds)
+
 func (t *DelegateTool) Schema() json.RawMessage {
 	known := t.roleNames()
 	if len(known) > 0 {
@@ -34,7 +40,7 @@ func (t *DelegateTool) Schema() json.RawMessage {
 			"prompt": {"type": "string", "description": "The task for the sub-agent to perform autonomously"},
 			"role": {"type": "string", "description": "Sub-agent role selecting its tool set and limits. Required. Use list_subagents to see available roles."},
 			"max_iterations": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Optional iteration cap. Prefer omitting — roles carry tuned budgets, and the value cannot go below the role's min_iterations."},
-			"timeout_seconds": {"type": "integer", "minimum": 0, "maximum": 600, "description": "Optional wall-clock cap in seconds for the whole dispatch. 0 or omitted uses the role's configured timeout; values above 600 are clamped."},
+			"timeout_seconds": {"type": "integer", "minimum": 0, "maximum": ` + fmt.Sprintf("%d", maxDispatchTimeoutSeconds) + `, "description": "` + timeoutParamDescription + `"},
 			"max_turns": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Optional soft cap on tool-using turns. Prefer omitting — the role knows its own budget, and the value cannot go below the role's min_turns."},
 			"json_mode": {"type": "boolean", "description": "Request structured JSON output from the sub-agent."},
 			"output_limit": {"type": "integer", "minimum": 1024, "description": "Optional byte cap on the sub-agent's final report."},
@@ -151,8 +157,8 @@ func BuildDelegateSchemaFiltered(roleNames []string, roleDescriptions map[string
 			"timeout_seconds": map[string]any{
 				"type":        "integer",
 				"minimum":     0,
-				"maximum":     600,
-				"description": "Optional wall-clock cap in seconds for the whole dispatch. 0 or omitted uses the role's configured timeout; values above 600 are clamped.",
+				"maximum":     maxDispatchTimeoutSeconds,
+				"description": timeoutParamDescription,
 			},
 			"max_turns": map[string]any{
 				"type":        "integer",

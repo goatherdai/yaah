@@ -514,14 +514,22 @@ func formatDispatchResult(res dispatch.DispatchResult) (string, error) {
 // or context overflow.
 const maxDelegatePromptBytes = 64 << 10
 
+// maxDispatchTimeoutSeconds is the ceiling for a model-supplied
+// timeout_seconds. One const, three consumers (the clamp and both schema
+// builders) so the advertised window and the enforced one cannot drift.
+// 1800 matches the go_test ceiling: a full-budget analyst (24 turns at
+// 15-30s/turn) must fit its wall clock without the orchestrator guessing
+// max_turns (yaah-szyp).
+const maxDispatchTimeoutSeconds = 1800
+
 // clampTimeoutSeconds caps the model-supplied timeout at the schema's
-// 600s maximum so a runaway or injected value cannot pin a sub-agent
-// open indefinitely. Any positive value below the maximum is honoured
-// as-is; 0 means "use the role default" and is preserved, matching the
-// schema's advertised 0–600 window.
+// maximum so a runaway or injected value cannot pin a sub-agent open
+// indefinitely. Any positive value below the maximum is honoured as-is;
+// 0 means "use the role default" and is preserved, matching the schema's
+// advertised window.
 func clampTimeoutSeconds(v int) int {
-	if v > 600 {
-		return 600
+	if v > maxDispatchTimeoutSeconds {
+		return maxDispatchTimeoutSeconds
 	}
 	if v < 0 {
 		return 0

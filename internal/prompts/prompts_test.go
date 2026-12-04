@@ -810,7 +810,7 @@ func TestSubAgentUnavailableTools(t *testing.T) {
 
 func TestIdentityPromptDocumentsDelegateOverrides(t *testing.T) {
 	for _, want := range []string{
-		"`timeout_seconds` (0-600",
+		"`timeout_seconds` (0-1800",
 		"`output_limit`",
 		"`background`",
 	} {

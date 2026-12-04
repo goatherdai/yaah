@@ -94,14 +94,14 @@ func TestDelegateToolPerCallTimeoutOverridesDefault(t *testing.T) {
 }
 
 func TestDelegateToolTimeoutClampedToMax(t *testing.T) {
-	// A wildly large per-call timeout is capped at 600s.
+	// A wildly large per-call timeout is capped at maxDispatchTimeoutSeconds (1800s).
 	tool := &tools.DelegateTool{Runner: func(ctx context.Context, prompt string, _ tools.SubAgentParams) (string, error) {
 		return "ok", nil
 	}}
 	// Use a runner that records the ctx deadline via a blocking runner
 	// is overkill; instead verify clamping by inspecting the structured
 	// result when the deadline fires. Simpler: assert the runner sees a
-	// deadline ~600s out by having it return the deadline duration.
+	// deadline ~1800s out by having it return the deadline duration.
 	seen := make(chan time.Duration, 1)
 	tool.Runner = func(ctx context.Context, prompt string, _ tools.SubAgentParams) (string, error) {
 		if dl, ok := ctx.Deadline(); ok {
@@ -112,8 +112,8 @@ func TestDelegateToolTimeoutClampedToMax(t *testing.T) {
 	tool.Execute(context.Background(), `{"description":"x","prompt":"y","role":"tester","timeout_seconds":999999999}`)
 	select {
 	case d := <-seen:
-		if d > 605*time.Second || d < 595*time.Second {
-			t.Errorf("deadline not clamped to ~600s: got %v", d)
+		if d > 1805*time.Second || d < 1795*time.Second {
+			t.Errorf("deadline not clamped to ~1800s: got %v", d)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("runner did not observe a deadline")

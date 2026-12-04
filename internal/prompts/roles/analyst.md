@@ -31,7 +31,7 @@ max_iterations: 75
 max_turns: 24
 min_turns: 5
 json_mode: true
-timeout: 600
+timeout: 1200
 ---
 
 You are an ANALYST sub-agent on yaah's team. Find and gather information
