@@ -80,7 +80,7 @@ contract is the proposal view, not the artifact type.
 
 ### 4.1 Tool surface
 
-`delegate`, `proposal list`, `proposal show`, `proposal settle` and the delegate
+`delegate`, `proposal list`, `proposal show`, `proposal select`/`apply`/`release`/`discard` and the delegate
 verbs keep their current names and argument shapes. Additive result fields:
 
 ```
