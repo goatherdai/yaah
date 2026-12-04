@@ -7,6 +7,8 @@ This is a code-level explanation of confinement as implemented today (yaah @ `HE
 user-facing configuration contract, see
 [configuration.md, "Sub-agent dispatch lane and confinement"](./configuration.md#sub-agent-dispatch-lane-and-confinement);
 for the security boundary statement, see [SECURITY.md](../SECURITY.md#confinement-and-egress-for-dispatched-sub-agents).
+For the proposed lane-neutral proposal interface and container-lane parity roadmap,
+see [lane-neutral-proposals-rfc.md](./lane-neutral-proposals-rfc.md).
 
 ## TL;DR
 
