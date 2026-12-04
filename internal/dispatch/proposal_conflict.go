@@ -70,9 +70,23 @@ const (
 	// without limit. A larger file falls back to path-only classification.
 	proposalWorktreeMaxHashBytes = 32 << 20
 
-	// proposalConflictViewMaxBytes bounds each base/current/proposed excerpt
-	// carried by show/list for a divergent path.
+	// proposalConflictViewMaxBytes bounds each base/current/proposed WINDOW
+	// carried by show/list for a divergent path. The window is centred on the
+	// first line where the base and the proposal differ (see windowProposalViews)
+	// rather than being a raw whole-file prefix, so the byte budget buys the
+	// divergence and its context instead of the file's first bytes (yaah-9w01).
 	proposalConflictViewMaxBytes = 4 << 10
+
+	// proposalConflictReadMaxBytes bounds how much of a side is read to LOCATE
+	// the divergence. It is larger than the emitted window because the first
+	// differing line can sit well past the first 4 KiB; the emitted text is
+	// still capped to proposalConflictViewMaxBytes. A side larger than this is
+	// reported as "too large to excerpt" rather than read without limit.
+	proposalConflictReadMaxBytes = 256 << 10
+
+	// proposalConflictContextLines is how many lines of unchanged context the
+	// divergence window shows on each side of the first differing line.
+	proposalConflictContextLines = 3
 )
 
 // proposalChange is one normalized path change with the metadata needed to
@@ -102,13 +116,22 @@ type proposalConflict struct {
 }
 
 // proposalConflictDetail is one proposal's side of one conflicting path.
+//
+// Base/Current/Proposed are a divergence-centred WINDOW, not the whole file: the
+// text around the first line where base and proposed differ. FirstDiffLine is
+// that line (1-based, 0 when no difference could be located), ContextHeadLine is
+// the line the window starts at, and DivergenceInWindow reports that the located
+// difference fell inside the emitted window rather than being cut away.
 type proposalConflictDetail struct {
-	ProposalID string `json:"proposal_id"`
-	Path       string `json:"path"`
-	Base       string `json:"base,omitempty"`
-	Current    string `json:"current,omitempty"`
-	Proposed   string `json:"proposed,omitempty"`
-	Note       string `json:"note,omitempty"`
+	ProposalID         string `json:"proposal_id"`
+	Path               string `json:"path"`
+	Base               string `json:"base,omitempty"`
+	Current            string `json:"current,omitempty"`
+	Proposed           string `json:"proposed,omitempty"`
+	FirstDiffLine      int    `json:"first_diff_line,omitempty"`
+	ContextHeadLine    int    `json:"context_head_line,omitempty"`
+	DivergenceInWindow bool   `json:"divergence_in_window,omitempty"`
+	Note               string `json:"note,omitempty"`
 }
 
 type proposalBaseView struct {
@@ -354,13 +377,17 @@ func attachProposalConflictDetails(ctx context.Context, conflicts []proposalConf
 				current, currentNote := p.parentCurrentContentView(ctx, path)
 				proposed, proposedNote := p.proposalContentView(ctx, path)
 				note := strings.Join(nonEmpty([]string{baseNote, currentNote, proposedNote}), "; ")
+				win := windowProposalViews(base, current, proposed)
 				details = append(details, proposalConflictDetail{
-					ProposalID: id,
-					Path:       path,
-					Base:       base,
-					Current:    current,
-					Proposed:   proposed,
-					Note:       note,
+					ProposalID:         id,
+					Path:               path,
+					Base:               win.base,
+					Current:            win.current,
+					Proposed:           win.proposed,
+					FirstDiffLine:      win.firstDiffLine,
+					ContextHeadLine:    win.contextHeadLine,
+					DivergenceInWindow: win.inWindow,
+					Note:               note,
 				})
 			}
 		}
@@ -377,6 +404,105 @@ func nonEmpty(values []string) []string {
 		}
 	}
 	return out
+}
+
+// proposalWindowedViews is a divergence-centred window over one conflicting
+// path: the same line range taken from the base, the parent's current content,
+// and the proposal's content, plus where the divergence sits.
+type proposalWindowedViews struct {
+	base            string
+	current         string
+	proposed        string
+	firstDiffLine   int
+	contextHeadLine int
+	inWindow        bool
+}
+
+// windowProposalViews builds a window centred on the first line where the base
+// and the proposal differ, showing proposalConflictContextLines of context on
+// each side, taken from all three sides at the SAME line range so a reader can
+// line them up. When base and proposal match line for line (which a conflict
+// should not produce, but a parent-drift on an otherwise-unchanged path might),
+// it falls back to the first base-versus-current difference. Each emitted view
+// is capped to proposalConflictViewMaxBytes; the raw inputs are already bounded
+// by proposalConflictReadMaxBytes upstream.
+func windowProposalViews(baseText, currText, propText string) proposalWindowedViews {
+	baseLines := strings.Split(baseText, "\n")
+	currLines := strings.Split(currText, "\n")
+	propLines := strings.Split(propText, "\n")
+
+	first := firstDifferingLine(baseLines, propLines)
+	if first < 0 {
+		first = firstDifferingLine(baseLines, currLines)
+	}
+	head := 0
+	if first >= 0 {
+		head = first - proposalConflictContextLines
+		if head < 0 {
+			head = 0
+		}
+	}
+	tail := head + 2*proposalConflictContextLines + 1
+
+	win := proposalWindowedViews{
+		base:     capConflictWindow(joinWindowLines(baseLines, head, tail)),
+		current:  capConflictWindow(joinWindowLines(currLines, head, tail)),
+		proposed: capConflictWindow(joinWindowLines(propLines, head, tail)),
+	}
+	if first >= 0 {
+		win.firstDiffLine = first + 1
+		win.contextHeadLine = head + 1
+		win.inWindow = first >= head && first < tail
+	}
+	return win
+}
+
+// firstDifferingLine returns the 0-based index of the first line where a and b
+// differ, treating a missing line as empty, or -1 when they match for the whole
+// length of the longer side.
+func firstDifferingLine(a, b []string) int {
+	n := len(a)
+	if len(b) > n {
+		n = len(b)
+	}
+	for i := 0; i < n; i++ {
+		var av, bv string
+		if i < len(a) {
+			av = a[i]
+		}
+		if i < len(b) {
+			bv = b[i]
+		}
+		if av != bv {
+			return i
+		}
+	}
+	return -1
+}
+
+// joinWindowLines joins lines[head:tail] (clamped) back into text. A head past
+// the end yields the empty string.
+func joinWindowLines(lines []string, head, tail int) string {
+	if head >= len(lines) {
+		return ""
+	}
+	if tail > len(lines) {
+		tail = len(lines)
+	}
+	return strings.Join(lines[head:tail], "\n")
+}
+
+// capConflictWindow trims a window to proposalConflictViewMaxBytes on a rune
+// boundary.
+func capConflictWindow(s string) string {
+	if len(s) <= proposalConflictViewMaxBytes {
+		return s
+	}
+	s = s[:proposalConflictViewMaxBytes]
+	for len(s) > 0 && !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s
 }
 
 func (p *retainedProposal) baseContentViewCached(ctx context.Context, rel string, cache map[string]proposalBaseView) (string, string) {
@@ -413,7 +539,7 @@ func (p *retainedProposal) baseContentViewCached(ctx context.Context, rel string
 		view.note = "base unavailable"
 	case !ok:
 		view.note = "base missing"
-	case size > proposalConflictViewMaxBytes:
+	case size > proposalConflictReadMaxBytes:
 		view.note = "base too large to excerpt"
 	default:
 		cmd := exec.CommandContext(ctx, "git", "-C", p.repoPath, "show", tree+":"+rel)
@@ -493,7 +619,7 @@ func readWorkspaceExcerpt(ctx context.Context, ws Workspace, rel string) ([]byte
 	if !info.Mode().IsRegular() {
 		return nil, true, "non-regular file"
 	}
-	if info.Size() > proposalConflictViewMaxBytes {
+	if info.Size() > proposalConflictReadMaxBytes {
 		return nil, true, "file too large to excerpt"
 	}
 	data, err := ws.ReadFile(ctx, abs)
@@ -525,8 +651,8 @@ func proposalViewExcerpt(data []byte) (string, string) {
 		return "", fmt.Sprintf("binary file (%d bytes)", len(data))
 	}
 	note := ""
-	if len(data) > proposalConflictViewMaxBytes {
-		data = data[:proposalConflictViewMaxBytes]
+	if len(data) > proposalConflictReadMaxBytes {
+		data = data[:proposalConflictReadMaxBytes]
 		note = "excerpt truncated"
 	}
 	for len(data) > 0 && !utf8.Valid(data) {

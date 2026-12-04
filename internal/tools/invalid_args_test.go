@@ -57,6 +57,8 @@ func TestInvalidArgumentMatrix(t *testing.T) {
 		{"git unknown action", &GitTool{}, `{"action":"explode"}`, "unsupported"},
 		{"go_mod add without module", NewGoModTool(), `{"action":"add"}`, "module"},
 		{"proposal strategy outside apply", &ProposalTool{}, `{"action":"list","strategy":"path-disjoint"}`, "only valid with apply"},
+		{"proposal diff_offset outside show", &ProposalTool{}, `{"action":"list","diff_offset":1}`, "only valid with show"},
+		{"proposal verbose outside list", &ProposalTool{}, `{"action":"show","verbose":true}`, "only valid with list"},
 		{"memory_add tags wrong type", &MemoryAddTool{}, `{"text":"x","tags":42}`, "tags"},
 		{"go_test packages looks like an option", NewGoTestTool(), `{"packages":"-exec=/tmp/x"}`, "refused"},
 		{"bisect missing action", NewBisectTool(), `{}`, "unknown action"},

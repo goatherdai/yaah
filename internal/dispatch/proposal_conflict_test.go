@@ -37,7 +37,7 @@ func TestProposalList_DivergentOverlapAndParentDrift(t *testing.T) {
 	writeTestFile(t, rt.RepoPath, "host-only.txt", "host change\n")
 
 	tool := &ProposalTool{Proposals: rt.Proposals}
-	out, err := tool.Execute(context.Background(), `{"action":"list"}`)
+	out, err := tool.Execute(context.Background(), `{"action":"list","verbose":true}`)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -137,7 +137,7 @@ func TestProposalList_IdenticalDuplicateIsNotConflict(t *testing.T) {
 	firstEnv := decodeProposalEnvelope(t, first)
 	secondEnv := decodeProposalEnvelope(t, second)
 
-	out, err := (&ProposalTool{Proposals: rt.Proposals}).Execute(context.Background(), `{"action":"list"}`)
+	out, err := (&ProposalTool{Proposals: rt.Proposals}).Execute(context.Background(), `{"action":"list","verbose":true}`)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -196,7 +196,7 @@ func TestProposalList_DeleteModify(t *testing.T) {
 		t.Fatalf("modify dispatch: %v", err)
 	}
 
-	out, err := (&ProposalTool{Proposals: rt.Proposals}).Execute(context.Background(), `{"action":"list"}`)
+	out, err := (&ProposalTool{Proposals: rt.Proposals}).Execute(context.Background(), `{"action":"list","verbose":true}`)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -243,7 +243,7 @@ func TestProposalList_PerPathInspectionFailure(t *testing.T) {
 		t.Fatalf("remove worktree file: %v", err)
 	}
 
-	out, err := (&ProposalTool{Proposals: rt.Proposals}).Execute(context.Background(), `{"action":"list"}`)
+	out, err := (&ProposalTool{Proposals: rt.Proposals}).Execute(context.Background(), `{"action":"list","verbose":true}`)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -286,7 +286,7 @@ func TestProposalList_WorktreeHashCap(t *testing.T) {
 		t.Fatalf("truncate worktree file: %v", err)
 	}
 
-	out, err := (&ProposalTool{Proposals: rt.Proposals}).Execute(context.Background(), `{"action":"list"}`)
+	out, err := (&ProposalTool{Proposals: rt.Proposals}).Execute(context.Background(), `{"action":"list","verbose":true}`)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -319,7 +319,7 @@ func TestProposalList_ParentOverlapIsTyped(t *testing.T) {
 	env := decodeProposalEnvelope(t, res)
 	writeTestFile(t, rt.RepoPath, "README.md", "# host version\n")
 
-	out, err := (&ProposalTool{Proposals: rt.Proposals}).Execute(context.Background(), `{"action":"list"}`)
+	out, err := (&ProposalTool{Proposals: rt.Proposals}).Execute(context.Background(), `{"action":"list","verbose":true}`)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -494,7 +494,7 @@ func TestProposalList_ContainerOverlapAndParentDrift(t *testing.T) {
 
 	writeTestFile(t, f.repo, "host-only.txt", "host change\n")
 
-	out, err := (&ProposalTool{Proposals: f.registry}).Execute(context.Background(), `{"action":"list"}`)
+	out, err := (&ProposalTool{Proposals: f.registry}).Execute(context.Background(), `{"action":"list","verbose":true}`)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -576,7 +576,7 @@ func TestProposalList_ContainerDeleteModify(t *testing.T) {
 	f.add(t, "proposal:modify", &GitDelta{Changes: []DeltaChange{{
 		Path: "README.md", Kind: deltaKindModify, Mode: 0o644, Content: []byte("# modified\n"),
 	}}})
-	out, err := (&ProposalTool{Proposals: f.registry}).Execute(context.Background(), `{"action":"list"}`)
+	out, err := (&ProposalTool{Proposals: f.registry}).Execute(context.Background(), `{"action":"list","verbose":true}`)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -723,4 +723,175 @@ func containsString(xs []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// TestProposalList_CompactDefaultAndVerbose pins the compact-list contract
+// (yaah-9w01): the default list omits each entry's `changes` and each
+// conflict's base/current/proposed detail views, sets DetailsAvailable and the
+// per-entry/list-level counts, and carries a note naming the `proposal show`
+// route; `verbose: true` restores the dropped content. The totals must equal
+// the actual list lengths.
+func TestProposalList_CompactDefaultAndVerbose(t *testing.T) {
+	runner := &sessionRunner{}
+	runner.sideEffect = func(call int, _ string) {
+		writeTestFile(t, runner.workdirFor(t, call), "README.md", fmt.Sprintf("# approach %d\n", call))
+	}
+	rt := newRetainedTestEnv(t, runner)
+	for i := 0; i < 2; i++ {
+		if _, err := StartRetainedRun(context.Background(), rt, fmt.Sprintf("attempt %d", i), SubAgentParams{Role: "worker"}, 0, false); err != nil {
+			t.Fatalf("dispatch %d: %v", i, err)
+		}
+	}
+	tool := &ProposalTool{Proposals: rt.Proposals}
+	list := func(args string) proposalListEnvelope {
+		t.Helper()
+		out, err := tool.Execute(context.Background(), args)
+		if err != nil {
+			t.Fatalf("list %s: %v", args, err)
+		}
+		var env proposalListEnvelope
+		if err := json.Unmarshal([]byte(out), &env); err != nil {
+			t.Fatalf("list result is not JSON: %v\n%s", err, out)
+		}
+		return env
+	}
+
+	compact := list(`{"action":"list"}`)
+	if compact.ProposalCount != len(compact.Proposals) || compact.ProposalCount != 2 {
+		t.Errorf("proposal_count = %d, len(proposals) = %d, want 2", compact.ProposalCount, len(compact.Proposals))
+	}
+	if compact.ConflictCount != len(compact.Conflicts) || compact.ConflictCount != 1 {
+		t.Errorf("conflict_count = %d, len(conflicts) = %d, want 1", compact.ConflictCount, len(compact.Conflicts))
+	}
+	if compact.Note == "" {
+		t.Errorf("the compact list must carry a note naming the proposal show route")
+	}
+	if len(compact.Conflicts) == 1 && len(compact.Conflicts[0].Details) != 0 {
+		t.Errorf("the compact list must drop the global conflict detail views, got %d", len(compact.Conflicts[0].Details))
+	}
+	for _, s := range compact.Proposals {
+		if len(s.Changes) != 0 {
+			t.Errorf("summary %s changes = %+v, want none in the compact list", s.ProposalID, s.Changes)
+		}
+		if s.ConflictCount != 1 {
+			t.Errorf("summary %s conflict_count = %d, want 1", s.ProposalID, s.ConflictCount)
+		}
+		if !s.DetailsAvailable {
+			t.Errorf("summary %s details_available = false, want true when its conflict views were dropped", s.ProposalID)
+		}
+		for _, c := range s.Conflicts {
+			if len(c.Details) != 0 {
+				t.Errorf("summary %s conflict details = %+v, want dropped", s.ProposalID, c.Details)
+			}
+		}
+	}
+
+	verbose := list(`{"action":"list","verbose":true}`)
+	if verbose.Note != "" {
+		t.Errorf("the verbose list must not carry a route-naming note, got %q", verbose.Note)
+	}
+	if verbose.ProposalCount != compact.ProposalCount || verbose.ConflictCount != compact.ConflictCount {
+		t.Errorf("verbose totals = %d/%d, want the compact %d/%d",
+			verbose.ProposalCount, verbose.ConflictCount, compact.ProposalCount, compact.ConflictCount)
+	}
+	sawChanges := false
+	for _, s := range verbose.Proposals {
+		if len(s.Changes) > 0 {
+			sawChanges = true
+		}
+	}
+	if !sawChanges {
+		t.Errorf("verbose list must restore per-entry changes")
+	}
+	if len(verbose.Conflicts) == 1 && len(verbose.Conflicts[0].Details) == 0 {
+		t.Errorf("verbose list must restore the global conflict detail views")
+	}
+}
+
+// TestWindowProposalViews_CentersOnFirstDifference pins the divergence window:
+// the base/current/proposed views are taken around the first line where the
+// base and the proposal differ, and that line is reported.
+func TestWindowProposalViews_CentersOnFirstDifference(t *testing.T) {
+	base := "line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\n"
+	proposed := "line1\nline2\nline3\nCHANGED\nline5\nline6\nline7\nline8\n"
+	win := windowProposalViews(base, base, proposed)
+	if win.firstDiffLine != 4 {
+		t.Errorf("first_diff_line = %d, want 4", win.firstDiffLine)
+	}
+	if win.contextHeadLine != 1 {
+		t.Errorf("context_head_line = %d, want 1 (window clamps to the file head)", win.contextHeadLine)
+	}
+	if !win.inWindow {
+		t.Error("divergence_in_window = false, want true")
+	}
+	if !strings.Contains(win.proposed, "CHANGED") {
+		t.Errorf("the proposed window must contain the changed line, got %q", win.proposed)
+	}
+	if !strings.Contains(win.base, "line4") {
+		t.Errorf("the base window must align to the same range as the proposed window, got %q", win.base)
+	}
+}
+
+// TestWindowProposalViews_LocatesDifferencePastFourKiB pins that the read cap
+// (larger than the emitted window) lets a divergence well past the first 4 KiB
+// be located rather than silently shown as the file's head.
+func TestWindowProposalViews_LocatesDifferencePastFourKiB(t *testing.T) {
+	var b strings.Builder
+	for i := 0; i < 2000; i++ {
+		fmt.Fprintf(&b, "same line %04d padding padding padding padding\n", i)
+	}
+	prefix := b.String()
+	if len(prefix) <= proposalConflictViewMaxBytes {
+		t.Fatalf("fixture prefix is %d bytes, want > %d", len(prefix), proposalConflictViewMaxBytes)
+	}
+	base := prefix + "OLD\n"
+	proposed := prefix + "NEW\n"
+
+	win := windowProposalViews(base, base, proposed)
+	if win.firstDiffLine != 2001 {
+		t.Errorf("first_diff_line = %d, want 2001", win.firstDiffLine)
+	}
+	if !win.inWindow {
+		t.Error("divergence_in_window = false, want the located difference to be inside the emitted window")
+	}
+	if !strings.Contains(win.proposed, "NEW") {
+		t.Errorf("the proposed window must contain the late difference, got %q", win.proposed)
+	}
+	if strings.Contains(win.proposed, "same line 0000") {
+		t.Errorf("the window is the file prefix, not the divergence: %q", win.proposed)
+	}
+	if len(win.proposed) > proposalConflictViewMaxBytes {
+		t.Errorf("emitted window is %d bytes, want at most %d", len(win.proposed), proposalConflictViewMaxBytes)
+	}
+}
+
+// TestWindowProposalViews_OneSidedNewFile pins the one-sided case: a base with
+// no content (a new file or a missing base) diverges from line 1 and the window
+// is the proposal's head.
+func TestWindowProposalViews_OneSidedNewFile(t *testing.T) {
+	win := windowProposalViews("", "", "new line one\nnew line two\n")
+	if win.firstDiffLine != 1 {
+		t.Errorf("first_diff_line = %d, want 1 for a one-sided new file", win.firstDiffLine)
+	}
+	if !win.inWindow {
+		t.Error("divergence_in_window = false, want true")
+	}
+	if win.base != "" {
+		t.Errorf("base window = %q, want empty for a missing base", win.base)
+	}
+	if !strings.Contains(win.proposed, "new line one") {
+		t.Errorf("proposed window = %q, want the new file's head", win.proposed)
+	}
+}
+
+// TestProposalViewExcerpt_NotesPreserved pins the note vocabulary the divergence
+// window must not disturb: an empty file and a binary file still report the same
+// notes rather than an empty excerpt with no explanation.
+func TestProposalViewExcerpt_NotesPreserved(t *testing.T) {
+	if got, note := proposalViewExcerpt(nil); got != "" || note != "empty file" {
+		t.Errorf("empty excerpt = (%q, %q), want (\"\", \"empty file\")", got, note)
+	}
+	if got, note := proposalViewExcerpt([]byte("a\x00b")); got != "" || !strings.HasPrefix(note, "binary file") {
+		t.Errorf("binary excerpt = (%q, %q), want (\"\", \"binary file (N bytes)\")", got, note)
+	}
 }

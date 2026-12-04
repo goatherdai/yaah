@@ -24,6 +24,14 @@ import (
 // route rather than the size of a read.
 const reportHeadBytes = reportpage.DefaultBytes
 
+// diffHeadBytes is the envelope's head window for a proposal diff. It is the
+// same byte window a report head uses, so a diff and a report are bounded by
+// one rule and paged the same way (yaah-9w01). The kernel already seals the
+// FULL diff into the proposal (worktree DefaultDiffCap, container review cap),
+// so this bounds the DISPLAY, never the retention: retrieval is a byte window
+// over p.reviewDiff(), the same text the show arms read.
+const diffHeadBytes = reportpage.DefaultBytes
+
 // maxDurableReportBytes caps the report copy sealed into a DURABLE artifact:
 // the worktree lane's SealOptions.Metadata (a trace-store row) and the
 // container lane's meta.json. Reports are model-authored text and the page
@@ -68,6 +76,42 @@ func retrieveJobReport(jobID string) func(next int) string {
 		return fmt.Sprintf(`retrieve more with subagent_jobs status {"job_id":%q,"result_offset":%d,"result_limit":%d}`,
 			jobID, next, reportHeadBytes)
 	}
+}
+
+// retrieveProposalDiff renders the route a bounded proposal diff names:
+// `proposal show` paged at the byte offset the head stopped at, over the same
+// diff the show arm serves. An empty id yields the no-route explanation,
+// because nothing was registered to page.
+func retrieveProposalDiff(proposalID string) func(next int) string {
+	return func(next int) string {
+		if proposalID == "" {
+			return ""
+		}
+		return fmt.Sprintf(`retrieve more with proposal show {"proposal_id":%q,"diff_offset":%d,"diff_limit":%d}`,
+			proposalID, next, diffHeadBytes)
+	}
+}
+
+// setDiff bounds a proposal diff for this envelope, recording what was
+// withheld and how to page it — the diff analogue of setReport (yaah-9w01). A
+// diff that fits is carried verbatim and adds no paging fields. A longer one
+// arrives as its head page plus a marker that says exactly that (label "diff",
+// not "report") and names the `proposal show` route; every byte stays
+// retrievable because the full diff is what the proposal sealed.
+func (e *proposalEnvelope) setDiff(diff string, retrieve func(next int) string) {
+	page := reportpage.Head(diff, diffHeadBytes)
+	if !page.Truncated() {
+		e.Diff = diff
+		return
+	}
+	var route string
+	if retrieve != nil {
+		route = retrieve(page.Next())
+	}
+	e.Diff = page.Text + reportpage.MarkerNamed(page, "diff", route)
+	e.DiffTotalBytes = page.Total
+	e.DiffLimit = page.Limit
+	e.DiffNextOffset = page.Next()
 }
 
 // setReport bounds a report for this envelope, recording what was withheld and

@@ -7,6 +7,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/reportpage"
 	"github.com/goatherdai/yaah/internal/toolargs"
 )
 
@@ -89,6 +90,22 @@ func (*ProposalTool) Schema() json.RawMessage {
 				"minimum": 1,
 				"maximum": 1048576,
 				"description": "show only: page size in bytes (default 4000, maximum 1 MiB)"
+			},
+			"diff_offset": {
+				"type": "integer",
+				"minimum": 0,
+				"description": "show only: byte offset into the sealed diff at which the returned page starts (absent means 0, the head). Pages are byte windows snapped to UTF-8 boundaries and carry no marker, so consecutive pages concatenate to the diff exactly; pass the previous response's diff_next_offset to continue."
+			},
+			"diff_limit": {
+				"type": "integer",
+				"minimum": 1,
+				"maximum": 1048576,
+				"description": "show only: diff page size in bytes (default 4000, maximum 1 MiB)"
+			},
+			"verbose": {
+				"type": "boolean",
+				"default": false,
+				"description": "list only: include each proposal's full changes and each conflict's base/current/proposed details. The compact default drops them to keep the list bounded and names the proposal show route that retrieves them for one proposal."
 			}
 		},
 		"required": ["action"]
@@ -130,6 +147,9 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 		Prompt       string `json:"prompt"`
 		ReportOffset int    `json:"report_offset"`
 		ReportLimit  int    `json:"report_limit"`
+		DiffOffset   int    `json:"diff_offset"`
+		DiffLimit    int    `json:"diff_limit"`
+		Verbose      bool   `json:"verbose"`
 	}
 	if err := toolargs.StrictToolArgs("proposal", t.Schema(), args, &raw); err != nil {
 		return "", err
@@ -139,6 +159,12 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 	}
 	if (raw.ReportOffset != 0 || raw.ReportLimit != 0) && raw.Action != "show" {
 		return "", fmt.Errorf("proposal: report_offset and report_limit are only valid with show")
+	}
+	if (raw.DiffOffset != 0 || raw.DiffLimit != 0) && raw.Action != "show" {
+		return "", fmt.Errorf("proposal: diff_offset and diff_limit are only valid with show")
+	}
+	if raw.Verbose && raw.Action != "list" {
+		return "", fmt.Errorf("proposal: verbose is only valid with list")
 	}
 	if t.WorkUnits == nil && t.Proposals == nil {
 		return "", fmt.Errorf("proposal: no session registry configured — this tool is registered with the registry runner.NewDelegateTool creates")
@@ -177,7 +203,7 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 			for _, unit := range units {
 				payload.Units = append(payload.Units, unitList{
 					WorkUnit: unit.UnitID,
-					Envelope: json.RawMessage(unit.Proposals.listEnvelope(ctx)),
+					Envelope: json.RawMessage(unit.Proposals.listEnvelope(ctx, raw.Verbose)),
 				})
 			}
 			data, err := json.Marshal(payload)
@@ -186,7 +212,7 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 			}
 			return string(data), nil
 		}
-		return proposals.listEnvelope(ctx), nil
+		return proposals.listEnvelope(ctx, raw.Verbose), nil
 	case "show":
 		if raw.ProposalID == "" {
 			return "", fmt.Errorf("proposal: proposal_id required for show")
@@ -234,7 +260,22 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 				env.Target = "host"
 			}
 		}
-		env.Diff = clipDiff(p.reviewDiff())
+		// The diff is paged exactly like the report above: a page is the exact
+		// requested byte window with no marker, so consecutive pages concatenate
+		// to the diff the kernel sealed. A show without diff parameters reads the
+		// head page, which is where the dispatch envelope's head and its
+		// diff_next_offset continue from (yaah-9w01).
+		diff := p.reviewDiff()
+		diffPage := reportpage.At(diff, raw.DiffOffset, raw.DiffLimit)
+		env.Diff = diffPage.Text
+		if diff != "" {
+			env.DiffTotalBytes = diffPage.Total
+			env.DiffOffset = diffPage.Offset
+			env.DiffLimit = diffPage.Limit
+			if diffPage.Truncated() {
+				env.DiffNextOffset = diffPage.Next()
+			}
+		}
 		env.Files = p.changedFiles()
 		// Which commit the work started from, so a caller can tell a proposal
 		// that was built on a moved parent from one that was not (yaah-witj).

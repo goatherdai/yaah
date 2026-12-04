@@ -18,14 +18,13 @@ package host
 // meaning for seed_from (which stays refused on this lane: a report dispatch
 // cannot be seeded with a worktree it does not have).
 //
-// Budget: the diff arrives already clipped to the review budget the
-// `proposal show` envelope uses (dispatch.ProposalRegistry.ReviewDiff →
-// clipDiff: retainedDiffMaxLines plus substrate's dropped-bytes marker). The
-// door chooses clip-with-notice over refusal here, deliberately: an oversized
-// proposal is still reviewable, and the marker states exactly what was dropped,
-// which is the same honesty the prompt renderer applies to oversized
-// interpolations (it refuses those because a cut instruction is
-// indistinguishable from a complete one; a cut diff says it was cut).
+// Budget: the diff arrives as the FULL sealed text
+// (dispatch.ProposalRegistry.ReviewDiff → p.reviewDiff()), because this seam is
+// the door's content read and a reviewer must judge every byte of the change it
+// was dispatched on, not a display clip. Bounding is the envelope's job, not the
+// door's: `proposal show` pages a large diff with a retrieval route (yaah-9w01),
+// so the door can carry the whole thing without a cut a reviewer would mistake
+// for the complete change.
 //
 // Refusal is reserved for what would be a silently blind dispatch: an
 // `include_diff` that renders empty, that interpolates a value the door cannot

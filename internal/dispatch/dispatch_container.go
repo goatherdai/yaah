@@ -490,7 +490,7 @@ func runDispatchContainerProposal(
 	if reviewText == "" {
 		reviewText = delta.RenderDiff()
 	}
-	env.Diff = clipDiff(reviewText)
+	env.setDiff(reviewText, retrieveProposalDiff(id))
 	if len(notes) > 0 {
 		env.Error = trimResult(strings.Join(notes, "; "))
 	}
