@@ -469,6 +469,10 @@ func ensureProposalPathsExcluded(ctx context.Context, repoPath string) error {
 			return err
 		}
 	}
+	// The settlement journal dir is best-effort here: a secondary exclude
+	// failure must not fail an unrelated container settlement. The three_way
+	// path appends it itself (also best-effort) before writing its journal.
+	_ = appendGitInfoExclude(ctx, abs, proposalSettlementJournalDir)
 	return nil
 }
 
@@ -654,6 +658,13 @@ func syncFile(p string) error {
 // syncDir flushes a directory entry (best-effort: not every platform allows
 // opening a directory for sync).
 func syncDir(dir string) error {
+	// Directory fsync is a POSIX durability primitive. Windows does not
+	// support Sync on a directory handle (it fails with "Access is denied"),
+	// and NTFS journals its metadata, so the rename/remove durability this
+	// protects is already guaranteed there (yaah-km2s, CI windows).
+	if runtime.GOOS == "windows" {
+		return nil
+	}
 	f, err := os.Open(dir)
 	if err != nil {
 		return err

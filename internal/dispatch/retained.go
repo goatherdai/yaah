@@ -510,9 +510,20 @@ type ProposalRegistry struct {
 	mu            sync.Mutex
 	byID          map[string]*retainedProposal
 	conflictFacts map[string]bool
-	// continuing reserves a proposal for one in-flight continue/fork so two
-	// callers cannot both seal a continuation from the same sealed output.
-	continuing map[string]bool
+	// reservations marks a proposal that an in-flight operation holds, keyed by
+	// id with the operation kind as its value: one settlement (select, apply,
+	// release, discard) or one continue/fork at a time. Both are reservations
+	// rather than two maps so the pair that must exclude each other — settling a
+	// proposal and continuing it — is decided by one lookup and cannot both hold
+	// the same proposal (yaah-km2s; see settlement_reservation.go).
+	reservations map[string]string
+	// settleLocks serializes settlements that write the same parent tree, so a
+	// three-way apply's write loop cannot interleave with another settlement of
+	// that tree. Keyed by settlementTreeKey. Entries are session-lifetime by
+	// design: the key space is bounded by the distinct parent trees (scopes or
+	// repos) this session settles into, one mutex each; reclaiming a lock while
+	// a waiter still holds it would race its re-creation (Robin #653 r2).
+	settleLocks map[string]*sync.Mutex
 	// transcripts reserves a durable report transcript for one in-flight
 	// continue_from, and consumedTranscripts marks the ones a continuation has
 	// already spent (yaah-szyp). Both live here because this registry is already
@@ -585,35 +596,36 @@ func (r *ProposalRegistry) get(id string) (*retainedProposal, error) {
 	return p, nil
 }
 
-// remove consumes a settled proposal: settlement is exactly once.
+// remove consumes a settled proposal: settlement is exactly once. Any terminal
+// verb also dismisses a partial-apply merge journal: a consumed proposal must
+// not leave a marker that reads as an interrupted merge forever (yaah-km2s).
 func (r *ProposalRegistry) remove(id string) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	p := r.byID[id]
 	delete(r.byID, id)
+	r.mu.Unlock()
+	// Best effort, outside the registry lock: the journal only exists on the
+	// worktree lane, a missing one is success, and a cleanup failure must not
+	// fail an otherwise complete settlement.
+	if p != nil && p.repoPath != "" {
+		_ = clearSettlementJournal(proposalSettlementJournalPath(p.repoPath, id))
+	}
 }
 
 // claimContinue reserves a proposal for one continue/fork. It reports false
-// when another continue/fork is already in flight for id, which is what keeps
-// two callers from both seeding a continuation from the same sealed output.
+// when another operation already holds id — a second continue/fork, or a
+// settlement of the same proposal — which is what keeps two callers from both
+// seeding a continuation from the same sealed output, and from reading a
+// proposal that a settlement is consuming (yaah-km2s).
 func (r *ProposalRegistry) claimContinue(id string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.continuing == nil {
-		r.continuing = make(map[string]bool)
-	}
-	if r.continuing[id] {
-		return false
-	}
-	r.continuing[id] = true
-	return true
+	_, ok := r.reserve(id, reservationContinue)
+	return ok
 }
 
 // releaseContinue clears a claimContinue reservation (deferred by the continue
 // path, including on refusal/failure).
 func (r *ProposalRegistry) releaseContinue(id string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	delete(r.continuing, id)
+	r.releaseReservation(id, reservationContinue)
 }
 
 // claimTranscript reserves a durable report transcript for one continue_from
@@ -1900,9 +1912,12 @@ func ContinueRetainedRun(ctx context.Context, rt RetainedRuntime, id string, ext
 
 	// One continue/fork per proposal at a time: without this, two concurrent
 	// calls both seed from the same sealed output and both register a
-	// continuation before either discards the original.
+	// continuation before either discards the original. The same reservation
+	// also keeps a settlement of this proposal from consuming the sealed output
+	// underneath the continuation (yaah-km2s).
 	if !rt.Proposals.claimContinue(id) {
-		return "", fmt.Errorf("proposal %s: a continue/fork is already in progress", id)
+		holder, _ := rt.Proposals.reservationHolder(id)
+		return "", inFlightRefusal(id, holder)
 	}
 	defer rt.Proposals.releaseContinue(id)
 
@@ -2201,6 +2216,10 @@ func ContinueRetainedRun(ctx context.Context, rt RetainedRuntime, id string, ext
 		}
 	}
 	if consumeOriginal {
+		// The discard runs UNDER the continue's reservation (settleClaimed):
+		// releasing the claim first would let a second continue seed from the
+		// still-unconsumed source before this discard lands (Robin #653 r2).
+		// The deferred releaseContinue frees it once the source is consumed.
 		if p.failedSeal != nil {
 			if derr := clearFailedSealArtifact(ctx, mgr, rt.Proposals, p); derr != nil {
 				notes = append(notes, "failed-seal artifact "+id+" could not be discarded: "+derr.Error())
@@ -2208,7 +2227,7 @@ func ContinueRetainedRun(ctx context.Context, rt RetainedRuntime, id string, ext
 			} else {
 				env.Notes += " (failed-seal artifact discarded)"
 			}
-		} else if _, derr := rt.Proposals.settleRetainedProposalWithStrategy(ctx, id, "discard", ""); derr != nil {
+		} else if _, derr := rt.Proposals.settleClaimed(ctx, p, "discard"); derr != nil {
 			notes = append(notes, "original proposal "+id+" could not be discarded: "+derr.Error())
 			env.Notes += " (original could not be discarded)"
 		} else {
@@ -2446,6 +2465,10 @@ func teardownReportScratch(ctx context.Context, rt RetainedRuntime, wt string, d
 // settleRetainedProposalWithStrategy settles one proposal once. Three-way is
 // accepted only for an explicit worktree apply; every other verb and every
 // container proposal uses the path-disjoint lane.
+//
+// This is the registry's single settlement choke point, so it is also where the
+// settlement reservation and the parent-tree lock are taken (yaah-km2s): a
+// settlement refused here has written nothing.
 func (r *ProposalRegistry) settleRetainedProposalWithStrategy(ctx context.Context, id, action, strategy string) (Settlement, error) {
 	if strategy == "" {
 		strategy = proposalApplyPathDisjoint
@@ -2453,14 +2476,27 @@ func (r *ProposalRegistry) settleRetainedProposalWithStrategy(ctx context.Contex
 	if strategy != proposalApplyPathDisjoint && strategy != proposalApplyThreeWay {
 		return Settlement{}, fmt.Errorf("proposal: unknown apply strategy %q (path_disjoint, three_way)", strategy)
 	}
+	if strategy == proposalApplyThreeWay && action != "apply" {
+		return Settlement{}, fmt.Errorf("proposal: strategy three_way is only valid with apply")
+	}
+	p, err := r.get(id)
+	if err != nil {
+		return Settlement{}, err
+	}
+	done, err := r.beginSettlement(p)
+	if err != nil {
+		return Settlement{}, err
+	}
+	defer done()
+	// The fetch and the claim are not one atomic step: another settlement may
+	// have consumed the proposal between get and claim. Now that this call
+	// holds the reservation no one else can consume it, so re-fetch and verify
+	// the record held is still the current registry entry — a stale pointer
+	// must never settle an already-consumed proposal (Robin #653 r2).
+	if cur, cerr := r.get(id); cerr != nil || cur != p {
+		return Settlement{}, fmt.Errorf("proposal %s: consumed by another settlement while this one was starting; nothing was written", id)
+	}
 	if strategy == proposalApplyThreeWay {
-		if action != "apply" {
-			return Settlement{}, fmt.Errorf("proposal: strategy three_way is only valid with apply")
-		}
-		p, err := r.get(id)
-		if err != nil {
-			return Settlement{}, err
-		}
 		if p.delta != nil {
 			return Settlement{}, fmt.Errorf("proposal %s: three_way apply is worktree-lane only; the container lane writes whole-path post-images", id)
 		}

@@ -3,6 +3,7 @@ package dispatch
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,8 +12,10 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	goatherd "github.com/goatherdai/goatherd-runtime"
+	"github.com/goatherdai/yaah/internal/agent/subagent"
 )
 
 // proposal_merge.go implements the explicit worktree-only three-way apply
@@ -28,6 +31,178 @@ type proposalMergeWrite struct {
 	del     bool
 	mode    fs.FileMode
 	modeSet bool
+}
+
+// proposalSettlementJournalDir is where a worktree three-way apply records the
+// parent writes it is about to make. It is a sibling of the container lane's
+// .yaah/proposals rather than inside it: those directories are rehydrated as
+// container manifests, and a journal is not a proposal.
+const proposalSettlementJournalDir = ".yaah/settlements"
+
+// proposalSettlementJournalPath is the journal one proposal's settlement owns.
+// The id is sanitized because it can carry colons (proposal:<nanos>:<seq>).
+func proposalSettlementJournalPath(repoPath, id string) string {
+	return filepath.Join(repoPath, filepath.FromSlash(proposalSettlementJournalDir), sanitizeRetainedID(id)+".applying.json")
+}
+
+// proposalSettlementJournalRecord is the durable record written before a
+// three-way apply touches the parent tree, and rewritten as each path lands.
+//
+// THREE sets answer the three questions a reader of a half-merged tree has:
+// what was this settlement, what was it measured against (Basis), and which
+// paths changed. Planned and Landed are the difference: Landed is what is
+// already on the parent, InFlight is the one path whose write was in progress,
+// and Planned minus both is what had not been attempted. At most one path is in
+// flight at a time, so a crash leaves exactly one path ambiguous rather than an
+// unknown number of them.
+type proposalSettlementJournalRecord struct {
+	ProposalID string               `json:"proposal_id"`
+	Action     string               `json:"action"`
+	Strategy   string               `json:"strategy"`
+	World      string               `json:"world"`
+	RepoPath   string               `json:"repo_path"`
+	Basis      *proposalBasisRecord `json:"basis,omitempty"`
+	Planned    []string             `json:"planned"`
+	Landed     []string             `json:"landed"`
+	InFlight   string               `json:"in_flight,omitempty"`
+	StartedAt  string               `json:"started_at"`
+}
+
+// settlementJournal writes one proposal's merge journal. Every write replaces
+// the whole record atomically and fsyncs it, so a reader never sees a torn
+// record and a crash cannot lose the last transition to the page cache.
+type settlementJournal struct {
+	path string
+	rec  proposalSettlementJournalRecord
+}
+
+// newSettlementJournal records the plan and returns the handle the write loop
+// updates. It fails closed: a settlement that cannot record what it is about to
+// do must not start writing, because the write is the part that cannot be
+// undone.
+func newSettlementJournal(path string, rec proposalSettlementJournalRecord) (*settlementJournal, error) {
+	j := &settlementJournal{path: path, rec: rec}
+	if err := j.flush(); err != nil {
+		return nil, err
+	}
+	return j, nil
+}
+
+// Path names where the record lives, for error text and for an operator looking
+// for it after a crash.
+func (j *settlementJournal) Path() string {
+	if j == nil {
+		return ""
+	}
+	return j.path
+}
+
+// beginWrite marks path as in flight. It runs BEFORE the parent path is
+// touched, so the record never claims a path was untouched when it may not be.
+func (j *settlementJournal) beginWrite(path string) error {
+	if j == nil {
+		return nil
+	}
+	j.rec.InFlight = path
+	return j.flush()
+}
+
+// wrotePath moves path from in flight to landed.
+func (j *settlementJournal) wrotePath(path string) error {
+	if j == nil {
+		return nil
+	}
+	j.rec.InFlight = ""
+	j.rec.Landed = append(j.rec.Landed, path)
+	return j.flush()
+}
+
+func (j *settlementJournal) flush() error {
+	data, err := json.MarshalIndent(j.rec, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := atomicWriteFile(j.path, data, 0o600); err != nil {
+		return err
+	}
+	if err := syncFile(j.path); err != nil {
+		return err
+	}
+	// The rename that created/replaced the journal added a directory entry;
+	// fsync the directory so the entry itself is durable — a crash must not
+	// lose the journal while the parent tree is already half-merged
+	// (Robin #653 r2). No-op on Windows: NTFS journals its metadata.
+	return syncDir(filepath.Dir(j.path))
+}
+
+// clearSettlementJournal removes a merge journal. A missing journal is success:
+// the caller is asserting "no settlement of mine is mid-flight", which a
+// journal-less proposal already satisfies.
+func clearSettlementJournal(path string) error {
+	err := os.Remove(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(path))
+}
+
+// proposalMergeWritePaths lists the planned writes in order, for the journal.
+func proposalMergeWritePaths(writes []proposalMergeWrite) []string {
+	paths := make([]string, 0, len(writes))
+	for _, w := range writes {
+		paths = append(paths, w.path)
+	}
+	return paths
+}
+
+// applyProposalMergeWrites writes the planned post-images onto the parent tree
+// in order, recording each path in journal so a crash mid-loop leaves a
+// detectable record of what landed (yaah-km2s). It returns the paths that
+// definitely landed, so the caller can name them instead of reporting a bare
+// error over a half-merged tree.
+func applyProposalMergeWrites(ctx context.Context, ws Workspace, writes []proposalMergeWrite, journal *settlementJournal) ([]string, error) {
+	landed := make([]string, 0, len(writes))
+	for _, write := range writes {
+		if err := journal.beginWrite(write.path); err != nil {
+			return landed, fmt.Errorf("record %s in the merge journal at %s: %w", write.path, journal.Path(), err)
+		}
+		if err := applyProposalMergeWrite(ctx, ws, write); err != nil {
+			return landed, err
+		}
+		landed = append(landed, write.path)
+		if err := journal.wrotePath(write.path); err != nil {
+			return landed, fmt.Errorf("record the landed path %s in the merge journal at %s: %w", write.path, journal.Path(), err)
+		}
+	}
+	return landed, nil
+}
+
+// applyProposalMergeWrite applies one planned write to the parent tree.
+func applyProposalMergeWrite(ctx context.Context, ws Workspace, write proposalMergeWrite) error {
+	abs, err := ws.ResolvePath(filepath.FromSlash(write.path))
+	if err != nil {
+		return fmt.Errorf("resolve %s: %w", write.path, err)
+	}
+	if write.del {
+		if err := ws.Remove(ctx, abs); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("delete %s: %w", write.path, err)
+		}
+		return nil
+	}
+	mode := fs.FileMode(0o644)
+	if write.modeSet {
+		mode = write.mode
+	}
+	if info, err := ws.Stat(ctx, abs); err == nil {
+		mode = info.Mode().Perm()
+	}
+	if err := ws.WriteFile(ctx, abs, write.data, mode); err != nil {
+		return fmt.Errorf("write %s: %w", write.path, err)
+	}
+	return nil
 }
 
 func (r *ProposalRegistry) settleWorktreeThreeWay(ctx context.Context, p *retainedProposal) (Settlement, error) {
@@ -150,35 +325,70 @@ func (r *ProposalRegistry) settleWorktreeThreeWay(ctx context.Context, p *retain
 	}
 
 	ws := newLocalWorkspace(mustRepoValidator(p.repoPath))
-	for _, write := range writes {
-		abs, err := ws.ResolvePath(filepath.FromSlash(write.path))
-		if err != nil {
-			return Settlement{}, fmt.Errorf("proposal %s: three_way: resolve %s: %w", p.id, write.path, err)
+	// The basis this merge was decided against, read BEFORE the sealed output is
+	// consumed below. The settle fact, every envelope this path returns, and the
+	// journal all read this one snapshot rather than re-reading a consumed output
+	// (yaah-witj A).
+	basisRec := p.dispatchBasisRecord()
+	notes := ""
+
+	// Journal before the first write (yaah-km2s). Up to here nothing in the
+	// parent has changed, so a failure is an ordinary retryable refusal. From
+	// the first write on, the parent is a half-merged tree with no other record
+	// of which paths landed — the settle fact below is written after the loop,
+	// so a crash mid-loop used to leave nothing anywhere. The journal is that
+	// record: it names the plan before the first write, and each path moves from
+	// in-flight to landed as it is written.
+	journalPath := proposalSettlementJournalPath(p.repoPath, p.id)
+	// A journal already on disk means a previous apply of this proposal was
+	// interrupted mid-write — a crash, or a partial failure that deliberately
+	// left it. The parent may carry writes this settlement knows nothing about,
+	// so refuse until an operator inspects the tree and removes the journal;
+	// release/discard stay available and dismiss it (yaah-km2s).
+	if _, err := os.Stat(journalPath); err == nil {
+		return Settlement{}, fmt.Errorf("proposal %s: three_way: an interrupted apply left a merge journal at %s — the parent tree may already carry some of this proposal's writes; inspect the parent tree, then remove the journal to retry (or release/discard the proposal, which dismisses it)", p.id, journalPath)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return Settlement{}, fmt.Errorf("proposal %s: three_way: cannot check the merge journal at %s: %w", p.id, journalPath, err)
+	}
+	// Keep the journal out of the target repo's git status for the same reason
+	// the container lane excludes its artifact directory: the git backend's
+	// capture stages untracked files, so a visible journal would move the basis a
+	// later settlement is measured against. Best effort — an exclude that cannot
+	// be written is a caveat on an otherwise sound settlement.
+	if err := appendGitInfoExclude(ctx, p.repoPath, proposalSettlementJournalDir); err != nil {
+		notes = appendSettleNote(notes, "merge journal exclusion: "+err.Error())
+	}
+	journal, err := newSettlementJournal(journalPath, proposalSettlementJournalRecord{
+		ProposalID: p.id,
+		Action:     "apply",
+		Strategy:   proposalApplyThreeWay,
+		World:      string(subagent.WorldWorktree),
+		RepoPath:   p.repoPath,
+		Basis:      basisRec,
+		Planned:    proposalMergeWritePaths(writes),
+		StartedAt:  time.Now().UTC().Format(time.RFC3339),
+	})
+	if err != nil {
+		return Settlement{}, fmt.Errorf("proposal %s: three_way: cannot record the merge journal at %s, so no parent path was written: %w", p.id, journalPath, err)
+	}
+	landed, writeErr := applyProposalMergeWrites(ctx, ws, writes, journal)
+	if writeErr != nil {
+		if len(landed) == 0 {
+			// The failure came before any path changed, so the parent is
+			// untouched and the proposal is retryable: drop the journal rather
+			// than leave an interruption marker on an unchanged tree (the
+			// container lane clears its applying marker for the same reason).
+			_ = clearSettlementJournal(journalPath)
+			return Settlement{}, fmt.Errorf("proposal %s: three_way: %w; no parent path was written, so the proposal is unchanged and can be retried", p.id, writeErr)
 		}
-		if write.del {
-			if err := ws.Remove(ctx, abs); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return Settlement{}, fmt.Errorf("proposal %s: three_way: delete %s: %w", p.id, write.path, err)
-			}
-			continue
-		}
-		mode := fs.FileMode(0o644)
-		if write.modeSet {
-			mode = write.mode
-		}
-		if info, err := ws.Stat(ctx, abs); err == nil {
-			mode = info.Mode().Perm()
-		}
-		if err := ws.WriteFile(ctx, abs, write.data, mode); err != nil {
-			return Settlement{}, fmt.Errorf("proposal %s: three_way: write %s: %w", p.id, write.path, err)
-		}
+		// A partial merge is not rolled back: the writes are post-images with no
+		// undo log, and reverting them could itself destroy parent content. What
+		// the caller needs is to know exactly what landed, so the error names the
+		// paths and points at the journal that records them.
+		return Settlement{}, fmt.Errorf("proposal %s: three_way: %w; %d of %d parent paths had ALREADY been written (%s) and were not rolled back — the merge journal at %s records what landed — inspect the parent tree and remove the journal before retrying; releasing or discarding dismisses it", p.id, writeErr, len(landed), len(writes), strings.Join(landed, ", "), journalPath)
 	}
 
 	files := p.changedFiles()
-	// The basis this merge was decided against, read BEFORE the sealed output is
-	// consumed below. The settle fact, and every envelope this path returns, read
-	// this one snapshot rather than re-reading a consumed output (yaah-witj A).
-	basisRec := p.dispatchBasisRecord()
-	notes := ""
 	if p.mgr != nil && p.parentID != "" {
 		if scope, ok := p.mgr.Get(p.parentID); ok {
 			payload := map[string]any{
@@ -219,6 +429,11 @@ func (r *ProposalRegistry) settleWorktreeThreeWay(ctx context.Context, p *retain
 		if cleanupErr := teardownReleasedProposal(p); cleanupErr != nil {
 			notes = appendSettleNote(notes, fmt.Sprintf("worktree teardown failed: %v; worktree stranded at %s", cleanupErr, p.workdir))
 		}
+		// The outcome is definitive and reported either way, so the journal has
+		// served its purpose; leaving it would read as an interrupted merge.
+		if jerr := clearSettlementJournal(journalPath); jerr != nil {
+			notes = appendSettleNote(notes, "merge journal: "+jerr.Error())
+		}
 		r.remove(p.id)
 		message := "merge landed but sealed output could not be consumed: " + settleErr.Error()
 		if errors.Is(settleErr, goatherd.ErrOutputConsumed) {
@@ -239,6 +454,13 @@ func (r *ProposalRegistry) settleWorktreeThreeWay(ctx context.Context, p *retain
 		return newSettlement(env, outcome), nil
 	}
 	r.remove(p.id)
+
+	// The sealed output is consumed: the settlement is complete, so the journal
+	// goes away (a journal present on a settled proposal would read as a
+	// half-merged tree). Failure to remove it is a caveat, not a failed settle.
+	if jerr := clearSettlementJournal(journalPath); jerr != nil {
+		notes = appendSettleNote(notes, "merge journal: "+jerr.Error())
+	}
 
 	env := proposalEnvelope{
 		Status:     "settled",

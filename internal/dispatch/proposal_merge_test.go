@@ -3,6 +3,7 @@ package dispatch
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -698,5 +699,57 @@ func TestDriftedApplyPathsDecidesOnContent(t *testing.T) {
 	drifted := p.driftedApplyPaths(context.Background())
 	if !containsPath(drifted, "README.md") {
 		t.Fatalf("guard missed a content drift with the hint unavailable: %v (yaah-610z fail-open)", drifted)
+	}
+}
+
+// TestProposalTool_ThreeWayApplyJournalsNothingOnSuccess pins the other half of
+// the merge journal contract (yaah-km2s): the journal exists only while a
+// settlement is mid-write. A settled proposal left no journal, and the journal
+// directory never became visible parent content.
+func TestProposalTool_ThreeWayApplyJournalsNothingOnSuccess(t *testing.T) {
+	fx, repo, rootID := newSessionFixtures(t)
+	writeTestFile(t, repo, "README.md", "line1\nline2\nline3\nline4\nline5\n")
+	mustRunGit(t, repo, "add", "-A")
+	mustRunGit(t, repo, "commit", "-m", "multi-line readme")
+
+	runner := &sessionRunner{}
+	runner.sideEffect = func(call int, _ string) {
+		writeTestFile(t, runner.workdirFor(t, call), "README.md", "proposal1\nline2\nline3\nline4\nline5\n")
+	}
+	rt := RetainedRuntime{
+		Runner:       runner.run(),
+		RepoPath:     repo,
+		ScopeManager: fx.mgr,
+		RootScopeID:  rootID,
+		WorktreeRoot: t.TempDir(),
+		Proposals:    NewProposalRegistry(),
+	}
+	res, err := StartRetainedRun(context.Background(), rt, "change the first line", SubAgentParams{Role: "worker"}, 0, false)
+	if err != nil {
+		t.Fatalf("dispatch: %v", err)
+	}
+	env := decodeProposalEnvelope(t, res)
+	journalPath := proposalSettlementJournalPath(repo, env.ProposalID)
+
+	writeTestFile(t, repo, "README.md", "line1\nline2\nline3\nline4\nhost5\n")
+	if _, err := (&ProposalTool{Proposals: rt.Proposals}).Execute(context.Background(),
+		`{"action":"apply","proposal_id":`+jsonString(env.ProposalID)+`,"strategy":"three_way"}`); err != nil {
+		t.Fatalf("three-way apply: %v", err)
+	}
+
+	if _, err := os.Stat(journalPath); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a settled proposal must leave no merge journal at %s (err=%v)", journalPath, err)
+	}
+	// The bookkeeping the journal lives in must stay invisible to git: the git
+	// backend's capture stages untracked files, so a visible journal would move
+	// the basis a later settlement is measured against.
+	changed, err := hostChangedPaths(context.Background(), repo)
+	if err != nil {
+		t.Fatalf("hostChangedPaths: %v", err)
+	}
+	for _, path := range changed {
+		if strings.HasPrefix(path, ".yaah/") {
+			t.Errorf("settlement bookkeeping leaked into git status: %q", path)
+		}
 	}
 }

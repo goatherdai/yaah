@@ -342,7 +342,8 @@ returns a proposal the orchestrator settles.
   several continuations and compared. A continuation is a fresh clone with its
   own worktree and scope, so it cleans up at settlement like any other proposal.
   A continuation that itself exhausts its budget is eligible again. Only one
-  re-run per parent runs at a time, so issue `continue`/`fork` calls
+  operation per proposal runs at a time — settlement verbs and `continue`/`fork`
+  mutually exclude, and an in-flight refusal is retryable — so issue them
   sequentially. Container-lane proposals cannot be continued: their world ended
   at seal. Every re-run gets a new workspace root, so steer it with
   repo-relative paths; paths from a prior run are refused by containment. The
