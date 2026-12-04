@@ -20,7 +20,19 @@ func TestProposalToolResidueIsReadOnly(t *testing.T) {
 	reg := NewProposalRegistry()
 	var gotRepo string
 	var gotOffset, gotLimit int
-	payload := json.RawMessage(`{"status":"residue","repo":"` + repo + `","read_only":true,"findings":"[]","findings_total_bytes":2,"findings_offset":10,"findings_limit":20,"finding_count":0,"total_bytes":0,"reclaimable_bytes":0}`)
+	// Marshal the fixture rather than concatenating repo into a JSON string
+	// literal: on Windows t.TempDir() contains backslashes (C:\Users\...),
+	// which are invalid JSON escapes when spliced in raw.
+	fixture, err := json.Marshal(map[string]any{
+		"status": "residue", "repo": repo, "read_only": true,
+		"findings": "[]", "findings_total_bytes": 2, "findings_offset": 10,
+		"findings_limit": 20, "finding_count": 0, "total_bytes": 0,
+		"reclaimable_bytes": 0,
+	})
+	if err != nil {
+		t.Fatalf("marshal fixture payload: %v", err)
+	}
+	payload := json.RawMessage(fixture)
 	tool := &ProposalTool{
 		Proposals: reg,
 		Runtime:   &RetainedRuntime{RepoPath: repo, Proposals: reg},
