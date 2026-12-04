@@ -328,16 +328,18 @@ func looksLikeWorktree(path string) bool {
 }
 
 // ScanScratch reports the confinement scratch directories inside the
-// SETTLED worktrees of an existing classification. Restricted to findings
-// the janitor already owns: an occupant that recovery classified as
-// unadopted may be unrelated (a home directory, an unmerged worktree of
-// its own), and its scratch must not inherit the safe verdict. Separate
-// from Classify so callers can show the breakdown inside a settled
-// worktree's bytes.
+// SETTLED worktrees of an existing classification — both terminal settled
+// orphans and stranded settled-but-unadopted worktrees (the work landed, so
+// the scratch inside either is disposable). Restricted to findings the
+// janitor already owns: an occupant that recovery classified as unadopted may
+// be unrelated (a home directory, an unmerged worktree of its own), and its
+// scratch must not inherit the safe verdict unless the finding proved it a
+// settled worktree. Separate from Classify so callers can show the breakdown
+// inside a settled worktree's bytes.
 func ScanScratch(findings []Finding) []Finding {
 	var out []Finding
 	for _, f := range findings {
-		if f.Kind != KindSettledWorktree || f.Path == "" {
+		if (f.Kind != KindSettledWorktree && f.Kind != KindStrandedSettled) || f.Path == "" {
 			continue
 		}
 		scratch := filepath.Join(f.Path, ScratchDirName)

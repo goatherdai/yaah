@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/goatherdai/yaah/internal/tools/substrate"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -3032,7 +3033,7 @@ func (r *ProposalRegistry) settleRetainedProposalDefault(ctx context.Context, id
 	// select, apply, and discard already end the child scope themselves.
 	if verb == goatherd.SettleRelease {
 		if err := teardownReleasedProposal(p); err != nil {
-			env.Notes = appendSettleNote(env.Notes, fmt.Sprintf("release worktree teardown: %v", err))
+			env.Notes = appendSettleNote(env.Notes, fmt.Sprintf("release worktree teardown: %v; worktree %s", err, p.workdir))
 		}
 	}
 
@@ -3062,13 +3063,18 @@ func (e *strandedWorktreeError) Error() string {
 // strandedWorkdir returns the recorded workdir when it still exists on disk,
 // or "" when nothing is stranded (empty path, or already removed). The disk
 // check keeps a repeat teardown idempotent: a scope whose worktree was already
-// removed reports no residue.
+// removed reports no residue. Only a CONFIRMED absence (fs.ErrNotExist) counts
+// as removed; a permission or transient stat error must not be read as "gone"
+// and silently skip the residue.
 func strandedWorkdir(workdir string) string {
 	if strings.TrimSpace(workdir) == "" {
 		return ""
 	}
 	if _, err := os.Stat(workdir); err != nil {
-		return ""
+		if errors.Is(err, fs.ErrNotExist) {
+			return ""
+		}
+		return workdir
 	}
 	return workdir
 }

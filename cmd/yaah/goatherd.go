@@ -285,6 +285,6 @@ func init() {
 	rootCmd.AddCommand(janitorCmd)
 	janitorCmd.AddCommand(janitorScanCmd)
 	janitorRunCmd.Flags().Bool("dry-run", false, "report what would be reclaimed without deleting anything")
-	janitorRunCmd.Flags().Bool("force", false, "ignore the settled-worktree age threshold (deliberate same-day cleanup)")
+	janitorRunCmd.Flags().Bool("force", false, "bypass the age threshold and also reclaim interrupted proposal artifacts (never run alongside an active settlement)")
 	janitorCmd.AddCommand(janitorRunCmd)
 }

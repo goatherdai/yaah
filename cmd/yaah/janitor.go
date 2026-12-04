@@ -51,7 +51,7 @@ var janitorScanCmd = &cobra.Command{
 
 var janitorRunCmd = &cobra.Command{
 	Use:   "run",
-	Short: "Reclaim the safe residue set: scratch always, settled worktrees past the age threshold",
+	Short: "Reclaim the safe residue set: scratch always, worktrees and settled artifacts past the age threshold",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		dryRun, _ := cmd.Flags().GetBool("dry-run")
@@ -280,9 +280,9 @@ func printJanitorReport(w io.Writer, report *janitor.Report) {
 		fmt.Fprintf(w, "  %-12s [%s] %10s  %s\n    scope %s — %s\n",
 			f.Kind, verdict, humanBytes(f.Bytes), f.Path, scopeOrDash(f.ScopeID), f.Reason)
 	}
-	fmt.Fprintf(w, "\ntotal residue: %s — reclaimable now: %s (scratch + settled worktrees)\n",
+	fmt.Fprintf(w, "\ntotal residue: %s — reclaimable now: %s (scratch; worktrees and settled artifacts past the age threshold)\n",
 		humanBytes(report.TotalBytes), humanBytes(report.ReclaimableBytes))
-	fmt.Fprintln(w, "reclamation (`janitor run`) is a later phase; nothing was deleted.")
+	fmt.Fprintln(w, "scan is read-only; nothing was deleted. Use `yaah janitor run` to reclaim the safe set.")
 }
 
 func scopeOrDash(scopeID string) string {

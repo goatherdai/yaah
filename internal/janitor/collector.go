@@ -44,10 +44,13 @@ type SweepOptions struct {
 	// negative config values before they reach here; a negative duration
 	// arriving anyway is treated as disabled.
 	SettledWorktreeAge time.Duration
-	// Force bypasses the age gate for deliberate same-day cleanup. It
-	// enables worktree reclamation even when no age threshold is
-	// configured, and does NOT bypass the liveness/ownership checks —
-	// a live or unproven occupant is still never touched.
+	// Force bypasses the age gate for deliberate same-day cleanup and
+	// enables reclamation of interrupted proposal artifacts. It does NOT
+	// bypass the ownership, provenance or liveness checks: a live or
+	// unproven occupant is never touched, and an applying-only artifact
+	// whose marker is fresh enough to belong to a running settlement is
+	// refused. Do not run --force alongside an active dispatch
+	// settlement; stop dispatch work first.
 	Force bool
 	// MaxWorktrees caps worktree deletions per run; zero means no cap.
 	MaxWorktrees int
@@ -189,8 +192,15 @@ func (c *Collector) Targets(ctx context.Context) ([]SweepTarget, error) {
 	if c.worktreeEnabled() {
 		for _, f := range ScanProposalArtifacts(c.repoPath) {
 			cls := classifyProposalArtifact(f.Path)
-			if cls == artifactInterrupted && !c.opts.Force {
-				continue // interrupted: never reclaimed without explicit force
+			if cls == artifactInterrupted {
+				if !c.opts.Force {
+					continue // interrupted: never reclaimed without explicit force
+				}
+				if c.applyingMarkerFresh(f.Path) {
+					// The marker is recent enough to belong to a running
+					// settlement: force must not race a live apply.
+					continue
+				}
 			}
 			if !c.opts.Force && c.age(f.Path) < c.opts.SettledWorktreeAge {
 				continue
@@ -202,7 +212,20 @@ func (c *Collector) Targets(ctx context.Context) ([]SweepTarget, error) {
 		}
 	}
 
+	// Worktree paths already selected for deletion this run: their scratch is
+	// swept with them, so selecting it again would double-count the bytes and,
+	// after the worktree is removed, spuriously fail. Scratch is selected here
+	// only for settled worktrees that SURVIVE this run (still inside the age
+	// window, or reclamation disabled) — that is the "scratch is always swept"
+	// guarantee.
+	removing := make(map[string]bool, len(targets))
+	for _, t := range targets {
+		removing[t.Path] = true
+	}
 	for _, f := range ScanScratchFrom(c.registry, index, c.worktreeEnabled()) {
+		if removing[filepath.Dir(f.Path)] {
+			continue
+		}
 		targets = append(targets, SweepTarget{
 			Kind: KindScratch, Path: f.Path, ScopeID: f.ScopeID, Bytes: f.Bytes,
 			Reason: "confinement redirect inside a settled worktree: housekeeping writes, scrubbed at seal on the normal path",
@@ -353,6 +376,9 @@ func (c *Collector) removeProposalArtifact(t SweepTarget) error {
 		if !c.opts.Force {
 			return fmt.Errorf("%s is an interrupted settlement; reclamation requires force", t.Path)
 		}
+		if c.applyingMarkerFresh(t.Path) {
+			return fmt.Errorf("%s has a fresh applying marker (a running settlement may still be using it) — refusing force deletion", t.Path)
+		}
 	default:
 		return fmt.Errorf("%s is not a settled or interrupted artifact (may be an open proposal) — refusing", t.Path)
 	}
@@ -368,11 +394,11 @@ func (c *Collector) removeProposalArtifact(t SweepTarget) error {
 // .yaah-scratch to this sweep.
 func (c *Collector) removeScratch(ctx context.Context, t SweepTarget) error {
 	parent := filepath.Dir(t.Path)
-	orphan, ok := c.orphanFor(parent)
-	if !ok || orphan.Repo == "" {
+	repo, ok := c.repoForWorktree(parent)
+	if !ok || repo == "" {
 		return fmt.Errorf("no recorded repository for %s — refusing", t.Path)
 	}
-	if !recovery.WorktreeOwnedBy(orphan.Repo, parent) {
+	if !recovery.WorktreeOwnedBy(repo, parent) {
 		return fmt.Errorf("parent of %s is no longer owned by its repo — refusing", t.Path)
 	}
 	if err := os.RemoveAll(t.Path); err != nil {
@@ -391,15 +417,65 @@ func (c *Collector) orphanFor(path string) (recovery.Orphan, bool) {
 	return recovery.Orphan{}, false
 }
 
+// repoForWorktree finds the recorded repository for a worktree path in either
+// registry bucket the collector reclaims from: settled orphans and stranded
+// (settled, unadopted) worktrees. Both share the safe removal path, so scratch
+// inside either resolves its provenance through this helper.
+func (c *Collector) repoForWorktree(path string) (string, bool) {
+	if o, ok := c.orphanFor(path); ok {
+		return o.Repo, true
+	}
+	for _, u := range c.registry.Unadopted {
+		if u.Path == path {
+			return u.Repo, true
+		}
+	}
+	return "", false
+}
+
+// proposalArtifactLiveWindow bounds how recently an applying.json marker may
+// have been written before force treats an artifact as interrupted rather than
+// in-flight. A settlement writes applying.json when the apply begins and
+// removes it when the apply completes, so a marker modified within this window
+// may belong to a still-running apply: force refuses it until the window
+// passes. The window is deliberately generous — a manual --force can wait, but
+// a race with live settlement cannot be undone.
+const proposalArtifactLiveWindow = time.Hour
+
+// applyingMarkerFresh reports whether dir carries an applying marker modified
+// within proposalArtifactLiveWindow of now — the signal that an apply may still
+// be in flight, in which case force must not delete the artifact.
+func (c *Collector) applyingMarkerFresh(dir string) bool {
+	fi, err := os.Stat(filepath.Join(dir, proposalApplyingMarker))
+	if err != nil {
+		return false
+	}
+	return c.now().Sub(fi.ModTime()) < proposalArtifactLiveWindow
+}
+
 // ScanScratchFrom classifies scratch directories for the collector from
 // the registry + lifecycle index, without re-reading the store. Restricted
-// to SETTLED worktree findings only; when worktree reclamation is
-// disabled, scratch inside settled worktrees is still collected (it is
-// safe unconditionally) — the enabled flag only gates worktree deletion.
+// to SETTLED worktrees: terminal settled orphans and stranded
+// settled-but-unadopted worktrees (the work landed, so their confinement
+// scratch is disposable). Scratch is always swept age-independently — the
+// enabled flag only gates worktree deletion, never scratch. Unadopted entries
+// with no recorded repository are skipped: reclamation needs the repo to prove
+// ownership, and an unprovable entry would only fail at delete time.
 func ScanScratchFrom(registry *recovery.Report, index lifecycleIndex, _ bool) []Finding {
-	findings := make([]Finding, 0, len(registry.Orphans))
+	findings := make([]Finding, 0, len(registry.Orphans)+len(registry.Unadopted))
 	for _, o := range registry.Orphans {
 		findings = append(findings, worktreeFinding(index, o.ScopeID, o.Path, o.Repo, o.Size, true))
+	}
+	for _, u := range registry.Unadopted {
+		if u.Repo == "" {
+			continue // unverifiable provenance: cannot prove scratch ownership
+		}
+		// Terminal=false: an unadopted path is not a done scope, so this
+		// classifies as stranded-settled only when the settle fact exists and
+		// the directory still looks like a worktree (which ScanScratch then
+		// sweeps); non-settled unadopted entries fall into other kinds and are
+		// ignored by ScanScratch.
+		findings = append(findings, worktreeFinding(index, u.ScopeID, u.Path, u.Repo, 0, false))
 	}
 	return ScanScratch(findings)
 }
