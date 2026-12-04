@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.260.1](https://github.com/goatherdai/yaah/compare/v0.260.0...v0.260.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **providers:** remove stray closing brace breaking main build (yaah-ifa9) ([#651](https://github.com/goatherdai/yaah/issues/651)) ([fbe6379](https://github.com/goatherdai/yaah/commit/fbe63799875967508e84475e145008ea70ecf590))
+
 ## [0.260.0](https://github.com/goatherdai/yaah/compare/v0.259.0...v0.260.0) (2026-12-04)
 
 
