@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.262.0](https://github.com/goatherdai/yaah/compare/v0.261.1...v0.262.0) (2026-12-04)
+
+
+### Features
+
+* **proposal:** diff paging, compact list, conflict divergence window — report-paging honesty (yaah-9w01) ([#658](https://github.com/goatherdai/yaah/issues/658)) ([4339b94](https://github.com/goatherdai/yaah/commit/4339b9486605f24f37f06dd928a00980093941ad))
+
+
+### Bug Fixes
+
+* **proposal:** envelope honesty — selectability narrowing, container predicate, compact survival (yaah-lwkz) ([#661](https://github.com/goatherdai/yaah/issues/661)) ([83cd18d](https://github.com/goatherdai/yaah/commit/83cd18d78843e7d05afacc1a99a6e1b48718846d))
+* **tui:** render delegate as a standard tool block ([#659](https://github.com/goatherdai/yaah/issues/659)) ([4eba05f](https://github.com/goatherdai/yaah/commit/4eba05f5d9b225d69118287ca844e6d9c4bf26d8))
+
 ## [0.261.1](https://github.com/goatherdai/yaah/compare/v0.261.0...v0.261.1) (2026-12-04)
 
 
