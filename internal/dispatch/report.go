@@ -112,9 +112,14 @@ func reportPage(report string, offset, limit int) reportpage.Page {
 // retained when there is no tail to retrieve (a report inside the head window
 // is carried verbatim, and a record for it would only add noise to the job
 // list), when the dispatch did not complete (its partial rides the failure
-// fields), or when the registry refused the record — in which case the marker
-// says the remainder was not retained rather than naming a route that cannot
-// serve it.
+// fields), or when the session has no jobs registry at all — a hand-built tool
+// or a test harness can dispatch without one.
+//
+// An empty id means the envelope is NOT bounded: retention is what buys the
+// head-plus-route shape, so with no copy to page there is nothing to withhold,
+// no marker to write, and no route to name, and the report is carried whole.
+// The lane bounds its envelope only where it also kept a copy (yaah-tv32 review
+// r2); truncating here would throw away bytes the envelope can still hold.
 func retainReport(bg *jobs.BackgroundJobs, res DispatchResult, description string) (id, retained string) {
 	if bg == nil || res.Status != DispatchCompleted || strings.TrimSpace(res.Result) == "" {
 		return "", ""

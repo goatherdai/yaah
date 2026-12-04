@@ -424,8 +424,12 @@ envelope carries a bounded head plus a marker naming the total byte count and
 the `subagent_jobs status` call (`result_offset`/`result_limit`) that pages the
 rest, consecutive pages concatenate to the retained text exactly, and the record
 is visible in `subagent_jobs list` and survives a resume when the session has a
-job store. `output_limit` keeps its meaning — it bounds what the runner produced
-— so paging recovers what the envelope withheld, not what that cap withheld.
+job store. That retention needs the session's jobs registry: a dispatch built
+without one (a hand-constructed tool, a test harness) retains nothing and
+carries the whole report inline instead, so nothing is withheld and there is no
+route to page. `output_limit` keeps its meaning — it bounds what the runner
+produced — so paging recovers what the envelope withheld, not what that cap
+withheld.
 A run the generator stopped short is separate and is now reported honestly: a
 report cut at the provider's output token limit, or one that stopped at its turn
 budget, comes back `partial: true` with the real `stop_reason` and recovery

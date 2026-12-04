@@ -165,6 +165,92 @@ func TestSharedLane_LongReportIsRetainedAndPageable(t *testing.T) {
 	}
 }
 
+// TestReportAndSharedLanes_NoRegistryCarriesReportWhole pins the qualifier the
+// tool docs state (PR #657 review finding 2): retention on these two lanes is a
+// fact about the session's jobs registry, and a dispatch built without one — a
+// hand-constructed tool, a test harness — retains nothing.
+//
+// What it must NOT do is leave the caller holding a truncated report with
+// nowhere to go. Retention is what buys the head-plus-route shape, so with no
+// copy to page the envelope carries the report whole: nothing is withheld, no
+// marker is written, and no `subagent_jobs status` route is named for a record
+// that does not exist. The report-lane case runs under a max_tokens stop so the
+// recovery advice is covered too — it appends the paging route only when an id
+// was retained.
+func TestReportAndSharedLanes_NoRegistryCarriesReportWhole(t *testing.T) {
+	fx, repo, rootID := newSessionFixtures(t)
+	report := bigReport("no-registry")
+
+	for _, tc := range []struct {
+		name string
+		run  func(t *testing.T) DispatchResult
+	}{
+		{
+			name: "report lane",
+			run: func(t *testing.T) DispatchResult {
+				rt := reportLaneRuntime(t, fx, repo, rootID, report, jobs.SubAgentStop{FinishReason: "length"})
+				out, err := Run(context.Background(), DispatchRequest{
+					Description: "no registry",
+					Prompt:      "do the work",
+					Lane:        LaneReport,
+					Params:      jobs.SubAgentParams{Role: "review-role"},
+					Timeout:     30 * time.Second,
+					Runner:      rt.Runner,
+					Retained:    &rt,
+					// BackgroundJobs is nil: this session has no jobs registry.
+				})
+				if err != nil {
+					t.Fatalf("run: %v", err)
+				}
+				return out
+			},
+		},
+		{
+			name: "shared lane",
+			run: func(t *testing.T) DispatchResult {
+				out, err := Run(context.Background(), DispatchRequest{
+					Description: "no registry",
+					Prompt:      "do the work",
+					Lane:        LaneShared,
+					Params:      jobs.SubAgentParams{Role: "review-role"},
+					Timeout:     30 * time.Second,
+					Runner: func(context.Context, string, jobs.SubAgentParams) (string, error) {
+						return report, nil
+					},
+				})
+				if err != nil {
+					t.Fatalf("run: %v", err)
+				}
+				return out
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := tc.run(t)
+			if out.RetainedResultID != "" {
+				t.Fatalf("no registry, so nothing can be retained; got id %q", out.RetainedResultID)
+			}
+			env := out.Envelope()
+			if env.Result != report {
+				t.Fatalf("result = %d bytes, want the %d-byte report verbatim: with no copy to page, nothing is withheld",
+					len(env.Result), len(report))
+			}
+			for _, unwanted := range []string{"[report truncated", "subagent_jobs status", "not retained"} {
+				if strings.Contains(env.Result, unwanted) {
+					t.Errorf("the envelope must not carry %q — nothing was withheld and there is no route; got:\n%s",
+						unwanted, tailOf(env.Result, 300))
+				}
+			}
+			if env.ResultTotalBytes != 0 || env.ResultLimit != 0 || env.ResultNextOffset != 0 {
+				t.Errorf("an unretained report pages nothing, so it must carry no paging fields: %+v", env)
+			}
+			if env.Recovery != nil && strings.Contains(env.Recovery.Recommended, "subagent_jobs") {
+				t.Errorf("recovery must not name a jobs route that cannot serve it: %q", env.Recovery.Recommended)
+			}
+		})
+	}
+}
+
 // TestReportAndSharedLanes_MaxTokensStopIsPartialNotCompleted pins R2 on both
 // lanes: the generator stopped at the provider's output token limit, so the
 // envelope says partial with the real stop reason and never claims completion.
