@@ -64,10 +64,12 @@ proposal behavior.
   evidence, plan digest, and a capability set computed from the lane baseline
   plus the proposal's current state.
 - **Capability** — a verb-level property at a point in time: `select`, `apply`,
-  `apply_three_way`, `release`, `discard`, `continue`, `fork`, `seed_from_source`,
-  `base_ref_seed`, `checkpoint`, `work_unit_member`, `recover`. A capability is
-  absent when the precondition is not met, not merely when the lane "doesn't do
-  that" in the abstract.
+  `apply_three_way`, `release`, `discard`, `continue`, `fork`, `resume_in_place`,
+  `seed_from_source`, `base_ref_seed`, `checkpoint`, `work_unit_member`, `recover`.
+  A capability is absent when the precondition is not met, not merely when the
+  lane "doesn't do that" in the abstract. `resume_in_place` is the narrow
+  optimization of resuming a still-live retained task; losing it leaves
+  `continue` available via the durable snapshot.
 
 The existing split between `output` (worktree) and `delta` (container) in
 `retained.go:383-397` remains an *internal* representation detail. The public
@@ -85,7 +87,7 @@ ProposalView {
   id, status, ...
   world:             "worktree" | "container" | <future lane>
   world_state:       "active" | "paused" | "snapshotted" | "reclaimed"
-  capabilities:      ["select", "apply", "apply_three_way", "continue", ...]
+  capabilities:      ["select", "apply", "apply_three_way", "continue", "resume_in_place", ...]
   enforcement:       { tier, backend, enforced, requested, resolved }
   basis:             { kind: "git" | "snapshot", digest }
   plan_digest, manifest_digest?     // currently trace-only
@@ -157,7 +159,7 @@ requirement in D2.
 
 The last row is a permanent difference, not a gap to close: croft refuses
 `PlacementPaddock` and authority-match digests and cannot emit `Denied`/
-`AuthorityEvidence` (`sandbox/croft/exec.go:86-121`). Honest enforcement metadata
+`AuthorityEvidence` (`goatherd-runtime/sandbox/croft/exec.go:86-122`). Honest enforcement metadata
 is part of the contract; capability parity must not turn into a claim of
 enforcement that did not happen.
 
@@ -173,7 +175,7 @@ fork       → new world provisioned from the source snapshot; source untouched
 settle/    → consume artifact once, destroy task, release snapshot lease
 discard
 TTL/restart→ reclaim task; snapshot remains authoritative, world = snapshotted
-            (resume-in-place capability drops; reseed-from-snapshot remains)
+            (`resume_in_place` drops; reseed-from-snapshot remains)
 crash      → janitor reconciles proposal registry ↔ container leases
 ```
 
@@ -269,7 +271,59 @@ paused task degrades to `snapshotted` and only drops `resume_in_place`.
 - **Lane registration.** The exact `WorldLane` seam in §4.3 needs a prototype
   with two implementations before it is frozen.
 
-## 11. Decision record
+## 11. Future lanes: remote worlds and remote agents
+
+The `WorldLane` seam in §4.3 exists so a lane that is neither a local worktree nor
+a local container can be added without changing dispatch orchestration. Two
+candidates follow from the same contract.
+
+### 11.1 Remote world (VM or hosted service)
+
+The agent loop stays in yaah; a lane implementation proxies world operations to
+a Linux VM over an API. The VM is the **substrate**, not the disposable unit: one
+long-lived VM runs containerd/croft and manages a container per dispatch, just as
+the host does today. The service exposes create-from-basis, exec with streaming
+and cancellation, file IO, capture/apply, seal, pause/resume/reclaim, and a
+capability probe. A Windows-native yaah can therefore use a Linux container
+world without importing croft or compiling Linux-only code.
+
+The VM can be local (WSL2, Hyper-V) or hosted (e.g. an Azure Linux VM). Remote
+means the transport and trust model change, not the lane shape: TLS plus scoped
+credentials and a private endpoint; repo contents and staged secrets cross the
+host boundary; sealed manifests and plan digests must be verified on arrival;
+and enforcement facts must be typed from a service rather than observed directly
+in the kernel. An attested/confidential VM is an option when a stronger evidence
+claim is needed; otherwise the lane reports `ContainContained`, never
+syscall-deny. Egress postures are enforced inside the VM (netns/proxy), with
+network-security groups as an additional layer rather than a substitute.
+
+Operationally, prefer one VM per session or a small pool over a VM per dispatch:
+a boot per dispatch is rarely worth it when containers already isolate work.
+Sealed artifacts and retained snapshots should live in durable storage *outside*
+the VM, so a VM restart leaves proposals settleable and a lost retained world
+reports `reclaimed` (or rebuilds from the exported snapshot). Shell traffic is
+chatty over a network, so streaming, batching and generous deadlines matter;
+idle paused worlds need TTL/count caps and a sweeper as on the host. Config would
+select `world: remote` with an endpoint and credential rather than a containerd
+socket, and doctor would check connectivity, attestation and version
+compatibility.
+
+### 11.2 Remote agent
+
+A different boundary moves the whole sub-agent into the VM and drives it over an
+API. The ACP client lane already adapts external ACP agents to `jobs.TaskRunner`
+(`internal/acpclient`, `agents.subagent.acp_agents`, role `backend: acp`), so the
+"run an agent elsewhere, get a result" plumbing partly exists. The gap is policy
+and evidence: external agent tool calls bypass yaah's permission and shell guard
+by default ([docs/acp.md](./acp.md#acp-agent-client-protocol)), so a remote agent
+doing untrusted work needs policy enforced inside the VM plus a protocol that
+carries budgets, supervision interventions, trace facts, transcript, sealed
+proposal identity, settlement digest and cancellation. Model calls happen inside
+the VM too, which changes the credential and network posture. It composes with
+the lane contract: the remote agent returns a proposal artifact and yaah still
+settles against the cited digest.
+
+## 12. Decision record
 
 | Decision | Outcome |
 |---|---|
@@ -281,3 +335,4 @@ paused task degrades to `snapshotted` and only drops `resume_in_place`.
 | Syscall-deny evidence for containers? | Never advertised; `ContainContained` remains honest. |
 | Work units? | Become world-agnostic, phased after the other parity work. |
 | First increment? | Capability layer and honest metadata. |
+| Remote VM / hosted lanes? | Deferred, but designed for: one long-lived VM per session or a pool, containers per dispatch; no VM per dispatch. Evidence and artifacts cross the API verified, never implied. |
