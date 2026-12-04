@@ -320,14 +320,18 @@ func (e *proposalEnvelope) finalize() {
 // the same exploration twice. An omitted (over-cap) conversation is the case the
 // envelope must be honest about — nothing was kept, so a redispatch really is
 // the only route.
+//
+// It only touches advice RecoveryFor already judged re-runnable: a halted or
+// completed run keeps its non-retryable contract even when a transcript
+// survived (Robin #648 r2) — continuing a supervisor-halted run is a deliberate
+// decision, not an automatic retry.
 func (e *proposalEnvelope) applyTranscriptRecovery() {
-	if e.Recovery == nil {
+	if e.Recovery == nil || !e.Recovery.Retryable {
 		return
 	}
 	switch {
 	case e.TranscriptID != "":
 		route := fmt.Sprintf("continue this dispatch's conversation with delegate continue_from: %q — it re-runs the report lane seeded from the retained transcript, on a fresh worktree at the parent's current state (not the stopped attempt's worktree, whose edits are gone)", e.TranscriptID)
-		e.Recovery.Retryable = true
 		if e.Recovery.Recommended == "" {
 			e.Recovery.Recommended = route
 			return

@@ -2,7 +2,8 @@
 
 This is a code-level explanation of confinement as implemented today (yaah @ `HEAD`,
 `goatherd-runtime v0.28.0` plus the pinned `sandbox/landlock`, `sandbox/seatbelt`,
-`sandbox/winacl` and `sandbox/croft` nested modules — see `go.mod:12-16`). For the
+`sandbox/winacl` and `sandbox/croft` nested modules — see the require block in
+`go.mod`). For the
 user-facing configuration contract, see
 [configuration.md, "Sub-agent dispatch lane and confinement"](./configuration.md#sub-agent-dispatch-lane-and-confinement);
 for the security boundary statement, see [SECURITY.md](../SECURITY.md#confinement-and-egress-for-dispatched-sub-agents).
