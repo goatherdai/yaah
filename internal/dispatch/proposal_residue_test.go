@@ -3,8 +3,11 @@ package dispatch
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/goatherdai/yaah/internal/reportpage"
 )
 
 // yaah-8esy PR-B: the `residue` action is a READ-ONLY window on dispatch
@@ -99,5 +102,58 @@ func TestProposalToolResidueRefusesWithoutWiring(t *testing.T) {
 	}
 	if _, err := tool.Execute(context.Background(), `{"action":"list","residue_offset":1}`); err == nil {
 		t.Fatal("residue_offset outside residue was accepted")
+	}
+}
+
+// TestProposalToolResiduePagingRange pins that the residue paging parameters
+// are validated against the schema bounds, mirroring the extra_turns guard.
+// StrictToolArgs only enforces the schema's key NAMES, not its numeric ranges,
+// so without this guard a negative residue_offset or an over-max residue_limit
+// would reach the scanner — where reportpage would silently clamp it — instead
+// of being refused. 0 means the field was omitted and the schema default
+// applies; the declared maximum is reportpage.MaxBytes.
+func TestProposalToolResiduePagingRange(t *testing.T) {
+	reg := NewProposalRegistry()
+	scanCalled := false
+	tool := &ProposalTool{
+		Proposals: reg,
+		Runtime:   &RetainedRuntime{RepoPath: "/repo", Proposals: reg},
+		ResidueScan: func(context.Context, string, int, int) (json.RawMessage, error) {
+			scanCalled = true
+			return json.RawMessage(`{"status":"residue","read_only":true,"findings":"[]"}`), nil
+		},
+	}
+
+	cases := []struct {
+		name string
+		args string
+		want bool // true: refused
+	}{
+		{"negative offset", `{"action":"residue","residue_offset":-1}`, true},
+		{"negative limit", `{"action":"residue","residue_limit":-5}`, true},
+		{"over-max limit", `{"action":"residue","residue_limit":` + strconv.Itoa(reportpage.MaxBytes+1) + `}`, true},
+		{"offset zero", `{"action":"residue","residue_offset":0}`, false},
+		{"limit at the max", `{"action":"residue","residue_limit":` + strconv.Itoa(reportpage.MaxBytes) + `}`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			scanCalled = false
+			_, err := tool.Execute(context.Background(), tc.args)
+			if tc.want {
+				if err == nil {
+					t.Fatalf("Execute(%s) accepted an out-of-range value; want a refusal", tc.args)
+				}
+				if scanCalled {
+					t.Errorf("Execute(%s) called the scan despite an out-of-range value", tc.args)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Execute(%s) = %v, want success", tc.args, err)
+			}
+			if !scanCalled {
+				t.Errorf("Execute(%s) did not call the scan", tc.args)
+			}
+		})
 	}
 }

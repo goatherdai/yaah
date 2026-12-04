@@ -191,6 +191,19 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 	if (raw.ResidueOffset != 0 || raw.ResidueLimit != 0) && raw.Action != "residue" {
 		return "", fmt.Errorf("proposal: residue_offset and residue_limit are only valid with residue")
 	}
+	// StrictToolArgs enforces the schema's key names, not its numeric bounds,
+	// so validate the residue paging here — mirroring the extra_turns guard —
+	// rather than letting a negative offset or an over-max page reach the
+	// scanner. 0 means the caller omitted the field and the schema default
+	// applies.
+	if raw.Action == "residue" {
+		if raw.ResidueOffset < 0 {
+			return "", fmt.Errorf("proposal: residue_offset must be zero or greater; got %d (out-of-range values are refused, not clamped)", raw.ResidueOffset)
+		}
+		if raw.ResidueLimit != 0 && (raw.ResidueLimit < 1 || raw.ResidueLimit > reportpage.MaxBytes) {
+			return "", fmt.Errorf("proposal: residue_limit must be between 1 and %d; got %d (out-of-range values are refused, not clamped)", reportpage.MaxBytes, raw.ResidueLimit)
+		}
+	}
 	isReRun := raw.Action == "continue" || raw.Action == "fork" || raw.Action == "recover"
 	if (raw.Prompt != "" || raw.ExtraTurns != 0) && !isReRun {
 		return "", fmt.Errorf("proposal: prompt and extra_turns are only valid with continue, fork, or recover")

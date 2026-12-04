@@ -64,6 +64,7 @@ yaah/
 │   ├── pubsub/                 # typed event broker
 │   ├── repl/                   # REPL history and slash commands
 │   ├── reportpage/             # byte-window paging for retained dispatch reports
+│   ├── residue/                # per-repo janitor residue ledger (deleted-session worktree provenance)
 │   ├── retention/              # kernel-first session eviction + GC sweep
 │   ├── rolefile/               # role frontmatter parsing/validation
 │   ├── runs/                   # protocol-neutral run/task record (task-style surfaces)

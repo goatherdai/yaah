@@ -1969,6 +1969,27 @@ func registerWakeTools(st *loopInfraStage, tr *toolRegistryStage, oneShot bool) 
 	tr.reg.Register(&tools.WatchTool{Manager: st.wakeMgr})
 }
 
+// proposalResidueScan builds the proposal tool's READ-ONLY `residue` action.
+// The listing MUST scan the same repository the residue ledger is written
+// under — retained_repo_path, resolved here through retainedRepoPath exactly as
+// `yaah janitor scan`, `yaah janitor run`, and session deletion (the ledger
+// writer) resolve it — NOT the tool's runtime.RepoPath. In a work-unit session
+// runtime.RepoPath is the FIRST work unit's root worktree (runner.NewDelegateTool
+// overrides RetainedRepoPath with WorkUnitRepoPath), so scanning it would miss
+// the deleted-session entries the ledger records under retained_repo_path and
+// report only one unit's artifacts while describing the listing as the session
+// repository. The repoPath argument the tool passes is therefore deliberately
+// ignored: writer and reader agree on the configured repo (yaah-8esy PR-B
+// review MEDIUM).
+func proposalResidueScan(cfg *config.Config, store *kerneltrace.SQLiteTraceStore, sweep janitor.SweepOptions) func(ctx context.Context, repoPath string, offset, limit int) (json.RawMessage, error) {
+	repoPath := retainedRepoPath(cfg)
+	return func(ctx context.Context, _ string, offset, limit int) (json.RawMessage, error) {
+		return janitor.ResidueJSON(ctx, janitor.ScanOptions{
+			Store: store, RepoPath: repoPath, Sweep: sweep,
+		}, offset, limit)
+	}
+}
+
 // registerSubAgentTools registers the tools that ride the infrastructure above:
 // the supervisor and proposal tools when supervision came up, and
 // list_sub_agents. A tool whose infrastructure stayed down is named on the belt
@@ -2058,11 +2079,7 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			if sweep, serr := janitorSweepOptions(cfg, false); serr != nil {
 				slog.Warn("proposal residue action unavailable: janitor sweep options invalid", "err", serr)
 			} else {
-				residueScan = func(ctx context.Context, repoPath string, offset, limit int) (json.RawMessage, error) {
-					return janitor.ResidueJSON(ctx, janitor.ScanOptions{
-						Store: st.traceStore, RepoPath: repoPath, Sweep: sweep,
-					}, offset, limit)
-				}
+				residueScan = proposalResidueScan(cfg, st.traceStore, sweep)
 			}
 			tr.reg.Register(&dispatch.ProposalTool{
 				Proposals:   defaultProposals,
