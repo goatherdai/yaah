@@ -654,6 +654,13 @@ func syncFile(p string) error {
 // syncDir flushes a directory entry (best-effort: not every platform allows
 // opening a directory for sync).
 func syncDir(dir string) error {
+	// Directory fsync is a POSIX durability primitive. Windows does not
+	// support Sync on a directory handle (it fails with "Access is denied"),
+	// and NTFS journals its metadata, so the rename/remove durability this
+	// protects is already guaranteed there (yaah-km2s, CI windows).
+	if runtime.GOOS == "windows" {
+		return nil
+	}
 	f, err := os.Open(dir)
 	if err != nil {
 		return err
