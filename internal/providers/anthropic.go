@@ -468,7 +468,6 @@ func anthropicSiblingRoot(baseURL string) (string, bool) {
 	u.Fragment = ""
 	return u.String(), true
 }
-}
 
 // listModelsOpenAICompatible is tier 2: the OpenAI-compatible model list
 // under root, at the two mount points seen in the wild — DeepSeek serves
