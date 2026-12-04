@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.262.1](https://github.com/goatherdai/yaah/compare/v0.262.0...v0.262.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **proposal:** residue lifecycle — reclaimable stranded teardown, janitor artifact coverage (yaah-8esy PR-A) ([#662](https://github.com/goatherdai/yaah/issues/662)) ([d828724](https://github.com/goatherdai/yaah/commit/d828724a6f2d1b3ba822f5285233ee1e1b27c086))
+
 ## [0.262.0](https://github.com/goatherdai/yaah/compare/v0.261.1...v0.262.0) (2026-12-04)
 
 
