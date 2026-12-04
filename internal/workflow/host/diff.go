@@ -18,13 +18,20 @@ package host
 // meaning for seed_from (which stays refused on this lane: a report dispatch
 // cannot be seeded with a worktree it does not have).
 //
-// Budget: the diff arrives as the FULL sealed text
-// (dispatch.ProposalRegistry.ReviewDiff → p.reviewDiff()), because this seam is
-// the door's content read and a reviewer must judge every byte of the change it
-// was dispatched on, not a display clip. Bounding is the envelope's job, not the
-// door's: `proposal show` pages a large diff with a retrieval route (yaah-9w01),
-// so the door can carry the whole thing without a cut a reviewer would mistake
-// for the complete change.
+// Budget: the registry hands back the FULL sealed text
+// (dispatch.ProposalRegistry.ReviewDiff → p.reviewDiff()). That is the proposal
+// tool's read and it does not clip, so the tool can page every byte of a large
+// diff (yaah-9w01). This door is a different consumer with a different
+// constraint: it pastes the diff into a REVIEWER'S PROMPT, so it must not
+// inherit whatever size the sealing lane happened to retain. No lane promises a
+// bound this door can rest on — the worktree lane keeps up to the kernel's
+// DefaultDiffCap (1 MiB) only because yaah sets no DiffCap, and the container
+// lane's captured review is clipped at gitDeltaMaxReviewBytes (4 MiB) — so the
+// door bounds the appendix itself (sealedDiffAppendixMaxBytes) and, when the
+// bound bites, states what it withheld and how to page it: the envelope's
+// bounded + total + route + marker form. Nothing is lost — the withheld bytes
+// are the sealed diff the registry still holds, retrievable through `proposal
+// show` with `diff_offset`/`diff_limit` (as far as the lane retained it).
 //
 // Refusal is reserved for what would be a silently blind dispatch: an
 // `include_diff` that renders empty, that interpolates a value the door cannot
@@ -35,6 +42,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/goatherdai/yaah/internal/reportpage"
+	"github.com/goatherdai/yaah/internal/textclip"
 	"github.com/goatherdai/yaah/internal/workflow/exec"
 	"github.com/goatherdai/yaah/internal/workflow/ir"
 )
@@ -42,6 +51,28 @@ import (
 // diffHeader is the line the appended section opens with. It names the proposal
 // so a transcript can be read back to the id the settlement will consume.
 const diffHeader = "\n\n--- SEALED PROPOSAL DIFF (%s) ---\n"
+
+// sealedDiffAppendixMaxBytes bounds the sealed diff this door appends to a
+// reviewer's prompt: 512 KiB. Three constraints set it.
+//
+//   - A prompt is not an artifact. This is the last seam before a model call, so
+//     it holds less than either lane retains: the kernel keeps a worktree diff
+//     up to DefaultDiffCap (1 MiB) and the container lane clips its review at
+//     gitDeltaMaxReviewBytes (4 MiB). Neither is a prompt budget.
+//   - It must be LIVE, not decoration. A budget at or above the 1 MiB the seal
+//     retains could never bite on a worktree proposal — the kernel's cap would
+//     always cut first — so the door would ship a bound that bounds nothing.
+//     512 KiB is the largest round number strictly under that cap, which is also
+//     why it is deliberately NOT gitDeltaMaxReviewBytes: matching 4 MiB would
+//     bound only the container lane, and only a few bytes into its marker.
+//   - It must stay generous. 512 KiB is ~10k lines of diff: several times the
+//     envelope's display head window (dispatch.diffHeadBytes, a preview), because
+//     a reviewer argues about the change rather than previewing it.
+//
+// What it cuts is not lost: the registry still holds the sealed diff, and the
+// marker names the `proposal show` route that pages the withheld bytes back —
+// so the door bounds the PROMPT while `proposal show` remains the full read.
+const sealedDiffAppendixMaxBytes = 512 << 10
 
 // sealedDiffAppendix renders a node's include_diff binding into the section
 // appended to its prompt.
@@ -91,9 +122,27 @@ func (rt *Runtime) sealedDiffAppendix(d exec.Dispatch) (string, error) {
 		b.WriteString("(the proposal sealed no textual diff)\n")
 		return b.String(), nil
 	}
-	b.WriteString(diff)
-	if !strings.HasSuffix(diff, "\n") {
+	// The body is bounded AT THE DOOR: this text is going into a prompt, and no
+	// sealing lane promises a size a prompt can rest on. A cut names what was
+	// withheld and the route that pages it, so a reviewer is never shown a
+	// fragment as if it were the whole change.
+	bounded, cut := textclip.Bytes(diff, sealedDiffAppendixMaxBytes)
+	b.WriteString(bounded)
+	if cut {
+		fmt.Fprintf(&b, sealedDiffAppendixMarker, len(bounded), len(diff),
+			len(diff)-len(bounded), id, len(bounded), reportpage.MaxBytes)
+	}
+	if !strings.HasSuffix(bounded, "\n") {
 		b.WriteString("\n")
 	}
 	return b.String(), nil
 }
+
+// sealedDiffAppendixMarker is the in-band marker a bounded appendix ends with.
+// It states the omitted byte count, the total, and the `proposal show` diff
+// paging route (diff_offset/diff_limit) that reaches the sealed text — the
+// honest bounded + total + marker + route form, and the same wording family the
+// dispatch envelope uses for a paged diff.
+const sealedDiffAppendixMarker = "\n...[sealed diff truncated for the reviewer prompt: " +
+	"showing bytes 0-%d of %d (%d bytes omitted); " +
+	"retrieve more with proposal show {\"proposal_id\":%q,\"diff_offset\":%d,\"diff_limit\":%d}]"
