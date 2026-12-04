@@ -34,7 +34,7 @@ func TestDelegate_RejectsUnknownArguments(t *testing.T) {
 				t.Errorf("unknown arguments = %v, want [%s]", unknown.Arguments, tc.key)
 			}
 			wantAllowed := []string{
-				"background", "base_ref", "description", "json_mode",
+				"background", "base_ref", "continue_from", "description", "json_mode",
 				"max_iterations", "max_turns", "model", "output_limit", "prompt",
 				"provider", "role", "seed_from", "seed_mode", "supervise",
 				"timeout_seconds", "work_unit",

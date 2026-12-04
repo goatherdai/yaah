@@ -284,7 +284,8 @@ jail processes, the dispatch's shell runs under Landlock (Linux), winacl
 (Windows), or Seatbelt (macOS), with the dispatch world as its only writable
 root. `agents.subagent.network` can deny egress or pin it to a broker allowlist
 (Linux; an unsupported posture fails closed). Hosts without a usable jail
-degrade visibly; `paddock` fails closed. The orchestrator is never jailed, and
+degrade visibly; `paddock` fails closed. See [how jails work](docs/jails.md).
+The orchestrator is never jailed, and
 a confined sub-agent cannot commit — the orchestrator settles the proposal. A
 role can enable per-turn checkpoints so a failed or budget-exhausted turn
 rewinds instead of losing the attempt.

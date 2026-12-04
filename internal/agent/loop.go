@@ -229,6 +229,19 @@ func (l *Loop) toPipelineConfig() pipeline.PipelineConfig {
 	}
 }
 
+// lastAssistantText returns the content of the most recent assistant message
+// that carried text, or "" when none did. A deadline between turns keeps it as
+// the run's partial result, the same honesty the turn-error path gives a
+// streamed partial; it is never appended to the conversation.
+func lastAssistantText(messages []types.Message) string {
+	for i := len(messages) - 1; i >= 0; i-- {
+		if messages[i].Role == "assistant" && messages[i].Content != "" {
+			return messages[i].Content
+		}
+	}
+	return ""
+}
+
 // Run executes the full conversation loop for a single user message
 // using the middleware pipeline.
 func (l *Loop) Run(ctx context.Context, userInput string) (response string, runErr error) {
@@ -335,6 +348,14 @@ func (l *Loop) runMiddleware(ctx context.Context, userInput, turnID string) (res
 			case <-ctx.Done():
 				if traceMw != nil {
 					traceMw.FailTurn(ctx, iter, ctx.Err())
+				}
+				// A deadline between turns keeps the model's last completed
+				// text as the partial result — an assistant turn that carried
+				// real analysis alongside its tool calls must not be discarded
+				// (yaah-szyp). Returned, not appended, like the turn-error
+				// partial. Cancellation keeps the empty result.
+				if ctx.Err() == context.DeadlineExceeded {
+					return lastAssistantText(messages), ctx.Err()
 				}
 				return "", ctx.Err()
 			default:

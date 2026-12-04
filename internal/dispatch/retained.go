@@ -76,6 +76,13 @@ type RetainedRuntime struct {
 	// property of building the runtime rather than of a later wiring step.
 	Proposals *ProposalRegistry
 
+	// Transcripts reads a durable attempt transcript back by fact id, which is
+	// what a continue_from dispatch reseeds from (yaah-szyp). The kernel's
+	// ScopeManager can WRITE one and exposes no reader, so the host supplies the
+	// store-level reader; nil refuses continue_from with its own message rather
+	// than falling back to a sidecar.
+	Transcripts TranscriptSource
+
 	// MaxDispatchScopes caps concurrently ACTIVE dispatch scopes (0 =
 	// jobs.DefaultMaxDispatchScopes). A container or worktree fork refused
 	// at the cap fails fast with jobs.ErrScopeExhausted instead of
@@ -302,6 +309,15 @@ type proposalEnvelope struct {
 	// Partial reports that result is what the run produced before it stopped,
 	// not a finished deliverable.
 	Partial bool `json:"partial,omitempty"`
+	// TranscriptID names the durable conversation a stopped report attempt left
+	// behind (yaah-szyp): the fact id a continue_from dispatch reseeds from.
+	// Absent means no conversation was retained, which is the answer for every
+	// lane that persists none as well as for a report whose convo was dropped.
+	TranscriptID string `json:"transcript_id,omitempty"`
+	// TranscriptOmitted reports that the attempt HAD a conversation and it was
+	// too large to retain (over the durable cap), so it was dropped rather than
+	// truncated. It is not continuable, and the recovery advice says so.
+	TranscriptOmitted bool `json:"transcript_omitted,omitempty"`
 	// Artifacts is the nested view of the work a dispatch produced. The flat
 	// proposal_id/files/diff above stay authoritative for settlement.
 	Artifacts *ResultArtifacts `json:"artifacts,omitempty"`
@@ -497,6 +513,14 @@ type ProposalRegistry struct {
 	// continuing reserves a proposal for one in-flight continue/fork so two
 	// callers cannot both seal a continuation from the same sealed output.
 	continuing map[string]bool
+	// transcripts reserves a durable report transcript for one in-flight
+	// continue_from, and consumedTranscripts marks the ones a continuation has
+	// already spent (yaah-szyp). Both live here because this registry is already
+	// the session's consume-once authority for re-run artifacts; the claim is
+	// in-process only, so a restarted session forgets it (increment 2 owns
+	// durable cross-restart consumption).
+	transcripts         map[string]bool
+	consumedTranscripts map[string]bool
 }
 
 // NewProposalRegistry returns an empty registry for one session.
@@ -590,6 +614,48 @@ func (r *ProposalRegistry) releaseContinue(id string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.continuing, id)
+}
+
+// claimTranscript reserves a durable report transcript for one continue_from
+// (yaah-szyp), so two callers cannot reseed the same conversation at once and
+// both produce a report from it.
+func (r *ProposalRegistry) claimTranscript(id string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.transcripts == nil {
+		r.transcripts = make(map[string]bool)
+	}
+	if r.transcripts[id] {
+		return false
+	}
+	r.transcripts[id] = true
+	return true
+}
+
+// releaseTranscript clears a claimTranscript reservation (deferred by the
+// continue_from path, including on refusal/failure).
+func (r *ProposalRegistry) releaseTranscript(id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.transcripts, id)
+}
+
+// consumeTranscript marks a transcript as spent: the continuation that used it
+// produced a report, so the same conversation is not replayed a second time.
+func (r *ProposalRegistry) consumeTranscript(id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.consumedTranscripts == nil {
+		r.consumedTranscripts = make(map[string]bool)
+	}
+	r.consumedTranscripts[id] = true
+}
+
+// transcriptConsumed reports whether a continuation already spent id.
+func (r *ProposalRegistry) transcriptConsumed(id string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.consumedTranscripts[id]
 }
 
 // all returns the open proposals, ordered by id so a listing is stable.
@@ -855,6 +921,13 @@ type retainedRunResult struct {
 	// registers no proposal for the orchestrator to recover the scratch
 	// through later (yaah-dgkh review).
 	Warnings []string
+
+	// TranscriptID names the durable conversation a stopped report attempt left
+	// behind, and TranscriptOmitted reports that one existed but was over the
+	// durable cap so nothing was persisted (yaah-szyp). Only the report lane
+	// sets them, and only on a body error: a finished report needs no reseed.
+	TranscriptID      string
+	TranscriptOmitted bool
 }
 
 // String renders the result in the model-facing shape for callers that still
@@ -999,6 +1072,25 @@ func startRetainedRun(
 		}
 		if worldRes.Resolved == subagent.WorldContainer {
 			return retainedRunResult{}, fmt.Errorf("delegate: seed_from is worktree-lane only; the container lane ends its world at seal")
+		}
+	}
+
+	// continue_from (yaah-szyp) re-runs a stopped report dispatch's conversation
+	// on a fresh world. It is a report-lane verb with a conversation-only source,
+	// so every other combination is refused here — before a world exists — rather
+	// than being resolved by a silent priority.
+	if subParams.ContinueFrom != "" {
+		if !report {
+			return retainedRunResult{Stage: RetainedStageRefused}, fmt.Errorf("delegate: continue_from cannot reseed a proposal dispatch; a proposal is continued through the proposal tool, by proposal id")
+		}
+		if subParams.SeedFrom != "" || subParams.BaseRef != "" {
+			return retainedRunResult{Stage: RetainedStageRefused}, fmt.Errorf("delegate: continue_from names a conversation and seed_from/base_ref name a workspace basis; pass one — a continuation starts from the parent's current tree")
+		}
+		if reason := continueFromRoleRefusal(subParams.Role); reason != "" {
+			return retainedRunResult{Stage: RetainedStageRefused}, fmt.Errorf("delegate: %s", reason)
+		}
+		if worldRes.Resolved == subagent.WorldContainer {
+			return retainedRunResult{Stage: RetainedStageRefused}, fmt.Errorf("delegate: continue_from is worktree-lane only; the container lane destroys its world when the body ends, so a continuation reseeds in a worktree — dispatch without a container world to continue")
 		}
 	}
 
@@ -1152,6 +1244,43 @@ func startRetainedRun(
 			return retainedRunResult{Stage: RetainedStageRefused}, fmt.Errorf("delegate: %w", serr)
 		}
 		forkSeed, seedMessages = fs, fs.messages
+	case subParams.ContinueFrom != "":
+		// A continue_from reseed (yaah-szyp): the conversation comes from the
+		// durable transcript, the workspace from the parent's CURRENT tree. The
+		// basis is therefore the same fresh capture the default arm takes — the
+		// continuation shares the parent's basis, not the stopped attempt's,
+		// whose worktree was destroyed with it.
+		//
+		// Consume-once, in process: a second concurrent continuation of one
+		// transcript is refused while the first runs, and a transcript that has
+		// already produced a report is refused outright. Cross-restart tracking
+		// is deliberately out of scope for this increment.
+		if rt.Proposals.transcriptConsumed(subParams.ContinueFrom) {
+			return retainedRunResult{Stage: RetainedStageRefused}, fmt.Errorf("delegate: continue_from %q has already been continued in this session; a transcript is consume-once — continue the new dispatch's own transcript, or dispatch the task again", subParams.ContinueFrom)
+		}
+		messages, lerr := loadContinueMessages(ctx, rt, subParams.ContinueFrom)
+		if lerr != nil {
+			return retainedRunResult{Stage: RetainedStageRefused}, fmt.Errorf("delegate: %w", lerr)
+		}
+		if !rt.Proposals.claimTranscript(subParams.ContinueFrom) {
+			return retainedRunResult{Stage: RetainedStageRefused}, fmt.Errorf("delegate: continue_from %q: a continuation of this transcript is already in progress", subParams.ContinueFrom)
+		}
+		defer rt.Proposals.releaseTranscript(subParams.ContinueFrom)
+		stage = RetainedStageProvisioning
+		state, cerr := parent.CaptureWorkspace(ctx)
+		if cerr != nil {
+			return retainedRunResult{}, fmt.Errorf("delegate: capture basis: %w", cerr)
+		}
+		forkSeed = freshForkSeed(state)
+		seedMessages = messages
+		prompt = reportContinuationPrompt
+		if w, fact := basisDivergence(ctx, rt.RepoPath, state); w != "" {
+			basisWarnings = append(basisWarnings, w)
+			basisDivergenceFact = fact
+		}
+		// The one thing a continuation must not let a reader assume: the world is
+		// not where the stopped attempt worked. Its edits are gone with it.
+		basisWarnings = append(basisWarnings, fmt.Sprintf("continued from transcript %s only: the conversation was reseeded, and the workspace is a fresh worktree at the parent's current state — any edits the stopped attempt made are gone", subParams.ContinueFrom))
 	case subParams.BaseRef != "":
 		// A caller-named basis (yaah-witj increment B): the ref is resolved in
 		// the PARENT's repository BEFORE the worktree exists, then synthesized
@@ -1250,9 +1379,10 @@ func startRetainedRun(
 	sp := subParams
 	sp.Workdir = wt
 	sp.SeedMessages = seedMessages
-	if subParams.SeedFrom != "" {
-		// A threaded dispatch may carry the source's conversation; name the
-		// live root so the model does not echo a prior-run absolute path.
+	if subParams.SeedFrom != "" || subParams.ContinueFrom != "" {
+		// A threaded or continued dispatch carries the source's conversation;
+		// name the live root so the model does not echo a prior-run absolute
+		// path.
 		prompt = withWorkspaceNotice(wt, prompt)
 	}
 
@@ -1333,6 +1463,29 @@ func startRetainedRun(
 			// (no spool), so the cap uses the dropped marker.
 			notes = append(notes, substrate.TruncateAtDropped(provErr.Error(), noteBudget))
 		}
+		// yaah-szyp: a report attempt that stopped early is the one case where the
+		// conversation is the whole of what survives, and the teardown below
+		// destroys the world that produced it. Persist it FIRST — on a context the
+		// attempt's own deadline cannot cancel — so the envelope can name a
+		// continuation instead of telling the orchestrator to pay for the same
+		// exploration twice. A persistence failure is a caveat on the failure, never
+		// a replacement for it: the caller's error stays the body's.
+		var transcriptID string
+		var transcriptOmitted bool
+		if bodyErr != nil && len(transcript) > 0 {
+			tid, omitted, terr := persistProposalTranscript(context.WithoutCancel(ctx), mgr, id, scopeID, transcript)
+			if terr != nil {
+				notes = append(notes, "durable transcript: "+substrate.TruncateAtDropped(terr.Error(), noteBudget))
+			} else if omitted {
+				// The helper records an EMPTY transcript for an over-cap
+				// conversation (the messages are dropped, never truncated), so its
+				// id names nothing a continuation could reseed. Do not advertise a
+				// route to it: report honestly that nothing was kept.
+				transcriptOmitted = true
+			} else {
+				transcriptID = tid
+			}
+		}
 		// yaah-atn: a report dispatch registers no proposal, so a scratch
 		// that does not come down has no record to be recovered through
 		// later. Report it in the result — the same channel provErr uses —
@@ -1353,7 +1506,14 @@ func startRetainedRun(
 			// legitimately contain "note: " lines, so re-parsing the result to
 			// find the caveat would misattribute one of them. The caller folds
 			// both halves back together with the right bounds.
-			return retainedRunResult{Report: result, Warnings: warnings}, &RetainedRunError{cause: bodyErr, note: caveat}
+			return retainedRunResult{Report: result, Warnings: warnings, TranscriptID: transcriptID, TranscriptOmitted: transcriptOmitted}, &RetainedRunError{cause: bodyErr, note: caveat}
+		}
+		// A continuation that produced its report has spent its source transcript
+		// (yaah-szyp), so a second continue_from of the same id is refused rather
+		// than replaying the same conversation. In-process only: the mark is not
+		// durable, which is what increment 2 exists to change.
+		if subParams.ContinueFrom != "" {
+			rt.Proposals.consumeTranscript(subParams.ContinueFrom)
 		}
 		return retainedRunResult{Report: retainedNote(result, caveat), Warnings: warnings}, nil
 	}
@@ -3080,4 +3240,27 @@ func (r *ProposalRegistry) Summaries() string { return r.summaries() }
 // stay unexported.
 func NewRetainedRunError(cause error, note string) *RetainedRunError {
 	return &RetainedRunError{cause: cause, note: note}
+}
+
+// reportContinuationPrompt is the wrap-up ask for a continue_from dispatch
+// (yaah-szyp). The conversation already holds the findings, so the resumed
+// report lane is told to write the report rather than start exploring again —
+// the budget that ran out is not spent a second time on work already done.
+const reportContinuationPrompt = "SUPERVISOR: the previous attempt hit its wall-clock budget. Write your complete final report now from the findings already in this conversation; do not start new exploration unless a critical fact is missing."
+
+// continueFromRoleRefusal reports why role cannot be a continue_from target, or
+// "" when it can. The source of the answer is the live role profile's `output`
+// contract, not the lane a caller happened to route: a proposal role's work is
+// reviewed and settled by proposal id, whereas the conversation being reseeded
+// belongs to a role whose deliverable was its report.
+func continueFromRoleRefusal(role string) string {
+	profile := subagent.RoleProfileFor(subagent.SubAgentRole(role))
+	if profile.Output == "report" {
+		return ""
+	}
+	declared := profile.Output
+	if declared == "" {
+		declared = "unset (proposal)"
+	}
+	return fmt.Sprintf("continue_from needs a report-output role; %q declares output: %s, so its dispatches return a proposal rather than a report — continue the proposal by id instead", role, declared)
 }

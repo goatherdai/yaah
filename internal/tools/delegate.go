@@ -260,7 +260,8 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 	strict, err := DecodeStrictObject("delegate", args,
 		"description", "prompt", "role", "timeout_seconds", "max_iterations",
 		"max_turns", "json_mode", "output_limit", "background", "seed_from",
-		"seed_mode", "provider", "model", "supervise", "base_ref", "work_unit")
+		"seed_mode", "provider", "model", "supervise", "base_ref", "work_unit",
+		"continue_from")
 	if err != nil {
 		return "", err
 	}
@@ -300,6 +301,7 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 		SeedFrom       string `json:"seed_from"`
 		SeedMode       string `json:"seed_mode"`
 		BaseRef        string `json:"base_ref"`
+		ContinueFrom   string `json:"continue_from"`
 		WorkUnit       string `json:"work_unit"`
 		Provider       string `json:"provider"`
 		Model          string `json:"model"`
@@ -385,6 +387,7 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 		SeedFrom:       params.SeedFrom,
 		SeedMode:       params.SeedMode,
 		BaseRef:        params.BaseRef,
+		ContinueFrom:   params.ContinueFrom,
 		Provider:       params.Provider,
 		Model:          params.Model,
 		WorkUnitID:     workUnitID,
@@ -514,14 +517,22 @@ func formatDispatchResult(res dispatch.DispatchResult) (string, error) {
 // or context overflow.
 const maxDelegatePromptBytes = 64 << 10
 
+// maxDispatchTimeoutSeconds is the ceiling for a model-supplied
+// timeout_seconds. One const, three consumers (the clamp and both schema
+// builders) so the advertised window and the enforced one cannot drift.
+// 1800 matches the go_test ceiling: a full-budget analyst (24 turns at
+// 15-30s/turn) must fit its wall clock without the orchestrator guessing
+// max_turns (yaah-szyp).
+const maxDispatchTimeoutSeconds = 1800
+
 // clampTimeoutSeconds caps the model-supplied timeout at the schema's
-// 600s maximum so a runaway or injected value cannot pin a sub-agent
-// open indefinitely. Any positive value below the maximum is honoured
-// as-is; 0 means "use the role default" and is preserved, matching the
-// schema's advertised 0–600 window.
+// maximum so a runaway or injected value cannot pin a sub-agent open
+// indefinitely. Any positive value below the maximum is honoured as-is;
+// 0 means "use the role default" and is preserved, matching the schema's
+// advertised window.
 func clampTimeoutSeconds(v int) int {
-	if v > 600 {
-		return 600
+	if v > maxDispatchTimeoutSeconds {
+		return maxDispatchTimeoutSeconds
 	}
 	if v < 0 {
 		return 0

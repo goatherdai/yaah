@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -300,6 +301,7 @@ func (e *proposalEnvelope) finalize() {
 	e.SetAttempts()
 	e.SetProposalArtifacts()
 	e.SetRecovery()
+	e.applyTranscriptRecovery()
 	e.SetFailureClass()
 	if e.Status == EnvelopeStatusSealFailed {
 		// A failed seal is not a redispatch candidate: the durable artifact
@@ -311,9 +313,40 @@ func (e *proposalEnvelope) finalize() {
 	}
 }
 
+// applyTranscriptRecovery rewrites the recovery advice around the durable
+// conversation the attempt left behind (yaah-szyp). A retry clause that says
+// "dispatch again" is the wrong advice when the conversation survived: the
+// findings are still there, and continue_from spends them instead of paying for
+// the same exploration twice. An omitted (over-cap) conversation is the case the
+// envelope must be honest about — nothing was kept, so a redispatch really is
+// the only route.
+//
+// It only touches advice RecoveryFor already judged re-runnable: a halted or
+// completed run keeps its non-retryable contract even when a transcript
+// survived (Robin #648 r2) — continuing a supervisor-halted run is a deliberate
+// decision, not an automatic retry.
+func (e *proposalEnvelope) applyTranscriptRecovery() {
+	if e.Recovery == nil || !e.Recovery.Retryable {
+		return
+	}
+	switch {
+	case e.TranscriptID != "":
+		route := fmt.Sprintf("continue this dispatch's conversation with delegate continue_from: %q — it re-runs the report lane seeded from the retained transcript, on a fresh worktree at the parent's current state (not the stopped attempt's worktree, whose edits are gone)", e.TranscriptID)
+		if e.Recovery.Recommended == "" {
+			e.Recovery.Recommended = route
+			return
+		}
+		e.Recovery.Recommended += "; " + route
+	case e.TranscriptOmitted:
+		e.Recovery.Recommended = strings.TrimSpace(e.Recovery.Recommended + " the captured conversation was too large to retain durably, so it cannot be continued: dispatching again is the only route")
+	}
+}
+
 // RecoveryFor derives retryable/recommended from a stop_reason. Budget and
-// deadline stops are retryable through continue/fork (the sealed work survives);
-// a cancelled or provider-errored run is worth re-dispatching; completed and
+// deadline stops on a sealed proposal are retryable through continue/fork (the
+// sealed work survives); a report-lane run keeps only what its envelope
+// carries, so the advice must not promise continue/fork unconditionally.
+// A cancelled or provider-errored run is worth re-dispatching; completed and
 // halted runs are not automatically repeatable.
 func RecoveryFor(stopReason string) *ResultRecovery {
 	r := &ResultRecovery{}
@@ -326,7 +359,7 @@ func RecoveryFor(stopReason string) *ResultRecovery {
 		r.Recommended = "the provider truncated the final answer at max_tokens: continue or fork the proposal, or dispatch again with a smaller output_limit and a tighter ask"
 	case "timeout":
 		r.Retryable = true
-		r.Recommended = "the run hit its wall-clock budget: dispatch again with a larger timeout_seconds, or continue or fork the proposal"
+		r.Recommended = "the run hit its wall-clock budget: dispatch again with a larger timeout_seconds or a tighter ask; if the dispatch sealed a proposal, continue or fork it instead"
 	case "stuck":
 		r.Retryable = true
 		r.Recommended = "the child went silent and the stuck-child watchdog killed it: dispatch again — a repeat points at the provider or the prompt"
@@ -474,6 +507,8 @@ func (r DispatchResult) Envelope() ProposalEnvelope {
 	env.StopReason = stopReasonForStatus(r.Status)
 	env.Error = errorString(r.Err)
 	env.Partial = strings.TrimSpace(r.Partial) != ""
+	env.TranscriptID = r.TranscriptID
+	env.TranscriptOmitted = r.TranscriptOmitted
 	if r.Timeout > 0 {
 		env.Timeout = r.Timeout.String()
 	}

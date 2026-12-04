@@ -22,6 +22,18 @@ const superviseParamDescription = "Optional per-dispatch supervision override. U
 // internal/prompts/tools/delegate.md carries the human-facing restatement.
 const baseRefParamDescription = "Optional ref (branch, tag or commit) to seed this dispatch's world from, resolved in the PARENT repository before the worktree exists, instead of the parent's workspace at dispatch time. The dispatch starts at that commit and its delta is measured against it. An alternative basis source to seed_from, never a modifier of it: passing both is refused. Worktree lane only (proposal or report). A base_ref proposal settles with apply whenever the ref names a commit other than the parent's HEAD, because select fails closed against a basis that is not the parent's HEAD (a base_ref naming HEAD stays selectable, but only while the parent's working tree still matches that commit: a ref carries no uncommitted state, so a pending edit makes select fail closed there too); apply lands when the parent's current content on the proposal's own paths still matches that basis (a content comparison, not a commit-time one), so a basis behind HEAD, or divergence that predates the dispatch, can be refused as a path overlap — correctly. A ref that is not already present locally cannot be used — a dispatch cannot fetch."
 
+// continueFromParamDescription is the "continue_from" parameter's schema text.
+// One const, two consumers: both schema builders embed it verbatim, so the two
+// cannot drift — the same reason superviseParamDescription exists. The
+// human-facing restatement lives in internal/prompts/tools/delegate.md.
+const continueFromParamDescription = "Optional durable transcript id (the transcript_id a timed-out report dispatch returned) to re-run this dispatch's conversation from. Report-output roles only, and only for a dispatch that stopped early with a retained transcript. Conversation-only: the workspace is a fresh worktree at YOUR current tree, not the stopped attempt's worktree, so any edits it made are gone. Mutually exclusive with seed_from and base_ref. Each transcript can be continued once per session; a transcript that was too large to retain (transcript_omitted) cannot be continued at all."
+
+// timeoutParamDescription is the "timeout_seconds" parameter's schema text,
+// derived from maxDispatchTimeoutSeconds so the number in the prose cannot
+// drift from the enforced ceiling — the same one-source reason
+// superviseParamDescription exists.
+var timeoutParamDescription = fmt.Sprintf("Optional wall-clock cap in seconds for the whole dispatch. 0 or omitted uses the role's configured timeout; values above %d are clamped.", maxDispatchTimeoutSeconds)
+
 func (t *DelegateTool) Schema() json.RawMessage {
 	known := t.roleNames()
 	if len(known) > 0 {
@@ -34,7 +46,7 @@ func (t *DelegateTool) Schema() json.RawMessage {
 			"prompt": {"type": "string", "description": "The task for the sub-agent to perform autonomously"},
 			"role": {"type": "string", "description": "Sub-agent role selecting its tool set and limits. Required. Use list_subagents to see available roles."},
 			"max_iterations": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Optional iteration cap. Prefer omitting — roles carry tuned budgets, and the value cannot go below the role's min_iterations."},
-			"timeout_seconds": {"type": "integer", "minimum": 0, "maximum": 600, "description": "Optional wall-clock cap in seconds for the whole dispatch. 0 or omitted uses the role's configured timeout; values above 600 are clamped."},
+			"timeout_seconds": {"type": "integer", "minimum": 0, "maximum": ` + fmt.Sprintf("%d", maxDispatchTimeoutSeconds) + `, "description": "` + timeoutParamDescription + `"},
 			"max_turns": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Optional soft cap on tool-using turns. Prefer omitting — the role knows its own budget, and the value cannot go below the role's min_turns."},
 			"json_mode": {"type": "boolean", "description": "Request structured JSON output from the sub-agent."},
 			"output_limit": {"type": "integer", "minimum": 1024, "description": "Optional byte cap on the sub-agent's final report."},
@@ -42,6 +54,7 @@ func (t *DelegateTool) Schema() json.RawMessage {
 			"seed_from": {"type": "string", "description": "Optional retained proposal id whose sealed workspace seeds this dispatch (retained-result threading); the source proposal stays open. Proposal-lane only."},
 			"seed_mode": {"type": "string", "enum": ["workspace", "conversation"], "description": "seed_from only: workspace (default) seeds the sealed worktree state; conversation also seeds the captured messages and is same-role only."},
 			"base_ref": {"type": "string", "description": "` + baseRefParamDescription + `"},
+			"continue_from": {"type": "string", "description": "` + continueFromParamDescription + `"},
 			"provider": {"type": "string", "description": "Optional provider override for this dispatch (must be a configured provider name). Prefer omitting — the role file or config decides. Omitted falls back to the role's resolution chain."},
 			"model": {"type": "string", "description": "Optional model override for this dispatch. Omitted falls back to the role's resolution chain (call > config role entry > role file > parent session model > config default)."},
 			"supervise": {"type": "boolean", "description": "` + superviseParamDescription + `"},
@@ -151,8 +164,8 @@ func BuildDelegateSchemaFiltered(roleNames []string, roleDescriptions map[string
 			"timeout_seconds": map[string]any{
 				"type":        "integer",
 				"minimum":     0,
-				"maximum":     600,
-				"description": "Optional wall-clock cap in seconds for the whole dispatch. 0 or omitted uses the role's configured timeout; values above 600 are clamped.",
+				"maximum":     maxDispatchTimeoutSeconds,
+				"description": timeoutParamDescription,
 			},
 			"max_turns": map[string]any{
 				"type":        "integer",
@@ -185,6 +198,10 @@ func BuildDelegateSchemaFiltered(roleNames []string, roleDescriptions map[string
 			"base_ref": map[string]any{
 				"type":        "string",
 				"description": baseRefParamDescription,
+			},
+			"continue_from": map[string]any{
+				"type":        "string",
+				"description": continueFromParamDescription,
 			},
 			"provider": map[string]any{
 				"type":        "string",

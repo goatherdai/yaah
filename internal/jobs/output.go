@@ -74,6 +74,15 @@ type SubAgentParams struct {
 	// reporting, never as an instruction — nothing re-resolves it.
 	BaseRef string
 
+	// ContinueFrom, when non-empty, names a durable attempt transcript (the
+	// transcript_id a timed-out report dispatch returned) to reseed this
+	// dispatch's conversation from. It is conversation-only: the workspace is a
+	// fresh world at the parent's CURRENT state, never the stopped attempt's
+	// worktree, so any edits that attempt made are gone. Report lane only, and
+	// mutually exclusive with SeedFrom and BaseRef (both name a workspace
+	// basis, which a continuation does not carry).
+	ContinueFrom string
+
 	// JSONMode enables structured JSON output for this sub-agent.
 	JSONMode bool
 

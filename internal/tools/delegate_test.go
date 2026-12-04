@@ -607,9 +607,11 @@ func TestExecute_ClampsNumericParams(t *testing.T) {
 		{"max_iterations negative falls back to the role default", `"max_iterations":-2`, 0, 0, 0, 0},
 		{"max_iterations absent stays unset", ``, 0, 0, 0, 0},
 
-		// timeout_seconds: not in the schema (roles own timeouts); the
-		// 600s cap is the documented ceiling in clampTimeoutSeconds.
-		{"timeout_seconds over the maximum is capped", `"timeout_seconds":1000000`, 0, 0, 0, 600},
+		// timeout_seconds: the maxDispatchTimeoutSeconds cap is the
+		// documented ceiling in clampTimeoutSeconds.
+		{"timeout_seconds over the maximum is capped", `"timeout_seconds":1000000`, 0, 0, 0, maxDispatchTimeoutSeconds},
+		{"timeout_seconds at the maximum is honoured", `"timeout_seconds":1800`, 0, 0, 0, maxDispatchTimeoutSeconds},
+		{"timeout_seconds above the old 600 ceiling is honoured", `"timeout_seconds":900`, 0, 0, 0, 900},
 		{"timeout_seconds negative falls back to the role default", `"timeout_seconds":-30`, 0, 0, 0, 0},
 
 		// output_limit: schema "minimum": 1024, no maximum.

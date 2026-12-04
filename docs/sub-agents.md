@@ -15,7 +15,7 @@ Four roles are built in and work in any project with no setup:
 | Role | Persona | Defaults | Specialty |
 |---|---|---|---|
 | `developer` | Charley | 100 iterations, 50 turns, 900s | Implement features, fix bugs, edit files |
-| `analyst` | Jack | 75 iterations, 24 turns, 600s | Research from code, docs, and the web; no file changes |
+| `analyst` | Jack | 75 iterations, 24 turns, 1200s | Research from code, docs, and the web; no file changes |
 | `tester` | Casey | 30 iterations, 8 turns, 300s | Run suites, analyze failures, measure coverage |
 | `reviewer` | Tim | 25 iterations, 12 turns, 600s | Inspect code, complexity, dead code, maintainability |
 
@@ -240,6 +240,36 @@ counter role may not fit a developer role that thinks for longer. Raise
 `agents.subagent.roles.<role>.timeout` or `agents.subagent.default_timeout`
 for long-reasoning roles, and check the role named in the timeout error
 before suspecting the provider or the network.
+
+#### Continuing a timed-out report
+
+A **report-lane** dispatch (a role whose role file declares `output: report`)
+that stops early keeps the conversation it had captured. The transcript is
+written to the trace store before the dispatch world is torn down, and the
+foreground completion envelope carries it as `transcript_id` (a background
+job's completion envelope does not carry the transcript fields yet — yaah-2aba);
+`recovery.recommended` then names the continuation route. Nothing else survives: the report world is
+destroyed with the attempt, so `continue_from` reseeds the **conversation on a
+fresh worktree at your current tree** — any edits the stopped attempt made are
+gone, and the result's `warnings` says so. The resumed run is asked for the
+final report from the findings already in that conversation rather than to
+explore again.
+
+```json
+{"description":"finish the review","prompt":"unused — the wrap-up ask replaces it",
+ "role":"reviewer","continue_from":"sha256:…"}
+```
+
+`continue_from` is report-output roles only (a proposal is carried forward with
+the `proposal` tool's `continue`/`fork`, by proposal id), mutually exclusive
+with `seed_from` and `base_ref`, and consume-once per transcript in a session:
+a second continuation of the same transcript is refused, and the consumption
+mark is in-process only — a restarted session does not track it. A
+conversation over the durable cap (8 MiB) is **dropped, not truncated**, and the
+envelope reports `transcript_omitted`: nothing was kept, so redispatching is
+the only route. Note the asymmetry with the proposal lane: a proposal is
+reseeded from its *sealed workspace and basis*, while a report continuation is
+reseeded from its *conversation only*.
 
 ## Retention and isolation
 

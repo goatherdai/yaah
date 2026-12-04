@@ -1051,7 +1051,8 @@ its worktree. `auto` jails where the host can and **degrades visibly to
 advisory** where it cannot, recording which happened on the sub-agent's trace;
 `paddock` (alias `jail`) fails closed instead of degrading; `off` (or
 `none`/`advisory`) always runs on the host. The orchestrator is never jailed
-either way.
+either way. For a code-level explanation of the mechanisms and their limits, see
+[docs/jails.md](./jails.md).
 
 **When the backend cannot keep its promise.** Being *available* is not the same
 as being *enforceable*: a host can mint a restricted token and still fail its own

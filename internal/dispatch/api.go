@@ -158,6 +158,12 @@ type DispatchResult struct {
 	// worktree). The loop carries them forward across attempts, so a successful
 	// retry cannot hide what a failed attempt left behind (yaah-dgkh).
 	Warnings []string
+
+	// TranscriptID names the durable conversation this attempt left behind, and
+	// TranscriptOmitted reports that one existed but was too large to keep
+	// (yaah-szyp). Both ride the envelope; only the report lane ever sets them.
+	TranscriptID      string
+	TranscriptOmitted bool
 }
 
 // Run executes one sub-agent dispatch through the runtime's only scheduler and
@@ -235,6 +241,28 @@ func Run(ctx context.Context, req DispatchRequest) (DispatchResult, error) {
 			// dispatched against a branch) is genuinely useful and the
 			// worktree mechanism is identical.
 			return DispatchResult{}, fmt.Errorf("delegate: base_ref %q needs a lane that owns a world to seed; this role resolves to the shared lane, which runs directly on the session's tree, so there is nothing to seed at another ref", ref)
+		}
+	}
+
+	// continue_from re-runs a timed-out REPORT dispatch's conversation on a fresh
+	// world (yaah-szyp). Its cross-field rules run here with the other basis
+	// rules, before any world is resolved: a continuation carries no workspace
+	// basis (so it never combines with seed_from/base_ref/seed_mode), it needs a
+	// retained runtime to build a world, and it is a report-lane verb — a
+	// proposal's work is continued through the proposal tool, by id.
+	params.ContinueFrom = strings.TrimSpace(params.ContinueFrom)
+	if id := params.ContinueFrom; id != "" {
+		switch {
+		case params.SeedFrom != "":
+			return DispatchResult{}, fmt.Errorf("delegate: continue_from %q and seed_from %q both seed this dispatch; a continuation carries a conversation and no workspace basis — pass one", id, params.SeedFrom)
+		case params.BaseRef != "":
+			return DispatchResult{}, fmt.Errorf("delegate: continue_from %q and base_ref %q both seed this dispatch; a continuation starts from the parent's current tree — pass one", id, params.BaseRef)
+		case params.SeedMode != "":
+			return DispatchResult{}, fmt.Errorf("delegate: continue_from %q and seed_mode %q cannot be combined; seed_mode selects what seed_from carries, and a continuation carries the whole conversation", id, params.SeedMode)
+		case req.Retained == nil:
+			return DispatchResult{}, fmt.Errorf("delegate: continue_from %q needs the retained lane — a continuation reseeds a report dispatch in an isolated world, and this session has none", id)
+		case lane != LaneReport:
+			return DispatchResult{}, fmt.Errorf("delegate: continue_from %q needs a report-lane role; %q resolves to the %s lane (a proposal is continued through the proposal tool, by proposal id)", id, role, lane)
 		}
 	}
 
@@ -353,6 +381,8 @@ func Run(ctx context.Context, req DispatchRequest) (DispatchResult, error) {
 				out.FailureClass = failedAttemptClass(parent, res.Stage, out, err)
 				out.MutableWorld = res.SessionFallback
 				out.Warnings = res.Warnings
+				out.TranscriptID = res.TranscriptID
+				out.TranscriptOmitted = res.TranscriptOmitted
 				return out
 			case LaneShared:
 				// A shared-lane role cannot mutate the tree; isolation buys
