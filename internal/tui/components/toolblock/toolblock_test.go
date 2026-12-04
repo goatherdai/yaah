@@ -375,15 +375,8 @@ func TestRender_EndsWithFullReset(t *testing.T) {
 // cmd-level tool joins the inventory by being registered there, and this
 // test fails its coverage until the icon and color entries exist.
 func TestIconAndColor_CoverEveryBuiltIn(t *testing.T) {
-	// delegate never renders a tool block — the TUI skips it
-	// (proxy.go routes sub-agents to their own pane instead).
-	exempt := map[string]bool{"delegate": true}
-
 	th := colors.NewDarkTheme()
 	for name := range tools.Policies() {
-		if exempt[name] {
-			continue
-		}
 		t.Run(name, func(t *testing.T) {
 			if got := Icon(name); got == "🔧" {
 				t.Errorf("built-in %q renders the fallback icon; add a distinct entry to Icon()", name)

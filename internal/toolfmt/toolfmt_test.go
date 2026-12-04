@@ -361,3 +361,70 @@ func TestSubagentWorldLabel(t *testing.T) {
 		}
 	})
 }
+
+// TestSummaryJSONFallback pins the default case's cleanup: a result that is
+// itself a JSON object renders as the one-line key · value display form, so
+// an unmatched tool's summary carries facts rather than braces.
+func TestSummaryJSONFallback(t *testing.T) {
+	got := Summary("mystery_tool", `{}`, `{"status":"ok","items":3}`)
+	want := "status: ok · items: 3"
+	if got != want {
+		t.Errorf("Summary(json fallback) = %q; want %q", got, want)
+	}
+}
+
+func TestInlineJSON(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "flat object renders fields in document order",
+			in:   `{"role":"developer","description":"parser work","prompt":"rewrite"}`,
+			want: "role: developer · description: parser work · prompt: rewrite",
+		},
+		{
+			name: "scalars keep their own form",
+			in:   `{"count":3,"ok":true,"ratio":1.5,"note":null}`,
+			want: "count: 3 · ok: true · ratio: 1.5 · note: null",
+		},
+		{
+			name: "escaped quotes unquote",
+			in:   `{"text":"a \"quoted\" word"}`,
+			want: `text: a "quoted" word`,
+		},
+		{
+			name: "whitespace around the object tolerates",
+			in:   `  {"command":"ls -la"}  `,
+			want: "command: ls -la",
+		},
+		{
+			name: "nested-only object falls back unchanged",
+			in:   `{"questions":[{"header":"h"}]}`,
+			want: `{"questions":[{"header":"h"}]}`,
+		},
+		{
+			name: "truncated json falls back unchanged",
+			in:   `{"command":"echo hi",`,
+			want: `{"command":"echo hi",`,
+		},
+		{
+			name: "plain text falls back unchanged",
+			in:   "first line",
+			want: "first line",
+		},
+		{
+			name: "top-level array falls back unchanged",
+			in:   `["a","b"]`,
+			want: `["a","b"]`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := InlineJSON(tt.in); got != tt.want {
+				t.Errorf("InlineJSON(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}

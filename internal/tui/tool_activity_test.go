@@ -111,19 +111,21 @@ func TestDoneClearsTheInFlightSet(t *testing.T) {
 		"the next turn's label leaked the previous turn's calls")
 }
 
-// A delegate draws no tool block and owns the SubAgent state instead, so
-// its pair must leave the tool overlay and the set untouched — including
-// when a real call is in flight alongside it: the delegate's end must not
-// pop the other call's overlay.
-func TestDelegatePairDoesNotTouchTheToolOverlay(t *testing.T) {
+// A delegate renders a tool block like any other call, so it joins the
+// in-flight set and the Tool overlay — including when a real call is in
+// flight alongside it: the delegate's end must remove only itself and
+// leave the other call's overlay standing.
+func TestDelegateTracksTheToolOverlayLikeAnyTool(t *testing.T) {
 	ui := gateApp()
 	drainUIEvents(t, ui)
 
 	ui.HandleEvent(activityStart("run1.0", 9, "bash"))
 	ui.HandleEvent(activityStart("run1.1", 1, "delegate"))
 	settleQueued(t, ui)
-	waitForUI(t, ui, func() bool { return len(ui.inFlight) == 1 && ui.inFlight["run1.0"] == "bash" },
-		"the in-flight set does not hold exactly the real call")
+	waitForUI(t, ui, func() bool {
+		return len(ui.inFlight) == 2 && ui.inFlight["run1.1"] == "delegate"
+	},
+		"the in-flight set does not hold the delegate alongside the real call")
 
 	ui.HandleEvent(activityEnd("run1.1", 1, "delegate"))
 	settleQueued(t, ui)

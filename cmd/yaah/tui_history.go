@@ -89,17 +89,14 @@ func tuiHistoryFromMessages(history []types.Message) []tui.HistoryItem {
 				if call.ID == "" {
 					continue
 				}
-				// A delegate replays as the one-line marker pair, not a
-				// tool block — the same routing the live view applies
-				// (proxy.go). The row carries the call's full arguments and
-				// the persisted result; the TUI renders the start and end
-				// lines from them (yaah-3j3r).
+				// The row carries the call's full arguments and the
+				// persisted result; the TUI settles them into a tool
+				// block exactly as the live view does.
 				hc := tui.HistoryToolCall{
 					ID:   call.ID,
 					Name: call.Function.Name,
 					Args: call.Function.Arguments,
 				}
-				hc.Delegate = call.Function.Name == "delegate"
 				res, ok := results[call.ID]
 				applyToolResult(&hc, res, ok)
 				item.ToolCalls = append(item.ToolCalls, hc)

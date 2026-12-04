@@ -89,20 +89,7 @@ func (t *App) HandleEvent(event agent.Event) {
 		// turn's DoneEvent bump it first, which is exactly the cross-turn
 		// confusion the ledger's generation exists to prevent.
 		gen := t.turnGen.Load()
-		var delegateRole string
-		if e.Name == "delegate" {
-			// The start marker names the role the engine resolves for the
-			// call — parsed from the full arguments exactly as parseTaskArgs
-			// parses them — and never the task text (yaah-3j3r).
-			delegateRole = delegateRoleFromArgs(e.RawArgs)
-		}
 		scheduled := t.queueUpdateCritical(func() {
-			if e.Name == "delegate" {
-				// A delegate draws no tool block; its trace in the
-				// conversation is the marker pair (delegate_marker.go).
-				t.appendDelegateStart(key, delegateRole)
-				return
-			}
 			// The overlay is derived from the in-flight set, never pushed
 			// once per start: with N calls in flight every end but the
 			// last must leave it up (syncToolActivity).
@@ -111,52 +98,22 @@ func (t *App) HandleEvent(event agent.Event) {
 			t.addToolStart(gen, key, e.Name, e.Args, e.RawArgs)
 		})
 		if !scheduled {
-			if e.Name == "delegate" {
-				// The start marker's update will never run, so no start
-				// line will exist for this dispatch. Settle the key so the
-				// end marker renders alone instead of holding forever.
-				t.dropDelegateStart(key)
-			} else {
-				// The update will never run, so no block exists for this
-				// call. Count the loss here, where it is observed, and record
-				// it so the turn-end sweep does not also attribute the block
-				// — and does not keep waiting for a start that cannot come.
-				t.ledger.markStartDropped(gen, key)
-				t.recordToolOrphan(orphanKindDroppedStart)
-			}
+			// The update will never run, so no block exists for this
+			// call. Count the loss here, where it is observed, and record
+			// it so the turn-end sweep does not also attribute the block
+			// — and does not keep waiting for a start that cannot come.
+			t.ledger.markStartDropped(gen, key)
+			t.recordToolOrphan(orphanKindDroppedStart)
 		}
 	case *agent.ToolEndEvent:
 		// The same key the start used: a dropped end is recorded under it so
 		// the turn-end sweep can attribute the block it could not settle.
 		key := toolBlockKey(e.Key, e.ID)
 		gen := t.turnGen.Load()
-		// Captured on the forwarder goroutine, in event order, like the delegate
-		// line: the closure below runs later, on the UI queue.
+		// Captured on the forwarder goroutine, in event order, like the
+		// generation above: the closure below runs later, on the UI queue.
 		spillPath := e.SpillPath
-		var delegateEnd string
-		if e.Name == "delegate" {
-			// The end marker's facts are derived HERE, in event order, so
-			// the queued update carries the line it will append. The same
-			// derivation rule the tool block settlement applies below: the
-			// outcome decides — a cancelled end is interrupted regardless
-			// of its error text, and an error outcome is a failure even
-			// with empty text (the refusal-with-empty-reason case,
-			// yaah-77f1), so it can never fall through to a success
-			// rendering (yaah-3j3r).
-			errText := ""
-			if e.Outcome != types.ToolOutcomeCancelled {
-				errText = e.Error
-				if errText == "" && e.Outcome == types.ToolOutcomeError {
-					errText = "error"
-				}
-			}
-			delegateEnd = delegateEndLine(e.Result, errText, e.Outcome == types.ToolOutcomeCancelled)
-		}
 		scheduled := t.queueUpdateCritical(func() {
-			if e.Name == "delegate" {
-				t.appendDelegateEnd(key, delegateEnd)
-				return
-			}
 			t.inFlightRemove(key)
 			switch {
 			case e.Outcome == types.ToolOutcomeCancelled:
@@ -196,21 +153,12 @@ func (t *App) HandleEvent(event agent.Event) {
 			t.syncToolActivity()
 		})
 		if !scheduled {
-			if e.Name == "delegate" {
-				// The end marker's update will never run. Record the loss
-				// so the turn-end sweep — or a start that lands later —
-				// settles the pair with an interrupted marker instead of
-				// leaving a start line with nothing coming after it
-				// (sweepDroppedDelegateEnds).
-				t.recordDelegateEndLost(key)
-			} else {
-				// The end will never be applied. Count it as the drop it is
-				// and record it, so the turn-end sweep — or, if the start is
-				// still in flight, the start itself — seals the block (never
-				// a permanent chevron) without claiming the loss as its own.
-				t.ledger.markEndLost(gen, key)
-				t.recordToolOrphan(orphanKindDroppedEnd)
-			}
+			// The end will never be applied. Count it as the drop it is
+			// and record it, so the turn-end sweep — or, if the start is
+			// still in flight, the start itself — seals the block (never
+			// a permanent chevron) without claiming the loss as its own.
+			t.ledger.markEndLost(gen, key)
+			t.recordToolOrphan(orphanKindDroppedEnd)
 		}
 	case *agent.SubAgentStartEvent:
 		t.queueUpdateDrawCritical(func() {
@@ -361,9 +309,6 @@ func (t *App) HandleEvent(event agent.Event) {
 			// (sweepTurn), whose seal write is droppable in exactly the
 			// same way.
 			t.sweepTurn(gen)
-			// The marker pair's own reconciliation, same turn boundary: a
-			// delegate dispatch whose end never lands settles here.
-			t.sweepDanglingDelegateEnds()
 			// The run ended with todos still open (yaah-dax8): say so in
 			// band, next to the other harness notices, so the open work
 			// is visible in the conversation — the pane alone does not

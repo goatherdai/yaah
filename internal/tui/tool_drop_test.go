@@ -166,8 +166,8 @@ func TestDroppedToolEndIsCountedAsDroppedEndNotSwept(t *testing.T) {
 
 // TestDroppedToolStartIsCounted pins the other lost transition: a start whose
 // update can never be scheduled creates no block at all, so the drop is the
-// only record of it. A delegate draws no tool block, so its loss is not
-// counted as a block loss.
+// only record of it. A delegate renders a tool block like any other call, so
+// its dropped start is counted the same way.
 func TestDroppedToolStartIsCounted(t *testing.T) {
 	ui := newQueuedApp(t)
 
@@ -177,14 +177,14 @@ func TestDroppedToolStartIsCounted(t *testing.T) {
 	restore()
 
 	counts := ui.toolOrphanCounts()
-	if got := counts[orphanKindDroppedStart]; got != 1 {
-		t.Fatalf("dropped_start = %d, want 1 (counts: %v)", got, counts)
+	if got := counts[orphanKindDroppedStart]; got != 2 {
+		t.Fatalf("dropped_start = %d, want 2 (counts: %v)", got, counts)
 	}
 	if got := len(toolBlocks(ui, "run1.1")); got != 0 {
 		t.Fatalf("a block exists for a start whose update was dropped: %d", got)
 	}
 	if got := len(toolBlocks(ui, "run1.2")); got != 0 {
-		t.Fatalf("a delegate start created a block: %d", got)
+		t.Fatalf("a block exists for a delegate start whose update was dropped: %d", got)
 	}
 }
 

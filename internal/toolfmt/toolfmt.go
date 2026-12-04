@@ -7,6 +7,7 @@
 package toolfmt
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -63,6 +64,11 @@ func Summary(toolName, toolArgs, content string) string {
 		return SubagentLabel(role, desc)
 	default:
 		firstLine, _, _ := strings.Cut(strings.TrimSpace(content), "\n")
+		// A result that is itself a JSON object (an MCP tool's payload,
+		// a status line) renders through the same one-line display form
+		// the args use, so the fallback summary carries facts rather
+		// than braces.
+		firstLine = InlineJSON(firstLine)
 		if len(firstLine) > 80 {
 			return firstLine[:77] + "..."
 		}
@@ -166,6 +172,75 @@ func MatchJSONField(jsonStr, field string) string {
 		return match[1]
 	}
 	return ""
+}
+
+// InlineJSON turns one line of JSON object text into the form the collapsed
+// display rows paint: `key: value · key: value`, braces and quotes gone,
+// fields in document order. Top-level members whose value is a nested object
+// or array are skipped rather than flattened. Anything else — plain text, a
+// truncated object, a top-level array — is returned unchanged, so callers
+// can pass any candidate line through without a pre-check: the cleanup
+// applies exactly when the line is a whole, valid JSON object.
+//
+// This is the single owner of the JSON-to-one-line-display transform: the
+// collapsed tool block's args line (the engine abbreviates the raw arguments
+// before they arrive) and Summary's content-derived fallback both go through
+// it, so a JSON payload reads the same wherever a one-line row shows it.
+func InlineJSON(line string) string {
+	trimmed := strings.TrimSpace(line)
+	if !strings.HasPrefix(trimmed, "{") || !json.Valid([]byte(trimmed)) {
+		return line
+	}
+	dec := json.NewDecoder(strings.NewReader(trimmed))
+	dec.UseNumber()
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return line
+	}
+	var parts []string
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return line
+		}
+		key, ok := keyTok.(string)
+		if !ok {
+			return line
+		}
+		valTok, err := dec.Token()
+		if err != nil {
+			return line
+		}
+		switch v := valTok.(type) {
+		case json.Delim:
+			// A nested object or array: skip the whole value rather than
+			// flatten it into a line it did not fit.
+			depth := 1
+			for depth > 0 {
+				t, err := dec.Token()
+				if err != nil {
+					return line
+				}
+				switch t {
+				case json.Delim('{'), json.Delim('['):
+					depth++
+				case json.Delim('}'), json.Delim(']'):
+					depth--
+				}
+			}
+		case string:
+			parts = append(parts, key+": "+v)
+		case json.Number:
+			parts = append(parts, key+": "+v.String())
+		case bool:
+			parts = append(parts, key+": "+strconv.FormatBool(v))
+		case nil:
+			parts = append(parts, key+": null")
+		}
+	}
+	if len(parts) == 0 {
+		return line
+	}
+	return strings.Join(parts, " · ")
 }
 
 // SubagentLabel builds a display label for a sub-agent from its role

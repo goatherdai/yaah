@@ -80,6 +80,10 @@ func Icon(name string) string {
 		return "🔗"
 	case "subagent_jobs":
 		return "📇"
+	case "delegate":
+		// The dispatched sub-agent itself (a background job is managed
+		// through subagent_jobs above).
+		return "🤖"
 	case "supervise":
 		return "📡"
 	case "supervisor":
