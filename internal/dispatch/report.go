@@ -26,10 +26,14 @@ const reportHeadBytes = reportpage.DefaultBytes
 
 // diffHeadBytes is the envelope's head window for a proposal diff. It is the
 // same byte window a report head uses, so a diff and a report are bounded by
-// one rule and paged the same way (yaah-9w01). The kernel already seals the
-// FULL diff into the proposal (worktree DefaultDiffCap, container review cap),
-// so this bounds the DISPLAY, never the retention: retrieval is a byte window
-// over p.reviewDiff(), the same text the show arms read.
+// one rule and paged the same way (yaah-9w01). This bounds the DISPLAY, never
+// the retention: retrieval is a byte window over p.reviewDiff(), the same text
+// the show arms read. How far that reaches is lane-specific — a worktree
+// proposal retains its full sealed diff, while a container proposal retains the
+// review it sealed, which clipDeltaReview bounds (gitDeltaMaxReviewBytes) with
+// its own in-band truncation marker. Paging past that marker on a container
+// proposal reaches nothing more: beyond the clipped review only the manifest is
+// recoverable, so "every byte stays retrievable" is a worktree-lane claim.
 const diffHeadBytes = reportpage.DefaultBytes
 
 // maxDurableReportBytes caps the report copy sealed into a DURABLE artifact:
@@ -96,8 +100,9 @@ func retrieveProposalDiff(proposalID string) func(next int) string {
 // withheld and how to page it — the diff analogue of setReport (yaah-9w01). A
 // diff that fits is carried verbatim and adds no paging fields. A longer one
 // arrives as its head page plus a marker that says exactly that (label "diff",
-// not "report") and names the `proposal show` route; every byte stays
-// retrievable because the full diff is what the proposal sealed.
+// not "report") and names the `proposal show` route. What paging reaches is
+// what the proposal retained (see diffHeadBytes): the full sealed diff on the
+// worktree lane, the clipped review on the container lane.
 func (e *proposalEnvelope) setDiff(diff string, retrieve func(next int) string) {
 	page := reportpage.Head(diff, diffHeadBytes)
 	if !page.Truncated() {

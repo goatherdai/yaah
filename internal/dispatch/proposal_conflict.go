@@ -75,7 +75,16 @@ const (
 	// first line where the base and the proposal differ (see windowProposalViews)
 	// rather than being a raw whole-file prefix, so the byte budget buys the
 	// divergence and its context instead of the file's first bytes (yaah-9w01).
+	// A window that hits this cap carries conflictWindowTruncationMarker and
+	// reports divergence_in_window=false when the cap cut the divergence away.
 	proposalConflictViewMaxBytes = 4 << 10
+
+	// conflictWindowTruncationMarker is appended to a base/current/proposed
+	// window the byte cap trimmed, so a capped window is distinguishable from a
+	// complete one instead of being byte-identical in shape (yaah-9w01). It
+	// carries the omitted byte count because that is the honest form of the
+	// same marker the report and diff pages use: bounded, with the cut stated.
+	conflictWindowTruncationMarker = "\n…[view truncated; %d more bytes not shown]"
 
 	// proposalConflictReadMaxBytes bounds how much of a side is read to LOCATE
 	// the divergence. It is larger than the emitted window because the first
@@ -424,15 +433,25 @@ type proposalWindowedViews struct {
 // line them up. When base and proposal match line for line (which a conflict
 // should not produce, but a parent-drift on an otherwise-unchanged path might),
 // it falls back to the first base-versus-current difference. Each emitted view
-// is capped to proposalConflictViewMaxBytes; the raw inputs are already bounded
-// by proposalConflictReadMaxBytes upstream.
+// is capped to proposalConflictViewMaxBytes and marked when the cap bites; the
+// raw inputs are already bounded by proposalConflictReadMaxBytes upstream.
+//
+// DivergenceInWindow is decided against the EMITTED bytes, never the pre-cap
+// line range: when the 7-line window itself exceeds the cap (long, minified or
+// generated lines), the cap can cut the differing line away, and a flag
+// computed from line indices alone would then claim the difference is visible
+// in an excerpt that contains neither side of it (yaah-9w01).
 func windowProposalViews(baseText, currText, propText string) proposalWindowedViews {
 	baseLines := strings.Split(baseText, "\n")
 	currLines := strings.Split(currText, "\n")
 	propLines := strings.Split(propText, "\n")
 
+	// primary records WHICH pair located the divergence: base-versus-proposal
+	// normally, base-versus-current only in the fallback. The visibility check
+	// follows that pair, so the flag describes the two sides a reader compares.
 	first := firstDifferingLine(baseLines, propLines)
-	if first < 0 {
+	primary := first >= 0
+	if !primary {
 		first = firstDifferingLine(baseLines, currLines)
 	}
 	head := 0
@@ -444,17 +463,62 @@ func windowProposalViews(baseText, currText, propText string) proposalWindowedVi
 	}
 	tail := head + 2*proposalConflictContextLines + 1
 
+	baseJoined := joinWindowLines(baseLines, head, tail)
+	currJoined := joinWindowLines(currLines, head, tail)
+	propJoined := joinWindowLines(propLines, head, tail)
+	baseWin := capConflictWindow(baseJoined)
+	currWin := capConflictWindow(currJoined)
+	propWin := capConflictWindow(propJoined)
+
 	win := proposalWindowedViews{
-		base:     capConflictWindow(joinWindowLines(baseLines, head, tail)),
-		current:  capConflictWindow(joinWindowLines(currLines, head, tail)),
-		proposed: capConflictWindow(joinWindowLines(propLines, head, tail)),
+		base:     baseWin.text,
+		current:  currWin.text,
+		proposed: propWin.text,
 	}
 	if first >= 0 {
+		rel := first - head
 		win.firstDiffLine = first + 1
 		win.contextHeadLine = head + 1
-		win.inWindow = first >= head && first < tail
+		compareJoined, compareWin := propJoined, propWin
+		if !primary {
+			compareJoined, compareWin = currJoined, currWin
+		}
+		win.inWindow = first >= head && first < tail &&
+			windowLineSurvived(baseJoined, baseWin, rel) &&
+			windowLineSurvived(compareJoined, compareWin, rel)
 	}
 	return win
+}
+
+// windowLineSurvived reports whether the window's relative line rel is wholly
+// inside the bytes the cap actually emitted, so a caller can tell "the
+// difference is in this excerpt" from "the difference was trimmed away". A
+// side that ends before rel survives only when its window was not truncated:
+// the reader then sees the side's end, which is the difference.
+func windowLineSurvived(joined string, w cappedConflictWindow, rel int) bool {
+	if rel < 0 {
+		return false
+	}
+	start := windowLineStart(joined, rel)
+	end := len(joined)
+	if k := strings.IndexByte(joined[start:], '\n'); k >= 0 {
+		end = start + k
+	}
+	return end <= w.keptBytes
+}
+
+// windowLineStart returns the byte offset in joined where its relative line rel
+// begins. A line past the end reports the end of the text.
+func windowLineStart(joined string, rel int) int {
+	off := 0
+	for i := 0; i < rel; i++ {
+		k := strings.IndexByte(joined[off:], '\n')
+		if k < 0 {
+			return len(joined)
+		}
+		off += k + 1
+	}
+	return off
 }
 
 // firstDifferingLine returns the 0-based index of the first line where a and b
@@ -492,17 +556,33 @@ func joinWindowLines(lines []string, head, tail int) string {
 	return strings.Join(lines[head:tail], "\n")
 }
 
+// cappedConflictWindow is one emitted base/current/proposed window plus the
+// byte count of its source text that survived the cap. keptBytes is what the
+// "is the difference visible" decision must be measured against: a flag about
+// presence has to describe the emitted bytes, not the pre-truncation range.
+type cappedConflictWindow struct {
+	text      string
+	keptBytes int
+	truncated bool
+}
+
 // capConflictWindow trims a window to proposalConflictViewMaxBytes on a rune
-// boundary.
-func capConflictWindow(s string) string {
+// boundary and states the cut. A capped window is never silently
+// byte-indistinguishable from a complete one: it carries the omitted byte count
+// in-band, the same bounded-and-marked rule the report and diff pages follow.
+func capConflictWindow(s string) cappedConflictWindow {
 	if len(s) <= proposalConflictViewMaxBytes {
-		return s
+		return cappedConflictWindow{text: s, keptBytes: len(s)}
 	}
-	s = s[:proposalConflictViewMaxBytes]
-	for len(s) > 0 && !utf8.ValidString(s) {
-		s = s[:len(s)-1]
+	kept := s[:proposalConflictViewMaxBytes]
+	for len(kept) > 0 && !utf8.ValidString(kept) {
+		kept = kept[:len(kept)-1]
 	}
-	return s
+	return cappedConflictWindow{
+		text:      kept + fmt.Sprintf(conflictWindowTruncationMarker, len(s)-len(kept)),
+		keptBytes: len(kept),
+		truncated: true,
+	}
 }
 
 func (p *retainedProposal) baseContentViewCached(ctx context.Context, rel string, cache map[string]proposalBaseView) (string, string) {

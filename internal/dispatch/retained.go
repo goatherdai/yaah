@@ -730,9 +730,12 @@ type proposalSummary struct {
 	// present in the compact list where the conflict Details are dropped, so a
 	// caller still sees how much friction an entry carries without the bytes.
 	ConflictCount int `json:"conflict_count,omitempty"`
-	// DetailsAvailable reports that this entry's conflict/duplicate detail
-	// views were withheld from the compact list and can be read with
-	// `proposal show {"proposal_id": …}` or by passing `verbose: true`.
+	// DetailsAvailable reports that this entry's content was withheld from the
+	// compact list — its conflict/duplicate detail views and/or its per-path
+	// `changes` — and can be read with `proposal show {"proposal_id": …}` or by
+	// passing `verbose: true`. It tracks what was actually dropped, so an entry
+	// whose only withheld content is `changes` does not report false
+	// (yaah-9w01).
 	DetailsAvailable bool `json:"details_available,omitempty"`
 	// Changes carries the per-path content, mode, and basis metadata used for
 	// conflict classification. Omitted in the compact list; `verbose: true`
@@ -814,7 +817,16 @@ func (r *ProposalRegistry) summaries() string {
 func (r *ProposalRegistry) listEnvelope(ctx context.Context, verbose bool) string {
 	analyses := r.analyzeProposals(ctx)
 	conflicts, duplicates := proposalConflicts(analyses)
-	conflicts = attachProposalConflictDetails(ctx, conflicts, analyses)
+	if verbose {
+		// Only the verbose list emits the detail views, so only the verbose
+		// list pays for them: attaching builds a base/current/proposed window
+		// per conflicting path, which is a whole-path read plus a base lookup
+		// each. The compact default would discard every one of those views
+		// below, so attaching there was pure read amplification with no output
+		// change (yaah-9w01). The conflict FACTS still record, because
+		// conflictFactPayload reads Changes, never Details.
+		conflicts = attachProposalConflictDetails(ctx, conflicts, analyses)
+	}
 	r.recordConflictFacts(ctx, analyses, conflicts)
 
 	omittedChanges := false
@@ -854,7 +866,11 @@ func (r *ProposalRegistry) listEnvelope(ctx context.Context, verbose bool) strin
 			// each conflict entry's base/current/proposed detail views. The
 			// entry keeps kind/paths/proposals so conflicts stay legible, and
 			// DetailsAvailable says the full views live behind `proposal show`.
-			if len(summary.Conflicts) > 0 || len(summary.Duplicates) > 0 {
+			//
+			// It reports ANYTHING withheld for this entry, not only conflict
+			// views: a changes-only entry also has content behind the route, so
+			// it must not say details_available=false (yaah-9w01).
+			if len(summary.Changes) > 0 || len(summary.Conflicts) > 0 || len(summary.Duplicates) > 0 {
 				summary.DetailsAvailable = true
 			}
 			if len(summary.Changes) > 0 {
