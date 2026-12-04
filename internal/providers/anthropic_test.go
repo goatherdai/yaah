@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/anthropics/anthropic-sdk-go"
 
@@ -1106,23 +1105,26 @@ func TestAnthropicListModels_EmptyModelsAPIIsAMiss(t *testing.T) {
 }
 
 // budgetServer answers 404 from every path except the ones in block, whose
-// handlers outlast the request context instead of answering, so the client
-// gives up on its deadline. Because the client then returns without a
-// response, there is no response-mediated happens-before; requested waits
-// for every handler to return before reporting what arrived.
+// handlers spend the discovery budget (by calling spend) instead of
+// answering, then wait for the client to go away. Spending only once the
+// request has arrived keeps the test independent of scheduling latency. And
+// because the client then returns without a response, there is no
+// response-mediated happens-before; requested waits for every handler to
+// return before reporting what arrived.
 type budgetServer struct {
 	*httptest.Server
 	mu    sync.Mutex
 	paths []string
 }
 
-func newBudgetServer(t *testing.T, block map[string]bool, notFound string) *budgetServer {
+func newBudgetServer(t *testing.T, spend func(), block map[string]bool, notFound string) *budgetServer {
 	bs := &budgetServer{}
 	bs.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		bs.mu.Lock()
 		bs.paths = append(bs.paths, r.URL.Path)
 		bs.mu.Unlock()
 		if block[r.URL.Path] {
+			spend()
 			<-r.Context().Done()
 			return
 		}
@@ -1149,9 +1151,9 @@ func TestAnthropicListModels_SpentBudgetStopsTheLadder(t *testing.T) {
 	notFound := `{"type":"error","error":{"type":"not_found_error","message":"Not Found"}}`
 
 	t.Run("budget spent during tier 1", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		srv := newBudgetServer(t, map[string]bool{"/anthropic/v1/models": true}, notFound)
+		srv := newBudgetServer(t, cancel, map[string]bool{"/anthropic/v1/models": true}, notFound)
 
 		_, err := NewAnthropicClient(srv.URL+"/anthropic", "sk-test", 30).ListModels(ctx)
 		if err == nil || !strings.Contains(err.Error(), "anthropic models api") {
@@ -1166,9 +1168,9 @@ func TestAnthropicListModels_SpentBudgetStopsTheLadder(t *testing.T) {
 	})
 
 	t.Run("budget spent during the first sibling mount point", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		srv := newBudgetServer(t, map[string]bool{"/models": true}, notFound)
+		srv := newBudgetServer(t, cancel, map[string]bool{"/models": true}, notFound)
 
 		_, err := NewAnthropicClient(srv.URL+"/anthropic", "sk-test", 30).ListModels(ctx)
 		if err == nil || !strings.Contains(err.Error(), srv.URL+"/models:") {
