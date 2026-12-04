@@ -34,6 +34,12 @@ type AnthropicClient struct {
 	baseOpts []option.RequestOption
 	baseURL  string
 
+	// apiKey and timeoutSeconds mirror the constructor arguments so
+	// ListModels can build the OpenAI-compatible fallback client against
+	// the vendor's API root; the SDK options above carry the key opaque.
+	apiKey         string
+	timeoutSeconds int
+
 	// DefaultMaxTokens caps output tokens when a request does not set
 	// its own cap. Zero means use the endpoint-aware fallback chosen by
 	// lower: 4096 for api.anthropic.com (several Claude 3 models cap
@@ -241,9 +247,11 @@ func NewAnthropicClient(baseURL, apiKey string, timeoutSeconds int) *AnthropicCl
 		option.WithRequestTimeout(anthropicRequestTimeout(to)),
 	}
 	return &AnthropicClient{
-		client:   anthropic.NewClient(opts...),
-		baseOpts: opts,
-		baseURL:  baseURL,
+		client:         anthropic.NewClient(opts...),
+		baseOpts:       opts,
+		baseURL:        baseURL,
+		apiKey:         apiKey,
+		timeoutSeconds: timeoutSeconds,
 	}
 }
 
@@ -365,9 +373,114 @@ func (c *AnthropicClient) fallbackMaxTokens() int64 {
 	return compatibleAnthropicMaxTokens
 }
 
-// ListModels is not supported by the Anthropic Messages API.
+// anthropicModelsPageSize is the page size ListModels requests from the
+// Anthropic Models API. The API's default page is 20 models and its
+// catalogue is larger than that, so a default-sized request would return a
+// silently truncated list; 1000 is the documented maximum.
+const anthropicModelsPageSize = 1000
+
+// ListModels returns the IDs of the models this endpoint offers, for the
+// :model picker (providers.FetchAllModels). Two tiers (yaah-0cks):
+//
+//  1. The Anthropic Models API, GET {base}/v1/models, through the SDK's
+//     pager. The API defaults to listing deprecated models alongside
+//     active ones; deprecated models are closed to new adopters, so the
+//     picker asks for active only.
+//
+//  2. Anthropic-compatible gateways often shim /v1/messages without
+//     routing the Models API. DeepSeek, for one, documents its list at the
+//     API root (GET /models) and describes each model's behaviour through
+//     the Anthropic Messages API inside that same payload. So when the
+//     base path ends in /anthropic and tier 1 fails, the trailing segment
+//     is dropped and the OpenAI-compatible list is tried at {root}/models
+//     and then {root}/v1/models, parsed by OpenAIClient.ListModels.
+//
+// An endpoint that answers an unimplemented route with HTTP 200 and an
+// error document (ZAI: {"code":500,"msg":"404 NOT_FOUND"}) decodes to
+// zero IDs; zero IDs is a miss, never an empty catalog. Providers whose
+// config declares `models:` never reach this: FetchAllModels serves those
+// first.
 func (c *AnthropicClient) ListModels(ctx context.Context) ([]string, error) {
-	return nil, fmt.Errorf("anthropic Messages API does not support model listing")
+	models, err := c.listModelsAPI(ctx)
+	if err == nil {
+		return models, nil
+	}
+	if ctx.Err() != nil {
+		// The discovery budget is gone; the fallback would only add its
+		// own context errors to the warning.
+		return nil, err
+	}
+	root, ok := anthropicSiblingRoot(c.baseURL)
+	if !ok {
+		return nil, err
+	}
+	models, siblingErr := listModelsOpenAICompatible(ctx, root, c.apiKey, c.timeoutSeconds)
+	if siblingErr != nil {
+		return nil, fmt.Errorf("%w; OpenAI-compatible fallback under %s: %w", err, root, siblingErr)
+	}
+	return models, nil
+}
+
+// listModelsAPI is tier 1: every page of the Anthropic Models API.
+func (c *AnthropicClient) listModelsAPI(ctx context.Context) ([]string, error) {
+	pager := c.client.Models.ListAutoPaging(ctx, anthropic.ModelListParams{
+		Limit:     param.NewOpt[int64](anthropicModelsPageSize),
+		Lifecycle: []string{string(anthropic.ModelInfoLifecycleActive)},
+	})
+	var models []string
+	for pager.Next() {
+		if id := pager.Current().ID; id != "" {
+			models = append(models, id)
+		}
+	}
+	if err := pager.Err(); err != nil {
+		return nil, fmt.Errorf("anthropic models api: %w", anthropicAPIError(err))
+	}
+	if len(models) == 0 {
+		return nil, errors.New("anthropic models api: no active models listed")
+	}
+	return models, nil
+}
+
+// anthropicSiblingRoot maps an Anthropic-compatible base URL onto the
+// vendor's OpenAI-compatible API root by dropping one trailing
+// "anthropic" path segment: https://api.deepseek.com/anthropic becomes
+// https://api.deepseek.com. Anything else — the native API, a gateway
+// mounted on another path, a URL carrying a query — reports false, so
+// only a base the operator pointed at an /anthropic shim ever receives
+// the Bearer-authenticated probe.
+func anthropicSiblingRoot(baseURL string) (string, bool) {
+	const suffix = "/anthropic"
+	raw := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if strings.ContainsAny(raw, "?#") || len(raw) <= len(suffix) {
+		return "", false
+	}
+	if !strings.EqualFold(raw[len(raw)-len(suffix):], suffix) {
+		return "", false
+	}
+	return raw[:len(raw)-len(suffix)], true
+}
+
+// listModelsOpenAICompatible is tier 2: the OpenAI-compatible model list
+// under root, at the two mount points seen in the wild — DeepSeek serves
+// /models, Xiaomi /v1/models. OpenAIClient.ListModels is the parser, so
+// the accepted shape is exactly the one the OpenAI path already accepts.
+// An empty list is a miss along with a transport or status error.
+func listModelsOpenAICompatible(ctx context.Context, root, apiKey string, timeoutSeconds int) ([]string, error) {
+	var errs []error
+	for _, prefix := range []string{"", "/v1"} {
+		base := root + prefix
+		models, err := NewOpenAIClient(base, apiKey, timeoutSeconds).ListModels(ctx)
+		switch {
+		case err != nil:
+			errs = append(errs, fmt.Errorf("GET %s/models: %w", base, err))
+		case len(models) == 0:
+			errs = append(errs, fmt.Errorf("GET %s/models: response listed no models", base))
+		default:
+			return models, nil
+		}
+	}
+	return nil, errors.Join(errs...)
 }
 
 // anthropicCacheControl returns the cache-control breakpoint param. The
