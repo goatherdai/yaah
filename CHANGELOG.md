@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.259.0](https://github.com/goatherdai/yaah/compare/v0.258.1...v0.259.0) (2026-12-04)
+
+
+### Features
+
+* **workflow:** emit OTel spans and active-run metric (yaah-1558.2) ([#645](https://github.com/goatherdai/yaah/issues/645)) ([4b2c776](https://github.com/goatherdai/yaah/commit/4b2c7769aaa5f53d43c37e06a958358a3f7ba9e9))
+
 ## [0.258.1](https://github.com/goatherdai/yaah/compare/v0.258.0...v0.258.1) (2026-12-04)
 
 
