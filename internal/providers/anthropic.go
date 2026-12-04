@@ -455,10 +455,19 @@ func anthropicSiblingRoot(baseURL string) (string, bool) {
 	if strings.ContainsAny(raw, "?#") || len(raw) <= len(suffix) {
 		return "", false
 	}
-	if !strings.EqualFold(raw[len(raw)-len(suffix):], suffix) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.Path == "" || len(u.Path) < len(suffix) {
 		return "", false
 	}
-	return raw[:len(raw)-len(suffix)], true
+	if !strings.EqualFold(u.Path[len(u.Path)-len(suffix):], suffix) {
+		return "", false
+	}
+	u.Path = u.Path[:len(u.Path)-len(suffix)]
+	u.RawPath = ""
+	u.RawQuery = ""
+	u.Fragment = ""
+	return u.String(), true
+}
 }
 
 // listModelsOpenAICompatible is tier 2: the OpenAI-compatible model list
