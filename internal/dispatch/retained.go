@@ -916,6 +916,12 @@ type retainedRunResult struct {
 	// reach the sealed report (yaah-qqx9); foreground callers ignore it.
 	FullReport string
 
+	// StopReason is why this run ended, in the envelope's stop_reason
+	// vocabulary (yaah-tv32). The report lane computes it for the envelope it
+	// does not build, so it is what keeps a generator cut at its output token
+	// limit from being classified as a completed run by the dispatch boundary.
+	StopReason string
+
 	// Stage records how far the start got before it failed (yaah-dgkh review),
 	// so the dispatch boundary can tell a retryable provisioning failure from a
 	// permanent refusal and from a failure after the body ran. Empty on success.
@@ -1518,7 +1524,7 @@ func startRetainedRun(
 			// legitimately contain "note: " lines, so re-parsing the result to
 			// find the caveat would misattribute one of them. The caller folds
 			// both halves back together with the right bounds.
-			return retainedRunResult{Report: result, Warnings: warnings, TranscriptID: transcriptID, TranscriptOmitted: transcriptOmitted}, &RetainedRunError{cause: bodyErr, note: caveat}
+			return retainedRunResult{Report: result, Warnings: warnings, TranscriptID: transcriptID, TranscriptOmitted: transcriptOmitted, StopReason: env.StopReason}, &RetainedRunError{cause: bodyErr, note: caveat}
 		}
 		// A continuation that produced its report has spent its source transcript
 		// (yaah-szyp), so a second continue_from of the same id is refused rather
@@ -1527,7 +1533,7 @@ func startRetainedRun(
 		if subParams.ContinueFrom != "" {
 			rt.Proposals.consumeTranscript(subParams.ContinueFrom)
 		}
-		return retainedRunResult{Report: retainedNote(result, caveat), Warnings: warnings}, nil
+		return retainedRunResult{Report: retainedNote(result, caveat), Warnings: warnings, StopReason: env.StopReason}, nil
 	}
 
 	// Scrub the confinement scratch before sealing: the env redirect keeps the
@@ -1847,11 +1853,10 @@ func retainedStopReason(stop *jobs.SubAgentStop, bodyErr error, source retainedF
 		}
 		return "provider_error"
 	}
-	if stop != nil && stop.FinishReason == "length" {
-		// The provider truncated the successful final answer on max_tokens.
-		return "max_tokens"
-	}
-	return "completed"
+	// No terminal error: the runner's typed stop decides, through the one
+	// mapping the whole dispatch boundary shares — a provider that truncated
+	// the successful final answer (max_tokens), a budget flag, a halt.
+	return stopReasonFromStop(stop)
 }
 
 // withWorkspaceNotice prepends the live workspace root to a re-run prompt.

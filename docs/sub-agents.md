@@ -413,3 +413,20 @@ paths, URLs) or `interpretation` (synthesis: findings, confidence,
 summaries). Evidence fields can be trusted directly; interpretations are
 spot-checked when confidence is low. This avoids re-running work the team
 already did.
+
+## Report and shared results are retained, not just inlined (yaah-tv32)
+
+A report-lane dispatch owns an isolated world that is torn down when it returns,
+and a shared-lane dispatch never had one, so neither leaves a proposal or a
+worktree to read a report back out of. Both therefore retain their full report
+on a terminal record in the session's jobs registry before returning: the
+envelope carries a bounded head plus a marker naming the total byte count and
+the `subagent_jobs status` call (`result_offset`/`result_limit`) that pages the
+rest, consecutive pages concatenate to the retained text exactly, and the record
+is visible in `subagent_jobs list` and survives a resume when the session has a
+job store. `output_limit` keeps its meaning — it bounds what the runner produced
+— so paging recovers what the envelope withheld, not what that cap withheld.
+A run the generator stopped short is separate and is now reported honestly: a
+report cut at the provider's output token limit, or one that stopped at its turn
+budget, comes back `partial: true` with the real `stop_reason` and recovery
+advice pointing at a re-dispatch, never as an ordinary completion.

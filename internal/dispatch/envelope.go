@@ -375,6 +375,37 @@ func RecoveryFor(stopReason string) *ResultRecovery {
 	return r
 }
 
+// reportStopRecovery is the recovery block for a REPORT or SHARED lane that
+// ended short. RecoveryFor's advice is written for a proposal — "continue or
+// fork the proposal" — and these lanes seal nothing to continue: what a caller
+// can do is page the text that was retained and dispatch again with a budget
+// that fits (yaah-tv32).
+func reportStopRecovery(stopReason, retainedID string) *ResultRecovery {
+	r := &ResultRecovery{}
+	switch stopReason {
+	case "max_tokens":
+		r.Retryable = true
+		r.Recommended = "the provider cut the final answer at its output token limit, so this report is a fragment: dispatch again with a tighter ask or a smaller output_limit"
+	case "turn_budget", "iteration_budget":
+		r.Retryable = true
+		r.Recommended = "the run stopped at its turn budget before the report was finished: dispatch again with a larger max_turns/max_iterations, or a tighter ask"
+	case "canceled":
+		r.Retryable = true
+		r.Recommended = "the dispatch was cancelled: dispatch again if the work is still wanted"
+	case "halted":
+		r.Recommended = "the supervisor halted the run: inspect it with the supervisor tool before dispatching again"
+	}
+	if retainedID != "" {
+		page := fmt.Sprintf(`page the text the child did produce with subagent_jobs status {"job_id":%q}`, retainedID)
+		if r.Recommended == "" {
+			r.Recommended = page
+			return r
+		}
+		r.Recommended += "; " + page
+	}
+	return r
+}
+
 // failureRecovery is the recovery block for an error-status envelope. A failed
 // dispatch is worth re-running unless the stop reason says the run was
 // deliberately ended, so an unclassified failure defaults to retryable with a
@@ -495,7 +526,23 @@ func (r DispatchResult) Envelope() ProposalEnvelope {
 		return meta.newEnvelope(EnvelopeStatusRunning, "")
 	case DispatchCompleted:
 		env := meta.newEnvelope(LaneStatus(meta.Lane), r.Result)
-		env.StopReason = stopReasonForStatus(DispatchCompleted)
+		env.StopReason = r.StopReason
+		if env.StopReason == "" {
+			env.StopReason = stopReasonForStatus(DispatchCompleted)
+		}
+		if env.StopReason != stopReasonForStatus(DispatchCompleted) {
+			// The run produced text but not all of it. A lane that reports a stop
+			// reason other than "completed" on a successful run is saying the
+			// deliverable is a fragment, so it must never be stamped as finished
+			// (yaah-tv32).
+			env.Partial = true
+			env.Recovery = reportStopRecovery(env.StopReason, r.RetainedResultID)
+		}
+		if r.RetainedResultID != "" {
+			// The full text is retained on a jobs record, so the envelope carries
+			// a bounded head plus the route that pages the rest (yaah-tv32).
+			env.setReport(r.Result, retrieveJobReport(r.RetainedResultID))
+		}
 		env.applyAttempts(r.Attempt, r.AttemptIDs)
 		env.finalize()
 		return carryWarnings(env, r.Warnings)
