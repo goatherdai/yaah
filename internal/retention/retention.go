@@ -17,7 +17,9 @@ import (
 	"time"
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
+	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/memory"
+	"github.com/goatherdai/yaah/internal/residue"
 	"github.com/goatherdai/yaah/internal/tracestore"
 )
 
@@ -27,6 +29,22 @@ import (
 // cascade — the pre-retention behavior.
 type Evictor struct {
 	trace tracestore.Config
+	// residueRepo, when set, is the repository whose durable residue ledger
+	// (internal/residue) records the worktrees this eviction orphans. Empty
+	// leaves the pre-ledger behaviour: the trace paths are evicted and the
+	// worktrees they named are left with no surviving record anywhere.
+	residueRepo string
+}
+
+// WithResidueRepo names the repository an eviction records orphaned worktrees
+// into, and returns the evictor for chaining. Callers that know which
+// repository this process dispatches from pass it (config
+// retained_repo_path, else the working directory — the same resolution
+// `yaah janitor scan` uses, so the ledger the delete writes is the ledger the
+// scan reads).
+func (e *Evictor) WithResidueRepo(repoPath string) *Evictor {
+	e.residueRepo = repoPath
+	return e
 }
 
 // NewEvictor builds the evictor for the trace store named by cfg
@@ -45,10 +63,14 @@ func (e *Evictor) storeKey() string {
 // EvictSession evicts every trace owner path carrying the session's facts,
 // before any state row is touched:
 //
-//  1. the owner ids are collected first — the trace_owners mapping is the
+//  1. the recorded worktree addresses are copied into the repository's residue
+//     ledger first (recordResidue) — the trace is the only place a worktree's
+//     path is written down, so a path not copied before eviction can never be
+//     named again;
+//  2. the owner ids are collected next — the trace_owners mapping is the
 //     only record of the sub-* synthetic owner ids, and the cascade deletes
 //     it last, so reading first is what makes a crashed delete retry-able;
-//  2. each path is evicted with the frontier ack, because the session's own
+//  3. each path is evicted with the frontier ack, because the session's own
 //     cut rows die with the session (design §5);
 //
 // A nil db (a registry over a view fake) still evicts the session's own
@@ -95,6 +117,15 @@ func (e *Evictor) EvictSession(db *memory.DB, sessionID string) error {
 	}
 	defer store.Close(ctx)
 
+	// Residue ledger BEFORE eviction. The fork record's sandbox_path is the only
+	// place a worktree's address is written down, so once the owner path is
+	// evicted nothing can name the directory again: recovery finds no record,
+	// the janitor never classifies it, and the worktree stays on disk forever.
+	// Copying the addresses out first is what keeps them reclaimable (yaah-8esy
+	// PR-B). This is NOT a teardown: deletion stays a pure trace operation, and
+	// the janitor reclaims under its own ownership/liveness guards.
+	e.recordResidue(ctx, store, sessionID, candidates)
+
 	for _, owner := range candidates {
 		// Evict only paths with retained content: an unknown path must not
 		// gain a tombstone because of a spelling mismatch, and an empty
@@ -124,6 +155,53 @@ func (e *Evictor) EvictSession(db *memory.DB, sessionID string) error {
 		}
 	}
 	return nil
+}
+
+// recordResidue copies the candidates' recorded worktree addresses into the
+// repository's residue ledger, so they survive the eviction that follows.
+//
+// Every failure is logged, never returned: refusing to delete a session
+// because bookkeeping failed would trade the user's explicit action for a
+// reclaimability nicety, and the loss is always the safe direction (an
+// unrecorded worktree stays on disk and unreclaimable, exactly as before this
+// ledger existed).
+func (e *Evictor) recordResidue(ctx context.Context, store *kerneltrace.SQLiteTraceStore, sessionID string, owners []string) {
+	if e.residueRepo == "" {
+		return
+	}
+	paths, err := recovery.RecordedWorktrees(ctx, store, e.residueRepo)
+	if err != nil {
+		slog.Warn("retention: read recorded worktrees for the residue ledger; orphaned worktrees will not be reclaimable",
+			"session", sessionID, "repo", e.residueRepo, "err", err)
+		return
+	}
+	now := time.Now().UTC()
+	entries := make([]residue.Entry, 0, len(owners))
+	for _, owner := range owners {
+		info, ok := paths[owner]
+		if !ok {
+			continue
+		}
+		// A worktree that is already gone is nothing to reclaim; recording it
+		// would only add a report line that outlives its subject.
+		if _, statErr := os.Stat(info.Path); statErr != nil {
+			continue
+		}
+		entries = append(entries, residue.Entry{
+			Owner:      owner,
+			Path:       info.Path,
+			Repo:       info.Repo,
+			SessionID:  sessionID,
+			RecordedAt: now,
+		})
+	}
+	if len(entries) == 0 {
+		return
+	}
+	if err := residue.Append(e.residueRepo, entries); err != nil {
+		slog.Warn("retention: residue ledger write failed; orphaned worktrees stay on disk unreclaimable",
+			"session", sessionID, "repo", e.residueRepo, "err", err)
+	}
 }
 
 // AfterDelete schedules the garbage-collection sweep for this trace store.

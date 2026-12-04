@@ -46,6 +46,7 @@ import (
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/cwdpath"
 	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/janitor"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/mcp"
 	"github.com/goatherdai/yaah/internal/memory"
@@ -2047,10 +2048,27 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			if st.taskTool.Retained != nil {
 				defaultProposals = st.taskTool.Retained.Proposals
 			}
+			// The read-only `residue` action runs the same classifier `yaah
+			// janitor scan` runs, with the same age-aware reconciliation, so
+			// what it calls reclaimable-now is exactly what `yaah janitor run`
+			// would act on. A malformed age config leaves it unwired: the
+			// action then refuses with its own message and `yaah janitor`
+			// reports the config error loudly (yaah-8esy PR-B).
+			var residueScan func(ctx context.Context, repoPath string, offset, limit int) (json.RawMessage, error)
+			if sweep, serr := janitorSweepOptions(cfg, false); serr != nil {
+				slog.Warn("proposal residue action unavailable: janitor sweep options invalid", "err", serr)
+			} else {
+				residueScan = func(ctx context.Context, repoPath string, offset, limit int) (json.RawMessage, error) {
+					return janitor.ResidueJSON(ctx, janitor.ScanOptions{
+						Store: st.traceStore, RepoPath: repoPath, Sweep: sweep,
+					}, offset, limit)
+				}
+			}
 			tr.reg.Register(&dispatch.ProposalTool{
-				Proposals: defaultProposals,
-				Runtime:   st.taskTool.Retained,
-				WorkUnits: st.workUnits,
+				Proposals:   defaultProposals,
+				Runtime:     st.taskTool.Retained,
+				WorkUnits:   st.workUnits,
+				ResidueScan: residueScan,
 			})
 		} else {
 			tr.belt.Know("proposal")

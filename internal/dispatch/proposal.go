@@ -35,6 +35,15 @@ type ProposalTool struct {
 	// WorkUnits, when non-nil, routes a proposal id to the work unit that
 	// owns it. Proposals and Runtime above are the single-unit fallback.
 	WorkUnits *WorkUnitManager
+	// ResidueScan, when set, powers the READ-ONLY `residue` action: it returns
+	// one bounded page of the session repository's classified dispatch
+	// residue, with each entry's reclaimability already reconciled against the
+	// set `yaah janitor run` would act on. It is injected at wiring rather than
+	// imported, because the janitor imports THIS package for the settlement
+	// markers it classifies proposal artifacts by — a direct import would be a
+	// cycle. Nil refuses the action instead of reporting a false empty
+	// repository.
+	ResidueScan func(ctx context.Context, repoPath string, offset, limit int) (json.RawMessage, error)
 }
 
 // Continuation budgets. maxContinueTurns matches the delegate tool's max_turns
@@ -57,8 +66,8 @@ func (*ProposalTool) Schema() json.RawMessage {
 		"properties": {
 			"action": {
 				"type": "string",
-				"enum": ["list", "show", "select", "apply", "release", "discard", "continue", "fork", "recover"],
-				"description": "list: show open proposals, their parent drift, and typed content-aware conflicts; show: one proposal's diff, files, changes, and conflicts; select: fast-forward onto the dispatch basis — fails closed if the basis moved since the dispatch; apply: apply path-disjoint onto a moved tree (a worktree proposal merges three-way, a container proposal writes whole-path post-images), refused on a parent edit to a proposal-owned path since the dispatch, with a machine-readable conflict (details in the tool docs); release: export the delta to a retention path in every lane (a worktree lane also tears its worktree down afterward; a container lane has no live world — its manifest is exported to .yaah/proposal-releases/<id> so the work survives consumption); discard: throw the proposal away; continue: re-run a turn-exhausted worktree proposal with extra_turns more turns, seeded from its captured conversation and sealed workspace, and seal the result as a new superseding proposal; fork: the same re-run but leaves the original open for comparison; recover: reseed and consume a seal_failed artifact (identical to continue restricted to failed-seal proposals); rejected on an ordinary proposal"
+				"enum": ["list", "show", "residue", "select", "apply", "release", "discard", "continue", "fork", "recover"],
+				"description": "list: show open proposals, their parent drift, and typed content-aware conflicts; show: one proposal's diff, files, changes, and conflicts; select: fast-forward onto the dispatch basis — fails closed if the basis moved since the dispatch; apply: apply path-disjoint onto a moved tree (a worktree proposal merges three-way, a container proposal writes whole-path post-images), refused on a parent edit to a proposal-owned path since the dispatch, with a machine-readable conflict (details in the tool docs); release: export the delta to a retention path in every lane (a worktree lane also tears its worktree down afterward; a container lane has no live world — its manifest is exported to .yaah/proposal-releases/<id> so the work survives consumption); discard: throw the proposal away; continue: re-run a turn-exhausted worktree proposal with extra_turns more turns, seeded from its captured conversation and sealed workspace, and seal the result as a new superseding proposal; fork: the same re-run but leaves the original open for comparison; recover: reseed and consume a seal_failed artifact (identical to continue restricted to failed-seal proposals); rejected on an ordinary proposal; residue: READ-ONLY listing of the repository's dispatch residue (worktrees, proposal artifacts, worktrees whose owning session was deleted) with what 'yaah janitor run' would reclaim today — it reclaims nothing and offers no reclaim verb"
 			},
 			"proposal_id": {
 				"type": "string",
@@ -106,6 +115,17 @@ func (*ProposalTool) Schema() json.RawMessage {
 				"type": "boolean",
 				"default": false,
 				"description": "list only: include each proposal's full changes and each conflict's base/current/proposed details. The compact default drops them to keep the list bounded and names the proposal show route that retrieves them for one proposal."
+			},
+			"residue_offset": {
+				"type": "integer",
+				"minimum": 0,
+				"description": "residue only: byte offset into the findings array at which the returned page starts (absent means 0, the head). Pages are byte windows snapped to UTF-8 boundaries and carry no marker, so consecutive pages concatenate to the exact array; pass the previous response's findings_next_offset to continue."
+			},
+			"residue_limit": {
+				"type": "integer",
+				"minimum": 1,
+				"maximum": 1048576,
+				"description": "residue only: page size in bytes (default 4000, maximum 1 MiB)"
 			}
 		},
 		"required": ["action"]
@@ -122,7 +142,7 @@ func (t *ProposalTool) IsDangerous(argsJSON string) bool {
 		return true
 	}
 	switch params.Action {
-	case "list", "show":
+	case "list", "show", "residue":
 		return false
 	default:
 		return true
@@ -140,16 +160,18 @@ func (t *ProposalTool) selectProposalUnit(proposalID string) (*ManagedWorkUnit, 
 
 func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error) {
 	var raw struct {
-		Action       string `json:"action"`
-		ProposalID   string `json:"proposal_id"`
-		Strategy     string `json:"strategy"`
-		ExtraTurns   int    `json:"extra_turns"`
-		Prompt       string `json:"prompt"`
-		ReportOffset int    `json:"report_offset"`
-		ReportLimit  int    `json:"report_limit"`
-		DiffOffset   int    `json:"diff_offset"`
-		DiffLimit    int    `json:"diff_limit"`
-		Verbose      bool   `json:"verbose"`
+		Action        string `json:"action"`
+		ProposalID    string `json:"proposal_id"`
+		Strategy      string `json:"strategy"`
+		ExtraTurns    int    `json:"extra_turns"`
+		Prompt        string `json:"prompt"`
+		ReportOffset  int    `json:"report_offset"`
+		ReportLimit   int    `json:"report_limit"`
+		DiffOffset    int    `json:"diff_offset"`
+		DiffLimit     int    `json:"diff_limit"`
+		Verbose       bool   `json:"verbose"`
+		ResidueOffset int    `json:"residue_offset"`
+		ResidueLimit  int    `json:"residue_limit"`
 	}
 	if err := toolargs.StrictToolArgs("proposal", t.Schema(), args, &raw); err != nil {
 		return "", err
@@ -166,6 +188,9 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 	if raw.Verbose && raw.Action != "list" {
 		return "", fmt.Errorf("proposal: verbose is only valid with list")
 	}
+	if (raw.ResidueOffset != 0 || raw.ResidueLimit != 0) && raw.Action != "residue" {
+		return "", fmt.Errorf("proposal: residue_offset and residue_limit are only valid with residue")
+	}
 	isReRun := raw.Action == "continue" || raw.Action == "fork" || raw.Action == "recover"
 	if (raw.Prompt != "" || raw.ExtraTurns != 0) && !isReRun {
 		return "", fmt.Errorf("proposal: prompt and extra_turns are only valid with continue, fork, or recover")
@@ -179,7 +204,7 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 
 	proposals := t.Proposals
 	runtime := t.Runtime
-	if t.WorkUnits != nil && raw.Action != "list" {
+	if t.WorkUnits != nil && raw.Action != "list" && raw.Action != "residue" {
 		if raw.ProposalID == "" {
 			return "", fmt.Errorf("proposal: proposal_id required for %s", raw.Action)
 		}
@@ -335,6 +360,19 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 		env.Conflicts = conflictsWith(conflicts, p.id)
 		env.Duplicates = conflictsWith(duplicates, p.id)
 		return marshalProposalEnvelope(env), nil
+	case "residue":
+		// READ-ONLY: the listing never settles, extends or reclaims anything,
+		// and it advertises no reclaim verb — reclamation stays `yaah janitor
+		// run`, behind its own age, provenance and liveness gates (yaah-8esy
+		// PR-B).
+		if t.ResidueScan == nil || runtime == nil || runtime.RepoPath == "" {
+			return "", fmt.Errorf("proposal: residue needs the session retained runtime and its trace wiring — runner.NewDelegateTool wires both")
+		}
+		payload, err := t.ResidueScan(ctx, runtime.RepoPath, raw.ResidueOffset, raw.ResidueLimit)
+		if err != nil {
+			return "", fmt.Errorf("proposal: residue: %w", err)
+		}
+		return string(payload), nil
 	case "select", "apply", "release", "discard":
 		if raw.ProposalID == "" {
 			return "", fmt.Errorf("proposal: proposal_id required for %s", raw.Action)
@@ -376,6 +414,6 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 		}
 		return ContinueRetainedRun(ctx, *runtime, raw.ProposalID, extraTurns, raw.Prompt, consumeOriginal)
 	default:
-		return "", fmt.Errorf("proposal: unknown action %q (list, show, select, apply, release, discard, continue, fork, recover)", raw.Action)
+		return "", fmt.Errorf("proposal: unknown action %q (list, show, residue, select, apply, release, discard, continue, fork, recover)", raw.Action)
 	}
 }

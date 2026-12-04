@@ -387,6 +387,48 @@ func scanWorktreePaths(ctx context.Context, store *kerneltrace.SQLiteTraceStore,
 	return paths, nil
 }
 
+// RecordedWorktree is one recorded worktree provisioning: the durable
+// address and the repository it was carved from.
+type RecordedWorktree struct {
+	Path string
+	Repo string
+}
+
+// RecordedWorktrees reads every isolated child's recorded worktree address
+// from the trace, keyed by trace owner. It is the same scan recovery itself
+// runs (scanWorktreePaths), with trustedRepo standing in for the per-scope
+// work-unit resolver, so a caller with no scope manager — the session
+// eviction's residue ledger, which must copy these paths BEFORE they are
+// evicted — sees exactly the paths recovery tracks and none it does not.
+//
+// The repository is the trusted one, never anything derived from the path's
+// current occupant: that recorded provenance is what a later delete-time
+// ownership check is made against, and a squatter's self-reported repository
+// would make the check circular (yaah-8esy PR-B). Read-only.
+//
+// SINGLE-REPOSITORY ASSUMPTION: trustedRepo stands in for EVERY owner, so a
+// work-unit child forked from a DIFFERENT repository is recorded under the
+// session repository, not its own. The residue ledger then names the session
+// repo as that worktree's provenance; at reclamation
+// recovery.WorktreeOwnedBy(sessionRepo, path) is false, so the janitor REFUSES
+// it — the SAFE direction (a live or foreign worktree is never deleted), but
+// the directory goes unreclaimed and the refusal reports the wrong reason. The
+// runtime's per-owner repoFor resolver lives on the scope manager and is
+// unavailable here at eviction time, so the resolver cannot be threaded
+// through; this is documented rather than fixed. A same-repo session — the
+// common case — records the correct provenance (yaah-8esy PR-B review).
+func RecordedWorktrees(ctx context.Context, store *kerneltrace.SQLiteTraceStore, trustedRepo string) (map[string]RecordedWorktree, error) {
+	paths, err := scanWorktreePaths(ctx, store, trustedRepo, func(string, string) string { return trustedRepo })
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]RecordedWorktree, len(paths))
+	for owner, info := range paths {
+		out[owner] = RecordedWorktree{Path: info.path, Repo: info.repo}
+	}
+	return out, nil
+}
+
 // RegisteredWorktreePaths runs git's worktree registry for repoPath
 // and returns the registered worktree paths. A lookup failure is an
 // error, not an empty registry: callers that must not delete on a

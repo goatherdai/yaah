@@ -314,3 +314,66 @@ func TestFailedSealEmptyTranscriptArrayAdvertisesOnlyDiscard(t *testing.T) {
 		t.Errorf("sealFailedVerbs() with one decoded message = %v, want recover advertised", sealFailedVerbs(h2))
 	}
 }
+
+// TestFailedSealStaleOrInvalidAdvertisesOnlyDiscard pins the discard-only
+// contract for a handle the runtime refuses to fork even though it looks
+// usable: a Stale handle (its worktree drifted since the artifact was
+// recorded) or a transcript-invalid one carries a valid non-empty conversation
+// AND a workspace seed. The old sealFailedVerbs consulted only those two, so
+// it advertised recover/continue for a fork ForkFromFailedSeal rejects — the
+// exact lie the pre-PR skip avoided. Both must be discard-only, on the raw
+// verbs, nextVerbsFor, and the envelope alike (yaah-8esy PR-B review HIGH).
+func TestFailedSealStaleOrInvalidAdvertisesOnlyDiscard(t *testing.T) {
+	full, err := json.Marshal([]types.Message{{Role: "user", Content: "do the work"}})
+	if err != nil {
+		t.Fatalf("marshal transcript: %v", err)
+	}
+	seed := kerneltrace.WorkspaceState{Backend: "git", Revision: "abc"}
+	baseline := kerneltrace.WorkspaceState{Backend: "git", Revision: "base"}
+
+	cases := []struct {
+		name string
+		h    goatherd.FailedSeal
+	}{
+		{"stale", goatherd.FailedSeal{ArtifactID: "art:stale:1", Transcript: full, Workspace: seed, Baseline: baseline, Stale: true}},
+		{"transcript-invalid", goatherd.FailedSeal{ArtifactID: "art:invalid:1", Transcript: full, Workspace: seed, Baseline: baseline, TranscriptInvalid: true}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Direct: a usable seed + conversation, yet the runtime refuses the
+			// fork, so discard is the only honest verb.
+			if got := sealFailedVerbs(&tc.h); len(got) != 1 || got[0] != "discard" {
+				t.Fatalf("sealFailedVerbs(%s) = %v, want [discard]", tc.name, got)
+			}
+
+			// Through the registry: the surface the agent actually reads.
+			fx, _, rootID := newSessionFixtures(t)
+			h := tc.h
+			h.ScopeID = "scope:" + tc.name
+			h.Metadata = []byte(`{"id":"proposal:` + tc.name + `","parent_scope_id":"` + rootID + `"}`)
+			reg := NewProposalRegistry()
+			if err := registerFailedSealProposal(&h, fx.mgr, RetainedRuntime{RootScopeID: rootID, Proposals: reg}); err != nil {
+				t.Fatalf("register failed-seal proposal: %v", err)
+			}
+			p, err := reg.get(h.ArtifactID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := nextVerbsFor(p, false); len(got) != 1 || got[0] != "discard" {
+				t.Fatalf("nextVerbsFor(%s) = %v, want [discard]", tc.name, got)
+			}
+
+			// The envelope's recovery text must not recommend a verb the list
+			// withholds.
+			var env proposalEnvelope
+			env.Status = EnvelopeStatusSealFailed
+			markSealFailedEnvelope(&env, p.failedSeal)
+			if len(env.Next) != 1 || env.Next[0] != "discard" {
+				t.Fatalf("envelope next(%s) = %v, want [discard]", tc.name, env.Next)
+			}
+			if env.Recovery != nil && strings.Contains(env.Recovery.Recommended, "recover it") {
+				t.Errorf("envelope recovery(%s) recommends recovering a discard-only handle: %q", tc.name, env.Recovery.Recommended)
+			}
+		})
+	}
+}
