@@ -13,6 +13,9 @@ import (
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
+
+	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/janitor"
 )
 
 // janitorFixture is a real, deregistered-but-aged worktree whose scope is
@@ -152,6 +155,76 @@ func TestJanitorRunForceWiring(t *testing.T) {
 	}
 	if _, err := os.Stat(f.wt); !os.IsNotExist(err) {
 		t.Errorf("worktree still exists after --force: %v", err)
+	}
+}
+
+// TestJanitorRunReclaimsArtifactsWithoutTraceStore pins that a missing SQLite
+// trace store does not block reclamation of filesystem-only proposal-artifact
+// residue: the worktree classification needs the trace, but a settled artifact
+// past the age threshold is still scanned and reclaimed without it.
+func TestJanitorRunReclaimsArtifactsWithoutTraceStore(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "home")
+	root := filepath.Dir(home)
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("YAAH_HOME", home)
+
+	repo := filepath.Join(root, "repo")
+	if err := os.MkdirAll(repo, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	artifact := filepath.Join(repo, ".yaah", "proposals", "proposal-settled")
+	if err := os.MkdirAll(artifact, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(artifact, dispatch.ProposalSettled), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-72 * time.Hour)
+	if err := os.Chtimes(artifact, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	// The trace DSN points at a file that does not exist.
+	missingTrace := filepath.Join(home, "trace.db")
+	cfg := fmt.Sprintf(`agents:
+  default:
+    retained_repo_path: %s
+    goatherd_trace:
+      dsn: %s
+    janitor:
+      settled_worktree_age: "1h"
+`, repo, missingTrace)
+	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Scan must report the artifact even without a trace store.
+	report, cleanup, err := janitorScan(context.Background())
+	if cleanup != nil {
+		defer cleanup()
+	}
+	if err != nil {
+		t.Fatalf("janitorScan: %v", err)
+	}
+	found := false
+	for _, f := range report.Findings {
+		if f.Kind == janitor.KindProposalArtifact && f.Path == artifact {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("scan missed the settled artifact without a trace store: %#v", report.Findings)
+	}
+
+	// Run must reclaim it.
+	var out bytes.Buffer
+	if err := janitorRun(context.Background(), &out, false, false); err != nil {
+		t.Fatalf("janitorRun: %v", err)
+	}
+	if _, err := os.Stat(artifact); !os.IsNotExist(err) {
+		t.Errorf("settled artifact not reclaimed without a trace store: %v (out=%q)", err, out.String())
 	}
 }
 

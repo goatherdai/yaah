@@ -162,6 +162,88 @@ func TestScanAndReclaimProposalArtifacts(t *testing.T) {
 	}
 }
 
+// TestScanAndRemoveRefuseSymlinkedProposalRoot pins the symlink-escape guard
+// (yaah-8esy review HIGH): a .yaah/proposals that resolves outside the
+// repository is not traversed, and a delete routed through it is refused — the
+// resolved root must sit inside the repository, so os.RemoveAll can never reach
+// host data outside the repo. Skipped where symlinks are unsupported.
+func TestScanAndRemoveRefuseSymlinkedProposalRoot(t *testing.T) {
+	repo := t.TempDir()
+	outside := t.TempDir()
+	victim := filepath.Join(outside, "victim")
+	if err := os.MkdirAll(victim, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(victim, proposalSettledMarker), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(victim, "precious.txt"), []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(repo, proposalArtifactsSubdir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(repo, proposalArtifactsSubdir, proposalArtifactsDir)); err != nil {
+		t.Skipf("symlinks unsupported here: %v", err)
+	}
+
+	// The scan must not traverse the escaping root.
+	if findings := ScanProposalArtifacts(repo); len(findings) != 0 {
+		t.Fatalf("scan traversed a symlinked root outside the repo: %#v", findings)
+	}
+
+	// A delete targeted through the symlinked root is refused, and the outside
+	// directory survives.
+	store := newTestStore(t)
+	c := NewCollector(store, &recovery.Report{}, repo, SweepOptions{Force: true})
+	throughLink := filepath.Join(repo, proposalArtifactsSubdir, proposalArtifactsDir, "victim")
+	res := c.Execute(context.Background(), []SweepTarget{{Kind: KindProposalArtifact, Path: throughLink}})
+	if res.DeletedArtifacts != 0 || len(res.Failed) != 1 {
+		t.Fatalf("execute(symlinked root) = %+v; want the escape refused", res)
+	}
+	if _, err := os.Stat(filepath.Join(victim, "precious.txt")); err != nil {
+		t.Errorf("outside data destroyed through a symlinked artifact root: %v", err)
+	}
+}
+
+// TestScanSkipsSymlinkedEntryOutsideRoot pins the per-entry guard: a symlinked
+// entry inside a real .yaah/proposals that points outside the repository is not
+// reported, and a forced delete of it is refused — the resolved target must sit
+// inside the resolved root.
+func TestScanSkipsSymlinkedEntryOutsideRoot(t *testing.T) {
+	repo := t.TempDir()
+	outside := t.TempDir()
+	victim := filepath.Join(outside, "victim")
+	if err := os.MkdirAll(victim, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(victim, proposalSettledMarker), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(repo, proposalArtifactsSubdir, proposalArtifactsDir)
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "proposal-evil")
+	if err := os.Symlink(victim, link); err != nil {
+		t.Skipf("symlinks unsupported here: %v", err)
+	}
+
+	if findings := ScanProposalArtifacts(repo); len(findings) != 0 {
+		t.Fatalf("scan followed a symlinked entry out of the repo: %#v", findings)
+	}
+
+	store := newTestStore(t)
+	c := NewCollector(store, &recovery.Report{}, repo, SweepOptions{Force: true})
+	res := c.Execute(context.Background(), []SweepTarget{{Kind: KindProposalArtifact, Path: link}})
+	if res.DeletedArtifacts != 0 || len(res.Failed) != 1 {
+		t.Fatalf("execute(symlinked entry) = %+v; want the escape refused", res)
+	}
+	if _, err := os.Stat(filepath.Join(victim, proposalSettledMarker)); err != nil {
+		t.Errorf("outside data destroyed through a symlinked entry: %v", err)
+	}
+}
+
 // TestCollectorSkipsStrandedWithoutRepo pins the provenance gate: an
 // unadopted settled worktree with no recorded repository is never selected —
 // unverifiable provenance never deletes — and the classifier must not count

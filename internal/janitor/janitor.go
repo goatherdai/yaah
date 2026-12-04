@@ -415,6 +415,22 @@ func ScanProposalArtifacts(repoPath string) []Finding {
 		return nil
 	}
 	root := filepath.Join(repoPath, proposalArtifactsSubdir, proposalArtifactsDir)
+	// Symlink-safe scan root: a .yaah/proposals (or a parent) that resolves
+	// outside the repository must not be traversed — reading entries there
+	// would leak an outside listing and surface paths a delete-time guard then
+	// has to refuse. Resolve the repository and the root; an unresolvable root
+	// (absent) or one escaping the repository is not scanned.
+	repoReal, rerr := filepath.EvalSymlinks(filepath.Clean(repoPath))
+	if rerr != nil {
+		return nil
+	}
+	rootReal, rerr := filepath.EvalSymlinks(root)
+	if rerr != nil {
+		return nil // absent or unresolvable: nothing to report, not an error
+	}
+	if !withinDir(repoReal, rootReal) {
+		return nil // the artifact root escapes the repository — refuse to scan
+	}
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return nil // absent or unreadable: nothing to report, not an error
@@ -425,6 +441,12 @@ func ScanProposalArtifacts(repoPath string) []Finding {
 			continue
 		}
 		dir := filepath.Join(root, e.Name())
+		// A symlinked entry (or anything resolving outside the root) is not our
+		// residue: skip it so the scan never reports a path a delete must
+		// refuse.
+		if dirReal, derr := filepath.EvalSymlinks(dir); derr != nil || !withinDir(rootReal, dirReal) {
+			continue
+		}
 		f := Finding{Kind: KindProposalArtifact, Path: dir, ModTime: modTime(dir)}
 		switch classifyProposalArtifact(dir) {
 		case artifactSettled:

@@ -342,6 +342,57 @@ func TestCollectorEmptyRegistryIsNoop(t *testing.T) {
 	}
 }
 
+// TestCollectorRefusesScratchUnderLiveUnadopted pins the liveness re-check for
+// an Unadopted-sourced scratch target: an Unadopted entry is an active scope
+// whose path was not a registered worktree at classification, but if it IS a
+// registered live worktree at execution time (the scope is live again), its
+// scratch must not be swept.
+func TestCollectorRefusesScratchUnderLiveUnadopted(t *testing.T) {
+	store := newTestStore(t)
+	dir := t.TempDir()
+	repo := filepath.Join(dir, "repo")
+	gitRepo(t, repo)
+	wt := filepath.Join(dir, "wt-live-unadopted")
+	makeRealWorktree(t, repo, wt) // registered → live at execution time
+	scratch := filepath.Join(wt, ScratchDirName, "build")
+	if err := os.MkdirAll(scratch, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(scratch, "cache.bin"), make([]byte, 512), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	appendProposalFact(t, store, "scope:proposal:7373:1", dispatch.SchemaProposalSealed, "proposal:7373:1")
+	appendProposalFact(t, store, "scope:proposal:7373:1", dispatch.SchemaProposalSettled, "proposal:7373:1")
+
+	// Classified Unadopted (active scope, path exists), but the path IS a
+	// registered worktree now — the liveness re-check must refuse the scratch.
+	registry := &recovery.Report{
+		Unadopted: []recovery.Unadopted{{ScopeID: "scope:proposal:7373:1", Path: wt, Repo: repo}},
+	}
+	c := NewCollector(store, registry, repo, SweepOptions{})
+	targets, err := c.Targets(context.Background())
+	if err != nil {
+		t.Fatalf("Targets: %v", err)
+	}
+	var scratchTargets []SweepTarget
+	for _, tg := range targets {
+		if tg.Kind == KindScratch {
+			scratchTargets = append(scratchTargets, tg)
+		}
+	}
+	if len(scratchTargets) != 1 {
+		t.Fatalf("scratch targets = %#v, want exactly the unadopted scratch", scratchTargets)
+	}
+	res := c.Execute(context.Background(), scratchTargets)
+	if res.DeletedScratch != 0 || len(res.Failed) != 1 {
+		t.Fatalf("execute = %+v; want the live worktree's scratch refused", res)
+	}
+	if _, err := os.Stat(scratch); err != nil {
+		t.Errorf("scratch under a live worktree was deleted: %v", err)
+	}
+}
+
 // TestSweepResultCarriesEvidence is a compile-time guard: the audit line
 // the command prints must carry the same numbers the result holds.
 func TestSweepResultCarriesEvidence(t *testing.T) {

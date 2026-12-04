@@ -9,13 +9,16 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
 	goatherdgit "github.com/goatherdai/goatherd-runtime/sandbox/git"
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
+	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/dispatch"
 )
 
 // TestCheckPipeline_MatchesSourceOfTruth pins the doctor's pipeline
@@ -377,6 +380,36 @@ func newDoctorGitRepo(t *testing.T) string {
 		t.Fatalf("git commit: %v\n%s", err, out)
 	}
 	return dir
+}
+
+// TestJanitorReclaimableCountsArtifactsWithoutOrphans pins that the doctor's
+// janitor summary runs even with an empty Orphans bucket and accounts for
+// proposal-artifact residue: the repo path comes from the caller, not from the
+// first orphan, so a repo with only a settled artifact is still reported.
+func TestJanitorReclaimableCountsArtifactsWithoutOrphans(t *testing.T) {
+	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { store.Close(context.Background()) })
+
+	repo := t.TempDir()
+	artifact := filepath.Join(repo, ".yaah", "proposals", "proposal-settled")
+	if err := os.MkdirAll(artifact, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(artifact, dispatch.ProposalSettled), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(artifact, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	n, _ := janitorReclaimable(context.Background(), store, &recovery.Report{}, repo, time.Hour)
+	if n < 1 {
+		t.Fatalf("janitorReclaimable = %d, want >= 1 with a settled artifact and no orphans", n)
+	}
 }
 
 // TestCheckSupervisor pins the supervisor posture surface (yaah-0nbb): the

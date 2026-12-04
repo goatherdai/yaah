@@ -13,6 +13,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	shepherdtrace "github.com/goatherdai/goatherd-kernel"
+
 	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/janitor"
@@ -71,32 +73,38 @@ func janitorScan(ctx context.Context) (*janitor.Report, func(), error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("janitor: load config: %w", err)
 	}
-	traceCfg := cfg.Agent.Default.TraceStoreConfig()
-	if traceCfg.IsSQLite() {
-		if _, statErr := os.Stat(traceCfg.DSN); errors.Is(statErr, os.ErrNotExist) {
-			return &janitor.Report{GeneratedAt: time.Now()}, nil, nil
-		}
-	}
-	store, err := tracestore.OpenReadOnly(traceCfg)
-	if err != nil {
-		return nil, nil, fmt.Errorf("janitor: trace store (%s): %w", traceCfg.Describe(), err)
-	}
-	cleanup := func() { store.Close(context.Background()) }
-
 	repoPath := cfg.Agent.Default.RetainedRepoPath
 	if repoPath == "" {
 		repoPath, _ = os.Getwd()
 	}
-	_, registry, rerr := recovery.Recover(ctx, store, repoPath, true, nil)
-	if rerr != nil {
-		return nil, cleanup, fmt.Errorf("janitor: recovery: %w", rerr)
-	}
+	traceCfg := cfg.Agent.Default.TraceStoreConfig()
 
-	report, err := janitor.Classify(ctx, store, registry)
-	if err != nil {
-		return nil, cleanup, fmt.Errorf("janitor: classify: %w", err)
+	// A missing SQLite trace store only removes the trace-derived worktree
+	// classification; proposal artifacts are filesystem-only residue and are
+	// still scanned. A present store classifies both.
+	cleanup := func() {}
+	var report *janitor.Report
+	if traceCfg.IsSQLite() {
+		if _, statErr := os.Stat(traceCfg.DSN); errors.Is(statErr, os.ErrNotExist) {
+			report = &janitor.Report{GeneratedAt: time.Now()}
+		}
 	}
-	report.Findings = append(report.Findings, janitor.ScanScratch(report.Findings)...)
+	if report == nil {
+		store, oerr := tracestore.OpenReadOnly(traceCfg)
+		if oerr != nil {
+			return nil, nil, fmt.Errorf("janitor: trace store (%s): %w", traceCfg.Describe(), oerr)
+		}
+		cleanup = func() { store.Close(context.Background()) }
+		_, registry, rerr := recovery.Recover(ctx, store, repoPath, true, nil)
+		if rerr != nil {
+			return nil, cleanup, fmt.Errorf("janitor: recovery: %w", rerr)
+		}
+		report, err = janitor.Classify(ctx, store, registry)
+		if err != nil {
+			return nil, cleanup, fmt.Errorf("janitor: classify: %w", err)
+		}
+		report.Findings = append(report.Findings, janitor.ScanScratch(report.Findings)...)
+	}
 	report.Findings = append(report.Findings, janitor.ScanProposalArtifacts(repoPath)...)
 	sort.Slice(report.Findings, func(i, j int) bool {
 		if report.Findings[i].Kind != report.Findings[j].Kind {
@@ -120,36 +128,23 @@ func janitorScan(ctx context.Context) (*janitor.Report, func(), error) {
 	return report, cleanup, nil
 }
 
-// janitorRun reclaims the safe set: scratch directories always, settled
-// worktrees only past the configured age threshold (a settled worktree is
-// a landed delta's shadow — the age gate is the human-review window). The
-// dry-run flag reports what would go; force lifts the age gate for
-// deliberate same-day cleanup.
+// janitorRun reclaims the safe set: scratch directories always; settled
+// worktrees and settled proposal artifacts only past the configured age
+// threshold (a settled worktree is a landed delta's shadow, and a settled
+// artifact a landed host write whose removal was missed — the age gate is the
+// human-review window). Interrupted proposal artifacts are reclaimed only
+// under force, and only once their applying marker is stale (the liveness
+// guard against racing a live settlement); force otherwise just lifts the age
+// gate for deliberate same-day cleanup. Proposal artifacts need no trace
+// store, so a missing store still reclaims them.
 func janitorRun(ctx context.Context, w io.Writer, dryRun, force bool) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("janitor: load config: %w", err)
 	}
-	traceCfg := cfg.Agent.Default.TraceStoreConfig()
-	if traceCfg.IsSQLite() {
-		if _, statErr := os.Stat(traceCfg.DSN); errors.Is(statErr, os.ErrNotExist) {
-			fmt.Fprintln(w, "no trace store — nothing to reclaim.")
-			return nil
-		}
-	}
-	store, err := tracestore.OpenReadOnly(traceCfg)
-	if err != nil {
-		return fmt.Errorf("janitor: trace store (%s): %w", traceCfg.Describe(), err)
-	}
-	defer store.Close(context.Background())
-
 	repoPath := cfg.Agent.Default.RetainedRepoPath
 	if repoPath == "" {
 		repoPath, _ = os.Getwd()
-	}
-	_, registry, rerr := recovery.Recover(ctx, store, repoPath, true, nil)
-	if rerr != nil {
-		return fmt.Errorf("janitor: recovery: %w", rerr)
 	}
 
 	// Always validate the configured duration — force lifts the age
@@ -169,6 +164,33 @@ func janitorRun(ctx context.Context, w io.Writer, dryRun, force bool) error {
 		opts.SettledWorktreeAge = d
 	}
 	opts.Force = force
+
+	// The trace store supplies the worktree lifecycle classification. When the
+	// SQLite store is absent that part is unavailable, but proposal artifacts
+	// are filesystem-only residue and are still reclaimed — the collector
+	// skips the trace-derived worktree pass for a nil store and scans the
+	// artifact directory directly.
+	traceCfg := cfg.Agent.Default.TraceStoreConfig()
+	var store *shepherdtrace.SQLiteTraceStore
+	registry := &recovery.Report{}
+	hasStore := true
+	if traceCfg.IsSQLite() {
+		if _, statErr := os.Stat(traceCfg.DSN); errors.Is(statErr, os.ErrNotExist) {
+			hasStore = false
+		}
+	}
+	if hasStore {
+		store, err = tracestore.OpenReadOnly(traceCfg)
+		if err != nil {
+			return fmt.Errorf("janitor: trace store (%s): %w", traceCfg.Describe(), err)
+		}
+		defer store.Close(context.Background())
+		_, registry, err = recovery.Recover(ctx, store, repoPath, true, nil)
+		if err != nil {
+			return fmt.Errorf("janitor: recovery: %w", err)
+		}
+	}
+
 	collector := janitor.NewCollector(store, registry, repoPath, opts)
 
 	targets, err := collector.Targets(ctx)

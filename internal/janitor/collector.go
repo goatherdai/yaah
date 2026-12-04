@@ -129,9 +129,17 @@ func (c *Collector) worktreeEnabled() bool {
 // provenance never deletes. When worktree reclamation is disabled, only
 // scratch is selected.
 func (c *Collector) Targets(ctx context.Context) ([]SweepTarget, error) {
-	index, err := proposalLifecycle(ctx, c.store)
-	if err != nil {
-		return nil, fmt.Errorf("read proposal lifecycle: %w", err)
+	// The lifecycle index joins the trace facts; without a trace store (a
+	// filesystem-only reclamation run) there are no worktree facts, but the
+	// proposal-artifact pass below still runs. A nil store yields the zero
+	// index, whose lookups report lifecycleUnknown.
+	var index lifecycleIndex
+	if c.store != nil {
+		idx, err := proposalLifecycle(ctx, c.store)
+		if err != nil {
+			return nil, fmt.Errorf("read proposal lifecycle: %w", err)
+		}
+		index = idx
 	}
 
 	var targets []SweepTarget
@@ -369,6 +377,31 @@ func (c *Collector) removeProposalArtifact(t SweepTarget) error {
 	if cleanPath == root || !strings.HasPrefix(cleanPath, root+string(os.PathSeparator)) {
 		return fmt.Errorf("%s is not under the proposal artifact root %s — refusing", t.Path, root)
 	}
+	// Symbolic-link-safe containment: the lexical check above cannot see a
+	// symlinked .yaah/proposals (or a symlinked parent) that redirects the
+	// path outside the repository, which would let os.RemoveAll destroy
+	// arbitrary host data. Resolve the repository, the artifact root and the
+	// target, then require the resolved root to sit INSIDE the resolved
+	// repository and the resolved target to sit inside the resolved root. Any
+	// resolution failure refuses (the directory may have moved or vanished).
+	repoReal, err := filepath.EvalSymlinks(filepath.Clean(c.repoPath))
+	if err != nil {
+		return fmt.Errorf("resolve repository root for %s: %w", t.Path, err)
+	}
+	rootReal, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return fmt.Errorf("resolve artifact root %s: %w", root, err)
+	}
+	if !withinDir(repoReal, rootReal) {
+		return fmt.Errorf("artifact root %s resolves outside the repository (%s) — refusing", root, rootReal)
+	}
+	targetReal, err := filepath.EvalSymlinks(cleanPath)
+	if err != nil {
+		return fmt.Errorf("resolve artifact path %s: %w", t.Path, err)
+	}
+	if !withinDir(rootReal, targetReal) {
+		return fmt.Errorf("%s resolves outside the proposal artifact root — refusing", t.Path)
+	}
 	switch classifyProposalArtifact(t.Path) {
 	case artifactSettled:
 		// safe: the host write landed; only the directory removal was missed
@@ -388,6 +421,17 @@ func (c *Collector) removeProposalArtifact(t SweepTarget) error {
 	return nil
 }
 
+// withinDir reports whether child is strictly inside parent, comparing
+// CLEANED, symlink-resolved absolute paths: the relative path must be neither
+// the parent itself (".") nor an escape (".." or a ".." prefix).
+func withinDir(parent, child string) bool {
+	rel, err := filepath.Rel(parent, child)
+	if err != nil || rel == "." {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator))
+}
+
 // removeScratch deletes one scratch directory, re-verifying that its
 // parent worktree is still a settled, owned worktree — an unrelated
 // checkout that replaced the recorded path must not lose its own
@@ -400,6 +444,22 @@ func (c *Collector) removeScratch(ctx context.Context, t SweepTarget) error {
 	}
 	if !recovery.WorktreeOwnedBy(repo, parent) {
 		return fmt.Errorf("parent of %s is no longer owned by its repo — refusing", t.Path)
+	}
+	// Live-ness re-check: an Unadopted entry is an ACTIVE scope whose path was
+	// not a registered worktree at classification. If it has become a live,
+	// registered worktree since (the scope is live again), its scratch may be
+	// in use and must not be swept. A terminal settled orphan's scratch stays
+	// housekeeping — the scope is done — so the liveness refusal applies only
+	// to the non-orphan (active/stranded) parent, preserving the "scratch is
+	// always swept" guarantee for settled terminal worktrees.
+	if _, isOrphan := c.orphanFor(parent); !isOrphan {
+		live, liveErr := c.liveInRegistry(ctx, repo, parent)
+		if liveErr != nil {
+			return fmt.Errorf("registry check for %s: %w", t.Path, liveErr)
+		}
+		if live {
+			return fmt.Errorf("parent of %s is live work (owned and registered) — refusing", t.Path)
+		}
 	}
 	if err := os.RemoveAll(t.Path); err != nil {
 		return fmt.Errorf("remove scratch: %w", err)
