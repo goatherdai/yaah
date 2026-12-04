@@ -164,3 +164,30 @@ func TestFetchAllModels_BoundedConcurrency(t *testing.T) {
 		t.Errorf("concurrency cap exceeded: %d > 8", max.Load())
 	}
 }
+
+// TestFetchAllModels_DeadlineDoesNotHang pins the deadline contract on the
+// concurrent path (Robin #654 r2): a lister blocking past ctx cancellation
+// must be abandoned at the deadline, and the round returns promptly with the
+// other providers' results.
+func TestFetchAllModels_DeadlineDoesNotHang(t *testing.T) {
+	cfg := &config.Config{Providers: map[string]config.Provider{
+		"fast": {BaseURL: "https://fast.example"},
+		"slow": {BaseURL: "https://slow.example"},
+	}}
+	lister := func(name string, _ config.Provider) (ModelLister, bool) {
+		if name == "slow" {
+			return sleepLister(time.Hour, []string{"never"}, nil), true
+		}
+		return sleepLister(time.Millisecond, []string{"m"}, nil), true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	got := FetchAllModels(ctx, cfg, lister)
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("discovery hung past the deadline: %v", elapsed)
+	}
+	if len(got) != 1 || got[0] != "fast/m" {
+		t.Fatalf("got %v, want [fast/m] — the slow provider must be abandoned, the fast one kept", got)
+	}
+}

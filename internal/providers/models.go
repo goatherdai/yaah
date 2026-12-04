@@ -11,9 +11,17 @@ import (
 
 // ModelLister is the narrow capability FetchAllModels needs.
 // OpenAIClient and AnthropicClient satisfy this interface.
+// ListModels MUST honor ctx cancellation: FetchAllModels waits for every
+// spawned listing, so a lister that ignores the discovery deadline would
+// hang the whole round instead of being abandoned at it (Robin #654 r2).
 type ModelLister interface {
 	ListModels(ctx context.Context) ([]string, error)
 }
+
+// maxConcurrentListings bounds the live-discovery fan-out: an uncapped
+// goroutine + HTTP listing per provider could exhaust sockets or trip rate
+// limits on a many-provider config (Robin #654 r1).
+const maxConcurrentListings = 8
 
 // FetchAllModels gathers model IDs from all configured providers.
 // If a provider has a models: override in config, those are used — the
@@ -40,11 +48,14 @@ func FetchAllModels(ctx context.Context, cfg *config.Config,
 
 	entries := make([][]string, len(names))
 	var wg sync.WaitGroup
-	// Bound the fan-out (Robin #654): an uncapped goroutine + HTTP listing per
-	// provider could exhaust sockets or trip rate limits on a many-provider
-	// config. 8 concurrent listings keep the parallel win while bounding peak
-	// load; slot writes stay per-provider so order remains deterministic.
-	sem := make(chan struct{}, 8)
+	// Bound the fan-out (Robin #654): maxConcurrentListings concurrent listings
+	// keep the parallel win while bounding peak load; slot writes stay
+	// per-provider so order remains deterministic. Limitation: slots are handed
+	// out in provider-name order, so with MORE than maxConcurrentListings
+	// providers and the first batch slow, later providers start with whatever
+	// budget remains — the cap bounds load, the deadline bounds latency, and a
+	// large config of slow providers can still starve its tail (Robin #654 r2).
+	sem := make(chan struct{}, maxConcurrentListings)
 	for i, name := range names {
 		p := cfg.Providers[name]
 		if len(p.Models) > 0 {
