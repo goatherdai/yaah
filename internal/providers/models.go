@@ -40,12 +40,19 @@ func FetchAllModels(ctx context.Context, cfg *config.Config,
 
 	entries := make([][]string, len(names))
 	var wg sync.WaitGroup
+	// Bound the fan-out (Robin #654): an uncapped goroutine + HTTP listing per
+	// provider could exhaust sockets or trip rate limits on a many-provider
+	// config. 8 concurrent listings keep the parallel win while bounding peak
+	// load; slot writes stay per-provider so order remains deterministic.
+	sem := make(chan struct{}, 8)
 	for i, name := range names {
 		p := cfg.Providers[name]
 		if len(p.Models) > 0 {
 			static := make([]string, 0, len(p.Models))
 			for _, m := range p.Models {
-				static = append(static, name+"/"+m.Name)
+				if m.Name != "" {
+					static = append(static, name+"/"+m.Name)
+				}
 			}
 			entries[i] = static
 			continue
@@ -55,8 +62,10 @@ func FetchAllModels(ctx context.Context, cfg *config.Config,
 			continue
 		}
 		wg.Add(1)
+		sem <- struct{}{}
 		go func(i int, name string, lister ModelLister) {
 			defer wg.Done()
+			defer func() { <-sem }()
 			models, err := lister.ListModels(ctx)
 			if err != nil {
 				slog.Warn("fetch models failed", "provider", name, "error", err)

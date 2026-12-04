@@ -3,7 +3,9 @@ package providers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -98,7 +100,7 @@ func TestFetchAllModels_DeterministicOrder(t *testing.T) {
 // provider entirely — the lister is never even constructed for it.
 func TestFetchAllModels_StaticOverrideSkipsLister(t *testing.T) {
 	cfg := &config.Config{Providers: map[string]config.Provider{
-		"s-static": {BaseURL: "https://s.example", Models: []config.ModelEntry{{Name: "Curated"}}},
+		"s-static": {BaseURL: "https://s.example", Models: []config.ModelEntry{{Name: "Curated"}, {Name: ""}}},
 		"l-live":   {BaseURL: "https://l.example"},
 	}}
 	var mu sync.Mutex
@@ -123,5 +125,42 @@ func TestFetchAllModels_StaticOverrideSkipsLister(t *testing.T) {
 	defer mu.Unlock()
 	if constructed["s-static"] {
 		t.Error("a config models: override must suppress live discovery — the lister was constructed")
+	}
+}
+
+// TestFetchAllModels_BoundedConcurrency pins the fan-out cap (Robin #654):
+// twelve live providers run at most eight listings at once, and every
+// provider still lands in the result.
+func TestFetchAllModels_BoundedConcurrency(t *testing.T) {
+	cfg := &config.Config{Providers: map[string]config.Provider{}}
+	for i := 0; i < 12; i++ {
+		cfg.Providers[fmt.Sprintf("p%02d", i)] = config.Provider{BaseURL: "https://p.example"}
+	}
+	var cur, max atomic.Int64
+	lister := func(name string, _ config.Provider) (ModelLister, bool) {
+		return listerFunc(func(ctx context.Context) ([]string, error) {
+			n := cur.Add(1)
+			for {
+				m := max.Load()
+				if n <= m || max.CompareAndSwap(m, n) {
+					break
+				}
+			}
+			select {
+			case <-time.After(20 * time.Millisecond):
+			case <-ctx.Done():
+				cur.Add(-1)
+				return nil, ctx.Err()
+			}
+			cur.Add(-1)
+			return []string{"m"}, nil
+		}), true
+	}
+	got := FetchAllModels(context.Background(), cfg, lister)
+	if len(got) != 12 {
+		t.Fatalf("expected 12 listings, got %d: %v", len(got), got)
+	}
+	if max.Load() > 8 {
+		t.Errorf("concurrency cap exceeded: %d > 8", max.Load())
 	}
 }
