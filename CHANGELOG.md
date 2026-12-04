@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.261.1](https://github.com/goatherdai/yaah/compare/v0.261.0...v0.261.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **providers:** parallel model discovery with bounded concurrency and a shared 5s budget ([#654](https://github.com/goatherdai/yaah/issues/654)) ([678e053](https://github.com/goatherdai/yaah/commit/678e0538d5ec2ef5873b316f4fde811a43c0192a))
+
 ## [0.261.0](https://github.com/goatherdai/yaah/compare/v0.260.1...v0.261.0) (2026-12-04)
 
 
