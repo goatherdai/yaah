@@ -34,6 +34,7 @@ package dispatch
 // than mutual exclusion.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sync"
@@ -118,6 +119,21 @@ func (r *ProposalRegistry) beginSettlement(p *retainedProposal) (func(), error) 
 		unlock()
 		r.releaseSettlement(p.id)
 	}, nil
+}
+
+// settleClaimed settles a proposal whose reservation the caller ALREADY holds
+// — continue's consume-original discard runs under the continue claim. It
+// takes the parent-tree lock but never claims or releases the reservation:
+// releasing the continue claim before the nested discard would let a second
+// continue seed from the still-unconsumed source (Robin #653 r2). The caller's
+// deferred release frees the reservation once the source is consumed.
+func (r *ProposalRegistry) settleClaimed(ctx context.Context, p *retainedProposal, action string) (Settlement, error) {
+	if p == nil {
+		return Settlement{}, errors.New("proposal: no proposal record to settle")
+	}
+	unlock := r.lockParentTree(p.settlementTreeKey())
+	defer unlock()
+	return r.settleRetainedProposalDefault(ctx, p.id, action)
 }
 
 // lockParentTree acquires the settle lock for one parent tree and returns its

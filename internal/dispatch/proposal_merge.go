@@ -125,7 +125,14 @@ func (j *settlementJournal) flush() error {
 	if err := atomicWriteFile(j.path, data, 0o600); err != nil {
 		return err
 	}
-	return syncFile(j.path)
+	if err := syncFile(j.path); err != nil {
+		return err
+	}
+	// The rename that created/replaced the journal added a directory entry;
+	// fsync the directory so the entry itself is durable — a crash must not
+	// lose the journal while the parent tree is already half-merged
+	// (Robin #653 r2). No-op on Windows: NTFS journals its metadata.
+	return syncDir(filepath.Dir(j.path))
 }
 
 // clearSettlementJournal removes a merge journal. A missing journal is success:

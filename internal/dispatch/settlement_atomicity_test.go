@@ -499,3 +499,48 @@ func TestRemoveDismissesPartialApplyJournal(t *testing.T) {
 		t.Errorf("a consumed proposal must leave no merge journal at %s (err=%v)", jp, err)
 	}
 }
+
+// TestSettleClaimed_DiscardUnderContinueClaim pins the nested-settlement
+// contract (yaah-km2s, Robin #653 r2): continue's consume-original discard
+// runs UNDER the continue's reservation — settleClaimed must neither refuse
+// itself nor release the caller's claim, so a second continue cannot seed
+// from the still-unconsumed source mid-discard.
+func TestSettleClaimed_DiscardUnderContinueClaim(t *testing.T) {
+	fx, repo, rootID := newSessionFixtures(t)
+	writeTestFile(t, repo, "README.md", "line1\nline2\n")
+	mustRunGit(t, repo, "add", "-A")
+	mustRunGit(t, repo, "commit", "-m", "readme")
+	runner := &sessionRunner{}
+	rt := RetainedRuntime{
+		Runner:       runner.run(),
+		RepoPath:     repo,
+		ScopeManager: fx.mgr,
+		RootScopeID:  rootID,
+		WorktreeRoot: t.TempDir(),
+		Proposals:    NewProposalRegistry(),
+	}
+	res, err := StartRetainedRun(context.Background(), rt, "no-op", SubAgentParams{Role: "worker"}, 0, false)
+	if err != nil {
+		t.Fatalf("dispatch: %v", err)
+	}
+	env := decodeProposalEnvelope(t, res)
+	p, err := rt.Proposals.get(env.ProposalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rt.Proposals.claimContinue(env.ProposalID) {
+		t.Fatal("continue claim refused")
+	}
+	if _, err := rt.Proposals.settleClaimed(context.Background(), p, "discard"); err != nil {
+		t.Fatalf("nested discard under the continue claim must succeed: %v", err)
+	}
+	// The continue claim survived the nested discard: a settlement (or a
+	// second continue) is still refused until the holder releases.
+	if _, ok := rt.Proposals.claimSettlement(env.ProposalID); ok {
+		t.Error("the nested discard released the continue's reservation")
+	}
+	if rt.Proposals.claimContinue(env.ProposalID) {
+		t.Error("a second continue slipped in during the nested discard")
+	}
+	rt.Proposals.releaseContinue(env.ProposalID)
+}

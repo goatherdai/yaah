@@ -519,7 +519,10 @@ type ProposalRegistry struct {
 	reservations map[string]string
 	// settleLocks serializes settlements that write the same parent tree, so a
 	// three-way apply's write loop cannot interleave with another settlement of
-	// that tree. Keyed by settlementTreeKey.
+	// that tree. Keyed by settlementTreeKey. Entries are session-lifetime by
+	// design: the key space is bounded by the distinct parent trees (scopes or
+	// repos) this session settles into, one mutex each; reclaiming a lock while
+	// a waiter still holds it would race its re-creation (Robin #653 r2).
 	settleLocks map[string]*sync.Mutex
 	// transcripts reserves a durable report transcript for one in-flight
 	// continue_from, and consumedTranscripts marks the ones a continuation has
@@ -2213,11 +2216,10 @@ func ContinueRetainedRun(ctx context.Context, rt RetainedRuntime, id string, ext
 		}
 	}
 	if consumeOriginal {
-		// The continuation is sealed and registered, so the source's reservation
-		// is released here rather than only by the deferred release: discarding
-		// the original IS a settlement, and a settlement refuses a proposal a
-		// continue still holds (yaah-km2s). Releasing twice is harmless.
-		rt.Proposals.releaseContinue(id)
+		// The discard runs UNDER the continue's reservation (settleClaimed):
+		// releasing the claim first would let a second continue seed from the
+		// still-unconsumed source before this discard lands (Robin #653 r2).
+		// The deferred releaseContinue frees it once the source is consumed.
 		if p.failedSeal != nil {
 			if derr := clearFailedSealArtifact(ctx, mgr, rt.Proposals, p); derr != nil {
 				notes = append(notes, "failed-seal artifact "+id+" could not be discarded: "+derr.Error())
@@ -2225,7 +2227,7 @@ func ContinueRetainedRun(ctx context.Context, rt RetainedRuntime, id string, ext
 			} else {
 				env.Notes += " (failed-seal artifact discarded)"
 			}
-		} else if _, derr := rt.Proposals.settleRetainedProposalWithStrategy(ctx, id, "discard", ""); derr != nil {
+		} else if _, derr := rt.Proposals.settleClaimed(ctx, p, "discard"); derr != nil {
 			notes = append(notes, "original proposal "+id+" could not be discarded: "+derr.Error())
 			env.Notes += " (original could not be discarded)"
 		} else {
@@ -2486,6 +2488,14 @@ func (r *ProposalRegistry) settleRetainedProposalWithStrategy(ctx context.Contex
 		return Settlement{}, err
 	}
 	defer done()
+	// The fetch and the claim are not one atomic step: another settlement may
+	// have consumed the proposal between get and claim. Now that this call
+	// holds the reservation no one else can consume it, so re-fetch and verify
+	// the record held is still the current registry entry — a stale pointer
+	// must never settle an already-consumed proposal (Robin #653 r2).
+	if cur, cerr := r.get(id); cerr != nil || cur != p {
+		return Settlement{}, fmt.Errorf("proposal %s: consumed by another settlement while this one was starting; nothing was written", id)
+	}
 	if strategy == proposalApplyThreeWay {
 		if p.delta != nil {
 			return Settlement{}, fmt.Errorf("proposal %s: three_way apply is worktree-lane only; the container lane writes whole-path post-images", id)
