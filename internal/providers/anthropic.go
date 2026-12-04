@@ -396,7 +396,9 @@ func anthropicTextBlock(text string, cc *types.CacheControl) anthropic.ContentBl
 //   - pending tool results are flushed as their own user message before the
 //     next assistant turn (every tool_use must be answered by tool_result
 //     blocks in the immediately following user message)
-//   - consecutive user messages merge into one multi-block message
+//   - consecutive user messages merge into one multi-block message; merged
+//     text runs get a blank-line separator text block so they stay
+//     distinguishable (tool_result blocks are their own boundary and get none)
 func lowerAnthropicRequest(req types.ChatRequest, replay string) anthropic.MessageNewParams {
 	// Drop duplicate tool results before building content blocks: a session
 	// whose transcript carries two results for one tool_use would otherwise
@@ -442,7 +444,19 @@ func lowerAnthropicRequest(req types.ChatRequest, replay string) anthropic.Messa
 			}
 
 			if len(msgs) > 0 && msgs[len(msgs)-1].Role == anthropic.MessageParamRoleUser {
-				msgs[len(msgs)-1].Content = append(msgs[len(msgs)-1].Content, blocks...)
+				prev := &msgs[len(msgs)-1]
+				// Merged text blocks concatenate when the model reads them:
+				// a mid-run "[STEER] ..." notice would fuse with the next user
+				// prompt into one run-on string. Blank-line-separate merged text
+				// runs — the same join mergeSystemMessages uses for system text
+				// on the OpenAI path. Only text-meets-text gets the separator:
+				// a tool_result is already its own block boundary, and the
+				// standard result-then-text user message must stay untouched.
+				if len(blocks) > 0 && blocks[0].OfText != nil &&
+					len(prev.Content) > 0 && prev.Content[len(prev.Content)-1].OfText != nil {
+					prev.Content = append(prev.Content, anthropicTextBlock("\n\n", nil))
+				}
+				prev.Content = append(prev.Content, blocks...)
 			} else if len(blocks) > 0 {
 				msgs = append(msgs, anthropic.NewUserMessage(blocks...))
 			}
