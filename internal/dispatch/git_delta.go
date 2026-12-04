@@ -464,7 +464,7 @@ func ensureProposalPathsExcluded(ctx context.Context, repoPath string) error {
 	if err != nil {
 		return err
 	}
-	for _, rel := range []string{".yaah/proposals", ".yaah/proposal-releases"} {
+	for _, rel := range []string{".yaah/proposals", ".yaah/proposal-releases", proposalSettlementJournalDir} {
 		if err := appendGitInfoExclude(ctx, abs, rel); err != nil {
 			return err
 		}
