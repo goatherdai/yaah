@@ -13,10 +13,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
 )
 
@@ -298,5 +300,57 @@ func TestContinueRetainedRunRefusesOutOfRangeExtraTurns(t *testing.T) {
 		t.Error("extra_turns of 0 must still be refused")
 	} else if !strings.Contains(err.Error(), "must be positive") {
 		t.Errorf("error = %v, want the positivity refusal", err)
+	}
+}
+
+// TestList_FailedSealOnlyRegistryDropsSelect pins the list-level verb union to
+// ACTUAL registry membership (yaah-lwkz review): a registry whose only proposal
+// is a failed-seal artifact is NOT an empty list, so the generic `next` must not
+// keep advertising `select`. analyzeProposals skips artifacts, so a union driven
+// by the analysis count read that registry as empty and kept the whole generic
+// verb set — select included, which every entry would refuse.
+//
+// It also pins that the artifact is LISTED at all: a seal_failed summary is the
+// only discovery route to its recover/continue/discard verbs, which is what the
+// tool docs promise and what registering the handle is for.
+func TestList_FailedSealOnlyRegistryDropsSelect(t *testing.T) {
+	h := &goatherd.FailedSeal{
+		ArtifactID: "proposal:failed-only",
+		// A decodable, non-empty conversation plus a workspace seed is what makes
+		// recover/continue reachable (sealFailedVerbs).
+		Transcript: []byte(`["do the work"]`),
+		Workspace:  kerneltrace.WorkspaceState{Backend: "git", Revision: "abc"},
+		Changes:    []goatherd.ProposedChange{{Path: "out.txt", Kind: goatherd.ChangeCreate}},
+		Diff:       "a reviewable diff",
+	}
+	reg := NewProposalRegistry()
+	reg.add(&retainedProposal{id: h.ArtifactID, status: "seal_failed", failedSeal: h, world: "worktree"})
+
+	out := reg.listEnvelope(context.Background(), false)
+	var env proposalListEnvelope
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("list is not valid JSON: %v\n%s", err, out)
+	}
+	if len(env.Proposals) != 1 || env.Proposals[0].ProposalID != h.ArtifactID {
+		t.Fatalf("list entries = %+v, want exactly the failed-seal artifact %s:\n%s", env.Proposals, h.ArtifactID, out)
+	}
+	entry := env.Proposals[0]
+	if entry.Status != "seal_failed" {
+		t.Errorf("entry status = %q, want seal_failed", entry.Status)
+	}
+	if contains(env.Next, "select") {
+		t.Errorf("list next = %v, want select dropped: the only entry is an artifact, which never selects", env.Next)
+	}
+	if want := sealFailedVerbs(h); !reflect.DeepEqual(entry.Next, want) {
+		t.Errorf("entry next = %v, want the failed-seal verbs %v", entry.Next, want)
+	}
+	if !contains(env.Next, "recover") {
+		t.Errorf("list next = %v, want the entry's recover verb advertised", env.Next)
+	}
+	if entry.Selectable == nil || *entry.Selectable {
+		t.Errorf("entry selectable = %v, want an explicit false", entry.Selectable)
+	}
+	if !strings.Contains(entry.SelectableReason, "failed-seal") {
+		t.Errorf("entry selectable_reason = %q, want it to name the artifact", entry.SelectableReason)
 	}
 }

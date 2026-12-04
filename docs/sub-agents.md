@@ -282,8 +282,11 @@ returns a proposal the orchestrator settles.
   per-dispatch container world, the work is a whole-path `GitDelta` manifest
   under `.yaah/proposals/<id>/` instead. `select` fast-forwards onto the
   dispatch basis, `apply` is path-disjoint (three-way for a worktree,
-  whole-path post-images for a container), `release` exports the delta before
-  dropping the record, and `discard` removes the worktree or manifest. On the
+  whole-path post-images for a container), `release` exports the delta to a
+  retention path in every lane before dropping the record — a container lane's
+  already-ended manifest lands under `.yaah/proposal-releases/<id>` so the work
+  survives the proposal's consumption, and the settlement envelope's `retained`
+  names the exported path — and `discard` removes the worktree or manifest. On the
   host-target container lane, `select`/`apply` never delete a path the parent
   had not committed at dispatch (the basis capture stages untracked files), so
   such a delete is dropped and named in the settle note. A
@@ -323,7 +326,10 @@ returns a proposal the orchestrator settles.
   background completion — returns the same typed envelope (yaah-was9.1). Its
   shared fields are `status`, `dispatch_id`, `role`, `lane`, `world`, `model`,
   `duration_ms`, `stop_reason`, and `result` (the raw report text). The
-  proposal lane adds `proposal_id`/`files`/`diff`/`next`; a failure adds
+  proposal lane adds `proposal_id`/`files`/`diff`/`next`, plus — on the
+  dispatch, `show` and `list` surfaces — `selectable`/`selectable_reason`
+  (whether `select` is expected to land now, and why not when it is false; a
+  true is advisory and the kernel still fails closed). A failure adds
   `error` (untruncated), `partial`, and `recovery` (`retryable` +
   `recommended`, derived from `stop_reason`). A background completion arrives
   later as a follow-up carrying the same envelope, and `subagent_jobs

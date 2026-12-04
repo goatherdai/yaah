@@ -735,13 +735,16 @@ func (r *ProposalRegistry) ReviewDiff(id string) (string, []string, error) {
 }
 
 // proposalNotFoundError is the ONE message both proposal lookups return for a
-// missing id. Settlement is consume-once, so "not found" and "already settled"
-// are indistinguishable — the message says both and names the durable route: the
-// settlement's trace fact (recorded on the parent scope) and the settlement
-// envelope answered at settle time. A caller must re-read those, not re-query
-// the registry.
+// missing id. Both lookups are registry membership, so "already settled"
+// (settlement is consume-once) and "never opened in this session" are
+// indistinguishable, and the message says both. It names the durable route a
+// SETTLED proposal leaves — the settlement's trace fact (recorded on the parent
+// scope) and the settlement envelope answered at settle time — and states the
+// one exception instead of promising a route that may not exist: a discarded
+// failed-seal artifact records no settle fact (its discard path appends none),
+// so its discard envelope is the only record of what it was.
 func proposalNotFoundError(id string) error {
-	return fmt.Errorf("proposal %q not found — it may already have been settled (settlement is consume-once). The durable record is the settlement's trace fact and the envelope it answered at settle time; re-read those rather than re-querying the registry", id)
+	return fmt.Errorf("proposal %q not found — it may already have been settled (settlement is consume-once) or never opened in this session. A settled proposal's durable record is the settlement's trace fact and the envelope it answered at settle time — except a discarded failed-seal artifact, which records no settle fact, so its discard envelope is the only record; re-read those rather than re-querying the registry", id)
 }
 
 func (r *ProposalRegistry) get(id string) (*retainedProposal, error) {
@@ -963,7 +966,11 @@ func (r *ProposalRegistry) summaries() string {
 // report page: bounded, with the totals present and the route to the full text.
 // `verbose` restores the dropped content in full.
 func (r *ProposalRegistry) listEnvelope(ctx context.Context, verbose bool) string {
-	analyses := r.analyzeProposals(ctx)
+	// One registry snapshot serves the entries, the conflict analysis and the
+	// list-level verbs below, so a summary cannot be built from one snapshot and
+	// judged against another.
+	open := r.all()
+	analyses := analyzeProposalsFrom(ctx, open)
 	conflicts, duplicates := proposalConflicts(analyses)
 	if verbose {
 		// Only the verbose list emits the detail views, so only the verbose
@@ -1035,6 +1042,43 @@ func (r *ProposalRegistry) listEnvelope(ctx context.Context, verbose bool) strin
 		}
 		list = append(list, summary)
 	}
+	// analyzeProposals excludes failed-seal artifacts (they have no sealed output
+	// to compare pairwise), but an artifact is still an OPEN proposal: a
+	// seal_failed summary is the only discovery route to the recover/continue/
+	// discard verbs, and the tool docs promise the status/next pair on a list
+	// summary. Listing them from the same snapshot also keeps a registry whose
+	// only entries are artifacts from reading as an empty list below. They carry
+	// no conflicts (the pairwise view does not apply) and never select, which
+	// selectEligibility answers without inspecting git.
+	for _, p := range open {
+		if p.failedSeal == nil {
+			continue
+		}
+		files := p.changedFiles()
+		if files == nil {
+			files = []string{}
+		}
+		target := p.target
+		if target == "" {
+			target = "host"
+		}
+		selectable, selectableReason := p.selectEligibility(ctx)
+		summary := proposalSummary{
+			ProposalID: p.id,
+			Files:      files,
+			Status:     p.status,
+			Next:       nextVerbsFor(p, selectable),
+			Target:     target,
+			Selectable: &selectable,
+		}
+		if !selectable {
+			summary.SelectableReason = selectableReason
+		}
+		summary.setBasis(p.dispatchBasisRecord())
+		list = append(list, summary)
+	}
+	// Id order, like every other listing, so a mixed list stays stable.
+	sort.Slice(list, func(i, j int) bool { return list[i].ProposalID < list[j].ProposalID })
 	if !verbose {
 		// The global conflict/duplicate views keep their comparison metadata
 		// (kind/paths/proposals/changes) but drop the base/current/proposed
@@ -1066,14 +1110,6 @@ func (r *ProposalRegistry) listEnvelope(ctx context.Context, verbose bool) strin
 		if selectable, _ := selectEligibleFromDrift(p, analysis.drift, analysis.driftErr); selectable {
 			anySelectable = true
 		}
-		if p.failedSeal != nil {
-			for _, verb := range sealFailedVerbs(p.failedSeal) {
-				if !hasVerb(next, verb) {
-					next = append(next, verb)
-				}
-			}
-			continue
-		}
 		if p.delta == nil && len(p.transcript) > 0 {
 			for _, verb := range continuableVerbs() {
 				if !hasVerb(next, verb) {
@@ -1082,10 +1118,25 @@ func (r *ProposalRegistry) listEnvelope(ctx context.Context, verbose bool) strin
 			}
 		}
 	}
+	// A failed-seal entry is not in analyses, so its verbs come from the registry
+	// snapshot. It never selects, so it adds no selectability — but it is an
+	// entry, so a list made only of artifacts must still drop select.
+	for _, p := range open {
+		if p.failedSeal == nil {
+			continue
+		}
+		for _, verb := range sealFailedVerbs(p.failedSeal) {
+			if !hasVerb(next, verb) {
+				next = append(next, verb)
+			}
+		}
+	}
 	// An empty list keeps the generic verb set; a non-empty list that offers no
 	// selectable entry drops select, so `next` never advertises a verb every
-	// entry would refuse.
-	if len(analyses) > 0 && !anySelectable {
+	// entry would refuse. Membership is the LIST's, not the analysis count's: a
+	// registry whose only entries are failed-seal artifacts (which
+	// analyzeProposals skips) is not an empty list.
+	if len(list) > 0 && !anySelectable {
 		next = withoutVerb(next, "select")
 	}
 	env := proposalListEnvelope{

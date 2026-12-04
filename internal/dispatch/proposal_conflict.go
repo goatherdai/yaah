@@ -825,7 +825,13 @@ func classifyProposalChanges(a, b proposalChange) string {
 // proposal. Drift is cached per basis, but only successful results: an error
 // names the proposal that produced it and must not be replayed under another.
 func (r *ProposalRegistry) analyzeProposals(ctx context.Context) []proposalAnalysis {
-	ps := r.all()
+	return analyzeProposalsFrom(ctx, r.all())
+}
+
+// analyzeProposalsFrom is analyzeProposals over a registry snapshot the caller
+// already took, so one list response cannot mix entries from one snapshot with
+// analysis from another.
+func analyzeProposalsFrom(ctx context.Context, ps []*retainedProposal) []proposalAnalysis {
 	out := make([]proposalAnalysis, 0, len(ps))
 	driftCache := make(map[string][]string)
 	for _, p := range ps {
