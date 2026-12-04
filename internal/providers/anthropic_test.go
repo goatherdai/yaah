@@ -11,7 +11,9 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/anthropics/anthropic-sdk-go"
 
@@ -1099,6 +1101,84 @@ func TestAnthropicListModels_EmptyModelsAPIIsAMiss(t *testing.T) {
 		_, err := NewAnthropicClient(srv.URL, "sk-test", 30).ListModels(context.Background())
 		if err == nil || !strings.Contains(err.Error(), "no active models listed") {
 			t.Fatalf("ListModels() error = %v, want the empty-catalog miss", err)
+		}
+	})
+}
+
+// budgetServer answers 404 from every path except the ones in block, whose
+// handlers outlast the request context instead of answering, so the client
+// gives up on its deadline. Because the client then returns without a
+// response, there is no response-mediated happens-before; requested waits
+// for every handler to return before reporting what arrived.
+type budgetServer struct {
+	*httptest.Server
+	mu    sync.Mutex
+	paths []string
+}
+
+func newBudgetServer(t *testing.T, block map[string]bool, notFound string) *budgetServer {
+	bs := &budgetServer{}
+	bs.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		bs.mu.Lock()
+		bs.paths = append(bs.paths, r.URL.Path)
+		bs.mu.Unlock()
+		if block[r.URL.Path] {
+			<-r.Context().Done()
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, notFound)
+	}))
+	t.Cleanup(bs.Close)
+	return bs
+}
+
+func (bs *budgetServer) requested() []string {
+	bs.Close()
+	bs.mu.Lock()
+	defer bs.mu.Unlock()
+	return append([]string(nil), bs.paths...)
+}
+
+// A spent discovery budget stops the ladder: ListModels returns the tier 1
+// failure rather than piling the fallback's own context errors on top, and
+// no sibling request is made. The same rule holds between the two sibling
+// mount points.
+func TestAnthropicListModels_SpentBudgetStopsTheLadder(t *testing.T) {
+	notFound := `{"type":"error","error":{"type":"not_found_error","message":"Not Found"}}`
+
+	t.Run("budget spent during tier 1", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		defer cancel()
+		srv := newBudgetServer(t, map[string]bool{"/anthropic/v1/models": true}, notFound)
+
+		_, err := NewAnthropicClient(srv.URL+"/anthropic", "sk-test", 30).ListModels(ctx)
+		if err == nil || !strings.Contains(err.Error(), "anthropic models api") {
+			t.Fatalf("ListModels() error = %v, want the tier 1 failure", err)
+		}
+		if strings.Contains(err.Error(), "fallback") {
+			t.Errorf("error = %q, want no fallback fragment once the budget is spent", err.Error())
+		}
+		if got := srv.requested(); !reflect.DeepEqual(got, []string{"/anthropic/v1/models"}) {
+			t.Errorf("requested paths = %v, want tier 1 only", got)
+		}
+	})
+
+	t.Run("budget spent during the first sibling mount point", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		defer cancel()
+		srv := newBudgetServer(t, map[string]bool{"/models": true}, notFound)
+
+		_, err := NewAnthropicClient(srv.URL+"/anthropic", "sk-test", 30).ListModels(ctx)
+		if err == nil || !strings.Contains(err.Error(), srv.URL+"/models:") {
+			t.Fatalf("ListModels() error = %v, want the first mount point's failure", err)
+		}
+		if strings.Contains(err.Error(), srv.URL+"/v1/models:") {
+			t.Errorf("error = %q, want no second mount point attempted", err.Error())
+		}
+		if got := srv.requested(); !reflect.DeepEqual(got, []string{"/anthropic/v1/models", "/models"}) {
+			t.Errorf("requested paths = %v, want tier 1 and the first mount point only", got)
 		}
 	})
 }

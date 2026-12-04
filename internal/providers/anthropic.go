@@ -479,6 +479,11 @@ func listModelsOpenAICompatible(ctx context.Context, root, apiKey string, timeou
 		default:
 			return models, nil
 		}
+		if ctx.Err() != nil {
+			// The budget is gone; the next mount point would only add its
+			// own context error to the joined one.
+			break
+		}
 	}
 	return nil, errors.Join(errs...)
 }
