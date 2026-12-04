@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	goatherdgit "github.com/goatherdai/goatherd-runtime/sandbox/git"
@@ -58,7 +59,11 @@ type SweepTarget struct {
 	Kind    Kind
 	Path    string
 	ScopeID string
-	Bytes   int64
+	// Repo is the recorded repository for a worktree target — the provenance
+	// the delete-time ownership check needs. Empty for a scratch or artifact
+	// target, which resolve their own context.
+	Repo  string
+	Bytes int64
 	// Terminal records that recovery classified the scope as done
 	// (Orphans) — the load-bearing fact for worktree reclamation.
 	Terminal bool
@@ -71,6 +76,7 @@ type SweepTarget struct {
 type SweepResult struct {
 	DeletedWorktrees int
 	DeletedScratch   int
+	DeletedArtifacts int
 	ReclaimedBytes   int64
 	DeletedPaths     []string
 	Failed           []SweepFailure
@@ -113,7 +119,9 @@ func (c *Collector) worktreeEnabled() bool {
 
 // Targets classifies the safe set into concrete deletions: settled
 // worktrees past the age threshold (never adopted, quarantined, or still
-// live), then scratch inside settled worktrees. Orphans whose repo is
+// live) — both terminal orphans and stranded settled-but-unadopted
+// worktrees — then settled proposal artifact directories, then scratch
+// inside settled worktrees. Orphans and unadopted paths whose repo is
 // unknown or whose registry lookup fails are skipped — unverifiable
 // provenance never deletes. When worktree reclamation is disabled, only
 // scratch is selected.
@@ -123,16 +131,15 @@ func (c *Collector) Targets(ctx context.Context) ([]SweepTarget, error) {
 		return nil, fmt.Errorf("read proposal lifecycle: %w", err)
 	}
 
-	orphanByPath := make(map[string]recovery.Orphan, len(c.registry.Orphans))
-	for _, o := range c.registry.Orphans {
-		orphanByPath[o.Path] = o
-	}
-
 	var targets []SweepTarget
 	worktreeCount := 0
-	consider := func(scopeID, path string, size int64) {
-		f := worktreeFinding(index, scopeID, path, size, true)
-		if f.Kind != KindSettledWorktree {
+	// size is a function so an Unadopted tree is only measured once every gate
+	// below has accepted it — dirSize walks the whole directory, and a tree the
+	// kind/age/provenance/liveness gates discard must not be walked
+	// (yaah-8esy review, F3). Orphans pass their precomputed Size.
+	consider := func(scopeID, path, repo string, size func() int64, terminal bool) {
+		f := worktreeFinding(index, scopeID, path, repo, 0, terminal)
+		if f.Kind != KindSettledWorktree && f.Kind != KindStrandedSettled {
 			return
 		}
 		if !c.worktreeEnabled() {
@@ -144,13 +151,14 @@ func (c *Collector) Targets(ctx context.Context) ([]SweepTarget, error) {
 		if !c.opts.Force && c.age(path) < c.opts.SettledWorktreeAge {
 			return
 		}
-		// Live-ness: the adoption rule (owned AND listed). Unverifiable
-		// provenance (repo unknown, lookup failed) skips.
-		orphan, ok := orphanByPath[path]
-		if !ok || orphan.Repo == "" {
+		// Provenance: a reclaimable worktree needs a recorded repo to prove
+		// the occupant is the worktree this repo's administration created.
+		if repo == "" {
 			return
 		}
-		live, liveErr := c.liveInRegistry(ctx, orphan.Repo, path)
+		// Live-ness: the adoption rule (owned AND listed). Unverifiable
+		// provenance (repo unknown, lookup failed) skips.
+		live, liveErr := c.liveInRegistry(ctx, repo, path)
 		if liveErr != nil || live {
 			return
 		}
@@ -159,15 +167,41 @@ func (c *Collector) Targets(ctx context.Context) ([]SweepTarget, error) {
 		}
 		worktreeCount++
 		targets = append(targets, SweepTarget{
-			Kind: KindSettledWorktree, Path: path, ScopeID: scopeID,
-			Bytes: size, Terminal: true,
+			Kind: f.Kind, Path: path, ScopeID: scopeID, Repo: repo,
+			Bytes: size(), Terminal: terminal,
 			Reason: "settled proposal, teardown missed, past the age threshold, no longer a live worktree of its repo",
 		})
 	}
 
 	for _, o := range c.registry.Orphans {
-		consider(o.ScopeID, o.Path, o.Size)
+		consider(o.ScopeID, o.Path, o.Repo, func() int64 { return o.Size }, true)
 	}
+	// Stranded settled-but-unadopted worktrees: the work landed but the scope
+	// was never torn down, and an unregistered path cannot serve a live scope
+	// (yaah-8esy finding 1). Same safe removal path as an orphan.
+	for _, u := range c.registry.Unadopted {
+		consider(u.ScopeID, u.Path, u.Repo, func() int64 { return dirSize(u.Path) }, false)
+	}
+
+	// Proposal artifact directories: a settled artifact past the age
+	// threshold, or an interrupted apply only under force. An open proposal is
+	// never selected (ScanProposalArtifacts skips it).
+	if c.worktreeEnabled() {
+		for _, f := range ScanProposalArtifacts(c.repoPath) {
+			cls := classifyProposalArtifact(f.Path)
+			if cls == artifactInterrupted && !c.opts.Force {
+				continue // interrupted: never reclaimed without explicit force
+			}
+			if !c.opts.Force && c.age(f.Path) < c.opts.SettledWorktreeAge {
+				continue
+			}
+			targets = append(targets, SweepTarget{
+				Kind: KindProposalArtifact, Path: f.Path, Bytes: f.Bytes,
+				Reason: f.Reason,
+			})
+		}
+	}
+
 	for _, f := range ScanScratchFrom(c.registry, index, c.worktreeEnabled()) {
 		targets = append(targets, SweepTarget{
 			Kind: KindScratch, Path: f.Path, ScopeID: f.ScopeID, Bytes: f.Bytes,
@@ -223,10 +257,17 @@ func (c *Collector) Execute(ctx context.Context, targets []SweepTarget) SweepRes
 	for _, t := range targets {
 		var err error
 		switch t.Kind {
-		case KindSettledWorktree:
+		case KindSettledWorktree, KindStrandedSettled:
 			err = c.removeWorktree(ctx, t)
 			if err == nil {
 				res.DeletedWorktrees++
+				res.ReclaimedBytes += t.Bytes
+				res.DeletedPaths = append(res.DeletedPaths, t.Path)
+			}
+		case KindProposalArtifact:
+			err = c.removeProposalArtifact(t)
+			if err == nil {
+				res.DeletedArtifacts++
 				res.ReclaimedBytes += t.Bytes
 				res.DeletedPaths = append(res.DeletedPaths, t.Path)
 			}
@@ -258,11 +299,18 @@ func (c *Collector) removeWorktree(ctx context.Context, t SweepTarget) error {
 	if !c.worktreeEnabled() {
 		return fmt.Errorf("worktree reclamation is disabled (no age threshold configured)")
 	}
-	orphan, ok := c.orphanFor(t.Path)
-	if !ok || orphan.Repo == "" {
+	repo := t.Repo
+	if repo == "" {
+		orphan, ok := c.orphanFor(t.Path)
+		if !ok {
+			return fmt.Errorf("no recorded repository for %s — refusing", t.Path)
+		}
+		repo = orphan.Repo
+	}
+	if repo == "" {
 		return fmt.Errorf("no recorded repository for %s — refusing", t.Path)
 	}
-	live, liveErr := c.liveInRegistry(ctx, orphan.Repo, t.Path)
+	live, liveErr := c.liveInRegistry(ctx, repo, t.Path)
 	if liveErr != nil {
 		return fmt.Errorf("registry check: %w", liveErr)
 	}
@@ -271,7 +319,7 @@ func (c *Collector) removeWorktree(ctx context.Context, t SweepTarget) error {
 	}
 	// Ownership re-check at delete time: the shape check at classify time
 	// is not enough after a possible replacement.
-	if !recovery.WorktreeOwnedBy(orphan.Repo, t.Path) {
+	if !recovery.WorktreeOwnedBy(repo, t.Path) {
 		return fmt.Errorf("%s is no longer owned by its repo — refusing (the occupant changed since classification)", t.Path)
 	}
 	// Removal through the runtime sandbox's orphan path: the registry
@@ -279,9 +327,37 @@ func (c *Collector) removeWorktree(ctx context.Context, t SweepTarget) error {
 	// fail-closed unregistered rule does not apply — but the ownership
 	// check above has already proven the occupant is the worktree this
 	// repo's administration created.
-	sb := goatherdgit.NewWorktreeSandbox(orphan.Repo, t.Path)
+	sb := goatherdgit.NewWorktreeSandbox(repo, t.Path)
 	if err := sb.RemoveOrphanDeregistered(ctx); err != nil {
 		return fmt.Errorf("remove orphan worktree: %w", err)
+	}
+	return nil
+}
+
+// removeProposalArtifact deletes one settled or interrupted proposal artifact
+// directory, re-verifying first that it is still under this collector's
+// .yaah/proposals root and still carries the marker that justified its
+// selection — an open proposal (no marker) or a directory that moved out of
+// the root is refused. An interrupted artifact additionally requires Force,
+// because the host tree may already carry partial writes.
+func (c *Collector) removeProposalArtifact(t SweepTarget) error {
+	root := filepath.Clean(filepath.Join(c.repoPath, proposalArtifactsSubdir, proposalArtifactsDir))
+	cleanPath := filepath.Clean(t.Path)
+	if cleanPath == root || !strings.HasPrefix(cleanPath, root+string(os.PathSeparator)) {
+		return fmt.Errorf("%s is not under the proposal artifact root %s — refusing", t.Path, root)
+	}
+	switch classifyProposalArtifact(t.Path) {
+	case artifactSettled:
+		// safe: the host write landed; only the directory removal was missed
+	case artifactInterrupted:
+		if !c.opts.Force {
+			return fmt.Errorf("%s is an interrupted settlement; reclamation requires force", t.Path)
+		}
+	default:
+		return fmt.Errorf("%s is not a settled or interrupted artifact (may be an open proposal) — refusing", t.Path)
+	}
+	if err := os.RemoveAll(t.Path); err != nil {
+		return fmt.Errorf("remove proposal artifact: %w", err)
 	}
 	return nil
 }
@@ -323,7 +399,7 @@ func (c *Collector) orphanFor(path string) (recovery.Orphan, bool) {
 func ScanScratchFrom(registry *recovery.Report, index lifecycleIndex, _ bool) []Finding {
 	findings := make([]Finding, 0, len(registry.Orphans))
 	for _, o := range registry.Orphans {
-		findings = append(findings, worktreeFinding(index, o.ScopeID, o.Path, o.Size, true))
+		findings = append(findings, worktreeFinding(index, o.ScopeID, o.Path, o.Repo, o.Size, true))
 	}
 	return ScanScratch(findings)
 }
@@ -337,6 +413,7 @@ func LogResult(res SweepResult) {
 	}
 	slog.Info("janitor: sweep complete",
 		"worktrees", res.DeletedWorktrees,
+		"artifacts", res.DeletedArtifacts,
 		"scratch", res.DeletedScratch,
 		"reclaimed_bytes", res.ReclaimedBytes,
 		"failed", len(res.Failed))

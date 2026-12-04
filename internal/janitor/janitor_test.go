@@ -115,7 +115,9 @@ func TestClassifyDecisionTable(t *testing.T) {
 			{ScopeID: "scope:proposal:111:1", Path: paths["settled"], Size: 100},
 		},
 		Unadopted: []recovery.Unadopted{
-			{ScopeID: "scope:proposal:333:3", Path: paths["active-settle"]}, // active: settled fact, not terminal
+			// Repo proves provenance: a stranded worktree is reclaimable only
+			// when its repository is known (the collector refuses otherwise).
+			{ScopeID: "scope:proposal:333:3", Path: paths["active-settle"], Repo: "repo"}, // active: settled fact, not terminal
 			{ScopeID: "scope:proposal:222:2", Path: paths["sealed"]},
 			{ScopeID: "scope:proposal:444:4", Path: paths["unsealed"]},
 		},
@@ -144,15 +146,23 @@ func TestClassifyDecisionTable(t *testing.T) {
 		t.Errorf("settled proposal id = %q, want proposal:111:1", settled.ProposalID)
 	}
 
-	// The active scope with a settle fact must NOT be in the safe set: the
-	// settle fact is appended before teardown, so it cannot by itself
-	// mean "the scope is done".
-	if got := len(byKind[KindUnsealedResidue]); got != 2 {
-		t.Fatalf("unsealed-residue findings = %d, want 2 (active-settle + unsealed)", got)
+	// The unadopted worktree with a settle fact is a stranded settled
+	// worktree: the work landed but the scope was never torn down, and an
+	// unregistered path cannot serve a live scope, so it is reclaimable once
+	// past the age threshold. It is NOT generic unsealed residue.
+	if got := len(byKind[KindStrandedSettled]); got != 1 {
+		t.Fatalf("stranded-settled findings = %d, want 1 (the unadopted settled worktree)", got)
+	}
+	if !byKind[KindStrandedSettled][0].SafeToDelete {
+		t.Errorf("stranded-settled marked report-only — it is reclaimable once past the age threshold")
+	}
+	// The no-facts worktree stays generic report-only residue.
+	if got := len(byKind[KindUnsealedResidue]); got != 1 {
+		t.Fatalf("unsealed-residue findings = %d, want 1 (unsealed)", got)
 	}
 	for _, f := range byKind[KindUnsealedResidue] {
 		if f.SafeToDelete {
-			t.Errorf("residue %s marked safe — active scopes are never reclaimable", f.Path)
+			t.Errorf("residue %s marked safe — a scope with no lifecycle facts is never reclaimable", f.Path)
 		}
 	}
 

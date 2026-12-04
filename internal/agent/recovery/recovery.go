@@ -88,6 +88,11 @@ type Missing struct {
 type Unadopted struct {
 	ScopeID string
 	Path    string
+	// Repo is the repository the worktree was carved from, so the janitor
+	// can verify ownership before reclaiming a settled-but-unadopted
+	// worktree (yaah-8esy). Empty for a construction that predates or
+	// cannot resolve it; the janitor never reclaims without it.
+	Repo string
 }
 
 // Report summarizes one recovery for the caller's startup output.
@@ -302,7 +307,7 @@ func Recover(ctx context.Context, store *kerneltrace.SQLiteTraceStore, repoPath 
 			if scope.Sandbox() != nil {
 				report.Adopted = append(report.Adopted, info.path)
 			} else {
-				report.Unadopted = append(report.Unadopted, Unadopted{ScopeID: scope.ID(), Path: info.path})
+				report.Unadopted = append(report.Unadopted, Unadopted{ScopeID: scope.ID(), Path: info.path, Repo: info.repo})
 			}
 		case onDisk:
 			// Terminal scope, worktree still standing: unmerged work

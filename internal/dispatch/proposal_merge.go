@@ -427,7 +427,7 @@ func (r *ProposalRegistry) settleWorktreeThreeWay(ctx context.Context, p *retain
 		// registered for a retry that would re-apply it; report the landed
 		// effect and try to tear the stranded child down.
 		if cleanupErr := teardownReleasedProposal(p); cleanupErr != nil {
-			notes = appendSettleNote(notes, fmt.Sprintf("worktree teardown failed: %v; worktree stranded at %s", cleanupErr, p.workdir))
+			notes = appendSettleNote(notes, fmt.Sprintf("worktree teardown: %v", cleanupErr))
 		}
 		// The outcome is definitive and reported either way, so the journal has
 		// served its purpose; leaving it would read as an interrupted merge.

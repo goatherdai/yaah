@@ -523,8 +523,11 @@ const (
 	proposalBasisFile  = "basis.json"
 	proposalMetaFile   = "meta.json"
 	proposalReviewFile = "review.diff"
-	proposalApplying   = "applying.json"
-	proposalSettled    = "settled.json"
+	// ProposalApplying and ProposalSettled are the settlement marker files.
+	// Exported so internal/janitor reads the same literals rather than
+	// duplicating them and silently desyncing (yaah-8esy review, F6).
+	ProposalApplying = "applying.json"
+	ProposalSettled  = "settled.json"
 )
 
 // Runtime-level proposal facts (not kernel ABI): the manifest is a world
@@ -1237,7 +1240,7 @@ func (r *ProposalRegistry) settleGitDeltaProposal(ctx context.Context, p *retain
 			return Settlement{}, fmt.Errorf("proposal %s: exclude proposal path: %w", p.id, err)
 		}
 	}
-	if err := writeProposalMarker(p.artifactDir, proposalApplying, map[string]any{
+	if err := writeProposalMarker(p.artifactDir, ProposalApplying, map[string]any{
 		"proposal_id":     p.id,
 		"action":          action,
 		"manifest_digest": p.deltaDigest,
@@ -1250,7 +1253,7 @@ func (r *ProposalRegistry) settleGitDeltaProposal(ctx context.Context, p *retain
 			// The action failed before changing anything durable enough to
 			// consume the proposal; leave it retryable and drop the start
 			// marker so rehydration does not quarantine it.
-			_ = os.Remove(filepath.Join(p.artifactDir, proposalApplying))
+			_ = os.Remove(filepath.Join(p.artifactDir, ProposalApplying))
 		}
 	}()
 
@@ -1381,7 +1384,7 @@ func (r *ProposalRegistry) settleGitDeltaProposal(ctx context.Context, p *retain
 		}
 	}
 
-	if err := writeProposalMarker(p.artifactDir, proposalSettled, map[string]any{
+	if err := writeProposalMarker(p.artifactDir, ProposalSettled, map[string]any{
 		"proposal_id":     p.id,
 		"action":          action,
 		"manifest_digest": p.deltaDigest,

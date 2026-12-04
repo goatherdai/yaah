@@ -97,6 +97,7 @@ func janitorScan(ctx context.Context) (*janitor.Report, func(), error) {
 		return nil, cleanup, fmt.Errorf("janitor: classify: %w", err)
 	}
 	report.Findings = append(report.Findings, janitor.ScanScratch(report.Findings)...)
+	report.Findings = append(report.Findings, janitor.ScanProposalArtifacts(repoPath)...)
 	sort.Slice(report.Findings, func(i, j int) bool {
 		if report.Findings[i].Kind != report.Findings[j].Kind {
 			return report.Findings[i].Kind < report.Findings[j].Kind
@@ -207,8 +208,8 @@ func janitorRun(ctx context.Context, w io.Writer, dryRun, force bool) error {
 
 	res := collector.Execute(ctx, targets)
 	janitor.LogResult(res)
-	fmt.Fprintf(w, "reclaimed %s: %d worktree(s), %d scratch dir(s)",
-		humanBytes(res.ReclaimedBytes), res.DeletedWorktrees, res.DeletedScratch)
+	fmt.Fprintf(w, "reclaimed %s: %d worktree(s), %d scratch dir(s), %d artifact dir(s)",
+		humanBytes(res.ReclaimedBytes), res.DeletedWorktrees, res.DeletedScratch, res.DeletedArtifacts)
 	if len(res.Failed) > 0 {
 		// Incomplete reclamation is a failure for automation: exit
 		// non-zero so scripts and supervisors see it.
@@ -252,13 +253,15 @@ func printJanitorReport(w io.Writer, report *janitor.Report) {
 	}
 
 	order := map[janitor.Kind]int{
-		janitor.KindScratch:         0,
-		janitor.KindSettledWorktree: 1,
-		janitor.KindSealedUnsettled: 2,
-		janitor.KindUnsealedResidue: 3,
-		janitor.KindAdopted:         4,
-		janitor.KindMissing:         5,
-		janitor.KindQuarantined:     6,
+		janitor.KindScratch:          0,
+		janitor.KindSettledWorktree:  1,
+		janitor.KindStrandedSettled:  2,
+		janitor.KindProposalArtifact: 3,
+		janitor.KindSealedUnsettled:  4,
+		janitor.KindUnsealedResidue:  5,
+		janitor.KindAdopted:          6,
+		janitor.KindMissing:          7,
+		janitor.KindQuarantined:      8,
 	}
 	sorted := make([]janitor.Finding, len(report.Findings))
 	copy(sorted, report.Findings)

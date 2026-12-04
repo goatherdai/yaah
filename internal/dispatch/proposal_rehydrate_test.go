@@ -67,7 +67,7 @@ func TestLoadProposalRegistry_RehydratesAndSettles(t *testing.T) {
 func TestLoadProposalRegistry_InterruptedSettlementIsQuarantined(t *testing.T) {
 	f := newDeltaFixture(t)
 	p := f.add(t, "proposal:interrupted", rehydrateDelta())
-	if err := os.WriteFile(filepath.Join(p.artifactDir, proposalApplying), []byte("{}"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(p.artifactDir, ProposalApplying), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -83,7 +83,7 @@ func TestLoadProposalRegistry_InterruptedSettlementIsQuarantined(t *testing.T) {
 func TestLoadProposalRegistry_ConsumesSettledArtifact(t *testing.T) {
 	f := newDeltaFixture(t)
 	p := f.add(t, "proposal:settled", rehydrateDelta())
-	if err := os.WriteFile(filepath.Join(p.artifactDir, proposalSettled), []byte("{}"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(p.artifactDir, ProposalSettled), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -287,7 +287,7 @@ func TestLoadProposalRegistry_SessionTargetSettledConsumed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("persist: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, proposalSettled), []byte("{}"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ProposalSettled), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	reg, warnings := LoadProposalRegistry(f.repo, f.fx.mgr, f.rootID, f.sessionID)
