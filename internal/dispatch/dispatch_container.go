@@ -482,6 +482,7 @@ func runDispatchContainerProposal(
 	}
 	rt.Proposals.add(proposal)
 	rt.Proposals.recordSealConflictFacts(ctx, proposal)
+	env.markSelectableByConstruction(proposal)
 
 	env.Status = "proposal"
 	env.setReport(result, retrieveProposalReport(id))

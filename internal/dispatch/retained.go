@@ -294,6 +294,21 @@ type proposalEnvelope struct {
 	// decision from prose inference into a typed signal.
 	StopReason string   `json:"stop_reason,omitempty"`
 	Next       []string `json:"next,omitempty"`
+	// Selectable reports whether `select` is expected to land for this proposal
+	// now; SelectableReason explains why not when it is false. It is
+	// comparison-metadata like conflict_count: it rides on a show response, the
+	// dispatch/continuation envelope that opens a proposal, and every list
+	// summary (compact or verbose), and it reaches the settlement filters. It is
+	// ABSENT (nil) on a settlement response and on any non-proposal lane — only
+	// a proposal that is still open has a select decision to make. A true is
+	// advisory: `next` may drop `select` when this is false, but the kernel's
+	// Settle(SettleSelect) is still the final authority and fails closed
+	// regardless (see selectEligibility).
+	Selectable *bool `json:"selectable,omitempty"`
+	// SelectableReason is present only when Selectable is false, naming why the
+	// kernel would refuse select (a moved parent, a moved host/session, a
+	// failed-seal artifact, or an uninspectable basis).
+	SelectableReason string `json:"selectable_reason,omitempty"`
 
 	// ---- Universal dispatch-completion fields (yaah-was9.1) -------------
 	// The fields below make this one envelope serve every dispatch lane
@@ -373,15 +388,130 @@ func continuableVerbs() []string {
 
 // nextVerbsFor returns the legal next verbs for one proposal. A worktree
 // proposal with a captured transcript can be continued or forked; a container
-// proposal's world ended at seal, so it settles only.
-func nextVerbsFor(p *retainedProposal) []string {
+// proposal's world ended at seal, so it settles only. When selectable is false
+// the select verb is dropped — a caller that knows the kernel would refuse
+// select should not be handed it (see selectEligibility).
+func nextVerbsFor(p *retainedProposal, selectable bool) []string {
 	if p != nil && p.failedSeal != nil {
 		return sealFailedVerbs(p.failedSeal)
 	}
+	var verbs []string
 	if p != nil && p.delta == nil && len(p.transcript) > 0 {
-		return continuableVerbs()
+		verbs = continuableVerbs()
+	} else {
+		verbs = proposalVerbs()
 	}
-	return proposalVerbs()
+	if !selectable {
+		verbs = withoutVerb(verbs, "select")
+	}
+	return verbs
+}
+
+// withoutVerb returns verbs with every occurrence of want removed. It never
+// mutates the input slice, so the package-level verb tables stay intact.
+func withoutVerb(verbs []string, want string) []string {
+	out := make([]string, 0, len(verbs))
+	for _, v := range verbs {
+		if v != want {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// selectEligibility reports whether `select` is expected to land for this
+// proposal now, and why not when it cannot.
+//
+// ONE PREDICATE, BOTH LANES. Selectability is classified from the parent-drift
+// proxy for every lane: parentDrift is lane-aware (a worktree proposal measures
+// the parent against its fork baseline, a container proposal the host tree or
+// session container against the basis captured at dispatch), so `show`, `list`
+// and the settle-time conflict response all ask the same question of the same
+// drift facts. Classifying a container proposal by any other route — e.g. a
+// capture-and-digest guard that only `show` ran — let the two surfaces report
+// DIFFERENT selectable values for the SAME proposal, which is precisely the
+// honesty defect this predicate exists to close.
+//
+// ASYMMETRY — read this before trusting a true. The predicate is a Go-visible
+// PROXY for the kernel's precondition, measured against the dispatch basis; it
+// never replaces it. It may only NARROW the advertised verbs in the FALSE
+// direction: when it returns selectable=false we drop `select` from `next`
+// because the drift fact says the kernel will refuse it. When it returns
+// selectable=true it promises NOTHING — an empty drift reading is ADVISORY. The
+// kernel's settle-time guard (Settle(SettleSelect) → requireHostUnmoved /
+// requireSessionUnmoved on the container lane, the fork-basis check on the
+// worktree lane) is the authority and still fails closed if the tree moved after
+// this reading. A computed true the kernel later rejects is a correct
+// fail-closed, not a bug.
+func (p *retainedProposal) selectEligibility(ctx context.Context) (selectable bool, reason string) {
+	if p == nil {
+		return false, "no proposal to settle"
+	}
+	if p.failedSeal != nil {
+		return false, "a failed-seal artifact settles only by discard (or recover/continue)"
+	}
+	if p.delta == nil && p.output == nil {
+		return false, "the proposal has no sealed output or delta to select"
+	}
+	// Both lanes, one drift fact, one predicate: parentDrift already handles a
+	// container proposal's host and session targets as well as a worktree
+	// proposal's fork baseline (git_delta.go), so the rule `list` applies to its
+	// cached analysis is the rule `show` applies here.
+	drift, err := p.parentDrift(ctx)
+	return selectEligibleFromDrift(p, drift, err)
+}
+
+// selectEligibleFromDrift classifies a proposal's selectability from an
+// already-computed parent-drift result, for EITHER lane. The list path reuses
+// the drift that analyzeProposals gathered for this proposal, and show reuses
+// the same analysis, so the predicate never pays a second git diff and both
+// surfaces answer identically. It applies the same asymmetry as
+// selectEligibility: a true is advisory, a false is a known refusal.
+func selectEligibleFromDrift(p *retainedProposal, drift []string, driftErr error) (bool, string) {
+	if p == nil {
+		return false, "no proposal to settle"
+	}
+	if p.failedSeal != nil {
+		return false, "a failed-seal artifact settles only by discard (or recover/continue)"
+	}
+	if p.delta == nil && p.output == nil {
+		return false, "the proposal has no sealed output or delta to select"
+	}
+	if driftErr != nil {
+		return false, driftErr.Error()
+	}
+	if len(drift) > 0 {
+		return false, "the parent moved since the dispatch basis (paths: " + strings.Join(drift, ", ") + "); use apply or discard"
+	}
+	return true, ""
+}
+
+// setSelectable stamps the comparison-metadata pair onto an envelope. The
+// reason is carried only when selectable is false, so a true never emits an
+// empty reason field.
+func (e *proposalEnvelope) setSelectable(selectable bool, reason string) {
+	e.Selectable = &selectable
+	if !selectable {
+		e.SelectableReason = reason
+	}
+}
+
+// markSelectableByConstruction stamps the selectable pair for a proposal that a
+// dispatch or continuation JUST sealed, and advertises its verbs.
+//
+// No drift is computed here, on purpose. The proposal was sealed against the
+// basis captured at dispatch start, so select is eligible BY CONSTRUCTION at the
+// instant the envelope is built; this is also the dispatch hot path, where an
+// eager git diff of the whole host tree would buy every dispatch a comparison
+// whose answer cannot differ from the one just enforced — and a transient
+// capture error would flip a FRESH proposal to selectable:false and drop select
+// from its `next` for no reason the caller can see. `show` and `list` recompute
+// against the live tree, and the kernel's settle-time guard is the authority: if
+// the tree moved after the dispatch, select still fails closed there. A stale
+// true here is therefore advisory, exactly like any other computed true.
+func (e *proposalEnvelope) markSelectableByConstruction(p *retainedProposal) {
+	e.Next = nextVerbsFor(p, true)
+	e.setSelectable(true, "")
 }
 
 // Apply strategies. Path-disjoint is the default and the only strategy a
@@ -604,12 +734,25 @@ func (r *ProposalRegistry) ReviewDiff(id string) (string, []string, error) {
 	return p.reviewDiff(), p.changedFiles(), nil
 }
 
+// proposalNotFoundError is the ONE message both proposal lookups return for a
+// missing id. Both lookups are registry membership, so "already settled"
+// (settlement is consume-once) and "never opened in this session" are
+// indistinguishable, and the message says both. It names the durable route a
+// SETTLED proposal leaves — the settlement's trace fact (recorded on the parent
+// scope) and the settlement envelope answered at settle time — and states the
+// one exception instead of promising a route that may not exist: a discarded
+// failed-seal artifact records no settle fact (its discard path appends none),
+// so its discard envelope is the only record of what it was.
+func proposalNotFoundError(id string) error {
+	return fmt.Errorf("proposal %q not found — it may already have been settled (settlement is consume-once) or never opened in this session. A settled proposal's durable record is the settlement's trace fact and the envelope it answered at settle time — except a discarded failed-seal artifact, which records no settle fact, so its discard envelope is the only record; re-read those rather than re-querying the registry", id)
+}
+
 func (r *ProposalRegistry) get(id string) (*retainedProposal, error) {
 	r.mu.Lock()
 	p, ok := r.byID[id]
 	r.mu.Unlock()
 	if !ok {
-		return nil, fmt.Errorf("proposal %q not found — it may already have been settled", id)
+		return nil, proposalNotFoundError(id)
 	}
 	return p, nil
 }
@@ -710,7 +853,15 @@ type proposalSummary struct {
 	// proposal. Next lists the verbs this specific entry accepts.
 	Status string   `json:"status,omitempty"`
 	Next   []string `json:"next,omitempty"`
-	Target string   `json:"target,omitempty"`
+	// Selectable reports whether `select` is expected to land for this entry
+	// now; SelectableReason explains why not when it is false. It is
+	// comparison-metadata and SURVIVES the compact list (like conflict_count),
+	// so a caller can see the select decision without reading `changes` or the
+	// conflict detail views. A true is advisory; the kernel is authoritative.
+	Selectable *bool `json:"selectable,omitempty"`
+	// SelectableReason is present only when Selectable is false.
+	SelectableReason string `json:"selectable_reason,omitempty"`
+	Target           string `json:"target,omitempty"`
 	// ParentDrift lists paths the parent changed since this proposal's dispatch
 	// basis. Those paths are legal for select only when the whole basis still
 	// matches; apply refuses if they intersect the proposal's own Files.
@@ -815,7 +966,11 @@ func (r *ProposalRegistry) summaries() string {
 // report page: bounded, with the totals present and the route to the full text.
 // `verbose` restores the dropped content in full.
 func (r *ProposalRegistry) listEnvelope(ctx context.Context, verbose bool) string {
-	analyses := r.analyzeProposals(ctx)
+	// One registry snapshot serves the entries, the conflict analysis and the
+	// list-level verbs below, so a summary cannot be built from one snapshot and
+	// judged against another.
+	open := r.all()
+	analyses := analyzeProposalsFrom(ctx, open)
 	conflicts, duplicates := proposalConflicts(analyses)
 	if verbose {
 		// Only the verbose list emits the detail views, so only the verbose
@@ -841,15 +996,20 @@ func (r *ProposalRegistry) listEnvelope(ctx context.Context, verbose bool) strin
 		if target == "" {
 			target = "host"
 		}
+		selectable, selectableReason := selectEligibleFromDrift(p, analysis.drift, analysis.driftErr)
 		summary := proposalSummary{
 			ProposalID: p.id,
 			Files:      files,
 			Status:     p.status,
-			Next:       nextVerbsFor(p),
+			Next:       nextVerbsFor(p, selectable),
 			Target:     target,
 			Conflicts:  conflictsWith(conflicts, p.id),
 			Duplicates: conflictsWith(duplicates, p.id),
 			Changes:    analysis.changes,
+		}
+		summary.Selectable = &selectable
+		if !selectable {
+			summary.SelectableReason = selectableReason
 		}
 		summary.setBasis(p.dispatchBasisRecord())
 		if analysis.driftErr != nil {
@@ -882,6 +1042,43 @@ func (r *ProposalRegistry) listEnvelope(ctx context.Context, verbose bool) strin
 		}
 		list = append(list, summary)
 	}
+	// analyzeProposals excludes failed-seal artifacts (they have no sealed output
+	// to compare pairwise), but an artifact is still an OPEN proposal: a
+	// seal_failed summary is the only discovery route to the recover/continue/
+	// discard verbs, and the tool docs promise the status/next pair on a list
+	// summary. Listing them from the same snapshot also keeps a registry whose
+	// only entries are artifacts from reading as an empty list below. They carry
+	// no conflicts (the pairwise view does not apply) and never select, which
+	// selectEligibility answers without inspecting git.
+	for _, p := range open {
+		if p.failedSeal == nil {
+			continue
+		}
+		files := p.changedFiles()
+		if files == nil {
+			files = []string{}
+		}
+		target := p.target
+		if target == "" {
+			target = "host"
+		}
+		selectable, selectableReason := p.selectEligibility(ctx)
+		summary := proposalSummary{
+			ProposalID: p.id,
+			Files:      files,
+			Status:     p.status,
+			Next:       nextVerbsFor(p, selectable),
+			Target:     target,
+			Selectable: &selectable,
+		}
+		if !selectable {
+			summary.SelectableReason = selectableReason
+		}
+		summary.setBasis(p.dispatchBasisRecord())
+		list = append(list, summary)
+	}
+	// Id order, like every other listing, so a mixed list stays stable.
+	sort.Slice(list, func(i, j int) bool { return list[i].ProposalID < list[j].ProposalID })
 	if !verbose {
 		// The global conflict/duplicate views keep their comparison metadata
 		// (kind/paths/proposals/changes) but drop the base/current/proposed
@@ -900,20 +1097,18 @@ func (r *ProposalRegistry) listEnvelope(ctx context.Context, verbose bool) strin
 	// Advertise the union of verbs the listed proposals actually accept, so
 	// `next` is a real eligibility list: a failed-seal entry contributes
 	// recover/continue only when its handle can actually be reseeded, an
-	// ordinary worktree contributes continue/fork.
+	// ordinary worktree contributes continue/fork, and select is advertised only
+	// when at least one entry could actually select now — a set of proposals all
+	// blocked by parent drift must not offer a select the kernel would refuse.
 	next := proposalVerbs()
+	anySelectable := false
 	for _, analysis := range analyses {
 		p := analysis.proposal
 		if p == nil {
 			continue
 		}
-		if p.failedSeal != nil {
-			for _, verb := range sealFailedVerbs(p.failedSeal) {
-				if !hasVerb(next, verb) {
-					next = append(next, verb)
-				}
-			}
-			continue
+		if selectable, _ := selectEligibleFromDrift(p, analysis.drift, analysis.driftErr); selectable {
+			anySelectable = true
 		}
 		if p.delta == nil && len(p.transcript) > 0 {
 			for _, verb := range continuableVerbs() {
@@ -922,6 +1117,27 @@ func (r *ProposalRegistry) listEnvelope(ctx context.Context, verbose bool) strin
 				}
 			}
 		}
+	}
+	// A failed-seal entry is not in analyses, so its verbs come from the registry
+	// snapshot. It never selects, so it adds no selectability — but it is an
+	// entry, so a list made only of artifacts must still drop select.
+	for _, p := range open {
+		if p.failedSeal == nil {
+			continue
+		}
+		for _, verb := range sealFailedVerbs(p.failedSeal) {
+			if !hasVerb(next, verb) {
+				next = append(next, verb)
+			}
+		}
+	}
+	// An empty list keeps the generic verb set; a non-empty list that offers no
+	// selectable entry drops select, so `next` never advertises a verb every
+	// entry would refuse. Membership is the LIST's, not the analysis count's: a
+	// registry whose only entries are failed-seal artifacts (which
+	// analyzeProposals skips) is not an empty list.
+	if len(list) > 0 && !anySelectable {
+		next = withoutVerb(next, "select")
 	}
 	env := proposalListEnvelope{
 		Status:        "open",
@@ -1869,7 +2085,7 @@ func startRetainedRun(
 	}
 	rt.Proposals.add(proposal)
 	rt.Proposals.recordSealConflictFacts(ctx, proposal)
-	env.Next = nextVerbsFor(proposal)
+	env.markSelectableByConstruction(proposal)
 
 	env.Status = "proposal"
 	env.setReport(result, retrieveProposalReport(id))
@@ -2049,11 +2265,15 @@ func ContinueRetainedRun(ctx context.Context, rt RetainedRuntime, id string, ext
 	if p.output == nil && p.failedSeal == nil {
 		return "", fmt.Errorf("proposal %s has no sealed output or failed-seal artifact to continue", id)
 	}
+	// One policy for an out-of-range extra_turns: REFUSE, never clamp. The tool
+	// gate refuses it too, so this is only reachable by a direct caller — and a
+	// silent clamp here would be a second, quieter policy that hands the caller a
+	// continuation with fewer turns than it asked for and no way to tell.
 	if extraTurns <= 0 {
 		return "", fmt.Errorf("proposal %s: extra_turns must be positive", id)
 	}
 	if extraTurns > maxContinueTurns {
-		extraTurns = maxContinueTurns
+		return "", fmt.Errorf("proposal %s: extra_turns must be between 1 and %d; got %d (out-of-range values are refused, not clamped)", id, maxContinueTurns, extraTurns)
 	}
 	if len(p.transcript) == 0 {
 		return "", fmt.Errorf("proposal %s has no captured conversation to continue from", id)
@@ -2346,7 +2566,7 @@ func ContinueRetainedRun(ctx context.Context, rt RetainedRuntime, id string, ext
 	}
 	rt.Proposals.add(cont)
 	rt.Proposals.recordSealConflictFacts(ctx, cont)
-	env.Next = nextVerbsFor(cont)
+	env.markSelectableByConstruction(cont)
 
 	if consumeOriginal {
 		env.Notes = "continued from " + id

@@ -51,12 +51,17 @@ From `subagent_tools.md`:
 From `retained.md` (injected when the retained lane is live):
 
 - A dispatch returns `status: "proposal"` with a `proposal_id`, the changed
-  `files`, and a `diff`. **Nothing has changed on the working tree yet.**
+  `files`, a `diff`, and — like `show` and `list` — the
+  `selectable`/`selectable_reason` pair (whether `select` is expected to land
+  now, and why not when it is false; a true is advisory and the kernel still
+  fails closed). **Nothing has changed on the working tree yet.**
 - Settlement is `proposal` with an action: `select` (fast-forward; fails
   closed if the basis moved), `apply` (path-disjoint — three-way on the
   worktree lane, whole-path post-images on the container lane), `release`
-  (export the sealed delta to a retention path; tear down a worktree, or
-  consume the already-ended container manifest), `discard` (throw it away and
+  (export the sealed delta to a retention path in every lane — the envelope's
+  `retained` names it, and a container manifest lands under
+  `.yaah/proposal-releases/<id>`; tear down a worktree, or consume the
+  already-ended container manifest), `discard` (throw it away and
   free the worktree or manifest directory). A proposal settles exactly once.
 - On the host-target container lane, `select`/`apply` never delete a path the
   parent had not committed at dispatch — the basis capture stages untracked

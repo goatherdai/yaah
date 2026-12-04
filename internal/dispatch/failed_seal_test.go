@@ -96,7 +96,7 @@ func TestSealFailureWithArtifactIsRecoverable(t *testing.T) {
 	if p.failedSeal == nil || p.status != "seal_failed" {
 		t.Fatalf("proposal = %+v, want a failed-seal handle with status", p)
 	}
-	if got := nextVerbsFor(p); len(got) != 3 || got[0] != "recover" {
+	if got := nextVerbsFor(p, false); len(got) != 3 || got[0] != "recover" {
 		t.Errorf("next verbs = %v, want %v", got, sealFailedVerbs(p.failedSeal))
 	}
 	if files := p.changedFiles(); len(files) != 1 || files[0] != "out.txt" {
@@ -142,7 +142,7 @@ func TestFailedSealWithoutTranscriptAdvertisesOnlyDiscard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := nextVerbsFor(p); len(got) != 1 || got[0] != "discard" {
+	if got := nextVerbsFor(p, false); len(got) != 1 || got[0] != "discard" {
 		t.Fatalf("next verbs = %v, want [discard]", got)
 	}
 }
@@ -176,7 +176,7 @@ func TestFailedSealWithoutWorkspaceSeedAdvertisesOnlyDiscard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := nextVerbsFor(p); len(got) != 1 || got[0] != "discard" {
+	if got := nextVerbsFor(p, false); len(got) != 1 || got[0] != "discard" {
 		t.Fatalf("next verbs = %v, want [discard]", got)
 	}
 	var env proposalEnvelope

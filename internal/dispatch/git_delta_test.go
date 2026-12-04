@@ -467,6 +467,10 @@ func TestGitDeltaSettle_ReleaseExportsThenConsumes(t *testing.T) {
 	if env.Retained == "" {
 		t.Fatalf("release envelope must carry the retention path: %+v", env)
 	}
+	wantRetained := filepath.Join(proposalReleaseRoot(f.repo), sanitizeRetainedID(p.id))
+	if env.Retained != wantRetained {
+		t.Errorf("release retention path = %q, want %q under .yaah/proposal-releases", env.Retained, wantRetained)
+	}
 	data, err := os.ReadFile(filepath.Join(env.Retained, "delta.json"))
 	if err != nil {
 		t.Fatalf("retained delta not readable: %v", err)
