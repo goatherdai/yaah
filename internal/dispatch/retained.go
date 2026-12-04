@@ -727,8 +727,8 @@ type proposalSummary struct {
 	// compacted the same way as Conflicts.
 	Duplicates []proposalConflict `json:"duplicates,omitempty"`
 	// ConflictCount is how many typed conflicts involve this proposal. It is
-	// present in the compact list where the conflict Details are dropped, so a
-	// caller still sees how much friction an entry carries without the bytes.
+	// present on every list response, compact or verbose, so a caller still
+	// sees how much friction an entry carries without the bytes.
 	ConflictCount int `json:"conflict_count,omitempty"`
 	// DetailsAvailable reports that this entry's content was withheld from the
 	// compact list — its conflict/duplicate detail views and/or its per-path
