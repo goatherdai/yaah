@@ -26,7 +26,7 @@ type RenderCtx struct {
 //
 //	0 Output  prompts and model markdown text only
 //	1 Summary + one-line tool blocks, the reasoning block's one-line HEADER, and turn markers (the default)
-//	2 Detail  + reasoning BODIES (a phase's full text) and dispatch markers
+//	2 Detail  + reasoning BODIES (a phase's full text)
 //	3 Full    + expanded tool arguments and folded (truncated) tool results
 //
 // Reasoning is gated in TWO steps on purpose (yaah-u8pf): the header is a STUB

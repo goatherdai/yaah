@@ -1411,7 +1411,7 @@ is the transcript zoom level the TUI opens at:
 |---|---|---|
 | 0 | output | prompts and the model's own text only |
 | 1 | summary | the default: adds one-line tool blocks, the reasoning block's one-line header, and turn markers |
-| 2 | detail | adds reasoning bodies (a thinking phase's full text) and dispatch markers |
+| 2 | detail | adds reasoning bodies (a thinking phase's full text) |
 | 3 | full | expands tool arguments and (truncated) tool results |
 
 There is no fifth rung. The ladder used to end at `4 everything`, which

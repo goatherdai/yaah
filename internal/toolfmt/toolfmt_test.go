@@ -395,6 +395,11 @@ func TestInlineJSON(t *testing.T) {
 			want: `text: a "quoted" word`,
 		},
 		{
+			name: "escaped newline and tab flatten to spaces",
+			in:   "{\"prompt\":\"line1\\nline2\\tend\"}",
+			want: "prompt: line1 line2 end",
+		},
+		{
 			name: "whitespace around the object tolerates",
 			in:   `  {"command":"ls -la"}  `,
 			want: "command: ls -la",
@@ -442,4 +447,44 @@ func TestInlineJSON(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestSummaryDelegateEnvelopeStatus pins the settled row's envelope facts:
+// the collapsed delegate summary carries the dispatch's status, proposal
+// identity, and warnings in the envelope's own vocabulary, so what settled
+// stays visible without expanding the block.
+func TestSummaryDelegateEnvelopeStatus(t *testing.T) {
+	args := `{"role":"reviewer","description":"audit"}`
+
+	t.Run("report with a supervision warning", func(t *testing.T) {
+		got := Summary("delegate", args, `{"status":"report","warnings":["supervisor steered the run: budget"]}`)
+		want := "sub-agent: reviewer · audit — report — ⚠ supervisor steered the run: budget"
+		if got != want {
+			t.Errorf("Summary(delegate report) = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("proposal names its id", func(t *testing.T) {
+		got := Summary("delegate", args, `{"status":"proposal","proposal_id":"p-7"}`)
+		want := "sub-agent: reviewer · audit — proposal p-7"
+		if got != want {
+			t.Errorf("Summary(delegate proposal) = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("raw report text adds nothing", func(t *testing.T) {
+		got := Summary("delegate", args, "the report text")
+		want := "sub-agent: reviewer · audit"
+		if got != want {
+			t.Errorf("Summary(delegate raw) = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("envelope error text flattens to one line", func(t *testing.T) {
+		got := Summary("delegate", args, `{"status":"error","error":"timed out\nwaiting"}`)
+		want := "sub-agent: reviewer · audit — failed: timed out waiting"
+		if got != want {
+			t.Errorf("Summary(delegate error) = %q, want %q", got, want)
+		}
+	})
 }

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/observability"
+	"github.com/goatherdai/yaah/internal/textclip"
 	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/tui/components/reasoning"
 	"github.com/goatherdai/yaah/internal/tui/components/subagent"
@@ -113,13 +114,35 @@ func (t *App) AddToolStart(key, name, args string) {
 	t.addToolStart(t.turnGen.Load(), key, name, args, "")
 }
 
+// argsDisplayRunes bounds the collapsed row's args line. The engine's own
+// abbreviation clips the raw JSON to 80 runes; the cleaned-up one-line form
+// is derived from the FULL arguments and clipped to the same budget, so a
+// long delegate prompt reads as its leading facts instead of an
+// ever-growing row.
+const argsDisplayRunes = 80
+
+// displayArgs builds the collapsed row's args line from the call's full
+// argument JSON when it is available. The engine's abbreviated Args is a
+// rune-clipped PREFIX of the raw JSON — a long call's abbreviation is no
+// longer valid JSON, and InlineJSON deliberately passes invalid JSON
+// through — so deriving from Args would paint raw braces for exactly the
+// long calls the cleanup exists for (Robin #659 r1). Without full
+// arguments (the keyless AddToolStart path, a test dispatch) the
+// abbreviation itself is cleaned as far as it can be.
+func displayArgs(args, rawArgs string) string {
+	if rawArgs != "" {
+		return textclip.HeadRunes(toolfmt.InlineJSON(rawArgs), argsDisplayRunes, "…")
+	}
+	return toolfmt.InlineJSON(args)
+}
+
 // addToolStart is AddToolStart for a specific turn, used by the event path where
 // the generation is captured when the event is handled rather than when the
 // queued update runs. rawArgs is the call's full arguments; args is their
 // abbreviated display form, cleaned up here so the collapsed row paints facts
 // (key · value), not the raw JSON the engine abbreviated.
 func (t *App) addToolStart(gen uint64, key, name, args, rawArgs string) {
-	args = toolfmt.InlineJSON(args)
+	args = displayArgs(args, rawArgs)
 	t.flushPendingTokens()
 	tb := toolblock.New(key, name, args, t.Theme)
 	tb.SetRawArgs(rawArgs)

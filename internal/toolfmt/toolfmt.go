@@ -14,6 +14,8 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/textclip"
 )
 
 var grepMatchRe = regexp.MustCompile(`^\d+:`)
@@ -61,7 +63,11 @@ func Summary(toolName, toolArgs, content string) string {
 	case "delegate":
 		role := MatchJSONField(toolArgs, "role")
 		desc := MatchJSONField(toolArgs, "description")
-		return SubagentLabel(role, desc)
+		label := SubagentLabel(role, desc)
+		if suffix := delegateStatusSuffix(content); suffix != "" {
+			label += " — " + suffix
+		}
+		return label
 	default:
 		firstLine, _, _ := strings.Cut(strings.TrimSpace(content), "\n")
 		// A result that is itself a JSON object (an MCP tool's payload,
@@ -213,7 +219,7 @@ func InlineJSON(line string) string {
 		}
 		switch v := val.(type) {
 		case string:
-			parts = append(parts, key+": "+v)
+			parts = append(parts, key+": "+inlineLine(v))
 		case json.Number:
 			parts = append(parts, key+": "+v.String())
 		case bool:
@@ -250,6 +256,57 @@ func inlineJSONObject(fields map[string]any) string {
 		return "{}"
 	}
 	return fmt.Sprintf("{%d fields}", len(fields))
+}
+
+// inlineLine flattens one decoded scalar for a single-line row. JSON string
+// escapes decode to real control characters — a newline or tab inside a
+// value would break the collapsed row's one-line layout — so they render as
+// spaces before the value reaches a display.
+func inlineLine(s string) string {
+	return strings.NewReplacer("\n", " ", "\r", " ", "\t", " ").Replace(s)
+}
+
+// delegateStatusClip bounds the envelope suffix a delegate summary carries.
+// The suffix states what settled, not the report itself: the full text stays
+// in the block's body, so a long warning or error is clipped to one line.
+const delegateStatusClip = 120
+
+// delegateStatusSuffix reads a settled dispatch's completion envelope and
+// renders its facts in the envelope's own vocabulary — status, proposal id,
+// warnings — so the collapsed delegate row keeps what the conversation trace
+// always named at default zoom (yaah-3j3r AC2) without expanding the block.
+// A result that is not a parseable envelope adds nothing: the label says
+// what ran, and the raw text stays in the block body.
+func delegateStatusSuffix(res string) string {
+	env, ok := dispatch.ParseEnvelopeResult(res)
+	if !ok {
+		return ""
+	}
+	var line string
+	switch env.Status {
+	case dispatch.EnvelopeStatusProposal:
+		line = "proposal"
+		if env.ProposalID != "" {
+			line += " " + env.ProposalID
+		}
+	case dispatch.EnvelopeStatusReport:
+		line = "report"
+	case dispatch.EnvelopeStatusShared:
+		line = "shared workspace"
+	case dispatch.EnvelopeStatusRunning:
+		line = "running in background"
+	case dispatch.EnvelopeStatusSealFailed:
+		line = "seal failed"
+	case dispatch.EnvelopeStatusError:
+		line = "failed"
+		if env.Error != "" {
+			line += ": " + env.Error
+		}
+	}
+	if len(env.Warnings) > 0 {
+		line += " — ⚠ " + strings.Join(env.Warnings, "; ")
+	}
+	return textclip.HeadRunes(inlineLine(line), delegateStatusClip, "…")
 }
 
 // SubagentLabel builds a display label for a sub-agent from its role

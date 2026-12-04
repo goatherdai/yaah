@@ -215,3 +215,30 @@ func TestRestoreHistoryDelegateEmptyError(t *testing.T) {
 		t.Fatalf("restored empty-error delegate state = %d, want Error", tb.S())
 	}
 }
+
+// TestLongDelegateArgsRenderCleanedRow pins the long-call path the engine's
+// own abbreviation breaks: a call whose full JSON exceeds the engine's
+// 80-rune clip arrives with Args as an invalid prefix, so the display line
+// must be derived from the full RawArgs and clipped to the same budget —
+// leading facts, never a brace fragment (Robin #659 r1).
+func TestLongDelegateArgsRenderCleanedRow(t *testing.T) {
+	full := `{"role":"developer","description":"parser work","prompt":"` +
+		strings.Repeat("x", 120) + `"}`
+	abbreviated := string([]rune(full)[:77]) + "..."
+	ui := newQueuedApp(t)
+
+	ui.HandleEvent(&agent.ToolStartEvent{
+		Key: "run1.1", ID: 1, Name: "delegate", Args: abbreviated, RawArgs: full,
+	})
+	blocks := snapshotBlocks(t, ui)
+	if len(blocks) != 1 || !blocks[0].IsRunning() {
+		t.Fatalf("the long-args delegate start did not render one running block: %d", len(blocks))
+	}
+	out := blocks[0].Render()
+	if !strings.Contains(out, "role: developer · description: parser work") {
+		t.Errorf("the long-args row lost its leading facts: %q", out)
+	}
+	if strings.Contains(out, "{") || !strings.Contains(out, "prompt: xxxxxxx") {
+		t.Errorf("the long-args row was not derived from the full arguments: %q", out)
+	}
+}

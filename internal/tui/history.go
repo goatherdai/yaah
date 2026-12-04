@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/tui/components/reasoning"
 	"github.com/goatherdai/yaah/internal/tui/components/toolblock"
 	"github.com/goatherdai/yaah/internal/tui/transcript"
@@ -128,7 +127,7 @@ func (t *App) restoreHistory() {
 				// still names where the full output went, so the reader is not
 				// left without a pointer; only the in-place full rendering is
 				// unavailable after a resume.
-				tb := toolblock.New(id, call.Name, toolfmt.InlineJSON(call.Args), t.Theme)
+				tb := toolblock.New(id, call.Name, displayArgs(call.Args, call.Args), t.Theme)
 				// The stored call carries the provider's full argument JSON, so a
 				// restored row's expanded view shows the same detail a live one does.
 				tb.SetRawArgs(call.Args)
