@@ -39,8 +39,9 @@ func startRunTelemetry(ctx context.Context, caller func(exec.ProgressEvent), spe
 		}
 		switch p.Kind {
 		case exec.EventNodeReady:
-			if _, exists := spans[p.NodePath]; exists {
-				observability.FinishWorkflowNode(spans[p.NodePath].span, "cancelled", "retry")
+			if prev, exists := spans[p.NodePath]; exists {
+				observability.FinishWorkflowNode(prev.span, "cancelled", "retry")
+				prev.span.End()
 			}
 			_, span := observability.StartWorkflowNode(runCtx, attrs)
 			spans[p.NodePath] = nodeSpan{span: span}
