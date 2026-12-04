@@ -11,12 +11,14 @@ package dispatch
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/goatherdai/yaah/internal/jobs"
+	"github.com/goatherdai/yaah/internal/tools/substrate"
 )
 
 // reportLaneRuntime builds a report-lane runtime whose body returns report and
@@ -361,5 +363,100 @@ func TestReportLane_RetainedReportSurvivesRegistryRehydration(t *testing.T) {
 	}
 	if got := pageAll(t, restored, out.RetainedResultID, 11_000); got != report {
 		t.Fatalf("pages after rehydration (%d bytes) do not reproduce the %d-byte report", len(got), len(report))
+	}
+}
+
+// sessionFallbackReportRuntime is the degraded-path fixture: an auto report
+// resolves to a per-dispatch container that cannot be opened, so the dispatch
+// steps down into the session container and its body runs unretained there
+// (sessionContainerFallback).
+func sessionFallbackReportRuntime(t *testing.T, fx *sessionFixtures, repo, rootID string, runner TaskRunner) RetainedRuntime {
+	t.Helper()
+	rt := containerReportRuntime(t, fx, repo, rootID, t.TempDir(), runner, "auto", nil)
+	rt.DispatchWorlds.SessionSandbox = &substrate.SessionSandbox{}
+	return rt
+}
+
+// TestReportLane_SessionContainerFallbackMaxTokensIsPartialNotCompleted pins R2
+// on the degraded path too: the session-container fallback installs the
+// runner's typed-stop sink, so a report the provider cut at its output token
+// limit is a fragment there as well — never a completed run (PR #657 review).
+func TestReportLane_SessionContainerFallbackMaxTokensIsPartialNotCompleted(t *testing.T) {
+	fx, repo, rootID := newSessionFixtures(t)
+	fragment := "the review found three issues, the third of which is in mergeInto (plain union) — for"
+	cut := jobs.SubAgentStop{FinishReason: "length"}
+	var calls int
+	run := func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
+		calls++
+		jobs.CaptureSubAgentStop(ctx, cut)
+		return fragment, nil
+	}
+	bg := jobs.NewBackgroundJobs()
+	t.Cleanup(bg.Close)
+	rt := sessionFallbackReportRuntime(t, fx, repo, rootID, run)
+
+	out, err := Run(context.Background(), DispatchRequest{
+		Prompt: "do the work", Lane: LaneReport,
+		Params:  jobs.SubAgentParams{Role: "review-role"},
+		Timeout: 30 * time.Second, Runner: rt.Runner, Retained: &rt,
+		BackgroundJobs: bg,
+	})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("runner called %d times, want 1 (the fallback attempt)", calls)
+	}
+	if !out.MutableWorld {
+		t.Error("the session-container fallback must still report a mutable world")
+	}
+	env := out.Envelope()
+	if env.Status != EnvelopeStatusReport {
+		t.Errorf("status = %q, want %q", env.Status, EnvelopeStatusReport)
+	}
+	if env.StopReason != "max_tokens" {
+		t.Errorf("stop_reason = %q, want max_tokens: the fallback must read the runner's typed stop", env.StopReason)
+	}
+	if !env.Partial {
+		t.Error("a report cut at max_tokens must be partial on the fallback path too")
+	}
+	if env.Status == EnvelopeStatusCompleted || env.StopReason == "completed" {
+		t.Errorf("a fragment must never be stamped completed: %+v", env)
+	}
+	if env.Recovery == nil || !env.Recovery.Retryable {
+		t.Fatalf("recovery = %+v, want retryable advice naming a complete re-dispatch", env.Recovery)
+	}
+	// The degradation facts are unchanged: the fallback still says which world
+	// the body actually ran in.
+	for _, want := range []string{fragment, "dispatch world degraded"} {
+		if !strings.Contains(env.Result, want) {
+			t.Errorf("result must carry %q; got:\n%s", want, env.Result)
+		}
+	}
+}
+
+// TestSessionContainerFallback_TypedStopReachesErrorReturn pins the fallback's
+// other body return: an error keeps its own classification at the dispatch
+// boundary, but the runner's typed stop still reaches the result with the same
+// precedence the retained body applies (a budget end can surface as a nil or a
+// non-nil error).
+func TestSessionContainerFallback_TypedStopReachesErrorReturn(t *testing.T) {
+	fx, repo, rootID := newSessionFixtures(t)
+	run := func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
+		jobs.CaptureSubAgentStop(ctx, jobs.SubAgentStop{TurnBudgetExhausted: true})
+		return "", errors.New("provider exploded")
+	}
+	rt := sessionFallbackReportRuntime(t, fx, repo, rootID, run)
+
+	res, err := startRetainedRun(context.Background(), context.Background(), rt, "do the work",
+		jobs.SubAgentParams{Role: "review-role"}, 30*time.Second, 30*time.Second, true)
+	if err == nil {
+		t.Fatal("the body's error must still be returned")
+	}
+	if !res.SessionFallback {
+		t.Error("the fallback fact must ride the error return too")
+	}
+	if res.StopReason != "turn_budget" {
+		t.Errorf("stop_reason = %q, want turn_budget: the runner's typed stop must reach the fallback result", res.StopReason)
 	}
 }

@@ -886,6 +886,12 @@ func sessionContainerFallback(
 		runCtx, cancel = context.WithTimeout(ctx, budget)
 		defer cancel()
 	}
+	// Which deadline governs this run, so a parent deadline (or a provider's own
+	// per-request timeout) is not misreported as role-budget exhaustion — the
+	// same bookkeeping the retained body does (yaah-dgkh review).
+	budgetDeadline := time.Now().Add(budget)
+	parentDeadline, parentHasDeadline := ctx.Deadline()
+	budgetGoverns := budget > 0 && (!parentHasDeadline || !parentDeadline.Before(budgetDeadline))
 	// The world this dispatch runs in is the session container itself, and
 	// it already exists: the child starts here, so the stuck-child deadline
 	// may start counting (yaah-95ri.2).
@@ -897,12 +903,27 @@ func sessionContainerFallback(
 	runCtx = jobs.WithSubAgentDenials(runCtx, &denials)
 	var interventions []jobs.SubAgentIntervention
 	runCtx = jobs.WithSubAgentInterventions(runCtx, &interventions)
+	// The runner reports its typed stop through the same sink the retained body
+	// and the direct shared runner install, so a report the provider cut at its
+	// output token limit — or one that ended on a turn/iteration budget — is
+	// classified as a fragment here too instead of being stamped completed on the
+	// one report path that had no body sink of its own (yaah-tv32).
+	var stop jobs.SubAgentStop
+	runCtx = jobs.WithSubAgentStop(runCtx, &stop)
 	result, err := rt.Runner(runCtx, prompt, subParams)
+	runErr := runCtx.Err()
+	// The stop reason is read the way the retained body reads it: the runner's
+	// typed stop wins over the error's shape (a budget end can surface as a nil
+	// error), and the error's own shape names the budget or parent deadline that
+	// actually fired. Both return paths below carry it — the dispatch boundary
+	// classifies a successful run from this string alone, and the error's shape
+	// still decides an error's class (yaah-tv32).
+	stopReason := retainedStopReason(&stop, err, classifyRetainedBodyFailure(err, budget, runErr, ctx.Err(), budgetGoverns))
 	warnings := append(denialWarnings(denials), interventionWarnings(interventions)...)
 	if err != nil {
-		return fallback(retainedRunResult{Warnings: warnings}), err
+		return fallback(retainedRunResult{Warnings: warnings, StopReason: stopReason}), err
 	}
-	return fallback(retainedRunResult{Report: retainedNote(result, "dispatch world degraded: "+reason), Warnings: warnings}), nil
+	return fallback(retainedRunResult{Report: retainedNote(result, "dispatch world degraded: "+reason), Warnings: warnings, StopReason: stopReason}), nil
 }
 
 // retainedRunResult is the typed result of one retained dispatch. Exactly one
