@@ -8,8 +8,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/anthropics/anthropic-sdk-go"
@@ -984,13 +986,327 @@ func TestAnthropicClientInterface(t *testing.T) {
 	if client == nil {
 		t.Fatal("expected non-nil client")
 	}
+	var _ ModelLister = client
+}
 
-	_, err := client.ListModels(context.Background())
-	if err == nil {
-		t.Error("expected error from ListModels (not supported by Anthropic API)")
+// ── ListModels ────────────────────────────────────────────────────
+// Tier 1 is the Anthropic Models API at {base}/v1/models; tier 2 is the
+// OpenAI-compatible list under the vendor's API root. The fixtures are
+// the recorded shapes the configured gateways actually return (yaah-0cks).
+
+// Tier 1 follows has_more across pages and asks for active models only:
+// the API's defaults are 20 per page with deprecated included, either of
+// which would quietly shrink the picker.
+func TestAnthropicListModels_ModelsAPIPaginates(t *testing.T) {
+	var hits []string
+	var gotKey string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits = append(hits, r.URL.RequestURI())
+		gotKey = r.Header.Get("x-api-key")
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/v1/models" && r.URL.Query().Get("after_id") == "":
+			fmt.Fprint(w, `{"data":[{"type":"model","id":"claude-opus-5-5","display_name":"Claude Opus 5.5","created_at":"2026-01-01T00:00:00Z","lifecycle":"active"},{"type":"model","id":"claude-sonnet-6","display_name":"Claude Sonnet 6","created_at":"2026-01-01T00:00:00Z","lifecycle":"active"}],"first_id":"claude-opus-5-5","last_id":"claude-sonnet-6","has_more":true}`)
+		case r.URL.Path == "/v1/models" && r.URL.Query().Get("after_id") == "claude-sonnet-6":
+			fmt.Fprint(w, `{"data":[{"type":"model","id":"claude-haiku-6","display_name":"Claude Haiku 6","created_at":"2026-01-01T00:00:00Z","lifecycle":"active"}],"first_id":"claude-haiku-6","last_id":"claude-haiku-6","has_more":false}`)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.RequestURI())
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	client := NewAnthropicClient(srv.URL, "sk-test", 30)
+	got, err := client.ListModels(context.Background())
+	if err != nil {
+		t.Fatalf("ListModels() error = %v", err)
 	}
-	if !strings.Contains(err.Error(), "not support") {
-		t.Errorf("expected 'not support' in error, got %q", err.Error())
+	want := []string{"claude-opus-5-5", "claude-sonnet-6", "claude-haiku-6"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ListModels() = %v, want %v", got, want)
+	}
+	if len(hits) != 2 {
+		t.Fatalf("requests = %v, want two pages", hits)
+	}
+	// The SDK encodes array query parameters as lifecycle[]=active; parse
+	// rather than substring-match so the bracket encoding is not pinned.
+	first, err := url.Parse(hits[0])
+	if err != nil {
+		t.Fatalf("parse %q: %v", hits[0], err)
+	}
+	q := first.Query()
+	if q.Get("lifecycle[]") != "active" || q.Get("limit") != "1000" {
+		t.Errorf("first page query = %q, want lifecycle[]=active and limit=1000", hits[0])
+	}
+	if gotKey != "sk-test" {
+		t.Errorf("x-api-key = %q, want the configured key", gotKey)
+	}
+}
+
+// ZAI serves the Models API at {base}/v1/models in the older, leaner
+// shape — no capabilities, lifecycle, line, or limits. The SDK decodes
+// absent fields as zero values, which must be enough to list the IDs.
+func TestAnthropicListModels_AcceptsLeanGatewayShape(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path != "/api/anthropic/v1/models" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		fmt.Fprint(w, `{"data":[{"created_at":"2025-07-28T00:00:00Z","display_name":"GLM-4.5","id":"glm-4.5","type":"model"},{"created_at":"2025-07-28T00:00:00Z","display_name":"GLM-4.5-Air","id":"glm-4.5-air","type":"model"}]}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	client := NewAnthropicClient(srv.URL+"/api/anthropic", "sk-test", 30)
+	got, err := client.ListModels(context.Background())
+	if err != nil {
+		t.Fatalf("ListModels() error = %v", err)
+	}
+	want := []string{"glm-4.5", "glm-4.5-air"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ListModels() = %v, want %v", got, want)
+	}
+}
+
+// Gateways that shim /v1/messages without the Models API fall back to the
+// OpenAI-compatible list under the API root, one trailing /anthropic
+// segment up, authenticated with Bearer.
+func TestAnthropicListModels_SiblingFallback(t *testing.T) {
+	openAIList := `{"object":"list","data":[{"id":"m-1","object":"model","owned_by":"x"},{"id":"m-2","object":"model","owned_by":"x"}]}`
+	wrapped404 := `{"code":500,"msg":"404 NOT_FOUND","success":false}`
+	tests := []struct {
+		name        string
+		tier1Status int               // status for /anthropic/v1/models; 0 means 404
+		routes      map[string]string // root-relative path → body; absent → 404
+		want        []string
+		wantErr     string
+	}{
+		{name: "deepseek-style root /models", routes: map[string]string{"/models": openAIList}, want: []string{"m-1", "m-2"}},
+		{name: "xiaomi-style root /v1/models", routes: map[string]string{"/v1/models": openAIList}, want: []string{"m-1", "m-2"}},
+		{name: "401 on the Models API still opens the fallback: same key, same host", tier1Status: http.StatusUnauthorized, routes: map[string]string{"/models": openAIList}, want: []string{"m-1", "m-2"}},
+		{name: "wrapped 404 on /models is a miss, not a catalog", routes: map[string]string{"/models": wrapped404, "/v1/models": openAIList}, want: []string{"m-1", "m-2"}},
+		{name: "wrapped 404 everywhere fails", routes: map[string]string{"/models": wrapped404}, wantErr: "response listed no models"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var tier2Auth []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.URL.Path == "/anthropic/v1/models" {
+					status := tc.tier1Status
+					if status == 0 {
+						status = http.StatusNotFound
+					}
+					w.WriteHeader(status)
+					fmt.Fprint(w, `{"type":"error","error":{"type":"error","message":"tier 1 failed"}}`)
+					return
+				}
+				if r.URL.Path == "/models" || r.URL.Path == "/v1/models" {
+					tier2Auth = append(tier2Auth, r.Header.Get("Authorization"))
+				}
+				body, ok := tc.routes[r.URL.Path]
+				if !ok {
+					w.WriteHeader(http.StatusNotFound)
+					fmt.Fprint(w, `{"error":{"message":"Not Found","type":"not_found_error"}}`)
+					return
+				}
+				fmt.Fprint(w, body)
+			}))
+			t.Cleanup(srv.Close)
+
+			client := NewAnthropicClient(srv.URL+"/anthropic", "sk-test", 30)
+			got, err := client.ListModels(context.Background())
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("ListModels() error = %v, want it to contain %q", err, tc.wantErr)
+				}
+				if !strings.Contains(err.Error(), "anthropic models api") {
+					t.Errorf("error = %q, want the tier 1 failure kept alongside the fallback's", err.Error())
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ListModels() error = %v", err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("ListModels() = %v, want %v", got, tc.want)
+			}
+			if len(tier2Auth) == 0 || tier2Auth[0] != "Bearer sk-test" {
+				t.Errorf("sibling requests authenticated with %v, want Bearer sk-test", tier2Auth)
+			}
+		})
+	}
+}
+
+// A base without a trailing /anthropic segment — the native API, or a
+// gateway mounted elsewhere — never triggers the sibling probe: a 404
+// there is the operator's problem to fix, not a cue to replay the key
+// against a path nobody configured.
+func TestAnthropicListModels_NoSiblingProbeWithoutAnthropicSuffix(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, `{"type":"error","error":{"type":"not_found_error","message":"Not Found"}}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	client := NewAnthropicClient(srv.URL, "sk-test", 30)
+	_, err := client.ListModels(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "anthropic models api") {
+		t.Fatalf("ListModels() error = %v, want the Models API failure", err)
+	}
+	if !reflect.DeepEqual(paths, []string{"/v1/models"}) {
+		t.Errorf("requested paths = %v, want only /v1/models", paths)
+	}
+}
+
+// Tier 1 treats a well-formed response listing no models as a miss rather
+// than an empty catalog, so the sibling fallback still gets its turn; with
+// no sibling to fall back on, the miss is what gets reported.
+func TestAnthropicListModels_EmptyModelsAPIIsAMiss(t *testing.T) {
+	t.Run("with /anthropic base, tier 2 runs", func(t *testing.T) {
+		var paths []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			paths = append(paths, r.URL.Path)
+			w.Header().Set("Content-Type", "application/json")
+			if r.URL.Path == "/anthropic/v1/models" {
+				fmt.Fprint(w, `{"data":[],"has_more":false}`)
+				return
+			}
+			fmt.Fprint(w, `{"object":"list","data":[{"id":"m-1","object":"model"}]}`)
+		}))
+		t.Cleanup(srv.Close)
+
+		got, err := NewAnthropicClient(srv.URL+"/anthropic", "sk-test", 30).ListModels(context.Background())
+		if err != nil {
+			t.Fatalf("ListModels() error = %v", err)
+		}
+		if !reflect.DeepEqual(got, []string{"m-1"}) {
+			t.Errorf("ListModels() = %v, want [m-1]", got)
+		}
+		if !reflect.DeepEqual(paths, []string{"/anthropic/v1/models", "/models"}) {
+			t.Errorf("requested paths = %v, want tier 1 then the sibling /models", paths)
+		}
+	})
+
+	t.Run("without /anthropic base, the miss is the error", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"data":[],"has_more":false}`)
+		}))
+		t.Cleanup(srv.Close)
+
+		_, err := NewAnthropicClient(srv.URL, "sk-test", 30).ListModels(context.Background())
+		if err == nil || !strings.Contains(err.Error(), "no active models listed") {
+			t.Fatalf("ListModels() error = %v, want the empty-catalog miss", err)
+		}
+	})
+}
+
+// budgetServer answers 404 from every path except the ones in block, whose
+// handlers spend the discovery budget (by calling spend) instead of
+// answering, then wait for the client to go away. Spending only once the
+// request has arrived keeps the test independent of scheduling latency. And
+// because the client then returns without a response, there is no
+// response-mediated happens-before; requested waits for every handler to
+// return before reporting what arrived.
+type budgetServer struct {
+	*httptest.Server
+	mu    sync.Mutex
+	paths []string
+}
+
+func newBudgetServer(t *testing.T, spend func(), block map[string]bool, notFound string) *budgetServer {
+	bs := &budgetServer{}
+	bs.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		bs.mu.Lock()
+		bs.paths = append(bs.paths, r.URL.Path)
+		bs.mu.Unlock()
+		if block[r.URL.Path] {
+			spend()
+			<-r.Context().Done()
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, notFound)
+	}))
+	t.Cleanup(bs.Close)
+	return bs
+}
+
+func (bs *budgetServer) requested() []string {
+	bs.Close()
+	bs.mu.Lock()
+	defer bs.mu.Unlock()
+	return append([]string(nil), bs.paths...)
+}
+
+// A spent discovery budget stops the ladder: ListModels returns the tier 1
+// failure rather than piling the fallback's own context errors on top, and
+// no sibling request is made. The same rule holds between the two sibling
+// mount points.
+func TestAnthropicListModels_SpentBudgetStopsTheLadder(t *testing.T) {
+	notFound := `{"type":"error","error":{"type":"not_found_error","message":"Not Found"}}`
+
+	t.Run("budget spent during tier 1", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		srv := newBudgetServer(t, cancel, map[string]bool{"/anthropic/v1/models": true}, notFound)
+
+		_, err := NewAnthropicClient(srv.URL+"/anthropic", "sk-test", 30).ListModels(ctx)
+		if err == nil || !strings.Contains(err.Error(), "anthropic models api") {
+			t.Fatalf("ListModels() error = %v, want the tier 1 failure", err)
+		}
+		if strings.Contains(err.Error(), "fallback") {
+			t.Errorf("error = %q, want no fallback fragment once the budget is spent", err.Error())
+		}
+		if got := srv.requested(); !reflect.DeepEqual(got, []string{"/anthropic/v1/models"}) {
+			t.Errorf("requested paths = %v, want tier 1 only", got)
+		}
+	})
+
+	t.Run("budget spent during the first sibling mount point", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		srv := newBudgetServer(t, cancel, map[string]bool{"/models": true}, notFound)
+
+		_, err := NewAnthropicClient(srv.URL+"/anthropic", "sk-test", 30).ListModels(ctx)
+		if err == nil || !strings.Contains(err.Error(), srv.URL+"/models:") {
+			t.Fatalf("ListModels() error = %v, want the first mount point's failure", err)
+		}
+		if strings.Contains(err.Error(), srv.URL+"/v1/models:") {
+			t.Errorf("error = %q, want no second mount point attempted", err.Error())
+		}
+		if got := srv.requested(); !reflect.DeepEqual(got, []string{"/anthropic/v1/models", "/models"}) {
+			t.Errorf("requested paths = %v, want tier 1 and the first mount point only", got)
+		}
+	})
+}
+
+func TestAnthropicSiblingRoot(t *testing.T) {
+	tests := []struct {
+		in   string
+		want string
+		ok   bool
+	}{
+		{"https://api.deepseek.com/anthropic", "https://api.deepseek.com", true},
+		{"https://api.z.ai/api/anthropic/", "https://api.z.ai/api", true},
+		{"https://example.com/ANTHROPIC", "https://example.com", true},
+		{"https://api.anthropic.com", "", false},
+		{"https://example.com/anthropic-compatible", "", false},
+		{"https://example.com/anthropic?x=1", "", false},
+		{"/anthropic", "", false},
+		{"", "", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.in, func(t *testing.T) {
+			got, ok := anthropicSiblingRoot(tc.in)
+			if got != tc.want || ok != tc.ok {
+				t.Errorf("anthropicSiblingRoot(%q) = %q, %v; want %q, %v", tc.in, got, ok, tc.want, tc.ok)
+			}
+		})
 	}
 }
 
