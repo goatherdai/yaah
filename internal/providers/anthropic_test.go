@@ -65,6 +65,17 @@ func textCacheControl(u anthropic.ContentBlockParamUnion) (anthropic.CacheContro
 	return anthropic.CacheControlEphemeralParam{}, false
 }
 
+// flattenText joins the text of all text blocks, mirroring how the model
+// reads consecutive text blocks in one message: adjacent text runs
+// concatenate.
+func flattenText(blocks []anthropic.ContentBlockParamUnion) string {
+	var sb strings.Builder
+	for _, b := range blocks {
+		sb.WriteString(blockText(b))
+	}
+	return sb.String()
+}
+
 // translateSSE unmarshals one raw SSE event payload into the SDK union and
 // runs it through the translator, mirroring what the SDK decoder hands to
 // translateAnthropicEvent in production.
@@ -136,6 +147,12 @@ func TestChatRequestToAnthropic_Conversation(t *testing.T) {
 	}
 }
 
+// TestChatRequestToAnthropic_MergesConsecutiveUser pins the merge shape for
+// consecutive user messages: still one wire message (the Messages API
+// requires merged user roles), but a blank-line separator text block sits
+// between the two text runs. The separator is load-bearing — adjacent text
+// blocks concatenate when the model reads them, so without it "First" and
+// "Second" reach the model as the run-on "FirstSecond".
 func TestChatRequestToAnthropic_MergesConsecutiveUser(t *testing.T) {
 	req := types.ChatRequest{
 		Model:     "claude-3.5-sonnet",
@@ -151,8 +168,91 @@ func TestChatRequestToAnthropic_MergesConsecutiveUser(t *testing.T) {
 	if len(result.Messages) != 1 {
 		t.Fatalf("expected 1 merged message, got %d", len(result.Messages))
 	}
-	if len(result.Messages[0].Content) != 2 {
-		t.Fatalf("expected 2 content blocks in merged message, got %d", len(result.Messages[0].Content))
+	content := result.Messages[0].Content
+	if len(content) != 3 {
+		t.Fatalf("expected 3 content blocks (text, separator, text), got %d", len(content))
+	}
+	if blockText(content[0]) != "First" || blockText(content[2]) != "Second" {
+		t.Errorf("expected 'First' and 'Second' around the separator, got %q and %q",
+			blockText(content[0]), blockText(content[2]))
+	}
+	if blockText(content[1]) != "\n\n" {
+		t.Errorf("expected blank-line separator between merged user texts, got %q", blockText(content[1]))
+	}
+	if got := flattenText(content); got != "First\n\nSecond" {
+		t.Errorf("merged text = %q; want %q (must not fuse into a run-on string)", got, "First\n\nSecond")
+	}
+	if _, ok := textCacheControl(content[1]); ok {
+		t.Error("separator block must not carry cache_control")
+	}
+}
+
+// TestChatRequestToAnthropic_SteerFollowUpNotFused is the regression for
+// the steer bug (yaah-vkbu): a mid-run steer user message followed by the
+// user's next prompt used to lower into adjacent text blocks with no
+// boundary, reaching the model as the run-on "[STEER] yothis is a follow
+// up". The messages must still merge into one user turn, but with an
+// explicit separator so the model can tell them apart.
+func TestChatRequestToAnthropic_SteerFollowUpNotFused(t *testing.T) {
+	req := types.ChatRequest{
+		Model:     "claude-3.5-sonnet",
+		MaxTokens: 1000,
+		Messages: []types.Message{
+			{Role: "user", Content: "[STEER] yo"},
+			{Role: "user", Content: "this is a follow up"},
+		},
+	}
+
+	result := lowerAnthropicRequest(req, "auto")
+
+	if len(result.Messages) != 1 {
+		t.Fatalf("expected 1 merged user message, got %d", len(result.Messages))
+	}
+	content := result.Messages[0].Content
+	if len(content) != 3 {
+		t.Fatalf("expected 3 blocks (steer text, separator, follow-up text), got %d", len(content))
+	}
+	if blockText(content[0]) != "[STEER] yo" {
+		t.Errorf("steer text block = %q; want %q", blockText(content[0]), "[STEER] yo")
+	}
+	if blockText(content[2]) != "this is a follow up" {
+		t.Errorf("follow-up text block = %q; want %q", blockText(content[2]), "this is a follow up")
+	}
+	if got := flattenText(content); got != "[STEER] yo\n\nthis is a follow up" {
+		t.Errorf("lowered text = %q; want %q (steer and follow-up must not fuse into a run-on)",
+			got, "[STEER] yo\n\nthis is a follow up")
+	}
+}
+
+// TestChatRequestToAnthropic_MergeSeparatorCacheControl pins cache_control
+// behavior across a merge: the blank-line separator is synthetic lowering
+// output and must never carry a breakpoint, while each merged message's
+// breakpoint stays on its own text block.
+func TestChatRequestToAnthropic_MergeSeparatorCacheControl(t *testing.T) {
+	req := types.ChatRequest{
+		Model:     "claude-3.5-sonnet",
+		MaxTokens: 1000,
+		Messages: []types.Message{
+			{Role: "user", Content: "First", CacheControl: &types.CacheControl{Type: "ephemeral"}},
+			{Role: "user", Content: "Second"},
+		},
+	}
+
+	result := lowerAnthropicRequest(req, "auto")
+
+	if len(result.Messages) != 1 || len(result.Messages[0].Content) != 3 {
+		t.Fatalf("expected 1 merged message with 3 blocks, got %d messages / %d blocks",
+			len(result.Messages), len(result.Messages[0].Content))
+	}
+	content := result.Messages[0].Content
+	if cc, ok := textCacheControl(content[0]); !ok || cc.Type != "ephemeral" {
+		t.Error("cache_control must stay on the first merged text block")
+	}
+	if _, ok := textCacheControl(content[1]); ok {
+		t.Error("separator block must not carry cache_control")
+	}
+	if _, ok := textCacheControl(content[2]); ok {
+		t.Error("unmarked follow-up text must not gain cache_control")
 	}
 }
 
@@ -975,6 +1075,65 @@ func TestChatRequestToAnthropic_UserWithToolResults(t *testing.T) {
 	}
 	if !hasText {
 		t.Error("expected text block in user message")
+	}
+	// Existing shape pinned: tool_result + user text in one message needs no
+	// separator — the tool_result block is already a visible boundary, and
+	// synthetic text next to it would change every post-tool turn.
+	if len(secondUser.Content) != 2 {
+		t.Fatalf("expected exactly 2 blocks (tool_result, text), got %d", len(secondUser.Content))
+	}
+	if blockType(secondUser.Content[0]) != "tool_result" {
+		t.Errorf("expected tool_result as first block, got %q", blockType(secondUser.Content[0]))
+	}
+}
+
+// TestChatRequestToAnthropic_MergeSeparatorOnlyBetweenTexts pins the
+// separator's boundary rules when a merged run carries tool results: the
+// tool_result stays first in the user message immediately after its
+// tool_use (no separator before it, adjacency preserved), the first text
+// after the results gets no separator (the block boundary suffices), and
+// only two consecutive user texts inside the merged message are separated.
+func TestChatRequestToAnthropic_MergeSeparatorOnlyBetweenTexts(t *testing.T) {
+	req := types.ChatRequest{
+		Model:     "claude-3.5-sonnet",
+		MaxTokens: 1000,
+		Messages: []types.Message{
+			{Role: "user", Content: "run the check"},
+			{Role: "assistant", ToolCalls: []types.ToolCall{
+				{ID: "call_1", Type: "function", Function: types.ToolCallFn{Name: "bash", Arguments: `{}`}},
+			}},
+			{Role: "tool", ToolCallID: "call_1", Content: "all green"},
+			{Role: "user", Content: "now summarize"},
+			{Role: "user", Content: "keep it short"},
+		},
+	}
+
+	result := lowerAnthropicRequest(req, "auto")
+
+	// user, assistant(tool_use), user(tool_result + merged texts)
+	if len(result.Messages) != 3 {
+		t.Fatalf("expected 3 messages, got %d", len(result.Messages))
+	}
+	merged := result.Messages[2]
+	if merged.Role != "user" {
+		t.Fatalf("expected merged user message after tool_use, got %q", merged.Role)
+	}
+	content := merged.Content
+	if len(content) != 4 {
+		t.Fatalf("expected 4 blocks (tool_result, text, separator, text), got %d", len(content))
+	}
+	if blockType(content[0]) != "tool_result" {
+		t.Fatalf("first block must stay the tool_result adjacent to its tool_use, got %s", blockType(content[0]))
+	}
+	if tr := blockToolResult(content[0]); tr.ToolUseID != "call_1" {
+		t.Errorf("tool_result tool_use_id = %q; want call_1", tr.ToolUseID)
+	}
+	if got := flattenText(content); got != "now summarize\n\nkeep it short" {
+		t.Errorf("text after tool_result = %q; want %q (no separator next to tool_result, one between the two user texts)",
+			got, "now summarize\n\nkeep it short")
+	}
+	if blockText(content[1]) == "\n\n" {
+		t.Error("spurious separator between tool_result and following text; block boundary suffices")
 	}
 }
 
