@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.260.0](https://github.com/goatherdai/yaah/compare/v0.259.0...v0.260.0) (2026-12-04)
+
+
+### Features
+
+* **dispatch:** report-lane timeout recovery — deadline partials, 1800s cap, continue_from (yaah-szyp) ([#648](https://github.com/goatherdai/yaah/issues/648)) ([04505e0](https://github.com/goatherdai/yaah/commit/04505e0c15e3cba7708b6dc215875e9528ae6e95))
+
 ## [0.259.0](https://github.com/goatherdai/yaah/compare/v0.258.1...v0.259.0) (2026-12-04)
 
 
