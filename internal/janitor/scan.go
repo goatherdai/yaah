@@ -101,11 +101,20 @@ func Scan(ctx context.Context, opts ScanOptions) (*Report, error) {
 		}
 	}
 	report.Findings = append(report.Findings, ScanProposalArtifacts(opts.RepoPath)...)
-	report.Findings = append(report.Findings, ScanDeletedSessionResidue(ctx, opts.Store, opts.RepoPath)...)
+	// Resolve the deleted-session residue ledger entries ONCE: the findings
+	// pass and the collector's target pass both consume them, so a scan pays
+	// the ledger read and the per-entry owner check once, not twice
+	// (yaah-8esy PR-B review LOW). A non-nil empty slice tells the collector
+	// "already resolved" without re-reading the ledger.
+	residueEntries := orphanedResidue(ctx, opts.Store, opts.RepoPath)
+	report.Findings = append(report.Findings, deletedSessionResidueFindings(residueEntries)...)
 	sortFindings(report.Findings)
 
 	collector := NewCollector(opts.Store, registry, opts.RepoPath, opts.Sweep)
-	targets, err := collector.Targets(ctx)
+	if residueEntries == nil {
+		residueEntries = []residue.Entry{}
+	}
+	targets, err := collector.TargetsWithResidue(ctx, residueEntries)
 	if err != nil {
 		return nil, fmt.Errorf("classify: %w", err)
 	}

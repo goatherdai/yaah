@@ -3,6 +3,7 @@ package janitor
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -258,5 +259,61 @@ func TestRegisteredDeletedSessionWorktreeReportedNotReclaimable(t *testing.T) {
 	}
 	if !found.SafeToDelete {
 		t.Error("a deregistered deleted-session worktree past the age threshold is not reclaimable")
+	}
+}
+
+// TestResidueSquatterNotSelectedReclaimable pins scan/run agreement for the
+// deleted-session residue class (yaah-8esy PR-B review MEDIUM): a ledger path
+// whose current occupant is NOT the recorded repo's worktree — a plain
+// directory, or a clone-shaped dir whose .git is a DIRECTORY rather than a
+// worktree gitdir link — must NOT be reported reclaimable-now. removeWorktree
+// refuses such an occupant (WorktreeOwnedBy false), so selecting it would make
+// scan promise a deletion run will never perform. It stays REPORTED (the
+// visibility the ledger exists for); only its verdict is false.
+func TestResidueSquatterNotSelectedReclaimable(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t)
+	dir := t.TempDir()
+	repo := filepath.Join(dir, "repo")
+	gitRepo(t, repo)
+
+	plain := filepath.Join(dir, "wt-plain")
+	if err := os.MkdirAll(plain, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	clone := filepath.Join(dir, "wt-clone")
+	makeWorktree(t, clone, 0) // .git is a directory: not this repo's worktree
+	for _, p := range []string{plain, clone} {
+		ageWorktree(t, p, 72*time.Hour)
+	}
+
+	if err := residue.Append(repo, []residue.Entry{
+		{Owner: "sub-gone", Path: plain, Repo: repo},
+		{Owner: "sub-gone", Path: clone, Repo: repo},
+	}); err != nil {
+		t.Fatalf("residue.Append: %v", err)
+	}
+	opts := ScanOptions{Store: store, RepoPath: repo, Sweep: SweepOptions{Now: time.Now, SettledWorktreeAge: 24 * time.Hour}}
+
+	report, err := Scan(ctx, opts)
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	n := 0
+	for i := range report.Findings {
+		f := &report.Findings[i]
+		if f.Kind != KindDeletedSessionResidue {
+			continue
+		}
+		n++
+		if f.SafeToDelete {
+			t.Errorf("squatted residue %s reported reclaimable — run would refuse it (scan/run disagree)", f.Path)
+		}
+	}
+	if n != 2 {
+		t.Fatalf("reported %d residue findings, want both squatted paths still reported", n)
+	}
+	if report.ReclaimableBytes != 0 {
+		t.Errorf("ReclaimableBytes = %d, want 0 (no owned occupant to reclaim)", report.ReclaimableBytes)
 	}
 }

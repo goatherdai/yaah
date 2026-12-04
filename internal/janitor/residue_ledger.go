@@ -96,8 +96,16 @@ func ownerGone(ctx context.Context, store *shepherdtrace.SQLiteTraceStore, owner
 // This class guarantees the directory is SEEN; it does not make live work
 // deletable (yaah-8esy PR-B review MEDIUM).
 func ScanDeletedSessionResidue(ctx context.Context, store *shepherdtrace.SQLiteTraceStore, repoPath string) []Finding {
+	return deletedSessionResidueFindings(orphanedResidue(ctx, store, repoPath))
+}
+
+// deletedSessionResidueFindings turns already-resolved orphaned-residue ledger
+// entries into findings. Split out so a scan resolves the ledger and its
+// per-entry owner check ONCE and shares the result with the collector's target
+// pass (yaah-8esy PR-B review LOW: no duplicate ledger read per scan).
+func deletedSessionResidueFindings(entries []residue.Entry) []Finding {
 	var out []Finding
-	for _, e := range orphanedResidue(ctx, store, repoPath) {
+	for _, e := range entries {
 		// Bytes is left at 0 here: the scan reports the entry without walking
 		// the directory. A live registered worktree must not be walked just to
 		// report a size, so the size is filled lazily by Scan from the

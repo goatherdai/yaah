@@ -169,7 +169,7 @@ func (e *Evictor) recordResidue(ctx context.Context, store *kerneltrace.SQLiteTr
 	if e.residueRepo == "" {
 		return
 	}
-	paths, err := recovery.RecordedWorktrees(ctx, store, e.residueRepo)
+	paths, err := recovery.RecordedWorktreesFor(ctx, store, e.residueRepo, owners)
 	if err != nil {
 		slog.Warn("retention: read recorded worktrees for the residue ledger; orphaned worktrees will not be reclaimable",
 			"session", sessionID, "repo", e.residueRepo, "err", err)

@@ -28,6 +28,7 @@ import (
 	shepherdtrace "github.com/goatherdai/goatherd-kernel"
 
 	"github.com/goatherdai/yaah/internal/agent/recovery"
+	"github.com/goatherdai/yaah/internal/residue"
 )
 
 // SweepOptions configures a reclamation run. The zero value reclaims only
@@ -136,6 +137,14 @@ func (c *Collector) worktreeEnabled() bool {
 // provenance never deletes. When worktree reclamation is disabled, only
 // scratch is selected.
 func (c *Collector) Targets(ctx context.Context) ([]SweepTarget, error) {
+	return c.TargetsWithResidue(ctx, nil)
+}
+
+// TargetsWithResidue is Targets with the orphaned-residue ledger entries
+// already resolved by the caller. The read-only scan resolves them once and
+// shares them here, so it does not pay the ledger read and per-entry owner
+// check twice; a nil slice resolves them here (the reclamation run's path).
+func (c *Collector) TargetsWithResidue(ctx context.Context, orphaned []residue.Entry) ([]SweepTarget, error) {
 	// The lifecycle index joins the trace facts; without a trace store (a
 	// filesystem-only reclamation run) there are no worktree facts, but the
 	// proposal-artifact pass below still runs. A nil store yields the zero
@@ -214,9 +223,20 @@ func (c *Collector) Targets(ctx context.Context) ([]SweepTarget, error) {
 	// only after the provenance, age and liveness gates accept one: a tree the
 	// gates reject is not walked (yaah-8esy review LOW).
 	if c.worktreeEnabled() {
-		for _, e := range orphanedResidue(ctx, c.store, c.repoPath) {
+		if orphaned == nil {
+			orphaned = orphanedResidue(ctx, c.store, c.repoPath)
+		}
+		for _, e := range orphaned {
 			if e.Repo == "" {
 				continue // unverifiable provenance never deletes
+			}
+			// Ownership: the CURRENT occupant must still be this repository's
+			// worktree. A path replaced by a plain directory or a squatter is not
+			// owned (removeWorktree refuses it), so selecting it here would make
+			// scan report reclaimable-now what run will not delete (yaah-8esy
+			// PR-B review MEDIUM: scan/run agreement).
+			if !recovery.WorktreeOwnedBy(e.Repo, e.Path) {
+				continue
 			}
 			if !c.opts.Force && c.age(e.Path) < c.opts.SettledWorktreeAge {
 				continue

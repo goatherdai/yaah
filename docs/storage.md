@@ -156,7 +156,9 @@ legacy:
 - the kernel has no FTS/vector query path, session pagination, or read model
   that `state.db` provides;
 - `state.db` compaction is destructive/rebase-based, while trace is
-  append-only and cut-based;
+  append-only and cut-based — the one exception is a session delete's
+  owner-scoped eviction (`EvictOwnerPath`), which tombstones the deleted
+  owners' paths rather than rewriting anything in place;
 - sub-agent transcripts have no `state.db` home at all.
 
 The realistic future options are a shared content-addressed body store (both

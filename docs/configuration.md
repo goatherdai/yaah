@@ -1331,10 +1331,14 @@ reclaims the safe set. Scratch is always swept. Worktrees and settled proposal
 artifacts are reclaimed only when `agents.default.janitor.settled_worktree_age`
 is set to a duration (e.g. `168h`) and the path has been untouched for that
 long — an empty value disables that reclamation entirely, because a landed
-delta deserves a human-review window before its shadow is swept. Two worktree
-classes qualify: a terminal scope whose worktree was never torn down, and a
-stranded settled proposal whose worktree is no longer a registered worktree
-(reclaimable only when its repository is known — provenance is required).
+delta deserves a human-review window before its shadow is swept. Three worktree
+classes qualify: a terminal scope whose worktree was never torn down, a
+stranded settled proposal whose worktree is no longer a registered worktree,
+and deleted-session residue — a worktree whose owning session was deleted,
+recorded in `<repo>/.yaah/janitor-residue.json` before its trace path was
+evicted. Every class is reclaimable only when its repository is known
+(provenance is required), the current occupant is still that repository's
+worktree, and the path is no longer a live registered worktree.
 
 Container-lane proposal artifact directories under `.yaah/proposals/` are
 classified by marker: a settled artifact (the host write landed, only the
