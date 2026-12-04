@@ -62,7 +62,7 @@ func (*ProposalTool) Schema() json.RawMessage {
 			},
 			"proposal_id": {
 				"type": "string",
-				"description": "The proposal id from a delegate result (required for show, select, apply, release, discard, continue, fork)"
+				"description": "The proposal id from a delegate result (required for show, select, apply, release, discard, continue, fork, recover)"
 			},
 			"strategy": {
 				"type": "string",
@@ -71,10 +71,10 @@ func (*ProposalTool) Schema() json.RawMessage {
 			},
 			"extra_turns": {
 				"type": "integer",
-				"minimum": 1,
+				"minimum": 0,
 				"maximum": 50,
 				"default": 5,
-				"description": "continue/fork/recover only: how many additional tool turns to grant the continuation (default 5, max 50; out-of-range values are refused, not clamped)"
+				"description": "continue/fork/recover only: how many additional tool turns to grant the continuation (default 5, max 50; values above 50 or negative are refused, not clamped; 0 means omitted and uses the default)"
 			},
 			"prompt": {
 				"type": "string",

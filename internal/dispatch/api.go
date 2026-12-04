@@ -638,6 +638,17 @@ func Settle(ctx context.Context, registry *ProposalRegistry, id string, verb Set
 				// selectable field; but a next list that offers a select the
 				// moved basis would refuse is exactly the dishonesty this
 				// narrows, so compute eligibility for `next` only.
+				//
+				// This runs a second drift diff on a path where the apply
+				// guard already measured drift. Accepted deliberately: a
+				// refusal is rare and leaves the proposal open, and the guard's
+				// reading is not one uniform set across the conflict sites —
+				// the worktree lane widens it with a content-drift union that
+				// select would not refuse, and the kernel-conflict site keeps
+				// its reading local — so reusing it would either need a new
+				// field on every conflict site or report a "known refusal"
+				// that is not one. A second diff on a rare refusal is cheaper
+				// than a wrong selectable verdict.
 				selectable, _ := p.selectEligibility(ctx)
 				next = nextVerbsFor(p, selectable)
 			}
