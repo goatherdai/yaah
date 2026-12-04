@@ -176,11 +176,12 @@ func MatchJSONField(jsonStr, field string) string {
 
 // InlineJSON turns one line of JSON object text into the form the collapsed
 // display rows paint: `key: value · key: value`, braces and quotes gone,
-// fields in document order. Top-level members whose value is a nested object
-// or array are skipped rather than flattened. Anything else — plain text, a
-// truncated object, a top-level array — is returned unchanged, so callers
-// can pass any candidate line through without a pre-check: the cleanup
-// applies exactly when the line is a whole, valid JSON object.
+// fields in document order. A top-level member whose value is a nested
+// object or array renders as an elision that keeps the fact on the line —
+// `key: [N items]`, `key: {N fields}` — rather than flattening structure or
+// dropping the pair. Anything that is not a whole, valid JSON object — plain
+// text, a truncated object, a top-level array — is returned unchanged, so
+// callers can pass any candidate line through without a pre-check.
 //
 // This is the single owner of the JSON-to-one-line-display transform: the
 // collapsed tool block's args line (the engine abbreviates the raw arguments
@@ -206,27 +207,11 @@ func InlineJSON(line string) string {
 		if !ok {
 			return line
 		}
-		valTok, err := dec.Token()
-		if err != nil {
+		var val any
+		if err := dec.Decode(&val); err != nil {
 			return line
 		}
-		switch v := valTok.(type) {
-		case json.Delim:
-			// A nested object or array: skip the whole value rather than
-			// flatten it into a line it did not fit.
-			depth := 1
-			for depth > 0 {
-				t, err := dec.Token()
-				if err != nil {
-					return line
-				}
-				switch t {
-				case json.Delim('{'), json.Delim('['):
-					depth++
-				case json.Delim('}'), json.Delim(']'):
-					depth--
-				}
-			}
+		switch v := val.(type) {
 		case string:
 			parts = append(parts, key+": "+v)
 		case json.Number:
@@ -235,12 +220,36 @@ func InlineJSON(line string) string {
 			parts = append(parts, key+": "+strconv.FormatBool(v))
 		case nil:
 			parts = append(parts, key+": null")
+		case []any:
+			parts = append(parts, key+": "+inlineJSONArray(v))
+		case map[string]any:
+			parts = append(parts, key+": "+inlineJSONObject(v))
+		default:
+			return line
 		}
 	}
 	if len(parts) == 0 {
 		return line
 	}
 	return strings.Join(parts, " · ")
+}
+
+// inlineJSONArray summarizes a nested array value for a one-line display:
+// its size, never its contents.
+func inlineJSONArray(items []any) string {
+	if len(items) == 0 {
+		return "[]"
+	}
+	return fmt.Sprintf("[%d items]", len(items))
+}
+
+// inlineJSONObject summarizes a nested object value for a one-line display:
+// its size, never its contents.
+func inlineJSONObject(fields map[string]any) string {
+	if len(fields) == 0 {
+		return "{}"
+	}
+	return fmt.Sprintf("{%d fields}", len(fields))
 }
 
 // SubagentLabel builds a display label for a sub-agent from its role

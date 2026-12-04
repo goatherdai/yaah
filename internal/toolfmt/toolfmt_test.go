@@ -400,9 +400,24 @@ func TestInlineJSON(t *testing.T) {
 			want: "command: ls -la",
 		},
 		{
-			name: "nested-only object falls back unchanged",
-			in:   `{"questions":[{"header":"h"}]}`,
-			want: `{"questions":[{"header":"h"}]}`,
+			name: "nested array value elides to its size",
+			in:   `{"questions":[{"header":"h"},{"header":"i"}]}`,
+			want: "questions: [2 items]",
+		},
+		{
+			name: "nested object value elides to its size",
+			in:   `{"opts":{"a":1,"b":2}}`,
+			want: "opts: {2 fields}",
+		},
+		{
+			name: "empty nested values stay compact",
+			in:   `{"urls":[],"opts":{}}`,
+			want: "urls: [] · opts: {}",
+		},
+		{
+			name: "scalars render alongside elisions",
+			in:   `{"url":"https://a","urls":["https://a","https://b"],"n":2}`,
+			want: "url: https://a · urls: [2 items] · n: 2",
 		},
 		{
 			name: "truncated json falls back unchanged",
