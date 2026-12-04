@@ -262,7 +262,7 @@ func loadGitDeltaProposal(dir, repoPath string, mgr *goatherd.ScopeManager, root
 		return nil, "", fmt.Errorf("metadata id %q does not match its directory name", meta.ID)
 	}
 
-	if _, err := os.Stat(filepath.Join(dir, proposalSettled)); err == nil {
+	if _, err := os.Stat(filepath.Join(dir, ProposalSettled)); err == nil {
 		// The host write already happened; the crash happened between the
 		// marker and the removal. Consume the leftovers instead of
 		// resurrecting a proposal that could be applied twice.
@@ -273,7 +273,7 @@ func loadGitDeltaProposal(dir, repoPath string, mgr *goatherd.ScopeManager, root
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, "", fmt.Errorf("check settled marker: %w", err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, proposalApplying)); err == nil {
+	if _, err := os.Stat(filepath.Join(dir, ProposalApplying)); err == nil {
 		return nil, fmt.Sprintf("proposal %s: interrupted settlement marker present at %s — inspect the host tree and remove the artifact manually; not rehydrated", meta.ID, dir), nil
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, "", fmt.Errorf("check applying marker: %w", err)

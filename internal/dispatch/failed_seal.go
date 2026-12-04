@@ -173,11 +173,22 @@ func clearFailedSealArtifact(ctx context.Context, mgr *goatherd.ScopeManager, re
 		// The runtime's discard deliberately leaves the sandbox untouched.
 		// The host owns the worktree, so a consumed or discarded artifact
 		// must tear its scope down too.
-		if scope, ok := mgr.Get(h.ScopeID); ok {
-			if parent, ok := mgr.Get(p.parentID); ok {
-				if err := parent.Discard(scope); err != nil {
-					return fmt.Errorf("discard failed-seal worktree %s: %w", h.ScopeID, err)
-				}
+		scope, scopeOK := mgr.Get(h.ScopeID)
+		parent, parentOK := mgr.Get(p.parentID)
+		switch {
+		case scopeOK && parentOK:
+			if err := parent.Discard(scope); err != nil {
+				return fmt.Errorf("discard failed-seal worktree %s: %w", h.ScopeID, err)
+			}
+		default:
+			// A scope that owned the worktree is gone, so the sandbox cannot
+			// be torn down through it. If the worktree still stands on disk,
+			// teardown did NOT happen: return a stranded-path error (the
+			// caller records it and the handle stays inspectable) instead of
+			// silently skipping teardown and consuming the handle while the
+			// residue survives unreclaimable (yaah-8esy finding 3).
+			if wt := strandedWorkdir(p.workdir); wt != "" {
+				return &strandedWorktreeError{path: wt, reason: "the failed-seal scope that owned it is gone"}
 			}
 		}
 	}
@@ -195,6 +206,11 @@ func loadFailedSealProposals(reg *ProposalRegistry, mgr *goatherd.ScopeManager, 
 	var warnings []string
 	for _, h := range mgr.FailedSeals() {
 		if h.Stale || h.TranscriptInvalid {
+			// TODO(yaah-8esy PR-B): surface these unrecoverable-but-existing
+			// handles as discard-only entries in proposal list (where the
+			// artifact is inspectable), so they are discoverable rather than
+			// only a startup warning. Deferred from PR-A to keep this PR's
+			// diff to the honesty fixes; the handle stays on disk until then.
 			warnings = append(warnings, fmt.Sprintf("failed-seal artifact %s is not recoverable (stale=%v, transcript_invalid=%v)", h.ArtifactID, h.Stale, h.TranscriptInvalid))
 			continue
 		}

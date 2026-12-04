@@ -12,6 +12,8 @@
 // Decision table (janitor-plan.md §3):
 //
 //	terminal scope + settled proposal + dir on disk → settled-worktree (safe: teardown was missed; the work landed)
+//	settled proposal + unadopted worktree on disk   → stranded-settled (reclaimable once past the age threshold: the work landed, but the scope was never torn down and an unregistered path cannot serve a live scope)
+//	settled/interrupted proposal artifact dir       → proposal-artifact (settled: reclaimable past the age threshold; interrupted apply: reclaim only under force; an open proposal is never touched)
 //	active scope + any proposal state              → unsealed-residue (report-only: the scope is still usable — a settle fact is appended before teardown, so a failed teardown or refused adoption leaves active scopes that must not be reclaimed)
 //	sealed, never settled + dir on disk            → sealed-unsettled (report-only: work lives in the sealed delta, but the proposal may still be applied later)
 //	no proposal facts + dir on disk                → unsealed-residue (report-only: may hold the only copy of unmerged work)
@@ -45,13 +47,15 @@ import (
 type Kind string
 
 const (
-	KindSettledWorktree Kind = "settled-worktree" // terminal scope, proposal settled — the safe set
-	KindSealedUnsettled Kind = "sealed-unsettled" // sealed, never settled — report-only
-	KindUnsealedResidue Kind = "unsealed-residue" // active scope, or no lifecycle facts — report-only
-	KindScratch         Kind = "scratch"          // .yaah-scratch inside a settled worktree
-	KindMissing         Kind = "missing"          // recorded path is gone — informational
-	KindQuarantined     Kind = "quarantined"      // contradictory lifecycle — never touched
-	KindAdopted         Kind = "adopted"          // live scope's worktree — protected
+	KindSettledWorktree  Kind = "settled-worktree"  // terminal scope, proposal settled — the safe set
+	KindStrandedSettled  Kind = "stranded-settled"  // settled proposal, unadopted worktree on disk — reclaimable past the age threshold
+	KindProposalArtifact Kind = "proposal-artifact" // dir under .yaah/proposals — settled reclaimable age-gated, interrupted force-only
+	KindSealedUnsettled  Kind = "sealed-unsettled"  // sealed, never settled — report-only
+	KindUnsealedResidue  Kind = "unsealed-residue"  // active scope, or no lifecycle facts — report-only
+	KindScratch          Kind = "scratch"           // .yaah-scratch inside a settled worktree
+	KindMissing          Kind = "missing"           // recorded path is gone — informational
+	KindQuarantined      Kind = "quarantined"       // contradictory lifecycle — never touched
+	KindAdopted          Kind = "adopted"           // live scope's worktree — protected
 )
 
 // ScratchDirName is the confinement redirect directory the tools layer
@@ -195,7 +199,7 @@ func Classify(ctx context.Context, store *shepherdtrace.SQLiteTraceStore, report
 	// Orphans: terminal scope, worktree on disk. The proposal lifecycle
 	// decides between safe and report-only.
 	for _, o := range report.Orphans {
-		add(worktreeFinding(index, o.ScopeID, o.Path, o.Size, true))
+		add(worktreeFinding(index, o.ScopeID, o.Path, o.Repo, o.Size, true))
 	}
 
 	// Unadopted: the scope is not terminal and the path exists but is not a
@@ -204,7 +208,7 @@ func Classify(ctx context.Context, store *shepherdtrace.SQLiteTraceStore, report
 	// fact is appended before teardown), the scope may be mid-life: settled
 	// state alone never makes it reclaimable.
 	for _, u := range report.Unadopted {
-		add(worktreeFinding(index, u.ScopeID, u.Path, dirSize(u.Path), false))
+		add(worktreeFinding(index, u.ScopeID, u.Path, u.Repo, dirSize(u.Path), false))
 	}
 
 	// Missing: recorded path is gone. Nothing to clean; the report entry
@@ -229,7 +233,7 @@ func Classify(ctx context.Context, store *shepherdtrace.SQLiteTraceStore, report
 // confinement scratch) earns the safe verdict: recovery includes any
 // existing path for a terminal scope in Orphans, so provenance — not the
 // trace alone — must confirm the directory is the dispatch-created worktree.
-func worktreeFinding(index lifecycleIndex, scopeID, path string, size int64, terminal bool) Finding {
+func worktreeFinding(index lifecycleIndex, scopeID, path, repo string, size int64, terminal bool) Finding {
 	state := index.stateFor(scopeID)
 	proposalID := index.idFor(scopeID)
 	f := Finding{
@@ -247,8 +251,31 @@ func worktreeFinding(index lifecycleIndex, scopeID, path string, size int64, ter
 		// mid-life. Only a scope recovery classified as done (Orphans) whose
 		// directory is verifiably the dispatch worktree is reclaimable.
 		if !f.Terminal {
+			// Not terminal, but the settle fact is recorded: the work landed
+			// and the scope was never torn down. Recovery puts such a path in
+			// Unadopted precisely because it is NOT a registered worktree — no
+			// live scope can settle through it. If it still looks like the
+			// dispatch worktree, it is a stranded settled worktree: reclaimable
+			// once past the age threshold (the collector re-verifies ownership
+			// and liveness before deleting), report-first otherwise.
+			if looksLikeWorktree(path) {
+				f.Kind = KindStrandedSettled
+				// Reclaimable only when provenance is proven: the collector
+				// refuses to delete a worktree whose repository it cannot name,
+				// so an unprovable stranded worktree must not inflate the
+				// report's reclaimable total (yaah-8esy review, F4).
+				f.SafeToDelete = repo != ""
+				if f.SafeToDelete {
+					f.Reason = fmt.Sprintf("proposal %s settled but its worktree was never torn down and is no longer a registered worktree — reclaimable once past the age threshold",
+						proposalName(proposalID, scopeID))
+				} else {
+					f.Reason = fmt.Sprintf("proposal %s settled but its worktree was never torn down and is no longer a registered worktree, with no recorded repository — report-only (cannot verify provenance)",
+						proposalName(proposalID, scopeID))
+				}
+				return f
+			}
 			f.Kind = KindUnsealedResidue
-			f.Reason = "proposal settled, but the scope is not terminal — an active scope is never reclaimable"
+			f.Reason = "proposal settled, but the scope is not terminal and this directory does not look like a dispatch worktree — treating as unverified, do not reclaim"
 			return f
 		}
 		if looksLikeWorktree(path) {
@@ -301,16 +328,18 @@ func looksLikeWorktree(path string) bool {
 }
 
 // ScanScratch reports the confinement scratch directories inside the
-// SETTLED worktrees of an existing classification. Restricted to findings
-// the janitor already owns: an occupant that recovery classified as
-// unadopted may be unrelated (a home directory, an unmerged worktree of
-// its own), and its scratch must not inherit the safe verdict. Separate
-// from Classify so callers can show the breakdown inside a settled
-// worktree's bytes.
+// SETTLED worktrees of an existing classification — both terminal settled
+// orphans and stranded settled-but-unadopted worktrees (the work landed, so
+// the scratch inside either is disposable). Restricted to findings the
+// janitor already owns: an occupant that recovery classified as unadopted may
+// be unrelated (a home directory, an unmerged worktree of its own), and its
+// scratch must not inherit the safe verdict unless the finding proved it a
+// settled worktree. Separate from Classify so callers can show the breakdown
+// inside a settled worktree's bytes.
 func ScanScratch(findings []Finding) []Finding {
 	var out []Finding
 	for _, f := range findings {
-		if f.Kind != KindSettledWorktree || f.Path == "" {
+		if (f.Kind != KindSettledWorktree && f.Kind != KindStrandedSettled) || f.Path == "" {
 			continue
 		}
 		scratch := filepath.Join(f.Path, ScratchDirName)
@@ -329,6 +358,109 @@ func ScanScratch(findings []Finding) []Finding {
 			SafeToDelete: false,
 			Reason:       "confinement redirect inside a settled worktree: housekeeping writes (build caches, temp), scrubbed at seal on the normal path",
 		})
+	}
+	sortFindings(out)
+	return out
+}
+
+// Proposal artifact directory layout. A container proposal lives at
+// <repo>/.yaah/proposals/<id>/ and is removed on settlement; a crash or a
+// failed removal leaves it behind, invisible to the worktree machinery. The
+// marker names come from the dispatch lane (dispatch.ProposalSettled /
+// ProposalApplying) so the two classifiers cannot silently desync.
+const (
+	proposalArtifactsSubdir = ".yaah"
+	proposalArtifactsDir    = "proposals"
+	proposalSettledMarker   = dispatch.ProposalSettled
+	proposalApplyingMarker  = dispatch.ProposalApplying
+)
+
+// artifactState is the safety verdict for one proposal artifact directory.
+type artifactState int
+
+const (
+	artifactOpen        artifactState = iota // an open proposal — never touched
+	artifactSettled                          // host write landed; the directory removal was missed
+	artifactInterrupted                      // interrupted apply; the host tree may carry partial writes
+)
+
+// classifyProposalArtifact reads the marker files that decide an artifact
+// directory's fate: a settled marker means the host write landed (the
+// directory removal was merely missed) and wins even when an applying marker
+// lingers. A completed container settle removes applying.json only on the
+// failure path; the final os.RemoveAll is what clears both, so residue from a
+// failed removal carries BOTH markers. An applying marker with no settled one
+// is a genuinely interrupted apply; no marker means a live, open proposal.
+// This mirrors the production rehydrate classifier
+// (internal/dispatch/proposal_rehydrate.go), which checks settled first.
+func classifyProposalArtifact(dir string) artifactState {
+	if _, err := os.Stat(filepath.Join(dir, proposalSettledMarker)); err == nil {
+		return artifactSettled
+	}
+	if _, err := os.Stat(filepath.Join(dir, proposalApplyingMarker)); err == nil {
+		return artifactInterrupted
+	}
+	return artifactOpen
+}
+
+// ScanProposalArtifacts reports the container-proposal artifact directories
+// under repoPath/.yaah/proposals that are residue: a settled artifact whose
+// directory removal was missed, or an interrupted apply left by a crash. An
+// open proposal (neither marker) belongs to the proposal registry, not the
+// janitor, and is skipped. A settled artifact is reclaimable once past the age
+// threshold; an interrupted one is reclaimable only under force, because the
+// host tree may already carry partial writes (yaah-8esy finding 2).
+func ScanProposalArtifacts(repoPath string) []Finding {
+	if strings.TrimSpace(repoPath) == "" {
+		return nil
+	}
+	root := filepath.Join(repoPath, proposalArtifactsSubdir, proposalArtifactsDir)
+	// Symlink-safe scan root: a .yaah/proposals (or a parent) that resolves
+	// outside the repository must not be traversed — reading entries there
+	// would leak an outside listing and surface paths a delete-time guard then
+	// has to refuse. Resolve the repository and the root; an unresolvable root
+	// (absent) or one escaping the repository is not scanned.
+	repoReal, rerr := filepath.EvalSymlinks(filepath.Clean(repoPath))
+	if rerr != nil {
+		return nil
+	}
+	rootReal, rerr := filepath.EvalSymlinks(root)
+	if rerr != nil {
+		return nil // absent or unresolvable: nothing to report, not an error
+	}
+	if !withinDir(repoReal, rootReal) {
+		return nil // the artifact root escapes the repository — refuse to scan
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil // absent or unreadable: nothing to report, not an error
+	}
+	var out []Finding
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		dir := filepath.Join(root, e.Name())
+		// A symlinked entry (or anything resolving outside the root) is not our
+		// residue: skip it so the scan never reports a path a delete must
+		// refuse.
+		if dirReal, derr := filepath.EvalSymlinks(dir); derr != nil || !withinDir(rootReal, dirReal) {
+			continue
+		}
+		f := Finding{Kind: KindProposalArtifact, Path: dir, ModTime: modTime(dir)}
+		switch classifyProposalArtifact(dir) {
+		case artifactSettled:
+			f.Bytes = dirSize(dir)
+			f.SafeToDelete = true
+			f.Reason = "settled proposal artifact — the host write landed but the directory removal was missed; reclaimable once past the age threshold"
+		case artifactInterrupted:
+			f.Bytes = dirSize(dir)
+			f.SafeToDelete = false
+			f.Reason = "interrupted settlement — the host tree may carry partial writes; inspect it before reclaiming (force only)"
+		default:
+			continue // open proposal: never residue
+		}
+		out = append(out, f)
 	}
 	sortFindings(out)
 	return out

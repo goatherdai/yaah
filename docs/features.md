@@ -444,9 +444,11 @@ re-checking its label and task state.
 `yaah doctor` runs the same scan.
 
 For bulk residue, `yaah janitor scan` classifies stranded worktrees, scratch,
-and containers read-only, and `yaah janitor run` reclaims the safe set —
-scratch always, settled worktrees only once
-`agents.default.janitor.settled_worktree_age` has elapsed. See
+proposal artifact directories, and containers read-only, and `yaah janitor run`
+reclaims the safe set — scratch always, and settled or stranded worktrees plus
+settled proposal artifacts only once
+`agents.default.janitor.settled_worktree_age` has elapsed (interrupted
+artifacts are force-only). See
 [configuration.md](./configuration.md#janitor).
 
 ## Providers

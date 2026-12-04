@@ -381,7 +381,7 @@ rather than retrying a request that cannot succeed.
 | `prune_min_reclaim` | 500 | Minimum net tokens required to commit a soft-prune |
 | `prune_min_turns` | 2 | Recent turns always kept by soft-prune |
 | `prune_pressure_fraction` | 0.35 | Share of `context_window` the request payload must reach before soft-prune is considered at all (0 = default, negative = gate disabled). Keep it **below** `compaction_threshold`: compaction runs earlier in the pipeline and reclaims first, so a fraction at or above that threshold means pruning never fires |
-| `janitor.settled_worktree_age` | `""` (disabled) | How long a settled worktree must be untouched before `yaah janitor run` reclaims it (a duration, e.g. `168h`). Empty disables worktree reclamation — only scratch is swept. See [Janitor](#janitor) |
+| `janitor.settled_worktree_age` | `""` (disabled) | How long a settled worktree or settled proposal artifact must be untouched before `yaah janitor run` reclaims it (a duration, e.g. `168h`). Empty disables worktree and settled-artifact reclamation — only scratch is swept. See [Janitor](#janitor) |
 | `supervisor` | on by default | Advisory supervision rules; see the supervision table below |
 
 The trace keys were renamed from `shepherd_trace{,_path}` to `goatherd_trace{,_path}` in the goatherd naming pass; the old spellings still resolve (new values win) and emit a one-time deprecation warning.
@@ -1327,13 +1327,26 @@ the state, never the target (a URL, command or file path).
 
 `yaah janitor` reclaims the residue a retained dispatch leaves behind.
 `yaah janitor scan` classifies and reports it read-only; `yaah janitor run`
-reclaims the safe set. Scratch is always swept. Settled worktrees are reclaimed
-only when `agents.default.janitor.settled_worktree_age` is set to a duration
-(e.g. `168h`) and the worktree has been untouched for that long — an empty
-value disables worktree reclamation entirely, because a landed delta deserves a
-human-review window before its shadow is swept. `yaah doctor` runs the same
-scan. For a single, verified leftover use `yaah goatherd prune <path>` or
-`yaah goatherd prune-container <id>` instead.
+reclaims the safe set. Scratch is always swept. Worktrees and settled proposal
+artifacts are reclaimed only when `agents.default.janitor.settled_worktree_age`
+is set to a duration (e.g. `168h`) and the path has been untouched for that
+long — an empty value disables that reclamation entirely, because a landed
+delta deserves a human-review window before its shadow is swept. Two worktree
+classes qualify: a terminal scope whose worktree was never torn down, and a
+stranded settled proposal whose worktree is no longer a registered worktree
+(reclaimable only when its repository is known — provenance is required).
+
+Container-lane proposal artifact directories under `.yaah/proposals/` are
+classified by marker: a settled artifact (the host write landed, only the
+directory removal was missed) is reclaimable past the age threshold; an
+interrupted apply (`applying.json` with no settled marker) is force-only,
+because the host tree may already carry partial writes; an open proposal (no
+marker) is never touched. `janitor run --force` bypasses the age threshold and
+enables interrupted-artifact reclamation, but it still refuses an applying
+marker fresh enough to belong to a running settlement — do not run `--force`
+alongside an active dispatch settlement; stop dispatch work first. `yaah
+doctor` runs the same scan. For a single, verified leftover use `yaah goatherd
+prune <path>` or `yaah goatherd prune-container <id>` instead.
 
 ```yaml
 agents:

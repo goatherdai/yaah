@@ -13,6 +13,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	shepherdtrace "github.com/goatherdai/goatherd-kernel"
+
 	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/janitor"
@@ -51,7 +53,7 @@ var janitorScanCmd = &cobra.Command{
 
 var janitorRunCmd = &cobra.Command{
 	Use:   "run",
-	Short: "Reclaim the safe residue set: scratch always, settled worktrees past the age threshold",
+	Short: "Reclaim the safe residue set: scratch always, worktrees and settled artifacts past the age threshold",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		dryRun, _ := cmd.Flags().GetBool("dry-run")
@@ -71,103 +73,161 @@ func janitorScan(ctx context.Context) (*janitor.Report, func(), error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("janitor: load config: %w", err)
 	}
-	traceCfg := cfg.Agent.Default.TraceStoreConfig()
-	if traceCfg.IsSQLite() {
-		if _, statErr := os.Stat(traceCfg.DSN); errors.Is(statErr, os.ErrNotExist) {
-			return &janitor.Report{GeneratedAt: time.Now()}, nil, nil
-		}
-	}
-	store, err := tracestore.OpenReadOnly(traceCfg)
-	if err != nil {
-		return nil, nil, fmt.Errorf("janitor: trace store (%s): %w", traceCfg.Describe(), err)
-	}
-	cleanup := func() { store.Close(context.Background()) }
-
 	repoPath := cfg.Agent.Default.RetainedRepoPath
 	if repoPath == "" {
 		repoPath, _ = os.Getwd()
 	}
-	_, registry, rerr := recovery.Recover(ctx, store, repoPath, true, nil)
-	if rerr != nil {
-		return nil, cleanup, fmt.Errorf("janitor: recovery: %w", rerr)
-	}
+	traceCfg := cfg.Agent.Default.TraceStoreConfig()
 
-	report, err := janitor.Classify(ctx, store, registry)
-	if err != nil {
-		return nil, cleanup, fmt.Errorf("janitor: classify: %w", err)
+	// A missing SQLite trace store only removes the trace-derived worktree
+	// classification; proposal artifacts are filesystem-only residue and are
+	// still scanned. A present store classifies both.
+	cleanup := func() {}
+	var report *janitor.Report
+	var store *shepherdtrace.SQLiteTraceStore
+	registry := &recovery.Report{}
+	if traceCfg.IsSQLite() {
+		if _, statErr := os.Stat(traceCfg.DSN); errors.Is(statErr, os.ErrNotExist) {
+			report = &janitor.Report{GeneratedAt: time.Now()}
+		}
 	}
-	report.Findings = append(report.Findings, janitor.ScanScratch(report.Findings)...)
+	if report == nil {
+		store, err = tracestore.OpenReadOnly(traceCfg)
+		if err != nil {
+			return nil, nil, fmt.Errorf("janitor: trace store (%s): %w", traceCfg.Describe(), err)
+		}
+		cleanup = func() { store.Close(context.Background()) }
+		_, registry, err = recovery.Recover(ctx, store, repoPath, true, nil)
+		if err != nil {
+			return nil, cleanup, fmt.Errorf("janitor: recovery: %w", err)
+		}
+		report, err = janitor.Classify(ctx, store, registry)
+		if err != nil {
+			return nil, cleanup, fmt.Errorf("janitor: classify: %w", err)
+		}
+		report.Findings = append(report.Findings, janitor.ScanScratch(report.Findings)...)
+	}
+	report.Findings = append(report.Findings, janitor.ScanProposalArtifacts(repoPath)...)
 	sort.Slice(report.Findings, func(i, j int) bool {
 		if report.Findings[i].Kind != report.Findings[j].Kind {
 			return report.Findings[i].Kind < report.Findings[j].Kind
 		}
 		return report.Findings[i].Path < report.Findings[j].Path
 	})
-	// Classify totals: the worktree finding already owns the scratch bytes
-	// inside it, so scratch findings are breakdown, not a second claim —
-	// skip them in the totals entirely (they carry no SafeToDelete).
+
+	// Totals. TotalBytes is all residue (what the listing shows).
+	// ReclaimableBytes is what `janitor run` would actually reclaim non-force:
+	// the age-aware safe set from the collector, NOT every SafeToDelete finding
+	// — a settled artifact or worktree is listed residue but only reclaimable
+	// once past the configured settled_worktree_age, and never when that gate
+	// is disabled (yaah-8esy Robin r3). SafeToDelete is re-derived from that
+	// same set so each finding's verdict and the reclaimable-now total agree.
+	sweepOpts, err := janitorSweepOptions(cfg, false)
+	if err != nil {
+		return nil, cleanup, err
+	}
+	collector := janitor.NewCollector(store, registry, repoPath, sweepOpts)
+	targets, terr := collector.Targets(ctx)
+	if terr != nil {
+		return nil, cleanup, fmt.Errorf("janitor: classify: %w", terr)
+	}
+	reclaimable := make(map[string]bool, len(targets))
 	report.ReclaimableBytes, report.TotalBytes = 0, 0
-	for _, f := range report.Findings {
+	for _, t := range targets {
+		reclaimable[t.Path] = true
+		report.ReclaimableBytes += t.Bytes
+	}
+	// The worktree finding already owns the scratch bytes inside it, so
+	// scratch findings are breakdown, not a second claim — skip them in the
+	// totals entirely. Every other finding is total residue; its SafeToDelete
+	// verdict follows run's age-aware safe set.
+	for i := range report.Findings {
+		f := &report.Findings[i]
 		if f.Kind == janitor.KindScratch {
 			continue
 		}
 		report.TotalBytes += f.Bytes
-		if f.SafeToDelete {
-			report.ReclaimableBytes += f.Bytes
-		}
+		f.SafeToDelete = reclaimable[f.Path]
 	}
 	return report, cleanup, nil
 }
 
-// janitorRun reclaims the safe set: scratch directories always, settled
-// worktrees only past the configured age threshold (a settled worktree is
-// a landed delta's shadow — the age gate is the human-review window). The
-// dry-run flag reports what would go; force lifts the age gate for
-// deliberate same-day cleanup.
+// janitorSweepOptions builds the sweep options from config, validating the
+// configured age once so `scan` and `run` share the same gate: a scan's
+// reclaimable-now total must equal what a non-force run would reclaim. A
+// negative duration is a config error, not "reclaim immediately".
+func janitorSweepOptions(cfg *config.Config, force bool) (janitor.SweepOptions, error) {
+	var opts janitor.SweepOptions
+	if cfg.Agent.Default.Janitor.SettledWorktreeAge != "" {
+		d, derr := time.ParseDuration(cfg.Agent.Default.Janitor.SettledWorktreeAge)
+		if derr != nil {
+			return opts, fmt.Errorf("janitor: settled_worktree_age %q: %w", cfg.Agent.Default.Janitor.SettledWorktreeAge, derr)
+		}
+		// A negative duration is a config error, not "reclaim immediately":
+		// refuse it loudly instead of silently disabling the review window.
+		if d < 0 {
+			return opts, fmt.Errorf("janitor: settled_worktree_age %q is negative; use 0 or omit to disable worktree reclamation", cfg.Agent.Default.Janitor.SettledWorktreeAge)
+		}
+		opts.SettledWorktreeAge = d
+	}
+	opts.Force = force
+	return opts, nil
+}
+
+// janitorRun reclaims the safe set: scratch directories always; settled
+// worktrees and settled proposal artifacts only past the configured age
+// threshold (a settled worktree is a landed delta's shadow, and a settled
+// artifact a landed host write whose removal was missed — the age gate is the
+// human-review window). Interrupted proposal artifacts are reclaimed only
+// under force, and only once their applying marker is stale (the liveness
+// guard against racing a live settlement); force otherwise just lifts the age
+// gate for deliberate same-day cleanup. Proposal artifacts need no trace
+// store, so a missing store still reclaims them.
 func janitorRun(ctx context.Context, w io.Writer, dryRun, force bool) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("janitor: load config: %w", err)
 	}
-	traceCfg := cfg.Agent.Default.TraceStoreConfig()
-	if traceCfg.IsSQLite() {
-		if _, statErr := os.Stat(traceCfg.DSN); errors.Is(statErr, os.ErrNotExist) {
-			fmt.Fprintln(w, "no trace store — nothing to reclaim.")
-			return nil
-		}
-	}
-	store, err := tracestore.OpenReadOnly(traceCfg)
-	if err != nil {
-		return fmt.Errorf("janitor: trace store (%s): %w", traceCfg.Describe(), err)
-	}
-	defer store.Close(context.Background())
-
 	repoPath := cfg.Agent.Default.RetainedRepoPath
 	if repoPath == "" {
 		repoPath, _ = os.Getwd()
 	}
-	_, registry, rerr := recovery.Recover(ctx, store, repoPath, true, nil)
-	if rerr != nil {
-		return fmt.Errorf("janitor: recovery: %w", rerr)
-	}
 
 	// Always validate the configured duration — force lifts the age
-	// gate, it does not excuse a malformed or negative config value.
-	var opts janitor.SweepOptions
-	if cfg.Agent.Default.Janitor.SettledWorktreeAge != "" {
-		d, derr := time.ParseDuration(cfg.Agent.Default.Janitor.SettledWorktreeAge)
-		if derr != nil {
-			return fmt.Errorf("janitor: settled_worktree_age %q: %w", cfg.Agent.Default.Janitor.SettledWorktreeAge, derr)
-		}
-		// A negative duration is a config error, not "reclaim
-		// immediately": refuse it loudly instead of silently
-		// disabling the review window.
-		if d < 0 {
-			return fmt.Errorf("janitor: settled_worktree_age %q is negative; use 0 or omit to disable worktree reclamation", cfg.Agent.Default.Janitor.SettledWorktreeAge)
-		}
-		opts.SettledWorktreeAge = d
+	// gate, it does not excuse a malformed or negative config value. The same
+	// gate drives `scan`, so a scan's reclaimable-now total matches a non-force
+	// run (janitorSweepOptions).
+	opts, err := janitorSweepOptions(cfg, force)
+	if err != nil {
+		return err
 	}
-	opts.Force = force
+
+	// The trace store supplies the worktree lifecycle classification. When the
+	// SQLite store is absent that part is unavailable, but proposal artifacts
+	// are filesystem-only residue and are still reclaimed — the collector
+	// skips the trace-derived worktree pass for a nil store and scans the
+	// artifact directory directly.
+	traceCfg := cfg.Agent.Default.TraceStoreConfig()
+	var store *shepherdtrace.SQLiteTraceStore
+	registry := &recovery.Report{}
+	hasStore := true
+	if traceCfg.IsSQLite() {
+		if _, statErr := os.Stat(traceCfg.DSN); errors.Is(statErr, os.ErrNotExist) {
+			hasStore = false
+		}
+	}
+	if hasStore {
+		store, err = tracestore.OpenReadOnly(traceCfg)
+		if err != nil {
+			return fmt.Errorf("janitor: trace store (%s): %w", traceCfg.Describe(), err)
+		}
+		defer store.Close(context.Background())
+		_, registry, err = recovery.Recover(ctx, store, repoPath, true, nil)
+		if err != nil {
+			return fmt.Errorf("janitor: recovery: %w", err)
+		}
+	}
+
 	collector := janitor.NewCollector(store, registry, repoPath, opts)
 
 	targets, err := collector.Targets(ctx)
@@ -207,8 +267,8 @@ func janitorRun(ctx context.Context, w io.Writer, dryRun, force bool) error {
 
 	res := collector.Execute(ctx, targets)
 	janitor.LogResult(res)
-	fmt.Fprintf(w, "reclaimed %s: %d worktree(s), %d scratch dir(s)",
-		humanBytes(res.ReclaimedBytes), res.DeletedWorktrees, res.DeletedScratch)
+	fmt.Fprintf(w, "reclaimed %s: %d worktree(s), %d scratch dir(s), %d artifact dir(s)",
+		humanBytes(res.ReclaimedBytes), res.DeletedWorktrees, res.DeletedScratch, res.DeletedArtifacts)
 	if len(res.Failed) > 0 {
 		// Incomplete reclamation is a failure for automation: exit
 		// non-zero so scripts and supervisors see it.
@@ -252,13 +312,15 @@ func printJanitorReport(w io.Writer, report *janitor.Report) {
 	}
 
 	order := map[janitor.Kind]int{
-		janitor.KindScratch:         0,
-		janitor.KindSettledWorktree: 1,
-		janitor.KindSealedUnsettled: 2,
-		janitor.KindUnsealedResidue: 3,
-		janitor.KindAdopted:         4,
-		janitor.KindMissing:         5,
-		janitor.KindQuarantined:     6,
+		janitor.KindScratch:          0,
+		janitor.KindSettledWorktree:  1,
+		janitor.KindStrandedSettled:  2,
+		janitor.KindProposalArtifact: 3,
+		janitor.KindSealedUnsettled:  4,
+		janitor.KindUnsealedResidue:  5,
+		janitor.KindAdopted:          6,
+		janitor.KindMissing:          7,
+		janitor.KindQuarantined:      8,
 	}
 	sorted := make([]janitor.Finding, len(report.Findings))
 	copy(sorted, report.Findings)
@@ -277,9 +339,9 @@ func printJanitorReport(w io.Writer, report *janitor.Report) {
 		fmt.Fprintf(w, "  %-12s [%s] %10s  %s\n    scope %s — %s\n",
 			f.Kind, verdict, humanBytes(f.Bytes), f.Path, scopeOrDash(f.ScopeID), f.Reason)
 	}
-	fmt.Fprintf(w, "\ntotal residue: %s — reclaimable now: %s (scratch + settled worktrees)\n",
+	fmt.Fprintf(w, "\ntotal residue: %s — reclaimable now: %s (scratch; worktrees and settled artifacts past the age threshold)\n",
 		humanBytes(report.TotalBytes), humanBytes(report.ReclaimableBytes))
-	fmt.Fprintln(w, "reclamation (`janitor run`) is a later phase; nothing was deleted.")
+	fmt.Fprintln(w, "scan is read-only; nothing was deleted. Use `yaah janitor run` to reclaim the safe set.")
 }
 
 func scopeOrDash(scopeID string) string {

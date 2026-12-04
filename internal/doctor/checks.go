@@ -1028,7 +1028,7 @@ func CheckGoatherd(cfg *config.Config, cfgErr error) Check {
 			age = parsed
 		}
 	}
-	if n, totalBytes := janitorReclaimable(context.Background(), store, report, age); n > 0 {
+	if n, totalBytes := janitorReclaimable(context.Background(), store, report, repoPath, age); n > 0 {
 		warns = append(warns, fmt.Sprintf("%d reclaimable residue target(s) (%s): run `yaah janitor scan`", n, humanBytesDoctor(totalBytes)))
 	}
 	if len(warns) > 0 {
@@ -1039,25 +1039,38 @@ func CheckGoatherd(cfg *config.Config, cfgErr error) Check {
 }
 
 // janitorReclaimable classifies the recovery report into reclaimable
-// residue (settled worktrees past teardown + their scratch). The doctor
-// never deletes: it reports the count and bytes so the operator knows the
-// sweep is pending. Classification failure is non-fatal — the doctor's
-// tracing row is about the store, not the janitor.
-func janitorReclaimable(ctx context.Context, store *shepherdtrace.SQLiteTraceStore, report *recovery.Report, age time.Duration) (targets int, totalBytes int64) {
+// residue (settled worktrees past teardown + their scratch, and settled
+// proposal artifact directories). The doctor never deletes: it reports the
+// count and bytes so the operator knows the sweep is pending. Classification
+// failure is non-fatal — the doctor's tracing row is about the store, not the
+// janitor.
+func janitorReclaimable(ctx context.Context, store *shepherdtrace.SQLiteTraceStore, report *recovery.Report, repoPath string, age time.Duration) (targets int, totalBytes int64) {
 	defer func() {
 		if r := recover(); r != nil {
 			targets, totalBytes = 0, 0 // classification must never crash the doctor
 		}
 	}()
-	// repoPath is needed for the collector's registry checks; the doctor
-	// resolved it before recovery and passed the report, but not the path.
-	// Re-derive from the orphans themselves: the first orphan's repo is
-	// the target repository for every worktree in the report.
-	repoPath := ""
-	for _, o := range report.Orphans {
-		if o.Repo != "" {
-			repoPath = o.Repo
-			break
+	// repoPath is the collector's target repository, needed for both the
+	// registry liveness checks and the proposal-artifact scan. The caller
+	// passes the resolved retained repo path so the scan runs even with an
+	// empty Orphans bucket — a repo with only stranded settled worktrees or
+	// proposal-artifact residue still has reclaimable residue the doctor must
+	// surface. Fall back to a recorded repo from the report when the caller has
+	// none.
+	if repoPath == "" {
+		for _, o := range report.Orphans {
+			if o.Repo != "" {
+				repoPath = o.Repo
+				break
+			}
+		}
+	}
+	if repoPath == "" {
+		for _, u := range report.Unadopted {
+			if u.Repo != "" {
+				repoPath = u.Repo
+				break
+			}
 		}
 	}
 	if repoPath == "" {
