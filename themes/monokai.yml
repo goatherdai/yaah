@@ -120,6 +120,7 @@ tool_colors:
   toolbelt: "#ae81ff"
   background_process: "#ae81ff"
   # workflow / dispatch — cyan (matches workflow_pane_border)
+  delegate: "#66d9ef"
   subagent_jobs: "#66d9ef"
   workflow_run: "#66d9ef"
   workflow_list: "#66d9ef"

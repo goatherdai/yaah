@@ -560,9 +560,9 @@ Files: `cmd/yaah/tui.go`, `internal/tui/proxy.go`, `internal/tui/blocks.go`, `in
 
 The Subagents pane shows only running sub-agent work; terminal blocks are
 pruned from it. The conversation keeps the durable trace of a dispatch: a
-delegate call appends a one-line marker pair (start line naming the role,
-end line naming what settled — `internal/tui/delegate_marker.go`).
-`SubAgentStartEvent` calls `AddSubAgentStart`,
+delegate call renders as a standard tool block (icon, indented, drawn once
+at start and settled in place at end — the same path every other tool
+takes). `SubAgentStartEvent` calls `AddSubAgentStart`,
 which appends a `subagent.Block` to `App.subAgents`. `SubAgentEndEvent`
 calls `AddSubAgentEnd` (or `AddSubAgentError`) and finds the block by
 `SubAgentID` to transition it in place. `backgroundjobs.Format` renders the

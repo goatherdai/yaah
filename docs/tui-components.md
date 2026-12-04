@@ -33,8 +33,8 @@ The app is a `Pages → Flex` hierarchy owned by the `App` struct in
 
 The Subagents pane shows only running sub-agent work and collapses when no
 sub-agent is running; the durable trace of a dispatch lives in the
-conversation as a one-line delegate marker pair (start and end,
-`internal/tui/delegate_marker.go`).
+conversation as the delegate call's own tool block, rendered and settled in
+place exactly like any other tool.
 
 The bottom three rows are **dedicated**:
 

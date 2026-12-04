@@ -123,6 +123,7 @@ func newToolColors() map[string]string {
 		"checksum":               "#00ffff",
 		"copy":                   "#ffff00",
 		"copy_tree":              "#ffff00",
+		"delegate":               "#cc99ff",
 		"find":                   "#ff8c00",
 		"mcp":                    "#cc99ff",
 		"mkdir":                  "#ffff00",

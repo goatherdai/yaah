@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/observability"
+	"github.com/goatherdai/yaah/internal/textclip"
+	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/tui/components/reasoning"
 	"github.com/goatherdai/yaah/internal/tui/components/subagent"
 	"github.com/goatherdai/yaah/internal/tui/components/toolblock"
@@ -16,8 +18,7 @@ import (
 // through the model's mutators, which bump the item's generation and
 // mark the model for a full repaint. Sub-agents are not transcript
 // items; they render in their own pane as running work, and their
-// durable conversation trace is the delegate marker pair
-// (delegate_marker.go).
+// dispatch renders as the delegate call's own tool block.
 
 // AddReasoningBlock creates a reasoning block and appends it to the
 // transcript. The block is created DONE: this API appends content that is
@@ -113,11 +114,35 @@ func (t *App) AddToolStart(key, name, args string) {
 	t.addToolStart(t.turnGen.Load(), key, name, args, "")
 }
 
+// argsDisplayRunes bounds the collapsed row's args line. The engine's own
+// abbreviation clips the raw JSON to 80 runes; the cleaned-up one-line form
+// is derived from the FULL arguments and clipped to the same budget, so a
+// long delegate prompt reads as its leading facts instead of an
+// ever-growing row.
+const argsDisplayRunes = 80
+
+// displayArgs builds the collapsed row's args line from the call's full
+// argument JSON when it is available. The engine's abbreviated Args is a
+// rune-clipped PREFIX of the raw JSON — a long call's abbreviation is no
+// longer valid JSON, and InlineJSON deliberately passes invalid JSON
+// through — so deriving from Args would paint raw braces for exactly the
+// long calls the cleanup exists for (Robin #659 r1). Without full
+// arguments (the keyless AddToolStart path, a test dispatch) the
+// abbreviation itself is cleaned as far as it can be.
+func displayArgs(args, rawArgs string) string {
+	if rawArgs != "" {
+		return textclip.HeadRunes(toolfmt.InlineJSON(rawArgs), argsDisplayRunes, "…")
+	}
+	return toolfmt.InlineJSON(args)
+}
+
 // addToolStart is AddToolStart for a specific turn, used by the event path where
 // the generation is captured when the event is handled rather than when the
 // queued update runs. rawArgs is the call's full arguments; args is their
-// abbreviated display form.
+// abbreviated display form, cleaned up here so the collapsed row paints facts
+// (key · value), not the raw JSON the engine abbreviated.
 func (t *App) addToolStart(gen uint64, key, name, args, rawArgs string) {
+	args = displayArgs(args, rawArgs)
 	t.flushPendingTokens()
 	tb := toolblock.New(key, name, args, t.Theme)
 	tb.SetRawArgs(rawArgs)
@@ -252,7 +277,7 @@ func (t *App) sweepTurn(gen uint64) int {
 
 // AddSubAgentStart adds a sub-agent to the dedicated Subagents pane. The
 // pane shows only running work; the conversation's durable record of the
-// dispatch is the delegate marker pair (delegate_marker.go).
+// dispatch is the delegate call's own tool block.
 func (t *App) AddSubAgentStart(id, role, task, world string) {
 	sb := subagent.New(id, role, task)
 	sb.SetWorld(world)

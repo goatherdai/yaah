@@ -102,6 +102,7 @@ tool_colors:
   powershell: "#2ee2fa"
   plan: "#2ee2fa"
   list_subagents: "#2ee2fa"
+  delegate: "#2ee2fa"
   subagent_jobs: "#2ee2fa"
   workflow_run: "#2ee2fa"
   workflow_list: "#2ee2fa"

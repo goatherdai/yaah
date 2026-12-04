@@ -7,12 +7,15 @@
 package toolfmt
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/textclip"
 )
 
 var grepMatchRe = regexp.MustCompile(`^\d+:`)
@@ -60,13 +63,21 @@ func Summary(toolName, toolArgs, content string) string {
 	case "delegate":
 		role := MatchJSONField(toolArgs, "role")
 		desc := MatchJSONField(toolArgs, "description")
-		return SubagentLabel(role, desc)
+		label := SubagentLabel(role, desc)
+		if suffix := delegateStatusSuffix(content); suffix != "" {
+			label += " — " + suffix
+		}
+		return label
 	default:
 		firstLine, _, _ := strings.Cut(strings.TrimSpace(content), "\n")
-		if len(firstLine) > 80 {
-			return firstLine[:77] + "..."
-		}
-		return firstLine
+		// A result that is itself a JSON object (an MCP tool's payload,
+		// a status line) renders through the same one-line display form
+		// the args use, so the fallback summary carries facts rather
+		// than braces. The clip is rune-based — InlineJSON decodes
+		// escaped and multi-byte characters, and a byte cut there would
+		// split a rune and emit invalid UTF-8.
+		firstLine = InlineJSON(firstLine)
+		return textclip.HeadRunesWithin(firstLine, 80, "...")
 	}
 }
 
@@ -166,6 +177,139 @@ func MatchJSONField(jsonStr, field string) string {
 		return match[1]
 	}
 	return ""
+}
+
+// InlineJSON turns one line of JSON object text into the form the collapsed
+// display rows paint: `key: value · key: value`, braces and quotes gone,
+// fields in document order. A top-level member whose value is a nested
+// object or array renders as an elision that keeps the fact on the line —
+// `key: [N items]`, `key: {N fields}` — rather than flattening structure or
+// dropping the pair. Anything that is not a whole, valid JSON object — plain
+// text, a truncated object, a top-level array — is returned unchanged, so
+// callers can pass any candidate line through without a pre-check.
+//
+// This is the single owner of the JSON-to-one-line-display transform: the
+// collapsed tool block's args line (the engine abbreviates the raw arguments
+// before they arrive) and Summary's content-derived fallback both go through
+// it, so a JSON payload reads the same wherever a one-line row shows it.
+func InlineJSON(line string) string {
+	trimmed := strings.TrimSpace(line)
+	if !strings.HasPrefix(trimmed, "{") || !json.Valid([]byte(trimmed)) {
+		return line
+	}
+	dec := json.NewDecoder(strings.NewReader(trimmed))
+	dec.UseNumber()
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return line
+	}
+	var parts []string
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return line
+		}
+		key, ok := keyTok.(string)
+		if !ok {
+			return line
+		}
+		var val any
+		if err := dec.Decode(&val); err != nil {
+			return line
+		}
+		switch v := val.(type) {
+		case string:
+			parts = append(parts, key+": "+inlineLine(v))
+		case json.Number:
+			parts = append(parts, key+": "+v.String())
+		case bool:
+			parts = append(parts, key+": "+strconv.FormatBool(v))
+		case nil:
+			parts = append(parts, key+": null")
+		case []any:
+			parts = append(parts, key+": "+inlineJSONArray(v))
+		case map[string]any:
+			parts = append(parts, key+": "+inlineJSONObject(v))
+		default:
+			return line
+		}
+	}
+	if len(parts) == 0 {
+		return line
+	}
+	return strings.Join(parts, " · ")
+}
+
+// inlineJSONArray summarizes a nested array value for a one-line display:
+// its size, never its contents.
+func inlineJSONArray(items []any) string {
+	if len(items) == 0 {
+		return "[]"
+	}
+	return fmt.Sprintf("[%d items]", len(items))
+}
+
+// inlineJSONObject summarizes a nested object value for a one-line display:
+// its size, never its contents.
+func inlineJSONObject(fields map[string]any) string {
+	if len(fields) == 0 {
+		return "{}"
+	}
+	return fmt.Sprintf("{%d fields}", len(fields))
+}
+
+// inlineLine flattens one decoded scalar for a single-line row. JSON string
+// escapes decode to real control characters — a newline or tab inside a
+// value would break the collapsed row's one-line layout — so they render as
+// spaces before the value reaches a display.
+func inlineLine(s string) string {
+	return strings.NewReplacer("\n", " ", "\r", " ", "\t", " ").Replace(s)
+}
+
+// delegateStatusClip bounds the envelope suffix a delegate summary carries.
+// The suffix states what settled, not the report itself: the full text stays
+// in the block's body, so a long warning or error is clipped to one line.
+const delegateStatusClip = 120
+
+// delegateStatusSuffix reads a settled dispatch's completion envelope and
+// renders its facts in the envelope's own vocabulary — status, proposal id,
+// warnings — so the collapsed delegate row keeps what the conversation trace
+// always named at default zoom (yaah-3j3r AC2) without expanding the block.
+// A result that is not a parseable envelope adds nothing: the label says
+// what ran, and the raw text stays in the block body.
+func delegateStatusSuffix(res string) string {
+	env, ok := dispatch.ParseEnvelopeResult(res)
+	if !ok {
+		return ""
+	}
+	var line string
+	switch env.Status {
+	case dispatch.EnvelopeStatusProposal:
+		line = "proposal"
+		if env.ProposalID != "" {
+			line += " " + env.ProposalID
+		}
+	case dispatch.EnvelopeStatusReport:
+		line = "report"
+	case dispatch.EnvelopeStatusShared:
+		line = "shared workspace"
+	case dispatch.EnvelopeStatusRunning:
+		line = "running in background"
+	case dispatch.EnvelopeStatusSealFailed:
+		line = "seal failed"
+	case dispatch.EnvelopeStatusError:
+		// The tool call itself succeeded — the engine delivers an error
+		// envelope as a successful result — so the wording names the
+		// dispatch, never the call: the row's ✓ glyph stays truthful
+		// (Robin #659 r2).
+		line = "dispatch failed"
+		if env.Error != "" {
+			line += ": " + env.Error
+		}
+	}
+	if len(env.Warnings) > 0 {
+		line += " — ⚠ " + strings.Join(env.Warnings, "; ")
+	}
+	return textclip.HeadRunes(inlineLine(line), delegateStatusClip, "…")
 }
 
 // SubagentLabel builds a display label for a sub-agent from its role

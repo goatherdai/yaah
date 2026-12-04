@@ -103,12 +103,12 @@ func TestTUIHistoryFromMessagesCarrierPrefixWithoutCallsIsVisible(t *testing.T) 
 	}
 }
 
-// A delegate call replays as the marker pair, not a tool block (yaah-3j3r):
-// the row must reach the TUI flagged, with the persisted facts settled by
-// the same status convention the block rows use — and it must pair with
-// its result exactly once, so a resumed transcript shows one start and one
-// end marker per dispatch.
-func TestTUIHistoryFromMessagesDelegateMarkers(t *testing.T) {
+// A delegate call replays as a tool block, like any other call (yaah-3j3r
+// replaced): the row must reach the TUI with the persisted facts settled by
+// the same status convention the block rows use — and it must pair with its
+// result exactly once, so a resumed transcript shows one settled block per
+// dispatch.
+func TestTUIHistoryFromMessagesDelegateCalls(t *testing.T) {
 	delegateCall := func(id string) types.Message {
 		return types.Message{
 			Role: "assistant",
@@ -132,9 +132,6 @@ func TestTUIHistoryFromMessagesDelegateMarkers(t *testing.T) {
 			},
 		})
 		call := requireOneCall(t, items)
-		if !call.Delegate {
-			t.Errorf("the delegate row lost its marker flag: %+v", call)
-		}
 		if call.Result == "" || call.Error != "" || call.Interrupted {
 			t.Errorf("call = %+v, want the envelope result settled as a success", call)
 		}
@@ -149,8 +146,8 @@ func TestTUIHistoryFromMessagesDelegateMarkers(t *testing.T) {
 			},
 		})
 		call := requireOneCall(t, items)
-		if !call.Delegate || !call.Interrupted {
-			t.Errorf("call = %+v, want a flagged interrupted marker row", call)
+		if !call.Interrupted {
+			t.Errorf("call = %+v, want an interrupted row", call)
 		}
 	})
 
@@ -166,8 +163,8 @@ func TestTUIHistoryFromMessagesDelegateMarkers(t *testing.T) {
 			},
 		})
 		call := requireOneCall(t, items)
-		if !call.Delegate || !call.Failed {
-			t.Errorf("call = %+v, want a flagged failed marker row", call)
+		if !call.Failed {
+			t.Errorf("call = %+v, want a failed row", call)
 		}
 		if call.Error != "" || call.Interrupted {
 			t.Errorf("call = %+v, want the empty error text and no interruption", call)
@@ -177,8 +174,8 @@ func TestTUIHistoryFromMessagesDelegateMarkers(t *testing.T) {
 	t.Run("no result row replays interrupted", func(t *testing.T) {
 		items := tuiHistoryFromMessages([]types.Message{delegateCall("call-d3")})
 		call := requireOneCall(t, items)
-		if !call.Delegate || !call.Interrupted {
-			t.Errorf("call = %+v, want a flagged interrupted marker row", call)
+		if !call.Interrupted {
+			t.Errorf("call = %+v, want an interrupted row", call)
 		}
 	})
 }

@@ -1,7 +1,9 @@
 package toolfmt
 
 import (
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // ---------- Num ----------
@@ -331,6 +333,20 @@ func TestSummary(t *testing.T) {
 			t.Errorf("Summary(unknown long) = %q; want %q", got, want)
 		}
 	})
+
+	t.Run("unknown_tool_multibyte_first_line_clips_on_rune_boundary", func(t *testing.T) {
+		// 100 two-byte runes: a byte-based cut at 77 would split a rune
+		// and emit invalid UTF-8 (Robin #659 r2).
+		long := strings.Repeat("é", 100)
+		got := Summary("mystery", `{}`, long)
+		want := strings.Repeat("é", 77) + "..."
+		if got != want {
+			t.Errorf("Summary(unknown multibyte) = %q; want %q", got, want)
+		}
+		if !utf8.ValidString(got) {
+			t.Errorf("Summary(unknown multibyte) clipped a rune: %q", got)
+		}
+	})
 }
 
 func TestSubagentWorldLabel(t *testing.T) {
@@ -358,6 +374,133 @@ func TestSubagentWorldLabel(t *testing.T) {
 	t.Run("degraded without reason", func(t *testing.T) {
 		if got := SubagentWorldLabel("worktree", true, ""); got != "worktree (degraded)" {
 			t.Fatalf("got %q", got)
+		}
+	})
+}
+
+// TestSummaryJSONFallback pins the default case's cleanup: a result that is
+// itself a JSON object renders as the one-line key · value display form, so
+// an unmatched tool's summary carries facts rather than braces.
+func TestSummaryJSONFallback(t *testing.T) {
+	got := Summary("mystery_tool", `{}`, `{"status":"ok","items":3}`)
+	want := "status: ok · items: 3"
+	if got != want {
+		t.Errorf("Summary(json fallback) = %q; want %q", got, want)
+	}
+}
+
+func TestInlineJSON(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "flat object renders fields in document order",
+			in:   `{"role":"developer","description":"parser work","prompt":"rewrite"}`,
+			want: "role: developer · description: parser work · prompt: rewrite",
+		},
+		{
+			name: "scalars keep their own form",
+			in:   `{"count":3,"ok":true,"ratio":1.5,"note":null}`,
+			want: "count: 3 · ok: true · ratio: 1.5 · note: null",
+		},
+		{
+			name: "escaped quotes unquote",
+			in:   `{"text":"a \"quoted\" word"}`,
+			want: `text: a "quoted" word`,
+		},
+		{
+			name: "escaped newline and tab flatten to spaces",
+			in:   "{\"prompt\":\"line1\\nline2\\tend\"}",
+			want: "prompt: line1 line2 end",
+		},
+		{
+			name: "whitespace around the object tolerates",
+			in:   `  {"command":"ls -la"}  `,
+			want: "command: ls -la",
+		},
+		{
+			name: "nested array value elides to its size",
+			in:   `{"questions":[{"header":"h"},{"header":"i"}]}`,
+			want: "questions: [2 items]",
+		},
+		{
+			name: "nested object value elides to its size",
+			in:   `{"opts":{"a":1,"b":2}}`,
+			want: "opts: {2 fields}",
+		},
+		{
+			name: "empty nested values stay compact",
+			in:   `{"urls":[],"opts":{}}`,
+			want: "urls: [] · opts: {}",
+		},
+		{
+			name: "scalars render alongside elisions",
+			in:   `{"url":"https://a","urls":["https://a","https://b"],"n":2}`,
+			want: "url: https://a · urls: [2 items] · n: 2",
+		},
+		{
+			name: "truncated json falls back unchanged",
+			in:   `{"command":"echo hi",`,
+			want: `{"command":"echo hi",`,
+		},
+		{
+			name: "plain text falls back unchanged",
+			in:   "first line",
+			want: "first line",
+		},
+		{
+			name: "top-level array falls back unchanged",
+			in:   `["a","b"]`,
+			want: `["a","b"]`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := InlineJSON(tt.in); got != tt.want {
+				t.Errorf("InlineJSON(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestSummaryDelegateEnvelopeStatus pins the settled row's envelope facts:
+// the collapsed delegate summary carries the dispatch's status, proposal
+// identity, and warnings in the envelope's own vocabulary, so what settled
+// stays visible without expanding the block.
+func TestSummaryDelegateEnvelopeStatus(t *testing.T) {
+	args := `{"role":"reviewer","description":"audit"}`
+
+	t.Run("report with a supervision warning", func(t *testing.T) {
+		got := Summary("delegate", args, `{"status":"report","warnings":["supervisor steered the run: budget"]}`)
+		want := "sub-agent: reviewer · audit — report — ⚠ supervisor steered the run: budget"
+		if got != want {
+			t.Errorf("Summary(delegate report) = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("proposal names its id", func(t *testing.T) {
+		got := Summary("delegate", args, `{"status":"proposal","proposal_id":"p-7"}`)
+		want := "sub-agent: reviewer · audit — proposal p-7"
+		if got != want {
+			t.Errorf("Summary(delegate proposal) = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("raw report text adds nothing", func(t *testing.T) {
+		got := Summary("delegate", args, "the report text")
+		want := "sub-agent: reviewer · audit"
+		if got != want {
+			t.Errorf("Summary(delegate raw) = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("envelope error text flattens to one line", func(t *testing.T) {
+		got := Summary("delegate", args, `{"status":"error","error":"timed out\nwaiting"}`)
+		want := "sub-agent: reviewer · audit — dispatch failed: timed out waiting"
+		if got != want {
+			t.Errorf("Summary(delegate error) = %q, want %q", got, want)
 		}
 	})
 }

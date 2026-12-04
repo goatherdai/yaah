@@ -80,6 +80,10 @@ func Icon(name string) string {
 		return "🔗"
 	case "subagent_jobs":
 		return "📇"
+	case "delegate":
+		// The dispatched sub-agent itself (a background job is managed
+		// through subagent_jobs above).
+		return "🤖"
 	case "supervise":
 		return "📡"
 	case "supervisor":
@@ -361,29 +365,34 @@ func (b *Block) durationStr() string {
 	return DurationLabel(b.endTime.Sub(b.startTime))
 }
 
+// renderCollapsed paints the one-line rows. The args and tag text are
+// arbitrary model- or runner-authored strings — a delegate's role,
+// description, and prompt; an envelope's warnings — so brackets in them are
+// escaped exactly the way the expanded view escapes its argument lines: an
+// unescaped `[name]` run would be read as a tag and paint the row wrong.
 func (b *Block) renderCollapsed() string {
 	hex := b.theme.ToolHex(b.name)
 	switch b.state {
 	case Running:
 		return fmt.Sprintf(`  %s⟳ %s %s%s %s· %s%s`,
 			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag(),
-			b.theme.ToolDetailTag(), b.args, b.theme.ResetTag())
+			b.theme.ToolDetailTag(), tview.Escape(b.args), b.theme.ResetTag())
 	case Done:
 		return fmt.Sprintf(`  %s✓ %s %s%s %s· %s (%s)%s`,
 			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag(),
-			b.theme.ToolDetailTag(), b.tag, b.durationStr(), b.theme.ResetTag())
+			b.theme.ToolDetailTag(), tview.Escape(b.tag), b.durationStr(), b.theme.ResetTag())
 	case Error:
 		// Tag(Error) closes itself with a short [-] reset that would drop
 		// the detail tag mid-row: re-open it so the duration and closing
 		// paren render in tool_detail like the other collapsed states.
 		return fmt.Sprintf(`  %s✗ %s %s%s %s· %s%s (%s)%s`,
 			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag(),
-			b.theme.ToolDetailTag(), b.theme.Tag(b.theme.Error, b.tag),
+			b.theme.ToolDetailTag(), b.theme.Tag(b.theme.Error, tview.Escape(b.tag)),
 			b.theme.ToolDetailTag(), b.durationStr(), b.theme.ResetTag())
 	case Interrupted:
 		return fmt.Sprintf(`  %s⊘ %s %s%s %s· %s (%s, %s)%s`,
 			b.theme.ColorTag(hex), b.icon, b.name, b.theme.ResetTag(),
-			b.theme.ToolDetailTag(), b.args, b.tag, b.durationStr(), b.theme.ResetTag())
+			b.theme.ToolDetailTag(), tview.Escape(b.args), tview.Escape(b.tag), b.durationStr(), b.theme.ResetTag())
 	default:
 		return ""
 	}

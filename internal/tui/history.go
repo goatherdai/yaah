@@ -53,16 +53,9 @@ type HistoryToolCall struct {
 	Interrupted bool
 	// Failed marks a call the persisted status classifies as an error, set
 	// even when the persisted content is empty (the refusal-with-no-reason
-	// case, yaah-77f1). Both the block rows and the delegate marker pair
-	// read it, so an empty-error resume row settles to the same failed
-	// state the live view renders.
+	// case, yaah-77f1), so an empty-error resume row settles to the same
+	// failed state the live view renders.
 	Failed bool
-	// Delegate marks a restored delegate call: it replays as the one-line
-	// marker pair instead of a tool block, matching the live view's
-	// routing (proxy.go). Args still carry the call's full argument JSON,
-	// and Result/Error/Interrupted settle from the persisted status with
-	// the same convention the block rows use.
-	Delegate bool
 	// Duration is the measured execution time. Zero means no measurement
 	// (a row persisted before durations, or an interrupted call), which
 	// renders as no duration rather than 0ms.
@@ -124,24 +117,6 @@ func (t *App) restoreHistory() {
 				// namespace must therefore never coincide with a live one,
 				// or a live tool's settlement would land on the restored
 				// block and leave its own stuck as Running (yaah-77f1).
-				if call.Delegate {
-					// The delegate marker pair, resumed (yaah-3j3r): the
-					// same two lines the live view appends, from the same
-					// facts, so a restored conversation keeps the dispatch
-					// trace. No block is created, matching the live routing.
-					// The error text rides the persisted row's content —
-					// engine-prefixed exactly as the block rows render it —
-					// and an empty-content error row settles failed, the
-					// same rule the live view applies to a refusal with no
-					// reason (yaah-77f1).
-					errText := call.Error
-					if errText == "" && call.Failed {
-						errText = "error"
-					}
-					t.tr.Append(t.delegateNotice(delegateStartLine(delegateRoleFromArgs(call.Args))))
-					t.tr.Append(t.delegateNotice(delegateEndLine(call.Result, errText, call.Interrupted)))
-					continue
-				}
 				id := "history-tool-" + strconv.Itoa(i) + "-" + strconv.Itoa(j)
 				// A resumed row carries NO spill path: the spill file the live
 				// run read is not referenced by the persisted result, so this
@@ -152,7 +127,7 @@ func (t *App) restoreHistory() {
 				// still names where the full output went, so the reader is not
 				// left without a pointer; only the in-place full rendering is
 				// unavailable after a resume.
-				tb := toolblock.New(id, call.Name, call.Args, t.Theme)
+				tb := toolblock.New(id, call.Name, displayArgs(call.Args, call.Args), t.Theme)
 				// The stored call carries the provider's full argument JSON, so a
 				// restored row's expanded view shows the same detail a live one does.
 				tb.SetRawArgs(call.Args)
