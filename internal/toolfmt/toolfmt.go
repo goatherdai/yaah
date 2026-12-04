@@ -73,12 +73,11 @@ func Summary(toolName, toolArgs, content string) string {
 		// A result that is itself a JSON object (an MCP tool's payload,
 		// a status line) renders through the same one-line display form
 		// the args use, so the fallback summary carries facts rather
-		// than braces.
+		// than braces. The clip is rune-based — InlineJSON decodes
+		// escaped and multi-byte characters, and a byte cut there would
+		// split a rune and emit invalid UTF-8.
 		firstLine = InlineJSON(firstLine)
-		if len(firstLine) > 80 {
-			return firstLine[:77] + "..."
-		}
-		return firstLine
+		return textclip.HeadRunesWithin(firstLine, 80, "...")
 	}
 }
 
@@ -298,7 +297,11 @@ func delegateStatusSuffix(res string) string {
 	case dispatch.EnvelopeStatusSealFailed:
 		line = "seal failed"
 	case dispatch.EnvelopeStatusError:
-		line = "failed"
+		// The tool call itself succeeded — the engine delivers an error
+		// envelope as a successful result — so the wording names the
+		// dispatch, never the call: the row's ✓ glyph stays truthful
+		// (Robin #659 r2).
+		line = "dispatch failed"
 		if env.Error != "" {
 			line += ": " + env.Error
 		}

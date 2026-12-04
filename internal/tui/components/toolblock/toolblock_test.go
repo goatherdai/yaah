@@ -733,3 +733,59 @@ func TestRenderCtx_LevelExpandsBlocks(t *testing.T) {
 		}
 	}
 }
+
+// TestRender_CollapsedEscapesBracketText pins the collapsed rows' escape:
+// args and tag text are arbitrary model- or runner-authored strings, and an
+// unescaped [name] run would be read as a tview tag and paint the row wrong
+// — the same rule the expanded view's argument lines already follow
+// (Robin #659 r2).
+func TestRender_CollapsedEscapesBracketText(t *testing.T) {
+	th := colors.NewDarkTheme()
+
+	t.Run("running args", func(t *testing.T) {
+		b := New("t1", "bash", `echo [red] gotcha`, &th)
+		out := b.Render()
+		if strings.Contains(out, "[red]") {
+			t.Errorf("collapsed running args rendered a live tag: %q", out)
+		}
+		if !strings.Contains(out, "gotcha") {
+			t.Errorf("collapsed running args lost the text: %q", out)
+		}
+	})
+
+	t.Run("done tag", func(t *testing.T) {
+		b := New("t1", "delegate", `{}`, &th)
+		b.Complete("sub-agent: reviewer — report — ⚠ [yellow] steering", "ok")
+		out := b.Render()
+		if strings.Contains(out, "[yellow]") {
+			t.Errorf("collapsed done tag rendered a live tag: %q", out)
+		}
+		if !strings.Contains(out, "steering") {
+			t.Errorf("collapsed done tag lost the text: %q", out)
+		}
+	})
+
+	t.Run("error tag", func(t *testing.T) {
+		b := New("t1", "bash", `{}`, &th)
+		b.Fail("bash [green] ❌", "boom")
+		out := b.Render()
+		if strings.Contains(out, "[green]") {
+			t.Errorf("collapsed error tag rendered a live tag: %q", out)
+		}
+		if !strings.Contains(out, "❌") {
+			t.Errorf("collapsed error tag lost the text: %q", out)
+		}
+	})
+
+	t.Run("interrupted args and tag", func(t *testing.T) {
+		b := New("t1", "bash", `cat [fuchsia] file`, &th)
+		b.Interrupt()
+		out := b.Render()
+		if strings.Contains(out, "[fuchsia]") {
+			t.Errorf("collapsed interrupted row rendered a live tag: %q", out)
+		}
+		if !strings.Contains(out, "file") {
+			t.Errorf("collapsed interrupted row lost the text: %q", out)
+		}
+	})
+}

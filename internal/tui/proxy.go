@@ -136,8 +136,18 @@ func (t *App) HandleEvent(event agent.Event) {
 					Error:    true,
 				})
 			default:
+				// The summary is computed from the call's FULL arguments,
+				// not the engine's abbreviated display form: a long call's
+				// Args is a clipped JSON prefix, so a field past the clip —
+				// a delegate's role or description behind a long prompt —
+				// would be lost from the settled row's label (Robin #659
+				// r2).
+				summaryArgs := e.RawArgs
+				if summaryArgs == "" {
+					summaryArgs = e.Args
+				}
 				t.settleToolEnd(gen, key, transcript.ToolEnd{
-					Summary:  toolfmt.Summary(e.Name, e.Args, e.Result),
+					Summary:  toolfmt.Summary(e.Name, summaryArgs, e.Result),
 					Result:   e.Result,
 					Duration: e.Duration,
 					// Only a success end carries one: an error end's text is

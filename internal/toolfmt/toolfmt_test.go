@@ -1,7 +1,9 @@
 package toolfmt
 
 import (
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // ---------- Num ----------
@@ -331,6 +333,20 @@ func TestSummary(t *testing.T) {
 			t.Errorf("Summary(unknown long) = %q; want %q", got, want)
 		}
 	})
+
+	t.Run("unknown_tool_multibyte_first_line_clips_on_rune_boundary", func(t *testing.T) {
+		// 100 two-byte runes: a byte-based cut at 77 would split a rune
+		// and emit invalid UTF-8 (Robin #659 r2).
+		long := strings.Repeat("é", 100)
+		got := Summary("mystery", `{}`, long)
+		want := strings.Repeat("é", 77) + "..."
+		if got != want {
+			t.Errorf("Summary(unknown multibyte) = %q; want %q", got, want)
+		}
+		if !utf8.ValidString(got) {
+			t.Errorf("Summary(unknown multibyte) clipped a rune: %q", got)
+		}
+	})
 }
 
 func TestSubagentWorldLabel(t *testing.T) {
@@ -482,7 +498,7 @@ func TestSummaryDelegateEnvelopeStatus(t *testing.T) {
 
 	t.Run("envelope error text flattens to one line", func(t *testing.T) {
 		got := Summary("delegate", args, `{"status":"error","error":"timed out\nwaiting"}`)
-		want := "sub-agent: reviewer · audit — failed: timed out waiting"
+		want := "sub-agent: reviewer · audit — dispatch failed: timed out waiting"
 		if got != want {
 			t.Errorf("Summary(delegate error) = %q, want %q", got, want)
 		}
