@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.266.1](https://github.com/goatherdai/yaah/compare/v0.266.0...v0.266.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **webtools:** bound JSON pretty-print, qualify spill claims (Robin r1) ([86340d2](https://github.com/goatherdai/yaah/commit/86340d20e47256c679f5f4914fd46f80fc507ce9))
+* **webtools:** charset gate — transcode only declared or UTF-8-readable bodies (Robin r2) ([84efa97](https://github.com/goatherdai/yaah/commit/84efa979d33a7c42e48636aca3ac462f7ac8ee01))
+* **webtools:** declared-charset-only transcoding, honest 2 MiB raw cap (Robin r3) ([3fdfad5](https://github.com/goatherdai/yaah/commit/3fdfad5a134a173fc35b9c1973de4b6a574258e6))
+* **webtools:** large-page spill paging, http charset+JSON polish, taxobox fixture ([dc851ad](https://github.com/goatherdai/yaah/commit/dc851ad689b619f49c4510a0e066c949ed295c3f))
+* **webtools:** large-page spill paging, http charset+JSON polish, taxobox fixture ([bea7928](https://github.com/goatherdai/yaah/commit/bea79283a1fa566eeabcbfeb0d71b9ee5248358b))
+
 ## [0.266.0](https://github.com/goatherdai/yaah/compare/v0.265.1...v0.266.0) (2026-12-05)
 
 
