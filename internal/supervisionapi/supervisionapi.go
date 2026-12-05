@@ -1,4 +1,4 @@
-// Package supervisionapi holds the small vocabulary the supervisor tool
+// Package supervisionapi holds the small vocabulary the scope_ops tool
 // and the agent's supervision service share, without either importing the
 // other. The error sentinels keep errors.Is identity across the boundary;
 // Firing is the read-only summary the status view renders, Snapshot is the
@@ -291,7 +291,7 @@ type Snapshot struct {
 	Dropped int
 }
 
-// SnapshotSource is the supervisor tool's consumer-side view of the effect
+// SnapshotSource is the scope_ops tool's consumer-side view of the effect
 // stream: no error return, because a snapshot is best-effort by contract —
 // an unreadable trace yields an agent with a Note, never a failed poll. The
 // concrete implementation lives in internal/agent/supervision; the tool does

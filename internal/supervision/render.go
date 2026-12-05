@@ -118,7 +118,7 @@ type TickState struct {
 	// last intervention the META-AGENT took on this scope, empty or "none"
 	// when there was none. It is deliberately not named LastAction:
 	// supervisionapi.AgentSnapshot.LastAction is the scope's OWN most recent
-	// tool call, a different fact that the supervisor tool's status view
+	// tool call, a different fact that the scope_ops tool's status view
 	// prints as "last:". (The paper calls this field "last action" and the
 	// loop keeps it as ticks_since_last_action; the RENDERED key is
 	// last_intervention for the same reason.)
@@ -381,7 +381,7 @@ func (r renderer) writeBlock(b *strings.Builder, a labeledAgent, lim limits) {
 	// last_intervention, never last_action: this is the META-AGENT's last
 	// action on the scope (Batch state), while AgentSnapshot.LastAction is
 	// the scope's own most recent tool call — a different fact, which the
-	// supervisor tool's status view prints as "last:". A shared label would
+	// scope_ops tool's status view prints as "last:". A shared label would
 	// let a decider read one as the other.
 	lastIntervention := st.LastIntervention
 	if lastIntervention == "" {

@@ -859,7 +859,7 @@ type loopInfraStage struct {
 
 // buildLoopInfra restores the transcript, builds the loop's shared
 // infrastructure (background jobs, goatherd scope tree, egress posture), and
-// registers the tools that depend on it: delegate, sub-agent jobs, supervisor,
+// registers the tools that depend on it: delegate, sub-agent jobs, scope_ops,
 // proposal and list_sub_agents.
 //
 // The body is the focused constructors below, in the order a session needs
@@ -1320,7 +1320,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 	// the runner closure is constructed, since every sub-agent scope
 	// forks from it and the supervisor's tree should mirror the dispatch
 	// tree. The orchestrator and sub-agent pipelines share this store, so
-	// this is the single initialization point for the supervisor tools
+	// this is the single initialization point for the scope_ops tool
 	// and both trace middlewares.
 	// retainCapable reports whether the root scope can actually capture
 	// workspace state. CreateRootScope demotes an uncapturable directory
@@ -1421,7 +1421,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 
 			// Supervision bridge (adoption plan A2): scope IDs mapped
 			// to running loops' steering channels. Session-owned and
-			// injected into the task runner, the supervisor tool, and
+			// injected into the task runner, the scope_ops tool, and
 			// the session teardown — never a process global. The
 			// runner registers each sub-agent dispatch; the root
 			// registers against the session's own steering channel,

@@ -37,7 +37,7 @@ type TraceSink interface {
 // (plan 07, H4) instead of reaching through the kernel's concrete manager,
 // so scope creation is testable without a trace store on disk and the
 // concrete type stays in the adapter below and the kernel-facing consumers
-// (supervision service, reaper, supervisor tool) that need the full API.
+// (supervision service, reaper, scope_ops tool) that need the full API.
 type ScopeSource interface {
 	Get(id string) (*goatherd.Scope, bool)
 	Create(ownerID string, sb sandbox.Sandbox) (*goatherd.Scope, error)

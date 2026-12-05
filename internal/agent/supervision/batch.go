@@ -1728,7 +1728,7 @@ func (b *Batch) recordInterventions(results []supervisionapi.InterventionRecord)
 }
 
 // truncateWords delegates to the shared rule: the arbiter, the Service's direct
-// deliveries and the supervisor tool's root actions must bound model-authored
+// deliveries and the scope_ops tool's root actions must bound model-authored
 // text identically, or the same guidance reads differently depending on which
 // producer recorded it.
 func truncateWords(s string, max int) string {

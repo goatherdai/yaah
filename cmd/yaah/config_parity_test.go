@@ -42,7 +42,7 @@ func TestConfigAgentConfigParity(t *testing.T) {
 		"GoatherdTrace":         true, // → session-level goatherd init in wiring (backend+DSN for TraceStoreConfig)
 		"Janitor":               true, // → `yaah janitor` CLI config (settled-worktree age threshold), not an agent-loop knob
 		"Supervisor":            true, // → advisory rules engine in wiring (adoption plan B1)
-		"SupervisorHaltRoot":    true, // → supervisor tool's root-halt gate in wiring
+		"SupervisorHaltRoot":    true, // → scope_ops tool's root-halt gate in wiring
 
 		"Tools":                     true, // main-session tool belt in wiring (yaah-w8x)
 		"RetainedRepoPath":          true, // → retained-lane worktrees + root scope in wiring

@@ -241,7 +241,7 @@ type Defaults struct {
 
 	// GoatherdTracePath is the file path of the Goatherd trace store.
 	// Tracing is integral: sub-agent tool calls are always recorded, the
-	// supervisor tool is registered, and per-turn checkpointing is
+	// scope_ops tool is registered, and per-turn checkpointing is
 	// available to roles that opt in (`turn_checkpoints`). Empty resolves to the
 	// default trace store under the yaah home — see TracePath.
 	//
@@ -840,6 +840,7 @@ func Load() (*Config, error) {
 		}
 	}
 	warnUnknownConfigKeys(data)
+	warnRetiredPermissionRules(cfg.Agent.Default.Permissions)
 
 	if cfg.Hooks.Dir != "" {
 		cfg.Hooks.Dir = expandHomeDir(cfg.Hooks.Dir)

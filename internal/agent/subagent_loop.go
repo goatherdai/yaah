@@ -91,7 +91,7 @@ type SubAgentConfig struct {
 	SessionID string
 
 	// SteerCh, when non-nil, is the supervision inject channel
-	// (goatherd-adoption plan A2): the supervisor tool's inject action
+	// (goatherd-adoption plan A2): the scope_ops tool's inject action
 	// delivers guidance here, and the loop's steer middleware turns it
 	// into a high-priority user message between turns. Nil disables
 	// steering for this run — the run is unreachable by inject.

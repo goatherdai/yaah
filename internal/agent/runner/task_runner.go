@@ -243,7 +243,7 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 
 		// Supervision bridge (adoption plans A2/A3): the run registers
 		// its steering channel and its cancellation under the scope ID,
-		// so the supervisor tool's inject and halt reach this loop
+		// so the scope_ops tool's inject and halt reach this loop
 		// instead of only recording trace facts. The loop runs under a
 		// context derived from the dispatch's, so cancelling it stops
 		// the run without touching the caller's context. The bridge —

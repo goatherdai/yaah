@@ -9,7 +9,7 @@ import "time"
 
 // Who decided an intervention: the tick's decider, an advisory rule, or
 // the dispatching agent acting outside the tick loop through the
-// supervisor tool.
+// scope_ops tool.
 const (
 	// SourcePolicy marks an intervention the decider decided this tick.
 	SourcePolicy = "policy"
@@ -145,14 +145,14 @@ type InterventionRecord struct {
 	// record still has to carry: a rules action the Service delivered directly
 	// (no batch arbitrated it), a firing the full rule queue discarded, an
 	// applied stop recorded at the cancel that delivers it, and the dispatching
-	// agent's own root action through the supervisor tool. It is when the
+	// agent's own root action through the scope_ops tool. It is when the
 	// intervention was recorded, and never a claim about the tick loop.
 	At time.Time
 	// Tick is the batch tick that produced the decision. ZERO means the action
 	// came from outside the tick loop: a rules action the Service delivered
 	// directly (no batch arbitrated it), a firing the full rule queue
 	// discarded, or the dispatching agent's own root action through the
-	// supervisor tool. A reader orders by Tick and reads 0 as "between ticks".
+	// scope_ops tool. A reader orders by Tick and reads 0 as "between ticks".
 	Tick int
 	// Scope is the scope the decision named.
 	Scope string

@@ -1,5 +1,11 @@
 # Architecture review
 
+> **Rename note (yaah-avwl):** this 2026-11 review predates the rename of the
+> single-scope control tool from `supervisor` to `scope_ops`. Where it names
+> the `supervisor` tool or its files (`supervisor.go`, `supervisor_root_test.go`),
+> read `scope_ops`, `scope_ops.go`, and `scope_ops_root_test.go`; the `supervise`
+> loop tool and the `supervisor.*` config keys keep their names.
+
 ## Verdict
 
 The core is sound and the layering is real: the workflow chain flows one direction, no engine package imports a UI view, and the profile of error handling is disciplined (%w wrapping, typed classification, few panics). The risk is concentrated at the *edges* — silent persistence loss, hand-synchronized durable state, and boundary/gate hygiene held by convention rather than enforced — plus a test process (no `-race`, self-skipping isolation lanes, thinnest coverage on the newest resume-critical engine) that would let exactly those classes of defect ship unnoticed. Nothing here is a crisis, but the consumer-visible failure mode in most of the top findings is *silent* loss or corruption, not a loud crash.

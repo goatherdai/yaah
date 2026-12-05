@@ -283,7 +283,7 @@ type agentSession struct {
 	// runs is the session's supervision run registry (adoption plan A2),
 	// injected by the wiring, session-owned per the repo's no-globals
 	// convention; the root scope registers here, and it is the D2
-	// bridge the supervisor tool — and the B1 rules engine — deliver
+	// bridge the scope_ops tool — and the B1 rules engine — deliver
 	// through. close() unregisters the root BEFORE closing steerCh — a
 	// registry send must never land on a closed channel. Nil when
 	// tracing is off.
