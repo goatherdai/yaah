@@ -40,7 +40,7 @@ var webMarkdownConverter = converter.NewConverter(
 // verbatim — HTML rendering of a JSON body is how tool output gets
 // mangled.
 func renderWebMarkdown(body []byte, contentType, pageURL string) string {
-	if !isHTMLContent(contentType) && !looksLikeHTML(body) {
+	if !isHTMLBody(contentType, body) {
 		return string(body)
 	}
 	if article, ok := extractArticle(body, pageURL); ok {
@@ -61,7 +61,7 @@ func renderWebMarkdown(body []byte, contentType, pageURL string) string {
 // renderWebText converts a fetched body to plain text with the same
 // content selection as renderWebMarkdown but no markdown markup.
 func renderWebText(body []byte, contentType, pageURL string) string {
-	if !isHTMLContent(contentType) && !looksLikeHTML(body) {
+	if !isHTMLBody(contentType, body) {
 		return string(body)
 	}
 	if article, ok := extractArticle(body, pageURL); ok {
@@ -76,17 +76,37 @@ func isHTMLContent(contentType string) bool {
 	return strings.Contains(ct, "text/html") || strings.Contains(ct, "xhtml")
 }
 
-// looksLikeHTML reports whether a body with an absent or unknown
-// Content-Type carries an HTML signature. Servers that omit the header
-// still serve HTML; JSON and other structured formats never start with a
-// doctype or <html tag, so their verbatim passthrough is preserved.
+// looksLikeHTML reports whether a body served without a Content-Type
+// carries an HTML signature. Servers that omit the header still serve
+// HTML; JSON and other structured formats never start with an HTML
+// marker, so their verbatim passthrough is preserved. A body that merely
+// starts with a fragment like <div> stays verbatim (indistinguishable
+// from plain angle-bracket text) — only whole-document markers count.
 func looksLikeHTML(body []byte) bool {
 	b := bytes.TrimLeft(body, " \t\r\n\xef\xbb\xbf")
 	if len(b) > 1024 {
 		b = b[:1024]
 	}
 	l := bytes.ToLower(b)
-	return bytes.HasPrefix(l, []byte("<!doctype html")) || bytes.HasPrefix(l, []byte("<html"))
+	for _, marker := range [][]byte{
+		[]byte("<!doctype html"), []byte("<html"), []byte("<head"), []byte("<body"),
+	} {
+		if bytes.HasPrefix(l, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// isHTMLBody reports whether a response body should take the HTML
+// pipeline. An explicit Content-Type wins: a body served as text/plain
+// is the caller's word that the bytes are the content, not a page to
+// render. Only an absent Content-Type falls back to a body sniff.
+func isHTMLBody(contentType string, body []byte) bool {
+	if isHTMLContent(contentType) {
+		return true
+	}
+	return contentType == "" && looksLikeHTML(body)
 }
 
 // extractArticle runs readability over an HTML page. A page that is not

@@ -143,7 +143,8 @@ line two   three</pre>
 
 // TestDomPlainText_HeaderlessHTML pins the absent-Content-Type path: a
 // page served without a header still gets rendered, while a JSON body
-// with no header stays verbatim.
+// with no header stays verbatim — and an explicit non-HTML type wins
+// over the sniff, so HTML served as text/plain is returned as-is.
 func TestDomPlainText_HeaderlessHTML(t *testing.T) {
 	page := []byte("<html><body><p>plain page</p></body></html>")
 	for name, render := range map[string]func([]byte, string, string) string{
@@ -154,6 +155,10 @@ func TestDomPlainText_HeaderlessHTML(t *testing.T) {
 			t.Errorf("%s rendering passed headerless HTML through raw: %q", name, out)
 		}
 	}
+	fragment := []byte("<body><p>fragment page</p></body>")
+	if out := renderWebText(fragment, "", "https://example.com/x"); strings.Contains(out, "<p>") {
+		t.Errorf("headerless body fragment passed through raw: %q", out)
+	}
 	json := []byte(`{"items": [1, 2]}`)
 	for name, render := range map[string]func([]byte, string, string) string{
 		"markdown": renderWebMarkdown,
@@ -161,6 +166,11 @@ func TestDomPlainText_HeaderlessHTML(t *testing.T) {
 	} {
 		if out := render(json, "", "https://api.example.com/v1"); out != string(json) {
 			t.Errorf("%s rendering mangled a headerless JSON body: %q", name, out)
+		}
+		// An explicit Content-Type is the server's word about the bytes;
+		// the sniff never overrides it.
+		if out := render(page, "text/plain", "https://example.com/x"); out != string(page) {
+			t.Errorf("%s rendering overrode an explicit text/plain type: %q", name, out)
 		}
 	}
 }
@@ -193,6 +203,12 @@ func TestParseRetryAfter(t *testing.T) {
 		{"junk", 0, false},
 		{"Fri, 04 Jun 2026 12:00:05 GMT", 5 * time.Second, true},
 		{"Fri, 04 Jun 2026 11:00:00 GMT", 0, true},
+		// The seconds value is bounded before the time.Duration multiply:
+		// a near-MaxInt64 value must not wrap negative or small and bypass
+		// the caller's too-long check. (64-bit platforms; Atoi on 32-bit
+		// rejects the value outright and no retry happens either way.)
+		{"11", 11 * time.Second, true},
+		{"9223372036854775807", webFetchRetryAfterMax + time.Second, true},
 	}
 	for _, tt := range tests {
 		got, ok := parseRetryAfter(tt.header, now)
