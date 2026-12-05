@@ -286,7 +286,7 @@ const (
 
 // haltQuiesceTimeout bounds the drain's wait for a halted run to stop
 // before the kernel-side halt lands (adoption plan B3), mirroring the
-// A3 manual halt's own bound (internal/tools/supervisor.go — the value
+// A3 manual halt's own bound (internal/tools/scope_ops.go — the value
 // is duplicated rather than shared because tools imports this package,
 // not the other way around).
 const haltQuiesceTimeout = 10 * time.Second

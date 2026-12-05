@@ -17,7 +17,7 @@ covered separately in [prompts.md](prompts.md).
 | --- | --- | --- |
 | Orchestrator guidance: delegating to a sub-agent | `internal/prompts/subagent_tools.md` (`prompts.SubAgentToolsGuidance`) | Local sessions (`cmd/yaah/wiring.go`) — an isolated session takes the workspace delta below instead |
 | Retained-lane guidance: proposals and settlement | `internal/prompts/retained.md` (`prompts.RetainedModeGuidance`) | Local sessions with the retained lane live (`agents.subagent.mode: retained` and a root scope) |
-| `supervisor` tool description + schema | `internal/prompts/tools/supervisor.md` (`prompts.ToolDescription`) plus the schema in `internal/tools/supervisor.go` | Always with the tool, when registered |
+| `scope_ops` tool description + schema | `internal/prompts/tools/scope_ops.md` (`prompts.ToolDescription`) plus the schema in `internal/tools/scope_ops.go` | Always with the tool, when registered (the scope manager is live, i.e. tracing is on) |
 | `supervise` tool description + schema | `internal/prompts/tools/supervise.md` plus the schema in `internal/tools/supervise.go` | Only when `supervisor.policy: agent`; one call is one tick of the Batch supervision loop |
 | `delegate` tool description | `internal/prompts/tools/delegate.md` | Always |
 | Sub-agent identity (batching, codebase respect, reporting) | `internal/prompts/subagent_identity.md` | Every sub-agent dispatch; orchestration guidance is deliberately omitted |
@@ -108,7 +108,7 @@ From `retained.md` (injected when the retained lane is live):
 
 ## The `scope_ops` tool's verbs
 
-The ad-hoc single-scope control tool, available in every session — the batch loop over your own dispatched workers is `supervise`, below. From `internal/prompts/tools/scope_ops.md` and the tool schema:
+The ad-hoc single-scope control tool, available whenever tracing is live (it is registered only when the session's scope manager is live) — the batch loop over your own dispatched workers is `supervise`, below. From `internal/prompts/tools/scope_ops.md` and the tool schema:
 
 - **Scope inspection**: `list_scopes` (all scopes and their state),
   `status` (supervision system status: advisory-rule firings, bridged

@@ -826,7 +826,7 @@ Additional tools are registered by the CLI layer after `NewRegistry()`:
   `wait_for` blocks inside the tool call (zero model turns); `watch` persists
   an armed predicate and delivers a batched wake follow-up when it fires, so
   a wait that outlives the turn needs no polling.
-- `role` (host mode), `supervisor` (advisory rules), `supervise` (when `supervisor.policy: agent`), `proposal` (retained mode), `apply_out` (isolated workspace)
+- `role` (host mode), `scope_ops` (advisory rules), `supervise` (when `supervisor.policy: agent`), `proposal` (retained mode), `apply_out` (isolated workspace)
 - Any MCP tools from connected servers
 
 ### The coop relay (`internal/coop`)

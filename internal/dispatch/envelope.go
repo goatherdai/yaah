@@ -370,7 +370,7 @@ func RecoveryFor(stopReason string) *ResultRecovery {
 		r.Retryable = true
 		r.Recommended = "a provider error ended the run: dispatch again — the provider-level retries are already exhausted by the time this is reported"
 	case "halted":
-		r.Recommended = "the supervisor halted the run: inspect it with the supervisor tool before re-dispatching"
+		r.Recommended = "the supervisor halted the run: inspect it with the scope_ops tool (list_scopes / status / snapshot) before re-dispatching"
 	}
 	return r
 }
@@ -393,7 +393,7 @@ func reportStopRecovery(stopReason, retainedID string) *ResultRecovery {
 		r.Retryable = true
 		r.Recommended = "the dispatch was cancelled: dispatch again if the work is still wanted"
 	case "halted":
-		r.Recommended = "the supervisor halted the run: inspect it with the supervisor tool before dispatching again"
+		r.Recommended = "the supervisor halted the run: inspect it with the scope_ops tool (list_scopes / status / snapshot) before dispatching again"
 	}
 	if retainedID != "" {
 		page := fmt.Sprintf(`page the text the child did produce with subagent_jobs status {"job_id":%q}`, retainedID)
