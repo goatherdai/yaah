@@ -207,7 +207,7 @@ func (s *Service) GuardCheck() func(ownerID, toolName, argsJSON string) string {
 		iv := s.guard.CheckCall(kerneltrace.EffectEvent{
 			TraceOwnerID: ownerID,
 			Mode:         kerneltrace.Declaration,
-			SchemaRef:    "yaah.tool." + toolName + ".v1",
+			SchemaRef:    types.ToolSchemaRef(toolName),
 			KindLabel:    toolName,
 			Payload:      payload,
 		})
@@ -312,18 +312,67 @@ func destructiveFileRule() supervisor.SupervisionRule {
 }
 
 // destructiveMatch wraps a kernel matcher with yaah's write
-// classification.
+// classification. The classification rides the call's CAPTURE, not its
+// declaration: a declaration is written when the call starts (intent before
+// outcome) and cannot carry what the tool found while it ran, so file_existed
+// is stamped on the capture. A write declaration therefore never matches — it
+// carries no classification, and warning on every write is the fatigue
+// yaah-0fn removed — while a write that ran always has a capture carrying the
+// verdict.
 func destructiveMatch(kernelMatch func(kerneltrace.EffectEvent) bool) func(kerneltrace.EffectEvent) bool {
 	return func(e kerneltrace.EffectEvent) bool {
-		if e.Mode != kerneltrace.Declaration {
-			return false
-		}
-		if e.SchemaRef == types.ToolSchemaRef("write") || e.KindLabel == "write" {
+		if e.SchemaRef == types.ToolSchemaRef("write") || e.KindLabel == "write" || e.KindLabel == "write:result" {
+			if e.Mode != kerneltrace.Capture {
+				return false
+			}
 			existed, ok := e.Payload[types.SupervisionKeyFileExisted].(bool)
 			return !ok || existed
 		}
+		if e.Mode != kerneltrace.Declaration {
+			return false
+		}
 		return kernelMatch(e)
 	}
+}
+
+// NoteLostCapture re-classifies a call whose trace observation never landed.
+// A write's destructive classification rides its CAPTURE (see destructiveMatch),
+// so when the trace middleware cannot write that capture the guidance the
+// classification would have produced is simply absent: the write ran, and the
+// model hears nothing. This puts it back — a synthetic capture-mode event for
+// the same owner and tool, published on the same bus the real facts publish on,
+// so the SAME rule set classifies it and the SAME drain delivers it (yaah-4nsi
+// review r2).
+//
+// The synthetic event carries no supervision observation and no "success",
+// both deliberately:
+//
+//   - file_existed is precisely the fact that was LOST, so its absence is the
+//     conservative answer destructiveMatch already names — the
+//     missing-observation case warns instead of passing a possible overwrite.
+//   - error_rate_guard matches captures carrying "success", and a trace-store
+//     failure is not a tool outcome: it must not bend the error rate.
+//
+// Nil-safe and off the call's path in both directions: a nil service or bus
+// (supervision off) publishes nothing, and the publish cannot fail the tool
+// call — the event is observation, not a fact, so it is never persisted here.
+func (s *Service) NoteLostCapture(ownerID, toolName string) {
+	if s == nil || s.bus == nil || ownerID == "" || toolName == "" {
+		return
+	}
+	s.bus.Publish(kerneltrace.EffectEvent{
+		TraceOwnerID: ownerID,
+		Mode:         kerneltrace.Capture,
+		SchemaRef:    types.ToolSchemaRef(toolName) + ".applied",
+		KindLabel:    toolName + ":result",
+		Payload: map[string]any{
+			"tool": toolName,
+			// Provenance, not an observation: capture_lost marks the field set
+			// above as the conservative reading of a fact that never landed.
+			"capture_lost": true,
+		},
+		Timestamp: time.Now(),
+	})
 }
 
 // SchemaShellGuardDeny is the trace fact one blocked shell call appends

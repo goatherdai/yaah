@@ -404,8 +404,15 @@ Writes the session transcript and tool facts into the kernel trace ledger:
 tool declarations, observations, assistant content plus reasoning content and
 signature, and tool output bodies. Free-text fields are capped at 64KiB and
 carry `*_truncated` markers; an oversized result carries its `output_spill`
-path instead. Tracing is integral, so this middleware is always on and runs in
-both the orchestrator and sub-agent pipelines. See [storage.md](./storage.md).
+path instead. A tool call's DECLARATION is written when the call starts
+(`DeclareTool`, called from the dispatch goroutine after the concurrency
+acquire) and its CAPTURE when it returns, so intent precedes outcome: a call
+that crashed, timed out, or was cancelled before the capture still leaves a
+declaration naming what it attempted, and an unpaired declaration means no
+result was observed (in flight, died, cancelled before capture, or the append
+failed) — never an empty result. Tracing is integral, so this middleware is
+always on and runs in both the orchestrator and sub-agent pipelines. See
+[storage.md](./storage.md).
 
 #### IntentLoopMiddleware (`pipeline/intentloop.go`)
 

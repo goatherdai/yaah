@@ -139,6 +139,14 @@ type DelegateToolOpts struct {
 	// guard's. Nil records nothing; every verdict is unchanged.
 	ShellGuardDenyRec supervision.DenyRecorder
 
+	// CaptureLost, when non-nil, is told about a sub-agent call whose
+	// trace capture could not be written: the sub-agent loop's
+	// goatherd_trace middleware reports the loss and the supervision
+	// service re-classifies the call conservatively (a write whose
+	// file_existed never landed must not pass silently). Nil — tracing
+	// off, or supervision off — reports nothing.
+	CaptureLost func(ownerID, toolName string)
+
 	// ResolveProviderByName translates a configured provider name into a
 	// live agent.Provider. Injected from the cmd layer because provider
 	// construction (makeProvider) belongs with the rest of the CLI wiring.
@@ -278,6 +286,7 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 		traceStore:            opts.TraceStore,
 		guardCheck:            opts.GuardCheck,
 		guardDenyRec:          opts.ShellGuardDenyRec,
+		captureLost:           opts.CaptureLost,
 		resolveProviderByName: opts.ResolveProviderByName,
 		resolveTaskRunner:     opts.ResolveTaskRunner,
 		requireReversible:     opts.RequireReversible,

@@ -1726,6 +1726,7 @@ func buildDelegateTool(st *loopInfraStage, cfg *config.Config, lc *sessionConfig
 		Transcripts:           dispatch.NewTraceTranscriptSource(st.traceStore),
 		GuardCheck:            supervisorSvcGuardCheck(st.supervisorSvc),
 		ShellGuardDenyRec:     supervisorSvcShellAllowlistRec(st.supervisorSvc),
+		CaptureLost:           supervisorSvcCaptureLost(st.supervisorSvc),
 		ResolveProviderByName: resolveProviderByName,
 		ResolveTaskRunner:     buildACPTaskRunnerResolver(cfg),
 

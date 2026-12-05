@@ -105,7 +105,18 @@ func (l *Loop) turnError(ctx context.Context, err error) error {
 // buildPipeline assembles the middleware pipeline from config. Sub-agent
 // loops get the curated sub-agent pipeline; the orchestrator gets the
 // full default pipeline.
+//
+// It also hangs the pipeline's trace middleware on the loop, which is the one
+// capability dispatch needs outside the middleware hooks: a call's trace
+// declaration is written when the call starts, inside the dispatch, so that
+// fact must be reachable from there (yaah-4nsi). Nil when tracing is off.
 func (l *Loop) buildPipeline() *pipeline.Pipeline {
+	pipe := l.newPipeline()
+	l.traceMw = pipe.GoatherdTraceMiddleware()
+	return pipe
+}
+
+func (l *Loop) newPipeline() *pipeline.Pipeline {
 	if l.pipelineOverride != nil {
 		return l.pipelineOverride
 	}
@@ -226,6 +237,10 @@ func (l *Loop) toPipelineConfig() pipeline.PipelineConfig {
 		DestructiveGuard:  l.Config.DestructiveGuard,
 		ShellGuardAllow:   l.Config.ShellGuardAllow,
 		ShellGuardDenyRec: l.Config.ShellGuardDenyRec,
+		// A sub-agent write whose capture cannot be written still has to reach
+		// the advisory rules, so the loss is reported to the same service the
+		// guard above comes from (yaah-4nsi review r2).
+		CaptureLost: l.Config.CaptureLost,
 	}
 }
 

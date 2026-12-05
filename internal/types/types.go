@@ -264,9 +264,11 @@ func AssistantMsg(content string, toolCalls []ToolCall) Message {
 // on one symbol means a rename compiles instead of silently reverting
 // the classification to warn-on-every-write.
 const (
-	// SupervisionKeyFileExisted is the declaration-payload key the write
-	// tool sets to report whether its target file existed before the
-	// call (bool).
+	// SupervisionKeyFileExisted is the CAPTURE-payload key the write tool sets
+	// to report whether its target file existed before the call (bool). It is an
+	// observation — the tool can only make it while it runs, after the
+	// declaration has already been written (yaah-4nsi) — so the destructive
+	// advisory reads it from the capture.
 	SupervisionKeyFileExisted = "file_existed"
 
 	// SupervisionKeyShellMayMutate is set by the shell tools when the command
@@ -276,8 +278,16 @@ const (
 	SupervisionKeyShellMayMutate = "shell_may_mutate"
 )
 
+// ToolSchemaRefPrefix is the SchemaRef prefix that classifies a trace fact as a
+// tool DECLARATION (the call's intent) or its CAPTURE (the outcome, which adds
+// ".applied"). Readers that count or join tool calls read it from here so they
+// cannot disagree about what a tool call is: the supervisor snapshot
+// (internal/agent/supervision) and the sub-agent usage profile
+// (internal/agent/runner) both filter on it.
+const ToolSchemaRefPrefix = "yaah.tool."
+
 // ToolSchemaRef is the declaration SchemaRef for a tool name, the shape
 // the trace middleware publishes and the supervision rules match on.
 func ToolSchemaRef(tool string) string {
-	return "yaah.tool." + tool + ".v1"
+	return ToolSchemaRefPrefix + tool + ".v1"
 }

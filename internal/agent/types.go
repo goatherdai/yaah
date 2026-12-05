@@ -174,6 +174,13 @@ type Loop struct {
 	toolConcurrency *pipeline.ToolConcurrencyMiddleware
 	subAgentSem     chan struct{}
 
+	// traceMw is the pipeline's goatherd trace middleware (nil when tracing is
+	// off), hung on the loop by buildPipeline. Dispatch writes each call's
+	// trace declaration through it the moment the call starts, so the trace
+	// records intent before outcome (yaah-4nsi). Set before any run goroutine
+	// starts and read by them, like toolConcurrency above.
+	traceMw *pipeline.GoatherdTraceMiddleware
+
 	// unslottedGates counts quality-gate validator dispatches that ran
 	// without taking a sub-agent slot. The gate path acquires the
 	// semaphore non-blockingly — a blocking acquire deadlocks at
@@ -343,6 +350,15 @@ type LoopConfig struct {
 	// stays legible on the supervision status and trace surfaces. Nil
 	// records nothing and changes no verdict.
 	ShellGuardDenyRec supervision.DenyRecorder
+
+	// CaptureLost, when non-nil, is told about a tool call whose trace
+	// observation could not be written, plumbed through from
+	// SubAgentConfig: the sub-agent pipeline's goatherd_trace middleware
+	// reports the loss so the supervision service can still classify the
+	// call conservatively. Nil — the orchestrator's own loop, or no
+	// supervision — reports nothing; a parent's rule firings are dropped
+	// at the root scope by policy anyway.
+	CaptureLost func(ownerID, toolName string)
 
 	// TraceStore is the session's Goatherd trace sink (plan 07, H4),
 	// plumbed through from SubAgentConfig: the sub-agent pipeline's

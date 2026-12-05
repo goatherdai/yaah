@@ -146,7 +146,7 @@ func TestRender_Content(t *testing.T) {
 		"recent tool calls (oldest → newest):",
 		"  1. read(x.go) →ok",
 		"  2. bash(go build) →error:ERR build failed",
-		"  3. write(y.go) →capture-missing",
+		"  3. write(y.go) →no-result",
 		footerJSON,
 	} {
 		if !strings.Contains(text, want) {
@@ -154,9 +154,14 @@ func TestRender_Content(t *testing.T) {
 		}
 	}
 
-	t.Run("unpaired digest never renders as pending", func(t *testing.T) {
-		if strings.Contains(text, "pending") {
-			t.Error("rendered text claims a call is pending; an unpaired digest is capture-missing")
+	t.Run("unpaired digest never renders as ok or as a lost capture", func(t *testing.T) {
+		for _, forbidden := range []string{"pending", "capture-missing"} {
+			if strings.Contains(text, forbidden) {
+				t.Errorf("rendered text claims %q; an unpaired digest means no result was observed, nothing more", forbidden)
+			}
+		}
+		if !strings.Contains(text, "write(y.go) →no-result") {
+			t.Error("an unpaired digest must render as →no-result")
 		}
 	})
 	t.Run("empty in-flight is none, not idle", func(t *testing.T) {

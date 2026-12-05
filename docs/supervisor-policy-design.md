@@ -9,6 +9,10 @@ Amended 2026-11-24: revert by construction and in-flight calls are folded
 in; intent in the trace and a restrict action are recorded as follow-ups.
 Amended 2026-11-25: bead references added. Steps 1–7 of §6 are seven
 children of yaah-1050.1.4; every follow-up in §9 is filed.
+Amended 2026-12-05: intent in the trace shipped (yaah-4nsi) — a tool call's
+declaration is written when the call STARTS, its capture when it returns, so an
+unpaired declaration reads as "no result observed". The restrict action
+remains the last open follow-up of §9.
 
 > **Rename note (yaah-avwl):** this design predates the rename of the
 > single-scope control tool from `supervisor` to `scope_ops`. Where this
@@ -63,8 +67,11 @@ Decisions:
   upgraded to an isolated lane and fails if its pre-run capture fails, so a
   supervised scope either can roll back or never starts. Enforced by
   `require_reversible`, which the measurement sets.
-- **D9 — in-flight calls are visible.** Intent in the trace (yaah-4nsi) and
-  a restrict action (yaah-b1ko) are follow-ups (owner decision, 2026-11-24).
+- **D9 — in-flight calls are visible.** Shipped from two independent sources:
+  a call that is still running appears in the snapshot's in-flight field, which
+  reads the host's tool-start events in memory (§4.2), and the trace records
+  the call's intent when it starts (yaah-4nsi). A restrict action (yaah-b1ko)
+  is still a follow-up (owner decision, 2026-11-24).
 
 ## 2. The protocol being reproduced
 
@@ -106,7 +113,7 @@ not.
 | Capability | State | Where |
 |---|---|---|
 | Snapshot | caps: 50 agents, 25-call trail, 12 files, 160 B of args. Has `Calls`/`Errors` totals, `ModifiedFiles`, `LastAction`, a `Through` cursor. `Label` is empty for every dispatch. No per-action time. Every read is a full prefix probe. | `internal/agent/supervision/snapshot.go`, `internal/supervisionapi` |
-| In-flight calls | not visible: declaration and capture are appended only after the call returns | `supervisionapi`, `ToolCallDigest` |
+| In-flight calls | visible, from two sources. The snapshot's in-flight field comes from the host's tool-start events held in memory (`inflight.go`) — that is what the policy reads. The trace also records a call's DECLARATION when it starts (the dispatch goroutine, after the concurrency acquire) and its CAPTURE when it returns, so intent precedes outcome; a declaration with no capture means no result was observed — in flight, died, cancelled before the capture, or the append failed — and readers render it "no-result", never ok/pending/capture-missing | `supervisionapi`, `ToolCallDigest`, `internal/agent/supervision/inflight.go`, `internal/agent/pipeline/trace.go` |
 | steer | `Registry.Inject` → `SteerCh` → a new `[STEER]` user message at the next step boundary, then the compaction drain hook | `internal/agent/pipeline/steer.go` |
 | redirect, revert | `Registry.Redirect` is a per-generation CAS claim. The runner adopts it through `ConsumeRedirectOrClose` after the cancelled run returns. A supervisor stop voids a pending claim. The root scope has no adoption loop. | `internal/agent/supervision/registry.go`, `internal/agent/runner/task_runner.go` |
 | Revert preconditions | rollback happens only when the scope has an isolated sandbox and a pre-run snapshot; otherwise it is skipped with a warning and the successor starts on the workspace as it is | `task_runner.go` |
@@ -187,7 +194,11 @@ In-flight calls are ephemeral. The host already emits a tool-start event
 before execution, with the tool name and arguments. The `Batch` keeps a
 per-scope table of started calls that have not returned, with an age, and
 clears each on return. Nothing is persisted: a host restart loses nothing
-that still exists.
+that still exists. This table is what the snapshot's in-flight field reads,
+and it is unchanged by yaah-4nsi: the trace separately writes a call's
+declaration when the call starts, so a reader of the FACTS can also tell
+"intent, no outcome yet" from "never attempted", but the policy still sees
+in-flight calls through the events, not through a trace poll.
 
 `Reversible` is fixed when the dispatch starts, and under supervision it is
 true by construction:
@@ -447,10 +458,12 @@ cooldown and caps, same prompt.
 
 Residuals:
 
-- **A call that is still running** is now in the snapshot (§4.2). Recording
-  it in the trace before it returns is a follow-up (yaah-4nsi), and so is
-  letting the policy tighten the guard at a tick (yaah-b1ko). The blocking
-  shell guard stays the pre-execution net.
+- **A call that is still running** is in the snapshot (§4.2) from the host's
+  tool-start events, and in the trace as a declaration without a capture
+  (yaah-4nsi: the declaration is written when the call starts, so a call that
+  crashed, timed out or was killed still says what it attempted). Letting the
+  policy tighten the guard at a tick is still a follow-up (yaah-b1ko). The
+  blocking shell guard stays the pre-execution net.
 - **Revert everywhere** holds by construction under `require_reversible`
   (§4.2). Two cases still differ from Shepherd's overlay scopes: a container
   session gives a sub-agent no scope of its own to roll back, and the git
@@ -538,11 +551,14 @@ Residuals:
 
 ## 9. Follow-ups and out of scope
 
-- **Intent in the trace** (audit gap #1). In-flight calls are visible to the
-  policy from §4.2. Writing a call's declaration to the trace before it
-  returns is a follow-up: every trace consumer must then tolerate
-  declarations without a result. Read why the pair is written together
-  before changing it (yaah-4nsi).
+- **Intent in the trace** (audit gap #1): shipped (yaah-4nsi). A tool call's
+  declaration is written when the call starts, its capture when it returns, so
+  a worker's intent precedes its outcome and an unpaired declaration reads as
+  "no result observed" rather than as an empty result or a missing capture.
+  Every trace consumer tolerates a declaration without a capture, because a
+  call in flight, a run that died at that call, and a failed capture append are
+  one state. The in-flight field of the snapshot is unchanged and still reads
+  the host's events, not the trace (§4.2).
 - **A `restrict` action.** Tighten the blocking guard for one scope at a
   tick (deny shell, or deny writes outside a path, for N ticks), enforced
   before execution with no model call in the hot path. Owner decision,

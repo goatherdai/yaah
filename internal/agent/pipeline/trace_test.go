@@ -483,7 +483,10 @@ func TestTraceMiddleware_PowerShellDeclarationCarriesCmd(t *testing.T) {
 	}
 }
 
-func TestTraceMiddleware_MetaRidesDeclaration(t *testing.T) {
+// TestTraceMiddleware_MetaRidesCapture pins where a tool observation lives: the
+// declaration is written when the call STARTS and cannot know what the tool
+// finds while it runs, so file_existed is stamped on the capture (yaah-4nsi).
+func TestTraceMiddleware_MetaRidesCapture(t *testing.T) {
 	m := newTestTraceMiddleware(t)
 	results := []ToolResult{{
 		Name: "write",
@@ -503,12 +506,19 @@ func TestTraceMiddleware_MetaRidesDeclaration(t *testing.T) {
 	if len(factIDs) != 2 {
 		t.Fatalf("fact count = %d, want 2", len(factIDs))
 	}
-	rec, ok := slice.FactsByID[factIDs[0]].(kerneltrace.Record)
+	declRec, ok := slice.FactsByID[factIDs[0]].(kerneltrace.Record)
 	if !ok {
 		t.Fatal("declaration should be a Record")
 	}
+	if _, present := declRec.Body.Payload["file_existed"]; present {
+		t.Error("declaration carries file_existed; an observation cannot precede the call that makes it")
+	}
+	rec, ok := slice.FactsByID[factIDs[1]].(kerneltrace.Record)
+	if !ok {
+		t.Fatal("capture should be a Record")
+	}
 	if rec.Body.Payload["file_existed"] != false {
-		t.Errorf("declaration payload file_existed = %v, want false", rec.Body.Payload["file_existed"])
+		t.Errorf("capture payload file_existed = %v, want false", rec.Body.Payload["file_existed"])
 	}
 }
 

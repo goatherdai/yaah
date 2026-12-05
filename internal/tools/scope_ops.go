@@ -676,8 +676,9 @@ func snapshotBlock(a supervisionapi.AgentSnapshot, now time.Time) string {
 	return block
 }
 
-// snapshotTrail renders the trailing calls oldest-first, marking the ones
-// whose capture was not seen and the ones that failed. Args stay off this
+// snapshotTrail renders the trailing calls oldest-first, marking the ones whose
+// capture was not observed and the ones that failed. An unpaired call is
+// no-result — it may still be in flight — not a lost capture. Args stay off this
 // line — the last call's args are already above — so a long trail stays one
 // readable line.
 func snapshotTrail(trail []supervisionapi.ToolCallDigest) string {
@@ -689,7 +690,7 @@ func snapshotTrail(trail []supervisionapi.ToolCallDigest) string {
 		line += c.Name
 		switch {
 		case !c.Paired:
-			line += " (capture pending)"
+			line += " (no-result)"
 		case !c.Success:
 			line += " ERR"
 			if c.Error != "" {

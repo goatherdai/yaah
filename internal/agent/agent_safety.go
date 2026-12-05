@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/permissions"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -35,6 +36,12 @@ type toolExecResult struct {
 	// it travels with the result rather than being re-derived downstream by
 	// matching the notice text (yaah-icem).
 	truncated bool
+
+	// decl is the call's trace declaration token, written when the call
+	// STARTED (see toolDispatch.declareTrace). PostTool parents the capture to
+	// it instead of writing a second declaration. Nil for a call that never
+	// started and for every call in an untraced run (yaah-4nsi).
+	decl *pipeline.ToolDecl
 }
 
 // parseTaskArgs extracts a display-friendly role and prompt (and whether

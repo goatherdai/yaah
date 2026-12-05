@@ -469,9 +469,9 @@ func (r renderer) writeBlock(b *strings.Builder, a labeledAgent, lim limits) {
 }
 
 // callLine renders one trailing tool call. An unpaired digest renders as
-// capture-missing, never "pending": the trace middleware appends declaration
-// and capture together only after a call returns, so an unpaired declaration
-// normally means the capture append failed (yaah-k0x1's ToolCallDigest note).
+// no-result: the declaration is written when the call starts, so an unpaired
+// one may simply be in flight — it is not a lost capture and not a call that is
+// "pending" forever (yaah-4nsi; cf. yaah-k0x1's ToolCallDigest note).
 func callLine(c supervisionapi.ToolCallDigest) string {
 	var b strings.Builder
 	b.WriteString(c.Name)
@@ -482,7 +482,7 @@ func callLine(c supervisionapi.ToolCallDigest) string {
 	}
 	switch {
 	case !c.Paired:
-		b.WriteString(" →capture-missing")
+		b.WriteString(" →no-result")
 	case c.Success:
 		b.WriteString(" →ok")
 	default:

@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
@@ -19,9 +21,19 @@ type GoatherdTraceMiddleware struct {
 	bus             *kerneltrace.EffectBus
 	scopeManager    *goatherd.ScopeManager
 	sessionID       string
-	ordinal         int
-	lastFactIDs     []string
 	turnRootFactIDs []string
+
+	// mu guards the record ordinal, the chain tail (lastFactIDs) and the tail's
+	// ordinal (tailOrdinal). All three are written from more than one goroutine:
+	// the loop's turn boundaries write them on the run goroutine, while each tool
+	// dispatch writes its own declaration from its own goroutine the moment its
+	// call starts (DeclareTool). Every writer takes it — a lost increment would
+	// hand two facts the same append intent, which the kernel resolves as a
+	// conflict rather than by replaying.
+	mu          sync.Mutex
+	ordinal     int
+	lastFactIDs []string
+	tailOrdinal int
 
 	// turnID is the stable per-interaction ID set by the agent loop via
 	// SetTurnContext; stamped into turn-lifecycle fact payloads so facts
@@ -37,6 +49,18 @@ type GoatherdTraceMiddleware struct {
 	// middleware appends. Sub-agents carry the dispatch's substrate,
 	// containment, and role tool belt; the orchestrator leaves it nil.
 	retainedContext *kerneltrace.RetainedContext
+
+	// captureLost, when set, is told about a call whose observation never
+	// reached the trace: the capture append failed, or the fallback pair's
+	// declaration did, so the tool's observation rides nothing. The
+	// middleware reports the loss and nothing more — it carries no
+	// classification of its own — and the receiver (the supervision
+	// service) decides what a lost observation means by evaluating it
+	// through the same rule set a real capture takes. Nil (tracing off, no
+	// supervision) reports nothing, which is a tracing-off session exactly
+	// as before. Never on the call's critical path: the report cannot fail
+	// the call (yaah-4nsi review r2).
+	captureLost func(ownerID, toolName string)
 
 	// sessionContextRecorded makes the session-context fact a once-per-
 	// middleware record even though the loop calls RecordSessionContext
@@ -94,125 +118,289 @@ func CaptureOutcome(payload map[string]any) (types.ToolOutcome, bool) {
 	return types.ParseToolOutcome(s), true
 }
 
+// PostTool writes each completed call's observation. A result carrying a
+// declaration token already declared itself when the call STARTED, so only the
+// capture is written here, parented to that declaration — writing the
+// declaration again would record intent after the outcome it was supposed to
+// precede (yaah-4nsi). A result without a token (no trace middleware at start,
+// a failed start-of-call append, or a call the run cancelled before it started)
+// gets today's declaration+capture pair, so a call that never announced itself
+// still reads in a trace as intent followed by outcome.
 func (m *GoatherdTraceMiddleware) PostTool(ctx context.Context, results []ToolResult, step *Step) (*Step, error) {
 	if m.store == nil || m.sessionID == "" {
 		return step, nil
 	}
 
 	for _, r := range results {
-		m.ordinal++
-
-		intentID := fmt.Sprintf("%s:tool:%d", m.sessionID, m.ordinal)
-		schemaRef := types.ToolSchemaRef(r.Name)
-
-		// Wrap args as RawMessage only if valid JSON; otherwise store as string.
-		var argsJSON json.RawMessage
-		if json.Valid([]byte(r.Args)) {
-			argsJSON = json.RawMessage(r.Args)
-		} else {
-			argsJSON, _ = json.Marshal(r.Args)
-		}
-
-		payload := map[string]any{
-			"tool": r.Name,
-			"args": argsJSON,
-		}
-		if r.CallID != "" {
-			payload["call_id"] = r.CallID
-		}
-		// Tool-observed supervision facts ride the declaration so the
-		// advisory rules see what the tool saw (e.g. whether the write
-		// target already existed) instead of re-deriving it — the
-		// middleware has no workspace of its own.
-		for k, v := range r.Meta {
-			// Reserved keys stay middleware-owned: the rules match on
-			// them, so a tool observation must not overwrite the
-			// envelope fields (or "cmd", set below for shells).
-			switch k {
-			case "tool", "args", "cmd", "call_id":
-				continue
+		if r.Decl != nil {
+			if err := m.appendToolCapture(context.WithoutCancel(ctx), *r.Decl, r); err != nil {
+				slog.Debug("goatherd_trace: capture failed", "tool", r.Name, "err", err)
+				m.noteCaptureLost(r)
 			}
-			payload[k] = v
-		}
-		// The kernel's supervision rules read the shell command from
-		// the declaration payload's "cmd" (goatherd-adoption plan B1:
-		// the advisory destructive rule matches patterns in it). yaah's
-		// tool schemas call the field "command", and the shell tool is
-		// bash on POSIX but powershell on Windows; copy it across for
-		// both so rule events and trace facts stay one shape on every
-		// platform the rules evaluate.
-		if r.Name == "bash" || r.Name == "powershell" {
-			var args struct {
-				Command string `json:"command"`
-			}
-			if json.Unmarshal([]byte(r.Args), &args) == nil && args.Command != "" {
-				payload["cmd"] = args.Command
-			}
-		}
-
-		receipt, err := m.append(ctx, kerneltrace.AppendBatch{
-			AppendIntentID: intentID,
-			Groups: []kerneltrace.AppendGroup{{
-				TraceOwnerID:  m.sessionID,
-				CausalParents: m.lastFactIDs,
-				FactDrafts: []kerneltrace.RecordDraft{{
-					Mode:      kerneltrace.Declaration,
-					SchemaRef: schemaRef,
-					KindLabel: r.Name,
-					Payload:   payload,
-				}},
-			}},
-		})
-		if err != nil {
-			slog.Debug("goatherd_trace: declaration failed", "err", err)
 			continue
 		}
 
-		capturePayload := map[string]any{
-			"tool":     r.Name,
-			"duration": r.Duration.String(),
-		}
-		if r.Outcome.Known() {
-			capturePayload["outcome"] = string(r.Outcome)
-		}
-		// success is true-or-absent, never false, for a call that never
-		// ran: a cancelled result is not a failure, and the supervision
-		// error-rate advisory keys on exactly this field (yaah-77f1.3).
-		if r.Outcome != types.ToolOutcomeCancelled {
-			capturePayload["success"] = r.Error == nil
-		}
-		if r.CallID != "" {
-			capturePayload["tool_call_id"] = r.CallID
-		}
-		if r.Error != nil {
-			capturePayload["error"] = r.Error.Error()
-		}
-		for k, v := range traceToolOutput(r.Result) {
-			capturePayload[k] = v
-		}
-
-		captureIntentID := fmt.Sprintf("%s:result:%d", m.sessionID, m.ordinal)
-		captureReceipt, err := m.append(ctx, kerneltrace.AppendBatch{
-			AppendIntentID: captureIntentID,
+		// The fallback is the path a call the run cancelled before it started
+		// takes, so both of its writes are cancel-free like the token path's:
+		// this pair is the only record that the call was attempted and how it
+		// ended.
+		writeCtx := context.WithoutCancel(ctx)
+		ordinal, parents := m.reserveOrdinal()
+		receipt, err := m.append(writeCtx, kerneltrace.AppendBatch{
+			AppendIntentID: fmt.Sprintf("%s:tool:%d", m.sessionID, ordinal),
 			Groups: []kerneltrace.AppendGroup{{
 				TraceOwnerID:  m.sessionID,
-				CausalParents: receipt.FactIDs,
+				CausalParents: parents,
 				FactDrafts: []kerneltrace.RecordDraft{{
-					Mode:      kerneltrace.Capture,
-					SchemaRef: schemaRef + ".applied",
-					KindLabel: r.Name + ":result",
-					Payload:   capturePayload,
+					Mode:      kerneltrace.Declaration,
+					SchemaRef: types.ToolSchemaRef(r.Name),
+					KindLabel: r.Name,
+					Payload:   toolDeclarationPayload(r.Name, r.Args, r.CallID),
 				}},
 			}},
 		})
 		if err != nil {
-			slog.Debug("goatherd_trace: capture failed", "err", err)
+			slog.Debug("goatherd_trace: declaration failed", "tool", r.Name, "err", err)
+			// Nothing landed for this call: its observation is lost exactly as
+			// a failed capture's is, so the loss is reported the same way.
+			m.noteCaptureLost(r)
+			continue
 		}
+		m.advanceChain(ordinal, receipt.FactIDs)
 
-		m.lastFactIDs = captureReceipt.FactIDs
+		if err := m.appendToolCapture(writeCtx, ToolDecl{Ordinal: ordinal, FactIDs: receipt.FactIDs}, r); err != nil {
+			slog.Debug("goatherd_trace: capture failed", "tool", r.Name, "err", err)
+			m.noteCaptureLost(r)
+		}
 	}
 
 	return step, nil
+}
+
+// declareAppendTimeout bounds the start-of-call declaration append. The write
+// runs on the DISPATCH path — the tool call waits for it — so it must not be
+// able to hold a call at the gate: a slow or wedged trace backend would
+// otherwise delay every tool call before it starts, which is the one cost
+// moving the write to the start must not add. On expiry the append errors,
+// DeclareTool returns nil, and PostTool's fallback writes the call's
+// declaration and capture together, so the call proceeds and the trace still
+// lands post-hoc (yaah-4nsi review r2).
+//
+// A var rather than a const so a test can shorten it; production is 2s.
+var declareAppendTimeout = 2 * time.Second
+
+// DeclareTool writes one tool call's declaration the moment the call starts and
+// returns the token its capture is later parented to. Declaring at the start
+// is the point: intent precedes outcome, so a call that crashes, times out, or
+// is killed by the watchdog still leaves a fact naming what it attempted, and a
+// reader can tell "no observation yet" from "never attempted" (yaah-4nsi).
+//
+// It is a dispatch-side write rather than a fourth Middleware hook: the fact
+// must land before the tool runs, which is inside the dispatch, not at a
+// pipeline boundary. That placement is also why the append is BOUNDED
+// (declareAppendTimeout): the call is waiting on it, so a stalled store must
+// cost the trace this fact, never the call its start. A nil return means
+// tracing is off or the append failed or timed out; PostTool then writes the
+// call's declaration and capture together, so a trace failure never costs the
+// trace its facts — or the call its result.
+//
+// The declaration carries only what is known when the call STARTS. What a tool
+// observes while it runs (file_existed, shell_may_mutate) is an observation and
+// rides the capture instead (see toolCapturePayload): a fact written at the
+// start cannot know it (yaah-4nsi).
+func (m *GoatherdTraceMiddleware) DeclareTool(ctx context.Context, name, args, callID string) *ToolDecl {
+	if m.store == nil || m.sessionID == "" {
+		return nil
+	}
+	// The declaration is an audit fact: it lands even when the caller's context
+	// is already cancelled (see StartTurn) — but on the dispatch path it is
+	// bounded, because the tool call cannot start until this returns.
+	appendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), declareAppendTimeout)
+	defer cancel()
+	ordinal, parents := m.reserveOrdinal()
+	receipt, err := m.append(appendCtx, kerneltrace.AppendBatch{
+		AppendIntentID: fmt.Sprintf("%s:tool:%d", m.sessionID, ordinal),
+		Groups: []kerneltrace.AppendGroup{{
+			TraceOwnerID:  m.sessionID,
+			CausalParents: parents,
+			FactDrafts: []kerneltrace.RecordDraft{{
+				Mode:      kerneltrace.Declaration,
+				SchemaRef: types.ToolSchemaRef(name),
+				KindLabel: name,
+				Payload:   toolDeclarationPayload(name, args, callID),
+			}},
+		}},
+	})
+	if err != nil {
+		slog.Debug("goatherd_trace: declaration failed", "tool", name, "err", err)
+		return nil
+	}
+	m.advanceChain(ordinal, receipt.FactIDs)
+	return &ToolDecl{Ordinal: ordinal, FactIDs: receipt.FactIDs}
+}
+
+// noteCaptureLost reports one call whose observation did not reach the trace.
+// The middleware knows the loss, not its meaning: a lost capture is a write the
+// advisory rules can no longer classify (the conservative "cannot say whether
+// the file existed" case), and the receiver turns that into the guidance the
+// model would have got had the capture landed (yaah-4nsi review r2). It is
+// called from the middleware's failure paths only, and a nil receiver callback
+// — no supervision — reports nothing.
+func (m *GoatherdTraceMiddleware) noteCaptureLost(r ToolResult) {
+	if m.captureLost == nil {
+		return
+	}
+	m.captureLost(m.sessionID, r.Name)
+}
+
+// appendToolCapture writes one call's capture, parented to the declaration it
+// observes, and advances the chain tail to it. Cancel-free: a cancelled call's
+// capture is the record of how it ended, so it lands even when the run's
+// context is already done.
+func (m *GoatherdTraceMiddleware) appendToolCapture(ctx context.Context, decl ToolDecl, r ToolResult) error {
+	receipt, err := m.append(ctx, kerneltrace.AppendBatch{
+		AppendIntentID: fmt.Sprintf("%s:result:%d", m.sessionID, decl.Ordinal),
+		Groups: []kerneltrace.AppendGroup{{
+			TraceOwnerID:  m.sessionID,
+			CausalParents: decl.FactIDs,
+			FactDrafts: []kerneltrace.RecordDraft{{
+				Mode:      kerneltrace.Capture,
+				SchemaRef: types.ToolSchemaRef(r.Name) + ".applied",
+				KindLabel: r.Name + ":result",
+				Payload:   toolCapturePayload(r),
+			}},
+		}},
+	})
+	if err != nil {
+		return err
+	}
+	m.advanceChain(decl.Ordinal, receipt.FactIDs)
+	return nil
+}
+
+// reserveOrdinal allocates the trace's next ordinal together with the chain tail
+// the fact written under it must cite. Both come from one lock acquisition: an
+// ordinal paired with a tail some other writer has already replaced would fork
+// the causal chain off a fact that no longer precedes it.
+func (m *GoatherdTraceMiddleware) reserveOrdinal() (int, []string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.ordinal++
+	return m.ordinal, m.lastFactIDs
+}
+
+// advanceChain moves the chain tail to a receipt's fact ids. An empty receipt
+// (a write that failed) leaves the tail where it was: clearing it would fork
+// every later fact off the root.
+//
+// The tail only moves FORWARD in ordinal order. reserveOrdinal pairs an ordinal
+// with the tail atomically, but the tail itself is written here after the
+// append, so two concurrent declarations can reserve (N, tail) and (N+1, tail)
+// and have N+1's append land first: without this guard N's later receipt would
+// move the tail BACKWARDS and strand N+1 outside the frontier cut
+// publishFrontier takes from the tail.
+func (m *GoatherdTraceMiddleware) advanceChain(ordinal int, factIDs []string) {
+	if len(factIDs) == 0 {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if ordinal < m.tailOrdinal {
+		return
+	}
+	m.lastFactIDs = factIDs
+	m.tailOrdinal = ordinal
+}
+
+// chainTail returns the current chain tail under the lock.
+func (m *GoatherdTraceMiddleware) chainTail() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.lastFactIDs
+}
+
+// toolDeclarationPayload builds a call's declaration payload. One builder for
+// both write paths (the start-of-call declaration and the PostTool fallback
+// pair) so the two cannot drift.
+//
+// It carries only what is known when the call STARTS — the tool, the args it
+// was asked to run with, and its id: what the tool observes while it runs rides
+// the capture (toolCapturePayload), because a declaration written at the start
+// cannot know it (yaah-4nsi).
+func toolDeclarationPayload(name, args, callID string) map[string]any {
+	// Wrap args as RawMessage only if valid JSON; otherwise store as string.
+	var argsJSON json.RawMessage
+	if json.Valid([]byte(args)) {
+		argsJSON = json.RawMessage(args)
+	} else {
+		argsJSON, _ = json.Marshal(args)
+	}
+
+	payload := map[string]any{
+		"tool": name,
+		"args": argsJSON,
+	}
+	if callID != "" {
+		payload["call_id"] = callID
+	}
+	// The kernel's supervision rules read the shell command from the
+	// declaration payload's "cmd" (goatherd-adoption plan B1: the advisory
+	// destructive rule matches patterns in it). yaah's tool schemas call the
+	// field "command", and the shell tool is bash on POSIX but powershell on
+	// Windows; copy it across for both so rule events and trace facts stay one
+	// shape on every platform the rules evaluate.
+	if name == "bash" || name == "powershell" {
+		var shell struct {
+			Command string `json:"command"`
+		}
+		if json.Unmarshal([]byte(args), &shell) == nil && shell.Command != "" {
+			payload["cmd"] = shell.Command
+		}
+	}
+	return payload
+}
+
+// toolCapturePayload builds a call's capture payload. One builder for both write
+// paths, for the same reason as the declaration's.
+func toolCapturePayload(r ToolResult) map[string]any {
+	capturePayload := map[string]any{
+		"tool":     r.Name,
+		"duration": r.Duration.String(),
+	}
+	if r.Outcome.Known() {
+		capturePayload["outcome"] = string(r.Outcome)
+	}
+	// success is true-or-absent, never false, for a call that never ran: a
+	// cancelled result is not a failure, and the supervision error-rate advisory
+	// keys on exactly this field (yaah-77f1.3).
+	if r.Outcome != types.ToolOutcomeCancelled {
+		capturePayload["success"] = r.Error == nil
+	}
+	if r.CallID != "" {
+		capturePayload["tool_call_id"] = r.CallID
+	}
+	if r.Error != nil {
+		capturePayload["error"] = r.Error.Error()
+	}
+	for k, v := range traceToolOutput(r.Result) {
+		capturePayload[k] = v
+	}
+	// Tool-observed supervision facts are OBSERVATIONS, so they ride the capture:
+	// the tool found them while it ran, which is exactly what the declaration
+	// written at the start cannot know. The advisory rules that classify a call
+	// by what the tool saw read them here (internal/agent/supervision's
+	// destructiveMatch). Reserved keys stay middleware-owned on BOTH halves, as
+	// on the declaration, so an observation can never overwrite the outcome
+	// fields — or the call's own args and shell command, which the declaration
+	// carries as the intent they were.
+	for k, v := range r.Meta {
+		switch k {
+		case "tool", "args", "cmd", "duration", "outcome", "success", "call_id", "tool_call_id", "error", "output", "output_bytes", "output_truncated", "output_spill":
+			continue
+		}
+		capturePayload[k] = v
+	}
+	return capturePayload
 }
 
 // SetTurnContext records the stable per-interaction turn ID (generated by
@@ -247,9 +435,9 @@ func (m *GoatherdTraceMiddleware) StartTurn(ctx context.Context, turnNumber int,
 	// context is already cancelled (FailTurn is reached precisely on the
 	// cancelled path), so the store writes run cancel-free.
 	ctx = context.WithoutCancel(ctx)
-	m.ordinal++
+	ordinal, parents := m.reserveOrdinal()
 
-	intentID := fmt.Sprintf("%s:turn:%d", m.sessionID, m.ordinal)
+	intentID := fmt.Sprintf("%s:turn:%d", m.sessionID, ordinal)
 	payload := m.turnPayload(turnNumber)
 	payload["model"] = model
 	if prompt != "" {
@@ -265,7 +453,7 @@ func (m *GoatherdTraceMiddleware) StartTurn(ctx context.Context, turnNumber int,
 		AppendIntentID: intentID,
 		Groups: []kerneltrace.AppendGroup{{
 			TraceOwnerID:  m.sessionID,
-			CausalParents: m.lastFactIDs,
+			CausalParents: parents,
 			FactDrafts: []kerneltrace.RecordDraft{{
 				Mode:      kerneltrace.Declaration,
 				SchemaRef: "yaah.execution.created.v1",
@@ -283,7 +471,7 @@ func (m *GoatherdTraceMiddleware) StartTurn(ctx context.Context, turnNumber int,
 
 	startPayload := m.turnPayload(turnNumber)
 	startPayload["model"] = model
-	captureIntentID := fmt.Sprintf("%s:turn_start:%d", m.sessionID, m.ordinal)
+	captureIntentID := fmt.Sprintf("%s:turn_start:%d", m.sessionID, ordinal)
 	captureReceipt, err := m.append(ctx, kerneltrace.AppendBatch{
 		AppendIntentID: captureIntentID,
 		Groups: []kerneltrace.AppendGroup{{
@@ -300,7 +488,7 @@ func (m *GoatherdTraceMiddleware) StartTurn(ctx context.Context, turnNumber int,
 	if err != nil {
 		slog.Debug("goatherd_trace: turn start capture failed", "err", err)
 	} else {
-		m.lastFactIDs = captureReceipt.FactIDs
+		m.advanceChain(ordinal, captureReceipt.FactIDs)
 	}
 }
 
@@ -311,14 +499,14 @@ func (m *GoatherdTraceMiddleware) EndTurn(ctx context.Context, turnNumber int, p
 	}
 	// Audit facts must land regardless of cancellation (see StartTurn).
 	ctx = context.WithoutCancel(ctx)
-	m.ordinal++
+	ordinal, _ := m.reserveOrdinal()
 
 	payload := m.turnPayload(turnNumber)
 	payload["success"] = true
 	payload["prompt_tokens"] = promptTokens
 	payload["completion_tokens"] = completionTokens
 
-	intentID := fmt.Sprintf("%s:turn_done:%d", m.sessionID, m.ordinal)
+	intentID := fmt.Sprintf("%s:turn_done:%d", m.sessionID, ordinal)
 	receipt, err := m.append(ctx, kerneltrace.AppendBatch{
 		AppendIntentID: intentID,
 		Groups: []kerneltrace.AppendGroup{{
@@ -335,7 +523,7 @@ func (m *GoatherdTraceMiddleware) EndTurn(ctx context.Context, turnNumber int, p
 	if err != nil {
 		slog.Debug("goatherd_trace: turn complete failed", "err", err)
 	} else {
-		m.lastFactIDs = receipt.FactIDs
+		m.advanceChain(ordinal, receipt.FactIDs)
 	}
 
 	m.publishFrontier(ctx, turnNumber)
@@ -348,7 +536,7 @@ func (m *GoatherdTraceMiddleware) FailTurn(ctx context.Context, turnNumber int, 
 	}
 	// Audit facts must land regardless of cancellation (see StartTurn).
 	ctx = context.WithoutCancel(ctx)
-	m.ordinal++
+	ordinal, _ := m.reserveOrdinal()
 
 	payload := m.turnPayload(turnNumber)
 	payload["success"] = false
@@ -360,7 +548,7 @@ func (m *GoatherdTraceMiddleware) FailTurn(ctx context.Context, turnNumber int, 
 		payload["error"] = errText
 	}
 
-	intentID := fmt.Sprintf("%s:turn_fail:%d", m.sessionID, m.ordinal)
+	intentID := fmt.Sprintf("%s:turn_fail:%d", m.sessionID, ordinal)
 	receipt, aerr := m.append(ctx, kerneltrace.AppendBatch{
 		AppendIntentID: intentID,
 		Groups: []kerneltrace.AppendGroup{{
@@ -377,7 +565,7 @@ func (m *GoatherdTraceMiddleware) FailTurn(ctx context.Context, turnNumber int, 
 	if aerr != nil {
 		slog.Debug("goatherd_trace: turn fail recording failed", "err", aerr)
 	} else {
-		m.lastFactIDs = receipt.FactIDs
+		m.advanceChain(ordinal, receipt.FactIDs)
 	}
 
 	m.publishFrontier(ctx, turnNumber)
@@ -386,7 +574,8 @@ func (m *GoatherdTraceMiddleware) FailTurn(ctx context.Context, turnNumber int, 
 // publishFrontier publishes an immutable cut snapshot at the current
 // ordinal so the CLI can read stable turn boundaries.
 func (m *GoatherdTraceMiddleware) publishFrontier(ctx context.Context, turnNumber int) {
-	if len(m.lastFactIDs) == 0 {
+	tail := m.chainTail()
+	if len(tail) == 0 {
 		return
 	}
 	// The frontier cut is part of the turn's durable record (see StartTurn).
@@ -395,7 +584,7 @@ func (m *GoatherdTraceMiddleware) publishFrontier(ctx context.Context, turnNumbe
 	spec := kerneltrace.FrontierSpec{
 		FrontierID:         fmt.Sprintf("%s:frontier:%d", m.sessionID, turnNumber),
 		TargetTraceOwnerID: m.sessionID,
-		ThroughFactID:      m.lastFactIDs[len(m.lastFactIDs)-1],
+		ThroughFactID:      tail[len(tail)-1],
 		AppendIntentID:     fmt.Sprintf("%s:frontier_intent:%d", m.sessionID, turnNumber),
 	}
 	_, err := m.store.PublishFrontier(ctx, kerneltrace.TrustedAppendContext, spec)
@@ -406,6 +595,8 @@ func (m *GoatherdTraceMiddleware) publishFrontier(ctx context.Context, turnNumbe
 
 // Ordinal returns the current trace ordinal.
 func (m *GoatherdTraceMiddleware) Ordinal() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	return m.ordinal
 }
 func (m *GoatherdTraceMiddleware) Close(ctx context.Context) error {
