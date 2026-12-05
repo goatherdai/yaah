@@ -46,8 +46,10 @@ func TestHTTPTool_Get(t *testing.T) {
 	if !strings.Contains(result, "HTTP 200") {
 		t.Errorf("expected HTTP 200, got: %s", result)
 	}
-	if !strings.Contains(result, `{"ok":true}`) {
-		t.Errorf("expected body, got: %s", result)
+	// JSON bodies are pretty-printed (yaah-ga0o.5), so the assertion is on
+	// the indented form.
+	if !strings.Contains(result, "\"ok\": true") {
+		t.Errorf("expected pretty-printed body, got: %s", result)
 	}
 }
 
@@ -377,5 +379,67 @@ func TestFormatHTTPResponse_StatusIsNotDuplicated(t *testing.T) {
 	}
 	if strings.Count(firstLine, "200") != 1 {
 		t.Errorf("status code repeated: %q", firstLine)
+	}
+}
+
+// TestHTTPTool_CharsetTranscoding pins yaah-ga0o.5: a latin-1 response
+// body arrives in the result as UTF-8, the same normalization webfetch
+// applies.
+func TestHTTPTool_CharsetTranscoding(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=ISO-8859-1")
+		w.Write([]byte("caf\xe9 au lait"))
+	}))
+	defer srv.Close()
+
+	ht := &HTTPTool{}
+	result, err := ht.Execute(context.Background(), `{"url":"`+srv.URL+`"}`)
+	if err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	if !strings.Contains(result, "café au lait") {
+		t.Errorf("latin-1 body was not transcoded to UTF-8: %s", result)
+	}
+}
+
+// TestHTTPTool_JSONPrettyPrinted pins yaah-ga0o.5: a JSON response body
+// comes back indented, which is far easier for a model to read than one
+// minified line.
+func TestHTTPTool_JSONPrettyPrinted(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"items":[1,2],"next":null}`))
+	}))
+	defer srv.Close()
+
+	ht := &HTTPTool{}
+	result, err := ht.Execute(context.Background(), `{"url":"`+srv.URL+`"}`)
+	if err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	if !strings.Contains(result, "\"items\": [\n    1,\n    2\n  ]") {
+		t.Errorf("JSON body was not pretty-printed: %s", result)
+	}
+}
+
+// TestHTTPTool_MalformedJSONPassedThrough pins the fallback half of the
+// pretty-print (yaah-ga0o.5): a body that does not parse as JSON under a
+// JSON content type is returned verbatim, not an error.
+func TestHTTPTool_MalformedJSONPassedThrough(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"broken": `))
+	}))
+	defer srv.Close()
+
+	ht := &HTTPTool{}
+	result, err := ht.Execute(context.Background(), `{"url":"`+srv.URL+`"}`)
+	if err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	// formatHTTPResponse trims surrounding whitespace, so the assertion
+	// is on the trimmed form.
+	if !strings.Contains(result, `{"broken":`) {
+		t.Errorf("malformed JSON body must pass through verbatim: %s", result)
 	}
 }

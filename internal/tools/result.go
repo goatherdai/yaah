@@ -28,6 +28,13 @@ import (
 // return at most toolResultMaxBytes of success detail, which is below the
 // loop cap, and errors are passed through untruncated.
 //
+// Documented exception: webfetch bounds its success output at
+// webFetchMaxConverted (512 KiB, internal/tools/webfetch.go) instead of
+// toolResultMaxBytes. Its whole job is to pull external documents into the
+// run, and only by returning more than the loop cap can the loop's spill
+// file hold the full document for the read tool to page through
+// (yaah-ga0o.4).
+//
 // Boundary case: when an operation fails after producing a partial result —
 // the report lane's retainedNote caveat naming a stranded worktree is the
 // reason — the partial travels inside the error text, because the loop

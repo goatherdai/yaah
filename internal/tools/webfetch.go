@@ -21,6 +21,19 @@ const webFetchTimeout = 30 * time.Second
 // webFetchMaxBody caps the response body size.
 const webFetchMaxBody = 2 << 20 // 2 MiB
 
+// webFetchMaxConverted caps the CONVERTED output webfetch returns on
+// success. It is a documented exception to the toolResultMaxBytes policy
+// (internal/tools/result.go): webfetch exists to pull whole external
+// documents into the run, and capping its output at toolResultMaxBytes
+// discarded everything past 8 KiB before the agent loop's spill ever saw
+// the result — so the loop's paging route (spill file + read offset/limit)
+// had nothing to page (yaah-ga0o.4). At this bound the loop cap
+// (DefaultTruncateMaxBytes / DefaultTruncateMaxLines) is the real cutter
+// for any page worth paging, and the spill file it writes holds the full
+// converted document. Only a page whose converted output exceeds this
+// bound loses bytes outright, and the dropped marker says so.
+const webFetchMaxConverted = 512 << 10 // 512 KiB
+
 // webFetchRetryAfterMax bounds the Retry-After wait honored before the
 // single 429 retry. A server asking for more than this gets its 429
 // returned as-is: the caller can refetch later, but a tool call must not
@@ -87,13 +100,16 @@ func (t *WebFetchTool) Execute(ctx context.Context, args string) (string, error)
 	}
 
 	contentType := resp.Header.Get("Content-Type")
+	// Success output is bounded at webFetchMaxConverted, not
+	// toolResultMaxBytes: the loop's spill file must hold the full
+	// converted document for the read tool to page (yaah-ga0o.4).
 	switch params.Format {
 	case "html":
-		return truncateResult(string(body)), nil
+		return truncateAt(string(body), webFetchMaxConverted), nil
 	case "text":
-		return truncateResult(renderWebText(body, contentType, params.URL)), nil
+		return truncateAt(renderWebText(body, contentType, params.URL), webFetchMaxConverted), nil
 	default:
-		return truncateResult(renderWebMarkdown(body, contentType, params.URL)), nil
+		return truncateAt(renderWebMarkdown(body, contentType, params.URL), webFetchMaxConverted), nil
 	}
 }
 
@@ -138,7 +154,22 @@ func webFetchOnce(ctx context.Context, rawURL string) (*http.Response, []byte, e
 		return nil, nil, err
 	}
 
-	reader := io.Reader(io.LimitReader(resp.Body, int64(webFetchMaxBody)))
+	body, err := readBodyTranscoded(resp, int64(webFetchMaxBody))
+	if err != nil {
+		resp.Body.Close()
+		return nil, nil, err
+	}
+	return resp, body, nil
+}
+
+// readBodyTranscoded reads up to maxBytes of resp.Body and returns it.
+// Textual bodies are transcoded to UTF-8 from their declared or sniffed
+// charset; binary bodies pass through untouched, because a UTF-8
+// sanitizer would rewrite their bytes. Shared by the webfetch and http
+// tools (yaah-ga0o.5): both fetch remote bodies through toolHTTPClient,
+// so both normalize charsets the same way.
+func readBodyTranscoded(resp *http.Response, maxBytes int64) ([]byte, error) {
+	reader := io.Reader(io.LimitReader(resp.Body, maxBytes))
 	contentType := resp.Header.Get("Content-Type")
 	if isTextualContent(contentType) {
 		// NewReader sniffs the charset from the Content-Type header and,
@@ -150,17 +181,22 @@ func webFetchOnce(ctx context.Context, rawURL string) (*http.Response, []byte, e
 	}
 	body, err := io.ReadAll(reader)
 	if err != nil {
-		resp.Body.Close()
-		return nil, nil, fmt.Errorf("read body: %w", err)
+		return nil, fmt.Errorf("read body: %w", err)
 	}
-	return resp, body, nil
+	return body, nil
+}
+
+// contentTypeRoot reduces a Content-Type header to its lowercased media
+// type, dropping parameters ("text/html; charset=utf-8" -> "text/html").
+func contentTypeRoot(contentType string) string {
+	return strings.ToLower(strings.TrimSpace(strings.SplitN(contentType, ";", 2)[0]))
 }
 
 // isTextualContent reports whether a response body is textual — the
 // candidates for charset transcoding. An absent Content-Type is treated
 // as textual: the sniffer decides from the bytes.
 func isTextualContent(contentType string) bool {
-	ct := strings.ToLower(strings.TrimSpace(strings.SplitN(contentType, ";", 2)[0]))
+	ct := contentTypeRoot(contentType)
 	if ct == "" {
 		return true
 	}

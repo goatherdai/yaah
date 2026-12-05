@@ -165,9 +165,9 @@ func (t *HTTPTool) Execute(ctx context.Context, args string) (string, error) {
 	}
 	defer resp.Body.Close()
 
-	rawBody, err := io.ReadAll(io.LimitReader(resp.Body, int64(httpMaxResponseBody)))
+	rawBody, err := readBodyTranscoded(resp, int64(httpMaxResponseBody))
 	if err != nil {
-		return "", fmt.Errorf("http: read body: %w", err)
+		return "", fmt.Errorf("http: %w", err)
 	}
 
 	return formatHTTPResponse(resp, rawBody), nil
@@ -201,9 +201,35 @@ func formatHTTPResponse(resp *http.Response, body []byte) string {
 		}
 	}
 
-	// Blank line separator, then body.
+	// Blank line separator, then body. A JSON response body is
+	// pretty-printed (yaah-ga0o.5): indented JSON is far easier for a
+	// model to read than one minified line, and truncateResult still
+	// bounds the rendered text.
 	buf.WriteByte('\n')
-	buf.WriteString(truncateResult(string(body)))
+	bodyText := string(body)
+	if isJSONContentType(resp.Header.Get("Content-Type")) {
+		if pretty, ok := indentJSON(body); ok {
+			bodyText = pretty
+		}
+	}
+	buf.WriteString(truncateResult(bodyText))
 
 	return strings.TrimSpace(buf.String())
+}
+
+// isJSONContentType reports whether a Content-Type header names JSON.
+func isJSONContentType(contentType string) bool {
+	return strings.Contains(contentTypeRoot(contentType), "json")
+}
+
+// indentJSON pretty-prints a well-formed JSON document with two-space
+// indentation, reporting ok=false for anything json.Indent rejects —
+// malformed, empty, or truncated bodies — so the caller keeps the
+// original bytes verbatim.
+func indentJSON(b []byte) (string, bool) {
+	var buf bytes.Buffer
+	if err := json.Indent(&buf, b, "", "  "); err != nil {
+		return "", false
+	}
+	return buf.String(), true
 }
