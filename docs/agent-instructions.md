@@ -161,8 +161,13 @@ convenience rather than a correctness requirement: the batch's advisory-rule
 queue is armed while supervised workers are LIVE, and it is released
 automatically — back to direct delivery — as soon as the last of them finishes,
 so an abandoned batch stops holding the rules path at the same point a
-`done: true` call would release it. With `policy: headless` the host runs this
-loop instead and no `supervise` tool is registered.
+`done: true` call would release it. The final call is optional for the ROUTING,
+not for the queue: the automatic release does not flush firings already queued,
+which are delivered only by a later `supervise` call, so if supervised workers
+may have had firings waiting, call once more after the automatic release to
+consume them. With
+`policy: headless` the host runs this loop instead and no `supervise` tool is
+registered.
 See [supervisor-policy-design.md](./supervisor-policy-design.md) §4.7–4.9.
 
 ## What a sub-agent is told

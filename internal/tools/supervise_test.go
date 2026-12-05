@@ -979,6 +979,65 @@ func TestDescendantSnapshot_FailsClosed(t *testing.T) {
 		if got := tc.snap.Snapshot(); len(got.Agents) != 0 {
 			t.Errorf("%s: kept %d agent(s), want none", tc.name, len(got.Agents))
 		}
+		// The cheap read must fail CLOSED for the same inputs: with no tree or
+		// no caller it cannot name a descendant, so it reports "cannot say"
+		// (ok=false) rather than an authoritative empty set the batch would
+		// trust to release routing over workers it merely could not see
+		// (yaah-e5ef review).
+		if set, ok := tc.snap.ScopeSet(); ok || set != nil {
+			t.Errorf("%s: ScopeSet = (%v, %v), want (nil, false): a source that cannot see the tree cannot claim an empty set", tc.name, set, ok)
+		}
+	}
+}
+
+// blindScopeSource is a SnapshotSource that CANNOT name its scopes cheaply
+// (ScopeSet reports "cannot say" — the fail-closed answer DescendantSnapshot
+// gives with no scope tree) while its Snapshot still sees the session. It pins
+// what Batch.Settled does with that answer: consult the snapshot instead of
+// releasing on an empty scope set (yaah-e5ef review).
+type blindScopeSource struct {
+	inner supervisionapi.SnapshotSource
+	calls int
+}
+
+func (s *blindScopeSource) Snapshot() supervisionapi.Snapshot {
+	s.calls++
+	return s.inner.Snapshot()
+}
+
+func (s *blindScopeSource) ScopeSet() (map[string]bool, bool) { return nil, false }
+
+// TestBatch_SettledFallsBackWhenScopeSetCannotSay pins the fail-closed path the
+// DescendantSnapshot fix opens: a source that cannot name its scopes must not
+// leave Settled trusting an empty set (which would release routing over a live
+// worker it could not see). Settled falls back to one full snapshot instead, and
+// that snapshot keeps the routing armed while a worker is live.
+func TestBatch_SettledFallsBackWhenScopeSetCannotSay(t *testing.T) {
+	f := newSuperviseFixture(t)
+	root := f.root("root")
+	src := &blindScopeSource{inner: &supervision.Snapshotter{Runs: f.runs, Store: f.store}}
+	batch := supervision.NewBatch(f.runs, src,
+		supervision.BatchConfig{RootScopeID: root, CooldownTicks: -1, Wait: f.wait})
+
+	// Ingest with no worker live: the cached membership is empty, so only the
+	// fallback read can see a worker that forks after it.
+	if batch.ShouldDecide() {
+		t.Fatal("ShouldDecide = true with no worker, want false")
+	}
+	if src.calls == 0 {
+		t.Fatal("the bootstrap ingest took no snapshot: the test is not exercising the fallback")
+	}
+
+	// A worker forks after the ingest. The cheap read cannot say what is in
+	// play, so Settled must fall back to a snapshot, which sees it live.
+	worker := f.fork(root, "sub-a")
+	f.runs.Register(worker, steerRun())
+	snapshots := src.calls
+	if batch.Settled() {
+		t.Error("Settled = true via the fallback with a live worker, want false: a source that cannot name its scopes must not release on an empty set")
+	}
+	if src.calls <= snapshots {
+		t.Error("Settled took no snapshot, want the fallback: a source without a usable scope set is confirmed by a full read, not released on an empty one")
 	}
 }
 

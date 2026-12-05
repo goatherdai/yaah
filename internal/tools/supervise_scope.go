@@ -98,6 +98,13 @@ func (d *DescendantSnapshot) ScopeSet() (map[string]bool, bool) {
 		// here keeps the two reads from disagreeing.
 		return nil, true
 	}
+	if d.Scopes == nil || d.Caller == "" {
+		// No tree or no caller names no descendant — that is "I cannot say",
+		// not an authoritative empty set. Reporting it as an empty set would
+		// let the batch's auto-release fire over live workers it merely could
+		// not see; ok=false keeps it on the full-snapshot fallback instead.
+		return nil, false
+	}
 	return d.descendants(), true
 }
 

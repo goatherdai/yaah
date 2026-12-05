@@ -536,6 +536,13 @@ func (b *Batch) Settled() bool {
 		}
 		return true
 	}
+	// Fallback for a source without the cheap ScopeSetSource read (or with no
+	// registry): one full snapshot, taken once per batch completion — only
+	// when the cached filter above already says settled, never per unregister —
+	// on the worker's teardown goroutine. Kept deliberately: skipping the
+	// release would strand routing exactly as before yaah-e5ef. A source that
+	// implements ScopeSetSource avoids this snapshot entirely, which is how the
+	// finish hook stays cheap.
 	return len(membersOf(b.takeSnapshot(), roots)) == 0
 }
 

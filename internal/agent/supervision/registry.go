@@ -370,6 +370,11 @@ func (r *Registry) unregisterLocked(scopeID string, entry *run) {
 // calling it under the lock deadlocks it, and the hook must therefore be cheap
 // or it delays the run's teardown. Safe to call at any time, and safe to call
 // with the field's own readers racing it — both sides take mu.
+//
+// Cheap assumes the batch's snapshot source implements the optional
+// supervisionapi.ScopeSetSource read: a source WITHOUT it makes the batch take
+// one full snapshot per batch completion here, on that same unregistering
+// goroutine. Wire ScopeSetSource to keep this hook cheap (Batch.Settled).
 func (r *Registry) SetFinishHook(fn func(scopeID string)) {
 	if r == nil {
 		return
