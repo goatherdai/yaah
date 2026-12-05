@@ -585,6 +585,12 @@ match the resource the call acts on: the **command string** for `bash`/
 the call has no target. `*` and `**` cross directory separators; regex
 metacharacters are literal.
 
+> **Renamed tool — update your permission rules.** The single-scope
+> control tool was renamed from `supervisor` to `scope_ops`; permission
+> `allow`/`deny`/`ask` rules key on the tool name, so any rule naming
+> `supervisor` must be updated to `scope_ops`. The config keys
+> (`supervisor.*`, `agents.default.supervisor_halt_root`) are unchanged.
+
 Resolution order, each stage able to narrow but none to widen the one
 before it: the **mode axis** (in `read-only` mode a mutating tool stays
 withheld no matter what any rule says) → the **tool belt** → the ruleset →

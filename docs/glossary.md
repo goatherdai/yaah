@@ -213,7 +213,7 @@ stop > revert > redirect > steer.
 ## 5. Actions on a worker
 
 **Steer** — add one message to the worker's conversation. History and files
-are untouched. The cheapest action. *Also:* inject (the `supervisor` verb,
+are untouched. The cheapest action. *Also:* inject (the `scope_ops` verb,
 and Shepherd's word), `[STEER]` message, `Registry.Inject`.
 
 **Redirect** — end the worker's run and start a fresh one on the same scope
@@ -225,7 +225,7 @@ word; also yaah code for the step where the runner picks the claim up),
 capture. *Also:* discard (Shepherd's word; do not use it in yaah, see §9).
 
 **Stop** — cancel a run. The rules engine can stop; the policy cannot.
-*Also:* `halt` (the `supervisor` verb), kernel halt.
+*Also:* `halt` (the `scope_ops` verb), kernel halt.
 
 **`halt_root`** — the `supervisor.halt_root` opt-in that lets a rule or the
 tool stop the root agent's own loop.
@@ -271,9 +271,10 @@ rules (destructive tool, high error rate, stuck run) that steer or stop a
 run. On by default (tracing is integral), even with no `supervisor:`
 stanza. *Also:* advisory rules, supervision service, `supervisor.rules`.
 
-**`supervisor` tool** — the existing root-only tool with seven verbs:
+**`scope_ops` tool** — the root-only single-scope control tool with seven verbs:
 `list_scopes`, `status`, `inject`, `halt`, `redirect`, `revert`, `snapshot`.
-For one-off use by the root agent. Its interventions go through the arbiter.
+For ad-hoc use by the root agent, acting immediately on a scope it names
+(formerly named `supervisor`). Its interventions go through the arbiter.
 
 **`supervise` tool** — the loop tool for agent mode. It binds to
 the caller's running sub-agents, applies the decisions for the last snapshot,
@@ -349,13 +350,14 @@ which revert rolls back. yaah uses worktrees instead.
   copy taken before a run. (c) containerd's filesystem snapshotter plugin,
   set by `workspace.containerd.snapshotter`. Use *snapshot* for (a) and
   *pre-run capture* for (b). The paper says "pre-run snapshot" for (b).
-- **Supervisor.** (a) The `supervisor` tool. (b) The `supervisor:` config
+- **Supervisor.** (a) The `scope_ops` tool (formerly `supervisor`). (b) The `supervisor:` config
   section, which holds both the rules and the policy. (c) The supervision
   service. (d) In the paper, the whole system. Use the word only for the tool
   and the config key; say *rules engine* and *policy* for the parts.
-- **`supervise` and `supervisor`.** Two tools. `supervise` is the
-  loop tool for agent mode. `supervisor` (existing) is the seven-verb tool
-  for one-off use.
+- **`supervise` and `scope_ops`.** Two tools. `supervise` drives the batch
+  supervision loop over your own live descendant workers (agent-mode policy);
+  `scope_ops` (formerly `supervisor`) is the seven-verb ad-hoc single-scope
+  control tool, acting immediately on a scope it names.
 - **Orchestrator.** In yaah docs, the root agent: the one that settles
   proposals and commits. In the Shepherd paper, the non-LLM host. The
   supervision docs avoid the word: say *root agent* or *host*.
@@ -377,12 +379,12 @@ which revert rolls back. yaah uses worktrees instead.
   lanes.
 - **Judge.** In yaah, a workflow verdict call. In Shepherd, a deterministic
   predicate.
-- **Inject.** The `supervisor` verb. The act is a *steer*. Injecting into the
+- **Inject.** The `scope_ops` verb. The act is a *steer*. Injecting into the
   root scope steers the root agent itself.
 
 ## 10. Where the other word lists are
 
 - `workflow-dsl-plan.md` §17: proposal, settlement, lane, world, skeleton,
   leaf, spec hash, disposition.
-- `sub-agents.md` and `agent-instructions.md`: the sub-agent and `supervisor`
+- `sub-agents.md` and `agent-instructions.md`: the sub-agent and `scope_ops`
   tool vocabulary as the model sees it.

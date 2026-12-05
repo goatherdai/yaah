@@ -22,7 +22,7 @@ covered separately in [prompts.md](prompts.md).
 | `delegate` tool description | `internal/prompts/tools/delegate.md` | Always |
 | Sub-agent identity (batching, codebase respect, reporting) | `internal/prompts/subagent_identity.md` | Every sub-agent dispatch; orchestration guidance is deliberately omitted |
 | Loop-detection steering message (convergence rule) | `internal/prompts/steering_message.md`, emitted by `LoopDetectionMiddleware` (`internal/agent/pipeline/loopdetect.go`) | When one tool dominates consecutive turns |
-| Injected guidance (supervisor `inject`, advisory rules) | `SteerMiddleware` (`internal/agent/pipeline/steer.go`) | Next turn, as a `[STEER]`-prefixed user message, when guidance arrives mid-run |
+| Injected guidance (`scope_ops` `inject`, advisory rules) | `SteerMiddleware` (`internal/agent/pipeline/steer.go`) | Next turn, as a `[STEER]`-prefixed user message, when guidance arrives mid-run |
 | Isolated workspace delta (host-only tools, `apply_out`) | `prompts.IsolatedWorkspaceGuidance` (built in code) | Isolated sessions only, appended to the main prompt in place of the orchestrator guidance block (`cmd/yaah/wiring.go`) |
 | Isolated sub-agent delta | `prompts.IsolatedSubAgentGuidance` (built in code) | Isolated sessions only, appended to each sub-agent's own system prompt (`internal/agent/runner/runner.go`) — it replaces nothing; sub-agents never receive the orchestrator guidance |
 
@@ -106,9 +106,9 @@ From `retained.md` (injected when the retained lane is live):
   proposal stopped only for lack of turns, `continue` reuses its captured
   context instead of starting cold.
 
-## The supervisor tool's verbs
+## The `scope_ops` tool's verbs
 
-From `internal/prompts/tools/supervisor.md` and the tool schema:
+The ad-hoc single-scope control tool, available in every session — the batch loop over your own dispatched workers is `supervise`, below. From `internal/prompts/tools/scope_ops.md` and the tool schema:
 
 - **Scope inspection**: `list_scopes` (all scopes and their state),
   `status` (supervision system status: advisory-rule firings, bridged
@@ -188,7 +188,7 @@ guidance, the evidence/interpretation contract
 (`contract_rules.md`), and the escalation format (`escalation.md`) on
 top of this.
 
-Guidance that arrives while the sub-agent runs — a supervisor `inject`,
+Guidance that arrives while the sub-agent runs — a `scope_ops` `inject`,
 or an advisory rule's named guidance — is surfaced by the loop's steer
 middleware as a `[STEER]`-prefixed user message next turn. Separately,
 when loop detection sees one tool dominating consecutive turns, its
@@ -197,7 +197,7 @@ apply its findings and act.
 
 ## Isolated sessions
 
-The `supervisor` tool stays registered whenever the scope manager is live:
+The `scope_ops` tool stays registered whenever the scope manager is live:
 scope inspection and inject/halt work on container-side scopes as they
 do locally. The orchestrator guidance block is replaced by the isolated
 workspace delta (`IsolatedWorkspaceGuidance`): the model is told which

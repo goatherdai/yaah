@@ -23,12 +23,12 @@ func TestBuildSubAgentRegistry_NeverExposesOrchestratorTools(t *testing.T) {
 	workdir := t.TempDir()
 	reg, _, err := buildSubAgentRegistry(
 		taskRunnerOpts{subCfg: config.SubAgentConfig{Containment: "off"}},
-		subagent.RoleProfile{Tools: []string{"supervise", "supervisor", "proposal", "read"}},
+		subagent.RoleProfile{Tools: []string{"supervise", "scope_ops", "proposal", "read"}},
 		"", 0, workdir)
 	if err != nil {
 		t.Fatalf("buildSubAgentRegistry: %v", err)
 	}
-	for _, name := range []string{"supervise", "supervisor", "proposal"} {
+	for _, name := range []string{"supervise", "scope_ops", "proposal"} {
 		if tool := reg.Get(name); tool != nil {
 			t.Errorf("%s is registered on a sub-agent: the meta-agent loop and the settlement surface are the orchestrator's alone", name)
 		}

@@ -7,6 +7,11 @@ The port path is Shepherd → goatherd-kernel/runtime → yaah; yaah's
 supervision surface is a thin decoration over the imported kernel
 machinery.
 
+> **Rename note (yaah-avwl):** this parity record predates the rename of the
+> single-scope control tool from `supervisor` to `scope_ops`. Where it says the
+> `supervisor` tool, read `scope_ops`; the `supervise` loop tool and the
+> `supervisor.*` config keys keep their names.
+
 ## Shepherd's supervision is three facilities, not one
 
 1. **Gating combinators** (`shepherd_runtime/combinators/{gating,types}.py`)

@@ -40,7 +40,7 @@ time. The mount flows through all of them — none is bypassed.
 | Tool class (names) | Surfaced by default | Mountable | Persona list | Mode floor (read-only) | Ruleset / danger axis | Sub-agent flag |
 |---|---|---|---|---|---|---|
 | Working-set core (bash, read, write, edit, replace, delete, ls, grep, glob) | yes — one part of today's 29 always-on names; the .5 cut narrows the always-on core toward this row | no — it IS the floor | narrows as today (OriginPersona) | mutating members withheld at call time (OriginToolLevel/ModeFloor today) | per-call gate unchanged | dispatch registries from role profiles, unchanged |
-| Orchestration spine (delegate, list_subagents, subagent_jobs, supervisor, toolbelt) | yes — supervisor rides the spine: it is the supervision surface, and a sub-agent run that cannot reach it is a safety question, not a token one | no — loading the loader is recursion | narrows as today | delegate allowed in read-only level as today | per-call gate unchanged | n/a — these are the parent surface |
+| Orchestration spine (delegate, list_subagents, subagent_jobs, scope_ops, toolbelt) | yes — scope_ops rides the spine: it is the ad-hoc scope-control surface, and a sub-agent run that cannot reach it is a safety question, not a token one | no — loading the loader is recursion | narrows as today | delegate allowed in read-only level as today | per-call gate unchanged | n/a — these are the parent surface |
 | Rarely-called core — the analysis family (calculate, json_query, file_info, diff, bisect) and the net family (http, webfetch) fold in .5; patch, plan, todowrite, role, skill, git, background_process stay always-on (later gates may fold them, with tripwire evidence) | the .5 cut is decided: analysis and net fold to stubs (7 schemas); the rest stay always-on | yes, by family | mount still narrowed: a persona list is an allowlist, a mount cannot add a name it excludes (OriginPersona) | mutating members still withheld in read-only after mount | per-call gate unchanged; a mount adds a schema, never a permission | no propagation |
 | Withheld file cluster (append, bulk_files, checksum, copy, copy_tree, find, mkdir, move, move_tree, rmdir, tail) | no (developer role owns them) | yes, by family — mount restores the direct path when delegation is overkill; sticky per session | same as above | mutating members withheld in read-only after mount | per-call gate unchanged (write-family danger rules apply as they do for write) | no propagation: sub-agents keep the role-profile belt |
 | Gated lanes: memory cluster, Go quintet, apply_out, proposal | no — registration-gated (6mi9.1) | no — a mount must not open a gate: memory writers in one-shot, go tools outside a module, apply_out in local mode stay off; mount could only advertise work the runtime would refuse | narrow as today | floor unchanged | per-call gate unchanged | sub-agent registries carry their own |
@@ -203,7 +203,7 @@ The four questions the #1587 review left open, resolved:
    or a protocol break), and it clusters with coherent siblings. So
    .5 folds exactly the bead's three families: analysis and net off
    the always-on core, file_ops as the restore path (folds nothing —
-   .1 already withheld it). The working set, the spine (supervisor
+   .1 already withheld it). The working set, the spine (scope_ops
    included), and the loaders (skill, role — folding a loader behind
    toolbelt is the recursion the spine row forbids) stay always-on.
    Deeper cuts (git, background_process, plan) argue under the

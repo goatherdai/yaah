@@ -10,6 +10,12 @@ in; intent in the trace and a restrict action are recorded as follow-ups.
 Amended 2026-11-25: bead references added. Steps 1–7 of §6 are seven
 children of yaah-1050.1.4; every follow-up in §9 is filed.
 
+> **Rename note (yaah-avwl):** this design predates the rename of the
+> single-scope control tool from `supervisor` to `scope_ops`. Where this
+> historical record says the `supervisor` tool or its verbs, read `scope_ops`;
+> the `supervise` loop tool and the `supervisor.*` / `supervisor_halt_root`
+> config keys keep their names.
+
 Reference: Shepherd (arXiv:2605.10913v3, §5.1 + Appendix E) and its released
 loop, `shepherd-agents/shepherd-experiments`,
 `exp/live-intervention/src/experiment_live_intervention/core/meta_agent_llm.py`

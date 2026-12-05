@@ -2045,8 +2045,8 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			snapSrc = &supervision.Snapshotter{Runs: st.runs, Store: st.traceStore}
 		}
 
-		// Supervisor tool for sub-agent supervision (list_scopes/inject/halt/redirect/status/snapshot).
-		tr.reg.Register(&tools.SupervisorTool{
+		// ScopeOps tool for sub-agent supervision (list_scopes/inject/halt/redirect/status/snapshot).
+		tr.reg.Register(&tools.ScopeOpsTool{
 			TraceDir:    cfg.Agent.Default.TracePath(),
 			RootScopeID: st.rootScopeID,
 			// Work-unit roots are anchors too: halt/redirect/revert must
@@ -2122,7 +2122,7 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			tr.belt.Know("proposal")
 		}
 	} else {
-		tr.belt.Know("supervisor", "supervise")
+		tr.belt.Know("scope_ops", "supervise")
 
 	}
 

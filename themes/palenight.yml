@@ -85,7 +85,7 @@ tool_colors:
   "staticcheck": "#89ddff"
   "subagent_jobs": "#82aaff"
   "supervise": "#d9a1ff"
-  "supervisor": "#d9a1ff"
+  "scope_ops": "#d9a1ff"
   "tail": "#89ddff"
   "task": "#89ddff"
   "todowrite": "#c3e88d"

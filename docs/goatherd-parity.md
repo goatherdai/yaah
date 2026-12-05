@@ -5,6 +5,11 @@ the remaining useful Python-framework surface is owned by `yaah-hxk3`.
 Mechanism port: `goatherd-kernel` + `goatherd-runtime`; reference: Shepherd
 (Python) `v0.3.1`.
 
+> **Rename note (yaah-avwl):** this ledger predates the rename of the
+> single-scope control tool from `supervisor` to `scope_ops`. Where it says the
+> `supervisor` tool, read `scope_ops`; the `supervise` loop tool and the
+> `supervisor.*` config keys keep their names.
+
 This page is the in-repo parity ledger and the design of record for
 `yaah-ihfh.3`. It is deliberately **not** a claim of byte-for-byte Python SDK
 parity: yaah adopts the execution, world, authority, and record mechanics that

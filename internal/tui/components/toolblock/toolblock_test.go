@@ -68,7 +68,7 @@ func TestIcon_SingleRuneAndDoubleWidth(t *testing.T) {
 		"memory_search", "memory_add", "memory_update", "memory_delete",
 		"memory_search_sessions", "background_process", "task", "",
 		"mkdir", "move", "move_tree", "tail", "mcp", "subagent_jobs",
-		"supervise", "supervisor", "proposal", "relay", "toolbelt", "wait_for",
+		"supervise", "scope_ops", "proposal", "relay", "toolbelt", "wait_for",
 		"watch", "workflow_run", "workflow_list", "nonexistent_tool",
 	}
 	for _, name := range names {

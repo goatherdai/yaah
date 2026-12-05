@@ -117,7 +117,7 @@ tool_colors:
   mcp: "#848bbd"
   proposal: "#848bbd"
   supervise: "#848bbd"
-  supervisor: "#848bbd"
+  scope_ops: "#848bbd"
   toolbelt: "#848bbd"
   background_process: "#848bbd"
 

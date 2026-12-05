@@ -112,10 +112,10 @@ var defaultOrchestratorBelt = []string{
 	"read",
 	"replace",
 	"role",
+	"scope_ops", // ad-hoc single-scope control (list_scopes/inject/halt/redirect/revert/status/snapshot); always registered
 	"skill",
 	"staticcheck", // Go-module workspaces only
 	"subagent_jobs",
-	"supervisor",
 	"todowrite",
 	"toolbelt", // the lazy toolbelt's loader (yaah-6mi9.5); rides the spine
 	"wait_for", // wake pair: registration-gated to interactive sessions (registerWakeTools)

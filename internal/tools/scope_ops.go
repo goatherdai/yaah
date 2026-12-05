@@ -30,7 +30,7 @@ func portIsNil(v any) bool {
 	return false
 }
 
-// runBridge is the supervisor tool's consumer-side view of the session's
+// runBridge is the scope_ops tool's consumer-side view of the session's
 // supervision registry. The concrete *supervision.Registry satisfies it
 // structurally — its Redirect returns a supervisionapi.RedirectHandle,
 // the type this interface names — and the supervision package the
@@ -118,7 +118,7 @@ func recordRootAction(runs runBridge, scopeID string, action supervisionapi.Acti
 // cancel-then-join-bounded shape as the jobs manager's CloseAndWait.
 const haltQuiesceTimeout = 10 * time.Second
 
-// SupervisorTool lets the orchestrator supervise sub-agent execution:
+// ScopeOpsTool lets the orchestrator supervise sub-agent execution:
 // intervention (inject/halt/redirect) on running sub-agents, and scope inspection
 // (list_scopes, status). Judgement of a sub-agent's work is not an action
 // here — it is the orchestrator settling the proposal.
@@ -127,7 +127,7 @@ const haltQuiesceTimeout = 10 * time.Second
 // injected by the wiring (plan 07, H4) — the same instances the
 // goatherd_trace middleware and the sub-agent runner carry, so the
 // supervisor, the runner, and the tracing share one registry.
-type SupervisorTool struct {
+type ScopeOpsTool struct {
 	TraceDir string
 
 	// RootScopeID is the session's root scope (adoption plan D1), set by
@@ -173,7 +173,7 @@ type SupervisorTool struct {
 	Snapshot supervisionapi.SnapshotSource
 }
 
-func (t *SupervisorTool) isRootScope(id string) bool {
+func (t *ScopeOpsTool) isRootScope(id string) bool {
 	if t.RootScopeID != "" && id == t.RootScopeID {
 		return true
 	}
@@ -185,12 +185,12 @@ func (t *SupervisorTool) isRootScope(id string) bool {
 	return false
 }
 
-func (*SupervisorTool) Name() string { return "supervisor" }
-func (*SupervisorTool) Description() string {
-	return prompts.ToolDescription("supervisor")
+func (*ScopeOpsTool) Name() string { return "scope_ops" }
+func (*ScopeOpsTool) Description() string {
+	return prompts.ToolDescription("scope_ops")
 }
 
-func (*SupervisorTool) Schema() json.RawMessage {
+func (*ScopeOpsTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
@@ -212,23 +212,23 @@ func (*SupervisorTool) Schema() json.RawMessage {
 	}`)
 }
 
-// supervisorActionArgs is the parsed argument set for the supervisor tool:
+// scopeOpsActionArgs is the parsed argument set for the scope_ops tool:
 // scope fields apply to inject/halt.
-type supervisorActionArgs struct {
+type scopeOpsActionArgs struct {
 	Action   string `json:"action"`
 	ScopeID  string `json:"scope_id"`
 	Guidance string `json:"guidance"`
 }
 
-func (t *SupervisorTool) Execute(ctx context.Context, args string) (string, error) {
-	var raw supervisorActionArgs
-	if err := StrictToolArgs("supervisor", t.Schema(), args, &raw); err != nil {
+func (t *ScopeOpsTool) Execute(ctx context.Context, args string) (string, error) {
+	var raw scopeOpsActionArgs
+	if err := StrictToolArgs("scope_ops", t.Schema(), args, &raw); err != nil {
 		return "", err
 	}
 
 	mgr := t.ScopeManager
 	if mgr == nil {
-		return "", fmt.Errorf("supervisor: goatherd scope manager unavailable (trace store failed to open)")
+		return "", fmt.Errorf("scope_ops: goatherd scope manager unavailable (trace store failed to open)")
 	}
 	// Normalize typed-nil ports once, so inject/halt/status all see a true
 	// nil when wiring supplied a nil concrete pointer.
@@ -244,20 +244,20 @@ func (t *SupervisorTool) Execute(ctx context.Context, args string) (string, erro
 		return executeListScopes(mgr)
 	case "inject":
 		if raw.ScopeID == "" || raw.Guidance == "" {
-			return "", fmt.Errorf("supervisor: scope_id and guidance required for inject")
+			return "", fmt.Errorf("scope_ops: scope_id and guidance required for inject")
 		}
 		return executeInject(mgr, runs, raw.ScopeID, raw.Guidance)
 	case "halt":
 		if raw.ScopeID == "" {
-			return "", fmt.Errorf("supervisor: scope_id required for halt")
+			return "", fmt.Errorf("scope_ops: scope_id required for halt")
 		}
 		if t.isRootScope(raw.ScopeID) && !t.HaltRoot {
-			return "", fmt.Errorf("supervisor: halting the session root requires the supervisor_halt_root opt-in (agents.default.supervisor_halt_root); it stops the session's current run and ends scope-tree supervision for this process. Halt a sub-agent scope instead (see list_scopes)")
+			return "", fmt.Errorf("scope_ops: halting the session root requires the supervisor_halt_root opt-in (agents.default.supervisor_halt_root); it stops the session's current run and ends scope-tree supervision for this process. Halt a sub-agent scope instead (see list_scopes)")
 		}
 		return executeHalt(mgr, runs, raw.ScopeID)
 	case "redirect":
 		if raw.ScopeID == "" || raw.Guidance == "" {
-			return "", fmt.Errorf("supervisor: scope_id and guidance required for redirect")
+			return "", fmt.Errorf("scope_ops: scope_id and guidance required for redirect")
 		}
 		if t.isRootScope(raw.ScopeID) {
 			// The root registration has no adoption loop: redirecting it
@@ -265,12 +265,12 @@ func (t *SupervisorTool) Execute(ctx context.Context, args string) (string, erro
 			// never starts, and leaves the claim jamming later redirects
 			// (PR #398 review finding). Unconditional — the halt_root
 			// opt-in gates halt only.
-			return "", fmt.Errorf("supervisor: the session root cannot be redirected or reverted: no dispatch loop exists to adopt a replacement. Use halt (with halt_root) to stop the session, or inject to steer it")
+			return "", fmt.Errorf("scope_ops: the session root cannot be redirected or reverted: no dispatch loop exists to adopt a replacement. Use halt (with halt_root) to stop the session, or inject to steer it")
 		}
 		return executeRedirect(mgr, runs, raw.ScopeID, raw.Guidance, false)
 	case "revert":
 		if raw.ScopeID == "" || raw.Guidance == "" {
-			return "", fmt.Errorf("supervisor: scope_id and guidance required for revert")
+			return "", fmt.Errorf("scope_ops: scope_id and guidance required for revert")
 		}
 		if t.isRootScope(raw.ScopeID) {
 			// The root registration has no adoption loop: reverting it
@@ -278,7 +278,7 @@ func (t *SupervisorTool) Execute(ctx context.Context, args string) (string, erro
 			// starts, and leaves the claim jamming later redirects (PR #398
 			// review finding). Unconditional — the halt_root opt-in gates
 			// halt only.
-			return "", fmt.Errorf("supervisor: the session root cannot be redirected or reverted: no dispatch loop exists to adopt a replacement. Use halt (with halt_root) to stop the session, or inject to steer it")
+			return "", fmt.Errorf("scope_ops: the session root cannot be redirected or reverted: no dispatch loop exists to adopt a replacement. Use halt (with halt_root) to stop the session, or inject to steer it")
 		}
 		return executeRedirect(mgr, runs, raw.ScopeID, raw.Guidance, true)
 	case "status":
@@ -286,7 +286,7 @@ func (t *SupervisorTool) Execute(ctx context.Context, args string) (string, erro
 	case "snapshot":
 		return executeSnapshot(t.Snapshot)
 	default:
-		return "", fmt.Errorf("supervisor: unknown action %q (valid: list_scopes, inject, halt, redirect, revert, status, snapshot)", raw.Action)
+		return "", fmt.Errorf("scope_ops: unknown action %q (valid: list_scopes, inject, halt, redirect, revert, status, snapshot)", raw.Action)
 	}
 }
 
@@ -312,10 +312,10 @@ func executeListScopes(mgr *goatherd.ScopeManager) (string, error) {
 func executeInject(mgr *goatherd.ScopeManager, runs runBridge, scopeID, guidance string) (string, error) {
 	scope, ok := mgr.Get(scopeID)
 	if !ok {
-		return "", fmt.Errorf("supervisor: scope %s not found", scopeID)
+		return "", fmt.Errorf("scope_ops: scope %s not found", scopeID)
 	}
 	if err := scope.Inject(guidance); err != nil {
-		return "", fmt.Errorf("supervisor: inject failed: %w", err)
+		return "", fmt.Errorf("scope_ops: inject failed: %w", err)
 	}
 	var gen uint64
 	if runs != nil {
@@ -341,19 +341,19 @@ func executeInject(mgr *goatherd.ScopeManager, runs runBridge, scopeID, guidance
 		recordRootAction(runs, scopeID, supervisionapi.ActionSteer, injectReason, guidance, supervisionapi.OutcomeDropped, supervisionapi.DropReasonSteerBusy, gen)
 		return fmt.Sprintf("Guidance recorded in the trace for %s, but the run's steering buffer is full — it is not consuming guidance; consider halting the scope instead.", scopeID), nil
 	default:
-		return "", fmt.Errorf("supervisor: inject delivery failed: %w", err)
+		return "", fmt.Errorf("scope_ops: inject delivery failed: %w", err)
 	}
 }
 
 // injectReason is the record's reason for an inject this tool performed: the
 // action is the dispatching agent's own, not a rule's or the policy loop's, and
 // the guidance is what it asked for.
-const injectReason = "supervisor tool inject"
+const injectReason = "scope_ops tool inject"
 
 func executeHalt(mgr *goatherd.ScopeManager, runs runBridge, scopeID string) (string, error) {
 	scope, ok := mgr.Get(scopeID)
 	if !ok {
-		return "", fmt.Errorf("supervisor: scope %s not found", scopeID)
+		return "", fmt.Errorf("scope_ops: scope %s not found", scopeID)
 	}
 	if scope.State() == goatherd.ScopeMerged {
 		// Merged is terminal: the kernel refuses a halt beside the merge
@@ -402,11 +402,11 @@ func executeHalt(mgr *goatherd.ScopeManager, runs runBridge, scopeID string) (st
 		case errors.Is(err, supervisionapi.ErrNoRun), errors.Is(err, supervisionapi.ErrNotHaltable):
 			// fall through to the kernel-side halt below
 		default:
-			return "", fmt.Errorf("supervisor: halt delivery failed: %w", err)
+			return "", fmt.Errorf("scope_ops: halt delivery failed: %w", err)
 		}
 	}
 	if err := scope.Halt(); err != nil {
-		return "", fmt.Errorf("supervisor: halt failed: %w", err)
+		return "", fmt.Errorf("scope_ops: halt failed: %w", err)
 	}
 	switch {
 	case cancelled && (!waited || quiesced):
@@ -432,7 +432,7 @@ func executeHalt(mgr *goatherd.ScopeManager, runs runBridge, scopeID string) (st
 }
 
 // haltReason is the record's reason for a stop this tool performed.
-const haltReason = "supervisor tool halt"
+const haltReason = "scope_ops tool halt"
 
 // executeRedirect claims the scope's live run for a handoff, deposits
 // the successor's payload (guidance, plus revert's workspace-rollback
@@ -450,10 +450,10 @@ const haltReason = "supervisor tool halt"
 // and can re-inspect instead of retrying blind.
 func executeRedirect(mgr *goatherd.ScopeManager, runs runBridge, scopeID, guidance string, revert bool) (string, error) {
 	if _, ok := mgr.Get(scopeID); !ok {
-		return "", fmt.Errorf("supervisor: scope %s not found", scopeID)
+		return "", fmt.Errorf("scope_ops: scope %s not found", scopeID)
 	}
 	if runs == nil {
-		return "", fmt.Errorf("supervisor: redirect needs the supervision bridge (not active in this session)")
+		return "", fmt.Errorf("scope_ops: redirect needs the supervision bridge (not active in this session)")
 	}
 	gen, ok := runs.Generation(scopeID)
 	if !ok {
@@ -481,7 +481,7 @@ func executeRedirect(mgr *goatherd.ScopeManager, runs runBridge, scopeID, guidan
 		recordRootAction(runs, scopeID, recordAction, rootReason(revert), guidance, supervisionapi.OutcomeDropped, supervisionapi.DropReasonNoRun, gen)
 		return fmt.Sprintf("No active run on %s to hand off — the run inspected finished or was replaced before it could be claimed; nothing was claimed. Re-inspect the scope (list_scopes) and redirect again if a new run is executing.", scopeID), nil
 	default:
-		return "", fmt.Errorf("supervisor: redirect claim failed: %w", err)
+		return "", fmt.Errorf("scope_ops: redirect claim failed: %w", err)
 	}
 	what := "guidance"
 	verb := "Redirect requested"
@@ -506,9 +506,9 @@ func executeRedirect(mgr *goatherd.ScopeManager, runs runBridge, scopeID, guidan
 // policy decision on the same scope.
 func rootReason(revert bool) string {
 	if revert {
-		return "supervisor tool revert"
+		return "scope_ops tool revert"
 	}
-	return "supervisor tool redirect"
+	return "scope_ops tool redirect"
 }
 
 func executeStatus(mgr *goatherd.ScopeManager, runs runBridge, svc firingSource) (string, error) {

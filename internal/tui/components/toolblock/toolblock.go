@@ -86,7 +86,7 @@ func Icon(name string) string {
 		return "🤖"
 	case "supervise":
 		return "📡"
-	case "supervisor":
+	case "scope_ops":
 		return "👑"
 	case "proposal":
 		return "🤝"

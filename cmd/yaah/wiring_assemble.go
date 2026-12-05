@@ -250,7 +250,7 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 	// Root-scope bridge registration (adoption plan A2/A3): inject into
 	// the root steers the session (its own steering channel); halting it
 	// cancels the session's current run — the supervisor.halt_root
-	// opt-in the SupervisorTool carries. Registered after the session
+	// opt-in the ScopeOpsTool carries. Registered after the session
 	// literal because the cancel is the session's method.
 	if loop.rootScopeID != "" && loop.runs != nil {
 		// The root registers no quiesce signal: its sandbox (in-place

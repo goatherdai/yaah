@@ -24,7 +24,7 @@ func TestSupervisorStatusWithTypedNilService(t *testing.T) {
 	t.Cleanup(func() { store.Close(context.Background()) })
 	mgr := goatherd.NewScopeManager(store)
 
-	tool := &SupervisorTool{
+	tool := &ScopeOpsTool{
 		ScopeManager: mgr,
 		Svc:          (*supervision.Service)(nil),
 	}
@@ -37,10 +37,10 @@ func TestSupervisorStatusWithTypedNilService(t *testing.T) {
 	}
 }
 
-// TestSupervisorTool_StatusListsFirings pins the B4 surface end to end:
-// a rule firing this session shows up in `supervisor status` — rule,
+// TestScopeOpsTool_StatusListsFirings pins the B4 surface end to end:
+// a rule firing this session shows up in `scope_ops status` — rule,
 // scope, count, kind — once the firing has been delivered.
-func TestSupervisorTool_StatusListsFirings(t *testing.T) {
+func TestScopeOpsTool_StatusListsFirings(t *testing.T) {
 	store, err := kerneltrace.NewSQLiteTraceStore(filepath.Join(t.TempDir(), "trace.sqlite"))
 	if err != nil {
 		t.Fatalf("open test store: %v", err)
@@ -84,7 +84,7 @@ func TestSupervisorTool_StatusListsFirings(t *testing.T) {
 		t.Fatal("the rule firing never reached the steering channel")
 	}
 
-	sup := &SupervisorTool{RootScopeID: root.ID(), ScopeManager: mgr, Runs: runs, Svc: svc}
+	sup := &ScopeOpsTool{RootScopeID: root.ID(), ScopeManager: mgr, Runs: runs, Svc: svc}
 	out, err := sup.Execute(context.Background(), `{"action":"status"}`)
 	if err != nil {
 		t.Fatalf("Execute(status): %v", err)
@@ -101,13 +101,13 @@ func TestSupervisorTool_StatusListsFirings(t *testing.T) {
 	}
 }
 
-// TestSupervisorTool_StatusShowsDeniedCommand pins the deny's legibility
-// in `supervisor status`: a blocked shell call reports the most recent
+// TestScopeOpsTool_StatusShowsDeniedCommand pins the deny's legibility
+// in `scope_ops status`: a blocked shell call reports the most recent
 // command the guard refused and the reason it gave, beside the count — an
 // operator reading the session afterwards sees what was blocked and why,
 // not just that the guard fired. The detail is labelled last_cmd because it
 // describes only the latest refusal; the count covers all of them.
-func TestSupervisorTool_StatusShowsDeniedCommand(t *testing.T) {
+func TestScopeOpsTool_StatusShowsDeniedCommand(t *testing.T) {
 	store, err := kerneltrace.NewSQLiteTraceStore(filepath.Join(t.TempDir(), "trace.sqlite"))
 	if err != nil {
 		t.Fatalf("open test store: %v", err)
@@ -132,7 +132,7 @@ func TestSupervisorTool_StatusShowsDeniedCommand(t *testing.T) {
 		t.Fatal("the shell guard must deny an unlisted command")
 	}
 
-	sup := &SupervisorTool{ScopeManager: mgr, Runs: supervision.NewRegistry(), Svc: svc}
+	sup := &ScopeOpsTool{ScopeManager: mgr, Runs: supervision.NewRegistry(), Svc: svc}
 	out, err := sup.Execute(context.Background(), `{"action":"status"}`)
 	if err != nil {
 		t.Fatalf("Execute(status): %v", err)
@@ -150,10 +150,10 @@ func TestSupervisorTool_StatusShowsDeniedCommand(t *testing.T) {
 	}
 }
 
-// TestSupervisorTool_StatusWithoutService pins the nil-service path:
+// TestScopeOpsTool_StatusWithoutService pins the nil-service path:
 // with no supervision service, status reports no firings honestly
 // instead of guessing.
-func TestSupervisorTool_StatusWithoutService(t *testing.T) {
+func TestScopeOpsTool_StatusWithoutService(t *testing.T) {
 	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
 	if err != nil {
 		t.Fatalf("open test store: %v", err)
@@ -162,7 +162,7 @@ func TestSupervisorTool_StatusWithoutService(t *testing.T) {
 
 	mgr := goatherd.NewScopeManager(store)
 
-	sup := &SupervisorTool{ScopeManager: mgr, Runs: supervision.NewRegistry()}
+	sup := &ScopeOpsTool{ScopeManager: mgr, Runs: supervision.NewRegistry()}
 	out, err := sup.Execute(context.Background(), `{"action":"status"}`)
 	if err != nil {
 		t.Fatalf("Execute(status): %v", err)

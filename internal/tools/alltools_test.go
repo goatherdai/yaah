@@ -27,7 +27,7 @@ func allBuiltinTools() []Tool {
 		&SkillTool{},
 		&SubAgentJobsTool{},
 		&SuperviseTool{},
-		&SupervisorTool{},
+		&ScopeOpsTool{},
 		&ToolbeltTool{},
 		&WaitForTool{},
 		&WatchTool{},

@@ -870,8 +870,8 @@ func TestSubAgentJobsPromptDocumentsNotes(t *testing.T) {
 	}
 }
 
-func TestSupervisorPromptReportsHonestOutcomes(t *testing.T) {
-	got := ToolDescription("supervisor")
+func TestScopeOpsPromptReportsHonestOutcomes(t *testing.T) {
+	got := ToolDescription("scope_ops")
 	for _, want := range []string{
 		"not an instant stop",
 		"trace-only",
@@ -879,7 +879,7 @@ func TestSupervisorPromptReportsHonestOutcomes(t *testing.T) {
 		"steering buffer",
 	} {
 		if !strings.Contains(got, want) {
-			t.Errorf("supervisor prompt does not document %q:\n%s", want, got)
+			t.Errorf("scope_ops prompt does not document %q:\n%s", want, got)
 		}
 	}
 	if strings.Contains(got, "force-stops a scope") {
