@@ -278,8 +278,16 @@ const (
 	SupervisionKeyShellMayMutate = "shell_may_mutate"
 )
 
+// ToolSchemaRefPrefix is the SchemaRef prefix that classifies a trace fact as a
+// tool DECLARATION (the call's intent) or its CAPTURE (the outcome, which adds
+// ".applied"). Readers that count or join tool calls read it from here so they
+// cannot disagree about what a tool call is: the supervisor snapshot
+// (internal/agent/supervision) and the sub-agent usage profile
+// (internal/agent/runner) both filter on it.
+const ToolSchemaRefPrefix = "yaah.tool."
+
 // ToolSchemaRef is the declaration SchemaRef for a tool name, the shape
 // the trace middleware publishes and the supervision rules match on.
 func ToolSchemaRef(tool string) string {
-	return "yaah.tool." + tool + ".v1"
+	return ToolSchemaRefPrefix + tool + ".v1"
 }

@@ -53,14 +53,6 @@ func recordSubAgentUsage(ctx context.Context, store pipeline.TraceSink, sessionI
 	}
 }
 
-// toolSchemaRefPrefix marks a tool declaration in the trace: the middleware
-// writes "yaah.tool.<name>.v1" for the call and "<...>.applied" for its
-// capture. It mirrors the supervisor snapshot's constant of the same name
-// (internal/agent/supervision/snapshot.go) so the two readers of one fact
-// stream agree on what counts as a tool call; the copy is local because this
-// package cannot import that one.
-const toolSchemaRefPrefix = "yaah.tool."
-
 func subagentTraceProfile(ctx context.Context, traceCfg tracestore.Config, sessionID string) string {
 	// Do not open the store unless it already exists: creating the SQLite
 	// file speculatively would conjure an empty store at the default path
@@ -138,9 +130,9 @@ func subagentTraceProfile(ctx context.Context, traceCfg tracestore.Config, sessi
 		// one would inflate the header — a steered child with no calls of its
 		// own would report "1 tool call, 1 with no result". The filter is the
 		// same schema prefix the supervisor's snapshot uses to decide what a
-		// tool call is (internal/agent/supervision/snapshot.go, which cannot be
-		// shared because this package must not import that one).
-		if env.Mode != kerneltrace.Declaration || !strings.HasPrefix(env.SchemaRef, toolSchemaRefPrefix) {
+		// tool call is (types.ToolSchemaRefPrefix, shared with that package so
+		// the two readers of one fact stream cannot classify differently).
+		if env.Mode != kerneltrace.Declaration || !strings.HasPrefix(env.SchemaRef, types.ToolSchemaRefPrefix) {
 			continue
 		}
 		kind := fact.GetView().KindLabel

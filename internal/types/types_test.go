@@ -314,3 +314,24 @@ func TestUsageAccumulate(t *testing.T) {
 		})
 	}
 }
+
+// TestToolSchemaRef_PrefixClassifiesTheSameFacts pins the one relationship the
+// two trace readers depend on (internal/agent/supervision/snapshot.go and
+// internal/agent/runner/usage.go): a declaration's SchemaRef is built by
+// ToolSchemaRef and therefore carries ToolSchemaRefPrefix, and its capture adds
+// ".applied" to the same base — so a prefix filter and a constructor cannot
+// drift apart into readers that disagree about what a tool call is (yaah-4nsi).
+func TestToolSchemaRef_PrefixClassifiesTheSameFacts(t *testing.T) {
+	for _, name := range []string{"ls", "write", "go_test", "bulk_files"} {
+		decl := ToolSchemaRef(name)
+		if !strings.HasPrefix(decl, ToolSchemaRefPrefix) {
+			t.Errorf("ToolSchemaRef(%q) = %q, want prefix %q", name, decl, ToolSchemaRefPrefix)
+		}
+		if want := ToolSchemaRefPrefix + name + ".v1"; decl != want {
+			t.Errorf("ToolSchemaRef(%q) = %q, want %q", name, decl, want)
+		}
+		if capture := decl + ".applied"; !strings.HasPrefix(capture, ToolSchemaRefPrefix) {
+			t.Errorf("capture ref %q does not carry prefix %q", capture, ToolSchemaRefPrefix)
+		}
+	}
+}

@@ -1,11 +1,12 @@
 // snapshot.go builds the supervisor's compact per-agent view from data that
 // already exists (yaah-1050.1.1, the read-only increment of the effect
 // stream): the run registry says who is executing, and the kernel trace
-// already holds appends every tool call as a declaration plus a capture. A
-// snapshot is therefore a READ of two existing stores, joined — nothing is
-// recorded, no hook is added, and the worker's context is never touched. The
-// builder has no handle on an agent at all: it takes run metadata and a
-// trace reader, so "snapshot the worker" cannot become "poke the worker".
+// already holds every tool call as a declaration written when the call starts
+// plus a capture written when it returns. A snapshot is therefore a READ of
+// two existing stores, joined — nothing is recorded, no hook is added, and the
+// worker's context is never touched. The builder has no handle on an agent at
+// all: it takes run metadata and a trace reader, so "snapshot the worker"
+// cannot become "poke the worker".
 package supervision
 
 import (
@@ -19,6 +20,7 @@ import (
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 
 	"github.com/goatherdai/yaah/internal/supervisionapi"
+	"github.com/goatherdai/yaah/internal/types"
 )
 
 // Snapshot bounds. A snapshot is a summary polled on demand, so every axis
@@ -53,11 +55,6 @@ const (
 	// poll is best-effort, and a stalled store must not hold the turn.
 	snapshotReadTimeout = 3 * time.Second
 )
-
-// toolSchemaRefPrefix marks a tool declaration in the trace: the middleware
-// writes "<prefix><tool name>.v1" for the call and its ".applied" capture for
-// the result.
-const toolSchemaRefPrefix = "yaah.tool."
 
 // mutatingTools is the set of tools whose declaration args name a file the
 // agent is writing. It is deliberately an explicit list: the trace carries no
@@ -256,7 +253,7 @@ func foldAgentFacts(out *supervisionapi.AgentSnapshot, slice kerneltrace.Slice) 
 		if v := fact.GetView(); v != nil && v.OwnerOrdinal > out.Through {
 			out.Through = v.OwnerOrdinal
 		}
-		if env.Mode != kerneltrace.Declaration || !strings.HasPrefix(env.SchemaRef, toolSchemaRefPrefix) {
+		if env.Mode != kerneltrace.Declaration || !strings.HasPrefix(env.SchemaRef, types.ToolSchemaRefPrefix) {
 			continue
 		}
 		view := fact.GetView()

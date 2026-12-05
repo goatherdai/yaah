@@ -207,7 +207,7 @@ func (s *Service) GuardCheck() func(ownerID, toolName, argsJSON string) string {
 		iv := s.guard.CheckCall(kerneltrace.EffectEvent{
 			TraceOwnerID: ownerID,
 			Mode:         kerneltrace.Declaration,
-			SchemaRef:    "yaah.tool." + toolName + ".v1",
+			SchemaRef:    types.ToolSchemaRef(toolName),
 			KindLabel:    toolName,
 			Payload:      payload,
 		})
