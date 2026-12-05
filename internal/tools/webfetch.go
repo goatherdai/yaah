@@ -29,9 +29,11 @@ const webFetchMaxBody = 2 << 20 // 2 MiB
 // the result — so the loop's paging route (spill file + read offset/limit)
 // had nothing to page (yaah-ga0o.4). At this bound the loop cap
 // (DefaultTruncateMaxBytes / DefaultTruncateMaxLines) is the real cutter
-// for any page worth paging, and the spill file it writes holds the full
-// converted document. Only a page whose converted output exceeds this
-// bound loses bytes outright, and the dropped marker says so.
+// for any page worth paging, and the spill file it writes — when the run
+// configures a spill directory; a sandboxed session has none (see
+// build_loop.go) — holds the full converted document. Only a page whose
+// converted output exceeds this bound loses bytes outright, and the
+// dropped marker says so.
 const webFetchMaxConverted = 512 << 10 // 512 KiB
 
 // webFetchRetryAfterMax bounds the Retry-After wait honored before the

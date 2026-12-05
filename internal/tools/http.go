@@ -207,14 +207,42 @@ func formatHTTPResponse(resp *http.Response, body []byte) string {
 	// bounds the rendered text.
 	buf.WriteByte('\n')
 	bodyText := string(body)
-	if isJSONContentType(resp.Header.Get("Content-Type")) {
-		if pretty, ok := indentJSON(body); ok {
-			bodyText = pretty
-		}
+	if pretty, ok := prettyJSONBody(body, resp.Header.Get("Content-Type")); ok {
+		bodyText = pretty
 	}
 	buf.WriteString(truncateResult(bodyText))
 
 	return strings.TrimSpace(buf.String())
+}
+
+// Pretty-printing bounds: the body is untrusted remote content, so
+// indentation only runs on inputs that cannot expand into a memory
+// hazard (Robin r1). json.Indent output grows with nesting depth — a
+// small but deeply nested body can indent to many times its own size —
+// so bodies above jsonPrettyPrintMaxBytes are left as received (the
+// rendered result is capped at toolResultMaxBytes anyway, most of the
+// work would be discarded), and bodies nesting deeper than
+// jsonPrettyPrintMaxDepth are too.
+const (
+	jsonPrettyPrintMaxBytes = 32 << 10 // 32 KiB
+	jsonPrettyPrintMaxDepth = 64
+)
+
+// prettyJSONBody pretty-prints a JSON response body for the http tool's
+// rendered result, reporting ok=false — keep the bytes as received —
+// for a non-JSON content type, a body above the size bound, nesting
+// deeper than the depth bound, or malformed JSON.
+func prettyJSONBody(body []byte, contentType string) (string, bool) {
+	if !isJSONContentType(contentType) {
+		return "", false
+	}
+	if len(body) > jsonPrettyPrintMaxBytes {
+		return "", false
+	}
+	if depth, ok := maxJSONDepth(body); !ok || depth > jsonPrettyPrintMaxDepth {
+		return "", false
+	}
+	return indentJSON(body)
 }
 
 // isJSONContentType reports whether a Content-Type header names JSON.
@@ -232,4 +260,29 @@ func indentJSON(b []byte) (string, bool) {
 		return "", false
 	}
 	return buf.String(), true
+}
+
+// maxJSONDepth scans a JSON document and reports its maximum nesting
+// depth, with ok=false when the document is not well-formed JSON.
+func maxJSONDepth(b []byte) (depth int, ok bool) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	max := 0
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return max, true
+		}
+		if err != nil {
+			return 0, false
+		}
+		switch tok {
+		case json.Delim('{'), json.Delim('['):
+			depth++
+			if depth > max {
+				max = depth
+			}
+		case json.Delim('}'), json.Delim(']'):
+			depth--
+		}
+	}
 }

@@ -33,7 +33,10 @@ import (
 // toolResultMaxBytes. Its whole job is to pull external documents into the
 // run, and only by returning more than the loop cap can the loop's spill
 // file hold the full document for the read tool to page through
-// (yaah-ga0o.4).
+// (yaah-ga0o.4). The spill exists only when the run configures a spill
+// directory (LoopConfig.ToolSpillDir — a sandboxed session has none); in a
+// run without one the loop's truncation notice says the bytes were
+// dropped, which is exactly what happened.
 //
 // Boundary case: when an operation fails after producing a partial result —
 // the report lane's retainedNote caveat naming a stranded worktree is the

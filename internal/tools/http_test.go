@@ -443,3 +443,62 @@ func TestHTTPTool_MalformedJSONPassedThrough(t *testing.T) {
 		t.Errorf("malformed JSON body must pass through verbatim: %s", result)
 	}
 }
+
+// TestHTTPTool_DeepJSONNotIndented pins the pretty-print bounds (Robin r1
+// on yaah-ga0o.5): a small but deeply nested JSON body passes through
+// raw, because json.Indent output grows with nesting depth and
+// indenting untrusted content of unbounded depth is a memory hazard.
+func TestHTTPTool_DeepJSONNotIndented(t *testing.T) {
+	var deep strings.Builder
+	for i := 0; i < 200; i++ {
+		deep.WriteString("[")
+	}
+	deep.WriteString("1")
+	for i := 0; i < 200; i++ {
+		deep.WriteString("]")
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(deep.String()))
+	}))
+	defer srv.Close()
+
+	ht := &HTTPTool{}
+	result, err := ht.Execute(context.Background(), `{"url":"`+srv.URL+`"}`)
+	if err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	if strings.Contains(result, "\n  [") {
+		t.Errorf("a body nested 200 deep must not be indented: %s", result)
+	}
+	// The body is everything past the blank line separating it from the
+	// headers; passed through raw it is byte-for-byte the sent JSON on a
+	// single line.
+	body := result[strings.LastIndex(result, "\n\n")+2:]
+	if body != deep.String() {
+		t.Errorf("deep body must pass through raw, got: %s", body)
+	}
+}
+
+// TestHTTPTool_LargeJSONNotIndented pins the size half of the pretty-print
+// bounds (Robin r1 on yaah-ga0o.5): a JSON body above
+// jsonPrettyPrintMaxBytes is returned as received — the rendered result
+// is capped at toolResultMaxBytes anyway, so indenting it is wasted work.
+func TestHTTPTool_LargeJSONNotIndented(t *testing.T) {
+	item := `{"id":1,"name":"aa","tags":["x","y"]},`
+	body := "[" + strings.Repeat(item, 2000) + `{"id":2}]` // ~70 KiB
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	ht := &HTTPTool{}
+	result, err := ht.Execute(context.Background(), `{"url":"`+srv.URL+`"}`)
+	if err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	if !strings.Contains(result, `{"id":1,"name":"aa"`) {
+		t.Errorf("large JSON body must pass through raw: %s", result)
+	}
+}
