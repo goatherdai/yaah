@@ -43,3 +43,132 @@ func TestWebFetch_ErrorStatusEmptyBody(t *testing.T) {
 		t.Errorf("unexpected error: %v", err)
 	}
 }
+
+// TestWebFetch_UserAgent pins the browser-shaped UA (yaah-ga0o.1): a bare
+// "yaah/1.0" is turned away on sight by CDN bot checks.
+func TestWebFetch_UserAgent(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("User-Agent")
+		w.Write([]byte("<html><body><p>hi</p></body></html>"))
+	}))
+	defer srv.Close()
+
+	if _, err := (&WebFetchTool{}).Execute(context.Background(), `{"url":"`+srv.URL+`"}`); err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	if !strings.HasPrefix(got, "Mozilla/5.0") || !strings.Contains(got, "yaah") {
+		t.Errorf("unexpected User-Agent %q", got)
+	}
+}
+
+// TestWebFetch_CharsetTranscoding pins the charset normalization
+// (yaah-ga0o.1): a latin-1 page arrives as UTF-8.
+func TestWebFetch_CharsetTranscoding(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=ISO-8859-1")
+		w.Write([]byte("<html><body><p>caf\xe9</p></body></html>"))
+	}))
+	defer srv.Close()
+
+	out, err := (&WebFetchTool{}).Execute(context.Background(), `{"url":"`+srv.URL+`"}`)
+	if err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	if !strings.Contains(out, "café") {
+		t.Errorf("latin-1 body was not transcoded to UTF-8: %q", out)
+	}
+}
+
+// TestWebFetch_RateLimitRetries pins the single Retry-After-honoring
+// retry (yaah-ga0o.1): a 429 that asks for a bounded wait is retried
+// once and the retried response is the result.
+func TestWebFetch_RateLimitRetries(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+			w.Write([]byte("slow down"))
+			return
+		}
+		w.Write([]byte("<html><body><p>finally</p></body></html>"))
+	}))
+	defer srv.Close()
+
+	out, err := (&WebFetchTool{}).Execute(context.Background(), `{"url":"`+srv.URL+`"}`)
+	if err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	if calls != 2 {
+		t.Errorf("expected exactly one retry, got %d calls", calls)
+	}
+	if !strings.Contains(out, "finally") {
+		t.Errorf("result did not come from the retried request: %q", out)
+	}
+}
+
+// TestWebFetch_RateLimitTooLong pins the bound on the retry: a 429 whose
+// Retry-After exceeds the tool's patience is returned as the error, not
+// parked on.
+func TestWebFetch_RateLimitTooLong(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Retry-After", "9999")
+		w.WriteHeader(http.StatusTooManyRequests)
+		w.Write([]byte("slow down"))
+	}))
+	defer srv.Close()
+
+	_, err := (&WebFetchTool{}).Execute(context.Background(), `{"url":"`+srv.URL+`"}`)
+	if err == nil {
+		t.Fatal("a 429 beyond the retry bound must be an error")
+	}
+	if calls != 1 {
+		t.Errorf("a long Retry-After must not be retried, got %d calls", calls)
+	}
+	if !strings.Contains(err.Error(), "429") || !strings.Contains(err.Error(), "slow down") {
+		t.Errorf("error must explain itself with status and body: %v", err)
+	}
+}
+
+// TestWebFetch_NonHTMLVerbatim pins the content-type routing
+// (yaah-ga0o.3): a JSON body is returned byte-for-byte by the text
+// format, not tag-stripped.
+func TestWebFetch_NonHTMLVerbatim(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"items": [1, 2], "next": null}`))
+	}))
+	defer srv.Close()
+
+	out, err := (&WebFetchTool{}).Execute(context.Background(), `{"url":"`+srv.URL+`","format":"text"}`)
+	if err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	if strings.TrimSpace(out) != `{"items": [1, 2], "next": null}` {
+		t.Errorf("JSON body was not returned verbatim: %q", out)
+	}
+}
+
+// TestWebFetch_HTMLMarkdownConversion pins the end-to-end pipeline
+// (yaah-ga0o.3): a fetched HTML page comes back as markdown.
+func TestWebFetch_HTMLMarkdownConversion(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte("<html><body><h1>Title</h1><p>A <b>bold</b> paragraph.</p></body></html>"))
+	}))
+	defer srv.Close()
+
+	out, err := (&WebFetchTool{}).Execute(context.Background(), `{"url":"`+srv.URL+`/page"}`)
+	if err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	for _, want := range []string{"# Title", "**bold**"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("markdown output lost %q:\n%s", want, out)
+		}
+	}
+}

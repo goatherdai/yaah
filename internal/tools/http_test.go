@@ -179,9 +179,14 @@ func TestHTTPTool_CustomHeaders(t *testing.T) {
 
 func TestHTTPTool_UserAgentHeader(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The UA must be browser-shaped (CDN bot checks match on that)
+		// and still carry the yaah token for provenance.
 		ua := r.Header.Get("User-Agent")
-		if !strings.HasPrefix(ua, "yaah/") {
-			t.Errorf("expected yaah/ User-Agent, got %s", ua)
+		if !strings.HasPrefix(ua, "Mozilla/5.0") {
+			t.Errorf("expected browser-shaped User-Agent, got %s", ua)
+		}
+		if !strings.Contains(ua, "yaah") {
+			t.Errorf("User-Agent must carry the yaah token, got %s", ua)
 		}
 		w.WriteHeader(200)
 	}))
