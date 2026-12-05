@@ -92,7 +92,7 @@ func registerSuperviseTool(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 	// raise the per-call floor for EVERY orchestrator session, including the ones
 	// that never enable a policy.
 	tr.reg.Admit("supervise")
-	tr.reg.Register(&tools.SuperviseTool{
+	tool := &tools.SuperviseTool{
 		// The dispatching agent in agent mode is the session's own loop, so
 		// the batch binds to the root scope's descendants. A nested
 		// dispatching agent needs the runner to carry its scope on the tool
@@ -100,7 +100,21 @@ func registerSuperviseTool(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 		// is the root agent, which is the mode's default caller.
 		CallerScopeID: st.rootScopeID,
 		NewBatch:      newSuperviseBatchFactory(st, cfg, snap),
-	})
+	}
+	tr.reg.Register(tool)
+	// The batch-completion auto-release trigger (yaah-e5ef): the run registry
+	// calls back here whenever a run reaches a terminal state, so the rules
+	// routing goes back to direct delivery when the last supervised worker
+	// finishes even if the orchestrator never calls the tool again. Wired HERE,
+	// beside the batch that owns the Arm/Release pair, because it is the same
+	// one-arbiter lifetime the factory above sets up — a trigger installed
+	// anywhere else would be a second answer to "when does the routing end".
+	//
+	// The registry is the right place to watch because it is the only thing that
+	// learns a worker finished without a tick: the batch's own membership is
+	// refreshed by ingesting a snapshot, and ingesting is what a caller who
+	// walked away stopped doing.
+	st.runs.SetFinishHook(tool.ScopeFinished)
 }
 
 // superviseBatchConfig resolves the batch's tuning from the supervisor stanza

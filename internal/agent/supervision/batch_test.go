@@ -21,6 +21,21 @@ import (
 type fakeSource struct {
 	mu   sync.Mutex
 	snap supervisionapi.Snapshot
+	// scopes and answersSet make this source implement the OPTIONAL
+	// metadata-only read (supervisionapi.ScopeSetSource) the auto-release
+	// confirmation prefers: answersSet says it CAN name the scopes it would
+	// describe, and scopes is what it names. Every test that leaves answersSet
+	// false gets ok=false, which is the snapshot fallback — the same path a
+	// source without the read at all takes.
+	scopes     map[string]bool
+	answersSet bool
+	// beforeSet, when set, runs at the top of every ScopeSet read (see there):
+	// the injection point for the interleaving between the batch's two
+	// confirmation reads (yaah-e5ef review).
+	beforeSet func()
+	// snapshots counts Snapshot calls, so a test can pin that a read did not
+	// build one.
+	snapshots int
 }
 
 func (f *fakeSource) set(agents ...supervisionapi.AgentSnapshot) {
@@ -29,9 +44,63 @@ func (f *fakeSource) set(agents ...supervisionapi.AgentSnapshot) {
 	f.snap = supervisionapi.Snapshot{At: testClock(), Agents: agents}
 }
 
+// setScopes attaches the metadata-only read: the scope IDs this source says it
+// would describe. It is separate from set because the two are separate facts —
+// the scope set keeps finished descendants, the snapshot body marks them.
+func (f *fakeSource) setScopes(ids ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.scopes = make(map[string]bool, len(ids))
+	for _, id := range ids {
+		f.scopes[id] = true
+	}
+	f.answersSet = true
+}
+
+func (f *fakeSource) ScopeSet() (map[string]bool, bool) {
+	// beforeSet runs at the TOP of the read, before the lock and before the
+	// copy, so a test can inject what a real dispatch would land in the window
+	// between the batch's two confirmation reads: a scope-tree entry (this
+	// source's set) and its run registration (the registry). It is nil in every
+	// other test, and a test that sets it installs it before the read runs.
+	if hook := f.beforeSet; hook != nil {
+		hook()
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.answersSet {
+		return nil, false
+	}
+	out := make(map[string]bool, len(f.scopes))
+	for id := range f.scopes {
+		out[id] = true
+	}
+	return out, true
+}
+
+// addScope adds one scope ID to the metadata-only read's answer, keeping the
+// ones already there: the fork half of an interleaved dispatch.
+func (f *fakeSource) addScope(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.scopes == nil {
+		f.scopes = make(map[string]bool, 1)
+	}
+	f.scopes[id] = true
+	f.answersSet = true
+}
+
+// snapshotCount reports how many snapshots the batch has read so far.
+func (f *fakeSource) snapshotCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.snapshots
+}
+
 func (f *fakeSource) Snapshot() supervisionapi.Snapshot {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.snapshots++
 	out := f.snap
 	out.Agents = append([]supervisionapi.AgentSnapshot(nil), f.snap.Agents...)
 	return out
@@ -2014,4 +2083,215 @@ func TestBatch_NilRegistryAndNilSource(t *testing.T) {
 			t.Errorf("claims = %d, want none", n)
 		}
 	})
+}
+
+// TestBatch_SettledPinsTheAutoReleaseRead pins what the auto-release trigger
+// asks (yaah-e5ef): "has every scope this batch was driving finished?", answered
+// from a FRESH read rather than the cache the last ingest left — because the
+// caller who walked away stopped refreshing that cache, which is the whole
+// reason the trigger exists.
+//
+// The subtests that matter are the two edges: a batch that has never ingested
+// cannot claim its workers are done (it has read no membership), and a worker
+// dispatched AFTER the last ingest is not in the cached membership at all — so a
+// cached-only answer would release the routing with a live worker running, which
+// is the intervention semantics this change must not touch.
+func TestBatch_SettledPinsTheAutoReleaseRead(t *testing.T) {
+	t.Run("no ingest yet", func(t *testing.T) {
+		h := newBatchHarness(t, BatchConfig{})
+		h.src.set(agentSnap("scope:a", true))
+		if h.batch.Settled() {
+			t.Error("Settled = true before the first ingest, want false: no membership has been read")
+		}
+	})
+
+	t.Run("a member is still live", func(t *testing.T) {
+		h := newBatchHarness(t, BatchConfig{})
+		h.src.set(agentSnap("scope:a", true), agentSnap("scope:b", true))
+		h.run("scope:a")
+		h.run("scope:b")
+		if res := h.next(); res.Done {
+			t.Fatal("Done = true with two live workers, want false")
+		}
+		if h.batch.Settled() {
+			t.Error("Settled = true with two live workers, want false")
+		}
+		// One finishes: still supervised, so still routed.
+		h.src.set(agentSnap("scope:a", false), agentSnap("scope:b", true))
+		h.runs.Unregister("scope:a")
+		if h.batch.Settled() {
+			t.Error("Settled = true with a live worker left, want false")
+		}
+	})
+
+	t.Run("every member finished", func(t *testing.T) {
+		h := newBatchHarness(t, BatchConfig{})
+		h.src.set(agentSnap("scope:a", true))
+		h.run("scope:a")
+		if res := h.next(); res.Done {
+			t.Fatal("Done = true with a live worker, want false")
+		}
+		h.src.set(agentSnap("scope:a", false))
+		h.runs.Unregister("scope:a")
+		if !h.batch.Settled() {
+			t.Error("Settled = false after every worker finished, want true")
+		}
+	})
+
+	// The cached-membership trap: a sibling dispatched after the last ingest is
+	// absent from the cache, so the cheap read says "nothing of mine is live"
+	// while the worker is very much running. The fresh snapshot is what makes
+	// this false.
+	t.Run("a worker dispatched after the last ingest", func(t *testing.T) {
+		h := newBatchHarness(t, BatchConfig{})
+		h.src.set(agentSnap("scope:a", true))
+		h.run("scope:a")
+		h.next()
+
+		h.src.set(agentSnap("scope:a", false), agentSnap("scope:b", true))
+		h.run("scope:b") // registered after the ingest: not in the batch's cache
+		h.runs.Unregister("scope:a")
+
+		if h.batch.Settled() {
+			t.Error("Settled = true while a worker dispatched after the last ingest is live, want false")
+		}
+	})
+
+	// The cheap path the finish hook relies on: a source that can name its
+	// scopes lets the fresh confirmation come from memory — the registry's live
+	// runs intersected with that set — instead of a snapshot, whose per-agent
+	// trace reads have no business on a worker's teardown goroutine.
+	t.Run("a source that names its scopes answers without a snapshot", func(t *testing.T) {
+		h := newBatchHarness(t, BatchConfig{})
+		h.src.setScopes("scope:a")
+		h.src.set(agentSnap("scope:a", true))
+		h.run("scope:a")
+		h.next()
+		snapshots := h.src.snapshotCount()
+		if snapshots == 0 {
+			t.Fatal("the ingest took no snapshot: the test is not exercising the chain it replaces")
+		}
+		if h.batch.Settled() {
+			t.Error("Settled = true with a live worker, want false")
+		}
+
+		// A worker dispatched after the last ingest is in the scope set but not
+		// in the cache: the registry half of the read is what keeps the routing
+		// armed (criterion 4).
+		h.src.setScopes("scope:a", "scope:b")
+		h.src.set(agentSnap("scope:a", false), agentSnap("scope:b", true))
+		h.run("scope:b")
+		h.runs.Unregister("scope:a")
+		if h.batch.Settled() {
+			t.Error("Settled = true while a worker dispatched after the last ingest is live, want false")
+		}
+
+		// A live scope OUTSIDE the set is not this batch's worker: the set is
+		// the scoping half of the rule, and answering from the plain snapshot
+		// here would keep the routing armed for a scope this batch never drove.
+		h.src.setScopes("scope:a", "scope:b")
+		h.src.set(agentSnap("scope:b", true), agentSnap("scope:other", true))
+		h.run("scope:other")
+		h.runs.Unregister("scope:b")
+		if !h.batch.Settled() {
+			t.Error("Settled = false with a live scope outside the batch's set, want true: an unrelated worker is not this batch's to drive")
+		}
+		if got := h.src.snapshotCount(); got != snapshots {
+			t.Errorf("Settled took %d snapshot(s), want none: the confirmation must come from the scope set and the registry", got-snapshots)
+		}
+	})
+
+	// The same read still excludes the anchors: a root in the scope set is a
+	// live scope the batch does not drive.
+	t.Run("a root in the scope set is not a member", func(t *testing.T) {
+		h := newBatchHarness(t, BatchConfig{RootScopeID: "scope:root"})
+		h.src.setScopes("scope:root")
+		h.src.set(agentSnap("scope:root", true))
+		h.runRootLike("scope:root")
+		h.next()
+		if !h.batch.Settled() {
+			t.Error("Settled = false with only the root live in the scope set, want true: the root is never a batch member")
+		}
+	})
+
+	t.Run("the root is not a member", func(t *testing.T) {
+		h := newBatchHarness(t, BatchConfig{RootScopeID: "scope:root"})
+		h.src.set(agentSnap("scope:root", true))
+		h.runRootLike("scope:root")
+		if res := h.next(); !res.Done {
+			t.Fatal("Done with only the root live = false, want true")
+		}
+		if !h.batch.Settled() {
+			t.Error("Settled = false with only the root live, want true: the root is never a batch member")
+		}
+	})
+
+	// Settled must not mutate the batch: a caller that ticks after an
+	// auto-release finds its own state untouched, so the next tick's Done still
+	// comes from the ingest and not from this read.
+	t.Run("it does not consume a tick", func(t *testing.T) {
+		h := newBatchHarness(t, BatchConfig{})
+		h.src.set(agentSnap("scope:a", true))
+		h.run("scope:a")
+		h.next()
+		before := h.batch.Tick()
+		_ = h.batch.Settled()
+		if got := h.batch.Tick(); got != before {
+			t.Errorf("Tick() = %d after Settled, want %d: the trigger must not advance the loop", got, before)
+		}
+	})
+}
+
+// TestBatch_SettledReadsTheRegistryBeforeTheScopeSet pins the ORDER of the two
+// confirmation reads (yaah-e5ef review), which is what makes the pair
+// fail-closed rather than merely cheap.
+//
+// The dispatch path inserts the scope-tree entry BEFORE it registers the run
+// (createSubAgentScope's ScopeManager.Fork, then the bridge's runs.Register in
+// runner/task_runner.go) and the finish path removes the registration BEFORE the
+// scope (bridge.cut, then the deferred mgr.Discard). So the two reads only
+// compose when the registry is the EARLIER one: every live ID the verdict
+// considers was tree-inserted strictly before it registered, hence is still in
+// the later set read. Reading the set first has no such implication and misses a
+// worker that forks and registers inside the window between the reads — the
+// registry holds it, the set does not, and Settled answers true over a live
+// supervised worker (criterion 4).
+//
+// The injection is the interleaving itself: a sibling's tree entry and its
+// registration both land while the verdict is inside its set read.
+func TestBatch_SettledReadsTheRegistryBeforeTheScopeSet(t *testing.T) {
+	h := newBatchHarness(t, BatchConfig{})
+	h.src.setScopes("scope:a")
+	h.src.set(agentSnap("scope:a", true))
+	h.run("scope:a")
+	if res := h.next(); res.Done {
+		t.Fatal("Done = true with a live worker, want false")
+	}
+	// Nothing in the cached membership is live, so the confirmation reads are
+	// the ones under test.
+	h.runs.Unregister("scope:a")
+
+	var once sync.Once
+	h.src.beforeSet = func() {
+		once.Do(func() {
+			// The dispatch order: the tree entry first, then the registration.
+			h.src.addScope("scope:b")
+			h.run("scope:b")
+		})
+	}
+
+	// The sibling registered INSIDE the set read, i.e. after the registry read.
+	// That is the post-read window — the same position as a dispatch landing a
+	// moment after Settled returns — and answers true. Swapping the reads back
+	// (set first) makes this false, which is the order this test pins.
+	if !h.batch.Settled() {
+		t.Error("Settled = false for a worker that registered after the registry read, want true: the pair reads the registry first, so a registration landing inside the SET read is past the read, not a worker it straddled")
+	}
+
+	// Not lost, only late: once the sibling is registered before a read, the
+	// verdict sees it and keeps the routing armed — the guarantee the ordering
+	// buys for every worker dispatched before the read.
+	if h.batch.Settled() {
+		t.Error("Settled = true with a live descendant registered before the reads, want false: a worker live in the registry read must be looked for in the later set read")
+	}
 }
