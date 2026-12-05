@@ -918,3 +918,210 @@ func TestIgnoredListingHandlesOddFilenames(t *testing.T) {
 		}
 	}
 }
+
+// TestRemoveIgnoredWorktreeSinceRefusesSymlinkedRoot pins step 1 of the sweep's
+// root-identity pin (review r2, MEDIUM). The fd-relative guarantee only starts
+// once a handle exists, so the addressed ROOT itself must be a real directory: a
+// symlinked root makes the git listing, os.OpenRoot and EvalSymlinks agree on the
+// tree the link names, and a sweep entry whose parent lives in that replaced tree
+// would delete outside content. The refusal is fail-closed — the root is not
+// resolved, and nothing is listed or removed.
+func TestRemoveIgnoredWorktreeSinceRefusesSymlinkedRoot(t *testing.T) {
+	ctx := context.Background()
+
+	// The tree the link points at, holding ignored content a sweep would delete
+	// if it ever reached it.
+	realDir := filepath.Join(t.TempDir(), "real-wt")
+	outsideArtifact := filepath.Join(realDir, "build", "out.o")
+	if err := os.MkdirAll(filepath.Dir(outsideArtifact), 0o755); err != nil {
+		t.Fatalf("mkdir real worktree build dir: %v", err)
+	}
+	if err := os.WriteFile(outsideArtifact, []byte("outside"), 0o644); err != nil {
+		t.Fatalf("write outside ignored artifact: %v", err)
+	}
+
+	// The symlink is created explicitly: a sandbox address that IS a symlink,
+	// which is the shape the gate has to refuse.
+	link := filepath.Join(t.TempDir(), "wt-link")
+	if err := os.Symlink(realDir, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+
+	sb := newAddressedFakeSandbox(t, link)
+	_, _, scope := newStartGateFixture(t, "sess-revert-symlinked-root", sb)
+	if dir, ok := ignoredWorkdir(scope); !ok || dir != link {
+		t.Fatalf("ignoredWorkdir = (%q, %v), want the symlinked address %q", dir, ok, link)
+	}
+
+	err := removeIgnoredWorktreeSince(ctx, scope, map[string]bool{})
+	if err == nil {
+		t.Fatal("removeIgnoredWorktreeSince swept a SYMLINKED worktree root; the listing, the handle and EvalSymlinks would all agree on the tree the link names")
+	}
+	if !strings.Contains(err.Error(), "symlink") {
+		t.Errorf("symlinked-root refusal = %v, want it to name the symlink as the reason", err)
+	}
+	if !strings.Contains(err.Error(), link) {
+		t.Errorf("symlinked-root refusal = %v, want it to name the refused root %q", err, link)
+	}
+	// The refusal must come from the Lstat gate, not from a failed listing: a
+	// listing error would mean the sweep had already run `git -C` on the root
+	// identity it is supposed to reject.
+	if strings.Contains(err.Error(), "list ignored paths") {
+		t.Errorf("symlinked-root refusal = %v, want the root-identity gate to refuse BEFORE the listing", err)
+	}
+	if got := readIgnoredCaseFile(t, outsideArtifact); got != "outside" {
+		t.Errorf("content behind the symlinked root after the refusal = %q, want %q — a refused sweep removes nothing", got, "outside")
+	}
+}
+
+// TestRemoveIgnoredWorktreeSinceSweepsThroughCanonicalRoot pins the other side of
+// the canonicalization: a root whose PARENT is a symlink is not a symlinked root
+// (Lstat sees a real directory), so the sweep proceeds — and it must list,
+// vet and remove through the canonical path, or the fd-relative removal would
+// name a path the handle cannot express.
+func TestRemoveIgnoredWorktreeSinceSweepsThroughCanonicalRoot(t *testing.T) {
+	wt, _ := newIgnoredRevertWorktree(t)
+	ctx := context.Background()
+
+	linkParent := filepath.Join(filepath.Dir(wt), "parent-link")
+	if err := os.Symlink(filepath.Dir(wt), linkParent); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	addressed := filepath.Join(linkParent, filepath.Base(wt))
+	if info, err := os.Lstat(addressed); err != nil {
+		t.Fatalf("lstat the symlinked-parent worktree: %v", err)
+	} else if info.Mode()&os.ModeSymlink != 0 {
+		t.Fatalf("%s reads as a symlink; this case is about a symlinked PARENT only", addressed)
+	}
+
+	sb := newAddressedFakeSandbox(t, addressed)
+	_, _, scope := newStartGateFixture(t, "sess-revert-canonical-root", sb)
+
+	leftover := filepath.Join(wt, "build", "out.o")
+	if err := os.MkdirAll(filepath.Dir(leftover), 0o755); err != nil {
+		t.Fatalf("mkdir build: %v", err)
+	}
+	if err := os.WriteFile(leftover, []byte("object"), 0o644); err != nil {
+		t.Fatalf("write build/out.o: %v", err)
+	}
+
+	if err := removeIgnoredWorktreeSince(ctx, scope, map[string]bool{}); err != nil {
+		t.Fatalf("removeIgnoredWorktreeSince through a symlinked parent: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(wt, "build")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the ignored build/ survived the sweep through a canonical root (stat err = %v)", err)
+	}
+}
+
+// TestVerifyWorktreeRootIdentityRefusesSwappedRoot pins step 5 of the sweep's
+// root-identity pin (review r2, MEDIUM) on the GATE itself. The window it covers
+// is the path-based `git ls-files` listing: the handle is opened first, the
+// listing runs through the canonical path, and if that path stops naming the
+// directory the handle owns, the listing may describe a different tree and the
+// whole sweep must be refused before a removal acts on it. A true concurrent swap
+// cannot be pinned deterministically; the swaps below are performed between the
+// open and the verification, which is exactly the state the gate has to reject.
+func TestVerifyWorktreeRootIdentityRefusesSwappedRoot(t *testing.T) {
+	t.Run("same directory", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "wt")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			t.Fatalf("open root: %v", err)
+		}
+		defer func() { _ = root.Close() }()
+		if verr := verifyWorktreeRootIdentity(root, dir); verr != nil {
+			t.Errorf("the gate refused the directory the handle was opened on: %v", verr)
+		}
+	})
+
+	t.Run("path names a different directory", func(t *testing.T) {
+		base := t.TempDir()
+		owned := filepath.Join(base, "owned")
+		other := filepath.Join(base, "other")
+		for _, d := range []string{owned, other} {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				t.Fatalf("mkdir %s: %v", d, err)
+			}
+		}
+		root, err := os.OpenRoot(owned)
+		if err != nil {
+			t.Fatalf("open root: %v", err)
+		}
+		defer func() { _ = root.Close() }()
+		verr := verifyWorktreeRootIdentity(root, other)
+		if verr == nil {
+			t.Fatal("the gate accepted a path naming a DIFFERENT directory than the opened handle")
+		}
+		if !strings.Contains(verr.Error(), "no longer names the directory") {
+			t.Errorf("identity refusal = %v, want it to name the swapped path", verr)
+		}
+	})
+
+	t.Run("path replaced by a different directory after the open", func(t *testing.T) {
+		base := t.TempDir()
+		owned := filepath.Join(base, "wt")
+		outsider := filepath.Join(base, "outside")
+		for _, d := range []string{owned, outsider} {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				t.Fatalf("mkdir %s: %v", d, err)
+			}
+		}
+		root, err := os.OpenRoot(owned)
+		if err != nil {
+			t.Fatalf("open root: %v", err)
+		}
+		defer func() { _ = root.Close() }()
+		// The swap the gate exists for: the opened directory moves aside and a
+		// different tree takes the same path while the listing would be running.
+		if err := os.Rename(owned, filepath.Join(base, "wt-moved")); err != nil {
+			t.Fatalf("move the opened directory aside: %v", err)
+		}
+		if err := os.Rename(outsider, owned); err != nil {
+			t.Fatalf("put a different directory at the path: %v", err)
+		}
+		if verr := verifyWorktreeRootIdentity(root, owned); verr == nil {
+			t.Fatal("the gate accepted a path whose directory was REPLACED after the handle was opened — the listing may describe the new tree")
+		}
+	})
+
+	t.Run("path swapped for a symlink to the same directory", func(t *testing.T) {
+		base := t.TempDir()
+		dir := filepath.Join(base, "wt")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			t.Fatalf("open root: %v", err)
+		}
+		defer func() { _ = root.Close() }()
+		link := filepath.Join(base, "wt-link")
+		if err := os.Symlink(dir, link); err != nil {
+			t.Skipf("symlink unavailable: %v", err)
+		}
+		// Lstat, not Stat: the canonical path is never a symlink, so a symlink
+		// standing at that path means the path was re-pointed after the open —
+		// refuse it even though it resolves to the same tree today.
+		if verr := verifyWorktreeRootIdentity(root, link); verr == nil {
+			t.Error("the gate followed a symlink at the canonical path instead of refusing the re-pointed path")
+		}
+	})
+
+	t.Run("path no longer exists", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "wt")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			t.Fatalf("open root: %v", err)
+		}
+		defer func() { _ = root.Close() }()
+		if verr := verifyWorktreeRootIdentity(root, filepath.Join(filepath.Dir(dir), "gone")); verr == nil {
+			t.Error("the gate passed a path that no longer exists; a vanished path cannot vouch for the listing")
+		}
+	})
+}

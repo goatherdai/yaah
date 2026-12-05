@@ -235,6 +235,15 @@ func capturedIgnoredPaths(ctx context.Context, subScope *goatherd.Scope) (map[st
 // ignored .yaah trees are host state rather than a worker's scratch. An
 // isolated sandbox with no address (an in-memory double, a container) has no
 // `git ls-files` to run, so it degrades to no listing instead of a failure.
+//
+// The address is whatever the sandbox RECORDS: goatherdgit.NewWorktreeSandbox
+// normalizes it with filepath.Abs and does not resolve symlinks, so a caller
+// that hands the constructor a worktree path whose final component is a symlink
+// gets a symlinked address (yaah's own retained lane builds the worktree path
+// under the repository, so it does not produce that shape). No gate here: this
+// function only NAMES the directory. The sweep's own Lstat refusal is what
+// makes such a dispatch non-revertable on the ignored half — a refusal instead
+// of a silent sweep through the tree the link names.
 func ignoredWorkdir(subScope *goatherd.Scope) (string, bool) {
 	if !revertOwnsSandbox(subScope) {
 		return "", false
@@ -306,6 +315,30 @@ func ignoredKey(entry string) string { return strings.TrimSuffix(entry, "/") }
 // narrowed. The lexical pre-filter below still runs — it names the specific
 // reason for a refusal — but the root handle is what performs the deletion.
 //
+// The ROOT IDENTITY is pinned before anything is listed, in this order (review
+// r2, MEDIUM — the fd-relative guarantee only starts once a handle exists):
+//
+//  1. Lstat the addressed root and REFUSE a symlinked one. A worktree root is
+//     a real directory; a symlink standing in for it is either a misconfigured
+//     dispatch or a re-pointing of the sweep, and resolving it is what would
+//     hand the whole sweep to the tree it names.
+//  2. Resolve the root ONCE to its canonical real path, so a later swap of the
+//     lexical address cannot redirect what is opened or listed.
+//  3. Open the root handle BEFORE the listing: the handle pins the inode.
+//  4. List through the CANONICAL path — never the raw address.
+//  5. Verify the handle and the canonical path still name the SAME directory
+//     (os.SameFile of the handle's own Stat against a fresh Lstat of the path).
+//     A path re-pointed under the listing makes the listing describe a tree the
+//     handle does not own, so the WHOLE sweep is refused rather than act on it.
+//  6. Remove only through the handle, fd-relative (removeIgnoredEntry).
+//
+// The residual is named rather than papered over: git has no portable
+// fd-relative entry point, so step 4's listing stays PATH-based on the
+// canonical path. It is not prevented from describing a swapped tree; step 5 is
+// what refuses to act on that listing before a single removal happens. A
+// symlinked root is therefore a NON-REVERTABLE dispatch on the ignored half
+// (refusal, not a silent sweep) — see ignoredWorkdir.
+//
 // Any removal failure is returned as a revert failure naming the paths, on the
 // same contract as a failed Apply: the workspace may be half-cleaned, so the
 // caller ends the dispatch instead of starting a successor on it.
@@ -317,25 +350,45 @@ func removeIgnoredWorktreeSince(ctx context.Context, subScope *goatherd.Scope, c
 	if !ok {
 		return errors.New("refusing to sweep ignored paths: this scope does not own an isolated worktree naming a host directory (a shared or in-place sandbox's root is the repository, not a worker's scratch)")
 	}
-	entries, err := listIgnoredPaths(ctx, dir)
+	// Step 1: a symlinked root is refused, not resolved. Lstat, not Stat: the
+	// question is what the address NAMES, and resolving it here is exactly the
+	// escape this gate exists to stop.
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return fmt.Errorf("remove ignored files created after the capture: inspect the owned worktree %s: %w", dir, err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("remove ignored files created after the capture: the owned worktree root %s is a symlink — refusing to sweep ignored paths (a worktree root must be a real directory, not a symlink)", dir)
+	}
+	// Step 2: one canonical spelling for everything below.
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return fmt.Errorf("remove ignored files created after the capture: resolve the owned worktree %s: %w", dir, err)
+	}
+	// Step 3: the handle is opened BEFORE the listing, so it pins the inode the
+	// listing will be checked against. A worktree that cannot be opened is a
+	// sweep failure, not a silent skip — nothing was cleaned.
+	root, err := os.OpenRoot(real)
+	if err != nil {
+		return fmt.Errorf("remove ignored files created after the capture: open the owned worktree %s: %w", real, err)
+	}
+	defer func() { _ = root.Close() }()
+	// Step 4: list through the canonical path.
+	entries, err := listIgnoredPaths(ctx, real)
 	if err != nil {
 		return err
 	}
-	// One handle for the whole sweep, opened BEFORE any removal: it pins the
-	// directory the checks below vetted, so no later path lookup can be
-	// re-pointed at a different tree. A worktree that cannot be opened is a
-	// sweep failure, not a silent skip — nothing was cleaned.
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return fmt.Errorf("remove ignored files created after the capture: open the owned worktree %s: %w", dir, err)
+	// Step 5: the listing is path-based, so verify it still describes the tree
+	// the handle owns before acting on a single entry.
+	if err := verifyWorktreeRootIdentity(root, real); err != nil {
+		return fmt.Errorf("remove ignored files created after the capture: %w", err)
 	}
-	defer func() { _ = root.Close() }()
 	var removed, problems []string
 	for _, entry := range entries {
 		if captured[ignoredKey(entry)] {
 			continue
 		}
-		target, terr := ignoredRemovalTarget(dir, entry)
+		target, terr := ignoredRemovalTarget(real, entry)
 		if terr != nil {
 			problems = append(problems, terr.Error())
 			continue
@@ -343,7 +396,7 @@ func removeIgnoredWorktreeSince(ctx context.Context, subScope *goatherd.Scope, c
 		// The path removed is exactly the one the pre-filter vetted, expressed
 		// relative to the worktree root: no absolute string is handed to a
 		// path-based removal, which would re-resolve it after the check.
-		rel, rerr := filepath.Rel(dir, target)
+		rel, rerr := filepath.Rel(real, target)
 		if rerr != nil {
 			problems = append(problems, fmt.Sprintf("%s: %v", entry, rerr))
 			continue
@@ -356,10 +409,37 @@ func removeIgnoredWorktreeSince(ctx context.Context, subScope *goatherd.Scope, c
 	}
 	if len(removed) > 0 {
 		slog.Debug("live revert: removed ignored files created after the capture",
-			"worktree", dir, "paths", removed)
+			"worktree", real, "paths", removed)
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("remove ignored files created after the capture: %s", strings.Join(problems, "; "))
+	}
+	return nil
+}
+
+// verifyWorktreeRootIdentity is step 5 of the sweep's root-identity pin: the
+// open handle and the canonical path must still name the same directory before
+// any removal acts on the listing taken through that path. The handle's own
+// Stat is the PINNED inode (it was opened before the listing), so a fresh Lstat
+// of the path answers the one question the listing cannot: was the path
+// re-pointed while git was reading it? Lstat rather than Stat is deliberate — a
+// path swapped for a symlink must compare unequal to the pinned directory, not
+// resolve through the link to whatever it now names.
+//
+// This is a GATE, not a race-free attribution: a swap after this check cannot
+// redirect a removal (those are fd-relative through the handle), so the only
+// unsafe window is the path-based listing this refuses when it has moved.
+func verifyWorktreeRootIdentity(root *os.Root, real string) error {
+	rootStat, err := root.Stat(".")
+	if err != nil {
+		return fmt.Errorf("stat the opened worktree handle for %s: %w", real, err)
+	}
+	pathStat, err := os.Lstat(real)
+	if err != nil {
+		return fmt.Errorf("re-inspect the worktree path %s after the listing: %w", real, err)
+	}
+	if !os.SameFile(rootStat, pathStat) {
+		return fmt.Errorf("the worktree path %s no longer names the directory the sweep opened — refusing to remove from a listing that may describe a different tree", real)
 	}
 	return nil
 }
@@ -390,7 +470,9 @@ func removeIgnoredEntry(root *os.Root, rel string) error {
 // never handed to a path-based removal — the deletion itself is fd-relative
 // through removeIgnoredEntry, which is what closes the window between this check
 // and the unlink (the parent can be re-pointed in between; the root handle
-// cannot be).
+// cannot be). Its resolution of dir is likewise not the sweep's root-identity
+// gate: removeIgnoredWorktreeSince refuses a symlinked ROOT outright, so this
+// function is only ever reached from the sweep with a real directory.
 func ignoredRemovalTarget(dir, entry string) (string, error) {
 	// A deletion path taken from a relative dir would resolve against the
 	// process CWD, so the containment check and the removal could name

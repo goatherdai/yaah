@@ -469,7 +469,7 @@ Residuals:
   policy tighten the guard at a tick is still a follow-up (yaah-b1ko). The
   blocking shell guard stays the pre-execution net.
 - **Revert everywhere** holds by construction under `require_reversible`
-  (§4.2). Three cases still differ from Shepherd's overlay scopes. A container
+  (§4.2). Two cases still differ from Shepherd's overlay scopes. A container
   session gives a sub-agent no scope of its own to roll back (yaah-pyuh). The
   git worktree lane DID differ on ignored files and no longer does for content
   the run creates OUTSIDE a pre-existing ignored directory: the capture
