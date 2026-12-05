@@ -29,6 +29,10 @@ type fakeSource struct {
 	// source without the read at all takes.
 	scopes     map[string]bool
 	answersSet bool
+	// beforeSet, when set, runs at the top of every ScopeSet read (see there):
+	// the injection point for the interleaving between the batch's two
+	// confirmation reads (yaah-e5ef review).
+	beforeSet func()
 	// snapshots counts Snapshot calls, so a test can pin that a read did not
 	// build one.
 	snapshots int
@@ -54,6 +58,14 @@ func (f *fakeSource) setScopes(ids ...string) {
 }
 
 func (f *fakeSource) ScopeSet() (map[string]bool, bool) {
+	// beforeSet runs at the TOP of the read, before the lock and before the
+	// copy, so a test can inject what a real dispatch would land in the window
+	// between the batch's two confirmation reads: a scope-tree entry (this
+	// source's set) and its run registration (the registry). It is nil in every
+	// other test, and a test that sets it installs it before the read runs.
+	if hook := f.beforeSet; hook != nil {
+		hook()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !f.answersSet {
@@ -64,6 +76,18 @@ func (f *fakeSource) ScopeSet() (map[string]bool, bool) {
 		out[id] = true
 	}
 	return out, true
+}
+
+// addScope adds one scope ID to the metadata-only read's answer, keeping the
+// ones already there: the fork half of an interleaved dispatch.
+func (f *fakeSource) addScope(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.scopes == nil {
+		f.scopes = make(map[string]bool, 1)
+	}
+	f.scopes[id] = true
+	f.answersSet = true
 }
 
 // snapshotCount reports how many snapshots the batch has read so far.
@@ -2216,4 +2240,58 @@ func TestBatch_SettledPinsTheAutoReleaseRead(t *testing.T) {
 			t.Errorf("Tick() = %d after Settled, want %d: the trigger must not advance the loop", got, before)
 		}
 	})
+}
+
+// TestBatch_SettledReadsTheRegistryBeforeTheScopeSet pins the ORDER of the two
+// confirmation reads (yaah-e5ef review), which is what makes the pair
+// fail-closed rather than merely cheap.
+//
+// The dispatch path inserts the scope-tree entry BEFORE it registers the run
+// (createSubAgentScope's ScopeManager.Fork, then the bridge's runs.Register in
+// runner/task_runner.go) and the finish path removes the registration BEFORE the
+// scope (bridge.cut, then the deferred mgr.Discard). So the two reads only
+// compose when the registry is the EARLIER one: every live ID the verdict
+// considers was tree-inserted strictly before it registered, hence is still in
+// the later set read. Reading the set first has no such implication and misses a
+// worker that forks and registers inside the window between the reads — the
+// registry holds it, the set does not, and Settled answers true over a live
+// supervised worker (criterion 4).
+//
+// The injection is the interleaving itself: a sibling's tree entry and its
+// registration both land while the verdict is inside its set read.
+func TestBatch_SettledReadsTheRegistryBeforeTheScopeSet(t *testing.T) {
+	h := newBatchHarness(t, BatchConfig{})
+	h.src.setScopes("scope:a")
+	h.src.set(agentSnap("scope:a", true))
+	h.run("scope:a")
+	if res := h.next(); res.Done {
+		t.Fatal("Done = true with a live worker, want false")
+	}
+	// Nothing in the cached membership is live, so the confirmation reads are
+	// the ones under test.
+	h.runs.Unregister("scope:a")
+
+	var once sync.Once
+	h.src.beforeSet = func() {
+		once.Do(func() {
+			// The dispatch order: the tree entry first, then the registration.
+			h.src.addScope("scope:b")
+			h.run("scope:b")
+		})
+	}
+
+	// The sibling registered INSIDE the set read, i.e. after the registry read.
+	// That is the post-read window — the same position as a dispatch landing a
+	// moment after Settled returns — and answers true. Swapping the reads back
+	// (set first) makes this false, which is the order this test pins.
+	if !h.batch.Settled() {
+		t.Error("Settled = false for a worker that registered after the registry read, want true: the pair reads the registry first, so a registration landing inside the SET read is past the read, not a worker it straddled")
+	}
+
+	// Not lost, only late: once the sibling is registered before a read, the
+	// verdict sees it and keeps the routing armed — the guarantee the ordering
+	// buys for every worker dispatched before the read.
+	if h.batch.Settled() {
+		t.Error("Settled = true with a live descendant registered before the reads, want false: a worker live in the registry read must be looked for in the later set read")
+	}
 }

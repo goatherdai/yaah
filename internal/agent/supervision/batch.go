@@ -489,13 +489,14 @@ func (b *Batch) RefreshLive() bool {
 //     4). The confirmation is the same membership rule (live, non-root) split
 //     across the two stores that own its halves: the snapshot source names the
 //     scopes in play (ScopeSetSource) and the run registry names which of them
-//     are still running. Both reads are in memory, which is what keeps this
-//     inside the finish hook's "must be cheap" contract — a full snapshot joins
-//     every agent in the session to its trace prefix, on the worker's own
-//     teardown goroutine. A source that cannot name its scopes without building
-//     the snapshot reports so, and the read falls back to one; "settled" here
-//     and "Done" there still cannot disagree, because both answer the same
-//     membership rule.
+//     are still running. The registry half is read FIRST and the scope set
+//     second — the order is load-bearing, and the read seam argues it. Both
+//     reads are in memory, which is what keeps this inside the finish hook's
+//     "must be cheap" contract — a full snapshot joins every agent in the
+//     session to its trace prefix, on the worker's own teardown goroutine. A
+//     source that cannot name its scopes without building the snapshot reports
+//     so, and the read falls back to one; "settled" here and "Done" there still
+//     cannot disagree, because both answer the same membership rule.
 //
 // It never mutates the batch: a caller that ticks again afterwards finds its own
 // state exactly as it left it. A batch with no ingest yet reports false — with
@@ -523,13 +524,36 @@ func (b *Batch) Settled() bool {
 		return false
 	}
 	roots := b.cfg.rootScopes()
+	// The two reads are NOT interchangeable, and the registry one comes FIRST.
+	// The dispatch path inserts the scope-tree entry before it registers the
+	// run — createSubAgentScope's ScopeManager.Fork runs before the bridge's
+	// runs.Register (runner/task_runner.go) — and the finish path removes the
+	// registration before the scope (bridge.cut, then the deferred mgr.Discard).
+	// Reading the registry first therefore makes every live ID this verdict
+	// considers one the LATER set read must still hold: it was tree-inserted
+	// strictly before it registered, hence before this set read; and if it left
+	// the tree in between it also unregistered first, so it is gone from both. A
+	// live ID the set does not hold is then provably not a descendant at read
+	// time — never a worker this read pair merely straddled.
+	//
+	// Swapped, the pair carries no such implication: the set would be the
+	// EARLIER read, so a worker that forked and registered inside the window
+	// between them sits in the registry and absent from the set — both stores
+	// hold it, neither half matches it, and the verdict releases the routing
+	// over a live supervised worker (criterion 4). The residual window of THIS
+	// order is narrower and of a different kind: a worker that REGISTERS after
+	// the registry read holds the guarantee vacuously, which is exactly the
+	// position of a dispatch landing a moment after Settled returns — a window
+	// no read pair can close, because arming and disarming are not atomic with a
+	// dispatch either.
+	liveIDs := b.liveScopeIDs()
 	if set, ok := b.scopeSet(); ok {
 		// The descendant relation is the SNAPSHOT SOURCE's knowledge, not the
 		// registry's: the registry knows scope IDs and run metadata, never who
 		// forked whom (supervise_scope.go's header). So the source names the
 		// scopes and the registry says which are live — the same two halves the
 		// membership rule reads, one lock each and no trace store.
-		for _, scopeID := range b.runs.ScopeIDs() {
+		for _, scopeID := range liveIDs {
 			if set[scopeID] && !roots.Contains(scopeID) {
 				return false
 			}
@@ -544,6 +568,17 @@ func (b *Batch) Settled() bool {
 	// implements ScopeSetSource avoids this snapshot entirely, which is how the
 	// finish hook stays cheap.
 	return len(membersOf(b.takeSnapshot(), roots)) == 0
+}
+
+// liveScopeIDs is the registry half of the membership rule, read BEFORE the
+// snapshot source's half (see Settled for why that order, and not the other, is
+// fail-closed). A batch with no registry names no live runs — the same case
+// scopeSet reports "cannot say" for, so the pair stays consistent.
+func (b *Batch) liveScopeIDs() []string {
+	if b.runs == nil {
+		return nil
+	}
+	return b.runs.ScopeIDs()
 }
 
 // scopeSet asks the snapshot source to name the scopes it would describe. ok is

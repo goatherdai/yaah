@@ -129,8 +129,11 @@ type SuperviseBatch interface {
 // rules surface. Arm and Release are the two ends of that lifetime; either may
 // be nil (no rules engine wired, in which case there is nothing to bind or
 // unbind). The tool doc (internal/prompts/tools/supervise.md) states the
-// consequence the model owns: a loop it abandons mid-session strands delivery
-// until teardown releases the routing.
+// consequence the model owns: a loop it abandons mid-session strands the
+// firings already queued only while supervised workers are still LIVE — the
+// last worker's completion releases the routing (ScopeFinished, yaah-e5ef), and
+// what the release cannot do is deliver for a firing that was queued before it,
+// which still needs a later call to drain.
 type SuperviseBinding struct {
 	// Batch is the batch the tool ticks. Nil is a binding failure.
 	Batch SuperviseBatch
@@ -556,23 +559,25 @@ func (t *SuperviseTool) end(release bool) {
 // It exists because Done is not the only way a supervise loop ends. A model can
 // simply stop calling the tool — an abandoned plan, an exhausted turn budget, a
 // session shutting down with workers still live — and Service.SetArbiter(batch)
-// routing would then persist forever: rule firings queue into a batch nothing
-// ticks and drop past its queue cap (the failure supervise_batch.go documents,
+// routing would then hold the rules path for as long as supervised workers stay
+// live, and the session would close still holding it: rule firings queue into a
+// batch nothing ticks and drop past its queue cap (the failure described above,
 // with the queue rule itself in supervision.Batch's maxQueuedRules doc in
 // batch.go), silently degrading the session's rules surface. The session
 // teardown calls this before it closes the rules service, so the service's own
 // drain delivers directly instead of queueing into a dead batch.
 //
-// The mid-session case is the one Close cannot reach: a model that abandons the
-// loop while the session stays open leaves the routing armed until the session
-// ends, because nothing here is time-based (a staleness release would need a
-// clock seam this tool does not own). The COMPLETION half of that case no longer
-// needs anyone to act: ScopeFinished releases the routing as soon as the last
-// supervised worker reaches a terminal state (yaah-e5ef), so abandonment costs
-// queued firings only while workers are still live — and a live worker is a
-// reason for firings to be delivered, not a reason to leave them stranded. That
-// is why the tool doc now states the remaining caveat and not a required final
-// call.
+// The mid-session case is beyond Close's reach: nothing here is time-based (a
+// staleness release would need a clock seam this tool does not own), so the
+// routing stays armed until something releases it — but it no longer needs
+// anyone to act: ScopeFinished releases the routing as soon as the last
+// supervised worker reaches a terminal state (yaah-e5ef), so abandoning the loop
+// costs queued
+// firings only while workers are still live — and a live worker is a reason for
+// firings to be delivered, not a reason to leave them stranded. What the release
+// does not do is FLUSH that queue: a firing that was already queued when the
+// last worker finished is delivered only by a later supervise call. That is why
+// the tool doc states the remaining caveat and not a required final call.
 //
 // It releases the routing and nothing else: it does not wait for an in-flight
 // call (the flight holds no lock across a tick, so there is nothing to wait on)
