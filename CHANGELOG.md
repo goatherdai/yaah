@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.266.0](https://github.com/goatherdai/yaah/compare/v0.265.1...v0.266.0) (2026-12-05)
+
+
+### Features
+
+* **trace:** write tool declarations at call start — intent before outcome (yaah-4nsi) ([#673](https://github.com/goatherdai/yaah/issues/673)) ([1b45242](https://github.com/goatherdai/yaah/commit/1b45242de9f2e4c2b986e1c02ae19d6aff90ace2))
+
+
+### Bug Fixes
+
+* **webtools:** Robin review fixes from [#669](https://github.com/goatherdai/yaah/issues/669) — pre/table text, Retry-After overflow, headerless HTML, test races ([#672](https://github.com/goatherdai/yaah/issues/672)) ([3489b7a](https://github.com/goatherdai/yaah/commit/3489b7ac1a20398097a699ff9828cd6cd1419ded))
+
 ## [0.265.1](https://github.com/goatherdai/yaah/compare/v0.265.0...v0.265.1) (2026-12-05)
 
 
