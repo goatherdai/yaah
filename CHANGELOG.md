@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.265.0](https://github.com/goatherdai/yaah/compare/v0.264.0...v0.265.0) (2026-12-05)
+
+
+### Features
+
+* **webtools:** first-rate fetch layer — UA, charset, retry hygiene + readability-to-markdown pipeline (yaah-ga0o.1, yaah-ga0o.3) ([#669](https://github.com/goatherdai/yaah/issues/669)) ([7cf5d1f](https://github.com/goatherdai/yaah/commit/7cf5d1fbb13b77209568c9145fcc5a05f6bc9b5f))
+
 ## [0.264.0](https://github.com/goatherdai/yaah/compare/v0.263.0...v0.264.0) (2026-12-05)
 
 
