@@ -611,12 +611,22 @@ func (t *SuperviseTool) Close() {
 // optional: it re-arms the routing for its own tick and reports done, which is
 // the same state the auto-release left it in.
 //
-// The mutex is held across Settled on purpose. That call reads the run registry
-// and, only when the cached membership says the batch is over, polls one
-// snapshot — so the cost is paid once per batch, on the finish path, and the
+// The mutex is held across Settled on purpose, so that call must be cheap and
+// is: it scans the batch's cached membership through the run registry and then
+// confirms against the LIVE membership (registry runs intersected with the
+// snapshot source's scope set) — in-memory reads, no trace store. A source that
+// cannot name its scopes without building a snapshot makes Settled pay for that
+// one poll instead, which is the exception this handler does not control; the
 // alternative (check, unlock, then release) would let a concurrent begin re-arm
 // in the window and then have this handler detach the arbiter of a call that is
 // still ticking (the same race end's single critical section exists for).
+//
+// The release is best-effort against a concurrent dispatch: a worker that
+// registers between Settled's read and the release is released over, so its
+// firings go direct for that gap. That is benign — the orchestrator re-arms on
+// its next tick, and direct delivery still delivers (it is the pre-batch path,
+// not a dropped firing) — which is why the release does not hold the registry's
+// lock across the two.
 func (t *SuperviseTool) ScopeFinished(scopeID string) {
 	if t == nil {
 		return
@@ -632,7 +642,11 @@ func (t *SuperviseTool) ScopeFinished(scopeID string) {
 		// interruption semantics while jobs are live are untouched.
 		return
 	}
-	slog.Info("supervise: every supervised worker finished, so the advisory-rules routing is back on direct delivery", "scope", scopeID)
+	// The scope that just finished need not be a member: a batch armed with no
+	// member at all (a tick that saw nothing, or a worker whose dispatch never
+	// registered) reaches this line from an unrelated run's teardown, so the
+	// wording states what was actually observed.
+	slog.Info("supervise: no supervised workers remain live, so the advisory-rules routing is back on direct delivery", "scope", scopeID)
 	t.releaseLocked()
 }
 

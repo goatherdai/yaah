@@ -299,3 +299,26 @@ type Snapshot struct {
 type SnapshotSource interface {
 	Snapshot() Snapshot
 }
+
+// ScopeSetSource is the OPTIONAL metadata-only read a SnapshotSource may offer
+// beside Snapshot: the scope IDs Snapshot would describe, without building any
+// agent's body.
+//
+// It exists for one caller with one question (yaah-e5ef): a bound batch's
+// auto-release trigger asks "has every worker this batch was driving finished?"
+// from a run's own teardown goroutine (Registry.SetFinishHook's contract is
+// that the hook must be cheap), and Snapshot is the wrong cost there — it joins
+// every agent in the session to its trace prefix, which is O(session) reads of
+// the trace store. A source that can name its scope set lets the caller answer
+// from memory: the source supplies which scopes are in play, the run registry
+// supplies which of them are still running, and the two halves are exactly the
+// batch's membership rule (live, non-root).
+//
+// The bool is "I can answer", not "the set is non-empty". A source that cannot
+// name its scopes without building the snapshot reports false, and the caller
+// falls back to Snapshot; reporting an empty set instead would turn "I cannot
+// say" into "nothing is running", which is the falsely early release this read
+// exists to prevent.
+type ScopeSetSource interface {
+	ScopeSet() (map[string]bool, bool)
+}

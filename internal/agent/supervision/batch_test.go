@@ -21,6 +21,17 @@ import (
 type fakeSource struct {
 	mu   sync.Mutex
 	snap supervisionapi.Snapshot
+	// scopes and answersSet make this source implement the OPTIONAL
+	// metadata-only read (supervisionapi.ScopeSetSource) the auto-release
+	// confirmation prefers: answersSet says it CAN name the scopes it would
+	// describe, and scopes is what it names. Every test that leaves answersSet
+	// false gets ok=false, which is the snapshot fallback — the same path a
+	// source without the read at all takes.
+	scopes     map[string]bool
+	answersSet bool
+	// snapshots counts Snapshot calls, so a test can pin that a read did not
+	// build one.
+	snapshots int
 }
 
 func (f *fakeSource) set(agents ...supervisionapi.AgentSnapshot) {
@@ -29,9 +40,43 @@ func (f *fakeSource) set(agents ...supervisionapi.AgentSnapshot) {
 	f.snap = supervisionapi.Snapshot{At: testClock(), Agents: agents}
 }
 
+// setScopes attaches the metadata-only read: the scope IDs this source says it
+// would describe. It is separate from set because the two are separate facts —
+// the scope set keeps finished descendants, the snapshot body marks them.
+func (f *fakeSource) setScopes(ids ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.scopes = make(map[string]bool, len(ids))
+	for _, id := range ids {
+		f.scopes[id] = true
+	}
+	f.answersSet = true
+}
+
+func (f *fakeSource) ScopeSet() (map[string]bool, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.answersSet {
+		return nil, false
+	}
+	out := make(map[string]bool, len(f.scopes))
+	for id := range f.scopes {
+		out[id] = true
+	}
+	return out, true
+}
+
+// snapshotCount reports how many snapshots the batch has read so far.
+func (f *fakeSource) snapshotCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.snapshots
+}
+
 func (f *fakeSource) Snapshot() supervisionapi.Snapshot {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.snapshots++
 	out := f.snap
 	out.Agents = append([]supervisionapi.AgentSnapshot(nil), f.snap.Agents...)
 	return out
@@ -2085,6 +2130,63 @@ func TestBatch_SettledPinsTheAutoReleaseRead(t *testing.T) {
 
 		if h.batch.Settled() {
 			t.Error("Settled = true while a worker dispatched after the last ingest is live, want false")
+		}
+	})
+
+	// The cheap path the finish hook relies on: a source that can name its
+	// scopes lets the fresh confirmation come from memory — the registry's live
+	// runs intersected with that set — instead of a snapshot, whose per-agent
+	// trace reads have no business on a worker's teardown goroutine.
+	t.Run("a source that names its scopes answers without a snapshot", func(t *testing.T) {
+		h := newBatchHarness(t, BatchConfig{})
+		h.src.setScopes("scope:a")
+		h.src.set(agentSnap("scope:a", true))
+		h.run("scope:a")
+		h.next()
+		snapshots := h.src.snapshotCount()
+		if snapshots == 0 {
+			t.Fatal("the ingest took no snapshot: the test is not exercising the chain it replaces")
+		}
+		if h.batch.Settled() {
+			t.Error("Settled = true with a live worker, want false")
+		}
+
+		// A worker dispatched after the last ingest is in the scope set but not
+		// in the cache: the registry half of the read is what keeps the routing
+		// armed (criterion 4).
+		h.src.setScopes("scope:a", "scope:b")
+		h.src.set(agentSnap("scope:a", false), agentSnap("scope:b", true))
+		h.run("scope:b")
+		h.runs.Unregister("scope:a")
+		if h.batch.Settled() {
+			t.Error("Settled = true while a worker dispatched after the last ingest is live, want false")
+		}
+
+		// A live scope OUTSIDE the set is not this batch's worker: the set is
+		// the scoping half of the rule, and answering from the plain snapshot
+		// here would keep the routing armed for a scope this batch never drove.
+		h.src.setScopes("scope:a", "scope:b")
+		h.src.set(agentSnap("scope:b", true), agentSnap("scope:other", true))
+		h.run("scope:other")
+		h.runs.Unregister("scope:b")
+		if !h.batch.Settled() {
+			t.Error("Settled = false with a live scope outside the batch's set, want true: an unrelated worker is not this batch's to drive")
+		}
+		if got := h.src.snapshotCount(); got != snapshots {
+			t.Errorf("Settled took %d snapshot(s), want none: the confirmation must come from the scope set and the registry", got-snapshots)
+		}
+	})
+
+	// The same read still excludes the anchors: a root in the scope set is a
+	// live scope the batch does not drive.
+	t.Run("a root in the scope set is not a member", func(t *testing.T) {
+		h := newBatchHarness(t, BatchConfig{RootScopeID: "scope:root"})
+		h.src.setScopes("scope:root")
+		h.src.set(agentSnap("scope:root", true))
+		h.runRootLike("scope:root")
+		h.next()
+		if !h.batch.Settled() {
+			t.Error("Settled = false with only the root live in the scope set, want true: the root is never a batch member")
 		}
 	})
 

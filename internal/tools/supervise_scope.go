@@ -78,6 +78,29 @@ func (d *DescendantSnapshot) Snapshot() supervisionapi.Snapshot {
 	return snap
 }
 
+// ScopeSet reports the scope IDs this filter keeps — the caller's descendants —
+// without building the snapshot: the same parent walk Snapshot takes, and
+// nothing else. It is what makes the batch's auto-release trigger cheap
+// (yaah-e5ef, supervisionapi.ScopeSetSource): the batch intersects this set with
+// the run registry's live runs instead of paying a snapshot's per-agent trace
+// reads on a worker's teardown goroutine.
+//
+// The set is the filter's own decision, so it holds FINISHED descendants as well
+// as live ones (see the type comment); a caller that also reads the registry
+// gets the live member set, which is the batch's membership rule. The second
+// return is about the tree, not the set: a caller with no scope tree and no
+// caller can name no descendants, and reporting that as "unknown" rather than as
+// an empty set keeps the two reads distinguishable — the same nil-input cases
+// Snapshot answers with an empty membership.
+func (d *DescendantSnapshot) ScopeSet() (map[string]bool, bool) {
+	if d == nil || d.Source == nil {
+		// Snapshot describes nothing at all without a source; the same answer
+		// here keeps the two reads from disagreeing.
+		return nil, true
+	}
+	return d.descendants(), true
+}
+
 // descendants is the set of scope IDs strictly below the caller. Recomputed
 // per read on purpose: a worker dispatched while the loop is running joins its
 // caller's subtree, and the loop should see it on the next tick without

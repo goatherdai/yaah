@@ -481,14 +481,21 @@ func (b *Batch) RefreshLive() bool {
 //
 //   - the cached membership is filtered through the registry, so a worker still
 //     live in it short-circuits to false without touching the snapshot source;
-//   - the surviving answer is confirmed against a FRESH snapshot, because the
+//   - the surviving answer is confirmed against a FRESH LIVE read, because the
 //     cache is only as fresh as the last ingest: a worker dispatched after it is
 //     not in the cache at all, and releasing on the cached answer alone would
 //     hand the rules engine back to direct delivery with a live worker still
 //     running (the semantics this trigger must not change, yaah-e5ef criterion
-//     4). The snapshot is the same read the next tick would make, and it is a
-//     poll of the same membership rule (live, non-root), so "settled" here and
-//     "Done" there cannot disagree.
+//     4). The confirmation is the same membership rule (live, non-root) split
+//     across the two stores that own its halves: the snapshot source names the
+//     scopes in play (ScopeSetSource) and the run registry names which of them
+//     are still running. Both reads are in memory, which is what keeps this
+//     inside the finish hook's "must be cheap" contract — a full snapshot joins
+//     every agent in the session to its trace prefix, on the worker's own
+//     teardown goroutine. A source that cannot name its scopes without building
+//     the snapshot reports so, and the read falls back to one; "settled" here
+//     and "Done" there still cannot disagree, because both answer the same
+//     membership rule.
 //
 // It never mutates the batch: a caller that ticks again afterwards finds its own
 // state exactly as it left it. A batch with no ingest yet reports false — with
@@ -515,7 +522,37 @@ func (b *Batch) Settled() bool {
 	if !ingested || cachedLive {
 		return false
 	}
-	return len(membersOf(b.takeSnapshot(), b.cfg.rootScopes())) == 0
+	roots := b.cfg.rootScopes()
+	if set, ok := b.scopeSet(); ok {
+		// The descendant relation is the SNAPSHOT SOURCE's knowledge, not the
+		// registry's: the registry knows scope IDs and run metadata, never who
+		// forked whom (supervise_scope.go's header). So the source names the
+		// scopes and the registry says which are live — the same two halves the
+		// membership rule reads, one lock each and no trace store.
+		for _, scopeID := range b.runs.ScopeIDs() {
+			if set[scopeID] && !roots.Contains(scopeID) {
+				return false
+			}
+		}
+		return true
+	}
+	return len(membersOf(b.takeSnapshot(), roots)) == 0
+}
+
+// scopeSet asks the snapshot source to name the scopes it would describe. ok is
+// false when it cannot — no registry to judge liveness against, or a source
+// without the optional ScopeSetSource read — and the caller then pays for one
+// snapshot instead. An empty set is a real answer ("nothing here is mine"), not
+// a fallback: a batch whose only scope is the caller's root releases with it.
+func (b *Batch) scopeSet() (map[string]bool, bool) {
+	if b.runs == nil {
+		return nil, false
+	}
+	src, ok := b.snap.(supervisionapi.ScopeSetSource)
+	if !ok {
+		return nil, false
+	}
+	return src.ScopeSet()
 }
 
 // SnapshotText renders the LAST INGESTED snapshot as meta-agent prompt text

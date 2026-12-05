@@ -992,6 +992,81 @@ type settledStubBatch struct {
 
 func (s *settledStubBatch) Settled() bool { return s.settled }
 
+// The real batch must answer the optional question (yaah-e5ef). Without this
+// assertion a rename of Batch.Settled would silently revert the trigger to the
+// pre-e5ef lifetime: the type assertion in ScopeFinished would stop matching and
+// nothing else would complain.
+var _ settledBatch = (*supervision.Batch)(nil)
+
+// countingSource counts the snapshots a batch takes, so a test can pin that a
+// read did NOT build one: the auto-release trigger's confirmation comes from the
+// descendant scope set plus the run registry, and a snapshot there would be the
+// per-agent trace work the finish hook's "must be cheap" contract rules out
+// (yaah-e5ef).
+type countingSource struct {
+	inner supervisionapi.SnapshotSource
+	calls int
+}
+
+func (c *countingSource) Snapshot() supervisionapi.Snapshot {
+	c.calls++
+	return c.inner.Snapshot()
+}
+
+// TestBatch_SettledReadsTheDescendantScopeSet pins the auto-release read against
+// the PRODUCTION chain — the real DescendantSnapshot over the real Snapshotter,
+// the real scope tree and the real run registry — including the edge the
+// cached membership cannot answer: a worker dispatched AFTER the last ingest.
+//
+// It also pins the cost. Settled must answer from metadata alone (the descendant
+// scope set intersected with the registry), because the finish hook runs it on a
+// worker's teardown goroutine; a new snapshot call would be O(session) trace
+// reads there.
+func TestBatch_SettledReadsTheDescendantScopeSet(t *testing.T) {
+	f := newSuperviseFixture(t)
+	root := f.root("root")
+	worker := f.fork(root, "sub-a")
+	f.runs.Register(root, steerRun())
+	f.runs.Register(worker, steerRun())
+
+	src := &countingSource{inner: &supervision.Snapshotter{Runs: f.runs, Store: f.store}}
+	batch := supervision.NewBatch(f.runs,
+		&DescendantSnapshot{Source: src, Scopes: f.mgr, Caller: root},
+		supervision.BatchConfig{RootScopeID: root, CooldownTicks: -1, Wait: f.wait})
+
+	// One ingest with the worker live: the cached membership now names it.
+	if !batch.ShouldDecide() {
+		t.Fatal("ShouldDecide = false with a live worker, want true")
+	}
+	if src.calls == 0 {
+		t.Fatal("the bootstrap ingest took no snapshot: the test is not exercising the production chain")
+	}
+	if batch.Settled() {
+		t.Fatal("Settled = true with a live worker, want false")
+	}
+
+	// A sibling forks and registers after the ingest: it is absent from the
+	// cached membership, so only a fresh read can see it. It must keep the
+	// routing armed (yaah-e5ef criterion 4).
+	sibling := f.fork(root, "sub-b")
+	f.runs.Register(sibling, steerRun())
+	f.runs.Unregister(worker)
+	snapshots := src.calls
+	if batch.Settled() {
+		t.Error("Settled = true while a worker dispatched after the last ingest is live, want false: the cached membership cannot see it and the fresh read must")
+	}
+
+	// The last worker finishes: the scope set still names both (it keeps
+	// finished descendants), the registry does not, so the answer is settled.
+	f.runs.Unregister(sibling)
+	if !batch.Settled() {
+		t.Error("Settled = false after every worker finished, want true")
+	}
+	if src.calls != snapshots {
+		t.Errorf("Settled took %d snapshot(s), want none: the confirmation must come from the scope set and the registry, not a per-agent snapshot", src.calls-snapshots)
+	}
+}
+
 // TestSuperviseTool_AutoReleaseOnBatchCompletion pins the routing lifetime the
 // completion trigger owns (yaah-e5ef): the moment the last supervised worker
 // reaches a terminal state, the rules engine goes back to direct delivery — with
