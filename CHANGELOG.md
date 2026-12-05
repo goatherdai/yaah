@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.265.1](https://github.com/goatherdai/yaah/compare/v0.265.0...v0.265.1) (2026-12-05)
+
+
+### Code Refactoring
+
+* **dispatch:** rename delegate supervise: → revertable:, supervisor tool → scope_ops ([#668](https://github.com/goatherdai/yaah/issues/668)) ([19369b3](https://github.com/goatherdai/yaah/commit/19369b3b0dcbf2f06b457bb2a660bb6327f4d152))
+
 ## [0.265.0](https://github.com/goatherdai/yaah/compare/v0.264.0...v0.265.0) (2026-12-05)
 
 
