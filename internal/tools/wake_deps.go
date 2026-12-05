@@ -90,7 +90,7 @@ func probeHTTP(ctx context.Context, rawURL string) (wake.HTTPResult, error) {
 	if err != nil {
 		return wake.HTTPResult{}, fmt.Errorf("invalid url: %w", err)
 	}
-	req.Header.Set("User-Agent", "yaah/1.0")
+	req.Header.Set("User-Agent", toolUserAgent)
 	resp, err := toolHTTPClient.Do(req)
 	if err != nil {
 		return wake.HTTPResult{}, err
