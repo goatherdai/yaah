@@ -7,15 +7,15 @@ import (
 	"strings"
 )
 
-// superviseParamDescription is the "supervise" parameter's schema text. One
+// revertableParamDescription is the "revertable" parameter's schema text. One
 // const, two consumers: both schema builders embed it verbatim, so the two
 // cannot drift (review L-r5). internal/prompts/tools/delegate.md carries the
 // human-facing restatement.
-const superviseParamDescription = "Optional per-dispatch supervision override. Under supervision a dispatch that WOULD run on the shared workspace, and whose role can change it, is upgraded to the isolated report lane, so its work can be reverted by construction; role routing already isolates a mutating dispatch, so in practice the upgrade covers a non-standard lane source, while a dispatch that owns an isolated workspace and whose pre-run snapshot cannot be captured fails instead of running unrevertable. A read-only role keeps the shared lane, and a dispatch whose scope has no workspace of its own starts with Reversible false (only supervisor.require_reversible refuses it). false keeps the lane the role's routing chose; true requires the session itself to be supervised. Omitted follows the session."
+const revertableParamDescription = "Optional per-dispatch override of the session's supervision posture, i.e. of whether THIS dispatch's work must be revertable. Under supervision a dispatch that WOULD run on the shared workspace, and whose role can change it, is upgraded to the isolated report lane so its work can be reverted by construction (role routing already isolates a mutating dispatch, so in practice the upgrade covers a non-standard lane source), and a dispatch that owns an isolated workspace and whose pre-run snapshot cannot be captured fails instead of running unrevertable. A read-only role keeps the shared lane, and a dispatch whose scope has no workspace of its own starts with Reversible false: there is nothing for a revert to restore. Omitted follows the session's posture; false opts this dispatch out and keeps the lane the role's routing chose; true opts it in and requires the session itself to be supervised. supervisor.require_reversible is the operator's demand and it outranks the opt-out: it refuses any dispatch that would run unrevertable. This is not an isolation switch — the lane decides where a dispatch runs, and the knob only overrides the posture that makes its work revertable."
 
 // baseRefParamDescription is the "base_ref" parameter's schema text. One const,
 // two consumers: both schema builders embed it verbatim, so the two cannot
-// drift — the same reason superviseParamDescription exists. The builders were
+// drift — the same reason revertableParamDescription exists. The builders were
 // byte-for-byte duplicates of every property, and adding a parameter to only
 // one produced an environment-dependent divergence (the inline literal serves a
 // tool with no role names, i.e. an unconfigured surface) that nothing covered.
@@ -24,14 +24,14 @@ const baseRefParamDescription = "Optional ref (branch, tag or commit) to seed th
 
 // continueFromParamDescription is the "continue_from" parameter's schema text.
 // One const, two consumers: both schema builders embed it verbatim, so the two
-// cannot drift — the same reason superviseParamDescription exists. The
+// cannot drift — the same reason revertableParamDescription exists. The
 // human-facing restatement lives in internal/prompts/tools/delegate.md.
 const continueFromParamDescription = "Optional durable transcript id (the transcript_id a timed-out report dispatch returned) to re-run this dispatch's conversation from. Report-output roles only, and only for a dispatch that stopped early with a retained transcript. Conversation-only: the workspace is a fresh worktree at YOUR current tree, not the stopped attempt's worktree, so any edits it made are gone. Mutually exclusive with seed_from and base_ref. Each transcript can be continued once per session; a transcript that was too large to retain (transcript_omitted) cannot be continued at all."
 
 // timeoutParamDescription is the "timeout_seconds" parameter's schema text,
 // derived from maxDispatchTimeoutSeconds so the number in the prose cannot
 // drift from the enforced ceiling — the same one-source reason
-// superviseParamDescription exists.
+// revertableParamDescription exists.
 var timeoutParamDescription = fmt.Sprintf("Optional wall-clock cap in seconds for the whole dispatch. 0 or omitted uses the role's configured timeout; values above %d are clamped.", maxDispatchTimeoutSeconds)
 
 func (t *DelegateTool) Schema() json.RawMessage {
@@ -57,7 +57,7 @@ func (t *DelegateTool) Schema() json.RawMessage {
 			"continue_from": {"type": "string", "description": "` + continueFromParamDescription + `"},
 			"provider": {"type": "string", "description": "Optional provider override for this dispatch (must be a configured provider name). Prefer omitting — the role file or config decides. Omitted falls back to the role's resolution chain."},
 			"model": {"type": "string", "description": "Optional model override for this dispatch. Omitted falls back to the role's resolution chain (call > config role entry > role file > parent session model > config default)."},
-			"supervise": {"type": "boolean", "description": "` + superviseParamDescription + `"},
+			"revertable": {"type": "boolean", "description": "` + revertableParamDescription + `"},
 			"work_unit": {"type": "string", "description": "Optional work-unit id (wu:<name>) whose isolated root worktree this dispatch is based on and settles into. Omit to use the session default. Unknown ids are refused."}
 		},
 		"additionalProperties": false,
@@ -211,9 +211,9 @@ func BuildDelegateSchemaFiltered(roleNames []string, roleDescriptions map[string
 				"type":        "string",
 				"description": "Optional model override for this dispatch. Omitted falls back to the role's resolution chain (call > config role entry > role file > parent session model > config default).",
 			},
-			"supervise": map[string]any{
+			"revertable": map[string]any{
 				"type":        "boolean",
-				"description": superviseParamDescription,
+				"description": revertableParamDescription,
 			},
 			"work_unit": map[string]any{
 				"type":        "string",

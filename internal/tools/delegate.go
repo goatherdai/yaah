@@ -127,7 +127,7 @@ type DelegateTool struct {
 	// afterwards — so the work is revertable by construction, and the runner
 	// refuses to start a dispatch whose pre-run workspace capture fails
 	// instead of warning and running unrevertable. The composition root sets
-	// it from supervisor config; the per-call `supervise` argument overrides
+	// it from supervisor config; the per-call `revertable` argument overrides
 	// it for one dispatch. False (the default) changes nothing: lane routing
 	// and every lane's behavior are exactly the unsupervised ones.
 	Supervised bool
@@ -136,7 +136,7 @@ type DelegateTool struct {
 	// supervised dispatch must be revertable, not merely watched. The runner
 	// enforces it for the workspace it can see (it refuses a scope that owns
 	// no isolated sandbox); this tool enforces the two escapes only IT can
-	// see — the per-call `supervise: false` opt-out, and a NESTED dispatch,
+	// see — the per-call `revertable: false` opt-out, and a NESTED dispatch,
 	// whose writes land on the session tree rather than inside the parent's
 	// isolated world. Off (the default) reads nothing and changes nothing.
 	RequireReversible bool
@@ -260,7 +260,7 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 	strict, err := DecodeStrictObject("delegate", args,
 		"description", "prompt", "role", "timeout_seconds", "max_iterations",
 		"max_turns", "json_mode", "output_limit", "background", "seed_from",
-		"seed_mode", "provider", "model", "supervise", "base_ref", "work_unit",
+		"seed_mode", "provider", "model", "revertable", "base_ref", "work_unit",
 		"continue_from")
 	if err != nil {
 		return "", err
@@ -305,11 +305,12 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 		WorkUnit       string `json:"work_unit"`
 		Provider       string `json:"provider"`
 		Model          string `json:"model"`
-		// Supervise is the per-dispatch supervision override: nil follows
-		// the session's posture, false opts this dispatch out, true opts it
-		// in. A pointer, not a bool, because "absent" and "explicitly
-		// false" are different answers (design §4.9).
-		Supervise *bool `json:"supervise"`
+		// Revertable is the per-dispatch override of the session's
+		// supervision posture: nil follows the session, false opts this
+		// dispatch out, true opts it in. A pointer, not a bool, because
+		// "absent" and "explicitly false" are different answers (design
+		// §4.9).
+		Revertable *bool `json:"revertable"`
 	}
 	if err := json.Unmarshal(fixed, &params); err != nil {
 		return "", fmt.Errorf("delegate: invalid arguments: %w", err)
@@ -403,7 +404,7 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 	// Supervision posture for THIS dispatch (design §4.2, yaah-ugtl).
 	// Resolved before the lane, because a supervised dispatch may upgrade
 	// the lane routing chose.
-	supervised, serr := t.supervisedDispatch(params.Supervise)
+	supervised, serr := t.supervisedDispatch(params.Revertable)
 	if serr != nil {
 		return "", serr
 	}
@@ -411,7 +412,7 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 	// the model: neither the per-call opt-out nor a nested dispatch may spend
 	// it. Both refusals fire here, before a lane is resolved or a world is
 	// provisioned.
-	if rerr := t.requireReversibleRefusal(params.Supervise, t.Supervised, supervised); rerr != nil {
+	if rerr := t.requireReversibleRefusal(params.Revertable, t.Supervised, supervised); rerr != nil {
 		return "", rerr
 	}
 
@@ -652,15 +653,15 @@ func (t *DelegateTool) roleMutates(role string) bool {
 // §4.2, §4.9): the per-call override when supplied, the session posture
 // otherwise.
 //
-// supervise: true asks for a supervision the session is not running, and that
+// revertable: true asks for a supervision the session is not running, and that
 // is refused rather than silently honored. A single dispatch can choose an
 // isolated lane and can refuse to start without a snapshot — that is entirely
 // local — but it cannot conjure the host-side tick that would actually watch
 // it, so reporting success would promise supervision that does not exist. The
 // design is silent on the combination; refusing it is the choice that keeps
-// `supervise: true` meaning what it says.
+// `revertable: true` meaning what it says.
 //
-// supervise: false opts this ONE dispatch out and leaves the lane routing
+// revertable: false opts this ONE dispatch out and leaves the lane routing
 // untouched, so it behaves exactly as it did before this option existed.
 func (t *DelegateTool) supervisedDispatch(override *bool) (bool, error) {
 	if override == nil {
@@ -670,7 +671,7 @@ func (t *DelegateTool) supervisedDispatch(override *bool) (bool, error) {
 		return false, nil
 	}
 	if !t.Supervised {
-		return false, fmt.Errorf("delegate: supervise: true needs supervision enabled for the session (an explicit supervisor.enabled: true) — one dispatch can choose an isolated, revertable lane, but it cannot start the host-side supervision that would watch it; omit supervise or set it to false to keep this dispatch unsupervised")
+		return false, fmt.Errorf("delegate: revertable: true needs supervision enabled for the session (an explicit supervisor.enabled: true) — one dispatch can choose an isolated, revertable lane, but it cannot start the host-side supervision that would watch it; omit revertable or set it to false to keep this dispatch unsupervised")
 	}
 	return true, nil
 }
@@ -680,7 +681,7 @@ func (t *DelegateTool) supervisedDispatch(override *bool) (bool, error) {
 // refused at the dispatch boundary so no world is provisioned for them.
 //
 // The opt-out first: the operator turned the key on to make every dispatch in
-// the session revertable, so a per-call `supervise: false` may not walk around
+// the session revertable, so a per-call `revertable: false` may not walk around
 // it. The refusal names the key and both ways out, because the model cannot
 // change config and needs the other one.
 //
@@ -714,7 +715,7 @@ func (t *DelegateTool) requireReversibleRefusal(override *bool, sessionPosture, 
 		return nil
 	}
 	if sessionPosture && override != nil && !*override {
-		return fmt.Errorf("delegate: %w: supervisor.require_reversible is on for this session, so no dispatch may opt out of supervision — remove \"supervise\": false (the dispatch then runs in an isolated, revertable world) or turn supervisor.require_reversible off", supervisionapi.ErrSupervisedNotReversible)
+		return fmt.Errorf("delegate: %w: supervisor.require_reversible is on for this session, so no dispatch may opt out of supervision — remove \"revertable\": false (the dispatch then runs in an isolated, revertable world) or turn supervisor.require_reversible off", supervisionapi.ErrSupervisedNotReversible)
 	}
 	if supervised && t.Nested {
 		return fmt.Errorf("delegate: %w: this delegate tool belongs to a sub-agent running inside a supervised dispatch, so its child would run on the session tree — outside the isolated world a revert of that parent rolls back; supervisor.require_reversible is on, so the nested dispatch is refused. Do this subtask in the current dispatch, or turn supervisor.require_reversible off", supervisionapi.ErrSupervisedNotReversible)

@@ -392,7 +392,9 @@ supervisor:
   (§7).
 - The rule keys are unchanged. `policy` does not inherit the rules'
   "absent means on" convention: absent means `none`.
-- `delegate` gains one optional override, `supervise: true` or `false`, for a
+- `delegate` gains one optional override, `revertable: true` or `false` (named
+  `supervise` when this record was written; the wire key was renamed to
+  `revertable` later, yaah-3o44, with no change in behavior), for a
   single dispatch. `true` asks for supervision the session is not running, and
   that is refused rather than silently honored: one dispatch can choose an
   isolated, revertable lane and can refuse to start without a snapshot, but it

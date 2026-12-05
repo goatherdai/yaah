@@ -3,7 +3,7 @@ package tools
 // delegate_supervise_test.go pins the tool half of revert by construction
 // (design §4.2, yaah-ugtl): under supervision a dispatch that lane routing
 // would send to the shared workspace is upgraded to the report lane, the
-// per-call `supervise` override wins over the session posture, and the
+// per-call `revertable` override wins over the session posture, and the
 // runner learns the answer from the dispatch context.
 
 import (
@@ -162,7 +162,7 @@ func TestExecute_SupervisedSharedLaneWithoutIsolation(t *testing.T) {
 	}
 }
 
-// TestExecute_SuperviseFalseKeepsRoutedLane pins the opt-out: `supervise:
+// TestExecute_SuperviseFalseKeepsRoutedLane pins the opt-out: `revertable:
 // false` leaves the lane the role's routing chose, so an opted-out dispatch
 // on a supervised session runs exactly where it always ran.
 func TestExecute_SuperviseFalseKeepsRoutedLane(t *testing.T) {
@@ -176,13 +176,13 @@ func TestExecute_SuperviseFalseKeepsRoutedLane(t *testing.T) {
 		Supervised:  true,
 	}
 
-	res, err := tt.Execute(context.Background(), `{"description":"d","prompt":"p","role":"counter","supervise":false}`)
+	res, err := tt.Execute(context.Background(), `{"description":"d","prompt":"p","role":"counter","revertable":false}`)
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
 	status, lane, _ := decodeStatusLane(t, res)
 	if status != "shared" || lane != string(LaneShared) {
-		t.Errorf("supervise:false = status %q lane %q, want the routed shared lane", status, lane)
+		t.Errorf("revertable:false = status %q lane %q, want the routed shared lane", status, lane)
 	}
 	if wd := runner.workdirFor(t, 0); wd != "" {
 		t.Errorf("an opted-out dispatch must not be provisioned a world, got %q", wd)
@@ -192,7 +192,7 @@ func TestExecute_SuperviseFalseKeepsRoutedLane(t *testing.T) {
 // TestExecute_SuperviseTrueNeedsSessionSupervision pins the resolved
 // ambiguity (the design names the override but not this combination): a
 // single dispatch can choose an isolated, revertable lane but cannot start
-// the host-side supervision that would watch it, so `supervise: true` on an
+// the host-side supervision that would watch it, so `revertable: true` on an
 // unsupervised session is refused instead of silently honored.
 func TestExecute_SuperviseTrueNeedsSessionSupervision(t *testing.T) {
 	runner := &sessionRunner{responses: []runnerResponse{{result: "ok"}}}
@@ -204,11 +204,11 @@ func TestExecute_SuperviseTrueNeedsSessionSupervision(t *testing.T) {
 		LaneForRole: func(string) DelegateLane { return LaneShared },
 	}
 
-	_, err := tt.Execute(context.Background(), `{"description":"d","prompt":"p","role":"counter","supervise":true}`)
+	_, err := tt.Execute(context.Background(), `{"description":"d","prompt":"p","role":"counter","revertable":true}`)
 	if err == nil {
-		t.Fatal("supervise:true on an unsupervised session must be refused")
+		t.Fatal("revertable:true on an unsupervised session must be refused")
 	}
-	if !strings.Contains(err.Error(), "supervise: true") || !strings.Contains(err.Error(), "supervision enabled for the session") {
+	if !strings.Contains(err.Error(), "revertable: true") || !strings.Contains(err.Error(), "supervision enabled for the session") {
 		t.Errorf("refusal must name the override and the missing session switch, got: %v", err)
 	}
 	runner.mu.Lock()
@@ -230,7 +230,7 @@ func TestExecute_SuperviseMarkerReachesRunner(t *testing.T) {
 		want bool
 	}{
 		{"session supervision on", `{"description":"d","prompt":"p","role":"counter"}`, true},
-		{"opted out", `{"description":"d","prompt":"p","role":"counter","supervise":false}`, false},
+		{"opted out", `{"description":"d","prompt":"p","role":"counter","revertable":false}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var seen bool
@@ -270,7 +270,7 @@ func TestExecute_SuperviseMarkerCarriesTheResolvedBit(t *testing.T) {
 		{
 			// The depth-2 leak: the parent's marker is on this context, and
 			// this dispatch says no.
-			name: "opted out under a supervised parent", args: `{"description":"d","prompt":"p","role":"counter","supervise":false}`,
+			name: "opted out under a supervised parent", args: `{"description":"d","prompt":"p","role":"counter","revertable":false}`,
 			toolSuper: true, parentMarked: true, want: false,
 		},
 		{
@@ -282,7 +282,7 @@ func TestExecute_SuperviseMarkerCarriesTheResolvedBit(t *testing.T) {
 			toolSuper: false, parentMarked: true, want: false,
 		},
 		{
-			name: "supervised tool marks an unmarked context", args: `{"description":"d","prompt":"p","role":"counter","supervise":true}`,
+			name: "supervised tool marks an unmarked context", args: `{"description":"d","prompt":"p","role":"counter","revertable":true}`,
 			toolSuper: true, parentMarked: false, want: true,
 		},
 	} {

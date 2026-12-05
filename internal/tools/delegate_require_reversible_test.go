@@ -4,7 +4,7 @@ package tools
 // supervisor.require_reversible (design §4.2, §4.9; yaah-ugtl review findings
 // M2 and M1-nested) and the D5 precedence of the per-call supervision override
 // in one table: the session posture decides by default, an explicit
-// `supervise: true` opts in, an explicit `supervise: false` opts out — unless
+// `revertable: true` opts in, an explicit `revertable: false` opts out — unless
 // the operator turned require_reversible on, in which case a supervised
 // session's dispatch may not opt out and a nested dispatch may not run at all.
 
@@ -90,9 +90,9 @@ func TestSupervisedDispatchPrecedence(t *testing.T) {
 			args := `{"description":"d","prompt":"p","role":"counter"}`
 			if tc.override != nil {
 				if *tc.override {
-					args = `{"description":"d","prompt":"p","role":"counter","supervise":true}`
+					args = `{"description":"d","prompt":"p","role":"counter","revertable":true}`
 				} else {
-					args = `{"description":"d","prompt":"p","role":"counter","supervise":false}`
+					args = `{"description":"d","prompt":"p","role":"counter","revertable":false}`
 				}
 			}
 			res, err := tt.Execute(context.Background(), args)
@@ -141,11 +141,11 @@ func TestRequireReversibleOptOutRefusalIsActionable(t *testing.T) {
 		Supervised:        true,
 		RequireReversible: true,
 	}
-	_, err := tt.Execute(context.Background(), `{"description":"d","prompt":"p","role":"counter","supervise":false}`)
+	_, err := tt.Execute(context.Background(), `{"description":"d","prompt":"p","role":"counter","revertable":false}`)
 	if err == nil {
-		t.Fatal(`supervise: false under require_reversible must be refused`)
+		t.Fatal(`revertable: false under require_reversible must be refused`)
 	}
-	for _, want := range []string{"supervisor.require_reversible", `"supervise": false`, "remove"} {
+	for _, want := range []string{"supervisor.require_reversible", `"revertable": false`, "remove"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("refusal must mention %q, got: %v", want, err)
 		}
