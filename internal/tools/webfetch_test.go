@@ -287,3 +287,35 @@ func TestWebFetch_MediaWikiTransclusionAttributesHidden(t *testing.T) {
 		}
 	}
 }
+
+// TestWebFetch_BinaryBodyRoundTrips pins the passthrough half of the
+// shared charset gate (Robin r2): a binary body served without a
+// Content-Type is not rewritten by the undeclared-charset fallback —
+// it is returned verbatim, like every other non-HTML body.
+func TestWebFetch_BinaryBodyRoundTrips(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		contentType string
+	}{
+		{"declared octet-stream", "application/octet-stream"},
+		{"no content type", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.contentType != "" {
+					w.Header().Set("Content-Type", tc.contentType)
+				}
+				w.Write(binaryFixture)
+			}))
+			defer srv.Close()
+
+			out, err := (&WebFetchTool{}).Execute(context.Background(), `{"url":"`+srv.URL+`","format":"text"}`)
+			if err != nil {
+				t.Fatalf("Execute() error: %v", err)
+			}
+			if out != string(binaryFixture) {
+				t.Errorf("binary body was rewritten:\n got %q\nwant %q", out, string(binaryFixture))
+			}
+		})
+	}
+}

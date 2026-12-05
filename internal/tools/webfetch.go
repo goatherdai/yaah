@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/goatherdai/yaah/internal/prompts"
 	"golang.org/x/net/html/charset"
@@ -141,9 +143,9 @@ func webFetch(ctx context.Context, rawURL string) (*http.Response, []byte, error
 }
 
 // webFetchOnce issues one GET and returns the response with its body
-// fully read. Textual bodies are transcoded to UTF-8 from their declared
-// or sniffed charset; binary bodies pass through untouched, because a
-// UTF-8 sanitizer would rewrite their bytes.
+// fully read through readBodyTranscoded: textual bodies are transcoded
+// to UTF-8 (a declared charset, or bytes that read as UTF-8 text);
+// everything else passes through as received.
 func webFetchOnce(ctx context.Context, rawURL string) (*http.Response, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
@@ -165,19 +167,19 @@ func webFetchOnce(ctx context.Context, rawURL string) (*http.Response, []byte, e
 }
 
 // readBodyTranscoded reads up to maxBytes of resp.Body and returns it.
-// Textual bodies are transcoded to UTF-8 from their declared or sniffed
-// charset; binary bodies pass through untouched, because a UTF-8
-// sanitizer would rewrite their bytes. Shared by the webfetch and http
-// tools (yaah-ga0o.5): both fetch remote bodies through toolHTTPClient,
-// so both normalize charsets the same way.
+// Textual bodies are transcoded to UTF-8; everything else passes
+// through as received. Shared by the webfetch and http tools
+// (yaah-ga0o.5): both fetch remote bodies through toolHTTPClient, so
+// both normalize charsets the same way.
 func readBodyTranscoded(resp *http.Response, maxBytes int64) ([]byte, error) {
-	reader := io.Reader(io.LimitReader(resp.Body, maxBytes))
+	br := bufio.NewReader(io.LimitReader(resp.Body, maxBytes))
 	contentType := resp.Header.Get("Content-Type")
-	if isTextualContent(contentType) {
+	reader := io.Reader(br)
+	if isTextualContent(contentType) && transcodeableText(br, contentType) {
 		// NewReader sniffs the charset from the Content-Type header and,
 		// for HTML, from a <meta> tag in the first 1024 bytes; an
 		// undetectable charset falls back to UTF-8 passthrough.
-		if normalized, err := charset.NewReader(reader, contentType); err == nil {
+		if normalized, err := charset.NewReader(br, contentType); err == nil {
 			reader = normalized
 		}
 	}
@@ -186,6 +188,29 @@ func readBodyTranscoded(resp *http.Response, maxBytes int64) ([]byte, error) {
 		return nil, fmt.Errorf("read body: %w", err)
 	}
 	return body, nil
+}
+
+// transcodeableText reports whether a textual-candidate body should go
+// through charset normalization. A declared charset is authoritative —
+// the server said what the bytes are. Without one, the leading bytes
+// must read as valid UTF-8: x/net's encoding fallback for
+// undeclared-content is windows-1252, and letting it decode binary
+// bytes served without a Content-Type silently rewrites them
+// (Robin r2). The price is that undeclared non-UTF-8 text (a latin-1
+// page with no header and no meta) passes through raw — a lost accent,
+// not a corrupted download.
+func transcodeableText(reader *bufio.Reader, contentType string) bool {
+	if strings.Contains(strings.ToLower(contentType), "charset=") {
+		return true
+	}
+	prefix, _ := reader.Peek(512)
+	// Back off to a rune boundary: a multi-byte rune split at the peek
+	// boundary would read as invalid UTF-8 even when the body is valid.
+	p := prefix
+	for n := 0; n < utf8.UTFMax && len(p) > 0 && !utf8.Valid(p); n++ {
+		p = p[:len(p)-1]
+	}
+	return utf8.Valid(p)
 }
 
 // contentTypeRoot reduces a Content-Type header to its lowercased media

@@ -502,3 +502,45 @@ func TestHTTPTool_LargeJSONNotIndented(t *testing.T) {
 		t.Errorf("large JSON body must pass through raw: %s", result)
 	}
 }
+
+// binaryFixture is a payload whose leading bytes cannot read as UTF-8
+// (the PNG magic) and which windows-1252 would rewrite: 0x89 maps to
+// U+2030. It pins the charset gate (Robin r2): binary served without a
+// Content-Type must round-trip byte-for-byte, not be transcoded by the
+// undeclared-charset fallback.
+var binaryFixture = append([]byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A},
+	0x00, 0x00, 0x00, 0x0D, 'I', 'H', 'D', 'R', 0x80, 0x91, 0xA6, 0xFC, 0xFF)
+
+// TestHTTPTool_BinaryBodyRoundTrips pins the passthrough half of the
+// shared charset gate (Robin r2): binary bodies — declared
+// application/octet-stream, or served with no Content-Type at all —
+// reach the rendered result byte-for-byte.
+func TestHTTPTool_BinaryBodyRoundTrips(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		contentType string
+	}{
+		{"declared octet-stream", "application/octet-stream"},
+		{"no content type", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.contentType != "" {
+					w.Header().Set("Content-Type", tc.contentType)
+				}
+				w.Write(binaryFixture)
+			}))
+			defer srv.Close()
+
+			ht := &HTTPTool{}
+			result, err := ht.Execute(context.Background(), `{"url":"`+srv.URL+`"}`)
+			if err != nil {
+				t.Fatalf("Execute() error: %v", err)
+			}
+			body := result[strings.LastIndex(result, "\n\n")+2:]
+			if body != string(binaryFixture) {
+				t.Errorf("binary body was rewritten:\n got %q\nwant %q", body, string(binaryFixture))
+			}
+		})
+	}
+}
