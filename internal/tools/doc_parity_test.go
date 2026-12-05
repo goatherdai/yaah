@@ -45,7 +45,7 @@ var externalToolDocs = map[string]string{
 
 // docExemptions lists registered tools that still carry an inline
 // description instead of an embedded doc. Value is the bead tracking
-// the doc's creation. Empty today: proposal and supervisor gained docs
+// the doc's creation. Empty today: proposal and scope_ops gained docs
 // (yaah-t8b).
 var docExemptions = map[string]string{}
 

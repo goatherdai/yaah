@@ -585,6 +585,15 @@ match the resource the call acts on: the **command string** for `bash`/
 the call has no target. `*` and `**` cross directory separators; regex
 metacharacters are literal.
 
+> **Renamed tool — update your permission and tool lists.** The single-scope
+> control tool was renamed from `supervisor` to `scope_ops`; permission
+> `allow`/`deny`/`ask` rules key on the tool name, so any rule naming
+> `supervisor` must be updated to `scope_ops`. Tool lists (`agents.default.tools`,
+> a persona's `tools:`, and a role file's `tools:` entries) key on the name
+> too: a stale `supervisor` there narrows the belt and is dropped with a loud
+> warning rather than failing the session. The config keys (`supervisor.*`,
+> `agents.default.supervisor_halt_root`) are unchanged.
+
 Resolution order, each stage able to narrow but none to widen the one
 before it: the **mode axis** (in `read-only` mode a mutating tool stays
 withheld no matter what any rule says) → the **tool belt** → the ruleset →
@@ -995,7 +1004,7 @@ phase-2 `fanout`/workflow seam (design §4.11); until it lands, do not read
 | Key | Default | Meaning |
 |---|---|---|
 | `supervisor.enabled` | on (tracing-gated) | Master switch for the advisory rules engine, on by default whenever tracing is on. An EXPLICIT `true` ALSO arms the supervised dispatch path above, which moves a workspace-mutating dispatch off the shared lane; the rules engine cannot arm it, because an absent key reads as on-by-default. Dispatch routing is owned explicitly by `supervisor.policy` (see the row below, which documents all three modes: `none`, `agent`, and the host-driven `headless` measurement loop) |
-| `supervisor.halt_root` | `false` | Allow a rule or the `supervisor` tool to halt the session's root scope |
+| `supervisor.halt_root` | `false` | Allow a rule or the `scope_ops` tool to halt the session's root scope |
 | `supervisor.require_reversible` | `false` | Refuse a SUPERVISED dispatch whose scope owns no isolated workspace (a pure-causal fork, a container session's shared root, a session with no retained runtime) instead of running it with `Reversible` false. Only ever narrows a supervised dispatch: with supervision off, or on an unsupervised dispatch, nothing reads it; and it reaches `delegate` dispatches only — a workflow-hosted dispatch is not on the supervised path yet (design §4.11). It therefore has NO effect without an explicit `supervisor.enabled: true`, and session startup warns when it is set alone. Set it for measurement; leave it off for interactive use |
 | `supervisor.policy` | `none` | Who runs the meta-agent supervision loop over a dispatch (docs/supervisor-policy-design.md §4.9): `none` — no loop, no `supervise` tool, rules engine only; `agent` — registers the `supervise` tool so the dispatching agent's own turn cycle is the loop. `agent` also **widens** an explicit `agents.default.tools` list by that one name (the policy stanza is the opt-in, like a configured MCP server): the list still decides every other tool. `agent` **degrades to no tool** when the session cannot serve it — the run registry, the scope manager, the trace store, or the session's root scope did not start (a session whose root scope could not be created has no descendants to supervise, and the tool's every call would refuse) — the tool is then not registered, `supervise` is recorded as omitted for the session's workspace record, and startup prints a warning naming the reason. `headless` — the host runs the loop instead of the model: one stateless JSON-mode completion per tick over the rendered snapshot (no conversation, no tools, and no `supervise` tool registered), applied through the same arbiter, which is the mode the measurement uses. It **requires** `supervisor.policy_model`; a missing model is a load-time validation error naming that key. |
 | `supervisor.interval` | `5s` | Policy loop tick cadence, a Go duration (`5s`, `250ms`). Paces the host loop in headless mode and the wait between ticks in agent mode |
@@ -1006,7 +1015,7 @@ phase-2 `fanout`/workflow seam (design §4.11); until it lands, do not read
 | `supervisor.prompt` | `v1` | Meta-prompt version. Only the locked v1 asset exists (`internal/prompts/supervision/meta_prompt_v1.md`, which `meta_prompt_v1` also names); an unknown value is a load-time error, because a measurement is only comparable to the paper's if the bytes are the ones it sent |
 | `supervisor.policy_model` | (none) | Model for the headless decider: `provider/model` when the prefix names a configured provider, else a bare model on the session's default provider (the `compaction_model` spelling). Required for `policy: headless` |
 | `supervisor.rules.destructive_tool.enabled` | `true` | Advisory warning on destructive tool declarations; inject-only. A `write` is classified by what the tool observed: overwriting an existing file warns, first-time creation passes, and a missing observation warns conservatively. Shell and `delete` matches are unchanged. |
-| `supervisor.rules.destructive_guard.enabled` | `true` | Blocking pre-dispatch net for sub-agent `bash`/`powershell` and command-running `background_process` calls, with a synthesized denial result. Each denial stays legible afterwards: `supervisor status` lists the refused command with the reason beside the count, and the refused sub-agent's own trace gains a `yaah.supervisor.shell_guard.deny.v1` fact naming the rule, the tool, the command, and the reason |
+| `supervisor.rules.destructive_guard.enabled` | `true` | Blocking pre-dispatch net for sub-agent `bash`/`powershell` and command-running `background_process` calls, with a synthesized denial result. Each denial stays legible afterwards: `scope_ops status` lists the refused command with the reason beside the count, and the refused sub-agent's own trace gains a `yaah.supervisor.shell_guard.deny.v1` fact naming the rule, the tool, the command, and the reason |
 | `supervisor.rules.destructive_guard.allow_commands` | `[]` (deny every shell call) | Global default allowlist: shell commands a sub-agent may run, as anchored globs matched in full against the raw command (`*` crosses arguments, so `git status*` admits `git status -s` and refuses `echo git status`). A command carrying a shell control or redirection operator (`;`, `&&`, `||`, `|`, backtick, `$(`, `${`, `>`, `<`, newline) matches no pattern and is always denied, so a list cannot be escaped by chaining or redirecting. Empty stays deny-all. A role's own list — `agents.subagent.roles.<role>.allow_commands`, else the role file's `allow_commands` — replaces this list for that role; an explicit role-level `[]` is deny-all, not inherit |
 | `supervisor.rules.high_error_rate.{enabled,threshold,window}` | `true`, `0.5`, `10` | Guidance when a scope's recent tool error rate crosses the threshold |
 | `supervisor.rules.stuck_detection.{enabled,repeat_threshold}` | `true`, `3` | Guidance when a scope repeats the same tool call |
@@ -1019,7 +1028,7 @@ supervised dispatches on the shared workspace with `Reversible` false, and
 `supervisor.require_reversible: true` refuses every dispatch after the scope is
 forked.
 
-`require_reversible: true` also refuses two model-reachable escapes: a per-call `supervise: false` on a supervised session (operator authority beats the opt-out — remove the argument or turn the key off), and a NESTED dispatch, i.e. a sub-agent calling `delegate` itself. A nested dispatch has no proposal runtime of its own, so its child runs on the session tree, outside the isolated world a revert of the parent rolls back; refusing it is what keeps the key's promise until nested dispatches inherit a lane (design §9). Without the key both run exactly as before.
+`require_reversible: true` also refuses two model-reachable escapes: a per-call `revertable: false` on a supervised session (operator authority beats the opt-out — remove the argument or turn the key off), and a NESTED dispatch, i.e. a sub-agent calling `delegate` itself. A nested dispatch has no proposal runtime of its own, so its child runs on the session tree, outside the isolated world a revert of the parent rolls back; refusing it is what keeps the key's promise until nested dispatches inherit a lane (design §9). Without the key both run exactly as before.
 
 The keys compose as: `mode:
 shared` decides where dispatch runs, `enabled: true` decides whether the

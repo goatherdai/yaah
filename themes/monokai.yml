@@ -116,7 +116,7 @@ tool_colors:
   mcp: "#ae81ff"
   proposal: "#ae81ff"
   supervise: "#ae81ff"
-  supervisor: "#ae81ff"
+  scope_ops: "#ae81ff"
   toolbelt: "#ae81ff"
   background_process: "#ae81ff"
   # workflow / dispatch — cyan (matches workflow_pane_border)

@@ -1,12 +1,12 @@
 // Package supervision bridges goatherd scopes to the loops that run
 // under them (goatherd-adoption plan D2): a scope's interventions must
 // reach execution, not just the trace. The Registry maps scope IDs to
-// the running loops' steering channels, so the supervisor tool's inject
+// the running loops' steering channels, so the scope_ops tool's inject
 // (and, from step A3 on, halt) addresses something real.
 //
 // The registry is deliberately dumb: it knows scope IDs and channels,
-// nothing about KEEPgoatherdedKEEP scopes or loop internals — the runner
-// registers, the supervisor tool delivers, and lifecycle (a run's
+// nothing about goatherd scopes or loop internals — the runner
+// registers, the scope_ops tool delivers, and lifecycle (a run's
 // deferred unregister) keeps the map honest.
 package supervision
 
@@ -770,7 +770,7 @@ func (r *Registry) SnapshotEntries() []Registration {
 }
 
 // ScopeIDs returns the registered run scope IDs, sorted — the
-// supervisor tool's status bridge report.
+// scope_ops tool's status bridge report.
 func (r *Registry) ScopeIDs() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()

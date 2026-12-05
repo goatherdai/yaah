@@ -168,3 +168,36 @@ func TestDelegateSchema_BaseRefInBothBuilders(t *testing.T) {
 		}
 	})
 }
+
+// TestDelegateSchema_BuildersExposeEqualPropertySets generalises
+// TestDelegateSchema_BaseRefInBothBuilders (yaah-avwl): pinning ONE parameter
+// only catches a drift in that parameter, so a rename (supervise -> revertable)
+// or a new parameter added to a single builder still shipped. The invariant is
+// the whole property-name set: both builders must expose the same names, so any
+// future half-added parameter fails here rather than diverging by environment.
+func TestDelegateSchema_BuildersExposeEqualPropertySets(t *testing.T) {
+	names := func(t *testing.T, raw json.RawMessage) []string {
+		t.Helper()
+		var schema struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		}
+		if err := json.Unmarshal(raw, &schema); err != nil {
+			t.Fatalf("unmarshal schema: %v", err)
+		}
+		out := make([]string, 0, len(schema.Properties))
+		for name := range schema.Properties {
+			out = append(out, name)
+		}
+		slices.Sort(out)
+		return out
+	}
+
+	inline := names(t, (&DelegateTool{}).Schema())
+	filtered := names(t, BuildDelegateSchemaFiltered([]string{"developer"}, nil, nil))
+	if !slices.Equal(inline, filtered) {
+		t.Fatalf("property sets diverged:\n inline:   %v\n filtered: %v", inline, filtered)
+	}
+	if !slices.Contains(inline, "revertable") {
+		t.Errorf("neither builder exposes revertable: %v", inline)
+	}
+}

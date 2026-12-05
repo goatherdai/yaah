@@ -98,7 +98,7 @@ tool_colors:
   mcp: "#bd93f9"
   proposal: "#bd93f9"
   supervise: "#bd93f9"
-  supervisor: "#bd93f9"
+  scope_ops: "#bd93f9"
   toolbelt: "#bd93f9"
   background_process: "#bd93f9"
   # workflow / dispatch

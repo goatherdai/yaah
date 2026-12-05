@@ -77,7 +77,7 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 		}
 
 		// Is THIS dispatch supervised? (design §4.2, yaah-ugtl) The
-		// dispatching tool resolves it — the per-call supervise override over
+		// dispatching tool resolves it — the per-call revertable override over
 		// the session posture — and carries the answer on the dispatch
 		// context, because SubAgentParams has no supervision field and a
 		// dispatch parameter is not a caller decision. Read before the bridge
@@ -243,7 +243,7 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 
 		// Supervision bridge (adoption plans A2/A3): the run registers
 		// its steering channel and its cancellation under the scope ID,
-		// so the supervisor tool's inject and halt reach this loop
+		// so the scope_ops tool's inject and halt reach this loop
 		// instead of only recording trace facts. The loop runs under a
 		// context derived from the dispatch's, so cancelling it stops
 		// the run without touching the caller's context. The bridge —

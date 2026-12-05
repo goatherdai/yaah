@@ -12,12 +12,12 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 )
 
-// TestSupervisorTool_InjectBridgesToRun pins the A2 supervisor-tool side:
+// TestScopeOpsTool_InjectBridgesToRun pins the A2 scope-ops-tool side:
 // with the run registry active, inject both records the trace fact and
 // delivers to the running loop; without a registered run the outcome is
 // reported honestly instead of claiming delivery; status reports the
 // bridge.
-func TestSupervisorTool_InjectBridgesToRun(t *testing.T) {
+func TestScopeOpsTool_InjectBridgesToRun(t *testing.T) {
 	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
 	if err != nil {
 		t.Fatalf("open test store: %v", err)
@@ -34,7 +34,7 @@ func TestSupervisorTool_InjectBridgesToRun(t *testing.T) {
 	steerCh := make(chan string, supervision.SteerBuffer)
 	runs.Register(child.ID(), supervision.Run{SteerCh: steerCh})
 
-	sup := &SupervisorTool{ScopeManager: mgr, Runs: runs}
+	sup := &ScopeOpsTool{ScopeManager: mgr, Runs: runs}
 	injectArgs, _ := json.Marshal(map[string]string{
 		"action": "inject", "scope_id": child.ID(), "guidance": "narrow the scope"})
 	out, err := sup.Execute(context.Background(), string(injectArgs))

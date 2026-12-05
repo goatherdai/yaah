@@ -13,14 +13,14 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 )
 
-// TestSupervisorTool_RevertActsLikeRedirectWithRevertFlag pins
+// TestScopeOpsTool_RevertActsLikeRedirectWithRevertFlag pins
 // yaah-1050.1.3's LLM-side contract: the `revert` action is the
 // redirect action's shared helper with Revert=true — it claims the
 // run's generation, deposits RedirectRequest{Guidance, Revert:true},
 // cancels the current run, and returns promptly without waiting on the
 // (deliberately still-open) quiesce channel. ConsumeRedirect must hand
 // the adoption loop both the guidance and the rollback mark.
-func TestSupervisorTool_RevertActsLikeRedirectWithRevertFlag(t *testing.T) {
+func TestScopeOpsTool_RevertActsLikeRedirectWithRevertFlag(t *testing.T) {
 	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
 	if err != nil {
 		t.Fatalf("open test store: %v", err)
@@ -42,7 +42,7 @@ func TestSupervisorTool_RevertActsLikeRedirectWithRevertFlag(t *testing.T) {
 		Done:    quiesce,
 	})
 
-	sup := &SupervisorTool{ScopeManager: mgr, Runs: runs}
+	sup := &ScopeOpsTool{ScopeManager: mgr, Runs: runs}
 	args, _ := json.Marshal(map[string]string{
 		"action": "revert", "scope_id": child.ID(), "guidance": "restart from the clean state"})
 
@@ -107,10 +107,10 @@ func TestSupervisorTool_RevertActsLikeRedirectWithRevertFlag(t *testing.T) {
 	}
 }
 
-// TestSupervisorTool_RevertNoRun mirrors redirect's refusal: a scope
+// TestScopeOpsTool_RevertNoRun mirrors redirect's refusal: a scope
 // with no live run reports the refusal as a result — nothing claimed,
 // nothing cancelled, no error.
-func TestSupervisorTool_RevertNoRun(t *testing.T) {
+func TestScopeOpsTool_RevertNoRun(t *testing.T) {
 	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
 	if err != nil {
 		t.Fatalf("open test store: %v", err)
@@ -124,7 +124,7 @@ func TestSupervisorTool_RevertNoRun(t *testing.T) {
 		t.Fatalf("create scope: %v", err)
 	}
 
-	sup := &SupervisorTool{ScopeManager: mgr, Runs: runs}
+	sup := &ScopeOpsTool{ScopeManager: mgr, Runs: runs}
 	args, _ := json.Marshal(map[string]string{
 		"action": "revert", "scope_id": idle.ID(), "guidance": "anything"})
 	out, err := sup.Execute(context.Background(), string(args))

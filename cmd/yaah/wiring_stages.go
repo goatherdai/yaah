@@ -859,7 +859,7 @@ type loopInfraStage struct {
 
 // buildLoopInfra restores the transcript, builds the loop's shared
 // infrastructure (background jobs, goatherd scope tree, egress posture), and
-// registers the tools that depend on it: delegate, sub-agent jobs, supervisor,
+// registers the tools that depend on it: delegate, sub-agent jobs, scope_ops,
 // proposal and list_sub_agents.
 //
 // The body is the focused constructors below, in the order a session needs
@@ -1320,7 +1320,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 	// the runner closure is constructed, since every sub-agent scope
 	// forks from it and the supervisor's tree should mirror the dispatch
 	// tree. The orchestrator and sub-agent pipelines share this store, so
-	// this is the single initialization point for the supervisor tools
+	// this is the single initialization point for the scope_ops tool
 	// and both trace middlewares.
 	// retainCapable reports whether the root scope can actually capture
 	// workspace state. CreateRootScope demotes an uncapturable directory
@@ -1421,7 +1421,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 
 			// Supervision bridge (adoption plan A2): scope IDs mapped
 			// to running loops' steering channels. Session-owned and
-			// injected into the task runner, the supervisor tool, and
+			// injected into the task runner, the scope_ops tool, and
 			// the session teardown — never a process global. The
 			// runner registers each sub-agent dispatch; the root
 			// registers against the session's own steering channel,
@@ -2022,11 +2022,11 @@ func sessionOwnerSet(sessionID string, db *memory.DB) map[string]bool {
 }
 
 // registerSubAgentTools registers the tools that ride the infrastructure above:
-// the supervisor and proposal tools when supervision came up, and
+// the scope_ops and proposal tools when supervision came up, and
 // list_sub_agents. A tool whose infrastructure stayed down is named on the belt
 // instead, so an allowlist mentioning it is not reported as a typo.
 func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegistryStage) {
-	// Goatherd-dependent tool surface: the supervisor and proposal tools
+	// Goatherd-dependent tool surface: the scope_ops and proposal tools
 	// register only when the infrastructure above came up. The snapshot source
 	// is hoisted OUT of the guard because the headless registration below runs
 	// in both branches: a degraded session under policy: headless must reach
@@ -2045,8 +2045,8 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			snapSrc = &supervision.Snapshotter{Runs: st.runs, Store: st.traceStore}
 		}
 
-		// Supervisor tool for sub-agent supervision (list_scopes/inject/halt/redirect/status/snapshot).
-		tr.reg.Register(&tools.SupervisorTool{
+		// ScopeOps tool for sub-agent supervision (list_scopes/inject/halt/redirect/status/snapshot).
+		tr.reg.Register(&tools.ScopeOpsTool{
 			TraceDir:    cfg.Agent.Default.TracePath(),
 			RootScopeID: st.rootScopeID,
 			// Work-unit roots are anchors too: halt/redirect/revert must
@@ -2122,7 +2122,7 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			tr.belt.Know("proposal")
 		}
 	} else {
-		tr.belt.Know("supervisor", "supervise")
+		tr.belt.Know("scope_ops", "supervise")
 
 	}
 

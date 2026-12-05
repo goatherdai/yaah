@@ -13,7 +13,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 )
 
-// TestSupervisorTool_RootScopeHaltGuarded pins the A1/A2 safety rail:
+// TestScopeOpsTool_RootScopeHaltGuarded pins the A1/A2 safety rail:
 // the halt bridge has landed, and a root halt is gated by the
 // agents.default.supervisor_halt_root opt-in (adoption plan A3). A halted
 // root would silently break every subsequent Fork — the scope manager
@@ -21,7 +21,7 @@ import (
 // error, leaving later sub-agents with no scope at all. Inject is not
 // guarded (A2): the root is registered against the session's steering
 // channel, so injecting into it steers the session itself.
-func TestSupervisorTool_RootScopeHaltGuarded(t *testing.T) {
+func TestScopeOpsTool_RootScopeHaltGuarded(t *testing.T) {
 	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
 	if err != nil {
 		t.Fatalf("open test store: %v", err)
@@ -37,7 +37,7 @@ func TestSupervisorTool_RootScopeHaltGuarded(t *testing.T) {
 	sessionSteer := make(chan string, supervision.SteerBuffer)
 
 	runs := supervision.NewRegistry()
-	sup := &SupervisorTool{RootScopeID: root.ID(), ScopeManager: mgr, Runs: runs}
+	sup := &ScopeOpsTool{RootScopeID: root.ID(), ScopeManager: mgr, Runs: runs}
 
 	haltArgs, _ := json.Marshal(map[string]string{
 		"action": "halt", "scope_id": root.ID()})
@@ -71,7 +71,7 @@ func TestSupervisorTool_RootScopeHaltGuarded(t *testing.T) {
 	// With the gate on, root halt cancels the session's current run:
 	// the registered cancellation fires and the halt lands in the
 	// kernel (the root scope goes non-active).
-	gated := &SupervisorTool{RootScopeID: root.ID(), ScopeManager: mgr, Runs: runs, HaltRoot: true}
+	gated := &ScopeOpsTool{RootScopeID: root.ID(), ScopeManager: mgr, Runs: runs, HaltRoot: true}
 	halted := make(chan struct{}, 1)
 	haltCtx, ctxCancel := context.WithCancel(context.Background())
 	go func() { <-haltCtx.Done(); halted <- struct{}{} }()
@@ -99,7 +99,7 @@ func TestSupervisorTool_RootScopeHaltGuarded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create child scope: %v", err)
 	}
-	legacy := &SupervisorTool{ScopeManager: mgr, Runs: runs}
+	legacy := &ScopeOpsTool{ScopeManager: mgr, Runs: runs}
 	legacyHalt, _ := json.Marshal(map[string]string{
 		"action": "halt", "scope_id": child.ID()})
 	if _, err := legacy.Execute(context.Background(), string(legacyHalt)); err != nil {
@@ -107,12 +107,12 @@ func TestSupervisorTool_RootScopeHaltGuarded(t *testing.T) {
 	}
 }
 
-// TestSupervisorTool_RootRedirectAndRevertRefusedUnconditionally pins
+// TestScopeOpsTool_RootRedirectAndRevertRefusedUnconditionally pins
 // finding #11 (yaah-re1y): the session root has no adoption loop, so a
 // redirect or revert of it would jam the generation and lie about a
 // replacement starting. The refusal must be UNCONDITIONAL — not gated
 // on the halt_root opt-in — and must point at the supported actions.
-func TestSupervisorTool_RootRedirectAndRevertRefusedUnconditionally(t *testing.T) {
+func TestScopeOpsTool_RootRedirectAndRevertRefusedUnconditionally(t *testing.T) {
 	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
 	if err != nil {
 		t.Fatalf("open test store: %v", err)
@@ -128,7 +128,7 @@ func TestSupervisorTool_RootRedirectAndRevertRefusedUnconditionally(t *testing.T
 
 	// HaltRoot true: the refusal must NOT ride on the opt-in either —
 	// redirect/revert of the root is refused no matter the settings.
-	sup := &SupervisorTool{ScopeManager: mgr, Runs: runs, RootScopeID: root.ID(), HaltRoot: true}
+	sup := &ScopeOpsTool{ScopeManager: mgr, Runs: runs, RootScopeID: root.ID(), HaltRoot: true}
 	for _, action := range []string{"redirect", "revert"} {
 		args, _ := json.Marshal(map[string]string{
 			"action": action, "scope_id": root.ID(), "guidance": "x"})

@@ -43,7 +43,7 @@ func interventionWarning(rec jobs.SubAgentIntervention) string {
 	if rec.Tick == 0 {
 		// Tick 0 is "not from a tick": a rules action delivered directly, a
 		// firing the full rule queue discarded, or the dispatching agent's own
-		// root action through the supervisor tool.
+		// root action through the scope_ops tool.
 		when = "outside the tick loop"
 	}
 	var b strings.Builder

@@ -7,6 +7,8 @@
 > `supervise` tools and the Batch arbiter; see
 > [supervisor-policy-design.md](./supervisor-policy-design.md) (status: landed)
 > and [configuration.md](./configuration.md#supervision).
+> **Rename note (yaah-avwl):** the `supervisor` tool is now `scope_ops`; the
+> `supervise` loop tool and the `supervisor.*` config keys keep their names.
 
 - **Bead:** yaah-8gxg (P1, BUG) — unblocked yaah-1050.1.2 (live redirect) and yaah-1050.1.3 (live revert)
 - **Parent epic:** yaah-1050.1 — CooperBench-parity control surface

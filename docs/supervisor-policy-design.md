@@ -10,6 +10,12 @@ in; intent in the trace and a restrict action are recorded as follow-ups.
 Amended 2026-11-25: bead references added. Steps 1–7 of §6 are seven
 children of yaah-1050.1.4; every follow-up in §9 is filed.
 
+> **Rename note (yaah-avwl):** this design predates the rename of the
+> single-scope control tool from `supervisor` to `scope_ops`. Where this
+> historical record says the `supervisor` tool or its verbs, read `scope_ops`;
+> the `supervise` loop tool and the `supervisor.*` / `supervisor_halt_root`
+> config keys keep their names.
+
 Reference: Shepherd (arXiv:2605.10913v3, §5.1 + Appendix E) and its released
 loop, `shepherd-agents/shepherd-experiments`,
 `exp/live-intervention/src/experiment_live_intervention/core/meta_agent_llm.py`
@@ -392,7 +398,9 @@ supervisor:
   (§7).
 - The rule keys are unchanged. `policy` does not inherit the rules'
   "absent means on" convention: absent means `none`.
-- `delegate` gains one optional override, `supervise: true` or `false`, for a
+- `delegate` gains one optional override, `revertable: true` or `false` (named
+  `supervise` when this record was written; the wire key was renamed to
+  `revertable` later, yaah-3o44, with no change in behavior), for a
   single dispatch. `true` asks for supervision the session is not running, and
   that is refused rather than silently honored: one dispatch can choose an
   isolated, revertable lane and can refuse to start without a snapshot, but it

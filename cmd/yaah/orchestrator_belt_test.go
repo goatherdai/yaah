@@ -62,7 +62,7 @@ func TestDefaultOrchestratorBeltDeclaration(t *testing.T) {
 		// Every tool the 2026-11-12 run actually called:
 		"bash", "write", "read", "ls",
 		// The dispatch and supervision surface:
-		"delegate", "list_subagents", "subagent_jobs", "supervisor",
+		"delegate", "list_subagents", "subagent_jobs", "scope_ops",
 		// Belts the 2026-11-02 comparable run carried and the .5 fold
 		// (yaah-6mi9.5) kept always-on:
 		"background_process", "delete", "edit", "git", "glob", "grep",

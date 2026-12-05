@@ -83,7 +83,7 @@ func WordCount(s string) int {
 //
 // It is exported because the SAME bound has to hold at every producer of a
 // record's model-authored text — the arbiter (policy and rules), the Service's
-// direct deliveries, and the supervisor tool's root actions — or one guidance
+// direct deliveries, and the scope_ops tool's root actions — or one guidance
 // reads differently depending on which source recorded it. max <= 0 yields the
 // empty string: a zero word budget can hold no words.
 func TruncateWords(s string, max int) string {

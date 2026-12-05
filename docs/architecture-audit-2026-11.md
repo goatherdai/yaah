@@ -2,6 +2,11 @@
 
 **Date:** 2026-11-02 · **Method:** six parallel deep audits (one per repo, one per yaah layer, one cross-repo) against a SOLID / clean-architecture rubric, with headline claims re-verified by direct inspection (`staticcheck`, import greps, git history). Read-only; nothing was modified.
 
+> **Rename note (yaah-avwl):** this 2026-11 audit predates the rename of the
+> single-scope control tool from `supervisor` to `scope_ops`. Where it says the
+> `supervisor` tool, read `scope_ops`; the `supervise` loop tool and the
+> `supervisor.*` config keys keep their names.
+
 **Commits audited** (all repos fast-forwarded to latest `main` before auditing):
 
 | Repo | Commit | Note |

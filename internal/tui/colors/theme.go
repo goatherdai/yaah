@@ -134,7 +134,7 @@ func newToolColors() map[string]string {
 		"rmdir":                  "#ff0044",
 		"subagent_jobs":          "#4488ff",
 		"supervise":              "#cc99ff",
-		"supervisor":             "#cc99ff",
+		"scope_ops":              "#cc99ff",
 		"tail":                   "#00ffff",
 		"toolbelt":               "#cc99ff",
 		"wait_for":               "#ff8c00",

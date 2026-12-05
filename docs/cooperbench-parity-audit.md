@@ -6,6 +6,11 @@ full text including Appendices A–F, read against the current yaah source and
 `docs/goatherd-parity.md`. Owner bead: `yaah-1050` family (new epic filed from
 this audit).
 
+> **Rename note (yaah-avwl):** this audit predates the rename of the
+> single-scope control tool from `supervisor` to `scope_ops`. Where it says the
+> `supervisor` tool, read `scope_ops`; the `supervise` loop tool and the
+> `supervisor.*` config keys keep their names.
+
 ## Executive summary
 
 The goal was for yaah to score similarly to Shepherd on benchmarks such as

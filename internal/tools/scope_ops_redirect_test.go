@@ -14,14 +14,14 @@ import (
 	"github.com/goatherdai/yaah/internal/supervisionapi"
 )
 
-// TestSupervisorTool_ReturnsPromptlyWithoutWaitingForReplacement pins
+// TestScopeOpsTool_ReturnsPromptlyWithoutWaitingForReplacement pins
 // the redirect action's contract (yaah-8gxg.4, findings #2/#8): the
 // tool claims the run's generation, deposits guidance, cancels the
 // current run — and returns. It must never wait on the run's quiesce
 // channel (held OPEN for this whole test, standing in for the
 // replacement run the sequence still has to finish) and must never
 // build a run context of its own.
-func TestSupervisorTool_ReturnsPromptlyWithoutWaitingForReplacement(t *testing.T) {
+func TestScopeOpsTool_ReturnsPromptlyWithoutWaitingForReplacement(t *testing.T) {
 	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
 	if err != nil {
 		t.Fatalf("open test store: %v", err)
@@ -43,7 +43,7 @@ func TestSupervisorTool_ReturnsPromptlyWithoutWaitingForReplacement(t *testing.T
 		Done:    quiesce,
 	})
 
-	sup := &SupervisorTool{ScopeManager: mgr, Runs: runs}
+	sup := &ScopeOpsTool{ScopeManager: mgr, Runs: runs}
 	args, _ := json.Marshal(map[string]string{
 		"action": "redirect", "scope_id": child.ID(), "guidance": "switch to plan B"})
 
@@ -105,9 +105,9 @@ func TestSupervisorTool_ReturnsPromptlyWithoutWaitingForReplacement(t *testing.T
 	}
 }
 
-// TestSupervisorTool_RedirectNoRun: a scope with no live run reports the
+// TestScopeOpsTool_RedirectNoRun: a scope with no live run reports the
 // refusal as a result — nothing claimed, nothing cancelled, no error.
-func TestSupervisorTool_RedirectNoRun(t *testing.T) {
+func TestScopeOpsTool_RedirectNoRun(t *testing.T) {
 	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
 	if err != nil {
 		t.Fatalf("open test store: %v", err)
@@ -121,7 +121,7 @@ func TestSupervisorTool_RedirectNoRun(t *testing.T) {
 		t.Fatalf("create scope: %v", err)
 	}
 
-	sup := &SupervisorTool{ScopeManager: mgr, Runs: runs}
+	sup := &ScopeOpsTool{ScopeManager: mgr, Runs: runs}
 	args, _ := json.Marshal(map[string]string{
 		"action": "redirect", "scope_id": idle.ID(), "guidance": "anything"})
 	out, err := sup.Execute(context.Background(), string(args))
@@ -152,11 +152,11 @@ func (raceNoRunBridge) CancelGeneration(string, uint64) (<-chan struct{}, error)
 	return nil, supervisionapi.ErrNoRun
 }
 
-// TestSupervisorTool_RedirectClaimRace: a run finishing between the
+// TestScopeOpsTool_RedirectClaimRace: a run finishing between the
 // generation inspection and the claim is a normal race, not a fault
 // (PR #400 review finding 1) — the tool must report the refusal as a
 // result (nothing claimed; re-inspect), never as a tool error.
-func TestSupervisorTool_RedirectClaimRace(t *testing.T) {
+func TestScopeOpsTool_RedirectClaimRace(t *testing.T) {
 	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
 	if err != nil {
 		t.Fatalf("open test store: %v", err)
@@ -169,7 +169,7 @@ func TestSupervisorTool_RedirectClaimRace(t *testing.T) {
 		t.Fatalf("create scope: %v", err)
 	}
 
-	sup := &SupervisorTool{ScopeManager: mgr, Runs: raceNoRunBridge{gen: 7}}
+	sup := &ScopeOpsTool{ScopeManager: mgr, Runs: raceNoRunBridge{gen: 7}}
 	for _, action := range []string{"redirect", "revert"} {
 		args, _ := json.Marshal(map[string]string{
 			"action": action, "scope_id": finishing.ID(), "guidance": "anything"})

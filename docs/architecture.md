@@ -44,7 +44,7 @@ flowchart TD
   USER -->|"prompt / session"| ORCH
 
   subgraph Control["Control & observation plane"]
-    SUP["Supervision<br/>advisory rules · Batch tick arbiter<br/>supervise tool: steer / redirect / revert<br/>policy: agent loop or headless decider<br/>supervisor tool: inject / halt / list_scopes"]
+    SUP["Supervision<br/>advisory rules · Batch tick arbiter<br/>supervise tool: steer / redirect / revert<br/>policy: agent loop or headless decider<br/>scope_ops tool: inject / halt / list_scopes"]
     CTRL["Typed control<br/>todos · questions · approvals<br/>session/request_permission"]
     BROKER["Event broker<br/>pubsub.Broker[Event]<br/>→ TUI / REPL / web / ACP"]
   end
@@ -706,11 +706,11 @@ When an agent dispatches multiple parallel sub-agents in a single turn, those su
 
 ### Retained sub-agents and workspace isolation
 
-Files: `internal/dispatch/retained.go`, `internal/dispatch/proposal.go`, `internal/dispatch/proposal_conflict.go`, `internal/dispatch/proposal_merge.go`, `internal/tools/supervisor.go`, `internal/agent/runner/checkpoint.go` (the dispatch-lane types are aliased into `internal/tools` via `dispatch_aliases.go`)
+Files: `internal/dispatch/retained.go`, `internal/dispatch/proposal.go`, `internal/dispatch/proposal_conflict.go`, `internal/dispatch/proposal_merge.go`, `internal/tools/scope_ops.go`, `internal/agent/runner/checkpoint.go` (the dispatch-lane types are aliased into `internal/tools` via `dispatch_aliases.go`)
 
 A retained dispatch runs the sub-agent in an **isolated dispatch world** — a git worktree, or a per-dispatch container when configured — and seals its output into a proposal; the orchestrator settles it. Nothing reaches the parent tree before settlement, so a rejected attempt is discarded rather than rolled back.
 
-A **work unit** (`internal/dispatch/workunit.go`) can interpose a second layer: a registered root worktree `W` under the canonical repo's `.yaah/work-units/`, owned by its own root scope (`scope:wu:<slug>`). `NewDelegateTool` overrides the retained runtime's `RepoPath`, `WorktreeRoot` and `RootScopeID` with `W`'s values, so both sub-agent scopes and proposal worktrees are based on `W`, never on the process cwd's repository. The work-unit root is a protected anchor in every supervision component (batch, reaper, rules service, and the operator `supervisor` tool), and recovery derives each nested worktree's provenance from the work-unit inventory rather than from a single trusted repo. See [configuration.md](./configuration.md#work-unit-root-worktrees) for the user-facing contract.
+A **work unit** (`internal/dispatch/workunit.go`) can interpose a second layer: a registered root worktree `W` under the canonical repo's `.yaah/work-units/`, owned by its own root scope (`scope:wu:<slug>`). `NewDelegateTool` overrides the retained runtime's `RepoPath`, `WorktreeRoot` and `RootScopeID` with `W`'s values, so both sub-agent scopes and proposal worktrees are based on `W`, never on the process cwd's repository. The work-unit root is a protected anchor in every supervision component (batch, reaper, rules service, and the operator `scope_ops` tool), and recovery derives each nested worktree's provenance from the work-unit inventory rather than from a single trusted repo. See [configuration.md](./configuration.md#work-unit-root-worktrees) for the user-facing contract.
 
 - **The world.** A local session's worktree lane uses `ScopeManager.ForkIsolated` with a `NewWorktreeSandbox`; the container lane uses the wired per-dispatch container setup and destroys it at seal. A container session uses its session container for proposals and a sibling container for report dispatches. Retained is the default whenever the session root can capture a workspace (the trace store and scope manager started); `agents.subagent.mode: shared` is the explicit opt-out that runs the sub-agent directly on the host.
 - **The settlement.** `select` fast-forwards onto the dispatch basis and fails closed if the basis moved — which includes any dispatch seeded at a caller-named ref that is not the parent's HEAD, since that basis is a different commit; that is why `apply` is the settlement path for such a proposal, not a workaround for a broken `select` (a `base_ref` that names HEAD stays selectable, but only while the parent's working tree still matches that commit — the basis is the commit's tree and a ref carries no uncommitted state, so a parent holding an uncommitted edit makes `select` fail closed and `apply` the path); `apply` is path-disjoint and uses a three-way merge on the worktree lane or whole-path post-images on the container lane. `release` exports the sealed delta to a retention path before tearing a worktree down; a container world is already gone, so only its manifest is consumed. `discard` throws the work away and removes the worktree or manifest directory. A sealed output is consumed exactly once (`ErrOutputConsumed`), and a settlement that landed an effect but failed its causal merge reports the diagnostic instead of inviting a retry that would apply it twice.
@@ -826,7 +826,7 @@ Additional tools are registered by the CLI layer after `NewRegistry()`:
   `wait_for` blocks inside the tool call (zero model turns); `watch` persists
   an armed predicate and delivers a batched wake follow-up when it fires, so
   a wait that outlives the turn needs no polling.
-- `role` (host mode), `supervisor` (advisory rules), `supervise` (when `supervisor.policy: agent`), `proposal` (retained mode), `apply_out` (isolated workspace)
+- `role` (host mode), `scope_ops` (single-scope control; registered when the scope manager is live), `supervise` (when `supervisor.policy: agent`), `proposal` (retained mode), `apply_out` (isolated workspace)
 - Any MCP tools from connected servers
 
 ### The coop relay (`internal/coop`)

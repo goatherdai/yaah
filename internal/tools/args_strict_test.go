@@ -36,7 +36,7 @@ func TestDelegate_RejectsUnknownArguments(t *testing.T) {
 			wantAllowed := []string{
 				"background", "base_ref", "continue_from", "description", "json_mode",
 				"max_iterations", "max_turns", "model", "output_limit", "prompt",
-				"provider", "role", "seed_from", "seed_mode", "supervise",
+				"provider", "revertable", "role", "seed_from", "seed_mode",
 				"timeout_seconds", "work_unit",
 			}
 			if len(unknown.Allowed) != len(wantAllowed) {

@@ -15,7 +15,7 @@ import (
 	goatherd "github.com/goatherdai/goatherd-runtime"
 )
 
-func TestSupervisorTool_HaltMergedScope_ReportedNotErrored(t *testing.T) {
+func TestScopeOpsTool_HaltMergedScope_ReportedNotErrored(t *testing.T) {
 	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
 	if err != nil {
 		t.Fatalf("open test store: %v", err)
@@ -35,7 +35,7 @@ func TestSupervisorTool_HaltMergedScope_ReportedNotErrored(t *testing.T) {
 		t.Fatalf("merge child: %v", err)
 	}
 
-	sup := &SupervisorTool{ScopeManager: mgr}
+	sup := &ScopeOpsTool{ScopeManager: mgr}
 	haltArgs, _ := json.Marshal(map[string]string{
 		"action": "halt", "scope_id": child.ID()})
 	out, err := sup.Execute(context.Background(), string(haltArgs))

@@ -308,7 +308,7 @@ Built-in tools include:
 | Web | `http`, `webfetch` |
 | Utility | `calculate`, `question` |
 | Memory | `memory_search`, `memory_add`, `memory_update`, `memory_delete`, `memory_promote`, `memory_search_sessions` |
-| Orchestration | `delegate`, `list_subagents`, `subagent_jobs`, `wait_for`, `watch`, `role`, `proposal`, `supervisor`, `supervise` (with `supervisor.policy: agent`), `workflow_run`, `workflow_list` |
+| Orchestration | `delegate`, `list_subagents`, `subagent_jobs`, `wait_for`, `watch`, `role`, `proposal`, `scope_ops`, `supervise` (with `supervisor.policy: agent`), `workflow_run`, `workflow_list` |
 | Session | `plan`, `todowrite`, `skill`, `background_process`, `toolbelt` (the lazy toolbelt's mount loader) |
 | Isolated sessions | `apply_out` (only when a container-backed workspace is active) |
 

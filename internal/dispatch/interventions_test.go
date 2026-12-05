@@ -47,7 +47,7 @@ func TestInterventionWarningsRendersEachRecord(t *testing.T) {
 		interventionRecord(2, supervisionapi.SourcePolicy, supervisionapi.ActionRevert,
 			supervisionapi.OutcomeDropped, supervisionapi.DropReasonNotReversible, "wrong turn", "start over"),
 		interventionRecord(0, supervisionapi.SourceRoot, supervisionapi.ActionStop,
-			supervisionapi.OutcomeApplied, "", "supervisor tool halt", ""),
+			supervisionapi.OutcomeApplied, "", "scope_ops tool halt", ""),
 	}
 
 	got := interventionWarnings(recs)
@@ -58,7 +58,7 @@ func TestInterventionWarningsRendersEachRecord(t *testing.T) {
 	want := []string{
 		`supervisor policy steer at tick 1: applied — progress stalled; guidance "narrow the diff" (generation 7)`,
 		`supervisor policy revert at tick 2: dropped (not_reversible) — wrong turn; guidance "start over" (generation 7)`,
-		`supervisor root stop outside the tick loop: applied — supervisor tool halt (generation 7)`,
+		`supervisor root stop outside the tick loop: applied — scope_ops tool halt (generation 7)`,
 	}
 	for i, w := range want {
 		if got[i] != w {

@@ -34,7 +34,7 @@ import (
 // mid-fan-out cancellation. Revisit when a concrete need appears.
 //
 // Reversed in part for yaah-1050.1.1, deliberately: the effect-stream
-// snapshot (`supervisor snapshot`) needs a cursor so a poll can resume
+// snapshot (`scope_ops snapshot`) needs a cursor so a poll can resume
 // instead of re-reading an agent's whole prefix, and it takes the KERNEL's
 // per-owner ordinal — the durable sequence the trace store already assigns
 // every fact on an owner path. The broker still has no per-event sequence

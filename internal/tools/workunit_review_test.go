@@ -10,16 +10,16 @@ import (
 	goatherd "github.com/goatherdai/goatherd-runtime"
 )
 
-// TestSupervisorToolProtectsWorkUnitRoots pins the operator-facing guard:
+// TestScopeOpsToolProtectsWorkUnitRoots pins the operator-facing guard:
 // halt/redirect/revert against a work-unit root must be refused exactly as
 // they are against the session root.
-func TestSupervisorToolProtectsWorkUnitRoots(t *testing.T) {
+func TestScopeOpsToolProtectsWorkUnitRoots(t *testing.T) {
 	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
 	if err != nil {
 		t.Fatalf("open trace store: %v", err)
 	}
 	t.Cleanup(func() { store.Close(context.Background()) })
-	tool := &SupervisorTool{
+	tool := &ScopeOpsTool{
 		RootScopeID:  "scope:session",
 		RootScopeIDs: []string{"scope:wu:alpha"},
 		ScopeManager: goatherd.NewScopeManager(store),
