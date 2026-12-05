@@ -79,6 +79,16 @@ func (s *Step) TakeStrippedCalls() []StrippedCall {
 	return calls
 }
 
+// ToolDecl is the handle a call's start-of-call trace declaration returns: the
+// record ordinal it spent and the declaration receipt's fact ids. The capture
+// is parented to FactIDs and its append intent is derived from Ordinal, so a
+// capture can never be re-derived against a different ordinal — or against a
+// different declaration — after the fact (yaah-4nsi).
+type ToolDecl struct {
+	Ordinal int
+	FactIDs []string
+}
+
 // ToolResult holds the outcome of a single tool execution for middleware inspection.
 type ToolResult struct {
 	Name     string
@@ -106,10 +116,19 @@ type ToolResult struct {
 	Truncated bool
 
 	// Meta carries tool-observed supervision facts (see
-	// tools.WithSupervisionMeta); the trace middleware copies it into
-	// the declaration payload for the advisory rules. Nil when the
-	// tool observed nothing.
+	// tools.WithSupervisionMeta); the trace middleware copies it into the
+	// capture payload for the advisory rules. Nil when the tool observed
+	// nothing.
 	Meta map[string]any
+
+	// Decl is the trace declaration token the dispatch obtained when the call
+	// STARTED (GoatherdTraceMiddleware.DeclareTool). A PostTool that sees one
+	// writes only the capture, parented to that declaration, so intent is
+	// recorded before outcome. Nil when tracing is off, when the
+	// start-of-call append failed, or for a call that never started
+	// (queue-cancelled) — PostTool then writes the declaration and capture
+	// together, exactly as it did before tokens existed (yaah-4nsi).
+	Decl *ToolDecl
 }
 
 // Middleware intercepts the agent loop at well-defined points.

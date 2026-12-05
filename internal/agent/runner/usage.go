@@ -53,6 +53,14 @@ func recordSubAgentUsage(ctx context.Context, store pipeline.TraceSink, sessionI
 	}
 }
 
+// toolSchemaRefPrefix marks a tool declaration in the trace: the middleware
+// writes "yaah.tool.<name>.v1" for the call and "<...>.applied" for its
+// capture. It mirrors the supervisor snapshot's constant of the same name
+// (internal/agent/supervision/snapshot.go) so the two readers of one fact
+// stream agree on what counts as a tool call; the copy is local because this
+// package cannot import that one.
+const toolSchemaRefPrefix = "yaah.tool."
+
 func subagentTraceProfile(ctx context.Context, traceCfg tracestore.Config, sessionID string) string {
 	// Do not open the store unless it already exists: creating the SQLite
 	// file speculatively would conjure an empty store at the default path
@@ -120,17 +128,34 @@ func subagentTraceProfile(ctx context.Context, traceCfg tracestore.Config, sessi
 
 	var lines []string
 	seq := 0
+	unpaired := 0
 	for _, factID := range slice.FactIDs() {
 		fact := slice.FactsByID[factID]
-		if fact.GetEnvelope().Mode != kerneltrace.Declaration {
+		env := fact.GetEnvelope()
+		// Count only TOOL declarations. A declaration is not necessarily a
+		// tool call: a turn boundary, a session-context record, or a
+		// supervisor:inject steering note is also a declaration, and counting
+		// one would inflate the header — a steered child with no calls of its
+		// own would report "1 tool call, 1 with no result". The filter is the
+		// same schema prefix the supervisor's snapshot uses to decide what a
+		// tool call is (internal/agent/supervision/snapshot.go, which cannot be
+		// shared because this package must not import that one).
+		if env.Mode != kerneltrace.Declaration || !strings.HasPrefix(env.SchemaRef, toolSchemaRefPrefix) {
 			continue
 		}
 		kind := fact.GetView().KindLabel
-		if kind == "turn:created" || kind == "turn:started" || kind == "turn:completed" || kind == "turn:failed" {
+		seq++
+		cap, paired := captureByParent[factID]
+		if !paired {
+			// The call declared itself when it started and no observation
+			// followed: it is in flight, the run died before it returned, or the
+			// capture append failed. Not a failure and not an empty result —
+			// reporting either would send the reader hunting for something that
+			// is not there (yaah-4nsi).
+			unpaired++
+			lines = append(lines, fmt.Sprintf("  T%d %s  no-result", seq, kind))
 			continue
 		}
-		seq++
-		cap := captureByParent[factID]
 		status := "ok"
 		switch {
 		case cap.cancelled:
@@ -144,5 +169,13 @@ func subagentTraceProfile(ctx context.Context, traceCfg tracestore.Config, sessi
 	if len(lines) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%d tool calls:\n%s", seq, strings.Join(lines, "\n"))
+	// The total counts every call the trace declares, and a non-zero no-result
+	// share is stated beside it rather than folded into the total: a call that
+	// never returned is the interesting row in a failed dispatch, so it must not
+	// vanish from the count (yaah-4nsi).
+	header := fmt.Sprintf("%d tool calls", seq)
+	if unpaired > 0 {
+		header = fmt.Sprintf("%d tool calls, %d with no result", seq, unpaired)
+	}
+	return header + ":\n" + strings.Join(lines, "\n")
 }

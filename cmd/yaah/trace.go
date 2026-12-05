@@ -184,9 +184,14 @@ func newGoatherdTraceShowCmd() *cobra.Command {
 					argsJSON = truncateString(traceValueString(args), 60)
 				}
 
-				status := "pending"
-				cap := captureByParent[factID]
+				// A declaration with no capture has no result: the call is in
+				// flight, it died before returning, it was cancelled before its
+				// capture, or its capture append failed. "no-result" says
+				// exactly that and claims nothing about success (yaah-4nsi).
+				status := "no-result"
+				cap, paired := captureByParent[factID]
 				switch {
+				case !paired:
 				case cap.cancelled:
 					status = "cancelled"
 				case cap.errMsg != "":
@@ -281,6 +286,8 @@ func newGoatherdTraceProfileCmd() *cobra.Command {
 				name        string
 				args        string
 				duration    string
+				paired      bool
+				cancelled   bool
 				success     bool
 				errMsg      string
 				output      string
@@ -333,9 +340,11 @@ func newGoatherdTraceProfileCmd() *cobra.Command {
 					continue
 				}
 
-				cap := captureByParent[factID]
+				cap, paired := captureByParent[factID]
 				tool := toolRecord{
 					name:        kind,
+					paired:      paired,
+					cancelled:   cap.cancelled,
 					success:     cap.success,
 					errMsg:      cap.errMsg,
 					duration:    cap.duration,
@@ -355,29 +364,51 @@ func newGoatherdTraceProfileCmd() *cobra.Command {
 				return nil
 			}
 
-			var totalTools, totalSuccess int
+			var totalTools, totalNoResult, totalCancelled int
+			var verdictCalls, verdictSuccess int
 			var totalPrompt, totalCompletion int
+			// The per-tool table counts EVERY call, so its CALLS column sums to
+			// the header's tool total. No-result and cancelled calls return no
+			// verdict, so they are columns of their own and leave the SUCCESS
+			// denominator — which is paired calls that were not cancelled
+			// (yaah-4nsi, yaah-77f1.3).
 			toolStats := make(map[string]struct {
-				count   int
-				success int
-				durSum  time.Duration
-				durN    int
+				count     int
+				noResult  int
+				cancelled int
+				success   int
+				durSum    time.Duration
+				durN      int
 			})
 
 			for _, t := range turns {
 				for _, tool := range t.tools {
 					totalTools++
-					if tool.success {
-						totalSuccess++
-					}
 					ts := toolStats[tool.name]
 					ts.count++
-					if tool.success {
-						ts.success++
-					}
-					if d, dErr := time.ParseDuration(tool.duration); dErr == nil {
-						ts.durSum += d
-						ts.durN++
+					switch {
+					case !tool.paired:
+						// No observation was recorded, so there is no verdict: a
+						// no-result call leaves the rate's denominator so the
+						// percentage and the rows below agree (yaah-4nsi).
+						totalNoResult++
+						ts.noResult++
+					case tool.cancelled:
+						// A cancelled call never ran, so it has no verdict either —
+						// but it DID return, so it is counted apart from the
+						// calls that never came back (yaah-77f1.3).
+						totalCancelled++
+						ts.cancelled++
+					default:
+						verdictCalls++
+						if tool.success {
+							verdictSuccess++
+							ts.success++
+						}
+						if d, dErr := time.ParseDuration(tool.duration); dErr == nil {
+							ts.durSum += d
+							ts.durN++
+						}
 					}
 					toolStats[tool.name] = ts
 				}
@@ -388,12 +419,26 @@ func newGoatherdTraceProfileCmd() *cobra.Command {
 			w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 
 			fmt.Fprintf(w, "Session:\t%s\n", sessionID)
-			fmt.Fprintf(w, "Turns:\t%d\tTools:\t%d\n", len(turns), totalTools)
+			// One Tools row, with the caveat folded into it: a second row
+			// labelled "Tools:" repeating the same total read as two different
+			// numbers that happened to agree (yaah-4nsi review).
+			toolsCell := fmt.Sprintf("%d", totalTools)
+			var notes []string
+			if totalNoResult > 0 {
+				notes = append(notes, fmt.Sprintf("%d returned no result", totalNoResult))
+			}
+			if totalCancelled > 0 {
+				notes = append(notes, fmt.Sprintf("%d cancelled", totalCancelled))
+			}
+			if len(notes) > 0 {
+				toolsCell = fmt.Sprintf("%d (%s)", totalTools, strings.Join(notes, ", "))
+			}
+			fmt.Fprintf(w, "Turns:\t%d\tTools:\t%s\n", len(turns), toolsCell)
 			fmt.Fprintf(w, "Tokens:\t%s prompt\t%s completion\n",
 				formatNum(totalPrompt), formatNum(totalCompletion))
-			if totalTools > 0 {
-				rate := float64(totalSuccess) / float64(totalTools) * 100
-				fmt.Fprintf(w, "Success:\t%d/%d (%.0f%%)\n", totalSuccess, totalTools, rate)
+			if verdictCalls > 0 {
+				rate := float64(verdictSuccess) / float64(verdictCalls) * 100
+				fmt.Fprintf(w, "Success:\t%d/%d (%.0f%%)\n", verdictSuccess, verdictCalls, rate)
 			}
 
 			fmt.Fprintln(w)
@@ -412,7 +457,15 @@ func newGoatherdTraceProfileCmd() *cobra.Command {
 
 				for _, tool := range t.tools {
 					status := "ok"
-					if tool.errMsg != "" {
+					switch {
+					case !tool.paired:
+						status = "no-result"
+					case tool.cancelled:
+						// A cancelled call never ran: its error text is the engine's
+						// explanation, not a failure, so the status comes from the
+						// outcome before the text is read (yaah-77f1.3).
+						status = "cancelled"
+					case tool.errMsg != "":
 						status = "error: " + tool.errMsg
 					}
 					dur := tool.duration
@@ -434,7 +487,7 @@ func newGoatherdTraceProfileCmd() *cobra.Command {
 
 			if len(toolStats) > 0 {
 				fmt.Fprintln(w)
-				fmt.Fprintln(w, "TOOL\tCALLS\tSUCCESS\tAVG DUR")
+				fmt.Fprintln(w, "TOOL\tCALLS\tNO RESULT\tCANCELLED\tSUCCESS\tAVG DUR")
 				names := make([]string, 0, len(toolStats))
 				for n := range toolStats {
 					names = append(names, n)
@@ -442,12 +495,15 @@ func newGoatherdTraceProfileCmd() *cobra.Command {
 				sort.Strings(names)
 				for _, n := range names {
 					ts := toolStats[n]
-					rate := float64(ts.success) / float64(ts.count) * 100
+					rate := ""
+					if verdicts := ts.count - ts.noResult - ts.cancelled; verdicts > 0 {
+						rate = fmt.Sprintf("%.0f%%", float64(ts.success)/float64(verdicts)*100)
+					}
 					avgDur := ""
 					if ts.durN > 0 {
 						avgDur = (ts.durSum / time.Duration(ts.durN)).String()
 					}
-					fmt.Fprintf(w, "%s\t%d\t%.0f%%\t%s\n", n, ts.count, rate, avgDur)
+					fmt.Fprintf(w, "%s\t%d\t%d\t%d\t%s\t%s\n", n, ts.count, ts.noResult, ts.cancelled, rate, avgDur)
 				}
 			}
 
@@ -544,25 +600,6 @@ func openGoatherdTraceStore() (*kerneltrace.SQLiteTraceStore, error) {
 		return nil, fmt.Errorf("open trace store (%s): %w", traceCfg.Describe(), err)
 	}
 	return store, nil
-}
-
-func captureStatus(fact kerneltrace.VisibleRecord) string {
-	rec, ok := fact.(kerneltrace.Record)
-	if !ok {
-		return "pending"
-	}
-	success, _ := rec.Body.Payload["success"].(bool)
-	if outcome, known := pipeline.CaptureOutcome(rec.Body.Payload); known && outcome == types.ToolOutcomeCancelled {
-		return "cancelled"
-	}
-	hasError := rec.Body.Payload["error"] != nil
-	if hasError {
-		return "error"
-	}
-	if success {
-		return "ok"
-	}
-	return "pending"
 }
 
 // payloadNumber reads a numeric payload field across the kernel's encodings:

@@ -279,11 +279,12 @@ func foldAgentFacts(out *supervisionapi.AgentSnapshot, slice kerneltrace.Slice) 
 				call.Error = clipLine(capture.errMsg, maxSnapshotErrorBytes)
 			}
 		}
-		// Calls counts COMPLETED calls. An unpaired declaration is not a
-		// call the supervisor can act on yet, and counting it here would
-		// report a total that disagrees with the (paired) trail (Qodo
-		// review). If the pair never lands — a capture append failed — the
-		// declaration stays marked pending in the trail instead.
+		// Calls counts COMPLETED calls. A declaration is written when the call
+		// STARTS and its capture when it returns, so an unpaired declaration may
+		// simply be in flight: counting it here would report a total the trail
+		// disagrees with (Qodo review). If the pair never lands — the run died
+		// before the capture (yaah-4nsi) — the call stays marked no-result in
+		// the trail instead.
 		if paired {
 			out.Calls++
 			switch {
@@ -297,9 +298,9 @@ func foldAgentFacts(out *supervisionapi.AgentSnapshot, slice kerneltrace.Slice) 
 				// ConsecutiveErrors counts over the FULL fact stream, not
 				// the capped trail: a streak that opened outside the
 				// trailing window is the stuck signal a supervisor acts on
-				// (yaah-k0x1). A success resets it; an unpaired call —
-				// a pending call, or a capture append that failed — is
-				// not an observed failure, so it neither counts nor resets.
+				// (yaah-k0x1). A success resets it; an unpaired call — in flight,
+				// or never returned — is not an observed failure, so it neither
+				// counts nor resets.
 				out.ConsecutiveErrors++
 			default:
 				out.ConsecutiveErrors = 0
@@ -316,6 +317,10 @@ func foldAgentFacts(out *supervisionapi.AgentSnapshot, slice kerneltrace.Slice) 
 				}
 			}
 		}
+		// LastAction and LastArgs name the newest DECLARATION, so they may name
+		// a call that has not returned yet: the trail marks it unpaired, and a
+		// fresher feed is worth more to a supervisor than one lagging a call
+		// behind (yaah-4nsi, accepted).
 		out.LastAction = call.Name
 		out.LastArgs = call.Args
 		trail = append(trail, call)

@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/goatherdai/yaah/internal/agent/events"
+	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/observability"
 	"github.com/goatherdai/yaah/internal/permissions"
@@ -94,6 +95,14 @@ func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 		return
 	}
 	defer d.release()
+
+	// The trace declaration is written here — at the moment the call starts —
+	// so a call that crashes, times out, or is killed by the watchdog still
+	// leaves a fact naming what it attempted (yaah-4nsi). Nil means tracing is
+	// off or the append failed; PostTool then writes the declaration and the
+	// capture together, so nothing about the call depends on the trace
+	// succeeding.
+	decl := d.declareTrace(ctx)
 
 	if l.broker != nil {
 		observability.RecordToolGoroutine(ctx, d.call.Function.Name, "publish_start")
@@ -309,7 +318,20 @@ func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 	// it receives this value, so a deferred fold would race the parent's next
 	// turn (and its final usage flush).
 	d.finishSubAgent()
-	results <- toolExecResult{idx: d.idx, callID: d.call.ID, name: d.call.Function.Name, args: d.call.Function.Arguments, content: res, dur: duration, err: err, meta: supervisionMeta, outcome: outcome, truncated: truncated}
+	results <- toolExecResult{idx: d.idx, callID: d.call.ID, name: d.call.Function.Name, args: d.call.Function.Arguments, content: res, dur: duration, err: err, meta: supervisionMeta, outcome: outcome, truncated: truncated, decl: decl}
+}
+
+// declareTrace writes this call's trace declaration as the call starts and
+// returns the token PostTool parents the capture to. Nil when tracing is off or
+// the declaration could not be written: the call runs either way, and PostTool
+// then writes the declaration and capture together. A trace failure never
+// fails a tool call.
+func (d *toolDispatch) declareTrace(ctx context.Context) *pipeline.ToolDecl {
+	mw := d.loop.traceMw
+	if mw == nil {
+		return nil
+	}
+	return mw.DeclareTool(ctx, d.call.Function.Name, d.call.Function.Arguments, d.call.ID)
 }
 
 // executeTool runs the registered tool, converting a panic inside it into a

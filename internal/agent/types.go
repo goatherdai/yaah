@@ -174,6 +174,13 @@ type Loop struct {
 	toolConcurrency *pipeline.ToolConcurrencyMiddleware
 	subAgentSem     chan struct{}
 
+	// traceMw is the pipeline's goatherd trace middleware (nil when tracing is
+	// off), hung on the loop by buildPipeline. Dispatch writes each call's
+	// trace declaration through it the moment the call starts, so the trace
+	// records intent before outcome (yaah-4nsi). Set before any run goroutine
+	// starts and read by them, like toolConcurrency above.
+	traceMw *pipeline.GoatherdTraceMiddleware
+
 	// unslottedGates counts quality-gate validator dispatches that ran
 	// without taking a sub-agent slot. The gate path acquires the
 	// semaphore non-blockingly — a blocking acquire deadlocks at

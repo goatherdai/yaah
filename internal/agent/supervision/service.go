@@ -312,15 +312,24 @@ func destructiveFileRule() supervisor.SupervisionRule {
 }
 
 // destructiveMatch wraps a kernel matcher with yaah's write
-// classification.
+// classification. The classification rides the call's CAPTURE, not its
+// declaration: a declaration is written when the call starts (intent before
+// outcome) and cannot carry what the tool found while it ran, so file_existed
+// is stamped on the capture. A write declaration therefore never matches — it
+// carries no classification, and warning on every write is the fatigue
+// yaah-0fn removed — while a write that ran always has a capture carrying the
+// verdict.
 func destructiveMatch(kernelMatch func(kerneltrace.EffectEvent) bool) func(kerneltrace.EffectEvent) bool {
 	return func(e kerneltrace.EffectEvent) bool {
-		if e.Mode != kerneltrace.Declaration {
-			return false
-		}
-		if e.SchemaRef == types.ToolSchemaRef("write") || e.KindLabel == "write" {
+		if e.SchemaRef == types.ToolSchemaRef("write") || e.KindLabel == "write" || e.KindLabel == "write:result" {
+			if e.Mode != kerneltrace.Capture {
+				return false
+			}
 			existed, ok := e.Payload[types.SupervisionKeyFileExisted].(bool)
 			return !ok || existed
+		}
+		if e.Mode != kerneltrace.Declaration {
+			return false
 		}
 		return kernelMatch(e)
 	}

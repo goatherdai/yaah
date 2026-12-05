@@ -264,9 +264,11 @@ func AssistantMsg(content string, toolCalls []ToolCall) Message {
 // on one symbol means a rename compiles instead of silently reverting
 // the classification to warn-on-every-write.
 const (
-	// SupervisionKeyFileExisted is the declaration-payload key the write
-	// tool sets to report whether its target file existed before the
-	// call (bool).
+	// SupervisionKeyFileExisted is the CAPTURE-payload key the write tool sets
+	// to report whether its target file existed before the call (bool). It is an
+	// observation — the tool can only make it while it runs, after the
+	// declaration has already been written (yaah-4nsi) — so the destructive
+	// advisory reads it from the capture.
 	SupervisionKeyFileExisted = "file_existed"
 
 	// SupervisionKeyShellMayMutate is set by the shell tools when the command

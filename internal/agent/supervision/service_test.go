@@ -120,6 +120,29 @@ func TestService_DestructiveRuleFires(t *testing.T) {
 	assertInjectRecorded(t, store, "sub-worker")
 }
 
+// TestService_DestructiveFileCaptureFires pins the delivery half of yaah-4nsi:
+// the write classification rides the call's CAPTURE (a declaration is written
+// when the call starts and cannot carry what the tool found while it ran), so a
+// write capture on the bus must reach the steering channel end to end — the
+// rule merely matching is not the contract a sub-agent experiences.
+func TestService_DestructiveFileCaptureFires(t *testing.T) {
+	_, store, steer, bus := newTestService(t, allAdvisoryRules())
+
+	publish(bus, kerneltrace.EffectEvent{
+		TraceOwnerID: "sub-worker",
+		Mode:         kerneltrace.Capture,
+		SchemaRef:    "yaah.tool.write.v1.applied",
+		KindLabel:    "write:result",
+		Payload:      map[string]any{"tool": "write", "file_existed": true},
+	})
+
+	g := awaitSteer(t, steer, true)
+	if want := "destructive"; !strings.Contains(g, want) {
+		t.Errorf("guidance = %q, want it to name the destructive operation", g)
+	}
+	assertInjectRecorded(t, store, "sub-worker")
+}
+
 // TestService_HighErrorRateFires pins the error-rate rule: failing
 // tool captures past the threshold produce guidance, with the kernel's
 // defaults when the config carries no tuning.
@@ -819,16 +842,20 @@ func TestService_FiringsEmptyWhenSilent(t *testing.T) {
 
 // TestDestructiveFileRule_WriteClassification pins yaah-0fn: the advisory
 // destructive_file_guard warns on overwrites but not on first-time file
-// creation, staying conservative when the tool attached no observation.
+// creation, staying conservative when the tool attached no observation. The
+// classification rides the write's CAPTURE (yaah-4nsi): the declaration is
+// written when the call starts and cannot carry what the tool found while it
+// ran, so a write declaration never matches at all.
 func TestDestructiveFileRule_WriteClassification(t *testing.T) {
 	rule := destructiveFileRule()
+	event := func(mode kerneltrace.RecordMode, schema, kind string, payload map[string]any) kerneltrace.EffectEvent {
+		return kerneltrace.EffectEvent{Mode: mode, SchemaRef: schema, KindLabel: kind, Payload: payload}
+	}
 	decl := func(schema, kind string, payload map[string]any) kerneltrace.EffectEvent {
-		return kerneltrace.EffectEvent{
-			Mode:      kerneltrace.Declaration,
-			SchemaRef: schema,
-			KindLabel: kind,
-			Payload:   payload,
-		}
+		return event(kerneltrace.Declaration, schema, kind, payload)
+	}
+	capEv := func(payload map[string]any) kerneltrace.EffectEvent {
+		return event(kerneltrace.Capture, "yaah.tool.write.v1.applied", "write:result", payload)
 	}
 
 	tests := []struct {
@@ -836,14 +863,14 @@ func TestDestructiveFileRule_WriteClassification(t *testing.T) {
 		event kerneltrace.EffectEvent
 		want  bool
 	}{
-		{"new file passes", decl("yaah.tool.write.v1", "write", map[string]any{"file_existed": false}), false},
-		{"overwrite warns", decl("yaah.tool.write.v1", "write", map[string]any{"file_existed": true}), true},
-		{"missing observation warns", decl("yaah.tool.write.v1", "write", nil), true},
-		{"non-bool observation warns", decl("yaah.tool.write.v1", "write", map[string]any{"file_existed": "yes"}), true},
-		{"rm still warns", decl("yaah.tool.bash.v1", "bash", map[string]any{"cmd": "rm -rf /tmp/x"}), true},
+		{"new file passes", capEv(map[string]any{"file_existed": false}), false},
+		{"overwrite warns", capEv(map[string]any{"file_existed": true}), true},
+		{"missing observation warns", capEv(nil), true},
+		{"non-bool observation warns", capEv(map[string]any{"file_existed": "yes"}), true},
+		{"write declaration never matches (no observation to classify)", decl("yaah.tool.write.v1", "write", map[string]any{"file_existed": true}), false},
+		{"shell still warns", decl("yaah.tool.bash.v1", "bash", map[string]any{"cmd": "rm -rf /tmp/x"}), true},
 		{"plain ls passes", decl("yaah.tool.bash.v1", "bash", map[string]any{"cmd": "ls /tmp"}), false},
 		{"delete warns", decl("yaah.tool.delete.v1", "delete", nil), true},
-		{"capture never matches", kerneltrace.EffectEvent{Mode: kerneltrace.Capture, SchemaRef: "yaah.tool.write.v1", KindLabel: "write", Payload: map[string]any{"file_existed": true}}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

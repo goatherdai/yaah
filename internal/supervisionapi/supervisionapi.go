@@ -144,10 +144,12 @@ type Firing struct {
 type ToolCallDigest struct {
 	Name string
 	Args string
-	// Paired reports whether the call's capture was observed. The trace
-	// middleware appends both halves only AFTER a call returns, so an
-	// unpaired declaration normally means the capture append failed — not
-	// that the call is still running. Success says nothing about it.
+	// Paired reports whether the call's capture was observed. The declaration
+	// is written when the call STARTS and the capture when it returns, so an
+	// unpaired declaration means only that no result was observed: the call is
+	// in flight, the run died before it returned, it was cancelled before its
+	// capture, or the capture append failed. It is not evidence of a failure,
+	// and Success says nothing about it.
 	Paired  bool
 	Success bool
 	Error   string

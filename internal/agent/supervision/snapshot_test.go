@@ -328,9 +328,10 @@ func TestSnapshotSourceIsSatisfied(t *testing.T) {
 	var _ supervisionapi.SnapshotSource = (*Snapshotter)(nil)
 }
 
-// appendDeclaration writes one tool call's declaration with NO capture —
-// the pending-call shape, or the failed-append shape the streak derivation
-// must ignore.
+// appendDeclaration writes one tool call's declaration with NO capture — the
+// shape a call in flight has (the declaration is written when the call starts,
+// yaah-4nsi), which is also the shape a lost capture or a crash leaves; the
+// streak derivation must ignore all of them.
 func appendDeclaration(t *testing.T, store *kerneltrace.SQLiteTraceStore, owner, name, args string) {
 	t.Helper()
 	if _, err := store.Append(context.Background(), kerneltrace.TrustedAppendContext, kerneltrace.AppendBatch{
@@ -703,5 +704,46 @@ func TestSnapshotter_CancelledCallIsNotAFailure(t *testing.T) {
 		if c.Success {
 			t.Errorf("cancelled digest %+v reads as a success", c)
 		}
+	}
+}
+
+// TestSnapshotter_UnpairedDeclarationIsInFlightNotLost pins the reader side of
+// intent-before-outcome (yaah-4nsi): the declaration is written when the call
+// starts, so an unpaired one may still be running. It belongs in the trail and
+// is the freshest action, but it is not a completed call and not a failure.
+func TestSnapshotter_UnpairedDeclarationIsInFlightNotLost(t *testing.T) {
+	store := newSnapshotStore(t)
+	owner := "sub-snap-inflight"
+	appendCall(t, store, owner, "read", `{"filePath":"a.go"}`, true, "")
+	appendDeclaration(t, store, owner, "write", `{"filePath":"b.go"}`)
+
+	runs := NewRegistry()
+	registerRun(t, runs, owner, "fixer", "")
+
+	a := (&Snapshotter{Runs: runs, Store: store}).Snapshot().Agents[0]
+	if a.Calls != 1 {
+		t.Errorf("Calls = %d, want 1 (only the completed call counts)", a.Calls)
+	}
+	if len(a.Trail) != 2 {
+		t.Fatalf("trail = %d entries, want 2 (the completed call plus the in-flight one)", len(a.Trail))
+	}
+	last := a.Trail[1]
+	if last.Name != "write" || last.Paired {
+		t.Errorf("trail[1] = %+v, want the unpaired write", last)
+	}
+	// Accepted behaviour: the last action may name a call that has not
+	// returned. A supervisor polling "what is it doing" is better served by the
+	// declaration than by the last completed call.
+	if a.LastAction != "write" {
+		t.Errorf("LastAction = %q, want the in-flight call (a declaration is written when the call starts)", a.LastAction)
+	}
+	if a.LastArgs == "" {
+		t.Error("LastArgs is empty, want the in-flight call's args")
+	}
+	if a.Errors != 0 || a.ConsecutiveErrors != 0 {
+		t.Errorf("errors = %d consecutive=%d, want 0/0: an in-flight call is not an observed failure", a.Errors, a.ConsecutiveErrors)
+	}
+	if len(a.ModifiedFiles) != 0 {
+		t.Errorf("ModifiedFiles = %v, want none: a call that has not returned has touched nothing yet", a.ModifiedFiles)
 	}
 }
