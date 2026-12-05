@@ -309,7 +309,7 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 		WorkUnitID:       opts.WorkUnitID,
 		WorkUnits:        opts.WorkUnits,
 		// The tool enforces the half of supervisor.require_reversible the
-		// runner cannot see: the per-call `supervise: false` opt-out
+		// runner cannot see: the per-call `revertable: false` opt-out
 		// (yaah-ugtl review, finding M2). Same value, one wiring site.
 		RequireReversible: opts.RequireReversible,
 	}

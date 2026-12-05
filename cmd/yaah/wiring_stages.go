@@ -2022,11 +2022,11 @@ func sessionOwnerSet(sessionID string, db *memory.DB) map[string]bool {
 }
 
 // registerSubAgentTools registers the tools that ride the infrastructure above:
-// the supervisor and proposal tools when supervision came up, and
+// the scope_ops and proposal tools when supervision came up, and
 // list_sub_agents. A tool whose infrastructure stayed down is named on the belt
 // instead, so an allowlist mentioning it is not reported as a typo.
 func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegistryStage) {
-	// Goatherd-dependent tool surface: the supervisor and proposal tools
+	// Goatherd-dependent tool surface: the scope_ops and proposal tools
 	// register only when the infrastructure above came up. The snapshot source
 	// is hoisted OUT of the guard because the headless registration below runs
 	// in both branches: a degraded session under policy: headless must reach

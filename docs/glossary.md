@@ -352,8 +352,9 @@ which revert rolls back. yaah uses worktrees instead.
   *pre-run capture* for (b). The paper says "pre-run snapshot" for (b).
 - **Supervisor.** (a) The `scope_ops` tool (formerly `supervisor`). (b) The `supervisor:` config
   section, which holds both the rules and the policy. (c) The supervision
-  service. (d) In the paper, the whole system. Use the word only for the tool
-  and the config key; say *rules engine* and *policy* for the parts.
+  service. (d) In the paper, the whole system. Use `supervisor` only for the
+  config key; the tool is `scope_ops`, the component the *supervision service*,
+  and say *rules engine* and *policy* for the parts.
 - **`supervise` and `scope_ops`.** Two tools. `supervise` drives the batch
   supervision loop over your own live descendant workers (agent-mode policy);
   `scope_ops` (formerly `supervisor`) is the seven-verb ad-hoc single-scope

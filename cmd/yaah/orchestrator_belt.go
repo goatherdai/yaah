@@ -112,7 +112,7 @@ var defaultOrchestratorBelt = []string{
 	"read",
 	"replace",
 	"role",
-	"scope_ops", // ad-hoc single-scope control (list_scopes/inject/halt/redirect/revert/status/snapshot); always registered
+	"scope_ops", // ad-hoc single-scope control (list_scopes/inject/halt/redirect/revert/status/snapshot); belt-admitted; registered when the scope manager is live
 	"skill",
 	"staticcheck", // Go-module workspaces only
 	"subagent_jobs",

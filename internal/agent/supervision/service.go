@@ -71,12 +71,12 @@ func (r AdvisoryRules) Any() bool {
 }
 
 // Firing is one counted rule firing against one scope (adoption plan
-// B4): the `supervisor status` surface lists these, so the
+// B4): the `scope_ops status` surface lists these, so the
 // orchestrator can see which rules acted this session without reading
 // logs. Kind is the intervention type as fired (inject, halt, deny).
 // A deny carries its detail — the refused command and the reason the
 // model was given — in Command and Reason, so the line names what was
-// blocked and why. The type lives in supervisionapi so the supervisor
+// blocked and why. The type lives in supervisionapi so the scope_ops
 // tool can render it without importing this package.
 type Firing = supervisionapi.Firing
 
@@ -84,7 +84,7 @@ type Firing = supervisionapi.Firing
 // axis only. A blocking deny's refused command and reason are DETAIL, not
 // identity: keying by them made every distinct — or oversized — refused
 // command a fresh map entry, so a model that kept inventing commands grew
-// `supervisor status` without bound. The key cardinality is now bounded by
+// `scope_ops status` without bound. The key cardinality is now bounded by
 // rules × scopes × kinds, and maxFiringKeys caps it outright.
 type firingKey struct{ rule, scope, kind string }
 
@@ -137,7 +137,7 @@ type Service struct {
 	rootScopes  *RootScopes
 	haltRoot    bool
 
-	// firings counts rule firings for `supervisor status` (adoption
+	// firings counts rule firings for `scope_ops status` (adoption
 	// plan B4). Recorded where the rule name is known — the advisory
 	// wrapper for the engine's rules, the guard closure for its denies
 	// — at the moment the rule acts, before any dispatch policy is
@@ -248,7 +248,7 @@ func (s *Service) GuardCheck() func(ownerID, toolName, argsJSON string) string {
 //  3. Each firing is counted (adoption plan B4): onFiring observes the
 //     intervention at the moment the rule acts — before dispatch
 //     policy, so a root-dropped or gate-refused firing still counts —
-//     keyed by the rule's name for `supervisor status`.
+//     keyed by the rule's name for `scope_ops status`.
 func advisoryRule(rule supervisor.SupervisionRule, onFiring func(rule string, iv *supervisor.Intervention)) supervisor.SupervisionRule {
 	innerMatch := rule.Match
 	innerAction := rule.Action
@@ -304,7 +304,7 @@ func destructiveFileRule() supervisor.SupervisionRule {
 	kernel := supervisor.DestructiveToolRule()
 	return supervisor.SupervisionRule{
 		// The kernel's name, read from the rule itself: it is
-		// user-visible via `supervisor status` and must not diverge.
+		// user-visible via `scope_ops status` and must not diverge.
 		Name:   kernel.Name,
 		Match:  destructiveMatch(kernel.Match),
 		Action: kernel.Action,
@@ -641,7 +641,7 @@ func recordAllowlistDeny(rec []DenyRecorder, ownerID, tool, cmd, reason string) 
 // passed the approval middleware — but a HALT against it is the B3
 // path: dispatched only when haltRoot is set (the supervisor.halt_root
 // opt-in, default off — a rule halting the interactive session is a
-// big hammer). The manual supervisor tool's root inject (A2) is
+// big hammer). The manual scope_ops tool's root inject (A2) is
 // unaffected either way.
 func NewService(mgr *goatherd.ScopeManager, bus *kerneltrace.EffectBus, runs *Registry, rules AdvisoryRules, shellGuard, haltRoot bool, rootScopeID string) *Service {
 	return NewServiceWithRoots(mgr, bus, runs, rules, shellGuard, haltRoot, rootScopeID, nil)
@@ -902,7 +902,7 @@ func (s *Service) awaitDenyFacts() { s.factWG.Wait() }
 
 // ShellAllowlistDenyRecorder returns the recorder a sub-agent loop's
 // guard wrapper carries, so a role-allowlist refusal lands on the same
-// two surfaces the global guard's does: the `supervisor status` firing
+// two surfaces the global guard's does: the `scope_ops status` firing
 // (with the refused command and the reason beside the count) and a
 // durable SchemaShellGuardDeny fact on the refused scope's own owner
 // path, whose payload names shellAllowlistRuleName in its rule field.
@@ -946,7 +946,7 @@ func (s *Service) denyScopeID(scopeID string) string {
 
 // Firings returns the session's counted rule firings (adoption plan
 // B4), sorted by rule then scope then kind — a deterministic snapshot for
-// `supervisor status`. One aggregate per rule, scope, and kind: a deny
+// `scope_ops status`. One aggregate per rule, scope, and kind: a deny
 // carries the most recent refused command and reason (bounded), an
 // advisory firing carries neither. Empty when no rule has acted.
 func (s *Service) Firings() []Firing {

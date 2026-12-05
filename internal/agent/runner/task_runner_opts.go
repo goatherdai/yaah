@@ -195,7 +195,7 @@ type taskRunnerOpts struct {
 	requireReversible bool
 
 	// supervised is THIS dispatch's RESOLVED supervision posture: the
-	// per-call `supervise` override over the session posture, resolved by
+	// per-call `revertable` override over the session posture, resolved by
 	// the dispatching tool and read off the dispatch context at the start
 	// of the run. It is per-dispatch state rather than construction state
 	// so a nested delegate tool can be handed the same answer the dispatch

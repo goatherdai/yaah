@@ -77,7 +77,7 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 		}
 
 		// Is THIS dispatch supervised? (design §4.2, yaah-ugtl) The
-		// dispatching tool resolves it — the per-call supervise override over
+		// dispatching tool resolves it — the per-call revertable override over
 		// the session posture — and carries the answer on the dispatch
 		// context, because SubAgentParams has no supervision field and a
 		// dispatch parameter is not a caller decision. Read before the bridge

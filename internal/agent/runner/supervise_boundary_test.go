@@ -6,7 +6,7 @@ package runner
 // call it would join — or be refused by, or worse, be confused with — the
 // root's batch and steer its SIBLINGS. Sub-agent registries are built from the
 // role profile's tool list through tools.NewLeafTool, and supervise (like
-// supervisor and proposal) is a runtime-wired tool, not a leaf tool: a role
+// scope_ops and proposal) is a runtime-wired tool, not a leaf tool: a role
 // file naming it gets nothing registered.
 
 import (

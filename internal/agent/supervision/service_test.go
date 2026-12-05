@@ -225,7 +225,7 @@ func TestService_RuleDisabledIsSilent(t *testing.T) {
 // parent session stays untouched: the root scope's own repeated
 // declarations (the exact stream a parent emits when it retries a
 // dispatch) produce no steering and no recorded firing, while the same
-// stream from a sub-agent scope does. The manual supervisor tool's
+// stream from a sub-agent scope does. The manual scope_ops tool's
 // root inject (A2) is a different path and is unaffected.
 func TestService_RootFiringsDropped(t *testing.T) {
 	_, store, steer, bus := newTestService(t, allAdvisoryRules())
