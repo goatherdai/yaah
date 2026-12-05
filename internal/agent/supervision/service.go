@@ -335,6 +335,46 @@ func destructiveMatch(kernelMatch func(kerneltrace.EffectEvent) bool) func(kerne
 	}
 }
 
+// NoteLostCapture re-classifies a call whose trace observation never landed.
+// A write's destructive classification rides its CAPTURE (see destructiveMatch),
+// so when the trace middleware cannot write that capture the guidance the
+// classification would have produced is simply absent: the write ran, and the
+// model hears nothing. This puts it back — a synthetic capture-mode event for
+// the same owner and tool, published on the same bus the real facts publish on,
+// so the SAME rule set classifies it and the SAME drain delivers it (yaah-4nsi
+// review r2).
+//
+// The synthetic event carries no supervision observation and no "success",
+// both deliberately:
+//
+//   - file_existed is precisely the fact that was LOST, so its absence is the
+//     conservative answer destructiveMatch already names — the
+//     missing-observation case warns instead of passing a possible overwrite.
+//   - error_rate_guard matches captures carrying "success", and a trace-store
+//     failure is not a tool outcome: it must not bend the error rate.
+//
+// Nil-safe and off the call's path in both directions: a nil service or bus
+// (supervision off) publishes nothing, and the publish cannot fail the tool
+// call — the event is observation, not a fact, so it is never persisted here.
+func (s *Service) NoteLostCapture(ownerID, toolName string) {
+	if s == nil || s.bus == nil || ownerID == "" || toolName == "" {
+		return
+	}
+	s.bus.Publish(kerneltrace.EffectEvent{
+		TraceOwnerID: ownerID,
+		Mode:         kerneltrace.Capture,
+		SchemaRef:    types.ToolSchemaRef(toolName) + ".applied",
+		KindLabel:    toolName + ":result",
+		Payload: map[string]any{
+			"tool": toolName,
+			// Provenance, not an observation: capture_lost marks the field set
+			// above as the conservative reading of a fact that never landed.
+			"capture_lost": true,
+		},
+		Timestamp: time.Now(),
+	})
+}
+
 // SchemaShellGuardDeny is the trace fact one blocked shell call appends
 // (adoption plan B2): a Capture record on the refused sub-agent's own
 // owner path naming the rule, the tool, the command, and the reason it

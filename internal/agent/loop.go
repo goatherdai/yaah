@@ -237,6 +237,10 @@ func (l *Loop) toPipelineConfig() pipeline.PipelineConfig {
 		DestructiveGuard:  l.Config.DestructiveGuard,
 		ShellGuardAllow:   l.Config.ShellGuardAllow,
 		ShellGuardDenyRec: l.Config.ShellGuardDenyRec,
+		// A sub-agent write whose capture cannot be written still has to reach
+		// the advisory rules, so the loss is reported to the same service the
+		// guard above comes from (yaah-4nsi review r2).
+		CaptureLost: l.Config.CaptureLost,
 	}
 }
 

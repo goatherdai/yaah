@@ -133,6 +133,14 @@ type SubAgentConfig struct {
 	// the global default; an explicitly empty list is deny-all.
 	ShellGuardAllow []string
 
+	// CaptureLost, when non-nil, is told about a call whose trace
+	// capture could not be written (the goatherd_trace middleware's
+	// failure path). The pipeline reports the loss; the supervision
+	// service turns it into the conservative advisory a landed capture
+	// would have produced. Nil (tracing off, or supervision off) reports
+	// nothing and every call behaves as before.
+	CaptureLost func(ownerID, toolName string)
+
 	// ShellGuardDenyRec, when non-nil, records a refusal the role's own
 	// allowlist made, so a per-role deny is as legible on the
 	// supervision status and trace surfaces as the global guard's. Nil
@@ -240,6 +248,7 @@ func NewSubAgentLoop(provider Provider, registry ToolRegistry, model, systemProm
 			DestructiveGuard:       cfg.DestructiveGuard,
 			ShellGuardAllow:        cfg.ShellGuardAllow,
 			ShellGuardDenyRec:      cfg.ShellGuardDenyRec,
+			CaptureLost:            cfg.CaptureLost,
 			TraceStore:             cfg.TraceStore,
 
 			TurnCheckpointer:      cfg.TurnCheckpointer,

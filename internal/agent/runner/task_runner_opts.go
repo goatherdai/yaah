@@ -168,6 +168,14 @@ type taskRunnerOpts struct {
 	// records nothing and changes no verdict.
 	guardDenyRec supervision.DenyRecorder
 
+	// captureLost is told about a sub-agent call whose trace capture could
+	// not be written: the sub-agent pipeline's goatherd_trace middleware
+	// reports the loss, and the supervision service still classifies the
+	// call conservatively (a write whose file_existed never landed is the
+	// "cannot say" case the advisory warns on). Nil — tracing off, or
+	// supervision off — reports nothing.
+	captureLost func(ownerID, toolName string)
+
 	// resolveProviderByName resolves a configured provider by name. It
 	// is injected from the cmd layer because provider construction
 	// (makeProvider) is CLI wiring that does not belong here. May be nil;

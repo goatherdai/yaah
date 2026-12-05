@@ -127,6 +127,17 @@ type PipelineConfig struct {
 	// every call passes, so tracing-off sessions are unchanged.
 	DestructiveGuard func(ownerID, toolName, argsJSON string) string
 
+	// CaptureLost, when non-nil, is told about a tool call whose trace
+	// observation could not be written (the capture append failed, or the
+	// fallback pair's declaration did first). The goatherd_trace
+	// middleware reports the loss and nothing more — it carries no
+	// classification — and the receiver, the supervision service, turns
+	// it back into the guidance a landed capture would have produced
+	// (a write's classification is an observation, and a lost observation
+	// is the conservative "cannot say" case). Nil — tracing off, or
+	// supervision off — reports nothing.
+	CaptureLost func(ownerID, toolName string)
+
 	// ShellGuardAllow is the dispatching role's resolved shell-command
 	// allowlist for the guard above (permissions globs matched in full
 	// against the raw command). The sub-agent loop's owner ID is its
@@ -203,6 +214,7 @@ func buildGoatherdTrace(cfg PipelineConfig) Middleware {
 		sessionID:       cfg.SessionID,
 		ordinal:         int(nextOrdinal.Add(1 << 20)),
 		retainedContext: cfg.RetainedContext,
+		captureLost:     cfg.CaptureLost,
 	}
 }
 

@@ -118,6 +118,7 @@ func (d *dispatchRun) runOnce(ctx context.Context, prompt string) (string, error
 		DestructiveGuard:       d.guardCheck,
 		ShellGuardAllow:        d.guardAllow,
 		ShellGuardDenyRec:      d.guardDenyRec,
+		CaptureLost:            d.opts.captureLost,
 
 		TurnCheckpointer:      d.turnCk,
 		TurnCheckpointEnabled: d.turnCk != nil,

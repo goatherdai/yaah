@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
@@ -48,6 +49,18 @@ type GoatherdTraceMiddleware struct {
 	// middleware appends. Sub-agents carry the dispatch's substrate,
 	// containment, and role tool belt; the orchestrator leaves it nil.
 	retainedContext *kerneltrace.RetainedContext
+
+	// captureLost, when set, is told about a call whose observation never
+	// reached the trace: the capture append failed, or the fallback pair's
+	// declaration did, so the tool's observation rides nothing. The
+	// middleware reports the loss and nothing more — it carries no
+	// classification of its own — and the receiver (the supervision
+	// service) decides what a lost observation means by evaluating it
+	// through the same rule set a real capture takes. Nil (tracing off, no
+	// supervision) reports nothing, which is a tracing-off session exactly
+	// as before. Never on the call's critical path: the report cannot fail
+	// the call (yaah-4nsi review r2).
+	captureLost func(ownerID, toolName string)
 
 	// sessionContextRecorded makes the session-context fact a once-per-
 	// middleware record even though the loop calls RecordSessionContext
@@ -122,6 +135,7 @@ func (m *GoatherdTraceMiddleware) PostTool(ctx context.Context, results []ToolRe
 		if r.Decl != nil {
 			if err := m.appendToolCapture(context.WithoutCancel(ctx), *r.Decl, r); err != nil {
 				slog.Debug("goatherd_trace: capture failed", "tool", r.Name, "err", err)
+				m.noteCaptureLost(r)
 			}
 			continue
 		}
@@ -147,17 +161,33 @@ func (m *GoatherdTraceMiddleware) PostTool(ctx context.Context, results []ToolRe
 		})
 		if err != nil {
 			slog.Debug("goatherd_trace: declaration failed", "tool", r.Name, "err", err)
+			// Nothing landed for this call: its observation is lost exactly as
+			// a failed capture's is, so the loss is reported the same way.
+			m.noteCaptureLost(r)
 			continue
 		}
 		m.advanceChain(ordinal, receipt.FactIDs)
 
 		if err := m.appendToolCapture(writeCtx, ToolDecl{Ordinal: ordinal, FactIDs: receipt.FactIDs}, r); err != nil {
 			slog.Debug("goatherd_trace: capture failed", "tool", r.Name, "err", err)
+			m.noteCaptureLost(r)
 		}
 	}
 
 	return step, nil
 }
+
+// declareAppendTimeout bounds the start-of-call declaration append. The write
+// runs on the DISPATCH path — the tool call waits for it — so it must not be
+// able to hold a call at the gate: a slow or wedged trace backend would
+// otherwise delay every tool call before it starts, which is the one cost
+// moving the write to the start must not add. On expiry the append errors,
+// DeclareTool returns nil, and PostTool's fallback writes the call's
+// declaration and capture together, so the call proceeds and the trace still
+// lands post-hoc (yaah-4nsi review r2).
+//
+// A var rather than a const so a test can shorten it; production is 2s.
+var declareAppendTimeout = 2 * time.Second
 
 // DeclareTool writes one tool call's declaration the moment the call starts and
 // returns the token its capture is later parented to. Declaring at the start
@@ -167,9 +197,12 @@ func (m *GoatherdTraceMiddleware) PostTool(ctx context.Context, results []ToolRe
 //
 // It is a dispatch-side write rather than a fourth Middleware hook: the fact
 // must land before the tool runs, which is inside the dispatch, not at a
-// pipeline boundary. A nil return means tracing is off or the append failed;
-// PostTool then writes the call's declaration and capture together, so a trace
-// failure never costs the trace its facts — or the call its result.
+// pipeline boundary. That placement is also why the append is BOUNDED
+// (declareAppendTimeout): the call is waiting on it, so a stalled store must
+// cost the trace this fact, never the call its start. A nil return means
+// tracing is off or the append failed or timed out; PostTool then writes the
+// call's declaration and capture together, so a trace failure never costs the
+// trace its facts — or the call its result.
 //
 // The declaration carries only what is known when the call STARTS. What a tool
 // observes while it runs (file_existed, shell_may_mutate) is an observation and
@@ -180,9 +213,12 @@ func (m *GoatherdTraceMiddleware) DeclareTool(ctx context.Context, name, args, c
 		return nil
 	}
 	// The declaration is an audit fact: it lands even when the caller's context
-	// is already cancelled (see StartTurn).
+	// is already cancelled (see StartTurn) — but on the dispatch path it is
+	// bounded, because the tool call cannot start until this returns.
+	appendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), declareAppendTimeout)
+	defer cancel()
 	ordinal, parents := m.reserveOrdinal()
-	receipt, err := m.append(context.WithoutCancel(ctx), kerneltrace.AppendBatch{
+	receipt, err := m.append(appendCtx, kerneltrace.AppendBatch{
 		AppendIntentID: fmt.Sprintf("%s:tool:%d", m.sessionID, ordinal),
 		Groups: []kerneltrace.AppendGroup{{
 			TraceOwnerID:  m.sessionID,
@@ -201,6 +237,20 @@ func (m *GoatherdTraceMiddleware) DeclareTool(ctx context.Context, name, args, c
 	}
 	m.advanceChain(ordinal, receipt.FactIDs)
 	return &ToolDecl{Ordinal: ordinal, FactIDs: receipt.FactIDs}
+}
+
+// noteCaptureLost reports one call whose observation did not reach the trace.
+// The middleware knows the loss, not its meaning: a lost capture is a write the
+// advisory rules can no longer classify (the conservative "cannot say whether
+// the file existed" case), and the receiver turns that into the guidance the
+// model would have got had the capture landed (yaah-4nsi review r2). It is
+// called from the middleware's failure paths only, and a nil receiver callback
+// — no supervision — reports nothing.
+func (m *GoatherdTraceMiddleware) noteCaptureLost(r ToolResult) {
+	if m.captureLost == nil {
+		return
+	}
+	m.captureLost(m.sessionID, r.Name)
 }
 
 // appendToolCapture writes one call's capture, parented to the declaration it
@@ -339,11 +389,13 @@ func toolCapturePayload(r ToolResult) map[string]any {
 	// the tool found them while it ran, which is exactly what the declaration
 	// written at the start cannot know. The advisory rules that classify a call
 	// by what the tool saw read them here (internal/agent/supervision's
-	// destructiveMatch). Reserved keys stay middleware-owned, as on the
-	// declaration, so an observation can never overwrite the outcome fields.
+	// destructiveMatch). Reserved keys stay middleware-owned on BOTH halves, as
+	// on the declaration, so an observation can never overwrite the outcome
+	// fields — or the call's own args and shell command, which the declaration
+	// carries as the intent they were.
 	for k, v := range r.Meta {
 		switch k {
-		case "tool", "duration", "outcome", "success", "call_id", "tool_call_id", "error", "output", "output_bytes", "output_truncated", "output_spill":
+		case "tool", "args", "cmd", "duration", "outcome", "success", "call_id", "tool_call_id", "error", "output", "output_bytes", "output_truncated", "output_spill":
 			continue
 		}
 		capturePayload[k] = v

@@ -358,6 +358,20 @@ func supervisorSvcGuardCheck(svc *supervision.Service) func(ownerID, toolName, a
 	return svc.GuardCheck()
 }
 
+// supervisorSvcCaptureLost extracts the lost-observation reporter from
+// the session's supervisor service: a sub-agent call whose trace capture
+// could not be written is reported to it, so the advisory rules still
+// classify the call conservatively instead of falling silent. A nil
+// service — tracing off, the engine disabled, or a startup that never
+// reached the goatherd branch — yields nil, and the middleware reports
+// nothing (the pre-reporter behavior).
+func supervisorSvcCaptureLost(svc *supervision.Service) func(ownerID, toolName string) {
+	if svc == nil {
+		return nil
+	}
+	return svc.NoteLostCapture
+}
+
 // supervisorSvcShellAllowlistRec extracts the recorder that keeps a
 // role-allowlist refusal legible (the role_shell_allowlist rule) from
 // the session's supervisor service — the status firing and the trace

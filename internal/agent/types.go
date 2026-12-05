@@ -351,6 +351,15 @@ type LoopConfig struct {
 	// records nothing and changes no verdict.
 	ShellGuardDenyRec supervision.DenyRecorder
 
+	// CaptureLost, when non-nil, is told about a tool call whose trace
+	// observation could not be written, plumbed through from
+	// SubAgentConfig: the sub-agent pipeline's goatherd_trace middleware
+	// reports the loss so the supervision service can still classify the
+	// call conservatively. Nil — the orchestrator's own loop, or no
+	// supervision — reports nothing; a parent's rule firings are dropped
+	// at the root scope by policy anyway.
+	CaptureLost func(ownerID, toolName string)
+
 	// TraceStore is the session's Goatherd trace sink (plan 07, H4),
 	// plumbed through from SubAgentConfig: the sub-agent pipeline's
 	// goatherd_trace middleware writes through it. Nil when tracing
