@@ -123,8 +123,9 @@ func TestDomPlainText_HidesNonDisplayed(t *testing.T) {
 }
 
 // TestDomPlainText_PreAndTableContent pins the two regressions the old
-// tag stripper never had: preformatted content keeps its own line breaks,
-// and table cells never concatenate into one line.
+// tag stripper never had: preformatted content keeps its own line breaks
+// and interior whitespace (the global trailing-space/blank-line cleanup
+// never touches it), and table cells never concatenate into one line.
 func TestDomPlainText_PreAndTableContent(t *testing.T) {
 	page := `<html><body>
 <pre>line one
@@ -138,6 +139,19 @@ line two   three</pre>
 	}
 	if strings.Contains(text, "NameValue") || strings.Contains(text, "a1") {
 		t.Errorf("adjacent table cells must not concatenate:\n%q", text)
+	}
+
+	// Interior pre whitespace: trailing spaces before newlines and runs
+	// of blank lines inside <pre> are content, not noise to clean up.
+	// (Interpreted string literal: the fixture's trailing spaces are the
+	// point of the test, so they must not sit at a source line's end.)
+	prePage := "<html><body><pre>keep   \n   \n   \ngaps</pre><p>after</p></body></html>"
+	pre := domPlainText([]byte(prePage))
+	if !strings.Contains(pre, "keep   \n   \n   \ngaps") {
+		t.Errorf("interior pre whitespace must survive the cleanup:\n%q", pre)
+	}
+	if !strings.Contains(pre, "after") {
+		t.Errorf("text after pre lost:\n%q", pre)
 	}
 }
 
@@ -158,6 +172,18 @@ func TestDomPlainText_HeaderlessHTML(t *testing.T) {
 	fragment := []byte("<body><p>fragment page</p></body>")
 	if out := renderWebText(fragment, "", "https://example.com/x"); strings.Contains(out, "<p>") {
 		t.Errorf("headerless body fragment passed through raw: %q", out)
+	}
+	// A marker prefix of a different word is not a page: <htmlx must not
+	// sniff as HTML, while <html> and <html lang="en"> must.
+	for body, wantHTML := range map[string]bool{
+		"<htmlx is a word I made up":                        false,
+		"<html><body><p>page</p></body></html>":             true,
+		"<html lang=\"en\"><body><p>page</p></body></html>": true,
+		"<body class='x'><p>page</p></body>":                true,
+	} {
+		if got := isHTMLBody("", []byte(body)); got != wantHTML {
+			t.Errorf("isHTMLBody(\"\", %q) = %v, want %v", body, got, wantHTML)
+		}
 	}
 	json := []byte(`{"items": [1, 2]}`)
 	for name, render := range map[string]func([]byte, string, string) string{
