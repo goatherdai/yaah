@@ -838,3 +838,103 @@ func TestRegistry_CloseGenerationRefusesRedirect(t *testing.T) {
 		t.Errorf("Redirect at the successor after a stale close = %v, want the claim to stand", err)
 	}
 }
+
+// TestRegistry_FinishHookFiresOnTerminalTransitions pins the seam the
+// batch-completion auto-release is built on (yaah-e5ef): a run reaching a
+// TERMINAL state tells the session's hook, once, and only when the entry really
+// left the live map. The supervise tool's routing release hangs off this
+// notification, so a spurious one would hand the rules engine back to direct
+// delivery over live workers, and a missing one would leave the routing armed
+// forever — the two failures the auto-release exists to get right.
+func TestRegistry_FinishHookFiresOnTerminalTransitions(t *testing.T) {
+	steer := func() Run { return Run{SteerCh: make(chan string, SteerBuffer)} }
+
+	t.Run("Unregister", func(t *testing.T) {
+		var got []string
+		r := NewRegistry()
+		r.SetFinishHook(func(scopeID string) { got = append(got, scopeID) })
+		r.Register("scope:a", steer())
+		r.Unregister("scope:a")
+		if len(got) != 1 || got[0] != "scope:a" {
+			t.Errorf("hook calls = %v, want [scope:a]", got)
+		}
+	})
+
+	t.Run("UnregisterGeneration", func(t *testing.T) {
+		var got []string
+		r := NewRegistry()
+		r.SetFinishHook(func(scopeID string) { got = append(got, scopeID) })
+		r.Register("scope:a", steer())
+		gen, _ := r.Generation("scope:a")
+		if !r.UnregisterGeneration("scope:a", gen) {
+			t.Fatal("UnregisterGeneration at the live generation must report true")
+		}
+		if len(got) != 1 {
+			t.Errorf("hook calls after a matching generation = %d, want 1", len(got))
+		}
+	})
+
+	t.Run("stale generation is not a terminal transition", func(t *testing.T) {
+		var got []string
+		r := NewRegistry()
+		r.SetFinishHook(func(scopeID string) { got = append(got, scopeID) })
+		r.Register("scope:a", steer())
+		old, _ := r.Generation("scope:a")
+		// A successor swaps the entry: the superseded loop's generation-checked
+		// teardown is a no-op, and it must not read as "the worker finished"
+		// while the successor is live.
+		r.Register("scope:a", steer())
+		if r.UnregisterGeneration("scope:a", old) {
+			t.Fatal("a stale generation must not unregister the successor")
+		}
+		if len(got) != 0 {
+			t.Errorf("hook calls = %v, want none: a stale teardown is not a completion", got)
+		}
+	})
+
+	t.Run("double Unregister fires once", func(t *testing.T) {
+		calls := 0
+		r := NewRegistry()
+		r.SetFinishHook(func(string) { calls++ })
+		r.Register("scope:a", steer())
+		r.Unregister("scope:a")
+		r.Unregister("scope:a")
+		if calls != 1 {
+			t.Errorf("hook calls = %d, want 1: a second unregister is not a second completion", calls)
+		}
+	})
+
+	t.Run("nil hook and nil registry", func(t *testing.T) {
+		r := NewRegistry()
+		r.Register("scope:a", steer())
+		r.Unregister("scope:a") // no hook installed
+		var nilRegistry *Registry
+		nilRegistry.SetFinishHook(func(string) { t.Error("a nil registry must not call a hook") })
+	})
+
+	// The hook MUST run outside r.mu: its real caller answers "is anything still
+	// live?" by reading this registry back, so a hook called under the lock
+	// would deadlock the very question it exists to ask. The watchdog is the
+	// assertion — a regression hangs Unregister, and the test fails instead of
+	// hanging the package.
+	t.Run("hook runs outside the lock", func(t *testing.T) {
+		r := NewRegistry()
+		var gone bool
+		r.SetFinishHook(func(scopeID string) { gone = !r.Has(scopeID) })
+		r.Register("scope:a", steer())
+
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			r.Unregister("scope:a")
+		}()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("Unregister did not return: the finish hook is being called under the registry lock")
+		}
+		if !gone {
+			t.Error("the hook observed the scope still registered, want it already out of the live map")
+		}
+	})
+}

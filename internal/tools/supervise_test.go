@@ -981,3 +981,200 @@ func TestDescendantSnapshot_FailsClosed(t *testing.T) {
 		}
 	}
 }
+
+// settledStubBatch is stubBatch plus the OPTIONAL auto-release capability the
+// completion trigger asks for (yaah-e5ef): whether every worker the batch was
+// driving has finished. The flag stands in for the real batch's fresh read.
+type settledStubBatch struct {
+	*stubBatch
+	settled bool
+}
+
+func (s *settledStubBatch) Settled() bool { return s.settled }
+
+// TestSuperviseTool_AutoReleaseOnBatchCompletion pins the routing lifetime the
+// completion trigger owns (yaah-e5ef): the moment the last supervised worker
+// reaches a terminal state, the rules engine goes back to direct delivery — with
+// no further supervise call at all, which is the defect this closes.
+//
+// The invariants that make it safe are pinned here too: a live worker keeps the
+// routing armed (intervention semantics while jobs are live are untouched), the
+// release rides the SAME releaseLocked a done:true call uses (so there is one
+// disarm path, not two), it is idempotent against a repeated notification, a
+// closed tool cannot release twice, and the documented "call until done" pattern
+// still works afterwards.
+func TestSuperviseTool_AutoReleaseOnBatchCompletion(t *testing.T) {
+	live := func(context.Context, []supervisionapi.Decision) (supervisionapi.TickResult, error) {
+		return supervisionapi.TickResult{Done: false}, nil
+	}
+	text := "w1 ..."
+	// bindAndArm runs one ordinary tick and asserts the pre-conditions every
+	// subtest starts from: one arm, no release while the batch is live.
+	bindAndArm := func(t *testing.T, tool *SuperviseTool, hooks *arbiterHooks) {
+		t.Helper()
+		if _, err := executeSupervise(t, tool, `{}`); err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		if hooks.arms != 1 || hooks.releases != 0 {
+			t.Fatalf("arms/releases = %d/%d, want 1/0: a live batch keeps the rules engine routed into it", hooks.arms, hooks.releases)
+		}
+	}
+
+	t.Run("releases when the last worker finished", func(t *testing.T) {
+		batch := &settledStubBatch{stubBatch: &stubBatch{next: live, text: text}, settled: true}
+		hooks := &arbiterHooks{}
+		tool := stubToolWithHooks(batch, hooks)
+		bindAndArm(t, tool, hooks)
+
+		tool.ScopeFinished("scope:sub-a")
+		if hooks.releases != 1 {
+			t.Fatalf("releases = %d, want 1: the last worker's completion must hand the rules engine back without another supervise call", hooks.releases)
+		}
+		// A second worker's completion for the same batch is not a second
+		// release: the flag is already down.
+		tool.ScopeFinished("scope:sub-b")
+		if hooks.releases != 1 {
+			t.Errorf("releases = %d, want 1: the trigger is idempotent", hooks.releases)
+		}
+	})
+
+	t.Run("keeps the routing while a worker is live", func(t *testing.T) {
+		batch := &settledStubBatch{stubBatch: &stubBatch{next: live, text: text}, settled: false}
+		hooks := &arbiterHooks{}
+		tool := stubToolWithHooks(batch, hooks)
+		bindAndArm(t, tool, hooks)
+
+		tool.ScopeFinished("scope:sub-a")
+		if hooks.releases != 0 {
+			t.Errorf("releases = %d, want 0: a completion with a worker still live must not release the routing", hooks.releases)
+		}
+	})
+
+	t.Run("a batch that cannot answer keeps the routing", func(t *testing.T) {
+		// The optional capability is absent: the batch has no liveness read, so
+		// the pre-e5ef lifetime stands rather than guessing a release.
+		batch := &stubBatch{next: live, text: text}
+		hooks := &arbiterHooks{}
+		tool := stubToolWithHooks(batch, hooks)
+		bindAndArm(t, tool, hooks)
+
+		tool.ScopeFinished("scope:sub-a")
+		if hooks.releases != 0 {
+			t.Errorf("releases = %d, want 0: the trigger must not fire for a batch it cannot question", hooks.releases)
+		}
+	})
+
+	t.Run("a closed tool does not release twice", func(t *testing.T) {
+		batch := &settledStubBatch{stubBatch: &stubBatch{next: live, text: text}, settled: true}
+		hooks := &arbiterHooks{}
+		tool := stubToolWithHooks(batch, hooks)
+		bindAndArm(t, tool, hooks)
+
+		tool.Close()
+		if hooks.releases != 1 {
+			t.Fatalf("releases after Close = %d, want 1", hooks.releases)
+		}
+		tool.ScopeFinished("scope:sub-a")
+		if hooks.releases != 1 {
+			t.Errorf("releases = %d, want 1: teardown already released, so a late notification finds nothing armed", hooks.releases)
+		}
+	})
+
+	// The documented pattern — "call with no decisions until done is true" — has
+	// to keep working, and it now arrives AFTER an automatic release rather than
+	// being the only way to get one. It re-arms the routing for its own tick and
+	// releases again on the way out; no error, no refusal.
+	t.Run("the explicit final call after an auto-release is idempotent", func(t *testing.T) {
+		done := false
+		batch := &settledStubBatch{
+			stubBatch: &stubBatch{
+				next: func(context.Context, []supervisionapi.Decision) (supervisionapi.TickResult, error) {
+					return supervisionapi.TickResult{Done: done}, nil
+				},
+				text: text,
+			},
+			settled: true,
+		}
+		hooks := &arbiterHooks{}
+		tool := stubToolWithHooks(batch, hooks)
+		bindAndArm(t, tool, hooks)
+
+		tool.ScopeFinished("scope:sub-a")
+		if hooks.releases != 1 {
+			t.Fatalf("releases = %d, want 1", hooks.releases)
+		}
+
+		done = true
+		res, err := executeSupervise(t, tool, `{}`)
+		if err != nil {
+			t.Fatalf("Execute after an auto-release: %v (the final call must be optional, not refused)", err)
+		}
+		if !res.Done {
+			t.Error("Done = false, want true: the final call still reports the batch's state")
+		}
+		if hooks.arms != 2 {
+			t.Errorf("arms = %d, want 2: the final call re-arms the routing for its own tick", hooks.arms)
+		}
+		if hooks.releases != 2 {
+			t.Errorf("releases = %d, want 2: a done:true tick releases through the same path", hooks.releases)
+		}
+	})
+}
+
+// TestSuperviseTool_AutoReleaseEndToEnd pins the trigger against the REAL
+// registry, the REAL scope tree and the REAL batch, wired the way the
+// composition root wires them (Registry.SetFinishHook(tool.ScopeFinished) beside
+// the batch's Arm/Release pair).
+//
+// It is the acceptance test for the bug: the orchestrator ticks once and then
+// walks away — no further supervise call — and the routing still comes back to
+// direct delivery as the workers finish, at exactly the point the last one does.
+// The mid-batch case is the control: while a sibling is live the routing stays
+// armed, so nothing about supervision changes for workers that are still running.
+func TestSuperviseTool_AutoReleaseEndToEnd(t *testing.T) {
+	f := newSuperviseFixture(t)
+	root := f.root("root")
+	worker := f.fork(root, "sub-a")
+	sibling := f.fork(root, "sub-b")
+	f.runs.Register(root, steerRun())
+	f.runs.Register(worker, steerRun())
+	f.runs.Register(sibling, steerRun())
+
+	hooks := &arbiterHooks{}
+	tool := f.toolWithHooks(root, hooks)
+	f.runs.SetFinishHook(tool.ScopeFinished)
+
+	if _, err := executeSupervise(t, tool, `{}`); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if hooks.arms != 1 || hooks.releases != 0 {
+		t.Fatalf("arms/releases = %d/%d, want 1/0 after the first tick", hooks.arms, hooks.releases)
+	}
+
+	// One worker finishes: the batch is still driving its sibling, so the
+	// routing stays armed and firings keep queuing for the next tick.
+	f.runs.Unregister(worker)
+	if hooks.releases != 0 {
+		t.Fatalf("releases = %d with a worker still live, want 0: a mid-batch completion must not release the routing", hooks.releases)
+	}
+
+	// The last worker finishes. Nothing calls the tool — the registry's finish
+	// hook is the only actor — and the routing goes back to direct delivery.
+	f.runs.Unregister(sibling)
+	if hooks.releases != 1 {
+		t.Fatalf("releases = %d after the last worker finished, want 1: a finished batch must not hold the rules path", hooks.releases)
+	}
+
+	// The documented pattern still works afterwards: the final call is optional
+	// but not an error, and it reports the state the auto-release already left.
+	res, err := executeSupervise(t, tool, `{}`)
+	if err != nil {
+		t.Fatalf("Execute after the auto-release: %v", err)
+	}
+	if !res.Done {
+		t.Error("Done = false after every worker finished, want true")
+	}
+	if hooks.arms != 2 || hooks.releases != 2 {
+		t.Errorf("arms/releases = %d/%d, want 2/2: the final call re-arms and releases through the same path", hooks.arms, hooks.releases)
+	}
+}

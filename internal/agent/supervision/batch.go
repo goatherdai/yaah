@@ -463,6 +463,61 @@ func (b *Batch) RefreshLive() bool {
 	return len(b.members) > 0
 }
 
+// Settled reports whether every scope this batch was driving has FINISHED —
+// Done answered from a fresh read instead of the cache the last ingest left
+// (yaah-e5ef).
+//
+// It exists for the auto-release trigger, and only for it: a bound batch routes
+// the session's advisory-rule firings into itself, and the routing has to go
+// back to direct delivery when the last worker finishes even if the caller never
+// ticks again. The trigger is the run registry's finish hook (see
+// Registry.SetFinishHook), which fires on the unregistering goroutine — so this
+// must be safe to call from there, concurrently with a tick, and it must not be
+// the question "is the batch Done" that a tick asks: Done is about the snapshot
+// the LAST tick ingested, and that cache is exactly what stops being refreshed
+// once the caller walks away.
+//
+// Two reads, cheapest first, and the second one is the verdict:
+//
+//   - the cached membership is filtered through the registry, so a worker still
+//     live in it short-circuits to false without touching the snapshot source;
+//   - the surviving answer is confirmed against a FRESH snapshot, because the
+//     cache is only as fresh as the last ingest: a worker dispatched after it is
+//     not in the cache at all, and releasing on the cached answer alone would
+//     hand the rules engine back to direct delivery with a live worker still
+//     running (the semantics this trigger must not change, yaah-e5ef criterion
+//     4). The snapshot is the same read the next tick would make, and it is a
+//     poll of the same membership rule (live, non-root), so "settled" here and
+//     "Done" there cannot disagree.
+//
+// It never mutates the batch: a caller that ticks again afterwards finds its own
+// state exactly as it left it. A batch with no ingest yet reports false — with
+// no membership read it cannot claim the workers it was bound for are finished,
+// and the conservative answer is the one that leaves routing armed while a call
+// still owns it.
+func (b *Batch) Settled() bool {
+	if b == nil {
+		return false
+	}
+	b.mu.Lock()
+	ingested := b.ingested
+	cachedLive := false
+	for scopeID := range b.members {
+		// Lock order: Batch.mu before Registry.mu, never the other way round
+		// (see the Batch struct comment) — and no registry path calls a
+		// batch, so this cannot cycle back.
+		if b.runs == nil || b.runs.Has(scopeID) {
+			cachedLive = true
+			break
+		}
+	}
+	b.mu.Unlock()
+	if !ingested || cachedLive {
+		return false
+	}
+	return len(membersOf(b.takeSnapshot(), b.cfg.rootScopes())) == 0
+}
+
 // SnapshotText renders the LAST INGESTED snapshot as meta-agent prompt text
 // (design §4.3), threading the batch's own per-scope ages and the previous
 // render's labels so a worker keeps its name across ticks. It stores the

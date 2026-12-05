@@ -269,6 +269,13 @@ type Registry struct {
 	// settle. It is a value so a zero Registry still records safely, and it
 	// carries its own mutex — nothing here takes r.mu to append.
 	records interventionLog
+	// finishHook, when set, is told that a run reached a TERMINAL state — the
+	// entry left the live map, so nothing will execute under the scope again
+	// (until a successor registers). It is what lets a bound supervise batch
+	// learn that its last worker finished without the caller ticking it
+	// (yaah-e5ef, see SetFinishHook). Guarded by mu like everything else; a
+	// nil hook is the memory-only wiring.
+	finishHook func(scopeID string)
 	// now stamps FinishedAt. A field, not a direct time.Now call, so a
 	// test can pin the clock without a sleep.
 	now func() time.Time
@@ -315,12 +322,17 @@ func (r *Registry) Register(scopeID string, entry Run) {
 // ErrNoRun for it exactly as before.
 func (r *Registry) Unregister(scopeID string) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	entry, ok := r.runs[scopeID]
-	if !ok {
-		return
+	if ok {
+		r.unregisterLocked(scopeID, entry)
 	}
-	r.unregisterLocked(scopeID, entry)
+	r.mu.Unlock()
+	// Outside the lock, and only for a registration that actually left the
+	// live map: re-unregistering a finished scope is not a second terminal
+	// transition.
+	if ok {
+		r.notifyFinished(scopeID)
+	}
 }
 
 // unregisterLocked moves a live entry to the bounded finished tail.
@@ -335,6 +347,48 @@ func (r *Registry) unregisterLocked(scopeID string, entry *run) {
 	if over := len(r.finished) - maxFinishedRuns; over > 0 {
 		r.finished = r.finished[over:]
 	}
+}
+
+// SetFinishHook installs the session's terminal-transition hook (nil removes
+// it): fn is called with a scope's ID after its run leaves the live map — a
+// worker FINISHING, never a successor replacing it (a Register swaps the entry
+// and the stale loop's generation-checked unregister is then a no-op, so a
+// redirect handoff is not a terminal transition).
+//
+// It exists for one caller with one question (yaah-e5ef): a bound supervise
+// batch routes the session's advisory-rule firings into itself, and its routing
+// must go back to direct delivery the moment every worker it drives has
+// finished — not one supervise call later, which the orchestrator owes only if
+// it remembers. Watching the registry is what makes "the last worker finished"
+// observable to something that is not the batch: the batch only learns its
+// membership when it INGESTS a snapshot, and ingesting is exactly the tick the
+// caller has stopped making.
+//
+// The hook is called OUTSIDE r.mu and SYNCHRONOUSLY on the unregistering
+// goroutine (a run's deferred teardown, normally). Both are load-bearing: a
+// caller answering "is anything still live" reads this registry back, so
+// calling it under the lock deadlocks it, and the hook must therefore be cheap
+// or it delays the run's teardown. Safe to call at any time, and safe to call
+// with the field's own readers racing it — both sides take mu.
+func (r *Registry) SetFinishHook(fn func(scopeID string)) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.finishHook = fn
+}
+
+// notifyFinished calls the session's finish hook, if one is installed. Callers
+// call it AFTER unregistering and after releasing r.mu, never from under it.
+func (r *Registry) notifyFinished(scopeID string) {
+	r.mu.Lock()
+	hook := r.finishHook
+	r.mu.Unlock()
+	if hook == nil {
+		return
+	}
+	hook(scopeID)
 }
 
 // Generation reports the generation of the scope's live registration —
@@ -370,12 +424,14 @@ func (r *Registry) Generation(scopeID string) (uint64, bool) {
 // for existing callers.
 func (r *Registry) UnregisterGeneration(scopeID string, gen uint64) bool {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	entry, ok := r.runs[scopeID]
 	if !ok || entry.gen != gen {
+		r.mu.Unlock()
 		return false
 	}
 	r.unregisterLocked(scopeID, entry)
+	r.mu.Unlock()
+	r.notifyFinished(scopeID)
 	return true
 }
 

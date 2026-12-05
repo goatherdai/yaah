@@ -156,9 +156,13 @@ dispatch envelope and the trace.
 
 Two instructions in that doc protect against the loop being abandoned: do not
 intervene on a worker acted on in the last tick or two, and keep calling
-`supervise` with no decisions until `done` is true, because the advisory-rule
-queue stays armed while a batch is bound. With `policy: headless` the host runs
-this loop instead and no `supervise` tool is registered.
+`supervise` with no decisions until `done` is true. The second is now a
+convenience rather than a correctness requirement: the batch's advisory-rule
+queue is armed while supervised workers are LIVE, and it is released
+automatically — back to direct delivery — as soon as the last of them finishes,
+so an abandoned batch stops holding the rules path at the same point a
+`done: true` call would release it. With `policy: headless` the host runs this
+loop instead and no `supervise` tool is registered.
 See [supervisor-policy-design.md](./supervisor-policy-design.md) §4.7–4.9.
 
 ## What a sub-agent is told

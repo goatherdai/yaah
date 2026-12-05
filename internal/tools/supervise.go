@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 
@@ -137,9 +138,23 @@ type SuperviseBinding struct {
 	// when it binds and again after every Release.
 	Arm func()
 	// Release restores the rules engine's direct delivery. The tool calls it
-	// once a tick reports Done (the loop has nothing left to drive) and
-	// re-arms on the next call if that batch is reused.
+	// once a tick reports Done (the loop has nothing left to drive), when a
+	// call is cancelled or fails, and — without any call at all — from the
+	// auto-release trigger once every supervised worker has finished
+	// (ScopeFinished, yaah-e5ef). Re-armed on the next call if that batch is
+	// reused.
 	Release func()
+}
+
+// settledBatch is the OPTIONAL batch capability the auto-release trigger needs
+// (yaah-e5ef): "has every worker this batch was driving finished?". It is an
+// optional interface, not a third method on SuperviseBatch, because the tick
+// path never asks it — the trigger asks it — and a batch that cannot answer
+// simply keeps the pre-e5ef lifetime (routing released by a done:true call or by
+// teardown). *supervision.Batch implements it; see its Settled for why the
+// question is answered from a fresh read rather than the last ingest.
+type settledBatch interface {
+	Settled() bool
 }
 
 // SuperviseBatchFactory builds the batch bound to one calling scope. The
@@ -551,9 +566,13 @@ func (t *SuperviseTool) end(release bool) {
 // The mid-session case is the one Close cannot reach: a model that abandons the
 // loop while the session stays open leaves the routing armed until the session
 // ends, because nothing here is time-based (a staleness release would need a
-// clock seam this tool does not own). That is why the tool doc states it to the
-// model: while a batch is bound, the rules path is only as reliable as the loop
-// calling this tool.
+// clock seam this tool does not own). The COMPLETION half of that case no longer
+// needs anyone to act: ScopeFinished releases the routing as soon as the last
+// supervised worker reaches a terminal state (yaah-e5ef), so abandonment costs
+// queued firings only while workers are still live — and a live worker is a
+// reason for firings to be delivered, not a reason to leave them stranded. That
+// is why the tool doc now states the remaining caveat and not a required final
+// call.
 //
 // It releases the routing and nothing else: it does not wait for an in-flight
 // call (the flight holds no lock across a tick, so there is nothing to wait on)
@@ -567,6 +586,54 @@ func (t *SuperviseTool) Close() {
 	defer t.mu.Unlock()
 	t.releaseLocked()
 	t.closed = true
+}
+
+// ScopeFinished is the batch-completion auto-release trigger (yaah-e5ef). The
+// session's run registry calls it — Registry.SetFinishHook — whenever a run
+// reaches a terminal state, whatever the orchestrator is doing: it is the one
+// place that learns a worker finished without the caller ticking, which is what
+// makes this work for a loop the caller WALKED AWAY from.
+//
+// That was the defect the trigger closes. The tool releases the routing on a
+// done:true call and on teardown, and both of those need the orchestrator to act:
+// a model that moved on to other work, blocked on wait_for, or ended its turn
+// left the rules engine routed into a batch nobody ticked, so advisory firings
+// queued (maxQueuedRules, dropping the newest past 64) and were never delivered —
+// a finished batch holding the session's rules path hostage. Now the last
+// worker's completion releases it, mirroring exactly what a done:true call does:
+// the SAME releaseLocked, so there is one disarm path and not two.
+//
+// Idempotent and race-safe by construction: the release rides the tool's own
+// mutex with the armed flag, so a concurrent Execute that re-arms (begin) and
+// this handler cannot interleave — whoever holds the lock first decides, and a
+// second notification for the same batch finds armed false and does nothing. The
+// explicit final call the doc used to require still works and is now merely
+// optional: it re-arms the routing for its own tick and reports done, which is
+// the same state the auto-release left it in.
+//
+// The mutex is held across Settled on purpose. That call reads the run registry
+// and, only when the cached membership says the batch is over, polls one
+// snapshot — so the cost is paid once per batch, on the finish path, and the
+// alternative (check, unlock, then release) would let a concurrent begin re-arm
+// in the window and then have this handler detach the arbiter of a call that is
+// still ticking (the same race end's single critical section exists for).
+func (t *SuperviseTool) ScopeFinished(scopeID string) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed || !t.armed || t.batch == nil {
+		return
+	}
+	settled, ok := t.batch.(settledBatch)
+	if !ok || !settled.Settled() {
+		// A worker is still live, or the batch cannot answer the question:
+		// interruption semantics while jobs are live are untouched.
+		return
+	}
+	slog.Info("supervise: every supervised worker finished, so the advisory-rules routing is back on direct delivery", "scope", scopeID)
+	t.releaseLocked()
 }
 
 // armLocked routes the rules engine into the bound batch, if it is not

@@ -2015,3 +2015,103 @@ func TestBatch_NilRegistryAndNilSource(t *testing.T) {
 		}
 	})
 }
+
+// TestBatch_SettledPinsTheAutoReleaseRead pins what the auto-release trigger
+// asks (yaah-e5ef): "has every scope this batch was driving finished?", answered
+// from a FRESH read rather than the cache the last ingest left — because the
+// caller who walked away stopped refreshing that cache, which is the whole
+// reason the trigger exists.
+//
+// The subtests that matter are the two edges: a batch that has never ingested
+// cannot claim its workers are done (it has read no membership), and a worker
+// dispatched AFTER the last ingest is not in the cached membership at all — so a
+// cached-only answer would release the routing with a live worker running, which
+// is the intervention semantics this change must not touch.
+func TestBatch_SettledPinsTheAutoReleaseRead(t *testing.T) {
+	t.Run("no ingest yet", func(t *testing.T) {
+		h := newBatchHarness(t, BatchConfig{})
+		h.src.set(agentSnap("scope:a", true))
+		if h.batch.Settled() {
+			t.Error("Settled = true before the first ingest, want false: no membership has been read")
+		}
+	})
+
+	t.Run("a member is still live", func(t *testing.T) {
+		h := newBatchHarness(t, BatchConfig{})
+		h.src.set(agentSnap("scope:a", true), agentSnap("scope:b", true))
+		h.run("scope:a")
+		h.run("scope:b")
+		if res := h.next(); res.Done {
+			t.Fatal("Done = true with two live workers, want false")
+		}
+		if h.batch.Settled() {
+			t.Error("Settled = true with two live workers, want false")
+		}
+		// One finishes: still supervised, so still routed.
+		h.src.set(agentSnap("scope:a", false), agentSnap("scope:b", true))
+		h.runs.Unregister("scope:a")
+		if h.batch.Settled() {
+			t.Error("Settled = true with a live worker left, want false")
+		}
+	})
+
+	t.Run("every member finished", func(t *testing.T) {
+		h := newBatchHarness(t, BatchConfig{})
+		h.src.set(agentSnap("scope:a", true))
+		h.run("scope:a")
+		if res := h.next(); res.Done {
+			t.Fatal("Done = true with a live worker, want false")
+		}
+		h.src.set(agentSnap("scope:a", false))
+		h.runs.Unregister("scope:a")
+		if !h.batch.Settled() {
+			t.Error("Settled = false after every worker finished, want true")
+		}
+	})
+
+	// The cached-membership trap: a sibling dispatched after the last ingest is
+	// absent from the cache, so the cheap read says "nothing of mine is live"
+	// while the worker is very much running. The fresh snapshot is what makes
+	// this false.
+	t.Run("a worker dispatched after the last ingest", func(t *testing.T) {
+		h := newBatchHarness(t, BatchConfig{})
+		h.src.set(agentSnap("scope:a", true))
+		h.run("scope:a")
+		h.next()
+
+		h.src.set(agentSnap("scope:a", false), agentSnap("scope:b", true))
+		h.run("scope:b") // registered after the ingest: not in the batch's cache
+		h.runs.Unregister("scope:a")
+
+		if h.batch.Settled() {
+			t.Error("Settled = true while a worker dispatched after the last ingest is live, want false")
+		}
+	})
+
+	t.Run("the root is not a member", func(t *testing.T) {
+		h := newBatchHarness(t, BatchConfig{RootScopeID: "scope:root"})
+		h.src.set(agentSnap("scope:root", true))
+		h.runRootLike("scope:root")
+		if res := h.next(); !res.Done {
+			t.Fatal("Done with only the root live = false, want true")
+		}
+		if !h.batch.Settled() {
+			t.Error("Settled = false with only the root live, want true: the root is never a batch member")
+		}
+	})
+
+	// Settled must not mutate the batch: a caller that ticks after an
+	// auto-release finds its own state untouched, so the next tick's Done still
+	// comes from the ingest and not from this read.
+	t.Run("it does not consume a tick", func(t *testing.T) {
+		h := newBatchHarness(t, BatchConfig{})
+		h.src.set(agentSnap("scope:a", true))
+		h.run("scope:a")
+		h.next()
+		before := h.batch.Tick()
+		_ = h.batch.Settled()
+		if got := h.batch.Tick(); got != before {
+			t.Errorf("Tick() = %d after Settled, want %d: the trigger must not advance the loop", got, before)
+		}
+	})
+}
