@@ -1061,6 +1061,9 @@ func TestVerifyWorktreeRootIdentityRefusesSwappedRoot(t *testing.T) {
 	})
 
 	t.Run("path replaced by a different directory after the open", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows locks an open directory against rename, so the replaced-after-open state cannot be created while the handle is open; the gate is still pinned on Windows by the different-directory and vanished-path cases")
+		}
 		base := t.TempDir()
 		owned := filepath.Join(base, "wt")
 		outsider := filepath.Join(base, "outside")
