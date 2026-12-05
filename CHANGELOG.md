@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.263.0](https://github.com/goatherdai/yaah/compare/v0.262.1...v0.263.0) (2026-12-05)
+
+
+### Features
+
+* **proposal:** residue ledger on eviction + read-only residue surface (yaah-8esy PR-B) ([#664](https://github.com/goatherdai/yaah/issues/664)) ([7121612](https://github.com/goatherdai/yaah/commit/71216124488fd69906736e729d75dd977f1f8b45))
+
 ## [0.262.1](https://github.com/goatherdai/yaah/compare/v0.262.0...v0.262.1) (2026-12-04)
 
 
