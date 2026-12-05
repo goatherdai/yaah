@@ -544,3 +544,28 @@ func TestHTTPTool_BinaryBodyRoundTrips(t *testing.T) {
 		})
 	}
 }
+
+// TestHTTPTool_UTF8WithoutCharsetUnchanged pins the windows-1252
+// fallback bug (Robin r3): a textual body with no charset parameter and
+// non-ASCII UTF-8 content must reach the result as the original UTF-8
+// bytes. Handing undeclared bodies to charset.NewReader makes x/net's
+// fallback decode them as windows-1252, turning "café" into "café"
+// mojibake.
+func TestHTTPTool_UTF8WithoutCharsetUnchanged(t *testing.T) {
+	const payload = `{"name":"café","city":"Zürich"}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(payload))
+	}))
+	defer srv.Close()
+
+	ht := &HTTPTool{}
+	result, err := ht.Execute(context.Background(), `{"url":"`+srv.URL+`"}`)
+	if err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	body := result[strings.LastIndex(result, "\n\n")+2:]
+	if !strings.Contains(body, `"name": "café"`) || !strings.Contains(body, `"city": "Zürich"`) {
+		t.Errorf("valid UTF-8 without a declared charset was rewritten:\n%s", body)
+	}
+}

@@ -319,3 +319,24 @@ func TestWebFetch_BinaryBodyRoundTrips(t *testing.T) {
 		})
 	}
 }
+
+// TestWebFetch_UTF8WithoutCharsetUnchanged pins the windows-1252 fallback
+// bug (Robin r3) on the webfetch side of the shared reader: a non-HTML
+// body with no charset parameter and non-ASCII UTF-8 content is returned
+// verbatim, not decoded as windows-1252.
+func TestWebFetch_UTF8WithoutCharsetUnchanged(t *testing.T) {
+	const payload = `{"name":"café","city":"Zürich"}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(payload))
+	}))
+	defer srv.Close()
+
+	out, err := (&WebFetchTool{}).Execute(context.Background(), `{"url":"`+srv.URL+`","format":"text"}`)
+	if err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	if strings.TrimSpace(out) != payload {
+		t.Errorf("valid UTF-8 without a declared charset was rewritten:\n got %q\nwant %q", out, payload)
+	}
+}
