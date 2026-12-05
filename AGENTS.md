@@ -91,6 +91,7 @@ yaah/
 │   ├── pubsub/                  # typed event broker
 │   ├── repl/                    # REPL history, slash commands, colors
 │   ├── reportpage/              # byte-window paging for retained dispatch reports
+│   ├── residue/                 # per-repo janitor residue ledger (deleted-session worktree provenance)
 │   ├── retention/               # owner-scoped session eviction + GC sweep ordering
 │   ├── rolefile/                # role frontmatter parsing/validation
 │   ├── runs/                    # protocol-neutral run record (MCP serve, A2A)

@@ -286,8 +286,10 @@ func runACPServe(cmd *cobra.Command, args []string) error {
 	}
 	defer reg.Close()
 	// Kernel-first deletion: session/delete evicts the session's trace
-	// paths before the state cascade (docs/retention-gc.md §5).
-	reg.WithEvictor(retention.NewEvictor(cfg.Agent.Default.TraceStoreConfig()))
+	// paths before the state cascade (docs/retention-gc.md §5), copying the
+	// recorded worktree addresses into the repository's residue ledger first
+	// so `yaah janitor run` can still reclaim them (yaah-8esy PR-B).
+	reg.WithEvictor(retention.NewEvictor(cfg.Agent.Default.TraceStoreConfig()).WithResidueRepo(retainedRepoPath(cfg)))
 
 	srv := acp.NewServer(
 		newACPAgentSession,

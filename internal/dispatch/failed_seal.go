@@ -33,6 +33,16 @@ func failedSealHasWorkspaceSeed(h *goatherd.FailedSeal) bool {
 // without workspace state ForkFromFailedSeal refuses the fork. Only discard
 // is advertised when either is missing.
 func sealFailedVerbs(h *goatherd.FailedSeal) []string {
+	// A stale handle (its worktree drifted since the artifact was recorded) or
+	// one the runtime flagged transcript-invalid is refused by
+	// ForkFromFailedSeal, so recover/continue would advertise a fork that
+	// cannot happen. Such a handle can still carry a valid non-empty
+	// transcript AND a workspace seed, so the conversation/seed gates below
+	// would let it through — the stale/invalid check must come first, and it
+	// must be discard-only (yaah-8esy PR-B review HIGH).
+	if h == nil || h.Stale || h.TranscriptInvalid {
+		return []string{"discard"}
+	}
 	// Transcript is the raw JSON encoding of the captured messages, so
 	// byte length lies: the encoding of an EMPTY conversation (`[]`) is
 	// non-empty. The decoded message count is the same truth the
@@ -56,19 +66,21 @@ func markSealFailedEnvelope(env *proposalEnvelope, h *goatherd.FailedSeal) {
 	env.ProposalID = h.ArtifactID
 	env.Next = sealFailedVerbs(h)
 	env.FailureClass = FailureClassSealFailed
-	// Recoverable conversation = decoded messages, not transcript bytes
-	// (`[]` must not be advertised for recovery — review finding 7).
-	var recovered []json.RawMessage
-	if failedSealHasWorkspaceSeed(h) && json.Unmarshal(h.Transcript, &recovered) == nil && len(recovered) > 0 {
+	// Advertise the recovery path only when a re-run verb is actually offered.
+	// A stale or transcript-invalid handle carries a conversation and a
+	// workspace seed but is still discard-only (the runtime refuses the fork),
+	// so recovery text keyed on those fields alone would contradict env.Next.
+	// For a fresh handle the two conditions coincide.
+	if hasVerb(env.Next, "recover") {
 		env.Recovery = &ResultRecovery{
 			Recommended: "inspect the failed-seal proposal with proposal show, then recover it or discard it explicitly; do not auto-redispatch",
 		}
 		env.Notes = trimResult("worktree and conversation retained for recovery; discard explicitly to abandon them")
 	} else {
 		env.Recovery = &ResultRecovery{
-			Recommended: "inspect the failed-seal proposal with proposal show; it cannot be recovered (no usable workspace seed or conversation), so discard it explicitly",
+			Recommended: "inspect the failed-seal proposal with proposal show; it cannot be recovered, so discard it explicitly",
 		}
-		env.Notes = trimResult("worktree retained; the artifact has no usable workspace seed or conversation, so only discard is available")
+		env.Notes = trimResult("worktree retained; the artifact cannot be re-run — no usable workspace seed or conversation, or its worktree drifted / transcript is invalid — so only discard is available")
 	}
 }
 
@@ -97,7 +109,17 @@ func newFailedSealProposal(h *goatherd.FailedSeal, mgr *goatherd.ScopeManager, r
 	var transcript []types.Message
 	if len(h.Transcript) > 0 {
 		if err := json.Unmarshal(h.Transcript, &transcript); err != nil {
-			return nil, fmt.Errorf("failed-seal artifact %s: decode transcript: %w", h.ArtifactID, err)
+			// A handle the runtime itself flagged as transcript-invalid (or
+			// drifted) is still an artifact on disk. Its conversation is
+			// unusable either way — sealFailedVerbs answers discard-only for a
+			// handle with no decodable conversation — so carry it with no
+			// transcript rather than dropping the artifact out of the registry
+			// altogether, where proposal list could never show it and discard
+			// could never dispose of it (yaah-8esy PR-B).
+			if !h.TranscriptInvalid && !h.Stale {
+				return nil, fmt.Errorf("failed-seal artifact %s: decode transcript: %w", h.ArtifactID, err)
+			}
+			transcript = nil
 		}
 	}
 	workdir := ""
@@ -199,28 +221,25 @@ func clearFailedSealArtifact(ctx context.Context, mgr *goatherd.ScopeManager, re
 }
 
 // loadFailedSealProposals rehydrates handles after a restart. Handles whose
-// transcript failed verification or whose worktree drifted are skipped: the
-// runtime refuses to fork them, so surfacing them as recoverable would be a
-// lie. They remain inspectable through the runtime API.
+// transcript failed verification or whose worktree drifted are registered too,
+// but only as discard-only entries: the runtime refuses to fork them, so
+// sealFailedVerbs advertises discard alone (no recover/continue), and a
+// warning still names them at startup. Leaving them out of the registry made a
+// retained artifact — and the worktree with it — invisible to proposal list and
+// unreclaimable through the agent surface, which is the residue this closes
+// (yaah-8esy PR-B).
 func loadFailedSealProposals(reg *ProposalRegistry, mgr *goatherd.ScopeManager, rt RetainedRuntime) []string {
 	var warnings []string
 	for _, h := range mgr.FailedSeals() {
-		if h.Stale || h.TranscriptInvalid {
-			// TODO(yaah-8esy PR-B): surface these unrecoverable-but-existing
-			// handles as discard-only entries in proposal list (where the
-			// artifact is inspectable), so they are discoverable rather than
-			// only a startup warning. Deferred from PR-A to keep this PR's
-			// diff to the honesty fixes; the handle stays on disk until then.
-			warnings = append(warnings, fmt.Sprintf("failed-seal artifact %s is not recoverable (stale=%v, transcript_invalid=%v)", h.ArtifactID, h.Stale, h.TranscriptInvalid))
-			continue
-		}
 		var meta retainedProposalMeta
 		if len(h.Metadata) > 0 {
 			_ = json.Unmarshal(h.Metadata, &meta)
 		}
 		// Ownership must be established before importing a handle from the
 		// trace: a session mismatch, or an unknown session paired with a
-		// different root scope, means this is another session's work.
+		// different root scope, means this is another session's work. The check
+		// runs for stale handles too — being unrecoverable does not make an
+		// artifact ours to show.
 		if rt.SessionID != "" && meta.SessionID != "" && meta.SessionID != rt.SessionID {
 			continue
 		}
@@ -242,6 +261,9 @@ func loadFailedSealProposals(reg *ProposalRegistry, mgr *goatherd.ScopeManager, 
 			p.parentID = rt.RootScopeID
 		}
 		reg.add(p)
+		if h.Stale || h.TranscriptInvalid {
+			warnings = append(warnings, fmt.Sprintf("failed-seal artifact %s is not recoverable (stale=%v, transcript_invalid=%v); listed for discard", h.ArtifactID, h.Stale, h.TranscriptInvalid))
+		}
 	}
 	return warnings
 }

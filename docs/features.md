@@ -215,7 +215,9 @@ traces use their synthetic owner IDs; `rebuild sub-<role>-...` works the same
 way and the owner mapping stays in `trace_owners`.
 
 The two stores are not replicas: `state.db` is the active/resume/search model
-while `trace.db` is append-only evidence and recovery. Their intentional
+while `trace.db` is append-only evidence and recovery — a session delete's
+owner-scoped eviction (which tombstones the deleted owners' paths rather than
+rewriting them) is the one exception. Their intentional
 overlap, fidelity limits, and deletion semantics are documented in
 [storage.md](./storage.md).
 

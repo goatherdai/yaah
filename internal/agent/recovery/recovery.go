@@ -170,7 +170,7 @@ func Recover(ctx context.Context, store *kerneltrace.SQLiteTraceStore, repoPath 
 		}
 		return repoPath
 	}
-	paths, err := scanWorktreePaths(ctx, store, repoPath, repoFor)
+	paths, err := scanWorktreePaths(ctx, store, repoPath, repoFor, nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -333,7 +333,11 @@ func Recover(ctx context.Context, store *kerneltrace.SQLiteTraceStore, repoPath 
 // entry — the exact "a worktree the trace cannot find is an orphan
 // recovery would never list" failure this design fights — and fails the
 // recovery loudly rather than being skipped.
-func scanWorktreePaths(ctx context.Context, store *kerneltrace.SQLiteTraceStore, trustedRepo string, repoFor func(string, string) string) (map[string]worktreeInfo, error) {
+//
+// only, when non-nil, restricts the scan to those owner IDs: unrelated records
+// are skipped rather than read into the map (the eviction's residue write knows
+// exactly which owners it is about to evict). A nil only scans every owner.
+func scanWorktreePaths(ctx context.Context, store *kerneltrace.SQLiteTraceStore, trustedRepo string, repoFor func(string, string) string, only map[string]bool) (map[string]worktreeInfo, error) {
 	paths := make(map[string]worktreeInfo)
 
 	forks, err := kerneltrace.ScanRecordsBySchema(ctx, store, goatherd.SchemaScopeForked)
@@ -345,6 +349,9 @@ func scanWorktreePaths(ctx context.Context, store *kerneltrace.SQLiteTraceStore,
 		path, _ := rec.Payload["sandbox_path"].(string)
 		if child == "" || path == "" {
 			continue // shared forks and unaddressed children have no record to read
+		}
+		if only != nil && !only[child] {
+			continue // not a candidate owner
 		}
 		paths[child] = worktreeInfo{path: path, repo: repoFor(child, path)}
 	}
@@ -363,6 +370,9 @@ func scanWorktreePaths(ctx context.Context, store *kerneltrace.SQLiteTraceStore,
 		if child == "" || path == "" {
 			continue
 		}
+		if only != nil && !only[child] {
+			continue // not a candidate owner
+		}
 		if _, covered := paths[child]; covered {
 			continue // the current-ref record owns this child
 		}
@@ -374,6 +384,9 @@ func scanWorktreePaths(ctx context.Context, store *kerneltrace.SQLiteTraceStore,
 		return nil, fmt.Errorf("scan worktree records: %w", err)
 	}
 	for _, rec := range records {
+		if only != nil && !only[rec.OwnerID] {
+			continue // not a candidate owner
+		}
 		if _, covered := paths[rec.OwnerID]; covered {
 			continue // the kernel record owns this child
 		}
@@ -385,6 +398,69 @@ func scanWorktreePaths(ctx context.Context, store *kerneltrace.SQLiteTraceStore,
 		paths[rec.OwnerID] = worktreeInfo{path: path, repo: repo}
 	}
 	return paths, nil
+}
+
+// RecordedWorktree is one recorded worktree provisioning: the durable
+// address and the repository it was carved from.
+type RecordedWorktree struct {
+	Path string
+	Repo string
+}
+
+// RecordedWorktrees reads every isolated child's recorded worktree address
+// from the trace, keyed by trace owner. It is the same scan recovery itself
+// runs (scanWorktreePaths), with trustedRepo standing in for the per-scope
+// work-unit resolver, so a caller with no scope manager — the session
+// eviction's residue ledger, which must copy these paths BEFORE they are
+// evicted — sees exactly the paths recovery tracks and none it does not.
+//
+// The repository is the trusted one, never anything derived from the path's
+// current occupant: that recorded provenance is what a later delete-time
+// ownership check is made against, and a squatter's self-reported repository
+// would make the check circular (yaah-8esy PR-B). Read-only.
+//
+// SINGLE-REPOSITORY ASSUMPTION: trustedRepo stands in for EVERY owner, so a
+// work-unit child forked from a DIFFERENT repository is recorded under the
+// session repository, not its own. The residue ledger then names the session
+// repo as that worktree's provenance; at reclamation
+// recovery.WorktreeOwnedBy(sessionRepo, path) is false, so the janitor REFUSES
+// it — the SAFE direction (a live or foreign worktree is never deleted), but
+// the directory goes unreclaimed and the refusal reports the wrong reason. The
+// runtime's per-owner repoFor resolver lives on the scope manager and is
+// unavailable here at eviction time, so the resolver cannot be threaded
+// through; this is documented rather than fixed. A same-repo session — the
+// common case — records the correct provenance (yaah-8esy PR-B review).
+func RecordedWorktrees(ctx context.Context, store *kerneltrace.SQLiteTraceStore, trustedRepo string) (map[string]RecordedWorktree, error) {
+	paths, err := scanWorktreePaths(ctx, store, trustedRepo, func(string, string) string { return trustedRepo }, nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]RecordedWorktree, len(paths))
+	for owner, info := range paths {
+		out[owner] = RecordedWorktree{Path: info.path, Repo: info.repo}
+	}
+	return out, nil
+}
+
+// RecordedWorktreesFor is RecordedWorktrees restricted to the given owner IDs:
+// the eviction already knows which owners it is about to evict, so it need not
+// pay a full-trace scan for every other owner's records. The recorded set for
+// the candidate owners is identical to RecordedWorktrees' — only unrelated
+// records are skipped (yaah-8esy PR-B review LOW).
+func RecordedWorktreesFor(ctx context.Context, store *kerneltrace.SQLiteTraceStore, trustedRepo string, owners []string) (map[string]RecordedWorktree, error) {
+	only := make(map[string]bool, len(owners))
+	for _, o := range owners {
+		only[o] = true
+	}
+	paths, err := scanWorktreePaths(ctx, store, trustedRepo, func(string, string) string { return trustedRepo }, only)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]RecordedWorktree, len(paths))
+	for owner, info := range paths {
+		out[owner] = RecordedWorktree{Path: info.path, Repo: info.repo}
+	}
+	return out, nil
 }
 
 // RegisteredWorktreePaths runs git's worktree registry for repoPath

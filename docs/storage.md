@@ -13,7 +13,7 @@ be byte-identical.
 | **Message text** | The active rows the next Run resumes from | A content-bearing transcript mirror, capped at 64KiB per free-text field |
 | **Sub-agent work** | Not persisted | Persisted under a synthetic owner; the parent mapping is in `trace_owners` |
 | **Failure mode** | Writes are debounced; a hard crash can drop buffered rows | Append intents and content facts are durable before the process advances |
-| **Deletion** | `sessions delete` removes session/message rows and stale `trace_owners` rows | No owner-deletion API; facts remain |
+| **Deletion** | `sessions delete` removes session/message rows and stale `trace_owners` rows | Owner-scoped eviction (`EvictOwnerPath`) on `sessions delete`, then GC; shared cited facts survive |
 
 ## What is deliberately duplicated
 
@@ -85,15 +85,65 @@ facts alone. It does not replace a resume: resume still reads `state.db`.
 
 ## Retention and deletion
 
-`yaah sessions delete` currently removes the session, its messages, and stale
-`trace_owners` mappings. It does **not** remove the trace facts for that owner:
-the kernel trace store is append-only and exposes no owner-deletion operation.
+`yaah sessions delete` (and the ACP `session/delete` callback) is a two-store
+operation with a fixed order. First it **evicts** the session's trace owner
+paths — the session's own owner and every sub-agent owner mapped to it in
+`trace_owners` — through the kernel's owner-scoped eviction
+(`EvictOwnerPath`): the affected `path_entries`, owner ordinals and named
+blobs are removed and the owner is tombstoned, so the trace store is no longer
+an append-only bystander to a delete. Then it removes the session, its
+messages, the archive rows and the stale `trace_owners` mappings from
+`state.db`, and finally schedules a trace garbage-collection sweep.
 
-Do not treat session deletion as trace redaction. The trace remains evidence
-for its owner and for supervision/recovery. Retention, redaction, and possible
-deduplication are tracked in `yaah-1e6g`; any future owner-deletion API must
-preserve causal consistency (contexts, frontiers, witnesses) rather than
-deleting rows behind the store's back.
+The order is kernel-first on purpose: a crash between the halves leaves content
+evicted and the session model intact, which is the retryable direction.
+
+**Worktree residue ledger.** A retained dispatch records its worktree only in
+the trace (the fork record's `sandbox_path`), so evicting those paths would
+erase the last address of a directory that may hold the only copy of unmerged
+work. Before evicting, the delete therefore copies each recorded worktree
+address — with the repository it was cut from — into
+`<repo>/.yaah/janitor-residue.json`. `yaah janitor scan` reports those entries
+as `deleted-session-residue` once their owner is gone from the trace, and
+`yaah janitor run` reclaims them only after re-proving ownership and that the
+worktree is still in the age window and no longer live. Deleting a session
+still never tears a worktree down; it only keeps the directory reclaimable.
+The ledger write is best-effort: a failed write logs and the delete proceeds,
+leaving that worktree unreclaimable (the safe direction).
+
+Two scoping rules are deliberate, not gaps:
+
+- **Visibility is unconditional; reclamation is not.** A ledger worktree is
+  reported even while it is still a live, registered git worktree — that
+  visibility is the whole point of the ledger. But `yaah janitor run` refuses
+  a worktree that is still owned *and* registered, so a **registered orphan
+  must be deregistered first** (`git worktree remove`, or the runtime teardown
+  that a normal seal runs) before the sweep will reclaim it. The janitor never
+  auto-deletes a registered worktree: that would risk deleting live work. So
+  an entry can sit at `reclaimable: false` indefinitely until its registration
+  is cleared.
+- **Single-repository assumption.** The evictor records every worktree under
+  the session's `retained_repo_path` (see below), because the per-owner
+  work-unit repo resolver is not available at eviction time. A work-unit child
+  forked from a *different* repository is therefore recorded under the session
+  repository; at reclaim the ownership check against that repo is false, so the
+  janitor refuses it — the safe direction (a live or foreign worktree is never
+  deleted), but the directory goes unreclaimed. A same-repo session, the common
+  case, records the correct provenance.
+
+Where the ledger lands is controlled by `retained_repo_path` (config) — the
+same value `yaah janitor scan` reads the ledger back from. When it is unset,
+`yaah sessions delete` falls back to the current working directory, so a
+delete run from *outside* the repository writes the ledger to the wrong place
+and the scan never sees it. Set `retained_repo_path` explicitly (or run the
+delete from inside the repository) so the write and the read agree.
+
+Do not treat session deletion as full redaction. Eviction makes the session's
+trace content unreachable and reclaimable, but shared records cited by other
+owners survive by design, and contexts/witnesses are reclaimed by the sweep
+rather than by the delete. Retention and redaction policy is tracked in
+`yaah-1e6g`; any future redaction must preserve causal consistency (contexts,
+frontiers, witnesses) rather than deleting rows behind the store's back.
 
 ## Why not one store yet?
 
@@ -106,7 +156,9 @@ legacy:
 - the kernel has no FTS/vector query path, session pagination, or read model
   that `state.db` provides;
 - `state.db` compaction is destructive/rebase-based, while trace is
-  append-only and cut-based;
+  append-only and cut-based — the one exception is a session delete's
+  owner-scoped eviction (`EvictOwnerPath`), which tombstones the deleted
+  owners' paths rather than rewriting anything in place;
 - sub-agent transcripts have no `state.db` home at all.
 
 The realistic future options are a shared content-addressed body store (both
@@ -120,6 +172,7 @@ deferred to the investigation above rather than attempted as a schema merge.
 - Need to **resume or search** a session: `state.db`.
 - Need to know **what happened, in what order, with which authority**, or
   recover an interrupted transcript: `trace.db`.
-- Need to **delete** user data: remove the state session, and treat trace
-  retention as an open item until `yaah-1e6g` lands an owner-deletion/redaction
-  path.
+- Need to **delete** user data: remove the state session with
+  `yaah sessions delete`, which evicts the session's trace owner paths first;
+  treat full trace redaction (records other owners cite) as an open item until
+  `yaah-1e6g` lands.

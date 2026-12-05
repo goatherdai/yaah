@@ -14,6 +14,7 @@
 //	terminal scope + settled proposal + dir on disk → settled-worktree (safe: teardown was missed; the work landed)
 //	settled proposal + unadopted worktree on disk   → stranded-settled (reclaimable once past the age threshold: the work landed, but the scope was never torn down and an unregistered path cannot serve a live scope)
 //	settled/interrupted proposal artifact dir       → proposal-artifact (settled: reclaimable past the age threshold; interrupted apply: reclaim only under force; an open proposal is never touched)
+//	residue-ledger entry, owner gone from the trace  → deleted-session-residue (reclaimable past the age threshold after re-proving ownership and liveness; a worktree STILL registered as a live git worktree is reported but reclaimable:false until it is deregistered; report-only with no recorded repository)
 //	active scope + any proposal state              → unsealed-residue (report-only: the scope is still usable — a settle fact is appended before teardown, so a failed teardown or refused adoption leaves active scopes that must not be reclaimed)
 //	sealed, never settled + dir on disk            → sealed-unsettled (report-only: work lives in the sealed delta, but the proposal may still be applied later)
 //	no proposal facts + dir on disk                → unsealed-residue (report-only: may hold the only copy of unmerged work)
@@ -50,12 +51,21 @@ const (
 	KindSettledWorktree  Kind = "settled-worktree"  // terminal scope, proposal settled — the safe set
 	KindStrandedSettled  Kind = "stranded-settled"  // settled proposal, unadopted worktree on disk — reclaimable past the age threshold
 	KindProposalArtifact Kind = "proposal-artifact" // dir under .yaah/proposals — settled reclaimable age-gated, interrupted force-only
-	KindSealedUnsettled  Kind = "sealed-unsettled"  // sealed, never settled — report-only
-	KindUnsealedResidue  Kind = "unsealed-residue"  // active scope, or no lifecycle facts — report-only
-	KindScratch          Kind = "scratch"           // .yaah-scratch inside a settled worktree
-	KindMissing          Kind = "missing"           // recorded path is gone — informational
-	KindQuarantined      Kind = "quarantined"       // contradictory lifecycle — never touched
-	KindAdopted          Kind = "adopted"           // live scope's worktree — protected
+	// KindDeletedSessionResidue is a worktree named only by the residue ledger:
+	// the session that recorded it was deleted, which evicted the trace path
+	// that addressed it, so recovery can never classify it again. Reclaimable
+	// past the age threshold after the collector re-proves ownership and
+	// liveness; report-only when the ledger recorded no repository. A worktree
+	// that is still a live, REGISTERED git worktree is reported for visibility
+	// but is not reclaimable — it must be deregistered (git worktree remove /
+	// the runtime teardown) before `janitor run` reclaims it.
+	KindDeletedSessionResidue Kind = "deleted-session-residue"
+	KindSealedUnsettled       Kind = "sealed-unsettled" // sealed, never settled — report-only
+	KindUnsealedResidue       Kind = "unsealed-residue" // active scope, or no lifecycle facts — report-only
+	KindScratch               Kind = "scratch"          // .yaah-scratch inside a settled worktree
+	KindMissing               Kind = "missing"          // recorded path is gone — informational
+	KindQuarantined           Kind = "quarantined"      // contradictory lifecycle — never touched
+	KindAdopted               Kind = "adopted"          // live scope's worktree — protected
 )
 
 // ScratchDirName is the confinement redirect directory the tools layer
@@ -80,6 +90,11 @@ type Finding struct {
 	// teardown), so settled state alone never makes it reclaimable.
 	Terminal bool
 	Reason   string
+	// Repo is the repository this residue was carved from, when the
+	// classification knows it: the worktree findings and the residue-ledger
+	// class carry it, and it is what the collector proves ownership against.
+	// Empty on every finding that has no recorded provenance.
+	Repo string
 }
 
 // Report is the scan result: findings plus totals. ReclaimableBytes sums
@@ -243,6 +258,7 @@ func worktreeFinding(index lifecycleIndex, scopeID, path, repo string, size int6
 		Bytes:      size,
 		ModTime:    modTime(path),
 		Terminal:   terminal,
+		Repo:       repo,
 	}
 	switch state {
 	case lifecycleSettled:

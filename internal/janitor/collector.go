@@ -28,6 +28,7 @@ import (
 	shepherdtrace "github.com/goatherdai/goatherd-kernel"
 
 	"github.com/goatherdai/yaah/internal/agent/recovery"
+	"github.com/goatherdai/yaah/internal/residue"
 )
 
 // SweepOptions configures a reclamation run. The zero value reclaims only
@@ -110,6 +111,12 @@ func NewCollector(store *shepherdtrace.SQLiteTraceStore, registry *recovery.Repo
 	if opts.SettledWorktreeAge < 0 {
 		opts.SettledWorktreeAge = 0 // negative is disabled, never "immediate"
 	}
+	if registry == nil {
+		// A caller with no recovery pass (a filesystem-only run, or a read-only
+		// listing over one repository) still gets the artifact and residue-ledger
+		// classes; only the trace-derived worktree buckets are empty.
+		registry = &recovery.Report{}
+	}
 	return &Collector{store: store, registry: registry, repoPath: repoPath, opts: opts, now: now}
 }
 
@@ -123,12 +130,21 @@ func (c *Collector) worktreeEnabled() bool {
 // Targets classifies the safe set into concrete deletions: settled
 // worktrees past the age threshold (never adopted, quarantined, or still
 // live) — both terminal orphans and stranded settled-but-unadopted
-// worktrees — then settled proposal artifact directories, then scratch
-// inside settled worktrees. Orphans and unadopted paths whose repo is
+// worktrees — then deleted-session residue from the residue ledger, then
+// settled proposal artifact directories, then scratch inside settled
+// worktrees. Orphans, unadopted paths and residue entries whose repo is
 // unknown or whose registry lookup fails are skipped — unverifiable
 // provenance never deletes. When worktree reclamation is disabled, only
 // scratch is selected.
 func (c *Collector) Targets(ctx context.Context) ([]SweepTarget, error) {
+	return c.TargetsWithResidue(ctx, nil)
+}
+
+// TargetsWithResidue is Targets with the orphaned-residue ledger entries
+// already resolved by the caller. The read-only scan resolves them once and
+// shares them here, so it does not pay the ledger read and per-entry owner
+// check twice; a nil slice resolves them here (the reclamation run's path).
+func (c *Collector) TargetsWithResidue(ctx context.Context, orphaned []residue.Entry) ([]SweepTarget, error) {
 	// The lifecycle index joins the trace facts; without a trace store (a
 	// filesystem-only reclamation run) there are no worktree facts, but the
 	// proposal-artifact pass below still runs. A nil store yields the zero
@@ -192,6 +208,54 @@ func (c *Collector) Targets(ctx context.Context) ([]SweepTarget, error) {
 	// (yaah-8esy finding 1). Same safe removal path as an orphan.
 	for _, u := range c.registry.Unadopted {
 		consider(u.ScopeID, u.Path, u.Repo, func() int64 { return dirSize(u.Path) }, false)
+	}
+
+	// Deleted-session residue: a worktree whose owning session was deleted, so
+	// the trace path that named it is gone and recovery can never classify it
+	// again (yaah-8esy PR-B). The residue ledger is the surviving provenance,
+	// and it earns the same gates as a stranded settled worktree: a recorded
+	// repository, the age threshold, and a registry/ownership re-check that a
+	// live worktree fails. A worktree that is STILL registered as a live git
+	// worktree is therefore reported by the scan but never selected here — it
+	// must be deregistered (git worktree remove / the runtime teardown) first.
+	//
+	// orphanedResidue returns the ledger entries with no size, so dirSize runs
+	// only after the provenance, age and liveness gates accept one: a tree the
+	// gates reject is not walked (yaah-8esy review LOW).
+	if c.worktreeEnabled() {
+		if orphaned == nil {
+			orphaned = orphanedResidue(ctx, c.store, c.repoPath)
+		}
+		for _, e := range orphaned {
+			if e.Repo == "" {
+				continue // unverifiable provenance never deletes
+			}
+			// Ownership: the CURRENT occupant must still be this repository's
+			// worktree. A path replaced by a plain directory or a squatter is not
+			// owned (removeWorktree refuses it), so selecting it here would make
+			// scan report reclaimable-now what run will not delete (yaah-8esy
+			// PR-B review MEDIUM: scan/run agreement).
+			if !recovery.WorktreeOwnedBy(e.Repo, e.Path) {
+				continue
+			}
+			if !c.opts.Force && c.age(e.Path) < c.opts.SettledWorktreeAge {
+				continue
+			}
+			live, liveErr := c.liveInRegistry(ctx, e.Repo, e.Path)
+			if liveErr != nil || live {
+				continue
+			}
+			if c.opts.MaxWorktrees > 0 && worktreeCount >= c.opts.MaxWorktrees {
+				continue
+			}
+			worktreeCount++
+			targets = append(targets, SweepTarget{
+				Kind: KindDeletedSessionResidue, Path: e.Path, ScopeID: e.Owner, Repo: e.Repo,
+				Bytes: dirSize(e.Path),
+				Reason: "the session that recorded this worktree was deleted, its recorded repository " +
+					e.Repo + " still proves the occupant, and it is past the age threshold and no longer a live worktree",
+			})
+		}
 	}
 
 	// Proposal artifact directories: a settled artifact past the age
@@ -288,12 +352,17 @@ func (c *Collector) Execute(ctx context.Context, targets []SweepTarget) SweepRes
 	for _, t := range targets {
 		var err error
 		switch t.Kind {
-		case KindSettledWorktree, KindStrandedSettled:
+		case KindSettledWorktree, KindStrandedSettled, KindDeletedSessionResidue:
 			err = c.removeWorktree(ctx, t)
 			if err == nil {
 				res.DeletedWorktrees++
 				res.ReclaimedBytes += t.Bytes
 				res.DeletedPaths = append(res.DeletedPaths, t.Path)
+				if t.Kind == KindDeletedSessionResidue {
+					// The ledger named a directory that is now gone; drop the
+					// entry so the next scan does not report a dead path.
+					pruneResidueLedger(c.repoPath, []string{t.Path})
+				}
 			}
 		case KindProposalArtifact:
 			err = c.removeProposalArtifact(t)

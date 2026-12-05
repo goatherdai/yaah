@@ -87,6 +87,7 @@ func TestDangerousActionsAreClassified(t *testing.T) {
 		{"proposal fork", &ProposalTool{}, `{"action":"fork"}`, true},
 		{"proposal show", &ProposalTool{}, `{"action":"show"}`, false},
 		{"proposal list", &ProposalTool{}, `{"action":"list"}`, false},
+		{"proposal residue", &ProposalTool{}, `{"action":"residue"}`, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
