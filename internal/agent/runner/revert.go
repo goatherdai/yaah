@@ -5,11 +5,19 @@ package runner
 // the pre-run snapshot a rollback restores, and the rollback itself.
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
+	goatherdsandbox "github.com/goatherdai/goatherd-runtime/sandbox"
 )
 
 // revertOwnsSandbox reports whether the dispatch's sub-agent scope owns
@@ -44,8 +52,25 @@ func revertCanRollBack(subScope *goatherd.Scope, captured bool) bool {
 // ok stays false and the adoption loop surfaces a note instead of failing
 // the run.
 type preRunCapture struct {
-	scope     *goatherd.Scope
-	state     kerneltrace.WorkspaceState
+	scope *goatherd.Scope
+	state kerneltrace.WorkspaceState
+	// ignored names the git-ignored paths the isolated worktree held when
+	// the capture was taken (ignoredKey form). The runtime's Apply
+	// deliberately preserves ignored content — its CleanPolicy covers the
+	// untracked axis only — so this set is the difference a revert removes:
+	// the ignored files the cancelled run created that the pre-run workspace
+	// did not contain (yaah-04fp).
+	//
+	// A nil map means NO listing was taken — never "nothing was ignored" —
+	// and the rollback MUST skip the ignored half on it rather than sweep
+	// against it, or every ignored path would read as new and the
+	// bootstrapped node_modules would go with the run's leftovers. Three
+	// states produce nil: the scope owns no isolated worktree (a shared or
+	// in-place sandbox), it owns one that names no host worktree (an
+	// in-memory or container backing — the capture warns about this
+	// degradation), or the capture itself failed (ok is false). In each of
+	// them the §9 ignored-file residual stands.
+	ignored   map[string]bool
 	ok        bool
 	attempted bool
 }
@@ -63,9 +88,17 @@ type preRunCapture struct {
 // older incarnation started from. ok already gates every
 // reader, and the state is zeroed anyway so the flag is not the only
 // thing standing between a stale snapshot and an Apply.
+//
+// The snapshot has TWO halves, and a failure in either fails the capture
+// (yaah-04fp): the kernel state, and — on an isolated worktree — the set of
+// ignored paths the workspace holds. The runtime's Apply preserves ignored
+// content, so without the second half a revert would restore tracked and
+// untracked content and silently leave the build output the cancelled run
+// created, which is the half-revert the set exists to rule out.
 func (c *preRunCapture) capture(ctx context.Context) error {
 	c.ok = false
 	c.state = kerneltrace.WorkspaceState{}
+	c.ignored = nil
 	if c.scope == nil || c.scope.Sandbox() == nil {
 		return nil
 	}
@@ -78,7 +111,30 @@ func (c *preRunCapture) capture(ctx context.Context) error {
 			"scope", c.scope.ID(), "err", err)
 		return err
 	}
+	// Two git invocations, no shared snapshot: Capture above and the
+	// listing below read the directory separately, so a path appearing
+	// between them is recorded as pre-existing and survives the rollback.
+	// That drift direction is CONSERVATIVE — the worst case is a leftover
+	// file, never content the run did not own being deleted — so the
+	// ordering is deliberate and must not be "fixed".
+	ignored, ierr := capturedIgnoredPaths(ctx, c.scope)
+	if ierr != nil {
+		slog.Warn("live revert: pre-run ignored-file listing failed; a revert handoff would leave ignored files the run created",
+			"scope", c.scope.ID(), "err", ierr)
+		return ierr
+	}
+	if ignored == nil && revertOwnsSandbox(c.scope) {
+		// An isolated sandbox that names no host directory (an in-memory
+		// double, a container) can honour no listing at all. The capture
+		// still succeeds — there is nothing to list, which is not a
+		// failure — but the degradation is made visible here, and the
+		// rollback skips the ignored half rather than sweeping against a
+		// nil set.
+		slog.Warn("live revert: no ignored-file listing was taken for this capture — this dispatch owns an isolated sandbox that names no host worktree, so a revert cannot remove the ignored files the run creates; the ignored-file residual stands",
+			"scope", c.scope.ID())
+	}
 	c.state = state
+	c.ignored = ignored
 	c.ok = true
 	return nil
 }
@@ -125,6 +181,194 @@ func rollbackForRedirect(baseCtx context.Context, subScope *goatherd.Scope, capt
 		if err != nil {
 			return err
 		}
+		// The Apply above deliberately keeps ignored content (the
+		// runtime's CleanPolicy is the untracked axis only), so the
+		// ignored files the cancelled run created are still on disk
+		// after a successful restore — build output the successor would
+		// inherit and, worse, read as the pre-run state. Removing them is
+		// the second half of the revert, confined to a worktree this
+		// dispatch OWNS (the primitive re-checks that itself, so the
+		// ownership test cannot be forgotten by a caller); the in-place
+		// sandbox's repository root holds the ignored .yaah/proposals and
+		// .yaah/goatherd-worktrees the host must keep (yaah-04fp).
+		//
+		// A nil set is "no listing was taken", NEVER "nothing was
+		// ignored": sweeping against it would treat every ignored path as
+		// new and delete content the workspace bootstrapped. Skip with a
+		// note instead — the residual in design §9 stands, which is
+		// honest, whereas deleting the worker's node_modules is not.
+		if capture.ignored == nil {
+			slog.Warn("live revert: ignored-file cleanup skipped — no ignored listing was taken for this capture, so the ignored files the run created (build output and the like) stay on disk; the successor loop starts on that workspace",
+				"scope", scopeID)
+		} else if rerr := removeIgnoredWorktreeSince(baseCtx, subScope, capture.ignored); rerr != nil {
+			return rerr
+		}
 	}
 	return nil
+}
+
+// capturedIgnoredPaths lists the ignored paths of the sandbox's worktree, in
+// ignoredKey form, for the pre-run capture. A sandbox that names no host
+// worktree answers nil with no error: there is nothing to list there, and the
+// nil map is what tells the rollback that no listing was taken.
+func capturedIgnoredPaths(ctx context.Context, subScope *goatherd.Scope) (map[string]bool, error) {
+	dir, ok := ignoredWorkdir(subScope)
+	if !ok {
+		return nil, nil
+	}
+	entries, err := listIgnoredPaths(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	set := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		set[ignoredKey(entry)] = true
+	}
+	return set, nil
+}
+
+// ignoredWorkdir returns the host worktree that the capture's listing and the
+// rollback's removal run in. It answers for exactly one shape: a sandbox this
+// dispatch OWNS (revertOwnsSandbox — an isolated worktree) that can also name
+// its directory. A shared or in-place sandbox is refused twice over: it is not
+// revertible at all, and its directory is the repository root, where the
+// ignored .yaah trees are host state rather than a worker's scratch. An
+// isolated sandbox with no address (an in-memory double, a container) has no
+// `git ls-files` to run, so it degrades to no listing instead of a failure.
+func ignoredWorkdir(subScope *goatherd.Scope) (string, bool) {
+	if !revertOwnsSandbox(subScope) {
+		return "", false
+	}
+	addressed, ok := subScope.Sandbox().(goatherdsandbox.Addressed)
+	if !ok {
+		return "", false
+	}
+	dir := addressed.Address()
+	if dir == "" {
+		return "", false
+	}
+	return dir, true
+}
+
+// listIgnoredPaths runs the one listing both halves share, in dir, and returns
+// git's raw entries. Three flags are load-bearing: `--ignored` with
+// `--others` is what selects ignored content at all, `--exclude-standard` is
+// what makes the standard excludes (.gitignore, .git/info/exclude) apply, and
+// `-z --directory` collapses a WHOLLY-ignored directory to a single entry with
+// a trailing slash — a node_modules costs one entry, not one per file — while
+// keeping the paths byte-exact (no quoting, no newline ambiguity).
+func listIgnoredPaths(ctx context.Context, dir string) ([]string, error) {
+	out, err := exec.CommandContext(ctx, "git", "-C", dir,
+		"ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--directory").Output()
+	if err != nil {
+		return nil, fmt.Errorf("list ignored paths in %s: %w", dir, err)
+	}
+	var entries []string
+	for _, p := range bytes.Split(out, []byte{0}) {
+		if len(p) > 0 {
+			entries = append(entries, string(p))
+		}
+	}
+	return entries, nil
+}
+
+// ignoredKey is an entry's set key: the path with the collapsing directory
+// slash trimmed, so the same ignored directory keys equal whether it is read
+// as a capture entry or as a rollback entry.
+func ignoredKey(entry string) string { return strings.TrimSuffix(entry, "/") }
+
+// removeIgnoredWorktreeSince deletes the ignored paths the sub-agent scope's
+// worktree now holds that the captured set does not name — the ignored content
+// the run created. A path the capture already held is left alone: it is
+// pre-existing workspace/bootstrapped content (node_modules and friends,
+// recreated by WorktreeBootstrap), not the run's to lose. An empty difference
+// is a no-op.
+//
+// PRECONDITION, and the reason the ownership guard lives INSIDE this primitive
+// rather than in its caller: the directory swept must be an isolated worktree
+// this dispatch OWNS — a sandbox revertOwnsSandbox accepts that also names a
+// host directory. It is NEVER the repository root, whose ignored .yaah trees
+// are host state. A scope that fails the guard is an error, not a silent skip,
+// so no future caller can turn a revert into a sweep of a shared tree.
+//
+// A nil captured set is refused for the same reason: nil means no listing was
+// taken, so every ignored path would read as new and the whole ignored tree —
+// including the bootstrapped node_modules — would be deleted.
+//
+// Any removal failure is returned as a revert failure naming the paths, on the
+// same contract as a failed Apply: the workspace may be half-cleaned, so the
+// caller ends the dispatch instead of starting a successor on it.
+func removeIgnoredWorktreeSince(ctx context.Context, subScope *goatherd.Scope, captured map[string]bool) error {
+	if captured == nil {
+		return errors.New("no captured ignored set — refusing to sweep ignored paths, which would treat every one as created by the run")
+	}
+	dir, ok := ignoredWorkdir(subScope)
+	if !ok {
+		return errors.New("refusing to sweep ignored paths: this scope does not own an isolated worktree naming a host directory (a shared or in-place sandbox's root is the repository, not a worker's scratch)")
+	}
+	entries, err := listIgnoredPaths(ctx, dir)
+	if err != nil {
+		return err
+	}
+	var removed, problems []string
+	for _, entry := range entries {
+		if captured[ignoredKey(entry)] {
+			continue
+		}
+		target, terr := ignoredRemovalTarget(dir, entry)
+		if terr != nil {
+			problems = append(problems, terr.Error())
+			continue
+		}
+		if rerr := os.RemoveAll(target); rerr != nil {
+			problems = append(problems, fmt.Sprintf("%s: %v", entry, rerr))
+			continue
+		}
+		removed = append(removed, entry)
+	}
+	if len(removed) > 0 {
+		slog.Debug("live revert: removed ignored files created after the capture",
+			"worktree", dir, "paths", removed)
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("remove ignored files created after the capture: %s", strings.Join(problems, "; "))
+	}
+	return nil
+}
+
+// ignoredRemovalTarget resolves one git-reported ignored entry to the host path
+// to remove, refusing anything that does not stay inside the worktree — a path
+// that escapes is a loud failure, never a silent skip. A lexical check alone is
+// not enough (the janitor's rule): a symlinked path segment moves the real
+// target after the check, so the PARENT directory the removal unlinks from is
+// resolved as well and must stay inside the resolved worktree. The entry itself
+// is deliberately not resolved: os.RemoveAll unlinks a symlink entry rather
+// than following it, and git never lists a path beneath a symlinked directory.
+func ignoredRemovalTarget(dir, entry string) (string, error) {
+	// A deletion path taken from a relative dir would resolve against the
+	// process CWD, so the containment check and the removal could name
+	// different trees. Require the absolute form the callers already pass.
+	if !filepath.IsAbs(dir) {
+		return "", fmt.Errorf("worktree %q is not absolute — refusing to remove", dir)
+	}
+	if filepath.IsAbs(entry) {
+		return "", fmt.Errorf("ignored path %q is absolute — refusing to remove", entry)
+	}
+	target := filepath.Clean(filepath.Join(dir, entry))
+	rel, err := filepath.Rel(dir, target)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("ignored path %q escapes the worktree %s — refusing to remove", entry, dir)
+	}
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", fmt.Errorf("resolve worktree %s: %w", dir, err)
+	}
+	realParent, err := filepath.EvalSymlinks(filepath.Dir(target))
+	if err != nil {
+		return "", fmt.Errorf("resolve parent of ignored path %q: %w", entry, err)
+	}
+	if preg, perr := filepath.Rel(realDir, realParent); perr != nil || preg == ".." || strings.HasPrefix(preg, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("ignored path %q resolves outside the worktree %s — refusing to remove", entry, dir)
+	}
+	return target, nil
 }
