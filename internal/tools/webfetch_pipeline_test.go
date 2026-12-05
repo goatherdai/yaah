@@ -122,6 +122,85 @@ func TestDomPlainText_HidesNonDisplayed(t *testing.T) {
 	}
 }
 
+// TestDomPlainText_PreAndTableContent pins the two regressions the old
+// tag stripper never had: preformatted content keeps its own line breaks
+// and interior whitespace (the global trailing-space/blank-line cleanup
+// never touches it), and table cells never concatenate into one line.
+func TestDomPlainText_PreAndTableContent(t *testing.T) {
+	page := `<html><body>
+<pre>line one
+line two   three</pre>
+<table><tr><th>Name</th><th>Value</th></tr><tr><td>a</td><td>1</td></tr></table>
+</body></html>`
+	text := domPlainText([]byte(page))
+
+	if !strings.Contains(text, "line one\nline two   three") {
+		t.Errorf("pre content must keep its newlines and spacing:\n%q", text)
+	}
+	if strings.Contains(text, "NameValue") || strings.Contains(text, "a1") {
+		t.Errorf("adjacent table cells must not concatenate:\n%q", text)
+	}
+
+	// Interior pre whitespace: trailing spaces before newlines and runs
+	// of blank lines inside <pre> are content, not noise to clean up.
+	// (Interpreted string literal: the fixture's trailing spaces are the
+	// point of the test, so they must not sit at a source line's end.)
+	prePage := "<html><body><pre>keep   \n   \n   \ngaps</pre><p>after</p></body></html>"
+	pre := domPlainText([]byte(prePage))
+	if !strings.Contains(pre, "keep   \n   \n   \ngaps") {
+		t.Errorf("interior pre whitespace must survive the cleanup:\n%q", pre)
+	}
+	if !strings.Contains(pre, "after") {
+		t.Errorf("text after pre lost:\n%q", pre)
+	}
+}
+
+// TestDomPlainText_HeaderlessHTML pins the absent-Content-Type path: a
+// page served without a header still gets rendered, while a JSON body
+// with no header stays verbatim — and an explicit non-HTML type wins
+// over the sniff, so HTML served as text/plain is returned as-is.
+func TestDomPlainText_HeaderlessHTML(t *testing.T) {
+	page := []byte("<html><body><p>plain page</p></body></html>")
+	for name, render := range map[string]func([]byte, string, string) string{
+		"markdown": renderWebMarkdown,
+		"text":     renderWebText,
+	} {
+		if out := render(page, "", "https://example.com/x"); strings.Contains(out, "<p>") {
+			t.Errorf("%s rendering passed headerless HTML through raw: %q", name, out)
+		}
+	}
+	fragment := []byte("<body><p>fragment page</p></body>")
+	if out := renderWebText(fragment, "", "https://example.com/x"); strings.Contains(out, "<p>") {
+		t.Errorf("headerless body fragment passed through raw: %q", out)
+	}
+	// A marker prefix of a different word is not a page: <htmlx must not
+	// sniff as HTML, while <html> and <html lang="en"> must.
+	for body, wantHTML := range map[string]bool{
+		"<htmlx is a word I made up":                        false,
+		"<html><body><p>page</p></body></html>":             true,
+		"<html lang=\"en\"><body><p>page</p></body></html>": true,
+		"<body class='x'><p>page</p></body>":                true,
+	} {
+		if got := isHTMLBody("", []byte(body)); got != wantHTML {
+			t.Errorf("isHTMLBody(\"\", %q) = %v, want %v", body, got, wantHTML)
+		}
+	}
+	json := []byte(`{"items": [1, 2]}`)
+	for name, render := range map[string]func([]byte, string, string) string{
+		"markdown": renderWebMarkdown,
+		"text":     renderWebText,
+	} {
+		if out := render(json, "", "https://api.example.com/v1"); out != string(json) {
+			t.Errorf("%s rendering mangled a headerless JSON body: %q", name, out)
+		}
+		// An explicit Content-Type is the server's word about the bytes;
+		// the sniff never overrides it.
+		if out := render(page, "text/plain", "https://example.com/x"); out != string(page) {
+			t.Errorf("%s rendering overrode an explicit text/plain type: %q", name, out)
+		}
+	}
+}
+
 // TestRenderWeb_NonHTMLVerbatim pins content-type routing: JSON and
 // friends are returned byte-for-byte by both rendering formats.
 func TestRenderWeb_NonHTMLVerbatim(t *testing.T) {
@@ -150,6 +229,12 @@ func TestParseRetryAfter(t *testing.T) {
 		{"junk", 0, false},
 		{"Fri, 04 Jun 2026 12:00:05 GMT", 5 * time.Second, true},
 		{"Fri, 04 Jun 2026 11:00:00 GMT", 0, true},
+		// The seconds value is bounded before the time.Duration multiply:
+		// a near-MaxInt64 value must not wrap negative or small and bypass
+		// the caller's too-long check. (64-bit platforms; Atoi on 32-bit
+		// rejects the value outright and no retry happens either way.)
+		{"11", 11 * time.Second, true},
+		{"9223372036854775807", webFetchRetryAfterMax + time.Second, true},
 	}
 	for _, tt := range tests {
 		got, ok := parseRetryAfter(tt.header, now)
