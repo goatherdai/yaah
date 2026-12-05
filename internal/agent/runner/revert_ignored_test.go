@@ -605,6 +605,20 @@ func TestIgnoredRemovalTargetRefusesEscapes(t *testing.T) {
 			t.Errorf("symlink escape refusal = %v, want it to name the resolution as outside", err)
 		}
 
+		// The refusal must also be true of the SWEEP, and it must cost the
+		// outside tree nothing: an error return that still deleted the
+		// outside content would be the defect, not the fix.
+		outsideFile := filepath.Join(outside, "child", "keep.txt")
+		if werr := os.WriteFile(outsideFile, []byte("outside"), 0o644); werr != nil {
+			t.Fatalf("write outside content: %v", werr)
+		}
+		if serr := removeIgnoredWorktreeSince(ctx, scope, map[string]bool{}); serr != nil {
+			t.Fatalf("removeIgnoredWorktreeSince over a worktree holding an out-of-tree symlink: %v", serr)
+		}
+		if got := readIgnoredCaseFile(t, outsideFile); got != "outside" {
+			t.Errorf("outside content after the sweep = %q, want it intact — the escape is not the sweep's to delete", got)
+		}
+
 		// A SYMLINKED worktree directory is the sane case: resolution maps it
 		// back onto the real tree, so containment still holds and an in-tree
 		// entry still resolves.
@@ -621,6 +635,71 @@ func TestIgnoredRemovalTargetRefusesEscapes(t *testing.T) {
 		if _, err := ignoredRemovalTarget(linkDir, "../outside"); err == nil {
 			t.Error("a symlinked worktree let an escape through")
 		}
+	}
+}
+
+// TestIgnoredRemovalIsFdRelativeThroughTheWorktreeRoot pins the TOCTOU fix: the
+// deletion is performed through a root handle on the owned worktree, not through
+// the absolute path the lexical pre-check returned. A parent directory re-pointed
+// at an out-of-tree symlink BETWEEN the check and the unlink would make a
+// path-based removal delete outside the worktree; os.Root resolves every
+// component from the directory it already holds and refuses the escape by
+// construction. The case below deliberately bypasses the lexical pre-check (it
+// calls the removal seam directly), which is exactly the post-check state the
+// string check cannot see.
+func TestIgnoredRemovalIsFdRelativeThroughTheWorktreeRoot(t *testing.T) {
+	wt, scope := newIgnoredRevertWorktree(t)
+	ctx := context.Background()
+
+	outside := filepath.Join(filepath.Dir(wt), "outside-target")
+	victim := filepath.Join(outside, "child", "keep.txt")
+	if err := os.MkdirAll(filepath.Dir(victim), 0o755); err != nil {
+		t.Fatalf("mkdir outside target: %v", err)
+	}
+	if err := os.WriteFile(victim, []byte("outside"), 0o644); err != nil {
+		t.Fatalf("write outside content: %v", err)
+	}
+	if err := os.Symlink(outside, filepath.Join(wt, "link")); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+
+	// The hazard is real, so the refusal below is load-bearing: a PATH-based
+	// removal of link/child reaches the outside tree, because the kernel
+	// resolves the symlinked parent after the string was vetted.
+	if got := readIgnoredCaseFile(t, filepath.Join(wt, "link", "child", "keep.txt")); got != "outside" {
+		t.Fatalf("the escape fixture does not reach the outside file, read %q", got)
+	}
+
+	root, err := os.OpenRoot(wt)
+	if err != nil {
+		t.Fatalf("open the worktree root: %v", err)
+	}
+	defer func() { _ = root.Close() }()
+	if rerr := removeIgnoredEntry(root, filepath.Join("link", "child")); rerr == nil {
+		t.Fatal("removeIgnoredEntry removed a path whose parent is a symlink out of the worktree")
+	}
+	if got := readIgnoredCaseFile(t, victim); got != "outside" {
+		t.Errorf("the outside file after the refused removal = %q, want it intact", got)
+	}
+
+	// Through the worktree lane: a real in-tree removal still works on the same
+	// handle, and the outside tree is still untouched afterwards — the fix is
+	// not a refusal to delete anything.
+	leftover := filepath.Join(wt, "build", "out.o")
+	if err := os.MkdirAll(filepath.Dir(leftover), 0o755); err != nil {
+		t.Fatalf("mkdir build: %v", err)
+	}
+	if err := os.WriteFile(leftover, []byte("object"), 0o644); err != nil {
+		t.Fatalf("write build/out.o: %v", err)
+	}
+	if serr := removeIgnoredWorktreeSince(ctx, scope, map[string]bool{}); serr != nil {
+		t.Fatalf("removeIgnoredWorktreeSince: %v", serr)
+	}
+	if _, err := os.Stat(filepath.Join(wt, "build")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the ignored build/ survived the fd-relative sweep (stat err = %v)", err)
+	}
+	if got := readIgnoredCaseFile(t, victim); got != "outside" {
+		t.Errorf("the outside file after the sweep = %q, want it intact", got)
 	}
 }
 

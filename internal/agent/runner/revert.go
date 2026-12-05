@@ -295,6 +295,17 @@ func ignoredKey(entry string) string { return strings.TrimSuffix(entry, "/") }
 // taken, so every ignored path would read as new and the whole ignored tree —
 // including the bootstrapped node_modules — would be deleted.
 //
+// The removals are FD-RELATIVE, through a root handle on the owned worktree
+// opened once per sweep. A string containment check is inherently TOCTOU here:
+// it resolves the parent, returns the lexical target, and the unlink happens
+// afterwards, so a concurrent process in the worktree (a background task the
+// cancelled run started) could swap that parent for an out-of-tree symlink in
+// between and have a trusted cleanup delete outside the worktree. os.Root
+// resolves every component from the already-open directory and refuses a path
+// that leaves the root by construction, so the race is closed rather than
+// narrowed. The lexical pre-filter below still runs — it names the specific
+// reason for a refusal — but the root handle is what performs the deletion.
+//
 // Any removal failure is returned as a revert failure naming the paths, on the
 // same contract as a failed Apply: the workspace may be half-cleaned, so the
 // caller ends the dispatch instead of starting a successor on it.
@@ -310,6 +321,15 @@ func removeIgnoredWorktreeSince(ctx context.Context, subScope *goatherd.Scope, c
 	if err != nil {
 		return err
 	}
+	// One handle for the whole sweep, opened BEFORE any removal: it pins the
+	// directory the checks below vetted, so no later path lookup can be
+	// re-pointed at a different tree. A worktree that cannot be opened is a
+	// sweep failure, not a silent skip — nothing was cleaned.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("remove ignored files created after the capture: open the owned worktree %s: %w", dir, err)
+	}
+	defer func() { _ = root.Close() }()
 	var removed, problems []string
 	for _, entry := range entries {
 		if captured[ignoredKey(entry)] {
@@ -320,7 +340,15 @@ func removeIgnoredWorktreeSince(ctx context.Context, subScope *goatherd.Scope, c
 			problems = append(problems, terr.Error())
 			continue
 		}
-		if rerr := os.RemoveAll(target); rerr != nil {
+		// The path removed is exactly the one the pre-filter vetted, expressed
+		// relative to the worktree root: no absolute string is handed to a
+		// path-based removal, which would re-resolve it after the check.
+		rel, rerr := filepath.Rel(dir, target)
+		if rerr != nil {
+			problems = append(problems, fmt.Sprintf("%s: %v", entry, rerr))
+			continue
+		}
+		if rerr := removeIgnoredEntry(root, rel); rerr != nil {
 			problems = append(problems, fmt.Sprintf("%s: %v", entry, rerr))
 			continue
 		}
@@ -336,14 +364,33 @@ func removeIgnoredWorktreeSince(ctx context.Context, subScope *goatherd.Scope, c
 	return nil
 }
 
-// ignoredRemovalTarget resolves one git-reported ignored entry to the host path
-// to remove, refusing anything that does not stay inside the worktree — a path
-// that escapes is a loud failure, never a silent skip. A lexical check alone is
-// not enough (the janitor's rule): a symlinked path segment moves the real
-// target after the check, so the PARENT directory the removal unlinks from is
-// resolved as well and must stay inside the resolved worktree. The entry itself
-// is deliberately not resolved: os.RemoveAll unlinks a symlink entry rather
-// than following it, and git never lists a path beneath a symlinked directory.
+// removeIgnoredEntry deletes one ignored path of the owned worktree through the
+// root handle, relative to it. The deletion is fd-relative and
+// traversal-resistant: os.Root walks the components from the directory it
+// already holds and refuses a path that leaves it, so an entry whose parent is
+// swapped for an out-of-tree symlink AFTER the lexical pre-filter still cannot
+// reach anything the worktree does not contain. A root error is reported as the
+// named failure it is — never a reason to fall back to a path-based removal,
+// which would reopen exactly the race the handle closes.
+func removeIgnoredEntry(root *os.Root, rel string) error {
+	return root.RemoveAll(rel)
+}
+
+// ignoredRemovalTarget vets one git-reported ignored entry LEXICALLY and
+// refuses anything that does not stay inside the worktree — a path that escapes
+// is a loud failure, never a silent skip. A lexical check alone is not enough
+// (the janitor's rule): a symlinked path segment moves the real target after
+// the check, so the PARENT directory the removal unlinks from is resolved as
+// well and must stay inside the resolved worktree. The entry itself is
+// deliberately not resolved: the removal unlinks a symlink entry rather than
+// following it, and git never lists a path beneath a symlinked directory.
+//
+// This is a PRE-FILTER, not the safety boundary: it names the specific reason a
+// path is refused, and it runs before any syscall, but the value it returns is
+// never handed to a path-based removal — the deletion itself is fd-relative
+// through removeIgnoredEntry, which is what closes the window between this check
+// and the unlink (the parent can be re-pointed in between; the root handle
+// cannot be).
 func ignoredRemovalTarget(dir, entry string) (string, error) {
 	// A deletion path taken from a relative dir would resolve against the
 	// process CWD, so the containment check and the removal could name
