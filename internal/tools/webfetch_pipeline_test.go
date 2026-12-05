@@ -122,6 +122,49 @@ func TestDomPlainText_HidesNonDisplayed(t *testing.T) {
 	}
 }
 
+// TestDomPlainText_PreAndTableContent pins the two regressions the old
+// tag stripper never had: preformatted content keeps its own line breaks,
+// and table cells never concatenate into one line.
+func TestDomPlainText_PreAndTableContent(t *testing.T) {
+	page := `<html><body>
+<pre>line one
+line two   three</pre>
+<table><tr><th>Name</th><th>Value</th></tr><tr><td>a</td><td>1</td></tr></table>
+</body></html>`
+	text := domPlainText([]byte(page))
+
+	if !strings.Contains(text, "line one\nline two   three") {
+		t.Errorf("pre content must keep its newlines and spacing:\n%q", text)
+	}
+	if strings.Contains(text, "NameValue") || strings.Contains(text, "a1") {
+		t.Errorf("adjacent table cells must not concatenate:\n%q", text)
+	}
+}
+
+// TestDomPlainText_HeaderlessHTML pins the absent-Content-Type path: a
+// page served without a header still gets rendered, while a JSON body
+// with no header stays verbatim.
+func TestDomPlainText_HeaderlessHTML(t *testing.T) {
+	page := []byte("<html><body><p>plain page</p></body></html>")
+	for name, render := range map[string]func([]byte, string, string) string{
+		"markdown": renderWebMarkdown,
+		"text":     renderWebText,
+	} {
+		if out := render(page, "", "https://example.com/x"); strings.Contains(out, "<p>") {
+			t.Errorf("%s rendering passed headerless HTML through raw: %q", name, out)
+		}
+	}
+	json := []byte(`{"items": [1, 2]}`)
+	for name, render := range map[string]func([]byte, string, string) string{
+		"markdown": renderWebMarkdown,
+		"text":     renderWebText,
+	} {
+		if out := render(json, "", "https://api.example.com/v1"); out != string(json) {
+			t.Errorf("%s rendering mangled a headerless JSON body: %q", name, out)
+		}
+	}
+}
+
 // TestRenderWeb_NonHTMLVerbatim pins content-type routing: JSON and
 // friends are returned byte-for-byte by both rendering formats.
 func TestRenderWeb_NonHTMLVerbatim(t *testing.T) {

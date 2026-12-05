@@ -40,7 +40,7 @@ var webMarkdownConverter = converter.NewConverter(
 // verbatim — HTML rendering of a JSON body is how tool output gets
 // mangled.
 func renderWebMarkdown(body []byte, contentType, pageURL string) string {
-	if !isHTMLContent(contentType) {
+	if !isHTMLContent(contentType) && !looksLikeHTML(body) {
 		return string(body)
 	}
 	if article, ok := extractArticle(body, pageURL); ok {
@@ -61,7 +61,7 @@ func renderWebMarkdown(body []byte, contentType, pageURL string) string {
 // renderWebText converts a fetched body to plain text with the same
 // content selection as renderWebMarkdown but no markdown markup.
 func renderWebText(body []byte, contentType, pageURL string) string {
-	if !isHTMLContent(contentType) {
+	if !isHTMLContent(contentType) && !looksLikeHTML(body) {
 		return string(body)
 	}
 	if article, ok := extractArticle(body, pageURL); ok {
@@ -74,6 +74,19 @@ func renderWebText(body []byte, contentType, pageURL string) string {
 func isHTMLContent(contentType string) bool {
 	ct := strings.ToLower(contentType)
 	return strings.Contains(ct, "text/html") || strings.Contains(ct, "xhtml")
+}
+
+// looksLikeHTML reports whether a body with an absent or unknown
+// Content-Type carries an HTML signature. Servers that omit the header
+// still serve HTML; JSON and other structured formats never start with a
+// doctype or <html tag, so their verbatim passthrough is preserved.
+func looksLikeHTML(body []byte) bool {
+	b := bytes.TrimLeft(body, " \t\r\n\xef\xbb\xbf")
+	if len(b) > 1024 {
+		b = b[:1024]
+	}
+	l := bytes.ToLower(b)
+	return bytes.HasPrefix(l, []byte("<!doctype html")) || bytes.HasPrefix(l, []byte("<html"))
 }
 
 // extractArticle runs readability over an HTML page. A page that is not
@@ -152,11 +165,14 @@ var hiddenTextTags = map[string]bool{
 	"head": true, "iframe": true, "svg": true, "math": true, "canvas": true,
 }
 
-// blockTextTags are elements that render on their own line.
+// blockTextTags are elements that render on their own line. Table cells
+// are included so adjacent td/th content never concatenates into one
+// word-soup line.
 var blockTextTags = map[string]bool{
 	"p": true, "div": true, "br": true, "li": true, "ul": true, "ol": true,
-	"table": true, "tr": true, "pre": true, "blockquote": true,
-	"h1": true, "h2": true, "h3": true, "h4": true, "h5": true, "h6": true,
+	"table": true, "tr": true, "td": true, "th": true, "pre": true,
+	"blockquote": true,
+	"h1":         true, "h2": true, "h3": true, "h4": true, "h5": true, "h6": true,
 	"section": true, "article": true, "header": true, "footer": true,
 	"nav": true, "aside": true, "main": true, "hr": true,
 	"dl": true, "dt": true, "dd": true, "figure": true, "figcaption": true,
@@ -166,21 +182,35 @@ var blockTextTags = map[string]bool{
 // walkPlainText appends the visible text of a DOM subtree, one block
 // element per line.
 func walkPlainText(b *strings.Builder, n *html.Node) {
+	walkPlainTextPre(b, n, false)
+}
+
+// walkPlainTextPre carries whether the walk is inside a preformatted
+// element: inside <pre> the document's own formatting is the content, so
+// whitespace runs and newlines are kept verbatim.
+func walkPlainTextPre(b *strings.Builder, n *html.Node, pre bool) {
 	if n.Type == html.ElementNode && hiddenTextTags[n.Data] {
 		return
 	}
 	if n.Type == html.TextNode {
+		if pre {
+			b.WriteString(n.Data)
+			return
+		}
 		// Collapse whitespace runs the way HTML rendering collapses them,
 		// keeping single spaces at the node's edges so adjacent inline
 		// nodes stay separated.
 		b.WriteString(wsRunRe.ReplaceAllString(n.Data, " "))
 		return
 	}
+	if n.Type == html.ElementNode && n.Data == "pre" {
+		pre = true
+	}
 	if n.Type == html.ElementNode && blockTextTags[n.Data] {
 		b.WriteString("\n")
 	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		walkPlainText(b, c)
+		walkPlainTextPre(b, c, pre)
 	}
 	if n.Type == html.ElementNode && blockTextTags[n.Data] {
 		b.WriteString("\n")

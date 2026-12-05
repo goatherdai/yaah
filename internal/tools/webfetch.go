@@ -183,6 +183,12 @@ func parseRetryAfter(v string, now time.Time) (time.Duration, bool) {
 		if secs < 0 {
 			return 0, false
 		}
+		// Bound before multiplying: a seconds value near the int64 range
+		// overflows time.Duration and can wrap negative or small,
+		// bypassing the caller's too-long check.
+		if int64(secs) > int64((webFetchRetryAfterMax+time.Second)/time.Second) {
+			return webFetchRetryAfterMax + time.Second, true
+		}
 		return time.Duration(secs) * time.Second, true
 	}
 	if date, err := http.ParseTime(v); err == nil {

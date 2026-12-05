@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -47,9 +48,11 @@ func TestWebFetch_ErrorStatusEmptyBody(t *testing.T) {
 // TestWebFetch_UserAgent pins the browser-shaped UA (yaah-ga0o.1): a bare
 // "yaah/1.0" is turned away on sight by CDN bot checks.
 func TestWebFetch_UserAgent(t *testing.T) {
-	var got string
+	// The handler runs on the server goroutine; a channel (not a shared
+	// variable) hands the observed header to the test goroutine.
+	ua := make(chan string, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = r.Header.Get("User-Agent")
+		ua <- r.Header.Get("User-Agent")
 		w.Write([]byte("<html><body><p>hi</p></body></html>"))
 	}))
 	defer srv.Close()
@@ -57,6 +60,7 @@ func TestWebFetch_UserAgent(t *testing.T) {
 	if _, err := (&WebFetchTool{}).Execute(context.Background(), `{"url":"`+srv.URL+`"}`); err != nil {
 		t.Fatalf("Execute() error: %v", err)
 	}
+	got := <-ua
 	if !strings.HasPrefix(got, "Mozilla/5.0") || !strings.Contains(got, "yaah") {
 		t.Errorf("unexpected User-Agent %q", got)
 	}
@@ -84,10 +88,11 @@ func TestWebFetch_CharsetTranscoding(t *testing.T) {
 // retry (yaah-ga0o.1): a 429 that asks for a bounded wait is retried
 // once and the retried response is the result.
 func TestWebFetch_RateLimitRetries(t *testing.T) {
-	calls := 0
+	// The handler runs on the server goroutine, so the call count is an
+	// atomic, not a plain counter the test goroutine reads afterwards.
+	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		if calls == 1 {
+		if calls.Add(1) == 1 {
 			w.Header().Set("Retry-After", "0")
 			w.WriteHeader(http.StatusTooManyRequests)
 			w.Write([]byte("slow down"))
@@ -101,8 +106,8 @@ func TestWebFetch_RateLimitRetries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute() error: %v", err)
 	}
-	if calls != 2 {
-		t.Errorf("expected exactly one retry, got %d calls", calls)
+	if n := calls.Load(); n != 2 {
+		t.Errorf("expected exactly one retry, got %d calls", n)
 	}
 	if !strings.Contains(out, "finally") {
 		t.Errorf("result did not come from the retried request: %q", out)
@@ -113,9 +118,9 @@ func TestWebFetch_RateLimitRetries(t *testing.T) {
 // Retry-After exceeds the tool's patience is returned as the error, not
 // parked on.
 func TestWebFetch_RateLimitTooLong(t *testing.T) {
-	calls := 0
+	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
+		calls.Add(1)
 		w.Header().Set("Retry-After", "9999")
 		w.WriteHeader(http.StatusTooManyRequests)
 		w.Write([]byte("slow down"))
@@ -126,8 +131,8 @@ func TestWebFetch_RateLimitTooLong(t *testing.T) {
 	if err == nil {
 		t.Fatal("a 429 beyond the retry bound must be an error")
 	}
-	if calls != 1 {
-		t.Errorf("a long Retry-After must not be retried, got %d calls", calls)
+	if n := calls.Load(); n != 1 {
+		t.Errorf("a long Retry-After must not be retried, got %d calls", n)
 	}
 	if !strings.Contains(err.Error(), "429") || !strings.Contains(err.Error(), "slow down") {
 		t.Errorf("error must explain itself with status and body: %v", err)
