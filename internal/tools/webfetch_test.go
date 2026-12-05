@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -175,5 +176,167 @@ func TestWebFetch_HTMLMarkdownConversion(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("markdown output lost %q:\n%s", want, out)
 		}
+	}
+}
+
+// TestWebFetch_LargePageReturnsFullOutput pins yaah-ga0o.4: a page whose
+// converted output exceeds the agent loop's tool-result cap (20 KiB) is
+// returned whole, not cut to the old 8 KiB tool cap. Only then does the
+// loop's spill file hold the full document for the read tool to page.
+func TestWebFetch_LargePageReturnsFullOutput(t *testing.T) {
+	var page strings.Builder
+	page.WriteString("<html><body>")
+	for i := 0; i < 300; i++ {
+		fmt.Fprintf(&page, "<p>Paragraph %d: the quick brown fox jumps over the lazy dog again and again.</p>\n", i)
+	}
+	page.WriteString("</body></html>")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(page.String()))
+	}))
+	defer srv.Close()
+
+	out, err := (&WebFetchTool{}).Execute(context.Background(), `{"url":"`+srv.URL+`"}`)
+	if err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	if len(out) <= 20*1024 {
+		t.Errorf("a %d-byte page was cut to %d bytes at the tool level; the loop spill needs the full output", page.Len(), len(out))
+	}
+	if !strings.Contains(out, "Paragraph 299") {
+		t.Errorf("tail of the converted output was lost:\n%s", tailForDebug(out))
+	}
+	if strings.Contains(out, "remainder was dropped") {
+		t.Errorf("output under webFetchMaxConverted must not carry the dropped marker:\n%s", tailForDebug(out))
+	}
+}
+
+// TestWebFetch_ConvertedOutputCap pins the webFetchMaxConverted bound
+// (yaah-ga0o.4): a page whose converted output exceeds 512 KiB is cut at
+// the cap with the dropped marker naming that the bytes are gone.
+func TestWebFetch_ConvertedOutputCap(t *testing.T) {
+	var page strings.Builder
+	page.WriteString("<html><body>")
+	for i := 0; i < 8000; i++ {
+		fmt.Fprintf(&page, "<p>Paragraph %d: the quick brown fox jumps over the lazy dog again and again.</p>\n", i)
+	}
+	page.WriteString("</body></html>")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(page.String()))
+	}))
+	defer srv.Close()
+
+	out, err := (&WebFetchTool{}).Execute(context.Background(), `{"url":"`+srv.URL+`"}`)
+	if err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	if !strings.Contains(out, "remainder was dropped") {
+		t.Errorf("output past webFetchMaxConverted must carry the dropped marker, got %d bytes", len(out))
+	}
+	if len(out) > webFetchMaxConverted+1024 {
+		t.Errorf("capped output is %d bytes, well past the %d-byte cap", len(out), webFetchMaxConverted)
+	}
+	if !strings.Contains(out, "Paragraph 0") {
+		t.Errorf("the head of the output was lost:\n%s", tailForDebug(out))
+	}
+	if strings.Contains(out, "Paragraph 7999") {
+		t.Errorf("the tail past the cap must be dropped, not kept")
+	}
+}
+
+// tailForDebug returns the last 400 bytes of s for a test failure
+// message, so a long output does not flood the log.
+func tailForDebug(s string) string {
+	if len(s) <= 400 {
+		return s
+	}
+	return "...[" + s[len(s)-400:] + "]"
+}
+
+// TestWebFetch_MediaWikiTransclusionAttributesHidden pins yaah-gpgl: a
+// MediaWiki page carries template invocations as data-mw JSON on empty
+// transclusion paragraphs (typeof="mw:Transclusion"). The smoke test that
+// reported template JSON leaking into the text could not reproduce it
+// against the current pipeline; this fixture pins the structure so a
+// regression in attribute handling fails loudly.
+func TestWebFetch_MediaWikiTransclusionAttributesHidden(t *testing.T) {
+	page := `<html><head><title>Raccoon</title></head><body>` +
+		`<p>The raccoon is a medium-sized mammal native to North America.</p>` +
+		`<p typeof="mw:Transclusion" class="mw-empty-elt" data-mw='{"parts":[{"template":{"target":{"wt":"Taxobox","href":"./Template:Taxobox"},"params":{"genus":{"wt":"Procyon"},"familia":{"wt":"Procyonidae"}}},"i":0}}]}'></p>` +
+		`<p>It is known for its dexterous front paws and facial mask.</p>` +
+		`</body></html>`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(page))
+	}))
+	defer srv.Close()
+
+	out, err := (&WebFetchTool{}).Execute(context.Background(), `{"url":"`+srv.URL+`"}`)
+	if err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	for _, want := range []string{"medium-sized mammal", "dexterous front paws"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("visible text %q was lost:\n%s", want, out)
+		}
+	}
+	for _, leak := range []string{"data-mw", "mw:Transclusion", "Taxobox", "Procyon", `"parts"`, `"wt"`} {
+		if strings.Contains(out, leak) {
+			t.Errorf("template attribute JSON leaked into the output (%q):\n%s", leak, out)
+		}
+	}
+}
+
+// TestWebFetch_BinaryBodyRoundTrips pins the passthrough half of the
+// shared charset gate (Robin r2): a binary body served without a
+// Content-Type is not rewritten by the undeclared-charset fallback —
+// it is returned verbatim, like every other non-HTML body.
+func TestWebFetch_BinaryBodyRoundTrips(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		contentType string
+	}{
+		{"declared octet-stream", "application/octet-stream"},
+		{"no content type", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.contentType != "" {
+					w.Header().Set("Content-Type", tc.contentType)
+				}
+				w.Write(binaryFixture)
+			}))
+			defer srv.Close()
+
+			out, err := (&WebFetchTool{}).Execute(context.Background(), `{"url":"`+srv.URL+`","format":"text"}`)
+			if err != nil {
+				t.Fatalf("Execute() error: %v", err)
+			}
+			if out != string(binaryFixture) {
+				t.Errorf("binary body was rewritten:\n got %q\nwant %q", out, string(binaryFixture))
+			}
+		})
+	}
+}
+
+// TestWebFetch_UTF8WithoutCharsetUnchanged pins the windows-1252 fallback
+// bug (Robin r3) on the webfetch side of the shared reader: a non-HTML
+// body with no charset parameter and non-ASCII UTF-8 content is returned
+// verbatim, not decoded as windows-1252.
+func TestWebFetch_UTF8WithoutCharsetUnchanged(t *testing.T) {
+	const payload = `{"name":"café","city":"Zürich"}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(payload))
+	}))
+	defer srv.Close()
+
+	out, err := (&WebFetchTool{}).Execute(context.Background(), `{"url":"`+srv.URL+`","format":"text"}`)
+	if err != nil {
+		t.Fatalf("Execute() error: %v", err)
+	}
+	if strings.TrimSpace(out) != payload {
+		t.Errorf("valid UTF-8 without a declared charset was rewritten:\n got %q\nwant %q", out, payload)
 	}
 }

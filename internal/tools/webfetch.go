@@ -21,6 +21,23 @@ const webFetchTimeout = 30 * time.Second
 // webFetchMaxBody caps the response body size.
 const webFetchMaxBody = 2 << 20 // 2 MiB
 
+// webFetchMaxConverted caps the CONVERTED output webfetch returns on
+// success. It is a documented exception to the toolResultMaxBytes policy
+// (internal/tools/result.go): webfetch exists to pull whole external
+// documents into the run, and capping its output at toolResultMaxBytes
+// discarded everything past 8 KiB before the agent loop's spill ever saw
+// the result — so the loop's paging route (spill file + read offset/limit)
+// had nothing to page (yaah-ga0o.4). At this bound the loop cap
+// (DefaultTruncateMaxBytes / DefaultTruncateMaxLines) is the real cutter
+// for any page worth paging, and the spill file it writes — when the run
+// configures a spill directory; a sandboxed session has none (see
+// build_loop.go) — holds the full converted document. Bytes can still
+// be lost without the dropped marker in one place: the RAW response is
+// read through a 2 MiB LimitReader (webFetchMaxBody) that stops
+// silently, so a response larger than that loses its tail before
+// conversion (Robin r3).
+const webFetchMaxConverted = 512 << 10 // 512 KiB
+
 // webFetchRetryAfterMax bounds the Retry-After wait honored before the
 // single 429 retry. A server asking for more than this gets its 429
 // returned as-is: the caller can refetch later, but a tool call must not
@@ -87,13 +104,16 @@ func (t *WebFetchTool) Execute(ctx context.Context, args string) (string, error)
 	}
 
 	contentType := resp.Header.Get("Content-Type")
+	// Success output is bounded at webFetchMaxConverted, not
+	// toolResultMaxBytes: the loop's spill file must hold the full
+	// converted document for the read tool to page (yaah-ga0o.4).
 	switch params.Format {
 	case "html":
-		return truncateResult(string(body)), nil
+		return truncateAt(string(body), webFetchMaxConverted), nil
 	case "text":
-		return truncateResult(renderWebText(body, contentType, params.URL)), nil
+		return truncateAt(renderWebText(body, contentType, params.URL), webFetchMaxConverted), nil
 	default:
-		return truncateResult(renderWebMarkdown(body, contentType, params.URL)), nil
+		return truncateAt(renderWebMarkdown(body, contentType, params.URL), webFetchMaxConverted), nil
 	}
 }
 
@@ -123,9 +143,9 @@ func webFetch(ctx context.Context, rawURL string) (*http.Response, []byte, error
 }
 
 // webFetchOnce issues one GET and returns the response with its body
-// fully read. Textual bodies are transcoded to UTF-8 from their declared
-// or sniffed charset; binary bodies pass through untouched, because a
-// UTF-8 sanitizer would rewrite their bytes.
+// fully read through readBodyTranscoded: a body whose Content-Type
+// declares a charset is transcoded to UTF-8; everything else passes
+// through as received.
 func webFetchOnce(ctx context.Context, rawURL string) (*http.Response, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
@@ -138,29 +158,57 @@ func webFetchOnce(ctx context.Context, rawURL string) (*http.Response, []byte, e
 		return nil, nil, err
 	}
 
-	reader := io.Reader(io.LimitReader(resp.Body, int64(webFetchMaxBody)))
+	body, err := readBodyTranscoded(resp, int64(webFetchMaxBody))
+	if err != nil {
+		resp.Body.Close()
+		return nil, nil, err
+	}
+	return resp, body, nil
+}
+
+// readBodyTranscoded reads up to maxBytes of resp.Body and returns it.
+// A body whose Content-Type DECLARES a charset is transcoded to UTF-8 —
+// the declaration is authoritative, so exactly that gets normalized.
+// Everything else passes through as received: valid UTF-8 is already
+// UTF-8, and x/net's fallback for undeclared content is windows-1252,
+// which would rewrite non-ASCII UTF-8 as mojibake and binary bytes as
+// noise (Robin r3). The price is that a page whose charset lives only
+// in a <meta> tag, with no header declaration, passes through raw.
+// Shared by the webfetch and http tools (yaah-ga0o.5): both fetch
+// remote bodies through toolHTTPClient, so both normalize charsets the
+// same way.
+func readBodyTranscoded(resp *http.Response, maxBytes int64) ([]byte, error) {
+	reader := io.Reader(io.LimitReader(resp.Body, maxBytes))
 	contentType := resp.Header.Get("Content-Type")
-	if isTextualContent(contentType) {
-		// NewReader sniffs the charset from the Content-Type header and,
-		// for HTML, from a <meta> tag in the first 1024 bytes; an
-		// undetectable charset falls back to UTF-8 passthrough.
+	if isTextualContent(contentType) && hasDeclaredCharset(contentType) {
 		if normalized, err := charset.NewReader(reader, contentType); err == nil {
 			reader = normalized
 		}
 	}
 	body, err := io.ReadAll(reader)
 	if err != nil {
-		resp.Body.Close()
-		return nil, nil, fmt.Errorf("read body: %w", err)
+		return nil, fmt.Errorf("read body: %w", err)
 	}
-	return resp, body, nil
+	return body, nil
+}
+
+// hasDeclaredCharset reports whether a Content-Type header carries a
+// charset parameter — the server's own statement of what the bytes are.
+func hasDeclaredCharset(contentType string) bool {
+	return strings.Contains(strings.ToLower(contentType), "charset=")
+}
+
+// contentTypeRoot reduces a Content-Type header to its lowercased media
+// type, dropping parameters ("text/html; charset=utf-8" -> "text/html").
+func contentTypeRoot(contentType string) string {
+	return strings.ToLower(strings.TrimSpace(strings.SplitN(contentType, ";", 2)[0]))
 }
 
 // isTextualContent reports whether a response body is textual — the
 // candidates for charset transcoding. An absent Content-Type is treated
 // as textual: the sniffer decides from the bytes.
 func isTextualContent(contentType string) bool {
-	ct := strings.ToLower(strings.TrimSpace(strings.SplitN(contentType, ";", 2)[0]))
+	ct := contentTypeRoot(contentType)
 	if ct == "" {
 		return true
 	}
