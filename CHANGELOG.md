@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.264.0](https://github.com/goatherdai/yaah/compare/v0.263.0...v0.264.0) (2026-12-05)
+
+
+### Features
+
+* **supervision:** auto-release batch rule routing when the last worker finishes (yaah-e5ef) ([#666](https://github.com/goatherdai/yaah/issues/666)) ([a317218](https://github.com/goatherdai/yaah/commit/a317218893578fd8e8449e155489cbf4f3543c5a))
+
 ## [0.263.0](https://github.com/goatherdai/yaah/compare/v0.262.1...v0.263.0) (2026-12-05)
 
 
