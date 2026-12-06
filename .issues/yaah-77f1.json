@@ -10,7 +10,7 @@
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-11-28T06:45:49.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-11-28T21:24:21.000000000Z",
+  "updated_at": "2026-12-06T21:03:46.971848518Z",
   "labels": ["acp","harness","observability","tui"],
   "dependencies": [
     {
@@ -44,6 +44,12 @@
       "author": "Gregory Buchenberger",
       "text": "## Slice A complete (2026-11-28)\n\nThree PRs, all merged and released:\n\n- #467 `7083db53` — child 1, `yaah-do2y`: session-unique tool key; state-aware settlement (last Running wins, Interrupted heals, terminal never overwritten). 5 review rounds.\n- #469 `d32a30af` — child 2, `yaah-movn`: honest reconciliation; dropped is not interrupted; orphan kinds surfaced. 5 review rounds. Two MEDIUM findings (unbounded re-add evicting a live record; no shared turn identity between the forwarder's recording and the UI's sweep) were verified and deliberately deferred to a redesign rather than patched again.\n- #471 `2d043968` — `yaah-ol3r`: the redesign. One per-turn ledger carrying the turn generation, replacing the transcript stash, `lostEnds` + its `unique` flag, and the put-back rule. Net −26 lines while removing two caps and a whole flag; cross-turn consumption is unrepresentable rather than bounded. Released in 0.228.3.\n\nAcceptance criterion 1 (a session of three-plus prompts, no block settled by another run's end) and criterion 2 (dropped/reordered end counted and rendered as not-delivered, distinguishable in `yaah.tui.tool_orphans`) are the ones slice A covers; both are pinned by tests.\n\nProcess note for the record: #471 merged with round 1's four findings fixed and locally verified but without a round-2 re-review of those fixes, and with the Windows CI leg still pending on its head. Detail in `yaah-ol3r`.\n\n## Next: slice B (children 3 + 7, currently unfiled)\nPersisted outcome (structured status + timestamps on tool results and events; `yaah-bmv3` folds in) and engine hardening (recover tool panics into `ToolEnd{error}`; publish events for never-started and middleware-stripped calls; stamp events with the run's turnID). Children 4–7 remain unfiled as well; slice C is gated on `yaah-1115` and `yaah-2s41`.",
       "created_at": "2026-11-28T17:22:29.000000000Z"
+    },
+    {
+      "id": "ea3f05fa-a976-4efe-a0f3-16b4379ee112",
+      "author": "greg",
+      "text": "M1 audit (2026-12-06, milestone yaah-5t6u): all 7 filed children are closed, but the epic is NOT closable by verification — child 4 (one replay projection) was marked NOT FILED and indeed was never filed. Filed now as yaah-64lz, parented here and blocked by its two gates (yaah-1115 content facts, yaah-2s41 source-of-truth decision). The epic closes when yaah-64lz lands.",
+      "created_at": "2026-12-06T21:03:46.971848288Z"
     }
   ]
 }

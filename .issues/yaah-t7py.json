@@ -1,0 +1,62 @@
+{
+  "id": "yaah-t7py",
+  "title": "EPIC: 1.0-M5 release gate — zero P1/P2 bugs, stable CI, docs from truth",
+  "description": "Milestone 5 of the 1.0 roadmap (yaah-nzfj): the release gate. Blocked by M2, M3, and M4.\n\nScope: bug burn-down to zero open P1/P2 (89 open bugs as of 2026-12-06, 53 of them P2); CI green and non-flaky on ubuntu/macos/windows; docs-from-truth core (yaah-1069) and drift/deferral cleanup (yaah-1037, yaah-1038); ergonomics core from yaah-waxn (zero context loss and robust gates, not the full 75-issue tail); review policy held (two-round panel budget).\n\nExit criteria — the 1.0 definition of done: (1) zero open P1/P2 bugs; (2) all three CI legs green with no known flaky tests; (3) docs verified against behavior; (4) gofmt/vet/staticcheck clean; (5) all milestone epics closed, then the 1.0 tag.",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "epic",
+  "created_at": "2026-12-06T20:57:22.510920520Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-06T20:57:22.702231484Z",
+  "labels": ["roadmap"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-06T20:57:22.587634438Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-nzfj",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.651351809Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-1069",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.656868055Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-1037",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.662885482Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-1038",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.668648678Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-waxn",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.690720611Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-h14s",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.696285347Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-f1nc",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.702231274Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-j351",
+      "type": "blocks"
+    }
+  ]
+}

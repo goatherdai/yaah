@@ -1,0 +1,11 @@
+{
+  "id": "yaah-npxx",
+  "title": "review_panel fail-closed verdict carries no diagnostics for WHY the fold was unreadable",
+  "description": "Observed 2026-12-06 (bleat M6 r2 panel): first attempt returned 'FAIL (meta verdict: ) — no review findings could be read from the subject'; retry on the same proposal PASSed. Fail-closed is correct, but the envelope gives the orchestrator nothing to distinguish provider truncation / 402 / malformed JSON / empty completion — no stop_reason, no per-pass status, no fold error detail. Remedy shape: carry the meta-reviewer dispatch's stop_reason + a bounded raw-answer excerpt (or parse-error class) in the FAIL envelope so retry-vs-repair is decidable without a blind retry. Related: deepseek 402 Insufficient Balance killed a proposal continue earlier the same session (balance exhausted mid-session; later panels ran fine — funding intermittent).",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "created_at": "2026-12-06T20:59:37.864069409Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-06T20:59:37.864069409Z"
+}

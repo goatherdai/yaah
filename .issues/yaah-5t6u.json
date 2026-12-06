@@ -1,0 +1,60 @@
+{
+  "id": "yaah-5t6u",
+  "title": "EPIC: 1.0-M1 core integrity — modularization, tool-call lifecycle, tool contracts",
+  "description": "Milestone 1 of the 1.0 roadmap (yaah-nzfj). Everything else builds on this; do it first.\n\nScope: yaah-914 modularization (decompose session construction, runner.go split — yaah-914.2 in progress, memory hotspots); yaah-77f1 tool-call lifecycle (session-stable identity, honest state reconciliation, one replay projection across TUI/ACP/web); yaah-1238 tool contract hardening (typed results, validated contracts, strict arguments); yaah-ltrs flaky Windows CI chain fix as a standing gate.\n\nExit criteria: (1) one replay projection shared by every view; (2) strict tool-arg decoding with unknown-key errors on every built-in tool; (3) session/runner/memory hotspots decomposed per the yaah-914 exit; (4) CI green and non-flaky on all three legs.",
+  "status": "in_progress",
+  "priority": 1,
+  "issue_type": "epic",
+  "assignee": "greg",
+  "created_at": "2026-12-06T20:57:22.308870546Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-06T21:17:11.907794679Z",
+  "started_at": "2026-12-06T21:03:19.423275914Z",
+  "labels": ["roadmap"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-06T20:57:22.564430872Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-nzfj",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.593366155Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-914",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.599045781Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-77f1",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.604624217Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-1238",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "70fb6837-ab59-472a-be40-469d64fbadee",
+      "author": "greg",
+      "text": "Size audit (2026-12-06): 67 open descendants across the source epics (26 under yaah-914, 36 under yaah-1238, yaah-77f1 now correctly shows 1 open leg after filing its NOT-FILED child 4, gated by yaah-1115 + yaah-2s41). Sampled 5 of yaah-914's open children against the current tree (yaah-1205, 1206, 1126, 998, 1219) — all verify as live work, none stale; the stale references in yaah-914's description are text-only and do not affect the child set. First sequencing inside M1: settle yaah-2s41 (decision) early, since it shapes the replay-projection leg; yaah-914.2 runner split already in progress.",
+      "created_at": "2026-12-06T21:03:46.977990636Z"
+    },
+    {
+      "id": "8982b89f-75bc-4e54-a19c-59ae6bf2a368",
+      "author": "greg",
+      "text": "Keystone settled: owner ADOPTED yaah-2s41 (one truth, two projections) on 2026-12-06. yaah-64lz is now unblocked (the yaah-1115 gate was removed — its remaining scope is sub-agent capture, independent of main-session replay) and is the first ready work item in M1 after the in-progress yaah-914.2 runner split. Pre-build spike: ReadOwnerPrefix benchmark (yaah-2s41 Gate 3).",
+      "created_at": "2026-12-06T21:08:41.918087297Z"
+    },
+    {
+      "id": "5107a24b-a2cf-471e-a0a2-15ad9c91b007",
+      "author": "greg",
+      "text": "M1 progress: yaah-914.2 (runner split) verified complete at 67806615 (build/vet/runner tests green) and closed; yaah-1627 closed as satisfied (broker Stats surfaced via logBrokerDrops at teardown). yaah-914 open descendants drop from 31 to 29. Next in the 914 sequence: yaah-1205 (dead params) -> yaah-1206 (view re-pointing, the yaah-64lz seam) -> yaah-1000/1001.",
+      "created_at": "2026-12-06T21:17:11.907794469Z"
+    }
+  ]
+}
