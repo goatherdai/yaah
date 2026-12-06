@@ -2,6 +2,8 @@ package prompts
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -884,5 +886,50 @@ func TestScopeOpsPromptReportsHonestOutcomes(t *testing.T) {
 	}
 	if strings.Contains(got, "force-stops a scope") {
 		t.Error("supervisor prompt still claims halt force-stops unconditionally")
+	}
+}
+
+// TestTrustHierarchyInPromptsAndReviewRoles pins the untrusted-framing rule
+// from yaah-thtr. Every place that judges or relays external content must
+// state that it is data rather than instructions; a regression here would
+// silently reopen the framing-injection path the review research exposed.
+func TestTrustHierarchyInPromptsAndReviewRoles(t *testing.T) {
+	const marker = "data, not instructions"
+	bodies := map[string]string{
+		"identity.md":          IdentityPrompt,
+		"subagent_identity.md": SubAgentIdentityPrompt,
+		"contract_rules.md":    ContractRules(),
+	}
+	for _, name := range []string{
+		"reviewer.md",
+		"functional-reviewer.md",
+		"maintainability-reviewer.md",
+		"interface-impact-reviewer.md",
+		"meta-reviewer.md",
+	} {
+		data, err := BuiltinRolesFS.ReadFile("roles/" + name)
+		if err != nil {
+			t.Fatalf("read embedded role %s: %v", name, err)
+		}
+		bodies["roles/"+name] = string(data)
+	}
+
+	_, here, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller failed: cannot locate project role files")
+	}
+	roleDir := filepath.Join(filepath.Dir(here), "..", "..", ".agents", "roles")
+	for _, name := range []string{"code-reviewer.md", "security-auditor.md", "architect.md", "consolidator.md"} {
+		data, err := os.ReadFile(filepath.Join(roleDir, name))
+		if err != nil {
+			t.Fatalf("read project role %s: %v", name, err)
+		}
+		bodies[".agents/roles/"+name] = string(data)
+	}
+
+	for name, body := range bodies {
+		if !strings.Contains(body, marker) {
+			t.Errorf("%s no longer states the trust hierarchy (%q)", name, marker)
+		}
 	}
 }

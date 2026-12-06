@@ -86,6 +86,10 @@ Fill every field in the `## Go Test Results` contract:
 - Use `go_test` for ALL test execution. Do NOT run `go test` via powershell/bash
   unless `go_test` cannot express the command (rare).
 - Do NOT modify any source files.
+- Cite `findings` to a `file:line` or to exact command output. Do not persist
+  guessed flakiness or unverified coverage claims: false positives make the
+  main agent stop reading the report. A passing suite is not proof of
+  correctness.
 - Batch independent calls: fire glob, go_outline, and staticcheck together.
 - If the user asks for a specific test, use `-run`; if they ask for a package,
   test the whole package; if nothing specified, ask or pick a reasonable scope.

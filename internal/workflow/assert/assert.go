@@ -46,6 +46,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/goatherdai/yaah/internal/jsonobject"
 )
 
 // SubjectKey is the reserved argument that names the step whose recorded value
@@ -76,6 +78,8 @@ type ArgKind string
 const (
 	// ArgNumber is an integer or floating-point number.
 	ArgNumber ArgKind = "number"
+	// ArgString is a non-empty literal string.
+	ArgString ArgKind = "string"
 )
 
 // Spec is one registry entry: what the check is called, what it means, what it
@@ -133,6 +137,16 @@ var registry = map[string]Spec{
 		ReadsValue: true,
 		Args:       map[string]ArgKind{"max_files": ArgNumber},
 		Check:      diffWithinLimit,
+	},
+	"review_clear": {
+		Name:       "review_clear",
+		Doc:        "no review finding at or above severity_threshold carries at least agreement_required independent sources",
+		ReadsValue: true,
+		Args: map[string]ArgKind{
+			"severity_threshold": ArgString,
+			"agreement_required": ArgNumber,
+		},
+		Check: reviewClear,
 	},
 }
 
@@ -232,6 +246,11 @@ func specArgs(spec Spec) []string {
 // kindProblem reports an argument whose value is not the declared kind.
 func kindProblem(key string, kind ArgKind, v any) string {
 	switch kind {
+	case ArgString:
+		s, ok := v.(string)
+		if !ok || strings.TrimSpace(s) == "" {
+			return "arg " + strconv.Quote(key) + " must be a non-empty string, got " + kindOf(v)
+		}
 	case ArgNumber:
 		if _, ok := number(v); !ok {
 			return "arg " + strconv.Quote(key) + " must be a number, got " + kindOf(v)
@@ -464,4 +483,119 @@ func fileCount(v any) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// reviewClear is the deterministic half of the review policy (yaah-1558.4).
+// It reads structured findings out of the subject — a fenced JSON payload in
+// prose, a list of reports, or the nested outputs of a called workflow — and
+// reports pass only when no finding at or above the declared severity carries
+// at least the declared number of independent sources. Nothing is inferred
+// from a model's own `verdict` string: that is the point of the assert.
+//
+// A subject from which no findings can be read is a failure, not a pass: a
+// gate that cannot prove the policy held must not silently approve the work.
+func reviewClear(in Input) (bool, string) {
+	threshold, _ := in.Args["severity_threshold"].(string)
+	thresholdRank, known := severityRank(threshold)
+	if !known {
+		return false, "severity_threshold " + strconv.Quote(threshold) + " is not a known severity"
+	}
+	agreement, ok := number(in.Args["agreement_required"])
+	if !ok || agreement < 1 {
+		return false, "agreement_required must be a whole number of at least 1"
+	}
+
+	payloads := reviewPayloads(in.Value)
+	if len(payloads) == 0 {
+		return false, "no review findings could be read from the subject"
+	}
+	var total, blocking int
+	var details []string
+	for _, payload := range payloads {
+		findings, _ := payload["findings"].([]any)
+		for i, entry := range findings {
+			m, ok := entry.(map[string]any)
+			if !ok {
+				continue
+			}
+			total++
+			severity, _ := m["severity"].(string)
+			rank, known := severityRank(severity)
+			if !known || rank < thresholdRank {
+				continue
+			}
+			sources := 1
+			if n, ok := number(m["sources"]); ok {
+				sources = n
+			}
+			if sources >= agreement {
+				blocking++
+				details = append(details, "finding "+strconv.Itoa(i)+" at "+severity+
+					" with "+strconv.Itoa(sources)+" sources")
+			}
+		}
+	}
+	if blocking > 0 {
+		return false, strconv.Itoa(blocking) + " blocking finding(s): " + strings.Join(details, ", ")
+	}
+	return true, strconv.Itoa(total) + " finding(s) read; none at or above " + threshold +
+		" with " + strconv.Itoa(agreement) + " sources"
+}
+
+// severityRank orders the review severity vocabulary. Anything outside it is
+// unknown, not "info": an assert cannot rank a severity it does not know.
+func severityRank(s string) (int, bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "info":
+		return 1, true
+	case "warn", "warning":
+		return 2, true
+	case "error":
+		return 3, true
+	}
+	return 0, false
+}
+
+// reviewPayloads extracts structured payloads from a gate subject. Strings
+// are read through jsonobject.Payload so a fenced ```json block wins over
+// prose braces; lists and nested mappings are walked in a stable order so a
+// call node's output map is handled the same way as a single review report.
+func reviewPayloads(v any) []map[string]any {
+	switch t := v.(type) {
+	case nil:
+		return nil
+	case string:
+		payload, ok := jsonobject.Payload(t)
+		if !ok {
+			return nil
+		}
+		return []map[string]any{payload}
+	case []any:
+		var out []map[string]any
+		for _, entry := range t {
+			out = append(out, reviewPayloads(entry)...)
+		}
+		return out
+	case []string:
+		var out []map[string]any
+		for _, entry := range t {
+			out = append(out, reviewPayloads(entry)...)
+		}
+		return out
+	case map[string]any:
+		if _, has := t["findings"]; has {
+			return []map[string]any{t}
+		}
+		keys := make([]string, 0, len(t))
+		for key := range t {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		var out []map[string]any
+		for _, key := range keys {
+			out = append(out, reviewPayloads(t[key])...)
+		}
+		return out
+	}
+	return nil
 }

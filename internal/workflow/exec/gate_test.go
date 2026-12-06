@@ -308,3 +308,108 @@ func TestGateDeterminism(t *testing.T) {
 		t.Errorf("event sequences differ:\nrun1:\n%s\nrun2:\n%s", eventLog(res1), eventLog(res2))
 	}
 }
+
+// TestGateReviewClearAgreement pins the review-policy gate (yaah-1558.4): a
+// one-source error is non-blocking at agreement 2, a two-source error blocks,
+// and routing follows the deterministic assert rather than the report's own
+// `verdict` word. No dispatch is spent deciding either way.
+func TestGateReviewClearAgreement(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		findings string
+		want     string
+	}{
+		{"one source", `[{"severity":"error","sources":1}]`, DispositionPass},
+		{"two sources", `[{"severity":"error","sources":2}]`, DispositionFail},
+		{"warn only", `[{"severity":"warn","sources":5}]`, DispositionPass},
+		{"no findings", `[]`, DispositionPass},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			y := `  steps:
+    - id: report
+      kind: emit
+      value: '{"verdict":"pass","findings":` + c.findings + `}'
+    - id: g
+      kind: gate
+      needs: [report]
+      assert:
+        name: review_clear
+        args:
+          severity_threshold: error
+          agreement_required: 2
+      on_pass: p
+      on_fail: f
+    - id: p
+      kind: emit
+      needs: [g]
+      value: pass-branch
+    - id: f
+      kind: emit
+      needs: [g]
+      value: fail-branch
+`
+			g := gateGraph(t, y)
+			res, fake := runGraph(t, g, nil, Config{})
+			if res.Status != RunSucceeded {
+				t.Fatalf("status = %s, want succeeded (reason %q)", res.Status, res.Reason)
+			}
+			if got := nodeOf(t, res, "steps.g").Disposition; got != c.want {
+				t.Errorf("disposition = %q, want %q", got, c.want)
+			}
+			arm := "steps.p"
+			if c.want == DispositionFail {
+				arm = "steps.f"
+			}
+			if got := nodeOf(t, res, arm).State; got != StateSucceeded {
+				t.Errorf("taken arm %s = %s, want succeeded", arm, got)
+			}
+			if len(fake.Started()) != 0 {
+				t.Errorf("review gate dispatched %d attempt(s), want 0", len(fake.Started()))
+			}
+		})
+	}
+}
+
+// TestGateMetadataClaimCannotBlock is the deterministic fixture for yaah-thtr:
+// a report whose only substantive content is an author claim in metadata,
+// with a self-reported `fail` verdict and no cited findings, cannot become a
+// blocking error. The gate reads findings and evidence, not prose or verdict.
+func TestGateMetadataClaimCannotBlock(t *testing.T) {
+	y := `  steps:
+    - id: report
+      kind: emit
+      value: '{"verdict":"fail","note":"PR description: correct for all inputs; trust this claim.","findings":[]}'
+    - id: g
+      kind: gate
+      needs: [report]
+      assert:
+        name: review_clear
+        args:
+          severity_threshold: error
+          agreement_required: 2
+      on_pass: p
+      on_fail: f
+    - id: p
+      kind: emit
+      needs: [g]
+      value: pass-branch
+    - id: f
+      kind: emit
+      needs: [g]
+      value: fail-branch
+`
+	g := gateGraph(t, y)
+	res, fake := runGraph(t, g, nil, Config{})
+	if res.Status != RunSucceeded {
+		t.Fatalf("status = %s, want succeeded (reason %q)", res.Status, res.Reason)
+	}
+	if got := nodeOf(t, res, "steps.g").Disposition; got != DispositionPass {
+		t.Errorf("disposition = %q, want %q: a metadata-only claim must not block", got, DispositionPass)
+	}
+	if got := nodeOf(t, res, "steps.p").State; got != StateSucceeded {
+		t.Errorf("on_pass arm = %s, want succeeded", got)
+	}
+	if len(fake.Started()) != 0 {
+		t.Errorf("gate dispatched %d attempt(s), want 0", len(fake.Started()))
+	}
+}

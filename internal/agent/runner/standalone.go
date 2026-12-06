@@ -14,6 +14,7 @@ import (
 	"errors"
 
 	"github.com/goatherdai/yaah/internal/agent"
+	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/tools"
@@ -76,6 +77,13 @@ type StandaloneOpts struct {
 	// ResolveTaskRunner resolves a backend/agent name to a sub-agent runner.
 	// Injected from the composition root; nil leaves only the in-process loop.
 	ResolveTaskRunner func(backend, agent string) tools.TaskRunner
+
+	// TraceStore is the Goatherd trace sink dispatch facts append into
+	// (yaah-dzut): per-dispatch usage, denials, confinement, and stop
+	// markers. Nil disables those facts, which is why the composition root
+	// wires it for every dispatching command — a measurement that cannot
+	// read its own cost is not a measurement.
+	TraceStore pipeline.TraceSink
 }
 
 // standaloneDepth is the nesting depth a standalone dispatch grants: zero, so
@@ -114,13 +122,14 @@ func NewStandaloneTaskRunner(opts StandaloneOpts) (tools.TaskRunner, error) {
 		pathValidator:         opts.PathValidator,
 		resolveProviderByName: opts.ResolveProviderByName,
 		resolveTaskRunner:     opts.ResolveTaskRunner,
+		traceStore:            opts.TraceStore,
 
 		// Deliberately unset, because a standalone command has no session to
 		// resolve them from:
 		//
 		//   workspace / subNetwork  → the local, unconfined posture the
 		//                             config's default egress describes.
-		//   rootScopeID / runs / scopeManager / traceStore
+		//   rootScopeID / runs / scopeManager
 		//                           → no supervision scope tree; a launch
 		//                             that fabricated one would put the
 		//                             supervisor's tree out of step with the

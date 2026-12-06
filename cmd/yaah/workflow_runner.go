@@ -45,6 +45,7 @@
 package yaah
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -59,6 +60,7 @@ import (
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/providers"
 	"github.com/goatherdai/yaah/internal/tools"
+	"github.com/goatherdai/yaah/internal/tracestore"
 )
 
 // newStandaloneWorkflowRunner composes the workflow commands' dispatch runner
@@ -112,6 +114,20 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 	}
 	db, sessionID := openWorkflowDispatchStore(ws.cwd, providerName, modelName, diag)
 
+	// The dispatch facts sink (yaah-dzut): per-dispatch usage, denials, and
+	// confinement are capture facts a measurement reads back. A nil store
+	// would make every workflow dispatch free in the traces and unmeasurable
+	// in the cost model, so the standalone runner gets the same sink a
+	// session wires.
+	traceCfg := cfg.Agent.Default.TraceStoreConfig()
+	traceStore, terr := tracestore.Open(traceCfg)
+	if terr != nil {
+		if db != nil {
+			db.Close()
+		}
+		return nil, nil, fmt.Errorf("workflow: open trace store: %w", terr)
+	}
+
 	run, rerr := runner.NewStandaloneTaskRunner(runner.StandaloneOpts{
 		Cfg:                   cfg,
 		Provider:              provider,
@@ -127,8 +143,10 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 		ToolSpillDir:          toolSpillDir(),
 		ResolveProviderByName: resolveProviderByName,
 		ResolveTaskRunner:     buildACPTaskRunnerResolver(cfg),
+		TraceStore:            traceStore,
 	})
 	if rerr != nil {
+		traceStore.Close(context.Background())
 		if db != nil {
 			db.Close()
 		}
@@ -148,13 +166,16 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 	}
 
 	cleanup := func() {}
-	if db != nil || retainedCleanup != nil {
+	if db != nil || retainedCleanup != nil || traceStore != nil {
 		cleanup = func() {
 			if retainedCleanup != nil {
 				retainedCleanup()
 			}
 			if db != nil {
 				db.Close()
+			}
+			if traceStore != nil {
+				traceStore.Close(context.Background())
 			}
 		}
 	}

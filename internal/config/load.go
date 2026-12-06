@@ -478,8 +478,10 @@ type SubAgentConfig struct {
 	// with roles.<role>.retry.
 	Retry RetryConfig `yaml:"retry"`
 
-	// Roles holds per-role overrides keyed by role name
-	// ("analyst", "developer", "tester", "reviewer").
+	// Roles holds per-role overrides keyed by role name, including the
+	// built-in review specialists ("functional-reviewer",
+	// "maintainability-reviewer", "interface-impact-reviewer",
+	// "meta-reviewer").
 	Roles map[string]RoleConfig `yaml:"roles"`
 
 	// ACPAgents names external ACP agents that roles may dispatch to with
