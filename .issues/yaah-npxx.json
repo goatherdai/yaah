@@ -2,10 +2,22 @@
   "id": "yaah-npxx",
   "title": "review_panel fail-closed verdict carries no diagnostics for WHY the fold was unreadable",
   "description": "Observed 2026-12-06 (bleat M6 r2 panel): first attempt returned 'FAIL (meta verdict: ) — no review findings could be read from the subject'; retry on the same proposal PASSed. Fail-closed is correct, but the envelope gives the orchestrator nothing to distinguish provider truncation / 402 / malformed JSON / empty completion — no stop_reason, no per-pass status, no fold error detail. Remedy shape: carry the meta-reviewer dispatch's stop_reason + a bounded raw-answer excerpt (or parse-error class) in the FAIL envelope so retry-vs-repair is decidable without a blind retry. Related: deepseek 402 Insufficient Balance killed a proposal continue earlier the same session (balance exhausted mid-session; later panels ran fine — funding intermittent).",
-  "status": "open",
+  "status": "closed",
   "priority": 3,
   "issue_type": "bug",
+  "assignee": "greg",
   "created_at": "2026-12-06T20:59:37.864069409Z",
   "created_by": "greg",
-  "updated_at": "2026-12-06T20:59:37.864069409Z"
+  "updated_at": "2026-12-06T23:45:50.100079983Z",
+  "started_at": "2026-12-06T21:29:12.356819703Z",
+  "closed_at": "2026-12-06T23:45:50.100079983Z",
+  "close_reason": "Fixed on PR #694 (merge 3fda9bc4): fail-closed review_clear verdicts now carry failure-class diagnostics via describeSubject (internal/workflow/assert), with TestReviewClearFailClosedDiagnostics pinning the output.",
+  "comments": [
+    {
+      "id": "dc3a0c11-742a-45da-a000-5a14ec9cda1e",
+      "author": "greg",
+      "text": "Fix implemented on PR #694 (branch fix/dispatch-basis-scratch-sweep, commit 5462adc9). review_clear fail-closed verdicts now name the failure class: nil/empty subject, no readable JSON payload (length + bounded 80-byte head), readable payload without findings (keys listed), list of prose. Fail-closed direction unchanged. Host gates green: gofmt/vet/staticcheck clean, go test ./... 104 packages. Will close on merge.",
+      "created_at": "2026-12-06T21:50:37.866605190Z"
+    }
+  ]
 }
