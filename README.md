@@ -351,7 +351,10 @@ yaah "Run examples/workflows/dependency-upgrade.yaml against modernc.org/sqlite.
 
 Seven ready specs ship in `workflows/` — `code-review`, `code-review-panel`,
 `dev-issue`, `fix-bug`, `pr-from-bead`, `refactor`, `security-audit` — with two
-longer examples in `examples/workflows/`. The panel spec is explained in
+longer examples in `examples/workflows/`. `pr-from-bead` routes its review
+through the shipped `code-review-panel`, so give its run
+`--workflow-root workflows` (or any directory containing the panel spec).
+The panel spec is explained in
 [code-review-policy.md](./docs/code-review-policy.md). Node kinds, the validation codes, durability and replay,
 and the security model are in [workflows.md](docs/workflows.md).
 

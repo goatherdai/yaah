@@ -78,9 +78,11 @@ Still open (tracked in beads):
 - `yaah-yyiy` — a `settle` cannot filter a report-lane collect whose elements
   carry a `proposal_id`, so a verdict-driven same-source settle gate is not
   executable. The panel stays report-only and routes on a `gate` instead.
-- `yaah-1558.5` — `pr-from-bead.yaml` still uses one reviewer plus a
-  hand-unrolled repair round. Routing that proposal through the panel is a
-  separate integration so the settlement contract stays intact.
+- `yaah-1558.5` — **integrated**: `pr-from-bead.yaml` now routes both the
+  initial review and the bounded re-review through the panel (a `call` per
+  panel, routing on the child's recorded `gate` field), and the repair
+  prompt cites the aggregated meta-review. The document needs
+  `--workflow-root workflows` so the call resolves.
 - A fan-out's collected verdicts are a list and cannot drive one branch arm
   ([workflows.md](workflows.md#node-kinds)). Aggregate first, then route on
   the deterministic gate.
@@ -330,6 +332,27 @@ adjudicating each error by hand. What the sample does establish:
 - Remaining under `yaah-dzut`: the mixed-model ablation (same fixture,
   reviewers routed to a second provider) — cheap, deferred so this sample
   could land first.
+
+### Mixed-model ablation (2026-12-05)
+
+Same injected-bug diff through the `difftext` variant (the diff text is
+embedded per reviewer, so these costs are comparable to each other and *not*
+to the sealed-proposal runs above):
+
+| Mix | Wall clock | Cost | Gate | Findings |
+|---|---|---|---|---|
+| mix0 — all `deepseek-flash` | 167 s | $0.151 | fail | 1 error @2 sources, 7 warn/info |
+| mixA — deepseek reviewers, `qwen4-max` meta | 178 s | $0.173 | fail | 1 error @2 sources, 8 warn/info |
+| mixB — `qwen4-max` reviewers, deepseek meta | **86 s** | $0.215 | fail | **1 error @5 sources, nothing else** |
+
+Heterogeneous routing works (MARS's prediction holds here): both mixed
+configurations block, and mixB — qwen reviewers with a deepseek meta — was
+the fastest run of the entire track and produced unanimous agreement with no
+noise findings. mixB costs ~1.4× mix0; whether qwen reviewers pay for
+themselves on subtle defects (where deepseek passes disagreed) is a bigger
+sample question. `yaah-dzut` is closed with this ablation: n-sweep,
+mixed-model, FP denominator, cost model, and the real-PR sample are all
+measured and recorded above.
 
 ## 7. References used
 

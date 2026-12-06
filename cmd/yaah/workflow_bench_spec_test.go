@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/jobs"
+	"github.com/goatherdai/yaah/internal/workflow/registry"
 	"github.com/goatherdai/yaah/internal/workflow/trace"
 )
 
@@ -317,9 +318,16 @@ func TestReadySpecsValidate(t *testing.T) {
 		t.Fatalf("no ready workflow specs found under %s", wfReadyDir)
 	}
 	sort.Strings(paths)
+	// Specs with call nodes (pr-from-bead → code-review-panel) resolve against
+	// the shipped workflows directory, exactly as
+	// `yaah workflow run --workflow-root workflows` does.
+	readyCalls, err := registry.Open(wfReadyDir)
+	if err != nil {
+		t.Fatalf("opening call registry %s: %v", wfReadyDir, err)
+	}
 	for _, path := range paths {
 		t.Run(strings.TrimSuffix(filepath.Base(path), ".yaml"), func(t *testing.T) {
-			a, err := analyzeWorkflow(path, nil, workflowEnv(), false, nil)
+			a, err := analyzeWorkflow(path, nil, workflowEnv(), false, readyCalls)
 			if err != nil {
 				t.Fatalf("analyze %s: %v", path, err)
 			}
