@@ -2129,6 +2129,16 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			// work unit via FindProposal, so unit-sealed proposals are
 			// reviewable too and a retained-less session never dereferences
 			// a nil runtime here.
+			// Admit widens the session's belt at the registration site (the
+			// supervise pattern, yaah-vmaz): the retained lane is itself the
+			// opt-in, and the tool reviews exactly the proposals this lane
+			// seals. Without the Admit the registration was invisible — the
+			// curated default does not name review_panel, so default-config
+			// retained sessions never saw the schema. Adding it to
+			// defaultOrchestratorBelt instead would raise the per-call floor
+			// for every orchestrator session, including ones that seal no
+			// proposals; the gate already bounds it to the lane.
+			tr.reg.Admit("review_panel")
 			tr.reg.Register(&tools.ReviewPanelTool{
 				Runner:        st.taskTool.Runner,
 				MaxConcurrent: cfg.Agent.SubAgent.MaxConcurrency,
