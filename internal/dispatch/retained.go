@@ -1996,7 +1996,19 @@ func startRetainedRun(
 	if forkSeed.source != nil {
 		sealOpts.DerivedFrom = forkSeed.source.ID()
 	}
-	output, sealErr := seal(ctx, scopeID, sealOpts)
+	// The seal stages the worktree (`git add -A` into a scratch index), so
+	// the harness bookkeeping paths must be excluded before it runs — outside
+	// the dispatch budget, which the body has already spent — and fail-closed:
+	// staging without the exclusion sweeps a seeded .yaah-scratch into the
+	// sealed diff (yaah-2sxa). The transcript is already durable above, so a
+	// refused seal loses nothing a re-run cannot redo.
+	var output *goatherd.RetainedOutput
+	var sealErr error
+	if err := ensureWorktreeScratchExcluded(context.WithoutCancel(ctx), wt); err != nil {
+		sealErr = fmt.Errorf("exclude harness scratch in worktree %s: %w", wt, err)
+	} else {
+		output, sealErr = seal(ctx, scopeID, sealOpts)
+	}
 	var notes []string
 	if reviewErr != nil {
 		notes = append(notes, "review proposal: "+reviewErr.Error())
@@ -2478,7 +2490,16 @@ func ContinueRetainedRun(ctx context.Context, rt RetainedRuntime, id string, ext
 			sealOpts.Supersedes = seed.source.ID()
 		}
 	}
-	output, sealErr := seal(ctx, scopeID, sealOpts)
+	// Same rule as the first-run seal: the worktree is staged at seal time,
+	// so the scratch exclusion must hold first, fail-closed, outside the
+	// dispatch budget (yaah-2sxa).
+	var output *goatherd.RetainedOutput
+	var sealErr error
+	if err := ensureWorktreeScratchExcluded(context.WithoutCancel(ctx), wt); err != nil {
+		sealErr = fmt.Errorf("exclude harness scratch in worktree %s: %w", wt, err)
+	} else {
+		output, sealErr = seal(ctx, scopeID, sealOpts)
+	}
 
 	var notes []string
 	if reviewErr != nil {
@@ -3215,14 +3236,6 @@ func provisionRetainedBranch(
 		if retryErr := sb.Create(ctx, goatherdsandbox.SandboxSpec{}); retryErr != nil {
 			return "", fmt.Errorf("create worktree %s: %v (first attempt: %v)", wtPath, retryErr, err)
 		}
-	}
-
-	// The worktree's own ignore rules protect the seal: the basis capture and
-	// the sealed diff both stage the tree, and the harness bookkeeping paths
-	// redirected into the worktree must not ride the proposal (yaah-2sxa).
-	if err := ensureWorktreeScratchExcluded(ctx, wtPath); err != nil {
-		_ = sb.Destroy(context.WithoutCancel(ctx))
-		return "", fmt.Errorf("exclude harness scratch in worktree %s: %w", wtPath, err)
 	}
 
 	// The fork decides both the child's contents and its delta base. The

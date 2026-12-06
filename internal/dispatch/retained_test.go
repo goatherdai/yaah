@@ -861,6 +861,30 @@ func TestEnsureWorktreeScratchExcluded(t *testing.T) {
 	wt := filepath.Join(t.TempDir(), "wt")
 	runGit(t, repo, "worktree", "add", wt)
 
+	// Without the exclusion the sweep is real: the runtime stages the worktree
+	// with `git add -A`, and an unexcluded scratch rides the index. This side
+	// is the reason the helper exists — remove it and the exclusion below
+	// stops guarding anything.
+	wtBare := filepath.Join(t.TempDir(), "wt-bare")
+	runGit(t, repo, "worktree", "add", wtBare)
+	bareCache := filepath.Join(wtBare, ".yaah-scratch", "gomodcache")
+	if err := os.MkdirAll(bareCache, 0o755); err != nil {
+		t.Fatalf("seed bare scratch cache: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(bareCache, "mod.txt"), []byte("third-party\n"), 0o644); err != nil {
+		t.Fatalf("seed bare scratch file: %v", err)
+	}
+	idxBare := filepath.Join(t.TempDir(), "index-bare")
+	runGitEnv(t, wtBare, "GIT_INDEX_FILE="+idxBare, "read-tree", "HEAD")
+	runGitEnv(t, wtBare, "GIT_INDEX_FILE="+idxBare, "add", "-A")
+	outBare, err := gitOutputEnv(t, wtBare, "GIT_INDEX_FILE="+idxBare, "ls-files", "--cached")
+	if err != nil {
+		t.Fatalf("ls-files --cached (unexcluded): %v", err)
+	}
+	if !strings.Contains(outBare, ".yaah-scratch") {
+		t.Errorf("unexcluded staging does not sweep the scratch cache, so the exclusion guards nothing:\n%s", outBare)
+	}
+
 	if err := ensureWorktreeScratchExcluded(context.Background(), wt); err != nil {
 		t.Fatalf("ensureWorktreeScratchExcluded: %v", err)
 	}
@@ -914,6 +938,54 @@ func TestEnsureWorktreeScratchExcluded(t *testing.T) {
 	}
 	if strings.Contains(out, ".yaah-scratch") {
 		t.Errorf("staged tree swept the scratch module cache into the index:\n%s", out)
+	}
+}
+
+// TestRetained_SealExcludesWorktreeScratch is the end-to-end invariant of
+// yaah-2sxa: a worker that seeds a scratch module cache under the worktree's
+// .yaah-scratch (the confinement redirect target) must not have it swept into
+// the sealed proposal. The exclusion is enforced at the seal, outside the
+// dispatch budget — when the write ran inside provisioning it blew the 60ms
+// budget on the slower CI runners, degraded the world to the shared session
+// tree, and broke TestReportLane_TimeoutPersistsTranscript.
+func TestRetained_SealExcludesWorktreeScratch(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+
+	fx, repo, rootID := newSessionFixtures(t)
+	rt := RetainedRuntime{
+		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+			scratch := filepath.Join(params.Workdir, ".yaah-scratch", "gomodcache", "golang.org", "x")
+			if err := os.MkdirAll(scratch, 0o755); err != nil {
+				return "", err
+			}
+			if err := os.WriteFile(filepath.Join(scratch, "mod.txt"), []byte("third-party\n"), 0o644); err != nil {
+				return "", err
+			}
+			writeTestFile(t, params.Workdir, "work.txt", "work\n")
+			return "done", nil
+		},
+		RepoPath:     repo,
+		ScopeManager: fx.mgr,
+		RootScopeID:  rootID,
+		WorktreeRoot: t.TempDir(),
+		SessionID:    "sess-scratch-exclusion",
+		Proposals:    NewProposalRegistry(),
+	}
+	res, err := StartRetainedRun(context.Background(), rt, "go", SubAgentParams{Role: "developer"}, 10*time.Second, false)
+	if err != nil {
+		t.Fatalf("dispatch: %v", err)
+	}
+	env := decodeProposalEnvelope(t, res)
+	if env.Status != "proposal" {
+		t.Fatalf("status = %q (%s)", env.Status, env.Error)
+	}
+	if len(env.Files) != 1 || env.Files[0] != "work.txt" {
+		t.Fatalf("proposal files = %v, want only the child's own work.txt", env.Files)
+	}
+	if strings.Contains(env.Diff, ".yaah-scratch") {
+		t.Fatalf("the sealed diff swept the scratch module cache into the proposal:\n%s", env.Diff)
 	}
 }
 
