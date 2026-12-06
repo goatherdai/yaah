@@ -1,0 +1,29 @@
+{
+  "id": "yaah-nasx",
+  "title": "DSML dialect tool-call recovery is not schema-aware — stringifies int/array args",
+  "description": "SYMPTOM (live bleat MCP verification 2026-12-06): bleat MCP tools with int/array params (create priority/labels, show ids) were rejected by the server's strict schema validation because the args arrived as JSON strings (priority 4 -> \"4\"; [\"x\"] -> \"[\\\"x\\\"]\").\\n\\nROOT CAUSE (corrected — NOT the MCP client arg encoding): the model's tool calls leak into text as DSML markup and are recovered by parseDSMLToolCalls (internal/agent/llm/dsml.go), which is NOT schema-aware. It defaults every param to string, parses a float only when an explicit string=\"false\" attribute is present, and has NO array handling. The sibling attr dialect (attrdialect.go) already coerces correctly via attrParamValue(raw, declared) backed by attrToolSchemas(tools). The MCP wrapper (internal/mcp/tools.go) and Registry.Execute pass args through verbatim — they are not at fault.\\n\\nFIX SHAPE: thread tools []types.ToolDef into parseDSMLToolCalls -> parseDSMLInvokes (2 signatures, 3 call sites incl. recoverDialectToolCalls), build attrToolSchemas(tools), and replace the isString/ParseFloat block with attrParamValue(paramVal, declared). Both helpers already exist in package llm (no export needed). Design decision: declared schema type takes precedence over the DSML string= attribute; attrParamValue already keeps declared strings as strings even when they look like JSON.\\n\\nEFFORT: small (~1-2h, ~20-40 LOC + tests). dsml_test.go has 8 tests; add integer/array/boolean-with-schema cases, update any asserting old string behavior; attrdialect_test.go is the template. Risk low: recovery path with existing coverage; change aligns DSML with the already-correct attr dialect.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "greg",
+  "created_at": "2026-12-06T21:33:11.324241923Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-06T23:02:11.120600454Z",
+  "started_at": "2026-12-06T22:59:30.033969309Z",
+  "closed_at": "2026-12-06T23:02:11.120600454Z",
+  "close_reason": "DSML recovery is now schema-aware: declared param types coerce int/array/bool/number via attrParamValue, with string=\"false\" kept only as a no-schema fallback. Covered by new table tests plus an end-to-end dialect-seam test; full test, vet, gofmt and staticcheck suites pass. Fix is isolated on worktree branch fix/dsml-schema-aware-recovery (uncommitted).",
+  "comments": [
+    {
+      "id": "fbc53a13-d4db-4952-b697-b68512d9bfd9",
+      "author": "greg",
+      "text": "Traced to root cause 2026-12-06: title/description corrected — the defect is the DSML dialect recovery parser (internal/agent/llm/dsml.go parseDSMLInvokes ~line 350), not the MCP client encoding. Reuse attrParamValue + attrToolSchemas from attrdialect.go (same package). See description for fix shape + effort.",
+      "created_at": "2026-12-06T21:41:29.553216161Z"
+    },
+    {
+      "id": "bd448f81-6f96-4688-8c78-ed5f08bf2c04",
+      "author": "greg",
+      "text": "Fixed in worktree branch fix/dsml-schema-aware-recovery: threaded []types.ToolDef through parseDSMLToolCalls/parseDSMLInvokes and the recoverDialectToolCalls seam, built attrToolSchemas(tools), and replaced the ad-hoc string/ParseFloat block with attrParamValue(raw, declared). Declared schema type wins over the DSML string= marker; with no schema the legacy string=\"false\" numeric marker still works. Added TestDSMLSchemaAwareParams (integer/array/boolean/number, declared-string precedence, legacy fallback, seam threading). go test ./..., go vet ./..., gofmt -l ., staticcheck all clean.",
+      "created_at": "2026-12-06T23:02:07.238317087Z"
+    }
+  ]
+}

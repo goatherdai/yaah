@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/types"
@@ -263,12 +262,18 @@ func unquoteDSMLAttr(s string) string {
 // execute the sample. This mirrors the attribute dialect's gate. Every
 // unquoted block is recovered - multiple blocks included - and the prose
 // around recovered markup is preserved rather than truncated.
-func parseDSMLToolCalls(content string, dsmlSeq *int) (string, []types.ToolCall, []string, bool) {
+//
+// The offered tools' parameter schemas type the recovered arguments: a
+// declared integer, array or boolean arrives as that JSON type instead of a
+// string, which strict MCP servers would reject (#nasx). This mirrors the
+// attribute dialect's recovery at the same seam.
+func parseDSMLToolCalls(content string, dsmlSeq *int, tools []types.ToolDef) (string, []types.ToolCall, []string, bool) {
 	if !strings.Contains(content, "DSML") {
 		return content, nil, nil, false
 	}
 
 	protected := attrProtectedSpans(content)
+	schemas := attrToolSchemas(tools)
 
 	var calls []types.ToolCall
 	var kept strings.Builder
@@ -291,7 +296,7 @@ func parseDSMLToolCalls(content string, dsmlSeq *int) (string, []types.ToolCall,
 		}
 		found = true
 		kept.WriteString(rest[:loc[0]])
-		calls = append(calls, parseDSMLInvokes(rest[loc[0]:loc[1]], dsmlSeq)...)
+		calls = append(calls, parseDSMLInvokes(rest[loc[0]:loc[1]], dsmlSeq, schemas)...)
 		base += loc[1]
 		rest = rest[loc[1]:]
 	}
@@ -315,7 +320,7 @@ func parseDSMLToolCalls(content string, dsmlSeq *int) (string, []types.ToolCall,
 	if cut < 0 || attrInSpan(cut, protected) {
 		return content, nil, nil, false
 	}
-	calls = parseDSMLInvokes(content[cut:], dsmlSeq)
+	calls = parseDSMLInvokes(content[cut:], dsmlSeq, schemas)
 	if len(dsmlInvokeHeadRe.FindAllStringIndex(content, -1)) > len(dsmlInvokeRe.FindAllStringIndex(content, -1)) {
 		// At least one invoke has no closing tag: the markup was cut off and
 		// the tail of it is junk, including any bare parameter value. Keep the
@@ -341,24 +346,25 @@ func dsmlMarkupStart(content string) int {
 	return start
 }
 
-func parseDSMLInvokes(block string, dsmlSeq *int) []types.ToolCall {
+func parseDSMLInvokes(block string, dsmlSeq *int, schemas map[string]*attrSchema) []types.ToolCall {
 	var calls []types.ToolCall
 	for _, m := range dsmlInvokeRe.FindAllStringSubmatch(block, -1) {
 		name := unquoteDSMLAttr(m[1])
 		body := m[2]
 
+		var sc *attrSchema
+		if schemas != nil {
+			sc = schemas[name]
+		}
+
 		args := make(map[string]any)
 		for _, pm := range dsmlParamRe.FindAllStringSubmatch(body, -1) {
 			paramName := unquoteDSMLAttr(pm[1])
-			isString := unquoteDSMLAttr(pm[2]) != "false"
-			paramVal := pm[3]
-			if isString {
-				args[paramName] = paramVal
-			} else if n, err := strconv.ParseFloat(paramVal, 64); err == nil {
-				args[paramName] = n
-			} else {
-				args[paramName] = paramVal
+			declared := ""
+			if sc != nil {
+				declared = sc.props[paramName]
 			}
+			args[paramName] = dsmlParamValue(pm[3], declared, unquoteDSMLAttr(pm[2]))
 		}
 
 		argsJSON, err := json.Marshal(args)
@@ -380,4 +386,19 @@ func parseDSMLInvokes(block string, dsmlSeq *int) []types.ToolCall {
 		})
 	}
 	return calls
+}
+
+// dsmlParamValue converts one DSML parameter to the offered tool's declared
+// type. String bodies stay verbatim: the dialect wraps multi-line values where
+// surrounding whitespace can be part of the argument, and attrParamValue would
+// trim it. Only a declared type — or the dialect's own string="false" marker
+// when no schema type is available — triggers coercion.
+func dsmlParamValue(raw, declared, marker string) any {
+	if declared == "" && marker == "false" {
+		declared = "number"
+	}
+	if declared == "" || declared == "string" {
+		return raw
+	}
+	return attrParamValue(raw, declared)
 }

@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/goatherdai/yaah/internal/types"
 )
 
 func TestParseDSMLToolCalls(t *testing.T) {
 	t.Run("no DSML", func(t *testing.T) {
 		content := "Here is the result of your request."
-		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int))
+		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int), nil)
 		if ok {
 			t.Fatal("expected no DSML detected")
 		}
@@ -29,7 +31,7 @@ func TestParseDSMLToolCalls(t *testing.T) {
 			"</\uFF5C\uFF5CDSML\uFF5C\uFF5Cinvoke>\n" +
 			"</\uFF5C\uFF5CDSML\uFF5C\uFF5Ctool_calls>"
 
-		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int))
+		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int), nil)
 		if !ok {
 			t.Fatal("expected DSML detected")
 		}
@@ -67,7 +69,7 @@ func TestParseDSMLToolCalls(t *testing.T) {
 			"</\uFF5C\uFF5CDSML\uFF5C\uFF5Ctool_calls>\n" +
 			"Done."
 
-		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int))
+		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int), nil)
 		if !ok {
 			t.Fatal("expected DSML detected")
 		}
@@ -92,7 +94,7 @@ func TestParseDSMLToolCalls(t *testing.T) {
 			"</\uFF5C\uFF5CDSML\uFF5C\uFF5Cinvoke>\n" +
 			"</\uFF5C\uFF5CDSML\uFF5C\uFF5Ctool_calls>"
 
-		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int))
+		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int), nil)
 		if !ok {
 			t.Fatal("expected DSML detected")
 		}
@@ -117,7 +119,7 @@ func TestParseDSMLToolCalls(t *testing.T) {
 			"</\uFF5C\uFF5CDSML\uFF5C\uFF5Cinvoke>\n" +
 			"</\uFF5C\uFF5CDSML\uFF5C\uFF5Ctool_calls>"
 
-		_, calls, _, ok := parseDSMLToolCalls(content, new(int))
+		_, calls, _, ok := parseDSMLToolCalls(content, new(int), nil)
 		if !ok {
 			t.Fatal("expected DSML detected")
 		}
@@ -143,7 +145,7 @@ func TestParseDSMLToolCalls(t *testing.T) {
 			"</\uFF5C\uFF5CDSML\uFF5C\uFF5Cinvoke>\n" +
 			"</\uFF5C\uFF5CDSML\uFF5C\uFF5Ctool_calls>"
 
-		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int))
+		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int), nil)
 		if !ok {
 			t.Fatal("expected DSML detected")
 		}
@@ -165,7 +167,7 @@ func TestParseDSMLToolCalls(t *testing.T) {
 			"<\uFF5C\uFF5CDSML\uFF5C\uFF5Cparameter name=\"command\" string=\"true\">go test</\uFF5C\uFF5CDSML\uFF5C\uFF5Cparameter>\n" +
 			"</\uFF5C\uFF5CDSML\uFF5C\uFF5Ctool_c"
 
-		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int))
+		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int), nil)
 		if !ok {
 			t.Fatal("expected truncated DSML detected")
 		}
@@ -180,7 +182,7 @@ func TestParseDSMLToolCalls(t *testing.T) {
 	t.Run("truncated DSML with no complete invokes", func(t *testing.T) {
 		content := "Let me check.\n<\uFF5C\uFF5CDSML\uFF5C\uFF5Ctool_calls>\n<\uFF5C\uFF5CDSML\uFF5C\uFF5Cinvoke name=\"grep\">\n<\uFF5C\uFF5CDSML\uFF5C\uFF5Cpar"
 
-		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int))
+		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int), nil)
 		if !ok {
 			t.Fatal("expected truncated DSML detected")
 		}
@@ -189,6 +191,122 @@ func TestParseDSMLToolCalls(t *testing.T) {
 		}
 		if len(calls) != 0 {
 			t.Fatalf("expected 0 salvaged calls, got %+v", calls)
+		}
+	})
+}
+
+// TestDSMLSchemaAwareParams pins #nasx: the offered tool's declared parameter
+// types decide the JSON type of recovered DSML arguments. Int, array and
+// boolean arguments used to arrive as strings, which strict MCP servers
+// rejected. The schema takes precedence over the dialect's own string= marker;
+// with no schema the marker keeps working and string bodies stay verbatim.
+func TestDSMLSchemaAwareParams(t *testing.T) {
+	const bar = "\uFF5C\uFF5CDSML\uFF5C\uFF5C"
+	schemaInvoke := func(params string) string {
+		return "<" + bar + " invoke name=\"bleat\">" + params + "</" + bar + " invoke>"
+	}
+	schemaParam := func(name, marker, value string) string {
+		return "<" + bar + " parameter name=\"" + name + "\"" + marker + ">" + value + "</" + bar + " parameter>"
+	}
+	toolsWith := func(props string) []types.ToolDef {
+		return []types.ToolDef{{
+			Type: "function",
+			Function: types.ToolFn{
+				Name:       "bleat",
+				Parameters: json.RawMessage(`{"type":"object","properties":` + props + `}`),
+			},
+		}}
+	}
+
+	tests := []struct {
+		name  string
+		tools []types.ToolDef
+		param string
+		want  string
+	}{
+		{
+			name:  "integer with schema wins over string marker",
+			tools: toolsWith(`{"priority":{"type":"integer"}}`),
+			param: schemaParam("priority", ` string="true"`, "4"),
+			want:  `{"priority":4}`,
+		},
+		{
+			name:  "array with schema",
+			tools: toolsWith(`{"labels":{"type":"array"}}`),
+			param: schemaParam("labels", "", `["x","y"]`),
+			want:  `{"labels":["x","y"]}`,
+		},
+		{
+			name:  "boolean with schema",
+			tools: toolsWith(`{"force":{"type":"boolean"}}`),
+			param: schemaParam("force", ` string="true"`, "true"),
+			want:  `{"force":true}`,
+		},
+		{
+			name:  "declared string stays string even with false marker",
+			tools: toolsWith(`{"body":{"type":"string"}}`),
+			param: schemaParam("body", ` string="false"`, `{"a":1}`),
+			want:  `{"body":"{\"a\":1}"}`,
+		},
+		{
+			name:  "number schema emits float",
+			tools: toolsWith(`{"ratio":{"type":"number"}}`),
+			param: schemaParam("ratio", "", "1.5"),
+			want:  `{"ratio":1.5}`,
+		},
+		{
+			name:  "no schema keeps the legacy false marker numeric",
+			tools: nil,
+			param: schemaParam("priority", ` string="false"`, "4"),
+			want:  `{"priority":4}`,
+		},
+		{
+			name:  "no schema keeps an explicit string a string",
+			tools: nil,
+			param: schemaParam("body", ` string="true"`, `{"a":1}`),
+			want:  `{"body":"{\"a\":1}"}`,
+		},
+		{
+			name:  "no schema keeps an array-looking string a string",
+			tools: nil,
+			param: schemaParam("labels", ` string="true"`, `["x","y"]`),
+			want:  `{"labels":"[\"x\",\"y\"]"}`,
+		},
+		{
+			name:  "declared string keeps surrounding whitespace",
+			tools: toolsWith(`{"code":{"type":"string"}}`),
+			param: schemaParam("code", ` string="true"`, "  go test  "),
+			want:  `{"code":"  go test  "}`,
+		},
+		{
+			name:  "no schema keeps surrounding whitespace",
+			tools: nil,
+			param: schemaParam("code", "", "  go test  "),
+			want:  `{"code":"  go test  "}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, calls, _, ok := parseDSMLToolCalls(schemaInvoke(tt.param), new(int), tt.tools)
+			if !ok || len(calls) != 1 {
+				t.Fatalf("ok=%v calls=%+v", ok, calls)
+			}
+			if got := calls[0].Function.Arguments; got != tt.want {
+				t.Fatalf("arguments = %s, want %s", got, tt.want)
+			}
+		})
+	}
+
+	t.Run("dialect seam passes tools to DSML recovery", func(t *testing.T) {
+		content := schemaInvoke(schemaParam("priority", ` string="true"`, "4"))
+		tools := toolsWith(`{"priority":{"type":"integer"}}`)
+		_, calls, _, ok := recoverDialectToolCalls(content, new(int), tools)
+		if !ok || len(calls) != 1 {
+			t.Fatalf("ok=%v calls=%+v", ok, calls)
+		}
+		if got := calls[0].Function.Arguments; got != `{"priority":4}` {
+			t.Fatalf("arguments = %s, want %s", got, `{"priority":4}`)
 		}
 	})
 }
@@ -315,7 +433,7 @@ func TestDSMLTolerantGrammar(t *testing.T) {
 		"</\uFF5C\uFF5CDSML\uFF5C\uFF5C calls>"
 
 	t.Run("leaked sample with bare calls element", func(t *testing.T) {
-		cleaned, calls, rejected, ok := parseDSMLToolCalls(leakedSample, new(int))
+		cleaned, calls, rejected, ok := parseDSMLToolCalls(leakedSample, new(int), nil)
 		if !ok {
 			t.Fatal("expected markup detected")
 		}
@@ -347,7 +465,7 @@ func TestDSMLTolerantGrammar(t *testing.T) {
 			"</\uFF5CDSML\uFF5Cinvoke>\n" +
 			"</\uFF5CDSML\uFF5Ctool_calls>"
 
-		_, calls, rejected, ok := parseDSMLToolCalls(content, new(int))
+		_, calls, rejected, ok := parseDSMLToolCalls(content, new(int), nil)
 		if !ok || len(rejected) != 0 {
 			t.Fatalf("ok=%v rejected=%v", ok, rejected)
 		}
@@ -363,7 +481,7 @@ func TestDSMLTolerantGrammar(t *testing.T) {
 			"</\uFF5C\uFF5CDSML\uFF5C\uFF5C tool_call>\n" +
 			"</\uFF5C\uFF5CDSML\uFF5C\uFF5Ctool_calls>"
 
-		_, calls, rejected, ok := parseDSMLToolCalls(content, new(int))
+		_, calls, rejected, ok := parseDSMLToolCalls(content, new(int), nil)
 		if !ok || len(rejected) != 0 {
 			t.Fatalf("ok=%v rejected=%v", ok, rejected)
 		}
@@ -374,7 +492,7 @@ func TestDSMLTolerantGrammar(t *testing.T) {
 
 	t.Run("prose discussing DSML is untouched", func(t *testing.T) {
 		content := "DSML markup from DeepSeek is recovered by dsml.go."
-		cleaned, calls, rejected, ok := parseDSMLToolCalls(content, new(int))
+		cleaned, calls, rejected, ok := parseDSMLToolCalls(content, new(int), nil)
 		if ok || len(calls) != 0 || len(rejected) != 0 {
 			t.Fatalf("ok=%v calls=%v rejected=%v", ok, calls, rejected)
 		}
@@ -392,7 +510,7 @@ func TestDSMLRejectsUnparsableBlock(t *testing.T) {
 		"no invoke element here\n" +
 		"</\uFF5C\uFF5CDSML\uFF5C\uFF5Ctool_calls>"
 
-	cleaned, calls, rejected, ok := parseDSMLToolCalls(content, new(int))
+	cleaned, calls, rejected, ok := parseDSMLToolCalls(content, new(int), nil)
 	if !ok {
 		t.Fatal("expected markup detected")
 	}
@@ -479,7 +597,7 @@ func TestDSMLQuotedExamplesStayProse(t *testing.T) {
 
 	t.Run("fenced example is not executed", func(t *testing.T) {
 		content := "Here is the format:\n\n```\n" + block + "\n```\n"
-		cleaned, calls, rejected, ok := parseDSMLToolCalls(content, new(int))
+		cleaned, calls, rejected, ok := parseDSMLToolCalls(content, new(int), nil)
 		if ok || len(calls) != 0 || len(rejected) != 0 {
 			t.Fatalf("quoted example must stay prose: ok=%v calls=%v rejected=%v", ok, calls, rejected)
 		}
@@ -490,7 +608,7 @@ func TestDSMLQuotedExamplesStayProse(t *testing.T) {
 
 	t.Run("blockquoted example is not executed", func(t *testing.T) {
 		content := "> " + strings.ReplaceAll(block, "\n", "\n> ")
-		cleaned, calls, rejected, ok := parseDSMLToolCalls(content, new(int))
+		cleaned, calls, rejected, ok := parseDSMLToolCalls(content, new(int), nil)
 		if ok || len(calls) != 0 || len(rejected) != 0 {
 			t.Fatalf("quoted example must stay prose: ok=%v calls=%v rejected=%v", ok, calls, rejected)
 		}
@@ -501,7 +619,7 @@ func TestDSMLQuotedExamplesStayProse(t *testing.T) {
 
 	t.Run("every unquoted block is recovered", func(t *testing.T) {
 		content := "before\n" + block + "\nmiddle\n" + block + "\nafter"
-		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int))
+		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int), nil)
 		if !ok || len(calls) != 2 {
 			t.Fatalf("ok=%v calls=%d, want 2", ok, len(calls))
 		}
@@ -519,7 +637,7 @@ func TestDSMLQuotedExamplesStayProse(t *testing.T) {
 		content := "<\uFF5C\uFF5CDSML\uFF5C\uFF5C invoke name=\"read\">\n" +
 			"<\uFF5C\uFF5CDSML\uFF5C\uFF5C parameter name=\"filePath\" string=\"true\">main.go</\uFF5C\uFF5CDSML\uFF5C\uFF5C parameter>\n" +
 			"</\uFF5C\uFF5CDSML\uFF5C\uFF5C invoke>\nDone reading."
-		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int))
+		cleaned, calls, _, ok := parseDSMLToolCalls(content, new(int), nil)
 		if !ok || len(calls) != 1 {
 			t.Fatalf("ok=%v calls=%d, want 1", ok, len(calls))
 		}
@@ -558,7 +676,7 @@ func TestDSMLAttributeSpellings(t *testing.T) {
 
 	t.Run("single quoted", func(t *testing.T) {
 		content := wrap(invoke(`name='git'`, param(`name='action' string='true'`, "status")))
-		_, calls, rejected, ok := parseDSMLToolCalls(content, new(int))
+		_, calls, rejected, ok := parseDSMLToolCalls(content, new(int), nil)
 		if !ok || len(rejected) != 0 {
 			t.Fatalf("ok=%v rejected=%v", ok, rejected)
 		}
@@ -572,7 +690,7 @@ func TestDSMLAttributeSpellings(t *testing.T) {
 
 	t.Run("bare", func(t *testing.T) {
 		content := wrap(invoke(`name=git`, param(`name=action`, "status")))
-		_, calls, rejected, ok := parseDSMLToolCalls(content, new(int))
+		_, calls, rejected, ok := parseDSMLToolCalls(content, new(int), nil)
 		if !ok || len(rejected) != 0 {
 			t.Fatalf("ok=%v rejected=%v", ok, rejected)
 		}
@@ -586,7 +704,7 @@ func TestDSMLAttributeSpellings(t *testing.T) {
 
 	t.Run("bare numeric parameter", func(t *testing.T) {
 		content := wrap(invoke("name=read", param("name=limit string=false", "25")))
-		_, calls, _, ok := parseDSMLToolCalls(content, new(int))
+		_, calls, _, ok := parseDSMLToolCalls(content, new(int), nil)
 		if !ok || len(calls) != 1 {
 			t.Fatalf("ok=%v calls=%d", ok, len(calls))
 		}
@@ -598,7 +716,7 @@ func TestDSMLAttributeSpellings(t *testing.T) {
 	t.Run("empty invoke name is rejected, not dispatched", func(t *testing.T) {
 		for _, body := range []string{`name=""`, `name=''`} {
 			content := wrap(invoke(body, "payload"))
-			_, calls, rejected, ok := parseDSMLToolCalls(content, new(int))
+			_, calls, rejected, ok := parseDSMLToolCalls(content, new(int), nil)
 			if !ok {
 				t.Fatalf("%s: expected markup detected", body)
 			}
@@ -613,7 +731,7 @@ func TestDSMLAttributeSpellings(t *testing.T) {
 
 	t.Run("empty parameter name inserts no key", func(t *testing.T) {
 		content := wrap(invoke(`name="git"`, param(`name=""`, "status")))
-		_, calls, _, ok := parseDSMLToolCalls(content, new(int))
+		_, calls, _, ok := parseDSMLToolCalls(content, new(int), nil)
 		if !ok || len(calls) != 1 {
 			t.Fatalf("ok=%v calls=%d", ok, len(calls))
 		}
@@ -626,7 +744,7 @@ func TestDSMLAttributeSpellings(t *testing.T) {
 		// The element body is a value, not an attribute: stripping matching
 		// quotes from it would corrupt a legitimate string argument.
 		content := wrap(invoke(`name="shell"`, param(`name="code" string="true"`, `"use strict"`)))
-		_, calls, _, ok := parseDSMLToolCalls(content, new(int))
+		_, calls, _, ok := parseDSMLToolCalls(content, new(int), nil)
 		if !ok || len(calls) != 1 {
 			t.Fatalf("ok=%v calls=%d", ok, len(calls))
 		}
