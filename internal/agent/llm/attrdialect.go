@@ -321,7 +321,7 @@ func attrParamValue(raw, declared string) any {
 // neither executing the remainder nor accepting the content as the answer
 // is a truthful outcome.
 func recoverDialectToolCalls(content string, seq *int, tools []types.ToolDef) (string, []types.ToolCall, []string, bool) {
-	cleaned, calls, dsmlRejected, ok := parseDSMLToolCalls(content, seq)
+	cleaned, calls, dsmlRejected, ok := parseDSMLToolCalls(content, seq, tools)
 	attrCleaned, attrCalls, attrRejected, attrOK := parseAttrToolCalls(cleaned, seq, tools)
 	rejected := append(dsmlRejected, attrRejected...)
 	if attrOK {
