@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/goatherdai/yaah/internal/agent/events"
 	"github.com/goatherdai/yaah/internal/jobs"
@@ -69,6 +70,9 @@ func TestDecorateRunnerEventsEmitsPairedStartEnd(t *testing.T) {
 	if end.SubAgentID != start.SubAgentID {
 		t.Errorf("end.SubAgentID = %q, want it paired with start %q", end.SubAgentID, start.SubAgentID)
 	}
+	if end.Prompt != start.Prompt {
+		t.Errorf("end.Prompt = %q, want it to carry the same clipped prompt as start %q", end.Prompt, start.Prompt)
+	}
 	if end.Error != "" || end.Result != "the report" {
 		t.Errorf("end = %+v, want empty error and the full result", end)
 	}
@@ -108,6 +112,91 @@ func TestDecorateRunnerEventsErrorCarriesNoResult(t *testing.T) {
 	}
 	if end.Error == "" || end.Result != "" {
 		t.Errorf("end = %+v, want the error carried and no result", end)
+	}
+}
+
+// TestDecorateRunnerEventsEndCarriesResolvedModelAndWorld covers the fields
+// the start event cannot know: the sub-loop reports the model through the
+// tap and the retained runtime writes the world through the pointer, so the
+// end event should carry what the dispatch resolved about itself — the same
+// fields the sa-N/bg-N end events set.
+func TestDecorateRunnerEventsEndCarriesResolvedModelAndWorld(t *testing.T) {
+	sink, snapshot := collectSink()
+	base := func(ctx context.Context, _ string, _ jobs.SubAgentParams) (string, error) {
+		jobs.WriteSubAgentModel(ctx, "glm-4.7")
+		jobs.WriteSubAgentWorld(ctx, jobs.SubAgentWorld{Resolved: "worktree"})
+		return "done", nil
+	}
+	runner := decorateRunnerEvents(base, sink)
+
+	if _, err := runner(context.Background(), "p", jobs.SubAgentParams{Role: "developer"}); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+
+	evts := snapshot()
+	if len(evts) != 2 {
+		t.Fatalf("got %d events, want the pair", len(evts))
+	}
+	start := evts[0].(*events.SubAgentStartEvent)
+	end := evts[1].(*events.SubAgentEndEvent)
+	// Start precedes resolution by design: the pane wants the pass visible
+	// before provisioning, so its model/world stay empty.
+	if start.Model != "" || start.World != "" {
+		t.Errorf("start = %+v, want model/world unset before the dispatch resolves them", start)
+	}
+	if end.Model != "glm-4.7" {
+		t.Errorf("end.Model = %q, want the model the dispatch resolved", end.Model)
+	}
+	if end.World != "worktree" {
+		t.Errorf("end.World = %q, want the world the dispatch resolved", end.World)
+	}
+}
+
+// TestNewDelegateToolWiresRunnerEvents is the wiring-level check: the tool
+// the composition root registers must carry the sink its decorated runner
+// emits through, so binding the session view in wireSessionHooks actually
+// delivers review_panel passes and proposal continue/forks to the pane.
+func TestNewDelegateToolWiresRunnerEvents(t *testing.T) {
+	initTestRoles(t)
+	tool := NewDelegateTool(DelegateToolOpts{})
+	if tool.RunnerEvents == nil {
+		t.Fatal("NewDelegateTool built no runner event sink: direct-runner callers would never surface in the pane")
+	}
+
+	var mu sync.Mutex
+	var got []events.Event
+	tool.RunnerEvents.Set(func(e events.Event) {
+		mu.Lock()
+		defer mu.Unlock()
+		got = append(got, e)
+	})
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		// The zero-opts closure cannot dispatch (no provider) and returns a
+		// wrapped failure; the point is the lifecycle pair reaching the
+		// bound sink through the wiring, not the closure's success.
+		_, _ = tool.Runner(context.Background(), "wiring probe", jobs.SubAgentParams{Role: "developer"})
+	}()
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("zero-opts Runner did not return; the wiring test cannot hang CI")
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) != 2 {
+		t.Fatalf("got %d events through the wired sink, want a start/end pair", len(got))
+	}
+	start := got[0].(*events.SubAgentStartEvent)
+	end := got[1].(*events.SubAgentEndEvent)
+	if start.SubAgentID != end.SubAgentID {
+		t.Fatalf("ids mispaired through the wired sink: %q vs %q", start.SubAgentID, end.SubAgentID)
+	}
+	if end.Error == "" {
+		t.Error("end.Error = empty, want the zero-opts dispatch failure carried")
 	}
 }
 

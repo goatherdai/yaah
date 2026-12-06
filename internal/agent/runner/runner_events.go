@@ -29,9 +29,8 @@ import (
 // the late-bound session sink; marked calls keep their richer reporter.
 
 const (
-	// eventPromptClip bounds the start event's prompt: a review_panel pass
-	// prompt carries the sealed diff, and the pane wants a label, not a
-	// payload.
+	// eventPromptClip bounds the events' prompt: a review_panel pass prompt
+	// carries the sealed diff, and the pane wants a label, not a payload.
 	eventPromptClip = 200
 	// eventResultClip bounds the end event's result, matching the event
 	// doc's "truncated final result" contract.
@@ -48,17 +47,36 @@ func decorateRunnerEvents(base tools.TaskRunner, sink *jobs.RunnerEventSink) too
 			return base(ctx, prompt, params)
 		}
 		id := sink.NextID()
+		clipped := textclip.Head(prompt, eventPromptClip, "…")
 		sink.Emit(&events.SubAgentStartEvent{
 			SubAgentID: id,
 			Role:       params.Role,
-			Prompt:     textclip.Head(prompt, eventPromptClip, "…"),
+			Prompt:     clipped,
 		})
+		// Capture what the dispatch resolves about itself as it runs: the
+		// sub-loop reports the model through the tap (which observes without
+		// displacing any writeback a deeper layer installed), and the
+		// retained runtime writes the world through the pointer. Both stay
+		// zero when nothing deeper resolves them — the same "empty renders
+		// nothing" contract the sa-N/bg-N events carry. Start goes out
+		// before any of this exists — the pane wants the pass visible now,
+		// not after provisioning — so the resolved fields ride the end
+		// event, like they do on the loop's finishOnce fallback.
+		var model string
+		var world jobs.SubAgentWorld
+		runCtx := jobs.WithSubAgentModelTap(ctx, func(m string) { model = m })
+		runCtx = jobs.WithSubAgentWorldPtr(runCtx, &world)
 		started := time.Now()
-		res, err := base(ctx, prompt, params)
+		res, err := base(runCtx, prompt, params)
 		end := &events.SubAgentEndEvent{
-			SubAgentID: id,
-			Role:       params.Role,
-			Duration:   time.Since(started),
+			SubAgentID:    id,
+			Role:          params.Role,
+			Model:         model,
+			Prompt:        clipped,
+			Duration:      time.Since(started),
+			World:         world.Resolved,
+			WorldDegraded: world.Degraded,
+			WorldReason:   world.Reason,
 		}
 		if err != nil {
 			end.Error = err.Error()

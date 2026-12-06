@@ -82,9 +82,10 @@ func (s *RunnerEventSink) Emit(e events.Event) {
 }
 
 // NextID returns the next runner-task sub-agent id ("rt-N"), matching the
-// "sa-N"/"bg-N" conventions on the event type. Mutex-guarded alongside fn so
-// ids are handed out in emit order and no two concurrent dispatches can
-// draw the same one.
+// "sa-N"/"bg-N" conventions on the event type. Mutex-guarded so concurrent
+// dispatches cannot draw the same id. Each dispatch holds the id it drew and
+// pairs its own start and end with it, so pairing is exact even though emit
+// order across concurrent dispatches follows completion, not draw order.
 func (s *RunnerEventSink) NextID() string {
 	if s == nil {
 		return "rt-0"
