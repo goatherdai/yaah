@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.271.0](https://github.com/goatherdai/yaah/compare/v0.270.0...v0.271.0) (2026-12-06)
+
+
+### Features
+
+* **tools:** rename review to review_panel; sub-agent pane visibility for direct-runner dispatches ([e65e21b](https://github.com/goatherdai/yaah/commit/e65e21b2b0cb6566335788c2c1bfd51fec25f08b))
+* **tools:** rename review to review_panel; surface direct-runner dispatches in the Subagents pane ([7bd9956](https://github.com/goatherdai/yaah/commit/7bd995624c41b777f45b83f712b2425b7828f8e6))
+
+
+### Bug Fixes
+
+* **runner:** rt-N events carry prompt and the model/world the dispatch resolves (Robin r1 on [#687](https://github.com/goatherdai/yaah/issues/687)) ([50ce918](https://github.com/goatherdai/yaah/commit/50ce91890b9a7ff3c138c3acd4e1584c33c011b9))
+
+
+### CI / Build
+
+* remove the Robin review workflow and config ([ed3e3a2](https://github.com/goatherdai/yaah/commit/ed3e3a28349b869944e3c92f49319aebd692ba80))
+
 ## [0.270.0](https://github.com/goatherdai/yaah/compare/v0.269.0...v0.270.0) (2026-12-06)
 
 
