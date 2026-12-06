@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.272.1](https://github.com/goatherdai/yaah/compare/v0.272.0...v0.272.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* dispatch scratch exclusion, review verdict diagnostics, power-verb anchoring ([#694](https://github.com/goatherdai/yaah/issues/694)) ([3fda9bc](https://github.com/goatherdai/yaah/commit/3fda9bc41e6b95b88e5672495da40b5640b2f961))
+
 ## [0.272.0](https://github.com/goatherdai/yaah/compare/v0.271.1...v0.272.0) (2026-12-06)
 
 
