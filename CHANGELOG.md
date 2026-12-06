@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.272.0](https://github.com/goatherdai/yaah/compare/v0.271.1...v0.272.0) (2026-12-06)
+
+
+### Features
+
+* **review_panel:** give the fold the sealed diff it is told to verify (yaah-xex7 Fix A + yaah-j2in) ([a3ed398](https://github.com/goatherdai/yaah/commit/a3ed39852da6a898619b9d7f8801cb936fb5ef13))
+* **review_panel:** give the meta-reviewer the sealed diff it is told to verify (yaah-xex7 Fix A) ([d18d584](https://github.com/goatherdai/yaah/commit/d18d584128acd80fbd28f80386211ec99d04b96a))
+
+
+### Bug Fixes
+
+* **test:** make the runner-events duration pin coarse-clock-safe ([c1b4f36](https://github.com/goatherdai/yaah/commit/c1b4f3635f0afda80e28af48b1efe0da0c6530ae))
+* **workflow:** give the panel fold the sealed diff in code-review-panel.yaml (yaah-j2in) ([219bf37](https://github.com/goatherdai/yaah/commit/219bf376feb909733cf468566eb4d850fc8f9fd9))
+
+
+### Documentation
+
+* bleat page — git-native issue tracking, cutover, and migration ([bd276b4](https://github.com/goatherdai/yaah/commit/bd276b4a6375e4cd61dcdd51728729a2fe4e946c))
+* clarify the review budget — two review rounds, not two passes ([cd816ba](https://github.com/goatherdai/yaah/commit/cd816ba13ae7d66b56dd53c969bdad27fad31889))
+* PR review policy — own panel at a two-pass budget, Robin disabled ([71f5592](https://github.com/goatherdai/yaah/commit/71f55928246214ecda9f3280ea4f0a574539fcae))
+
 ## [0.271.1](https://github.com/goatherdai/yaah/compare/v0.271.0...v0.271.1) (2026-12-06)
 
 
