@@ -301,8 +301,9 @@ Rules:
 
 PR review uses yaah's own review panel — the `review_panel` tool (in-session,
 on a sealed proposal) or `workflows/code-review-panel.yaml` — budgeted to two
-passes. The Robin PR-review bot is disabled: do not wait for, request, or
-re-run external bot reviews.
+review rounds: an initial panel review, then at most one re-review after a
+repair round. The Robin PR-review bot is disabled: do not wait for, request,
+or re-run external bot reviews.
 
 CI failures are critical path: diagnose and fix them immediately in the PR
 where they occur — including fixing a flaky test itself when it fails there.

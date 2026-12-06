@@ -5,7 +5,8 @@ already implements, and what is still open. It is the tracked successor to the
 working note in `.scratch/review-cycle-research.md` (local-only, uncommitted).
 
 Operational policy (2026-12-06, owner): the Robin PR-review bot is disabled;
-PR review runs through yaah's own panel, budgeted to two passes.
+PR review runs through yaah's own panel, budgeted to two review rounds (an
+initial panel review plus at most one re-review after a repair round).
 
 ## 1. What the studies actually show
 
