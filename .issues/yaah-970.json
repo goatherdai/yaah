@@ -1,0 +1,22 @@
+{
+  "id": "yaah-970",
+  "title": "wake: settle HTTP predicates' containment/isolation posture",
+  "description": "command: and file: predicates run through the session workspace (the sandbox when isolated); http: runs in-process through the SSRF-guarded client and ignores the container's egress posture. This matches the orchestrator's existing http/webfetch tools, but it should be an explicit decision: document the exception, or gate/route HTTP waits in isolated sessions by network policy.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:10.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-12-01T16:55:03.000000000Z",
+  "closed_at": "2026-12-01T16:55:03.000000000Z",
+  "close_reason": "Settled and documented: the exception is explicit in the tool docs — http predicates are GET-only, SSRF-guarded, issued from the yaah process like the http tool, with a documented command: fallback for container-local endpoints (internal/prompts/tools/wait_for.md http source; watch.md same). Verified at 9741f787.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/168",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:22.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-6yy5",
+      "type": "parent"
+    }
+  ]
+}

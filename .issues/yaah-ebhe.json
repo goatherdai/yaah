@@ -1,0 +1,16 @@
+{
+  "id": "yaah-ebhe",
+  "title": "tui: self-healing sweep for stuck tool blocks — unmatched end events, DoneEvent orphan sweep, terminal marker",
+  "description": "PLAN.md 'stuck chevrons' fix shape, the half T1/T2 did not cover. User confirmed in 0.222.1 that solid chevrons still remain on closed tool calls. Mechanism (PLAN audit): AddToolEnd/AddToolError silently return when no block matches the ID — a dropped or reordered end event leaves a Running block forever. Fix: (1) count unmatched end events and surface them (telemetry/counter), (2) let DoneEvent sweep any still-Running blocks to a terminal state, (3) render orphans terminal with a marker instead of a permanent chevron. Touches proxy.go/blocks.go which PR #446 (T3) rewired — implement stacked on T3 after it merges.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T01:35:17.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-27T23:28:53.000000000Z",
+  "started_at": "2026-11-27T03:49:01.000000000Z",
+  "closed_at": "2026-11-27T23:28:53.000000000Z",
+  "close_reason": "Closed"
+}

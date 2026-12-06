@@ -1,0 +1,45 @@
+{
+  "id": "yaah-0lx8",
+  "title": "Deny gate: gate the verb, not substrings inside read-only arguments",
+  "description": "The best-effort dangerous-pattern deny-list matches substrings ANYWHERE in the command line, including inside quoted arguments to read-only binaries. Evidence this ladder: (1) `grep -rn 'func Test.*Stop|halt.*record|Haltable' ...` — a read-only grep — was refused because the pattern contained \"halt\"; (2) `git commit -m` messages containing \"halt\" were refused, forcing the standing workaround of writing .scratch/commit-msg-*.txt and using `git commit -F` (documented in agent memory as a known tax).\n\nFix direction: parse the command; apply deny patterns to the executing VERB and its mutating arguments, not to data arguments of read-only binaries (grep, sed -n, cat, ls, git log/diff/show/status, curl -s). Commit-message content (-m/-F) should not be pattern-scanned as shell. Keep hard refusal for genuine mutations (rm -rf, force-push to protected refs, mkfs, dd-to-device). Acceptance: grep over any vocabulary runs unrefused; direct `git commit -m \"...halt...\"` succeeds; the classic destructive commands are still refused.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T18:19:17.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T22:54:07.000000000Z",
+  "started_at": "2026-11-25T20:42:22.000000000Z",
+  "closed_at": "2026-11-25T22:54:07.000000000Z",
+  "close_reason": "PR #421 merged — verb-aware deny gate landed (shellgate.go classifier, round-1 fixes: interpreter-pipe exemption withdrawal, read-only flag narrowing, fail-closed device check, short-flag cluster message blanking).",
+  "labels": ["ergonomics","harness","safety"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T18:20:03.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "fb396e4d-9a59-5b0f-9f0e-49f618083736",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented via supervised dispatch (first attempt stopped at max_tokens pre-implementation; continued with the plan recap) and pushed as PR #421 (branch feat/0lx8-deny-gate-verbs, commit 05553229). New internal/tools/shellgate.go: quoting-aware tokenizer + segment splitter, per-segment verb classification, read-only data-arg redaction (grep/rg/ag, sed -n, cat/head/tail, ls, find w/o -delete/-exec, wc/sort/uniq/diff/file/stat/which/echo/printf, git read-only subcommands, curl GET forms), message-flag redaction (-m/-F/--title/--body), interpreters always fully scanned, fail-closed on any unclassifiable construct (unterminated quotes, process/command substitution, here-docs). Hard refusals preserved: full pattern table in verb position, device redirects, dd targets, force-push to protected refs, chained danger. Shared by bash + background_process. Regression table ~50 loosened (incl. both production false-positives verbatim) / ~64 still-refused. Full gates green. Ironic verification: parent session's own grep-for-halt was refused by the pre-fix binary mid-verification.",
+      "created_at": "2026-11-25T21:32:50.000000000Z"
+    },
+    {
+      "id": "e9e4e565-0d33-5ed5-9269-719164a6e86d",
+      "author": "Gregory Buchenberger",
+      "text": "PR #421 CI green (all platforms). Robin round 1 OPEN — 2 Medium / 2 Low, not yet addressed. Review verdict: the tokenizer/classifier/fail-closed structure and regression tables are solid; the problems are on the EXEMPTION side — it is decided per segment with no dataflow awareness, and several verbs classified \"always read-only\" can execute a program or write a device through their own flags (e.g. sort -o writes; check the full alwaysReadOnly list against each verb's flags), so the gate LOSES denials the old whole-line scan caught, contrary to the file's stated invariant. Fix round next session: audit alwaysReadOnly verbs for write/exec flags (sort -o, diff variants, tee-like behaviors, find already handled), add flag-level guards or drop those verbs to full scanning; plus the 2 Lows on the threads.",
+      "created_at": "2026-11-25T21:50:58.000000000Z"
+    },
+    {
+      "id": "0837219d-01d2-5e0c-bb1a-27d6ad579115",
+      "author": "Gregory Buchenberger",
+      "text": "Round 1 CLOSED: supervised dispatch produced the full fix (shellgate.go +441/−15); parent applied on feat/0lx8-deny-gate-verbs, gates green (incl. full go test ./...), pushed d3680898. All 4 threads resolved, summary posted. M1: checkCodeVerbs withdraws exemptions when any segment verb is an interpreter/wrapper; piped-into interpreters refused outright. M2: sortReadOnly/treeReadOnly/dateReadOnly, sed script walker (w/W/e/r/R, s-flags), gitReadOnly global-prefix -c/--exec-path + risky sub-flags, less/more dropped, unsafeDeviceInLine belt-and-braces. L1: fail-closed branch runs the device check. L2: isShortFlagCluster message blanking. Awaiting CI + re-review.",
+      "created_at": "2026-11-25T22:50:21.000000000Z"
+    }
+  ]
+}

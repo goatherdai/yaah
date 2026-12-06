@@ -1,0 +1,36 @@
+{
+  "id": "yaah-hffa",
+  "title": "intent_loop: a fresh background dispatch resets the streak, so dispatching alone sustains an endless re-announce loop",
+  "description": "A fresh background `delegate` counts as intent-loop progress, so a coordinator can re-announce the same plan forever: one new background dispatch per turn resets the streak every turn, and the detector never steers or halts.\n\nRaised by Robin as MEDIUM/high-confidence on PR #512 (comment at `internal/agent/pipeline/intentloop.go`, `delegateProgress`). The PR's round-3 rule is \"a coordination call is progress only when its result evidences advancement\" — a background dispatch returns `{job_id}` and nothing else, so it evidences that work was *submitted*, not that any delegated work advanced.\n\nWhy it survives PR #512 (accepted residual, documented in-code): the only bound is the concurrent-dispatch cap, and a job that finishes before the model's next turn never reaches that cap. Each dispatch also returns a fresh job_id, so this is not a repeat-call pattern either — `loop_detection` cannot see it.\n\nConcrete failure: turn N re-announces plan, dispatch job → streak reset. Job completes, its result never read. Turn N+1 re-announces, dispatches again → reset. Indefinite.\n\nRemedy options, cheapest first:\n1. Cross-turn job-id tracking in the intent-loop middleware: a background dispatch is progress only if the same turn also reads/wait/supervises an existing job (Robin's suggestion). Needs the middleware to retain the set of undispatched-consumed job ids.\n2. Require the dispatch args to name work not already dispatched (dedupe on label/prompt), which avoids new state but is gameable.\n3. Classify background dispatch as progress only when the concurrent-dispatch count rose and the previous turn consumed something — narrower, no new state, catches the common case.\n\nDesign note: whatever lands must not re-open `yaah-er3w` (blanket coordination progress) — inspection verbs must stay non-progress.\n\nLive consequences: none yet in-tree (the running binary predates the fix, see yaah-3mxp); this is the strongest remaining way to defeat the detector.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T07:15:20.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T03:11:47.000000000Z",
+  "started_at": "2026-11-30T02:54:47.000000000Z",
+  "closed_at": "2026-11-30T03:11:47.000000000Z",
+  "close_reason": "A delegate that only starts a background job (background:true + job_id reply) no longer resets the intent-loop streak; its later status/wait/supervise call is the progress event. Pure madeProgress classification is unchanged; wording and docs updated. Regression test uses a fresh job id every turn.",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T07:15:34.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-3mxp",
+      "type": "discovered-from"
+    },
+    {
+      "created_at": "2026-11-29T07:15:28.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-er3w",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-29T07:15:31.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

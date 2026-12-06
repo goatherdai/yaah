@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1184",
+  "title": "http tool prints the status code twice (HTTP 200 200 OK)",
+  "description": "internal/tools/http.go:200 formats \"HTTP %d %s\" with resp.StatusCode and resp.Status, but resp.Status already contains the code (\"200 OK\"), so every result opens with \"HTTP 200 200 OK\" — the first line the model reads looks like a mangled response.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:22:27.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:14:11.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/243",
+  "labels": ["tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:09.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    }
+  ]
+}

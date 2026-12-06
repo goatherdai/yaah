@@ -1,0 +1,38 @@
+{
+  "id": "yaah-30t6",
+  "title": "TUI freezes input on long sessions: full-render path re-paints the whole transcript on the tview event-loop goroutine",
+  "description": "SYMPTOM (observed 2026-11-26, session sess-1795648550159601401): the TUI became unresponsive and — critically — the owner could NOT TYPE into the prompt component. It had to be killed and restarted. Frozen INPUT is not a slow model call; it means the tview event loop was blocked, because tview reads keystrokes on the same goroutine that runs queued updates and draws.\n\nEVIDENCE FROM THE TRACE (`yaah goatherd-trace profile sess-1795648550159601401`):\n- Turns: 175, Tools: 363, Tokens: 1060.1k prompt / 14.7k completion, Success 260/363 (72%)\n- Per-turn prompt tokens climbed 68.3k -> 82.1k -> 95.0k -> 107.5k, then compaction reset to ~46k and climbed again to 55.4k\n- The SLOWEST tool call in the entire session was 999ms. Nothing in the tool layer stalled.\n- Machine was healthy throughout: 703G disk free, 18Gi RAM available, load 0.34.\nSo no resource exhaustion and no slow tool. The stall is in the UI.\n\nPROBABLE MECHANISM — the full-render path in refreshMessages:\n`internal/tui/append_render_test.go` documents two render paths. Its own comment on TestRefreshMessages_AppendsNewTailOnly says: \"A text item's chunk begins with \\\"\\\\n\\\" so it takes the FULL-RENDER path (see refreshMessages); the incremental append branch is covered by TestRefreshMessages_ToolChunkAppends and MixedBatch.\"\n\nSo tail-only incremental rendering exists and is cheap, but a text item whose chunk begins with a newline falls back to re-rendering the ENTIRE transcript. That cost grows with total session length, it runs inside a tview QueueUpdateDraw on the app goroutine, and while it runs tview cannot read keystrokes — which reproduces the reported symptom exactly, including why it degraded progressively rather than failing at a threshold.\n\n`internal/tui/event_queue.go` is NOT the culprit and is correctly designed: the queue is bounded at uiEventQueueSize=512, non-critical events are dropped via select/default rather than blocking producers, and critical events fall back to enqueueUIEventDirect after uiEventCriticalWaitLimit. Producers do not block. The problem is downstream, in the cost of the queued work itself.\n\nSECOND, COMPOUNDING ISSUE — compaction does not shrink the painted transcript:\nCompaction reduces the MODEL's context (the trace shows 107.5k -> 46.4k), but ui.Messages retains everything ever painted. So after compaction the model gets cheaper while the UI stays as expensive as the longest the session ever was. A long session therefore cannot recover by compacting; render cost is monotonic in session length even though prompt cost is not.\n\nWHY THIS MATTERS BEYOND ONE SESSION: it is a hard ceiling on session length. The epic yaah-waxn is explicitly about \"zero context loss\" and preferring lazy retrieval over hard caps — but a UI that freezes at ~1M cumulative tokens forces exactly the outcome that epic is trying to avoid: the owner killing a session and losing in-flight work. In this instance a background dispatch (round-3 review fixes for PR #430) was orphaned mid-flight in an unsealed worktree and had to be rescued by hand from `.yaah/goatherd-worktrees/proposal-1795719969555961630-1` via a manually extracted git diff. `yaah janitor scan` flagged it as \"no proposal lifecycle facts — may hold the only copy of unmerged work\".\n\nRELATED, LOWER SEVERITY: `~/.yaah/trace.db` is 590MB holding 778 scopes across 59 roots, and every yaah invocation rebuilds the whole scope registry from it (\"recovery: rebuilt scope registry from trace scopes=778 roots=59\" prints in both `yaah doctor` and `yaah janitor`). janitor reclaims worktrees but nothing prunes the trace store, so it grows monotonically across every session ever run. Not the cause of this freeze, but it taxes every start and every trace write, and it makes post-mortems like this one slow.\n\nVERIFY BEFORE FIXING: read refreshMessages in internal/tui and confirm (a) the conditions that select the full-render path, (b) that it runs on the goroutine tview uses to read input, and (c) that its cost is linear in total painted transcript size. Then reproduce with a long session or a synthetic transcript of comparable size.",
+  "acceptance_criteria": "(1) A full-render of the transcript is bounded in cost regardless of total session length — either by capping what is painted, virtualizing the view, or ensuring the full-render path cannot be taken for ordinary text appends. (2) Input remains responsive during a large render: verified by a test that a render cannot hold the tview event loop long enough to starve key reads (or by moving render work off the goroutine that reads input). (3) The painted transcript is reconciled with compaction, so a compacted session does not keep paying render cost for context the model no longer holds. (4) A reproduction exists: a session with ~1M cumulative prompt tokens / 175 turns must remain typable.",
+  "status": "closed",
+  "priority": 0,
+  "issue_type": "epic",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-26T19:37:05.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T20:13:14.000000000Z",
+  "closed_at": "2026-11-28T20:13:14.000000000Z",
+  "close_reason": "All four tasks landed and merged (T0 #432, T1 #437, T2 root cause #439, T3 #446, T4 #461, split #457); children 4/4 closed, windowed painter reconciles the painted transcript on compaction (window_test.go). Epic close-out per triage.",
+  "labels": ["performance","regression-risk","tui","yaah-waxn"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T20:27:29.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1j2d",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "08ff7963-f1cf-5ee1-a952-133e37efebf0",
+      "author": "Gregory Buchenberger",
+      "text": "Fix tracked across beads: T0 bench/telemetry yaah-ya8y -> T1 mitigations yaah-8i03 -> T2 root cause (this issue's fix) yaah-1j2d -> T3 painter rewrite yaah-1bxl; stop UX in yaah-ny97 (T4). Full plan: .agents/plans/tui-improvements/PLAN.md discussion + scratchpad yaah-30t6-plan.md. Cross-framework survey findings (pi/hermes/opencode/aider/naah) inform the designs cited in the bead descriptions.",
+      "created_at": "2026-11-26T20:27:16.000000000Z"
+    },
+    {
+      "id": "116931df-45d4-5134-bcc6-189065a3f776",
+      "author": "Gregory Buchenberger",
+      "text": "AC3 REVERSED by owner decision 2026-12-01 (yaah-i19k): the TUI no longer collapses the pre-compaction transcript to a stub. Compaction rewrites the model's context, not the human record — the scrollback stays and the summary renders in band as a card (same card as manual :compact). The collapse machinery (App.compactBoundary, collapseCompacted, transcript.CollapseCompacted) is removed. Also fixed: the old collapse fired even on skipped passes (OldMsgCount=0), erasing the view with no context change. Auto compaction now carries the summary on CompactionDoneEvent; resume replays the card from the persisted continuation notice / fallback marker; web auto path sends the ctrl.compaction card.",
+      "created_at": "2026-12-01T00:22:43.000000000Z"
+    }
+  ]
+}

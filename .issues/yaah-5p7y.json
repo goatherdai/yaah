@@ -1,0 +1,18 @@
+{
+  "id": "yaah-5p7y",
+  "title": "model discovery: sequential shared 2s budget starves tail providers — parallelize FetchAllModels + raise budget (qwen triple-404 hides xiaomi/zai)",
+  "description": "Owner report 2026-12-04 (after removing static models: blocks for xiaomi/deepseek/qwen/zai and restarting on post-#644 binary): picker showed only openrouter + deepseek. #644 (yaah-0cks) fixed the listing CAPABILITY for Anthropic-mode providers; this is a discovery SCHEDULING bug that hides it.\n\nRoot cause (measured): modelCatalogBudget = 2s is shared across ALL providers, and FetchAllModels (internal/providers/models.go) fetches SEQUENTIALLY in alphabetical order. Per-provider cost can be 3 requests (Anthropic tier-1 + two OpenAI-compatible sibling probes). Measured: deepseek ~0.4s, openrouter ~0.4s, qwen 0.86+0.71+0.81 = 2.4s of 404s (NO listing endpoint at any probed mount on the token-plan maas base), xiaomi 2.2s but /v1/models returns 200, zai tier-1 200 with 13 models ~0.4s. Alphabetical order deepseek→openrouter→qwen→xiaomi→zai: qwen's triple-404 alone exhausts the budget; xiaomi and zai get a canceled context and silently vanish. Retries repeat the same deterministic starvation.\n\nFix (owner-approved direction: parallel): (1) parallelize the live-listing phase of FetchAllModels — one goroutine per provider, each with the full budget, deterministic merge in provider-name order, static-override semantics unchanged (models: block is a curated whitelist per owner decision); (2) raise modelCatalogBudget 2s→5s so a 3-request transcontinental chain (xiaomi 2.2s) fits. Qwen has no listing endpoint — its static models: block is the correct answer, not a code fix.",
+  "acceptance_criteria": "With a slow/failing provider early in alphabetical order, later providers still list within the budget; xiaomi and zai appear in the picker without static blocks; output order deterministic; static-override semantics unchanged; tests pin parallel discovery under a shared budget.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T05:18:21.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-04T08:47:47.000000000Z",
+  "started_at": "2026-12-04T05:20:06.000000000Z",
+  "closed_at": "2026-12-04T08:47:47.000000000Z",
+  "close_reason": "Shipped: PR #654 squash-merged as 678e0538 — parallel provider fetch, semaphore cap 8, shared 5s deadline. Robin 2/2 dispositioned, CI green.",
+  "labels": ["discovery","model-picker","providers"]
+}

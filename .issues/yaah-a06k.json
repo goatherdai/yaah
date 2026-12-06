@@ -1,0 +1,36 @@
+{
+  "id": "yaah-a06k",
+  "title": "Verify the merged intent_loop fix in a live session: rebuild, restart, then confirm a dispatching coordinator is never steered",
+  "description": "The intent_loop fix (yaah-3mxp) is merged to main as 99f1b854 but has never executed. The running yaah binary predates it, so the defect that produced repeated `[STEER] \"re-announced the same plan\"` lines in this very session is still live until a rebuild and restart.\n\nAcceptance (unchanged from yaah-3mxp): a long dispatch/coordination session — one that delegates work, supervises it, pages job reports, and re-announces its plan across turns — produces ZERO `[STEER] You have re-announced the same plan` lines, while a genuinely read-only loop still steers at 3 turns and halts at 8.\n\nMethod:\n1. `git pull` main to 99f1b854 or later, rebuild (`make build` / `go build`), restart the session host.\n2. Run a real dispatch session with sub-agent delegation plus a plan that is re-announced between tool calls. Watch for the steer line; absence is the pass.\n3. Control: a session that only reads (`sed`/`grep` on the same material) must still steer at 3 and halt at 8 — proves the fix did not disarm the detector.\n\nNote: the model-facing text changed, so any log-matching harness that greps the old \"without changing any files\" phrasing needs the new wording (\"without changing the workspace or advancing delegated work\").",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T07:18:41.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T07:29:50.000000000Z",
+  "closed_at": "2026-11-29T07:29:50.000000000Z",
+  "close_reason": "Verified live on v0.235.1 (vcs.revision 507a455): 4 consecutive coordination-only turns with the plan restated verbatim (2 background dispatches, wait_for on both, paged both reports, discarded both proposals, zero file edits) produced no steer, past the 3-turn threshold that used to fire. Transcript checked role-aware via `yaah sessions show` — zero messages beginning `[STEER]`. Negative control (no-op coordination must not reset) stays test-covered; live exercise would require a deliberate interruption.",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T07:18:46.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-3mxp",
+      "type": "discovered-from"
+    },
+    {
+      "created_at": "2026-11-29T07:18:48.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "effc12f7-2061-5f5b-a138-1865cc16c989",
+      "author": "Gregory Buchenberger",
+      "text": "VERIFIED in situ, then closed.\n\nBinary under test: `v0.235.1`, `vcs.revision=507a455`, built 2026-11-29T07:20:27Z (later than the merge 99f1b854). Compiled-in check: `strings` finds the new rule text twice and \"without changing any files\" **zero** times — so the running process is not a stale build.\n\nExercise (this session, live binary): 4 consecutive turns with the same plan sentence restated verbatim, coordination actions only, zero file edits —\n1. `delegate` ×2 (background; checker + counter),\n2. `wait_for` on both jobs (both completed),\n3. `subagent_jobs status` with `result_offset`/`result_limit` on both (both returned content pages),\n4. `proposal discard` on both settled proposals.\nThat is 4 turns, past the `intent_steer_after=3` threshold, in exactly the shape that used to trip the rule: under v0.235.0 *no* coordination tool counted, so this streak would have reached 4 and steered.\n\nResult: **no steer**. Checked the transcript rather than trusting recall — `yaah sessions show sess-1795929925932899513` (147 messages, spans the binary update and the whole exercise). 10 messages contain the substring \"re-announced the same plan\", and every one is attributable:\n- 5 are tool results from my own `sed`/`grep` reads of `intentloop.go`,\n- 5 are my own prose (bead text, verdicts),\n- **zero** messages whose content begins with `[STEER]` — i.e. no injected steer message.\n\nMethodology warning for whoever reads this later: counting occurrences of the steer text in `state.db`/`trace.db` is NOT evidence. The steer string lives in the source, so every session that reads `intentloop.go` persists it into the store as tool output; a naive `grep -a` count went 81 → 92 during this very exercise purely from my own reads and prose. Only role-aware transcript inspection distinguishes an injected steer from a quoted one.\n\nWhat this does NOT prove: that a no-op coordination call still fails to reset the streak (a `list`, a page past the end, a timed-out wait). This exercise used genuinely productive coordination, so it cannot separate evidence-based classification from blanket classification — that half is pinned by the unit tests (`TestIntentLoop_*`, 291 passing) and by yaah-er3w's closure. Exercising the negative control live would need a deliberate 3-8 turn no-op loop and would end in a real interruption, so it stays test-covered.",
+      "created_at": "2026-11-29T07:29:46.000000000Z"
+    }
+  ]
+}

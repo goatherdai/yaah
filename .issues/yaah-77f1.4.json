@@ -1,0 +1,36 @@
+{
+  "id": "yaah-77f1.4",
+  "title": "tui: parallel-aware activity — in-flight tool set drives the Tool overlay (count + names), base updates no longer clobber it (yaah-77f1 child 5)",
+  "description": "Epic yaah-77f1 child 5 (audit: \"One tool at a time. False: App.pendingTool is write-only dead state; the activity overlay is depth-1, so with N concurrent tools the label shows the last started and returns to the base state at the first end\").\n\nVerified at 13141626 (grep the tokens):\n- App.pendingTool (internal/tui/app.go) is written in proxy.go (ToolStart, ToolEnd, Done) and control.go (Error) and never read.\n- proxy.go ToolStart: setActivity(activity.Tool, name) once per start; ToolEnd: restoreActivity() on every end — with N tools in flight the first end pops the Tool overlay while N-1 still run.\n- activity.Row (internal/tui/components/activity/activity.go) keeps a depth-1 restore stack: SetState(base) from an overlay stores prev = that overlay, so a Reasoning update during a tool makes the end's Restore() pop back to a stale Tool label.\n\nDesign (overlay derived from state, never pushed once):\n- App keeps an ordered in-flight set key -> name (UI goroutine only); pendingTool is removed.\n- syncToolActivity(): empty set + state Tool -> pop; non-empty + state Tool -> SetDetail(names) (no enteredAt reset); non-empty + base state (Idle/Thinking/Reasoning/Responding) -> push Tool with the summary; any other overlay (SubAgent/Compacting/Approving/Asking) -> leave it; restoreActivity() calls sync after popping so the overlay is re-asserted.\n- Base updates (TokenDelta first token -> Responding, runThinkingUpdate -> Reasoning, ShowThinking) go through setBaseActivity -> Row.SetBase: when an overlay is up the base beneath it is updated without disturbing the overlay (the reasoning preview is kept and reappears when the tools finish).\n- ToolEnd no longer pops whatever overlay is up (today it would pop Asking/Approving); it removes the key and syncs. Done and control.Error clear the set. delegate stays excluded (it draws no block).\n- Label: 1 name -> \"Running bash…\"; several -> \"Running bash, read +N more…\" (first two names in start order, then a count).\n\nAcceptance:\n- TUI tests: two concurrent starts show both names; ending one keeps state Tool with the other name; ending the last restores the base; a Reasoning update during a tool neither drops the Tool state nor leaves a stale Tool after the end (the base is Reasoning); Done with tools in flight ends Idle with the set cleared; a delegate pair leaves the set untouched; ToolEnd during Approving/Asking does not pop that overlay.\n- activity.Row tests: SetBase under an overlay updates the restored base; SetDetail does not reset enteredAt.\n- gofmt/build/vet/staticcheck clean; ./internal/tui/... green; CI three legs.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T20:24:38.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T20:45:52.000000000Z",
+  "closed_at": "2026-11-28T20:45:52.000000000Z",
+  "close_reason": "Landed: PR #496 merged as 73a82e23 (release 0.231.1 followed as #499). Head at merge: 1eef3df0 after one review round (1 BUG: stop path did not clear the in-flight set; 1 CONCERN: order-dependent Tool/SubAgent precedence — both fixed and pinned).",
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T20:26:22.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-77f1",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "590ff467-317c-5769-a083-10ed670f3ba0",
+      "author": "Gregory Buchenberger",
+      "text": "PR #496 open (head 058dddcf, branch feat/tui-parallel-activity, 8 files +380/-15). Implementation: in-flight set (key->name) replaces write-only pendingTool; syncToolActivity derives the Tool overlay on every change (pop when empty, SetDetail when non-empty with no elapsed reset, push over a base state, leave other overlays, restoreActivity syncs after popping); Row.SetBase updates the base beneath an overlay (reasoning preview kept) so a tick during a tool no longer leaves a stale Tool after the end; ToolEnd settles only the tool overlay. Mutation-checked: old end -> concurrency + overlay-pop tests fail; old base update -> reasoning-tick test fails. 21 packages green (tui + cmd/yaah), -race on the new tests; staticcheck + full suite running; independent 10-question review dispatched. Child 6 (yaah-77f1.5) implemented by a developer in parallel.",
+      "created_at": "2026-11-28T20:30:06.000000000Z"
+    },
+    {
+      "id": "8c0cc63e-4462-52a9-8b1c-db0a2edb1b25",
+      "author": "Gregory Buchenberger",
+      "text": "Review round 1 (independent, 10 questions) on #496 head 058dddcf: 2 real findings, fixed in 1eef3df0. (1) BUG: HideThinking (the Esc stop hook) set Idle without clearing the in-flight set, so a later tool end re-pushed the \"Running …\" overlay and flipped agentActive back on — re-arming the stop gate and cancelling Esc-to-exit against a dead run. setActivity(Idle) now owns the clear for Done/control-error/stop; pinned by TestStopDoesNotResurrectTheToolOverlay. (2) With a tool and a delegate in flight the label depended on event order; syncToolActivity re-asserts SubAgent while any delegate runs (pinned by TestQuestionResolvedDuringADelegateLandsOnTheDelegate). Also: the sub-agent end branch bypassed the busy flags (now via setActivity); the count is bracketed (\"bash, read (+2 more)\"); settleQueued rides the critical queue; the delegate test pins that a delegate end does not pop a concurrent real call's overlay; documented that a dropped end/Done leaves the label stale only until the turn boundary (the set cannot be repaired from the forwarder goroutine). CI on 058dddcf: pass×4. Fix head gates: 21 packages ok, -race green; staticcheck + full suite running.",
+      "created_at": "2026-11-28T20:43:48.000000000Z"
+    }
+  ]
+}

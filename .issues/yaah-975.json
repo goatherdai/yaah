@@ -1,0 +1,15 @@
+{
+  "id": "yaah-975",
+  "title": "bulk glob copy/move/delete with dry-run preview",
+  "description": "Bulk operations like move all *.go from a/ to b/ are N single-file calls today. Add glob-pattern bulk copy/move/delete with a dry_run preview listing planned operations. The delete variant is destructive and must route through the destructive-guard class.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:17:12.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-23T05:09:32.000000000Z",
+  "closed_at": "2026-11-23T05:09:32.000000000Z",
+  "close_reason": "done: bulk.go shipped with dry_run plus mkdir_p and copy/move/delete",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/165",
+  "labels": ["file-tools"]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "yaah-j2in",
+  "title": "workflows/code-review-panel.yaml: meta_review aggregate lacks include_diff (xex7 parity)",
+  "description": "Panel info ×2 on yaah-xex7: the same defect the bead fixes survives in the audit-grade workflow. workflows/code-review-panel.yaml:113 — the meta_review aggregate body declares no include_diff though its five review nodes do (yaml:59-103), and its prompt still says 'Verify a blocking claim against the code' while its inputs are only the pass reports. include_diff is legal on aggregate delegate bodies, so this is a one-line parity fix. Verify the workflow door's 512 KiB appendix bound applies to the aggregate prompt as it does to the review nodes.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-06T19:15:06.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T19:50:28.000000000Z",
+  "started_at": "2026-12-06T19:42:29.000000000Z",
+  "closed_at": "2026-12-06T19:50:28.000000000Z",
+  "close_reason": "Fixed: meta_review's delegate body in workflows/code-review-panel.yaml now declares include_diff with the same binding as the five passes, and the verify sentence names the sealed diff. Door path confirmed by code read AND new test: aggregate body → instantiateCombineBody → instance copy → driver → host.sealedDiffAppendix gets the identical 512 KiB bound, marker, and paging route (TestAggregateBodyIncludeDiffReachesThePrompt asserts byte-identical appendix parity with the pass). TestShippedCodeReviewPanelFoldSeesTheDiff pins the shipped document (falsification-verified: dropping the line fails the test). HOST GATES: full internal/workflow/... suite green, TestReadySpecsValidate ok, workflow validate --strict 0 errors/0 warnings, gofmt/vet clean. Changes uncommitted pending owner approval."
+}

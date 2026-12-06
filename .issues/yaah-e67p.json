@@ -1,0 +1,21 @@
+{
+  "id": "yaah-e67p",
+  "title": "tools: go_test/staticcheck compact-by-default output + multi-pattern packages args",
+  "description": "Two ergonomic defects hit in one session (yaah-k4y9 work): (1) go_test ./... returned ~19KB of per-package ok rows TWICE, truncated both times — the decision-relevant signal is status + total counts + failing packages/tests; the full per-package table is rarely needed and costs context on every later turn. Default to a compact summary (status, passed/failed/skipped, elapsed, failing packages with detail, coverage when requested); opt-in flag for the full table. (2) staticcheck packages='./internal/tui/... ./internal/config/...' treated two patterns as ONE string -> 'matched no packages' status:error -> wasted round trip; go_test packages has the same single-string shape. Accept an array of patterns (or split on whitespace), and when a pattern matches nothing, name the likely cause in the error (multi-pattern string passed where one expected). Evidence: internal/tools go_test/staticcheck wrappers; tool docs must be updated in lockstep (internal/tools doc-parity pin).",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T23:07:10.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T23:07:10.000000000Z",
+  "labels": ["harness","tools"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-01T23:07:27.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

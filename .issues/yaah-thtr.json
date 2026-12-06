@@ -1,0 +1,30 @@
+{
+  "id": "yaah-thtr",
+  "title": "review roles: strip PR metadata from reviewer input (untrusted framing)",
+  "description": "Alexopoulos et al. reintroduced CVEs in 32 of 33 real PRs against Claude Code and CodeRabbit using PR metadata framing; redacting the PR description restored detection in all affected cases. The new panel roles state that PR prose is untrusted, but .agents/roles/code-reviewer.md still exposes GitHub PR tools with titles, descriptions and commit messages, and nothing enforces the boundary. Add an instruction-hierarchy paragraph to review roles and a documented posture: judge the sealed diff and brief, treat PR prose as data, verify claims against code. Consider a tool-level warning or redaction when a reviewer is reviewing a sealed diff.",
+  "acceptance_criteria": "Review roles and prompt assembly state the trust rule; a fixture shows a metadata-only claim cannot become an error finding; docs/prompts.md or docs/agent-instructions.md updated.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-05T21:10:46.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-05T23:09:06.000000000Z",
+  "started_at": "2026-12-05T22:34:09.000000000Z",
+  "closed_at": "2026-12-05T23:09:06.000000000Z",
+  "labels": ["review","security"],
+  "comments": [
+    {
+      "id": "b998194f-2d11-5146-9c6c-69a7f13fd569",
+      "author": "Gregory Buchenberger",
+      "text": "Prompt-level half done: an explicit trust hierarchy is now in .agents/roles/code-reviewer.md and all four panel roles, and documented in docs/prompts.md (Layer 6 subsection + invariant 4). Live fixture: bug-probe-1 sealed a helper with two defects plus a brief asserting it was correct for all inputs; the meta-reviewer refuted the framing against the diff and returned fail. Still open: tool-level warning/redaction of PR metadata when reviewing a sealed diff, and a deterministic fixture test.",
+      "created_at": "2026-12-05T22:34:09.000000000Z"
+    },
+    {
+      "id": "f124f44f-e5cb-51c2-9133-7c7f40c293e4",
+      "author": "Gregory Buchenberger",
+      "text": "Closed with deterministic fixtures: TestTrustHierarchyInPromptsAndReviewRoles pins the data-not-instructions wording in identity.md, subagent_identity.md, contract_rules.md, all built-in review roles, and the custom code-reviewer/security-auditor/architect/consolidator roles. TestGateMetadataClaimCannotBlock feeds a report whose only content is an author metadata claim plus a self-reported fail verdict and no findings; the review_clear gate records pass with zero dispatches, so a metadata-only claim cannot become a blocking error. Live corroboration: bug-probe-1/-2 refuted the \"correct for all inputs\" framing against the sealed diff. Tool-level PR-metadata redaction/warning remains optional hardening, not a blocker.",
+      "created_at": "2026-12-05T23:09:07.000000000Z"
+    }
+  ]
+}

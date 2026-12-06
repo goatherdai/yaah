@@ -1,0 +1,44 @@
+{
+  "id": "yaah-9drc",
+  "title": "Workflow progress projection drops run-level terminal status/reason — failed runs with no failed nodes render a clean finish",
+  "description": "Found while fixing Robin's MEDIUM on PR goatherdai/yaah#577 (yaah-aez5). exec.projectProgress (internal/workflow/exec/event.go, ProgressEvent projection) carries Reason only for NodeFailed/NodeSkipped/NodeCancelled — RunFinishedEvent's Status and Reason are DROPPED. Consequence: a run that fails WITHOUT any failed node renders a clean \"✓ workflow finished\" header in the TUI Workflow pane. Real failure classes that hit this: the run-level linearity guard (RunSucceeded rewritten to RunFailed with ReasonOpenProposalsAtExit when proposals leave without a disposition, run.go commit()), and abort-residue failures. The budget-breach class is covered view-side as of #577 (BudgetExceeded projects its own reason and the pane now preserves a recorded verdict across the reason-less run_finished), but that is a patch over the projection gap, not a fix of it.\n\nFix shape: project the run-level terminal status/reason into ProgressEvent (additive field(s)), map through workflowProgressMsg (cmd/yaah/control_driver.go) into control.WorkflowProgress (e.g. finished with the run reason, or an explicit failed run state), and let the pane header render the true verdict. Keep the view-side verdict preservation from #577 as defense in depth. Pin with a test: a run whose only failure is run-level (no failed nodes) must render a failed header.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-30T03:58:21.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T20:53:31.000000000Z",
+  "started_at": "2026-11-30T20:21:59.000000000Z",
+  "closed_at": "2026-11-30T20:53:31.000000000Z",
+  "close_reason": "PR #587 merged squash 97318426: RunFinishedEvent.Status+Reason projection with verdict precedence preserved; Robin HIGH (success-reason repaint) gated and mutation-verified; all 3 CI legs green.",
+  "dependencies": [
+    {
+      "created_at": "2026-11-30T03:58:46.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-aez5",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-30T03:58:45.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "7add114a-51da-50c9-be3d-4f9b6833c624",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented: PR goatherdai/yaah#587 (fix/9drc-run-verdict-projection, head f09c46a3). Additive RunStatus through exec.ProgressEvent (projected only from RunFinishedEvent; Reason carried too) → control.WorkflowProgress (driver finished case; State vocabulary unchanged) → pane verdict rule: reason wins, non-succeeded disposition records only when no verdict exists, reason-less/status-less fact still cannot wipe (#577 defense-in-depth preserved and re-pinned; bare budget_exceeded never downgrades 'budget exceeded'). Cancelled runs no longer render ✓. Tests at every layer incl. end-to-end seam test on a real proposal-lane run with an open proposal (asserts no EventNodeFailed projected). 3 mutants killed with quoted assertions, restores sha256-verified. Consumer audit: web/ACP have NO WorkflowProgress case at all — they drop every workflow progress fact (pre-existing, out of scope, untouched; candidate follow-up if workflow verdicts should surface there). Sandbox FAILs (discover/workflow-list/goatherd-prune/belt) reproduced as the known TMPDIR-inside-worktree environment class; all green on the real checkout: 102 packages ok -shuffle=on, staticcheck clean. CI watch ci-587-9drc armed. Awaiting CI + owner merge.",
+      "created_at": "2026-11-30T20:30:30.000000000Z"
+    },
+    {
+      "id": "cf466ed9-302e-5db3-b05b-4dcc6e76e598",
+      "author": "Gregory Buchenberger",
+      "text": "Round 2 pushed (545cabb0): Robin HIGH verified (dispositionReason returns 'all nodes terminated' on success) and fixed — reason-verdict gated on non-succeeded disposition; budget fact has empty status so its reason still records; #577 preservation untouched. LOW fixed (bare 'failed' suffix suppressed). MEDIUM fixed (success-with-reason pinned at pane + projection layers). Gate-removal mutant killed by the new pane case; restore digest-identical; 37 packages ok. Threads replied + resolved. Watch ci-587-9drc-r2 armed on 545cabb0.",
+      "created_at": "2026-11-30T20:45:46.000000000Z"
+    }
+  ]
+}

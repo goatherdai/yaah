@@ -1,0 +1,22 @@
+{
+  "id": "yaah-y9br",
+  "title": "report-lane nearing-cap nudge: one-time 'report now' transient notice at ~15% deadline remaining (wall-clock analog of WrapUpThreshold)",
+  "description": "Item 4 (optional) of yaah-szyp, deferred from the D-lite PRs. When a report-lane dispatch is within ~15% of its wall-clock deadline, inject a one-time transient notice — 'report now with what you have' — so the final turn is the report rather than another read.\n\nSEAM (validated by analyst probe at b62654f1): the mechanism already exists per-loop — internal/agent/options.go WrapUpThreshold consumed at internal/agent/turn.go:61-75 (iter >= limit - WrapUpThreshold → injectWrapUpNotice at :206-216, a transient request-append never persisted; tools-stripped variant injectBudgetExhaustedNotice at :278). Add a wall-clock analog beside the wrap-up branch: if dl, ok := turnCtx.Deadline(); ok && total > 0 && time.Until(dl) <= total*3/20 { injectDeadlineNotice(...) } — 90s at 600s, 180s at 1200s, comfortably more than one 15-30s model call. Fire ONCE (loop bool). Do NOT strip tools — the point is a final reporting turn. The resolved total timeout is not on Loop.Config today; thread it from internal/agent/subagent_loop.go:198-240 (where WrapUpThreshold default 5 is set) out of the dispatch's resolved timeout. Gate on the field being non-zero: the orchestrator loop has NO wall-clock timeout (internal/agent/subagent/persona.go:61-62), so it must never fire for the parent.\n\nAlternative channel ranked second by the probe: supervisor inject → SteerCh → SteerMiddleware works but needs an external ticker holding scope id + deadline plus the batch/cooldown arbiter, and fails when the run is wedged (ErrSteerBusy). The turn-boundary notice is cheaper and deterministic.",
+  "acceptance_criteria": "A report-lane dispatch within ~15% of its wall-clock deadline receives a one-time transient 'report now with what you have' notice; the final turn is a report rather than another read; the orchestrator loop (no deadline) never receives it; tests pin the threshold, once-only firing, and tools-not-stripped.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T02:49:09.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-04T02:49:09.000000000Z",
+  "labels": ["dispatch","nudge","report-lane","subagents"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-04T02:49:19.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1058",
+      "type": "parent"
+    }
+  ]
+}

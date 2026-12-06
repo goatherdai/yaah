@@ -1,0 +1,52 @@
+{
+  "id": "yaah-vaxv",
+  "title": "Supervisor policy 6/7: intervention records in the dispatch envelope",
+  "description": "InterventionRecord{At, Tick, Scope, Source (policy | rules | root), Action, Reason, Guidance, Outcome, Generation} is appended to the batch and to the trace for every decision and every rules action, executed or not. On settle the dispatch envelope carries the records for that scope next to jobs.SubAgentStop (internal/jobs/context.go), by the route the guard denials already take (CaptureSubAgentDenials in internal/agent/runner/task_runner.go), so delegate / subagent_jobs results and the dispatching agent see what happened to a run before its proposal is settled.\n\nFiles: internal/supervisionapi, internal/agent/supervision, internal/jobs, internal/agent/runner, internal/dispatch.",
+  "acceptance_criteria": "- Records from policy, rules and root sources reach the dispatch result in tick order (test).\n- A dropped decision is recorded with its outcome.\n- Covered by the dispatch package tests; no schema break for existing consumers.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T02:39:35.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T18:37:35.000000000Z",
+  "started_at": "2026-11-25T17:11:22.000000000Z",
+  "closed_at": "2026-11-25T18:37:35.000000000Z",
+  "close_reason": "Merged as PR #415 (3bd1f7ac feature + 25506b36 round-1 fixes), released in 0.216.0. Intervention records: per-scope log on the Registry, all producers (Batch ticks incl. cancelled, queue-full drops, Service direct delivery, root actions), Source policy|rules|root, trace facts via ScopeRecordSink, envelope via CaptureSubAgentInterventions on the denials route. Robin round 1 (10 findings) closed: generation-accumulating capture, record-before-cancel stop ordering, drain/order invariant, bounds + idempotence + sink observability. CI green on all platforms.",
+  "labels": ["parity","shepherd","supervision","supervisor-policy"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T02:41:02.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.4",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-25T02:41:06.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-3l34",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-11-25T02:41:17.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-k0x1",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "0a2c6eca-0ee8-51e7-81aa-eba9f7fb015d",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented and pushed as PR #415 (branch feat/vaxv-envelope-interventions, commit 3bd1f7ac). Design: per-scope intervention log on the Registry (records.go; bounded 32/scope newest-kept + 256 scopes oldest-evicted, stable tick-order sort, Tick 0 = outside-tick-loop at front, records outlive unregister, drain-once at settle). Producers: Batch.Next (all Results incl. cancelled path), queue-full drops (Tick 0, queue_full), Service direct-delivery rules actions (applied/no_run/steer_busy/halt-applied/root-gate-refused), Source policy|rules|root. Trace: ScopeRecordSink writes yaah.supervision.intervention.v1 facts on the recorded scope's owner path (installed in wiring_stages.go). Envelope: runner drains bridge scope at settle → jobs.CaptureSubAgentInterventions (denials route, WithoutCancel); jobs.SubAgentIntervention aliases InterventionRecord; dispatch/interventions.go renders bounded warnings (5 named + count, 240-char clips). No schema break for zero-record envelopes. Two fixture-red runner tests from the dev dispatch fixed (records were stamped with empty Scope; Send now stamps the registered bridge scope). All gates green locally incl. full suite + staticcheck. Dispatch-world TestHostChangedPaths failure confirmed environmental (passes here).",
+      "created_at": "2026-11-25T17:34:09.000000000Z"
+    },
+    {
+      "id": "e869d656-fb3c-57aa-93c8-fbc7e7defad7",
+      "author": "Gregory Buchenberger",
+      "text": "Review round 1 on PR #415 closed in 25506b36 (10 findings): F1 capture accumulates across generations (append in runOnce, single capture after sequence loop); F2 stop record appended BEFORE runs.Cancel via new StopFunc record callback + Registry.Haltable, pinned by TestService_StopFuncRecordsBeforeCancel (record observable inside Cancel, refusal never records); F3 drain removes stale order entry, pinned by drain-reuse-eviction subtest; F4 recordRootAction bounds via shared supervisionapi.TruncateWords; F5 vacuous-test guard; F6 bounds/drain subtest; F7 per-record 500ms sink bound + first-failure Warn; F8 kept synchronous (documented decision); F9 shared budget constants with denials.go; F10 At doc reworded. All gates green incl. full suite. 10 threads resolved, summary posted. CI re-running.",
+      "created_at": "2026-11-25T18:09:01.000000000Z"
+    }
+  ]
+}

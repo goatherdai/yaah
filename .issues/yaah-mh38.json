@@ -1,0 +1,13 @@
+{
+  "id": "yaah-mh38",
+  "title": "tui: replace stderr-silencing with a real log pipeline",
+  "description": "Follow-on from the yaah-ya8y review rounds. cmd/yaah/tui.go redirects both os.Stderr and the log package to /dev/null while the TUI is on the alternate screen — the reason the SLOW refresh diagnostics needed a bespoke file logger with failure counters that are themselves invisible in production. The root issue: the TUI has no logging story. A real pipeline would route log output to a file under the yaah home from process start (structured levels, surfaced by yaah doctor), stop silencing stderr wholesale (keep only terminal-corrupting output suppressed), and let diagnostics like slowlog become plain log lines. Scope when picking up: audit all log.Printf/os.Stderr writers under internal/tui + cmd/yaah, design the file sink (rotation already exists in slowlog), migrate slowlog.go into it, and remove the devNull redirect.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-26T21:22:20.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-26T21:22:20.000000000Z",
+  "labels": ["tui"]
+}

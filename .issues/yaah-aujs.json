@@ -1,0 +1,24 @@
+{
+  "id": "yaah-aujs",
+  "title": "tools: shared linked-worktree test fixture for the two confinement probes (Robin #528, yaah-70ay)",
+  "description": "Robin review of PR #528 (2026-11-29) suggested extracting the duplicated linked-worktree fixture (git init + empty commit + worktree add + seed writes) and the out-of-root boundary-denial assertions shared between internal/tools/confinement_acceptance_test.go and internal/tools/confinement_gotest_test.go into one package-test helper, so a future change to the retained dispatch layout is updated in one place and the two probes cannot drift apart. Rejected in the PR as review-time churn on a just-reviewed working test (minimal-diff convention); the consolidation belongs with the yaah-70ay dedup epic.\n\nAcceptance: one helper in package tools builds the main-repo + linked-worktree fixture and one asserts the kernel boundary denial; both confinement tests call them with no behavior change (probe re-run green).",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T20:02:23.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T20:55:03.000000000Z",
+  "started_at": "2026-11-29T20:52:31.000000000Z",
+  "closed_at": "2026-11-29T20:55:03.000000000Z",
+  "close_reason": "Implemented and verified (2026-11-29, commit cca91e11). The shared fixture file owns the linked-worktree layout, seed writes, and the generic out-of-root denial leg used by both confinement acceptance tests; git-index refusal stays test-specific. Both probes green on landlock through the shared helpers; gofmt/vet/staticcheck clean; full suite green. Evidence in the bead comments.",
+  "comments": [
+    {
+      "id": "e8c90732-b596-5f92-9629-70b72eb7be2b",
+      "author": "Gregory Buchenberger",
+      "text": "IMPLEMENTED (2026-11-29, branch test/shared-worktree-fixture-yaah-aujs, worktree @ 8dec5363 + commit cca91e11, host: Linux, backend: landlock).\n\ninternal/tools/confinement_fixture_test.go now owns the three pieces both probes duplicated: linkedWorktreeFixture (main repo + linked worktree, the retained lane's layout), seedWorktreeFile, and assertOutOfRootWriteRefused (the generic out-of-root boundary denial: jail established, non-zero exit, kernel 'Permission denied' on stderr, file absent). confinement_acceptance_test.go and confinement_gotest_test.go call them; the git-index refusal leg and its [yaah] hint stay in the build acceptance where the design rule is documented. Net: 105 insertions, 89 deletions across 3 files.\n\nVerification: both probes re-run green on landlock via the shared fixture (TestConfinedBuild_Acceptance 3.3s, TestConfinedGoTest_Acceptance 5.1s); gofmt/vet/staticcheck clean on internal/tools; full go build + go test ./... green. One deliberate unification: the fixture's seed-commit identity is now a single 'Fixture' identity — both tests read git identity inside the jail through the HOME shim, never the seed commit, so nothing observable changed.",
+      "created_at": "2026-11-29T20:55:01.000000000Z"
+    }
+  ]
+}

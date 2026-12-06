@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1074",
+  "title": "delegate max_turns and output_limit are unclamped — schema bounds are advisory only",
+  "description": "internal/tools/delegate.go (~:236-239): max_iterations gets clampMaxLoopCycles and timeout_seconds gets clampTimeoutSeconds, but MaxTurns (schema maximum 50) and OutputLimit (schema minimum 1024) are passed raw to the runner/jobs layer, so an injected payload can send negative or 10^6. The delegate.md promise \"cannot go below the role min_turns\" is enforced nowhere in this layer.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:20:07.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:18.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/75",
+  "labels": ["doc-drift","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:31.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    }
+  ]
+}

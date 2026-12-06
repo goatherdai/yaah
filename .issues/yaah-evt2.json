@@ -1,0 +1,22 @@
+{
+  "id": "yaah-evt2",
+  "title": "process: Windows stops only the direct child — background process trees survive Stop/Close without a job object",
+  "description": "Found while fixing yaah-i1c1: POSIX now kills the whole tree via a process group (Setpgid + kill(-pid)), but Windows has neither process groups nor a graceful signal, so proc_other.go's signalTree is a direct-child Process.Kill(). A pwsh wrapper that spawned children (the equivalent of `sh -c \"server & wait\"`) leaves them running.\n\nOptions: assign the child to a Job Object with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE (golang.org/x/sys/windows: CreateJobObject, SetInformationJobObject, AssignProcessToJobObject) so the tree dies when the last job handle closes; or walk the child PID tree with CreateToolhelp32Snapshot and terminate each (racy). Prefer the job object.\n\nAlso note os.Interrupt is unsupported on Windows, so the graceful phase collapses to a kill there; that is acceptable but worth documenting in the tool's stop semantics.\n\nDepends on nothing; the POSIX fix is yaah-i1c1 / PR fix/process-manager-close.",
+  "acceptance_criteria": "- On Windows, Stop and Manager.Close terminate the process tree started by Start, not only the direct child (a pwsh wrapper that spawned children takes them down too).\n- Verified by a test that runs on windows-latest in CI and fails when the job object is not applied.\n- Does not change POSIX behaviour.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T03:59:59.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T03:59:59.000000000Z",
+  "labels": ["process","shutdown","windows"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T04:00:03.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-i1c1",
+      "type": "discovered-from"
+    }
+  ]
+}

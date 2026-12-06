@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1155",
+  "title": "Move world/lane vocabulary out of agent/subagent; drop the false import-cycle claim",
+  "description": "Evidence re-derived 2026-11-13. The original was stale within two days of filing, and its stated justification was wrong from the start.\n\nTHE CLAIM. internal/agent/runner/role_resolver.go:8-11 says SubAgentRoleResolver is \"the bridge that lets the tools package access role metadata without importing agent/subagent, breaking the design-level import cycle (tools -> agent/subagent -> ...)\". Both halves are false.\n\nThere is no cycle. internal/agent/subagent is a leaf: its only yaah imports are permissions, prompts and rolefile, and it does not import internal/tools. A tools -> agent/subagent edge is a downward dependency onto a leaf, not an upward reach; only the path prefix makes it look like one.\n\nThe cited evidence no longer exists. The five files named as importing agent/subagent for the world vocabulary (retained.go:24, proposal.go:9, dispatch_container.go:12, dispatch_authority.go:8, git_delta.go:22) moved out of internal/tools into internal/dispatch in yaah-5d85 on 2026-11-05, two days after this bead was filed. The only remaining tools -> agent/subagent imports are delegate_schema.go and list_subagents.go, and those are for DelegatableRoles — a different concern, tracked as yaah-4b5e.3.\n\nTHE UNDERLYING PROBLEM IS REAL AND BIGGER THAN FILED. internal/dispatch still imports agent/subagent, and every single use is world vocabulary — 60 references, all WorldContainer (20), WorldResolution (16), WorldWorktree (9), WorldAuto (4), WorldShared (3), WorldRequest (2), WorldKind (2), ResolveWorld (2), WorldAvailability (1), ErrWorldUnavailable (1), and nothing role-related at all. The import exists purely so dispatch can name a type. Two further packages outside agent/ depend on the same vocabulary: internal/doctor/checks.go and internal/worldinfo/worldinfo.go. So a domain vocabulary owned by the sub-agent package is being imported by three unrelated consumers.\n\nSTILL TO DO.\n1. Move WorldContainer / WorldResolution and the rest of the world vocabulary (internal/agent/subagent/world.go) to a neutral package or internal/types, so dispatch, doctor and worldinfo stop importing agent/subagent for naming alone.\n2. Rewrite the runner/role_resolver.go comment: drop the cycle claim and state what the adapter actually does — expose the global role registry through the tools.RoleResolver injection seam so DelegateTool and list_subagents stay testable without touching global state.\n\nA sibling copy of the same false claim, in internal/tools/role_resolver.go, was already deleted in commit 4aca11dd on fix/hygiene-pass. This is the remaining instance.\n\n[audit E10]",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:22:09.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:15:25.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/267",
+  "labels": ["arch-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:24.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914",
+      "type": "parent"
+    }
+  ]
+}

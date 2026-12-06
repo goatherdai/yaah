@@ -1,0 +1,70 @@
+{
+  "id": "yaah-0nbb",
+  "title": "Supervisor policy 7/7: config and headless decider",
+  "description": "internal/config/supervisor.go + cmd/yaah: supervisor.policy (none, the default | agent | headless), interval (5s), trigger (always | on-change), actions ([steer, redirect, revert]), cooldown_ticks (1), max_interventions (0 = unlimited), prompt (v1), policy_model (required when headless; missing is a config-validation error at load), require_reversible (false). An absent policy means none: it must not inherit the rules' absent-means-on convention.\n\nThe headless decider makes one JSON-mode completion per tick with meta_prompt_v1, a 60s timeout, and parse-fail-closed (the shape of parseGateVerdict in internal/workflow/exec/gate.go). It holds no conversation. The host loop runs tick -> Decide -> Next until the batch settles. This is the mode for yaah-1050.1.5.",
+  "acceptance_criteria": "- Unconfigured session: no supervise tool, no batch, rules unchanged (today's behavior).\n- policy: headless with a fake provider runs a batch to settle; malformed output yields no decisions and is recorded.\n- Missing policy_model under headless fails config validation at load.\n- ready/config and yaah doctor surface the new keys.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T02:39:37.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T20:34:42.000000000Z",
+  "started_at": "2026-11-25T18:38:01.000000000Z",
+  "closed_at": "2026-11-25T20:34:42.000000000Z",
+  "close_reason": "Merged as PR #417 (squash of 8893ab3d + 88df0f90 + 66760d86) after 2 Robin review rounds. Delivered: full §4.9 config surface with load validation (headless requires policy_model), HeadlessDecider (fail-closed parse, stop verb refused per D6, 60s timeout), RunHeadlessLoop, HeadlessHost (one loop per session, WithoutCancel, single arbiter slot, teardown joins before rules Close), DelegateToolOpts.SuperviseRun seam, BatchConfig config override in both modes, config show [supervisor] + doctor Supervisor check, docs. R1 fixed the Settle liveness/ShouldDecide trigger fold + Settle/Start race; r2 fixed cached-membership liveness (RefreshLive, mutation-verified) + terminal-window StartResult claim + validation table + WARN flood bound. CI green all platforms. Ladder step 7/7 complete.",
+  "labels": ["parity","shepherd","supervision","supervisor-policy"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T02:41:05.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.4",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-25T02:41:12.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-3l34",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-11-25T02:41:00.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-fy28",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-11-25T02:41:07.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-vaxv",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-11-25T02:41:01.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-wego",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "cea7a6ee-86c3-528c-9454-8828b2323ddf",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented and pushed as PR #417 (branch feat/0nbb-headless-decider, commit 8893ab3d). Dev work ran as a root-supervised background dispatch (supervise:true still refused — session lacks explicit supervisor.enabled; monitored via supervisor status/snapshot, injected nothing — dispatch ran clean). Dispatch hit turn_budget mid-way; continued proposal finished the composition root. Delivered: full §4.9 config surface + load validation (headless requires policy_model), HeadlessDecider (CompletionFunc seam, fail-closed parse, stop verb refused per D6), RunHeadlessLoop, changedSince empty-prev semantics fix (first sighting of a worker IS a change under on-change), HeadlessHost (one loop per session, WithoutCancel, same single arbiter slot as the tool, teardown joins before rules Close), DelegateToolOpts.SuperviseRun runner seam (once per dispatch, after gates, deferred stop), BatchConfig reads config keys in both modes, config show [supervisor] section + doctor Supervisor check (added by parent — dev report was output-capped and missed them), docs (configuration.md rows + stale enabled-row clause, sub-agents.md bullet, design status header → landed). Parent verified: the dispatch-world 13 failures were environmental (full suite green on real tree). All gates green incl. staticcheck.",
+      "created_at": "2026-11-25T19:23:08.000000000Z"
+    },
+    {
+      "id": "158a0a0b-3e09-57ba-b6c4-d850b0626548",
+      "author": "Gregory Buchenberger",
+      "text": "Review round 1 on PR #417 closed in 88df0f90 (7 findings, 1 High): HIGH — Settle used ShouldDecide() (trigger-folded) as liveness, silently stopping supervision under on-change while siblings ran; fixed with new Batch.Live() + mutation-verified host test. MEDIUM — Settle/Start race (unlock-before-Stop window) closed via claimLocked/join extraction, one-lock claim; required seam tests added (runner supervise_hook_test.go: once-per-dispatch after bridge, stop after envelope capture, zero on gate refusal). LOW — stale changedSince paragraph deleted, CheckSubAgents godoc restored, registerHeadlessSupervisor moved outside scopeMgr guard (loud warning reachable), superviseCtx captured unconditionally. All gates green. 7 threads resolved (initial resolve batch used truncated-fetch IDs and failed — re-fetched per the durable lesson), summary posted. CI re-running on 88df0f90.",
+      "created_at": "2026-11-25T19:42:55.000000000Z"
+    },
+    {
+      "id": "dcd3b769-7b9d-5e82-983d-c58326d34d50",
+      "author": "Gregory Buchenberger",
+      "text": "Review round 2 on PR #417 closed in 66760d86 (8 findings, 2 Medium): M1 Settle used cached membership (just-settled scope still in it) → loop rode to next Done tick burning an extra interval of model calls; fixed with Batch.RefreshLive (fresh poll, updates members+changed under lock), mutation-verified test with hour-long interval. M2 RunHook silent no-loop window: Start folded healthy/dead/cannot-run into one bool and a finished-but-uncleared run answered \"already running\"; fixed with typed StartResult + headlessRun.finished flag + Start claiming the terminal window, loud warn on StartCannotRun, loop releases ctx on every exit; white-box test pins the claim. Lows: validation-key table test (valid headless stanza passes, each bad key refused), stale BatchConfig test comment, stale batch.go header, WARN flood rate-limited (first+recovery warn, Debug between). Suggestions: resolveHeadlessPolicyModel refuses empty model half (\"local/\"), config show prompt line headless-only. All gates green. 8 threads resolved, summary posted. CI re-running on 66760d86.",
+      "created_at": "2026-11-25T20:25:12.000000000Z"
+    }
+  ]
+}

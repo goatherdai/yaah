@@ -1,0 +1,11 @@
+{
+  "id": "yaah-dnyz",
+  "title": "bleat cutover: tear down beads in yaah, .issues rides PR #691",
+  "description": "Owner-directed full cutover (2026-12-06): commit the migrated .issues/ (676 issues + 5 memories, verified lossless) into PR #691's branch; tear down beads machinery (AGENTS.md blocks, beads/dolt skills, tracked .beads files with backup, gitignore entries); embedded Dolt DB is LOCAL in .beads/embeddeddolt — back up before removal. CI windows leg red on head 219bf376 — triage and fix or prove flake.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-06T20:04:31.022660434Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-06T20:04:31.022660434Z"
+}

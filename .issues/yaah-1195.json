@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1195",
+  "title": "todowrite model-facing contract oversells a list it cannot address by identity",
+  "description": "internal/tools/todo.go: item IDs are positional (td-%d) and the schema has no id field, so inserting/reordering silently re-keys every later item and there is no way to reference/update a single item (every call is whole-list replacement). todo.md \"Creates and manages a structured todo list\" invites per-item edits the schema cannot express. Contract/docs complaint, distinct from the closed yaah-2z5 backend idea.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:22:33.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:14:05.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/234",
+  "labels": ["doc-drift","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:01.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1069",
+      "type": "parent"
+    }
+  ]
+}

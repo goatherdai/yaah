@@ -1,0 +1,37 @@
+{
+  "id": "yaah-fwe4",
+  "title": "intent_loop steer/error text claims \"without changing any files\" — narrower than the classifier now",
+  "description": "Follow-up from yaah-3mxp. `internal/agent/pipeline/intentloop.go` now counts COORDINATION calls (delegate, subagent_jobs, supervise, proposal, wait_for, watch) as progress, so \"no file changed\" is no longer the rule the detector applies. Two strings still state the old, narrower rule:\n\n1. `intentSteerMessage` — \"[STEER] You have re-announced the same plan %d turns in a row without changing any files. Act now — make the edit, or conclude with what you already know.\"\n2. `IntentLoopError.Error()` — \"... re-announced the same plan %d turns in a row without changing any files — halting ...\".\n\nBoth reach the model and the operator. Because 3mxp suppresses the FALSE positives, a remaining firing should be a genuine stall — but the advice it gives (\"make the edit\") is wrong for a coordinator, which is the exact persuasion the parent bug existed to stop. A real firing on an orchestrator now tells it to edit files when the honest advice is \"dispatch work or stop\".\n\nAcceptance: both messages state what the detector actually measures (no progress: no file mutation AND no coordination call), and the steer tells a coordinator what to do instead of telling it to edit. Pin the wording against the classifier so the two cannot drift again — a source-text assertion in the style of TestPruneDefaultsMatchDocumentedPolicy, or a single shared formatter owning the vocabulary.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T05:38:48.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T07:18:29.000000000Z",
+  "closed_at": "2026-11-29T07:18:29.000000000Z",
+  "close_reason": "Fixed in 4809fe91, merged in 99f1b854 (PR #512). Both model-facing strings and both docs rows now state the rule as \"without changing the workspace or advancing delegated work\" and enumerate the workspace changes that count.",
+  "labels": ["ergonomics","harness","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T05:38:53.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-3mxp",
+      "type": "discovered-from"
+    },
+    {
+      "created_at": "2026-11-29T05:38:54.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "0284687a-80d5-544b-b2ba-ba1c0e2426cf",
+      "author": "Gregory Buchenberger",
+      "text": "FIXED in 4809fe91 on `fix/intent-loop-coordination-progress` (PR goatherdai/yaah#512) — push contains the fix, bead closes on merge.\n\nBoth model-facing strings now state the rule as \"without changing the workspace or advancing delegated work\" and name the workspace changes that actually count: an edit, a commit, a dependency change, a plan update, a background process started/stopped. That matches `madeProgress` (mutationSucceeded, git add/commit/push/pull, go_mod add/remove/upgrade/tidy, plan create/edit/delete/approve, background_process start/stop/restart, skill edits) — \"a file change\" no longer understates what resets the streak, and the steer no longer implies a commit or plan update is not progress.\n\nAlso updated docs/configuration.md (the `intent_steer_after` row and the middleware-table `intent_loop` row, both of which said \"no file mutation\"). TestIntentLoop_ModelFacingWordingStatesTheRule's rule pin moved in the same commit; the \"re-announced the same plan\" substring that the recorded-loop tests match on is unchanged, and their bodies are untouched.\n\nTrigger: Robin's LOW finding on #512 (precise about the strings, slightly off on the doc citations — docs:361 already said \"no workspace progress\"; the stale parenthetical was \"no file mutation\").",
+      "created_at": "2026-11-29T07:15:45.000000000Z"
+    }
+  ]
+}

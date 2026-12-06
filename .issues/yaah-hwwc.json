@@ -1,0 +1,17 @@
+{
+  "id": "yaah-hwwc",
+  "title": "audit: user-facing capability parity across TUI, REPL, and ACP (1.0 definition of done)",
+  "description": "Enumerate every user-facing capability (colon commands, approvals, stop/steer/followup, workflow run/list/picker, persona/mode/model pickers, usage display, skills, session resume, compact, todo and subagent views, search, copy affordances) and map each across TUI / REPL / ACP; file beads for every gap. This is the functional definition of done for the 1.0 target of 100% TUI, ACP, and REPL functionality. The events exhaustive-test harness (every consumer must acknowledge every event type) is the backbone — extend the same discipline to capabilities. NOTE: the full 1.0 scope is not yet completely defined; this audit feeds that definition and is not a final-push checklist. More 1.0 work beyond the TUI track is expected.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T00:04:29.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-27T23:35:55.000000000Z",
+  "started_at": "2026-11-27T23:28:53.000000000Z",
+  "closed_at": "2026-11-27T23:35:55.000000000Z",
+  "close_reason": "Closed",
+  "labels": ["acp","audit","repl","tui"]
+}

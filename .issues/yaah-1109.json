@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1109",
+  "title": "fallback swap into thinking-mode provider replays thinking-less history, 400 aborts run with misleading advice",
+  "description": "## Symptom\n\nMid-session provider fallback (openrouter `recursive/flint-v1.0:free` → `deepseek/deepseek-flash`) aborts the run:\n\n    error: provider error [deepseek/deepseek-flash]: model \"deepseek-flash\" requires thinking\n    mode but reasoning_content was omitted — set `thinking: true` for this model in config:\n    provider returned 400: The `content[].thinking` in the thinking mode must be passed back\n    to the API. (request_id: a04e93ba-89e0-4d3c-b266-ebf125c25328)\n\nThe canned advice is wrong for this case: `thinking: true` was **already set** for\ndeepseek-flash in `~/.yaah/config.yaml`. Observed in session\n`sess-1792783060339910427` (bd yaah-78t run, 2026-10-23).\n\n## Root cause\n\n1. Primary request fails (429/degenerate stream/premature close — not recorded in\n   trace.db). `Client.swapToFallback` (internal/agent/llm/client.go) rotates to the\n   fallback **mid-run** and replays the same request, full history included.\n2. All assistant messages in that history were produced by the primary over the\n   OpenAI-compatible path: `reasoning_content=\"\"`, `reasoning_signature=\"\"`.\n3. DeepSeek serves `deepseek-flash` in thinking mode server-side. Its\n   Anthropic-compatible endpoint requires thinking blocks to be passed back on\n   replayed assistant turns. `lowerAnthropicRequest` (internal/providers/anthropic.go)\n   correctly omits thinking blocks when no signature was captured (fabricating one\n   is rejected), so the request is missing `content[].thinking` → 400.\n4. `errorclassify.Classify` matches \"must be passed back\" + \"thinking\" →\n   `ReasonThinkingModeRequired`, `ShouldAbort=true`, with the\n   \"set `thinking: true`\" message template. That template conflates two distinct\n   failures: (a) model requires thinking mode but the *response* omitted reasoning\n   (config fix applies) and (b) provider demands thinking blocks be *replayed* but\n   the history has none because it came from a different, non-thinking provider\n   (no config fix applies).\n\nSessions that ran on deepseek-flash from turn 0 work fine — every assistant message\ncarries a DeepSeek-issued signature, so replays are valid. The failure is specific to\na mid-conversation swap into a thinking-mode Anthropic-dialect provider with foreign\nhistory. No automatic recovery exists: `ShouldStripReasoning` does not apply (the\nfield is not the problem — missing blocks are, and they cannot be fabricated).\n\n## Fix direction\n\nIn the fallback path, detect the incompatible combination: swapped-to provider is a\nthinking model (registry or `thinking: true` config) while the replayed history\ncontains assistant turns with empty `reasoning_signature`. Then either:\n\n- trim the replayed history back to the last user message (loses in-flight tool\n  state but keeps the turn alive on the fallback), or\n- fail the swap fast with an accurate message (\"fallback provider X requires\n  thinking replay; history originates from non-thinking provider Y\").\n\nAlso split the classifier message for `ReasonThinkingModeRequired` so case (b)\nreports the provider-swap cause instead of the `thinking: true` config hint.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:21:28.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:09:54.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/39",
+  "labels": ["fallback","providers","thinking"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:07.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1057",
+      "type": "parent"
+    }
+  ]
+}

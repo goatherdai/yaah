@@ -1,0 +1,14 @@
+{
+  "id": "yaah-979",
+  "title": "feat(tools): wait_for/watch - event-driven wakeups for long-horizon orchestration",
+  "description": "Orchestrating agents announce waits (I'll keep polling, I'll wait for CI) and then go idle, because the harness only wakes a session for background delegate results: subagent_jobs wait is capped at 300s, background_process is poll-only, and external events (CI green, review rounds landing, gh state changes) have no wake path at all - the human ends up acting as the missing wakeup. Waiting is first-class in long-horizon dev: the PR/CI/review gauntlet on yaah-794 burned roughly ten turns of is-it-green-yet polling that an event would have collapsed to zero.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:17:14.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-23T05:09:34.000000000Z",
+  "closed_at": "2026-11-23T05:09:34.000000000Z",
+  "close_reason": "done: wait_for and watch tools registered via registerWakeTools",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/161"
+}

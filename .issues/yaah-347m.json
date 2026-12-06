@@ -1,0 +1,31 @@
+{
+  "id": "yaah-347m",
+  "title": "Shell deny-list pattern \"rm -rf .\" false-positives on any dotfile/dot-directory target",
+  "description": "Observed live (2026-11-26, cleaning up after PR #425). Attempting to remove a stranded 1.4 GB dispatch worktree that `proposal select` had already unregistered:\n\n  rm -rf .yaah/goatherd-worktrees/proposal-1795645339831477162-9\n\nwas refused with:\n\n  error: bash: command matches a dangerous pattern (pattern \"rm -rf .\" on verb \"rm\" in segment \"rm -rf .yaah/goatherd-worktrees/proposal-1795645339831477162-9 2>/dev/null\"); refused (enable approval gating for real protection)\n\nThe pattern `rm -rf .` is intended to catch wiping the current directory, but it is matched as a SUBSTRING/PREFIX of the argument, so it fires on every target that begins with a dot. That set is exactly the harness's own local state: `.yaah/`, `.scratch/`, `.agents/`, `.beads/`, `.dolt/`, `.git/`. So legitimate cleanup of harness-created artifacts is blocked, while the genuinely destructive form the pattern exists to catch is only one of many matches.\n\nConsequences seen:\n- A 1.4 GB stranded dispatch worktree could not be reclaimed by the documented cleanup path (`chmod -R u+w <dir> && rm -rf <dir>`), which is the recorded remedy for module-cache read-only files.\n- The only route left was to restructure the command to dodge the matcher (`cd` into the parent, then `rm -rf <named-child>`), i.e. the guard teaches callers to obfuscate rather than to stop. That is the worst outcome for a safety gate.\n- Note the refusal message itself says \"enable approval gating for real protection\", so in this build the deny-list is a hard refusal with no override path at all.\n\nRemedy: anchor these patterns to COMPLETE arguments rather than substrings. `rm -rf .`, `rm -rf ./`, `rm -rf ..`, `rm -rf /` should match when the token IS that path, not when the token merely starts with it. Same class as yaah-0lx8 (\"gate the verb, not substrings inside read-only arguments\") but on the shell deny-list rather than on tool flags — and yaah-0lx8 is closed, so either its fix did not cover this surface or this is a second instance of the same root cause. Worth auditing the whole deny-list for other prefix-matched patterns with the same defect (e.g. anything matching `rm -rf /`, `git push -f`, `chmod -R`).\n\nAcceptance: `rm -rf .yaah/goatherd-worktrees/proposal-123` is permitted (or routed to approval), while `rm -rf .`, `rm -rf ./`, and `rm -rf ..` are still refused. A test pins both directions.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-26T01:44:21.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T20:15:24.000000000Z",
+  "started_at": "2026-11-29T20:00:15.000000000Z",
+  "closed_at": "2026-11-29T20:15:24.000000000Z",
+  "close_reason": "Anchored the rm -rf . deny-list entry to complete relative target tokens (., ./, .., ../). Dot-prefixed harness paths are no longer refused; the dangerous targets still are. Tests pin both directions.",
+  "labels": ["ergonomics","harness","security"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T01:45:48.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-0lx8",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-26T01:45:49.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

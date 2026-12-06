@@ -1,0 +1,22 @@
+{
+  "id": "yaah-b80n",
+  "title": "workflow DSL: predicate-wait node kind over the internal/wake vocabulary (external-event waits as graph nodes)",
+  "description": "Owner question 2026-12-02: can the full PR policy (review rounds → open PR → wait for Robin → address comments → 2-round budget → wait for CI → authorized squash-merge) be a workflow spec? Analyst probe at c749df26: YES-WITH-GAPS; this is gap 1 of 3 under epic yaah-1558.\n\nGAP: no wait/watch/predicate node kind. The v1 vocabulary (internal/workflow/spec/types.go:142-152) is delegate/fanout/branch/loop/gate/settle/select/aggregate/call/emit/human; gate asserts are a PURE allowlist (internal/workflow/assert: no clock, no I/O, no randomness), so external-event waiting cannot be a graph node. Today it hides inside a delegate's wait_for/watch tool calls — workflows/pr-from-bead.yaml header states this outright ('External bot reviews must be polled with wait_for/watch inside a delegate').\n\nFIX SHAPE: a wait/watch node kind consuming the EXISTING internal/wake predicate vocabulary (command:/http:/file: with until-filters — see docs/wake-predicate-schema-decision.md), not a second predicate language (the same one-owner argument assert.go makes for gates). Seams: spec/types.go node kinds + spec/enums.go nodeKindValues, ir/resolve.go resolution, a new exec/ kind (reuse retry.BackoffSeconds shape for polling interval), bounded timeout + observable wake evidence in the run record. Validation must refuse unknown predicate forms; the Robin/CI watch false-fire lessons (count floors, empty-review filters, head-SHA identity) belong in the docs/examples.",
+  "acceptance_criteria": "A workflow spec can wait for an external event (a GitHub review appearing, CI checks completing) as a graph node with a bounded timeout and observable wake evidence, using the same predicate vocabulary as wait_for/watch; validation refuses unknown predicate forms; a test workflow pins a command-predicate wait end-to-end.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T03:42:14.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-04T03:42:14.000000000Z",
+  "labels": ["dsl","wait","wake","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-04T03:42:39.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1558",
+      "type": "parent"
+    }
+  ]
+}

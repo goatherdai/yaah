@@ -1,0 +1,20 @@
+{
+  "id": "yaah-sqa4",
+  "title": "usertools follow-on: promote a session tool to a durable skill",
+  "description": "Follow-on to yaah-3v2w, deliberately out of the epic's first cut. The durable tier of an evolved tool: a `tool action: persist` that writes the definition out as a SKILL.md (project .agents/skills or user ~/.agents/skills, per the existing skills surface), so a tool that proved itself across sessions becomes a named, documented capability instead of dying with the session.\n\nScope decision deferred until children 1-4 land: whether promotion writes a full skill (SKILL.md with frontmatter) or a memory record (bd remember analog), and whether rehydration reads skills into tool definitions at session start. Do not design both tiers now — build the session tier first, then choose based on usage.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-12-02T18:06:19.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-12-02T18:06:19.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-12-02T18:06:19.000000000Z",
+      "created_by": "Greg Buchenberger",
+      "depends_on_id": "yaah-hgd8",
+      "type": "blocks"
+    }
+  ]
+}

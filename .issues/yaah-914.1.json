@@ -1,0 +1,21 @@
+{
+  "id": "yaah-914.1",
+  "title": "EPIC: cmd surface reduction — composition root granularity",
+  "description": "## Context\n\nThe 2026-11 architecture reviews and audits repeatedly flag the `cmd/yaah` composition root as the place where structural debt accumulates:\n- `docs/architecture-review-2026-11-19.md:32` (boundaries, medium): Mermaid DAG rendering and node survey in `cmd/yaah/workflow_dag.go:419` (718 lines) live in the composition root; ACP/MCP/web cannot reuse the analysis and `internal/workflow` cannot test it.\n- `docs/architecture-audit-2026-11.md` §3.5 P2f/P10f/P11f: an overloaded wiring stage, one-file-one-concern violations, and `agentSession` as a ~50-field, 5-mutex aggregate with \"don't let the pattern spread\".\n- `docs/workflow-architecture-audit.md:11-12,64,278`: ~4.1k LOC of workflow CLI at audit time, with the validation pipeline duplicated into `cmd/yaah/workflow_analysis.go`.\n\nValidation on 2026-11-22 (see child notes) shows the concern is growing, not historical: `cmd/yaah/workflow*.go` is **6,912 LOC** at `origin/main` and **7,298 LOC** on `feat/workflow-default-location`; `web.go` is 740 lines; `trace.go` is 729; `wiring_stages.go` is 1,597; `agentSession` has 78 fields; `LoopBuilder` has 34 exported fields.\n\n## Scope\n\nChildren: `yaah-1099` (web/serve extraction), `yaah-993` (file splits + unified error sink), `yaah-1154` (aggregate field budget), and a new bead for the workflow CLI analysis/rendering mass.\n\n## Non-goals\n\n- No change to the import-cycle-driven placement of `workflow_run` at the composition root (`docs/workflow-in-session-b.md:65-68`).\n- No change to the single-mutator workflow reducer or its `spec`/`ir` split (`docs/workflow-architecture-audit.md` §6).\n- No new binary or service; keep one `yaah` executable.\n",
+  "acceptance_criteria": "web and serve live outside package yaah; cmd/yaah files respect one-file-one-concern; workflow analysis is reusable from internal/workflow; Loop/agentSession field budget documented; import-cycle-imposed cmd residency (workflow-in-session-b.md:65-68) preserved.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "epic",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-22T22:16:16.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-22T22:16:16.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-11-22T22:16:16.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914",
+      "type": "parent"
+    }
+  ]
+}

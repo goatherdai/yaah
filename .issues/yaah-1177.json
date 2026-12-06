@@ -1,0 +1,20 @@
+{
+  "id": "yaah-1177",
+  "title": "ACP: diff content on tool_call for edit/move tools",
+  "description": "Render file modifications as client-side diff viewers by emitting ACP diff\ncontent on tool_call / tool_call_update for edit- and move-class tools.\n\n## Surface\n\n- Tool-call content blocks of `{\"type\":\"diff\", ...}` allOf-merged with the\n- Diff definition (path, oldText, newText, ...; v1 schema def Diff).\n- yaah's own protocol notes already flag this: internal/acp/protocol.go:432\n  (\"diff\" and \"terminal\" exist in the schema but are not produced by yaah\n  yet) and UpdateContent currently wraps only standard content blocks.\n\n## Mapping\n\n- The edit tool (and move, when content is textual) attaches Diff content to\n  its tool_call_update; the text summary in toolfmt stays as a fallback for\n  clients that do not render diffs (content negotiation: review whether any\n  clientCapabilities gate exists; if not, send both diff block and summary).\n- Keep tool result text (what the model sees) untouched — this is purely the\n  client-facing update payload.\n\n## Acceptance\n\nAn edit tool call renders as a diff widget in a capable client instead of a\ntext blob; tests pin the block shape against the schema; docs/acp.md notes\nthe richer tool_call content.\n\nPriority P3: pure presentation, no behavior change. Rides along with any\ntool-surface work.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:22:22.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:15:16.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/252",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:15.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1107",
+      "type": "parent"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "id": "yaah-rkmw",
+  "title": "Workflow review node is structurally blind: reviewer dispatch cannot read the proposal it reviews",
+  "description": "OBSERVED LIVE 2026-11-29: workflow_run pr-from-bead steps.review (code-reviewer, report lane) returned verdict \"pass\" but its own reasons[0] reads: \"LIMITED BASIS: proposal diff not inspectable in this dispatch (clean worktree at bdf25d2d, no proposal tool, file tools sandboxed to this worktree; developer worktree proposal-1795998432978586816-2 refused as outside root). This verdict is a design/report-level pass; no implementation line was read.\"\n\nThe spec prompt explicitly instructs \"Inspect the proposal's diff with the proposal tool\" — but the reviewer's dispatch world has NO proposal tool exposed, and file tools refuse the developer's worktree (outside the sandbox root). The reviewer could only verify the report's prose claims against the base tree. Every pr-from-bead review is structurally a design-level pass at best; the settle gate keyed on that verdict is gating on a blind review.\n\nFIX OPTIONS: (a) seed the reviewer's dispatch world from the implement proposal (seed_from workspace) so the diff IS its tree; (b) expose proposal show (read-only) to report-lane workflow dispatches; (c) inject the sealed diff into the review prompt. Option (a) matches the existing retained-proposal threading primitive.\n\nEVIDENCE: run report spool /home/greg/.yaah/truncated/1795998895458592019-tool.txt, steps.review output; the reviewer's file_info refusal is quoted verbatim there. Related: the general dispatch-world root mismatch class (yaah-ypqn).",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-30T00:36:51.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T01:51:01.000000000Z",
+  "started_at": "2026-11-30T00:42:36.000000000Z",
+  "closed_at": "2026-11-30T01:51:01.000000000Z",
+  "close_reason": "Merged as PR goatherdai/yaah#563 (squash 6d7c61fa). include_diff delegate field + host-door diff injection via exported dispatch.ProposalRegistry.ReviewDiff (clipped as proposal show); both shipped workflows' review now real diff reviews; seed_from report-lane refusals untouched.",
+  "labels": ["harness-ergonomics","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-30T00:37:05.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "73a47664-fb53-52ef-9524-27f4bd38a27f",
+      "author": "Gregory Buchenberger",
+      "text": "Design decision (implementation in progress): option (a) seed_from is OUT — it is deliberately report-lane-refused at internal/dispatch/api.go:258 and retained.go:975, and code-reviewer resolves to the report lane; breaking that invariant is too big. Chosen: option (c) diff-injection at the host door behind an EXPLICIT new delegate field (e.g. include_diff: <selector→proposal id>). The door already holds rt.Retained.Proposals and can read a sealed diff by id (the proposal-show read path) with no sub-agent tool-surface change. Unknown/settled id → refuse at the door (never dispatch blind). Must keep spec/ir/schema/docs parity green and respect the prompt-budget discipline. Rewrite the review node to use it and fix its prompt (drop the impossible \"use the proposal tool\" instruction).",
+      "created_at": "2026-11-30T00:46:16.000000000Z"
+    },
+    {
+      "id": "e7e86532-e3dd-5cd3-ac41-e5a0eece429b",
+      "author": "Gregory Buchenberger",
+      "text": "DELIVERED in PR goatherdai/yaah#563 (commit 39efb9fd), in_progress until merge. Chosen mechanism: explicit delegate field include_diff + host-door diff injection (exported dispatch.ProposalRegistry.ReviewDiff, clipped exactly as proposal show). seed_from's report-lane refusals (api.go:258, retained.go:975) untouched. Unknown/settled id refused at the door (0 dispatches). Pins: internal/dispatch/proposal_diff_test.go, internal/workflow/host/diff_host_test.go (real seal → diff in report-lane prompt). pr-from-bead review node now a real diff review.",
+      "created_at": "2026-11-30T01:09:34.000000000Z"
+    }
+  ]
+}

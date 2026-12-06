@@ -1,0 +1,16 @@
+{
+  "id": "yaah-dqeu",
+  "title": "TUI info pane: 'yaah' section with Version, Embedding, and Cwd rows",
+  "description": "## Problem\n\nThe TUI info pane's top label is \"Yaah v<version>\" (a bold header), and the\nembedding status renders in a dedicated \"Embedding\" section lower in the pane\n(\"Status: active\" / \"(inactive)\"). The version-in-the-title reads oddly next\nto the other all-lowercase-titled sections, and a whole section for a single\nboolean wastes vertical space in the pane.\n\n## Approach\n\n- Replace the version header with a \"yaah\" section: bold lowercase \"yaah\"\n  heading, then key-value rows \"  Version: <semver>\" (dev builds render\n  \"Version: dev\"), \"  Embedding: active\" / \"  Embedding: inactive\" (inactive\n  value dimmed), and \"  Cwd: <canonical working directory>\" (row omitted when\n  empty), matching the row style of the Agent section.\n- Delete the dedicated Embedding section from the pane; the enabled flag\n  moves into the top-section render.\n- Rendering lives in sessioninfo.Header (sessioninfo.Yaah struct); infopane\n  passes version/embedding/cwd through its State; App gets a SetCwd setter\n  (must be called before Run, like SetMode/SetWorld); cmd/yaah/tui.go sets it\n  from os.Getwd() canonicalized via cwdpath.CanonicalStored so it spells the\n  path the same way the session store and `yaah sessions` filters do.\n\n## Acceptance criteria\n\n- Info pane top block renders as:\n\n      yaah\n        Version: 1.2.3\n        Embedding: active\n        Cwd: /home/greg/Code/yaah\n\n  (inactive case: \"  Embedding: inactive\", value dimmed; empty cwd omits the\n  Cwd row)\n- No \"Yaah v...\" title, no standalone Embedding section anywhere in the pane.\n- Dev builds show \"Version: dev\" instead of \"Yaah (dev)\".\n- Existing Header short-version semantics (strip \"v\" prefix, strip commit\n  suffix) preserved.\n- sessioninfo + infopane unit tests updated to pin the new layout; gofmt,\n  go vet, staticcheck clean; full go test ./... passes.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T21:16:06.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T22:58:15.000000000Z",
+  "started_at": "2026-12-01T21:16:10.000000000Z",
+  "closed_at": "2026-12-01T22:58:15.000000000Z",
+  "close_reason": "Merged as squash commit 3fd1f055 (PR #615). Info pane top block is now the lowercase 'yaah' section with Version, Embedding, and Cwd rows; dedicated Embedding section removed; cwd canonicalized via cwdpath.CanonicalStored from the session's resolved cwd; control runes stripped and hex-tag escaping pinned. Two Robin reviews used, all 5 threads resolved."
+}

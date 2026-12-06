@@ -1,0 +1,20 @@
+{
+  "id": "yaah-u9je",
+  "title": "bd create --deps blocks:X lands the dependency edge backwards",
+  "description": "`bd create --deps blocks:X` puts the edge the wrong way round: the flag reads as \"the new issue blocks X\" but lands as \"the new issue is blocked by X\" (equivalently the new id depends on X). Filing a child with `--deps blocks:parent` therefore marks the *child* as blocked and leaves the intent inverted.\n\nRepro (this session): filing child beads with `--deps` produced dependency edges pointing the opposite way from the intended blocks-relationship; the edges had to be deleted and re-created with `beads_dep(issue_id=child, depends_on_id=blocker, dep_type=\"blocks\")`.\n\nImpact: silent — `create` succeeds, the dependency exists, and only a later `bd show`/`blocked` sweep reveals the direction. A wrong-direction edge can turn a startable bead into a \"blocked\" one, or hide a real blocker.\n\nWorkaround in use: never pass `--deps` to create; always add edges afterwards with the explicit `beads_dep` call. Fix shape at minimum: document the direction on the flag; better: make `blocks:X` mean \"X is blocked by the new issue\" and add `blocked-by:X`.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T20:50:09.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T20:50:09.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T20:50:20.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

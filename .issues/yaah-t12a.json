@@ -1,0 +1,24 @@
+{
+  "id": "yaah-t12a",
+  "title": "Remove the box-drawing border from expanded tool output (misshapen ╰────/│────); plain 2-space indent",
+  "description": "User feedback 2026-12-02: the expanded tool block's box-drawing border looks misshapen — the closing ╰──── repeats ─ to the full pane width while content sits at a 4-column indent (2 spaces + │ + space), and the │──── result separator / header ─ fill rule don't line up with the wrapped content. Owner decision: remove ALL box-drawing from the expanded tool output (header ─ fill rule, │ vertical prefixes on args/duration/result/error lines, │──── result separator, ╰──── closing line); args/result become plain text at a 2-space indent. Collapsed one-line blocks unchanged. This is a general toolblock visual change (affects L3+ expanded blocks), independent of the D1 spool work (PR #625) — own bead/PR. Site: internal/tui/components/toolblock/toolblock.go renderExpanded (~:478-585). Update toolblock tests that pin the border characters.",
+  "acceptance_criteria": "Expanded tool blocks (L3+) paint no ─ header rule, no │ prefixes, no │──── separator, no ╰──── closing line; args/duration/result/error/marker are plain text at a 2-space indent. Collapsed one-line blocks unchanged. Spool full-result body (D1) and show-more marker still paint borderless. toolblock tests updated to assert the borderless shape on painted cells; go test ./internal/tui/... clean; vet/staticcheck/gofmt clean.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-02T04:21:40.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T06:15:27.000000000Z",
+  "closed_at": "2026-12-02T06:15:27.000000000Z",
+  "close_reason": "Shipped: PR #626 squash-merged (2ce5aec1) — borderless expanded tool output + hanging-indent wrap + tab expansion.",
+  "labels": ["toolblock","tui","ui"],
+  "comments": [
+    {
+      "id": "aa3f9680-427e-579a-9ebe-12f34474636d",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented + PR goatherdai/yaah#626 open on feat/tui-toolblock-borderless (from main b8c1d8f8, release 0.253.0). renderExpanded borderless: header (icon+name) + args/duration/result plain text at 2-space indent; removed ─ header fill, │ prefixes, │──── separator, ╰──── closing. Width param no longer sizes anything. Collapsed blocks unchanged. Tests: TestRenderExpanded_Borderless (no ─/│/╰ in any state), width-propagation tests flipped, arg-cap counts by detail tag, empty arg line blank, detail-tag assertions updated. Full module 103 packages ok SUITE_EXIT=0; vet+staticcheck clean. NOTE: overlaps D1 PR #625 (yaah-zstk) in renderExpanded — whichever merges second needs a rebase; D1 adds the spool body branch inside the same result loop.",
+      "created_at": "2026-12-02T04:25:34.000000000Z"
+    }
+  ]
+}

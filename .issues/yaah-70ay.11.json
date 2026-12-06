@@ -1,0 +1,23 @@
+{
+  "id": "yaah-70ay.11",
+  "title": "wake: one predicate poll loop shared by Wait and watch",
+  "description": "Manager.Wait at internal/wake/wait.go:56-114 and Manager.runWatch at internal/wake/manager.go:502-549 duplicate the job-completion fast path, the unknown-job error string, the delay<=0-to-1ms clamp, the backoff via nextInterval, and the after/context select. Extract one poll(ctx, spec, start, interval, deadline, sink) using the existing Clock seam and report outcomes through a small interface so Wait builds a Result and runWatch calls m.fire.",
+  "acceptance_criteria": "Wait and watch produce identical evidence/results on the same scripted timeline; tests for first-check fire, N-poll fire with capped backoff, job fast path, unknown job ID, deadline stop, mid-poll cancellation, terminal error abort, and the SourceTime single-after regression. One PR.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T18:12:37.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T18:12:37.000000000Z",
+  "labels": ["architecture","dedup","refactor","wake"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T18:12:38.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-70ay",
+      "type": "parent"
+    }
+  ],
+  "estimated_minutes": 180
+}

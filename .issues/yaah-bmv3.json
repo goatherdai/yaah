@@ -1,0 +1,28 @@
+{
+  "id": "yaah-bmv3",
+  "title": "Persist tool error flag so transcript replay need not infer it from text",
+  "description": "The TUI resume projection and ACP replay both lose the live ToolEndEvent.Error bit: persisted tool-result rows carry only Content. tuiHistoryFromMessages currently classifies a result as failed when it starts with the exact lowercase prefix `error: ` (cmd/yaah/tui_history.go). That matches the loop normalization but can misclassify a successful command whose output legitimately begins with \"error: \". Add an explicit error signal to the persisted tool row (schema + write path in internal/agent/persist.go and the restore projection), then remove the text heuristic. Low priority: display-only after resume.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-23T03:05:21.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T17:58:11.000000000Z",
+  "closed_at": "2026-11-28T17:58:11.000000000Z",
+  "close_reason": "Folded into yaah-77f1.1 and landed in PR goatherdai/yaah#473 (4c0f31ba): the outcome is persisted as messages.outcome / duration_ms and replay no longer infers status from text; the \"error: \" prefix survives only as the legacy fallback for pre-outcome rows.",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:36.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-28T07:52:46.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-77f1",
+      "type": "related"
+    }
+  ]
+}

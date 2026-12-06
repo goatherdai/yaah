@@ -1,0 +1,16 @@
+{
+  "id": "yaah-czzd",
+  "title": "MCP stdio server misdetects whitespace-prefixed newline framing",
+  "description": "Robin on PR #476 (comment 4728293673): serverDetectReader (internal/mcp/server.go) peeks one byte and treats any non-'{' first byte as Content-Length framing, so a newline-delimited client whose first message begins with whitespace or blank lines is misdetected as framed and the first message fails to parse. The shared jsonrpc.AutoDetectReader already consumes leading whitespace byte-by-byte (the review-B13 fix) but was not adopted server-side in #476 because (a) it is pre-existing behavior and #476 was a zero-behavior-change refactor, and (b) the server needs to know which framing was detected to pick its writer (the framed bool serverDetectReader exposes), which AutoDetectReader does not expose. Fix direction: expose the detected mode on jsonrpc.AutoDetectReader (e.g. a Framing() accessor) or port the whitespace-consuming loop into serverDetectReader, plus a server test for whitespace-prefixed newline input.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T18:28:09.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T19:19:04.000000000Z",
+  "started_at": "2026-11-28T18:58:00.000000000Z",
+  "closed_at": "2026-11-28T19:19:04.000000000Z",
+  "close_reason": "Closed"
+}

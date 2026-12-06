@@ -1,0 +1,21 @@
+{
+  "id": "yaah-zdwa",
+  "title": "TestHostChangedPaths assumes TMPDIR is outside a git repository; git -C walks up",
+  "description": "Discovered incidentally while verifying yaah-witj increment A (2026-11-26). A golang-tester dispatch reported `TestHostChangedPaths` failing at `internal/dispatch/git_delta_test.go:246` with \"a non-repository directory must fail closed\", and attributed it to dispatch-world noise. On inspection the fragility is REAL and platform/world-independent, not noise.\n\nThe test calls `hostChangedPaths(ctx, t.TempDir())` and requires an error, on the assumption that a fresh temp dir is not a git repository. But:\n- `t.TempDir()` honours `$TMPDIR`, and\n- `hostChangedPaths` runs `git -C <dir> ...`, and git walks UP the directory tree to find an enclosing repository.\n\nSo the test's meaning depends entirely on whether TMPDIR happens to sit inside a git repo. In a dispatch worktree the harness redirects TMPDIR into `<worktree>/.yaah-scratch/tmp`, which IS inside a repository, so `git -C` resolves to the worktree root, `hostChangedPaths` correctly SUCCEEDS, and the assertion inverts. On a normal dev machine TMPDIR is `/tmp`, outside any repo, so it passes — which is why this has never been noticed.\n\nThis is the yaah-elz5 class (tests whose outcome depends on dispatch-world environment) but a distinct and cheaper instance: it needs no marker or skip-list, just a fixture that guarantees the precondition.\n\nRemedy options:\n1. Build the \"not a repository\" fixture explicitly rather than relying on TMPDIR's location — e.g. create a temp dir and write an empty `.git` FILE (not directory) inside it, or use a path git cannot walk up from. Verify `git -C <dir> rev-parse --show-toplevel` actually fails before asserting.\n2. Or skip with a stated reason when `t.TempDir()` resolves inside a repository, following the `runtime.GOOS == \"windows\"` skip convention in `internal/agent/runner/role_watcher_test.go` and `runner_confinement_test.go`.\n\nOption 1 is preferred: the test's intent (\"a non-repository directory must fail closed\") is worth asserting everywhere, and a skip would leave the fail-closed behaviour untested on every dispatch-world run.\n\nAcceptance: `TestHostChangedPaths` passes both with TMPDIR inside a git repository and outside it, and still genuinely asserts that a non-repository path fails closed.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-26T02:08:06.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-26T02:08:06.000000000Z",
+  "labels": ["ergonomics","harness","testing"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:31.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "yaah-saki",
+  "title": "tui: hide / auto-hide the info pane - and collapse the right column when every pane is hidden",
+  "description": "PLAN.md section \"Info pane\". The right column is a row Flex of InfoPane (proportion 3), Subagents (0) and Todo (1) (internal/tui/view.go:103-107); the body gives it a fixed fifth of the width (view.go:110-113). The two lower panes already auto-collapse via rightPane.ResizeItem(pane, 0, 0) when empty (internal/tui/control.go:275-277, :291-303). Nothing equivalent exists for the info pane: it is never resized or removed (the only runtime RemoveItem is the banner, internal/tui/banner.go:8-12), and there is no command, key or config for it - the `tui:` config stanza is dead (internal/config/load.go:762-767) and no TUI preference is persisted anywhere.\n\nFinding that shapes the design: hiding the info pane alone reclaims nothing, because its rows sit in a column that keeps its width (Subagents and Todo are fixed-height). The win only comes from collapsing the column.",
+  "design": "Reuse the collapse idiom rather than inventing layout:\n(1) an `:infopane` toggle that calls rightPane.ResizeItem(t.InfoPane, 0, 0) and back;\n(2) collapse the whole column when all three panes are hidden, and re-expand on demand when a sub-agent starts or a todo list appears - the info pane stays hidden if the user asked for that;\n(3) a home for the preference - none exists today, and ~/.yaah/config.yaml is user-owned (the harness refuses agent writes to it), so a plain config key is fine.\n\nThe keymap binds Ctrl combos only and C, L, P, R and T are taken (internal/tui/keymap.go:38-47), so a palette command is the policy-conformant first step. Verify the flex behaviour in the paint-time SimulationScreen harness (render_gate_test.go): the \"hiding alone reclaims nothing\" analysis is inferred from the layout, not yet run.\n\nDo not duplicate the draft plan .agents/plans/tui-infopane-world-restructure - it restructures the pane's content and does not propose hiding.",
+  "acceptance_criteria": "1. `:infopane` hides and restores the info pane without moving the input or the other panes' content.\n2. When the info pane is hidden and no sub-agents or todos are showing, the conversation takes the full width; the 4:1 split returns when either appears.\n3. The preference survives a restart.\n4. A SimulationScreen test pins the three layouts: all panes, info hidden with a sub-agent running, all hidden.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T00:27:22.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-27T00:27:22.000000000Z",
+  "labels": ["tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-27T00:28:21.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1011",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-27T00:28:17.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616",
+      "type": "parent"
+    }
+  ]
+}

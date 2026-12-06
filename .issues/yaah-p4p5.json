@@ -1,0 +1,32 @@
+{
+  "id": "yaah-p4p5",
+  "title": "tui zoom: show the level only as a key/value under the info pane 'yaah' heading",
+  "description": "Owner requirement: the transcript zoom level must be shown ONLY as a key/value row under the 'yaah' heading in the info pane, and nowhere else.\n\nCurrent state: the zoom indicator is painted on the ACTIVITY row (internal/tui/components/activity/activity.go: SetZoom/Zoom/zoomTag, rendered ~line 299 as a dim 'zoom N name' suffix at non-default levels). The info pane yaah section (internal/tui/components/sessioninfo/sessioninfo.go Header, Yaah{Version,EmbeddingEnabled,Cwd,Width}) shows Version/Embedding/Cwd key/values but no zoom.\n\nWork:\n- Add a Zoom field to sessioninfo.Yaah and a 'Zoom: <level> <name>' key/value row in Header (use colors.LevelName; match the existing Detail-tagged key/value style, e.g. '  Zoom: 1 summary').\n- Thread the current zoom level into the info pane state (infopane.State / the App refresh that builds it) so the row tracks :zoom, Ctrl+G/Ctrl+N, and the persisted ui.zoom on launch.\n- REMOVE the activity-row zoom indicator entirely (activity.go zoomTag/SetZoom/Zoom + the render call site + callers + tests). The activity row keeps its other content; only the zoom suffix goes.\n- Ensure no other surface shows the zoom level.\n\nRelates to zoom epic yaah-74ff and Stage B persistence (yaah-t1m8, PR #622). Touches sessioninfo, infopane, activity, and the App refresh wiring (cmd/yaah/tui.go / internal/tui proxy or refresh path that sets activity.SetZoom today).",
+  "acceptance_criteria": "Painted-cell assertions: (1) the info pane yaah section paints a 'Zoom: <level> <name>' key/value row (e.g. 'Zoom: 1 summary'); (2) the row updates on :zoom / Ctrl+G / Ctrl+N and reflects the persisted ui.zoom on launch; (3) the activity row paints NO zoom indicator at any level; (4) no other surface (status line, transcript, banners) shows the zoom level. Full module suite green; existing activity tests updated to drop the zoom indicator.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-02T06:15:17.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T07:06:21.000000000Z",
+  "closed_at": "2026-12-02T07:06:21.000000000Z",
+  "close_reason": "Shipped: PR #632 squash-merged (37bda933). Zoom level shown only as a 'Zoom: <level> <name>' key/value under the info pane yaah heading; activity-row indicator removed.",
+  "labels": ["tui","zoom"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-02T06:15:28.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-74ff",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "72d6d736-ca36-51ea-bc42-351cd836c20d",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented and folded into PR #632 (commit b42328d9, branch feat/tui-reasoning-toolblock-u8pf). Zoom level is now a 'Zoom: <level> <name>' key/value row under the info pane yaah heading (after Embedding, before Cwd), always visible, named nowhere else. Activity-row indicator removed entirely (field/SetZoom/Zoom/zoomTag + 3 call sites). Info pane reads t.tr.Level() live, refreshes on zoom change + startup seed via renderInfoPane(). Docs + cmd/yaah zoom persistence tests updated. Full module suite green (103 packages), vet + staticcheck clean. Awaiting PR #632 review/merge.",
+      "created_at": "2026-12-02T06:29:10.000000000Z"
+    }
+  ]
+}

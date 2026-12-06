@@ -1,0 +1,17 @@
+{
+  "id": "yaah-6muq",
+  "title": "TUI: render conversation history on session resume",
+  "description": "Problem: when yaah starts with --resume (bare picker or explicit id), the agent session loads the full conversation into s.messages, but the tview TUI starts with an empty conversationLog. The user lands in a blank transcript even though ACP session/load replays the whole conversation to its client. Result: the local TUI feels like a fresh session while every ACP client shows the history.\n\nGoal: seed the TUI conversation pane from the resumed session at startup, reproducing the live rendering as closely as practical: user prompts in-stream (with sticky-header anchors), assistant text as markdown, reasoning blocks, and tool-call blocks with their results. Skip conversation internals the live TUI never shows: system rows, synthetic tool-call carrier rows, agent-internal steer/supervisor/conflict/background user rows, and tool-result rows without a matching call.\n\nAcceptance:\n- `yaah --resume <id>` (and the bare picker) opens the TUI with the prior conversation visible, scrolled to the bottom, and the next submitted prompt appends after it.\n- Fresh sessions are unchanged (no phantom history).\n- Tool calls and results from history render as tool blocks, not raw JSON.\n- Tests cover a mixed history (user/assistant/tool/reasoning) and the internal-row exclusions.\n- Docs note the TUI resume parity with ACP session/load.",
+  "acceptance_criteria": "Resumed TUI shows prior history; fresh sessions unchanged; tests pass.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-23T02:50:43.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-23T03:23:31.000000000Z",
+  "started_at": "2026-11-23T02:50:49.000000000Z",
+  "closed_at": "2026-11-23T03:23:31.000000000Z",
+  "close_reason": "Addressed PR #373 Qodo review (commit 5e8e4d0f): carrier prefix now requires tool calls in both ACP replay and TUI projection; refresh scheduling uses guaranteed delivery and clears its queued flag on failure; restored delegate calls are skipped; error heuristic limitation documented with yaah-bmv3. All gates clean."
+}

@@ -1,0 +1,25 @@
+{
+  "id": "yaah-ukqp",
+  "title": "tui: `:verbose` is a dead flag and the config loader still recommends it; Ctrl+T expansion shows nothing new",
+  "description": "RE-AUDITED 2026-11-29 against 06c8c44b (v0.236.0) and NARROWED to the surviving core. The Ctrl+T leg of the original description (\"expansion shows nothing new\", \"ToolEndEvent.RawArgs never forwarded to the TUI\") was SATISFIED by PR #497 (yaah-77f1.5): RawArgs is published on ToolStartEvent (agent_dispatch.go), forwarded by proxy.go, stored via toolblock.SetRawArgs on both the live and resume paths, and renderExpanded pretty-prints the full JSON arguments up to 40 lines / 400 runes per line, stating the dropped count. Results remain truncated at publish — that gap belongs to yaah-74ff (zoom levels), not here.\n\nSURVIVING DEFECT:\n1. `:verbose` is a dead flag. App.verbose (internal/tui/app.go) is flipped by the CmdVerbose handler (internal/tui/commands.go) and read NOWHERE in the repo; the handler triggers a full repaint of identical bytes. The command is in the palette.\n2. The config loader still recommends the dead knob: the `tui:` dead-stanza warning in internal/config/load.go says \"toggle verbosity inside the TUI with :verbose\".\n\nThe rule from the plan: we shouldn't show the knob when it doesn't really work.\n\nAcceptance:\n1. No palette command and no loader message directs users to a control that has no effect.\n2. A guard test fails if a palette toggle flips App state that no render path reads, so a dead knob cannot ship again.\n\nCoordination: yaah-74ff's zoom levels are the natural real meaning for this flag — either wire it there or remove flag + loader hint here.",
+  "design": "Small and independent of the zoom work: retire `:verbose` from the palette (or leave it as an alias once zoom levels exist) and fix the loader's warning text. For expansion, either hide the affordance until it has content, or forward RawArgs and the untruncated result to the block so Ctrl+T shows something real (mind the render cost - that is level 3 of the zoom ladder). If the zoom bead lands first, this is absorbed by it.",
+  "acceptance_criteria": "1. No palette command and no loader message directs users to a control that has no effect.\n2. Ctrl+T either changes the visible content of a tool block or is not offered.\n3. A guard test fails if a palette toggle flips App state that no render path reads, so a dead knob cannot ship again.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T00:27:28.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T23:30:31.000000000Z",
+  "closed_at": "2026-12-01T23:30:31.000000000Z",
+  "close_reason": "Absorbed by yaah-k4y9 (PR #617, squash bfe05904): dead :verbose flag retired (App.verbose deleted, CmdVerbose → CmdZoom with real painted effect), loader warning now points at :zoom, and the dead-knob guard tests (TestZoomCommand_ChangesPaintedOutput, TestZoomLevel_LevelChangesPaintDifferently, painted indicator test) fail if a palette toggle flips state no render path reads.",
+  "labels": ["silent-failure","tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-27T00:28:30.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616",
+      "type": "parent"
+    }
+  ]
+}

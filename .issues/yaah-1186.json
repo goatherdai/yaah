@@ -1,0 +1,23 @@
+{
+  "id": "yaah-1186",
+  "title": "webfetch: \"markdown\" and \"text\" formats are the same code path — the markdown conversion the doc promises does not exist",
+  "description": "internal/tools/webfetch.go (~:109-121): both \"text\" and the default (documented as markdown) call htmlToText, which only strips tags/scripts/styles and decodes five entities — no headings, links or code fences survive, and every href is gone. webfetch.md sells three formats where two are byte-identical and the third (\"markdown\") discards structure the tool claims to preserve.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:22:28.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-12-05T22:27:20.000000000Z",
+  "closed_at": "2026-12-05T22:27:20.000000000Z",
+  "close_reason": "Fixed by #669: renderWebMarkdown is a distinct readability + html-to-markdown path (internal/tools/webfetch_pipeline.go:42); text is a separate plain-text walk. Pinned by TestRenderWebMarkdown_PreservesStructure and TestRenderWebText_NoMarkup.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/241",
+  "labels": ["doc-drift","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:07.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    }
+  ]
+}

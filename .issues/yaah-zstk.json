@@ -1,0 +1,38 @@
+{
+  "id": "yaah-zstk",
+  "title": "tui zoom stage D: level 4 content — structured SpillPath on ToolEndEvent + TUI spool reader",
+  "description": "Plan Stage D. Results are truncated at publish in the agent loop (agent_dispatch.go:245,259; ToolEndEvent.Result doc says truncated, events.go:112); full bytes go to spools (agent_truncation.go:88 WriteSpool, spill dir wiring.go:56) but the spill path exists only in unstructured notice text. Add a structured SpillPath field to ToolEndEvent (additive; update events exhaustive_test.go allEvents), forward through proxy.go to the block, and add a TUI spool reader for L4 (substrate path validator already permits spool-root reads, path_validator.go:321-333; reportpage is a DIFFERENT seam — dispatch reports, not tool spools). L4 also: uncapped raw JSON args, event lines. RISK: wrapping a multi-MB spool into rows is not free even with windowed painting — bound row-model ingestion with an explicit show-more seam if needed.",
+  "acceptance_criteria": "L4 shows full tool results from spools and uncapped args; L0-L3 unchanged; spool reads bounded and path-validated; missing spool degrades to truncated text + notice; events exhaustive test updated; render cost measured (no session-scale gate regression).",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T22:19:08.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T05:28:35.000000000Z",
+  "closed_at": "2026-12-02T05:28:35.000000000Z",
+  "close_reason": "Stage D1 shipped: PR #625 squash-merged. Level-4 full tool results via structured SpillPath + bounded TUI spool reader.",
+  "labels": ["tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-01T22:19:37.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-74ff",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-01T22:19:40.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-k4y9",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "07e55629-1e78-5b52-ab6d-f886310e6b22",
+      "author": "Gregory Buchenberger",
+      "text": "Owner decisions 2026-12-02 (Stage D scoping): SPLIT into D1 (results-spool engine: structured SpillPath + bounded TUI spool reader + L4 full results + ingestion cap/show-more + render gate) then D2 (uncapped args + full reasoning + event lines). Event lines at L4 = REUSE existing chrome Text markers (no new Item variant). Multi-phase reasoning (yaah-0n5a) = ACCEPT divergence + document; per-phase history storage filed separately. Analyst seam map at HEAD 403440b1 corrected stale bead premises: real paths internal/agent/events/events.go (ToolEndEvent:100-142, Truncated/ResultBytes:127-135 additive precedent), internal/agent/agent_dispatch.go:248-273 publish + publishNeverStarted:333-355, internal/agent/agent_truncation.go:81-118 (early-return under 500 lines/20KB caps = NO spool for most calls), internal/agent/context/spool.go:42-77 WriteSpool returns ABSOLUTE path, spill root cmd/yaah/wiring.go:56 ~/.yaah/truncated. Events exhaustive gate is per-TYPE not per-FIELD (adding SpillPath trips nothing — D1 must add its own painted-cell dead-knob guard). NO TUI spool reader exists (build; reportpage is a different in-memory dispatch-report seam). toolblock.go renderExpanded:348-434 result section UNCAPPED, args caps maxArgsLines=40:311/maxArgLineRunes=400:316 apply to ARGS only; L3==L4 today (RenderCtx:253-258 branches on LevelFull only). Spool read MUST be pre-loaded at ingestion (not in renderExpanded/itemRows — inside measured Repaint span). Render-cost hazard: WindowRows=2000 cannot split one item; multi-MB spool defeats budget — cap at ingestion + explicit show-more, bump gen on load. LevelName(4) still 'everything (reserved)' colors.go:71-88 — D1 drops suffix.",
+      "created_at": "2026-12-02T03:05:43.000000000Z"
+    }
+  ]
+}

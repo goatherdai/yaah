@@ -1,0 +1,58 @@
+{
+  "id": "yaah-l2z1",
+  "title": "tui: Esc/:stop cannot cancel a wake-started turn — route the stop through HaltCurrentRun (split from yaah-ny97)",
+  "description": "Split out of yaah-ny97 (T4) as the closing note of PLAN.md's \"Esc / :stop Behavior\" section anticipates: the fix is small and independent of the rendering work, so it ships first.\n\nDEFECT at 9d2040b9 (v0.225.0): Esc and :stop both reach app.Hooks.OnStop (cmd/yaah/tui.go:336-342), which calls the TUI-local cancelAgent. That variable is assigned only in OnSubmit (tui.go:199-205) and cleared only when a stop fires. A turn started by a watch or wake never sets it: StartWakeTurn (cmd/yaah/session.go:1021-1035) runs on the session's wakeCtx. So Esc during a wake-started turn cancels the previous submit's already-dead context, HideThinking() flips the activity line to idle, and the turn keeps running. The UI says it stopped.\n\nWHY THE SESSION'S CANCEL IS THE RIGHT ROUTE: HaltCurrentRun (session.go:1098-1104) cancels s.runCancel, which runPromptLocked sets for every run (session.go:961-974), wake turns included, and clears under s.mu when the run returns. It already backs the supervisor's root halt (cmd/yaah/wiring_assemble.go:245); only the TUI goes its own way.\n\nFIX SHAPE: OnStop (and OnAbort, its fallback twin, which is only called when OnStop is nil) call sess.HaltCurrentRun(); drop the TUI-local cancelAgent.\n\nKNOWN EDGE, deliberately not in scope: a prompt queued behind a running turn (RunPrompt waits on the run gate) cannot be cancelled until it starts. One stop ends the run in flight; the queued prompt then starts and a second stop ends it.\n\nBackground audit is in the comments of yaah-ny97.",
+  "acceptance_criteria": "- Esc or :stop during a turn started by a watch or wake (StartWakeTurn) cancels that turn.\n- Esc or :stop during a normal submitted turn still cancels it.\n- Esc or :stop with no run in flight is a no-op (no panic, no error).\n- cmd/yaah/tui.go no longer keeps a TUI-local cancel function; both stop paths go through sess.HaltCurrentRun().\n- A test pins the wake-started case and fails when the fix is reverted (mutation-verified).",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T00:01:35.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T03:38:06.000000000Z",
+  "started_at": "2026-11-28T00:20:34.000000000Z",
+  "closed_at": "2026-11-28T03:38:06.000000000Z",
+  "close_reason": "Completed — shipped as PR #457, squash 7e71937a on main",
+  "labels": ["tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T00:02:56.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-30t6",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-28T00:03:08.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-ny97",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "184d3d42-3555-585b-bb30-8d28e27017b6",
+      "author": "Gregory Buchenberger",
+      "text": "Delivered as PR goatherdai/yaah#457 — branch fix/tui-stop-wake-turns, commit bb4c181d, off main 9d2040b9 (v0.225.0). Left open until it merges.\n\nChange (cmd/yaah only): both stop hooks come from one function, stopRun(app stopUI, sess runCanceller), which hides the thinking indicator and then calls sess.HaltCurrentRun(). The TUI-local cancelAgent is deleted; OnSubmit passes context.Background() and the session owns the cancellable run context. OnAbort is routed the same way (it is only called when OnStop is nil, so it held a second, unreachable copy of the old pattern). The RunPrompt doc comment no longer cites the TUI as a caller whose cancel composes. Nothing under internal/ changed.\n\nTests (cmd/yaah/tui_stop_test.go): TestStopRun_RoutesThroughTheSession pins the hook's contract; TestStopRun_CancelsWakeTurn runs a real wake turn against a provider that blocks until its context is cancelled and asserts the TUI's stop releases the run gate, plus a no-run no-op subtest. Mutation-verified by the parent: with stopRun no longer reaching the session both tests fail (the wake-turn test after its 5s deadline), restored they pass under -race.\n\nGates on the real tree at the pushed commit: gofmt empty, go vet ./... clean, go test ./... -count=1 green (91 packages ok, 13 with no tests), staticcheck clean on ./cmd/yaah/.\n\nBehaviour change on one edge, called out in the PR: a prompt queued behind a running turn used to be the thing a stop cancelled while the running turn kept going; now a stop ends the run in flight and the queued prompt starts. Cancelling a queued prompt belongs to the stop UX in yaah-ny97.",
+      "created_at": "2026-11-28T00:20:08.000000000Z"
+    },
+    {
+      "id": "e9223370-26df-5180-874b-e8ba44d87016",
+      "author": "Gregory Buchenberger",
+      "text": "Review round 1 on PR #457 addressed; head is now 48f569f8 (on top of bb4c181d). Robin flagged one high and one medium; both were valid.\n\nHIGH — a stop no longer cancelled a prompt queued behind a running turn. RunPrompt waits on the run gate, so a prompt submitted while a wake turn holds it has no run for HaltCurrentRun to reach; the first commit ended the wake turn and the user's own prompt then ran. This is reachable because nothing sets the TUI activity line busy when a wake turn starts — only its first reasoning, text or tool event does — so a submit in that window goes through OnSubmit. Fix: the submit and stop hooks come from one constructor, submitStopHooks; the stop calls sess.HaltCurrentRun() and then cancels the last submit's context.\n\nMEDIUM — StartWakeTurn published its cancel inside the goroutine it spawned, so a stop landing in between was a no-op. Fix: it publishes through beginRun before spawning; runPromptLocked uses the same helper. Shutdown relies on the same cancel and benefits; its comment about that window is corrected.\n\nTests (cmd/yaah/tui_stop_test.go): TestSubmitStopHooks_Contract, TestSubmitStopHooks_CancelsWakeTurn (in flight; stop before the goroutine runs, provider never entered; no run is a no-op), TestSubmitStopHooks_StopCancelsTheQueuedPrompt. Three mutations (queued cancel removed, session cancel removed, publish moved back into the goroutine) each fail exactly one test.\n\nDeliberately left out: making queued prompts visible to the session's own cancel. Cleaner, but it changes HaltCurrentRun's contract for the supervisor's root halt and shutdown too — a possible follow-up bead.\n\nFull gates green on the real tree at 48f569f8: gofmt empty, go vet ./... clean, go test ./... -count=1 (91 ok, 13 no-test packages), staticcheck clean on ./cmd/yaah/, new tests pass under -race.",
+      "created_at": "2026-11-28T00:50:26.000000000Z"
+    },
+    {
+      "id": "9457c04b-9e6f-5282-b33e-75ec3deadb1f",
+      "author": "Gregory Buchenberger",
+      "text": "Review round 2 on PR #457 addressed; head is now 257406d3 (on top of 48f569f8 and bb4c181d). The owner triggered a /robin re-pass; Robin flagged two medium and one low. All three were valid.\n\nMEDIUM — nondeterministic test. The start-of-turn subtest asserted that the provider was never entered, which depended on the wake goroutine losing the race to the test's stop. Fixed: the subtest asserts the invariant directly (the run's cancel is published by the time StartWakeTurn returns) and no longer looks at the provider. 300 plain runs and 100 under -race pass. Known limit: its power as a mutation check is probabilistic — with the publish moved back into the goroutine it failed 6 of 6 runs here, but a scheduler that always ran the goroutine first could let the mutant through. A deterministic kill would need a test-only start gate on the session, deliberately not added.\n\nMEDIUM — cancel ordering. onStop called HaltCurrentRun before cancelling the queued prompt's context; the in-flight run releases the gate as it unwinds, so the queued prompt could take the gate and start in the instant before its own cancel. Fixed: the queued prompt's context is cancelled first, then HaltCurrentRun. No test pins the ordering; the window cannot be forced deterministically.\n\nLOW — the shutdown comment written in round 1 over-claimed what the gate join covers. RunPrompt never checks s.closed, so a prompt queued on the gate can take it after the join samples it and start a turn during teardown. The comment now states what the join guarantees; the pre-existing hazard is filed as yaah-l025 (discovered from this bead, related to yaah-i1c1) instead of widening this PR.\n\nGates on the real tree at 257406d3: gofmt empty, go vet ./... clean, go test ./... -count=1 (91 ok, 13 no-test packages), staticcheck clean on ./cmd/yaah/, new tests pass under -race.",
+      "created_at": "2026-11-28T03:12:03.000000000Z"
+    },
+    {
+      "id": "431a590a-6b6a-5a9e-bd20-d7deb770f691",
+      "author": "Gregory Buchenberger",
+      "text": "SHIPPED — PR goatherdai/yaah#457 merged by buchenberg 2026-11-28T03:36Z as squash 7e71937a (heads bb4c181d → 48f569f8 → 257406d3). Two Robin review rounds, all five threads resolved. CI green on macOS/Ubuntu/Linux.\n\nACs met: Esc/:stop during a wake-started turn cancels it (TestSubmitStopHooks_CancelsWakeTurn, incl. stop landing before the goroutine starts); normal submitted turns still cancel; no run in flight = no-op; the TUI-local cancel function is gone — both stop paths go through submitStopHooks → sess.HaltCurrentRun(); mutation-verified (queued-cancel removal, stop-not-reaching-session, publish-back-in-goroutine each killed by the intended test; the start-of-turn kill is probabilistic — 6/6 here — because the window depends on scheduling).\n\nOut of scope, filed: yaah-l025 (RunPrompt never checks s.closed; a prompt queued on the run gate can start a turn during shutdown).",
+      "created_at": "2026-11-28T03:38:04.000000000Z"
+    }
+  ]
+}

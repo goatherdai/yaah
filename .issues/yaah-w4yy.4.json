@@ -1,0 +1,31 @@
+{
+  "id": "yaah-w4yy.4",
+  "title": "M3 - Retained runtime binding and dispatch",
+  "description": "M3 - Retained runtime binding and dispatch.\n\nDelegateToolOpts gains a work-unit binding; NewDelegateTool builds RetainedRuntime with RepoPath=W, WorktreeRoot=abs(W/.yaah/goatherd-worktrees), RootScopeID=scope:wu:<id>, and the proposal registry. Add WorkUnitID to SubAgentParams and DispatchRequest (empty means session default); no tool-schema change in Phase 1. Gate retainedLane on the work-unit root scope rather than on cwd being a git repo.\n\nFiles: cmd/yaah/wiring_stages.go, internal/agent/runner/runner.go, internal/jobs/output.go, internal/dispatch/api.go.\n\nAcceptance: proposal worktree lands under W; prompt cwd and validator/jail roots are W; base_ref resolves in W; settlement writes into W.\n",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T20:41:02.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T21:32:33.000000000Z",
+  "started_at": "2026-11-28T21:24:19.000000000Z",
+  "closed_at": "2026-11-28T21:32:33.000000000Z",
+  "close_reason": "Retained runtime and sub-agent runner now bind to the work-unit root: WorkUnitID travels in SubAgentParams/DispatchRequest, DelegateTool stamps it, runner overrides repo path, worktree root and root scope (and taskRunner defaults) with the work unit's values. Session wiring provisions the worktree + root scope from -w or work_units.enabled, protects the root in service/reaper/batch, and refuses container sessions. Tests + full gates green.",
+  "labels": ["dispatch","phase1","work-units"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T20:41:02.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-w4yy",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-28T20:41:07.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-w4yy.3",
+      "type": "blocks"
+    }
+  ]
+}

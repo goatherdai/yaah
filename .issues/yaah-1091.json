@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1091",
+  "title": "read: offset past EOF returns empty content with no error and limit truncation is unmarked",
+  "description": "internal/tools/read.go (~:84-87): start > len(lines) returns \"\", nil — an out-of-range offset is indistinguishable from a zero-length file, so a model paginating past the end concludes the file is empty. A limit that cuts the file appends no truncation notice, unlike grep/glob/ls which do, so a truncated read looks complete.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:20:17.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:06.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/58",
+  "labels": ["silent-failure","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:18.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    }
+  ]
+}

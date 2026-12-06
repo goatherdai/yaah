@@ -1,0 +1,21 @@
+{
+  "id": "yaah-964",
+  "title": "Semantic memory search returns weak candidates for off-topic queries — add optional minimum similarity threshold",
+  "description": "Smoke-testing the vec0 semantic search (097e9e1a + bc14a45b) showed that retrieval returns top-k results regardless of absolute similarity. An off-topic query ('kubernetes helm chart rotation policy' against a store of food/travel/infra memories) returned three weak hits (scores 0.14, 0.10, 0.06) instead of an empty result. The keyword-FTS5 fallback only triggers when the vector search returns literally zero candidates, so low-score noise always surfaces.\n\n## Context\nEvidence from live smoke test (llama-server nomic-embed-text-v2-moe embedder): paraphrase queries scored 0.23-0.43 for true matches vs 0.14 best for off-topic. Relevant code: internal/memory/memory_search.go, internal/memory/vec.go, config in internal/config (embedding settings at ~/.yaah/config.yaml). Consider: configurable score floor (e.g. embedding.min_score), maybe default off to preserve current behavior; decide whether below-floor hits should drop to FTS5 fallback or return empty.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:06.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:23.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/173",
+  "labels": ["memory","vector-search"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:26.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1056",
+      "type": "parent"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "yaah-npka",
+  "title": "Harden TUI spool reader: TOCTOU fd re-check, zoom window scoping, read-burst budget, retention eviction, bounded line scan",
+  "description": "Deferred LOW findings from Stage D1 internal review (yaah-zstk, PR pending). Perf/robustness of the TUI spool reader, not correctness (L4 always degrades to the shipped truncated rendering): (1) TOCTOU — resolveSpillPath validates then loadSpoolContent opens later; post-open Stat only checks IsRegular not containment, so a same-user writer of ~/.yaah/truncated could swap to an outside regular file in the window; fix via O_NOFOLLOW/openat anchored at root dirfd or /proc/self/fd re-check (low: no privilege boundary crossed). (2) Zoom-time loadWindowToolSpills scopes to the PRE-repaint window (m.start/m.end written only in rebuild during Repaint); safe direction for level rises but the 'frame already complete' claim isn't structural — add a post-refresh pass keyed on PendingToolSpills. (3) Unbudgeted read burst: WindowItems(120) × SpoolMaxBytes(2MiB) = up to 240MiB synchronous read on the UI goroutine per zoom keypress — bound per pass or read off-goroutine + gen-bump repaint. (4) Loaded spool buffers retained for block lifetime after zooming below L4 (compactionRetentionItems=2000) — evict spill/spillLoaded below LevelEverything. (5) strings.Split runs on the full 2MiB before the 200-line trim (transient O(bytes) headers) — scan with bufio.Scanner/bytes.IndexByte stopping after SpoolMaxLines.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-02T03:22:53.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T03:22:53.000000000Z",
+  "labels": ["performance","spool","tui"]
+}

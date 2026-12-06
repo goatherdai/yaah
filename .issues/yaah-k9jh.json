@@ -1,0 +1,11 @@
+{
+  "id": "yaah-k9jh",
+  "title": "Test seam for runTUI wiring (info pane setters, cwd canonicalization)",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T22:25:30.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T22:25:30.000000000Z"
+}

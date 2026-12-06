@@ -1,0 +1,25 @@
+{
+  "id": "yaah-8gxg.1",
+  "title": "Registry run generations: generation token, UnregisterGeneration, compare-and-swap Redirect",
+  "description": "Add run-generation tracking to the supervision registry so a live redirect can swap loops safely. Each registration gets a monotonic generation; add UnregisterGeneration (a no-op on a stale generation) and a compare-and-swap redirect claim so two concurrent requests cannot both launch. Addresses findings 3, 6, 7. Enabling API only; follow-up beads cover the task runner and the supervisor tool. See docs/live-redirect-redesign.md.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Greg Buchenberger",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-11-24T03:39:52.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-11-24T03:52:07.000000000Z",
+  "started_at": "2026-11-24T03:40:54.000000000Z",
+  "closed_at": "2026-11-24T03:52:07.000000000Z",
+  "close_reason": "Closed",
+  "labels": ["redesign","subagents","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-24T03:39:52.000000000Z",
+      "created_by": "Greg Buchenberger",
+      "depends_on_id": "yaah-8gxg",
+      "type": "parent"
+    }
+  ]
+}

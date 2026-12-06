@@ -1,0 +1,15 @@
+{
+  "id": "yaah-1144",
+  "title": "vec0 (sqlite-vec) index for session message search (messages_vec)",
+  "description": "Follow-up to the closed yaah-f9bq (memory_vec index). Session message semantic search already exists (SearchMessagesVector brute-force scans messages.embedding, wired into memory_search_sessions), but messages grow unboundedly, so the O(N) scan is the one place semantic recall actually degrades at scale. Add a messages_vec vec0 virtual table mirroring messages.embedding, and dispatch SearchMessagesVector to it with the brute-force scan as fallback.\n\nScope: messages only. No new metadata filters — messages carry no scope/superseded tier, so the vec0 table holds just the embedding and the search joins back to messages for id+content (preserving the existing VectorResult{Entry{ID,Text}} shape).\n\nKnown pre-existing gap (out of scope): messages have no model-swap re-embed pass (unlike memory's ReembedStaleEmbeddings), so a model swap leaves message embeddings stale. The vec0 backfill copies only matching-width rows, so after a swap messages_vec stays empty until messages are re-written — same effective semantic-search outage as today, not a regression.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:22:02.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-22T23:39:10.000000000Z",
+  "closed_at": "2026-11-22T23:39:10.000000000Z",
+  "close_reason": "Implemented: vec0 messages_vec table mirrored from message BLOBs with reconcile and delete triggers (internal/memory/message_repo.go).",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/279",
+  "labels": ["embeddings","memory","no-cgo"]
+}

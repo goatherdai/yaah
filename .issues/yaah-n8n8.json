@@ -1,0 +1,18 @@
+{
+  "id": "yaah-n8n8",
+  "title": "tui: implement the declared :roles/:login/:logout/:mcp commands (REPL parity)",
+  "description": "Parity audit (yaah-hwwc): the TUI command table declares :roles, :login, :logout, and :mcp and the palette advertises them, but HandleCommand has no cases — they parse and then report 'not available in this session'. The REPL implements /roles, /login, /logout (repl_loop.go); the info pane already carries the MCP status (mcpinfo component). Implement the four handlers behind the existing DriverHooks seams: roles reload (sess.reloadRoles equivalent), login/logout (replLogin/replLogout equivalents), and :mcp opening/focusing the MCP info view.",
+  "notes": "PR #463 opened on feat/parity-commands-n8n8: four TUI handlers (:roles via OnRolesReload, :login/:logout via OnLogin/OnLogout with stdin-free provider resolution + goroutine device flow, :mcp TUI-local modal), palette/typeahead/help entries added; excludes-unwired test now pins :session as the last unwired command.\nReview round 1 (Robin, 4 findings) addressed in e2e7944b: SetModel refusal honored at ACP (invalid-params + test), web (400, header untouched), TUI (ephemeral refusal, header kept); :mcp dismissal pinned by event-loop test (flex-capture claim empirically false in tview 0.42, leaf kept as picker shape); docs/features.md + docs/architecture.md parity; resolver refusal names both commands. All threads resolved.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T23:35:43.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T06:32:52.000000000Z",
+  "started_at": "2026-11-28T05:53:03.000000000Z",
+  "closed_at": "2026-11-28T06:32:52.000000000Z",
+  "close_reason": "Closed",
+  "external_ref": "gh-463"
+}

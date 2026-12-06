@@ -1,0 +1,36 @@
+{
+  "id": "yaah-h0og.4",
+  "title": "End-to-end tests and docs for multi-unit routing",
+  "description": "Test two units in one process over two repos: dispatch to each by ID, assert proposal worktrees/prompt cwd/validator roots, settle each into its own root, recover/settle after restart, and document configuration and tool argument.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T05:34:08.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T06:03:30.000000000Z",
+  "started_at": "2026-11-29T05:59:59.000000000Z",
+  "closed_at": "2026-11-29T06:03:30.000000000Z",
+  "close_reason": "End-to-end test with two work units over two repos dispatching and settling independently; manager/proposal routing tests; config/sub-agent/plan docs updated. Full gates green.",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T05:34:08.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-h0og",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-29T05:34:10.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-h0og.2",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-11-29T05:34:11.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-h0og.3",
+      "type": "blocks"
+    }
+  ]
+}

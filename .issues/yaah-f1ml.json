@@ -1,0 +1,40 @@
+{
+  "id": "yaah-f1ml",
+  "title": "Workflow emit artifacts silently skipped when no artifact root configured — failure report lost to a warning",
+  "description": "Observed live on the yaah-cny5 pr-from-bead run (2026-11-30): the not_shipped emit node succeeded but its artifact (artifacts/pr-from-bead-review-failed.md — the workflow's own failure report, naming the retention path and pointing at the review reasons) was NOT written. The run report carries only a warning: \"artifact ... not written — the run has no artifact root configured\". The failure report is exactly the artifact a user wants persisted after a failed run, and today it exists only in the run trace/spool.\n\nOptions: (a) default artifact root (e.g. .yaah/workflow-artifacts/<run-id>/) when none is configured; (b) door-level validation that refuses/warns specs with emit-path nodes when no artifact root is configured, before dispatches are paid for; (c) both. A post-hoc warning after a 10-minute run is the worst of the three.\n\nRelated: the emit node itself worked; this is configuration surfacing, not an exec defect.",
+  "acceptance_criteria": "- An emit node's artifact is either written to a sensible default location or the run is refused/warned at the door BEFORE dispatches are paid for — not silently skipped after the fact.\n- The pr-from-bead not_shipped failure report is recoverable from disk without reading the run trace/spool.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-30T22:35:48.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T23:46:34.000000000Z",
+  "started_at": "2026-11-30T22:52:21.000000000Z",
+  "closed_at": "2026-11-30T23:46:34.000000000Z",
+  "close_reason": "Merged as PR goatherdai/yaah#590 → squash 68ee42e6aa1a140ff6118b6c066f4d6320d22d5f (2026-11-30T23:46:14Z). Default artifact root <ws>/.yaah/workflow-artifacts/<run-id>/ with collision-proof digest + one-shot nonce; explicit root wins; escape refusal unchanged. Robin rounds 1+2 addressed (digest collisions, trailing-dot trim, one-shot overwrite). Follow-up yaah-vzsw filed for checkpoint-persisted workspace root (resume cwd-independence).",
+  "labels": ["harness-friction","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-30T22:36:02.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-cny5",
+      "type": "discovered-from"
+    },
+    {
+      "created_at": "2026-11-30T22:36:06.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "99b331f0-8501-517e-b517-b905c2d5cc20",
+      "author": "Gregory Buchenberger",
+      "text": "DELIVERED in PR goatherdai/yaah#590 (branch feat/waxn-workflow-friction, head 527e6d8d, commit is the trio commit). Default artifact root <workspace>/.yaah/workflow-artifacts/<run-id>/; run-id sanitized to one local path segment; explicit --artifact-root wins; escape refusal unchanged; child runs inherit workspace; warning now only for the genuinely-unnameable case. Tests: default/explicit/unnameable/segment pins + end-to-end CLI test naming the written path in the report; schema+docs sync green. Full gates green on real checkout (gofmt/vet/staticcheck/build/test -shuffle=on). In_progress until merge.",
+      "created_at": "2026-11-30T23:04:40.000000000Z"
+    }
+  ]
+}

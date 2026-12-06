@@ -1,0 +1,34 @@
+{
+  "id": "yaah-lwkz",
+  "title": "proposal tool: envelope honesty — basis-aware next verbs, selectable predicate, release-doc fix, recover schema text, arg guards, settled tombstone",
+  "description": "Consumer audit 2026-12-02 (3 analyst probes at b62654f1, synthesis on epic yaah-1058). The proposal envelope's central promise — `next` lists legal verbs — is false for a whole class of proposals, and docs describe an anti-affordance.\n\nFINDINGS (file:line at b62654f1):\n1. HIGH: nextVerbsFor (internal/dispatch/retained.go:343-351) branches on lane/transcript only, never on basis — advertises `select` on moved-basis and base_ref proposals where select MUST fail closed. Fix: make it basis-aware (parent HEAD snapshot already read by gitHeadSHA/parentDrift); drop select or annotate when basis_head != HEAD; apply-first ordering when diverged.\n2. HIGH: internal/prompts/tools/proposal.md says release is worktree-only, but the container lane implements it (git_delta.go:1191 settleGitDeltaProposal, exports manifest to .yaah/proposal-releases per git_delta.go:450,1330). Documented anti-affordance: container callers discard exportable work. Fix doc; consider action-coverage parity test.\n3. MED: `recover` is in the schema enum (proposal.go:59) but absent from the enum description text (:60); it is a strict alias of continue on failed seals (both consumeOriginal=true → ContinueRetainedRun, proposal.go:302-309). Document the synonymy; keep the verb as intent marker.\n4. MED: no observable select-vs-apply predicate — show/list carry basis + parent_drift but no `selectable` bool/reason; caller must attempt select and parse refusal. Add selectable computed with the same guard select uses (incl. dirty-tree check).\n5. LOW/MED: arg-guard asymmetry — strategy refused unless apply, report_* unless show (proposal.go:137-142), but prompt/extra_turns silently dropped on other actions; extra_turns <=0 silently defaulted to 5 (proposal.go:288-291) and >50 silently clamped, making ContinueRetainedRun's positive-check unreachable from the tool. Add guards; refuse out-of-range explicitly or echo applied value.\n6. MED: settled proposals unshowable — settle ends r.remove(id) (retained.go:~2477); get answers hedged \"not found — it may already have been settled\" (:559) with no route; two different messages for one condition (:559 vs :2400). Add settled tombstone (status/action/outcome/retained path) answerable by show, or at minimum unify messages and name the trace-fact route.\n7. Gate gap: envelope_doc_parity_test.go registers types and checks JSON FIELD NAMES only (envelopecheck.DocsNameEveryJSONField) — structurally cannot catch findings 2/3. Extend with every-enum-action-in-description assertion.\n\nExemplar to meet: sealFailedVerbs (failed_seal.go:35-49) decodes the transcript and narrows next honestly.",
+  "acceptance_criteria": "next never advertises a verb that will deterministically refuse; selectable predicate matches actual select guard behavior (pinned by test); proposal.md release wording matches both lanes; every schema enum action appears in tool description (gate test); prompt/extra_turns misapplication refused; settled-id show answers with tombstone or a route-naming message.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T02:25:35.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-04T11:19:51.000000000Z",
+  "started_at": "2026-12-04T10:13:35.000000000Z",
+  "closed_at": "2026-12-04T11:19:51.000000000Z",
+  "close_reason": "Shipped via PR #661 (squash 83cd18d7). Envelope honesty: lane-aware selectability narrowing, by-construction dispatch stamping, compact-row + failed-seal listing honesty, extra_turns schema sentinel alignment, docs + not-found message honesty. Robin r1+r2 addressed; host dispatch 962/962, tools 1773/1773; CI green 3/3.",
+  "labels": ["dispatch","envelope-honesty","ergonomics","proposal-tool"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-04T02:26:03.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1058",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "4f53f9f3-d25c-5f31-b795-afd06dc8df08",
+      "author": "Gregory Buchenberger",
+      "text": "PR #661 opened (head 7cd1f707) on feat/proposal-envelope-honesty. Review-fix settled (proposal :12): unified worktree/container selectability predicate, by-construction dispatch stamping (no eager git call on read path), show reuses one analysis pass, compact rows keep honesty fields, clamp-below-floor now a refusal, prompt drift fixed, positive recover test added. Settled tombstones deferred to yaah-8esy. Host gates: go build clean, gofmt clean, internal/dispatch 961/961 (+13 selectable tests). Awaiting Robin r1 (check named 'review') + 3 test checks green; then squash-merge per owner authorization.",
+      "created_at": "2026-12-04T10:36:29.000000000Z"
+    }
+  ]
+}

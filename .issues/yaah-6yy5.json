@@ -1,0 +1,17 @@
+{
+  "id": "yaah-6yy5",
+  "title": "EPIC: wake subsystem durability & honesty — typed evidence, ownership, observability, schema",
+  "description": "Make the wake wait/watch subsystem trustworthy end to end. Charter gathered from 8 orphaned beads with no epic home (audit 2026-11-26):\n\n- typed predicate-evidence envelopes instead of prose (yaah-974)\n- watch ownership/lease plus a delivered-fire audit trail (yaah-972)\n- OTel spans + hook events for arm/wait/fire (yaah-973)\n- settled HTTP-predicate containment posture (yaah-970)\n- decided structured-predicate schema (yaah-971)\n- idle-wake-turn config gate (yaah-968)\n- delivery of a fired watch into the ACP client turn (yaah-969)\n- per-source poll-interval caps (yaah-1146)\n\nChildren are linked parent-child. Source: beads organization audit (tui-improvements session, 2026-11-26).",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "epic",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-26T21:06:37.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T16:55:17.000000000Z",
+  "started_at": "2026-12-01T16:47:31.000000000Z",
+  "closed_at": "2026-12-01T16:55:17.000000000Z",
+  "close_reason": "Epic complete: all 8 charter children verified as landed on main and closed with evidence (yaah-95ri series: typed evidence 7576fc0a, spans/hooks 528e5641, ownership/lease 38dc758a, per-source ceilings 066d6f12, ACP yaah/wake notification, idle_wake_turns gate, documented HTTP containment exception, accepted schema decision doc). Wake and tools packages test green at 9741f787.",
+  "labels": ["ergonomics","harness","wake"]
+}

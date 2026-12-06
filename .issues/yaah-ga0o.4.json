@@ -1,0 +1,39 @@
+{
+  "id": "yaah-ga0o.4",
+  "title": "webfetch P2: large-page recovery via loop spill",
+  "description": "webfetch truncates at toolResultMaxBytes (8 KiB); the loop spill then only holds the already-truncated result, so the rest of a fetched page is unrecoverable. Change webfetch to return the full converted output (bounded ~512 KiB) and let the loop cap (20 KiB) + spill + read offset/limit become the paging path. Requires a documented exception in internal/tools/result.go policy comments; check parity tests for tool-result-size expectations. Acceptance: a fixture page larger than the loop cap pages via the spill file.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T14:03:11.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-05T23:29:14.000000000Z",
+  "started_at": "2026-12-05T22:28:31.000000000Z",
+  "closed_at": "2026-12-05T23:29:14.000000000Z",
+  "close_reason": "fixed",
+  "dependencies": [
+    {
+      "created_at": "2026-12-04T14:03:11.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-ga0o",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "792e38f7-e34f-5d14-a828-56bbe66cf05c",
+      "author": "Gregory Buchenberger",
+      "text": "Fixed in PR #675 (branch vibe/webtools-p2p3, commit bea79283): webfetch success output bounded at webFetchMaxConverted (512 KiB) instead of toolResultMaxBytes; loop cap + spill now the paging route. Tests: TestWebFetch_LargePageReturnsFullOutput, TestWebFetch_ConvertedOutputCap. Doc parity: webfetch.md updated, result.go policy exception documented.",
+      "created_at": "2026-12-05T22:39:20.000000000Z"
+    },
+    {
+      "id": "d8b8f814-85e1-5db3-bd46-33e81aad9968",
+      "author": "Gregory Buchenberger",
+      "text": "Robin follow-up on PR #675: webfetch.md and the webFetchMaxConverted comment now state both byte-loss points honestly — the 512 KiB converted cap (dropped marker) and the silently-stopping 2 MiB raw-body LimitReader. Head 3fdfad5a.",
+      "created_at": "2026-12-05T23:17:23.000000000Z"
+    }
+  ],
+  "estimated_minutes": 240
+}

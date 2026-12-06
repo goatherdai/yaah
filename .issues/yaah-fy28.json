@@ -1,0 +1,58 @@
+{
+  "id": "yaah-fy28",
+  "title": "Supervisor policy 5/7: supervise tool (agent mode)",
+  "description": "internal/tools + cmd/yaah: supervise(decisions?: [{scope, action, reason, guidance}], wait?: tick|settled) -> {done, snapshot, applied: [{scope, action, outcome}], results?}.\n\nBinds on first call to the live descendants of the calling scope; one batch per calling loop, a second caller is refused; the root scope is never in the batch. wait=tick applies the decisions, waits for the next tick, returns the snapshot. wait=settled blocks until every scope has finished and returns the final results with intervention records (the payload delegate returns today). Registered and admitted on the belt only when supervisor.policy is agent.\n\nThe embedded tool doc carries the v1 prompt's heuristics in condensed form: steer is cheap, redirect and revert are expensive, what stuck means, when revert is justified, the cooldown. Dispatch pattern: delegate(background: true) for each worker, then supervise until done. The tool call is the tick boundary, so the agent's ordinary turn cycle is the meta-agent loop.",
+  "acceptance_criteria": "- Not registered under policy: none.\n- Binds to the calling scope's descendants only; the root scope is never in the batch; a second caller is refused.\n- wait=tick returns the next snapshot after applying decisions; wait=settled returns results plus intervention records.\n- The tool doc names every schema property (doc-parity test).\n- End to end: a scripted agent steers, redirects and reverts a fake worker through the tool exactly once per accepted decision.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T02:39:33.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T17:10:45.000000000Z",
+  "started_at": "2026-11-25T07:45:46.000000000Z",
+  "closed_at": "2026-11-25T17:10:45.000000000Z",
+  "close_reason": "Merged as PR #412 (squash of 4 commits, head 5b1b86e0) after 3 Robin review rounds: r1 (abandoned-loop strand, fixture fix, admission-override pin), r2 (flight-end + arbiter release atomicity, registration guard on snap/runs/scopeMgr, SuperviseTool.Close() teardown), r3 (mid-session abandonment documented, interrupted-tick partial records, rootScopeID guard arm, stale doc row, teardown-ordering test via rulesService seam). CI green on ubuntu/windows/macos.",
+  "labels": ["parity","shepherd","supervision","supervisor-policy"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T02:41:09.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.4",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-25T02:41:07.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-3l34",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "dbd3a15a-969a-5cac-976a-8045b895d9ac",
+      "author": "Gregory Buchenberger",
+      "text": "PR #412 (feat/fy28-supervise-tool @ ce354566): 2 Robin review rounds closed — arbiter Close() teardown seam wired into session shutdown, bounded settle loop (maxSettleTicks=120, maxReportedTicks=32), ErrBatchBusy mapped to busy reply on settle, single locked section for flight-end+release (race fix), loud degradation for policy:agent without snapshot source (guard now covers snap/runs/scopeMgr), supervisionapi.MaxScopeDepth exported once, Admit-widening documented+test-pinned, settle retention window documented in supervise.md. Full gates green incl. race. NOTE: round-2 summary comment failed to post (GitHub 500s) and 4 threads remain unresolved — commit message carries the details. User takes reviewer role; no more /robin triggers. Awaiting CI + user review + merge. After ugtl merges, this branch needs a rebase check (both touch internal/config/supervisor.go additively).",
+      "created_at": "2026-11-25T15:50:04.000000000Z"
+    },
+    {
+      "id": "97e14cbe-da3e-5e19-aacb-3bba85ae9c85",
+      "author": "Gregory Buchenberger",
+      "text": "Rebased onto merged-ugtl main (01a777d6, release 0.214.0). Conflicts were additive and resolved: supervisionapi.go (sentinels + ErrBatchBusy), config/supervisor.go (DispatchSupervised + PolicyMode/PolicyAgent), configuration.md (require_reversible + policy rows). Full gates green on combined tree; force-pushed as 6db61e59 (3 commits: a305ef1c, 3944331f, 6db61e59). PR #412 conflict-free, CI re-running. yaah-ugtl bead closed. All review threads on #412 resolved; rebase/status comment posted. Awaiting CI green + user merge (squash), then close this bead and proceed to yaah-vaxv (6/7).",
+      "created_at": "2026-11-25T16:32:56.000000000Z"
+    },
+    {
+      "id": "be1ba115-b1b6-504e-9135-56a292668ebd",
+      "author": "Gregory Buchenberger",
+      "text": "Review round 3 (post-rebase) closed in 5b1b86e0: mid-session abandonment documented in tool doc (staleness release deferred — no clock seam); interrupted tick carries partial records via shared interrupted() helper + projectTicks(); registration guard extended with rootScopeID==\"\" (fixture fixed); supervisor.enabled doc row de-staled; teardown ordering pinned via rulesService interface + session_supervise_teardown_test.go (release exactly once before rules-close, nil/foreign-type branches). All gates green locally. 5 threads resolved, summary comment posted. Note: previous CI run's macos job was infra-cancelled (ubuntu/windows green). CI re-running on 5b1b86e0.",
+      "created_at": "2026-11-25T16:53:30.000000000Z"
+    },
+    {
+      "id": "1c243c98-2e20-5b16-bd10-03c8a12e9dd7",
+      "author": "Gregory Buchenberger",
+      "text": "CI fully green on 5b1b86e0 (ubuntu, windows, macos all success — the earlier macos failure was an infra cancel). PR #412 ready for squash-merge pending user verdict on round 3.",
+      "created_at": "2026-11-25T17:10:26.000000000Z"
+    }
+  ]
+}

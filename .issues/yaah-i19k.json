@@ -1,0 +1,38 @@
+{
+  "id": "yaah-i19k",
+  "title": "Compaction display: keep scrollback, render the summary card on the auto path (reverse yaah-30t6 AC3)",
+  "description": "User report: when compaction happens the entire rendered conversation is erased in the TUI and the new compacted summary is not rendered at all.\n\nInvestigation findings (2026-12-01):\n1. Auto compaction (context_manager.go) emits CompactionStarted/DoneEvent carrying ONLY token stats — no summary text. control.CompactionSummary (the readable card, yaah-v378.5) is emitted only by the manual :compact path (cmd/yaah/compact_cmd.go:135). The auto summary dies in cm.State.LastCompactionSummary.\n2. TUI proxy.go collapses the ENTIRE pre-compaction transcript to a one-line dim stub on DoneEvent (compactBoundary = tr.Len() at start; CollapseCompacted) — the yaah-30t6 AC3 design. That is the perceived erasure.\n3. BUG: the collapse fires unconditionally, including Method=skipped / OldMsgCount=0 passes (bookImpossibleCompaction) where history is unchanged — pure erasure.\n4. Manual :compact (ForceCompact, View=nil) emits no events → no collapse, full card: opposite UX from auto.\n5. Resume: summary render-only, history replay skips system rows → compaction invisible after restart.\n6. Parity: web SSE forwards only Header() of CompactionSummary (web_view.go:524, body dropped); ACP compaction card carries stats text only.\n\nOWNER DECISION (2026-12-01): Option A — keep scrollback + in-band summary card; reverse yaah-30t6 AC3 collapse-to-stub. The transcript is the human record, not a mirror of model context.",
+  "acceptance_criteria": "1. Auto compaction renders a summary card (header + markdown body) in the TUI; pre-compaction scrollback is preserved. 2. Skipped/ineffective passes (OldMsgCount=0) erase nothing and render no card. 3. Manual :compact and auto compaction share one card format. 4. Resume replays a compaction card from persisted state. 5. Web SSE ctrl.compaction carries the summary body. 6. yaah-30t6 AC3 reversal recorded; collapse mechanism and its tests removed/updated. 7. Full gates green (gofmt/vet/staticcheck/shuffle tests).",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T00:15:54.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T01:17:17.000000000Z",
+  "started_at": "2026-12-01T00:16:09.000000000Z",
+  "closed_at": "2026-12-01T01:17:17.000000000Z",
+  "close_reason": "Merged as PR goatherdai/yaah#596 → squash d88d8190802743d7e801081e43f597587fcd97e0 (2026-12-01T01:17:04Z) on owner authorization (\"address this one and merge\", no further review). Owner decision Option A implemented: scrollback kept, summary card in band (auto+manual shared renderer), skipped/no-op-trim passes erase nothing (true trim drop count), bounded 2000-item retention, resume replays rollover card, web auto card. Robin rounds 1-3 all addressed (9 findings). Follow-ups filed: yaah-mxly (full-transcript persistence for live/resume parity), yaah-eb3l (ACP summary chunks). yaah-30t6 AC3 reversal recorded.",
+  "labels": ["compaction","tui","ux"],
+  "comments": [
+    {
+      "id": "06dfe19d-791f-5743-9203-a65108711b8f",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented all phases on feat/i19k-compaction-display, commit 6d9cd62e, PR goatherdai/yaah#596. Phase 1: DoneEvent.Summary populated at single/chunked sites. Phase 2: collapse machinery removed; shared appendCompactionCard for auto+manual; skipped-pass erasure fixed; 4 new TUI tests. Phase 3: resume replays continuation notice/fallback marker as HistoryCompaction card (SummaryFromContinuation). Phase 4: web auto path sends ctrl.compaction card; ACP follow-up filed yaah-eb3l. Phase 5: yaah-30t6 AC3 reversal recorded; no doc references found. Gates: gofmt/vet/staticcheck clean, shuffle suite all ok. CI watch ci-596 armed. Merge owner-gated.",
+      "created_at": "2026-12-01T00:25:37.000000000Z"
+    },
+    {
+      "id": "ac828c73-b804-5491-9525-b41388f510a2",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 1 on PR #596: 2 MEDIUM (real-path Summary untested; HistoryCompaction rendering untested) + 1 LOW (card detail format duplicated TUI/web). All fixed in 7213d99c: broker-subscribed Summary assertions on single+chunked accepted paths, TestRestoreHistoryCompactionCard, shared control.NoSummaryNote/CompactionDetail used by all four card sites. Gates green; threads resolved; /robin round 2 requested; ci-596-r2 watch armed.",
+      "created_at": "2026-12-01T00:38:35.000000000Z"
+    },
+    {
+      "id": "99417487-c4a8-56c7-84f8-f72ce014b3cc",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 2 on PR #596: MEDIUM (removing collapse left no periodic transcript pruning → unbounded memory on long sessions) + LOW (SummaryFromContinuation accepted empty carriers). Fixed in b0540ebc: transcript.TrimRetained bounds retention to newest 2000 items on each effective compaction (tail copied for GC, indices rebuilt, window recomputes); extractor refuses empty/whitespace summaries. 3 new tests. Gates green; threads resolved; /robin round 3 requested; ci-596-r3 watch armed. Also: #589 windows flake rerun passed — all 3 legs green on 449f956a, 0 unresolved threads, merge owner-gated.",
+      "created_at": "2026-12-01T00:50:37.000000000Z"
+    }
+  ]
+}

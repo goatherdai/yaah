@@ -1,0 +1,12 @@
+{
+  "id": "yaah-lz71",
+  "title": "acp: session/compact — let clients trigger compaction (TUI/REPL parity)",
+  "description": "Parity audit (yaah-hwwc): compaction is reachable from the TUI (:compact) and REPL (/compact) but not over ACP — no session/compact method in server.go's dispatch; compaction only happens agent-side via the client-capabilities negotiation. Add session/compact mirroring sess.Compact(): validate the session, run compaction, return the before/after summary. Check ACP v1 spec wording first (may be a nonstandard extension — decide whether to propose upstream or keep as an yaah extension method).",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T23:35:51.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-27T23:35:51.000000000Z"
+}

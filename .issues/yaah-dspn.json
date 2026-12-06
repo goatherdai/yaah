@@ -1,0 +1,17 @@
+{
+  "id": "yaah-dspn",
+  "title": "Post-#604 Robin r2: splitDropped common-prefix carrier dup + Rebase serialization invariant",
+  "description": "Two Medium findings from Robin round 2 on #604 (yaah-mxly), landed AFTER the owner released the merge (ba61a7ee). (1) persist.go splitDropped (~:462, conf medium): strips only the single head row matching baseline[0]; if a rollover reinstates an identical leading system carrier (repeated trim marker / identical summary) with dropped conversation rows between that head and the preserved tail, the carrier stays in both the archived prefix and the live baseline → the same compaction card renders twice on resume. Fix: strip the entire common prefix of leading system rows shared by dropped and baseline; add a two-rollover identical-carrier regression test. Narrow trigger (requires identical carrier text across rollovers). (2) persist.go Rebase (~:318, conf medium): snapshot/delete/archive/re-persist are separate statements with no transaction or session lock; a concurrent writer between GetMessages and DeleteMessagesFrom could lose rows from the archive, and two concurrent compactions could compute the same gen+1 (ON CONFLICT DO NOTHING discards one). Largely mitigated in practice: compaction runs under the session runMu (manual :compact TryLocks it too), so within a process rebases are serialized; cross-process same-session compaction is not a supported flow and the archive is display-only/best-effort (degrades to truncated resume, not data loss). Likely resolution: document the run-gate serialization invariant rather than add a broad transaction; optionally a session-level guard. Owner decides whether to do a follow-up PR.",
+  "acceptance_criteria": "splitDropped strips the full common leading-system prefix shared by the dropped prefix and the baseline (regression test: two consecutive rollovers reusing identical carrier text render one card each, no duplicate); the Rebase archive ordering's serialization invariant is documented or guarded (runMu serializes compaction within a process; cross-process same-session compaction is unsupported).",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T15:48:29.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T18:12:59.000000000Z",
+  "started_at": "2026-12-01T16:51:36.000000000Z",
+  "closed_at": "2026-12-01T18:12:59.000000000Z",
+  "close_reason": "Shipped in PR #608 (squash 0020ed4c): splitDropped full common-leading-system-prefix strip + two-rollover regression test; Rebase run-gate serialization invariant documented. Two Robin cycles + internal review complete."
+}

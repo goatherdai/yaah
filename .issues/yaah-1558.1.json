@@ -1,0 +1,24 @@
+{
+  "id": "yaah-1558.1",
+  "title": "refactor(workflow): extract the join ledger and shrink the Run method surface",
+  "description": "## Context\n\nThis is the remainder of finding **W3 (P2)** from `docs/workflow-architecture-audit.md:216-236`:\n`Run` was a 150-method god type; the audit's fix direction was to extract\ncohesive sub-ledgers — the settle ledger, the join ledger, and the instance\nregistry — without splitting the reducer's single-mutator invariant. The audit\nclassified W3 as a \"pressure point, not a defect\" and put it last in the\nrecommended order, hence P3 here.\n\n## Already landed (do not redo)\n\n- `db1aaf1d` \"extract Run proposal and instance ledgers\" (+ `47ecbeb0`, PR #328\n  `4973a0e7`): `internal/workflow/exec/ledgers.go` now contains\n  `settlementLedger` and `instanceLedger`; `instance.go` was extracted.\n- W1 (enum aliases, PRs #300/#315) and W2 (node payload assertion, PR #303) are\n  fully landed and out of scope.\n\n## Validated 2026-11-22 (origin/main and feat/workflow-default-location)\n\n- `func (r *Run)` count is **145** (down from 150).\n- `exec/ledgers.go` has only `settlementLedger` and `instanceLedger`; **no join\n  ledger** exists. `exec/join.go` still carries 11 `Run` methods.\n- The largest `Run` files are `run.go` (27), `driver.go` (21), `join.go` (11),\n  `fanout.go` (10).\n\n## Work\n\n1. Extract the join state currently held on `Run` into a cohesive\n   `joinLedger` beside `settlementLedger`/`instanceLedger` in `ledgers.go`\n   (or a dedicated file), with `Run` delegating to it.\n2. Look for one more cohesive sub-ledger whose extraction is natural without\n   moving mutation out of `Apply`; do not invent a split for its own sake.\n3. Keep `ledgers_test.go` coverage for each extracted ledger.\n\n## Constraints\n\n- `Apply` stays the only exported mutator of `Run` (`exec/run.go:255-275`).\n- Do not move `exec` toward importing `dispatch` or `tools`; keep the\n  `Completion` mirror and parity test (`workflow-architecture-audit.md` §6).\n- Do not change the `spec`/`ir` split or the single-mutator reducer design.\n",
+  "acceptance_criteria": "A cohesive join sub-ledger exists and Run delegates to it. Total func (r *Run) methods drop from 145 to <=130, with reductions coming from sub-ledger delegation only. Apply remains the single mutator; no state mutation moves out of the reducer. go test ./internal/workflow/... and exec ledgers tests pass.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-22T22:21:28.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-23T02:16:29.000000000Z",
+  "closed_at": "2026-11-23T02:16:29.000000000Z",
+  "close_reason": "landed via PR #370 (merge 87c26733): extracted traceLedger/joinLedger/readyLedger; func(r*Run) 150->130; Apply stays sole mutator",
+  "labels": ["architecture","orchestration","settlement","workflow-dsl"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-22T22:21:28.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1558",
+      "type": "parent"
+    }
+  ]
+}

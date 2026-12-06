@@ -1,0 +1,30 @@
+{
+  "id": "yaah-h0og.2",
+  "title": "delegate/proposal tools: route by work_unit",
+  "description": "Consume WorkUnitID from SubAgentParams: DelegateTool selects the unit runtime per call, including schema/strict-key validation for an optional work_unit argument. ProposalTool resolves a proposal ID to its owning unit registry. Empty ID means the session default; unknown ID is an error.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T05:34:05.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T05:48:39.000000000Z",
+  "started_at": "2026-11-29T05:37:21.000000000Z",
+  "closed_at": "2026-11-29T05:48:39.000000000Z",
+  "close_reason": "delegate work_unit argument (schema, strict keys, docs) selects a registered unit's runtime per call; ProposalTool routes proposal IDs to the owning unit registry; unknown ids fail closed; unit tests for both selectors.",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T05:34:05.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-h0og",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-29T05:34:08.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-h0og.1",
+      "type": "blocks"
+    }
+  ]
+}

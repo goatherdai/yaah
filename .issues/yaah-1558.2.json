@@ -1,0 +1,31 @@
+{
+  "id": "yaah-1558.2",
+  "title": "Workflow runs are invisible in SigNoz — emit run/node spans and an active-runs metric",
+  "description": "# Problem\n\nFrom SigNoz you cannot tell that a workflow is running, which workflow it is,\nor since when. A workflow run is invisible: the engine emits no OTel spans,\nand the work it dispatches looks like ordinary subagent traffic.\n\nThis closes the gap found while answering \"can you tell from traces if a\nworkflow is running\" after the 2026-11-29 trace audit (`yaah-inm8`).\n\n# Evidence\n\n- `internal/workflow` has no `opentelemetry` / `observability` import and no\n  tracer. Its \"trace\" is a separate typed record projection persisted in the\n  run checkpoint (`internal/workflow/trace`, kinds `workflow.started`,\n  `node.started`, `dispatch`, `proposal`, `settle`, `node.finished`,\n  `workflow.ended`), read by `yaah workflow explain --from-trace <run_id>`.\n- SigNoz, service `yaah`, last 7 days: **0** spans with\n  `name LIKE 'workflow%'`; **no** `workflow.*` or `run_id` field keys exist in\n  trace metadata.\n- A workflow node that delegates produces a `subagent: <role> — <task>` span\n  under `agent.turn` with no attribute tying it to a run, so even the\n  dispatched work cannot be attributed back to the workflow.\n- Spans export on end (`internal/observability/buffer.go` is `OnEnd` only), so\n  spans alone cannot answer \"is it running **now**\" — a live signal is needed\n  alongside history.\n\n# Design\n\nKeep the reducer deterministic; instrument at the driver boundary\n(`internal/workflow/exec/driver.go`), never inside the fold or the leaf\n`internal/workflow/trace` package.\n\n1. **Run span** `workflow.run` — opened when the driver starts a run, closed\n   on terminal disposition. Attributes: `workflow.run_id`,\n   `workflow.graph_name`, `workflow.spec_hash`, `workflow.status`,\n   `workflow.reason`. Parent it to the caller's context when the run is\n   started through the `workflow_run` tool, so the trace hangs off the agent\n   turn that asked for it.\n2. **Node span** `workflow.node` — one per node instance, parented to the run\n   span. Attributes: `workflow.run_id`, `workflow.node_id`,\n   `workflow.node_kind`, `workflow.scope_id`, `workflow.lane`,\n   `workflow.attempt`, `workflow.status`.\n3. **Attribute the dispatch** — add `workflow.run_id` / `workflow.node_id` to\n   the dispatched subagent's span (or a thin wrapper span) so the existing\n   `subagent:` work joins back to the run in SigNoz.\n4. **Liveness metric** — `workflow.runs.active` (UpDownCounter, attrs\n   `workflow.graph_name`) incremented at run start and decremented at every\n   terminal disposition; optionally `workflow.nodes.active`. SIGNoz graphs\n   the current value, so \"is a run in flight\" is answerable live even though\n   spans are not. Document the crash caveat: a killed process cannot\n   decrement, so pair the counter with an observable gauge read from the run\n   registry if one exists, or accept drift and add a reaper.\n\n# Acceptance\n\n- A fixture run emits one `workflow.run` span and one `workflow.node` span per\n  node, all carrying the same `workflow.run_id`; a SigNoz query can list the\n  run's nodes from that id alone.\n- A dispatched subagent span carries the run/node id and joins to the run.\n- `workflow.runs.active` returns 1 while a run is in flight and 0 after it\n  terminates; a SigNoz dashboard panel of that metric answers \"is a workflow\n  running\" without log parsing.\n- The deterministic event log is byte-identical to today's (instrumentation\n  adds no clock or ordering into the reducer); `internal/workflow/trace`\n  stays a stdlib-only leaf.\n- Span/metric emission is a no-op when OTel is unconfigured (CLI runs).\n\n# Out of scope\n\n- Reworking the typed trace records or `workflow explain`; this is emission,\n  not a new read surface.\n- Per-provider token/cost attribution (separate gap, `yaah-1057.1`).\n\n# Related\n\n- `yaah-1558` — parent epic (workflow DSL).\n- `yaah-inm8` — audit that raised the question.\n",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Greg Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-30T00:00:57.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-04T03:06:08.000000000Z",
+  "started_at": "2026-12-03T23:36:33.000000000Z",
+  "closed_at": "2026-12-04T03:06:08.000000000Z",
+  "close_reason": "Merged PR goatherdai/yaah#645 as 4b2c7769aaa5f53d43c37e06a958358a3f7ba9e9. Added workflow.run/workflow.node spans, sub-agent run/node attribution, and the yaah.workflow.runs.active UpDownCounter while keeping exec deterministic. Two Robin rounds: 2 Medium fixed in round 1, 3 Medium plus 4 Low remaining in round 2 with no High/Critical; merged under owner policy. Full suite and CI green.",
+  "labels": ["architecture","observability","orchestration","settlement","signoz","telemetry","workflow","workflow-dsl"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-30T00:00:57.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1558",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-30T00:00:57.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-inm8",
+      "type": "discovered-from"
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "id": "yaah-km2s",
+  "title": "proposal tool: three_way apply journal/rollback/parent-lock + registry settlement CAS (container consume-once, discard-vs-continue race)",
+  "description": "Consumer audit 2026-12-02 (probes at b62654f1, synthesis on epic yaah-1058). P1: the only audit finding where a crash can silently corrupt the parent working tree.\n\nFINDINGS:\n1. HIGH: settleWorktreeThreeWay (internal/dispatch/proposal_merge.go:145-175) walks writes applying ws.WriteFile/ws.Remove per path, returning on first error — earlier paths already landed on the parent. No journal, no rollback, and the only settlement record comes AFTER the loop (:214 p.output.Settle). A mid-loop failure reports a bare error (caller cannot tell what landed); a crash leaves a half-merged parent with NO marker anywhere. The container lane proves the missing piece exists: it writes applying.json BEFORE touching the tree (git_delta.go:1229) and clears it on pre-effect failure (:1242). The direct write also bypasses the kernel's lockParentSettle, so three_way can interleave with a concurrent select/apply on the same parent — the exact lost-update hazard the lock exists to prevent.\n2. MED: consume-once has no registry-level CAS — get/remove (retained.go:554-570) lock only map access; settle work runs unlocked. claimContinue (:571-593) is the only in-flight reservation and settlement verbs never consult it, so discard can race an in-flight continue. Worktree lane is saved by the kernel (ErrOutputConsumed under out.mu); the CONTAINER lane has no guard at all — two concurrent settles both write the tree and both RemoveAll the artifact dir.\n\nFIX SHAPE: (a) write an applying-style journal (verb, strategy, basis, path list) before the first write; clear only after Settle succeeds; include already-written paths in any error; take the parent settle lock (or document single-settlement). (b) one claimSettlement(id) reservation map beside continuing, defer-released, consulted by ALL settlement verbs including three_way and container lane.\n\nFAIR LENS (do not regress): kernel-mediated path_disjoint apply/select already fail closed before mutation with the overlap re-check INSIDE lockParentSettle — yaah's driftedApplyPaths precheck (retained.go:2380) is correctly advisory. This bead hardens the paths yaah itself writes.",
+  "acceptance_criteria": "A failed/crashed three_way apply leaves either an unchanged tree or a detectable journal naming what landed; concurrent settles on one proposal (both lanes) cannot both write; discard cannot race an in-flight continue; tests simulate mid-loop failure and concurrent settlement.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T02:25:35.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-04T05:20:57.000000000Z",
+  "started_at": "2026-12-04T04:23:13.000000000Z",
+  "closed_at": "2026-12-04T05:20:57.000000000Z",
+  "close_reason": "Shipped via PR #653 (merged): three_way journal-before-write with durable dir entry, stale-journal restart refusal, terminal-verb journal dismissal, unified reservation CAS across all settlement verbs + continue/fork (nested discard under claim), post-claim staleness re-fetch, per-parent-tree lock. Robin 2 rounds fully dispositioned; CI 3/3; dispatch 912/912 on host.",
+  "labels": ["atomicity","data-loss","dispatch","proposal-tool","settlement"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-04T02:26:02.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1058",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "f1d32c17-a11d-599c-bffd-2d8b11d5bd29",
+      "author": "Gregory Buchenberger",
+      "text": "Work started: developer dispatch in an isolated proposal worktree cut from origin/main @ 853a7b11 (release 0.260.1). Owner-directed 2026-12-04.",
+      "created_at": "2026-12-04T04:23:12.000000000Z"
+    },
+    {
+      "id": "7c863e5e-6474-5274-881a-27c11fc1c862",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented via isolated proposal-worktree dispatch (developer, 318s, zero errors, no intervention needed); proposal selected onto 853a7b11. PR opened from feat/km2s-settlement-atomicity @ d2fd8a41 (6 files, +920/−53). Host gates: dispatch 909/909 (the 8 dispatch-world failures confirmed environmental), staticcheck/vet 0, gofmt clean, doc-parity 12/12. Audit corrections worth noting: kernel lockParentSettle unreachable (yaah-side per-tree mutex documented instead); continue --consume-original self-deadlock avoided by releasing the claim before the nested discard; journal dir must be git-excluded or the basis moves.",
+      "created_at": "2026-12-04T04:30:35.000000000Z"
+    },
+    {
+      "id": "0353a861-4f57-513d-a0e2-bc0a162f6f0d",
+      "author": "Gregory Buchenberger",
+      "text": "PR #653 progress: CI r1 split (windows syncDir bug fixed 88b2f881; macos DNS flake; Robin job canceled, re-triggered). CI r2 3/3 green. Robin r1: 3M+2L, all fixed in dacf9277 — journal dismissed by every terminal verb (remove cleanup), stale-journal refusal before three_way writes (restart guard), 4 model-facing docs updated to per-proposal mutual exclusion, operation-neutral refusal wording, best-effort settlements exclusion. 2 new tests; host dispatch 911/911, parity 12/12. All 5 threads replied+resolved; /robin round 2 triggered, CI watch armed.",
+      "created_at": "2026-12-04T04:58:12.000000000Z"
+    },
+    {
+      "id": "e8c864fc-fd70-53ca-a115-720fb8896074",
+      "author": "Gregory Buchenberger",
+      "text": "Robin r2 (2H+1M+2L) fully dispositioned in 314f8681: H1 flush() fsyncs the journal's parent dir (durable rename entry); H2 consume-original discard runs UNDER the continue claim via settleClaimed (early release removed — double-seed window closed); M1 post-claim re-fetch verifies registry membership (stale-pointer settle refused); L1 settleLocks session-lifetime bound documented; L2 was r1's already-fixed wording. New test TestSettleClaimed_DiscardUnderContinueClaim; host dispatch 912/912. All 5 threads replied+resolved; two-round Robin budget exhausted; CI watch ci-653-r4 armed on 314f8681. Merge decision awaits owner once CI green.",
+      "created_at": "2026-12-04T05:09:16.000000000Z"
+    }
+  ]
+}

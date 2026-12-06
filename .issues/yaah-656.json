@@ -1,0 +1,22 @@
+{
+  "id": "yaah-656",
+  "title": "[yaah-401e.5] README.md corrections",
+  "description": "Checklist: the ASCII tree says \"release keep what landed, drop the record\" — release exports the diff to a patch file then drops the worktree, nothing lands (internal/prompts/retained.md); the report roles list omits tester (retained.md names reviewer/tester/analyst); \"From source (Go 1.26+)\" understates go 1.26.3 (1.26.0-1.26.2 cannot build); docs table missing acp.md and shepherd-parity.md rows; Development block lists 2 of the 5 gates (add gofmt -l . and go run honnef.co/go/tools/cmd/staticcheck@latest ./...); the memory section cites internal bead yaah-brd — drop the id from user-facing prose.\n\n**Epic:** https://github.com/buchenberg/yaah/issues/641 (bead `yaah-401e`)\n\n---\n*Mirror of bead `yaah-401e.5` from the yaah tracker (bd/Dolt, `bd show yaah-401e.5`). The tracker is authoritative; this issue mirrors it. Priority: 2.*",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-10-29T05:12:25.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-23T04:57:16.000000000Z",
+  "closed_at": "2026-11-23T04:57:16.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/184",
+  "labels": ["doc-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T04:57:16.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1032",
+      "type": "duplicates"
+    }
+  ]
+}

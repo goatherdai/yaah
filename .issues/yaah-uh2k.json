@@ -1,0 +1,20 @@
+{
+  "id": "yaah-uh2k",
+  "title": "TUI resume: manual end-to-end verification",
+  "description": "yaah-6muq added transcript seeding from agentSession.History() to the TUI at startup. Automated tests cover the projection, the redraw wiring, and painted labels, but no test drives a real interactive resume. Verify by running a built binary with `yaah --resume <id>` and with the bare picker:\n\n(1) prior user prompts, assistant text, reasoning, and tool blocks are visible on open;\n(2) the pane is scrolled to the bottom;\n(3) the next prompt appends after restored rows;\n(4) RESTATEMENT 2026-11-29: a live tool call after resume settles its own block under its session-stable Key, and restored blocks render from the persisted types.ToolOutcome — including an error row whose text begins \"error:\" rendering as an error, and a call with no result row rendering as ◌ interrupted. (The original numeric-call-id collision hazard was structurally removed by PR #467/#473: live identity is the Key, never a per-run counter, and resume renders from the persisted outcome, never from the result text.);\n(5) fresh sessions still open empty.\n\nClose only after all five hold on a real terminal.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-23T03:05:20.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T10:14:33.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:37.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616",
+      "type": "parent"
+    }
+  ]
+}

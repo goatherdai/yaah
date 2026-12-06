@@ -1,0 +1,32 @@
+{
+  "id": "yaah-dkwv",
+  "title": "supervision: sequence-level ending flag consulted by Registry.Redirect — the irreducible claim window",
+  "description": "Follow-up from PR #516 (yaah-v7ce round 2, Robin review 2 MEDIUM finding): after the close-on-break fixes, the remaining redirect claim window is the interval between the runner's decision to end the sequence and the CloseGeneration call — on the halt-wins breaks this is one atomic load (the close now precedes lateHalt's capture write), and on the failed-revert break it is zero instructions (the teardown close is the first statement after the break). A claim landing in that interval is still accepted by Redirect (which consults closed+generation but not any sequence-ending state) and silently dropped by the removal. The complete fix is the bead's second fix shape: a sequence-level ending flag the runner sets through the registry under its lock, which Redirect consults in the same critical section as the claim. That closes the decision-to-close interval to the flag-set itself. Design note: the flag must be per-generation-swap (a successor Register resets it) and set on every terminal path: both halt-wins breaks, the failed-revert break, the supervised-start refusal, the panic safety net, and the normal unadopted exit. Estimate: small registry field + setter + Redirect check + runner call sites; the hard part is proving no path forgets the flag, which the close-on-break CloseGeneration calls already enumerate.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T08:05:08.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T08:07:52.000000000Z",
+  "comments": [
+    {
+      "id": "1df8aa03-a5bf-5e82-ada9-9e3ea60e4c9d",
+      "author": "Gregory Buchenberger",
+      "text": "Fold-in (user decision, 2026-11-29): the verified round-2 commit from PR #516's review loop is orphaned by the squash-merge (bead yaah-jqq2's exact scenario) and is folded into this bead's scope. Commit c454ab63 on branch vibe/v7ce-supervision-fix-pinning (remote and local; worktree removed) contains: (1) CloseGeneration called before lateHalt in both halt-wins branches of the adoption loop (internal/agent/runner/task_runner.go) — closes the stop-capture-write portion of the halt-path claim window; (2) TestTaskRunner_SecondRevertRollsBackOnALiveContext + ctxAwareSandbox in internal/agent/runner/revert_adoption_test.go — pins the chained-revert context lifetime (baseCtx survives handoffs) and the chained rollback itself, both previously untested. Full go test ./... green at c454ab63. When implementing the ending flag, rebase these changes first or reimplement them alongside; the review-2 threads on PR #516 document the analysis.",
+      "created_at": "2026-11-29T08:07:58.000000000Z"
+    },
+    {
+      "id": "a8c74686-08ee-5cbc-be93-35f849cf2d5d",
+      "author": "Gregory Buchenberger",
+      "text": "Scope update (2026-11-29): the folded-in round-2 commit is now landing via PR #523 (cherry-pick c454ab63 -> 5dcd40d5 on top of main 15ff07f7): close-before-lateHalt in both halt-wins branches, plus TestTaskRunner_SecondRevertRollsBackOnALiveContext. Once #523 merges, this bead's remaining scope is ONLY the sequence-level ending flag consulted by Registry.Redirect (the irreducible decision-to-close interval). The old branch vibe/v7ce-supervision-fix-pinning can be deleted after #523 merges.",
+      "created_at": "2026-11-29T08:25:58.000000000Z"
+    },
+    {
+      "id": "c3dde90a-330e-591d-9b95-8e9dbd8f1d73",
+      "author": "Gregory Buchenberger",
+      "text": "Merged: PR #523 squash-merged as e806d102 (2026-11-29) — the close-before-lateHalt fix and the chained-revert halt-branch tests are on main. Both parked branches (vibe/v7ce-supervision-fix-pinning, vibe/v7ce-round2-close-before-latehalt) are deleted, local and remote. This bead's remaining scope is ONLY the sequence-level ending flag consulted by Registry.Redirect: eliminate the decision-to-close interval on the halt paths (one atomic load) and the failed-revert cut, so a claim landing there is refused by construction rather than by an adjacent close. Note for that work: a mid-window Redirect probe needs a parkable seam between CloseGeneration and UnregisterGeneration — none exists today (all sinks in the window are pointer writes; no trace append), per the PR #523 thread analysis.",
+      "created_at": "2026-11-29T09:06:48.000000000Z"
+    }
+  ]
+}

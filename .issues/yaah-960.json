@@ -1,0 +1,20 @@
+{
+  "id": "yaah-960",
+  "title": "Chunking embedder decorator (+ bounded embed queue) so inputs over server batch size (512) don't lose their embedding",
+  "description": "Problem: internal/memory/vector.go HTTPEmbedder.embed sends the full text to /v1/embeddings with no truncation. llama-server (default n_ubatch=512) rejects inputs over the physical batch size with HTTP 500 'input too large to process. increase the physical batch size (current batch size: 512)'. Every long memory atom and every long user/assistant message then gets a NULL embedding (recordEmbedFailure in embedlog.go), degrading semantic recall to FTS5 for those rows until the reconciler retries them. GGUF truncates (internal/memory/gguf.go) so it survives, but truncation silently loses the tail. There is no server-side general fix: nomic-embed's context_length is 512, so -ub cannot exceed 512 for this model.\n\nInvariants to preserve: exactly one embedding BLOB per memory/messages row; memory_vec/messages_vec mirror that BLOB 1:1 keyed by rowid (internal/memory/vec.go backfill, dim-mismatch sweep, reindex, search joins all assume it). Embedder stays a pure text->vector function; queueing is a DB-layer concern.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:04.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:24.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/175",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:27.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1056",
+      "type": "parent"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "id": "yaah-ihce",
+  "title": "atomicfile: retention contract is undocumented, and the plans.go copy has drifted into a temp-file leak on Close error",
+  "description": "Found by a read-only code-reviewer dispatch and verified against the tree at 6471d140.\n\n1. `internal/atomicfile/atomicfile.go:72`: Replace's doc says \"Callers must not remove it either — see the contract note in the package doc.\" There is no such note: `git grep -n contract -- internal/atomicfile` matches only that line, and the package doc covers the Windows retry rationale only. The keep-the-temp-on-failure contract is re-derived by hand in three callers (internal/tools/substrate/atomic_write.go, internal/tools/substrate/workspace.go, internal/plans/plans.go), and the copies have drifted.\n\n2. `internal/plans/plans.go:431-433`: the comment at :413 promises \"Every failure before that point removes it\", but a failed `f.Close()` returns the error without calling `discard(err)`, leaking the `.PLAN-*.tmp` file. The sibling in substrate/atomic_write.go cleans up on the same path. The fix is one line, `return discard(err)`; the second Close inside discard is harmless.\n\nFix: write the contract into the atomicfile package doc (retention on failure, callers must not remove, who reclaims a retained temp and when), point the three callers at it rather than restating it, and fix the plans.go path.",
+  "acceptance_criteria": "- The package doc of internal/atomicfile states the retention contract, and the pointer at atomicfile.go:72 resolves to it.\n- plans.go removes the temp file when Close fails (regression test with a Close that fails).\n- The three callers reference the package-doc contract instead of restating it.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T02:35:00.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-27T02:35:00.000000000Z",
+  "labels": ["atomicfile","docs","plans"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-27T02:35:21.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1037",
+      "type": "parent"
+    }
+  ]
+}

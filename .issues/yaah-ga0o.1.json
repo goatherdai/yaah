@@ -1,0 +1,25 @@
+{
+  "id": "yaah-ga0o.1",
+  "title": "webfetch P0: fetch hygiene (UA, charset, 429 retry)",
+  "description": "Improve the shared fetch layer used by webfetch/http in internal/tools/webfetch.go + http.go:\n\n1. User-Agent: replace 'yaah/1.0' with a Chrome-compatible UA string (honest UAs get 403'd by Cloudflare-class front doors). Consider config override later.\n2. Charset: sniff and transcode non-UTF-8 responses via golang.org/x/net/html/charset (promote x/net to direct dep).\n3. Retries: single retry on 429 honoring Retry-After (bounded, only for idempotent GET in webfetch).\n\nNo output-format changes in this bead. Acceptance: webfetch_test.go covers UA header, charset transcoding (e.g. ISO-8859-1 fixture), and 429-then-200 retry path via httptest.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T14:03:04.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-04T14:16:03.000000000Z",
+  "started_at": "2026-12-04T14:04:00.000000000Z",
+  "closed_at": "2026-12-04T14:16:03.000000000Z",
+  "close_reason": "Implemented on branch vibe/webtools-p0p1 (worktree ~/.vibe/worktrees/yaah-4d0a4dff1f76/webtools-p0p1): toolUserAgent Chrome-shaped constant in internal/tools/http.go applied to webfetch/http/wake probeHTTP; charset normalization via x/net/html/charset for textual content types (isTextualContent gate keeps binary verbatim); single 429 retry honoring Retry-After bounded at 10s (parseRetryAfter). Tests: TestWebFetch_UserAgent, TestWebFetch_CharsetTranscoding, TestWebFetch_RateLimitRetries, TestWebFetch_RateLimitTooLong, TestParseRetryAfter, TestIsTextualContent, TestHTTPTool_UserAgentHeader updated. Full go test ./... green.",
+  "dependencies": [
+    {
+      "created_at": "2026-12-04T14:03:04.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-ga0o",
+      "type": "parent"
+    }
+  ],
+  "estimated_minutes": 240
+}

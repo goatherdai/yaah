@@ -1,0 +1,47 @@
+{
+  "id": "yaah-dax8",
+  "title": "tui/todo: never a stale open todo - session-scoped persistence, publish on attach, run-end reconciliation (janitor)",
+  "description": "PLAN.md section \"Todo pane\". Symptom: the todo list stays open after its tasks are complete, the model forgets a status, tasks appear stuck in progress; the tool is easy to use badly.\n\nVerified at 4010a9de:\n- Todos leak across sessions. Persistence is a single global row (id = 1, internal/memory/todo.go:17,:26) in ~/.yaah/state.db and every session build loads it (cmd/yaah/wiring_stages.go:672-678) - a fresh session starts with the previous session's list. A structural source of \"stale\" items that no amount of model care prevents.\n- Nothing ever closes a todo. The only mutation is Store.Replace (internal/todo/todo.go:76-85), called only by the tool (internal/tools/todo.go:138). There is no reset at session start, resume or run end.\n- Nothing tells the model a todo is stale. The loop holds no todo reference; its only transient reminders are injectWrapUpNotice and injectBudgetExhaustedNotice (internal/agent/turn.go:188-215). The view's DoneEvent handler does nothing todo-related (internal/tui/proxy.go:138-165).\n- The pane is blind until the first write of the session: the store is loaded, but the only control.Todos sender is the tool's write hook (cmd/yaah/session.go:1303). It also stays open showing an all-done list, because it collapses only when empty (internal/tui/control.go:274-275).\n\nThe tool-contract gaps are already filed: yaah-1080 (an unrecognised status silently drops an item from every count) and yaah-1195 (the contract oversells a list it cannot address by identity).",
+  "design": "Four independent levers, cheapest first:\n1. Scope persistence to the session, or stop restoring into a new session (internal/memory/todo.go, migrate.go).\n2. Publish on attach: send control.Todos from the store when the view attaches, so pane and model agree from the first frame.\n3. Tool invariants, with yaah-1080 / yaah-1195: at most one in_progress, reject an unknown status loudly, give items identity so \"one step at a time\" is expressible.\n4. Reconcile at run end - the \"janitor\". At DoneEvent (internal/tui/proxy.go:138, where t.todoItems is in scope) a non-terminal item triggers a view notice offering clear or edit, plus a loop-side transient \"N open todos remain: finish or cancel\" notice on the next wrap-up (reuse injectWrapUpNotice, internal/agent/turn.go:188). Collapse the pane once every item is terminal.\n\nDecision needed up front: should an open todo at run end cost a model call (an automatic reconcile turn)? It is the only way to guarantee \"never a stale open todo\" without a human, and it spends tokens on every forgetful turn.\n\nUnverified, worth checking: todowrite is on the read-only workspace allowlist (internal/agent/subagent/lane.go:37-64). If a sub-agent can call it against the one per-session store, it would replace the orchestrator's list.",
+  "acceptance_criteria": "1. A new session starts with an empty todo list; `--resume` of the same session restores its own list.\n2. The pane shows the stored list immediately on attach, before any todowrite call.\n3. At the end of a run with non-terminal items, the user sees a notice and the model is told on its next turn how many open todos remain.\n4. The pane collapses when every item is terminal.\n5. The sub-agent question above is answered on this bead (allowed or refused), with a test either way.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T00:27:20.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T04:30:38.000000000Z",
+  "started_at": "2026-12-02T01:12:56.000000000Z",
+  "closed_at": "2026-12-02T04:30:38.000000000Z",
+  "close_reason": "Implemented and merged as 311d16b3 via PR #624 (squash, branch deleted, worktree parked at origin/main). All 5 ACs pinned by tests: AC1 session-scoped persistence (internal/memory SessionTodos + session_todos table; TestSessionTodosRoundTrip, TestSessionTodosSessionsDoNotLeak, TestDeleteSessionRemovesSessionTodos, TestTodoStore_SetPersister, TestRestoreTranscriptWiresSessionTodoStore); AC2 publish-on-attach (SetCtrlCh; TestSetCtrlChPublishesStoredTodos, TestSetCtrlChWithoutTodoToolStaysQuiet); AC3 transient run-start notice, no model call (OpenTodoMessage at iter 0 via AgentConfig.OpenTodos; TestBuildTurnRequestOpenTodoNotice); AC4 run-end notice + pane collapse (DoneEvent.OpenTodos from publishDone; TestPublishDoneCarriesOpenTodos, TestDoneEventOpenTodoNotice, TestRenderTodoPaneCollapsesWhenTerminal); AC5 sub-agents refused todowrite (TestBuildSubAgentRegistry_TodoWriteRefusedForSubAgents, TestNewLeafTool_TodoWriteNotALeaf). Reviews: one subagent pre-PR round (5 findings fixed), exactly 2 Robin rounds (3 Medium + 1 Low fixed; 1 Medium rejected with evidence; all threads resolved; zero unresolved). CI green on ubuntu/macos/windows after one known-flake retry (workflow-host no-completable-attempt).",
+  "labels": ["todo","tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-27T00:28:20.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1080",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-27T00:28:36.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1195",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-27T00:28:16.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "4e7711ea-ead6-5c2e-9179-1d1140217414",
+      "author": "Gregory Buchenberger",
+      "text": "Plan alignment (2026-11-27, .agents/plans/tui-improvements, section \"1.0 framing\"): no backward compatibility before 1.0 - lever 1 (session-scoped persistence) needs no migration for the existing global row; a clean schema change is acceptable because users can nuke state. Architecture bar: the seam must be a type (the store's session scope), not a comment.",
+      "created_at": "2026-11-27T00:32:06.000000000Z"
+    }
+  ]
+}

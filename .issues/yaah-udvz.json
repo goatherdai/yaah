@@ -1,0 +1,31 @@
+{
+  "id": "yaah-udvz",
+  "title": "intent_loop: subagent_jobs offset rotation unpinned end-to-end; pageAdvanced escaping-dependence unasserted; one fabricable fixture",
+  "description": "Final verification of the yaah-3mxp branch (commit cd17e91c) found NO blockers or majors — 18 mutants, zero survivors. These four smaller items are the residue, recorded rather than fixed to avoid another round on a P2 bug.\n\n1. `subagent_jobs status` offset rotation has no end-to-end steering test. `TestIntentLoop_PagedOffsetRotationIsSteered` rotates only `proposal show` offsets. The `status` page check IS pinned, but only by a classification-table row: a regression that made status offsets count as progress would be caught by a table entry, not by a loop actually steering. Add a status-rotation subtest to the existing pin.\n\n2. `pageAdvanced` is escaping-dependent rather than JSON-aware. It matches `\"result\"\\s*:\\s*\"[^\"]` against raw envelope text. A forged `\\\"result\\\":\\\"x\\\"` inside a diff or note does NOT match (the escaped closing quote kills it), which is the documented claim and holds — but only because json.Marshal escapes quotes. A hand-built envelope with raw text WOULD forge a match (observed: returns true). Every producer marshals today; nothing asserts that invariant producer-side. Cheapest guard: a test that marshals a proposal envelope whose diff contains `\"result\":\"x\"` and asserts the classifier sees no page.\n\n3. Theoretical false negative: if the loop's byte cap ever landed between `:\"` and the page's first byte, a real page would read as empty and a legitimate paged read would count as no progress. Unreachable today (`result` is the first field and the cap is far larger than the envelope head), but the rule has no lower bound defending it.\n\n4. Nit: the `subagent_jobs wait` fixture at intentloop_test.go:670 uses `{\"job_id\":\"j1\",\"status\":\"done\",\"result\":...}`, which is not the snapshot shape the tool emits (`id`, `role`, `status\":\"completed\"` — the correct shape is used elsewhere at :226). `\"done\"` is not a status value. Harmless because only `timed_out`/`interrupted` are read, but it is a fabricable fixture, and fabricable fixtures are what let prior rounds pass while pinning nothing.\n\nNot verified at all in the final pass (recorded so nobody assumes otherwise): staticcheck was not run on the branch, and no live end-to-end run of `proposal show` / `subagent_jobs status` was inspected — the envelope shapes were verified at struct-tag and marshal level.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T06:17:35.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T03:11:49.000000000Z",
+  "started_at": "2026-11-30T02:54:49.000000000Z",
+  "closed_at": "2026-11-30T03:11:49.000000000Z",
+  "close_reason": "Paged offset rotation test now runs end-to-end for both proposal show and subagent_jobs status with exact steer turn; a json.Marshal-based test pins that an embedded forged result string is not progress; the fabricated subagent_jobs wait fixture was replaced with the real tool shape.",
+  "labels": ["ergonomics","harness","tests"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T06:17:39.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-3mxp",
+      "type": "discovered-from"
+    },
+    {
+      "created_at": "2026-11-29T06:17:41.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

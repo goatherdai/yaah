@@ -1,0 +1,14 @@
+{
+  "id": "yaah-h27w",
+  "title": "Janitor J1: residue classifier + yaah janitor scan (read-only)",
+  "description": "Per janitor-plan.md: internal/janitor package classifying dispatch residue (settled/sealed/unsealed/missing/adopted worktrees, scratch, containers) from trace lifecycle facts + recovery registry + filesystem; yaah janitor scan command reporting findings and reclaimable bytes. Read-only; no deletions.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-19T22:28:23.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-19T22:37:30.000000000Z",
+  "closed_at": "2026-11-19T22:37:30.000000000Z",
+  "close_reason": "J1 complete: classifier + yaah janitor scan, PR #325. J2 (run) and J3 (doctor+docs) remain."
+}

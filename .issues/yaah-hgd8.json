@@ -1,0 +1,20 @@
+{
+  "id": "yaah-hgd8",
+  "title": "usertools: meta-tool 'tool' (define/list/forget), belt admission, fact, capability entry",
+  "description": "Child 4 of yaah-3v2w — the model-facing surface, mirroring toolbelt's list/mount UX.\n\n- One meta-tool named `tool` with actions: define (name, description, schema, body), list (name, description, underlying tool, last_used — the staleness surface), forget. Registered for the session orchestrator only, like toolbelt (sub-agents do not get it; docs/lazy-toolbelt-design.md decision 4 is the precedent).\n- define walks the mount flow, none of it bypassed: Registry.Admit + Register (belt admission at define time), AppendFact of `yaah.tool.defined.v1` on the session root scope via the MountFactAppender seam (toolbelt.go MountSink is the template — a nil appender is a silent no-op), persistence through the child-3 store.\n- Atomicity: a define whose validation fails (collision, cap, bad body) must leave the belt, the registry, and the store exactly as found — Withdraw-on-failure is the toolbelt template. A successful define bumps the registry generation so buildToolDefs advertises it next turn.\n- forget: Unregister + store delete; belt goes back to the folded state for that name.\n- capability.go: entry for the defined-tool family, effects inherited from the underlying tool (EffectExec/EffectNetwork when wrapping bash); IsDangerous pass-through per child 1. capability_test.go must keep passing (every tool needs an entry).\n- Every defined tool's advertised description should carry provenance (e.g. \"user-defined: wraps bash\") so the model never mistakes it for a built-in.\n\nAcceptance: define → call → forget lifecycle test through a real registry; a test that a defined tool's call routes through the underlying tool so the approval gate sees the expanded command; mount-flow parity tests mirroring toolbelt's (belt admission, persona narrowing, atomic revert).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-12-02T18:06:15.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-12-02T18:06:15.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-12-02T18:06:15.000000000Z",
+      "created_by": "Greg Buchenberger",
+      "depends_on_id": "yaah-iu49",
+      "type": "blocks"
+    }
+  ]
+}

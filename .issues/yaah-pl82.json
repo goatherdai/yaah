@@ -1,0 +1,14 @@
+{
+  "id": "yaah-pl82",
+  "title": "dispatch: TestResolveReposRelativeLaunchDirWithDiscovery fails deterministically on Windows CI — main is red",
+  "description": "Observed 2026-11-29 while running PR #523's green-light gate: internal/dispatch's TestResolveReposRelativeLaunchDirWithDiscovery fails on windows-latest in ~0.3-0.4s, reproducibly across a rerun, and IDENTICALLY on main itself (run 46242983170) in the same window — so every open PR's Windows check is red through no fault of its own (PR #523's ubuntu/macos pass; the PR touches supervision/runner only, zero overlap with dispatch). The test belongs to the work-unit repo-discovery work (yaah-be7o.1, branch feat/work-unit-repo-discovery whose own CI run 46241973664 fails the same way). Likely a Windows path-handling issue in the multi-repo discovery resolution (relative launch dir). Filed so a red main is not untracked; close as a duplicate if the discovery session already knows.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T09:05:56.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-05T18:03:09.000000000Z",
+  "closed_at": "2026-12-05T18:03:09.000000000Z",
+  "close_reason": "Stale — main is green. The 2026-11-29 Windows failure of TestResolveReposRelativeLaunchDirWithDiscovery no longer reproduces: windows-latest passed on release commit 35184ea4 (0.263.0) and on PR #664's head dcb3ae40 (full suite, 3/3 green), and the test passes locally at 35184ea4. Fixed in the interim work-unit discovery work."
+}

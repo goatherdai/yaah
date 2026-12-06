@@ -1,0 +1,15 @@
+{
+  "id": "yaah-976",
+  "title": "checksum tool: sha256 for verify, compare, and dedupe",
+  "description": "No way to verify copy/move integrity, compare files cheaply, or check duplicates without reading content into context. Add a checksum tool (sha256 over one or more paths) with an optional comparison mode returning a single boolean.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:17:13.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-23T05:09:33.000000000Z",
+  "closed_at": "2026-11-23T05:09:33.000000000Z",
+  "close_reason": "done: checksum.go shipped with sha256 compare mode",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/162",
+  "labels": ["file-tools"]
+}

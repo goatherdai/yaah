@@ -1,0 +1,13 @@
+{
+  "id": "yaah-y5oj",
+  "title": "Flaky CI: workflow/host TestRetryIsObservableAndBounded aborts under load (no completable attempt)",
+  "description": "CI flake observed on PR #622 (yaah-t1m8), ubuntu-latest: internal/workflow/host TestRetryIsObservableAndBounded (host_test.go:271) — status= aborted reason=\"steps.flaky: on_failure: abort — runtime_error: Runtime.Block returned with no completable attempt\", want succeeded. A timing-sensitive workflow retry test that fails under CI load when the retry attempt does not complete in the bounded window. Unrelated to the change under test (config/tui zoom). Re-run green. Same family as yaah-cacm (joinwait timing flake): the workflow/host retry and joinwait tests need load-tolerant bounds or a deterministic clock so they stop flaking on shared CI runners.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-02T02:33:51.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T02:33:51.000000000Z",
+  "labels": ["ci","flake","workflow"]
+}

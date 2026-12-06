@@ -1,0 +1,23 @@
+{
+  "id": "yaah-5ktn",
+  "title": "tui: mouse wheel scroll lags behind input during bursts and active runs (per-notch full-frame redraw)",
+  "description": "User report (0.225.x smoke test): mouse wheel scrolling works but at times\nlags behind the actual input — the view trails the wheel gesture and keeps\ncatching up after the gesture stops. Keyboard scrolling is fine.\n\nSource-level analysis of the full path (yaah -> tview v0.42 -> tcell v2.13):\n\n1. One full frame per wheel notch. paneMouseCapture (internal/tui/scroll.go)\n   consumes each notch and tview's Run loop (application.go:392-493) runs a\n   full synchronous a.draw() per consumed mouse event — whole tree walk plus\n   screen.Show(). No coalescing exists or is possible via the MouseConsumed\n   redraw contract.\n\n2. Scrolling is the terminal-diff worst case: a scrolled frame changes nearly\n   every visible row, so Show() writes near the full viewport to the pty per\n   notch. Locally a few ms; over SSH / large terminals tens of ms per notch.\n\n3. Burst rate exceeds frame budget. Trackpads/smooth-wheel mice emit wheel\n   events at 60+/s. tcell's event queue holds 256 events and drops beyond\n   that (tscreen.go:233, screen.go:535). When arrival > drain, offset trails\n   the hand (3 rows per queued event, wheelStep) and the view keeps scrolling\n   after the gesture ends.\n\n4. Episodic during active runs: the same tview select also services the\n   updates channel; Go select fairness interleaves thinking-label, context\n   info, and content-refresh draws (each with its own draw) with wheel\n   events, roughly halving the drain rate exactly when the user is most\n   likely to scroll. yaah's adaptive renderMinDelay throttle only gates\n   content refreshes (requestRefresh) — wheel-driven draws bypass it.\n\n5. Seam hitch: crossing the \"older messages\" seam runs Backfill + a full\n   refreshMessages + Shift inside that single event's frame (scroll.go\n   backfill()) — one long frame, repeated while pinned at the seam.\n\nRuled out: the uiEventCh queue (mouse events never ride it; they dispatch\nthrough tview's loop directly); the painter (viewport-bounded since T2/T3);\nsticky-pin reconciliation (binary search + direct widget writes, no queued\ndraws); the render throttle (does not apply to mouse frames).\n\nTelemetry gap: tui.refresh spans and the 50ms slowlog measure refreshMessages\nonly. Wheel-driven frames produce no telemetry, so the lag is invisible to\ncurrent metrics.\n",
+  "design": "Ordered plan; hold off on code until the user green-lights.\n\n1. Instrument first (small PR): timestamp wheel events in paneMouseCapture;\n   in the existing SetAfterDrawFunc (view.go:138) record event-to-draw\n   latency and frame duration into the slowlog plus an observability\n   histogram/counter. Confirms which contributor dominates per environment\n   (terminal, SSH, during-run vs idle) before tuning.\n\n2. Velocity-adaptive wheelStep: scale the step when notches arrive in bursts\n   (events within ~10ms of each other) so a flick covers more distance per\n   frame and the view tracks the hand instead of trailing. Handler-local\n   change; no architecture.\n\n3. Per-frame cost shave, only if measurement says CPU-bound: the pane's\n   per-cell blanking loop in transcript/painter.go Draw is the candidate.\n\n4. Not now, ledger for 1.0 polish: true frame-paced scrolling would require\n   owning the event/render loop instead of tview's Run loop — a large\n   architectural move.\n",
+  "acceptance_criteria": "1. Wheel-frame telemetry exists (event-to-draw latency, frame duration) and\n   is visible in the slowlog and metrics.\n2. A fast trackpad flick scrolls without trailing the gesture by more than\n   one frame budget, and does not continue scrolling after the gesture ends.\n3. Scrolling during an active agent run shows the same behavior as idle.\n4. Keyboard scroll behavior is unchanged; existing TUI tests pass (go test\n   ./internal/tui/... -race).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T03:05:41.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T03:05:41.000000000Z",
+  "labels": ["performance","tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T03:05:45.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616",
+      "type": "parent"
+    }
+  ]
+}

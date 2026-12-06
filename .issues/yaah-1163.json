@@ -1,0 +1,23 @@
+{
+  "id": "yaah-1163",
+  "title": "spike: decide dispatch retry/fallback/recover policy and combinator parity",
+  "description": "# Decision: retry / fallback / recover for delegate dispatch\n\nReference: `shepherd_runtime.combinators.retry` (`retry`, `fallback`,\n`recover`) and `shepherd_runtime.combinators.gating` (`gate`, `budget`,\n`timeout`).\n\n## Reference semantics\n\n- `retry` runs a task in a fresh fork up to N attempts, discards failed forks,\n  supports a result predicate (`until`), delay/backoff, and merges the last\n  attempt anyway when `until` still fails.\n- `fallback` tries a sequence of tasks; first success wins; failed forks are\n  discarded.\n- `recover` runs once; on error it discards the fork and returns a handler\n  supplied default value.\n- The useful invariant is: a failed attempt leaves no retained effects.\n\n## Recommended yaah design (to validate in this spike)\n\nPut retry at the **dispatch boundary**, not inside the streaming agent loop.\nEvery attempt gets a fresh proposal/scope ID, trace owner, worktree/container\nworld, timeout, and usage accounting.\n\nLane-aware retry matrix:\n\n| Lane / phase | Policy |\n|---|---|\n| Preflight failure (daemon, image, bootstrap, provisioning) | Retry with backoff; nothing ran |\n| Report lane (worktree or container) | Retry on timeout/provider/transient failure; world is destroyed |\n| Proposal lane before seal | Retry only if provisioning failed before any work |\n| Proposal lane after seal | No automatic retry: a sealed partial is reviewable and consume-once |\n| Shared lane | No automatic retry: it mutates the host directly |\n| Parent cancellation / user halt | Never retry |\n\nFailure classes: `preflight_transient`, `provider_transient`, `timeout`,\n`stuck`, `content`, `configuration`, `cancelled`, `sealed`. Only the first four\nare candidates for retry; configuration/cancel/sealed never retry.\n\nBudget semantics: `timeout_seconds` is the TOTAL dispatch budget, each attempt\ngets the remaining budget, `max_iterations`/`max_turns` are per attempt, usage\nis aggregated, and `max_elapsed_seconds` bounds backoff.\n\nEvidence: per-attempt `yaah.subagent.dispatch_attempt.v1` fact (attempt,\nstatus, retryable, failure_class, scope_id, trace_owner_id, proposal_id); final\nenvelope gains `attempts`, `retried`, and attempt IDs.\n\n## Dispositions\n\n- **Adopt:** scoped retry for preflight + report lanes; config\n  `agents.subagent.retry` with per-role override; total-timeout semantics;\n  attempt trace evidence.\n- **Decline for v1:** generic `fallback` over roles/prompts/models (different\n  lanes/tool belts/output contracts; orchestrator can choose explicitly) and\n  generic `recover`/default values (can look like success; structured failure\n  envelopes already exist).\n- **Defer:** auto-retry of sealed proposals; fallback/recover policy. File\n  decisions after v1 evidence.\n- **No arbitrary `until` predicates:** use deterministic built-in quality\n  checks, coordinated with `yaah-hxk3.1`; do not add a predicate DSL.\n- **Decline the authoring API:** `task`/`step`/`sequence`/`branch`/`loop` and\n  effect-stream combinators remain Python-SDK-specific; the LLM orchestrator\n  handles composition.\n- **Coordinate:** `yaah-95ri` (parallel/speculation efficiency) and\n  `yaah-9bq` (overlap visibility); do not duplicate their work.\n\n## Deliverable\n\nA short decision document with the final adopt/decline table, lane rules,\nbudget semantics, config/API shape, and follow-up beads. No runtime\nimplementation in this spike.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "spike",
+  "created_at": "2026-11-11T02:22:14.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-23T00:29:59.000000000Z",
+  "closed_at": "2026-11-23T00:29:59.000000000Z",
+  "close_reason": "Decided: docs/dispatch-retry-decision.md. Adopt dispatch-boundary retry (preflight+report), total-timeout, evidence. Decline fallback/recover/until-predicates/authoring API. Defer sealed auto-retry. Coordinate yaah-95ri/yaah-9bq. Follow-up beads filed.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/261",
+  "labels": ["frameworks","orchestration","parity","shepherd"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T00:41:45.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-2yy3",
+      "type": "related"
+    }
+  ]
+}

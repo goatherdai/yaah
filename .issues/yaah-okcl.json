@@ -1,0 +1,33 @@
+{
+  "id": "yaah-okcl",
+  "title": "Dispatch reports: paged lazy retrieval instead of the ~4KB result cap",
+  "description": "The delegate/proposal envelope's `result` field is hard-capped around ~4KB (observed: two unrelated dispatches returned reports of exactly ~4013/4015 chars, cut mid-sentence; the `diff` field survives at 90-100KB, so the cap is report-text specific). `proposal continue`/`fork` re-seal applies the same cap, and `proposal show` does not render the sealed report — so there is NO route to the lost tail. Real cost on yaah-vaxv round 1: 10-finding fix report cut inside finding 7, losing F8-F10 status, design decisions, and the gate summary; the parent had to re-verify everything independently.\n\nDesign direction (owner): lazy retrieval, page at a time. Envelope carries head + total byte count + retrieval handle; full report always persisted verbatim; `proposal show` (or a report action) pages it with offset/limit; `output_limit` becomes the page-window size, never a lossy cap. Acceptance: a 50KB+ report is fully retrievable in pages by the parent; continue/fork seals preserve it; no dispatch result loses tail content.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T18:19:13.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T22:17:00.000000000Z",
+  "started_at": "2026-11-25T20:42:23.000000000Z",
+  "closed_at": "2026-11-25T22:17:00.000000000Z",
+  "close_reason": "PR #419 merged — paged dispatch reports landed (reportpage primitive, envelope paging fields, proposal show / subagent_jobs status retrieval routes, verbatim seal, round-1 review fixes incl. rune-advance livelock, seal-failure markers, 8MiB durable cap).",
+  "labels": ["context-loss","harness","proposals","subagents"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T18:20:00.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "d08b01de-5d2d-5356-92e9-e9ea7ea057cc",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented via supervised dispatch (working test of the 0.217.0 supervision stack) and pushed as PR #419 (branch feat/okcl-paged-reports, commit ae234908). New internal/reportpage (rune-safe byte windows, pages concatenate exactly); reports sealed VERBATIM at all sites (worktree meta, container meta.json, continue/fork, job records); envelopes carry head + result_total_bytes/offset/limit/next_offset; proposal show gains report_offset/report_limit; subagent_jobs status gains result_offset/result_limit; trimResult restricted to errors/notes. Found+fixed real bug: BackgroundCompletionEnvelope bypassed setReport. Parent added the parity doc-inventory entries (reportpage in code-organization.md + AGENTS.md). Full gates green on real tree. Dispatch note: dev hit turn_budget once (continued), and its own report came back capped at ~4KB — the exact bug it was fixing.",
+      "created_at": "2026-11-25T21:32:52.000000000Z"
+    }
+  ]
+}

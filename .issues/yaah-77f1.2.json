@@ -1,0 +1,76 @@
+{
+  "id": "yaah-77f1.2",
+  "title": "agent: recover tool panics into an error end, publish start+end for never-started and middleware-stripped calls, stamp turn id on tool events (yaah-77f1 child 7)",
+  "description": "Slice B, child 7 of yaah-77f1 (engine hardening). Sequence AFTER child 3 (persisted outcome): both edit the ToolStartEvent / ToolEndEvent emit sites in internal/agent/agent_dispatch.go, and the statuses child 7 publishes must be the enum child 3 defines. Related: yaah-4nsi (write the declaration to the trace at start) sits on the same seam.\n\n## Problem (verified on main @ 0c7c1d73, 2026-11-28; confirm the goroutine / queue boundaries at the sites named before changing them)\n\n1. Tool panic. internal/agent/agent_dispatch.go executes the tool and builds ToolEndEvent (the `evt := &events.ToolEndEvent{` literal) after the call returns. The only recover() in internal/agent is in lifecycle_teardown.go; there is none on the dispatch path. A panic inside a tool therefore unwinds its goroutine and takes down the process, and the debounced persist (internal/agent/persist.go) loses rows. Confirm the goroutine boundary, then recover at it and convert the panic into the same shape a returned error produces (status error), so views and persistence see an ordinary failed call.\n2. Never-started calls. Calls dropped by queue cancellation are persisted (the assistant message carries the tool_calls) but publish no ToolStart / ToolEnd, so views either show nothing or leave a Running block for the sweep. Publish a ToolStart followed by a ToolEnd carrying status cancelled, through the same PublishMustDeliver path, so a view renders the call as cancelled and the loss ledger from yaah-ol3r has nothing to reconcile.\n3. Middleware-stripped calls. Same for calls removed by pipeline middleware before execution: publish start + end(cancelled), or document in the report why a different status is more honest. Make the choice explicit.\n4. Turn id. Stamp ToolStartEvent / ToolEndEvent with the run's turn id (message rows already carry turn_id; grep turn_id in internal/agent and internal/memory/migrate.go). Additive field; views may ignore it.\n\nMust preserve: Key is composed at the emit site (internal/agent/toolcall.go, yaah-do2y); do not move or recompute identity. Ends strictly before Done. Exactly-once pairing per executed call. PublishMustDeliver for tool events.\n\n## Tests (named, table-driven, next to the code)\n\n- A tool whose Run panics: the process survives, a ToolEndEvent with status error is published, the tool result row is persisted with status error, and the loop continues to the next turn.\n- A call cancelled in the queue publishes start + end(cancelled) exactly once, with a Key that cannot collide with any executed call's Key.\n- A call stripped by middleware likewise (or the documented alternative), with a test pinning whichever status is chosen.\n- Both tool events carry the run's turn id, equal to the turn id on that run's message rows.\n\nOut of scope: TUI rendering of the new statuses beyond what the existing state machine already does (Error / Interrupted), persistence schema (child 3), ACP / web projection (child 4).\n\n## Constraints\n\n- Work only in your dispatch worktree. Do not commit, push, open PRs or touch the tracker.\n- Branch basis is origin/main. Read before editing; follow existing style; gofmt.\n- Every claim in the report carries a file:line anchor you read, and separates VERIFIED from ASSUMED.\n- Gates before reporting: `gofmt -l .` (empty), `go build ./...`, `go vet ./...`, staticcheck, and the affected package tests (internal/agent, internal/agent/events, internal/tui and its transcript package). Report exact commands and results.\n",
+  "acceptance_criteria": "1. A panic inside a tool ends that call with status error; the process and the loop continue, and the result row is persisted (epic AC7).\n2. Queue-cancelled and middleware-stripped calls each publish exactly one start and one end with an honest status and a session-unique Key; no view is left with a Running block for them.\n3. ToolStartEvent and ToolEndEvent carry the run's turn id, additively; the exhaustive-events test stays green.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T17:32:25.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T20:17:22.000000000Z",
+  "started_at": "2026-11-28T19:36:41.000000000Z",
+  "closed_at": "2026-11-28T20:17:22.000000000Z",
+  "close_reason": "Landed: PR #492 merged 2026-11-28T20:15:24Z as 8c5d7992 (squash; final head 25683701 after 1 Robin round: 1 MEDIUM + 1 LOW fixed). Remote branch auto-deleted; local branch and .scratch worktree removed.",
+  "labels": ["harness","observability"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T17:32:25.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-4nsi",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-28T17:32:25.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-77f1",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-28T17:33:14.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-77f1.1",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "8f03eac8-23ca-5de6-8795-cdba1cf898f5",
+      "author": "Gregory Buchenberger",
+      "text": "Unblocked: child 3 (yaah-77f1.1) landed as 4c0f31ba. Start this off main at 4c0f31ba or later. Input from child 3's review you must honour: the status enum is types.ToolOutcome (types/outcome.go); the queue-cancelled case currently publishes no events and persists an error row with content \"cancelled\" (agent_dispatch.go acquire failure returns before any publish; executeAndCollect persists the row), so resume shows a ✗ block where the live view shows nothing — your start+end(cancelled) events close that. Also: the tool runner caps success detail at 8 KiB (substrate.ToolResultMaxBytes) below the loop's 20 KiB cap, relevant if you add a truncation fixture.",
+      "created_at": "2026-11-28T17:58:09.000000000Z"
+    },
+    {
+      "id": "c6553ad9-ce63-5bc3-88a7-1470e4b3de3f",
+      "author": "Gregory Buchenberger",
+      "text": "Started. Basis origin/main @ 410626c3 (v0.230.3) via delegate base_ref, so the owner's checkout stays untouched; orchestrator operating in a scratch worktree .scratch/wt-child7 (branch wt/child7-base). Impact check before dispatch: the seam (agent_dispatch.go, agent_truncation.go, events.go, toolcall.go, turn.go, agent_tools.go, tui/proxy.go) has zero diff since 4c0f31ba; the 15 commits since (jsonrpc extraction, textclip, ACP lifecycle, MCP framing, SSE bounds) do not touch it. Brief amendments carried in: (1) a second recover() now exists in internal/agent at pipeline/consolidate.go:101 (compaction middleware, not the tool path); (2) broker MustDropped accounting now exists — rely on it, no second mechanism; (3) Duration assertions must use a delayed fake (Windows 15.6ms tick, yaah-9pch). Scope also includes making the TUI live view render a cancelled end as Interrupted so live and resume agree.",
+      "created_at": "2026-11-28T19:36:39.000000000Z"
+    },
+    {
+      "id": "42b5d987-7b2c-5f47-910b-16d78ca41b4d",
+      "author": "Gregory Buchenberger",
+      "text": "PR goatherdai/yaah#492 opened from 7487791e (branch feat/tool-engine-hardening, basis origin/main 410626c3; 19 files +300/-41). Developer dispatch completed within budget (stop_reason completed, 7.5 min) via delegate base_ref origin/main; its sandbox saw two cmd/yaah workflow-listing failures that do NOT reproduce on the clean basis or after the change in the orchestrator's worktree (dispatch worlds lack local-only state). Orchestrator gates so far: gofmt clean, go build, go vet, 8 affected packages green; full suite + staticcheck running. As built: executeTool = the one recover on the tool path (dispatch goroutine, wraps Registry.Execute); publishNeverStarted for queue-cancelled calls (same key as the executed path, Outcome cancelled, row cancelled); Step.StripCall/TakeStrippedCalls + publishStrippedCall for middleware-stripped calls (error for refusals via ToolFailedMsg, cancelled for the inline-limit drop via new ToolAbandonedMsg; ordinal spent from toolIDGen so keys cannot collide); TurnID from toolCallScope(ctx) on both events; TUI ToolEnd.Interrupted + Block.SealState settle a cancelled end as Interrupted at all three sites. ACP/web unchanged for cancelled ends (child 4). Focused 10-question review + Robin + CI pending.",
+      "created_at": "2026-11-28T19:46:49.000000000Z"
+    },
+    {
+      "id": "a1d5d0e8-bfbb-5def-8c93-ba1b18cf4138",
+      "author": "Gregory Buchenberger",
+      "text": "Rebased #492 onto main c1c0a306 (v0.230.5) after a CONFLICTING state: #488 (\"one stripCalls owner\") reshaped the same seam. Merge design: stripCalls now owns removal + synthesized row (with the decision's status: error by default, cancelled for the inline-limit drop) + the stripped-call record via unexported recordStripped; my public Step.StripCall is gone, so \"recorded as stripped but still dispatched\" is unrepresentable. Head 08ac6ba1, MERGEABLE. Independent review (10 questions, pre-rebase) had no blockers: fixed docs/architecture.md event rows (TurnID, \"ok, error or cancelled\"), publishNeverStarted ResultBytes, panic(nil) + deferred-panic test pins; verified trace pairing after a recovered panic is complete (capture is in PostTool), TurnID is non-tautological via the DB, keys cannot collide. Follow-ups: ACP/web/REPL live views render a cancelled end as failed/completed and the trace capture records success:false — filing as a discovered-from bead. Full suite + staticcheck on 08ac6ba1 running.",
+      "created_at": "2026-11-28T19:56:07.000000000Z"
+    },
+    {
+      "id": "5bbb328d-cffc-5fd7-9816-3a4d2bc47960",
+      "author": "Gregory Buchenberger",
+      "text": "READY FOR OWNER REVIEW. PR goatherdai/yaah#492 head 08ac6ba1 (rebased onto main c1c0a306, MERGEABLE). CI GREEN on all three legs first try (macOS 2m54s, ubuntu 6m1s, windows 9m5s; run 46183680136). Local gates on the same head: gofmt/build/vet/staticcheck clean, go test -count=1 ./... 93 ok / 0 fail. Independent review complete, all findings fixed or filed (follow-up yaah-77f1.3: ACP/web/REPL live views + trace capture for cancelled ends). Robin did not run (conflict blocked its workflow at open; not re-invoked per owner preference). Landing method this round: developer dispatched with base_ref origin/main (owner checkout untouched), delta landed via the proposal's explicit 19-file list into a scratch worktree, proposal discarded; a mid-PR conflict with #488 was merged by making stripCalls the owner of removal + row + stripped-call record. On merge: close this bead, update the epic roster (line 7), then ASK the owner before filing/starting children 4–6 (child 4 gated by yaah-1115 / yaah-2s41).",
+      "created_at": "2026-11-28T20:05:36.000000000Z"
+    },
+    {
+      "id": "1cfb744d-569e-597e-a580-c86a92f8f8b2",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 1 on #492 (head 08ac6ba1): 1 MEDIUM + 1 LOW, both verified and fixed in 25683701. MEDIUM: an empty refusal reason is a legal strip, so a stripped call could publish ToolEndEvent{Outcome: error, Error: \"\"} and the live TUI (settling from Error alone) rendered the refused call as a success while its row said error. Fixed at both ends: publishStrippedCall falls back to a non-empty Error (\"tool call refused\") for every consumer that reads Error, and the live view now settles from Outcome first (Error is the fallback for an outcome-less end) — the last text-inference on the end path. Pinned by TestPublishStrippedCallNeverEmitsAnEmptyError and TestErrorOutcomeWithEmptyErrorRendersError. LOW: docs/architecture.md event rows and the tui_history.go comment described the events as execution-only and cancelled as unwritten; corrected. Threads replied + resolved. Full suite + staticcheck on 25683701 running; CI watch ci-492-r3 armed.",
+      "created_at": "2026-11-28T20:10:50.000000000Z"
+    }
+  ]
+}

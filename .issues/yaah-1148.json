@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1148",
+  "title": "fetch_to_file: download to disk without flooding context",
+  "description": "webfetch dumps the response body into the context window; downloading a binary or large artifact floods it. Add fetch_to_file that streams a URL to a workspace path with a size cap and reports only size+checksum.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:22:05.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:15:29.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/274",
+  "labels": ["file-tools"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T05:09:40.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1612",
+      "type": "parent"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "id": "yaah-uwgz",
+  "title": "Workflow host Runtime.Block race aborts runs spuriously (\"returned with no completable attempt\") — recurring CI flake",
+  "description": "Recurring pre-existing flake in the workflow host runtime, observed twice on 2026-11-30: (1) PR #568 ubuntu CI leg failed TestPromptRenderBudgetPinsTheHandleBoundary/under_the_budget_dispatches_full_text (internal/workflow/host/host_test.go:349); (2) local full-suite -shuffle=on gate failed TestBenchSpecOrchFanoutRunsFromTheDocument (cmd/yaah/workflow_bench_spec_test.go:164). Both abort with the SAME runtime_error: \"Runtime.Block returned with no completable attempt\" (host.Runtime.Block / store wake sequence). Both pass on retry (the bench test 10/10 under -shuffle=on; the ubuntu leg green on gh run rerun --failed), so it is a timing race, not a deterministic defect — but it is recurring and CI-visible. The Block/store wake mechanism (internal/workflow/host/host.go: storeSeq/seenSeq/wake channel, Block consumes store generations) has a window where Block returns nil with no completable attempt and the scheduler treats it as a runtime_error abort. FIX: investigate the Block/store/cancel race (a completion landing between Completed check and Block arming, or a cancelled handle's wake consumption) and make Block's nil-return contract hold under concurrent store/cancel; add a stress test (count=N under -race/-shuffle) that pins it. Evidence: PR #568 run 46339856969 ubuntu; .scratch/test-tjjk2.log. Out of scope for the loader/verdict PRs; filed so the recurring CI flake is tracked rather than rerun-and-forgotten.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-30T03:02:56.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T07:21:40.000000000Z",
+  "started_at": "2026-11-30T03:14:10.000000000Z",
+  "closed_at": "2026-12-02T07:21:40.000000000Z",
+  "close_reason": "Merged as PR #633 (squash 724d1598). Root cause of the recurring 'Runtime.Block returned with no completable attempt' CI flake (#568/#569 ubuntu+windows, local -shuffle gate, dax8 macOS leg): the driver consumes stored envelopes OUTSIDE Block — the commitHead top commit and clearOrphanItem's drain — but only Block/Cancel advanced seenSeq, so an envelope landing while the driver was off-Block left a stale wake that the next Block reported as news nobody could act on, and the driver aborted a healthy head. FIX 1 (d36fce21): host.Runtime.Completed consumes the wake generation of every envelope it reports, so every removal path observes the completion through the door before dropping the attempt. FIX 2 (bf5c3a5d, Robin r1 HIGH — a hang Robin caught that the subagent review missed): the deadline polls (timedOut/nextDeadline) also read Completed, so an envelope landing between the head check and those polls could retire its own wake and strand a completed head on a channel nothing would close; commitHead now re-samples the head after the last poll through a shared commitIfComplete helper before arming Block. Pins: TestBlock_ObservedCompletionDoesNotLeaveStaleWake + TestBlock_CoarseConsumeAbsorbsOtherPendingWake (door, both fail on the pre-PR door); TestCommitHeadResamplesHeadAfterDeadlinePolls (driver-level, a runtime modeling consume-on-read; fails on the pre-PR driver for BOTH the no-re-sample and re-sample-too-early orderings — run ends cancelled by its own context while parked in Block). Robin r2 sharpened the ordering pin (poll counter, 4th read) and fixed a comment overclaim; suggestion applied. Stress: -race -shuffle count=10 host, count=3 internal/workflow/..., count=5 on the two tests the flake aborted — green. All 5 threads resolved; CI green on ubuntu/macos/windows. Follow-up bead yaah-wcem filed: abandonHead pops without Cancel, so one genuine door error can cascade the abort onto the next head via the abandoned attempt's late wakable envelope.",
+  "labels": ["harness-ergonomics","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-30T03:03:15.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "6b40625c-8a22-518e-a625-74274c24c22e",
+      "author": "Gregory Buchenberger",
+      "text": "Escalated to a fix: this race flaked CI 4+ times (ubuntu #568, windows #568, windows #569, local -shuffle gate), each a different test but the same \"Runtime.Block returned with no completable attempt\" abort; all pass on retry. Dispatched developer bg-4 (base_ref origin/main) to find the precise race window across host.Block/store/Cancel + the exec driver poll loop, reproduce with a -race -shuffle stress test, fix the nil-return contract, and pin it. Reran the failed windows jobs on #568/#569 in the meantime.",
+      "created_at": "2026-11-30T03:14:23.000000000Z"
+    }
+  ]
+}

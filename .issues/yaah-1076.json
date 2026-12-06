@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1076",
+  "title": "subagent_jobs wait/status can never return the sub-agent output, and timed_out is an invented undocumented status",
+  "description": "internal/tools/subagent_jobs.go:170 invents status \"timed_out\" (not in jobs.BackgroundJobStatus constants running|completed|failed|cancelled, and not in subagent_jobs.md), while the stored job stays running so the read-back is a lie about the registry. jobs.BackgroundJobStatus carries no result field, so a completed wait returns no work product either — the model must rely on a follow-up message it may already have consumed.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:20:09.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:15.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/71",
+  "labels": ["doc-drift","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:28.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    }
+  ]
+}

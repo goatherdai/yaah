@@ -1,0 +1,24 @@
+{
+  "id": "yaah-oop5",
+  "title": "edit tool refuses a one-element edits[] array with \"oldString or edits[] is required\"",
+  "description": "Calling `edit` with a single-entry `edits[]` array is rejected with `oldString or edits[] is required`, i.e. the tool does not see the array it was given. Passing the same edit as top-level `oldString`/`newString` works.\n\nRepro: `edit(filePath=..., edits=[{oldString: \"...\", newString: \"...\"}])` → error `oldString or edits[] is required`. Retry with `oldString`/`newString` at top level → succeeds.\n\nImpact: the batch form is the natural shape for one edit, and the failure message points at the wrong thing (it claims neither was supplied when one clearly was), so an agent that follows the message tries the same call again instead of switching forms. Every agent using `edits[]` of length 1 wastes a turn.\n\nFix shape: treat a one-element `edits[]` as equivalent to the top-level pair; and when the array is present but rejected, say why (e.g. \"edits[] accepted only on `patch`\" or \"empty edits[] after filtering\").",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T20:50:08.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T20:15:22.000000000Z",
+  "started_at": "2026-11-29T20:00:14.000000000Z",
+  "closed_at": "2026-11-29T20:15:22.000000000Z",
+  "close_reason": "One-element edits[] already worked; fixed the two real failure modes: a single edit object is now normalized to a one-element array, and a supplied-but-empty edits names its own problem instead of claiming nothing was supplied. Regression tests added.",
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T20:50:21.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

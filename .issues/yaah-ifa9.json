@@ -1,0 +1,26 @@
+{
+  "id": "yaah-ifa9",
+  "title": "main broken: stray closing brace in anthropic.go:471 from #644 merge — repo-wide build failure (released in 0.260.0)",
+  "description": "origin/main does not compile. internal/providers/anthropic.go:470-471 has a doubled closing brace:\\n\\n\\treturn u.String(), true\\n}\\n}\\n\\nThe second } is stray — `go build ./cmd/yaah` fails with \\\"syntax error: non-declaration statement outside function body\\\" at 471. Introduced by d5da6b15 (PR #644, fix(providers): list models for Anthropic-mode providers, yaah-0cks); release 0.260.0 (af756271, #649) landed on top, so the broken state is released. Working tree matches origin/main exactly (git diff empty) — this is committed content, not local WIP. Likely a merge-conflict-resolution artifact: #644's CI presumably ran on a pre-merge head.\\n\\nDiscovered while rebuilding binaries after the #648 merge (yaah-szyp cleanup). Fix is one character: delete the stray brace, then go build ./... + go test ./internal/providers. Blocks every build from main, including local binary installs.",
+  "acceptance_criteria": "go build ./... succeeds from main; go test ./internal/providers green; a release or hotfix commit lands removing the stray brace; binaries rebuildable.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T04:08:39.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-04T04:11:00.000000000Z",
+  "started_at": "2026-12-04T04:08:51.000000000Z",
+  "closed_at": "2026-12-04T04:11:00.000000000Z",
+  "close_reason": "Hotfix merged via PR #651: stray closing brace at anthropic.go:471 removed; main builds again. Binary rebuilt and installed.",
+  "labels": ["hotfix","main-breakage","providers"],
+  "comments": [
+    {
+      "id": "d0656d67-0295-5bf4-8677-51db8ddd4901",
+      "author": "Gregory Buchenberger",
+      "text": "Hotfix shipped as PR #651 (a3da3dd1, branch hotfix/anthropic-brace-ifa9): one deleted line, go build ./... + go test ./internal/providers green. Robin requested, CI watch armed. Working binary rebuilt from the hotfix and installed to ~/.local/bin/yaah (build target is the ROOT main package — `go build -o bin/yaah .` — not ./cmd/yaah, which is package yaah, a library; building it yields an ar archive). On merge: close this bead, delete branch, rebuild from clean main.",
+      "created_at": "2026-12-04T04:10:25.000000000Z"
+    }
+  ]
+}

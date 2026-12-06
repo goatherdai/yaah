@@ -1,0 +1,25 @@
+{
+  "id": "yaah-1j2d",
+  "title": "tui: windowed transcript painting + compaction stubs (yaah-30t6 T2, root cause)",
+  "description": "Track T2 — the root-cause fix for yaah-30t6 on the current tview architecture. (1) Fix the tview newline-boundary mis-parse (pinned in internal/tui/append_render_test.go) so text and reasoning appends take the incremental append path instead of full SetText. Prototype against the T0 sim-screen bench. (2) Windowed painting: paint only the last N items plus an 'older messages' seam marker; lazily backfill older items when the user scrolls to the seam (hermes pattern: slide ~12 items per commit). Keeps paint cost O(viewport) while preserving deep scrollback. (3) Compaction reconciles the view (issue AC 3): on CompactionDoneEvent collapse pre-compaction items to a one-line stub and rebuild prompt anchors. Note: prompt anchors remain estimates here; exact row positions arrive with T3.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-26T20:27:04.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-27T00:32:55.000000000Z",
+  "started_at": "2026-11-26T23:33:29.000000000Z",
+  "closed_at": "2026-11-27T00:32:55.000000000Z",
+  "close_reason": "Closed",
+  "labels": ["performance","tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T20:27:04.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-ya8y",
+      "type": "blocks"
+    }
+  ]
+}

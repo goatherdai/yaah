@@ -1,0 +1,12 @@
+{
+  "id": "yaah-vei6",
+  "title": "Background dispatch completion envelope reports stop_reason=completed when the sealed proposal says max_tokens",
+  "description": "Repro (billy repo, 2026-12-06, dispatch bg-2 golang-developer): the model's final message was cut at the output token limit mid-plan ('Now I'll write the full implementation in one batch.', 52 bytes, zero files written). The background JOB COMPLETION envelope reported stop_reason:'completed' with no partial flag, while proposal show on the same dispatch's sealed proposal correctly reports stop_reason:'max_tokens'. The completion envelope thus presents a cut fragment as a finished deliverable — the tv32 honesty class on the background lane (sibling of yaah-2aba transcript-field gap). The proposal seal had the truth; the job completion path lost it. Fix shape: the background completion envelope must derive stop_reason/partial from the same runner-stop classification the seal uses, not from 'a final message exists'. Evidence: bg-2 envelope (status:proposal, stop_reason:completed, result_total_bytes:52) vs proposal:1796547549144744455:1 show (stop_reason:max_tokens, no files).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-06T09:04:52.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T09:04:52.000000000Z"
+}

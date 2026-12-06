@@ -1,0 +1,25 @@
+{
+  "id": "yaah-v7ce",
+  "title": "Supervision fix-pinning gaps: Inject-after-MarkReturned, failing-Apply abort, CancelGeneration mismatch unit test, srl6 residual claim window",
+  "description": "Follow-up from the 2026-11-26 verification sweep that closed the ten 2026-11-24 redirect/revert bugs: the fixes are real in code but four gaps remain.\n\n1. yaah-o3e0 residue (unpinned): no test asserts Registry.Inject returns ErrNoRun after MarkReturned (registry.go:548-568). registry_test.go:667 only pins in-flight clearing.\n2. yaah-tgz5 residue (unpinned): no test exercises a FAILING revert Apply — grep for \"partially reset|revertFailed|live revert failed\" in *_test.go is empty, and internal/sandboxfake/state.go:69-101 has no injectable Apply-failure hook. A revert of the revertFailed branch (task_runner.go:1236-1249) would leave the suite green.\n3. yaah-74zs residue (unpinned): CancelGeneration's generation-mismatch refusal (registry.go:513-539) has no direct unit test — covered only transitively via runner adoption tests.\n4. yaah-srl6 residue (behavioral): the halt-wins break (task_runner.go:1176-1178, 1195-1197) and the revert-failure break (:1247-1248) exit WITHOUT ConsumeRedirectOrClose, leaving the generation registered and unclosed until UnregisterGeneration (:1289, with a trace write at :1285 widening the window). Registry.Redirect consults closed+generation but not returned, so a redirect claimed in that interval is reported as starting a successor and then silently discarded — structurally identical to the original srl6. Fix shape: close the generation on those breaks too, or have Redirect consult a sequence-level ending flag.\n\nDesign note from the sweep: at the supervision layer these invariants are enforced at CALLERS, not in the registry primitive (Redirect checks neither Redirectable nor returned) — every new caller must supply the checks.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-26T21:06:38.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T07:30:35.000000000Z",
+  "started_at": "2026-11-29T07:26:56.000000000Z",
+  "closed_at": "2026-11-29T07:30:35.000000000Z",
+  "close_reason": "All four gaps addressed on worktree branch vibe/v7ce-supervision-fix-pinning (from origin/main 507a4559): (1) Inject-after-MarkReturned pinned by TestRegistry_InjectAfterMarkReturnedRefused; (2) sandboxfake.ApplyHook added mirroring ExecHook, failing-Apply revertFailed branch pinned by TestTaskRunner_LiveRevertFailedApplyEndsWithoutSuccessor (error wraps the Apply failure, no successor loop, scope unregistered); (3) CancelGeneration generation-mismatch refusal pinned directly by TestRegistry_CancelGenerationGenerationMismatch; (4) srl6 residual fixed per the bead's first fix shape: new Registry.CloseGeneration closes the current generation at the top of the end-of-sequence teardown before the interventions trace write, so a Redirect claimed in the break-to-unregister gap is refused with ErrNoRun instead of silently dropped; pinned by TestRegistry_CloseGenerationRefusesRedirect. Full go test ./... green (93 pkgs), vet/staticcheck/gofmt clean. Not yet merged to main.",
+  "labels": ["follow-up","supervision","testing"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:08:30.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1",
+      "type": "parent"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "id": "yaah-1080",
+  "title": "todowrite accepts any status string; unrecognised status silently drops the item from every count",
+  "description": "internal/tools/todo.go (Execute): the schema declares a status enum but Execute never validates it, so \"done\"/\"blocked\"/\"in-progress\" is stored verbatim and counted in nothing. The summary then reads \"3 total, 0 completed, 0 in progress, 0 pending\" — a self-contradicting string that looks like a successful write, and downstream renderers meet a status they have no case for.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:20:11.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-29T10:14:32.000000000Z",
+  "closed_at": "2026-11-29T10:14:32.000000000Z",
+  "close_reason": "validTodoStatus/validTodoPriority reject unrecognized values at write time; silent-drop premise gone.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/67",
+  "labels": ["silent-failure","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:25.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "314c9d5c-a3a7-59d9-8e1a-8d9b8d31ffb8",
+      "author": "Gregory Buchenberger",
+      "text": "Staleness audit 2026-11-29 (at 06c8c44b, v0.236.0): fixed. internal/tools/todo.go now enforces validTodoStatus and validTodoPriority at write time ('todowrite: todo %d has invalid status %q; valid values: …'), so an unrecognized status can no longer silently drop an item from every count. Remaining nuance is deliberate: 'cancelled' is excluded from the three status counters but included in len(items) total. Referenced from yaah-dax8, whose description cited this gap — that citation is now stale and dax8's own claims were re-verified as current.",
+      "created_at": "2026-11-29T10:13:32.000000000Z"
+    }
+  ]
+}

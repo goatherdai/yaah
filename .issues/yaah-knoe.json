@@ -1,0 +1,12 @@
+{
+  "id": "yaah-knoe",
+  "title": "review surfaces: one shared sealed-diff appendix leaf (tools + workflow door + dispatch marker)",
+  "description": "Panel warn ×3 on yaah-xex7 Fix A: internal/tools/review_panel.go reviewDiffAppendix is a near-verbatim second copy of internal/workflow/host/diff.go sealedDiffAppendix (header, marker literal, 512 KiB cap, empty-diff sentence), coupled only by a prose comment; internal/dispatch/report.go:116 is a third spelling of the marker. A marker/route/cap change must be mirrored across packages with nothing to fail if missed. FIX: extract one shared leaf (reportpage already owns the bounded+total+marker+route vocabulary; MarkerNamed is the canonical label source) consumed by both review surfaces; add a tools test asserting cap and marker equal the host's. Also fold in the related info nit: the reviewer pre-dispatch check len(diff)+len(brief) ignores instruction/framing overhead, so a passing check can still render a pass prompt slightly over 1 MiB — the fold has a post-render guard, the five passes do not; the 'every review prompt stays inside it' comment overstates the guarantee.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-06T19:15:07.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T19:15:07.000000000Z"
+}

@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1075",
+  "title": "subagent_jobs wait ignores the caller context — a cancelled turn still blocks up to 300s",
+  "description": "internal/tools/subagent_jobs.go:166 executeWait discards its ctx parameter and derives from context.Background(), so user abort, parent deadline or jail teardown cannot interrupt a wait; the tool spins until the 300s schema max even when the job was already cancelled by that abort.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:20:08.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:17.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/73",
+  "labels": ["tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:29.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    }
+  ]
+}

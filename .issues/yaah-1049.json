@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1049",
+  "title": "feat(permissions): per-binding read/write grants compiled to multi-root confinement",
+  "description": "# Per-binding permission grants compiled to multi-root confinement\n\n## Context\n\nShepherd declares authority in the signature: `repo: GitRepo`, `May[GitRepo,\nReadOnly]`, `May[GitRepo, ReadWrite]`. Unannotated parameters carry no ambient\nwrite authority, and the annotations lower into multi-root confinement rules.\n\nyaah has no signature DSL. A sub-agent is granted one `ReadWrite` root — its\nisolated worktree. Adjacent axes were narrowed since the audit (per-role tool\nbelts, egress postures, argument-aware danger, Workspace-only FS access via\n`yaah-lvsj`), but there is still no per-binding, multi-root filesystem compile.\nThis is the largest conceptual divergence left.\n\n## Plan\n\n1. Decide the surface: role/dispatch config plus tool declarations, or a\n   DSL-ish annotation layer. It must survive tool registration; do not make the\n   registry responsible for filesystem knowledge (see `yaah-lvsj`).\n2. Compile declarations into confinement roots with rights (RW/RO) and\n   deny-by-default for undeclared paths. Unknown or non-existent roots fail\n   loudly rather than widening.\n3. Support read-only roots, including the parent repo or `.git` where a role\n   needs read but not write. Today the single root cannot express that at all.\n4. Refuse what the platform cannot enforce rather than silently narrowing or\n   widening; advisory runs record exactly which grants went unenforced.\n5. Tests: RO root write denied, RW root write allowed, undeclared path denied,\n   disjoint multi-root, Linux and Windows parity, advisory honesty.\n6. Document the model in `docs/configuration.md` and the sub-agent prompt\n   guidance.\n\n## Acceptance\n\n- A role can declare two roots with different rights and the jail enforces the\n  difference on Linux and Windows.\n- Undeclared paths are denied, never implicitly granted.\n- The config surface rejects unknown roots and unsupported rights at load time.\n- No role gains write authority through tool registration alone.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:19:54.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:32.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/97",
+  "labels": ["epic","parity","permissions","security","shepherd"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:42.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-871",
+      "type": "parent"
+    }
+  ]
+}

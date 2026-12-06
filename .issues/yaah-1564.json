@@ -1,0 +1,15 @@
+{
+  "id": "yaah-1564",
+  "title": "feat(workflow): call subworkflows with registry and depth limits",
+  "description": "## Problem\n\nReusable subworkflows are useful, but file-path includes are a path-traversal\nand versioning risk.\n\n## Scope\n\n- `call` node: `workflow`, `params`, `max_depth`.\n- Named subworkflow registry plus an explicit `--workflow-root`.\n- Path containment checks; no `./sub.yaml` escapes.\n- Depth limit and call-graph cycle detection in validation.\n- Budget/fan-out expansion includes call expansion.\n- Tests for traversal, depth, and parameter passing.\n\n## Design\n\n- Registry allowlist, not free-form paths.\n- A called workflow is validated and resolved like the root.\n- `max_depth` is bounded and enforced by the validator and runtime.\n- No implicit network or filesystem access from a called spec.\n\n## Acceptance Criteria",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "created_at": "2026-11-12T13:41:31.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-23T01:07:16.000000000Z",
+  "closed_at": "2026-11-23T01:07:16.000000000Z",
+  "close_reason": "landed in 27b76179 (call subworkflows); exec/call.go + registry; GH #14 closed",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/14",
+  "labels": ["architecture","area-exec","orchestration","phase-p2","security","settlement","workflow-dsl"]
+}

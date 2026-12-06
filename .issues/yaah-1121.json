@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1121",
+  "title": "acp: add direct unit tests for ctrl.go, approval.go, protocol.go and util.go",
+  "description": "Test coverage in internal/acp/ is uneven. server_test.go (689 LOC, 17 tests) and view_test.go (158 LOC, 6 tests) exist and drive the server through in-memory JSON-RPC pipes, which is good. But:  - internal/acp/ctrl.go has no dedicated test; only planEntries is covered (from view_test.go:144). forwardCtrl and forwardOne are untested. - internal/acp/approval.go has no direct test; requestPermission is only exercised indirectly through server_test.go. toolKind and permissionTitle are untested. - internal/acp/protocol.go has no round-trip marshal/unmarshal tests for the wire types. - internal/acp/util.go has no direct test; truncate (rune-safe, added in 38de6f1) is untested. - cmd/yaah/acp_cmd.go has no test.  Cover at minimum: - forwardCtrl: status/error/fallback/context/todos/continue/done handling and the post-run flush batch ordering - planEntries: todo-to-plan mapping, including the status clamping - toolKind: yaah tool name -> ACP tool kind, including the unmapped fallthrough - permissionTitle and the permission option ids offered - protocol round trips for ContentBlock, sessionUpdate variants, PromptResult stop reasons, and the request_permission result - truncate: rune safety and boundary lengths  Also add the missing server paths: session/cancel for an unknown session id, the session/new cwd-rejection path, and renderPrompt for resource and image blocks.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:21:37.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:09:48.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/29",
+  "labels": ["acp","test"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:02.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1107",
+      "type": "parent"
+    }
+  ]
+}

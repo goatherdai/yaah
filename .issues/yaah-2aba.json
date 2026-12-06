@@ -1,0 +1,22 @@
+{
+  "id": "yaah-2aba",
+  "title": "report continuation increment 2: background-job envelope carries transcript_id, durable consume-once across restart, artifact listability",
+  "description": "Follow-on to yaah-szyp D-lite (PR2, branch feat/report-lane-szyp). Deliberately out of scope there, flagged by the implementing developer:\n\n1. BACKGROUND COMPLETION ENVELOPE GAP: a background report dispatch's completion envelope is built by internal/jobs, so it does not carry transcript_id/transcript_omitted even though the durable fact exists and the foreground envelope names it. The orchestrator must currently learn the id elsewhere. Wire the two fields through the jobs completion envelope (internal/jobs/manager.go result path + subagent_jobs status rendering), keeping the reportpage paging discipline.\n\n2. DURABLE CONSUME-ONCE (increment 2): claimTranscript/consumeTranscript on ProposalRegistry are in-process only (code comment says so) — a restarted session forgets consumption and can replay a spent transcript. Persist consumption as a durable fact and rehydrate it, mirroring the failed_seal ownership filter (failed_seal.go:203-215 session/root-scope pairing).\n\n3. ARTIFACT LISTABILITY (increment 2): there is no enumerator for attempt-transcript facts, so timed-out report artifacts are reachable only by an id the caller already holds. Optionally add a read-only listing (agent surface) of continuable report artifacts with the same ownership filter; decide whether this rides subagent_jobs or a report_* namespace (subagent_jobs is background-only today — see the szyp design probe).\n\nAlso consider the retention decision the probe flagged: transcript facts ride session eviction; if an artifact must outlive its session, it needs an explicit pin.",
+  "acceptance_criteria": "A background report dispatch that times out delivers a completion envelope carrying transcript_id (or transcript_omitted) so continue_from is reachable without a second lookup; a restarted session refuses an already-consumed transcript; open report artifacts are listable through an agent-facing surface.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T02:48:45.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-04T02:48:45.000000000Z",
+  "labels": ["dispatch","follow-on","report-lane","subagents"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-04T02:49:09.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1058",
+      "type": "parent"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "id": "yaah-2s41",
+  "title": "DECISION: promote the persisted trace log to the source of truth; demote messages to a materialization",
+  "description": "Direction to settle before slice C of yaah-77f1 (one replay projection) and before any \"nuke storage\" impulse.\n\n## Evidence (read from ~/.yaah/trace.db, 633 MB, 12 tables)\n- 94,057 path_entries / 94,037 contexts / 94,037 append_intents / 93,356 records / 89,635 record_edges. Records are content-addressed (CHECK(record_id = digest)), causally linked (caused_by_json, record_edges), grouped per owner (path_ref = sess-<id>, path_ordinal contiguous from 0) with frontiers as heads, committed through crash-safe append_intents.\n- schema_ref distribution is a full record of work: 13,907 yaah.execution.created.v1 + 13,907 yaah.execution.started.v1, 13,784 yaah.message.assistant.v1, 8,424 yaah.tool.bash.v1 + 8,423 .applied, 4,319 read, 2,254 grep, 1,940 edit, 1,104 session.context, 986 execution.completed, 934 shepherd2.frontier.owner_cutoff, 781 scope.forked, plus subagent usage/confinement, supervisor decisions, scope discarded, merge proposed, run_output sealed/settled.\n- Tool lifecycles are already paired facts: 22,287 tool starts, 0 `.applied` records without a matching start.\n- evicted_paths = 0, checkpoint_snapshots = 0, materialization_intents = 0: the retention/materialization machinery is modelled and has never run.\n\n## What is NOT there\n- user messages (only yaah.message.assistant.v1) — so the log cannot yet reconstruct a transcript. Tracked as yaah-1115.\n- a provider call id: `call_id` is null on 22,280 of 22,287 tool-start records.\n\n## Proposed direction\nOne truth, two projections:\n1. trace log = what happened (authoritative, append-only, ordered, durable).\n2. messages + FTS + vec = a materialization for model replay and search, rebuildable from the log.\n3. live typed events = notifications over the log for live views, never the storage a view reconstructs from.\nConsequences if adopted: identity comes from the append boundary (77f1); outcome is the `.applied` record rather than a new persisted shape; retention is eviction (see the eviction chore), not deletion; the TUI/ACP/web replay fallbacks get deleted rather than keyed.\n\n## Gates before committing\n1. Can the append identity be surfaced at event-emit time (or does the emit site need restructuring)? [also the one open question inside yaah-do2y]\n2. Can messages/FTS/vec be rebuilt from records alone, given yaah-1115?\n3. What is the ordered-read + subscription API, and its cost at 94k records?\nIf (1) and (2) fail, the direction degrades to \"keep two stores, share one fold\" and slice C proceeds over messages instead.\n\n## Explicitly rejected\nDeleting trace.db as a fresh start. It is the only authoritative record of 286 sessions and already implements the intended design; its size is an unwired-GC problem.",
+  "design": "Slice impact if adopted: B shrinks (read the record, do not add an outcome column), C becomes a fold over the log, D unchanged. Slice A is unaffected either way — it is a view rule plus an identity field.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "decision",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T07:52:13.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T07:52:13.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T07:52:47.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1115",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-28T07:52:47.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-4nsi",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-28T07:52:43.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-77f1",
+      "type": "related"
+    }
+  ]
+}

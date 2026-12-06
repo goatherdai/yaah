@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1081",
+  "title": "question returns an empty successful result on EOF — the question never reached a human",
+  "description": "internal/tools/question.go (defaultQuestionHandler/Execute): when stdin reaches EOF (one-shot with closed stdin, serve/acp-serve, piped invocation, Ctrl-D) scanner.Scan fails, the loop breaks and Execute returns \"\" with nil error. The model sees a successful call with empty content — indistinguishable from \"the user answered nothing\" — and proceeds on a guess. Partial reads (EOF between questions) likewise return unqualified success.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:20:11.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:14.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/68",
+  "labels": ["silent-failure","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:25.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    }
+  ]
+}

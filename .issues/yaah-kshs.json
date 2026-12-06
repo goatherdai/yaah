@@ -1,0 +1,12 @@
+{
+  "id": "yaah-kshs",
+  "title": "tui: in-session session manager behind :session (ACP lifecycle parity)",
+  "description": "Parity audit (yaah-hwwc): the TUI declares :session with no handler — mid-run session list/switch/resume is impossible from the TUI, while ACP exposes the full lifecycle (session/new, list, load, resume, close, delete) and the CLI has a --resume picker at startup only. Design the in-TUI session switcher: list sessions for the cwd (sessioninfo pane data), pick one, close the current session and bootstrap the transcript from the chosen one (SetHistory path). DriverHook seams needed for close/resume. Needs a design pass before implementation.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T23:35:44.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-27T23:35:44.000000000Z"
+}

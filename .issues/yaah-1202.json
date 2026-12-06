@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1202",
+  "title": "ls.md advertises human-readable sizes the tool never prints; ignored-only dirs reported empty",
+  "description": "internal/prompts/tools/ls.md claims \"Shows files and subdirectories with human-readable sizes\" but ls.go listDir never calls Size(). Separately, ls silently hides every commonIgnoreDirs entry, so a directory containing only vendor/ reports \"(empty directory)\".",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:22:38.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:14:00.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/225",
+  "labels": ["doc-drift","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:54.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1069",
+      "type": "parent"
+    }
+  ]
+}

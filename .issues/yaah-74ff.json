@@ -1,0 +1,63 @@
+{
+  "id": "yaah-74ff",
+  "title": "tui: zoom levels for transcript verbosity (output to everything) with a conversation scrollbar",
+  "description": "PLAN.md section \"Activity component\" (the zoom ask). The ask: a keyboard shortcut that smoothly increases and decreases transcript verbosity. Farthest out, the conversation shows only the model's output — a simple timeline leading to the turn's end. Closest in, everything is streamed and visible: tools, bash output, reasoning. The conversation scrollbar shipped as stage 1 (yaah-74ff.1, closed).\n\nRE-AUDITED 2026-11-29 against 06c8c44b (v0.236.0). Remaining gaps, verified:\n- `:verbose` is a dead flag: App.verbose (internal/tui/app.go) is toggled by the CmdVerbose handler (internal/tui/commands.go) but no render path reads it; the config loader still recommends it (internal/config/load.go, the dead `tui:` stanza warning). The narrow dead-knob bug is yaah-ukqp (cross-linked); the zoom feature should give the flag a real meaning or remove it.\n- Ctrl+T expansion NOW SHOWS full raw arguments (PR #497 / yaah-77f1.5: ToolStartEvent.RawArgs → toolblock.SetRawArgs → renderExpanded, capped at 40 lines / 400 runes per line with the dropped count stated). The old \"expansion shows nothing new\" premise is dead for ARGS. Results are still truncated at publish, so RESULT verbosity remains a real gap.\n- Ctrl+R toggles reasoning blocks that exist only after a resume: live reasoning never becomes a block (AddReasoningBlock has no live caller in proxy.go) — it feeds only the fixed 60-rune activity preview.\n\nAcceptance:\n1. Five levels exist; each a superset of the previous; the current level is visible in the UI.\n2. Zoom in/out are one key action each and never block input for more than one throttled frame at session scale.\n3. At level 0 only prompts and model text are painted; streaming at any level paints consistently with that level (no re-expansion mid-stream).\n4. The level survives a restart.\n5. The scrollbar (delivered) stays correct while streaming, while scrolled up, and after a level change.",
+  "design": "Ladder (each level a superset of the one above):\n- 0 Output: prompts and model text only\n- 1 Summary (today): + one-line tool blocks\n- 2 Detail: + dispatch markers, a reasoning line per message\n- 3 Full: + expanded tool args, folded tool output\n- 4 Everything: + full reasoning, raw JSON, unbounded output, event lines\n\nWhat the tree needs (verified at 4010a9de):\n- a per-level filter in emitItem/Format (internal/tui/components/messages/) to replace the per-component toggles;\n- cache keys that include the level - the per-item caches are width-keyed only (internal/tui/app.go:232-252);\n- a level change costs one full reformat, O(transcript) (internal/tui/scroll.go:213-230): fine as a deliberate user action, janky at session scale until windowed painting (yaah-1j2d) lands; the append path must consult the level too, or a stream re-expands;\n- a live reasoning-block path (AddReasoningBlock has no caller on the live path, internal/tui/blocks.go:13);\n- RawArgs and full results retained on the block, or re-read from the spool, for levels 3-4;\n- bindings: the keymap allows Ctrl combos only, C/L/P/R/T are taken, and Ctrl+H/I/J/M are terminal aliases (internal/tui/keymap.go:38-47, input.go:37-42) - pick from the rest and check terminal support;\n- a persisted preference - none exists today;\n- a hand-rolled scrollbar: neither tview v0.42.0 nor tvxwidgets v0.14.0 ships one. T1's paintedLines plus GetScrollOffset() is enough for a one-column thumb, but once painting is windowed the track must be driven by the model, not the TextView buffer.\n\n`:verbose`, Ctrl+T and Ctrl+R then become levels rather than separate flags.",
+  "acceptance_criteria": "1. Five levels exist; each is a superset of the previous one, and the current level is visible in the UI.\n2. Zoom in and zoom out are one key action each, and never block input for more than one throttled frame at session scale (measure with the render gate).\n3. At level 0 only prompts and model text are painted; streaming at any level paints consistently with that level (no re-expansion mid-stream).\n4. The level survives a restart.\n5. A scrollbar shows position and extent, and stays correct while streaming, while scrolled up, and after a level change.",
+  "status": "in_progress",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T00:27:27.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T22:14:00.000000000Z",
+  "started_at": "2026-12-01T22:14:00.000000000Z",
+  "labels": ["tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-27T00:28:19.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-27T00:28:22.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1bxl",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-27T00:28:23.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1j2d",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-27T00:28:24.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-ukqp",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "ee9f9a93-4122-51aa-ae72-290792485b25",
+      "author": "Gregory Buchenberger",
+      "text": "Plan alignment (2026-11-27): the plan's tracking table now says the model-driven scrollbar track needs the T3 line model (yaah-1bxl), not only T2 windowed painting (yaah-1j2d). Ladder levels 0-2 do not depend on it; the scrollbar does.",
+      "created_at": "2026-11-27T00:32:04.000000000Z"
+    },
+    {
+      "id": "f28b8a09-05fe-5b64-b0ef-425d3e8212f9",
+      "author": "Gregory Buchenberger",
+      "text": "Re-audited at HEAD 55667bb4 (v0.250.1) via analyst dispatch; plan written to .agents/plans/tui-zoom-levels-74ff/PLAN.md. Key corrections to the 2026-11-29 design: T3 row model landed — render caches ALREADY key on level (transcript.go:89-100) but Model.level is inert (no Level in colors.RenderCtx); level change is O(window) not O(transcript) (window.go:12, WindowItems=120/WindowRows=2000); scrollbar already model-driven, no work needed beyond anchoring semantics; AC2 harness exists (TestInputEchoDuringRenderStorm). Surviving gaps: live reasoning discarded to 60-rune preview (AddReasoningBlock has no live caller), full results only in spools with no structured SpillPath on ToolEndEvent and no TUI reader, no UI-pref persistence seam, Ctrl+O newly taken. Staging: A core ladder 0-3 + :zoom (absorbs ukqp) + keys; B ui.zoom persistence; C live reasoning block; D SpillPath + spool reader + level 4.",
+      "created_at": "2026-12-01T22:17:25.000000000Z"
+    },
+    {
+      "id": "e828c834-ed3a-51d8-bcf4-e04cdd73bc98",
+      "author": "Gregory Buchenberger",
+      "text": "Stage C LANDED: yaah-ztz5 closed, PR #621 squash-merged as 6acdc898 (main). Live reasoning now streams into one in-place block per thinking phase — Ctrl+R and zoom L2+ work without a resume. Two Robin rounds (round 2: no open issues; both advisory items fixed), every fix mutation-checked, full module 103 pkgs green, CI 3/3. Binary rebuilt: v0.251.1-0.20261202004522-6acdc898169d. Remaining: Stage B (yaah-t1m8, persistence — file-disjoint, can run parallel) and Stage D (yaah-zstk, SpillPath + spool reader + L4 full reasoning — now unblocked by C). Note: origin/main also gained #620 (one-line delegate markers, db4e09ed) during the PR; merged cleanly. Follow-ups filed: yaah-7xrj, yaah-0n5a (multi-phase resume shape — decide with D), yaah-oull, yaah-cacm.",
+      "created_at": "2026-12-02T00:46:51.000000000Z"
+    }
+  ]
+}

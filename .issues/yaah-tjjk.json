@@ -1,0 +1,37 @@
+{
+  "id": "yaah-tjjk",
+  "title": "~/.yaah/themes YAML loader: full color surface incl. markdown, validation, selection seam (Phase 2 of wuny)",
+  "description": "Phase 2 of yaah-wuny (owner end-state): ~/.yaah/themes/<name>.yml defining ALL TUI colors including markdown (MDHeading, RoleColors, ToolColors), with theme selection via config. The Theme struct is the complete color surface; this bead is a LOADER, not a rewrite.\n\nAUDIT from the yaah-wuny review (2026-11-29, symbol anchors):\n- Validation: colors.bgColor silently degrades malformed hex to tcell.ColorDefault (tcell.GetColor behavior) — the loader must validate # + 6 hex digits or reject at load; a typo'd surround_bg would otherwise paint the terminal default silently.\n- Dead knobs: Theme.ToolBg and Theme.CodeBg have ZERO paint sites in the repo; Theme.PinRule has zero readers and internal/tui/components/rule (its only consumer) has no importers — an orphaned package. Decide: wire them or drop them before exposing them as YAML knobs.\n- Light-variant conversation foregrounds: the pane is documented black in BOTH variants, but light foregrounds are dark (Heading #005faf ≈3.2:1 on black — below WCAG AA). Pre-existing, but yaah-wuny turned it into a documented contract; a light-variant conversation palette belongs with the loader work.\n- Theme selection seam: colors.DetectTheme reads env YAARH_THEME (typo — see separate bead); tui.New(version) takes no config; internal/config's tui: stanza was retired with bubbletea and is actively warned against. The loader needs a sanctioned selection/config path.\n- Empty-string sentinels: SurroundBg empty = terminal default (documented, tested); ConversationBg empty guarded at the consumer (falls back to RGB black). The loader should preserve both semantics.\n- Remaining hardcoded colors to absorb: ColorDarkCyan selection backgrounds in pickers/command/question, input.BuildPrompt text style (ColorDefault background — visual check under grey surround), banner.",
+  "status": "in_progress",
+  "priority": 3,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T22:40:51.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T23:24:33.000000000Z",
+  "started_at": "2026-11-29T23:24:33.000000000Z",
+  "labels": ["theming","tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T22:46:18.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-wuny",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "5025c06d-75b6-541e-bea5-31830a407dae",
+      "author": "Gregory Buchenberger",
+      "text": "Taking on the loader fix the pr-from-bead review found. Recovered the released implement proposal from the workflow's release_all retention export (.yaah/goatherd-worktrees/releases/proposal-1796003691312812709-2.release.patch), applied cleanly to branch fix/tjjk-theme-loader off origin/main 6d7c61fa, committed as recovery base a104daeb (10 files +689/−17; the implementation that passed 51 colors/208 config/261 tui tests). Dispatched developer bg-3 seeded at a104daeb to fix: (BLOCKING) the *string absent-vs-present-null conflation — decode colour fields via yaml.Node, reject !!null colour keys with a quoting hint, add scalar/md_heading/map null-shape tests; (LOW) seed the loud tview global in TestLoadedThemeNoColorLeavesTerminalAlone, delete the orphaned components/rule package, drop the redundant 'theme:' error prefix. Scope guarded: light-variant WCAG + picker/banner absorption stay deferred follow-ups.",
+      "created_at": "2026-11-30T02:20:24.000000000Z"
+    },
+    {
+      "id": "b54adf0b-5587-5c9b-a981-0795410b9a7f",
+      "author": "Gregory Buchenberger",
+      "text": "DELIVERED in PR goatherdai/yaah#569 (branch fix/tjjk-theme-loader, commit b68fa2dc), in_progress until merge. Recovered the released workflow proposal, fixed the blocking null hole (yaml.Node-typed colour fields distinguish absent/present-null/value; !!null rejected with a quoting hint; ten mutation-verified null-shape tests) plus the three low items (NO_COLOR loud-global seed, orphaned rule package deleted, redundant error prefix dropped). Full loader: Load/FromName onto builtin base, KnownFields, #RRGGBB validation across scalars/maps/md_heading, NewWithTheme seam, top-level config theme: key, colors config-free, sentinels preserved. CI-matching gate green (gofmt/vet/staticcheck rc=0, go test -shuffle=on ./... 96 ok/0 fail; rule package removal accounts for 97→96). Deferred follow-ups disclosed in docs: light-variant WCAG palette + ColorDarkCyan picker/banner absorption.",
+      "created_at": "2026-11-30T02:32:41.000000000Z"
+    }
+  ]
+}

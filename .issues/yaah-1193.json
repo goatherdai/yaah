@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1193",
+  "title": "skill search has no relevance floor — with an embedder every skill is reported as a match",
+  "description": "internal/tools/skill.go (skillSearch/formatSearchResults): every discovered skill enters matches regardless of score, so \"Found N matching skill(s)\" is just the skill count and the tool never reports a miss (unlike the keyword path which says \"No skills matched\"). An agent asking for a capability that does not exist gets ten skills scored 0.00-0.1 presented as matches. Per-skill embedding errors are swallowed (embeddings[i], _ = emb.Embed) and silently score zero.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:22:32.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:14:07.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/236",
+  "labels": ["silent-failure","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:03.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1070",
+      "type": "parent"
+    }
+  ]
+}

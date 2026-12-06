@@ -1,0 +1,44 @@
+{
+  "id": "yaah-3o44",
+  "title": "dispatch ergonomics: delegate's `supervise:` boolean means revertability posture, not oversight — rename to break the triple-meaning vocabulary trap",
+  "description": "Session audit 2026-12-04 (owner-requested, meta-agent UX review): the word 'supervise' carries THREE distinct meanings on the tool surface — (1) the `supervise` tool (batch tick loop with steer/redirect/revert), (2) the `delegate supervise:` boolean, which actually controls per-dispatch ISOLATION/REVERTABILITY posture (upgrades a shared-lane mutating dispatch to the isolated report lane; refuses unrevertable dispatches under require_reversible), and (3) the session supervision posture. A caller reading `delegate(supervise: true)` reasonably expects 'run this worker under the supervise loop' — it does not do that. This is the worst vocabulary trap on the dispatch surface: the boolean's real semantics (reversibility guarantees) are invisible behind a name that promises oversight.\n\nFix shape: rename the delegate parameter to `revertable` or `isolated` (behavior unchanged), update delegate_schema.go, internal/prompts/tools/delegate.md, docs/sub-agents.md, and the supervision docs; keep the old key as a deprecated alias for one release if cheap. Related: the supervise/supervisor tool-name collision (sibling bead).",
+  "acceptance_criteria": "The delegate parameter no longer shares the word 'supervise' with the batch-loop tool; schema, tool docs, and prompts use the new name consistently (old name accepted as deprecated alias or cleanly migrated); doc-parity gates green.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "chore",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T05:31:04.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-05T20:37:07.000000000Z",
+  "closed_at": "2026-12-05T20:37:07.000000000Z",
+  "close_reason": "Shipped in PR #668, squash-merged 19369b3b. delegate supervise: → revertable: (clean break). CI green all platforms; internal review + Robin r1/r2 all fixed.",
+  "labels": ["dispatch","ergonomics","naming","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-04T05:31:17.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1058",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-04T05:31:16.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-avwl",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "1dde97eb-4f84-56c0-b75b-8427c834a91b",
+      "author": "Gregory Buchenberger",
+      "text": "Owner decision 2026-12-05: rename delegate's supervise: boolean to revertable:, CLEAN BREAK (no deprecated alias — key shipped 2026-11-25 b9edc876, ~10 days old, zero role/skill/workflow references, nothing durable stored it; an alias would teach two names for one knob). Analyst map at a3172188: 19 hand-edited sites in 7 files; wire-only rename (SubAgentParams has no supervision field); the two model-facing refusal strings (delegate.go:673/:717) MUST move with the key or they prescribe a key the strict decoder rejects; isolated rejected (collides with live JSON fields meaning world isolation, false would be a lie); keep runner-level Go identifiers (Supervised, supervisedLane, WithSupervisedDispatch) — layer-correct. Semantics unchanged: tri-state posture override, true on unsupervised session errors, lane upgrade stays a documented defensive guard.",
+      "created_at": "2026-12-05T19:26:46.000000000Z"
+    },
+    {
+      "id": "497d4f54-21f6-5585-98ad-51bb3e83ba0a",
+      "author": "Gregory Buchenberger",
+      "text": "Shipped in PR #668 (with yaah-avwl). Commit 4b52a9ba: delegate supervise: → revertable: (clean break, 9 files). Internal review fix round 1519a281 addressed 1H+1M+5L across both renames (envelope recovery text, living docs, fixture/constant pins, schema-builder invariant, rename-note tool lists, availability claim). Host gates: dispatch 979, tools 1971, supervision 1234, prompts ok. Awaiting CI + Robin r1; merge needs owner authorization.",
+      "created_at": "2026-12-05T19:50:59.000000000Z"
+    }
+  ]
+}

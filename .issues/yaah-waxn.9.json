@@ -1,0 +1,24 @@
+{
+  "id": "yaah-waxn.9",
+  "title": "review panel: first-class in-session surface (workflow_run visibility, delegate include_diff, call registry)",
+  "description": "The shipped code-review-panel is workflow-native but awkward in-session. Three concrete gaps, verified in code (2026-12-06):\n\n1. Registry isolation: the in-session workflow_run tool composes a standalone retained runtime with a FRESH proposal registry, so include_diff refuses a proposal sealed earlier by a session delegate (\"unknown or already-settled id\"). Today the only supported shape is a parent spec that seals the proposal and calls the panel inside one run (as pr-from-bead and the measurement probes do).\n\n2. No include_diff on the delegate tool: an in-session orchestrator fanning out the four built-in reviewer roles directly cannot hand them the sealed diff by id; it must paste diff text into prompts. The workflow-host include_diff feature (yaah-rkmw) has no delegate-tool equivalent.\n\n3. workflow_run passes no call registry: any spec with call nodes is refused via the tool (WF002, nil registry), so pr-from-bead is CLI-only (yaah workflow run --workflow-root workflows) and cannot be launched from a session.\n\nDesired end state: an orchestrator can, from a normal session, seal an implement proposal with delegate and then run the panel against it (workflow_run or delegate), with reviewers receiving the sealed diff by id and the deterministic review_clear gate enforcing the blocking rule.",
+  "acceptance_criteria": "A scripted in-session test seals a proposal via delegate then runs the panel against that id through the workflow_run tool path; the delegate tool accepts include_diff (or an equivalent sealed-diff handle); a call-bearing spec runs via workflow_run; docs/sub-agents.md and docs/workflows.md document the in-session surface.",
+  "notes": "DESIGN NOTE (2026-12-06): the desired end state is a single review belt tool wrapping the panel — args: proposal_id | base_ref | paths + model routing; behavior: fan out the five built-in reviewer roles, fold via the meta role, apply review_clear, and return ONLY the folded verdict/findings/summary + artifact paths. Rationale: the manual in-session alternative makes the orchestrator re-emit all five raw reports as the meta prompt (paying orchestrator-model OUTPUT tokens for the paste, on top of its context), and the raw reports land in orchestrator context. In the workflow these costs do not exist (aggregate templating is Go-side; raw reports stay inside the run). Research support: SWR-Bench multi-review aggregation (consumer gets one superior report; N passes are scaffolding), MARS (the author receives only the meta-review consolidations; consolidating halved tokens vs round-table at equal accuracy), Jain et al. (consumers get a calibrated estimate, not 14 validators raw votes), Aðalsteinsson FP-fatigue (one concise report).\nSCOPE NOTE (2026-12-06): a NATIVE review belt tool implemented on the session dispatch runtime sidesteps gaps 1-2 entirely (it reads the session proposal registry directly and needs no include_diff on the delegate tool) — the workflow-parity items (workflow_run registry, delegate include_diff) then become optional follow-ons for the workflow path. Requirement: the tool must satisfy yaah-waxn.10 (its six internal dispatches must surface in the TUI subagent surface).\nv1 SHIPPED on feat/review-tool (commit 1b31d048): the review belt tool — five passes + meta fold + review_clear in-process, returns only the folded verdict; proposal-only input (owner declined raw-diff for v1); threshold/agreement are code constants, not model-settable; TUI treatment matching other tools (review color + icon). Workflow-parity items (workflow_run registry isolation, delegate include_diff, call registry via workflow_run) split to their own bead; this one closes with the tool as the amended end state.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-06T08:19:17.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T09:14:51.000000000Z",
+  "closed_at": "2026-12-06T09:14:51.000000000Z",
+  "labels": ["ergonomics","harness","harness-ergonomics","review","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-06T08:19:17.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

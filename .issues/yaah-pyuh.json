@@ -1,0 +1,20 @@
+{
+  "id": "yaah-pyuh",
+  "title": "Container revert: attach the per-dispatch sibling container world's sandbox to the supervision scope (Reversible can be true in container sessions)",
+  "description": "Residual 1 of yaah-04fp, cheaper path (medium confidence, needs ownership proof + owner decisions). Per-dispatch sibling container worlds ALREADY exist: openDispatchWorld (internal/dispatch/dispatch_container.go:63-131) creates a sibling container seeded from the session's captured state (Capture → Apply → SetBaseline); the croft adapter implements Capture/Apply/ReleaseState. A sibling world is by construction a single-writer substrate — exactly the ownership property revertOwnsSandbox (runner/revert.go:22-24) looks for. But the supervision scope is built from opts.workspace (task_runner_opts.go:234-240), and subAgentSandbox returns nil for any opts.workspace != nil (scope.go:37-39), so a dispatch with its own isolated container world still reports Reversible: false.\n\nShape: attach the dispatch world's sandbox to createSubAgentScope; extend revertOwnsSandbox to recognize a per-dispatch container world as owned; prove the rewind preserves the parent's in-container work (different world — by construction, but pin it). Converts today's honest Reversible:false into a claim — the ownership proof must be airtight.\n\nOwner decisions needed: (1) rollback boundary = sibling container (existing machinery) vs in-container worktree (new machinery, see sibling bead); (2) wholesale layer rewind acceptable (single-writer world: yes, but it rewinds scratch/build too); (3) cost model: one extra container per supervised dispatch; (4) should require_reversible become satisfiable in container sessions; (5) does the design doc residual close with ANY owned substrate or only literal Shepherd overlay parity.\n\nOpen question not traced: croft Apply of pre-run state safety/cost while the sibling's own container task is live (Capture-pins-a-layer → ReleaseState ordering, dispatch_container.go:81-104).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-05T22:29:18.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-05T22:29:18.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-12-05T22:29:41.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-04fp",
+      "type": "discovered-from"
+    }
+  ]
+}

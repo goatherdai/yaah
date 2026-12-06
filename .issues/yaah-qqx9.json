@@ -1,0 +1,24 @@
+{
+  "id": "yaah-qqx9",
+  "title": "background-job result paging embeds an already-truncated report; only proposal show reaches the rest",
+  "description": "A background sub-agent job reports its full output by embedding the runner report, but the report has already been truncated by the dispatch envelope's head window. The job's `result` therefore carries head + truncation marker, and the marker's advice (\"page it\") cannot be followed on that copy: the further `result_offset` pages of the job record return the same short text. The full report is only reachable through `proposal show` (`report_offset`/`report_limit`), because that reads the sealed artifact rather than the enveloped copy.\n\nRepro (this session): a background review job returned a ~10 KB report; `subagent_jobs status` showed head + byte-count marker; paging with `result_offset` on the job kept returning the truncated text; `proposal show <id> report_offset=4000` returned the remainder verbatim.\n\nImpact: an agent that trusts the marker pages in circles and never sees the findings — the exact failure the marker exists to prevent. Fix shape: either store the full text on the job record (so `result_offset` pages are authoritative), or have the marker name the route that actually works (`proposal show` / `subagent_jobs status` with an explicit note when the job copy is enveloped).",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T20:50:07.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T21:09:04.000000000Z",
+  "started_at": "2026-11-29T20:55:43.000000000Z",
+  "closed_at": "2026-11-29T21:09:04.000000000Z",
+  "close_reason": "Background proposal-lane runners now retain the full sealed report via jobs.WriteFullResult; snapshot heads and ResultPage read that text, so subagent_jobs status result_offset pages reach the report tail instead of cycling through envelope JSON. Regression test pins head + exact page concatenation.",
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T20:50:22.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

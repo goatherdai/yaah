@@ -1,0 +1,20 @@
+{
+  "id": "yaah-lvfg",
+  "title": "dispatch: proposal continue/fork steering prompts carry the same host-absolute-path hazard",
+  "description": "Discovered from yaah-ypqn (PR #530). The delegate prompt rewrite (repoRelativePrompt, internal/tools/delegate_paths.go) does not cover proposal continue/fork steering prompts: they are composed at a different seam (ProposalTool.Execute -> dispatch.ContinueRetainedRun, internal/dispatch/proposal.go ~:309, forwarded in internal/dispatch/retained.go ~:1679). internal/tools imports internal/dispatch, so the helper cannot be called from that site without relocating it to a shared leaf package. The continuation runtime's RepoPath is reachable there, so the repository-identity gate (promptRoot/sameDispatchRepo shape) can be mirrored once the helper lives in a shared leaf. Acceptance: a continue/fork instruction containing a host-absolute path under the world's repo root resolves on first attempt; cross-repo passthrough preserved; regression test at that seam.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T20:08:15.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T20:08:15.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T20:08:33.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-ypqn",
+      "type": "discovered-from"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "id": "yaah-1616.3",
+  "title": "TUI: user-configurable color themes (config-file palettes beyond the two built-ins)",
+  "description": "Today the TUI palette is switchable only via YAARH_THEME=light|dark (colors.DetectTheme) plus NO_COLOR. The dark theme is a synthwave neon palette; the light theme a muted equivalent. Owner wants easy configuration of different color themes (eighties theme direction).\n\nRE-AUDITED 2026-11-29 at 06c8c44b (v0.236.0): no tui.theme config surface exists; DetectTheme is still env-only; colors.Theme remains the single authority and the zero-hex-outside-the-struct contract is intact. Current palette roles include ConversationBorder (muted purple) and Detail (lavender — info-pane data values AND code text). CORRECTION: the earlier field list named PinRule — the pin rule was REMOVED from the TUI in the post-#522 rounds and Theme.PinRule is now a DEAD FIELD with zero readers (cleanup bead filed under this epic). The override schema must NOT inherit it as a phantom key; if the rule ever returns, re-add it deliberately.\n\nDesign sketch (decide at implementation):\n1. Config surface: tui.theme in ~/.yaah/config.yaml — either a named preset (dark|light|<custom name>) or a partial hex-override map applied over a base preset. Partial overrides keep custom themes small.\n2. Precedence: NO_COLOR > YAARH_THEME env (back-compat) > config > default dark. Or config > env — decide and document; env override is useful for one-off runs.\n3. Validation: hex parsing with clear errors (config load already validates); unknown field names warned, not silently dropped (cf. yaah-waxn.2 lesson).\n4. Keep the Theme struct as the only color authority; no new hardcoded hex in components.\n5. Tests: preset resolution, override application, precedence, NO_COLOR, invalid hex refusal; a drift guard that every LIVE Theme field is covered by the override schema (and no dead field is).\n\nAcceptance: a user can define and select a custom palette without rebuilding; the two built-ins remain presets; docs/configuration.md documents the surface.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T09:03:19.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T22:58:42.000000000Z",
+  "closed_at": "2026-12-01T22:58:42.000000000Z",
+  "close_reason": "Landed: 529c265e feat(tui): ~/.yaah/themes YAML loader with full colour surface (yaah-tjjk) (#569) delivered exactly this — config theme key, named presets (dark|light|custom), ~/.yaah/themes YAML palettes merged onto a base. Follow-ups 529c265e→#582→#594→#612 shipped and themed 25 palettes (eighties direction included). No residual: theme switching works from config, not just YAARH_THEME env.",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T09:03:19.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-29T10:15:01.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616.4",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "dbeeeae6-c1ef-5b8c-8134-a31685019700",
+      "author": "Gregory Buchenberger",
+      "text": "Markdown theming surface audit (owner question): transcript.RenderMarkdown -> tviewmd.Render with mdTheme(th) mapping MDHeading[6]/MDLink/MDCodeFG(->InlineCodeFG+CodeBlockFG)/MDQuoteFG/MDHr; InlineCodeBG deliberately ''. These are Theme fields, so the override schema covers them automatically. NOT themeable (tviewmd v0.4.1 has no Theme knobs): bold/italic/strikethrough (style flags, inherit text color), list bullet marker (hardcoded '•'), table header/separator styling, code-block BACKGROUND (Theme has only InlineCodeBG, no CodeBlockBG). Extending those needs upstream tviewmd work. Eighties nicety candidate: dark MDHeading is currently all-cyan x6; a per-level neon gradient would use the existing [6] surface with no library change.",
+      "created_at": "2026-11-29T09:06:04.000000000Z"
+    }
+  ]
+}

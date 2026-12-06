@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1173",
+  "title": "feat(grants): lower world-relative grants onto container dispatch worlds",
+  "description": "# Lower world-relative grants onto container dispatch worlds\n\n## Context\n\n`agents.subagent.grants` is implemented for worktree worlds: RW roots become\n`ConfinementSpec.WritableRoots`, RO roots are omitted so writes are denied, and\nan advisory placement refuses a restrictive set (D10).\n\nA container world refuses the same set:\n`containerRefusal` returns \"per-binding grants are not lowered onto container\nworlds yet\". With `world: auto`, any restrictive grant set forces report\ndispatches back to the worktree; with `world: container` it fails closed. So\nauthority and the container lane cannot be combined today.\n\nThe container boundary is whole-container, not whole-world: the sandbox root is\n`workspace.root` (`/workspace`), and grants are world-relative. Lowering them\nmeans shaping what the container can mount or write under its workdir, not\nreusing the Landlock writable-root rule.\n\n## Acceptance\n\n- Decide and record whether container worlds lower grants (mounts/roots/bind\n  policy) or continue to refuse them.\n- If lowering: RW/RO semantics match the worktree lane (RO writes denied, RW\n  disjoint roots, unknown/escaping paths refused) and are tested.\n- If refusing: state the limitation in D10/the ledger and make the resolver's\n  degradation message name grants as the reason (it already does).\n- `world: auto` + grants has one documented behavior, not an incidental one.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:22:20.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:15:18.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/254",
+  "labels": ["container","grants","parity"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:16.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1055",
+      "type": "parent"
+    }
+  ]
+}

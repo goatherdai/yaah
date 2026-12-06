@@ -1,0 +1,22 @@
+{
+  "id": "yaah-1154",
+  "title": "Stop growing the Loop/agentSession aggregates; document a field budget",
+  "description": "Loop is a ~30-field god struct mixing config, state back-reference, DI seams, caches, generators (types.go:70-168); agentSession is ~50 fields with 5 mutexes (session.go:54-260); LoopBuilder has 30 exported fields. Tolerable at the composition root behind two interfaces, but the pattern must not spread. [audit E8, P-F11]",
+  "notes": "Validation 2026-11-22: cmd/yaah/session.go agentSession now has 78 fields (audit said ~50 and 5 mutexes); LoopBuilder at internal/agent/builder.go:21 has 34 exported fields (audit said 30). Both aggregates grew rather than shrank; a documented field budget is more relevant, not less. Reparented to epic yaah-914.1.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:22:08.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-22T22:16:27.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/270",
+  "labels": ["arch-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-22T22:16:27.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914.1",
+      "type": "parent"
+    }
+  ]
+}

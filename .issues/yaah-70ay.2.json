@@ -1,0 +1,27 @@
+{
+  "id": "yaah-70ay.2",
+  "title": "text: one UTF-8-safe bounded clipping unit; retire ~20 local copies",
+  "description": "The same cut-to-boundary-and-mark logic is reimplemented in ~20 places across 15+ packages: internal/tools/substrate/truncate.go:41,55,73; internal/agent/pipeline/pruner.go:645,656; internal/providers/apierror.go:81; internal/agent/llm/repetition.go:427; internal/agent/message_cap.go:87,102; internal/supervision/render.go:607; internal/agent/supervision/feature.go:37; internal/agent/supervision/snapshot.go:371; internal/tools/recording.go:610; internal/acp/util.go:30; internal/memory/stats.go:149; internal/memory/schema.go:66; internal/observability/trace.go:452; internal/wake/engine.go:319,328; internal/dispatch/denials.go:84; internal/workflow/validate/schema.go:244; cmd/yaah/trace.go:587, sessions_show.go:149, repl_loop.go:209. Drift is already visible: cmd/yaah/trace.go:591 byte-slices s[:maxLen-3] (splits runes and panics below 3) and internal/dispatch/denials.go:81-83 documents it must NOT use substrate.TruncateAt because that marker starts with a newline. Cannot just reuse substrate: internal/parity/import_boundary_test.go:24-34 bans agent-to-tools imports. Introduce a dependency-free leaf package (e.g. internal/textclip) with Head/Tail, byte- and rune-budget variants, and caller-supplied markers so the view-vs-dropped marker taxonomy at substrate/truncate.go:10-34 survives. Coordinate with yaah-1068, which covers the narrower tool-result truncation policy.",
+  "acceptance_criteria": "Exactly one boundary-cut implementation; every listed caller delegates; table tests cover ASCII, 2/3/4-byte runes, cut exactly at a rune start, cut mid-rune, max<=0, max>=len, invalid UTF-8, and a marker longer than the budget; utf8.ValidString asserted on all outputs; a guard test asserts no new utf8.RuneStart cut loops outside the package. Land as 2 PRs: (1) leaf package plus tests, (2) caller migration sweep.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T18:12:28.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T19:08:31.000000000Z",
+  "started_at": "2026-11-28T18:28:33.000000000Z",
+  "closed_at": "2026-11-28T19:08:31.000000000Z",
+  "close_reason": "Landed via PRs #478 (textclip package) and #479 (caller migration + drift guard), including review fixes.",
+  "labels": ["architecture","dedup","refactor","text"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T18:12:28.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-70ay",
+      "type": "parent"
+    }
+  ],
+  "estimated_minutes": 480
+}

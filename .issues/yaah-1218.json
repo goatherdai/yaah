@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1218",
+  "title": "acp: implement authenticate and advertise authMethods",
+  "description": "internal/acp/server.go:416-418 always rejects the authenticate method ('authenticate is not offered'), and internal/acp/protocol.go:88-91 defines AuthMethod as a placeholder struct that is never populated - authMethods is always an empty array in the initialize response.  An empty authMethods array is the spec-correct way to say 'no auth required', so this is not broken. It only becomes a gap when a client is configured to authenticate.  Decide and implement: - if yaah stays unauthenticated, drop the dead AuthMethod type and the authenticate branch so the surface is honest - if yaah gains auth, implement the authenticate method and populate authMethods in the initialize response  Whichever way this goes, the answer must be documented in docs/acp.md and reflected in the initialize response.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:22:47.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:49.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/210",
+  "labels": ["acp"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:42.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1107",
+      "type": "parent"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "id": "yaah-8gxg.2",
+  "title": "Reshape makeTaskRunner into outer-sequence and inner-run",
+  "description": "Restructure makeTaskRunner so an outer segment owns the scope, steer channel, quiesce signal and registration and the defers run once at the end of the whole sequence; an inner per-run segment runs a fresh loop on the same scope and runs the full post-run accounting block per run without tearing down between runs. Return only the final run result and accumulate usage across runs. Addresses findings 1, 4, 5, 9.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Greg Buchenberger",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-11-24T03:39:54.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-11-24T04:33:28.000000000Z",
+  "started_at": "2026-11-24T03:54:38.000000000Z",
+  "closed_at": "2026-11-24T04:33:28.000000000Z",
+  "close_reason": "Closed",
+  "labels": ["redesign","subagents","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-24T03:39:54.000000000Z",
+      "created_by": "Greg Buchenberger",
+      "depends_on_id": "yaah-8gxg",
+      "type": "parent"
+    }
+  ]
+}

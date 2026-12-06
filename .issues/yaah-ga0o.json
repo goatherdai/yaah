@@ -1,0 +1,12 @@
+{
+  "id": "yaah-ga0o",
+  "title": "First-rate web tools: webfetch parsing pipeline",
+  "description": "Make yaah's web tools first-rate. Today webfetch strips HTML with regexes: the default markdown format is identical to text (no headings/links/tables preserved), there is no main-content extraction, no charset detection, UA yaah/1.0 gets blocked by CDN front doors, and results die at the 8 KiB tool cap with no recovery path (the loop spill only holds the already-truncated result).\n\nPlan (analysis 2026-06):\n- P0 fetch hygiene: browser-compatible UA, charset sniffing via golang.org/x/net/html/charset, single 429 Retry-After retry.\n- P1 parsing pipeline: add JohannesKaufmann/html-to-markdown/v2 (v2.5.2, MIT, active) + go-shiori/go-readability (active, untagged — pin pseudo-version). x/net/html DOM parse, content-type routing (JSON/XML verbatim), readability main-content extraction with full-DOM fallback, real markdown conversion (commonmark + table + strikethrough plugins, WithDomain for absolute links), metadata header (title/byline/published), real text format.\n- P2 large-page recovery: webfetch returns full converted output instead of 8 KiB tool cap so the loop spill + read offset/limit becomes the paging path; documented exception in internal/tools/result.go policy.\n- P3 http tool polish: share P0 fixes; JSON pretty-print candidate.\n\nConstraints: envelope parity gate requires internal/prompts/tools/webfetch.md to match behavior; new direct deps need justification the stdlib cannot cover (HTML5 parsing + markdown emission + readability scoring qualify); no chromedp/headless browser (single static binary + sandbox story).",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "epic",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T14:02:56.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-04T14:02:56.000000000Z"
+}

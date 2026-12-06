@@ -1,0 +1,28 @@
+{
+  "id": "yaah-ul4w",
+  "title": "background delegate completions do not wake the session",
+  "description": "Background sub-agent dispatches (delegate with background:true) complete but deliver no wake message to the session. Observed for bg-1 (yaah-i5k8) and bg-2 (yaah-dgkh): both sealed proposals, but the operator had to nudge the session to retrieve the results. The watch tool's predicate fires DO deliver (a [WATCH] wake arrived for pr369-bot-reviews), so the delivery path exists for watches but not for background job completions. Current workaround: poll subagent_jobs list/status/wait for the job id.",
+  "design": "Investigate the background-job completion delivery path vs the watch fire path: the latter delivers a wake and the former does not. Likely a missing hook/notification when a background dispatch reaches a terminal state.",
+  "acceptance_criteria": "A delegate(background:true) completion delivers a wake carrying job_id, status, result, and proposal_id without operator intervention, so the session can settle the proposal (or read the report) directly.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberger@gmail.com",
+  "created_at": "2026-11-23T02:19:34.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T22:48:46.000000000Z",
+  "started_at": "2026-11-29T22:32:54.000000000Z",
+  "closed_at": "2026-11-29T22:48:46.000000000Z",
+  "close_reason": "Background job completions now invoke a session wake hook that renders the completion envelope and routes it through deliverWake (typed WakeEvent + idle-turn request), with followupCh as the fallback when no session hook is installed. Added a manager-level hook test.",
+  "external_ref": "observed-during-yaah-i5k8-yaah-dgkh",
+  "labels": ["dispatch","harness"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:09:55.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

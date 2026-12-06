@@ -1,0 +1,26 @@
+{
+  "id": "yaah-89m6",
+  "title": "subagent_jobs list returns every finished job's result body — about 13 KB for three jobs",
+  "description": "`subagent_jobs` with action `list` is the way to discover job ids and the pending count, but each job snapshot carries the bounded head of its result once the job is terminal. With three finished dispatches (analyst 5.4 KB report, code-reviewer 8.4 KB, developer 2.5 KB), one `list` call cost about 13 KB of context just to confirm `pending: 0` (v0.222.1, 2026-11-26). The cost grows with every finished job in the session, so a long session that dispatches dozens of workers pays it on every lookup.\n\n`status` already reads a result with `result_offset` / `result_limit` paging, so the body is available on demand.\n\nFix: `list` returns compact rows (id, role, description, model, status, still_running, duration_ms, world, result_available, result_total_bytes) and omits `result`. `status` remains the way to read a result; an opt-in flag can serve callers that want the head inline.\n\nNeighbouring open beads on the same tool: yaah-1075, yaah-1076, yaah-1191, yaah-1559.",
+  "acceptance_criteria": "- `list` output contains no result bodies for terminal jobs; each row reports `result_available` and `result_total_bytes`.\n- `status` still returns the paged result head.\n- Ten finished jobs with 4 KB results: a `list` response stays under 3 KB.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T02:34:58.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T21:09:02.000000000Z",
+  "started_at": "2026-11-29T20:55:46.000000000Z",
+  "closed_at": "2026-11-29T21:09:02.000000000Z",
+  "close_reason": "subagent_jobs list now projects compact rows (metadata + result_available/result_total_bytes) and omits result bodies; status keeps the paged head. Added a ten-job/4 KiB test proving the list stays under 3 KiB and updated the tool doc.",
+  "labels": ["dispatch","ergonomics","harness","subagent"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-27T02:35:20.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

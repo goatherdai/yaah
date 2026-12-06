@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1030",
+  "title": "retained.md: stop asserting worktree unconditionally",
+  "description": "internal/prompts/retained.md (lines 3/20/28/53) says \"worktree\" unconditionally; the dispatch world can be a per-dispatch container (RetainedRuntime.World / WorldForRole / ContainerWorlds; config world: auto|worktree|container). Make per-lane wording for discard/release. Also reconcile with tools/delegate.md on where report roles run: retained.md says isolated worktree always, delegate.md says zero-tool roles run on the shared workspace — delegate.md is the accurate one (internal/agent/subagent/lane.go DispatchLaneFor).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:19:43.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:46.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/118",
+  "labels": ["doc-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:55.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1069",
+      "type": "parent"
+    }
+  ]
+}

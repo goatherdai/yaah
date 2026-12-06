@@ -1,0 +1,23 @@
+{
+  "id": "yaah-dwx5",
+  "title": "Trial bd no-db JSONL-only mode in a scratch clone (git-tracked issues validation)",
+  "description": "Cheap parallel validation while billy is designed/built (owner decision 2026-12-06). In a SCRATCH CLONE of yaah (never the live repo): set no-db: true in .beads/config.yaml, un-ignore .beads/issues.jsonl, import the full export, git-track the file, and exercise the normal workflow (create/claim/close from two worktrees). Measure: merge-conflict frequency on the single hot file, write latency vs Dolt's ~1s, and whether beads-mcp, hooks, and bd github still function in no-db mode. Expected outcome: validates git-tracked issues as a workflow and demonstrates the single-file merge hotspot that motivates billy's file-per-issue layout. Do NOT flip the live repo's config without explicit owner approval.",
+  "acceptance_criteria": "Trial run in a scratch clone only; findings (merge behavior, latency, MCP/hooks/github compatibility in no-db mode) recorded as a comment on yaah-zon9; live repo config untouched.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-06T08:41:16.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T08:46:29.000000000Z",
+  "closed_at": "2026-12-06T08:46:29.000000000Z",
+  "close_reason": "Migrated to the billy repo's own tracker: billy-e73.1 (child of billy-e73, goatherdai/billy).",
+  "dependencies": [
+    {
+      "created_at": "2026-12-06T08:41:22.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-zon9",
+      "type": "parent"
+    }
+  ]
+}

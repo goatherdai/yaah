@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1171",
+  "title": "Version and command-name consistency",
+  "description": ".agents/skills/yaah-dev-loop/SKILL.md says \"Go 1.25+\" (tracked file; go.mod requires 1.26.3); docs/shepherd-parity.md states the croft/adapter version pair twice under two naming schemes (:184 prose vs :326-328 table) — point the prose at the table or generate it from go.mod; CONTRIBUTING.md says CI runs bare \"staticcheck ./...\" but CI runs go run honnef.co/go/tools/cmd/staticcheck@latest ./... plus go test -shuffle=on and a 3-OS matrix; its branch-naming rule (\"no type prefixes\") contradicts observed feat and fix prefixes in use — verify with git branch -a and fix the rule or the practice. Also registerServeTools is defined in cmd/yaah/serve_tools.go, only called from serve.go (AGENTS.md dev-loop section).",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:22:18.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:15:20.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/258",
+  "labels": ["doc-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:19.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1037",
+      "type": "parent"
+    }
+  ]
+}

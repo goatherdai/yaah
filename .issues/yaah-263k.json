@@ -1,0 +1,15 @@
+{
+  "id": "yaah-263k",
+  "title": "Janitor J2+J3: reclamation mode + doctor integration",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-19T23:47:27.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-19T23:47:44.000000000Z",
+  "started_at": "2026-11-19T23:47:44.000000000Z",
+  "closed_at": "2026-11-19T23:47:44.000000000Z",
+  "close_reason": "J2+J3 complete: janitor run (reclamation, dry-run/force, single-flight) + doctor integration. PR #329."
+}

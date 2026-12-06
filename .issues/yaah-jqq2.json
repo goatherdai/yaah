@@ -1,0 +1,22 @@
+{
+  "id": "yaah-jqq2",
+  "title": "Squash-merge during an in-flight review fix round silently orphans the later commits",
+  "description": "A PR under active review has two writers moving independently: the author pushing fix rounds, and the owner merging. A squash-merge takes whatever the branch held at that instant and silently strands everything pushed after it. There is no conflict, no error, and no notification — the work looks merged and never lands.\n\nObserved on yaah-witj / PR #428 (2026-11-26). The PR merged at 17:41Z. Three fix commits existed:\n- 98e099cd at 17:27Z — before the merge, landed in main\n- 02e7b149 at 17:59Z — after, ORPHANED\n- faed727b at 18:08Z — after, ORPHANED\n\nRound 1 of the review fixes reached main; round 2 did not. Two of the three orphaned items were tests closing mutation-verified coverage gaps (the rehydrated and continuation routes for the base_ref spelling) plus a six-place doc correction to prompt text the orchestrator reads when choosing a settlement verb — i.e. exactly the kind of change that is invisible in normal use and only shows up later as a wrong decision or an unexplained basis.\n\nRecovered by cherry-picking both commits onto a fresh branch off the new main and opening PR #430. Clean pick, gates green.\n\nWhy it is easy to miss: GitHub's branch view reports the original commits as \"unmerged\" for a squash-merged PR anyway, because a squash creates a new commit and the originals are never ancestors of main. So the benign structural case and the real lost-work case look IDENTICAL in the UI. The only reliable discriminator is a CONTENT diff of main against the branch, or grepping main for a specific artefact of the last fix.\n\nThis is a workflow/tooling gap, not a defect in the base_ref increment itself.",
+  "acceptance_criteria": "Documented mitigation exists and is followed: (1) check PR state before pushing a fix round; (2) content-diff main against the branch after any merge; (3) a stated policy on merging while a fix round is in flight. Ideally the \"fix round in flight\" state is visible to the owner (a PR label or a comment posted at dispatch time, not only at completion).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-26T18:48:43.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-26T18:48:43.000000000Z",
+  "labels": ["git","process","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:09:49.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

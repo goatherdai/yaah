@@ -1,0 +1,31 @@
+{
+  "id": "yaah-w4yy.3",
+  "title": "M2 - Root scope per work unit",
+  "description": "M2 - Root scope per work unit.\n\nAdd CreateWorkUnitRootScope(mgr, workUnitID, W) wrapping CreateRootScope with owner wu:<id>, producing scope:wu:<id>. Make the resume reattach lookup take an explicit owner ID; session roots keep scope:<sessionID>. Teach supervision reaper/batch that work-unit roots are non-target and must be spared. Wire ordering: buildWorkspace -> recovery -> create/attach work unit, root worktree, root scope -> wireDispatchPosture -> buildDelegateTool.\n\nFiles: internal/agent/runner/scope.go, internal/agent/supervision/{batch.go,reaper.go}, cmd/yaah/wiring_stages.go.\n\nAcceptance: two work units in one process get distinct root scopes and baselines; resume reattaches the same work-unit scope.\n",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T20:41:01.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T21:11:03.000000000Z",
+  "started_at": "2026-11-28T21:05:34.000000000Z",
+  "closed_at": "2026-11-28T21:11:03.000000000Z",
+  "close_reason": "Explicit root-scope owner seam (CreateRootScopeWithOwner), CreateWorkUnitRootScope with wu:<name> IDs, resume reattach, distinct baselines. RootScopes set protects work-unit roots in Batch, Reaper and Service. Tests + full gates green. Session wiring of work-unit creation is deferred to M3 where the retained runtime is bound.",
+  "labels": ["dispatch","phase1","work-units"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T20:41:01.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-w4yy",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-28T20:41:07.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-w4yy.2",
+      "type": "blocks"
+    }
+  ]
+}

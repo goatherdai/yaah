@@ -1,0 +1,21 @@
+{
+  "id": "yaah-4frt",
+  "title": "Budget-exhaustion handoff contract: structured .scratch/HANDOFF.md before a dispatch dies",
+  "description": "Observed live: a dispatch working a 10-finding review round hit its turn budget with gates red and all edits inside a scratch git clone; the salvage worked only because the agent happened to write a thorough final report naming paths. That was luck, not contract. Optimal: the worker role response contract gains a budget-exhaustion clause — on the harness's remaining-budget warning, before running out, write .scratch/HANDOFF.md (files changed vs basis, how to reproduce the working state, gate status, findings addressed vs remaining, exact resume instructions) and make the final report point at it, so proposal continue/fork or parent salvage is a structured cheap resume. Pairs with yaah-pvm8 (no git writes in dispatch worlds) since the handoff file becomes the durable state marker. Acceptance: a deliberately budget-starved dispatch produces HANDOFF.md and a parent can resume from it without reading the transcript.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T23:00:39.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T23:00:39.000000000Z",
+  "labels": ["dispatch","harness","roles"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T23:00:59.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

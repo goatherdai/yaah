@@ -1,0 +1,27 @@
+{
+  "id": "yaah-9ktp",
+  "title": "dispatch: no-write tripwire for burned-exploration sub-agent runs (warn, then fail as no-product-timeout)",
+  "description": "A sub-agent dispatch can burn its entire wall-clock budget on read-only exploration without producing a single write, and the failure taxonomy reports it as a plain `timeout` — indistinguishable from a hang or an under-sized budget, so the operator's reflex (\"raise timeout_seconds / agents.subagent.default_timeout\") is exactly wrong: the run would have kept exploring for another full budget.\n\nObserved 2026-11-24: two consecutive dispatches for `Implement mcp introspection tool` (mimo-v2.6-flash, ~2KB/s streaming) spent 19m59s each making only read/grep/glob calls and zero writes — 33 and 14 tool calls respectively. Trace evidence (stored under ~/.yaah/trace.db, schema `yaah.tool.*` records per scope):\n- `sub-golang-developer-sess-1795540847074840081-1795541578038752982-f81300076b204b22d386953820a8efaf` (24 read, 7 grep, 2 glob)\n- `sub-golang-developer-sess-1795540847074840081-1795542813797706847-e3ac38e014dd5a04f8a29c8db554becb` (14 reads/greps/ls)\n\n~40 user-visible minutes of wall clock, zero product. Same net experience as a hang: the TUI sits on a delegate call, nothing moves, and the eventual \"timeout\" message misdirects toward budget-raising.\n\nProposal — a no-write tripwire in the dispatch/agent loop:\n\n1. **Warn-and-steer (first crossing).** When a sub-agent crosses a configurable threshold (default ~60% of its dispatch budget) with zero mutating tool calls (write/edit/append/patch/mkdir/move/copy/delete/bulk), inject a steering message: \"You have used X% of your dispatch budget with no file changes; move to implementation now.\"\n2. **Early fail with a distinct class (second crossing).** Cross a hard threshold (default ~85%) with still no writes, and cut the run off early with failure class `no-product-timeout` (distinct from `timeout`), so the envelope message says \"the run spent its budget exploring without producing changes\" and `next:` steers to a targeted prompt or a smaller scope — not to a bigger budget.\n3. **Config knob** under agents.subagent (e.g. `no_write_warn_pct`, `no_write_fail_pct`, 0 disables). Default on.\n\nRelated: yaah-a1qn already steers sub-agents to run targeted tests only (parent runs full gates) — this bead complements it on the time axis. Also related: the provider-slowness compounding factor (2KB/s streaming made even 33 read calls consume the full budget).\n",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-11-24T18:22:06.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-11-24T18:22:06.000000000Z",
+  "labels": ["dispatch","shepherd","subagents","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:09:53.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1058",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-24T18:22:06.000000000Z",
+      "created_by": "Greg Buchenberger",
+      "depends_on_id": "yaah-a1qn",
+      "type": "related"
+    }
+  ]
+}

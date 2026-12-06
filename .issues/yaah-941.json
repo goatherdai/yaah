@@ -1,0 +1,21 @@
+{
+  "id": "yaah-941",
+  "title": "Read-only shell via argv allowlist for plan/read-only agents",
+  "description": "Read-only mode currently withholds shell entirely (readOnlyToolNames, internal/agent/tools.go:61-90), so a planning agent cannot run `rg`, `git log`, read-only build inspection, or tests. That is safe but weak; kilocode solves it with a command allowlist (kilocode/agent/index.ts readOnlyBash) and a metacharacter blocklist.\n\nPreferred design for yaah: execute an allowlisted argv without a shell (no metacharacters, redirects, substitutions or pipes by construction), keyed off the tool capability taxonomy, with GateWithheld still authoritative for anything outside the list. Optional config surface: `mode.read_only_shell: {allow: [...], deny: [...]}`.\n\nDepends on yaah-21uk re-keying read-only from the session mode axis to the selected agent.\n\nAcceptance: read-only agents can run a curated command set; metacharacters and shell escapes are impossible (not just blocked); refusals are GateWithheld; tests + docs/features.md Plan-mode section update pinned by doc_inventory_test.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:14:53.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:25.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/176",
+  "labels": ["mode","parity","permissions","security"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:28.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-871",
+      "type": "parent"
+    }
+  ]
+}

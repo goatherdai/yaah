@@ -1,0 +1,64 @@
+{
+  "id": "yaah-k4y9",
+  "title": "tui zoom stage A: core ladder levels 0-3, :zoom command + Ctrl+E/Y, level indicator (absorbs yaah-ukqp)",
+  "description": "Plan: .agents/plans/tui-zoom-levels-74ff/PLAN.md (Stage A). Owner decisions 2026-12-01: Ctrl+E zoom in / Ctrl+Y zoom out; Ctrl+T/R/O stay as per-block overrides layered over the level default; :zoom in|out|0..4 command renames dead :verbose (absorbs yaah-ukqp).\n\nCore work: add Level to colors.RenderCtx (colors.go:12-16) and thread Model.level (transcript.go:196, inert today) through itemTagged (layout.go:185-192) → messages.EmitItem (messages.go:35) → block RenderCtx; per-level whole-item suppression in EmitItem and per-section suppression in toolblock/reasoning renderers; Model.SetLevel(n) = set level + dirtyFull + throttled requestRefresh (O(window) rebuild via layout.go:108/window.go:12 — never loop all items). Caches ALREADY key on level (transcript.go:89-100) — setter without RenderCtx threading is a silent no-op; pin with a test that fails on identical output across levels.\n\nLadder with today's content: L0 prompts+model text only; L1 (default) + one-line tool blocks (= today); L2 + reasoning blocks (resume-only until Stage C) and dispatch markers when present; L3 + expanded args (RawArgs already retained, toolblock.go:170) and folded truncated results. Level indicator on the ACTIVITY row (not info pane — yaah-dqeu is reshaping that).\n\nCommand lockstep: commandNames + DefaultEntries + HandleCommand + takesArg/RequiresArg/Usage together (command.go:48-205, commands.go:97); tests command_test.go:252, help/complete tests; keymap.go:39-56 + input.go dispatch + keymap_test.go. Docs: features.md:11-20, architecture.md:1603 palette prose; fix internal/config/load.go:825 dead :verbose warning. Dead-knob guard test (ukqp AC2): a palette toggle flipping App state no render path reads must fail.\n\nScroll anchoring on level change: tail-follow stays following; scrolled-up keeps top visible ITEM via row_lookup.go. AC2 harness: render_gate_test.go TestInputEchoDuringRenderStorm variant triggering level changes; TestRefreshMessages_SessionScaleRenderBudget must stay green.",
+  "acceptance_criteria": "1. Levels 0-3 exist, each a superset of the previous (sim-screen containment test); level visible in UI. 2. Ctrl+E/Ctrl+Y and :zoom each change level in one action; level-change variant of TestInputEchoDuringRenderStorm passes at session scale; render-gate ratio gate still green. 3. L0 paints only prompts and model text; streaming at any level is consistent (no mid-stream re-expansion). 4. :verbose retired or repurposed; loader warning no longer recommends a dead knob; dead-knob guard test present (ukqp ACs). 5. Scroll anchoring: tail-follow preserved; scrolled-up anchors top item across level change. 6. go test ./internal/tui/... ./internal/config/... clean; vet/staticcheck/gofmt clean; command/help/complete/keymap lockstep tests updated.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T22:19:06.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T23:30:34.000000000Z",
+  "started_at": "2026-12-01T22:19:26.000000000Z",
+  "closed_at": "2026-12-01T23:30:34.000000000Z",
+  "close_reason": "Merged: PR #617 squash bfe05904 on main. Zoom ladder Stage A shipped — levels 0-4 (rung 4 reserved), :zoom replacing dead :verbose, Ctrl+G/Ctrl+N (owner-confirmed swap from E/Y at r2), activity-row indicator, item-anchored scroll. Two Robin cycles, 5 findings, all fixed/resolved; CI 3/3 green on final head 596fbbd4; full suite 11080/0. Branch deleted local+remote.",
+  "labels": ["tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-01T22:19:28.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-74ff",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-01T22:19:35.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-ukqp",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "cf071a53-6f43-517c-b24c-64b98e3b41c2",
+      "author": "Gregory Buchenberger",
+      "text": "Stage A IMPLEMENTED and settled on host tree (proposal select, basis 55667bb4). 22 files: colors.RenderCtx.Level + Level* ladder (DefaultLevel=1=today), Model.SetLevel O(window), whole-item suppression in transcript.itemTagged (L0 prompts+markdown only, L1 drops reasoning), toolblock expansion at Level>=3 with manual Ctrl+T override preserved, :zoom in|out|0..4 replaces dead :verbose (ukqp absorbed, pending merge to close), Ctrl+E/Ctrl+Y accelerators, activity-row indicator (silent at default), scroll anchoring via new transcript.ItemSpan + offset clamp, loader warning fixed, docs features/architecture/tui-components updated. Two product fixes surfaced during completion: (1) anchoring overshoot when zoom-out shortens the anchored item — fixed with ItemSpan clamp, not a test adjustment; (2) complete.go takesArg generalization regressed fully-typed :MODE Enter dispatch — reverted to shipped RequiresArg||CmdModel predicate with comment. HOST GATES: go test ./... 11071 passed/0 failed (224s); go build ./... OK; gofmt clean; vet+staticcheck clean on internal/tui/... and internal/config/.... AC2 pinned by TestInputEchoDuringLevelChanges (175-turn storm, echo budget) + TestZoomKey_IsOneKeyAction; render budget ratio 1.0 warm/cold. L3==L4 equality deliberately asserted as the Stage D marker. Not yet committed/PR'd — awaiting owner go-ahead.",
+      "created_at": "2026-12-01T22:30:04.000000000Z"
+    },
+    {
+      "id": "46abb00b-ac8e-5f17-ad55-ae4e70f6307d",
+      "author": "Gregory Buchenberger",
+      "text": "Internal review round complete: 3 parallel scoped reviewers (engine design / app surface+ACs / test quality). Verdicts: engine coherent (SetLevel single owner, O(window) holds, zero-row handling consistent, dependency direction clean); surface correct (:verbose fully retired, lockstep complete, anchoring order refresh-then-anchor sound); tests strong core with granularity gaps. ALL actionable findings fixed on the host tree: (1 HIGH) indicator AC now asserted on PAINTED cells incl. default-paints-nothing and rung-4 reserved disclosure; (2 MED) override asymmetry documented honestly in zoom.go/features/architecture + toolblock test rewritten as level×manual table pinning forced-expand at full (tri-state deferred to follow-up bead); (3 MED) rung 4 annotated 'everything (reserved)' via LevelName so indicator/:zoom cannot advertise unlanded content (Stage D drops suffix); (4 MED) anchoring clamp subtest now DETERMINISTIC (shrinkCandidate scan: 1 row at summary, >2 at full; sub=2 must clamp to 0) + separate suppressed-anchor fallback subtest, ok==false escape hatch removed; (5 MED) streaming test pins FullRenders exactly +1 across the level flip and fast-path resume after, third-chunk sequence added; (6 lows) per-subtest state reset, sim.Clear before paint, numeric no-op message, startup indicator sync in newApp (Stage B guard), ItemSpan/suppressed/reasoning doc notes, Ctrl+E help + features.md default-rung convention, zoomApp alias removed. Follow-up beads filed: tri-state override + window-budget-of-suppressed-items. Gates after fixes: go test ./internal/tui/... 908/0, gofmt clean, vet clean, staticcheck clean. Skipped deliberately: mechanical row-multiset superset (expanded rendering legitimately rewrites the collapsed row; curated markers encode the real contract).",
+      "created_at": "2026-12-01T22:40:27.000000000Z"
+    },
+    {
+      "id": "bfbe1507-c7b6-5c91-a8ad-ffdb9bfd3272",
+      "author": "Gregory Buchenberger",
+      "text": "Thrown over the wall: PR goatherdai/yaah#617 (https://github.com/goatherdai/yaah/pull/617), branch feat/tui-zoom-74ff, commit 214df168d15dcd8d34af917d1dc1eb27c928d82a (24 files +1370/-25, includes the plan). Robin round 1 requested via /robin issue comment. Watches armed: ci-74ff (3 test legs complete, none pending, head-SHA identity) and robin-74ff-r1 (reviews count > 0). On merge: close yaah-k4y9 AND yaah-ukqp (absorbed), delete branch (verify remote with ls-remote), rebuild, unblock Stages B/C/D (t1m8/ztz5/zstk).",
+      "created_at": "2026-12-01T22:46:30.000000000Z"
+    },
+    {
+      "id": "e09fd9ed-8e61-51c4-8301-940761e335a3",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 1: 2 Medium + 1 Low, all documentation/comment drift (no code defects): architecture.md parenthetical wrongly claimed summary suppresses tool blocks; features.md placed markers at level 2 (they paint from summary, as the superset test pins); ClampLevel comment claimed :zoom clamps numeric args (it validates and refuses). All fixed in e43569c22db43ebd288a89b3912e0c74e8a0f708 (4 files +12/-10, docs/comments only) incl. the same-class claim in zoom.go's header; PR body ladder table corrected. All 3 threads replied + resolved. Round 2 requested (/robin comment 7328605005). Watches: ci-74ff-r2 + robin-74ff-r2 armed on head e43569c2 (old ci-74ff cancelled — head-pinned). CI at r1: ubuntu + windows pass, macos pending.",
+      "created_at": "2026-12-01T22:59:42.000000000Z"
+    },
+    {
+      "id": "b6a072df-a586-5ec3-b6ef-0703cf86376d",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 2: 2 Mediums, both VERIFIED real, both fixed in 596fbbd4e43431d7bfd7323ee8a3836fddc59751 (9 files +53/-32). (1) Ctrl+E/Y collided with tview TextArea editing — Ctrl+E end-of-line (textarea.go:2092), Ctrl+Y REDO (:2313); focus-guard would defeat AC2, so OWNER CONFIRMED swap to Ctrl+G in / Ctrl+N out (both unbound by TextArea); new TestZoomKeys_LeaveEditorChordsAlone pins E/Y pass-through. (2) 'default = exactly pre-ladder rendering' overclaim: reasoning is L2 content per the approved ladder, so DefaultLevel comment, Ctrl+R help, features.md, plan now state the exception; semantics unchanged. Threads replied; resolving. Two-cycle review budget EXHAUSTED — no round 3; merge-readiness goes to owner once CI green on 596fbbd4 (watch ci-74ff-r3 armed with zero-fail clause). CI on prior head e43569c2 was 3/3 pass.",
+      "created_at": "2026-12-01T23:14:35.000000000Z"
+    }
+  ]
+}

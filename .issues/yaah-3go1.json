@@ -1,0 +1,35 @@
+{
+  "id": "yaah-3go1",
+  "title": "tui: widen the activity row - escalations, wakes, agent/mode changes, supervision actions; make the preview level-driven",
+  "description": "PLAN.md section \"Activity component\". The activity row has nine states (internal/tui/components/activity/activity.go), five of them overlays over a base state; the state machine itself is sound and was NOT extended by PR #496 (which added SetDetail/SetBase/syncToolActivity and the rule that SubAgent owns the label when both a tool and a delegate are in flight).\n\nWhat it never shows (re-verified 2026-11-29 at 06c8c44b, v0.236.0):\n- escalations, wakes, and agent/mode changes: each gets a transcript line but no activity state (the HandleEvent cases in internal/tui/proxy.go);\n- usage and todos: pane-only control messages (internal/tui/control.go);\n- supervision actions: no event type exists in internal/agent/events.\nThe reasoning preview is a fixed 60 runes (activity.go previewLen).\n\nAUDIT CORRECTIONS: verbosity plumbing is no longer absent — it is a DEAD placeholder: App.verbose is toggled by :verbose but read by no renderer (see yaah-ukqp). AC3's level-driven preview has a landing zone: wire the real verbosity level (yaah-74ff) into the preview length. The old \"Stopping state tracked by yaah-ny97\" clause is obsolete — no Stopping state exists; the stop path seals with sealInterrupted.\n\nAcceptance:\n1. Each listed event visibly changes the activity row (state, label or preview) and then restores the base state.\n2. No overlay leaks: after the event clears, the row returns to the previous base within the existing restore rules.\n3. Preview length follows the configured verbosity level.\n4. Existing activity tests stay green; new cases cover each added event.",
+  "design": "Add transient overlays, or a one-line \"last N transitions\" tail, for the events above so the row reads as a short timeline rather than only the current state: escalation, wake (with its predicate), agent/mode change, supervision action (once the event exists), compaction result, background job completion. Make the reasoning preview length level-driven instead of the constant 60 so a zoom level can widen it.\n\nKeep the overlay() semantics (depth-1 restore stack) intact. Coordinate the Stopping state with yaah-ny97 rather than adding it here.",
+  "acceptance_criteria": "1. Each listed event visibly changes the activity row (state, label or preview) and then restores the base state.\n2. No overlay leaks: after the event clears, the row returns to the previous base within the existing restore rules.\n3. Preview length follows the configured verbosity level.\n4. Existing activity tests stay green; new cases cover each added event.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T00:27:30.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T10:14:27.000000000Z",
+  "labels": ["activity","tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-27T00:28:17.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-27T00:28:21.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-h5bo",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-27T00:28:35.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-ny97",
+      "type": "related"
+    }
+  ]
+}

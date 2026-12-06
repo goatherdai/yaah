@@ -1,0 +1,40 @@
+{
+  "id": "yaah-9w01",
+  "title": "proposal tool: diff paging, compact bounded list, conflict hunks — hold diff/list/conflict to the report-paging honesty standard",
+  "description": "Consumer audit 2026-12-02 (probes at b62654f1, synthesis on epic yaah-1058). Report paging got the bounded+total+route+marker discipline (reportpage; tv32 class closed for reports); the diff, list, and conflict surfaces were never held to it.\n\nFINDINGS:\n1. HIGH: `list` is UNBOUNDED — listEnvelope (internal/dispatch/retained.go:689-760) embeds per proposal the full changes slice AND typed conflicts/duplicates INCLUDING details excerpts (proposalConflictViewMaxBytes = 4<<10 per field × base/current/proposed ≈ up to 12KiB per conflicting path, proposal_conflict.go:73). N proposals × C conflicts can blow the orientation call's envelope; no compact mode, no list-level total, no truncation marker. Fix: compact default (ids/files/status/basis/drift/conflict kind+paths, no excerpts), verbose opt-in or excerpts only via show; cap total with stated marker.\n2. HIGH: `show` diff clipped at retainedDiffMaxLines=2000 (clipDiff, retained.go:3002-3009) with substrate.DroppedMarker but NO retrieval route — schema exposes report_offset/report_limit only (proposal.go:82-92). A >2000-line diff cannot be judged or re-read through the tool; caller must leave the surface. Last survivor of the yaah-tv32 marked-but-no-way-back class. Fix: mirror the report seam — diff_offset/diff_limit paging over the stored diff (pages carry no marker, concatenate exactly), or marker naming a retrievable route + total line count.\n3. MED: conflict evidence is truncated whole-file excerpts — proposalConflictDetail base/current/proposed (proposal_conflict.go:99-110) via proposalViewExcerpt (:520-537), 4KiB cap, notes \"excerpt truncated\"/\"base too large to excerpt\"; no unified diff, no divergence window, no line offsets, no proposal-vs-proposal diff (proposals array is ids only). For files >4KiB the caller cannot tell whether the divergence lies inside the shown window. Fix: bounded unified diff (base→proposed, current→proposed) or divergence-centered excerpt with line range + explicit in-window/out-of-window flag.\n\nGOOD (preserve): report paging symmetric between proposal show (proposal.go:215) and subagent_jobs status (tools/subagent_jobs.go:124-146) — same reportpage machinery, same fields, head-only markers.",
+  "acceptance_criteria": "A >2000-line diff is fully readable through proposal show via paging with exact concatenation; list output is bounded with a stated marker and a compact default; conflict evidence lets a caller locate the divergence without opening files; tests pin each bound and route.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T02:25:37.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-04T10:13:17.000000000Z",
+  "started_at": "2026-12-04T08:59:58.000000000Z",
+  "closed_at": "2026-12-04T10:13:17.000000000Z",
+  "close_reason": "Shipped: PR #658 squash-merged as 4339b948 — diff paging (reportpage byte windows, diff-labelled marker + route), compact list default + verbose, divergence-centred conflict windows with emitted-byte visibility, workflow door bound (512KiB live under kernel cap). Robin 2/2 dispositioned, CI green, host dispatch 937/937 + workflow/host 93/93.",
+  "labels": ["dispatch","observability","paging","proposal-tool"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-04T02:26:06.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1058",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "66e2605d-008c-544e-adcc-7f82d4c5fac6",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented via subagents (analysis → developer → code-reviewer → fix developer), PR #658 open, head 8be3b499. Diff paging reuses reportpage byte windows (exact concatenation, diff-labelled marker + route, ReviewDiff full, clipDiff retired); list compact default + verbose + counts + route note (skips detail reads when !verbose); conflict divergence-centred window with line offsets. Code-reviewer caught a HIGH (divergence_in_window computed pre-cap) + 2 MED + 3 LOW/NIT — all fixed: flag now computed against emitted bytes via cappedConflictWindow{keptBytes}+windowLineSurvived, capped window states the cut, compact skips attach, details_available tracks changes, doc overclaims corrected. Host: dispatch 937/937, reportpage 16/16, tools invalid-args 18/18, build/fmt/vet clean, doc-parity green. /robin triggered; CI + review watches armed. Scope guard honored: nextVerbsFor untouched (lwkz). Awaiting Robin r1 + CI.",
+      "created_at": "2026-12-04T09:24:00.000000000Z"
+    },
+    {
+      "id": "34dcc32f-930a-545b-8e07-abc7f9c3d89e",
+      "author": "Gregory Buchenberger",
+      "text": "Robin r1 dispositioned (head 8553fa73): the single Medium — ReviewDiff-full left the workflow door's include_diff appendix unbounded — fixed via subagent at the DOOR (sealedDiffAppendixMaxBytes=512KiB, live under the kernel's 1MiB DefaultDiffCap; marker names omitted bytes + proposal show paging route resuming at the cut; ReviewDiff stays full; stale comments corrected; new door regression test). Host workflow/host 93/93, build/fmt clean. Thread replied + resolved; /robin round 2 triggered; CI + review watches armed on 8553fa73. Budget 2/2. Owner directive: after merge, continue with the next two track siblings (yaah-lwkz envelope-honesty, yaah-8esy residue-lifecycle) using the same subagent workflow.",
+      "created_at": "2026-12-04T09:40:20.000000000Z"
+    }
+  ]
+}

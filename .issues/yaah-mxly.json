@@ -1,0 +1,37 @@
+{
+  "id": "yaah-mxly",
+  "title": "Persist full transcript for resume: live keeps scrollback across compaction, resume reconstructs only the compacted state",
+  "description": "Found by Robin round 3 on PR #596 (yaah-i19k): the live TUI now keeps full scrollback across compaction, but resume reconstructs only the PERSISTED state — compaction replaces the active message rows (applyCompactedSummary; state.db deletes/replaces active rows), so pre-compaction scrollback is gone from storage and the resumed record begins at the rollover card. Live and resumed 'human record' diverge for the same session. Documented + test-pinned in tui_history.go as the interim behavior (TestTUIHistory_PostCompactionStateReplaysCardAtHead).\n\nFix shape: persist the full transcript separately from the model-context rows (append-only display log or transcript table), and restore it into TUI history on resume so the resumed session shows the same scrollback the live one kept — with rollover cards at their true positions, not just the head. Considerations: storage growth (the reason compaction rewrites rows), retention policy parity with the TUI's 2000-item bound, ACP/web replay parity, migration for existing sessions.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T01:03:07.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T15:48:16.000000000Z",
+  "started_at": "2026-12-01T14:49:38.000000000Z",
+  "closed_at": "2026-12-01T15:48:16.000000000Z",
+  "close_reason": "Shipped: #604 merged as squash ba61a7ee — display-only transcript_archive captures compaction-dropped rows at the Rebase choke point (archive after delete commits), DisplayHistory prepends archived generations to TUI resume so cards render at true positions via the unchanged projection; History()/ACP stay the model context. Whole-generation retention + session-delete cascade. Robin r1 (ordering bug + redundant index) fixed pre-merge. Two post-merge r2 findings tracked in yaah-q9r4.",
+  "labels": ["compaction","storage","tui"],
+  "comments": [
+    {
+      "id": "784fc9a6-d6f1-5ab6-8ec5-8429434236b8",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented via analyst (architecture map) + developer (proposal applied after orchestrator review), PR #604 on feat/mxly-transcript-archive, head 762f5e7d. Design: archive-on-rebase — transcript_archive table (additive, no version bump) captures the dropped prefix at SessionPersister.Rebase via pure splitDropped (preserved-tail suffix match, idx-excluded fingerprint); DisplayHistory prepends archived generations to the TUI resume path only; History()/ACP unchanged; cards render at true positions via the unchanged projection (prior carrier is itself archived). Whole-generation prune (~4000 rows) + session-delete cascade. Gates: agent 590 -race, memory 255 -race, cmd/yaah 867, parity 13, staticcheck clean. Deferred (documented): ACP/web parity, card metrics headers, TruncateFrom interaction. /robin requested; two-cycle budget. Developer hit budget with one unrun fixture edit — orchestrator applied and verified it passes -race.",
+      "created_at": "2026-12-01T15:05:23.000000000Z"
+    },
+    {
+      "id": "d4b6cfe6-6cd4-5a9d-8bca-6526e8fda830",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 1 (1 Medium high, 1 Low high) fixed in 756b7ee0. Medium: archiveDropped ran before the delete committed, so a failed delete kept live rows AND archived a duplicate copy. Fix: snapshot old rows before delete, archive only after delete succeeds; added delete seam + TestSessionPersister_RebaseDeleteFailureWritesNoArchive (fails delete while old-read succeeds, asserts zero generations). Low: dropped redundant idx_transcript_archive_gen (PK serves the read). Gates: agent 591 -race, memory 255 -race, cmd/yaah 867, staticcheck clean. Threads resolved; /robin round 2 requested — final cycle. Owner clarified greenfield stance: old sessions can be nuked, so no old-session compat needed — confirmed mxly added none (empty-archive fallback is for never-compacted/persistence-off, not migration); pre-existing toolErrorPrefix legacy branch noted as a separate cleanup candidate.",
+      "created_at": "2026-12-01T15:28:07.000000000Z"
+    },
+    {
+      "id": "9000c9a1-e603-5c46-bf47-6fdd406b99ac",
+      "author": "Gregory Buchenberger",
+      "text": "Correction: the post-merge Robin r2 follow-up bead is yaah-dspn (not yaah-q9r4 as guessed in the close reason).",
+      "created_at": "2026-12-01T15:48:37.000000000Z"
+    }
+  ]
+}

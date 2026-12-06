@@ -1,0 +1,20 @@
+{
+  "id": "yaah-1051",
+  "title": "providers: decode array-shaped delta.content blocks; GLM reasoning silently dropped",
+  "description": "zai-glm-5-3 (and GLM models on Mistral generally) stream delta.content as an ARRAY of typed blocks, not a string:\n\n  {\"delta\":{\"content\":[{\"type\":\"thinking\",\"thinking\":[{\"type\":\"text\",\"text\":\"The\"}],\"closed\":true}]}}\n\nproviders.StreamDelta.Content is a string, so parseSSEChunk (internal/providers/stream.go) returns a json.Unmarshal error and SendStream silently `continue`s - the chunk is dropped with no log and no counter. Result: all reasoning text is lost, invisible in the UI and in traces. Text deltas are plain strings, so final answers still render (verified: a live zai-glm-5-3 one-shot replies \"pong\" while emitting zero reasoning).\n\nFix: make StreamDelta.Content accept both shapes - either a custom UnmarshalJSON treating a decoded string as text and\n  * {\"type\":\"thinking\",...} blocks as reasoning (mapping onto ReasoningContent), with text blocks mapping onto Content,\n  * or a json.RawMessage/union type normalized at parse time.\nAlso stop dropping undecodable chunks silently: log/trace them (once per turn, rate-limited) so a future wire-shape change is visible instead of looking like a model with no reasoning.\n\nEvidence: raw SSE captured from POST https://api.mistral.ai/v1/chat/completions {\"model\":\"zai-glm-5-3\",\"stream\":true}.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:19:55.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:31.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/95",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:40.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1057",
+      "type": "parent"
+    }
+  ]
+}

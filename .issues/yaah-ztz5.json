@@ -1,0 +1,40 @@
+{
+  "id": "yaah-ztz5",
+  "title": "tui zoom stage C: live reasoning blocks from ThinkingEvent (in-place mutation)",
+  "description": "Plan Stage C. Today live reasoning is discarded: ThinkingEvent (proxy.go:56-57) → queueThinkingUpdate → activityLine.SetPreview clips to last 60 runes (activity.go:46,182-187); AddReasoningBlock (blocks.go:22) has no live caller — reasoning blocks are resume-only (history.go:100). Add the live path: capture ThinkingEvent into a reasoning block per assistant message, stream updates via the in-place mutation machinery (transcript/mutate.go — same pattern as the e4j8 stop line), keep the 60-rune activity preview as the L0/L1 surface. Enables L2 reasoning line and L4 full reasoning. Live and resume must converge on the same block shape.",
+  "acceptance_criteria": "Live reasoning becomes a block visible at L2+; streamed updates mutate in place (no appended duplicates); resume and live converge on one block shape; 60-rune preview unchanged at L0/L1; Ctrl+R toggles live reasoning blocks; tests on live path + sim-screen rendering.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T22:19:08.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T00:45:35.000000000Z",
+  "started_at": "2026-12-01T23:38:33.000000000Z",
+  "closed_at": "2026-12-02T00:45:35.000000000Z",
+  "close_reason": "Stage C shipped: PR goatherdai/yaah#621 squash-merged as 6acdc898. Live ThinkingEvent deltas → one in-place reasoning block per phase; seal-on-any-non-thinking-event with critical dropped-tail repair; phase-capture coalesced slot; :clear cutoff; suppressed-growth cache invalidation without rebuild; answer-order boundary flush. Live/resume convergence, 60-rune preview unchanged, Ctrl+R + zoom L2+ work live. Two Robin rounds (round 2: no open issues), all findings mutation-checked, full module 103 pkgs green, CI 3/3. Follow-ups: yaah-7xrj, yaah-0n5a, yaah-oull, yaah-cacm.",
+  "labels": ["tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-01T22:19:29.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-74ff",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-01T22:19:26.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-k4y9",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "e9cb1910-3171-5fc0-afab-04c7eff00a3d",
+      "author": "Gregory Buchenberger",
+      "text": "Stage C implemented + reviewed + PR opened. Implementation: ThinkingEvent deltas (verified DELTA at publisher llm/stream.go) concatenate into one block per thinking phase via transcript.UpsertReasoning; seal on any non-thinking event through a critical update (retries once) repairs the lossy coalescer's dropped tail; zero re-wraps while folded OR suppressed; live/resume converge on identical item shape; 60-rune preview untouched. Three scoped internal reviewers: 0 blockers/majors; all minors fixed (clear-phase reset, seal delivery bool, suppressed-growth cost gate, backwards id scan, 6 test pins incl. real dropped-tail repair via saturate(), docs corrections). Mutants killed: seal disabled, snapshot semantics, clear-reset removed, Done seal removed, suppressed gate removed, collapsed gen bump. Full module green twice (103 pkgs, exit 0). Commits 573499a0 + 1da963de on feat/tui-live-reasoning-74ff → PR goatherdai/yaah#621, Robin review requested. Follow-ups filed: yaah-7xrj (preview freeze, pre-existing), yaah-0n5a (multi-phase resume shape), yaah-oull (paintScreen harness FailNow).",
+      "created_at": "2026-12-01T23:59:49.000000000Z"
+    }
+  ]
+}

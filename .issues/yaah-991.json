@@ -1,0 +1,21 @@
+{
+  "id": "yaah-991",
+  "title": "Replace llm string-matching and stderr print with typed sentinel + slog",
+  "description": "llm.isDegenerateStream matches error text (\"streamed response produced no content\", client.go:473-487) - the reword-sensitivity the errorclassify path explicitly eliminated; client.go:314 prints to stderr bypassing the slog convention. [audit E9]",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:21.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:05.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/147",
+  "labels": ["arch-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:12.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914",
+      "type": "parent"
+    }
+  ]
+}

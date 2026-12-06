@@ -1,0 +1,32 @@
+{
+  "id": "yaah-waxn.7",
+  "title": "bash timeout does not bound wall time when the shell spawns children — kill the process group",
+  "description": "# Problem\n\n`bash`'s timeout bounds the *reported* result but not wall time when the\ncommand's shell spawns a child. `exec.CommandContext` kills only the direct\nchild (`sh`); the grandchild inherits the combined-output pipe and\n`Cmd.Wait`/`CombinedOutput` blocks until it exits, so the turn stays pinned\nlong past the limit. The model sees \"timed out after Ns\" but paid much more.\n\n# Evidence\n\n- Found while implementing `yaah-waxn.6`: a test running\n  `sh -c 'sleep 5'` with `timeout: 1` returned at **5.01 s** (test log);\n  `sh -c 'exec sleep 5'` with the same limit returns at **1.00 s**.\n- SigNoz audit `yaah-inm8` (2026-11-29): four spans report\n  `bash: timed out after 30s`; two of them have span durations of **41.5 s**\n  and **43.8 s** — the same excess.\n- `internal/tools/substrate/workspace.go:688 advisoryExec` uses\n  `exec.CommandContext` + `CombinedOutput` with no process group. The\n  confined path (`confinedExec`, line 731) passes `Timeout` into\n  `containment.LaunchConfined`; verify the backend kills grandchildren too.\n  `powershell` has the same shape on Windows.\n\n# Task\n\n- Kill the whole process tree/group on deadline, not just the shell:\n  Unix — `SysProcAttr{Setpgid: true}` and kill `-pid` from a ctx watcher;\n  Windows — a Job Object (or the existing process manager helper, if one\n  already does this for background shells).\n- Apply to the advisory path first (that is what most sessions run), then\n  confirm the confined backends and powershell.\n- Keep distinct-streams and combined-output behavior unchanged; only the\n  deadline path changes.\n- Do not let a timeout with a live child be reported as success.\n\n# Acceptance\n\n- A test asserts `sh -c 'sleep 5 & wait'` (or `sleep 5` without `exec`) with\n  `timeout: 1` returns in ~1–2 s with `ToolTimeoutError`.\n- Same test for the confined path (`internal/tools/substrate` or\n  `sandboxfake`) and for `powershell` where the platform allows.\n- No orphaned children remain after the call (check `ps` / process table in\n  the test or assert the process group is gone).\n- SigNoz spans for timed-out bash calls no longer exceed the limit by more\n  than scheduling noise.\n\n# Why separate from yaah-waxn.6\n\nThe raising of the default and the retry hint are ergonomics; this is a\ncorrectness fix in the workspace exec layer and touches three backends. Per\nthe repo's review-fix policy, it ships as its own change.\n\n# Related\n\n- `yaah-waxn.6` — parent work (default 120 s + override hint), source of the\n  measurement.\n- `yaah-inm8` — trace audit with the over-limit span durations.\n",
+  "notes": "Live evidence 2026-11-29: a bash call running 'yaah workflow validate ... | tail -15' timed out, the shell died, and the child kept spinning in an infinite discovery loop (separate bug filed under yaah-1558) at ~124% CPU for 34+ minutes while tail waited for EOF. This is the orphan mechanism the process-group kill must cover.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T23:31:30.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T01:59:37.000000000Z",
+  "started_at": "2026-11-30T01:52:06.000000000Z",
+  "closed_at": "2026-11-30T01:59:37.000000000Z",
+  "close_reason": "Advisory workspace exec now sets an own process group and overrides exec.CommandContext.Cancel to kill the whole tree on deadline, reusing internal/process's platform split; timeout surfaces as context.DeadlineExceeded, never success. Regression tests cover both workspace Exec and the bash tool with  returning near 1s. Confined backends and powershell are tracked in follow-on yaah-waxn.8.",
+  "labels": ["ergonomics","harness","sandbox","tools"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T23:31:30.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-29T23:31:30.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn.6",
+      "type": "discovered-from"
+    }
+  ]
+}

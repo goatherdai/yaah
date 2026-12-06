@@ -1,0 +1,36 @@
+{
+  "id": "yaah-983",
+  "title": "TUI: sticky prompt handoff double-render — pin engages one row too early (no hysteresis)",
+  "description": "Rescoped 2026-11-26 after the tui-improvements PLAN.md audit: the original ask (in-stream render + scroll-driven pin) shipped 2026-11-04 in commit 1e4c0f11; acceptance criteria 1-4 are delivered (AddPrompt in-stream render helpers_msg.go:101-109; reconcilePromptPin from an AfterDraw hook view.go:130-138; binary search over promptAnchors scroll.go:266-274; seam spacer pinned by TestPromptEchoSeamSpacer).\n\nREMAINING DEFECT (this bead now): the sticky handoff has no hysteresis. The pin engages at startLine <= lineOffset, i.e. while the prompt row is still painted at viewport row 0, so the identical line renders twice (shelf + conversation, two rows apart) for exactly one scroll offset - indefinitely if the user parks there (unchanged-pin early return scroll.go:275-277; resizePromptEcho issues no redraw by design, activity_state.go:55-60). Anchor drift around emoji/CJK widens the window (the only still-valid part of the original design note).\n\nNote: sticky_prompt_test.go:66-79 currently ASSERTS the double-render as expected (\"the stream still holds its own copy\") - the fix must flip that expectation, and that test failing is the proof the fix landed. Fix shape: pin only once startLine < lineOffset, accepting a one-row gap; regression test should follow the paint-time SimulationScreen idiom (sticky_prompt_test.go:242-271).",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:17:17.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-29T10:14:38.000000000Z",
+  "closed_at": "2026-11-29T10:14:38.000000000Z",
+  "close_reason": "Prescribed hysteresis fix shipped: transcript.PinFor pins only strictly above the viewport top; TestReconcilePromptPin_Rules cites yaah-983 and asserts the corrected behavior.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/155",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:08:30.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "69448c81-17b8-5427-b7eb-9c34bc9f2954",
+      "author": "Gregory Buchenberger",
+      "text": "STALE — audit finding from the tui-improvements PLAN.md audit (2026-11-26 @ 9919b80f). The \"Current behavior\" this bead describes (OnSubmit calls SetCurrentPrompt, question never renders in the stream) was superseded BEFORE this bead was filed: the in-stream render + scroll-derived pin shipped 2026-11-04 in commit 1e4c0f11 (review commits a337253f, 190f272e). activity_state.go:48-51 documents that SetCurrentPrompt \"no longer runs on submit\". Acceptance criteria 1-4 appear delivered: AddPrompt renders prompt items in-stream (helpers_msg.go:101-109), reconcilePromptPin derives the pin from GetScrollOffset via a binary search over promptAnchors (scroll.go:266-274) from an AfterDraw hook (view.go:130-138), and the seam spacer is pinned by TestPromptEchoSeamSpacer.\n\nStill load-bearing: the design note about one-line measurement drift around emoji/CJK.\n\nNEW finding adjacent to this bead (candidate re-scope): the sticky handoff has no hysteresis — the pin engages at startLine <= lineOffset, i.e. while the prompt's own row is still painted at viewport row 0, so the identical line shows twice (shelf + conversation) for exactly one scroll offset, indefinitely if the user parks there (unchanged-pin early return, scroll.go:275-277; resizePromptEcho issues no redraw by design). Anchor drift can widen the window. sticky_prompt_test.go:66-79 currently ASSERTS the double-render as expected (\"the stream still holds its own copy\"), so the fix must flip that expectation. Fix shape: pin only once startLine < lineOffset, accepting a one-row gap.\n\nRecommendation: close this bead as delivered, or re-scope it to the hysteresis fix + drift note. Recorded in .agents/plans/tui-improvements/PLAN.md (Conversation pane section).",
+      "created_at": "2026-11-26T20:36:20.000000000Z"
+    },
+    {
+      "id": "2146261c-1fc8-52da-99e5-b1226723473d",
+      "author": "Gregory Buchenberger",
+      "text": "Staleness audit 2026-11-29 (at 06c8c44b, v0.236.0): the prescribed fix SHIPPED. internal/tui/transcript/transcript.go PinFor pins only when the anchor row is strictly above the viewport top (sort.Search over anchors[i].Row >= row, want = anchors[i-1]) — exactly the prescribed startLine < lineOffset hysteresis, with a doc comment citing yaah-983. TestReconcilePromptPin_Rules (sticky_prompt_test.go) now asserts the corrected behavior (pin stays empty when the prompt's first row is exactly at the viewport top); the old double-render expectation is gone. Note: the sticky PIN survives the post-#522 pin-RULE removal — rule ≠ pin.",
+      "created_at": "2026-11-29T10:13:33.000000000Z"
+    }
+  ]
+}

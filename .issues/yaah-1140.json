@@ -1,0 +1,20 @@
+{
+  "id": "yaah-1140",
+  "title": "spike: reproduce the greetz anomaly — untracked host files seeded into retained worktrees",
+  "description": "# Reproduce the greetz anomaly: untracked host files in a \"fresh\" worktree\n\nSource: `.yaah/usage_reporting/2026-11-07-subagent-fork-continue-usage-report.md`, finding F9 (unverified, low confidence).\n\nDuring a continue/fork demo, a \"fresh\" retained worktree for `internal/greetz` reported passing subtests before the sub-agent wrote its own test file; the sub-agent inferred a pre-existing `greetz_test.go` and overwrote it.\n\n## Hypothesis\n\nThe retained lane seeds each worktree with `Apply(parent.CaptureWorkspace())`. The git backend's `Capture` stages into a scratch index with `git add -A`, so **untracked, non-ignored files in the host working tree are part of the captured state** and therefore appear in the \"fresh\" worktree. If the host tree held a stale untracked `internal/greetz/...` at dispatch time, the sub-agent would see it.\n\nThis is not necessarily a bug — the lane deliberately seeds the parent's exact state — but \"fresh worktree\" means fresh relative to the parent's current tree, including untracked content. The demo assumed otherwise.\n\nAlternative cause: a stale `go test` cache returning prior package results. Confirm or rule out.\n\n## Repro\n\n1. Add an untracked file with a test to the host tree (e.g. `internal/greetz/greetz_test.go`).\n2. Dispatch a proposal-lane sub-agent whose workdir would include it.\n3. Assert whether the file is present in the seeded worktree and whether `go test` observes it.\n4. Repeat with the file added to `.gitignore` to confirm it is NOT seeded.\n5. Repeat on a clean host tree with a warm `go test` cache to test the cache hypothesis.\n\n## Acceptance\n\n- A test pins the seeding contract: tracked + untracked-not-ignored content seeds; ignored content does not.\n- If the contract is intended, document it (the demo's \"fresh\" assumption was wrong) and note it in the retained-lane docs.\n- If the anomaly was the test cache, record that and close.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:21:59.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:15:34.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/282",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:29.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

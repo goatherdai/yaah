@@ -1,0 +1,16 @@
+{
+  "id": "yaah-dstx",
+  "title": "tui: an empty-content error tool row resumes as a Completed block",
+  "description": "Found during Robin review 2 of PR #620 (yaah-3j3r), out of that PR's delegate\nscope.\n\napplyToolResult (cmd/yaah/tui_history.go) settles an error row as\nhc.Error = res.Content. A refusal with no reason (yaah-77f1) persists as an\nerror outcome row with EMPTY content, so hc.Error stays \"\" — and\ninternal/tui/history.go restoreHistory's switch renders that row through\nits default branch: a Completed block with the tool name as summary.\n\nLive renders the same call as a failed block (proxy.go ToolEndEvent:\n`e.Outcome == types.ToolOutcomeError || e.Error != \"\"` → Fail with the name\nand ❌).\n\nFix shape: the HistoryToolCall.Failed flag added in PR #620 (set for error\nrows even with empty content) is already available — make the restore\nswitch consult it: `case call.Failed: tb.Fail(call.Name + \" ❌\", call.Error)`\nbefore the default. Add a restore test with a Failed/empty-Error row\nasserting the Error state, and keep the delegate marker branch as is (it\nalready reads Failed).",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-02T00:14:51.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T05:24:24.000000000Z",
+  "started_at": "2026-12-02T05:07:40.000000000Z",
+  "closed_at": "2026-12-02T05:24:24.000000000Z",
+  "close_reason": "Merged as PR #629 (squash a0f7dc06). The restore switch in internal/tui/history.go now settles a Failed/empty-Error row to the failed block (tb.Fail(name+\" ❌\", Error)) between the Error and Interrupted cases, matching the live proxy path; delegate marker branch unchanged. Pinned by TestRestoreHistoryEmptyErrorRowFails (Error state + bash ❌ label + measured 350ms duration, no — fallback), verified by two pre-PR subagent reviewers to fail on the parent commit. Local gates: gofmt/vet/staticcheck clean, go test ./... green, -race on internal/tui + cmd/yaah green. Robin rounds 1 and 2: no issues found, zero inline comments. CI green on ubuntu/macos/windows. Follow-up bead yaah-y083 filed from the subagent review (ACP session/load replay hardcodes StatusCompleted for every tool call)."
+}

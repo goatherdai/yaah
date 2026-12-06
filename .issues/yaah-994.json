@@ -1,0 +1,21 @@
+{
+  "id": "yaah-994",
+  "title": "registerServeTools should take *serveState instead of 8 dismantled params",
+  "description": "serve.go:137 passes &st.mu, &st.totalTokens, &st.promptCount, buf, &st.sess, &st.sessErr, st.ensureSession (incl. **agentSession and *error) although serveState (serve.go:99-107) exists to bundle exactly these. Fix: take *serveState. [audit P-F9]",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:23.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:03.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/144",
+  "labels": ["arch-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:11.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914.1",
+      "type": "parent"
+    }
+  ]
+}

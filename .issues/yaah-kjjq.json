@@ -1,0 +1,41 @@
+{
+  "id": "yaah-kjjq",
+  "title": "Branch cannot reliably read a verdict field from a report-lane delegate's prose output (FirstObject picks a non-verdict object)",
+  "description": "OBSERVED LIVE 2026-11-30: workflow_run pr-from-bead --param issue=yaah-tjjk (binary 6d7c61fa, after the xhbs/rkmw/qlp0 fixes) ran brief→implement→review successfully (the include_diff review is now a REAL diff review and caught a genuine loader bug, verdict=fail), then ABORTED at steps.gate_review: \"branch_source_unavailable: value has no field \\\"verdict\\\"\".\n\nROOT CAUSE: the review node is lane: report, so it seals NO proposal. exec/settle_values.go nodeValue() for KindDelegate only builds a structured map (proposal_id/text/+merged JSON fields) when st.Proposal != nil; a report-lane delegate falls through to `return st.Result` (raw report text). walkValue() then calls jsonobject.FirstObject(s) to extract the first decodable JSON object from the prose. The code-reviewer role returns a multi-block report (## Review analysis prose + a fenced ```json {\"verdict\":\"fail\",\"reasons\":[...]} ``` + a ```escalation {...}``` block); FirstObject extracts an object that is NOT the verdict object (error is settle_values.go:162 \"value has no field verdict\" — a mapping WAS found but lacks the verdict key, not the :157 \"not a mapping\" branch). So a branch `on: steps.review.output.verdict` cannot reliably read the verdict a report-lane reviewer delivered.\n\nThis was LATENT in the original pr-from-bead (its settle `where: steps.review.output field verdict` reads the same field) — masked before because the run aborted earlier at the cross-step settle_source_unavailable (yaah-xhbs). Now that the settle is branch-gated, the verdict-field read is the blocker.\n\nIMPACT: any workflow that routes on a report-lane delegate's structured verdict (branch on output.verdict, or settle where field verdict) is unreliable — the first-JSON-object heuristic does not guarantee the verdict object is the one extracted.\n\nFIX DIRECTION (decide): make a report-lane delegate's declared structured output reliably field-accessible — e.g. prefer a fenced ```json payload, or let the output declaration name the payload object, or parse the role's verdict contract deterministically — rather than relying on FirstObject picking the first object in arbitrary prose. Must keep the proposal-lane structured-map path and the decode-on-demand walk intact. Add a host test: a report-lane delegate returning a prose+fenced-verdict report, a branch on output.verdict routes correctly (pass and fail). Then pr-from-bead gate_review must route fail→abandon / pass→land end to end.\n\nEVIDENCE: run spool ~/.yaah/truncated/1796004099217060755-tool.txt (steps.review output + nodes); exec/settle_values.go nodeValue (~:108-145) + walkValue (:148-170); exec/branch.go branchStep; internal/jsonobject FirstObject. NOTE: the review verdict was fail (a real loader null-value bug), so the CORRECT routed outcome is abandon/release; the defect prevents even that correct routing. on_abort: release_all preserved the implement proposal (qlp0 working).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-30T02:04:22.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T02:04:22.000000000Z",
+  "labels": ["harness-ergonomics","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-30T02:04:53.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-30T02:04:55.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-xhbs",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "b87f80c0-ef94-5feb-991b-60774e7fb885",
+      "author": "Gregory Buchenberger",
+      "text": "Implementation dispatched (developer job bg-2, proposal lane). Brief: reproduce which object jsonobject.FirstObject extracts from the actual reviewer report (spool 1796004099217060755), design a deterministic fenced-JSON-payload extraction (generalizes to Brief/VerifyVerdict, not verdict-by-name), keep proposal-lane map + decode-on-demand + goldens intact, add a host test routing pass AND fail, verify pr-from-bead gate_review routes end to end. CI-matching gates required.",
+      "created_at": "2026-11-30T02:05:27.000000000Z"
+    },
+    {
+      "id": "aa6e0afe-3d98-55bd-970a-7144f055970b",
+      "author": "Gregory Buchenberger",
+      "text": "DELIVERED in PR goatherdai/yaah#568 (branch fix/workflow-verdict-payload, commit f58b0783), in_progress until merge. Root cause probe-confirmed: the prose `Theme{}` (a complete empty JSON object) shadowed the fenced verdict via FirstObject's bounded scan. Fix: jsonobject.Payload prefers a fenced ```json payload, falls back to FirstObject; all 9 decode-on-demand sites routed through it (exec gate/select/fanout/settle_values, ir template, supervision headless decider). Mutation-verified; host pass+fail routing + fail-verdict end-to-end pr-from-bead pin. CI-matching gate green on real checkout (gofmt/vet/staticcheck rc=0, go test -shuffle=on ./... 97 ok/0 fail). Follow-on yaah-pg9w (guard_test temp-dir race) filed.",
+      "created_at": "2026-11-30T02:16:49.000000000Z"
+    }
+  ]
+}

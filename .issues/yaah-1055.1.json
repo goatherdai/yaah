@@ -1,0 +1,27 @@
+{
+  "id": "yaah-1055.1",
+  "title": "Sandbox: sub-agents keep writing to /tmp and the module cache — rewrite housekeeping paths",
+  "description": "# Problem\n\nSub-agents inside a confined lane still write to `/tmp` and reach for the user\nmodule cache, then burn turns on permission errors. The sandbox is correct;\nthe remediation path is not cheap enough for the model to use.\n\n# Evidence (SigNoz, service `yaah`, 2026-11-29 19:00–22:45 UTC)\n\n- 6 × `Permission denied` creating `/tmp/*.log` (bash), e.g.\n  `cannot create /tmp/build.log`, `/tmp/g1.log`, `/tmp/tools.log`; each message\n  already appends the sandbox hint (\"Housekeeping paths (HOME, TMPDIR, build\n  caches) are redirected inside that root…\").\n- 5 × `path … is outside the workspace root`: `$GOMODCACHE`\n  (`/home/greg/go/pkg/mod/…`) and `/home/greg/.yaah/truncated/…` reads.\n- 2 × `jail: nested confinement trampoline refused — this process tree is\n  already confined` from tests that shell out to `yaah`.\n- Total 11 sandbox-path failures in a 3h45m window, all recoverable but each\n  costing a turn and a retry.\n\n# Task\n\nPrefer structural fixes over more prompt text:\n\n1. In the bash tool, rewrite/map known housekeeping paths before exec\n   (`/tmp/<x>` → in-root `$TMPDIR/<x>`), or fail with the rewritten path in\n   the error so the retry is mechanical.\n2. Set `GOMODCACHE`, `GOCACHE`, `GOFLAGS` (and `TMPDIR`) in the confined\n   sub-agent environment so `go` never tries the user cache; keep the kernel\n   writable root unchanged.\n3. Make the remediation hint generated from the same env the sandbox sets, so\n   text and reality cannot drift.\n4. For read-only needs (module cache, truncated spool), provide a workspace-\n   local mirror or a read-only allowance rather than copying files in.\n\n# Acceptance\n\n- In a confined lane, `go build ./...` and a plain `/tmp/foo` write both\n  succeed, with artifacts landing inside the lane root.\n- Regression test in `internal/tools/substrate` (or `sandboxfake`) covers the\n  rewrite/deny path; no widening of the kernel writable root.\n- Sandbox denial messages name a real, writable path from the same env.\n\n# Related\n\n- `yaah-1052` — sub-agent lane denies powershell wholesale (same lane-friction\n  family).\n- `yaah-1055` — parent epic (sandbox containment backends).\n- `yaah-inm8` — source audit.\n",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T23:22:33.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T23:22:33.000000000Z",
+  "labels": ["sandbox","subagents","tools"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T23:22:33.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1055",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-29T23:22:33.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-inm8",
+      "type": "discovered-from"
+    }
+  ]
+}

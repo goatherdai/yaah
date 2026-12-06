@@ -1,0 +1,25 @@
+{
+  "id": "yaah-w4yy.8",
+  "title": "Address review findings for M0-M3",
+  "description": "Four review agents found: bare -w no-op; supervisor tool does not protect work-unit roots; service ProtectRootScopes race; silent exclude failures; force-remove can destroy nested proposals; reattach ignores W path; hostile names; transient git errors prune inventory; cross-instance stale inventory; symlink/gitignore paths; ACP cwd; enabled+resume; startup ownership; retainCapable; tracing/container refusal; stale comments/docs; inert WorkUnitID; durable identity; bootstrap wiring; e2e test gap. Fix all actionable findings, then resume milestones.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T21:51:00.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T22:11:56.000000000Z",
+  "started_at": "2026-11-28T21:51:08.000000000Z",
+  "closed_at": "2026-11-28T22:11:56.000000000Z",
+  "close_reason": "Addressed all four review agents' findings: bare -w sentinel, supervisor tool root protection, service root race, fail-closed excludes, nested-worktree removal guard, reattach path verification, hostile names/symlink escapes/gitignore escaping, transient git errors, per-repo inventory locking, dirty ignored files, ACP cwd/resume/tracing/container handling, durable identity fields, bootstrap wiring, stale comments/docs, and e2e dispatch/settle test. Full gates green.",
+  "labels": ["dispatch","phase1","work-units"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T21:51:00.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-w4yy",
+      "type": "parent"
+    }
+  ]
+}

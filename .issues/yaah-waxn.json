@@ -1,0 +1,13 @@
+{
+  "id": "yaah-waxn",
+  "title": "Harness ergonomics: zero context loss, robust gates, clean supervision data",
+  "description": "Umbrella for harness friction found while running the supervisor-policy ladder (steps 1-7) with subagents, proposals, watches, and GitHub reviews. Owner direction (2026-11-25): for truncation, prefer LAZY RETRIEVAL (page at a time) over hard caps — \"I would prefer not to lose any hard earned context at all.\" Full payloads must always be persisted and retrievable; caps become page-window sizes, not lossy truncation. Children cover: sub-agent report paging, raw spool files for truncated tool output, deny-gate verb-awareness, scope-reaper leak candidates, watch evidence extraction, dispatch-world environmental test markers, GitHub write retries. Backlog note (no bead yet): golang-tester role selected the powershell tool on Linux — role→tool mapping deserves a look.",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "epic",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T18:19:14.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T18:19:14.000000000Z",
+  "labels": ["ergonomics","harness"]
+}

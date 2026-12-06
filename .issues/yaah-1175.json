@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1175",
+  "title": "docs(code): world fact shape diverges from the parity ledger",
+  "description": "# World fact shape diverges from the parity ledger\n\n## Context\n\n`docs/shepherd-parity.md` (Observation) documents the per-dispatch fact as:\n\n`yaah.subagent.world.v1 { requested, resolved, backend, reason, enforced }`\n\n`recordWorldFact` (`internal/tools/retained.go`) emits:\n\n`{ requested, resolved, degraded, reason }`\n\nSo two promised fields are missing (`backend`, `enforced`) and one real field is\nundocumented (`degraded`). A trace consumer written against the ledger cannot\ntell which boundary enforced a container world, which matters while the\ncontainer lane is the one non-jail world.\n\n## Acceptance\n\n- Code and ledger agree on one shape; either emit `backend` and `enforced`\n  (derived from the resolved world) or correct the ledger and explain why not.\n- A `world` fact test asserts the key set, so the drift guard catches the next\n  change.\n- `docs/shepherd-parity.md` and any `yaah.subagent.world.v1` references match.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "chore",
+  "created_at": "2026-11-11T02:22:21.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:15:17.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/253",
+  "labels": ["docs","observability","parity"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:15.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1178",
+      "type": "parent"
+    }
+  ]
+}

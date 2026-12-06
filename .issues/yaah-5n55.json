@@ -1,0 +1,27 @@
+{
+  "id": "yaah-5n55",
+  "title": "tui zoom: window item budget charges suppressed zero-row items (blank-ish L0 viewport on tool-heavy tails)",
+  "description": "Review finding on Stage A (yaah-k4y9), Low severity, deferred. transcript/window.go computeWindowStart increments the item count for every item walked regardless of len(itemRows)==0. At LevelOutput a trailing run of suppressed tool/reasoning/chrome items spends the WindowItems=120 budget on rows that paint nothing; if the trailing >=120 items are all suppressed the viewport paints only the 'N earlier messages' seam until several Backfill steps reach visible content. Bounded and self-heals via backfill, hence P3. Fix shape: skip zero-row items when charging the WindowItems budget (still advance the index), but cap the EXAMINED items with an explicit counter so a fully-suppressed suffix cannot turn the walk into O(transcript). Test: L0 with >120 suppressed tail items followed by markdown -> the markdown is visible without scrolling.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T22:40:24.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T22:40:24.000000000Z",
+  "labels": ["tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-01T22:40:46.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-74ff",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-01T22:40:39.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-k4y9",
+      "type": "discovered-from"
+    }
+  ]
+}

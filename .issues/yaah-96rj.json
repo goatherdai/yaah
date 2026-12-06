@@ -1,0 +1,16 @@
+{
+  "id": "yaah-96rj",
+  "title": "Redirect claim becomes consumable before guidance is deposited",
+  "description": "PR #398 qodo review finding 1 (high). Related: epic yaah-1050.1. A redirect claim becomes consumable before its guidance is deposited, allowing a naturally finishing run to adopt an empty request; the late deposit then targets a superseded generation. Fix: pass the guidance and revert flag into the generation-checked claim and publish the complete request under one registry lock; do not expose an empty pending request to ConsumeRedirect; add a race regression test. Focus: internal/agent/supervision/registry.go[291-356], internal/tools/supervisor.go[339-354].",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "bug",
+  "assignee": "Greg Buchenberger",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-11-24T19:08:48.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-11-26T21:09:42.000000000Z",
+  "started_at": "2026-11-24T19:28:52.000000000Z",
+  "closed_at": "2026-11-26T21:09:42.000000000Z",
+  "close_reason": "Fixed by PR #400 (2c550cde): Redirect CAS-claims AND publishes the complete RedirectRequest in one locked publication; DepositRedirect removed, so an empty pending request is unrepresentable. Pinned: registry_test.go:269/368/432."
+}

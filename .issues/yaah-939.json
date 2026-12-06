@@ -1,0 +1,21 @@
+{
+  "id": "yaah-939",
+  "title": "Stamp permission decision provenance + add `yaah permissions explain`",
+  "description": "Users and reviewers cannot see WHY a call was allowed, asked, denied or withheld. kilocode tags every rule with its origin (agent/global/project/yolo/session/manual — kilocode/permission/provenance.ts) and opencode attaches request source metadata (tool + messageID).\n\nOnce Authorize() returns {Decision, Reason, RuleOrigin}:\n- record the decision as a shepherd_trace fact on the tool call (tool, decision, reason, winning rule index + origin);\n- add `yaah permissions explain <tool> [--args <json>]` (doctor-adjacent) that prints the full chain — persona narrowing, level, mode floor, MCP policy, matching rules in order, final decision — without executing;\n- include the winning rule origin in approval prompts and denial messages.\n\nAcceptance: trace fact present for every tool call; explain output matches an actual run for the matrix cases; no execution side effects; tests.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:14:52.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:26.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/177",
+  "labels": ["observability","parity","permissions","security"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:29.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-871",
+      "type": "parent"
+    }
+  ]
+}

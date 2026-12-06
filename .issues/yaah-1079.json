@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1079",
+  "title": "memory_search.md still does not disclose that supplying tag forces keyword-only FTS search",
+  "description": "internal/tools/memory.go (~:77): the vector path runs only when params.Tag == \"\" — any non-empty tag silently withdraws semantic recall and falls to SearchMemoryScoped (FTS5), yet internal/prompts/tools/memory_search.md:1,5 promises \"semantic vector search that understands paraphrases\" with tag presented as an orthogonal filter and the only stated fallback being \"no embedding server available\". The consolidate directive and consolidator role surfaces of this three-surface defect were fixed; the tool-doc surface is still live.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:20:10.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:15.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/70",
+  "labels": ["doc-drift","silent-failure","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:27.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1070",
+      "type": "parent"
+    }
+  ]
+}

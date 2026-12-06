@@ -1,0 +1,20 @@
+{
+  "id": "yaah-1117",
+  "title": "skill lifecycle: P1 provenance + usage + archive-not-delete + ledger",
+  "description": "P1 of docs/compaction-as-sleep.md §8. Add provenance + usage + archive-not-delete + mutation ledger to skill; skill_usage/skill_provenance + ledger tables in internal/memory; consolidator proposes skill create/patch through the sealed-proposal path.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:21:33.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:09:50.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/33",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:04.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1070",
+      "type": "parent"
+    }
+  ]
+}

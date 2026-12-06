@@ -1,0 +1,24 @@
+{
+  "id": "yaah-gtka.2",
+  "title": "Wails v3 + React/TS frontend scaffold for the desktop shell",
+  "description": "Add the Wails v3 dependency and frontend scaffold to desktop/ per ADR-001 sections 2 and 4: wails3 react-ts scaffold in desktop/frontend (Vite + React + TS + Tailwind + shadcn/ui), register WorkspaceService as a Wails application service, wire the notification sink to scoped Wails events, Taskfile for cross-platform dev/build. Prerequisites found by the spike: Linux dev/CI boxes need webkit2gtk-4.1 and gtk3 system packages, and the wails3 CLI in the toolchain; Wails v3.0.0 is stable (released 2026-10-26). CI desktop job must stay green (module tests are stdlib-only today; decide how the wails-dependent code is gated).",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "story",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-06T01:14:20.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T09:28:43.000000000Z",
+  "started_at": "2026-12-06T08:52:45.000000000Z",
+  "closed_at": "2026-12-06T09:28:43.000000000Z",
+  "close_reason": "Merged as PR #683 (c2c36e9f): Wails v3 shell scaffold — DesktopBridge service, React+TS+Tailwind frontend, engine binary resolver, dual-backend Linux CI with system deps. Robin r1 findings all fixed (dead-sidecar restart among them). Follow-ups recorded: generated bindings + Taskfile when the wails3 CLI toolchain lands (needs webkitgtk-6.0).",
+  "dependencies": [
+    {
+      "created_at": "2026-12-06T01:14:20.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-gtka",
+      "type": "parent"
+    }
+  ]
+}

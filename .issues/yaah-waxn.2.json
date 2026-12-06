@@ -1,0 +1,33 @@
+{
+  "id": "yaah-waxn.2",
+  "title": "config: misplaced or unknown keys are dropped silently; a mis-nested stanza became a no-op with no warning",
+  "description": "A config stanza placed at the wrong nesting level is dropped with no error and no warning.\n\nObserved on 2026-11-27 in ~/.yaah/config.yaml: `acp_agents:` and `roles:` were indented under `agents:` instead of `agents.subagent:`. yaah started cleanly, nothing reported the keys as unknown, and the ACP backend was simply not wired (cmd/yaah/acp_client_wiring.go reads only `cfg.Agent.SubAgent.ACPAgents`). Several restarts were spent before the indentation was spotted. A silent drop is indistinguishable from \"the feature is broken\".\n\nA second case in the same session: with `world: auto` and a role file lacking `output: report`, the dispatch landed on the retained-proposal lane in a container world, ran 81 seconds, and was then refused with \"backend acp needs a host-visible workspace\", returned as a non-retryable proposal with no files. Validation had accepted that config at load time.\n\nThis silence is intentional today, but for a narrower case: `TestLoad_removedSupervisedKeysAreSilentlyDead` (internal/config/load_test.go) pins that the keys removed at the end of the supervised_task deprecation window load without warnings and \"behave like any other unknown key\".\n\nAsk: keep that guarantee for the removed keys, but surface unknown keys somewhere other than silence. Options, cheapest first:\n1. `yaah doctor` lists unknown keys found under known sections (agents, providers, ...), and when the key name exists one level down, adds a \"did you mean agents.subagent.<key>?\" hint. That single hint would have made this a one-line fix.\n2. A non-fatal warning at load for unknown keys under known sections, with an allowlist for the removed supervised_* keys so the existing test still holds.\n\nStrict rejection (yaml KnownFields) is probably too breaking as a first step; a warning is enough.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T06:11:24.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T20:15:24.000000000Z",
+  "started_at": "2026-11-29T20:00:16.000000000Z",
+  "closed_at": "2026-11-29T20:15:24.000000000Z",
+  "close_reason": "Config load now warns about unknown keys walked against the Config schema, with a did-you-mean hint for keys misplaced one level down. Kept the explicit tui/small_model warnings and supervised_* keys silent.",
+  "labels": ["config","doctor","ergonomics","harness"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T06:11:24.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "43cbe517-8616-51c8-bf56-310c3a7c2c9b",
+      "author": "Gregory Buchenberger",
+      "text": "Description corrected by the orchestrator after filing. The text submitted through the vibe (external ACP role) dispatch carried typos (\"indented     under\", \"pin that\", a garbled sentence about the ACP command) and said the dispatch \"spent 81 seconds provisioning\"; reworded to what the dispatch envelope actually showed (retained-proposal lane, container world, 81527 ms, then refused). The ask is unchanged. Also removed the inherited `type::epic` label: `bd create --parent` copies the parent epic's labels onto the child.",
+      "created_at": "2026-11-28T06:12:40.000000000Z"
+    }
+  ]
+}

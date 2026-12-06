@@ -1,0 +1,46 @@
+{
+  "id": "yaah-1bxl",
+  "title": "tui: differential transcript painter rewrite (yaah-30t6 T3, 1.0 polish)",
+  "description": "Track T3 — best-of-breed painter: replace the single messages TextView with a custom tview Primitive owning a line model (item -> rendered rows) and a differential cell painter writing only changed cells via tcell (pi's doRender pattern). Inherits T2's windowing/backfill design; only the painter underneath is swapped. Requirements: input preempts render frames (pi requestImmediateRender pattern); resize reflow is O(viewport); prompt-anchor rows become exact (fixes the sticky-pin double-render seam in PLAN.md). Unblocks PLAN.md polish that a line model makes tractable: shift+select scoped to the transcript pane (per-row/per-item ownership), per-response copy affordance, tool-component icon/color redesign for built-in tools. Rule from PLAN.md: every icon/glyph addition must be verified on the T0 sim-screen harness (a past icon caused recurring TUI misbehavior). Keep tview for layout/input/modals — rewrite the transcript pane, not the TUI.\n\nSCOPE ADDITION (agreed 2026-11-27, pre-implementation): extract a transcript type before the painter lands. App currently concentrates ~140 fields across eight+ concerns; every internal/tui file hangs methods off it, and goroutine ownership lives in comments rather than types. The painter rewrite forces the seam anyway (Draw needs a receiver that is not all of App), so T3 includes carving the transcript concern out of App into its own type owning: conversationLog, window state (windowStart/windowWidth/windowPrePrompt), sticky-prompt anchors, and render counters (renderedItems/renderedWidth/renderedRows/fullRenderCount, plus the frame-diff state T3 adds). App keeps chrome, input, and driver callbacks. This is extraction-once, not move-the-same-code-twice: doing the painter on top of the current App and extracting later would repeat the work. Est. +150-200 lines on top of the T3 painter estimate (source ~1,500-2,000 lines, comparable test volume). One large PR, per user preference.\n",
+  "notes": "Agreed 2026-11-27: fold the DriverHooks carve-out into T3 as well — group the ~12 On* driver callbacks, ControlCh, and ShowApprovalFn into a DriverHooks struct on App. Rationale: T3 already churns every App method call site, so a separate later PR would touch the same files twice; it also sharpens the T3 story (App = chrome + hooks, transcript = the pane). End-state goal for App after T3 + mh38: chrome, focus, and hooks only, with transcript and usage state behind their own types. Not in T3 scope (extract on forcing function, not principle): usage meter (goes with yaah-mh38), coalescing, session status, event queue — stable, tested, file-separated.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-26T20:27:09.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-27T01:59:19.000000000Z",
+  "started_at": "2026-11-27T00:33:22.000000000Z",
+  "closed_at": "2026-11-27T01:59:19.000000000Z",
+  "close_reason": "Closed",
+  "labels": ["performance","tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T20:27:09.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1j2d",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-11-26T21:57:56.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-30t6",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "1a21f2cc-27ac-5381-941e-f365494d118a",
+      "author": "Gregory Buchenberger",
+      "text": "T3 WIP checkpoint (paused for unrelated regression triage): transcript package skeleton committed on feat/tui-t3-painter @ 2fe9132b (local, unpushed) — Model/Item/window/layout + Pane painter, messages package reduced to EmitItem/Render. internal/tui NOT yet rewired (tree on that branch does not compile until the call-site swap). Resume sequence + locked design decisions recorded in session scratchpad (t3-resume-state.md).",
+      "created_at": "2026-11-27T00:42:16.000000000Z"
+    },
+    {
+      "id": "01d57c57-6a3b-575f-a4d8-e924a89ebafe",
+      "author": "Gregory Buchenberger",
+      "text": "T3 implemented and opened as PR #446 (branch feat/tui-t3-painter, single squashed commit on top of main afb3ea64). Full internal/tui rewire onto transcript.Model/Pane; DriverHooks struct; resize seam in AfterDraw; yaah-983 hysteresis pinned; all gates green (test, race, vet, gofmt, staticcheck). Awaiting review.",
+      "created_at": "2026-11-27T01:29:42.000000000Z"
+    }
+  ]
+}

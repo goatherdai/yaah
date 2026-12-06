@@ -1,0 +1,15 @@
+{
+  "id": "yaah-652",
+  "title": "[yaah-qlf9.8] protocol.go: url-mode comment vs Mode field comment",
+  "description": "internal/acp/protocol.go:607-608 says \"url mode ... is not wired\" (true for server production) while the neighbouring Mode field comment says \"form | url\". Align the field comment to \"form only (url reserved)\". Medium confidence — the capability wire is client-side (server_test.go:1770).\n\n**Epic:** https://github.com/buchenberg/yaah/issues/640 (bead `yaah-qlf9`)\n\n---\n*Mirror of bead `yaah-qlf9.8` from the yaah tracker (bd/Dolt, `bd show yaah-qlf9.8`). The tracker is authoritative; this issue mirrors it. Priority: 3.*",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-10-29T05:12:19.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-23T04:57:37.000000000Z",
+  "closed_at": "2026-11-23T04:57:37.000000000Z",
+  "close_reason": "done: protocol.go url-mode comment already corrected",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/188",
+  "labels": ["doc-audit"]
+}

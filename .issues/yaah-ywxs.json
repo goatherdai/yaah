@@ -1,0 +1,22 @@
+{
+  "id": "yaah-ywxs",
+  "title": "workflow DSL: executable human/approval node — durable pause/resume + workflow_run approval gate (spec-enforced merge authorization)",
+  "description": "Gap 2 of 3 for expressing the full PR policy as a workflow spec (owner question 2026-12-02, probe at c749df26, epic yaah-1558).\n\nGAP: the human node is SCHEMA-ONLY — internal/workflow/exec/kinds.go:243-244 refuses KindHuman with ReasonNotImplemented ('a human response is an approval door, not the scheduler core'), and workflow_run has no in-session approval gate (docs/workflows.md lists it as outstanding). So the repo's 'never merge without explicit authorization' policy cannot be spec-encoded: workflows/pr-from-bead.yaml stops at opening the PR ('Merge stays a human decision').\n\nFIX SHAPE: make KindHuman executable — a durable pause in the run record + resume semantics (the run must survive restart while paused), an approval decision surface (control-plane msg / in-session workflow_run gate), and refuse-by-default when no approval arrives. Related: epic yaah-871 (permissions & approval hardening — durable approvals) may own the approval substrate; coordinate rather than duplicate. This is what turns merge authorization from a prompt instruction into a spec-enforced invariant.",
+  "acceptance_criteria": "A workflow spec can pause at a human approval door before a destructive/irreversible step (e.g. squash-merge), the pause is durable across restart, resume requires an explicit approval decision, and workflow_run surfaces the gate in-session; a test pins refuse-on-no-approval and resume-on-approval.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T03:42:11.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-04T03:42:11.000000000Z",
+  "labels": ["approval","dsl","human","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-04T03:42:36.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1558",
+      "type": "parent"
+    }
+  ]
+}

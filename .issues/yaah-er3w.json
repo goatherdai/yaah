@@ -1,0 +1,29 @@
+{
+  "id": "yaah-er3w",
+  "title": "intent_loop: coordination progress is blanket — a wait that returns \"timed out\"/\"not settled\" still resets the streak",
+  "description": "Follow-up from yaah-3mxp, found by the developer that implemented it. The new `coordinationProgress` classification treats delegate, subagent_jobs, supervise, proposal, wait_for and watch as progress whenever the call returns no Go error. `delegate` and `proposal` have in-band failure shapes that are excluded ({\"error\":...}, status:error, status:seal_failed, settlement conflict/error), but the other four only fail via a Go error.\n\nResidual spin shape: a coordinator polling `wait_for` on a predicate that never becomes true gets a successful call reporting a timeout, and a `supervise(wait:\"settled\")` that runs out its window reports not-settled — both reset the streak, so an unsatisfiable wait can be repeated indefinitely and the detector stays silent. That is a narrower version of the bug 3mxp fixed, so the risk is bounded; it is recorded rather than fixed because no session has exhibited it.\n\nAcceptance: decide whether in-band non-success for wait_for/supervise/subagent_jobs should count as progress, and pin the decision with a classification table row either way. If they are excluded, make sure a legitimate long orchestration (many settles) cannot trip the steer — that trade-off is the whole reason 3mxp exists.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T05:38:40.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T07:18:28.000000000Z",
+  "closed_at": "2026-11-29T07:18:28.000000000Z",
+  "close_reason": "Fixed in cd17e91c, merged in 99f1b854 (PR #512). Coordination progress is no longer blanket: a timed-out/interrupted wait, a report page past the end of a report, a list, and a cancel of an already-finished job are all non-progress, while dispatch/content-page/settle/fired-wait are progress. Pinned by tests in internal/agent/pipeline/intentloop_test.go.",
+  "labels": ["ergonomics","harness","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T05:38:52.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-3mxp",
+      "type": "discovered-from"
+    },
+    {
+      "created_at": "2026-11-29T05:38:52.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

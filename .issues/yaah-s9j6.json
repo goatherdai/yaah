@@ -1,0 +1,27 @@
+{
+  "id": "yaah-s9j6",
+  "title": "Envelope-doc parity gate does not cover prompts/retained.md, which restates the proposal envelope",
+  "description": "Found while closing PR #427 review round 1 (2026-11-26). `internal/prompts/retained.md` documents the SAME proposal envelope as `internal/prompts/tools/proposal.md` — the `proposal list` summaries (around `:39-51`) and the dispatch/settlement envelope paragraph including `warning`/`warnings` (around `:62-79`) — but the parity gate does not cover it.\n\n`internal/dispatch/envelope_doc_parity_test.go` registers only `Doc: \"proposal\"`, and `internal/envelopecheck/envelopecheck.go:112` resolves that via `prompts.ToolDescription` -> `tools/*.md`. `retained.md` is a different asset entirely (the `RetainedModeGuidance` block, embedded at `internal/prompts/prompts.go:76`), so no test compares its envelope descriptions against the envelope structs.\n\nConsequence, observed: yaah-witj increment A added `basis_backend`/`basis_head`/`basis_tree` to `proposalEnvelope` and `proposalSummary` and updated `proposal.md`, while `retained.md` silently kept describing the older shape. Review caught it by hand, not by a gate. On inspection `retained.md` had ALSO been omitting `warnings`/`warning` for some time — so this is not a one-off miss from a single change, it is an uncovered surface that drifts continuously.\n\nWhy it matters: both files are model-facing. An orchestrator reading `retained.md` gets a different account of the same JSON than one reading the `proposal` tool description, and neither account is checked against the structs. This is the same class as `internal/tools/doc_parity_test.go:TestToolDocs_NameEverySchemaProperty`, which DOES cover tool docs — the gap is specifically the non-tool prompt assets that restate envelope schemas.\n\nRemedies to consider:\n1. Extend the envelope-doc parity gate to cover `retained.md`'s envelope descriptions (register it as a second doc for the same envelope specs).\n2. Or stop duplicating the envelope schema in `retained.md` and have it point at the `proposal` tool description, so there is exactly one prose account to keep in sync. Single-sourcing is preferable to adding a second thing to check.\n3. Or, more generally, audit which non-tool prompt assets restate tool/envelope schemas and bring them under an existing parity gate.\n\nAcceptance: changing an envelope struct's JSON fields without updating every model-facing description of it fails a test — or there is only one model-facing description left to update.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-26T02:53:34.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-26T02:53:34.000000000Z",
+  "labels": ["docs","ergonomics","harness","testing"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T02:53:44.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-26T02:53:43.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-witj",
+      "type": "discovered-from"
+    }
+  ]
+}

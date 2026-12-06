@@ -1,0 +1,16 @@
+{
+  "id": "yaah-tgz5",
+  "title": "Failed revert Apply leaves workspace partially reset but starts successor anyway",
+  "description": "PR #398 qodo review finding 13 (medium, cross-repo). Related: epic yaah-1050.1. task_runner logs a sandbox Apply error but still recaptures the workspace and starts the successor as though rollback completed. In the goatherd-runtime Git sandbox, Apply performs a hard repository reset before restoring the captured tree, so a failure in a later step can leave the successor working in a partially reset workspace. Fix: do not start the successor as a successful revert when Apply returns an error; surface the failure to the dispatch and leave the workspace for explicit inspection or recovery; test a failure after the Git reset step. Focus: internal/agent/runner/task_runner.go[806-825].",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Greg Buchenberger",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-11-24T19:08:56.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-11-26T21:09:47.000000000Z",
+  "started_at": "2026-11-24T19:28:59.000000000Z",
+  "closed_at": "2026-11-26T21:09:47.000000000Z",
+  "close_reason": "Fixed by PR #400 (2c550cde): a failed revert Apply sets revertFailed and breaks BEFORE the successor starts (task_runner.go:1236-1249); the run result becomes the error. Unpinned by tests (no Apply-failure hook in sandboxfake) - tracked in yaah-v7ce."
+}

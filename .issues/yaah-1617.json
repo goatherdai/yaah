@@ -1,0 +1,12 @@
+{
+  "id": "yaah-1617",
+  "title": "EPIC: prompt assembly coherence — no duplication, no stale layers, single directive source",
+  "description": "Groups the prompt-assembly cluster found unorganized: identity layer duplicated on resume (62s4), sub-agent tool list not re-rendered after hot reload (d67n), dead SkillsIndex layer shipped every turn (e4f2), duplicated batching instructions (r569), batching compliance 1.26 calls/turn (pybi). Theme: the assembled prompt must be derived from one honest source per layer.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "epic",
+  "created_at": "2026-11-13T04:00:51.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:46.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/205"
+}

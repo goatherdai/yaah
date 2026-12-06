@@ -1,0 +1,47 @@
+{
+  "id": "yaah-70ay.5",
+  "title": "types: one Usage.Accumulate fold for all token aggregation",
+  "description": "The same billable-usage fold is implemented twice verbatim and three more times nearly verbatim: internal/agent/llm/stream.go:465-475 addStreamUsage, internal/agent/llm/client.go:694-713 accumulateUsage, internal/agent/tools.go:145-224 (addUsageLocked, addSubAgentUsage, addRecoveryUsage), internal/jobs/context.go:194-206 AddSubAgentUsage. The comments at stream.go:461-464 and client.go:691-693 explicitly warn about double-counting cache reads, so the copies must not drift. types.Usage.CacheTokens() already exists as the shared normalizer. Add Usage.Accumulate(delta) beside CacheTokens and make all six helpers thin delegates that keep only their own locking and Last*/SubAgent* policy.",
+  "acceptance_criteria": "One Accumulate implementation; table tests for nested PromptTokensDetails.CachedTokens, top-level CachedPromptTokens, both set (no double-count), PromptIncludesCache sticky true/false, and nil versus populated CompletionTokensDetails; parity tests against the old helpers before deleting them. One PR.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T18:12:31.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T23:27:12.000000000Z",
+  "started_at": "2026-11-29T23:24:07.000000000Z",
+  "closed_at": "2026-11-29T23:27:12.000000000Z",
+  "close_reason": "Closed",
+  "labels": ["architecture","dedup","llm","refactor"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T18:12:31.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-70ay",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "2a3f7f7e-6996-5d13-a864-2eb1a5a6e4a3",
+      "author": "Gregory Buchenberger",
+      "text": "Done on worktree branch refactor/usage-accumulate-yaah-70ay5, commit c6770608: Usage.Accumulate added beside CacheTokens in internal/types/types.go; all six helpers (llm addStreamUsage, llm accumulateUsage, agent addUsageLocked/addSubAgentUsage/addRecoveryUsage, jobs.AddSubAgentUsage) are thin delegates keeping only locking and Last*/SubAgent*/OnUsage policy. Unifications, both verified no-ops in practice: jobs.AddSubAgentUsage gains the cache>0 guard (adds 0 vs skip); CompletionTokensDetails now folds field by field in all delegates — no producer populates that field outside lifecycle_teardown's Done event. Parity: existing tests over all six helpers (llm/stream_test.go, agent_test.go, delegate_test.go) pass unchanged. New table tests: nested PromptTokensDetails.CachedTokens, top-level CachedPromptTokens, both set counts once (CacheTokens prefers top level), PromptIncludesCache sticky true/false/across deltas, nil vs populated CompletionTokensDetails including nil base. Gates: gofmt/vet/staticcheck clean; full go test ./... green (97 ok). Note: adjacent to yaah-1057.1 (gen_ai.usage double-emission on llm.stream + provider span) but non-overlapping — 1057.1 is the span-attribute layer; this PR only changes the fold those attributes read from.",
+      "created_at": "2026-11-29T23:27:10.000000000Z"
+    },
+    {
+      "id": "79e9dd8b-4b71-5bd0-9f16-e056c34e4243",
+      "author": "Gregory Buchenberger",
+      "text": "Correction to the prior evidence note: the claim that no producer populates CompletionTokensDetails was wrong — OpenAI-compatible wire usage (providers/response.go, stream include_usage chunk) decodes completion_tokens_details.reasoning_tokens, so Accumulate folding details into all aggregates is a real behavior change, not a no-op. Subagent review traced every consumer (Done event, ACP usageMeta, web SSE, terminal view, session DB, trace facts, otel attrs): all read scalars, and publishDone's reasoning replacement was provably identical, so no user-visible defect — but the details now genuinely survive. Fixes in the follow-up commit: Accumulate doc comment states the real invariant; publishDone merges the reasoning ledger instead of overwriting (audio/prediction tokens survive); recovery test pins the folded detail at the delegate level.",
+      "created_at": "2026-11-29T23:33:11.000000000Z"
+    },
+    {
+      "id": "08007a14-2491-5443-8627-a061e859e0dc",
+      "author": "Gregory Buchenberger",
+      "text": "Merged as fb4d4211 (PR #549, squash, 2026-11-30; merged by this session under user authorization once CI was green). Robin: 3 rounds (budget 3, all used). 4 threads resolved with fixes: the missing publishDone test, the shared-pointer state mutation, the audio-only aliasing gap, and the delegate-level fold pins for addUsageLocked/addSubAgentUsage. 1 thread left open as a factual rejection: the round-2 claim that TotalReasoningTokens is only fed by addRecoveryUsage — all three loop helpers feed it (tools.go:154/:178/:204) with the same deltas the fold sees, so the Done-event reasoning overwrite is idempotent. The cycle also corrected a false claim in the original evidence note (wire usage does populate completion_tokens_details for OpenAI-compatible reasoning models).",
+      "created_at": "2026-11-30T00:11:35.000000000Z"
+    }
+  ],
+  "estimated_minutes": 180
+}

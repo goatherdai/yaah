@@ -1,0 +1,16 @@
+{
+  "id": "yaah-srl6",
+  "title": "Redirect can report success after the dispatch has finished",
+  "description": "PR #398 qodo review finding 14 (low). Related: epic yaah-1050.1. The runner treats a false ConsumeRedirect result as final but leaves the generation registered until UnregisterGeneration, separating its last adoption check from teardown. If a supervisor redirects in that interval, Redirect, DepositRedirect and Cancel succeed and report that guidance will start a fresh loop, but the sequence has already decided to end and discards the guidance without running a successor. See the PR comment finding 14 for the full fix prompt.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "bug",
+  "assignee": "Greg Buchenberger",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-11-24T19:08:57.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-11-26T21:09:48.000000000Z",
+  "started_at": "2026-11-24T19:28:59.000000000Z",
+  "closed_at": "2026-11-26T21:09:48.000000000Z",
+  "close_reason": "Reported route fixed by PR #400 (2c550cde): ConsumeRedirectOrClose fuses close+observe in one critical section (registry.go:432-450) and Redirect refuses a closed generation (:399-421). Residual claim window on the supervisor-stop / revert-failure early breaks tracked in yaah-v7ce."
+}

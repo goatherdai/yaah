@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1191",
+  "title": "subagent_jobs cancel masks a reaped or finished job as a successful cancel",
+  "description": "internal/tools/subagent_jobs.go (~:157-163): Cancel returning true only proves the id was known; Status is re-queried with its ok flag dropped, so a reaped job yields a zero-value snapshot force-labelled \"cancelled\" and marshalled as a successful cancellation of a job that no longer exists. Cancelling an already-finished job reports the stale snapshot as the outcome, and \"already done\" vs \"never existed\" are indistinguishable.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:22:31.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:14:07.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/237",
+  "labels": ["silent-failure","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:04.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    }
+  ]
+}

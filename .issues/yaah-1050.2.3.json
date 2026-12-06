@@ -1,0 +1,27 @@
+{
+  "id": "yaah-1050.2.3",
+  "title": "Suffix replay from the first event affected by an edit",
+  "description": "Fork a parent trace at the first commit whose dependencies the candidate edit changes, restore the LLM message prefix byte-for-byte, resume under the edited workflow, reuse everything else. Distinct from workflow resume, which is hash-pinned and refuses a changed spec. See audit scenario B.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-23T06:57:07.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-23T06:57:07.000000000Z",
+  "labels": ["cro","epic","parity","shepherd","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T06:57:07.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.2",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-23T06:57:07.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.2.2",
+      "type": "blocks"
+    }
+  ]
+}

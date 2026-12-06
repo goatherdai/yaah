@@ -1,0 +1,20 @@
+{
+  "id": "yaah-e5qa",
+  "title": "ACP: resumed sessions leak synthetic [tool:] carriers into model context",
+  "description": "Root cause fixed in cmd/yaah/resume.go:restoreMessage — the persister writes a synthetic \"[tool:name] {args}\" content for tool-call-only assistant rows, and restore was feeding that fake text back as assistant prose. Live runs keep Content empty, so the model only sees the carrier on resume and starts emitting tool calls as text; ACP then has no ToolStartEvent and shows the raw carrier instead of a tool card.\n\nRemaining edge case: sessions already poisoned before the fix contain assistant rows whose Content is a full carrier but whose tool_calls column is empty (model-emitted text, e.g. sess-1795446363494504910 idx 548/550). Those survive restore verbatim and can still prime the model. Need a decision on whether to strip complete carrier-shaped text without tool calls (contradicts TestReplayableSyntheticCarrierNeedsToolCalls, which treats \"[tool:\" prefix as real text) or add dialect recovery for the carrier format (risk of executing example text). Do not commit/push without approval.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-23T18:26:54.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-23T18:26:54.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:09:54.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1107",
+      "type": "parent"
+    }
+  ]
+}

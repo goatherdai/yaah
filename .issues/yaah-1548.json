@@ -1,0 +1,15 @@
+{
+  "id": "yaah-1548",
+  "title": "docs(workflow): golden specs and orch-* bench mapping",
+  "description": "## Problem\n\nThe validators and executor need a shared corpus of realistic workflow specs,\nand the project needs to prove the IR can express the existing orchestration\nbench tasks.\n\n## Scope\n\n- Three golden specs: sequential pipeline, fan-out + settle, bounded repair loop.\n- A mapping table from the ten `bench/orchestration-tasks/orch-*` tasks to IR\n  constructs (which node kinds, lanes, joins, settlement actions).\n- A small script or Go test that validates all goldens.\n- Keep the specs in a stable repo location (e.g. `internal/workflow/testdata/`\n  or `docs/workflows/`).\n\n## Design\n\n- Goldens are real, readable workflows, not minimal schema dumps.\n- The bench mapping is a design check, not a requirement that every task run\n  yet.\n- No separate \"spec DSL\" for tests.\n\n## Acceptance Criteria",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "created_at": "2026-11-12T13:41:09.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-23T01:07:16.000000000Z",
+  "closed_at": "2026-11-23T01:07:16.000000000Z",
+  "close_reason": "landed in 0fb3beb2 (bench IR mapping + bounded-repair golden); goldens sequential/fanout_settle/bounded_repair + IR-MAPPING.md present; GH #4 closed",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/4",
+  "labels": ["architecture","area-bench","area-docs","orchestration","phase-p0","settlement","workflow-dsl"]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1050.1",
+  "title": "EPIC: CooperBench-parity control surface — live effect observation and mid-run interventions",
+  "description": "# CooperBench-parity control surface\n\n## Problem\n\nThe goal was for yaah to score similarly to Shepherd on CooperBench. A full\nread of arXiv:2605.10913v3 (main text + Appendices A–F) against current source\nshows the parity effort succeeded on record/world/authority but missed the\nlayer that actually produced the headline result: non-perturbing effect-stream\nobservation plus live scope interventions. See\n`docs/cooperbench-parity-audit.md`.\n\n## Key finding\n\nThe 28.8% → 54.7% CooperBench gain is **not primarily a revert/fork result**.\nThe meta-agent subscribes to both workers' complete effect streams without\nperturbing them and is called every 5s with a <3K-token batched snapshot,\nwith zero worker context inflation (Appendix E). Its strategy coverage (the\nshare of pairs in which it used a strategy at least once; per model, not\nsumming to 100%) is steer 26.4/39.2%, redirect 18.7/31.5%, revert 7.9/4.6%\n(Sonnet/Opus).\n\n## Scope\n\n1. First-class per-sub-agent effect stream: typed intent/outcome records,\n   cursor, batched supervisor snapshot.\n2. Live `redirect`: abort a running loop, fresh loop with guidance as message\n   1, files preserved.\n3. Live `revert`: roll a running sub-agent's workspace back to a pre-run\n   checkpoint, fresh loop.\n4. Supervisor policy/cadence: four-action decisions (`none`/steer/redirect/\n   revert) as a per-agent list on a host-owned 5s tick. The dispatching\n   agent's own loop decides (agent mode); a headless one-shot decider with the\n   paper's locked prompt is the measurement mode. Default `none`, which is\n   today's behavior. Design: `docs/supervisor-policy-design.md`.\n5. CooperBench verification: paired solo/coop/supervised runs on the 479-pair\n   structurally-conflicting split, with strategy coverage and wall-clock.\n\nOut of scope here: CRO-style effect introspection + subtask cache + suffix\nreplay (follow-up epic); Tree-GRPO training loop (documented as out of scope).\n\n## Acceptance\n\n- A supervisor can read a complete per-agent effect stream without perturbing\n  the worker; worker context is byte-identical with/without it.\n- `redirect` and `revert` operate on a **running** sub-agent, not on a sealed\n  post-hoc proposal.\n- Action policy defaults to `none`, batches across agents, and the dispatching\n  agent can run the tick loop itself.\n- Benchmark is actually run; no score is claimed from parity by analogy.\n",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "epic",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-23T06:51:41.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T02:39:40.000000000Z",
+  "labels": ["bench","epic","parity","shepherd","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T06:51:41.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050",
+      "type": "parent"
+    }
+  ]
+}

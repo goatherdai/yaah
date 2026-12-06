@@ -1,0 +1,23 @@
+{
+  "id": "yaah-997",
+  "title": "Extract memory migrate() and split memory.go concerns",
+  "description": "memory.go (1368L) mixes DB lifecycle (:235-274), a 317-line inline migrate() (:295-612), scope normalization, memory-entry domain logic + supersession (:653-1355), and FTS/vector search. Fix: migrations.go first; entry-domain logic next. [audit P-F5]",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:24.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-12-02T18:04:16.000000000Z",
+  "closed_at": "2026-12-02T18:04:16.000000000Z",
+  "close_reason": "Completed by e80e79ef: memory.go split into schema/migrate/memory_crud/memory_lifecycle/memory_search/memory_vector; migrate() extracted",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/143",
+  "labels": ["arch-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:10.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914",
+      "type": "parent"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "yaah-r587",
+  "title": "tui: 0.223.0 pane regressions — wheel scroll dead, conversation background mismatched",
+  "description": "Smoke test of 0.223.0 (post T3 pane rewrite) found two regressions: (1) mouse wheel scrolling does nothing — the pane's capture scrolled but nothing consumed the event, and tview only redraws a consumed mouse event; keyboard scroll worked because key events always draw. (2) The conversation paints a different background from every other element — the pane's blank loop read the live PrimitiveBackgroundColor global (overridden to ColorDefault/transparent at the end of buildUI) instead of the Box background every other primitive captured at construction.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T02:22:04.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-27T03:49:01.000000000Z",
+  "started_at": "2026-11-27T02:22:18.000000000Z",
+  "closed_at": "2026-11-27T03:49:01.000000000Z",
+  "close_reason": "Closed"
+}

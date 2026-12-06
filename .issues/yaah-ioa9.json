@@ -1,0 +1,16 @@
+{
+  "id": "yaah-ioa9",
+  "title": "Trace backend config seam: shepherd_trace stanza + tracestore package (Phase 2)",
+  "description": "Migrate yaah's 7 direct kernel NewSQLiteTraceStore call sites through internal/tracestore (Config: backend+DSN), add the agent.default.shepherd_trace {backend, dsn} config stanza with shepherd_trace_path kept as the deprecated SQLite fallback, pin goatherd-kernel to the merged backend-seam main, and register the new package in the doc-inventory guards. SQLite behavior byte-identical by default.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-19T15:07:38.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-19T15:08:25.000000000Z",
+  "started_at": "2026-11-19T15:07:53.000000000Z",
+  "closed_at": "2026-11-19T15:08:25.000000000Z",
+  "close_reason": "Phase 2 complete: shepherd_trace stanza + tracestore seam, kernel pinned to backend-seam main, all guards updated, PR #316 open."
+}

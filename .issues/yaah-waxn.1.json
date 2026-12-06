@@ -1,0 +1,21 @@
+{
+  "id": "yaah-waxn.1",
+  "title": "docs(config): commented external role example implies a config-only role is dispatchable; delegate rejects it",
+  "description": "docs(configuration.md (agents.subagent reference; search for `# external:`) shows this commented example:\n\n    # external:\n    #   backend: acp                 # \"\" | loop (default) | acp\n    #   acp_agent: vibe              # name from agents.subagent.acp_agents\n    #   world: auto                  # worktree/container are rejected for acp\n\nIt reads as if adding that stanza plus `acp_agents` is enough to call `delegate(role: \"external\")`. It is not.\n\nWhy: `delegate` validates the role name against the role-file registry (internal/tools/delegate.go, the \"Role is required\" block; `roleNames` in internal/tools/delegate_schema.go; pinned by the \"unknown role rejected\" case in internal/tools/delegate_test.go). Entries under `agents.subagent.roles` are overrides looked up by registry name (cmd/yaah/wiring_stages.go, `cfg.Agent.SubAgent.Roles[string(name)]`). With no role file named `external`, `delegate(role: \"external\")` is rejected as an unknown role, `list_subagents` never lists it, and config validation accepts the stanza without hinting that the name is unregistered.\n\nAlso missing from the example: the role file must carry `output: report` with a non-mutating tool list. An unmarked role always takes the retained-proposal lane (internal/agent/subagent/lane.go, DispatchLaneFor), and the ACP runner then refuses the dispatch with \"backend acp needs a host-visible workspace\" (internal/agent/runner/task_runner.go, makeTaskRunner).\n\nFix options:\n1. State in the example that the role must exist as a role file (.agents/roles/<name>.md or ~/.agents/roles/<name>.md) marked `output: report`, or that `backend`/`acp_agent`/`world` can be attached to an existing report role.\n2. Optionally, validate at load time: a `roles.<name>` entry with `backend: acp` that names no registered role, or a registered role that is not a report role, is an error or warning.\n\nFound on 2026-11-27 while wiring vibe-acp: the documented shape was pasted and did not work, with no signal explaining why.\n",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T06:11:21.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T06:11:21.000000000Z",
+  "labels": ["acp","docs","ergonomics","harness"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T06:11:21.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

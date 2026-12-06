@@ -1,0 +1,58 @@
+{
+  "id": "yaah-3l34",
+  "title": "Supervisor policy 3/7: Batch with tick, arbiter and loop-state age",
+  "description": "internal/agent/supervision: Batch.Next(ctx, decisions) -> TickResult. One call is one tick: validate and apply decisions against the last snapshot (target live and non-root, action in the mask, cooldown_ticks, guidance non-empty, revert requires Reversible, max_interventions), claim through Registry.Inject / Registry.Redirect (revert sets the revert flag), record an outcome (applied / claimed / dropped with a reason), wait for the next interval with zero model turns, ingest, return the snapshot. Age is ticks since the batch last acted on the scope.\n\nRules engine routed through the same arbiter: precedence stop > revert > redirect > steer; a rules steer inside the cooldown suppresses a policy steer; a rules stop voids a pending claim. Trigger: always, or on-change (Through advanced, an error, or a modified-file overlap).",
+  "acceptance_criteria": "- Exactly one tick per Next; done only after every scope has finished.\n- Precedence, cooldown, mask, cap and one-decision-per-scope table tests.\n- Revert on a non-reversible scope is dropped with outcome not_reversible and never downgraded.\n- A rules steer inside the cooldown window suppresses a policy steer; a rules stop voids a pending claim.\n- A decision older than one tick is never applied (decider timeout 60s -> no decisions).",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T02:39:36.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T07:41:19.000000000Z",
+  "started_at": "2026-11-25T06:46:46.000000000Z",
+  "closed_at": "2026-11-25T07:41:19.000000000Z",
+  "close_reason": "Delivered via PR #409 (squash-merged): Batch tick engine with the shared rules/policy arbiter in internal/agent/supervision/batch.go — one Next = one tick, §4.6 gauntlet, claim-time live revalidation, enforced Redirectable boundary, pre-rules cooldown capture, bounded rule queue, ActionStop + DropReason vocabulary in supervisionapi, optional Service RuleArbiter seam, design-doc §4.4-§4.6 amendments. Two review rounds closed pre-merge; gates green incl. -race.",
+  "labels": ["parity","shepherd","supervision","supervisor-policy"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T02:41:10.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.4",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-25T02:41:15.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-k0x1",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-11-25T02:41:16.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-wego",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "7671122c-10cc-53d9-8234-b43350d8e5e6",
+      "author": "Gregory Buchenberger",
+      "text": "Carry-over from the yaah-k0x1 review (2026-11-25), for the arbiter's target validation. Decision.Scope (internal/supervisionapi/decision.go) keeps the design's name: \"the scope label exactly as the snapshot renders it\". The snapshot's own identifier is AgentSnapshot.ScopeID. The code review flagged these as two names for one join key: the arbiter matches a decision to a live, non-root scope on this string, so if yaah-wego's renderer introduces short labels, the match has to be defined against what the renderer emits rather than assumed to be ScopeID. The label vocabulary (ScopeID verbatim, or renderer label plus a lookup) is an open decision for yaah-3l34 together with yaah-wego.",
+      "created_at": "2026-11-25T04:53:09.000000000Z"
+    },
+    {
+      "id": "b4bf19e7-d0a2-5cf4-90a3-9e591aeea288",
+      "author": "Gregory Buchenberger",
+      "text": "Implementation complete; PR https://github.com/goatherdai/yaah/pull/409 opened from feat/3l34-batch-and-arbiter (commit 9b2a9e72 over main 65acfc7f). Delivered: internal/agent/supervision/batch.go — Batch.Next(ctx,decisions)->TickResult tick engine (single-flight ErrBatchBusy, injectable Now/Wait, ctx-cancelled ticks keep records and advance the clock); §4.6 gauntlet (label-or-raw-scope resolution via batch-threaded Known map, live non-root target, mask, cooldown, guidance/word-limits, revert-requires-Reversible never downgraded, one-per-scope precedence, cumulative cap, claim via Inject / Generation->Redirect->CancelGeneration); rules through the same arbiter (rank not arrival: stop beats steer; steers respect cooldown+cap; stops exempt from both, void a pending claim ONLY when delivered on the still-live generation); Service optional RuleArbiter seam (nil = unchanged) + refusal-reporting StopFunc adapter (delivered bool; root-without-opt-in / merged / not-stoppable report refusals). supervisionapi: ActionStop (rules-only) + DropReason* vocabulary + Results doc for the voided-claim record. Design doc §4.4/§4.5/§4.6 amended (trigger = caller hint ShouldDecide/Changed; render-once-per-tick convention; staleness guarantee stated precisely; rules cap semantics). ShouldDecide is liveness-aware (false with zero live members). Staleness guarantee is incarnation-safety, NOT freshness — documented. Gates: fmt/build/vet/test/race/staticcheck all green; 27 top-level Batch/Service tests. Two review rounds closed pre-commit (4 majors: rules first-wins dedupe, void-without-delivery, void-without-generation-check, unreportable stop refusals; mediums: rulesActed over-suppression, queue-time root gate, cap-spend by stops, ShouldDecide liveness, cancelled-tick age bump). Keep in_progress until PR merges. Deferred by design: fy28 (tool), vaxv (envelope), 0nbb (config+headless), ugtl (lane upgrade).",
+      "created_at": "2026-11-25T07:22:50.000000000Z"
+    },
+    {
+      "id": "d8f35c2f-931b-5011-b4cd-9fdd52d4b880",
+      "author": "Gregory Buchenberger",
+      "text": "PR #409 review round 1 closed: Robin flagged 8 (4 medium/4 low), all fixed in commit c81f2ed2. Highlights: redirect/revert now require Redirectable (new DropReasonNotRedirectable) so root protection is enforced by the snapshot fact, not by RootScopeID config; claim-time revalidation of StillRunning/Redirectable/Reversible against the LIVE registration (new Registry.LiveRegistration) closes the revert-onto-uncaptured-incarnation TOCTOU; cooldown set captured before the rules pass so a same-tick rules steer cannot cool out a policy revert (§4.6 precedence); rule queue bounded at 64 with RulesDropped counter; queue-time root gate moved to the arbiter branch only (nil-arbiter path byte-for-byte unchanged); SetArbiter doc pins the BatchConfig.Stop pairing with a one-time mispairing Warn; pendingClaim.tick gives the void record provenance. Gates green incl -race + staticcheck (staticcheck run by parent — dispatch sandbox module cache was read-only). CI green on 9b2a9e72; watch armed for c81f2ed2. Durable lesson: an arbiter's cross-source precedence must be evaluated against the tick-START state (pre-rules cooldown snapshot), and any snapshot-derived gate fact (Reversible/Redirectable) must be re-read live at claim time because the snapshot is up to interval+decider-latency old.",
+      "created_at": "2026-11-25T07:38:55.000000000Z"
+    }
+  ]
+}

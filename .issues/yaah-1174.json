@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1174",
+  "title": "bug(doctor): dispatch-world preflight ignores per-role world overrides",
+  "description": "# Dispatch-world preflight ignores per-role world overrides\n\n## Context\n\n`CheckDispatchWorld` (`internal/doctor/checks.go`) resolves the ladder from the\nsession-level config only. Its own comment records the limitation: \"Role\noverrides are not resolved here (doctor reports the session default).\"\n\nA role configured with `world: container` on a host that cannot provide one\ntherefore reports healthy in `yaah doctor`, then fails closed at dispatch. The\nsame blind spot applies to per-role `grants`: the preflight uses\n`len(sc.Grants) > 0` and cannot see a role-level restrictive set, so a role that\nwill refuse an advisory placement is not flagged.\n\n## Acceptance\n\n- Doctor resolves the effective world/grants per configured role (or emits an\n  explicit WARN naming the roles it did not check).\n- A role-level `world: container` with no image is a FAIL before the first\n  dispatch, not a mid-run surprise.\n- Tests cover session-level and role-level values, including a role override that\n  changes the outcome.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:22:20.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:15:18.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/255",
+  "labels": ["dispatch-world","doctor","parity"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:17.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1055",
+      "type": "parent"
+    }
+  ]
+}

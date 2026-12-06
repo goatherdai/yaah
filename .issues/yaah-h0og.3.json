@@ -1,0 +1,30 @@
+{
+  "id": "yaah-h0og.3",
+  "title": "Session wiring: provision and protect multiple work units",
+  "description": "Create work units from config (a units list) and/or repeated -w flags; register every root scope as a protected anchor in batch/reaper/service/supervisor; bind the delegate tool to the manager; report units in worldinfo/status surfaces.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T05:34:07.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T05:59:58.000000000Z",
+  "started_at": "2026-11-29T05:48:44.000000000Z",
+  "closed_at": "2026-11-29T05:59:58.000000000Z",
+  "close_reason": "Sessions can provision multiple work units from config units list plus -w; WorkUnitManager holds all units, runner builds a runtime per unit, proposal/delegate tools and supervision protect all roots. Multi-unit wiring test and full gates green.",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T05:34:07.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-h0og",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-29T05:34:09.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-h0og.1",
+      "type": "blocks"
+    }
+  ]
+}

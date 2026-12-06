@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1066",
+  "title": "EPIC-D core: typed Outcome for settlement/lifecycle verbs (retained + subagent_jobs)",
+  "description": "The class fix behind 8 instance beads. Settlement/lifecycle verbs return a typed Outcome {Work: landed|discarded|kept; Scope: intact|removed|stranded; Record: consumed|open; Notes: []string — never truncated, teardown failures land here} instead of one status word. Mirrors the typed-events architecture (errors are values). subagent_jobs borrows the shape: cancel reports cancelled/already finished/unknown; wait exposes still_running as a documented field instead of an invented timed_out status. See bd remember key tool-outcome-shape.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:20:03.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:23.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/83",
+  "labels": ["mechanism","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:35.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    }
+  ]
+}

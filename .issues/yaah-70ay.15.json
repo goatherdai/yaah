@@ -1,0 +1,47 @@
+{
+  "id": "yaah-70ay.15",
+  "title": "toolcontract: one mutating-action classifier shared by guards and tools",
+  "description": "The \"did this tool call change the workspace\" decision is implemented twice independently and has already drifted: internal/agent/pipeline/evidence_guard.go:336-396 mutationSucceeded and internal/agent/pipeline/intentloop.go:102-196 madeProgress each carry per-tool/action tables, while each tool has its own IsDangerous (internal/tools/go_mod.go:133-147, git.go:114-124, json_query.go:52-59, background_process.go:27-42, replace.go:134/164, bulk.go:85-92, apply_out.go:308-317). Concrete drift: evidence_guard treats json_query action write/delete as mutating but omits the set path that json_query.go:58 includes; intentloop treats background_process start/stop/restart as progress while background_process.go:37 says stop is not dangerous. Add MutatingAction(tool, argsJSON) bool and DryRun(argsJSON) bool to the neutral internal/toolcontract package, delegate from pipeline guards and tool IsDangerous, and keep result-text interpretation in the pipeline.",
+  "acceptance_criteria": "One action/dry_run table; a conformance test cross-checks every tool/action/dry_run pair against each tool IsDangerous and both pipeline classifiers; malformed JSON defaults conservatively; json_query set and background_process stop cases explicitly pinned. One PR.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T18:13:11.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T02:58:02.000000000Z",
+  "started_at": "2026-11-30T02:53:25.000000000Z",
+  "closed_at": "2026-11-30T02:58:02.000000000Z",
+  "close_reason": "Closed",
+  "labels": ["architecture","dedup","refactor","toolcontract"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T18:13:11.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-70ay",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "94d1ae9d-ce42-5586-8d32-3ac1643e4e71",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented one mutating-action classifier in internal/toolcontract.\n\nFiles: internal/toolcontract/action.go (MutatingAction + DryRun tables, malformed JSON -> false, no attribution), internal/toolcontract/action_test.go, internal/agent/pipeline/action_conformance_test.go (~40 tool/action/dry_run pairs cross-checking MutatingAction vs each tool IsDangerous vs mutationSucceeded vs madeProgress), evidence_guard.go and intentloop.go now delegate to the table, json_query/bulk_files/apply_out/go_mod gates delegate.\n\nDrift fixes: json_query set path now counts as mutation (evidence guard invalidates read hashes), bulk_files/go_mod writes now invalidate read hashes too. background_process stop pinned: dangerous=false, progress=true. replace dry-run pinned: dangerous=true, mutation=false. Gotcha: bulk tool wire name is bulk_files, not bulk.\n\nGates: gofmt -l empty, go vet clean, staticcheck clean, go test ./... exit 0 (99 ok).\n\nCommit 81ee4acd on branch refactor/mutating-action-yaah-70ay15.",
+      "created_at": "2026-11-30T02:58:00.000000000Z"
+    },
+    {
+      "id": "879047d1-a444-5202-8dea-bead4852e9c1",
+      "author": "Gregory Buchenberger",
+      "text": "Subagent review cycle (reviewer-70ay15): VERDICT APPROVE, 0 blockers, 2 minors, 3 nits. Reviewer traced every old-vs-new branch for replace/apply_out/go_mod/proposal/json_query, confirmed no import cycle, ran gates (gofmt/vet/test on toolcontract+pipeline+tools, plus verbose conformance subtests) all pass.\n\nApplied fixes (amended into commit 0a350040 before push):\n- MINOR 1 + NIT 3: scoped the action.go package comment and the conformance test comment to the table's actual coverage; the copy/move/append/mkdir/rmdir/copy_tree/move_tree + bash/powershell read-invalidation gap is now documented as deliberately out of scope, pre-existing.\n- MINOR 2 + NIT 1: commit message now declares the madeProgress extension (bulk_files/go_mod/json_query set count as progress) and the carried-over go_refactor format entry.\n- NIT 2 (double JSON parse in go_mod case): rejected as deliberate clarity trade, noted by reviewer as fine.\n\nFollow-up bead yaah-872x filed for widening the table to the always-dangerous file tools.",
+      "created_at": "2026-11-30T02:59:48.000000000Z"
+    },
+    {
+      "id": "7f7f733e-6c06-521f-84cd-508a76e0ddc2",
+      "author": "Gregory Buchenberger",
+      "text": "PR #572 opened (branch refactor/mutating-action-yaah-70ay15). Robin review loop, budget 3 rounds, all resolved:\n- Round 1 (2 MEDIUM + 1 LOW): bulk_files no-match run no longer counts as mutation (result refinement, mirrors replace); json_query set path restricted to the default action (also removes an old approval false positive: read+set never writes); malformed-args comment reworded. 977dc1e5.\n- Round 2 (1 MEDIUM + 1 LOW): apply_out empty/whitespace args classify as a real apply (Execute normalizes to {}), closing a pre-existing hole; conformance fixtures now use schema-valid args. 8199b35d.\n- Round 3 (2 LOW): go_refactor 'already formatted' no-op no longer counts as mutation; malformed-args comment split to match the gates as they stand. 8862f6b1.\nAll threads resolved with FIX replies; gates green after each round. Budget spent; awaiting user merge.",
+      "created_at": "2026-11-30T03:44:23.000000000Z"
+    }
+  ],
+  "estimated_minutes": 240
+}

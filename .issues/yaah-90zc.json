@@ -1,0 +1,24 @@
+{
+  "id": "yaah-90zc",
+  "title": "runner: no test pins that resolveSubAgentConfinement attaches the confinement env",
+  "description": "From the yaah-1006 probe review (2026-11-29, child reviewer finding): internal/tools/confinement_gotest_test.go hand-composes ConfinementScratchEnv + NewConfinedLocalWorkspace + WithEnv to mirror resolveSubAgentConfinement (internal/agent/runner/confinement.go:197-206) exactly, but no test anywhere asserts that the production composition site itself attaches the env (runner_confinement_test.go:176-248 checks only ws!=nil and the record). If the WithEnv call in resolveSubAgentConfinement were ever dropped, every existing test stays green and a jailed dispatch loses its HOME/TMPDIR/GOCACHE redirect — the exact failure shape (go: creating work dir: stat <tmpdir>: no such file or directory) that invalidated the first yaah-1006 repro.\n\nAcceptance: a runner-package test that calls resolveSubAgentConfinement with a usable backend (or a stub) and asserts the returned workspace carries the ConfinementScratchEnv entries (HOME/TMPDIR/XDG_CACHE_HOME/GOCACHE pointing under the worktree scratch).",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T19:35:11.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T20:10:24.000000000Z",
+  "started_at": "2026-11-29T20:08:10.000000000Z",
+  "closed_at": "2026-11-29T20:10:24.000000000Z",
+  "close_reason": "Implemented and verified (2026-11-29, commit c0d8d618 on test/pin-confinement-env-yaah-90zc). TestResolveSubAgentConfinement_AttachesScratchEnv (internal/agent/runner/runner_confinement_test.go) drives the real composition site — resolveSubAgentConfinement with a workdir dispatch, pv built via WithWorkspaceRoot exactly as buildSubAgentRegistry does — and asserts behaviorally that a confined process sees the ConfinementScratchEnv redirect (HOME/TMPDIR/XDG_CACHE_HOME/GOCACHE/npm_config_cache), with expectations derived from the lane's own helper so they cannot drift. Mutation-verified: detaching the WithEnv call makes the test fail with the host HOME leaking into the jail; the production file was restored byte-identical. Gates: gofmt/vet/staticcheck clean, full go build + go test ./... green. Linux/Landlock hosts only; skips elsewhere.",
+  "comments": [
+    {
+      "id": "37d8b4fa-b3f5-5632-b616-7cd47276a8fb",
+      "author": "Gregory Buchenberger",
+      "text": "IMPLEMENTED (2026-11-29, branch test/pin-confinement-env-yaah-90zc, worktree @ ae308add + commit c0d8d618, host: Linux, backend: landlock).\n\nTest: TestResolveSubAgentConfinement_AttachesScratchEnv in internal/agent/runner/runner_confinement_test.go. It calls the real composition site (resolveSubAgentConfinement, containment auto, workdir dispatch, pv via WithWorkspaceRoot exactly as buildSubAgentRegistry builds it), then asserts behaviorally: a confined process spawned through the returned workspace must SEE the redirect's HOME/TMPDIR/XDG_CACHE_HOME/GOCACHE/npm_config_cache. Expected values are derived from tools.ConfinementScratchEnv(workdir) — the lane's own source of truth — so the test cannot drift from what the runner should attach; it can only catch the attachment going missing. Also asserts rec.Enforced so the probe cannot pass against an unestablished jail.\n\nMUTATION VERIFIED: with the WithEnv call in resolveSubAgentConfinement temporarily detached (final = ws), the test fails exactly as designed — 'HOME inside the jail = /home/greg, want the redirect's <workdir>/.yaah-scratch/home' and the remaining keys print empty. Restored byte-identical; git diff shows only the 78-line test addition.\n\nGates: gofmt clean, go vet clean, staticcheck clean on internal/agent/runner, all TestResolveSubAgentConfinement* pass; full go build + go test ./... in flight (results to follow in this thread before any PR).",
+      "created_at": "2026-11-29T20:09:44.000000000Z"
+    }
+  ]
+}

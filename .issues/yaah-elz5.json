@@ -1,0 +1,21 @@
+{
+  "id": "yaah-elz5",
+  "title": "Dispatch worlds: standard marker/skip-list for sandbox-hostile tests",
+  "description": "Every review round re-discovers the same sandbox-hostile test failures inside dispatch worktrees: internal/dispatch TestHostChangedPaths (\"a non-repository directory must fail closed\" — the worktree is not a standalone repo), EXDEV cross-device renames, TMPDIR-dependent fixture paths, and occasionally cmd/yaah pairs that pass on the parent tree. Cost: the subagent must argue environmental-vs-real, and the parent must re-run gates to confirm — repeated every dispatch.\n\nFix direction: export an env marker in dispatch worlds (e.g. YAAH_DISPATCH_WORLD=1 / worktree root detection) and honor it in the few tests whose premises don't hold in a worktree (skip with a logged reason), or make dispatch worktrees satisfy the premises (standalone-repo appearance, same-device TMPDIR). Document the known list in-repo so subagents and parents agree instantly. Acceptance: `go test ./...` inside a fresh dispatch worktree is green without per-round triage.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T18:19:19.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T18:19:19.000000000Z",
+  "labels": ["dispatch-worlds","harness","testing"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T18:20:02.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

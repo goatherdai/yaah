@@ -1,0 +1,21 @@
+{
+  "id": "yaah-996",
+  "title": "Unify tool display summarizers and the two local HTTP auth stacks",
+  "description": "web_view.go:522 toolStartSummary duplicates toolfmt.Summary branch shapes (read/write/edit/delete/http/webfetch); web.go:82-104 (token + CSRF origin check) and mcp/http_server.go:93-110 (Bearer, constant-time, no Origin check) are parallel auth stacks. Fix: toolfmt.StartSummary; one shared constant-time token helper; decide Origin policy once. [audit P-F8]",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:24.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:11:01.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/142",
+  "labels": ["arch-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:09.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914",
+      "type": "parent"
+    }
+  ]
+}

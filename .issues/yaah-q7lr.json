@@ -1,0 +1,20 @@
+{
+  "id": "yaah-q7lr",
+  "title": "beads_show: dependents:[] beside dependent_count, and the parent description is re-inlined into every child",
+  "description": "`beads_show` (and `bd show` on some paths) reports `dependents: []` on the same response that reports `dependent_count: 42`. The two fields disagree, and the empty list reads as \"nothing depends on this\" — an epic looks like it has no children.\n\nRepro: `bd show yaah-77f1 --json` on the epic with 42 dependents — `dependent_count` is 42, `dependents` is `[]`.\n\nSecond, related bloat in the same call: the epic's full description is re-inlined into every child's show output (each child show returns the parent description verbatim), so reading a child costs the epic's entire roster text. That is what made a per-child status sweep expensive enough to need a separate `bd list` + filter pass instead.\n\nImpact: any agent that trusts `dependents` concludes an epic is childless, and any agent that reads several children pays the epic body N times. Worked around here by parsing `bd list --json` and filtering on id prefix.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T20:50:10.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T20:50:10.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T20:50:23.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

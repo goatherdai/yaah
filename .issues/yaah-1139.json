@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1139",
+  "title": "feat(dispatch): opt-in seal-time hygiene checks on the sealed worktree",
+  "description": "Source: usage-report addendum §4.\n\nA sub-agent whose `bash` is denied (`yaah-1tkp.1`) cannot run gofmt/vet; one dispatch escalated `info` documenting it. The host has the toolchain.\n\n## Ask\n\nAn opt-in, per-role seal-time hygiene check: after sealing a worktree proposal, run `gofmt -l` / `go vet` (or configured commands) against the sealed worktree on the host and attach the result to the dispatch envelope. Worktree lane only — the container lane has no host toolchain. Integrate with `evidence_guard` / quality gates rather than adding a parallel mechanism.\n\n## Notes\n\nThis treats a symptom: the better lever may be fixing read-only sub-agent shell (`yaah-1tkp.1`). Keep both.\n\n## Acceptance\n\n- Opt-in config; the result rides the dispatch envelope.\n- Failures are advisory and never block sealing.\n- No effect when disabled; the container-lane gap is documented.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:21:58.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:15:35.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/284",
+  "labels": ["frameworks","parity","shepherd"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:31.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1020",
+      "type": "parent"
+    }
+  ]
+}

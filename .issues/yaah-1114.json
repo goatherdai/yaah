@@ -1,0 +1,15 @@
+{
+  "id": "yaah-1114",
+  "title": "consolidate: dedupe atoms against existing memory (skip near-dupes, merge stale)",
+  "description": "The consolidator deep-sleep directive said \"write durable atoms\" but never checked existing memory first. With consolidate_turns_interval=3 each nudge hands the consolidator a bounded tail (16 msgs / 8000 bytes), so consecutive runs see overlapping context and re-persist the same facts as near-duplicate atoms.\n\nObserved 2026-10-22 in session sess-1792696158210007248: 3 consolidator runs produced 17 raw facts -> 8 atoms, with 3 near-dupe clusters (2x sub-agent pipeline wiring, 2x Threadlines install, 2x beads P1 list). memory_add's exact-match dedup does not catch semantic near-duplicates.\n\nFix:\n- consolidateDirective now leads with a dedupe pass: memory_search first, skip facts already stored, memory_update stale/partial atoms, memory_add only when nothing covers it.\n- consolidator role gains memory_update (tools list + prompt rule).\n- runner registers MemoryUpdateTool for the consolidator role (DB-backed tools are otherwise silently dropped for sub-agents; memory_update was missing from the switch alongside memory_add/memory_search).\n\nValidation: go build ./... clean; go test ./cmd/yaah ./internal/agent/runner ./internal/tools green.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:21:31.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-22T23:39:09.000000000Z",
+  "closed_at": "2026-11-22T23:39:09.000000000Z",
+  "close_reason": "Implemented: consolidator directive leads with a memory_search dedupe pass and grants memory_update for in-place merges (cmd/yaah/consolidate.go:55-63, .agents/roles/consolidator.md:22-36).",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/35",
+  "labels": ["consolidate","memory"]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "yaah-995",
+  "title": "Fix encapsulation leaks: Registry public mutable fields, ACP QuestionTool downcast",
+  "description": "Registry.PathValidator/Registry.Workspace are public mutable fields (tools/tools.go:159,165); acp/session_lifecycle.go:697-705 downcasts reg.Get(\"question\").(*tools.QuestionTool) and assigns Handler from outside the package; acp.Session.ToolReg() returns the concrete *tools.Registry (server.go:86). Fix: private fields + existing setters; a documented SetHandler seam on QuestionTool. [audit P-F6]",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:23.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:03.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/145",
+  "labels": ["arch-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:11.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914",
+      "type": "parent"
+    }
+  ]
+}

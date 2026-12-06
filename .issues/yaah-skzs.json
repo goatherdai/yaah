@@ -1,0 +1,16 @@
+{
+  "id": "yaah-skzs",
+  "title": "In-session MCP introspection tool: list connected servers and exposed tool names",
+  "description": "Agents cannot enumerate connected MCP servers or their tool inventories from inside a session. The toolbelt tool only lists mountable built-in families (file_ops/analysis/net); MCP tools just appear as schemas with no provenance. The CLI has yaah mcp list, but it reports configured servers only - no live connection status and no per-server tool inventory - and shelling out to it is a workaround, not a tool surface. Add a built-in agent tool (e.g. mcp) that reports each connected MCP server: name, transport/command-or-URL, connection status, and the tool names it exposes (with counts). Read-only, safe. Likely touchpoints: internal/mcp (client registry), internal/tools (new tool, follows existing tool contract; must not import internal/agent per parity guard), cmd/yaah/wiring (registration).",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Greg Buchenberger",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-11-24T17:26:31.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-11-24T18:31:37.000000000Z",
+  "started_at": "2026-11-24T17:27:27.000000000Z",
+  "closed_at": "2026-11-24T18:31:37.000000000Z",
+  "close_reason": "Implemented in-session mcp tool: internal/tools/mcp.go + mcp_test.go, prompts/tools/mcp.md doc, wiring in cmd/yaah/wiring_stages.go (adapter keeps tools->mcp edge out), belt entry in orchestrator_belt.go, capability policy + alltools_test roster. Full suite green, staticcheck clean."
+}

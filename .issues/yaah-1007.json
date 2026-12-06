@@ -1,0 +1,20 @@
+{
+  "id": "yaah-1007",
+  "title": "switch_mode dead path: implement agent-initiated switch request or delete it",
+  "description": "internal/acp/protocol.go:480 defines KindSwitchMode = switch_mode and internal/acp/view.go:167 defines SwitchModeRequest, but nothing ever constructs them (verified on origin/main). Decide, per acp-spec session-modes.mdx (the caller sends AskResponse to confirm or deny a requested switch), whether the agent can request leaving plan mode via an ACP ask and wire that path — or delete the dead types and document session/set_mode as the only switch path.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:30.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:56.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/134",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:03.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-871",
+      "type": "parent"
+    }
+  ]
+}

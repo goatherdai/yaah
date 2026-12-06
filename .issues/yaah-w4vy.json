@@ -1,0 +1,12 @@
+{
+  "id": "yaah-w4vy",
+  "title": "Dispatch basis capture fails on untracked nested git repo with no commits; misclassified provider_transient",
+  "description": "Repro (billy repo, 2026-12-06): workspace contained .scratch/spike/bdrepo — a throwaway git init with zero commits, untracked. delegate (golang-developer, worktree lane) failed in 4ms at 'capture basis: capture workspace: capture: stage into scratch index: git add -A: exit status 128 — does not have a commit checked out'. Two defects: (1) the git add -A capture sweep cannot tolerate an embedded repo without HEAD; normal scratch content kills every dispatch until the user guesses the cause. Capture should skip nested .git dirs (or stage them as gitlinks only when they have commits) or refuse with an actionable message naming the offending path and the remedy. (2) failure_class was provider_transient with recovery.retryable=true — this is a deterministic workspace/content refusal, not a provider transient; auto-retry would re-hit the same wall. Classify as content/configuration (final) with a remedy naming the path. Evidence: dispatch bg-1 envelope, duration_ms=4, error text quoted above.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-06T08:58:44.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T08:58:44.000000000Z"
+}

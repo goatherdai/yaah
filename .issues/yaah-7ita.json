@@ -1,0 +1,33 @@
+{
+  "id": "yaah-7ita",
+  "title": "Watch evidence: parse the predicate target instead of dumping raw body tails",
+  "description": "An `http:` watch wake dumps the tail of the raw response body as evidence — for a GitHub Actions run URL that is hundreds of useless repo-URL bytes, and the actual verdict (status/conclusion/per-job results) still required a follow-up curl. Also: two workflows (Robin + ci) share one head_sha, so run-id watches are ambiguous without checking names.\n\nFix direction: evidence extraction that understands the predicate target — for JSON bodies surface top-level status/conclusion (and jobs[] name/conclusion for the runs endpoint), or let `until`/watch config name a json-path whose value becomes the evidence excerpt. Acceptance: a CI-run watch wake alone tells the parent green/red per job with no follow-up call.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T18:19:15.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T22:48:48.000000000Z",
+  "started_at": "2026-11-29T22:32:55.000000000Z",
+  "closed_at": "2026-11-29T22:48:48.000000000Z",
+  "close_reason": "HTTP watch evidence now extracts JSON verdict fields (status/conclusion, per-job name/conclusion) instead of dumping raw body tails; non-JSON bodies keep the bounded tail. Updated wait_for.md and the HTTP isolation decision, and pinned the shape with a GitHub Actions payload test.",
+  "labels": ["ergonomics","harness","watches"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T18:19:58.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "328d9908-4f9d-5844-aebb-f976c61ece74",
+      "author": "Gregory Buchenberger",
+      "text": "Design input from live use (CI watches on PRs #420/#421): both watch fires delivered ~3KB of GitHub workflow-run JSON to convey one field — conclusion: success. `until:` already supports contains:/regex:; adding an `extract:` refinement (regex capture group or jq-style path) so the wake digest carries only the extracted value would make armed watches cheap to consume and keep the parent's context for real work. Suggest folding this into the 7ita watch-evidence scope.",
+      "created_at": "2026-11-25T23:00:36.000000000Z"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "id": "yaah-1616.2",
+  "title": "TUI: conversation pane and scrollbar must end at the info pane's bottom edge, leaving a gap above the activity line",
+  "description": "Observed by the owner: when the conversation fills the screen, its leading (bottom) edge sits flush against the activity line — no breathing room. The scrollbar runs flush too.\n\nCLARIFIED REQUIREMENT (owner): 'info pane' means the WHOLE right column (the info pane at full height), not the InfoPane component above the Tasks pane. The conversation already spans the full body height alongside the right column, so the fix is a blank seam row between the body and the activity line in Root (internal/tui/view.go buildUI): conversation, right column, and scrollbar all end one row above the activity line.\n\nAcceptance:\n1. >=1 blank row between the conversation's last row and the activity line in every right-column configuration (tasks shown/hidden, subagents shown/hidden).\n2. Scrollbar track ends at the pane's bottom row, above the seam (geometry derives from the pane rect, so it follows automatically — pinned by test).\n3. Conversation bottom == right-column bottom.\n4. Regression test pins the seam (mutation-verified: removing the spacer fails both configurations); gofmt/vet/build/tests clean.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T08:15:58.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T10:14:29.000000000Z",
+  "started_at": "2026-11-29T08:16:19.000000000Z",
+  "closed_at": "2026-11-29T10:14:29.000000000Z",
+  "close_reason": "PR #522 merged as 06c8c44b (v0.236.0); post-merge design rounds also on main. Residual dead Theme.PinRule field filed separately.",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T08:15:58.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "52c595af-a476-5ed5-ac5c-705a3a74d2ff",
+      "author": "Gregory Buchenberger",
+      "text": "Owner clarification: 'info pane' means the WHOLE right column (info pane at full height), not the InfoPane component above the Tasks pane. So no shared-row grid restructure is needed — the conversation already spans the full body height alongside the right pane. The fix reduces to a blank seam row between the body and the activity line in Root (view.go), so the conversation, the right pane, and the scrollbar all end one row above the activity line. Acceptance revised: (1) >=1 blank row between the conversation's last row and the activity line in every configuration; (2) scrollbar track ends at the pane's bottom row; (3) conversation bottom == right-column bottom.",
+      "created_at": "2026-11-29T08:19:52.000000000Z"
+    },
+    {
+      "id": "eafcc690-8710-5870-8477-021e1a6313da",
+      "author": "Gregory Buchenberger",
+      "text": "Delivered as PR goatherdai/yaah#522 (fix/tui-activity-gap off origin/main 15ff07f7, v0.235.3), commit 2774c9e7: one blank seam row between the body and the activity line in Root (view.go) + TestActivitySeamSpacer pinning gap, bottom alignment, and scrollbar extent in info-only and tasks-shown configs. Mutation-verified (spacer removed -> both subtests fail with gap 0). Gates: gofmt/build/vet clean, go test ./... 93 packages ok. Stays in_progress until merge.",
+      "created_at": "2026-11-29T08:23:47.000000000Z"
+    },
+    {
+      "id": "e26dd923-b3f3-517e-98b6-1e24598c44a1",
+      "author": "Gregory Buchenberger",
+      "text": "Design settled live with the owner (debug-border iteration): (1) blank seam above activity line kept; (2) promptEcho+rule moved to body as a FULL-WIDTH row above both columns — pin pushes both columns equally, wraps at full width; (3) rule under the pin is blue, reading as the content region's top border; (4) conversation pane keeps a red border titled 'Conversation' (owner: 'I like the way this looks... keep the border'). Committed 02a337c4 on fix/tui-activity-gap, pushed to PR #522 (title/body updated). Tests updated: PromptEchoSeamSpacer/PromptSeamRule for echo->rule->border->content stack, msgColumn skips the pane left border. Gates: gofmt/build/vet clean, 93 packages ok. Earlier probe finding recorded: with todos shown, conversation+track extend beside the Tasks box below the Info box border — owner accepted the whole-column alignment; no grid restructure.",
+      "created_at": "2026-11-29T08:57:44.000000000Z"
+    },
+    {
+      "id": "981e43e0-1047-595b-bcc1-81f90a118325",
+      "author": "Gregory Buchenberger",
+      "text": "PR goatherdai/yaah#522 MERGED as 06c8c44b (2026-11-29T10:03:51Z), release 0.236.0. The post-merge design rounds (frameless true-black conversation pane, half-block edges, pin rule removal) are also on main — the fix/tui-activity-gap branch has zero content diff vs origin/main under internal/tui. Closing per the standing close-on-merge rule. Residual cleanup: Theme.PinRule is now a dead field (zero readers) — filed separately so it cannot become a phantom key in yaah-1616.3's config surface.",
+      "created_at": "2026-11-29T10:13:30.000000000Z"
+    }
+  ]
+}

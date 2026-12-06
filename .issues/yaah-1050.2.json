@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1050.2",
+  "title": "EPIC: CRO-parity counterfactual workflow optimization",
+  "description": "# CRO-parity: counterfactual workflow optimization\n\n## Problem\n\nFigure 2 scenario B of arXiv:2605.10913v3 (CRO, §5.2 + Appendix F) is only\npartly reachable in yaah. The proposer loop shape is supportable with the\nworkflow DSL, but the substrate properties that produced CRO's gains —\ntyped per-example effect introspection, a subtask cache keyed by\n(source-hash, inputs-hash), and suffix-only replay from the first affected\nevent — do not exist. Without them every candidate is a full re-run, so\nattribution is noisy and wall-clock is much higher. See\n`docs/cooperbench-parity-audit.md`, Figure 2 scenario B.\n\n## Paper requirements (Appendix F)\n\n- Per-example effect dumps plus read_effect_trace / grep_effect_traces /\n  diff_traces; proposer reads runs at the model-call level, not metric level.\n- Typed cache: each @agent keyed by (source-hash, inputs-hash); top-level key\n  composes subtask hashes; editing one subtask invalidates only its subtree.\n- Counterfactual replay: fork the parent trace at the first event whose\n  dependencies the edit changes; restore message prefix; resume under the\n  edited workflow; reuse everything else.\n- Host-side gates: reflection contract (cite prior runs, no unexplained\n  redundancy, verbalised-sampling floor) and targeted-eval verdict with\n  improve/protect/invariant sets; only survivors reach full dev scoring.\n- Candidate pool + ledger, promotion by dev score, final selection by dev.\n\n## yaah primitives to build on\n\nWorkflow DSL: spec/IR/validate/exec/host/assert/registry/replay/store/trace;\nnodes delegate, fanout, branch, gate, select, settle; workflow run/resume/replay;\nworkflow_run tool. Gaps: no effect-level introspection, no typed subtask\ncache, resume is hash-pinned and refuses changed spec hash, finished runs are\nfinal.\n\n## Out of scope\n\nTree-GRPO (Figure 2 scenario C) — training loop, GRPO, sibling rollouts — is a\ndifferent product category and stays explicitly out of scope here.\n",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "epic",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-23T06:57:04.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-23T06:57:04.000000000Z",
+  "labels": ["cro","epic","parity","shepherd","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T06:57:04.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050",
+      "type": "parent"
+    }
+  ]
+}

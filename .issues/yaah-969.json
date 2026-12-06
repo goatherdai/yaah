@@ -1,0 +1,22 @@
+{
+  "id": "yaah-969",
+  "title": "acp: deliver a fired watch before the next client prompt",
+  "description": "ACP has no server-initiated prompt, so a watch that fires while the session is idle only reaches the client with the next session/prompt. Add a wake notification or a prompt-request mechanism (ACP v1 extension) so a long-horizon watch can reach the client while idle; headless MCP serve should keep the queued-follow-up behaviour.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:17:09.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-12-01T16:55:02.000000000Z",
+  "closed_at": "2026-12-01T16:55:02.000000000Z",
+  "close_reason": "Landed on main: ACP emits the yaah/wake extension notification on an idle fire (internal/acp/wake.go MethodWake, session_lifecycle.go SetWakeTurnRequester returning false so the digest stays queued); headless MCP serve keeps queued-follow-up behaviour (no SetWakeTurnRequester in serve path). Verified at 9741f787.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/171",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:24.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-6yy5",
+      "type": "parent"
+    }
+  ]
+}

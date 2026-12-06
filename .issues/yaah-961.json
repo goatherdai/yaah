@@ -1,0 +1,21 @@
+{
+  "id": "yaah-961",
+  "title": "feat(proposal): compact list index; move detail to show",
+  "description": "Source: usage-report addendum §1 (`.yaah/usage_reporting/2026-11-07-subagent-continue-fork-threading-smoke-addendum.md`).\n\n`proposal list` returns per-path change metadata and bounded conflict excerpts for every open proposal; a four-proposal family was 20.7 KB and was truncated in the orchestrator's context. `proposal show` already carries the heavy payload (diff, changes, conflict details).\n\n## Ask\n\nMake `list` a compact index by default — id, files, per-pair conflict/duplicate kind — and move change metadata/excerpts behind a detail flag or rely on `show`. Keep the dispatch diff (it is the review surface; do not remove it by default), but consider a summary form or an explicit `detail` opt-in.\n\n## Acceptance\n\n- A family `list` stays small and is not truncated in a normal context.\n- `show` remains the detail path; no loss of the conflict taxonomy.\n- Docs updated; existing `list` consumers keep a way to get the full view.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:17:05.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:23.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/174",
+  "labels": ["frameworks","parity","shepherd"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:27.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1020",
+      "type": "parent"
+    }
+  ]
+}

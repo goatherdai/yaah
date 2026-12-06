@@ -1,0 +1,21 @@
+{
+  "id": "yaah-pg9w",
+  "title": "jsonobject guard_test tree-walk races the sandbox temp dir (lstat of transient paths)",
+  "description": "Pre-existing, found while fixing yaah-kjjq (out of scope there). internal/jsonobject/guard_test.go walks the whole repo tree without skipping the sandbox's redirected temp dir, so it lstat's transient dirs (e.g. .yaah-scratch/tmp/goatherd-index-*) and fails spuriously when a test tree sits inside the repo root (\"lstat ../../.yaah-scratch/tmp/goatherd-index-72673056: no such file or directory\"). It passes alone and under concurrent re-run; the failure is a race against transient temp dirs, not a code defect. FIX: the tree-walk guard should skip the sandbox temp dir (and other transient/ignored dirs) so it does not lstat paths that vanish mid-walk. Evidence: proposal:1796004292651679594:4 report findings; observed in the dispatch sandbox whose TMPDIR lives inside the worktree.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-30T02:15:55.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T02:15:55.000000000Z",
+  "labels": ["harness-ergonomics","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-30T02:16:08.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

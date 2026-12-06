@@ -1,0 +1,27 @@
+{
+  "id": "yaah-k1qd",
+  "title": "Supervisor policy follow-up: per-effect timestamps (tell working from wedged)",
+  "description": "A timestamp on each recorded effect, which would tell a \"working\" agent from a \"wedged\" one. Not a prerequisite for the supervisor policy: age is ticks since the batch last acted on the scope, kept by the Batch, so no kernel timestamp is needed for parity. §4.2 calls this \"the declared future work in internal/supervisionapi\". Design context: docs/supervisor-policy-design.md §4.2, §9. Discovered from yaah-1050.1.4.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T03:41:43.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T03:41:43.000000000Z",
+  "labels": ["follow-up","parity","shepherd","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:31.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-25T03:42:52.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.4",
+      "type": "discovered-from"
+    }
+  ]
+}

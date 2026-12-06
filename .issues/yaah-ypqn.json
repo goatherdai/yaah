@@ -1,0 +1,43 @@
+{
+  "id": "yaah-ypqn",
+  "title": "Dispatch prompts leak host-absolute paths into worktree agents",
+  "description": "Two developer dispatches for yaah-1050.1.2 wasted their first several tool calls with `read` errors: the parent prompt gave absolute paths under the workspace root, but the sub-agent's read tool is rooted at its worktree and refused them as 'outside the workspace root'. A third dispatch using repo-relative paths succeeded.\n\nSCOPE NOTE (2026-11-23): the rejection itself is the PathValidator's CORRECT security boundary (internal/tools/substrate/path_validator.go:75) — absolute paths outside a tool's root must stay refused. The defect is upstream in the orchestrator's prompt composition: when a parent seeds a worktree/container dispatch with context, host-absolute paths under the session workspace root are invalid in the child's world. The fix belongs where delegate prompts are composed (the harness/parent side), NOT in PathValidator.\n\nBefore implementing: identify the exact composition site that copies parent-side absolute paths into a dispatch prompt (likely in the dispatch runner / retained context / seed messages), and decide whether to (a) rewrite to repo-relative at composition time, or (b) expose a path-normalizing helper the parent can call. Do not weaken PathValidator.\n\nAcceptance: a dispatch seeded with an absolute path under the workspace root resolves it on first attempt inside the worktree; regression test at the composition site; document the constraint in the delegate tool doc and developer role.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-23T20:45:54.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T20:49:12.000000000Z",
+  "started_at": "2026-11-23T20:53:20.000000000Z",
+  "closed_at": "2026-11-29T20:49:12.000000000Z",
+  "close_reason": "PR #530 squash-merged as c0ee4378; CI green on all three legs at b56f0496; full suite 10,283/0. Follow-ups filed: yaah-lvfg, yaah-tqqp, yaah-czf2, yaah-y9vc, yaah-cho2.",
+  "labels": ["dispatch","subagents"],
+  "comments": [
+    {
+      "id": "922f911a-e07e-5879-b175-d2258167e405",
+      "author": "Gregory Buchenberger",
+      "text": "VERIFIED CURRENT 2026-11-29 (claimed by agent; tree at 3be9242d, TUI-identical to origin/main 06c8c44b v0.236.0). Not stale — no fix has landed (no commit mentions ypqn) and the mechanism is unchanged:\n\n1. COMPOSITION SITE CONFIRMED: internal/tools/delegate.go Execute — params.Prompt is validated (:281-285, 64KiB cap) and forwarded VERBATIM (:407) into the dispatch params. No path rewriting exists anywhere in the dispatch prompt path.\n2. LIVE REPRODUCTION: a developer-role probe dispatch instructed to read /home/greg/Code/Agentic/Frameworks/goatherdai/yaah/internal/tools/delegate.go was refused on first attempt: 'path \"...\" is outside the workspace root \".../.yaah/goatherd-worktrees/proposal-1795980270903125136-4\"; choose a path inside the workspace'. The child's Environment header correctly advertises the worktree root (buildSubAgentSysPrompt, subagent_prompt.go — the #312 fix), so the child knows its own root but the parent's absolute paths still point at the host checkout.\n3. GUIDANCE GAP: repo-relative guidance exists ONLY for continue/fork steering (internal/prompts/retained.md:43, tools/proposal.md) — nothing for fresh dispatch prompts. Meanwhile parent-facing tool docs (tools/delete.md, tools/file_info.md) advertise 'Accepts an absolute path', and parent tool results (read/grep/glob) print host-absolute paths, so the parent model naturally copies them into briefs. That is the leak mechanism.\n4. PathValidator boundary (substrate/path_validator.go:86, bead cited :75 — line drift) is correct and stays untouched per the scope note.\n\nRecommended fix shape: option (a) — deterministic rewrite at the composition site (delegate.go Execute, before :407): absolute paths under the session workspace root in params.Prompt → repo-relative, exact-prefix match only, paths outside the root untouched; regression test at that seam; document the constraint in tools/delegate.md and the developer role. Option (b) (a helper the parent may call) relies on model cooperation, which is precisely the failure mode.",
+      "created_at": "2026-11-29T19:24:57.000000000Z"
+    },
+    {
+      "id": "3400c6c1-d006-52d7-99d5-3485ff43dc04",
+      "author": "Gregory Buchenberger",
+      "text": "DELIVERED as PR goatherdai/yaah#530, branch fix/dispatch-prompt-paths off origin/main ed5e06c9 (v0.237.0). Four commits: 3af9b39b (lexical rewrite at the composition site + wiring + docs), e6231c86 (review fixes: nested construction site, fail-closed repo-top-level sessionPathRoot, worldRelative remainder hardening, wiring-seam tests), f16c4c61 (per-dispatch repository-identity gate: promptRoot/sameDispatchRepo via LocateRepo TopLevel+CommonDir, bounded 5s git probes), 1c5a01d8 (narrow fsExempt for the gate's Getwd — process identity mirroring startRetainedRun's RepoPath fallback).\n\nAll work by sub-agents per owner instruction. Review before PR: three-reviewer wave (design / independent mutation verification 7-of-7 killed / security audit no-exploitable-finding) + focused re-review; every finding closed, including the re-review's repository-identity residual (cross-repo work units / retained_repo_path / ACP per-session cwd now pass through byte for byte). Gates on the real tree: gofmt/vet/staticcheck clean, full suite 10,280 passed / 0 failed. PathValidator untouched throughout.\n\nFollow-ups filed (discovered-from this bead): continue/fork steering-prompt seam; delimiter-bearing-root scanner (Windows drive letters); non-hanging repo-probe timeout pin; per-lane rooting for repo-subdirectory sessions. CI watch ci-530-ypqn armed. Bead stays in_progress until merge.",
+      "created_at": "2026-11-29T20:07:59.000000000Z"
+    },
+    {
+      "id": "49ddf3a6-cfed-58c1-96e2-2e52cca87065",
+      "author": "Gregory Buchenberger",
+      "text": "PR #530 review round 1 (Robin, on head 1c5a01d8): 1 MEDIUM + 3 LOW + 1 SUGGESTION. All addressed in b56f0496 (pushed; full real-tree suite 10,283 passed / 0 failed): (1) MEDIUM ASCII-only tokenizer — pathTokenByte now accepts bytes >= 0x80, UTF-8 paths rewrite, conservative prose-adjacency miss pinned, mutation-verified both directions; (2) LOW probe-timeout error still wrapped as 'not inside a git worktree' — distinct error returned from the ctx branch; (3) LOW file:-scheme-as-label — behavior pinned + documented (scheme whitelist rejected as heuristic creep); (4) LOW timeout untested — deferred to filed yaah-czf2 with the pipe-holding evidence (PATH-shim hangs past CommandContext kill); (5) SUGGESTION double git probe — sameDispatchRepo short-circuits root == repo to one probe. All 5 threads replied and resolved. Earlier CI round: macOS/Windows fixture failures fixed test-only in b2d058c7 (canonical-by-construction fixtures, json.Marshal'd args, Windows rewrite-expectation skips citing yaah-tqqp); the macOS bench-test red attributed off-path and filed as yaah-cho2 (workflow host door race, second observation included). CI watch ci-530-ypqn-r4 armed head-scoped on b56f0496. Bead stays in_progress until merge.",
+      "created_at": "2026-11-29T20:34:57.000000000Z"
+    },
+    {
+      "id": "9d70ef12-318d-5302-a364-69b861510d06",
+      "author": "Gregory Buchenberger",
+      "text": "CI GREEN on all three legs at head b56f0496 (run 46307304253): macos 3m57s, ubuntu 6m44s, windows 10m25s — first try on this head. The head-scoped watch (ci-530-ypqn-r4) fired correctly and is consumed. PR #530 is fully reviewed (internal wave + Robin round, all threads resolved), gated (full suite 10,283/0), and CI-green. Awaiting owner merge decision; bead stays in_progress until merge.",
+      "created_at": "2026-11-29T20:47:36.000000000Z"
+    }
+  ]
+}

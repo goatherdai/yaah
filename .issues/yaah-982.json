@@ -1,0 +1,21 @@
+{
+  "id": "yaah-982",
+  "title": "[epic] EPIC: close provider gap — models.dev catalog, then Bedrock + Gemini clients",
+  "description": "Close the provider-breadth gap vs pi/opencode/Claude Code. Full plan: /home/greg/Code/Agentic/Frameworks/.agents/plans/provider-gap-bedrock-gemini/PLAN.md\n\nPhase 1 (lead): models.dev catalog. Build-time go:generate snapshot of https://models.dev/api.json checked in as internal/providers/catalog/data.json + go:embed. Maps limit.context→modelWindows, limit.output→modelOutputLimits, family/canonical_model_id→modelOutputLimitAliases, reasoning→thinkingModels. Precedence: config models: override > hand-maintained underlay > models.dev > unknown defaults. No runtime fetching.\n\nPhase 2: config surface — api: bedrock|gemini, region/project fields, auth validation.\n\nPhase 3: Bedrock client via aws-sdk-go-v2 bedrockruntime Converse/ConverseStream (one wire for Claude/Nova/Llama/Mistral/Cohere/DeepSeek). Converse tool-schema mapping is the riskiest piece.\n\nPhase 4: Gemini client via google.golang.org/genai (covers Gemini API + Vertex via project). Thought parts → thinking channel.\n\nPhase 5: wiring — factory switch + makeLister registration, /models + fallback chains unchanged.\n\nPhase 6: tests (golden wire fixtures, offline CI) + docs.\n\nExplicitly NOT in scope: langchaingo/Genkit/eino adoption, Azure (already reachable via base_url), OAuth for new providers, runtime catalog updates.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "epic",
+  "created_at": "2026-11-11T02:17:16.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-26T21:08:29.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/157",
+  "labels": ["feature","providers","status::in_progress"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:19.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1057",
+      "type": "parent"
+    }
+  ]
+}

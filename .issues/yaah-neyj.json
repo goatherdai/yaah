@@ -1,0 +1,28 @@
+{
+  "id": "yaah-neyj",
+  "title": "Decision: should report-role sub-agents read cross-session memory (memory_search scope: all)?",
+  "description": "During a sub-agent smoke on v0.222.1 (2026-11-26), a read-only `code-reviewer` dispatch reviewing `internal/atomicfile` called `memory_search` with `scope: \"all\"` and a query naming a bead id (call 14 of its 17 tool calls). That scope reaches session-tier atoms distilled from the user's other conversations, not only global facts.\n\nQuestions to settle:\n1. Is memory access intended for report roles (reviewer, analyst, counter), or only for roles whose task needs project recall?\n2. If yes, should the cross-session scope be available to a sub-agent, or global-only?\n3. Should the dispatch envelope disclose that a sub-agent read memory?\n\nToday the behaviour is visible only in a supervision snapshot; neither the role's description nor the envelope mentions it.\n\nSibling decision about memory-tool availability on other session kinds: yaah-1012.",
+  "acceptance_criteria": "- A recorded decision on whether report roles keep memory_search, and at which scopes.\n- Role files and role docs match the decision.\n- If the scope is restricted, a test pins it.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "decision",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T02:34:59.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-27T02:34:59.000000000Z",
+  "labels": ["memory","roles","subagent"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-27T02:35:22.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1012",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-27T02:35:21.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1058",
+      "type": "parent"
+    }
+  ]
+}

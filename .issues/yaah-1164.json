@@ -1,0 +1,17 @@
+{
+  "id": "yaah-1164",
+  "title": "spike: identify useful Shepherd context/effect semantics for yaah",
+  "description": "Compare Shepherd's context/effect model (workspace, session, KV, database, MCP, appstore) and fold invariant with yaah's existing Workspace, session store, memory, MCP, and effect-bus surfaces. Identify which semantics would materially improve yaah (for example typed context bindings, effect-derived session state, or context lifecycle hooks) versus which are Python-framework plumbing.\n\nDeliverable: adopt/decline table per context with rationale, a proposed integration seam for any adopted pieces, and follow-up beads. Do not port the full Python context package.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "spike",
+  "assignee": "Gregory Buchenberger",
+  "created_at": "2026-11-11T02:22:14.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-22T21:57:07.000000000Z",
+  "started_at": "2026-11-22T21:53:32.000000000Z",
+  "closed_at": "2026-11-22T21:57:07.000000000Z",
+  "close_reason": "Declined: decision record docs/context-effect-fold-decision.md (adopt/decline for all six contexts); ledger row updated. No context ported.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/262",
+  "labels": ["effects","frameworks","parity","shepherd"]
+}

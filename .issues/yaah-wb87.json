@@ -1,0 +1,12 @@
+{
+  "id": "yaah-wb87",
+  "title": "Scheme-less provider base_url fails at request time for every client (\"unsupported protocol scheme\") — normalise or reject at config load",
+  "description": "Robin flagged on PR #644 (comment 4794322865) that `anthropicSiblingRoot` can return a scheme-less root (e.g. `api.deepseek.com/anthropic` -> `api.deepseek.com`) which `OpenAIClient.ListModels` cannot request. Verified the premise is broader: a scheme-less `base_url` is broken for EVERY client in yaah, not just the model-listing fallback.\n\nEvidence (NewAnthropicClient(\"api.deepseek.com/anthropic\", ...) / NewOpenAIClient(\"api.deepseek.com\", ...)):\n  anthropic Messages  : Post \"/api.deepseek.com/anthropic/v1/messages\": unsupported protocol scheme \"\"\n  anthropic ListModels: anthropic models api: Get \"/api.deepseek.com/anthropic/v1/models?...\": unsupported protocol scheme \"\"\n  openai ListModels   : Get \"api.deepseek.com/models\": unsupported protocol scheme \"\"\n\nRoot cause: no scheme normalisation anywhere in the request path. The SDK builds URLs with plain url.Parse (internal/requestconfig/url.go resolveRequestURL -> base.Parse), and OpenAIClient concatenates baseURL + path. `nativeAnthropicEndpoint` (internal/providers/anthropic.go) and `IsKeylessEndpoint` (internal/config/credentials.go) handle scheme-less input only as host-classification heuristics, so a user can configure `base_url: api.deepseek.com/anthropic` and only find out at request time with \"unsupported protocol scheme\" from the HTTP client.\n\nOptions:\n (a) Normalise at config load: if base_url has no scheme, prefix https:// (http:// for localhost/loopback/127.x — IsKeylessEndpoint already has the host classification to reuse). Apply to every provider so Messages, OpenAI, OAuth and model listing agree.\n (b) Reject at config load with a clear validation error pointing at the missing scheme.\nEither is fine; (a) is friendlier, (b) is more explicit. Decide, then add a config test per client kind. Defaulting the scheme inside the model-listing fallback alone was rejected on #644: it would make the picker list models from a provider that cannot serve a Messages request.\n\nRelated: yaah-0cks (PR #644).",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-12-04T02:37:08.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-12-04T02:37:08.000000000Z"
+}

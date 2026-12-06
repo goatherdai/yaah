@@ -1,0 +1,22 @@
+{
+  "id": "yaah-993",
+  "title": "Split one-file-many-concerns files; unify the error-reporting sink",
+  "description": "Files exceeding the repo one-file-one-concern bar. Paths and sizes re-measured 2026-11-13; the original audit cited pre-yaah-5d85 locations under internal/tools/, which no longer exist.\n\n- internal/dispatch/retained.go    2,310L   (cited as 1,564L at internal/tools/retained.go — grew 48% and moved in yaah-5d85)\n- internal/dispatch/git_delta.go   1,312L   (cited as 1,236L, also moved out of internal/tools/)\n- internal/doctor/checks.go          967L, 15 checks   (cited as 940L)\n- cmd/yaah/trace.go                  720L, 4 subcommands   (unchanged)\n\nError reporting is bimodal: roughly 80 fmt.Fprintf(os.Stderr) call sites against slog in sibling layers. Fix: split the files, and pick one diagnostic sink per layer.\n\nChild yaah-4b5e.2 is the function-level half of retained.go (startRetainedRun, 392 lines at cyclomatic 69) and should be sequenced first — extracting that function is a prerequisite for drawing any sensible file boundary in a 2,310-line file.\n\n[audit P-F10/F11]",
+  "notes": "Validation 2026-11-22: cmd/yaah/trace.go is 729 lines (bead said 720), still four subcommands. Error reporting remains bimodal: 90 fmt.Fprintf(os.Stderr) call sites vs 40 slog calls in cmd/yaah. The audit's P2f 477-line buildLoopInfra is RESOLVED — it is now 51 lines at wiring_stages.go:781-832; largest remaining stage is buildGoatherdInfra at 203 lines. Keep the file splits and unified sink in scope; do not re-litigate P2f. Reparented to epic yaah-914.1.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:22.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-22T22:16:26.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/146",
+  "labels": ["arch-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-22T22:16:26.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914.1",
+      "type": "parent"
+    }
+  ]
+}

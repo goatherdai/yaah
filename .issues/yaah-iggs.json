@@ -1,0 +1,20 @@
+{
+  "id": "yaah-iggs",
+  "title": "usertools: Definition type, expansion, DefinedTool, Store interface",
+  "description": "Child 1 of yaah-3v2w. New package internal/usertools, holding the pure core with no dependency on internal/memory, the agent loop, or cmd/yaah.\n\nContents:\n- Definition: name, one-line description, closed JSON schema (additionalProperties:false — advertisedSchema enforces closure on the Tool interface anyway), and a body that is either (a) a bash command template with typed placeholders or (b) a wake Spec (On/Until, see internal/wake/spec.go).\n- Validation: name syntax; refusal of collisions with built-in leaf tools (internal/tools leafTools), belt families, and known MCP names (the refusal must name the collision); a session cap (~32, DefaultMaxWatches analog); the schema must be a restricted subset (object, string/number/bool properties, no nested oneOf) so expansion is total.\n- Expansion: placeholder substitution producing the UNDERLYING tool's args JSON. Prefer structured passing over string splicing where the underlying tool's schema allows (bash takes a command string — document that shellgate evaluates the fully expanded command, so interpolation must never construct a new command the model did not get approved).\n- DefinedTool implementing toolcontract.Tool: Name/Description/Schema from the Definition; Execute expands args and calls the underlying tool obtained through an injected lookup func (registry.Get), never a direct exec. IsDangerous(argsJSON) delegates to the underlying tool's DangerClassifier on the EXPANDED args — classification looks through the macro.\n- Store interface: Save/List/Delete keyed by session ID, mirroring wake.Store's shape (the composition root adapts it in child 3).\n\nAcceptance: expansion tests covering every placeholder type; a test proving IsDangerous sees the expanded command (a defined tool wrapping a dangerous command stays dangerous); collision and cap refusals have instructive errors; package imports stay clean (no memory/agent/cmd deps).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-12-02T18:05:51.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-12-02T18:05:51.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-12-02T18:05:51.000000000Z",
+      "created_by": "Greg Buchenberger",
+      "depends_on_id": "yaah-3v2w",
+      "type": "blocks"
+    }
+  ]
+}

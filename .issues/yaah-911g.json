@@ -1,0 +1,21 @@
+{
+  "id": "yaah-911g",
+  "title": "Isolation-aware advisory noise: speculative-mutation parent messages + destructive guard on agent scratch",
+  "description": "Two related noise channels observed live during supervised dispatches: (1) every subagent shell call surfaced to the PARENT as \"SPECULATIVE UNKNOWN MUTATIONS ... may have changed files\" even though proposal-lane worlds are isolated by construction — a warning that can never require parent action trains the parent to ignore the channel; (2) destructive_file_guard advisory rules fired on an agent's OWN scratch files (rm -f of a one-line probe it had just created, touch of a write-probe) — three firings across two agents, one of which superseded a real parent steer, and none taught the agent anything. Optimal: fold speculative-mutation advisories for isolated lanes into the supervise snapshot (where they are actionable) instead of parent wake messages; scope destructive guards to paths outside the dispatch's own worktree/.scratch. Acceptance: a normal supervised dev dispatch produces zero parent-side mutation advisories and zero guard firings for scratch-file hygiene.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T23:00:40.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T23:00:40.000000000Z",
+  "labels": ["ergonomics","harness","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T23:00:59.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

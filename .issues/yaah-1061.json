@@ -1,0 +1,25 @@
+{
+  "id": "yaah-1061",
+  "title": "summary rendering: /compact should render the produced summary in the conversation stream",
+  "description": "opencode renders the compaction summary in the conversation stream; yaah emits only ephemeral status lines (TUI SetEphemeral, SSE ctrl.status, stderr) and ForceCompact returns nothing, so the user never sees what the summarizer produced — the 2026-10-26 empty-template summary (v378.1) would have been visible instantly. Design (agreed 2026-10-27): ForceCompact returns CompactionResult{Summary, Method, BeforeTokens, AfterTokens}; new control.CompactionSummary message; TUI renders a durable conversation-log card (control.Error pattern, not SetEphemeral); web gets a ctrl.compaction SSE event; ACP forwards an honestly-labeled session/update chunk; REPL prints the block on its stderr path. RENDER-ONLY: never persist the summary as a chat message (it already lives in the system message; a copy double-counts tokens). Trim fallback renders honestly as 'trimmed — no summary produced'.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "created_at": "2026-11-11T02:20:00.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-12-01T17:43:55.000000000Z",
+  "started_at": "2026-12-01T17:09:10.000000000Z",
+  "closed_at": "2026-12-01T17:43:55.000000000Z",
+  "close_reason": "Substance landed on main (yaah-i19k #596: TUI summary card, control.CompactionSummary, web ctrl event, ACP compaction_summary_chunk; manual :compact renders on stderr, cmd/yaah/compact_cmd.go). This session closed the last gap: the REPL automatic path now renders the produced summary on stderr with the shared control.NoSummaryNote for the trim fallback and the TUI's skipped-pass rule (OldMsgCount == 0 stays stats-only), cmd/yaah/view_terminal.go. Render-only; nothing persisted as chat message.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/87",
+  "labels": ["compaction","mechanism","ux"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:38.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1613",
+      "type": "parent"
+    }
+  ]
+}

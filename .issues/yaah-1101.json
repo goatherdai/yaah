@@ -1,0 +1,20 @@
+{
+  "id": "yaah-1101",
+  "title": "ACP doc/help drift: session_info_update IS sent, CLI help omits set_config_option, stale Tier-3 comments",
+  "description": "Three stale-doc fixes found during the audit: (1) docs/acp.md Tier-3 bullet claims session_info_update notifications 'are not sent' - they ARE (view.go:158-166, tested in session_lifecycle_test.go:407); the same doc's earlier section is correct, so delete the Tier-3 bullet; (2) CLI help (cmd/yaah/acp_cmd.go:44-66) omits session/set_config_option and notifications/initialized from its method list; (3) stale 'Tier 3' comment at protocol.go:154 - stdio MCP manifests ARE passed through (mcpManifestsFromACP, acp_cmd.go:124-144); also docs/acp.md wording says image/audio 'not modeled' while renderPrompt degrades them to a visible note (server.go:1430-1431). Acceptance: docs/acp.md, the help text and comments match the implemented surface (a doc-vs-code method table check if cheap).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:20:22.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:00.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/48",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:12.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1107",
+      "type": "parent"
+    }
+  ]
+}

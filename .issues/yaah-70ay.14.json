@@ -1,0 +1,27 @@
+{
+  "id": "yaah-70ay.14",
+  "title": "pipeline: one stripCalls helper that preserves tool_call_id pairing",
+  "description": "Three middlewares reimplement the same provider invariant (every tool_call_id gets a result) by filtering msg.ToolCalls and appending types.ToolFailedMsg to step.SynthesizedResults: internal/agent/pipeline/approval.go:109-137, internal/agent/pipeline/inlinelimit.go:26-43, internal/agent/pipeline/supervisor_guard.go:58-75. types.ToolFailedMsg is already shared; the surrounding filter/append mechanics are not. Add a helper in internal/agent/pipeline such as stripCalls(msg, step, keep, reason, onStrip) that returns the dropped count (for Step.InlineDropped) and fires an optional hook (for emitDeny); all three middlewares delegate. Related near-copies that can be folded into the same PR: the followup/steer drain loops (followup.go:16-34, steer.go:24-50), which differ only by \"[STEER] \" decoration and onDrain.",
+  "acceptance_criteria": "One strip implementation; table tests for zero/all-kept/all-stripped/mixed calls asserting call order, one error-outcome synthesized result per dropped ID, hook fired once per drop, and no aliasing of the input slice; drain tests cover empty/one/many/closed channels and call onDrain exactly once iff a non-empty message was drained. One PR.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T18:13:10.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T19:40:15.000000000Z",
+  "started_at": "2026-11-28T19:09:48.000000000Z",
+  "closed_at": "2026-11-28T19:40:15.000000000Z",
+  "close_reason": "Landed via PR #488 (stripCalls + review fixes). Windows CI flake in TestWorkflowRunScriptedChainEndToEnd is tracked separately as yaah-ltrs.",
+  "labels": ["architecture","dedup","pipeline","refactor"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T18:13:10.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-70ay",
+      "type": "parent"
+    }
+  ],
+  "estimated_minutes": 180
+}

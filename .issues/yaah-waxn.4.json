@@ -1,0 +1,28 @@
+{
+  "id": "yaah-waxn.4",
+  "title": "prune knobs undocumented and their config comments disagree with the code (load.go:216-218)",
+  "description": "## Symptom\n\nThe soft-prune knobs exist and are parsed, but they are invisible and\nself-contradictory:\n\n- `internal/config/load.go:216-218` parses `prune_protect_tokens`,\n  `prune_min_reclaim`, `prune_min_turns` under `agents.default`.\n- Its own comment says `prune_min_reclaim` defaults to **400**; the constant in\n  `internal/agent/pipeline/pruner.go` (`defaultPruneMinReclaim`) is **200**.\n  Same class of drift the plan records for `prune_min_turns` (comment vs code).\n- `docs/configuration.md` documents none of the three keys, so a user hitting\n  over-eager pruning (see the sibling bead) has no discoverable lever short of\n  reading the source.\n- Prune activity is only observable with a hooks dir configured (unset by\n  default in `~/.yaah/config.yaml`), so \"why did my context shrink\" has no\n  default-visible answer. That is plan goal G5.\n\nA session that stubs an 8 KB file the model just read produces no warning, no\ncounter and no log line — the only trace is a spill file appearing in\n`~/.yaah/truncated/`.\n\n## What to build\n\n1. Make the config comments match the constants (one source of truth: derive the\n   comment's number from the constant in a test, or state the constant's name).\n2. Document the three keys in `docs/configuration.md` with the measured effect\n   (\"recent tool tokens shielded\", \"min tokens a prune must reclaim to commit\",\n   \"recent turns always kept\") and the default values.\n3. Give prune activity a default-visible summary: at minimum a `PruneStats`\n   (reason, marked, reclaimed, committed) line at debug level, and ideally a\n   `yaah doctor` or session-stats surface, without requiring `hooks.dir`.\n4. Consider making `prune_*` reachable per-role / per-session the same way other\n   `agents.default` knobs are, if they are not already.\n\n## Acceptance criteria\n\n- No comment or doc states a default that disagrees with the constant; a test\n  pins the pairing (table of key → comment value → constant).\n- `docs/configuration.md` documents all three keys and names their defaults.\n- A prune commit is observable in the default configuration (log line or stats),\n  naming the reason, the count and the reclaimed tokens.\n\n## Refs\n\n- `internal/config/load.go:216-218`, `internal/agent/pipeline/pruner.go`\n- `.agents/plans/tool-result-pruning-recovery/PLAN.md` G5\n- Sibling: soft-prune reclaims without pressure gating (filed with this one)\n",
+  "acceptance_criteria": "No comment or doc default disagrees with its constant (pinned by a test); docs/configuration.md documents prune_protect_tokens, prune_min_reclaim, prune_min_turns with defaults; a prune commit is observable in the default configuration",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T08:01:39.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T08:01:39.000000000Z",
+  "labels": ["docs","ergonomics","harness"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T08:01:39.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-28T08:01:43.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn.3",
+      "type": "related"
+    }
+  ]
+}

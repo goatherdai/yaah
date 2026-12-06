@@ -1,0 +1,43 @@
+{
+  "id": "yaah-uite",
+  "title": "Manual :compact shows no busy indicator while compaction runs",
+  "description": "User report: :compact works but shows no indication while running. Root cause: manual compactContext builds a View-less loop and calls ForceCompact, which deliberately emits no surface events, so the automatic path's CompactionStartedEvent→activity.Compacting gauge never fires. The only signal is control.Status→SetEphemeral, which clears after 3s while the provider call keeps running. Fix: new control.CompactionActivity{Active} sent around ForceCompact (defer restore), TUI maps it to the same Compacting gauge, web forwardCtrl documents it as a no-op (web already has the persistent status line + card).",
+  "acceptance_criteria": "Issuing :compact (command or palette) raises the TUI's Compacting gauge for the whole pass and restores it on every exit path; web behavior unchanged (persistent status line + card already cover it); tests pin set/restore.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T05:16:00.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T06:26:26.000000000Z",
+  "started_at": "2026-12-01T05:16:10.000000000Z",
+  "closed_at": "2026-12-01T06:26:26.000000000Z",
+  "close_reason": "Shipped: #602 merged as squash 4869a9a6 — manual :compact raises the Compacting gauge for the whole pass (control.CompactionActivity, guarded restore, bounded delivery + retry, producer tests). Two Robin rounds addressed; CI green on all three OSes.",
+  "comments": [
+    {
+      "id": "9277128a-14c1-5dca-b22b-42234b5a9266",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented on feat/compact-busy-indicator (2ceb7d09), PR #602. control.CompactionActivity{Active} sent around ForceCompact with defer restore; TUI maps to the Compacting gauge (setActivity/restoreActivity); web forwardCtrl documented no-op. TestCompaction_ManualActivityGauge pins set/restore + restore-stack semantics under -race. tui 845 / cmd/yaah 853 pass, vet+staticcheck clean. /robin requested; CI + robin watches armed. Per owner policy this PR gets at most two review cycles.",
+      "created_at": "2026-12-01T05:20:10.000000000Z"
+    },
+    {
+      "id": "1d392902-9f7f-55b4-ae1f-b2e201e3b50b",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 1 (1 Medium, 1 Low) addressed in 58ba2270: restore guarded on state==Compacting (dropped start can't pop an unrelated overlay); start/finish pair moved to sendCtrlMsg bounded delivery (tuiSendTimeout) instead of instant-drop; docs/tui-components.md Compacting trigger row now lists the manual path; regression test for unstarted finish over an Asking overlay. Thread replied + resolved. /robin round 2 requested — final cycle per owner's two-cycle policy; then merge-readiness goes to the owner. CI r1 was green on all three OSes.",
+      "created_at": "2026-12-01T05:31:28.000000000Z"
+    },
+    {
+      "id": "9be49ef6-8b3d-5a88-b542-5b25905614fe",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 2 (2 Medium) addressed in 6ff006ce — final cycle per owner policy, no round 3. (1) Dropped-finish residual: false return from the finish send now retried once with a second bounded window. (2) Producer coverage: compact_cmd_test.go, three tests on a minimal agentSession + failing stub summarizer — start-before-provider ordering, [true false] pair on trim-fallback and skipped exits, finish-last after the card, no activity on small-context early return. All -race green; cmd/yaah 856 pass, staticcheck clean. Both threads replied + resolved. Note: r2 CI macOS failure was TestBenchSpecOrchFanoutRunsFromTheDocument teardown-timing flake, unrelated to this diff; fresh CI running on 6ff006ce. Awaiting CI green, then merge-readiness goes to the owner.",
+      "created_at": "2026-12-01T05:45:05.000000000Z"
+    },
+    {
+      "id": "301c8ac1-b8b9-5bc2-80aa-81dc6f39ff5f",
+      "author": "Gregory Buchenberger",
+      "text": "CI green on all three OSes at final head 5b4bfc20 (the r3 triple-failure was only the gofmt gate; fixed by a formatting-only commit). PR #602 complete: both Robin rounds addressed and resolved, two-cycle budget honored, tests green. Ready for owner merge release.",
+      "created_at": "2026-12-01T05:56:48.000000000Z"
+    }
+  ]
+}

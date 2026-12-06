@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1138",
+  "title": "feat(proposal): batch fork — N steering prompts, N branches",
+  "description": "Source: usage-report addendum §3.\n\nBranching one parent forces sequential `fork` calls; racing two forks correctly yields `a continue/fork is already in progress`. The per-parent lock is right; the orchestrator wants to fan out.\n\n## Ask\n\nA fork form that accepts N steering prompts and seals N branches, acquiring the per-parent claim once. Define partial-failure semantics (all-or-nothing vs per-branch outcomes) and the envelope shape.\n\n## Acceptance\n\n- One call fans out to N branches atomically with respect to the per-parent claim.\n- A failed branch is reported without stranding the others.\n- Single-fork behavior is unchanged.\n- Tests: success, partial failure, concurrent single fork (still refused).",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:21:58.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:15:35.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/283",
+  "labels": ["frameworks","parity","shepherd"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:30.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1020",
+      "type": "parent"
+    }
+  ]
+}

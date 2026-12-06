@@ -1,0 +1,25 @@
+{
+  "id": "yaah-eb3l",
+  "title": "ACP compaction card: stream the real summary in compaction_summary_chunk (stats-only today)",
+  "description": "Found during yaah-i19k (compaction display rework): the ACP view's ID-addressed compaction card (compaction_update / compaction_summary_chunk, gated on clientCapabilities.session.compaction) carries only the stats text — 'compacting (N→M tokens, threshold)' / DoneSummary — not the actual compaction summary. Now that CompactionDoneEvent carries Summary (yaah-i19k), the ACP summary chunks could stream the real summary text. Needs a decision on the spec semantics: compaction_summary_chunk content blocks are the compaction's summary, so feeding the real summary is arguably the correct behavior, but the plain-text fallback ('[compacting …]' agent_message_chunk) and the card lifecycle (start patches done) must stay coherent for clients without the capability. TUI and web already render the real summary (yaah-i19k).",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T00:22:43.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T18:12:57.000000000Z",
+  "started_at": "2026-12-01T16:51:35.000000000Z",
+  "closed_at": "2026-12-01T18:12:57.000000000Z",
+  "close_reason": "Shipped in PR #608 (squash 0020ed4c): ACP compaction_summary_chunk streams the real Summary + stats detail (stats-only fallback; capability-less path unchanged). Two Robin cycles + internal review complete.",
+  "labels": ["acp","compaction"],
+  "comments": [
+    {
+      "id": "8e7ecf1e-508a-5dbd-b04a-295e2b55bbad",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented via developer subagent in PR #608 (bundle with dspn/vzsw/q46v), commit c35665d3 + review fixes 14a37fb0. compaction_summary_chunk now streams the real CompactionDoneEvent.Summary + shared stats detail line (stats-only when Summary empty); capability-less fallback unchanged. View tests pin real-summary/stats-fallback/unchanged-fallback. Internal code-review L5 (card-order doc) folded in. Gates: acp 170 pass, staticcheck clean. /robin r1 requested; watches armed. Awaiting owner merge release.",
+      "created_at": "2026-12-01T17:15:55.000000000Z"
+    }
+  ]
+}

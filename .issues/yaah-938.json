@@ -1,0 +1,24 @@
+{
+  "id": "yaah-938",
+  "title": "Reconcile sub-agent shell policy with built-in roles (supervisor_guard vs developer/tester)",
+  "description": "supervisor_guard denies ALL sub-agent bash/powershell and background_process starts by default (internal/agent/pipeline/supervisor_guard.go:10-68, internal/agent/supervision/service.go:118-157, config default supervisor.rules.destructive_guard.enabled=true). internal/prompts/roles/developer.md lists no bash; docs imply sub-agents implement and test. In the default wiring a developer sub-agent cannot run a test, and there is no visible explanation in the report.\n\nChoose and encode one story: (a) a role-file shell policy (deny|allowlist) that the guard honors; or (b) guard stays global and the built-in roles + docs say so explicitly; or (c) escalation: sub-agent requests shell, parent approves.\n\nAcceptance: role files can express the intended shell posture; built-in developer/tester either work or are documented as shell-less; the guard decision appears in the role report/trace; tests cover each posture.",
+  "notes": "Landed option (a): per-role shell allowlist. allow_commands at role file + config role entry (agents.subagent.roles.<role>.allow_commands) + global default (supervisor.rules.destructive_guard.allow_commands), resolved config > role file > global, empty = deny-all. Guard admits matching commands via permissions.GlobMatch (anchored glob, full-match on raw command). Verified on host: go build clean, go test ./internal/... = 6112 passed / 0 failed. Remaining: declare built-in developer/tester shell posture (allow_commands or documented shell-less), and surface the guard decision in the role report/trace.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:14:51.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-23T15:27:55.000000000Z",
+  "closed_at": "2026-11-23T15:27:55.000000000Z",
+  "close_reason": "Guard decisions now appear in the sub-agent report/envelope; both deny paths captured per-run, folded into envelope warnings, tests and all gates green.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/179",
+  "labels": ["doc-drift","parity","permissions","security","subagents"],
+  "comments": [
+    {
+      "id": "40f8ef64-6776-55e3-9e4b-1192eda76a67",
+      "author": "Gregory Buchenberger",
+      "text": "Completed the remaining acceptance item: guard decisions now appear in the sub-agent's model-facing report.\n\n- The trace half was already delivered by PR #353 (yaah.supervisor.shell_guard.deny.v1 facts + supervisor status firings).\n- New: per-run capture of BOTH disjoint deny paths (global destructive guard via opts.guardCheck, and role allow_commands via opts.guardDenyRec) at the single NewSubAgentLoop construction site in internal/agent/runner/task_runner.go, wrapped locally so the parent loop's denials are never attributed to a child.\n- New typed jobs.SubAgentDenial sink (Tool/Command/Reason/Rule), installed by every dispatch lane (retained report/proposal, continue, shared/background).\n- internal/dispatch/denials.go renders distinct refusals into DispatchResult.Warnings -> the existing envelope warnings/warning fields (no envelope schema change, so envelopecheck doc parity untouched). Capped at 4 warnings with a +N more summary; reason/command quoted and truncated to bounded length.\n- Tests: global + allowlist path capture, exact-repeat dedupe, nil-check pass-through, warning rendering/budget/quoting, and an end-to-end runner->shared-lane->envelope acceptance test for both paths.\n- Gates: gofmt clean, go vet clean, staticcheck clean, go test ./... = 84 packages pass, 0 fail.",
+      "created_at": "2026-11-23T15:27:49.000000000Z"
+    }
+  ]
+}

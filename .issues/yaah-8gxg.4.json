@@ -1,0 +1,23 @@
+{
+  "id": "yaah-8gxg.4",
+  "title": "Regression tests for the nine findings, full gates, runtime 0.27.0 alignment",
+  "description": "Write one regression test per review finding (design doc section 7) plus a goatherd-runtime 0.27.0 alignment check, and run the full gates: gofmt, go vet, staticcheck, go test, native build.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-11-24T03:39:57.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-11-24T06:01:14.000000000Z",
+  "closed_at": "2026-11-24T06:01:14.000000000Z",
+  "close_reason": "Closed",
+  "labels": ["redesign","subagents","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-24T03:39:57.000000000Z",
+      "created_by": "Greg Buchenberger",
+      "depends_on_id": "yaah-8gxg",
+      "type": "parent"
+    }
+  ]
+}
