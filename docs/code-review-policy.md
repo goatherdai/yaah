@@ -60,14 +60,14 @@ Already present:
   ([sub-agents.md](sub-agents.md#the-team)) and parallel dispatch bounded by
   `max_concurrent_dispatches`.
 - `include_diff` appends the *sealed* diff to a report-lane reviewer
-  ([`pr-from-bead.yaml`](../workflows/pr-from-bead.yaml)), so the review is a
+  ([`pr-from-issue.yaml`](../workflows/pr-from-issue.yaml)), so the review is a
   real diff review and cannot read the implement worktree.
 - `aggregate` with `strategy: summarize` dispatches one body delegate — the
   meta-reviewer choke point — with its own role and model
   (`internal/workflow/exec/aggregate.go`).
 - A fenced ```json payload is read preferentially, so a structured verdict in
   a prose report is deterministic ([workflows.md](workflows.md#node-kinds)).
-- One bounded repair round is hand-unrolled in `pr-from-bead.yaml`; quality
+- One bounded repair round is hand-unrolled in `pr-from-issue.yaml`; quality
   gates (`agents.quality_gates`) can chain a tester after a developer.
 
 Still open (tracked in beads):
@@ -78,7 +78,7 @@ Still open (tracked in beads):
 - `yaah-yyiy` — a `settle` cannot filter a report-lane collect whose elements
   carry a `proposal_id`, so a verdict-driven same-source settle gate is not
   executable. The panel stays report-only and routes on a `gate` instead.
-- `yaah-1558.5` — **integrated**: `pr-from-bead.yaml` now routes both the
+- `yaah-1558.5` — **integrated**: `pr-from-issue.yaml` now routes both the
   initial review and the bounded re-review through the panel (a `call` per
   panel, routing on the child's recorded `gate` field), and the repair
   prompt cites the aggregated meta-review. The document needs
@@ -126,7 +126,7 @@ maintainability — through roles `functional-reviewer`,
 `meta-reviewer` aggregate body. No proposal is settled; the caller keeps the
 implement proposal open and routes on the panel's recorded `gate` field — in
 a parent that calls the panel, `steps.<call-id>.output.gate` — exactly as
-[`pr-from-bead.yaml`](../workflows/pr-from-bead.yaml) does. The meta-reviewer's
+[`pr-from-issue.yaml`](../workflows/pr-from-issue.yaml) does. The meta-reviewer's
 own `verdict` string is advisory; the deterministic gate is the decision.
 
 Route models in config rather than editing the spec, for example cheap
@@ -143,7 +143,7 @@ agents:
 ```
 
 The panel is report-only, so it does not need an approval door or a merge
-grant. Keep merge as a human decision; `pr-from-bead` opens a PR and stops.
+grant. Keep merge as a human decision; `pr-from-issue` opens a PR and stops.
 
 ## 5. False-positive stack (cheapest first)
 

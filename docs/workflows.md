@@ -85,7 +85,7 @@ spec:
   it ends without succeeding — `halt` (leave them open and report; the default),
   `release_all`, or `discard_all`. It is a document-level declaration, not a
   per-producer one. WF025 demands it wherever a proposal may remain open at
-  exit; `workflows/pr-from-bead.yaml` uses `on_abort: release_all`.
+  exit; `workflows/pr-from-issue.yaml` uses `on_abort: release_all`.
 
 ## Node kinds
 
@@ -173,7 +173,7 @@ Notes worth knowing per kind:
   every upstream dispatch had already paid for the work. Express a cross-step
   verdict gate as declared routing: a `branch` on the other step's verdict,
   whose arms settle the same proposal set with their own verbs (apply on the
-  pass arm, release on the other). `workflows/pr-from-bead.yaml` is the worked
+  pass arm, release on the other). `workflows/pr-from-issue.yaml` is the worked
   example. Note that a branch routes on one scalar — a fan-out's collected
   verdicts are a list, so a fan-out's review cannot drive a single arm.
   The aggregated review topology those constraints shape is documented in
