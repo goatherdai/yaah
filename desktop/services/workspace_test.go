@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,7 +15,10 @@ import (
 // helperArgs is the argument vector that re-executes this test binary as a
 // scripted ACP sidecar: it answers initialize and session/new, drops
 // notifications, and exits cleanly when stdin reaches EOF — the same
-// lifecycle contract as `yaah acp serve`.
+// lifecycle contract as `yaah acp serve`. GO_WANT_SIDECAR_MODE selects
+// failure shapes: "hang" ignores EOF (kill-fallback path), "die" exits
+// mid-call (failPending path), "race" answers then exits (response/EOF
+// race).
 func helperArgs(t *testing.T) []string {
 	t.Helper()
 	return []string{"-test.run=TestHelperSidecar", "--"}
@@ -51,10 +54,27 @@ func TestHelperSidecar(t *testing.T) {
 	for {
 		msg, err := reader.ReadMessage()
 		if err != nil {
-			// stdin EOF is the shutdown signal; exit cleanly.
-			return
+			// stdin EOF is the shutdown signal; exit cleanly and
+			// bypass the test framework, whose PASS line would
+			// otherwise land on the JSON-RPC stdout stream.
+			// Hang mode deliberately ignores EOF so Stop's kill
+			// fallback is exercised.
+			if os.Getenv("GO_WANT_SIDECAR_MODE") == "hang" {
+				select {}
+			}
+			os.Exit(0)
 		}
 		switch msg.Method {
+		case "yaah/die":
+			// Exit without answering: the pending call must be
+			// failed by the stream-EOF path (failPending).
+			os.Exit(0)
+		case "yaah/race":
+			// Answer, then exit immediately: the response and the
+			// EOF race on the parent's read loop.
+			result, _ := json.Marshal(map[string]any{"ok": true})
+			_ = writer.WriteMessage(jsonrpc.Message{JSONRPC: jsonrpc.Version, ID: msg.ID, Result: result})
+			os.Exit(0)
 		case "initialize":
 			result, _ := json.Marshal(acp.InitializeResult{
 				ProtocolVersion: acp.ProtocolVersion,
@@ -122,7 +142,7 @@ func TestWorkspaceService_handshakeAndShutdown(t *testing.T) {
 	if err := svc.Stop("ws-1"); err != nil {
 		t.Fatalf("Stop: %v", err)
 	}
-	if d := time.Since(start); d > shutdownTimeout {
+	if d := time.Since(start); d > defaultShutdown {
 		t.Fatalf("Stop took %s; graceful EOF shutdown was expected", d)
 	}
 	if svc.Running("ws-1") {
@@ -214,5 +234,86 @@ func TestCrossModuleWireTypes(t *testing.T) {
 	}
 }
 
-// Keep exec referenced even if platform files change shape.
-var _ = exec.Command
+// startMode starts a workspace whose helper behaves per mode: "hang"
+// ignores stdin EOF (Stop must fall back to the kill), "die" exits
+// mid-call (the pending call must be failed), "race" answers then exits
+// (response and EOF collide on the read loop).
+func startMode(t *testing.T, mode, workspaceID string) *WorkspaceService {
+	t.Helper()
+	t.Setenv("GO_WANT_SIDECAR_HELPER", "1")
+	t.Setenv("GO_WANT_SIDECAR_MODE", mode)
+	svc := NewWorkspaceService(nil)
+	svc.setSpawnArgs(helperArgs(t))
+	t.Cleanup(svc.StopAll)
+	if err := svc.Start(context.Background(), workspaceID, t.TempDir(), fakeSidecarBin(t)); err != nil {
+		t.Fatalf("Start (mode %s): %v", mode, err)
+	}
+	return svc
+}
+
+func TestWorkspaceService_stopKillsHungSidecar(t *testing.T) {
+	svc := startMode(t, "hang", "ws-hang")
+	svc.setShutdown(250 * time.Millisecond)
+	if !svc.Running("ws-hang") {
+		t.Fatal("sidecar not running before Stop")
+	}
+	err := svc.Stop("ws-hang")
+	if err == nil {
+		t.Fatal("Stop on a hung sidecar succeeded; want kill-fallback error")
+	}
+	if !strings.Contains(err.Error(), "killed") {
+		t.Fatalf("Stop error = %v, want kill-fallback error", err)
+	}
+	if svc.Running("ws-hang") {
+		t.Fatal("sidecar still registered after kill")
+	}
+}
+
+func TestWorkspaceService_streamDeathFailsPendingCall(t *testing.T) {
+	svc := startMode(t, "die", "ws-die")
+	ctx, cancel := context.WithTimeout(context.Background(), handshakeTimeout)
+	defer cancel()
+	_, err := svc.Call(ctx, "ws-die", "yaah/die", nil)
+	if err == nil {
+		t.Fatal("call across a dying stream succeeded")
+	}
+	if !strings.Contains(err.Error(), "stream ended") {
+		t.Fatalf("call error = %v, want stream-ended failure from failPending", err)
+	}
+	// The dead sidecar must not report running; waitDone closes just
+	// after failPending, so poll rather than assert instantly.
+	deadline := time.Now().Add(5 * time.Second)
+	for svc.Running("ws-die") {
+		if time.Now().After(deadline) {
+			t.Fatal("Running reports true for a dead sidecar")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestWorkspaceService_responseThenEOFRace(t *testing.T) {
+	// Regression: a response delivered immediately before EOF used to
+	// deadlock failPending against the pending-call channel while
+	// holding pendingMu, wedging Stop forever. With the non-blocking
+	// send the call completes, the stream teardown proceeds, and Stop
+	// finishes cleanly.
+	svc := startMode(t, "race", "ws-race")
+	ctx, cancel := context.WithTimeout(context.Background(), handshakeTimeout)
+	defer cancel()
+	resp, err := svc.Call(ctx, "ws-race", "yaah/race", nil)
+	if err != nil {
+		t.Fatalf("raced call: %v", err)
+	}
+	var payload struct {
+		OK bool `json:"ok"`
+	}
+	if err := json.Unmarshal(resp.Result, &payload); err != nil {
+		t.Fatalf("decode raced response: %v", err)
+	}
+	if !payload.OK {
+		t.Fatal("raced call lost its response")
+	}
+	if err := svc.Stop("ws-race"); err != nil {
+		t.Fatalf("Stop after response/EOF race: %v", err)
+	}
+}

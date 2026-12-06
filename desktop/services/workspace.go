@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"sync"
 	"sync/atomic"
@@ -26,7 +27,7 @@ import (
 // kill.
 const (
 	handshakeTimeout = 15 * time.Second
-	shutdownTimeout  = 10 * time.Second
+	defaultShutdown  = 10 * time.Second
 )
 
 // defaultSpawnArgs is the sidecar argument vector. Tests substitute a fake
@@ -42,6 +43,7 @@ type WorkspaceService struct {
 	sidecars  map[string]*workspaceSidecar
 	nextID    atomic.Int64
 	spawnArgs []string
+	shutdown  time.Duration
 
 	// onNotify, when set, receives every server notification (method
 	// set, no ID) from any workspace's sidecar. The real shell forwards
@@ -55,6 +57,7 @@ func NewWorkspaceService(onNotify func(workspaceID string, msg jsonrpc.Message))
 		sidecars:  make(map[string]*workspaceSidecar),
 		spawnArgs: defaultSpawnArgs,
 		onNotify:  onNotify,
+		shutdown:  defaultShutdown,
 	}
 }
 
@@ -62,6 +65,12 @@ func NewWorkspaceService(onNotify func(workspaceID string, msg jsonrpc.Message))
 // point a re-executed helper process at its own test filter.
 func (s *WorkspaceService) setSpawnArgs(args []string) {
 	s.spawnArgs = args
+}
+
+// setShutdown overrides the graceful-shutdown budget; tests shrink it so
+// the kill-fallback path runs in bounded time.
+func (s *WorkspaceService) setShutdown(d time.Duration) {
+	s.shutdown = d
 }
 
 // workspaceSidecar is one live sidecar process.
@@ -119,6 +128,11 @@ func spawn(ctx context.Context, workspaceID, dir, bin string, args []string) (*w
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
 	hideWindow(cmd)
+	// `yaah acp serve` sends all diagnostics to stderr; a nil Stderr
+	// would route them to /dev/null and a failed startup would surface
+	// only as a bare stream-EOF. The shell replaces this with its log
+	// sink; the spike keeps the parent's stderr.
+	cmd.Stderr = os.Stderr
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("workspace %q: stdin pipe: %w", workspaceID, err)
@@ -156,7 +170,7 @@ func (s *WorkspaceService) handshake(ctx context.Context, sc *workspaceSidecar) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
 	defer cancel()
-	resp, err := sc.call(ctx, jsonrpc.NewRequest(1, "initialize", params))
+	resp, err := sc.call(ctx, jsonrpc.NewRequest(s.nextID.Add(1), "initialize", params))
 	if err != nil {
 		return err
 	}
@@ -286,7 +300,15 @@ func (sc *workspaceSidecar) failPending(err error) {
 	sc.pendingMu.Lock()
 	defer sc.pendingMu.Unlock()
 	for key, ch := range sc.pending {
-		ch <- jsonrpc.Message{Error: &jsonrpc.Error{Code: jsonrpc.CodeInternal, Message: err.Error()}}
+		// Non-blocking: a response may already sit in the buffered
+		// channel (delivered just before EOF), and blocking here
+		// while holding pendingMu deadlocks the pending call's own
+		// deferred delete — and through it, readLoop's cmd.Wait, so
+		// Stop would never see waitDone close.
+		select {
+		case ch <- jsonrpc.Message{Error: &jsonrpc.Error{Code: jsonrpc.CodeInternal, Message: err.Error()}}:
+		default:
+		}
 		delete(sc.pending, key)
 	}
 }
@@ -311,10 +333,10 @@ func (s *WorkspaceService) Stop(workspaceID string) error {
 	select {
 	case <-sc.waitDone:
 		return sc.waitErr
-	case <-time.After(shutdownTimeout):
+	case <-time.After(s.shutdown):
 		_ = sc.cmd.Process.Kill()
 		<-sc.waitDone
-		return fmt.Errorf("workspace %q: sidecar did not exit within %s; killed", workspaceID, shutdownTimeout)
+		return fmt.Errorf("workspace %q: sidecar did not exit within %s; killed", workspaceID, s.shutdown)
 	}
 }
 
@@ -331,9 +353,20 @@ func (s *WorkspaceService) StopAll() {
 	}
 }
 
-// Running reports whether a live sidecar is registered for workspaceID.
+// Running reports whether a live sidecar is registered for workspaceID:
+// both registered and not yet exited (a dead process leaves its entry
+// behind until Stop reaps it).
 func (s *WorkspaceService) Running(workspaceID string) bool {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.sidecars[workspaceID] != nil
+	sc := s.sidecars[workspaceID]
+	s.mu.RUnlock()
+	if sc == nil {
+		return false
+	}
+	select {
+	case <-sc.waitDone:
+		return false
+	default:
+		return true
+	}
 }
