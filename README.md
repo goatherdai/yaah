@@ -47,7 +47,7 @@ running tests, and retrying. yaah splits that work:
 - **Evidence-shaped review.** The `code-review-panel` workflow runs five
   independent read-only passes over a sealed diff and folds them through one
   meta-reviewer, so a verdict is an aggregation rather than a single model's
-  first guess — and in-session, the `review` tool wraps the same roles into
+  first guess — and in-session, the `review_panel` tool wraps the same roles into
   one call: a sealed `proposal_id` in, one folded verdict out, with the
   blocking rule (`error` at ≥2 sources) applied in code and an unreadable
   fold failing closed. See

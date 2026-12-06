@@ -83,7 +83,7 @@ Still open (tracked in beads):
   panel, routing on the child's recorded `gate` field), and the repair
   prompt cites the aggregated meta-review. The document needs
   `--workflow-root workflows` so the call resolves.
-- **In-session** (yaah-waxn.9, v1): the `review` tool wraps the same roles —
+- **In-session** (yaah-waxn.9, v1): the `review_panel` tool wraps the same roles —
   five passes over a sealed `proposal_id`, folded through the meta-reviewer,
   `review_clear` applied in-process, returning only the folded verdict.
   Proposal-only input (raw-diff input declined for v1); blocking constants
@@ -105,11 +105,12 @@ Still open (tracked in beads):
 [`workflows/code-review-panel.yaml`](../workflows/code-review-panel.yaml)
 takes one sealed proposal id and an optional brief:
 
-In-session there is no document to run: the `review` tool wraps the same
+In-session there is no document to run: the `review_panel` tool wraps the same
 five roles and meta-reviewer — one call with `proposal_id` (and an optional
 `brief`) returns only the folded verdict, with `review_clear` applied
 in-process and the same fail-closed behavior on an unreadable or malformed
 fold. It settles nothing; apply or release the proposal from the verdict.
+Each pass surfaces in the TUI Subagents pane (`rt-N`) while the panel runs.
 
 ```bash
 yaah workflow validate workflows/code-review-panel.yaml --param proposal_id=<id> --strict

@@ -21,11 +21,11 @@ Behavior and policy:
   severities), the result is FAIL — never a silent pass.
 - Report-only: the tool settles nothing. On PASS, apply the proposal with
   the proposal tool; on FAIL, dispatch a repair seeded from the proposal,
-  then run `review` again on the repaired id.
+  then run `review_panel` again on the repaired id.
 - Cost and latency: six dispatches (five reviewers + one fold), typically
   1–3 minutes. Use `background`-style pacing by calling it when the verdict
   is actually needed.
 
-Use `review` instead of five hand-written delegate calls whenever a panel
+Use `review_panel` instead of five hand-written delegate calls whenever a panel
 verdict is wanted: it keeps the per-pass reports out of this conversation
 and enforces the blocking rule in code.

@@ -627,6 +627,10 @@ func (m *BackgroundJobs) Launch(callCtx context.Context, runner TaskRunner, role
 	// optionally bounded by the job timeout; the span travels on it so child
 	// spans created inside the runner are parented to it.
 	jobCtx, jobCancel := m.newJobContext(span, timeout)
+	// The job reports its own lifecycle — bg-N start/end through the loop
+	// and session hooks below — so mark the context and keep the runner-side
+	// decorator (internal/jobs/runner_events.go) from emitting a second pair.
+	jobCtx = WithRunnerLifecycleReported(jobCtx)
 
 	job := &backgroundJob{
 		id:          id,

@@ -38,6 +38,14 @@ import (
 type DelegateTool struct {
 	Runner jobs.TaskRunner
 
+	// RunnerEvents receives sub-agent lifecycle events for runner calls
+	// whose caller does not report them (internal/jobs/runner_events.go).
+	// NewDelegateTool installs the sink its decorated runner emits through;
+	// the composition root binds the session view to it after assembly, so
+	// direct-runner callers (review_panel passes, a proposal continue/fork)
+	// surface in the Subagents pane. Nil stays safe: events are dropped.
+	RunnerEvents *jobs.RunnerEventSink
+
 	// ResolveTimeout returns the effective default deadline for a call
 	// when the model did not supply timeout_seconds. It receives the
 	// parsed params so it can vary by role. May be nil (no default

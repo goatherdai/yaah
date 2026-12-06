@@ -46,10 +46,10 @@ func reviewerPayload(verdict string, findings string) string {
 		`{"verdict":"` + verdict + `","findings":` + findings + `}` + "\n```\n"
 }
 
-func newReviewTool(t *testing.T, runner jobs.TaskRunner, diffErr error) *ReviewTool {
+func newReviewPanelTool(t *testing.T, runner jobs.TaskRunner, diffErr error) *ReviewPanelTool {
 	t.Helper()
 	calls := 0
-	return &ReviewTool{
+	return &ReviewPanelTool{
 		Runner: runner,
 		Diff: func(id string) (string, []string, error) {
 			calls++
@@ -66,9 +66,9 @@ func newReviewTool(t *testing.T, runner jobs.TaskRunner, diffErr error) *ReviewT
 
 func argsJSON(id string) string { return `{"proposal_id":"` + id + `"}` }
 
-func TestReviewTool_PassPath(t *testing.T) {
+func TestReviewPanelTool_PassPath(t *testing.T) {
 	runner := &fakeReviewRunner{meta: reviewerPayload("pass", "[]")}
-	tool := newReviewTool(t, runner.run, nil)
+	tool := newReviewPanelTool(t, runner.run, nil)
 	out, err := tool.Execute(context.Background(), argsJSON("proposal-1"))
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
@@ -103,10 +103,10 @@ func TestReviewTool_PassPath(t *testing.T) {
 	}
 }
 
-func TestReviewTool_BlockingFindingFails(t *testing.T) {
+func TestReviewPanelTool_BlockingFindingFails(t *testing.T) {
 	findings := `[{"path":"x.go:1","severity":"error","note":"broken","sources":2}]`
 	runner := &fakeReviewRunner{meta: reviewerPayload("fail", findings)}
-	tool := newReviewTool(t, runner.run, nil)
+	tool := newReviewPanelTool(t, runner.run, nil)
 	out, err := tool.Execute(context.Background(), argsJSON("proposal-1"))
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
@@ -119,9 +119,9 @@ func TestReviewTool_BlockingFindingFails(t *testing.T) {
 	}
 }
 
-func TestReviewTool_UnreadableMetaFailsClosed(t *testing.T) {
+func TestReviewPanelTool_UnreadableMetaFailsClosed(t *testing.T) {
 	runner := &fakeReviewRunner{meta: "the meta-reviewer could not format its findings."}
-	tool := newReviewTool(t, runner.run, nil)
+	tool := newReviewPanelTool(t, runner.run, nil)
 	out, err := tool.Execute(context.Background(), argsJSON("proposal-1"))
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
@@ -131,11 +131,11 @@ func TestReviewTool_UnreadableMetaFailsClosed(t *testing.T) {
 	}
 }
 
-func TestReviewTool_MissingFindingsFailsClosed(t *testing.T) {
+func TestReviewPanelTool_MissingFindingsFailsClosed(t *testing.T) {
 	runner := &fakeReviewRunner{meta: reviewerPayload("pass", "")}
 	// reviewerPayload with "" findings yields `{"verdict":"pass","findings":}` —
 	// an undecodable payload, exercising the same fail-closed path.
-	tool := newReviewTool(t, runner.run, nil)
+	tool := newReviewPanelTool(t, runner.run, nil)
 	out, err := tool.Execute(context.Background(), argsJSON("proposal-1"))
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
@@ -145,9 +145,9 @@ func TestReviewTool_MissingFindingsFailsClosed(t *testing.T) {
 	}
 }
 
-func TestReviewTool_OversizedDiffRefuses(t *testing.T) {
+func TestReviewPanelTool_OversizedDiffRefuses(t *testing.T) {
 	calls := 0
-	tool := &ReviewTool{
+	tool := &ReviewPanelTool{
 		Runner: fakeReviewRunnerRun(func(context.Context, string, jobs.SubAgentParams) (string, error) {
 			calls++
 			return "", nil
@@ -169,13 +169,13 @@ func fakeReviewRunnerRun(f func(context.Context, string, jobs.SubAgentParams) (s
 	return f
 }
 
-func TestReviewTool_PassErrorSurfaces(t *testing.T) {
+func TestReviewPanelTool_PassErrorSurfaces(t *testing.T) {
 	findings := `[{"path":"x.go:1","severity":"error","note":"broken","sources":2}]`
 	runner := &fakeReviewRunner{
 		meta:    reviewerPayload("pass", findings),
 		passErr: context.DeadlineExceeded,
 	}
-	tool := newReviewTool(t, runner.run, nil)
+	tool := newReviewPanelTool(t, runner.run, nil)
 	out, err := tool.Execute(context.Background(), argsJSON("proposal-1"))
 	if err == nil || !strings.Contains(err.Error(), "a pass failed") {
 		t.Fatalf("err = %v, want a wrapped pass failure", err)
@@ -185,9 +185,9 @@ func TestReviewTool_PassErrorSurfaces(t *testing.T) {
 	}
 }
 
-func TestReviewTool_MetaErrorSurfaces(t *testing.T) {
+func TestReviewPanelTool_MetaErrorSurfaces(t *testing.T) {
 	runner := &fakeReviewRunner{metaErr: context.DeadlineExceeded}
-	tool := newReviewTool(t, runner.run, nil)
+	tool := newReviewPanelTool(t, runner.run, nil)
 	out, err := tool.Execute(context.Background(), argsJSON("proposal-1"))
 	if err == nil || !strings.Contains(err.Error(), "meta-reviewer failed") {
 		t.Fatalf("err = %v, want a wrapped meta failure", err)
@@ -197,11 +197,11 @@ func TestReviewTool_MetaErrorSurfaces(t *testing.T) {
 	}
 }
 
-func TestReviewTool_DiffErrorSurfaces(t *testing.T) {
+func TestReviewPanelTool_DiffErrorSurfaces(t *testing.T) {
 	runner := &fakeReviewRunner{}
-	tool := newReviewTool(t, runner.run, context.DeadlineExceeded)
+	tool := newReviewPanelTool(t, runner.run, context.DeadlineExceeded)
 	_, err := tool.Execute(context.Background(), argsJSON("proposal-1"))
-	if err == nil || !strings.Contains(err.Error(), "review:") {
+	if err == nil || !strings.Contains(err.Error(), "review_panel:") {
 		t.Errorf("err = %v, want a wrapped review error", err)
 	}
 	if len(runner.prompts) != 0 {

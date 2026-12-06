@@ -2129,7 +2129,7 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			// work unit via FindProposal, so unit-sealed proposals are
 			// reviewable too and a retained-less session never dereferences
 			// a nil runtime here.
-			tr.reg.Register(&tools.ReviewTool{
+			tr.reg.Register(&tools.ReviewPanelTool{
 				Runner:        st.taskTool.Runner,
 				MaxConcurrent: cfg.Agent.SubAgent.MaxConcurrency,
 				Diff: func(id string) (string, []string, error) {
@@ -2144,11 +2144,11 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 					if st.taskTool.Retained != nil {
 						return st.taskTool.Retained.Proposals.ReviewDiff(id)
 					}
-					return "", nil, fmt.Errorf("review: no proposal registry is configured for this session")
+					return "", nil, fmt.Errorf("review_panel: no proposal registry is configured for this session")
 				},
 			})
 		} else {
-			tr.belt.Know("proposal", "review")
+			tr.belt.Know("proposal", "review_panel")
 		}
 	} else {
 		tr.belt.Know("scope_ops", "supervise")
