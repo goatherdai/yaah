@@ -2,10 +2,20 @@
   "id": "yaah-dnyz",
   "title": "bleat cutover: tear down beads in yaah, .issues rides PR #691",
   "description": "Owner-directed full cutover (2026-12-06): commit the migrated .issues/ (676 issues + 5 memories, verified lossless) into PR #691's branch; tear down beads machinery (AGENTS.md blocks, beads/dolt skills, tracked .beads files with backup, gitignore entries); embedded Dolt DB is LOCAL in .beads/embeddeddolt — back up before removal. CI windows leg red on head 219bf376 — triage and fix or prove flake.",
-  "status": "open",
+  "status": "in_progress",
   "priority": 2,
   "issue_type": "task",
+  "assignee": "greg",
   "created_at": "2026-12-06T20:04:31.022660434Z",
   "created_by": "greg",
-  "updated_at": "2026-12-06T20:04:31.022660434Z"
+  "updated_at": "2026-12-06T20:11:33.397174055Z",
+  "started_at": "2026-12-06T20:11:33.351286273Z",
+  "comments": [
+    {
+      "id": "76eff6c9-5e6b-4b92-a6bd-65433d3e5ab0",
+      "author": "greg",
+      "text": "Cutover executed on PR branch: 0beb8998 (.issues live store + bleat skill, 680 files) and 4b625d2e (beads teardown: tracked .beads removed, hooks unset, AGENTS/CLAUDE/project-manager/.gitignore switched to bleat, dead skills removed). Dolt store backed up to .scratch/beads-backup-*.tar.gz (173MB) before deletion. Pushing to re-trigger CI.",
+      "created_at": "2026-12-06T20:11:33.397173875Z"
+    }
+  ]
 }

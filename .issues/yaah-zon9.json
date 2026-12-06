@@ -1,8 +1,8 @@
 {
   "id": "yaah-zon9",
-  "title": "Git-native issue tracker (billy): standalone bd-compatible CLI, git-tracked issues, GitHub push sync",
-  "description": "Owner decision 2026-12-06: replace Dolt-backed beads with a standalone git-native issue tracker (working name \"billy\", separate repo goatherdai/billy). Issues = git-tracked file-per-issue (.issues/&lt;id&gt;.json), no server/DoltHub. bd-compatible CLI + --json so the existing beads-mcp Python wrapper keeps working via BEADS_PATH. GitHub sync = one-way push first (external_ref + last-pushed hash, comment markers, sub-issues for parent-child). Migration from full `bd export --all` (passive export is lossy), IDs preserved verbatim. Parallel cheap trial of bd's no-db JSONL-only mode in a scratch clone (NOT the live repo) to validate the git-tracked workflow and demonstrate the single-file merge hotspot. Full design: plan \"git-native-issue-tracker\" (.agents/plans). Audit evidence: 664 issues/1.79MB export; ~10 bd verbs actually used; bd does not serve MCP (beads-mcp shells out to bd --json); external_ref already holds 196 canonical GH issue URLs.",
-  "acceptance_criteria": "Plan approved; billy repo exists with store+core verbs passing tests; beads-mcp drives billy end-to-end in a yaah session; migration dry-run round-trips the full export; github push --dry-run matches push behavior; cutover authorized by owner.",
+  "title": "Git-native issue tracker (bleat): standalone bd-compatible CLI, git-tracked issues, GitHub push sync",
+  "description": "Owner decision 2026-12-06: replace Dolt-backed beads with a standalone git-native issue tracker (working name \"bleat\", separate repo goatherdai/bleat). Issues = git-tracked file-per-issue (.issues/&lt;id&gt;.json), no server/DoltHub. bd-compatible CLI + --json so the existing beads-mcp Python wrapper keeps working via BEADS_PATH. GitHub sync = one-way push first (external_ref + last-pushed hash, comment markers, sub-issues for parent-child). Migration from full `bd export --all` (passive export is lossy), IDs preserved verbatim. Parallel cheap trial of bd's no-db JSONL-only mode in a scratch clone (NOT the live repo) to validate the git-tracked workflow and demonstrate the single-file merge hotspot. Full design: plan \"git-native-issue-tracker\" (.agents/plans). Audit evidence: 664 issues/1.79MB export; ~10 bd verbs actually used; bd does not serve MCP (beads-mcp shells out to bd --json); external_ref already holds 196 canonical GH issue URLs.",
+  "acceptance_criteria": "Plan approved; bleat repo exists with store+core verbs passing tests; beads-mcp drives bleat end-to-end in a yaah session; migration dry-run round-trips the full export; github push --dry-run matches push behavior; cutover authorized by owner.",
   "status": "closed",
   "priority": 2,
   "issue_type": "epic",
@@ -11,12 +11,12 @@
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-12-06T08:46:31.000000000Z",
   "closed_at": "2026-12-06T08:46:31.000000000Z",
-  "close_reason": "Migrated to the billy repo's own tracker: billy-e73 (goatherdai/billy). Design plan remains at .agents/plans/git-native-issue-tracker/PLAN.md and is copied to billy docs/DESIGN.md.",
+  "close_reason": "Migrated to the bleat repo's own tracker: bleat-e73 (goatherdai/bleat). Design plan remains at .agents/plans/git-native-issue-tracker/PLAN.md and is copied to bleat docs/DESIGN.md.",
   "comments": [
     {
       "id": "dcf28c06-fc7b-5c5c-9eff-83a0bd6168eb",
       "author": "Gregory Buchenberger",
-      "text": "M0 started: owner authorized repo creation (2026-12-06). Created goatherdai/billy (private initially, auto-init README; flip to public at first release or on owner word). License plan: MIT OR Apache-2.0 matching yaah. Next: plan approval, M1 scaffold (store + core verbs), and the parallel no-db trial (yaah-dwx5) in a scratch clone.",
+      "text": "M0 started: owner authorized repo creation (2026-12-06). Created goatherdai/bleat (private initially, auto-init README; flip to public at first release or on owner word). License plan: MIT OR Apache-2.0 matching yaah. Next: plan approval, M1 scaffold (store + core verbs), and the parallel no-db trial (yaah-dwx5) in a scratch clone.",
       "created_at": "2026-12-06T08:44:05.000000000Z"
     }
   ]

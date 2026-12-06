@@ -1,28 +1,28 @@
 ---
 name: git-native-issue-tracker
-description: Design for a standalone git-tracked issue tracker (billy) — SUPERSEDED IN PART by the 2026-12-06 owner pivot: distinct product, billy-native API, NO beads interop; canonical design now lives in the billy repo (docs/DESIGN.md + docs/API.md).
+description: Design for a standalone git-tracked issue tracker (bleat) — SUPERSEDED IN PART by the 2026-12-06 owner pivot: distinct product, bleat-native API, NO beads interop; canonical design now lives in the bleat repo (docs/DESIGN.md + docs/API.md).
 status: draft
 ---
 
-# billy — git-native issue tracker (design plan)
+# bleat — git-native issue tracker (design plan)
 
-> **PIVOT NOTICE (2026-12-06, owner):** billy is a DISTINCT product with its own
-> `billy` command and its own JSON contract. The bd-shaped CLI/JSON surface and
+> **PIVOT NOTICE (2026-12-06, owner):** bleat is a DISTINCT product with its own
+> `bleat` command and its own JSON contract. The bd-shaped CLI/JSON surface and
 > the beads-mcp integration path described below are REMOVED — interoperability
-> and integration with beads are explicit NON-GOALS. Billy coexists with beads
+> and integration with beads are explicit NON-GOALS. Bleat coexists with beads
 > (`.issues/` vs `.beads/`); bd's JSONL appears only as one-time migration input
-> (`billy import`). MCP integration is CLI-only for now (agents drive billy via
-> bash + the billy skill). The canonical, current design is in the billy repo:
+> (`bleat import`). MCP integration is CLI-only for now (agents drive bleat via
+> bash + the bleat skill). The canonical, current design is in the bleat repo:
 > `docs/DESIGN.md`, `docs/API.md`, `docs/MIGRATION.md`. Sections below that
 > describe bd compatibility, the beads-mcp M2 gate, or forced cutover are
 > HISTORY; M2 is now the CLI-contract/skill gate and M5 is optional per-repo
-> coexistence. Shipped: spike (addb705), M1 (ff6d0a3), billy-native pivot
-> (1a17a37) in goatherdai/billy.
+> coexistence. Shipped: spike (addb705), M1 (ff6d0a3), bleat-native pivot
+> (1a17a37) in goatherdai/bleat.
 
 Owner decisions (2026-12-06): **standalone tool only** (separate repo, bd-compatible CLI;
 yaah consumes it via the existing `beads-mcp` Python wrapper pointed at the new binary);
 **trial bd's `no-db` mode in parallel** with the build; **GitHub sync = one-way push first**.
-Working name `billy` (goat theme, short); name is bikesheddable, repo `goatherdai/billy`.
+Name: `bleat` (goat theme, short); repo `goatherdai/bleat`.
 
 ## Motivation (evidence from the 2026-12-06 audit)
 
@@ -88,19 +88,19 @@ Verbs v1: `init`, `create`, `show`, `list`, `ready`, `blocked`, `update` (incl.
 `prime` emits the workflow context block (git-native wording). No interactive
 `edit` verb (skills forbid it anyway).
 
-MCP compatibility gate (M2): run the real `beads-mcp` server against `billy` and
+MCP compatibility gate (M2): run the real `beads-mcp` server against `bleat` and
 exercise all 15 non-admin tools from a yaah session; admin tools (`validate`,
 `repair_deps`, …) map to `doctor` equivalents or return honest not-supported.
 
 ## GitHub sync — phase 1 (one-way push)
 
-- Repo is source of truth; GitHub is a mirror. `billy github push [--dry-run]`.
+- Repo is source of truth; GitHub is a mirror. `bleat github push [--dry-run]`.
 - Per-issue sync state: `external_ref` (canonical URL) + last-pushed content hash
   (stored in the issue's `metadata.sync` block so it rides git).
 - Mapping: title/description(+design+acceptance composed body), state, labels
   (minus normalized-away state labels), assignee; parent-child → GitHub sub-issues;
   blocks → "Blocked by #N" body lines; comments pushed with an embedded
-  `<!-- billy:<comment-id> -->` marker for idempotence/dedup.
+  `<!-- bleat:<comment-id> -->` marker for idempotence/dedup.
 - `--dry-run` must compute its report with the SAME predicate the push applies
   (repo honesty standard: preview-vs-apply parity).
 - Rate-limit aware batching; no webhooks in v1. Phase 2 (pull + 3-way merge against
@@ -112,9 +112,9 @@ exercise all 15 non-admin tools from a yaah session; admin tools (`validate`,
    metadata, due/defer, spec_id, gates absent — do not migrate from the stale file).
 2. Transform to file-per-issue; normalize dep-type and label vocabularies; drop
    precomputed counts; keep IDs verbatim (PRs/branches/commits reference them).
-3. `billy doctor` + round-trip diff against the export; dry-run in a scratch clone.
+3. `bleat doctor` + round-trip diff against the export; dry-run in a scratch clone.
 4. Keep `.beads/` read-only in-tree until trust established; cutover = config flip
-   (`BEADS_PATH` → billy) + skills/AGENTS.md wording update, one PR.
+   (`BEADS_PATH` → bleat) + skills/AGENTS.md wording update, one PR.
 
 ## Parallel trial: bd no-db mode (cheap validation, NOT on the live repo)
 
@@ -127,7 +127,7 @@ exercise all 15 non-admin tools from a yaah session; admin tools (`validate`,
 
 ## Milestones
 
-- M0: this plan; create `goatherdai/billy` repo skeleton (Go, MIT OR Apache-2.0,
+- M0: this plan; create `goatherdai/bleat` repo skeleton (Go, MIT OR Apache-2.0,
   stdlib-only deps + modernc.org/sqlite).
 - M1: store + core verbs + tests (create/show/list/ready/update/close/dep/comment).
 - M2: beads-mcp compatibility verified end-to-end from a yaah session; memories
