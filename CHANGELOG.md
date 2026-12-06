@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.269.0](https://github.com/goatherdai/yaah/compare/v0.268.0...v0.269.0) (2026-12-06)
+
+
+### Features
+
+* **desktop:** Wails v3 shell scaffold — window, bridge service, React+Tailwind frontend (yaah-gtka.2) ([b53de9b](https://github.com/goatherdai/yaah/commit/b53de9b18c2a3489e6ba421d7d2265a11eb36f29))
+
+
+### Bug Fixes
+
+* **desktop:** Robin r1 on [#683](https://github.com/goatherdai/yaah/issues/683) — dead-sidecar restart, resolver coverage, ctx guard, README honesty ([6b7fe5b](https://github.com/goatherdai/yaah/commit/6b7fe5b1a7469bc746bcacb386c53339f7a23125))
+
 ## [0.268.0](https://github.com/goatherdai/yaah/compare/v0.267.1...v0.268.0) (2026-12-06)
 
 
