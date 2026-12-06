@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.267.0](https://github.com/goatherdai/yaah/compare/v0.266.1...v0.267.0) (2026-12-06)
+
+
+### Features
+
+* **runner:** ignored-file revert parity for owned worktrees (yaah-04fp) ([#676](https://github.com/goatherdai/yaah/issues/676)) ([9101c2c](https://github.com/goatherdai/yaah/commit/9101c2c6ecd976be2cfb67b909241357c5629e67))
+
 ## [0.266.1](https://github.com/goatherdai/yaah/compare/v0.266.0...v0.266.1) (2026-12-05)
 
 
