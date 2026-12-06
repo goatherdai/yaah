@@ -2119,8 +2119,16 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 				WorkUnits:   st.workUnits,
 				ResidueScan: residueScan,
 			})
+			// The review panel as a single in-session tool (yaah-waxn.9):
+			// five independent passes over a sealed proposal, folded through
+			// the meta-reviewer, review_clear applied before anything
+			// returns. Report-only: it settles nothing.
+			tr.reg.Register(&tools.ReviewTool{
+				Runner: st.taskTool.Runner,
+				Diff:   st.taskTool.Retained.Proposals.ReviewDiff,
+			})
 		} else {
-			tr.belt.Know("proposal")
+			tr.belt.Know("proposal", "review")
 		}
 	} else {
 		tr.belt.Know("scope_ops", "supervise")

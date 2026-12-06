@@ -83,6 +83,13 @@ Still open (tracked in beads):
   panel, routing on the child's recorded `gate` field), and the repair
   prompt cites the aggregated meta-review. The document needs
   `--workflow-root workflows` so the call resolves.
+- **In-session** (yaah-waxn.9, v1): the `review` tool wraps the same roles —
+  five passes over a sealed `proposal_id`, folded through the meta-reviewer,
+  `review_clear` applied in-process, returning only the folded verdict.
+  Proposal-only input (raw-diff input declined for v1); blocking constants
+  are not model-settable. Still open: the workflow-parity gaps (registry
+  isolation, `include_diff` on delegate, call registry via workflow_run),
+  split to their own bead.
 - A fan-out's collected verdicts are a list and cannot drive one branch arm
   ([workflows.md](workflows.md#node-kinds)). Aggregate first, then route on
   the deterministic gate.

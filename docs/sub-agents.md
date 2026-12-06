@@ -32,6 +32,13 @@ configs; the specialists are additive. The project-level `code-reviewer` role
 remains a custom role because it drives GitHub PR comments. See
 [code-review-policy.md](code-review-policy.md) for the topology and evidence.
 
+In-session, the `review` tool wraps these roles: one call fans five passes
+over a sealed proposal, folds them through the meta-reviewer, and returns
+only the folded verdict — the per-pass reports stay in their own
+transcripts. The blocking rule (`error` at ≥2 sources) is applied in code;
+an unreadable fold fails closed. The tool settles nothing: apply or release
+the proposal yourself from the verdict.
+
 There is no default role and no full-tools fallback: every dispatch names a
 role. Unknown role names are rejected when the registry-backed role list is
 available. A role with an empty tool set is valid (for example a joke-teller
