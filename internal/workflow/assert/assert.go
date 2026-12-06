@@ -523,12 +523,15 @@ func reviewClear(in Input) (bool, string) {
 		for i, entry := range findings {
 			m, ok := entry.(map[string]any)
 			if !ok {
-				continue
+				return false, "findings entry " + strconv.Itoa(i) + " is not an object"
 			}
 			total++
 			severity, _ := m["severity"].(string)
 			rank, known := severityRank(severity)
-			if !known || rank < thresholdRank {
+			if !known {
+				return false, "findings entry " + strconv.Itoa(i) + " carries an unknown severity"
+			}
+			if rank < thresholdRank {
 				continue
 			}
 			sources := 1

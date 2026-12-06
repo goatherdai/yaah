@@ -240,6 +240,16 @@ func TestReviewClear(t *testing.T) {
 			report(`{"verdict":"fail","summary":"looks fine to me"}`),
 			args("error", 2), false,
 		},
+		{
+			"findings entry is not an object",
+			report(`{"verdict":"pass","findings":["unreadable"]}`),
+			args("error", 2), false,
+		},
+		{
+			"findings entry carries an unknown severity",
+			report(`{"verdict":"pass","findings":[{"severity":"mystery","sources":9}]}`),
+			args("error", 2), false,
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -97,7 +97,10 @@ func (w *workflowRunner) run(ctx context.Context, prompt string, params jobs.Sub
 			w.metaOverrideFirst = ""
 			return out, nil
 		}
-		if w.metaOverrideSecond != "" {
+		// The second-panel override only applies to the RE-REVIEW panel: it
+		// is armed after the repair dispatch, so the first panel stays on the
+		// normal payload path (yaah-1558.5 review 2).
+		if w.metaOverrideSecond != "" && w.reviewRepairSeen != "" {
 			return w.metaOverrideSecond, nil
 		}
 		verdict := w.verdict
@@ -492,6 +495,9 @@ func TestShippedPrFromBeadUnreadableRepairMetaReleases(t *testing.T) {
 	}
 	if res.Run.Status != exec.RunSucceeded {
 		t.Fatalf("status = %s reason=%q, want succeeded\nlog:\n%s", res.Run.Status, res.Run.Reason, log)
+	}
+	if got := nodeState(t, res.Run, "steps.gate_review").Selected; got != "steps.review_repair" {
+		t.Errorf("initial gate selected %q, want the repair arm (first panel was readable and blocking)", got)
 	}
 	if got := nodeState(t, res.Run, "steps.gate_repair_review").Selected; got != "steps.release_review_repair" {
 		t.Errorf("repair gate selected %q, want final release", got)

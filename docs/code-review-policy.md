@@ -110,7 +110,10 @@ maintainability, interface/impact, then second samples of functional and
 maintainability — through roles `functional-reviewer`,
 `maintainability-reviewer`, `interface-impact-reviewer`, and one
 `meta-reviewer` aggregate body. No proposal is settled; the caller keeps the
-implement proposal open and routes on `steps.meta_review.output.verdict`.
+implement proposal open and routes on the panel's recorded `gate` field — in
+a parent that calls the panel, `steps.<call-id>.output.gate` — exactly as
+[`pr-from-bead.yaml`](../workflows/pr-from-bead.yaml) does. The meta-reviewer's
+own `verdict` string is advisory; the deterministic gate is the decision.
 
 Route models in config rather than editing the spec, for example cheap
 reviewers and a stronger aggregator:
