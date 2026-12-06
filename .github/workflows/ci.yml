@@ -54,3 +54,34 @@ jobs:
       - name: build
         run: go build -trimpath -ldflags '-s -w' -o yaah .
 
+  # The desktop shell is a separate Go module (desktop/) resolved via a
+  # committed replace directive; the root module's ./... gates above never
+  # see it, so it carries its own gate. gofmt is not repeated: the root
+  # job's `gofmt -l .` already walks desktop/.
+  desktop:
+    name: desktop module
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: true
+
+      - name: go vet
+        working-directory: desktop
+        run: go vet ./...
+
+      - name: staticcheck
+        working-directory: desktop
+        run: go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+
+      - name: go test
+        working-directory: desktop
+        run: go test -shuffle=on ./...
+        env:
+          CGO_ENABLED: '0'
+
