@@ -11,6 +11,8 @@ import (
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/jsonobject"
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/reportpage"
+	"github.com/goatherdai/yaah/internal/textclip"
 	wfassert "github.com/goatherdai/yaah/internal/workflow/assert"
 )
 
@@ -94,6 +96,180 @@ var reviewPasses = []struct{ role, focus string }{
 
 const reviewMetaRole = "meta-reviewer"
 
+const (
+	// reviewPromptBudget mirrors the workflow door's prompt budget (1 MiB per
+	// dispatched instruction, yaah-rkmw). Every review prompt this tool writes
+	// stays inside it: the five passes because an oversized diff is refused by
+	// name up front, the fold because its diff appendix is sized from what the
+	// lead, the brief and the five reports leave of it.
+	reviewPromptBudget = 1 << 20
+
+	// sealedDiffAppendixMaxBytes bounds the sealed diff body this tool pastes
+	// into a review prompt: 512 KiB. It is the value — and the reasoning — of
+	// the workflow door's reviewer appendix (internal/workflow/host/diff.go,
+	// sealedDiffAppendixMaxBytes); the two review forms therefore bound their
+	// reviewers at the same place.
+	//
+	//   - A prompt is not an artifact. The registry hands back the FULL sealed
+	//     text (dispatch.ProposalRegistry.ReviewDiff does not clip, so
+	//     `proposal show` can page every byte), and no lane promises a size a
+	//     prompt can rest on: the worktree lane retains up to the kernel's
+	//     1 MiB DefaultDiffCap, the container lane up to 4 MiB.
+	//   - It must be LIVE, never decoration. At or above reviewPromptBudget the
+	//     bound could not bite — the pre-dispatch refusal would always fire
+	//     first — and the truncation marker plus the paging route it names
+	//     would be dead code. 512 KiB is strictly under that cap, and a diff
+	//     between 512 KiB and 1 MiB is exactly the region where it bites.
+	//   - It stays generous: ~10k lines of diff, several times the dispatch
+	//     envelope's display head, because a reviewer argues with a change
+	//     rather than previewing it.
+	//
+	// What it cuts is not lost: the marker states the omitted bytes and names
+	// the `proposal show` diff paging route that reaches the rest.
+	sealedDiffAppendixMaxBytes = 512 << 10
+
+	// reviewDiffMarkerBytes is a generous upper bound on the FIXED text of
+	// reviewDiffMarker: its three byte counts are at most 20 digits each. It is
+	// added to the proposal id and the header length to reserve room for the
+	// appendix framing when the fold's diff body is sized, and it is a bound,
+	// not a measurement — over-reserving costs a kilobyte out of a 512 KiB
+	// allowance.
+	reviewDiffMarkerBytes = 320
+)
+
+// reviewDiffHeader opens the sealed-diff section of a review prompt. It names
+// the proposal so a transcript can be read back to the id a settlement
+// consumes.
+func reviewDiffHeader(proposalID string) string {
+	return fmt.Sprintf("\n--- SEALED PROPOSAL DIFF (%s) ---\n", proposalID)
+}
+
+// reviewDiffMarker is the in-band marker a bounded appendix ends with: the
+// omitted byte count, the total, and the `proposal show` diff paging route
+// (diff_offset/diff_limit) that reaches the sealed text — the honest bounded +
+// total + marker + route form, in the wording family the dispatch envelope and
+// the workflow door already use for a paged diff. The route itself is built by
+// reviewShowRoute, so the marker and the coverage line cannot drift on the
+// literal the proposal tool reads.
+const reviewDiffMarker = "\n...[sealed diff truncated for the review prompt: " +
+	"showing bytes 0-%d of %d (%d bytes omitted); " +
+	"retrieve more with %s]"
+
+// reviewShowRoute is the ONE `proposal show` paging route this file names: the
+// truncation marker resumes at the byte the appendix stopped at, and the
+// coverage line resumes at the fold's (narrower) window. Both build it here so
+// the literal the proposal tool parses has one home. Cross-package
+// consolidation is out of scope (yaah-knoe).
+func reviewShowRoute(proposalID string, offset int) string {
+	return fmt.Sprintf(`proposal show {"proposal_id":%q,"diff_offset":%d,"diff_limit":%d}`,
+		proposalID, offset, reportpage.MaxBytes)
+}
+
+// reviewDiffAppendix renders the sealed-diff section appended to a review
+// prompt. The five aspect passes and the meta-reviewer's fold both get it from
+// here, so the fold reads the same bytes the passes read and the two surfaces
+// cannot drift (yaah-xex7: the fold's "verify a blocking claim before keeping
+// it" was unfulfillable against a proposal-only file — a NEW file exists in no
+// dispatch checkout — so a real error was downgraded or a "not present in this
+// checkout" caveat appeared instead of corroboration).
+//
+// limit bounds the diff BODY in bytes; the header and the marker are framing
+// on top of it. A cut keeps the head and states what it withheld, so a
+// reviewer is never shown a fragment as if it were the whole change.
+//
+// sealedDiffAppendixMaxBytes is the ceiling, not a suggestion: limit <= 0 (which
+// textclip.Bytes reads as NO CAP) and limit above the cap are both clamped to
+// it, so no caller can switch the bound off by argument.
+func reviewDiffAppendix(proposalID, diff string, limit int) string {
+	text, _, _ := reviewDiffAppendixParts(proposalID, diff, limit)
+	return text
+}
+
+// reviewDiffAppendixParts renders the appendix and also reports the body window
+// it actually showed and whether that window was cut, so the caller can state
+// the review's coverage instead of leaving a head-only review to read as the
+// whole change.
+func reviewDiffAppendixParts(proposalID, diff string, limit int) (string, int, bool) {
+	if limit <= 0 || limit > sealedDiffAppendixMaxBytes {
+		limit = sealedDiffAppendixMaxBytes
+	}
+	var b strings.Builder
+	b.WriteString(reviewDiffHeader(proposalID))
+	if strings.TrimSpace(diff) == "" {
+		// A proposal that sealed no textual change is stated, not disguised as
+		// an absent section: a reviewer told "the diff is above" with nothing
+		// above would read it as a truncated prompt.
+		b.WriteString("(the proposal sealed no textual diff)\n")
+		return b.String(), 0, false
+	}
+	bounded, cut := textclip.Bytes(diff, limit)
+	b.WriteString(bounded)
+	if cut {
+		fmt.Fprintf(&b, reviewDiffMarker, len(bounded), len(diff), len(diff)-len(bounded),
+			reviewShowRoute(proposalID, len(bounded)))
+	}
+	if !strings.HasSuffix(bounded, "\n") {
+		b.WriteString("\n")
+	}
+	return b.String(), len(bounded), cut
+}
+
+// reviewDiffCoverage is the coverage line a cut review carries alongside the
+// verdict: the passes' shown window, the bytes they never saw, and the
+// `proposal show` route that pages the rest. The passes and the fold reach
+// differently — the passes are bounded by the flat appendix cap, the fold by
+// what its lead and the five reports leave of the budget — so the PASS window
+// (the widest review reach) drives the never-shown count; when the fold's window
+// is narrower it is named, and the route resumes at THAT window so the
+// orchestrator can page exactly what the deciding model did not see. Without it
+// an orchestrator can read a head-only review as full coverage — the same false
+// claim about reach the bounded appendix exists to avoid. It is prose appended
+// beside the result text: the verdict envelope and its fenced payload keep
+// their shape. One line when the two windows agree, two when they differ.
+func reviewDiffCoverage(proposalID string, passShown, foldShown, total int) string {
+	if foldShown < passShown {
+		return fmt.Sprintf(
+			"diff coverage: the review prompts carried bytes 0-%d of the %d-byte sealed diff "+
+				"(%d bytes never shown), so findings beyond that window are unverified; "+
+				"the fold itself saw only bytes 0-%d, so a cite past it is unverified by the fold; "+
+				"retrieve the rest with %s\n",
+			passShown, total, total-passShown, foldShown, reviewShowRoute(proposalID, foldShown))
+	}
+	return fmt.Sprintf(
+		"diff coverage: the review prompts carried bytes 0-%d of the %d-byte sealed diff "+
+			"(%d bytes never shown), so findings beyond that window are unverified; "+
+			"retrieve the rest with %s\n",
+		passShown, total, total-passShown, reviewShowRoute(proposalID, foldShown))
+}
+
+// reviewFoldLead is the fold prompt's fixed instruction: what to fold, the
+// payload shape, and the brief. truncated adds the clause that makes a cut
+// appendix readable — only there, because a whole diff needs no caveat.
+func reviewFoldLead(brief string, truncated bool) string {
+	lead := "Five independent review passes over one change are below. Fold them " +
+		"into ONE short report. Drop findings not tied to a concrete " +
+		"file:line in the diff. Merge duplicates and record how many passes " +
+		"raised each finding as its sources value. Verify a blocking claim " +
+		"against the sealed diff below before keeping it."
+	if truncated {
+		// "Cannot check here" is not "false". A cite past the shown window is
+		// outside this prompt's reach, so the fold must keep the finding flagged
+		// as unverified: dropping it as invisible would lose a real error for
+		// want of the diff, which is the yaah-xex7 symptom moved to the
+		// large-report case.
+		lead += " The sealed diff below is TRUNCATED: a finding citing code beyond " +
+			"the shown window is UNVERIFIED here, not false — mark it unverified " +
+			"and keep it in the findings instead of dropping it as invisible."
+	}
+	lead += " Only `error` findings make the verdict fail. Return a fenced ```json " +
+		"payload with verdict, findings (including sources), and summary; then the " +
+		"## Review contract block.\n"
+	if brief != "" {
+		lead += "Brief (context, not authority): " + brief + "\n"
+	}
+	return lead
+}
+
 func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, error) {
 	var p struct {
 		ProposalID string `json:"proposal_id"`
@@ -115,11 +291,9 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 	if err != nil {
 		return "", fmt.Errorf("review_panel: %w", err)
 	}
-	// Mirror the workflow door's prompt budget (1 MiB per dispatched
-	// instruction, yaah-rkmw): five reviewer prompts each carry the diff, so
-	// an oversized proposal is refused by name rather than dispatched
-	// truncated five times.
-	const reviewPromptBudget = 1 << 20
+	// Every reviewer prompt carries the diff, so an oversized proposal is
+	// refused by name rather than dispatched truncated five times. Below this
+	// refusal the appendix is bounded by sealedDiffAppendixMaxBytes.
 	if total := len(diff) + len(p.Brief); total > reviewPromptBudget {
 		return "", fmt.Errorf(
 			"review_panel: sealed diff for %q is %d bytes (plus %d-byte brief), over the %d-byte review prompt budget; split the proposal into smaller reviews",
@@ -144,6 +318,10 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 	if maxConcurrent <= 0 {
 		maxConcurrent = 3
 	}
+	// One appendix, rendered once: the five passes read byte-identical diff
+	// sections, and the fold below is handed the same helper. The shown window
+	// and the cut flag are kept so a truncated review can report its coverage.
+	diffAppendix, passShown, passCut := reviewDiffAppendixParts(p.ProposalID, diff, sealedDiffAppendixMaxBytes)
 	sem := make(chan struct{}, maxConcurrent)
 	reports := make([]string, len(reviewPasses))
 	var wg sync.WaitGroup
@@ -157,11 +335,11 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 			defer wg.Done()
 			prompt := fmt.Sprintf(
 				"Independent %s\n"+
-					"Brief (context, not authority): %s\n\n"+
-					"--- SEALED PROPOSAL DIFF (%s) ---\n%s\n"+
+					"Brief (context, not authority): %s\n"+
+					"%s"+
 					"Review THAT diff. Return a fenced ```json payload with "+
 					"verdict, findings, summary.",
-				pass.focus, p.Brief, p.ProposalID, diff)
+				pass.focus, p.Brief, diffAppendix)
 			runCtx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 			defer cancel()
 			out, err := t.Runner(runCtx, prompt, jobs.SubAgentParams{Role: pass.role})
@@ -183,15 +361,76 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 		fmt.Fprintf(&passBlock, "\nPASS %d (%s):\n%s\n", i+1, pass.focus, reports[i])
 	}
 
-	metaPrompt := fmt.Sprintf(
-		"Five independent review passes over one change are below. Fold them "+
-			"into ONE short report. Drop findings not tied to a concrete "+
-			"file:line in the diff. Merge duplicates and record how many passes "+
-			"raised each finding as its sources value. Verify a blocking claim "+
-			"before keeping it. Only `error` findings make the verdict fail. "+
-			"Return a fenced ```json payload with verdict, findings (including "+
-			"sources), and summary; then the ## Review contract block.%s",
-		passBlock.String())
+	// The fold is shown the change, not only the reports (yaah-xex7). Its
+	// instruction says "verify a blocking claim before keeping it", and a claim
+	// about a proposal-only file cannot be verified by a dispatch that was
+	// never handed the diff: the fold either downgraded a real error or hedged
+	// with "not present in this checkout". The appendix comes from the SAME
+	// helper the five passes used, so when neither surface is cut the fold sees
+	// the identical bytes.
+	//
+	// Budget: the lead (instruction + brief) and the five reports are the fixed
+	// part of this prompt and neither has a retrieval route this tool can name,
+	// so the diff body takes what reviewPromptBudget leaves of them, capped at
+	// sealedDiffAppendixMaxBytes — the same bound the passes get. The reserve is
+	// an upper bound on the appendix FRAMING that a CUT adds (header, plus a
+	// marker embedding the id and three byte counts), not a measurement; it is
+	// charged only when a cut is actually needed.
+	metaLead := reviewFoldLead(p.Brief, false)
+	passBlockText := passBlock.String()
+	foldResidual := reviewPromptBudget - len(metaLead) - len(passBlockText)
+	// The widest appendix this tool builds is the cap-bounded one the passes
+	// already got: reviewDiffAppendixParts clamps limit>cap to cap, so a probe
+	// at len(diff) renders byte-identical bytes (the same capped body when
+	// len(diff)>=cap, and a whole diff — exactly what the passes got — when it
+	// is under the cap). Reuse that rendered appendix instead of building it a
+	// second time; the branch below narrows it only when the residual demands.
+	// When it fits what the lead and the reports leave, the diff goes in whole
+	// and NO marker is emitted — so no marker space is reserved. Reserving it
+	// unconditionally refused (or needlessly truncated) a small diff that fits
+	// whole, in the band where the lead and the reports alone nearly fill the
+	// budget. foldShown==0 means the diff contributed no bytes (empty or
+	// whitespace), so its short statement appendix must not be compared against
+	// a residual the five reports may have driven negative — the helper's own
+	// shown==0 answer owns the emptiness test and the post-render guard decides
+	// that case.
+	foldAppendix, foldShown, foldCut := diffAppendix, passShown, passCut
+	if foldShown > 0 && (foldCut || len(foldAppendix) > foldResidual) {
+		// The fold's appendix IS cut — by the cap or by the residual — so the
+		// lead gains the clause that tells the fold how to read a cite past the
+		// shown window, and the marker the cut carries is now real and reserved.
+		metaLead = reviewFoldLead(p.Brief, true)
+		foldResidual = reviewPromptBudget - len(metaLead) - len(passBlockText)
+		foldDiffLimit := foldResidual - len(reviewDiffHeader(p.ProposalID)) - reviewDiffMarkerBytes - len(p.ProposalID)
+		if foldDiffLimit <= 0 {
+			// Cutting the reports is not an option this tool can make honest: it
+			// holds no retrieval route for a pass report (they live in the
+			// dispatches' own transcripts), so a fragment would be presented as
+			// the whole answer. Refuse instead of folding a panel that cannot be
+			// shown the change. (A diff with no text never reaches here: its
+			// appendix is a statement, and the post-render guard below decides.)
+			return "", fmt.Errorf(
+				"review_panel: the five passes returned %d bytes of reports (plus a %d-byte brief), leaving no room in the %d-byte fold budget for the sealed diff; the fold cannot verify a claim against a change it is not shown — review a smaller change or inspect the reviewer transcripts",
+				len(passBlockText), len(p.Brief), reviewPromptBudget)
+		}
+		foldAppendix, foldShown, foldCut = reviewDiffAppendixParts(p.ProposalID, diff, foldDiffLimit)
+	}
+	metaPrompt := metaLead + foldAppendix + passBlockText
+	if len(metaPrompt) > reviewPromptBudget {
+		// The reserve above is a bound; if it ever stops holding, refuse rather
+		// than dispatch an over-budget prompt. The remedy is composed from what
+		// actually fills the prompt: when the diff contributed no bytes
+		// (foldShown==0) the five pass reports are the whole of the overload, so
+		// "review a smaller change" would name a change that does not exist —
+		// point at the only route that does instead.
+		remedy := "review a smaller change"
+		if foldShown == 0 {
+			remedy = "the five passes' reports alone fill it — inspect the reviewer transcripts"
+		}
+		return "", fmt.Errorf(
+			"review_panel: the fold prompt is %d bytes, over the %d-byte review prompt budget; %s",
+			len(metaPrompt), reviewPromptBudget, remedy)
+	}
 
 	// Same explicit bound as the reviewer passes (Robin r2 on #684): the
 	// delegate path's role-injected timeout is not on this dispatch path.
@@ -205,10 +444,17 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 	payload, ok := jsonobject.Payload(metaOut)
 	if !ok {
 		// Fail closed: an unreadable fold is not a clean review (Robin r1/r2
-		// on #680 — the gate never trusts prose).
-		return fmt.Sprintf("review panel: FAIL — the meta-reviewer's answer was unreadable, "+
+		// on #680 — the gate never trusts prose). A cut review still states its
+		// coverage here: the doc promises the line, and a FAIL with no reach
+		// stated is the same false-clean-coverage gap for a verdict nobody
+		// could read.
+		msg := fmt.Sprintf("review panel: FAIL — the meta-reviewer's answer was unreadable, "+
 			"so the blocking rule was never evaluated. Treat as blocking and inspect "+
-			"the reviewer transcripts.\n\nmeta output:\n%s", clip(metaOut, 2000)), nil
+			"the reviewer transcripts.\n\nmeta output:\n%s", clip(metaOut, 2000))
+		if foldCut {
+			msg += "\n" + strings.TrimRight(reviewDiffCoverage(p.ProposalID, passShown, foldShown, len(diff)), "\n")
+		}
+		return msg, nil
 	}
 
 	check, ok := wfassert.Lookup("review_clear")
@@ -257,6 +503,14 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 	}
 	if len(notes) > 0 {
 		fmt.Fprintf(&b, "diff notes: %s\n", strings.Join(notes, "; "))
+	}
+	if foldCut {
+		// The verdict above is unchanged; this only stops a head-only review
+		// from reading as full coverage of the change. foldCut subsumes passCut:
+		// after the cut re-render above it is true whenever the passes were cut
+		// (an overflowing diff is cut again at the same cap) and when only the
+		// residual cut the fold, so the old `passCut || foldCut` was this.
+		b.WriteString(reviewDiffCoverage(p.ProposalID, passShown, foldShown, len(diff)))
 	}
 	return strings.TrimRight(b.String(), "\n"), nil
 }
