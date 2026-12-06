@@ -8,6 +8,14 @@
   "issue_type": "epic",
   "created_at": "2026-11-11T02:14:36.000000000Z",
   "created_by": "buchenberg",
-  "updated_at": "2026-11-22T22:16:27.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/5"
+  "updated_at": "2026-12-06T21:14:34.561578182Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/5",
+  "comments": [
+    {
+      "id": "9948e5dc-42ff-4df7-851f-32b8a91fc79d",
+      "author": "greg",
+      "text": "Epic state audit (2026-12-06, M1 start, verified against the working tree at 67806615):\n\nDONE IN TREE, NOT CLOSED — yaah-914.2 (runner split): task_runner.go is down from 1539 to 387 lines; every planned seam exists as a committed file (task_runner_opts.go, dispatch_route/run/bridge/acp/id, supervised_start.go, revert.go, retained_context.go, confinement.go, checkpoint.go, budget.go, guard_denials.go, role_resolver.go, role_watcher.go, delegate_roles.go, scope.go, usage.go, runner_events.go); makeTaskRunner is no longer a god function; working tree clean, recent commits 50ce9189/c1b4f363 touch runner. Issue still in_progress, 0 comments — needs an exit verification and close by its owner.\n\nPARTIALLY SATISFIED — yaah-1627 (broker Stats at end-of-Run): lifecycle_teardown.go:85 reads broker.Stats() once per Run after DoneEvent via logBrokerDrops with per-view dropped counts (documented as the counters only production reader). Delivered as a log, not the publishDone span attribute or agent event the issue offers — owner call: close-as-satisfied or keep open for the span attribute.\n\nLIVE AND VERIFIED: yaah-1000 (role registry still global — role_resolver.go adapts subagent.DefaultRegistry()), yaah-1001 (14 isDelegate refs in agent_dispatch.go), yaah-1003 (loop hooks OnUsage/OnSubUsage/ContinueAfterMaxIter/ApproveFn still in builder/loop/safety/dispatch), yaah-1097 (login/logout across 6 cmd files), yaah-1098 (budget/errorclassify still nested under internal/agent), yaah-1100 (memory→observability/providers/config chain confirmed via go list), yaah-1115 (narrowed to sub-agent capture), yaah-1126 (builtinPersonas separate), yaah-1155 (world.go 27 refs, lane.go still in subagent), yaah-1204 (no test-only marking on sandboxfake), yaah-1205 (skipMCP/skipOtel params in wiring.go:163), yaah-1206 (views still compile-link engine via agent.* aliases), yaah-1216 (acp/server.go grew 638→672), yaah-1219 + yaah-1207 (spikes untouched: no Watermill, no child-process MCP in internal/mcp), yaah-998 (repository.go dead interfaces), yaah-999 (StreamChunk still in providers).\n\nNEEDS PER-ISSUE VERIFICATION (audit/investigation-shaped, no cheap code check): yaah-985, yaah-991 (only DSML strings.Contains found — the stderr print may already be fixed), yaah-992, yaah-995, yaah-996, yaah-1166.\n\n914.1 subtree all open: yaah-1099, yaah-993, yaah-994, yaah-1154, yaah-914.1.1.\n\nNet: 31 open descendants; 1 likely closable now (914.2), 1 owner call (1627), ~6 need per-issue verification before M1 counts on them.",
+      "created_at": "2026-12-06T21:14:34.561577972Z"
+    }
+  ]
 }
