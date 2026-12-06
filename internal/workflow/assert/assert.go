@@ -512,7 +512,14 @@ func reviewClear(in Input) (bool, string) {
 	var total, blocking int
 	var details []string
 	for _, payload := range payloads {
-		findings, _ := payload["findings"].([]any)
+		// A findings field that is present but not an array (a string, null,
+		// an object) means the report did not deliver what the contract
+		// requires — exactly the case where trusting "no findings" would let
+		// an unevaluated blocking rule pass. Fail closed.
+		findings, ok := payload["findings"].([]any)
+		if !ok {
+			return false, "a review payload's findings field is missing or is not an array"
+		}
 		for i, entry := range findings {
 			m, ok := entry.(map[string]any)
 			if !ok {

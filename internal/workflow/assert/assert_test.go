@@ -225,6 +225,21 @@ func TestReviewClear(t *testing.T) {
 			map[string]any{"meta_review": report(`{"findings":[{"severity":"error","sources":3}]}`)},
 			args("error", 2), false,
 		},
+		{
+			"findings field is a string, not an array",
+			report(`{"verdict":"pass","findings":"none"}`),
+			args("error", 2), false,
+		},
+		{
+			"findings field is null",
+			report(`{"verdict":"pass","findings":null}`),
+			args("error", 2), false,
+		},
+		{
+			"findings field missing entirely",
+			report(`{"verdict":"fail","summary":"looks fine to me"}`),
+			args("error", 2), false,
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

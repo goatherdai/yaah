@@ -41,8 +41,10 @@ spec:
     lane: report
     network: deny_all
   budgets:
-    max_dispatches: 8          # 6 + one retry headroom; a 7th attempt is a
-                               # real abort case (see code-review-policy.md)
+    max_dispatches: 8          # five passes + meta + one upstream dispatch
+                               # (when called) + retry headroom; the measured
+                               # abort at an exact-sized 7 is recorded in
+                               # docs/code-review-policy.md
     max_concurrent_dispatches: 5
     max_wall_clock_seconds: 1200
 
