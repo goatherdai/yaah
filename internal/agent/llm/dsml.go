@@ -364,13 +364,7 @@ func parseDSMLInvokes(block string, dsmlSeq *int, schemas map[string]*attrSchema
 			if sc != nil {
 				declared = sc.props[paramName]
 			}
-			// The declared schema type wins over the dialect's own marker.
-			// With no schema, string="false" still asks for numeric coercion
-			// so recovery keeps working when tools are not offered.
-			if declared == "" && unquoteDSMLAttr(pm[2]) == "false" {
-				declared = "number"
-			}
-			args[paramName] = attrParamValue(pm[3], declared)
+			args[paramName] = dsmlParamValue(pm[3], declared, unquoteDSMLAttr(pm[2]))
 		}
 
 		argsJSON, err := json.Marshal(args)
@@ -392,4 +386,19 @@ func parseDSMLInvokes(block string, dsmlSeq *int, schemas map[string]*attrSchema
 		})
 	}
 	return calls
+}
+
+// dsmlParamValue converts one DSML parameter to the offered tool's declared
+// type. String bodies stay verbatim: the dialect wraps multi-line values where
+// surrounding whitespace can be part of the argument, and attrParamValue would
+// trim it. Only a declared type — or the dialect's own string="false" marker
+// when no schema type is available — triggers coercion.
+func dsmlParamValue(raw, declared, marker string) any {
+	if declared == "" && marker == "false" {
+		declared = "number"
+	}
+	if declared == "" || declared == "string" {
+		return raw
+	}
+	return attrParamValue(raw, declared)
 }

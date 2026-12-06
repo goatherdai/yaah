@@ -198,14 +198,14 @@ func TestParseDSMLToolCalls(t *testing.T) {
 // TestDSMLSchemaAwareParams pins #nasx: the offered tool's declared parameter
 // types decide the JSON type of recovered DSML arguments. Int, array and
 // boolean arguments used to arrive as strings, which strict MCP servers
-// rejected. The schema also takes precedence over the dialect's own string=
-// marker; with no schema the marker keeps working as before.
+// rejected. The schema takes precedence over the dialect's own string= marker;
+// with no schema the marker keeps working and string bodies stay verbatim.
 func TestDSMLSchemaAwareParams(t *testing.T) {
 	const bar = "\uFF5C\uFF5CDSML\uFF5C\uFF5C"
-	wrap := func(params string) string {
+	schemaInvoke := func(params string) string {
 		return "<" + bar + " invoke name=\"bleat\">" + params + "</" + bar + " invoke>"
 	}
-	param := func(name, marker, value string) string {
+	schemaParam := func(name, marker, value string) string {
 		return "<" + bar + " parameter name=\"" + name + "\"" + marker + ">" + value + "</" + bar + " parameter>"
 	}
 	toolsWith := func(props string) []types.ToolDef {
@@ -227,44 +227,68 @@ func TestDSMLSchemaAwareParams(t *testing.T) {
 		{
 			name:  "integer with schema wins over string marker",
 			tools: toolsWith(`{"priority":{"type":"integer"}}`),
-			param: param("priority", ` string="true"`, "4"),
+			param: schemaParam("priority", ` string="true"`, "4"),
 			want:  `{"priority":4}`,
 		},
 		{
 			name:  "array with schema",
 			tools: toolsWith(`{"labels":{"type":"array"}}`),
-			param: param("labels", "", `["x","y"]`),
+			param: schemaParam("labels", "", `["x","y"]`),
 			want:  `{"labels":["x","y"]}`,
 		},
 		{
 			name:  "boolean with schema",
 			tools: toolsWith(`{"force":{"type":"boolean"}}`),
-			param: param("force", ` string="true"`, "true"),
+			param: schemaParam("force", ` string="true"`, "true"),
 			want:  `{"force":true}`,
 		},
 		{
 			name:  "declared string stays string even with false marker",
 			tools: toolsWith(`{"body":{"type":"string"}}`),
-			param: param("body", ` string="false"`, `{"a":1}`),
+			param: schemaParam("body", ` string="false"`, `{"a":1}`),
 			want:  `{"body":"{\"a\":1}"}`,
 		},
 		{
 			name:  "number schema emits float",
 			tools: toolsWith(`{"ratio":{"type":"number"}}`),
-			param: param("ratio", "", "1.5"),
+			param: schemaParam("ratio", "", "1.5"),
 			want:  `{"ratio":1.5}`,
 		},
 		{
 			name:  "no schema keeps the legacy false marker numeric",
 			tools: nil,
-			param: param("priority", ` string="false"`, "4"),
+			param: schemaParam("priority", ` string="false"`, "4"),
 			want:  `{"priority":4}`,
+		},
+		{
+			name:  "no schema keeps an explicit string a string",
+			tools: nil,
+			param: schemaParam("body", ` string="true"`, `{"a":1}`),
+			want:  `{"body":"{\"a\":1}"}`,
+		},
+		{
+			name:  "no schema keeps an array-looking string a string",
+			tools: nil,
+			param: schemaParam("labels", ` string="true"`, `["x","y"]`),
+			want:  `{"labels":"[\"x\",\"y\"]"}`,
+		},
+		{
+			name:  "declared string keeps surrounding whitespace",
+			tools: toolsWith(`{"code":{"type":"string"}}`),
+			param: schemaParam("code", ` string="true"`, "  go test  "),
+			want:  `{"code":"  go test  "}`,
+		},
+		{
+			name:  "no schema keeps surrounding whitespace",
+			tools: nil,
+			param: schemaParam("code", "", "  go test  "),
+			want:  `{"code":"  go test  "}`,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, calls, _, ok := parseDSMLToolCalls(wrap(tt.param), new(int), tt.tools)
+			_, calls, _, ok := parseDSMLToolCalls(schemaInvoke(tt.param), new(int), tt.tools)
 			if !ok || len(calls) != 1 {
 				t.Fatalf("ok=%v calls=%+v", ok, calls)
 			}
@@ -275,7 +299,7 @@ func TestDSMLSchemaAwareParams(t *testing.T) {
 	}
 
 	t.Run("dialect seam passes tools to DSML recovery", func(t *testing.T) {
-		content := wrap(param("priority", ` string="true"`, "4"))
+		content := schemaInvoke(schemaParam("priority", ` string="true"`, "4"))
 		tools := toolsWith(`{"priority":{"type":"integer"}}`)
 		_, calls, _, ok := recoverDialectToolCalls(content, new(int), tools)
 		if !ok || len(calls) != 1 {

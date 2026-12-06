@@ -314,7 +314,9 @@ func attrParamValue(raw, declared string) any {
 // that could not be safely synthesized, and whether any parser found
 // markup. Both parsers share one monotonic ID counter; the ID prefixes
 // keep the recovered calls distinguishable by origin. The offered tool
-// schemas type and validate the attribute dialect's untyped parameters.
+// schemas type recovered parameters of both dialects and validate the
+// attribute dialect's; with no schema, DSML falls back to its own string=
+// marker for numeric coercion.
 //
 // A non-empty rejection list means the caller must fail the turn
 // explicitly: part of the model's intent could not be dispatched, and
