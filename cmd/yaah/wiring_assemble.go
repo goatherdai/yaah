@@ -335,4 +335,12 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 			})
 		},
 	)
+
+	// Runner-side lifecycle events (yaah-waxn.10): review_panel's per-pass
+	// dispatches and a proposal continue/fork take the session runner
+	// directly — no loop dispatch to emit their sa-N events — so the runner
+	// decorator's rt-N pairs land here, on the same session-scoped delivery
+	// path as the background-job fallbacks above. Set is nil-receiver safe,
+	// so hand-built tools without a sink need no guard here.
+	loop.taskTool.RunnerEvents.Set(sess.dispatchEvent)
 }

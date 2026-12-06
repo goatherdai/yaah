@@ -504,6 +504,11 @@ func (d *toolDispatch) setupSubAgent(runCtx context.Context) context.Context {
 		d.startOnce.Do(func() { publishStart(model) })
 	})
 	runCtx = jobs.WithSubAgentUsage(runCtx, &d.subUsage)
+	// This dispatch reports its own lifecycle — the sa-N start above once
+	// the model is known, the end from finishOnce — so mark the context and
+	// keep the runner-side decorator (internal/jobs/runner_events.go) from
+	// emitting a second pair into the pane.
+	runCtx = jobs.WithRunnerLifecycleReported(runCtx)
 
 	childTimeout := l.Config.StuckChildTimeout
 	if l.Config.StuckChildTimeouts != nil {

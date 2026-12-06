@@ -38,6 +38,7 @@ import (
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/coop"
 	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/tools"
 )
@@ -306,8 +307,20 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 		},
 	}, depth)
 
+	// Runner-side lifecycle events (yaah-waxn.10): the closure above reports
+	// model/usage/world through context-installed sinks when its caller is a
+	// reporter — the loop's setupSubAgent and the background Launch both mark
+	// their contexts — so the decorator emits only for callers that take the
+	// runner directly (review_panel passes, a proposal continue/fork): one
+	// rt-N start/end pair through the late-bound session sink. The decorated
+	// closure is what every holder sees — the tool, the retained runtime the
+	// proposal tool re-runs through, and anything wired from tool.Runner.
+	runnerEvents := &jobs.RunnerEventSink{}
+	runnerFn = decorateRunnerEvents(runnerFn, runnerEvents)
+
 	tool := &tools.DelegateTool{
 		Runner:           runnerFn,
+		RunnerEvents:     runnerEvents,
 		ResolveTimeout:   subAgentTimeoutResolver(opts.SubCfg),
 		Delegatable:      subagent.DelegatableRole,
 		RoleNames:        opts.RoleNames,

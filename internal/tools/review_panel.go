@@ -14,7 +14,7 @@ import (
 	wfassert "github.com/goatherdai/yaah/internal/workflow/assert"
 )
 
-// ReviewTool (yaah-waxn.9) is the review panel as a single in-session call:
+// ReviewPanelTool (yaah-waxn.9) is the review panel as a single in-session call:
 // five independent aspect passes over one sealed diff, folded through the
 // meta-reviewer, with the review_clear policy applied before anything
 // returns. The orchestrator's context sees ONLY the folded verdict — the
@@ -24,7 +24,7 @@ import (
 // artifacts. The workflow spec (workflows/code-review-panel.yaml) remains the
 // audit-grade form; this tool is the ergonomic form for a session that just
 // wants a panel verdict on a proposal it sealed with delegate.
-type ReviewTool struct {
+type ReviewPanelTool struct {
 	// Runner is the session's dispatch runner — the same one the delegate
 	// tool uses. Required.
 	Runner jobs.TaskRunner
@@ -55,14 +55,14 @@ type ReviewTool struct {
 	WS Workspace
 }
 
-func (t *ReviewTool) Name() string              { return "review" }
-func (t *ReviewTool) SetWorkspace(ws Workspace) { t.WS = ws }
+func (t *ReviewPanelTool) Name() string              { return "review_panel" }
+func (t *ReviewPanelTool) SetWorkspace(ws Workspace) { t.WS = ws }
 
-func (t *ReviewTool) Description() string {
-	return prompts.ToolDescription("review")
+func (t *ReviewPanelTool) Description() string {
+	return prompts.ToolDescription("review_panel")
 }
 
-func (t *ReviewTool) Schema() json.RawMessage {
+func (t *ReviewPanelTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
   "type": "object",
   "properties": {
@@ -79,7 +79,7 @@ func (t *ReviewTool) Schema() json.RawMessage {
 }`)
 }
 
-func (t *ReviewTool) IsDangerous(argsJSON string) bool { return false }
+func (t *ReviewPanelTool) IsDangerous(argsJSON string) bool { return false }
 
 // reviewPasses mirrors the shipped panel's five passes: three aspects plus
 // two deliberate repeat samples of the noisiest aspects. The repeats are what
@@ -94,26 +94,26 @@ var reviewPasses = []struct{ role, focus string }{
 
 const reviewMetaRole = "meta-reviewer"
 
-func (t *ReviewTool) Execute(ctx context.Context, args string) (string, error) {
+func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, error) {
 	var p struct {
 		ProposalID string `json:"proposal_id"`
 		Brief      string `json:"brief"`
 	}
-	if err := StrictToolArgs("review", t.Schema(), args, &p); err != nil {
+	if err := StrictToolArgs("review_panel", t.Schema(), args, &p); err != nil {
 		return "", err
 	}
 	if t.Runner == nil {
-		return "", fmt.Errorf("review: no dispatch runner is configured for this session")
+		return "", fmt.Errorf("review_panel: no dispatch runner is configured for this session")
 	}
 	if t.Diff == nil {
-		return "", fmt.Errorf("review: no proposal diff source is configured for this session")
+		return "", fmt.Errorf("review_panel: no proposal diff source is configured for this session")
 	}
 
 	// The sealed diff travels inside each reviewer prompt below; the return
 	// value is the folded verdict only.
 	diff, notes, err := t.Diff(p.ProposalID)
 	if err != nil {
-		return "", fmt.Errorf("review: %w", err)
+		return "", fmt.Errorf("review_panel: %w", err)
 	}
 	// Mirror the workflow door's prompt budget (1 MiB per dispatched
 	// instruction, yaah-rkmw): five reviewer prompts each carry the diff, so
@@ -122,7 +122,7 @@ func (t *ReviewTool) Execute(ctx context.Context, args string) (string, error) {
 	const reviewPromptBudget = 1 << 20
 	if total := len(diff) + len(p.Brief); total > reviewPromptBudget {
 		return "", fmt.Errorf(
-			"review: sealed diff for %q is %d bytes (plus %d-byte brief), over the %d-byte review prompt budget; split the proposal into smaller reviews",
+			"review_panel: sealed diff for %q is %d bytes (plus %d-byte brief), over the %d-byte review prompt budget; split the proposal into smaller reviews",
 			p.ProposalID, len(diff), len(p.Brief), reviewPromptBudget)
 	}
 
@@ -175,7 +175,7 @@ func (t *ReviewTool) Execute(ctx context.Context, args string) (string, error) {
 	}
 	wg.Wait()
 	if firstErr != nil {
-		return "", fmt.Errorf("review: a pass failed: %w", firstErr)
+		return "", fmt.Errorf("review_panel: a pass failed: %w", firstErr)
 	}
 
 	var passBlock strings.Builder
@@ -199,7 +199,7 @@ func (t *ReviewTool) Execute(ctx context.Context, args string) (string, error) {
 	defer cancel()
 	metaOut, err := t.Runner(metaCtx, metaPrompt, jobs.SubAgentParams{Role: reviewMetaRole})
 	if err != nil {
-		return "", fmt.Errorf("review: meta-reviewer failed: %w", err)
+		return "", fmt.Errorf("review_panel: meta-reviewer failed: %w", err)
 	}
 
 	payload, ok := jsonobject.Payload(metaOut)
@@ -213,7 +213,7 @@ func (t *ReviewTool) Execute(ctx context.Context, args string) (string, error) {
 
 	check, ok := wfassert.Lookup("review_clear")
 	if !ok {
-		return "", fmt.Errorf("review: review_clear assert missing from the registry")
+		return "", fmt.Errorf("review_panel: review_clear assert missing from the registry")
 	}
 	gateOK, reason := check.Check(wfassert.Input{
 		Value: payload,

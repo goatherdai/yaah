@@ -151,7 +151,7 @@ func (*ToolEndEvent) eventMarker() {}
 
 // SubAgentStartEvent is emitted when a sub-agent (delegate) begins.
 type SubAgentStartEvent struct {
-	SubAgentID string // unique sub-agent identifier ("sa-N" foreground, "bg-N" background)
+	SubAgentID string // unique sub-agent identifier ("sa-N" foreground, "bg-N" background, "rt-N" direct runner task: review panel passes, a proposal continue/fork)
 	Role       string // sub-agent role (e.g. "developer", "analyst")
 	Model      string // model assigned to the sub-agent
 	Prompt     string // abbreviated task description
