@@ -297,15 +297,27 @@ Rules:
 - The former bd/beads tracker was migrated losslessly and removed
   (2026-12-06); do not run `bd` in this repo. History lives in git.
 
+## PR review
+
+PR review uses yaah's own review panel — the `review_panel` tool (in-session,
+on a sealed proposal) or `workflows/code-review-panel.yaml` — budgeted to two
+passes. The Robin PR-review bot is disabled: do not wait for, request, or
+re-run external bot reviews.
+
+CI failures are critical path: diagnose and fix them immediately in the PR
+where they occur — including fixing a flaky test itself when it fails there.
+Never defer a failure, dismiss it as unrelated, or merge around it; merge
+only when CI is green.
+
 ## Review fixes
 
-When addressing reviewer or bot findings on a PR:
+When addressing panel or reviewer findings on a PR:
 
 - Fix verified defects minimally: the smallest diff that resolves the
   finding, in existing style. Eager rewrites of working code in response
   to review nits manufacture the next review round.
 - When the minimal fix would be a bandaid over a genuine larger issue,
-  put in the minimal fix and file a follow-on bead for the larger work
+  put in the minimal fix and file a follow-on issue for the larger work
   instead of expanding the PR.
 - Reply to every inline finding — fix or factual rejection with
   evidence. Resolve threads for applied fixes; leave factual

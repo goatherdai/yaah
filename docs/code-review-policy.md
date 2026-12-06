@@ -4,6 +4,9 @@ This page records the research behind yaah's review topology, what yaah
 already implements, and what is still open. It is the tracked successor to the
 working note in `.scratch/review-cycle-research.md` (local-only, uncommitted).
 
+Operational policy (2026-12-06, owner): the Robin PR-review bot is disabled;
+PR review runs through yaah's own panel, budgeted to two passes.
+
 ## 1. What the studies actually show
 
 | Study | Result that shapes yaah | Domain caveat |
