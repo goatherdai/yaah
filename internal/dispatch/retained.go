@@ -1996,7 +1996,19 @@ func startRetainedRun(
 	if forkSeed.source != nil {
 		sealOpts.DerivedFrom = forkSeed.source.ID()
 	}
-	output, sealErr := seal(ctx, scopeID, sealOpts)
+	// The seal stages the worktree (`git add -A` into a scratch index), so
+	// the harness bookkeeping paths must be excluded before it runs — outside
+	// the dispatch budget, which the body has already spent — and fail-closed:
+	// staging without the exclusion sweeps a seeded .yaah-scratch into the
+	// sealed diff (yaah-2sxa). The transcript is already durable above, so a
+	// refused seal loses nothing a re-run cannot redo.
+	var output *goatherd.RetainedOutput
+	var sealErr error
+	if err := ensureWorktreeScratchExcluded(context.WithoutCancel(ctx), wt); err != nil {
+		sealErr = fmt.Errorf("exclude harness scratch in worktree %s: %w", wt, err)
+	} else {
+		output, sealErr = seal(ctx, scopeID, sealOpts)
+	}
 	var notes []string
 	if reviewErr != nil {
 		notes = append(notes, "review proposal: "+reviewErr.Error())
@@ -2478,7 +2490,16 @@ func ContinueRetainedRun(ctx context.Context, rt RetainedRuntime, id string, ext
 			sealOpts.Supersedes = seed.source.ID()
 		}
 	}
-	output, sealErr := seal(ctx, scopeID, sealOpts)
+	// Same rule as the first-run seal: the worktree is staged at seal time,
+	// so the scratch exclusion must hold first, fail-closed, outside the
+	// dispatch budget (yaah-2sxa).
+	var output *goatherd.RetainedOutput
+	var sealErr error
+	if err := ensureWorktreeScratchExcluded(context.WithoutCancel(ctx), wt); err != nil {
+		sealErr = fmt.Errorf("exclude harness scratch in worktree %s: %w", wt, err)
+	} else {
+		output, sealErr = seal(ctx, scopeID, sealOpts)
+	}
 
 	var notes []string
 	if reviewErr != nil {
@@ -3471,6 +3492,24 @@ func ensureWorktreeRootExcluded(ctx context.Context, rt RetainedRuntime) error {
 		return nil // root is outside the repo; nothing to exclude
 	}
 	return appendGitInfoExclude(ctx, repoPath, filepath.ToSlash(rel))
+}
+
+// ensureWorktreeScratchExcluded hides yaah's in-worktree bookkeeping paths from
+// the worktree's own git staging. The runtime's basis capture and seal stage
+// the tree (`git add -A` into a scratch index), which honours the standard
+// ignore machinery: confinement redirects (the .yaah-scratch tree — housekeeping
+// writes, HOME shims, a worker-seeded GOMODCACHE) and any .yaah state inside the
+// worktree are bookkeeping, never deliverables, so without this exclude they
+// sweep into the sealed proposal diff (yaah-2sxa). Fail-closed where
+// ensureWorktreeRootExcluded is best-effort: without these lines the seal is
+// wrong, so a refusal is better than a silent sweep.
+func ensureWorktreeScratchExcluded(ctx context.Context, wtPath string) error {
+	for _, rel := range []string{substrate.ConfinementScratchName + "/", ".yaah/"} {
+		if err := appendGitInfoExcludeLiteral(ctx, wtPath, rel); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // appendGitInfoExclude appends a relative path (gitignore syntax, directory

@@ -48,6 +48,7 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/jsonobject"
+	"github.com/goatherdai/yaah/internal/textclip"
 )
 
 // SubjectKey is the reserved argument that names the step whose recorded value
@@ -507,7 +508,7 @@ func reviewClear(in Input) (bool, string) {
 
 	payloads := reviewPayloads(in.Value)
 	if len(payloads) == 0 {
-		return false, "no review findings could be read from the subject"
+		return false, "no review findings could be read from the subject — " + describeSubject(in.Value)
 	}
 	var total, blocking int
 	var details []string
@@ -518,7 +519,12 @@ func reviewClear(in Input) (bool, string) {
 		// an unevaluated blocking rule pass. Fail closed.
 		findings, ok := payload["findings"].([]any)
 		if !ok {
-			return false, "a review payload's findings field is missing or is not an array"
+			keys := make([]string, 0, len(payload))
+			for key := range payload {
+				keys = append(keys, key)
+			}
+			sort.Strings(keys)
+			return false, "a review payload's findings field is missing or is not an array (payload keys: " + strings.Join(keys, ", ") + ")"
 		}
 		for i, entry := range findings {
 			m, ok := entry.(map[string]any)
@@ -570,6 +576,39 @@ func severityRank(s string) (int, bool) {
 // are read through jsonobject.Payload so a fenced ```json block wins over
 // prose braces; lists and nested mappings are walked in a stable order so a
 // call node's output map is handled the same way as a single review report.
+// describeSubject summarizes what the review subject actually carried, so a
+// fail-closed verdict names its failure class instead of a bare "nothing could
+// be read" (yaah-npxx). Provider truncation (a JSON document cut mid-token), an
+// HTTP error body (quota or 402 text), an empty result, and a payload without
+// findings are distinguishable from the message alone. Bounded: only a short
+// head of the raw subject is quoted, never the whole text.
+func describeSubject(v any) string {
+	switch t := v.(type) {
+	case nil:
+		return "the subject is nil (no output reached the gate)"
+	case string:
+		s := strings.TrimSpace(t)
+		if s == "" {
+			return "the subject is an empty string"
+		}
+		if _, ok := jsonobject.Payload(s); ok {
+			return "the subject holds a readable JSON payload with no findings"
+		}
+		return "the subject has no readable JSON payload (length " + strconv.Itoa(len(s)) +
+			"; starts " + strconv.Quote(textclip.Head(s, 80, "…")) + ")"
+	case []any, []string:
+		return "the subject is a list whose entries yielded no payloads"
+	case map[string]any:
+		keys := make([]string, 0, len(t))
+		for key := range t {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		return "the subject is an object with keys " + strings.Join(keys, ", ")
+	}
+	return "the subject is neither a string nor a structured value"
+}
+
 func reviewPayloads(v any) []map[string]any {
 	switch t := v.(type) {
 	case nil:
