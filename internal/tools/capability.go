@@ -118,6 +118,7 @@ var toolPolicies = map[string]Policy{
 	"bisect":             {Effects: EffectRead | EffectMutate | EffectExec, Danger: DangerPolicyClassifier},
 	"git":                {Effects: EffectRead | EffectMutate | EffectExec, Danger: DangerPolicyClassifier, Inspect: true},
 	"delegate":           {Effects: EffectExec, Danger: DangerPolicySafe, Reason: "spawns a role-scoped sub-agent under its own approval and ruleset"},
+	"review":             {Effects: EffectExec, Danger: DangerPolicySafe, Reason: "fans out the built-in review roles over a sealed diff and returns one folded verdict"},
 
 	// Network.
 	"http":                   {Effects: EffectNetwork, Danger: DangerPolicyClassifier},

@@ -62,6 +62,8 @@ func Icon(name string) string {
 		return "📄"
 	case "calculate":
 		return "🧮"
+	case "review":
+		return "🧐"
 	case "todowrite":
 		return "✅"
 	case "question":

@@ -23,6 +23,7 @@ func allBuiltinTools() []Tool {
 		&PlanTool{},
 		&ProposalTool{},
 		&RelayTool{},
+		&ReviewTool{},
 		&RoleTool{},
 		&SkillTool{},
 		&SubAgentJobsTool{},
