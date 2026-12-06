@@ -18,6 +18,8 @@ type fakeReviewRunner struct {
 	prompts []string
 	roles   []string
 	meta    string
+	passErr error // returned by an aspect-reviewer dispatch
+	metaErr error // returned by the meta-reviewer dispatch
 }
 
 func (f *fakeReviewRunner) run(_ context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
@@ -28,7 +30,13 @@ func (f *fakeReviewRunner) run(_ context.Context, prompt string, params jobs.Sub
 	f.prompts = append(f.prompts, prompt)
 	f.roles = append(f.roles, params.Role)
 	if params.Role == "meta-reviewer" {
+		if f.metaErr != nil {
+			return "", f.metaErr
+		}
 		return f.meta, nil
+	}
+	if f.passErr != nil {
+		return "", f.passErr
 	}
 	return "## Review\n\nthe pass report\n\n```json\n{\"verdict\":\"pass\",\"findings\":[]}\n```\n", nil
 }
@@ -159,6 +167,34 @@ func TestReviewTool_OversizedDiffRefuses(t *testing.T) {
 
 func fakeReviewRunnerRun(f func(context.Context, string, jobs.SubAgentParams) (string, error)) jobs.TaskRunner {
 	return f
+}
+
+func TestReviewTool_PassErrorSurfaces(t *testing.T) {
+	findings := `[{"path":"x.go:1","severity":"error","note":"broken","sources":2}]`
+	runner := &fakeReviewRunner{
+		meta:    reviewerPayload("pass", findings),
+		passErr: context.DeadlineExceeded,
+	}
+	tool := newReviewTool(t, runner.run, nil)
+	out, err := tool.Execute(context.Background(), argsJSON("proposal-1"))
+	if err == nil || !strings.Contains(err.Error(), "a pass failed") {
+		t.Fatalf("err = %v, want a wrapped pass failure", err)
+	}
+	if out != "" {
+		t.Errorf("out = %q, want no partial verdict on a pass error", out)
+	}
+}
+
+func TestReviewTool_MetaErrorSurfaces(t *testing.T) {
+	runner := &fakeReviewRunner{metaErr: context.DeadlineExceeded}
+	tool := newReviewTool(t, runner.run, nil)
+	out, err := tool.Execute(context.Background(), argsJSON("proposal-1"))
+	if err == nil || !strings.Contains(err.Error(), "meta-reviewer failed") {
+		t.Fatalf("err = %v, want a wrapped meta failure", err)
+	}
+	if out != "" {
+		t.Errorf("out = %q, want no partial verdict on a meta error", out)
+	}
 }
 
 func TestReviewTool_DiffErrorSurfaces(t *testing.T) {

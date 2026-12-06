@@ -44,6 +44,12 @@ type ReviewTool struct {
 	// model-settable.
 	Agreement int
 
+	// MaxConcurrent bounds the five reviewer dispatches to the same
+	// agents.subagent.max_concurrency the delegate path enforces (Robin r2
+	// on #684: an ungated fan-out oversubscribes the provider). Zero
+	// defaults to 3, the config default.
+	MaxConcurrent int
+
 	// WS is injected by the registry (workspace confinement for the tool's
 	// own reads; the reviewer dispatches run in their own worlds).
 	WS Workspace
@@ -129,16 +135,25 @@ func (t *ReviewTool) Execute(ctx context.Context, args string) (string, error) {
 		agreement = 2
 	}
 
-	// Five independent passes, concurrently. Each reviewer's report stays in
-	// its own dispatch transcript; only the fenced payload travels onward.
+	// Five independent passes, concurrently, bounded by MaxConcurrent (the
+	// delegate path's subAgentSem is not on this tool's dispatch path, so
+	// the cap is applied here — Robin r2 on #684). Each reviewer's report
+	// stays in its own dispatch transcript; only the fenced payload travels
+	// onward.
+	maxConcurrent := t.MaxConcurrent
+	if maxConcurrent <= 0 {
+		maxConcurrent = 3
+	}
+	sem := make(chan struct{}, maxConcurrent)
 	reports := make([]string, len(reviewPasses))
-	roles := make([]string, len(reviewPasses))
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var firstErr error
 	for i, pass := range reviewPasses {
 		wg.Add(1)
+		sem <- struct{}{}
 		go func(i int, pass struct{ role, focus string }) {
+			defer func() { <-sem }()
 			defer wg.Done()
 			prompt := fmt.Sprintf(
 				"Independent %s\n"+
@@ -156,7 +171,6 @@ func (t *ReviewTool) Execute(ctx context.Context, args string) (string, error) {
 				firstErr = err
 			}
 			reports[i] = out
-			roles[i] = pass.role
 		}(i, pass)
 	}
 	wg.Wait()
@@ -179,7 +193,11 @@ func (t *ReviewTool) Execute(ctx context.Context, args string) (string, error) {
 			"sources), and summary; then the ## Review contract block.%s",
 		passBlock.String())
 
-	metaOut, err := t.Runner(ctx, metaPrompt, jobs.SubAgentParams{Role: reviewMetaRole})
+	// Same explicit bound as the reviewer passes (Robin r2 on #684): the
+	// delegate path's role-injected timeout is not on this dispatch path.
+	metaCtx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
+	metaOut, err := t.Runner(metaCtx, metaPrompt, jobs.SubAgentParams{Role: reviewMetaRole})
 	if err != nil {
 		return "", fmt.Errorf("review: meta-reviewer failed: %w", err)
 	}

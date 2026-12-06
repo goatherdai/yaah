@@ -2130,7 +2130,8 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			// reviewable too and a retained-less session never dereferences
 			// a nil runtime here.
 			tr.reg.Register(&tools.ReviewTool{
-				Runner: st.taskTool.Runner,
+				Runner:        st.taskTool.Runner,
+				MaxConcurrent: cfg.Agent.SubAgent.MaxConcurrency,
 				Diff: func(id string) (string, []string, error) {
 					if st.taskTool.Retained != nil && st.taskTool.Retained.Proposals.Has(id) {
 						return st.taskTool.Retained.Proposals.ReviewDiff(id)
