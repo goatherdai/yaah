@@ -44,10 +44,14 @@ running tests, and retrying. yaah splits that work:
   keep a long run inspectable instead of opaque.
 - **Speculative by design.** Compare several proposals and land the best one;
   sub-agents never commit.
-- **Evidence-shaped review.** The optional `code-review-panel` workflow runs
-  five independent read-only passes over a sealed diff and folds them through
-  one meta-reviewer, so a verdict is an aggregation rather than a single
-  model's first guess. See [code-review-policy.md](./docs/code-review-policy.md).
+- **Evidence-shaped review.** The `code-review-panel` workflow runs five
+  independent read-only passes over a sealed diff and folds them through one
+  meta-reviewer, so a verdict is an aggregation rather than a single model's
+  first guess — and in-session, the `review` tool wraps the same roles into
+  one call: a sealed `proposal_id` in, one folded verdict out, with the
+  blocking rule (`error` at ≥2 sources) applied in code and an unreadable
+  fold failing closed. See
+  [code-review-policy.md](./docs/code-review-policy.md).
 
 Eight roles are built in: `analyst`, `developer`, `tester`, and `reviewer`
 (the generalist), plus four review specialists — `functional-reviewer`,

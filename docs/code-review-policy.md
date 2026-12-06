@@ -105,6 +105,12 @@ Still open (tracked in beads):
 [`workflows/code-review-panel.yaml`](../workflows/code-review-panel.yaml)
 takes one sealed proposal id and an optional brief:
 
+In-session there is no document to run: the `review` tool wraps the same
+five roles and meta-reviewer — one call with `proposal_id` (and an optional
+`brief`) returns only the folded verdict, with `review_clear` applied
+in-process and the same fail-closed behavior on an unreadable or malformed
+fold. It settles nothing; apply or release the proposal from the verdict.
+
 ```bash
 yaah workflow validate workflows/code-review-panel.yaml --param proposal_id=<id> --strict
 yaah workflow explain  workflows/code-review-panel.yaml --param proposal_id=<id> --strict
