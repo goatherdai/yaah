@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.271.1](https://github.com/goatherdai/yaah/compare/v0.271.0...v0.271.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **tools:** belt-admit review_panel at its registration site (yaah-vmaz) ([47a7496](https://github.com/goatherdai/yaah/commit/47a74963dc1a623afb77f3dc2eb71a6f5d3294cf))
+* **tools:** belt-admit review_panel at its registration site (yaah-vmaz) ([8e96696](https://github.com/goatherdai/yaah/commit/8e9669608dab67a3db4c9ef33dd094fbe2de37c8))
+
 ## [0.271.0](https://github.com/goatherdai/yaah/compare/v0.270.0...v0.271.0) (2026-12-06)
 
 
