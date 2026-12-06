@@ -44,9 +44,15 @@ running tests, and retrying. yaah splits that work:
   keep a long run inspectable instead of opaque.
 - **Speculative by design.** Compare several proposals and land the best one;
   sub-agents never commit.
+- **Evidence-shaped review.** The optional `code-review-panel` workflow runs
+  five independent read-only passes over a sealed diff and folds them through
+  one meta-reviewer, so a verdict is an aggregation rather than a single
+  model's first guess. See [code-review-policy.md](./docs/code-review-policy.md).
 
-Four roles are built in: `analyst`, `developer`, `tester`, and `reviewer`. Add
-your own in `.agents/roles/*.md` or `~/.agents/roles/*.md`; a role file with
+Eight roles are built in: `analyst`, `developer`, `tester`, and `reviewer`
+(the generalist), plus four review specialists — `functional-reviewer`,
+`maintainability-reviewer`, `interface-impact-reviewer`, and `meta-reviewer`.
+Add your own in `.agents/roles/*.md` or `~/.agents/roles/*.md`; a role file with
 `mode: primary` or `mode: all` becomes a selectable orchestrator persona
 (built-ins: `build`, the default, and read-only `plan`). See
 [sub-agents.md](docs/sub-agents.md) and [agents.md](docs/agents.md).
@@ -343,9 +349,10 @@ yaah workflow run workflows/security-audit.yaml --param target=internal/auth \
 yaah "Run examples/workflows/dependency-upgrade.yaml against modernc.org/sqlite."
 ```
 
-Six ready specs ship in `workflows/` — `code-review`, `dev-issue`, `fix-bug`,
-`pr-from-bead`, `refactor`, `security-audit` — with two longer examples in
-`examples/workflows/`. Node kinds, the validation codes, durability and replay,
+Seven ready specs ship in `workflows/` — `code-review`, `code-review-panel`,
+`dev-issue`, `fix-bug`, `pr-from-bead`, `refactor`, `security-audit` — with two
+longer examples in `examples/workflows/`. The panel spec is explained in
+[code-review-policy.md](./docs/code-review-policy.md). Node kinds, the validation codes, durability and replay,
 and the security model are in [workflows.md](docs/workflows.md).
 
 ## Commands
@@ -388,6 +395,7 @@ yaah version
 | [goatherd-parity.md](./docs/goatherd-parity.md) | Goatherd parity ledger: full scorecard, dispatch worlds, settlement, intentional divergences |
 | [acp.md](./docs/acp.md) | Agent Client Protocol server, methods, and editor integration |
 | [workflows.md](./docs/workflows.md) | Workflow documents: node kinds, validation codes, durability and replay, security model |
+| [code-review-policy.md](./docs/code-review-policy.md) | Research behind the review panel: multi-pass aggregation, aspect roles, meta-reviewer, false-positive stack, and open gaps |
 | [storage.md](./docs/storage.md) | `state.db` / `trace.db` ownership, intentional overlap, fidelity limits, retention |
 | [sub-agents.md](./docs/sub-agents.md) | Roles, budgets, escalation, quality gates, retained proposals, custom roles |
 | [configuration.md](./docs/configuration.md) | Full `config.yaml` reference: providers, agents, sub-agents, confinement, workspace, supervision, hooks, observability |
@@ -402,6 +410,37 @@ yaah version
 | [tui-components.md](./docs/tui-components.md) | TUI component system |
 | [web-ui.md](./docs/web-ui.md) | Web UI architecture and wire events |
 | [isolated-workspace-testing.md](./docs/isolated-workspace-testing.md) | Live containerd workspace test runbook |
+
+## Credits
+
+yaah's review panel — independent aspect passes, a single meta-reviewer, and
+a deterministic severity/agreement gate — is our implementation of patterns
+from published research, not a novel invention. The topology and the policy
+knobs are informed by:
+
+- Zeng et al., *SWR-Bench* (arXiv:2509.01494) — multi-review aggregation, and
+  the n=5 cost/quality point
+- D'Arcy et al., *MARG* (arXiv:2401.04259) — aspect-specialized reviewer
+  panels and a separate refinement stage
+- Wang et al., *MARS* (arXiv:2509.20502) — independent reviewers with one
+  meta-reviewer instead of round-table debate
+- Kamalı et al., *Rethinking Code Review in the Age of AI*
+  (arXiv:2605.17548) — review-as-lifecycle, cascading-error and circuit-breaker
+  concerns
+- Jain et al., *Beyond Consensus* (arXiv:2510.11822) — the agreeableness bias
+  and minority-veto aggregation behind `agreement_required`
+- Alexopoulos et al., *When AI Agrees Too Much* (arXiv:2603.18740) — PR
+  metadata as an attack surface; redaction and diff-first review
+- Za et al., *Studying Coordination and Collusion in Multi-Agent LLM Code
+  Reviews* (NeurIPS 2025 workshop) — disjoint implement/review roles
+- Aðalsteinsson et al., *Rethinking Code Review Workflows with LLM
+  Assistance* (arXiv:2505.16339) — false-positive fatigue, concise
+  file:line-specific output
+
+Full summaries, numbers, and caveats live in
+[code-review-policy.md](./docs/code-review-policy.md). Benchmark figures in
+that document are the cited papers' results, not measurements of yaah; yaah's
+own measurements are recorded there as they happen.
 
 ## Development
 
