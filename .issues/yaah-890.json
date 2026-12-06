@@ -7,7 +7,15 @@
   "issue_type": "epic",
   "created_at": "2026-11-11T02:14:22.000000000Z",
   "created_by": "buchenberg",
-  "updated_at": "2026-11-18T22:09:30.000000000Z",
+  "updated_at": "2026-12-06T21:01:25.880884558Z",
   "external_ref": "https://github.com/goatherdai/yaah/issues/6",
-  "labels": ["a2a","mcp","protocol","serve"]
+  "labels": ["a2a","mcp","protocol","serve"],
+  "comments": [
+    {
+      "id": "6e63f1a1-049c-45cf-b423-709e8aeda5f5",
+      "author": "greg",
+      "text": "Decision record (2026-12-06, roadmap M3 yaah-f1nc): evaluated replacing MCP serve with A2A outright. Rejected — the MCP-host population (Claude Code, Cursor, kilocode, and the yaah-dev-loop hot-reload surface) has no A2A client path, and MCP tasks + MRTR already carry the task lifecycle A2A would add. Phase B stays the plan: A2A as a codec over the shared internal/runs record. M3 exit criteria were amended to bind Phase A to that neutrality — task surface must be a codec over internal/runs with no MCP wire types below the adapter edge, keeping the swap a real option at the edge rather than a rewrite. Deprecation trigger: retire MCP serve only if the agent-CLI host population materially moves to A2A.",
+      "created_at": "2026-12-06T21:01:25.880884348Z"
+    }
+  ]
 }

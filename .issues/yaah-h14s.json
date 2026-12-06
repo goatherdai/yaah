@@ -1,0 +1,38 @@
+{
+  "id": "yaah-h14s",
+  "title": "EPIC: 1.0-M2 security and policy — one permission surface, durable approvals, read-only that holds",
+  "description": "Milestone 2 of the 1.0 roadmap (yaah-nzfj). Blocked by M1.\n\nScope: yaah-871 permissions and approval hardening — one policy surface, durable approvals, read-only mode that holds — including its privilege-escalation and dead-policy children; sandbox containment hardening from yaah-1055 where it intersects approval gating.\n\nExit criteria: (1) one permission engine and one authorization entry point; (2) ask/approval honored in sub-agents and durable across surfaces (always + project scope); (3) read-only mode cannot produce side effects (no shell, no writes, config-path protection); (4) no open security-class P1/P2 bugs.",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "epic",
+  "created_at": "2026-12-06T20:57:22.360184112Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-06T20:57:22.674208534Z",
+  "labels": ["roadmap"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-06T20:57:22.570388459Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-nzfj",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.616884831Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-871",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.622763808Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-1055",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.674208324Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-5t6u",
+      "type": "blocks"
+    }
+  ]
+}

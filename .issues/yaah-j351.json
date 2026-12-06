@@ -1,0 +1,32 @@
+{
+  "id": "yaah-j351",
+  "title": "EPIC: 1.0-M4 workflow DSL flagship — typed spec, IR, execution over dispatch and settlement",
+  "description": "Milestone 4 of the 1.0 roadmap (yaah-nzfj), the 1.0 flagship. Blocked by M1 only; runs parallel to M2/M3.\n\nScope: yaah-1558 declarative workflow DSL — typed v1 spec with canonical JSON and spec hash (internal/workflow/spec), resolved immutable IR (internal/workflow/ir), execution over dispatch and proposal settlement; workflows/code-review-panel.yaml as the reference workflow; docs/workflow-dsl-plan.md as the design source.\n\nExit criteria: (1) spec validates and hashes canonically; (2) an end-to-end workflow executes and settles proposals; (3) DSL semantics documented in docs/workflows.md from truth, not aspiration.",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "epic",
+  "created_at": "2026-12-06T20:57:22.462030191Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-06T20:57:22.685280325Z",
+  "labels": ["roadmap"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-06T20:57:22.581779412Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-nzfj",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.645380402Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-1558",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.685280055Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-5t6u",
+      "type": "blocks"
+    }
+  ]
+}

@@ -7,7 +7,7 @@
   "issue_type": "task",
   "created_at": "2026-11-11T02:21:32.000000000Z",
   "created_by": "buchenberg",
-  "updated_at": "2026-11-18T22:09:51.000000000Z",
+  "updated_at": "2026-12-06T21:08:41.912294240Z",
   "external_ref": "https://github.com/goatherdai/yaah/issues/34",
   "labels": ["persistence","trace"],
   "dependencies": [
@@ -16,6 +16,20 @@
       "created_by": "Gregory Buchenberger",
       "depends_on_id": "yaah-914",
       "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "ca39c28c-9f8f-42b7-a9a5-3b4f30b81499",
+      "author": "greg",
+      "text": "Re-audit needed (2026-12-06, found while drafting the yaah-2s41 analysis): the three content-fact types in this issue appear landed in internal/agent/pipeline/trace_content.go — RecordAssistant (yaah.message.assistant.v1 incl. reasoning_content, reasoning_bytes, signature), RecordSessionContext (yaah.session.context.v1), traceToolOutput, retainedContextPayload — and RebuildTranscript + `yaah trace rebuild` consume them. Verify the remaining scope (per-dispatch RetainedContext stamping for sub-agents; sub-agent transcript durability under synthetic owners) and close or narrow accordingly. Also reconcile: yaah-2s41 evidence lists user messages as NOT there, but turn:created carries the full prompt and trace_rebuild folds it — the gap is a record-type nicety, not a content gap.",
+      "created_at": "2026-12-06T21:06:21.930205209Z"
+    },
+    {
+      "id": "8819cfbe-16c1-4575-9d8b-696babe34c31",
+      "author": "greg",
+      "text": "Verification complete (2026-12-06): the main-session content facts are LANDED and verified — RecordAssistant (assistant content, reasoning_content, reasoning_bytes, signature, tool-call intents) and RecordSessionContext are called from the main loop (internal/agent/loop.go:414,502), tool output rides the .applied capture, and RebuildTranscript consumes them all. Remaining scope narrowed to: sub-agent content capture — subagent_loop.go still skips persistence entirely (no trace middleware in the sub-agent path, subagent_loop.go:15), so sub-agent transcripts remain ephemeral. Per the adopted yaah-2s41 decision this proceeds independently; it no longer gates main-session replay (removed the blocks edge from yaah-64lz).",
+      "created_at": "2026-12-06T21:08:41.912294060Z"
     }
   ]
 }

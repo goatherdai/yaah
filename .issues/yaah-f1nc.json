@@ -1,0 +1,44 @@
+{
+  "id": "yaah-f1nc",
+  "title": "EPIC: 1.0-M3 concurrent surfaces and interaction — serve concurrency, mid-run steer, webfetch",
+  "description": "Milestone 3 of the 1.0 roadmap (yaah-nzfj). Blocked by M2.\n\nScope: yaah-890 Phase A (per-caller session registry, run-scoped event tap, transport-agnostic out-of-band delivery, concurrent MCP serve); yaah-b9ug REPL mid-run steer and cancel (structural); yaah-ga0o webfetch parsing pipeline. yaah-890 Phase B (A2A adapter) is post-1.0 unless it lands free on the Phase A seams — re-evaluate at this milestone exit.\n\nExit criteria: (1) a blocking prompt never freezes MCP serve; (2) mid-run steer/cancel reachable from REPL, TUI, and ACP; (3) webfetch produces first-rate parsed output for the common content types; (4) MCP serve task surface is a codec over internal/runs with zero protocol logic in the session layer — one lifecycle enum, no MCP wire types below the adapter edge — so an A2A codec (Phase B) or a future replacement of the MCP serve surface is a diff at the edge, never a rewrite; (5) deprecation trigger recorded: MCP serve is retired in favor of A2A only if the MCP-host population yaah serves (editor-independent agent CLIs) has materially moved to A2A clients.",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "epic",
+  "created_at": "2026-12-06T20:57:22.410231594Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-06T21:01:25.831023194Z",
+  "labels": ["roadmap"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-06T20:57:22.576096885Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-nzfj",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.628439344Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-890",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.634233291Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-b9ug",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.639888567Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-ga0o",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-12-06T20:57:22.679740830Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-h14s",
+      "type": "blocks"
+    }
+  ]
+}
