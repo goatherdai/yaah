@@ -182,7 +182,10 @@ model self-report. Full workflow: `.agents/skills/yaah-dev-loop/SKILL.md`.
   is deterministic, and `go run ./tools/cataloggen -verify` reports upstream
   drift without writing anything. Build constraints are limited to
   `internal/process/proc_unix.go` and `proc_other.go` (`//go:build unix` /
-  `!unix`), where the platform split is unavoidable.
+  `!unix`) and the desktop module's `desktop/services/proc_windows.go` /
+  `proc_other.go` (`//go:build windows` / `!windows`, console-window
+  suppression for spawned sidecars), where the platform split is
+  unavoidable.
 - **cobra + pflag** for CLI.
 - **`internal/` for everything private.** `pkg/` is reserved for future
   exports.
