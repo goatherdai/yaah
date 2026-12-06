@@ -125,6 +125,7 @@ spec:
         kind: delegate
         role: meta-reviewer
         lane: report
+        include_diff: "{{ params.proposal_id }}"
         prompt: |
           Five independent review passes over sealed proposal
           {{ params.proposal_id }} are below. Fold them into ONE short report.
@@ -137,8 +138,9 @@ spec:
 
           Drop findings not tied to a concrete file:line in the diff. Merge
           duplicates and note how many passes raised each finding. Verify a
-          blocking claim against the code before keeping it. Only `error`
-          findings make the verdict fail; `warn`/`info` are non-blocking.
+          blocking claim against the code in the sealed diff below before
+          keeping it. Only `error` findings make the verdict fail;
+          `warn`/`info` are non-blocking.
           Return a fenced ```json payload with verdict, findings (including
           sources), and summary; then the ## Review contract block.
 
