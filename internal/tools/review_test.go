@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/jobs"
@@ -13,12 +14,17 @@ import (
 // aspect reviewers get a fixed reviewer report; the meta-reviewer gets
 // whatever the test scripted.
 type fakeReviewRunner struct {
+	mu      sync.Mutex
 	prompts []string
 	roles   []string
 	meta    string
 }
 
 func (f *fakeReviewRunner) run(_ context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+	// The five reviewer dispatches run concurrently; without this lock the
+	// recorded slices race (Robin r1 on #684).
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.prompts = append(f.prompts, prompt)
 	f.roles = append(f.roles, params.Role)
 	if params.Role == "meta-reviewer" {
@@ -129,6 +135,30 @@ func TestReviewTool_MissingFindingsFailsClosed(t *testing.T) {
 	if !strings.Contains(out, "FAIL") {
 		t.Errorf("result = %q, want FAIL for a malformed meta payload", out)
 	}
+}
+
+func TestReviewTool_OversizedDiffRefuses(t *testing.T) {
+	calls := 0
+	tool := &ReviewTool{
+		Runner: fakeReviewRunnerRun(func(context.Context, string, jobs.SubAgentParams) (string, error) {
+			calls++
+			return "", nil
+		}),
+		Diff: func(id string) (string, []string, error) {
+			return strings.Repeat("x", 1<<20+1), nil, nil
+		},
+	}
+	_, err := tool.Execute(context.Background(), argsJSON("proposal-1"))
+	if err == nil || !strings.Contains(err.Error(), "prompt budget") {
+		t.Fatalf("err = %v, want a prompt-budget refusal", err)
+	}
+	if calls != 0 {
+		t.Errorf("dispatched %d sub-agents on an oversized diff, want 0", calls)
+	}
+}
+
+func fakeReviewRunnerRun(f func(context.Context, string, jobs.SubAgentParams) (string, error)) jobs.TaskRunner {
+	return f
 }
 
 func TestReviewTool_DiffErrorSurfaces(t *testing.T) {

@@ -109,6 +109,16 @@ func (t *ReviewTool) Execute(ctx context.Context, args string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("review: %w", err)
 	}
+	// Mirror the workflow door's prompt budget (1 MiB per dispatched
+	// instruction, yaah-rkmw): five reviewer prompts each carry the diff, so
+	// an oversized proposal is refused by name rather than dispatched
+	// truncated five times.
+	const reviewPromptBudget = 1 << 20
+	if total := len(diff) + len(p.Brief); total > reviewPromptBudget {
+		return "", fmt.Errorf(
+			"review: sealed diff for %q is %d bytes (plus %d-byte brief), over the %d-byte review prompt budget; split the proposal into smaller reviews",
+			p.ProposalID, len(diff), len(p.Brief), reviewPromptBudget)
+	}
 
 	threshold := t.SeverityThreshold
 	if threshold == "" {

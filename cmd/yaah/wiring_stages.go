@@ -2123,9 +2123,28 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			// five independent passes over a sealed proposal, folded through
 			// the meta-reviewer, review_clear applied before anything
 			// returns. Report-only: it settles nothing.
+			//
+			// Diff resolution is nil-safe and work-unit aware (Robin r1 on
+			// #684): the session registry is consulted first, then every
+			// work unit via FindProposal, so unit-sealed proposals are
+			// reviewable too and a retained-less session never dereferences
+			// a nil runtime here.
 			tr.reg.Register(&tools.ReviewTool{
 				Runner: st.taskTool.Runner,
-				Diff:   st.taskTool.Retained.Proposals.ReviewDiff,
+				Diff: func(id string) (string, []string, error) {
+					if st.taskTool.Retained != nil && st.taskTool.Retained.Proposals.Has(id) {
+						return st.taskTool.Retained.Proposals.ReviewDiff(id)
+					}
+					if st.workUnits != nil {
+						if unit, err := st.workUnits.FindProposal(id); err == nil {
+							return unit.Proposals.ReviewDiff(id)
+						}
+					}
+					if st.taskTool.Retained != nil {
+						return st.taskTool.Retained.Proposals.ReviewDiff(id)
+					}
+					return "", nil, fmt.Errorf("review: no proposal registry is configured for this session")
+				},
 			})
 		} else {
 			tr.belt.Know("proposal", "review")
