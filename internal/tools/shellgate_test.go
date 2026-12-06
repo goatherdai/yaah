@@ -216,6 +216,10 @@ func TestDenyShellCommand_DangerousSegmentsStillRefused(t *testing.T) {
 		`ls; rm -rf /`,
 		`ls && rm -rf /tmp/x`,
 		`git status || shutdown -h now`,
+		`systemctl --no-wall reboot`,
+		`sudo -u root shutdown -h now`,
+		`sudo systemctl halt`,
+		`timeout 10 reboot`,
 		`cat halt.txt | xargs rm -rf /tmp/x`,
 		// Wrappers whose arguments are another command stay scanned.
 		`sudo rm -rf /`,
@@ -231,14 +235,10 @@ func TestDenyShellCommand_DangerousSegmentsStillRefused(t *testing.T) {
 		`python3 -c "print('shutdown')"`,
 		`perl -e 'system("mkfs")'`,
 		`awk 'BEGIN{system("reboot")}'`,
-		// sed edits and find actions that run or delete stay scanned.
-		`sed -i 's/halt/x/' internal/agent/loop.go`,
-		`sed --in-place 's/halt/x/' notes.md`,
-		`find . -name halt -delete`,
+		// find actions that run or delete stay scanned.
 		`find . -exec rm -rf / {} \;`,
 		// curl with a body or a method override is not a read.
 		`curl -X POST -d '{"note":"rm -rf /"}' https://example.invalid`,
-		`curl -s -F 'f=@halt.txt' https://example.invalid`,
 		// Device redirections, with and without a read-only head.
 		`echo hi > /dev/sda`,
 		`grep halt /etc/hosts > /dev/sda`,
@@ -283,9 +283,12 @@ func TestDenyShellCommand_ReviewRoundOneEscapes(t *testing.T) {
 		`git log --output=/dev/sda`,
 		`date -s '12:00:00; rm -rf /tmp/x'`,
 		// A pager runs `!command` at its own prompt, so its file argument buys
-		// no exemption.
-		`less reboot-history.txt`,
-		`more shutdown.log`,
+		// no exemption. A power verb in the file NAME is prose since the
+		// command-position anchoring (yaah-186x — see
+		// TestDenyShellCommand_PowerVerbProseIsAllowed); a device path the
+		// segment names still refuses.
+		`less /dev/sda`,
+		`more /dev/sda`,
 		// L1: grouping does not hide the device rule from the fail-closed branch.
 		`{ echo hi > /dev/sda; }`,
 		`(echo hi > /dev/sda)`,
@@ -296,6 +299,46 @@ func TestDenyShellCommand_ReviewRoundOneEscapes(t *testing.T) {
 				t.Errorf("denyShellCommand(%q) = allowed, want refused", cmd)
 			} else if denial.String() == "" {
 				t.Errorf("denyShellCommand(%q) refused without a reason", cmd)
+			}
+		})
+	}
+}
+
+// TestDenyShellCommand_PowerVerbProseIsAllowed pins yaah-186x: the power verbs
+// (shutdown, reboot, halt) refuse only at command position — the verb itself, a
+// systemctl action, or an exact positional word of a wrapper. As substrings of
+// an ordinary command's arguments they are prose, and prose must not block a
+// legitimate call: a go test -run selector containing the verb, an issue title
+// quoting it in a create command, a sed script replacing the word, a file
+// named after it. The substring form survives in the whole-line scans only
+// (unclassifiable fallback, PowerShell, interpreter arguments), which
+// TestDenyShellCommand_UnclassifiableFailsClosed and the interpreter rows of
+// the refusal table still pin.
+func TestDenyShellCommand_PowerVerbProseIsAllowed(t *testing.T) {
+	cases := []string{
+		// The reported false positives: the verb rides a test selector.
+		`go test ./internal/agent/runner/ -run TestRunDataThenEOFCleanShutdown -count=1`,
+		`go test -run 'TestReboot[^/]*' ./internal/dispatch/`,
+		// The reported false positives: the verb is quoted in a created issue's title.
+		`bleat create "bash guard false-positives on the shutdown verb in test names" -d "details"`,
+		// A sed script that replaces the word in a file is an edit, not a halt.
+		`sed -i 's/halt/x/' internal/agent/loop.go`,
+		`sed --in-place 's/halt/x/' notes.md`,
+		// Filenames and path arguments name things; they do not execute.
+		`less reboot-history.txt`,
+		`more shutdown.log`,
+		`find . -name halt -delete`,
+		`grep -c shutdown systemd-unit.md`,
+		`curl -s -F 'f=@halt.txt' https://example.invalid`,
+		`cat shutdown.log`,
+		// A power verb after a wrapper's real command is not the command.
+		`sudo cat shutdown.log`,
+		`timeout 5 grep reboot journal.txt`,
+	}
+	for _, cmd := range cases {
+		t.Run(cmd, func(t *testing.T) {
+			if denial, refused := denyShellCommand(cmd); refused {
+				t.Errorf("denyShellCommand(%q) = refused (%s), want allowed", cmd, denial)
 			}
 		})
 	}

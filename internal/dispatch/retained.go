@@ -3217,6 +3217,14 @@ func provisionRetainedBranch(
 		}
 	}
 
+	// The worktree's own ignore rules protect the seal: the basis capture and
+	// the sealed diff both stage the tree, and the harness bookkeeping paths
+	// redirected into the worktree must not ride the proposal (yaah-2sxa).
+	if err := ensureWorktreeScratchExcluded(ctx, wtPath); err != nil {
+		_ = sb.Destroy(context.WithoutCancel(ctx))
+		return "", fmt.Errorf("exclude harness scratch in worktree %s: %w", wtPath, err)
+	}
+
 	// The fork decides both the child's contents and its delta base. The
 	// runtime applies the seed itself, so there is no capture-then-Apply
 	// window for the host to move inside. A threaded fork names its source
@@ -3471,6 +3479,24 @@ func ensureWorktreeRootExcluded(ctx context.Context, rt RetainedRuntime) error {
 		return nil // root is outside the repo; nothing to exclude
 	}
 	return appendGitInfoExclude(ctx, repoPath, filepath.ToSlash(rel))
+}
+
+// ensureWorktreeScratchExcluded hides yaah's in-worktree bookkeeping paths from
+// the worktree's own git staging. The runtime's basis capture and seal stage
+// the tree (`git add -A` into a scratch index), which honours the standard
+// ignore machinery: confinement redirects (the .yaah-scratch tree — housekeeping
+// writes, HOME shims, a worker-seeded GOMODCACHE) and any .yaah state inside the
+// worktree are bookkeeping, never deliverables, so without this exclude they
+// sweep into the sealed proposal diff (yaah-2sxa). Fail-closed where
+// ensureWorktreeRootExcluded is best-effort: without these lines the seal is
+// wrong, so a refusal is better than a silent sweep.
+func ensureWorktreeScratchExcluded(ctx context.Context, wtPath string) error {
+	for _, rel := range []string{substrate.ConfinementScratchName + "/", ".yaah/"} {
+		if err := appendGitInfoExcludeLiteral(ctx, wtPath, rel); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // appendGitInfoExclude appends a relative path (gitignore syntax, directory

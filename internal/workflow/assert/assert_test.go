@@ -263,3 +263,56 @@ func TestReviewClear(t *testing.T) {
 		})
 	}
 }
+
+// TestReviewClearFailClosedDiagnostics pins yaah-npxx: the fail-closed verdict
+// must name WHY nothing could be read, so the orchestrator can tell provider
+// truncation, an HTTP error body, an empty result, and a payload without
+// findings apart instead of retrying blind.
+func TestReviewClearFailClosedDiagnostics(t *testing.T) {
+	args := map[string]any{"severity_threshold": "error", "agreement_required": 2}
+	cases := []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{"nil subject", nil, "the subject is nil"},
+		{"empty string", "   ", "the subject is an empty string"},
+		{"prose without JSON", "the reviewer found no issues at all", "no readable JSON payload"},
+		{"truncated payload", "```json\n{\"verdict\":\"fail\",\"findings\":[{\"severity\":\"err", "no readable JSON payload"},
+		{"error body", "402 payment required: check your billing plan", "no readable JSON payload"},
+		{"object without findings", map[string]any{"verdict": "pass", "summary": "fine"}, "object with keys summary, verdict"},
+		{"list of prose", []any{"first report", "second report"}, "list whose entries yielded no payloads"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ok, reason := reviewClear(Input{Value: c.value, Args: args})
+			if ok {
+				t.Fatalf("reviewClear passed a subject it could not read")
+			}
+			if !strings.Contains(reason, c.want) {
+				t.Errorf("reason %q does not name the failure class %q", reason, c.want)
+			}
+		})
+	}
+
+	// A payload that IS readable but lacks a findings array names the payload's
+	// keys, so a "verdict-only" report is distinguishable from an unreadable one.
+	ok, reason := reviewClear(Input{
+		Value: "```json\n{\"verdict\":\"pass\",\"summary\":\"no issues\"}\n```",
+		Args:  args,
+	})
+	if ok {
+		t.Fatal("reviewClear passed a payload without findings")
+	}
+	if !strings.Contains(reason, "payload keys: summary, verdict") {
+		t.Errorf("reason %q does not list the payload keys", reason)
+	}
+
+	// The quoted head is bounded: a long error body must not ride the verdict
+	// in full.
+	long := strings.Repeat("payment required: quota exceeded. ", 64)
+	_, reason = reviewClear(Input{Value: long, Args: args})
+	if quoted := strings.Count(reason, "payment required"); quoted > 3 {
+		t.Errorf("reason quotes the subject %d times, want the head bounded:\n%s", quoted, reason)
+	}
+}

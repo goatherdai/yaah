@@ -66,6 +66,31 @@ var dangerousPatterns = []string{
 	"clear-disk", "initialize-disk",
 }
 
+// powerVerbs are the deny-list entries that name a POWERED-DOWN system, not a
+// destructive pattern: "shutdown", "reboot", "halt". In a classified segment
+// they are anchored to command position (see powerVerbAtCommandPosition)
+// because as substrings they refused harmless prose — a go test -run selector
+// or an issue title quoting the verb (yaah-186x). The whole-line callers keep
+// the substring form: the fail-closed fallback for an unclassifiable line, the
+// PowerShell scan, and the interpreter scan for code verbs (sh -c, xargs, env)
+// still match them anywhere, so `sh -c "shutdown"` and `xargs shutdown` stay
+// refused.
+var powerVerbs = map[string]bool{"shutdown": true, "reboot": true, "halt": true}
+
+// segmentDenyPatterns is the deny list a classified segment scans, minus the
+// power verbs: those are checked at command position instead of as substrings,
+// so a verb quoted in an argument cannot refuse the line. Derived, never
+// hand-copied, so the two lists cannot drift.
+var segmentDenyPatterns = func() []string {
+	out := make([]string, 0, len(dangerousPatterns))
+	for _, pattern := range dangerousPatterns {
+		if !powerVerbs[pattern] {
+			out = append(out, pattern)
+		}
+	}
+	return out
+}()
+
 // rmDotTargetRE anchors the "rm -rf ." deny-list entry to a complete target
 // token. As a substring it refused every harness-owned dot path — `rm -rf
 // .yaah/...`, `.scratch/...`, `.git/...` — which are exactly the paths the
@@ -83,8 +108,14 @@ var rmDotTargetRE = regexp.MustCompile(`(?:^|[^[:alnum:]_])rm -rf \.{1,2}/?(?:$|
 
 // scanDenyPatterns returns the first deny-list pattern present in text.
 func scanDenyPatterns(text string) (string, bool) {
+	return scanDenyList(text, dangerousPatterns)
+}
+
+// scanDenyList returns the first pattern in patterns present in text, with the
+// same "rm -rf ." anchoring scanDenyPatterns applies.
+func scanDenyList(text string, patterns []string) (string, bool) {
 	lower := strings.ToLower(text)
-	for _, pattern := range dangerousPatterns {
+	for _, pattern := range patterns {
 		if pattern == "rm -rf ." {
 			if rmDotTargetRE.MatchString(lower) {
 				return pattern, true
@@ -93,6 +124,61 @@ func scanDenyPatterns(text string) (string, bool) {
 		}
 		if strings.Contains(lower, pattern) {
 			return pattern, true
+		}
+	}
+	return "", false
+}
+
+// wrapperVerbs invoke another command as an argument, so a power verb among
+// their positional words is a command position, not prose. Interpreter-style
+// wrappers (env, xargs, eval, exec) are code verbs and keep the whole-line
+// scan; these are the plain ones.
+var wrapperVerbs = map[string]bool{
+	"sudo": true, "doas": true, "nohup": true, "timeout": true,
+	"setsid": true, "nice": true, "stdbuf": true, "su": true,
+}
+
+// powerVerbAtCommandPosition reports the power verb a segment's command
+// position carries: the executing verb itself, the action word of a systemctl
+// invocation (systemctl --no-wall reboot), or an exact positional word of a
+// wrapper (sudo shutdown, nohup shutdown, timeout 10 reboot, sudo systemctl
+// halt). Those are the only positions where the verb actually executes;
+// anywhere else — a go test -run selector, an issue title quoted in a create
+// command, a file named shutdown.log — it is prose and must not refuse the
+// line (yaah-186x). Words are compared whole, so "shutdown.log" and
+// "TestRunShutdown" are not the verb; the substring form survives only in the
+// whole-line scans (unclassifiable fallback, PowerShell, interpreter
+// arguments), which run before this anchored check.
+func powerVerbAtCommandPosition(verb string, args []string) (string, bool) {
+	lower := strings.ToLower(verb)
+	if powerVerbs[lower] {
+		return lower, true
+	}
+	words := make([]string, 0, len(args))
+	for _, arg := range args {
+		word := strings.ToLower(arg)
+		if strings.HasPrefix(word, "-") || isEnvAssignment(word) {
+			continue
+		}
+		words = append(words, word)
+	}
+	switch {
+	case lower == "systemctl":
+		if len(words) > 0 && powerVerbs[words[0]] {
+			return words[0], true
+		}
+	case wrapperVerbs[lower]:
+		// The command a wrapper runs is its first or second positional word —
+		// second, because timeout takes a duration first. A verb any deeper
+		// is the wrapped command's own argument (timeout 5 grep reboot: the
+		// verb is grep's pattern, not the command).
+		for i := 0; i < len(words) && i < 2; i++ {
+			if powerVerbs[words[i]] {
+				return words[i], true
+			}
+			if words[i] == "systemctl" && i+1 < len(words) && powerVerbs[words[i+1]] {
+				return words[i+1], true
+			}
 		}
 	}
 	return "", false
@@ -533,11 +619,17 @@ func classifySegment(seg shellSegment) (shellDenial, bool) {
 		// never commands, so the deny-list does not apply to them.
 		return shellDenial{}, false
 	}
+	// Power verbs are refused at command position only: the verb itself, the
+	// command a privilege wrapper invokes, or a systemctl action. A power verb
+	// in any other position is prose, not an execution (yaah-186x).
+	if v, bad := powerVerbAtCommandPosition(verb, args); bad {
+		return shellDenial{Pattern: v, Verb: verb, Segment: clipSegment(seg.raw)}, true
+	}
 	// Message values are prose, so they are blanked before anything scans the
 	// segment: a pattern or a device path quoted in a commit message is neither
 	// a command nor a write.
 	scanned := redactMessageArgs(seg, verb, seg.toks[verbIdx+1:])
-	if pattern, bad := scanDenyPatterns(scanned); bad {
+	if pattern, bad := scanDenyList(scanned, segmentDenyPatterns); bad {
 		return shellDenial{Pattern: pattern, Verb: verb, Segment: clipSegment(seg.raw)}, true
 	}
 	// A device path is a write whichever argument carries it: `sort -o
