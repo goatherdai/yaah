@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.267.1](https://github.com/goatherdai/yaah/compare/v0.267.0...v0.267.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **desktop:** Robin r1 — failPending deadlock, id collision, stderr, liveness, coverage (PR [#679](https://github.com/goatherdai/yaah/issues/679)) ([56ed463](https://github.com/goatherdai/yaah/commit/56ed46389f4039034c74bfb56d36ce31723443fb))
+
 ## [0.267.0](https://github.com/goatherdai/yaah/compare/v0.266.1...v0.267.0) (2026-12-06)
 
 
