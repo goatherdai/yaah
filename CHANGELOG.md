@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.270.0](https://github.com/goatherdai/yaah/compare/v0.269.0...v0.270.0) (2026-12-06)
+
+
+### Features
+
+* **tools:** in-session review tool — one call, one folded verdict (yaah-waxn.9) ([1341665](https://github.com/goatherdai/yaah/commit/13416656409ab04a7338b6ea7e5d9f665e84c177))
+
+
+### Bug Fixes
+
+* **tools:** review tool bounds fan-out concurrency and meta timeout; test error branches (Robin r2 on [#684](https://github.com/goatherdai/yaah/issues/684)) ([8775c2a](https://github.com/goatherdai/yaah/commit/8775c2a1ceeaea6efcdb0810c0a6fda67582b6ed))
+
 ## [0.269.0](https://github.com/goatherdai/yaah/compare/v0.268.0...v0.269.0) (2026-12-06)
 
 
