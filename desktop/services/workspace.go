@@ -92,9 +92,15 @@ type workspaceSidecar struct {
 // addressed by ACP session IDs, not by this ID.
 func (s *WorkspaceService) Start(ctx context.Context, workspaceID, dir, bin string) error {
 	s.mu.Lock()
-	if _, dup := s.sidecars[workspaceID]; dup {
-		s.mu.Unlock()
-		return fmt.Errorf("workspace %q already has a sidecar", workspaceID)
+	if existing := s.sidecars[workspaceID]; existing != nil {
+		if !existing.exited() {
+			s.mu.Unlock()
+			return fmt.Errorf("workspace %q already has a sidecar", workspaceID)
+		}
+		// Dead entry: reap it so a crashed sidecar cannot wedge the
+		// workspace. Its process is reaped (waitDone closed) and the
+		// pipes were closed by cmd.Wait.
+		delete(s.sidecars, workspaceID)
 	}
 	// Reserve the ID before spawning so a failed Start cannot race a
 	// concurrent Start with the same ID.
@@ -355,18 +361,22 @@ func (s *WorkspaceService) StopAll() {
 
 // Running reports whether a live sidecar is registered for workspaceID:
 // both registered and not yet exited (a dead process leaves its entry
-// behind until Stop reaps it).
+// behind until Stop or a restart reaps it).
 func (s *WorkspaceService) Running(workspaceID string) bool {
 	s.mu.RLock()
 	sc := s.sidecars[workspaceID]
 	s.mu.RUnlock()
-	if sc == nil {
-		return false
-	}
+	return sc != nil && !sc.exited()
+}
+
+// exited reports whether the sidecar process has been reaped (waitDone
+// closed). After it returns true the map entry is stale: reaped by Stop
+// or by the next Start under the same workspace ID.
+func (sc *workspaceSidecar) exited() bool {
 	select {
 	case <-sc.waitDone:
-		return false
-	default:
 		return true
+	default:
+		return false
 	}
 }

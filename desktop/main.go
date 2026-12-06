@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"embed"
+	"errors"
 	"log"
 
 	"github.com/goatherdai/yaah/desktop/services"
@@ -45,6 +46,9 @@ func (b *DesktopBridge) ServiceShutdown() error {
 
 // OpenWorkspace spawns a sidecar for dir under workspaceID.
 func (b *DesktopBridge) OpenWorkspace(workspaceID, dir string) error {
+	if b.ctx == nil {
+		return errors.New("desktop service not started")
+	}
 	bin, err := services.ResolveYaahBinary()
 	if err != nil {
 		return err

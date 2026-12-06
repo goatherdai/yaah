@@ -8,6 +8,10 @@ import (
 	"runtime"
 )
 
+// executable is the os.Executable seam; tests override it to cover the
+// shipped-beside-the-app fallback without moving the test binary.
+var executable = os.Executable
+
 // ResolveYaahBinary finds the yaah engine binary the sidecars spawn
 // (ADR-001 section 5): the YAAH_BIN override first, then PATH, then a
 // binary shipped alongside the desktop app itself (appending .exe on
@@ -22,7 +26,7 @@ func ResolveYaahBinary() (string, error) {
 	if bin, err := exec.LookPath("yaah"); err == nil {
 		return bin, nil
 	}
-	if exe, err := os.Executable(); err == nil {
+	if exe, err := executable(); err == nil {
 		name := "yaah"
 		if runtime.GOOS == "windows" {
 			name = "yaah.exe"

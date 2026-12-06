@@ -10,7 +10,7 @@ through per-workspace `yaah acp serve` sidecars managed by
 ```
 desktop/
 ├── main.go              # Wails app: window, service binding, event sink
-├── services/            # Sidecar lifecycle (stdlib-only, no Wails imports)
+├── services/            # Sidecar lifecycle (no Wails imports; uses yaah internal ACP/JSON-RPC)
 │   ├── workspace.go      # WorkspaceService: spawn, handshake, calls, stop
 │   └── resolve.go        # yaah binary discovery (YAAH_BIN / PATH / beside app)
 └── frontend/            # Vite + React + TS + Tailwind
@@ -20,8 +20,10 @@ desktop/
 
 ## Build
 
-The frontend must be built before the Go build: `main.go` embeds
-`frontend/dist`.
+The frontend must be built before any Go command: `main.go` embeds
+`frontend/dist`, so `go build`, `go vet`, and `go test` all fail on a
+clean checkout until the frontend is built (CI builds it first for the
+same reason).
 
 ```bash
 cd desktop/frontend && npm install && npm run build
