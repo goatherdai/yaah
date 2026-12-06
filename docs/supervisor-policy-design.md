@@ -13,6 +13,10 @@ Amended 2026-12-05: intent in the trace shipped (yaah-4nsi) — a tool call's
 declaration is written when the call STARTS, its capture when it returns, so an
 unpaired declaration reads as "no result observed". The restrict action
 remains the last open follow-up of §9.
+Amended 2026-12-05: the git worktree restore now removes the IGNORED files a
+run created (yaah-04fp) — the capture records the workspace's ignored paths and
+the rollback removes what that set does not name. The residual that remains is
+narrower and stated in §4.13 and §9.
 
 > **Rename note (yaah-avwl):** this design predates the rename of the
 > single-scope control tool from `supervisor` to `scope_ops`. Where this
@@ -465,9 +469,26 @@ Residuals:
   policy tighten the guard at a tick is still a follow-up (yaah-b1ko). The
   blocking shell guard stays the pre-execution net.
 - **Revert everywhere** holds by construction under `require_reversible`
-  (§4.2). Two cases still differ from Shepherd's overlay scopes: a container
-  session gives a sub-agent no scope of its own to roll back, and the git
-  worktree backend's restore does not undo changes to ignored files.
+  (§4.2). Two cases still differ from Shepherd's overlay scopes. A container
+  session gives a sub-agent no scope of its own to roll back (yaah-pyuh). The
+  git worktree lane DID differ on ignored files and no longer does for content
+  the run creates OUTSIDE a pre-existing ignored directory: the capture
+  records the worktree's ignored paths (`git ls-files --others --ignored
+  --exclude-standard -z --directory`, so a `node_modules` costs one entry, not
+  one per file) and the rollback removes every ignored path that set does not
+  name (yaah-04fp). What remains is honest about what a capture can hold — it
+  records no ignored CONTENT, so three cases survive: the pre-image of a
+  pre-existing ignored file the run MODIFIED is not restored (the file is still
+  there, with the run's bytes); content the run added INSIDE an ignored
+  directory the capture already held is indistinguishable from that directory
+  once both listings collapse it, so it too survives; and ignored content the
+  run DELETED is not restored — a captured `node_modules/` the run `rm -rf`'d is
+  preserved by Apply only in the sense that Apply leaves ignored content alone,
+  so nothing recreates it, the post-Apply listing no longer names it and the
+  sweep has nothing to do. The repair move for that third case is deliberate,
+  not automatic: remove `node_modules` and re-bootstrap. Deleting a pre-existing
+  bootstrapped `node_modules` wholesale to close the second case would destroy
+  content the run never created (yaah-ng0a).
 - **The workers.** The paper ran opencode sessions on Haiku 4.5. This is
   parity of mechanism, not of score; yaah-1050.1.5 measures.
 - **The coop baseline's worker-to-worker relay** is built (yaah-cny5): an
@@ -568,8 +589,20 @@ Residuals:
   not what the paper measured (yaah-s40c).
 - **Container sessions.** A sub-agent there has no scope of its own, so
   there is nothing to roll back. Closing that means a worktree per sub-agent
-  inside the container (yaah-04fp, with the next bullet).
-- **Ignored files** survive a restore on the git worktree backend (yaah-04fp).
+  inside the container (yaah-pyuh).
+- **Ignored files** are now part of the git worktree restore (yaah-04fp): the
+  capture holds the workspace's ignored paths and the rollback removes the ones
+  the run created, so a revert no longer leaves the cancelled run's build
+  output behind — for content the run creates OUTSIDE a pre-existing ignored
+  directory. Three residuals remain, all from what a path listing cannot say:
+  the capture records no ignored CONTENT, so the pre-image of a pre-existing
+  ignored file the run modified is not restored, new content inside a
+  pre-existing ignored directory survives because `--directory` collapses such
+  a directory to the same single entry before and after the run, and ignored
+  content the run DELETED is not restored either (a captured `node_modules/`
+  the run `rm -rf`'d stays gone: Apply preserves ignored content rather than
+  recreating it, so the post-Apply listing no longer names the directory —
+  remove it and re-bootstrap to repair) (yaah-ng0a).
 - **Scope-handoff.** Deterministic in the reference code: when two agents'
   modified-file sets overlap, fork the leader's scope once. A candidate for
   the rules engine, not for this task (yaah-qdhk).

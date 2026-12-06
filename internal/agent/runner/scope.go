@@ -44,6 +44,19 @@ func subAgentSandbox(opts taskRunnerOpts, workdir string) goatherdsandbox.Sandbo
 	if repoPath == "" {
 		return nil
 	}
+	// The two lanes take opposite clean policies, and the asymmetry is the
+	// point (yaah-04fp). The worktree lane passes NO policy, which is
+	// CleanAll: untracked content in a worktree this dispatch OWNS is the
+	// worker's own scratch, so a rollback may remove it wholesale. Ignored
+	// content is a separate axis the runtime preserves under BOTH policies,
+	// so the ignored files a run creates are removed by the captured-set
+	// difference in revert.go (removeIgnoredWorktreeSince, which re-checks
+	// that ownership itself), confined to this same isolated worktree. The
+	// shared/in-place lane passes CleanPreserveUntracked for the opposite
+	// reason: it protects content those lanes must NEVER destroy, because
+	// such a scope is not revertible at all (revertOwnsSandbox) and its
+	// directory is the repository root, where the ignored .yaah trees are
+	// host state rather than worker scratch.
 	if workdir != "" {
 		return goatherdgit.NewWorktreeSandbox(repoPath, workdir)
 	}
