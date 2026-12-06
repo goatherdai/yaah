@@ -103,6 +103,17 @@ spec:
 | `emit` | Write a value to an artifact | `value`, `path` (a **literal**, not a template; one `emit` per artifact name) |
 | `human` | **Not implemented** — declared in the schema so a document can express the intent, but the executor refuses the node (a human response is an approval door v1 does not have) | `prompt`, `on_timeout` |
 
+The registered deterministic asserts are `nonempty`, `all_succeeded`,
+`count_ge`, `count_eq`, `diff_within_limit`, and `review_clear`. The last one
+implements the review policy from
+[code-review-policy.md](code-review-policy.md): with `severity_threshold` and
+`agreement_required` it reads structured findings out of the subject (a
+`json`-fenced payload in a report wins, and a called workflow's nested outputs
+are walked), and passes only when no finding at or above the severity carries at
+least that many `sources`. It never trusts the reviewer's own `verdict`
+string, and an unreadable subject fails closed. `workflows/code-review-panel.yaml`
+uses it in place of a branch on the meta-reviewer's verdict.
+
 Notes worth knowing per kind:
 
 - **`delegate`** with `lane: proposal` seals the sub-agent's work as a
@@ -165,6 +176,8 @@ Notes worth knowing per kind:
   pass arm, release on the other). `workflows/pr-from-bead.yaml` is the worked
   example. Note that a branch routes on one scalar — a fan-out's collected
   verdicts are a list, so a fan-out's review cannot drive a single arm.
+  The aggregated review topology those constraints shape is documented in
+  [code-review-policy.md](code-review-policy.md).
   The fail arm may instead seed a repair delegate from the proposal
   (`seed_from`) and release the source after it: WF021 accepts that arm
   (yaah-m2b6), but keep both arm applies on the default `path_disjoint`

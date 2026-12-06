@@ -1,6 +1,7 @@
 # pr-from-bead — one bead, unattended, ending with an OPEN GitHub PR.
 #
-# `yaah workflow run pr-from-bead --param issue=<bead id>` takes one bead from
+# `yaah workflow run pr-from-bead --workflow-root workflows --param issue=<bead id>`
+# takes one bead from
 # triage to an open PR. It reuses the verified `dev-issue` shape (brief →
 # proposal → review → settle → verify → bounded repair) and adds a final
 # `open_pr` delegate on each passing arm that commits, pushes, and calls
@@ -14,8 +15,10 @@
 # - The workflow applies sealed changes to the host tree (`settle`), then the
 #   final delegate performs the irreversible external actions (push, PR).
 #   Keep `network: allow_all` scoped to the final node on each passing arm.
-# - The reviewer is a report-lane sub-agent, not an external PR bot. External
-#   bot reviews must be polled with wait_for/watch inside a delegate.
+# - The review is the shipped code-review-panel (five independent passes,
+#   one meta-reviewer, deterministic gate), called as a subworkflow. It is
+#   yaah sub-agents, not an external PR bot; external bot reviews must be
+#   polled with wait_for/watch inside a delegate.
 # - The PR is opened, NOT merged. Merge stays a human decision.
 #
 # Two defects found by running this workflow once, both fixed here:
@@ -73,7 +76,9 @@ spec:
   defaults:
     lane: proposal
   budgets:
-    max_dispatches: 13
+    # implement(1) + two panel calls (up to 8 each with retry headroom) +
+    # brief/verify/repair/recheck/open_pr delegates.
+    max_dispatches: 24
     max_concurrent_dispatches: 2
     max_wall_clock_seconds: 3600
   # An abort exports sealed work instead of destroying it: `release_all`
@@ -110,38 +115,23 @@ spec:
         prose, no JSON, no code fence. The downstream review and settle nodes
         consume that exact id.
 
-    - id: review
-      kind: delegate
-      role: code-reviewer
-      lane: report
+    # The review is the code-review-panel: five independent aspect passes
+    # over the sealed diff (include_diff inside the panel), one meta-reviewer
+    # folding them, and the deterministic review_clear gate. The caller routes
+    # on the panel's recorded `gate` field — the model's own verdict string is
+    # advisory, the gate is the decision (yaah-1558.5).
+    - id: review_panel
+      kind: call
+      workflow: code-review-panel
       needs: [implement]
-      output: ReviewVerdict
-      # This dispatch runs on the report lane: a clean world with no proposal
-      # tool, from which the implement step's worktree is unreadable. So the
-      # host door resolves this binding to the sealed proposal id and appends
-      # THAT proposal's sealed diff to the prompt (include_diff, yaah-rkmw).
-      # Unknown or already-settled id ⇒ the door refuses; nothing dispatches
-      # blind.
-      include_diff: "{{ steps.implement.output.proposal_id }}"
-      prompt: |
-        Review the sealed change for {{ params.issue }} against the brief
-        below.
-        The proposal's sealed diff is provided inline at the end of this
-        prompt, under a "--- SEALED PROPOSAL DIFF (<proposal id>) ---"
-        header. Review THAT diff. Do not try to open the proposal's worktree
-        (you cannot reach it) and do not assume any field exists that the diff
-        does not show.
-        Brief: {{ steps.brief.output }}
-        Check the diff for correctness against the brief and for AGENTS.md
-        conventions: internal/ only, errors are values rather than panics,
-        tests next to the code, gofmt clean. Check that the change carries the
-        tests the brief names.
-        Return JSON: {"verdict":"pass"|"fail","reasons":["..."]}
+      params:
+        proposal_id: "{{ steps.implement.output.proposal_id }}"
+        brief: "{{ steps.brief.output }}"
 
     - id: gate_review
       kind: branch
-      needs: [review]
-      on: steps.review.output.verdict
+      needs: [review_panel]
+      on: steps.review_panel.output.gate
       cases:
         - {value: pass, then: land}
         - {value: fail, then: review_repair}
@@ -169,7 +159,7 @@ spec:
       # This is the unrecognized-verdict arm. An explicit fail takes the seeded
       # repair below instead; an unreadable verdict gets no speculative repair.
       value: |
-        Review did not return a usable pass/fail verdict for {{ params.issue }}.
+        The review panel returned no usable pass/fail gate for {{ params.issue }}.
         Released (NOT applied): {{ steps.abandon.output }}
         The review output is recorded on the review step in this run's trace;
         the sealed worktree is exported to the retention path for hand recovery.
@@ -187,7 +177,7 @@ spec:
       prompt: |
         Repair the reviewed change for {{ params.issue }} in the seeded
         workspace. The original implementation is already present there.
-        Original review findings: {{ steps.review.output.reasons }}
+        Original panel findings: {{ steps.review_panel.output.meta_review }}
         Brief: {{ steps.brief.output }}
         Address every finding, follow AGENTS.md, and add the tests the findings
         require. Do NOT commit. Return ONLY the proposal_id string from the
@@ -200,28 +190,20 @@ spec:
       action: release
       on_empty: pass
 
+    # One bounded re-review through the same panel, on the repaired
+    # proposal's sealed diff.
     - id: re_review
-      kind: delegate
-      role: code-reviewer
-      lane: report
+      kind: call
+      workflow: code-review-panel
       needs: [release_review_source]
-      output: RepairReviewVerdict
-      include_diff: "{{ steps.review_repair.output.proposal_id }}"
-      prompt: |
-        Re-review the repaired change for {{ params.issue }} against the brief
-        and the original findings below. This is the one bounded re-review.
-        Original review findings: {{ steps.review.output.reasons }}
-        Brief: {{ steps.brief.output }}
-        The repaired proposal's sealed diff is provided inline at the end of
-        this prompt under "--- SEALED PROPOSAL DIFF (<proposal id>) ---".
-        Review THAT diff, including whether it resolves every original finding
-        and preserves AGENTS.md conventions. Do not open the proposal worktree.
-        Return JSON: {"verdict":"pass"|"fail","reasons":["..."]}
+      params:
+        proposal_id: "{{ steps.review_repair.output.proposal_id }}"
+        brief: "Re-review for {{ params.issue }}. Original panel findings: {{ steps.review_panel.output.meta_review }} Brief: {{ steps.brief.output }}"
 
     - id: gate_repair_review
       kind: branch
       needs: [re_review]
-      on: steps.re_review.output.verdict
+      on: steps.re_review.output.gate
       cases:
         - {value: pass, then: land_review_repair}
         - {value: fail, then: release_review_repair}
@@ -248,8 +230,8 @@ spec:
       needs: [release_review_repair]
       value: |
         The repaired change for {{ params.issue }} did not pass its re-review.
-        Original findings: {{ steps.review.output.reasons }}
-        Re-review findings: {{ steps.re_review.output.reasons }}
+        Original findings: {{ steps.review_panel.output.meta_review }}
+        Re-review findings: {{ steps.re_review.output.meta_review }}
         Released (NOT applied): {{ steps.release_review_repair.output }}
         The bounded repair round is exhausted; further recovery is manual.
       path: artifacts/pr-from-bead-review-repair-failed.md

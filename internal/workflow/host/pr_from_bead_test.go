@@ -17,10 +17,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/workflow/exec"
+	"github.com/goatherdai/yaah/internal/workflow/registry"
 )
 
 // prFromBeadSpec reads the shipped document.
@@ -33,41 +35,93 @@ func prFromBeadSpec(t *testing.T) string {
 	return string(data)
 }
 
-// workflowRunner answers the pr-from-bead prompts. It returns a distinct file
-// name per proposal-lane dispatch, because a repair seals another
-// proposal into the same repository and a repeated path would turn the second
-// apply into a conflict instead of a second change.
+// workflowRunner answers the pr-from-bead prompts. Proposal-lane dispatches
+// seal one file per dispatch; panel roles are answered by role:
 //
-// The reviewer answers with reviewReportText — the multi-block report a real
-// reviewer delivers — rather than a bare JSON object, so this pin covers the
-// shape that broke the workflow (yaah-kjjq: the verdict was fenced and the
-// prose around it spelled a decodable `{}`, so a first-object read found no
-// verdict and the run aborted at steps.gate_review).
+//   - the five aspect reviewers get reviewReportText (the multi-block report a
+//     real reviewer delivers — fenced verdict, prose braces, escalation — the
+//     shape that broke the old single-reviewer gate, yaah-kjjq). The first
+//     sealed-diff prompt is captured as reviewSeen; a later one as
+//     repairReviewSeen (the bounded re-review).
+//   - the meta-reviewer gets a panel payload whose findings carry explicit
+//     sources, because review_clear reads findings and sources, never the
+//     verdict string (yaah-1558.4). metaOverrideFirst/Second substitute an
+//     arbitrary meta answer for the first/second meta call; a meta answer with
+//     no readable payload must fail the gate closed, not pass it.
 type workflowRunner struct {
-	t                *testing.T
-	next             int
-	reviewSeen       string
-	reviewRepairSeen string
-	repairReviewSeen string
-	verdict          string
-	repairVerdict    string
-	qualityVerdict   string
+	mu                 sync.Mutex
+	t                  *testing.T
+	next               int
+	verdict            string
+	repairVerdict      string
+	qualityVerdict     string
+	metaOverrideFirst  string
+	metaOverrideSecond string
+	reviewSeen         string
+	reviewRepairSeen   string
+	repairReviewSeen   string
+	headerPrompts      int
+}
+
+var panelReviewerRoles = map[string]bool{
+	"functional-reviewer":       true,
+	"maintainability-reviewer":  true,
+	"interface-impact-reviewer": true,
+	"meta-reviewer":             true,
+}
+
+// panelMetaPayload is the meta-reviewer's fenced payload. A fail verdict
+// carries one error finding at two sources — exactly what review_clear's
+// agreement_required: 2 needs to block.
+func panelMetaPayload(verdict string) string {
+	findings := "[]"
+	if verdict == "fail" {
+		findings = `[{"path":"internal/x.go:1","severity":"error","note":"the loader conflates absent and null","sources":2}]`
+	}
+	return "## Review\n\nThe panel findings are consolidated below.\n\n" +
+		"```json\n" +
+		`{"verdict":"` + verdict + `","findings":` + findings + `}` + "\n" +
+		"```\n"
 }
 
 func (w *workflowRunner) run(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+	// The five aspect reviewers run concurrently; capture and counters are
+	// shared, so the scripted answers are serialized. Everything here is
+	// in-memory, so holding the lock for the whole answer is free.
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	switch {
-	case strings.Contains(prompt, "Re-review the repaired change"):
-		w.repairReviewSeen = prompt
-		verdict := w.repairVerdict
-		if verdict == "" {
-			verdict = "pass"
+	case params.Role == "meta-reviewer":
+		if w.metaOverrideFirst != "" {
+			out := w.metaOverrideFirst
+			w.metaOverrideFirst = ""
+			return out, nil
 		}
-		return reviewReportText(verdict), nil
-	case strings.Contains(prompt, "--- SEALED PROPOSAL DIFF ("):
-		w.reviewSeen = prompt
+		// The second-panel override only applies to the RE-REVIEW panel: it
+		// is armed after the repair dispatch, so the first panel stays on the
+		// normal payload path (yaah-1558.5 review 2).
+		if w.metaOverrideSecond != "" && w.reviewRepairSeen != "" {
+			return w.metaOverrideSecond, nil
+		}
 		verdict := w.verdict
-		if verdict == "" {
-			verdict = "pass"
+		if w.reviewRepairSeen != "" {
+			verdict = w.repairVerdict
+		}
+		return panelMetaPayload(verdict), nil
+	case panelReviewerRoles[params.Role]:
+		if strings.Contains(prompt, "--- SEALED PROPOSAL DIFF (") {
+			w.headerPrompts++
+			if w.headerPrompts == 1 {
+				w.reviewSeen = prompt
+			} else if w.reviewRepairSeen != "" && w.repairReviewSeen == "" {
+				// The repair dispatch ran before the re-review panel, so the
+				// first header after it is the repaired proposal's diff.
+				w.repairReviewSeen = prompt
+			}
+		}
+		verdict := w.verdict
+		if w.reviewRepairSeen != "" {
+			verdict = w.repairVerdict
 		}
 		return reviewReportText(verdict), nil
 	case strings.Contains(prompt, "Triage this bead"):
@@ -91,6 +145,21 @@ func (w *workflowRunner) run(ctx context.Context, prompt string, params jobs.Sub
 	return "", nil
 }
 
+// prFromBeadCalls opens the shipped workflows directory as the call registry,
+// the same resolution `yaah workflow run --workflow-root workflows` uses.
+func prFromBeadCalls(t *testing.T) *registry.Registry {
+	t.Helper()
+	root, err := filepath.Abs(filepath.Join("..", "..", "..", "workflows"))
+	if err != nil {
+		t.Fatalf("resolve workflows dir: %v", err)
+	}
+	reg, err := registry.Open(root)
+	if err != nil {
+		t.Fatalf("registry.Open: %v", err)
+	}
+	return reg
+}
+
 // TestShippedPrFromBeadRunsEndToEnd is the acceptance pin: brief → implement →
 // review (with the sealed diff) → branch gate → apply → verify → one repair
 // round → open_pr → report, with no settle_source_unavailable and a review that
@@ -105,6 +174,7 @@ func TestShippedPrFromBeadRunsEndToEnd(t *testing.T) {
 		Graph:        g,
 		Params:       map[string]any{"issue": "yaah-test", "branch": ""},
 		Runner:       env.Runner,
+		Calls:        prFromBeadCalls(t),
 		Retained:     env,
 		ArtifactRoot: artifacts,
 	})
@@ -166,6 +236,7 @@ func TestShippedPrFromBeadReviewRepairPasses(t *testing.T) {
 		Graph:        g,
 		Params:       map[string]any{"issue": "yaah-test", "branch": ""},
 		Runner:       env.Runner,
+		Calls:        prFromBeadCalls(t),
 		Retained:     env,
 		ArtifactRoot: artifacts,
 	})
@@ -201,7 +272,7 @@ func TestShippedPrFromBeadReviewRepairPasses(t *testing.T) {
 		t.Errorf("repair prompt does not carry the original findings:\n%s", scripts.reviewRepairSeen)
 	}
 	if !strings.Contains(scripts.repairReviewSeen, "--- SEALED PROPOSAL DIFF ("+repair.Proposal.ProposalID+") ---") {
-		t.Errorf("re-review prompt does not carry the repaired diff:\n%s", scripts.repairReviewSeen)
+		t.Errorf("re-review prompt does not carry the repaired diff for %s:\n%s", repair.Proposal.ProposalID, scripts.repairReviewSeen)
 	}
 
 	released := nodeState(t, res.Run, "steps.release_review_source")
@@ -241,6 +312,7 @@ func TestShippedPrFromBeadReviewRepairFailReleases(t *testing.T) {
 		Graph:        g,
 		Params:       map[string]any{"issue": "yaah-test", "branch": ""},
 		Runner:       env.Runner,
+		Calls:        prFromBeadCalls(t),
 		Retained:     env,
 		ArtifactRoot: artifacts,
 	})
@@ -277,12 +349,18 @@ func TestShippedPrFromBeadReviewRepairFailReleases(t *testing.T) {
 	}
 }
 
-// TestShippedPrFromBeadUnknownVerdictReleases keeps the safe default arm
-// pinned: a readable verdict outside pass/fail releases the original proposal
-// without speculatively repairing it, and records the manual recovery path.
-func TestShippedPrFromBeadUnknownVerdictReleases(t *testing.T) {
+// TestShippedPrFromBeadUnreadableMetaFailsClosedIntoRepair replaces the old
+// "unrecognized verdict" pin. The gate no longer trusts a verdict string, so
+// the fail-closed case is a meta answer with no readable payload: the gate
+// must route to the repair arm (never to land), and the bounded repair then
+// recovers the run through a readable second panel.
+func TestShippedPrFromBeadUnreadableMetaFailsClosedIntoRepair(t *testing.T) {
 	g := graphFromYAML(t, prFromBeadSpec(t))
-	scripts := &workflowRunner{t: t, verdict: "meh"}
+	scripts := &workflowRunner{
+		t:                 t,
+		repairVerdict:     "pass",
+		metaOverrideFirst: "The meta-reviewer could not format its findings.",
+	}
 	env := retainedEnv(t, scripts.run)
 
 	artifacts := t.TempDir()
@@ -290,6 +368,7 @@ func TestShippedPrFromBeadUnknownVerdictReleases(t *testing.T) {
 		Graph:        g,
 		Params:       map[string]any{"issue": "yaah-test", "branch": ""},
 		Runner:       env.Runner,
+		Calls:        prFromBeadCalls(t),
 		Retained:     env,
 		ArtifactRoot: artifacts,
 	})
@@ -300,25 +379,20 @@ func TestShippedPrFromBeadUnknownVerdictReleases(t *testing.T) {
 	if res.Run.Status != exec.RunSucceeded {
 		t.Fatalf("status = %s reason=%q, want succeeded\nlog:\n%s", res.Run.Status, res.Run.Reason, log)
 	}
-	if got := nodeState(t, res.Run, "steps.gate_review").Selected; got != "steps.abandon" {
-		t.Errorf("gate selected %q, want steps.abandon", got)
+	if got := nodeState(t, res.Run, "steps.gate_review").Selected; got != "steps.review_repair" {
+		t.Errorf("gate selected %q, want the fail-closed repair arm", got)
 	}
-	if st := nodeState(t, res.Run, "steps.review_repair"); st.State != exec.StateSkipped {
-		t.Errorf("review_repair state = %s, want skipped", st.State)
+	if st := nodeState(t, res.Run, "steps.land"); st.State != exec.StateSkipped {
+		t.Errorf("land state = %s, want skipped while the meta answer was unreadable", st.State)
 	}
-	abandon := nodeState(t, res.Run, "steps.abandon")
-	if len(abandon.Settled) != 1 || abandon.Settled[0].Action != "release" {
-		t.Fatalf("abandon settled = %+v, want one release", abandon.Settled)
+	if _, err := os.Stat(filepath.Join(env.RepoPath, "change-1.txt")); err != nil {
+		t.Errorf("the repaired change did not land after recovery: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(env.RepoPath, "change-1.txt")); err == nil {
-		t.Error("an unrecognized verdict applied the original change")
+	if _, err := os.Stat(filepath.Join(artifacts, "artifacts", "pr-from-bead.md")); err != nil {
+		t.Errorf("the recovered run wrote no PR report: %v", err)
 	}
-	body, err := os.ReadFile(filepath.Join(artifacts, "artifacts", "pr-from-bead-review-failed.md"))
-	if err != nil {
-		t.Fatalf("default arm wrote no artifact: %v", err)
-	}
-	if !strings.Contains(string(body), "did not return a usable pass/fail verdict") {
-		t.Errorf("default artifact does not state the outcome:\n%s", body)
+	if _, err := os.Stat(filepath.Join(artifacts, "artifacts", "pr-from-bead-review-failed.md")); err == nil {
+		t.Error("the abandon arm ran on a fail-closed gate; it must not")
 	}
 }
 
@@ -362,6 +436,7 @@ func TestShippedPrFromBeadQualityFailureSkipsPR(t *testing.T) {
 				Graph:        g,
 				Params:       map[string]any{"issue": "yaah-test", "branch": ""},
 				Runner:       env.Runner,
+				Calls:        prFromBeadCalls(t),
 				Retained:     env,
 				ArtifactRoot: artifacts,
 			})
@@ -392,18 +467,25 @@ func TestShippedPrFromBeadQualityFailureSkipsPR(t *testing.T) {
 	}
 }
 
-// TestShippedPrFromBeadUnknownRepairVerdictReleases pins the re-review
-// default separately from the initial review default: anything outside
-// pass/fail releases the repaired proposal rather than applying it.
-func TestShippedPrFromBeadUnknownRepairVerdictReleases(t *testing.T) {
+// TestShippedPrFromBeadUnreadableRepairMetaReleases pins the re-review bound
+// separately: an unreadable meta answer on the REPAIR panel fails the gate
+// closed into the final release, so neither proposal is applied and the
+// recovery artifact states the outcome.
+func TestShippedPrFromBeadUnreadableRepairMetaReleases(t *testing.T) {
 	g := graphFromYAML(t, prFromBeadSpec(t))
-	scripts := &workflowRunner{t: t, verdict: "fail", repairVerdict: "meh"}
+	scripts := &workflowRunner{
+		t:                  t,
+		verdict:            "fail",
+		repairVerdict:      "pass",
+		metaOverrideSecond: "The meta-reviewer could not format its findings.",
+	}
 	env := retainedEnv(t, scripts.run)
 
 	res, err := Execute(context.Background(), Options{
 		Graph:        g,
 		Params:       map[string]any{"issue": "yaah-test", "branch": ""},
 		Runner:       env.Runner,
+		Calls:        prFromBeadCalls(t),
 		Retained:     env,
 		ArtifactRoot: t.TempDir(),
 	})
@@ -414,6 +496,9 @@ func TestShippedPrFromBeadUnknownRepairVerdictReleases(t *testing.T) {
 	if res.Run.Status != exec.RunSucceeded {
 		t.Fatalf("status = %s reason=%q, want succeeded\nlog:\n%s", res.Run.Status, res.Run.Reason, log)
 	}
+	if got := nodeState(t, res.Run, "steps.gate_review").Selected; got != "steps.review_repair" {
+		t.Errorf("initial gate selected %q, want the repair arm (first panel was readable and blocking)", got)
+	}
 	if got := nodeState(t, res.Run, "steps.gate_repair_review").Selected; got != "steps.release_review_repair" {
 		t.Errorf("repair gate selected %q, want final release", got)
 	}
@@ -422,6 +507,6 @@ func TestShippedPrFromBeadUnknownRepairVerdictReleases(t *testing.T) {
 		t.Errorf("repair settlement = %+v, want one release", released.Settled)
 	}
 	if _, err := os.Stat(filepath.Join(env.RepoPath, "change-1.txt")); err == nil {
-		t.Error("an unrecognized re-review verdict applied the repaired change")
+		t.Error("an unreadable repair meta applied the repaired change")
 	}
 }

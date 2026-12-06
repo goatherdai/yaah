@@ -10,14 +10,27 @@ The orchestrator keeps the main conversation focused on planning and
 judgement. Sub-agents do the long-running exploration, implementation, and
 validation in parallel.
 
-Four roles are built in and work in any project with no setup:
+Eight roles are built in and work in any project with no setup:
 
 | Role | Persona | Defaults | Specialty |
 |---|---|---|---|
 | `developer` | Charley | 100 iterations, 50 turns, 900s | Implement features, fix bugs, edit files |
 | `analyst` | Jack | 75 iterations, 24 turns, 1200s | Research from code, docs, and the web; no file changes |
 | `tester` | Casey | 30 iterations, 8 turns, 300s | Run suites, analyze failures, measure coverage |
-| `reviewer` | Tim | 25 iterations, 12 turns, 600s | Inspect code, complexity, dead code, maintainability |
+| `reviewer` | Tim | 25 iterations, 12 turns, 600s | Generalist: inspect code, complexity, dead code, maintainability |
+| `functional-reviewer` | Fiona | 40 iterations, 20 turns, 600s | Independent functional/logic-correctness pass over a sealed diff |
+| `maintainability-reviewer` | Malcolm | 40 iterations, 20 turns, 600s | Independent pass for coupling, cohesion, dead code, structure |
+| `interface-impact-reviewer` | Iris | 40 iterations, 20 turns, 600s | Independent pass for interfaces, callers, and blast radius |
+| `meta-reviewer` | Morgan | 30 iterations, 12 turns, 600s | Fold independent review passes into one severity-ranked verdict |
+
+The four specialists are the built-in roles behind
+[`workflows/code-review-panel.yaml`](../workflows/code-review-panel.yaml).
+They are embedded in the binary (built-ins win on name conflict), so the
+shipped workflow works in a fresh project without copying role files.
+`reviewer` stays as the generalist for ordinary one-pass reviews and existing
+configs; the specialists are additive. The project-level `code-reviewer` role
+remains a custom role because it drives GitHub PR comments. See
+[code-review-policy.md](code-review-policy.md) for the topology and evidence.
 
 There is no default role and no full-tools fallback: every dispatch names a
 role. Unknown role names are rejected when the registry-backed role list is
@@ -170,6 +183,11 @@ agents:
 When `developer` finishes, a `tester` is dispatched with the output as
 context. A failing verdict annotates the result with
 `[quality-gate:FAIL]`. Gates run after escalation parsing as well.
+
+For a multi-pass review topology built from these roles — independent aspect
+reviewers plus one aggregating meta-reviewer — see
+[code-review-policy.md](code-review-policy.md) and
+[`workflows/code-review-panel.yaml`](../workflows/code-review-panel.yaml).
 
 ## Session directives
 

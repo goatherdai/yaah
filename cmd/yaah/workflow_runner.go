@@ -51,6 +51,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	goatherd "github.com/goatherdai/goatherd-runtime"
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/agent/runner"
 	"github.com/goatherdai/yaah/internal/config"
@@ -112,6 +113,27 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 	}
 	db, sessionID := openWorkflowDispatchStore(ws.cwd, providerName, modelName, diag)
 
+	// The dispatch facts sink (yaah-dzut): per-dispatch usage, denials, and
+	// confinement are capture facts a measurement reads back. A nil store
+	// would make every workflow dispatch free in the traces and unmeasurable
+	// in the cost model, so the standalone runner gets the same sink a
+	// session wires.
+	// One InitGoatherdInfrastructure for the whole run (Robin r1 on
+	// yaah-1558.5): it performs the trace-dir mkdir/chmod (0700/0600) that
+	// raw tracestore.Open skips, and one store instance means one handle to
+	// close on every path.
+	traceCfg := cfg.Agent.Default.TraceStoreConfig()
+	traceStore, traceBus, goatherdMgr, terr := pipeline.InitGoatherdInfrastructure(traceCfg, 0)
+	if terr != nil {
+		if db != nil {
+			db.Close()
+		}
+		return nil, nil, fmt.Errorf("workflow: trace store unavailable: %w", terr)
+	}
+	closeInfra := func() {
+		pipeline.CloseGoatherdInfrastructure(traceStore, traceBus)
+	}
+
 	run, rerr := runner.NewStandaloneTaskRunner(runner.StandaloneOpts{
 		Cfg:                   cfg,
 		Provider:              provider,
@@ -127,8 +149,10 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 		ToolSpillDir:          toolSpillDir(),
 		ResolveProviderByName: resolveProviderByName,
 		ResolveTaskRunner:     buildACPTaskRunnerResolver(cfg),
+		TraceStore:            traceStore,
 	})
 	if rerr != nil {
+		closeInfra()
 		if db != nil {
 			db.Close()
 		}
@@ -139,8 +163,9 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 	// a report-only document never pays for the goatherd infrastructure —
 	// but composed HERE, before the run starts, so a composition failure
 	// is a named refusal at the door rather than a mid-run dispatch error.
-	retained, retainedCleanup, rterr := standaloneRetained(cfg, ws, run, sessionID)
+	retained, retainedCleanup, rterr := standaloneRetained(cfg, ws, run, sessionID, goatherdMgr)
 	if rterr != nil {
+		closeInfra()
 		if db != nil {
 			db.Close()
 		}
@@ -156,6 +181,7 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 			if db != nil {
 				db.Close()
 			}
+			closeInfra()
 		}
 	}
 	workflowRetainedRuntime.Store(retained)
@@ -182,7 +208,7 @@ var workflowRetainedRuntime atomic.Pointer[dispatch.RetainedRuntime]
 // (the trace path, the retained repo path, the worktree root) and the process
 // working tree, and a composition that cannot be completed is a named refusal
 // — a run that cannot settle its own proposals must not seal them.
-func standaloneRetained(cfg *config.Config, ws *workspaceStage, run jobs.TaskRunner, sessionID string) (*dispatch.RetainedRuntime, func(), error) {
+func standaloneRetained(cfg *config.Config, ws *workspaceStage, run jobs.TaskRunner, sessionID string, mgr *goatherd.ScopeManager) (*dispatch.RetainedRuntime, func(), error) {
 	// The graph's lane needs are a static fact of the resolved document —
 	// known before any dispatch runs. But the seam composes the runner
 	// before the graph resolves (the command resolves the document after
@@ -190,17 +216,17 @@ func standaloneRetained(cfg *config.Config, ws *workspaceStage, run jobs.TaskRun
 	// door refuses by name when a proposal-lane node meets a nil runtime.
 	// Composing unconditionally also keeps the resume path honest: resume
 	// reads the runtime this process composed for the run it continues.
-	traceStore, traceBus, mgr, serr := pipeline.InitGoatherdInfrastructure(cfg.Agent.Default.TraceStoreConfig(), 0)
-	if serr != nil {
-		return nil, nil, fmt.Errorf("workflow: retained lane unavailable: %w", serr)
-	}
+	//
+	// The goatherd scope manager arrives from the caller's single
+	// InitGoatherdInfrastructure (Robin r1: one store, one handle, one
+	// cleanup — the previous duplicate init skipped the trace-dir
+	// mkdir/chmod and leaked this error path's store handle).
 	repoPath := cfg.Agent.Default.RetainedRepoPath
 	if repoPath == "" {
 		repoPath = ws.cwd
 	}
 	root, rerr := runner.CreateRootScope(mgr, sessionID, repoPath, false)
 	if rerr != nil {
-		pipeline.CloseGoatherdInfrastructure(traceStore, traceBus)
 		return nil, nil, fmt.Errorf("workflow: retained lane unavailable: root scope: %w", rerr)
 	}
 	rt := &dispatch.RetainedRuntime{
@@ -218,10 +244,9 @@ func standaloneRetained(cfg *config.Config, ws *workspaceStage, run jobs.TaskRun
 	// composition wires them (runner.NewDelegateTool).
 	rt.SetRetryPolicy(cfg.Agent.SubAgent)
 	rt.EnsureInFlight()
-	cleanup := func() {
-		pipeline.CloseGoatherdInfrastructure(traceStore, traceBus)
-	}
-	return rt, cleanup, nil
+	// Infra ownership stays with the caller's cleanup: this function no
+	// longer opens the trace store or bus, so it closes nothing.
+	return rt, func() {}, nil
 }
 
 // configPathLabel names the configuration file in a refusal. A home that will

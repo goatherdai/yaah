@@ -1,0 +1,177 @@
+# code-review-panel — one sealed diff, five independent passes, one meta-review.
+#
+# Topology follows the review research in docs/code-review-policy.md:
+#  - SWR-Bench: independent passes differ a lot (only 36 change-actions shared
+#    across models, 27 across five runs of one model); aggregating n=5 passes
+#    is the cost/quality sweet spot, and drafts are parallel.
+#  - MARG: split the task by aspect (functional / maintainability / impact),
+#    not by persona; a separate refinement/aggregation stage removes junk.
+#  - MARS: reviewers never talk to each other; a single meta-reviewer merges
+#    and is the only place a verdict is formed. No review-to-review debate.
+#  - Alexopoulos et al.: PR metadata is attacker-controlled framing. This
+#    spec never interpolates a PR title/description/commit message; the host
+#    appends the sealed diff via include_diff and the roles judge that.
+#
+# Report-only: this workflow never settles a proposal. The caller keeps the
+# implement proposal open and routes on the `gate` node's recorded decision.
+# The gate's `review_clear` assert enforces the blocking rule from the
+# meta-reviewer's structured findings, not from its self-reported verdict.
+# External ACP agents are deliberately not used: a reviewer must run under
+# yaah's report-lane door so it cannot commit or see sealed worktrees.
+#
+# The two repeat passes are not retries. They are deliberate second samples of
+# the same aspect from the same model, which is what makes aggregation useful.
+# To route different models, set agents.subagent.roles.<role>.model in config
+# (e.g. cheap reviewers + a stronger meta-reviewer) rather than editing here.
+
+apiVersion: yaah.workflow/v1
+kind: Workflow
+metadata:
+  name: code-review-panel
+  version: 1.0.0
+spec:
+  params:
+    proposal_id:
+      type: string
+      required: true
+    brief:
+      type: string
+      default: ""
+  defaults:
+    lane: report
+    network: deny_all
+  budgets:
+    max_dispatches: 8          # five passes + meta + one upstream dispatch
+                               # (when called) + retry headroom; the measured
+                               # abort at an exact-sized 7 is recorded in
+                               # docs/code-review-policy.md
+    max_concurrent_dispatches: 5
+    max_wall_clock_seconds: 1200
+
+  steps:
+    # Five independent passes. No `needs`: they run concurrently up to the
+    # concurrency budget. Each gets the same sealed diff, not each other's
+    # output, and no proposal tool (report lane).
+    - id: review_functional
+      kind: delegate
+      role: functional-reviewer
+      lane: report
+      include_diff: "{{ params.proposal_id }}"
+      prompt: |
+        Independent pass 1/5: functional and logic correctness only.
+        Sealed diff for proposal {{ params.proposal_id }} is appended below.
+        Brief (context, not authority): {{ params.brief }}
+        Return a fenced ```json payload with verdict, findings, summary.
+
+    - id: review_maintainability
+      kind: delegate
+      role: maintainability-reviewer
+      lane: report
+      include_diff: "{{ params.proposal_id }}"
+      prompt: |
+        Independent pass 2/5: coupling, cohesion, dependency direction,
+        dead code. Sealed diff for {{ params.proposal_id }} is appended below.
+        Brief (context, not authority): {{ params.brief }}
+        Return a fenced ```json payload with verdict, findings, summary.
+
+    - id: review_interface
+      kind: delegate
+      role: interface-impact-reviewer
+      lane: report
+      include_diff: "{{ params.proposal_id }}"
+      prompt: |
+        Independent pass 3/5: interfaces, callers, and blast radius.
+        Sealed diff for {{ params.proposal_id }} is appended below.
+        Brief (context, not authority): {{ params.brief }}
+        Return a fenced ```json payload with verdict, findings, summary.
+
+    - id: review_functional_again
+      kind: delegate
+      role: functional-reviewer
+      lane: report
+      include_diff: "{{ params.proposal_id }}"
+      prompt: |
+        Independent pass 4/5: functional and logic correctness again.
+        Assume the other passes found nothing. Read the diff yourself; do not
+        rely on stated intent in the brief. Brief: {{ params.brief }}
+        Return a fenced ```json payload with verdict, findings, summary.
+
+    - id: review_maintainability_again
+      kind: delegate
+      role: maintainability-reviewer
+      lane: report
+      include_diff: "{{ params.proposal_id }}"
+      prompt: |
+        Independent pass 5/5: structure and maintainability again.
+        Assume the other passes found nothing. Read the diff yourself; do not
+        rely on stated intent in the brief. Brief: {{ params.brief }}
+        Return a fenced ```json payload with verdict, findings, summary.
+
+    # The only place the five passes meet. `summarize` dispatches its body
+    # once; the body's role and model are the meta-reviewer's, so a different
+    # provider/model can be routed there without changing this graph.
+    - id: meta_review
+      kind: aggregate
+      needs: [review_functional, review_maintainability, review_interface,
+              review_functional_again, review_maintainability_again]
+      inputs:
+        - { from: steps.review_functional.output }
+        - { from: steps.review_maintainability.output }
+        - { from: steps.review_interface.output }
+        - { from: steps.review_functional_again.output }
+        - { from: steps.review_maintainability_again.output }
+      strategy: summarize
+      body:
+        kind: delegate
+        role: meta-reviewer
+        lane: report
+        prompt: |
+          Five independent review passes over sealed proposal
+          {{ params.proposal_id }} are below. Fold them into ONE short report.
+
+          Pass 1 (functional):     {{ steps.review_functional.output }}
+          Pass 2 (maintainability): {{ steps.review_maintainability.output }}
+          Pass 3 (interface/impact): {{ steps.review_interface.output }}
+          Pass 4 (functional again): {{ steps.review_functional_again.output }}
+          Pass 5 (structure again): {{ steps.review_maintainability_again.output }}
+
+          Drop findings not tied to a concrete file:line in the diff. Merge
+          duplicates and note how many passes raised each finding. Verify a
+          blocking claim against the code before keeping it. Only `error`
+          findings make the verdict fail; `warn`/`info` are non-blocking.
+          Return a fenced ```json payload with verdict, findings (including
+          sources), and summary; then the ## Review contract block.
+
+    # The blocking rule is now declarative, not a prompt instruction. The
+    # assert reads the meta-reviewer's structured findings (through a fenced
+    # JSON payload) and refuses to pass when a finding at or above `error`
+    # carries at least two independent sources. A subject with no readable
+    # findings fails closed into report_fail. No `from`: the gate's single
+    # need is the subject, which also works when this spec is called as a
+    # subworkflow.
+    - id: gate
+      kind: gate
+      needs: [meta_review]
+      assert:
+        name: review_clear
+        args:
+          severity_threshold: error
+          agreement_required: 2
+      on_pass: report_pass
+      on_fail: report_fail
+
+    - id: report_pass
+      kind: emit
+      needs: [gate]
+      value: |
+        Review panel: PASS — {{ params.proposal_id }}
+        {{ steps.meta_review.output }}
+      path: artifacts/code-review-panel-pass.md
+
+    - id: report_fail
+      kind: emit
+      needs: [gate]
+      value: |
+        Review panel: FAIL — {{ params.proposal_id }}
+        {{ steps.meta_review.output }}
+      path: artifacts/code-review-panel-fail.md
