@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.268.0](https://github.com/goatherdai/yaah/compare/v0.267.1...v0.268.0) (2026-12-06)
+
+
+### Features
+
+* **workflow:** evidence-shaped review panel with deterministic gate ([#680](https://github.com/goatherdai/yaah/issues/680)) ([f4a08e3](https://github.com/goatherdai/yaah/commit/f4a08e3f93388664ac2013586dc91643d849271b))
+
 ## [0.267.1](https://github.com/goatherdai/yaah/compare/v0.267.0...v0.267.1) (2026-12-06)
 
 
