@@ -2,10 +2,28 @@
   "id": "yaah-2sxa",
   "title": "Dispatch basis capture sweeps .yaah-scratch/ (seeded GOMODCACHE) into the sealed proposal diff",
   "description": "Observed 2026-12-06 (bleat M6 dispatch, qwen4-max): shared GOMODCACHE is unwritable in dispatch worktree sandboxes, so the developer seeded .yaah-scratch/gomodcache and built with GOMODCACHE=$PWD/.yaah-scratch/gomodcache. The dispatch basis capture (git add -A into scratch index) then swept the ENTIRE vendored module cache into the proposal: sealed diff hit the 1 MiB cap with hundreds of third-party files (jwt/go-cmp/jsonschema-go incl. testdata PEM keys), burying ~20 real deliverables and making review_panel refuse (over prompt budget). Same family as yaah-w4vy (capture vs nested git repos). FIX SHAPE: basis capture and seal-diff must exclude harness scratch paths (.yaah-scratch/, .yaah/ worktree internals) — or the sandbox must provide a writable module cache OUTSIDE the captured tree. Repro: any dispatch that seeds a local GOMODCACHE under .yaah-scratch. Workaround used: proposal continue with instructions to rm -rf the scratch cache and rebuild against the shared cache.",
-  "status": "open",
+  "status": "closed",
   "priority": 2,
   "issue_type": "bug",
+  "assignee": "greg",
   "created_at": "2026-12-06T20:42:19.088093095Z",
   "created_by": "greg",
-  "updated_at": "2026-12-06T20:42:19.088093095Z"
+  "updated_at": "2026-12-06T23:45:50.086542081Z",
+  "started_at": "2026-12-06T21:26:40.431095956Z",
+  "closed_at": "2026-12-06T23:45:50.086542081Z",
+  "close_reason": "Fixed on PR #694 (merge 3fda9bc4): the worktree-lane seal now appends .yaah-scratch/ and .yaah/ to the worktree's info/exclude at both seal sites (first run and continuation), post-body on context.WithoutCancel, fail-closed via sealErr — outside the wall-clock dispatch budget, so provisioning costs nothing. Two-sided staging test proves the sweep then its defeat; e2e pins the sealed-diff invariant. Residual recorded in comments: e2e fixture does not reproduce the sweep unexcluded; staging-level sweep proven empirically.",
+  "comments": [
+    {
+      "id": "843e107e-ae19-4ae7-b2f2-8d89aa5c7e2b",
+      "author": "greg",
+      "text": "Fix implemented on PR #694 (branch fix/dispatch-basis-scratch-sweep, commit 5462adc9). Root cause: the runtime stages the worktree with git add -A into a scratch index (goatherd-runtime sandbox/git stagedIndex), which honours the standard ignore machinery — nothing inside the worktree ignored .yaah-scratch/. Fix: provisionRetainedBranch appends .yaah-scratch/ and .yaah/ to the worktree own .git/info/exclude, fail-closed, reusing the appendGitInfoExcludeLiteral machinery; pinned with a test reproducing the runtime staging shape (GIT_INDEX_FILE scratch index). Pre-fix in-flight worktrees keep their state. Host gates green: gofmt/vet/staticcheck clean, go test ./... 104 packages. Will close on merge.",
+      "created_at": "2026-12-06T21:50:37.860381072Z"
+    },
+    {
+      "id": "284df37b-2655-413d-90da-7abed4d9f60e",
+      "author": "greg",
+      "text": "CI regression on PR #694 (macOS + Windows legs, TestReportLane_TimeoutPersistsTranscript) root-caused and fixed (75c775b1): the first cut of the exclusion ran at worktree provisioning, but the dispatch budget is wall-clock over the whole run — provisioning included (yaah-dgkh) — and three extra git subprocesses blew the 60ms test budget on slower runners; the world degraded to the shared session tree, whose fallback lane installs no transcript sink, so TranscriptID came back empty. The exclusion is a seal-input concern: the worktree is staged only at seal (runtime Seal -> sandbox Capture -> git add -A into a scratch index), and the report lane never stages. Enforcement now runs at both worktree-lane seal sites, post-body, outside the budget, context.WithoutCancel, still fail-closed. Staging-level pin made two-sided: unexcluded add -A sweep asserted first, then the exclusion proven to defeat it. Honest residual: the end-to-end fixture does not reproduce the sweep without the exclusion (the staging-level sweep is proven twice over, and the production evidence is unambiguous — 1 MiB cap, hundreds of third-party files), so the e2e test pins the invariant rather than the bug. Ubuntu leg passed before, all legs should now — CI watch armed.",
+      "created_at": "2026-12-06T23:26:00.695188719Z"
+    }
+  ]
 }
