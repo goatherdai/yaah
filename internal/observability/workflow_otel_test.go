@@ -18,7 +18,7 @@ func TestWorkflowSpansParentAndCarryIdentity(t *testing.T) {
 	bp, cleanup := setupTestTracer(t)
 	defer cleanup()
 
-	runCtx, runSpan := StartWorkflowRun(context.Background(), "/workflows/pr-from-bead.yaml")
+	runCtx, runSpan := StartWorkflowRun(context.Background(), "/workflows/pr-from-issue.yaml")
 	_, nodeSpan := StartWorkflowNode(runCtx, WorkflowNodeAttrs{
 		RunID:      "run-1",
 		NodePath:   "steps.review",
@@ -45,7 +45,7 @@ func TestWorkflowSpansParentAndCarryIdentity(t *testing.T) {
 	require.True(t, ok)
 
 	assert.Equal(t, "run-1", run.Attributes["workflow.run_id"])
-	assert.Equal(t, "/workflows/pr-from-bead.yaml", run.Attributes["workflow.spec_path"])
+	assert.Equal(t, "/workflows/pr-from-issue.yaml", run.Attributes["workflow.spec_path"])
 	assert.Equal(t, "succeeded", run.Attributes["workflow.status"])
 	assert.Equal(t, int64(2), run.Attributes["workflow.dispatches"])
 	assert.NotEmpty(t, node.SpanID)

@@ -1,7 +1,7 @@
-# pr-from-bead — one bead, unattended, ending with an OPEN GitHub PR.
+# pr-from-issue — one issue, unattended, ending with an OPEN GitHub PR.
 #
-# `yaah workflow run pr-from-bead --workflow-root workflows --param issue=<bead id>`
-# takes one bead from
+# `yaah workflow run pr-from-issue --workflow-root workflows --param issue=<issue id>`
+# takes one issue from
 # triage to an open PR. It reuses the verified `dev-issue` shape (brief →
 # proposal → review → settle → verify → bounded repair) and adds a final
 # `open_pr` delegate on each passing arm that commits, pushes, and calls
@@ -58,7 +58,7 @@
 apiVersion: yaah.workflow/v1
 kind: Workflow
 metadata:
-  name: pr-from-bead
+  name: pr-from-issue
   version: 1.0.0
 
 spec:
@@ -93,10 +93,10 @@ spec:
       lane: report
       output: Brief
       prompt: |
-        Triage this bead for implementation: "{{ params.issue }}"
-        Resolve the canonical text with `bd show {{ params.issue }}` (local).
-        If the embedded Dolt DB cannot be opened from the sandbox, fall back
-        to `.beads/issues.jsonl` and cross-check `updated_at`. Survey the code
+        Triage this issue for implementation: "{{ params.issue }}"
+        Resolve the canonical text with `bleat show {{ params.issue }} --json`
+        (local), or read `.issues/{{ params.issue }}.json` directly — issues
+        are git-tracked files, no server or database. Survey the code
         before proposing anything. Return JSON only:
         {"summary":"...", "paths":["..."], "approach":"...",
          "risks":["..."], "tests":"..."}
@@ -107,7 +107,7 @@ spec:
       needs: [brief]
       output: proposal
       prompt: |
-        Implement bead {{ params.issue }} faithfully.
+        Implement issue {{ params.issue }} faithfully.
         Brief: {{ steps.brief.output }}
         Follow AGENTS.md: internal/ only; errors are values, not panics;
         tests next to code; gofmt clean. Do NOT commit.
@@ -163,7 +163,7 @@ spec:
         Released (NOT applied): {{ steps.abandon.output }}
         The review output is recorded on the review step in this run's trace;
         the sealed worktree is exported to the retention path for hand recovery.
-      path: artifacts/pr-from-bead-review-failed.md
+      path: artifacts/pr-from-issue-review-failed.md
 
     # Review-fail repair: seed from the OPEN original, then release the source.
     # Re-review is a fresh report-lane dispatch with the repaired proposal's
@@ -234,7 +234,7 @@ spec:
         Re-review findings: {{ steps.re_review.output.meta_review }}
         Released (NOT applied): {{ steps.release_review_repair.output }}
         The bounded repair round is exhausted; further recovery is manual.
-      path: artifacts/pr-from-bead-review-repair-failed.md
+      path: artifacts/pr-from-issue-review-repair-failed.md
 
     # A repaired proposal that passes review gets the same verify → one quality
     # repair → recheck → open_pr tail as an originally passing proposal. Branch
@@ -301,7 +301,7 @@ spec:
         Quality gates still failing for {{ params.issue }} after the bounded
         review and quality repairs; no PR was opened.
         Final gate report: {{ steps.recheck_review_repair.output }}
-      path: artifacts/pr-from-bead-review-repair-quality-failed.md
+      path: artifacts/pr-from-issue-review-repair-quality-failed.md
 
     - id: open_pr_review_repair
       kind: delegate
@@ -316,12 +316,12 @@ spec:
         tree. Perform these external actions now, in order:
         1. Create a branch named "{{ params.branch }}" if that param is
            non-empty; otherwise use "agent/{{ params.issue }}".
-        2. `git add` the files changed for this bead only and commit with a
-           conventional message naming the bead.
+        2. `git add` the files changed for this issue only and commit with a
+           conventional message naming the issue.
         3. `git push -u origin <branch>`.
         4. `gh pr create --base main --head <branch> --title "<conventional
-           title>" --body "<summary, bead id, validation performed>"`.
-        Do NOT merge the PR, do NOT close the bead, and do not touch any
+           title>" --body "<summary, issue id, validation performed>"`.
+        Do NOT merge the PR, do NOT close the issue, and do not touch any
         unrelated staged files. Return ONLY the resulting PR URL.
 
     - id: report_review_repair
@@ -332,8 +332,8 @@ spec:
         {{ steps.open_pr_review_repair.output }}
         Re-review: {{ steps.re_review.output }}
         Quality repair (one bounded round): {{ steps.recheck_review_repair.output }}
-        Still human: review, PR-bot feedback, merge, bead close.
-      path: artifacts/pr-from-bead.md
+        Still human: review, PR-bot feedback, merge, issue close.
+      path: artifacts/pr-from-issue.md
 
     - id: verify
       kind: delegate
@@ -403,7 +403,7 @@ spec:
         Quality gates still failing for {{ params.issue }} after the bounded
         quality repair; no PR was opened.
         Final gate report: {{ steps.recheck.output }}
-      path: artifacts/pr-from-bead-quality-failed.md
+      path: artifacts/pr-from-issue-quality-failed.md
 
     - id: open_pr
       kind: delegate
@@ -418,12 +418,12 @@ spec:
         Perform these external actions now, in order:
         1. Create a branch named "{{ params.branch }}" if that param is
            non-empty; otherwise use "agent/{{ params.issue }}".
-        2. `git add` the files changed for this bead only and commit with a
-           conventional message naming the bead.
+        2. `git add` the files changed for this issue only and commit with a
+           conventional message naming the issue.
         3. `git push -u origin <branch>`.
         4. `gh pr create --base main --head <branch> --title "<conventional
-           title>" --body "<summary, bead id, validation performed>"`.
-        Do NOT merge the PR, do NOT close the bead, and do not touch any
+           title>" --body "<summary, issue id, validation performed>"`.
+        Do NOT merge the PR, do NOT close the issue, and do not touch any
         unrelated staged files. Return ONLY the resulting PR URL.
 
     - id: report
@@ -432,5 +432,5 @@ spec:
       value: |
         PR opened for {{ params.issue }}: {{ steps.open_pr.output }}
         Repair (one bounded round): {{ steps.recheck.output }}
-        Still human: review, PR-bot feedback, merge, bead close.
-      path: artifacts/pr-from-bead.md
+        Still human: review, PR-bot feedback, merge, issue close.
+      path: artifacts/pr-from-issue.md

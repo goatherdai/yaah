@@ -1,6 +1,6 @@
 package host
 
-// pr_from_bead_test.go pins the SHIPPED workflow (workflows/pr-from-bead.yaml)
+// pr_from_issue_test.go pins the SHIPPED workflow (workflows/pr-from-issue.yaml)
 // as executable, not merely valid (yaah-xhbs, yaah-rkmw, yaah-qlp0).
 //
 // The document is read from the repository instead of being copied here: the
@@ -25,17 +25,17 @@ import (
 	"github.com/goatherdai/yaah/internal/workflow/registry"
 )
 
-// prFromBeadSpec reads the shipped document.
-func prFromBeadSpec(t *testing.T) string {
+// prFromIssueSpec reads the shipped document.
+func prFromIssueSpec(t *testing.T) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "workflows", "pr-from-bead.yaml"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "workflows", "pr-from-issue.yaml"))
 	if err != nil {
 		t.Fatalf("read the shipped workflow: %v", err)
 	}
 	return string(data)
 }
 
-// workflowRunner answers the pr-from-bead prompts. Proposal-lane dispatches
+// workflowRunner answers the pr-from-issue prompts. Proposal-lane dispatches
 // seal one file per dispatch; panel roles are answered by role:
 //
 //   - the five aspect reviewers get reviewReportText (the multi-block report a
@@ -124,9 +124,9 @@ func (w *workflowRunner) run(ctx context.Context, prompt string, params jobs.Sub
 			verdict = w.repairVerdict
 		}
 		return reviewReportText(verdict), nil
-	case strings.Contains(prompt, "Triage this bead"):
+	case strings.Contains(prompt, "Triage this issue"):
 		return `{"summary":"add the thing","paths":["internal/x.go"],"approach":"small","risks":[],"tests":"unit"}`, nil
-	case strings.Contains(prompt, "Implement bead"), strings.Contains(prompt, "Repair any reported failures"), strings.Contains(prompt, "Repair the reviewed change"):
+	case strings.Contains(prompt, "Implement issue"), strings.Contains(prompt, "Repair any reported failures"), strings.Contains(prompt, "Repair the reviewed change"):
 		if strings.Contains(prompt, "Repair the reviewed change") {
 			w.reviewRepairSeen = prompt
 		}
@@ -145,9 +145,9 @@ func (w *workflowRunner) run(ctx context.Context, prompt string, params jobs.Sub
 	return "", nil
 }
 
-// prFromBeadCalls opens the shipped workflows directory as the call registry,
+// prFromIssueCalls opens the shipped workflows directory as the call registry,
 // the same resolution `yaah workflow run --workflow-root workflows` uses.
-func prFromBeadCalls(t *testing.T) *registry.Registry {
+func prFromIssueCalls(t *testing.T) *registry.Registry {
 	t.Helper()
 	root, err := filepath.Abs(filepath.Join("..", "..", "..", "workflows"))
 	if err != nil {
@@ -160,12 +160,12 @@ func prFromBeadCalls(t *testing.T) *registry.Registry {
 	return reg
 }
 
-// TestShippedPrFromBeadRunsEndToEnd is the acceptance pin: brief → implement →
+// TestShippedPrFromIssueRunsEndToEnd is the acceptance pin: brief → implement →
 // review (with the sealed diff) → branch gate → apply → verify → one repair
 // round → open_pr → report, with no settle_source_unavailable and a review that
 // actually saw the change.
-func TestShippedPrFromBeadRunsEndToEnd(t *testing.T) {
-	g := graphFromYAML(t, prFromBeadSpec(t))
+func TestShippedPrFromIssueRunsEndToEnd(t *testing.T) {
+	g := graphFromYAML(t, prFromIssueSpec(t))
 	scripts := &workflowRunner{t: t}
 	env := retainedEnv(t, scripts.run)
 
@@ -174,7 +174,7 @@ func TestShippedPrFromBeadRunsEndToEnd(t *testing.T) {
 		Graph:        g,
 		Params:       map[string]any{"issue": "yaah-test", "branch": ""},
 		Runner:       env.Runner,
-		Calls:        prFromBeadCalls(t),
+		Calls:        prFromIssueCalls(t),
 		Retained:     env,
 		ArtifactRoot: artifacts,
 	})
@@ -217,17 +217,17 @@ func TestShippedPrFromBeadRunsEndToEnd(t *testing.T) {
 
 	// The tail of the workflow ran: the repair loop sealed and applied its own
 	// proposal, and the artifact was written.
-	if _, err := os.Stat(filepath.Join(artifacts, "artifacts", "pr-from-bead.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(artifacts, "artifacts", "pr-from-issue.md")); err != nil {
 		t.Errorf("the report artifact was not written: %v", err)
 	}
 }
 
-// TestShippedPrFromBeadReviewRepairPasses pins the recovered path: the first
+// TestShippedPrFromIssueReviewRepairPasses pins the recovered path: the first
 // review fails, one developer repairs the ORIGINAL sealed workspace with the
 // review findings, the source is released, and a passing re-review lands the
 // cumulative repair. The ordinary quality and PR tail then runs on that arm.
-func TestShippedPrFromBeadReviewRepairPasses(t *testing.T) {
-	g := graphFromYAML(t, prFromBeadSpec(t))
+func TestShippedPrFromIssueReviewRepairPasses(t *testing.T) {
+	g := graphFromYAML(t, prFromIssueSpec(t))
 	scripts := &workflowRunner{t: t, verdict: "fail", repairVerdict: "pass"}
 	env := retainedEnv(t, scripts.run)
 
@@ -236,7 +236,7 @@ func TestShippedPrFromBeadReviewRepairPasses(t *testing.T) {
 		Graph:        g,
 		Params:       map[string]any{"issue": "yaah-test", "branch": ""},
 		Runner:       env.Runner,
-		Calls:        prFromBeadCalls(t),
+		Calls:        prFromIssueCalls(t),
 		Retained:     env,
 		ArtifactRoot: artifacts,
 	})
@@ -290,7 +290,7 @@ func TestShippedPrFromBeadReviewRepairPasses(t *testing.T) {
 			t.Errorf("recovered run did not land %s: %v", name, err)
 		}
 	}
-	body, err := os.ReadFile(filepath.Join(artifacts, "artifacts", "pr-from-bead.md"))
+	body, err := os.ReadFile(filepath.Join(artifacts, "artifacts", "pr-from-issue.md"))
 	if err != nil {
 		t.Fatalf("recovered run wrote no PR report: %v\nlog:\n%s", err, log)
 	}
@@ -299,11 +299,11 @@ func TestShippedPrFromBeadReviewRepairPasses(t *testing.T) {
 	}
 }
 
-// TestShippedPrFromBeadReviewRepairFailReleases pins the bound: a failed
+// TestShippedPrFromIssueReviewRepairFailReleases pins the bound: a failed
 // re-review releases BOTH the original and the repaired proposal, applies
 // nothing, and stops instead of starting another repair round.
-func TestShippedPrFromBeadReviewRepairFailReleases(t *testing.T) {
-	g := graphFromYAML(t, prFromBeadSpec(t))
+func TestShippedPrFromIssueReviewRepairFailReleases(t *testing.T) {
+	g := graphFromYAML(t, prFromIssueSpec(t))
 	scripts := &workflowRunner{t: t, verdict: "fail", repairVerdict: "fail"}
 	env := retainedEnv(t, scripts.run)
 
@@ -312,7 +312,7 @@ func TestShippedPrFromBeadReviewRepairFailReleases(t *testing.T) {
 		Graph:        g,
 		Params:       map[string]any{"issue": "yaah-test", "branch": ""},
 		Runner:       env.Runner,
-		Calls:        prFromBeadCalls(t),
+		Calls:        prFromIssueCalls(t),
 		Retained:     env,
 		ArtifactRoot: artifacts,
 	})
@@ -337,25 +337,25 @@ func TestShippedPrFromBeadReviewRepairFailReleases(t *testing.T) {
 			t.Errorf("failed re-review applied %s to the host tree", name)
 		}
 	}
-	body, err := os.ReadFile(filepath.Join(artifacts, "artifacts", "pr-from-bead-review-repair-failed.md"))
+	body, err := os.ReadFile(filepath.Join(artifacts, "artifacts", "pr-from-issue-review-repair-failed.md"))
 	if err != nil {
 		t.Fatalf("failed re-review wrote no artifact: %v\nlog:\n%s", err, log)
 	}
 	if !strings.Contains(string(body), "did not pass its re-review") {
 		t.Errorf("the artifact does not state the outcome:\n%s", body)
 	}
-	if _, err := os.Stat(filepath.Join(artifacts, "artifacts", "pr-from-bead.md")); err == nil {
+	if _, err := os.Stat(filepath.Join(artifacts, "artifacts", "pr-from-issue.md")); err == nil {
 		t.Errorf("the shipped arm wrote its artifact after a failed re-review")
 	}
 }
 
-// TestShippedPrFromBeadUnreadableMetaFailsClosedIntoRepair replaces the old
+// TestShippedPrFromIssueUnreadableMetaFailsClosedIntoRepair replaces the old
 // "unrecognized verdict" pin. The gate no longer trusts a verdict string, so
 // the fail-closed case is a meta answer with no readable payload: the gate
 // must route to the repair arm (never to land), and the bounded repair then
 // recovers the run through a readable second panel.
-func TestShippedPrFromBeadUnreadableMetaFailsClosedIntoRepair(t *testing.T) {
-	g := graphFromYAML(t, prFromBeadSpec(t))
+func TestShippedPrFromIssueUnreadableMetaFailsClosedIntoRepair(t *testing.T) {
+	g := graphFromYAML(t, prFromIssueSpec(t))
 	scripts := &workflowRunner{
 		t:                 t,
 		repairVerdict:     "pass",
@@ -368,7 +368,7 @@ func TestShippedPrFromBeadUnreadableMetaFailsClosedIntoRepair(t *testing.T) {
 		Graph:        g,
 		Params:       map[string]any{"issue": "yaah-test", "branch": ""},
 		Runner:       env.Runner,
-		Calls:        prFromBeadCalls(t),
+		Calls:        prFromIssueCalls(t),
 		Retained:     env,
 		ArtifactRoot: artifacts,
 	})
@@ -388,18 +388,18 @@ func TestShippedPrFromBeadUnreadableMetaFailsClosedIntoRepair(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(env.RepoPath, "change-1.txt")); err != nil {
 		t.Errorf("the repaired change did not land after recovery: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(artifacts, "artifacts", "pr-from-bead.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(artifacts, "artifacts", "pr-from-issue.md")); err != nil {
 		t.Errorf("the recovered run wrote no PR report: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(artifacts, "artifacts", "pr-from-bead-review-failed.md")); err == nil {
+	if _, err := os.Stat(filepath.Join(artifacts, "artifacts", "pr-from-issue-review-failed.md")); err == nil {
 		t.Error("the abandon arm ran on a fail-closed gate; it must not")
 	}
 }
 
-// TestShippedPrFromBeadQualityFailureSkipsPR proves that a failed final
+// TestShippedPrFromIssueQualityFailureSkipsPR proves that a failed final
 // recheck is a routing decision, not cosmetic JSON: neither arm may push or
 // open a PR after the bounded quality repair still fails.
-func TestShippedPrFromBeadQualityFailureSkipsPR(t *testing.T) {
+func TestShippedPrFromIssueQualityFailureSkipsPR(t *testing.T) {
 	cases := []struct {
 		name          string
 		reviewVerdict string
@@ -414,7 +414,7 @@ func TestShippedPrFromBeadQualityFailureSkipsPR(t *testing.T) {
 			gate:          "steps.gate_recheck",
 			wantRoute:     "steps.quality_failed",
 			openPR:        "steps.open_pr",
-			artifact:      "pr-from-bead-quality-failed.md",
+			artifact:      "pr-from-issue-quality-failed.md",
 		},
 		{
 			name:          "review repair pass",
@@ -422,12 +422,12 @@ func TestShippedPrFromBeadQualityFailureSkipsPR(t *testing.T) {
 			gate:          "steps.gate_repair_recheck",
 			wantRoute:     "steps.review_repair_quality_failed",
 			openPR:        "steps.open_pr_review_repair",
-			artifact:      "pr-from-bead-review-repair-quality-failed.md",
+			artifact:      "pr-from-issue-review-repair-quality-failed.md",
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			g := graphFromYAML(t, prFromBeadSpec(t))
+			g := graphFromYAML(t, prFromIssueSpec(t))
 			scripts := &workflowRunner{t: t, verdict: tc.reviewVerdict, repairVerdict: "pass", qualityVerdict: "fail"}
 			env := retainedEnv(t, scripts.run)
 
@@ -436,7 +436,7 @@ func TestShippedPrFromBeadQualityFailureSkipsPR(t *testing.T) {
 				Graph:        g,
 				Params:       map[string]any{"issue": "yaah-test", "branch": ""},
 				Runner:       env.Runner,
-				Calls:        prFromBeadCalls(t),
+				Calls:        prFromIssueCalls(t),
 				Retained:     env,
 				ArtifactRoot: artifacts,
 			})
@@ -460,19 +460,19 @@ func TestShippedPrFromBeadQualityFailureSkipsPR(t *testing.T) {
 			if !strings.Contains(string(body), "Quality gates still failing") || !strings.Contains(string(body), "no PR was opened") {
 				t.Errorf("quality artifact does not state the outcome:\n%s", body)
 			}
-			if _, err := os.Stat(filepath.Join(artifacts, "artifacts", "pr-from-bead.md")); err == nil {
+			if _, err := os.Stat(filepath.Join(artifacts, "artifacts", "pr-from-issue.md")); err == nil {
 				t.Error("a failed final recheck wrote the PR report")
 			}
 		})
 	}
 }
 
-// TestShippedPrFromBeadUnreadableRepairMetaReleases pins the re-review bound
+// TestShippedPrFromIssueUnreadableRepairMetaReleases pins the re-review bound
 // separately: an unreadable meta answer on the REPAIR panel fails the gate
 // closed into the final release, so neither proposal is applied and the
 // recovery artifact states the outcome.
-func TestShippedPrFromBeadUnreadableRepairMetaReleases(t *testing.T) {
-	g := graphFromYAML(t, prFromBeadSpec(t))
+func TestShippedPrFromIssueUnreadableRepairMetaReleases(t *testing.T) {
+	g := graphFromYAML(t, prFromIssueSpec(t))
 	scripts := &workflowRunner{
 		t:                  t,
 		verdict:            "fail",
@@ -485,7 +485,7 @@ func TestShippedPrFromBeadUnreadableRepairMetaReleases(t *testing.T) {
 		Graph:        g,
 		Params:       map[string]any{"issue": "yaah-test", "branch": ""},
 		Runner:       env.Runner,
-		Calls:        prFromBeadCalls(t),
+		Calls:        prFromIssueCalls(t),
 		Retained:     env,
 		ArtifactRoot: t.TempDir(),
 	})

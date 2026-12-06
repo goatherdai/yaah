@@ -389,8 +389,8 @@ func TestAggregateBodyIncludeDiffReachesThePrompt(t *testing.T) {
 }
 
 // TestShippedCodeReviewPanelFoldSeesTheDiff pins the SHIPPED panel document
-// (workflows/code-review-panel.yaml), the way pr_from_bead_test.go pins
-// pr-from-bead: the meta_review aggregate's delegate body must declare
+// (workflows/code-review-panel.yaml), the way pr_from_issue_test.go pins
+// pr-from-issue: the meta_review aggregate's delegate body must declare
 // include_diff, and it must be the SAME binding its five passes use. The fold
 // is the one node told to verify a blocking claim, so it is the one node that
 // must be shown the change; an edit that drops the declaration fails here
