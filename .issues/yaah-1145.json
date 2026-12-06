@@ -1,0 +1,15 @@
+{
+  "id": "yaah-1145",
+  "title": "sqlite-vec (vec0) index for memory semantic search, replacing the in-Go brute-force scan",
+  "description": "# Replace the in-Go brute-force vector scan with a bundled sqlite-vec (vec0) index for memory search\n\nSemantic memory search currently embeds the query, then scans every `memory` row with a non-null `embedding` BLOB and computes cosine similarity in Go (`internal/memory/memory_vector.go`, `SearchMemoryVectorScopedDiag`). That is correct and fast at current scale, but it hand-rolls an O(N) scan and duplicates what a vector index should provide.\n\n`modernc.org/sqlite` (already a direct dependency, pinned v1.53.0) bundles `sqlite-vec` as the `modernc.org/sqlite/vec` subpackage — a CGo-free `vec0` virtual table for vector search inside the existing SQLite file. A single blank import auto-installs it via `sqlite3_auto_extension`. This keeps SQLite as the single source of truth while delegating the cosine scan to the DB: no external process, no CGo, no new storage engine.\n\nThis is greenfield: no existing DB data needs migrating; installs may nuke `state.db`.\n\nScope: memory (`memory_search` path) only. Message vector search (`SearchMessagesVector`) is an explicit follow-up, not part of this bead.\n\nWhy now: the spike (see Notes) de-risked every unknown — the extension is present at the pinned version, `EncodeEmbedding` is directly compatible, and `vec0` cosine distance equals `1 - CosineSimilarity` exactly. Remaining work is plumbing, with the dimension-pinning flow (see Design) as the only real design point.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:22:03.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-22T23:39:09.000000000Z",
+  "closed_at": "2026-11-22T23:39:09.000000000Z",
+  "close_reason": "Implemented: vec0 memory_vec table mirrored from BLOB embeddings with dimension-stamped rebuild/reconcile (internal/memory/vec.go, memory_vector.go).",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/277",
+  "labels": ["embeddings","memory","no-cgo"]
+}

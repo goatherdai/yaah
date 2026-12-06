@@ -1,0 +1,22 @@
+{
+  "id": "yaah-1146",
+  "title": "wake: cap poll intervals per source (file/http 30s backoff is too coarse)",
+  "description": "Adaptive backoff tops out at 30s for every source, so a cheap file or health check can be 30s late. Give each source its own ceiling (e.g. file 5s, http 15s, command/process 30s) or replace the per-watch goroutines with one timer wheel once the watch cap grows. Add a fake clock (Now + timer factory) while touching this so tests do not sleep in real time.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:22:03.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-12-01T16:55:05.000000000Z",
+  "closed_at": "2026-12-01T16:55:05.000000000Z",
+  "close_reason": "Landed on main: per-source backoff ceilings (file 5s, http 15s, command/process 30s — internal/wake/spec.go MaxIntervalFor) plus the Clock/Timer seam for fake-time tests (internal/wake/clock.go) — commit 066d6f12. Verified at 9741f787.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/278",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:28.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-6yy5",
+      "type": "parent"
+    }
+  ]
+}

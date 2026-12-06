@@ -1,0 +1,16 @@
+{
+  "id": "yaah-70ay",
+  "title": "EPIC: collapse duplicated components into single testable units (2026-11-28 audit)",
+  "description": "Read-only architecture audit (2026-11-28) found the same concept implemented independently across many packages. This epic tracks collapsing each into one owner with a single table-driven test suite, migrating every caller, and adding drift guards. Explicitly out of scope: internal/pubsub, internal/control, internal/agent/events and SSE view delivery (the messaging consolidation handled separately). Source findings are evidenced by exact file:line locations in each of 16 child beads. No code was changed by the audit.",
+  "acceptance_criteria": "Every child closed; each named concept has exactly one implementation; a guard test prevents reintroduction; gofmt, go vet, staticcheck, and go test ./... clean.",
+  "notes": "PR plan: 23 PRs, 3720 min (~62h) across 16 beads. Phase 1 - leaf units and highest-risk (8 PRs): .1 ACP request lifecycle, .2a textclip package+tests, .3 jsonobject, .4 Anthropic translation, .5 Usage.Accumulate, .6 response finalization, .14 stripCalls, .9 bounded join. Phase 2 - caller migrations and protocol seams (8 PRs): .2b textclip caller sweep, .7 pure helpers (2), .8 jsonrpc, .15 mutating classifier, .10 MCP repeats, .11 wake poll, .13 part 1. Phase 3 - larger sweeps (7 PRs): .12 memory twins (2), .13 part 2, .16 CLI helpers (4). Review/merge latency is not included in the estimate.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "epic",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T18:12:25.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T18:13:31.000000000Z",
+  "labels": ["architecture","dedup","refactor"],
+  "estimated_minutes": 3720
+}

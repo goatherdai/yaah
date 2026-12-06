@@ -1,0 +1,20 @@
+{
+  "id": "yaah-1104",
+  "title": "ACP: ID-addressed compaction updates (compaction_update + compaction_summary_chunk)",
+  "description": "Compaction currently renders as text lines ('[compacting ...]' / '[compacted ...]', internal/acp/view.go:145-157; explicitly deferred as Tier 3 at view.go:151-153). The spec has ID-addressed compaction_update + compaction_summary_chunk session/update variants, gated on clientCapabilities.session.compaction (live AND replay). Emit these when the client advertises the cap; keep the text lines as fallback. CompactionDoneEvent has 4 unused fields (Method, ElapsedSeconds, IneffectiveNote, Budget) that can enrich the update. Acceptance: with the cap advertised, Zed shows a compaction card that gets patched on completion; without it, current text behaviour stands.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:20:24.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:09:58.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/45",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:10.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1107",
+      "type": "parent"
+    }
+  ]
+}

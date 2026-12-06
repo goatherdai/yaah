@@ -1,0 +1,23 @@
+{
+  "id": "yaah-70ay.12",
+  "title": "memory: parameterize embedding/vec0 twins and SQL projections",
+  "description": "Seven paired implementations do the same thing for memory atoms and messages: EmbedMemoryAsync/embedMessageAsync (memory_crud.go:68-102, message_repo.go:60-94), ReembedStaleEmbeddings/ReembedStaleMessageEmbeddings (memory_vector.go:89-165, message_repo.go:350-420), ReconcileEmbeddings/ReconcileMessageEmbeddings (memory_vector.go:523-575, message_repo.go:426-475), mirrorVec/mirrorMessageVec and searchVecIndex/searchMessagesVecIndex (vec.go:199-378). Column lists and Scan destinations are also duplicated for sessions (session_repo.go:68-112), messages (message_repo.go:155-217), memory (memory_crud.go:144-271) and six workflow readers (workflow_run_repo.go:334-448). Introduce an unexported embeddingStore spec and generic scanRows/scanOne helpers; public methods become thin wrappers preserving their distinct OTel operation labels.",
+  "acceptance_criteria": "Both table pairs pass the same spec-driven tests in a temp SQLite DB: NULL embedding to BLOB plus vec0 row, stale width repair, crash-between-BLOB-and-mirror reconciliation, and KNN score inversion versus brute force; GetSession equals the matching ListSessions element and GetMessages equals SearchMessages; column and scan-argument counts asserted at compile time. Two PRs, one for the embedding store and one for the projection helpers.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T18:12:39.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T18:12:39.000000000Z",
+  "labels": ["architecture","dedup","memory","refactor"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T18:12:39.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-70ay",
+      "type": "parent"
+    }
+  ],
+  "estimated_minutes": 480
+}

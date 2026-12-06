@@ -1,0 +1,43 @@
+{
+  "id": "yaah-aamw",
+  "title": "Fix pre-existing internal/tui test-harness data races under -race",
+  "description": "Pre-existing on origin/main (verified at e3113465: 26 race warnings, ~11 failing tests per run, timing-dependent set): test goroutines write the transcript/app model directly (AddPrompt/appendMessage/buildUI) while the refresh/drain goroutine paints it; tview globals race under concurrent app construction. Affected examples: TestDoneEventSweepsStuckToolBlocks, TestGlobalInputCapture_EscapeLeavesLayeredViewsAlone, TestRefreshImmediateWhenRenderFast, TestRequestStopEchoesAndFires, TestSuggestionLine_NoColorUsesMarker, TestThrottleAdaptsToRenderCost. Fix pattern proven in compaction_display_test.go (yaah-i8a8 round 2): seed via ui.queueUpdateCritical + channel barrier so writes serialize with the UI loop. CI does not run -race on this package, so it is invisible there.",
+  "acceptance_criteria": "go test -race ./internal/tui/ -count=3 passes clean; no production behavior change.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T03:29:02.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T20:45:07.000000000Z",
+  "started_at": "2026-12-01T19:06:21.000000000Z",
+  "closed_at": "2026-12-01T20:45:07.000000000Z",
+  "close_reason": "Merged PR #610 squash 04d76b5c. Test-only fix for pre-existing internal/tui test-harness data races under -race: drainUIEvents joins consumer at cleanup; onUI serializes model writes via queueUpdateCritical + channel barrier; saturate release idempotent/non-fatal at cleanup; done-wins drain; final stop assertions waited. Internal review + Robin r1/r2 fixed (two-cycle policy). Acceptance: go test -race ./internal/tui/ -count=3 clean (894/894); build/staticcheck/vet clean; CI ubuntu/windows/macos green.",
+  "comments": [
+    {
+      "id": "d7ed2f73-dc59-5dfe-ab1a-67b8773d5a66",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented via developer subagent + internal code-review round, PR #610 (commits 3ee045a8 + review fixes 36aa8e87). Fix: drainUIEvents joins the consumer at t.Cleanup (kills the cross-test tview.Styles straggler); onUI runs model writes on the UI loop via queueUpdateCritical + channel barrier (the proven seedCompactionConversation pattern); saturate release idempotent at cleanup. Review F1 (Medium): removed five defer stop() (defers ran before the release cleanup, wedging a failing drop test) — newQueuedApp registers join via cleanup only + bounded 2s join; verified an injected parked failure fails in 0.013s not a hang. F2 (Low): onUI checks enqueue result + honest doc. F3 (collapse duplicate barrier idiom) left as follow-on polish. Acceptance met: go test -race ./internal/tui/ -count=3 clean (894/894, verified repeatedly); build/staticcheck/vet clean; test-only no production change. /robin r1 requested; watches armed. Awaiting owner merge release.",
+      "created_at": "2026-12-01T19:29:01.000000000Z"
+    },
+    {
+      "id": "28854a9e-e79c-578a-8d4c-13cd26d8b73f",
+      "author": "Gregory Buchenberger",
+      "text": "Robin r2 (final cycle) addressed in 776cc048. Medium was a real defect introduced by the r1 done-wins drain: two fire-and-forget final queueUpdate assertions in stop_test.go could be dropped at cleanup; both now ride onUI (blocked until run). Audited package — all other assertion-bearing queueUpdates are channel-waited. Low: documented the blocking-event release-before-join contract on startDrainUIEvents. Acceptance re-verified: -race -count=3 clean (894/894), staticcheck/vet clean, test-only. Prior macos check was cancelled/zero-steps (runner infra flake); fresh CI running on 776cc048. Commit chain 3ee045a8 -> 36aa8e87 -> 33729c49 -> 776cc048. No r3 per two-cycle policy; merge-readiness goes to owner once CI green.",
+      "created_at": "2026-12-01T19:58:43.000000000Z"
+    },
+    {
+      "id": "7983c9de-3fa3-58a7-a7c6-1893760f4920",
+      "author": "Gregory Buchenberger",
+      "text": "CI on final head 776cc048: ubuntu + windows PASS consistently. macos runner is persistently unavailable — cancelled with zero steps three consecutive times (original + two reruns), each at the 15m queue timeout; this is infra, not a test failure (matches the #608 macos flake precedent). Third rerun armed (watch ci-610-r4). All review work complete (r1+r2 fixed, two-cycle policy exhausted); acceptance -race -count=3 clean. Merge-readiness goes to owner; macos infra caveat noted.",
+      "created_at": "2026-12-01T20:29:12.000000000Z"
+    },
+    {
+      "id": "561fb601-6412-5fce-a670-bdd00a0b8157",
+      "author": "Gregory Buchenberger",
+      "text": "CI fully green on final head 776cc048: macos PASS (5m29s, 12 steps) on the third rerun, ubuntu PASS, windows PASS. The earlier macos failures were confirmed runner-availability infra (cancelled/zero-steps). PR #610 fully merge-ready: two-cycle review exhausted (r1+r2 fixed), acceptance -race -count=3 clean (894/894), staticcheck/vet clean, test-only. Awaiting owner merge release.",
+      "created_at": "2026-12-01T20:35:11.000000000Z"
+    }
+  ]
+}

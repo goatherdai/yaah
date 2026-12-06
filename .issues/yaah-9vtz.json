@@ -1,0 +1,13 @@
+{
+  "id": "yaah-9vtz",
+  "title": "x",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-11-25T00:13:30.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-11-26T21:08:27.000000000Z",
+  "closed_at": "2026-11-26T21:08:27.000000000Z",
+  "close_reason": "Empty placeholder bead: title 'x', no description, created 2026-11-25. Unidentifiable - closing as junk (re-file with a real title if this was intended work)."
+}

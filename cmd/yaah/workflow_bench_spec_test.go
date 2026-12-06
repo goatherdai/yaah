@@ -318,7 +318,7 @@ func TestReadySpecsValidate(t *testing.T) {
 		t.Fatalf("no ready workflow specs found under %s", wfReadyDir)
 	}
 	sort.Strings(paths)
-	// Specs with call nodes (pr-from-bead → code-review-panel) resolve against
+	// Specs with call nodes (pr-from-issue → code-review-panel) resolve against
 	// the shipped workflows directory, exactly as
 	// `yaah workflow run --workflow-root workflows` does.
 	readyCalls, err := registry.Open(wfReadyDir)

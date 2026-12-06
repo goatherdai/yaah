@@ -1,0 +1,34 @@
+{
+  "id": "yaah-u8pf",
+  "title": "tui: render reasoning as a tool-like block (brain icon, chevron→check, themeable color, spaced, default-zoom)",
+  "description": "Reasoning currently renders in the dialog/transcript pane as a lolcat (rainbow) colored \"Reasoning...\" line with a solid chevron, gated behind its own zoom level / Ctrl+R toggle. The owner wants reasoning to render as a first-class tool-like block instead:\n\n- While reasoning is in progress: show a FULL chevron (the running ▶ indicator tools use), not a static/solid chevron.\n- When the reasoning phase finishes: show a ✓ completed check, exactly as a Done tool does.\n- Use a BRAIN icon for the reasoning block.\n- NOT lolcat/rainbow colored: use a single themeable color resolved from the theme, like other tools (theme.ToolHex / ColorTag path).\n- The reasoning \"tool\" header line must be separated by a blank row from the previous and following tool blocks so it stands out (prominent spacing).\n- The reasoning tool header must appear at the DEFAULT zoom level (LevelSummary / level 1). There must NOT be a separate zoom level dedicated solely to revealing the reasoning block. (Full reasoning BODY content can still follow the normal detail ladder, but the block's presence/header is default-level, not a special level.)\n\nRelates to Stage C live reasoning (yaah-ztz5, PR #621) and the zoom epic yaah-74ff. Touches internal/tui/components/reasoning/reasoning.go (render + color), internal/tui/reasoning_live.go (live block lifecycle: running -> settled chevron/check), and the transcript layout/spacing + zoom gating so the header is default-level. Coordinate with D2 (yaah-330r) which handles full reasoning body at L4 — this bead is about the tool-like header/status/spacing/default-visibility, not the L4 body cap.",
+  "acceptance_criteria": "Painted-cell assertions: (1) running reasoning paints a full chevron + brain icon, no rainbow/lolcat tags; (2) settled reasoning paints ✓ like a Done tool; (3) the header color resolves from the theme (themeable, single color); (4) a blank separator row precedes and follows the reasoning block relative to adjacent tool blocks; (5) the reasoning header line is painted at the default zoom level (LevelSummary) with no dedicated reasoning-only level; (6) Ctrl+R still toggles the reasoning body. Full module suite green; L0-L3 tool rendering unchanged.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-02T05:26:36.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T07:06:19.000000000Z",
+  "started_at": "2026-12-02T05:28:53.000000000Z",
+  "closed_at": "2026-12-02T07:06:19.000000000Z",
+  "close_reason": "Shipped: PR #632 squash-merged (37bda933). Reasoning rendered as a tool-like block (⟳/✓/✗/⊘ glyphs, brain icon, themeable color, single blank separator, default-zoom header, borderless body) + turn-end recovery sweep.",
+  "labels": ["reasoning","tui","zoom"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-02T05:26:45.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-74ff",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "271bc58b-b572-5626-864b-75384d1cef04",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented on branch feat/tui-reasoning-toolblock-u8pf (commits 964477e3 + 9e830359). All six owner requirements done: ▶ running / ✓ settled (two-state reasoning.State, idempotent Finish, settled at phase seal + turn-end SweepRunningReasoning recovery seam), brain icon 🧠, single themeable color (new theme key 'reasoning'/ReasoningHex, lolcat removed), blank separator rows before/after, header at default LevelSummary (no reasoning-only level; body follows toggle/detail), borderless expanded body. Internal code-review: no blockers; 3 MEDIUM + 3 LOW findings fixed (ladder docs in 5 surfaces, theme-key doc, turn-end sweep, text-neighbour separator test, single state constructor, sibling-header consistency test). Full module suite green (103 packages), vet + staticcheck clean. Awaiting owner go-ahead to open PR.",
+      "created_at": "2026-12-02T05:53:46.000000000Z"
+    }
+  ]
+}

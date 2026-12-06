@@ -1,0 +1,29 @@
+{
+  "id": "yaah-movn",
+  "title": "tui: honest reconciliation for tool blocks — count queue drops, tolerate end-before-start, sweep only the truly unsettled (yaah-77f1 child 2)",
+  "description": "Slice A, child 2 of yaah-77f1. The Done-event sweep added in #455 (yaah-ebhe) is a reasonable safety net, but today it converts several different failures into one plausible state, and its label (\"no result was delivered\") is false for some of them.\n\nChange:\n1. Honor the queue result. The ToolStart / ToolEnd handlers in internal/tui/proxy.go ignore what the UI queue returns; when an update is not scheduled (dropped under saturation, internal/tui/event_queue.go), count it as dropped_start / dropped_end instead of letting the block run until the sweep stamps it Interrupted. The return semantics must be read from event_queue.go, not assumed.\n2. Tolerate end before start. The direct-fallback path can apply an end ahead of an earlier queued start. Keep a small bounded stash of unmatched ends; AddToolStart for a stashed id creates the block already settled, with the stashed duration. The stash is cleared when the sweep runs.\n3. Keep SweepRunningTools as the safety net; it should now fire only for calls whose end never arrived. Orphan kinds become unmatched_end, dropped_start, dropped_end, duplicate_end, late_end, swept; update the metric description in internal/observability/metrics.go.\n\nTests: a dropped end is counted as dropped_end and not as swept; end then start yields one settled block and nothing left Running; the stash is bounded and cleared by the sweep. If the queue cannot be saturated deterministically in a unit test, say so in the report rather than faking it.\n\nOut of scope: reconciling against the run's executed-call set (needs engine fields; slice B), rendering changes.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T07:22:28.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T20:14:42.000000000Z",
+  "closed_at": "2026-11-28T20:14:42.000000000Z",
+  "close_reason": "Landed as #469 (drop accounting, end-before-start via the per-turn ledger stash from #471, narrowed sweep with all orphan kinds) and #471 (ledger); orphan kinds and metrics descriptions verified in internal/tui/blocks.go and internal/observability/metrics.go, covered by tool_drop_test.go.",
+  "labels": ["harness","observability","tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T07:22:47.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-77f1",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-28T07:22:47.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-do2y",
+      "type": "related"
+    }
+  ]
+}

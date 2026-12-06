@@ -1,0 +1,24 @@
+{
+  "id": "yaah-q46v",
+  "title": "Pre-existing data race in mcp client dispatch (TestClient_callHonoursContextDeadline)",
+  "description": "During the yaah-2qoy/ob9p bundle gate, `go test -race ./internal/mcp/ -run TestClient_callHonoursContextDeadline` fails deterministically with a data race in internal/mcp/client.go:136/146 against client_dispatch_test.go:55/167-168 (\"race detected during execution of test\"). Reproduced on the clean base ba61a7ee with the bundle stashed, so it is pre-existing and unrelated to the TUI/web nit bundle. Needs a real fix to the client dispatch synchronization (not a test tweak).",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T16:01:00.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T18:12:58.000000000Z",
+  "started_at": "2026-12-01T16:51:33.000000000Z",
+  "closed_at": "2026-12-01T18:12:58.000000000Z",
+  "close_reason": "Shipped in PR #608 (squash 0020ed4c): removed the mcp test's redundant double-Start (the real data race + subprocess leak). internal/mcp green under -race.",
+  "comments": [
+    {
+      "id": "cebea09b-dc96-5327-a936-a53326ae8678",
+      "author": "Gregory Buchenberger",
+      "text": "Diagnosed: the race is test-induced double-initialization, not a production synchronization defect. fakeServer() already starts the subprocess + readLoop (reading c.reader); TestClient_callHonoursContextDeadline was the ONLY test that additionally called c.Start(), which reassigns c.reader/c.writer under the running readLoop (the reported write@client.go:136 vs read@:146) and leaks a second subprocess. Production calls Start exactly once (tools.go:120), and the go-statement happens-before edge makes the single-start path race-free. Fix: removed the redundant c.Start() call so the test uses fakeServer's already-started client, matching the interleave/paginate tests. This corrects the earlier 'not a test tweak' hypothesis — fixing the API misuse IS the real fix, not silencing the detector. internal/mcp 38/38 pass under -race.",
+      "created_at": "2026-12-01T16:53:29.000000000Z"
+    }
+  ]
+}

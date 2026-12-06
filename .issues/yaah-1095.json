@@ -1,0 +1,23 @@
+{
+  "id": "yaah-1095",
+  "title": "refactor: split internal/memory/memory.go (1312 lines) by concern",
+  "description": "memory.go is 1312 lines / 47KB holding DDL (CREATE TABLEs at 300-435), migrations, atom CRUD, FTS query sanitising, supersession (SupersedeMemory at :1044, SupersededBy at :1154) and promotion (PromoteMemory at :1167); skill_repo.go and trace_owner_repo.go sit beside it. Split into schema.go / migrate.go / memory_crud.go / memory_lifecycle.go within the same package. Zero API churn; every memory change currently touches a god-file.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:20:19.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-12-02T18:04:16.000000000Z",
+  "closed_at": "2026-12-02T18:04:16.000000000Z",
+  "close_reason": "Completed by e80e79ef: memory.go split into schema/migrate/memory_crud/memory_lifecycle/memory_search/memory_vector; migrate() extracted",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/54",
+  "labels": ["modularization"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:15.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914",
+      "type": "parent"
+    }
+  ]
+}

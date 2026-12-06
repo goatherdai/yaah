@@ -1,0 +1,24 @@
+{
+  "id": "yaah-fhot",
+  "title": "tui zoom: drop level 4 — full reasoning always visible, full bounded tool output at LevelFull (ladder 0–3)",
+  "description": "Owner decision (supersedes D2 yaah-330r): the zoom ladder keeps levels 0–3 and DROPS level 4 ('everything'). Full-fidelity content becomes normal behavior of the lower rungs instead of a top-rung gate:\n\n- Reasoning is ALWAYS visible in full: the reasoning body paints at every rung that shows the block (summary/default and up), not gated at detail. Remove the LevelDetail gate on reasoning.Block.ShowsBody (body shows whenever the block is not suppressed). L0 still suppresses the whole item.\n- Tools ALWAYS show all output: an expanded tool block (LevelFull / manual Ctrl+T) paints the FULL bounded spool result with a show-more marker — the D1 spool reader becomes the default expanded-result path, gated at LevelFull instead of LevelEverything. Bounded per-item (SpoolMaxLines/SpoolLineRunes + show-more) so a multi-MB result cannot freeze the pane; no level-4 gate.\n- Remove colors.LevelEverything: ladder is 0 output / 1 summary / 2 detail / 3 full. ClampLevel caps at 3; :zoom accepts 0..3 (4 refused or clamped); ui.zoom persists 0..3 and clamps >3 on read; Ctrl+G/Ctrl+N step within 0..3. Update the info pane Zoom row, LevelName, docs, config template, and all tests that reference level 4 / 'everything'.\n\nTool ARGS keep their existing bounded behavior (the owner's 'all output' refers to results); uncapped args (old D2 part A) and L4 event lines (old D2 part C) are dropped with the rung. Full reasoning bodies (old D2 part B) are satisfied by making the body always visible.\n\nTouches: internal/tui/colors/colors.go (ladder/ClampLevel/LevelName), components/reasoning/reasoning.go (ShowsBody), components/toolblock/toolblock.go (result full gate LevelFull), internal/tui/spool.go + blocks.go (spool read gate), zoom.go (:zoom range), internal/config/ui.go + create.go (clamp/template), cmd/yaah/tui.go + tui_zoom_test.go (persistence), info pane Zoom row, docs, and the many zoom/spool/reasoning tests.",
+  "acceptance_criteria": "Painted-cell assertions: (1) colors ladder is 0..3, LevelEverything removed, ClampLevel caps at 3, :zoom 4 refused/clamped, ui.zoom>3 clamps on read; (2) a reasoning block paints its FULL body at the default summary rung (and every rung that shows it), not gated at detail; (3) an expanded tool block (LevelFull or manual toggle) paints the full bounded spool result with a show-more marker — no L4 gate; (4) the spool read triggers at LevelFull, not LevelEverything; (5) L0 still suppresses blocks; (6) no surface references level 4 / 'everything'. Docs + config template + persistence tests updated. Full module suite green.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-02T07:34:13.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T08:24:46.000000000Z",
+  "closed_at": "2026-12-02T08:24:46.000000000Z",
+  "close_reason": "Shipped via PR #635 (squash 11adb3a0). Zoom ladder is 0-3: 0 output, 1 summary (tool stubs + reasoning header), 2 detail (+ full reasoning bodies), 3 full (+ expanded tool args/truncated results). Rung 4 retired; D1 spool engine kept dormant. Reasoning gating restored to header-at-summary/body-at-detail. Two Robin cycles (LOW-only, all addressed); CI 3/3 green; full module suite 103 packages green.",
+  "labels": ["tui","zoom"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-02T07:34:22.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-74ff",
+      "type": "related"
+    }
+  ]
+}

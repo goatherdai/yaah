@@ -1,14 +1,14 @@
 # dev-issue — the standard development workflow for one backlog issue.
 #
 # This file IS the dispatcher: `yaah workflow run dev-issue
-# --param issue=<bead id or task statement>` carries one issue from triage to a
+# --param issue=<issue id or task statement>` carries one issue from triage to a
 # landed, gate-clean change. It composes only verified v1 primitives (the same
 # shapes as internal/workflow/spec/testdata/valid/bounded_repair.yaml and
 # fanout_settle.yaml).
 #
-# Worked example — the append-tool bead (P1, file-tools). The orchestrator
-# resolves the bead once host-side, then runs:
-#   bd show yaah-1794425741925-143-80217852 | Out-File -Encoding utf8 .scratch\issue-143.md
+# Worked example — the append-tool issue (P1, file-tools). The orchestrator
+# resolves the issue once host-side, then runs:
+#   bleat show yaah-1794425741925-143-80217852 --json | Out-File -Encoding utf8 .scratch\issue-143.md
 #   .\yaah.exe workflow run dev-issue `
 #     --param issue=yaah-1794425741925-143-80217852 `
 #     --param issue_file=.scratch\issue-143.md
@@ -17,20 +17,20 @@
 #
 # Honesty notes, so nobody has to rediscover them:
 # - The workflow lands changes on the tree but does NOT commit, push, close
-#   the bead, or open a PR. Those stay human/agent decisions after `report`
-#   (conservative git + beads policy).
+#   the issue, or open a PR. Those stay human/agent decisions after `report`
+#   (conservative git policy).
 # - Params feed templates only, never graph bounds (max_iterations is a
 #   literal by design).
 # - `continue_from` is not used in the repair round: a proposal settles exactly
 #   once, so after `land` applies it, repair re-proposes from the current tree
 #   (which already contains the landed change) instead of forking a consumed
 #   proposal.
-# - Orchestrator-first bead resolution: the orchestrator (host-side, one
-#   cheap `bd show`) resolves the issue text before the run and hands it to
+# - Orchestrator-first issue resolution: the orchestrator (host-side, one
+#   cheap `bleat show`) resolves the issue text before the run and hands it to
 #   the brief step via --param issue_file; sub-agents never pay for text
 #   recovery. issue_file is optional — when empty, the brief step resolves
-#   the text itself (bd show, then ~/.yaah/hooks/sess-*.jsonl; this repo
-#   exports .beads/issues.jsonl passively — export.auto is true).
+#   the text itself (bleat show --json, or read .issues/<id>.json
+#   directly — issues are git-tracked files).
 
 apiVersion: yaah.workflow/v1
 kind: Workflow
@@ -72,8 +72,8 @@ spec:
         The orchestrator resolved the issue text ahead of you: read the file
         at "{{ params.issue_file }}" (if non-empty) and treat its contents as
         the canonical issue text. Only if that path is empty or unreadable,
-        resolve the text yourself: run `bd show <id>` (local, no network), or
-        search ~/.yaah/hooks/sess-*.jsonl for the id.
+        resolve the text yourself: run `bleat show <id> --json` (local, no
+        network), or read `.issues/<id>.json` directly.
         Survey the relevant code under cmd/ and internal/ before writing
         anything.
         Return JSON only:
@@ -211,5 +211,5 @@ spec:
       value: |
         Issue {{ params.issue }}: landed {{ steps.land.output.settled }} proposal(s);
         repair (one bounded round): {{ steps.recheck.output }}.
-        Still human: review the diff, close the bead with evidence (bd close <id>
+        Still human: review the diff, close the issue with evidence (bleat close <id>
         --reason "..."), commit and push only on request.

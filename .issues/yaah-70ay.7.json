@@ -1,0 +1,23 @@
+{
+  "id": "yaah-70ay.7",
+  "title": "helpers: collapse byte-identical pure helper functions",
+  "description": "Exact duplicates found by mechanical clone scan: resolveProviderName at internal/doctor/checks.go:850 and cmd/yaah/provider_resolve.go:144 (23 identical lines); templateText at internal/workflow/validate/authority.go:684 and cmd/yaah/workflow_dag.go:311; normalizeNumber and normalizeFloat at internal/workflow/spec/canonical.go:108 and internal/workflow/ir/serialize.go:121 (drift here changes spec hashes); humanBytes at cmd/yaah/janitor.go:292, cmd/yaah/recovery_report.go:55 (already missing the GiB tier) and internal/doctor/checks.go:1000; ExpandHomeDir at internal/tools/substrate/paths.go:10 and internal/config/load.go:891; and the binding-name rule repeated seven times in internal/workflow/exec/{gate,aggregate,select,emit,settle,fanout,loop}.go.",
+  "acceptance_criteria": "No duplicate function bodies remain for these helpers; workflow spec-hash goldens unchanged; byte formatter has one definition with all tiers; two PRs, split workflow-facing helpers from cmd/doctor-facing helpers.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T18:12:33.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T18:12:33.000000000Z",
+  "labels": ["architecture","dedup","helpers","refactor"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T18:12:33.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-70ay",
+      "type": "parent"
+    }
+  ],
+  "estimated_minutes": 240
+}

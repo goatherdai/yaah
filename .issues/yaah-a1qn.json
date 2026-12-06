@@ -1,0 +1,25 @@
+{
+  "id": "yaah-a1qn",
+  "title": "Review developer sub-agent timeouts and full-suite gates",
+  "description": "Two developer dispatches for yaah-1050.1.2 hit the 600s wall-clock cap at ~9m50s and ~9m56s, then lost their work at seal (see yaah-9nqf). The prompts asked the sub-agent to run `go test ./...`, `go vet ./...`, and staticcheck inside the dispatch; on this codebase the full suite alone takes minutes and pushed the agent past its budget. A third dispatch that explicitly delegated all full-suite gates to the parent succeeded.\n\nTwo coupled problems:\n1. Role budget: `delegate` clamps `timeout_seconds` at 600 and roles carry tuned `max_turns`/`max_iterations`/`timeout`. Need to inspect the developer role file and decide whether the default budget is too low for multi-file features, or whether 600s is the wrong ceiling for this class of work.\n2. Gate placement: sub-agents should NOT run full-suite gates — the parent is the quality gate and the dispatch world may be a worktree whose test results the parent does not trust anyway (see the stored rule about PR review test execution). The delegate prompt contract should say 'run only targeted package tests; parent runs full gates' by default.\n\nAcceptance: record the developer role's current effective budget (turns/iterations/timeout) and adjust with rationale; update the developer role prompt and/or delegate tool doc to steer sub-agents toward targeted tests only; verify a representative multi-file dispatch still lands within budget.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-23T20:45:55.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-23T20:56:10.000000000Z",
+  "started_at": "2026-11-23T20:55:33.000000000Z",
+  "closed_at": "2026-11-23T20:56:10.000000000Z",
+  "close_reason": "Closed via update",
+  "labels": ["dispatch","subagents"],
+  "comments": [
+    {
+      "id": "0df3b60f-de63-5b4c-911d-ff78bac4d8dd",
+      "author": "Gregory Buchenberger",
+      "text": "Review completed.\n\nEffective budgets: developer role (`internal/prompts/roles/developer.md`) declares max_iterations=100, max_turns=50, min_turns=6, timeout=900s. `delegate` hard-caps `timeout_seconds` at 600 (clampTimeoutSeconds in internal/tools/delegate.go) and the schema advertises 0–600, so the role's 900s is unreachable through delegate — the effective ceiling is 600s.\n\nDecision: do NOT raise the 600s cap. Extending the wall-clock window also extends the window in which the upstream seal failure (yaah-9nqf, goatherd-runtime/kernel) can destroy work, and the two observed timeouts were caused by full-suite gates, not by too-small a budget for the actual edits. The three dispatch attempts show the work itself lands well inside 600s once gates are removed.\n\nChanges landed: developer role body now carries an explicit \"Verification scope — parent runs the full gates\" section (targeted `go_test` on changed packages only; no `go test ./...`, `staticcheck ./...`, or repo-wide `go vet ./...` in a dispatch; report which targeted checks ran in `findings`). `DelegateTool` doc comment now states the same contract. No `go` code behavior changed — only role prompt and tool documentation. `gofmt -l`, `go build`, `go vet` on internal/tools and internal/prompts pass.\n\nAcceptance: current effective budget recorded + rationale above; prompt/doc steer sub-agents to targeted tests; the representative multi-file dispatch (third yaah-1050.1.2 attempt) already demonstrated a full edit set lands within budget when gates are parent-owned.",
+      "created_at": "2026-11-23T20:56:05.000000000Z"
+    }
+  ]
+}

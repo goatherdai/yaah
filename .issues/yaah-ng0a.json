@@ -1,0 +1,20 @@
+{
+  "id": "yaah-ng0a",
+  "title": "Design spike: worktree per sub-agent inside a container session (container-addressable git substrate)",
+  "description": "Residual 1 of yaah-04fp, the design doc's literal ask (§9): a worktree per sub-agent INSIDE the container. Design-first, large. git IS in the D5 image contract (tools/substrate/workspace_probe.go:145,208), so tool feasibility is not the blocker. Blockers: (1) goatherd-runtime's git backend shells out to HOST git (backend.go:63-88 exec.CommandContext with cmd.Dir) — no container-addressable git/worktree substrate exists; a new backend or container-scoped sandbox capability is needed. (2) retained_repo_path is a host path (config/load.go:296-299); the retained lane refuses container worlds for work units (retained.go:52-56). (3) copy-in refuses non-directory .git (workspace_bootstrap.go:59-63) and ships tracked+untracked-not-ignored only, so ignored content never crosses in; a per-sub-agent worktree must be created inside the image against the copied-in .git.\n\nPrefer the sibling-container-attachment bead first (existing machinery, medium); this spike is the fallback if the owner requires literal overlay parity or the sibling path's ownership proof fails. Owner decisions listed on that bead apply here too.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-05T22:29:16.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-05T22:29:16.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-12-05T22:29:39.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-04fp",
+      "type": "discovered-from"
+    }
+  ]
+}

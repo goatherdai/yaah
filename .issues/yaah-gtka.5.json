@@ -1,0 +1,20 @@
+{
+  "id": "yaah-gtka.5",
+  "title": "Amend ADR-001 for the replace-directive module model and placeholder fixes",
+  "description": "Update .scratch/adr/desktop.md (or its promoted docs/adr/ location): (1) section 1 switches from committed root go.work to the committed replace github.com/goatherdai/yaah => ../ model validated by the spike (repo .gitignore already ignores go.work); (2) replace the two https://github.com placeholders with github.com/goatherdai/yaah; (3) state the module-path requirement (github.com/goatherdai/yaah/desktop) for the internal-package rule; (4) note Wails v3.0.0's built-in updater pending the make-vs-buy spike; (5) mark section 1's go.work tree as optional dev convenience.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "chore",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-06T01:14:25.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T01:14:25.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-12-06T01:14:25.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-gtka",
+      "type": "parent"
+    }
+  ]
+}

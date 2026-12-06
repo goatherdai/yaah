@@ -1,0 +1,52 @@
+{
+  "id": "yaah-e5ef",
+  "title": "supervision: bound batch keeps advisory-rule routing armed after all jobs finish — auto-release on batch completion instead of requiring a final supervise call",
+  "description": "Session audit 2026-12-04: while a supervise batch is bound, session advisory-rule firings route through the batch queue, consumed ONLY by supervise calls. If the orchestrator stops ticking while workers are live — moves to other work, blocks via wait_for, or ends the turn — routing stays armed and firings wait in the 64-slot queue (newest dropped past that), never delivered. The docs prescribe 'call with no decisions until done is true', but nothing enforces it: this session blocked on wait_for job:bg-1 mid-batch for km2s and owed a final supervise call purely to release routing. A finished batch should not hold the rules path hostage.\n\nFix shape: auto-release batch binding (restore direct delivery) when every bound scope reaches a terminal state, mirroring what a done:true call does; keep the explicit final call working (idempotent). Consider a trace fact when auto-release happens so the orchestrator can see it. Edge: a batch whose jobs all finished but whose results were never read — auto-release must not drop the completion envelopes (they arrive via the job registry independently).",
+  "acceptance_criteria": "When every job in a bound supervise batch reaches a terminal state, advisory-rule routing reverts to direct delivery without requiring a final supervise call; a test pins the auto-release; the documented 'call until done' pattern still works; no change to intervention semantics while jobs are live.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T05:30:59.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-05T19:21:41.000000000Z",
+  "started_at": "2026-12-05T18:03:07.000000000Z",
+  "closed_at": "2026-12-05T19:21:41.000000000Z",
+  "close_reason": "Shipped: PR #666 squash-merged as a3172188. Supervise-batch advisory-rule routing auto-releases when the last worker finishes (registry finish hook → ScopeFinished → Settled → same releaseLocked as done:true); registry-first two-store read with verified happens-before ordering, fail-closed ScopeSet, honest queue-caveat docs. Both Robin rounds (2M+1L, 1M+1L) fixed and resolved; CI 3/3; host gates supervision 1234 / tools 1965 / cmd/yaah 906, race clean.",
+  "labels": ["dispatch","ergonomics","rules","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-04T05:31:22.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1058",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "71bdbd95-cc90-5ed4-92b2-5445729d822c",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented via subagents (developer → code-reviewer → fix developer), PR goatherdai/yaah#666 open on feat/supervise-batch-auto-release-e5ef (commits a40a681c base + 8c46f188 review fixes). Shape: run-registry finish hook (outside r.mu) → tool.ScopeFinished → Batch.Settled() → same releaseLocked a done:true uses. Settled = cached registry filter + fresh confirmation split across ScopeSetSource (DescendantSnapshot's pure parent walk) × registry live IDs — no trace reads on the teardown goroutine; full-snapshot fallback for sources that can't name scopes. Review: no HIGH, 2M+4L all fixed (queue-delivery doc overclaim, expensive hook read, compile assertion, TOCTOU sentence, DescendantSnapshot-level test, log wording). Host gates: supervision 1233, tools 1964 (+2 skip), cmd/yaah 906, build/vet/gofmt/-race clean. Deliberately out: no trace fact (slog.Info instead; Release-hook follow-on candidate), release does not flush the queued firings (documented, parity with done:true). Robin r1 auto-started; CI + robin watches armed.",
+      "created_at": "2026-12-05T18:25:29.000000000Z"
+    },
+    {
+      "id": "020d4e19-b7ac-59f2-a166-7417753e6e36",
+      "author": "Gregory Buchenberger",
+      "text": "PR #666 Robin round 1 (2M+1L, no HIGH) all addressed at head 1061da3b: M1 ScopeSet fail-closed (nil tree / empty caller now ok=false, both cases + blind-source fallback pinned); M2 agent-instructions.md queue-caveat parity with supervise.md (final call optional for routing, not for draining queued firings); L1 fallback cost documented at Settled + SetFinishHook, behavior kept deliberately (skipping auto-release would strand routing pre-e5ef). All 3 threads replied + resolved; /robin posted for round 2; watches ci-666-r2 + robin-666-r2 armed. CI was green 3/3 on the r1 head 8c46f188. Host gates at 1061da3b: supervision 1233, tools 1965 (+2 skip), build/vet/gofmt/-race clean.",
+      "created_at": "2026-12-05T18:42:35.000000000Z"
+    },
+    {
+      "id": "df292572-6258-5878-860a-fb25ad5a1c27",
+      "author": "Gregory Buchenberger",
+      "text": "PR #666 Robin round 2 (1M+1L, no HIGH) addressed at head 21233a66 — two-round budget now COMPLETE. M: Settled's two-store confirmation read order reversed to registry-first (dispatch tree-insert happens-before run registration, unregister happens-before deferred tree discard — verified at task_runner.go:202/266, dispatch_bridge.go:106/182), making 'live ID absent from set' provable instead of a straddle window; falsification-checked interleaving test pins the order. L: three pre-fix lifetime comments in supervise.go corrected (preamble, Close 'persist forever', mid-session paragraph) + stale file pointer dropped. Both threads replied + resolved; NO /robin (budget exhausted). Host gates at 21233a66: supervision 1234, tools 1965 (+2 skip), cmd/yaah 906, build/vet/gofmt/-race clean. CI watch ci-666-r3 armed; merge-ready when green, awaiting owner authorization.",
+      "created_at": "2026-12-05T18:57:59.000000000Z"
+    },
+    {
+      "id": "14dc9bfb-ef05-5b83-9f26-1780932bf958",
+      "author": "Gregory Buchenberger",
+      "text": "PR #666 CI GREEN 3/3 (ubuntu/macos/windows) at final head 21233a66. Both Robin rounds complete (r1 2M+1L, r2 1M+1L — all five fixed, all threads resolved), host gates green. MERGE-READY, held for owner authorization. On merge: close this bead, delete branch local+remote (ls-remote verify), rebuild binaries from the merge head.",
+      "created_at": "2026-12-05T19:11:45.000000000Z"
+    }
+  ]
+}

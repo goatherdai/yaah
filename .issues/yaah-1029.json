@@ -1,0 +1,27 @@
+{
+  "id": "yaah-1029",
+  "title": "Document envelope fields world/warning/notes in prompt docs + gate envelope-field disclosure (absorbs yaah-1035)",
+  "description": "Merged bead (owner decision 2026-11-26, absorbs yaah-1035): the doc write and the parity gate are one work item with two acceptance criteria.\n\nSCOPE 1 (original 1029): proposalEnvelope carries World and Warning (degraded dispatch: ran, but not in the world asked for) and subagent_jobs envelopes carry Notes caveats (cancellation requested, no such job, wait interrupted) — no prompt doc names any of them. The model cannot know to read a degraded-dispatch warning. Found by the 2026-06 doc audit.\n\nSCOPE 2 (from 1035): extend the doc_parity style (internal/tools/doc_parity_test.go): every json-tagged field of the result envelopes (proposalEnvelope world/warning, wait/cancel envelopes notes, outcome) must be named in its model-facing doc, mirroring TestToolDocs_NameEverySchemaProperty. This is the exact gap that let world/warning/notes ship undocumented while the parity tests stayed green.\n\nACCEPTANCE: (a) prompt docs name every result-envelope field; (b) a parity test fails whenever a json-tagged envelope field is unnamed in the corresponding model-facing doc. Related enforcement epic: yaah-1036.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:19:43.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-26T21:57:58.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/117",
+  "labels": ["doc-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:58:00.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1036",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-26T21:10:54.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1069",
+      "type": "parent"
+    }
+  ]
+}

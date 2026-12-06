@@ -1,0 +1,13 @@
+{
+  "id": "yaah-be7o",
+  "title": "Work units: remaining Phase 2 (discovery, apply-back, hardening)",
+  "description": "Follow-on to shipped Phase 1 and Phase 2A work-unit roots. Covers multi-repo discovery and non-git parents, promoting a work-unit aggregate delta back into the canonical repo, and deferred hardening of inventory/CLI/container semantics.",
+  "acceptance_criteria": "2B, 2C and hardening children are implemented with tests and docs, or explicitly declined with recorded reasons.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "epic",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T07:11:32.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T07:11:32.000000000Z"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "yaah-uld7",
+  "title": "Per-phase reasoning history storage so resume reproduces live interleaving (document accepted divergence first)",
+  "description": "Deferred from yaah-0n5a (owner decision 2026-12-02: accept divergence + document for Stage D). Live reasoning capture paints N blocks (one per thinking phase, interleaved with tool calls; ids live-reason-<n>, reasoning_live.go:44-46,55-100, UpsertReasoning transcript/mutate.go:277-329), but resume stores ONE HistoryItem.Reasoning string per assistant message (history.go:63-70) emitted as a single block hoisted above item.Text and all item.ToolCalls (history.go:109-118, id history-reason-<i> keyed on message index). A multi-phase turn therefore resumes as fewer blocks than it painted live and cannot reproduce reasoning/tool interleaving. Accepted for now (pre-existing storage shape, not a Stage C/D renderer defect). FIX: per-phase reasoning rows in session history storage so resume reproduces the live interleaving + a multi-phase convergence test. FIRST STEP (quick): document the accepted divergence in a history.go comment near restoreHistory so the shape difference is explicit, not silent.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-02T03:05:47.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T03:05:47.000000000Z",
+  "labels": ["history","reasoning","tui"]
+}

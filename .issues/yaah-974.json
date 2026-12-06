@@ -1,0 +1,22 @@
+{
+  "id": "yaah-974",
+  "title": "wake: type the predicate evidence envelope instead of prose strings",
+  "description": "wait_for/watch evidence is currently source-specific prose (job status JSON, command/process tails, file excerpts) inside a string field. Define one bounded envelope (kind, status/exit, excerpt, matched paths, job result) and render it consistently, so orchestrators, dashboards and tests can consume evidence without parsing prose. Keep a human/model-readable rendering in the tool result.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:12.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-12-01T16:54:38.000000000Z",
+  "closed_at": "2026-12-01T16:54:38.000000000Z",
+  "close_reason": "Landed on main: typed Evidence envelope (kind/status/exit_code/matched_paths/excerpt/result/detail) with Render() projection and ParseEvidence legacy-prose fallback — commit 7576fc0a; tool docs (internal/prompts/tools/wait_for.md) document the evidence object; verified in code at 9741f787.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/164",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:20.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-6yy5",
+      "type": "parent"
+    }
+  ]
+}

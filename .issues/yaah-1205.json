@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1205",
+  "title": "chore: delete dead skipMCP/skipOtel params on newAgentSessionWithOptions",
+  "description": "wiring.go:136 takes (opts, skipMCP, skipOtel). Every production caller passes false,false (wiring.go:41, root_cmd.go:89, serve.go:116, acp_cmd.go:115); only resume_picker_test.go:317 passes true,true. The documented rationale (wiring.go:133-135, tview input sluggish on Windows) is unreachable because tui.go:58 goes through newAgentSession(). Delete the two params or fold them into SessionOptions so the flag seam stays singular.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "chore",
+  "created_at": "2026-11-11T02:22:39.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:13:59.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/224",
+  "labels": ["modularization"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:53.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914",
+      "type": "parent"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1190",
+  "title": "delegate timeout_seconds is a dead knob — parsed and clamped but declared in neither schema",
+  "description": "internal/tools/delegate.go:141 parses timeout_seconds and clampTimeoutSeconds exists, but neither Schema() branch (delegate_schema.go static :17-30 or dynamic :100-135) declares the field, so a strict-schema provider can never send it and the parse/clamp/ResolveTimeout paths are reachable only from tests. delegate.md meanwhile says \"Timeouts are configured per role\", contradicting the per-call override.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "chore",
+  "created_at": "2026-11-11T02:22:30.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:14:08.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/239",
+  "labels": ["doc-drift","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:05.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    }
+  ]
+}

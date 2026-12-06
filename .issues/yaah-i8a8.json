@@ -1,0 +1,74 @@
+{
+  "id": "yaah-i8a8",
+  "title": "Question/approval dialogs: 5m timeout silently defaults to first option and leaves the modal orphaned on screen",
+  "description": "User report: walked away during a question-tool dialog; on return the dialog was still showing but the agent had already proceeded. Investigation (2026-12-01):\n\nMECHANICS: question tool → control.AskQuestions → askSurface sends control.Question, waits awaitAnswer under AnswerTimeout=5m (internal/control/bridge.go:28, shared by questions+approvals, TUI+web+ACP default). On timeout answered=false → FirstOptionAnswer (internal/control/question.go:33) silently answers with the FIRST declared option; tool result is indistinguishable from a real user answer.\n\nGAP 1 (silent fallback): model cannot tell 'user chose A' from 'nobody answered, defaulted to A'. Rationale in code ('answering beats blocking the turn on a surface that is gone') fits a dead surface, not a live user who stepped away.\n\nGAP 2 (stale modal): control.Question/Approval carry only AnswerCh/ApproveCh — no reverse done/cancel signal. TUI modal closes only on user action; when the asker stops waiting (timeout, run cancel, surface gone) nothing dismisses it. A late selection sends into an orphaned buffered channel, silently discarded. Approvals share the gap (timeout denies safely but modal lingers).\n\nFIX SHAPE: (a) Done channel on Question/Approval closed when the asker stops waiting; TUI dismisses or marks expired. (b) Mark fallback answers in the tool result ('no answer within 5m; defaulted to first option') so the model can re-confirm; consider policy choice default-vs-fail.\n\nContext: occurred on the yaah-i19k compaction-display question; the defaulted option happened to be correct (owner confirmed), but the mechanism is unsafe in general.",
+  "acceptance_criteria": "1. When the asker stops waiting (timeout/cancel/surface-gone), the TUI question/approval modal is dismissed or visibly expired — never left looking answerable. 2. A timed-out question's tool result marks the fallback explicitly so the model can distinguish it from a real answer. 3. Approval timeout path covered by the same dismissal. 4. Tests pin timeout dismissal + fallback marking on TUI and web surfaces.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T00:33:52.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T04:47:56.000000000Z",
+  "started_at": "2026-12-01T01:32:06.000000000Z",
+  "closed_at": "2026-12-01T04:47:56.000000000Z",
+  "close_reason": "Shipped: #599 merged as squash 28134fda — Done signal on Question/Approval, TUI/web/ACP expiry dismissal, marked fallback answers. Round-7 nits tracked in yaah-2qoy; continue-prompt parity in yaah-3p8y.",
+  "labels": ["control-plane","tui","ux"],
+  "comments": [
+    {
+      "id": "4d0caf6c-5c14-592b-865a-553447374a22",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented on feat/i8a8-question-expiry, commit 7b0b6510, PR goatherdai/yaah#599. Both halves shipped: (1) Question.Done/Approval.Done reverse signal closed on every asker exit path; TUI dismisses modals via UI-queue-safe expire with ephemeral notice (custom approval UI: one-shot done(false)); web emits ctrl.question_expired/ctrl.approval_expired and index.html dismisses the matching dialog. (2) FirstOptionAnswer marked with UnansweredNote/NoOptionsNote so the model can distinguish a default from a decision. askSurfaceWithin added for testable timeouts. 12 new tests across control/TUI/web; 5 existing format tests updated to the marked contract. Gates green. CI watch ci-599 armed; merge owner-gated.",
+      "created_at": "2026-12-01T01:39:27.000000000Z"
+    },
+    {
+      "id": "815c79b0-5b2c-5451-829e-0fd868d8a805",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 1 on PR #599: 1 MEDIUM (stale-expiry replacement race — page-name-only identity could dismiss a newer prompt), 2 LOW (ACP headless auto-answer unmarked; watchPromptDone goroutine unbounded), 1 SUGGESTION (docs check). All fixed in 78ddb8e4: atomic current-instance identity guard in both modal components + race regression test; ACP fallback routed through FirstOptionAnswer (+ 'no user answer' on the empty branch), 2 ACP tests updated; watcher bound to bgDone; docs/acp.md documents the marker (no other doc claimed the old format). Gates green (one unrelated bench-spec shuffle flake, passes isolated + 3 repeated shuffled runs). Threads resolved; /robin round 2 requested; ci-599-r2 watch armed.",
+      "created_at": "2026-12-01T03:01:32.000000000Z"
+    },
+    {
+      "id": "2ce67f53-a0ea-553c-bbcf-e43ef7d2c662",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 2 (2 Medium, 3 Low) addressed in dbebfe6b: web settle() null-deref guard on expiry race; prompt-expiry dismissal via queueUpdateCritical; bgDone read under bgMu; same-type modal layer reuse (fixes pre-existing layer leak, pinned by modalDepth assert); docs mark wording. Also fixed compaction test seeding races (UI-loop barrier); remaining tui -race harness failures verified pre-existing on main e3113465 and filed as yaah-aamw. All 5 threads replied+resolved; /robin round 3 requested; ci-599-r3 watch armed.",
+      "created_at": "2026-12-01T03:30:19.000000000Z"
+    },
+    {
+      "id": "92d42ed5-77a7-50f5-bbde-29def0d6c702",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 3 (1 Medium, 1 Low) addressed in 3f6bab5f: added stream-teardown subtests pinning awaitModalDone's ctx.Done() branch (expiry frame + id release + no late tool delivery, race-clean ×3); documented custom-approval layering contract and gave its expiry path activity/ephemeral cleanup gated on expiry winning the one-shot. Both threads replied+resolved; /robin round 4 requested; ci-599-r4 + robin-599-r4 watches armed.",
+      "created_at": "2026-12-01T03:49:57.000000000Z"
+    },
+    {
+      "id": "7c3c3a82-dfab-5af6-8401-d2c29e3aff4f",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 4 (2 Medium, 2 Low) addressed in a59ec86e: web expiry clears modal.aid instead of nulling modal (@close null-deref) + null-safe @close; identity guards on question.dismiss and approval.SetDoneFunc (stale answer vs replaced page); ACP fallback uses shared NoOptionsNote / new NoAnswerNote constants with docs quoting all three marks. Continue-prompt parity (pre-existing) filed yaah-3p8y. Threads replied+resolved; /robin round 5 requested; ci-599-r5 + robin-599-r5 watches armed.",
+      "created_at": "2026-12-01T04:06:36.000000000Z"
+    },
+    {
+      "id": "922e9823-97e1-57ab-836a-ff356dd968e3",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 5 (1 Medium, 2 Low) addressed in ed9eff92: docs/web-ui.md wire-event table + forwardCtrl sections now document both expiry frames; watchPromptDone nil-bgDone fallback waits on Done alone (no immortal goroutine in embedded use); single-App invariant documented on both components' Show. Threads replied+resolved; /robin round 6 requested; ci-599-r6 + robin-599-r6 watches armed.",
+      "created_at": "2026-12-01T04:19:37.000000000Z"
+    },
+    {
+      "id": "fd7c2c2e-0b3c-558e-94ca-2e2b36dbfb17",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 6 (1 Medium, 1 Low) addressed in 1cb3df54: awaitModalDone Done-case drains a buffered answer (honor-the-ready-answer policy, mirrors control.awaitAnswer; ctx teardown still refuses late answers) — boundary subtest green x20; custom-approval expiry single-ownership of activity restoration (callback owns it, settle covers nil-callback case) — new ownership test race-clean x3. Threads replied+resolved; /robin round 7 requested; ci-599-r7 + robin-599-r7 watches armed. CI round 6 was green on ed9eff92.",
+      "created_at": "2026-12-01T04:33:48.000000000Z"
+    },
+    {
+      "id": "3213ccb8-40d8-5175-acef-d5e6d026e50c",
+      "author": "Gregory Buchenberger",
+      "text": "Merged as squash 28134fda (#599) after 7 Robin rounds; owner has since capped future PRs at two review cycles. Branch deleted (remote auto-deleted on merge), workspace detached at merged main, rebuild green. Round 7's two open findings (drain-semantics comment/test accuracy; test page-name literals vs exported constants) filed as follow-up — see yaah-7q9x.",
+      "created_at": "2026-12-01T04:47:43.000000000Z"
+    },
+    {
+      "id": "847b7023-1ffa-5324-b6b1-ebca7bc5396f",
+      "author": "Gregory Buchenberger",
+      "text": "Correction: the round-7 follow-up bead is yaah-2qoy (not yaah-7q9x as guessed in the previous comment).",
+      "created_at": "2026-12-01T04:47:56.000000000Z"
+    }
+  ]
+}

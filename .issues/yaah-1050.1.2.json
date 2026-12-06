@@ -1,0 +1,45 @@
+{
+  "id": "yaah-1050.1.2",
+  "title": "Live redirect: restart a running sub-agent loop with guidance, files preserved",
+  "description": "Paper's handoff/redirect: abort the current loop, create a fresh loop on the same agent identity with guidance as the first user message; files already written stay on disk. Distinct from post-seal proposal continue/fork, which re-seeds a new loop. 18.7-31.5% of paper interventions. See audit gap #2.\n\nREDESIGN REQUIRED: the first implementation (PR #393) was closed after review found 9 architectural findings — relaunching in the supervisor goroutine left the parent dispatch owning the scope/accounting for a loop it no longer ran. See bead yaah-8gxg for the full redesign requirement and acceptance criteria. Do not reuse the closed PR's approach.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-23T06:51:55.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-24T23:07:20.000000000Z",
+  "started_at": "2026-11-23T19:04:09.000000000Z",
+  "closed_at": "2026-11-24T23:07:20.000000000Z",
+  "close_reason": "Landed in PR #398 (d50229d2), released v0.209.0",
+  "labels": ["bench","epic","parity","shepherd","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T06:51:55.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-23T06:51:55.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.1",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-11-23T20:52:37.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-8gxg",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "8f1c43ce-8898-507f-a1ae-585c0e8bd6d5",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented and opened PR #393 (feat/live-redirect, commit b6fe1e1b).\n\n- Registry.Run gains Redirect hook + Generation; Registry.Redirect invokes under a per-run lock; UnregisterGeneration keeps a replaced loop's deferred unregister from removing the successor's bridge.\n- task_runner.go: inline loop construction extracted to newLoop(seed); redirectHook builds a fresh loop with guidance as first user message, runs on a context detached from the stopped run (WithoutCancel, preserving trace sinks/permission ceiling), re-registers under the SAME scope ID with a fresh generation, returns the fresh loop's report. Scope/workdir/trace-owner survive; only the conversation resets; no new worktree or file writes.\n- supervisor redirect action: root refused, cancel -> bounded quiesce -> relaunch, honest errors for no-run/no-hook/relaunch failure. Schema + supervisor.md + agent-instructions.md updated.\n- Explicit tool call only; no policy cadence (.4) and no overlay revert (.3).\n- Gates: gofmt, build, vet, staticcheck clean; go test ./... = 84 packages pass. New registry + tool redirect tests.",
+      "created_at": "2026-11-23T20:29:48.000000000Z"
+    }
+  ]
+}

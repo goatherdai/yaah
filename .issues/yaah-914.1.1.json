@@ -1,0 +1,21 @@
+{
+  "id": "yaah-914.1.1",
+  "title": "refactor(workflow): move DAG analysis and rendering out of the composition root",
+  "description": "## Context\n\n`docs/architecture-review-2026-11-19.md:32` (boundaries review, medium):\n`cmd/yaah/workflow_dag.go:419` — Mermaid DAG rendering and the node survey\n(718 lines in that file, ~6,300 `workflow_*` lines in `cmd` at review time)\nlive in the composition root, so ACP/MCP/web consumers cannot reuse the\nanalysis and it cannot be tested from `internal/workflow`.\n\n`docs/workflow-architecture-audit.md:278` (W6) adds that the validation\npipeline is duplicated in three places, one of them\n`cmd/yaah/workflow_analysis.go:184-186`.\n\nValidated 2026-11-22: `cmd/yaah/workflow*.go` is **6,912 LOC** at\n`origin/main` and **7,298 LOC** on `feat/workflow-default-location` — the\nmass has grown since both audits. `workflow_dag.go` is still 718 lines and\nthe cited `mermaid` method still starts near line 419.\n\n## Work\n\n1. Extract the DAG/node analysis and rendering from `cmd/yaah/workflow_dag.go`\n   into an importable package under `internal/workflow` (a pure projection\n   over the resolved graph plus nodes), with the CLI keeping only flag\n   parsing, file loading, formatting and composition.\n2. Reuse that projection from `cmd/yaah`, and make it testable from\n   `internal/workflow` without the composition root.\n3. Apply W6's fix direction: extract `validate.Intrinsic(g, doc)` and call it\n   from `validate.Validate`, `registry.Load`, and the CLI analysis path\n   (`cmd/yaah/workflow_analysis.go:184-186`).\n\n## Constraints\n\n- Do NOT move `exec` toward importing `dispatch` or `tools`; the `Completion`\n  mirror and parity test are the determinism mechanism\n  (`docs/workflow-architecture-audit.md` §6).\n- The `workflow_run` tool stays at the composition root because of the\n  `internal/tools` → `internal/workflow/host` import cycle\n  (`docs/workflow-in-session-b.md:65-68`). This bead is about\n  analysis/rendering, not that tool.\n- Keep one binary.\n\n## Acceptance\n\n- CLI workflow LOC materially reduced from 6,912/7,298.\n- Analysis importable from `internal/workflow` with tests there.\n- ACP/MCP/web can reuse the same projection.\n- `go test ./internal/workflow/...` and doc/parity tests green.\n",
+  "acceptance_criteria": "cmd/yaah/workflow*.go LOC is materially reduced; DAG analysis and node survey are importable from internal/workflow and covered by tests there; ACP/MCP/web can reuse the analysis; workflow_in_session_b import-cycle constraint remains respected.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-22T22:16:36.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-22T22:16:36.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-11-22T22:16:36.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914.1",
+      "type": "parent"
+    }
+  ]
+}

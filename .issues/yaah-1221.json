@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1221",
+  "title": "feat(proposal): short proposal-id aliases; document per-boot suffix reset",
+  "description": "Source: usage-report addendum §5.\n\nProposal ids are `proposal:<UnixNano>:<seq>`; the `:N` suffix resets per process boot (uniqueness comes from the timestamp). They are unwieldy to retype.\n\n## Ask\n\nAccept a short unambiguous suffix (`:7`) in the `proposal` tool when it resolves uniquely, and document the per-boot suffix reset. Reject ambiguous or unknown short ids loudly.\n\n## Acceptance\n\n- `show`/`settle`/`continue`/`fork` accept a unique short suffix.\n- Ambiguous or unknown ids fail loudly with the candidates (for ambiguity).\n- Docs state the id shape and that the suffix is per-boot.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:22:55.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:09:45.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/25",
+  "labels": ["frameworks","parity","shepherd"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:00.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1020",
+      "type": "parent"
+    }
+  ]
+}

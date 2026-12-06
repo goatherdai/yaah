@@ -1,0 +1,16 @@
+{
+  "id": "yaah-w4yy",
+  "title": "Work-unit root worktrees for subagent dispatch (Phase 1)",
+  "description": "Phase 1 of decoupled subagent roots: introduce a first-class work unit whose root is an isolated linked worktree under the launch repo's .yaah directory. Subagent proposals are cut from and settle into that root worktree instead of the process cwd.\n\nFull design and file-level breakdown: docs/work-unit-roots-plan.md.\n\nOut of scope: multiple repos in one process, non-git launch directories, downward repo discovery, per-dispatch repo selection, and work-unit-to-canonical-repo apply-back.\n\nAcceptance:\n- Work-unit root worktree is created and registered before any proposal is cut from it.\n- Proposal worktrees, path validators, jail roots, prompt cwd, and settlement all use the work-unit root.\n- Nested worktrees can be adopted after a crash and reclaimed by janitor/goatherd prune.\n- Behavior is unchanged when the feature is disabled.\n- Tests and docs are green.\n",
+  "acceptance_criteria": "Work-unit root created and registered before proposals; all subagent paths and settlement use W; nested cleanup works; feature off by default; tests and docs green",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "epic",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T20:40:51.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T22:25:02.000000000Z",
+  "closed_at": "2026-11-28T22:25:02.000000000Z",
+  "close_reason": "Phase 1 work-unit root worktrees complete: M0-M6 plus the review-fix bead all closed. Config/CLI, inventory and root worktree, per-work-unit root scopes, retained runtime binding, nested cleanup/recovery/janitor, settlement into W, docs and guardrails. All gates green; four-agent review findings addressed.",
+  "labels": ["dispatch","phase1","work-units"]
+}

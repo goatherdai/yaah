@@ -1,0 +1,20 @@
+{
+  "id": "yaah-czf2",
+  "title": "dispatch: pin the repo-probe timeout without a hanging test (bounded-wait refactor)",
+  "description": "Discovered from yaah-ypqn (PR #530). repoProbe (internal/dispatch/repores.go) bounds git rev-parse at 5s via exec.CommandContext and names the fired deadline, but the timeout is UNTESTED: a PATH-shim git that execs sleep holds the inherited stdout pipe open past CommandContext's kill of the direct child, so CombinedOutput blocks ~60s (the implementer dropped TestRepoProbeIsBounded for this reason). Fix shape: bounded-wait refactor (cmd.StdoutPipe + select on ctx.Done, or WaitDelay) so a killed-but-pipe-holding git cannot block the probe, then a fast test pins both the deadline error text and the bound. Acceptance: a hanging-git fixture completes in well under the probe timeout; the deadline error names itself; no slow test in the package.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T20:08:17.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T20:08:17.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T20:08:33.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-ypqn",
+      "type": "discovered-from"
+    }
+  ]
+}

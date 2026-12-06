@@ -1,0 +1,13 @@
+{
+  "id": "yaah-rrqg",
+  "title": "trace: a middleware-stripped call gets a persisted row and a view but no declaration/capture pair",
+  "description": "Decision recorded while closing yaah-77f1.3 (AC3). A call removed by pipeline middleware before execution (inline tool-limit drop, approval denial, supervisor guard) is recorded as a persisted result row (`ToolAbandonedMsg` / `ToolFailedMsg`) and is visible in every live view, but it gets no trace declaration and no trace capture: the trace middleware's PostTool is handed only calls that were dispatched, so a stripped call never enters `results`. That is why the stripCalls seam is the single owner of remove + row + stripped record (from #492) — and equally why the trace, the row and the views disagree about whether an unrun call happened.\n\nFiled rather than fixed here because the fix is not local: the stripped record lives in the pipeline (`strip_calls.go` / `stripDecision`), while the trace middleware only sees PostTool results and the per-call declaration/capture pairing is keyed on the result loop's ordinal. Giving stripped calls a declaration+capture pair means either (a) passing the stripped records through to the terminal step so the trace middleware can append them, or (b) appending the pair at the strip site through a narrow sink interface. (a) keeps one owner of trace writes; (b) keeps stripCalls self-contained but duplicates the payload shape.\n\nAcceptance: a stripped call produces exactly one declaration and one capture (outcome = cancelled or error according to the strip reason), paired causally like every other call; the supervision snapshot counts it as a call but not an error when cancelled; a test pins the pair; the trace, the persisted row and the views agree on whether the call ran.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T20:54:54.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T20:54:54.000000000Z",
+  "labels": ["observability","trace"]
+}

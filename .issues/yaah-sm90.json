@@ -1,0 +1,28 @@
+{
+  "id": "yaah-sm90",
+  "title": "[bug] worktree select stages the parent's untracked files; basis digest is sensitive to untracked paths",
+  "description": "Sibling defects surfaced by yaah-3gxh, both in goatherd-runtime (external dependency) and unfixable from the yaah repo alone:\n\n1. Worktree-lane select stages the parent's untracked files into the real index. goatherd-runtime SettleSelect calls parent.ApplyWorkspace(out.workspace) -> GitSandbox.applyTree -> 'git read-tree --reset -u <child tree>', and the child tree contains the seeded untracked files (the dispatch basis capture runs 'git add -A'). Reproduced: after a clean select, 'git diff --cached --name-only' lists the parent's untracked file alongside the proposal's paths.\n\n2. The dispatch basis digest is sensitive to untracked paths (acceptance #5 of yaah-3gxh). Excluding untracked from the basis tree would fix both defects, but the kernel's select digest check re-captures untracked-inclusive, so a tracked-only basis always refuses select over a dirty parent.\n\nFix belongs in goatherd-runtime: either a tracked-only Capture/seed option, or select applying only the sealed delta instead of the child's full tree. yaah-side partial fix landed as yaah-3gxh (container-lane delete).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T06:17:39.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T06:17:39.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T06:17:39.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-3gxh",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "0450b81d-248f-59db-972e-898d57a96495",
+      "author": "Gregory Buchenberger",
+      "text": "Implementation plan (owner to confirm):\n\nThe two defects are coupled and both live in goatherd-runtime (external dependency; yaah cannot fix them in-repo).\n\nOption A (recommended): make the git sandbox Capture untracked-aware.\n- Add a tracked-only capture mode (git add -u instead of git add -A) so the dispatch basis tree excludes untracked paths.\n- SettleSelect's digest re-capture (settlement.go ~913) must use the same mode, so a tracked-only basis still selects over a dirty parent instead of always refusing.\n- yaah then captures the basis and seed with the tracked-only mode (retained.go:997/1148 and requireHostUnmoved git_delta.go:1305) and bumps the runtime dep.\n\nOption B (larger): change SettleSelect to apply the sealed DELTA (reuse the SettleApply ApplyDelta/mergeTree path) instead of ApplyWorkspace(read-tree of the child full tree). This removes the untracked staging directly and keeps the digest check as-is, but changes select's reset semantics and needs a careful parity review of the fast-forward contract.\n\nOpen questions: (1) does the runtime already expose a capture option we can use, or does it need a new one; (2) whether select must remain a strict full-tree fast-forward (Option B breaks that) or may become delta-based. Recommend Option A as the smaller, semantics-preserving change.",
+      "created_at": "2026-11-29T07:18:09.000000000Z"
+    }
+  ]
+}

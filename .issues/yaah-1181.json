@@ -1,0 +1,25 @@
+{
+  "id": "yaah-1181",
+  "title": "compaction model routing: do not summarize a session with the same weak model that runs it, by default",
+  "description": "Incident factor (yaah-v378): no compaction provider/model is configured, so compactModel falls back to cm.Model — here mimo-v2.6-pro, the model that echoed the summary template with '(none)' in all ten sections. Decide and implement the default: route compaction to agent.small_model when set (mimo-v2.6-flash here), document the compaction provider/model knobs next to the existing compaction tuning block in config.yaml, and emit a startup warning when the compaction model equals the main model. AC: with small_model set, compaction uses it (assert in a wiring test); the config docs name the knobs; the warning fires on the degenerate config.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "created_at": "2026-11-11T02:22:25.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-12-01T17:43:56.000000000Z",
+  "started_at": "2026-12-01T17:09:13.000000000Z",
+  "closed_at": "2026-12-01T17:43:56.000000000Z",
+  "close_reason": "Landed on main (yaah-v378.4): compaction_model knob documented in docs/configuration.md:330, resolveCompact routes to it with fallback warnings (cmd/yaah/provider_resolve.go), wiring tests TestResolveCompact_UsesConfiguredModel/Prefixed/Unset. This session added TestResolveCompact_WarnsWhenEqualToMain pinning the degenerate-config warning.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/247",
+  "labels": ["compaction","config","mechanism"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:12.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1613",
+      "type": "parent"
+    }
+  ]
+}

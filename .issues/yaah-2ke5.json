@@ -1,0 +1,17 @@
+{
+  "id": "yaah-2ke5",
+  "title": "fix(tools): Belt and Registry are not safe for concurrent tool calls — toolbelt mount batch fatals (concurrent map writes)",
+  "description": "0.222.0 smoke test crashed with 'fatal error: concurrent map writes' in substrate.(*Belt).Admit (session sess-1795739833139052309, TUI, GLM-5.4). Root cause: executeAndCollect runs a batch's tool calls concurrently (one goroutine per call), and the lazy toolbelt widened the belt at runtime; the model, following the batch-your-calls prompt, mounted two families in one response. Belt (allowed/known/refused maps) and Registry (tools map, generation) were documented as construction-time single-threaded state — two mounts racing is a runtime fatal, not a data race. Reproduced under -race pre-fix at the exact production frame; fix: Belt takes a mutex on every method, Registry takes an RWMutex (Register/Unregister under write lock; Get/List/Generation/Execute lookup under read lock, tool execution outside the lock); regression tests in internal/tools/belt_concurrency_test.go pin concurrent mounts, register-vs-execute traffic, and mount atomicity.",
+  "status": "closed",
+  "priority": 0,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T00:56:55.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-27T01:07:38.000000000Z",
+  "started_at": "2026-11-27T00:57:04.000000000Z",
+  "closed_at": "2026-11-27T01:07:38.000000000Z",
+  "close_reason": "Closed",
+  "labels": ["bug","tools"]
+}

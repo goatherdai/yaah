@@ -1,0 +1,50 @@
+{
+  "id": "yaah-icem",
+  "title": "intent_loop: unparseable coordination result counts as progress, and a truncated result JSON is exactly that",
+  "description": "`waitProgress`, `cancelProgress` and `superviseProgress` all return true when their result JSON fails to unmarshal. The intent is fail-open for genuinely unknown future shapes, but the same branch fires when the loop's outer tool-result cap truncates a legitimate payload — so a non-progress result (a timed-out wait, a large busy/cancel reply) is misclassified as progress and resets the streak.\n\nRaised by Robin as MEDIUM/medium-confidence on PR #512 (comment at `internal/agent/pipeline/intentloop.go`, the `coordinationProgress` helpers).\n\nWhy the fail-open was chosen: the middleware cannot know a future envelope shape, and treating every unrecognised shape as non-progress would manufacture steer/halt pressure against a coordinator that is legitimately moving work. That reasoning holds for *unknown shapes*; truncation is a different case — the shape is known and the payload is damaged, so it should not be silently upgraded to evidence.\n\nRemedy (cheap, no new plumbing): detect the tool-result truncation marker before falling into the unknown-shape fallback. Truncated → non-progress. Unknown-but-complete → keep the current fail-open. Then add a table case per helper covering truncated JSON.\n\nAdjacent: the mutation-arm of `madeProgress` parses `Args` for the same reason and has the same shape — check whether a truncated *args* payload can also yield a false positive (it currently returns false on unmarshal failure, which is the safe direction).\n\nVerification residue that would be closed by the same test pass: yaah-udvz (pageAdvanced escaping-dependence unasserted, one fabricable fixture).",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T07:15:20.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T08:04:00.000000000Z",
+  "started_at": "2026-11-29T07:30:33.000000000Z",
+  "closed_at": "2026-11-29T08:04:00.000000000Z",
+  "close_reason": "Merged as 49cf3425 (PR #517). Truncation now travels on ToolResult.Truncated from the dispatch (mirroring Outcome) instead of being re-derived from notice text; unknown shapes still fail open, truncated replies read each verb's own verdict field out of the kept head (fired, status, cancel, cancelled), and a verdict the cut destroyed is no evidence. 306 pipeline tests, mutation-checked; Robin's two review findings fixed in d6dbdd41.",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T07:15:36.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-3mxp",
+      "type": "discovered-from"
+    },
+    {
+      "created_at": "2026-11-29T07:15:27.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-udvz",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-29T07:15:29.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "16a727c0-288c-540b-9833-06a63ab50d36",
+      "author": "Gregory Buchenberger",
+      "text": "PR OPEN: https://github.com/goatherdai/yaah/pull/517 — \"fix(pipeline): carry the loop cap's truncation verdict on ToolResult\". Branch `fix/intentloop-truncation-progress` off 507a4559, commit c9b661de, 7 files (+116/−25). Bead stays in_progress until merge.\n\nShape landed (differs from the bead's prescription, and better): instead of detecting the notice text, the truncation verdict is carried on `pipeline.ToolResult.Truncated`, plumbed from the flag the dispatch already computed (`truncateToolResultFlag` → broker event → previously DROPPED when building the middleware's view). Mirrors the `Outcome` precedent. `truncatedNotice` (my first pass) is deleted.\n\nClassification: unknown shape still fails open (unchanged); truncated → read the verdict out of the kept head (`fired` is field 1 of both wait envelopes, `busy` is field 2 of supervise); verdict destroyed by the cut → no evidence; verdict behind a large payload (cancel's field after the job snapshot, subagent_jobs wait's timed_out after the embedded result) → no evidence.\n\nWhy the prescription changed: two reviewers ran on the string-matching version and found (1) cross-package coupling to `agent`'s notice prose with no compile-time link, (2) the predicate missed `internal/tools/substrate`'s `[truncated]...` and `[truncated — …]...` markers (both end `]...`, neither says \"truncated at \"), and (3) demoting a truncated `{\"fired\":true,…` manufactured the exact steer the fail-open rule exists to prevent. All three are closed by the flag rather than patched.\n\nVerification: gofmt clean, go vet clean on ./internal/agent/..., go build ok, internal/agent/pipeline 301 passed (up from 297), internal/agent 565 passed, and reverting only intentloop.go fails the new rows.\n\nKnown gap recorded in the PR: the join (dispatch → ToolResult.Truncated) has no unit test — no small seam in executeAndCollect; producer side is covered, and the zero value preserves today's behaviour.",
+      "created_at": "2026-11-29T07:43:32.000000000Z"
+    },
+    {
+      "id": "e0e9e38d-7173-5a7d-b29c-93f402806037",
+      "author": "Gregory Buchenberger",
+      "text": "MERGED: goatherdai/yaah#517 merged to main as 49cf3425 (2026-11-29T08:00:53Z). Branch `fix/intentloop-truncation-progress`, two commits: c9b661de (carry `Truncated` on `ToolResult`, delete the string matcher) and d6dbdd41 (per-verb head readers after review). CI green on the final head across ubuntu/macos/windows; Robin's two MEDIUM findings were addressed in the second commit. Closing.\n\nAlso merged in the same window: #518 (0d0073fc) tracks `.agents/roles/external.md`, the one role file of twelve that had never been committed.\n\nNote: the running binary is 507a455 / v0.235.1, which predates both merges — the truncation hole is narrow (it needs a reply above the cap), so nothing needs rebuilding urgently, but the fix is not live in the current process.",
+      "created_at": "2026-11-29T08:04:00.000000000Z"
+    }
+  ]
+}

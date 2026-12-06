@@ -1,0 +1,13 @@
+{
+  "id": "yaah-1020",
+  "title": "EPIC: Shepherd Python parity — useful framework surface beyond dispatch worlds",
+  "description": "# Shepherd Python parity: useful surface\n\nThe dispatch-world parity epic (yaah-ihfh) is closed. This epic owns the\nremaining useful Python-framework surface without pretending yaah is a\nbyte-for-byte SDK clone.\n\nBaseline:\n- Shipped: kernel ABI, retained runs, consume-once settlement, dispatch\n  worlds, Landlock/winacl/Seatbelt, world-relative grants, egress postures,\n  container-session proposals, recovery/pruning.\n- Not shipped: the Python task/step authoring API, combinators, Shepherd\n  context/effect fold, devices, export/transform, citation checking, and the\n  Python provider SDK shape.\n- Intentional divergences: D6 TaskControl bypass, D7 materialize bypass,\n  D8 unretained orchestrator, D9 one world per dispatch, D11/D12 container\n  change-manifest settlement.\n\nIn scope — the useful bits:\n1. Deterministic supervision: evaluate/adopt JudgePredicate, gates, and\n   permission plans where they improve the current rule-based supervisor.\n2. Authoring/composition: decide whether task/step/gate/retry/parallel/race\n   semantics map usefully to delegate orchestration; implement only where\n   they improve reliability.\n3. Context/effect model: identify which Shepherd contexts/effects\n   (workspace, session, MCP, memory) add real value over yaah's existing\n   state/effect seam.\n4. Citation checking: assess porting the Shepherd 0.3.1 citation checker as\n   a tool or quality gate.\n5. Parity scorecard: make docs/shepherd-parity.md the complete, current\n   ledger with shipped, decided, and explicitly declined rows.\n\nOut of scope unless a child decides otherwise:\n- byte-for-byte Python API shape\n- full provider/device/export/transform port\n- FUSE/overlayfs/clonefile carriers beyond git worktree + container\n- TaskControl and materialize (D6/D7)\n\nRelated existing work (not children): yaah-kit (container live verification),\nyaah-1tkp.1 (powershell read-only allowlist), yaah-bp4 (gitsandbox\nretirement), yaah-95ri (sub-agent orchestration efficiency).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "epic",
+  "created_at": "2026-11-11T02:17:37.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:49.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/124",
+  "labels": ["frameworks","parity","shepherd"]
+}

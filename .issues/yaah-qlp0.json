@@ -1,0 +1,39 @@
+{
+  "id": "yaah-qlp0",
+  "title": "on_abort: discard_all destroys sealed upstream proposals when a downstream node fails",
+  "description": "OBSERVED LIVE 2026-11-29: workflow_run pr-from-bead aborted at steps.land (settle_source_unavailable, see sibling bead). The spec's on_abort: discard_all then DESTROYED the upstream sealed proposal proposal:1795998432978586816:2 — a complete, gate-clean, reviewed implementation of yaah-tjjk (12 files: theme_file.go loader + validation + selection seam + dead-knob drop). Post-abort: proposal list = [], worktree proposal-1795998432978586816-2 gone from .yaah/goatherd-worktrees/. 10 minutes of developer dispatch budget is recoverable only by re-dispatching from scratch.\n\nDEFECT: the abort policy is too coarse — a DOWNSTREAM node failure discards UPSTREAM sealed artifacts that are still perfectly settleable by hand. The proposal was the run's most valuable output and the abort threw it away.\n\nFIX OPTIONS: (a) on_abort should RELEASE (export to retention path) sealed proposals rather than discard them — discard_all becomes retain_all or release_all; (b) keep discard_all as an explicit opt-in but make the default retain; (c) at minimum, a settle-node failure should not discard proposals it failed to consume. Also consider: the run report's implement output was truncated at 4000 bytes with a retrieval pointer to `proposal show` — a pointer that dies with the proposal; retention should outlive the abort.\n\nEVIDENCE: run report spool /home/greg/.yaah/truncated/1795998895458592019-tool.txt; proposal list empty; worktree directory absent.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-30T00:36:56.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T01:51:08.000000000Z",
+  "started_at": "2026-11-30T00:42:36.000000000Z",
+  "closed_at": "2026-11-30T01:51:08.000000000Z",
+  "close_reason": "Merged as PR goatherdai/yaah#563 (squash 6d7c61fa). pr-from-bead on_abort discard_all→release_all + docs/workflows.md abort-policy guidance. Repair loops flattened to one bounded round; engine limits tracked as yaah-z9jd/yaah-q52t/yaah-cz6i.",
+  "labels": ["harness-ergonomics","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-30T00:37:06.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "7f4ce93c-9df6-522c-8510-e0d729276425",
+      "author": "Gregory Buchenberger",
+      "text": "Design decision (implementation in progress): the engine is correct — exec/abort.go defaults undeclared on_abort to `halt` (leaves proposals open, names them), release_all is recoverable, discard_all is a legitimate destructive opt-in. The defect is the SHIPPED SPEC declaring discard_all (workflows/pr-from-bead.yaml:44). Fix: change it to release_all + document abort-policy guidance in docs/workflows.md. Do NOT change discard_all semantics. A validate WARNING for discard_all is a possible follow-on, out of scope here. Option (c) from the description (engine skipping the failed settle's own proposals) was rejected: it would silently weaken an explicit authorial declaration.",
+      "created_at": "2026-11-30T00:46:17.000000000Z"
+    },
+    {
+      "id": "7eb45f36-d40a-557b-b354-30cae7655b4f",
+      "author": "Gregory Buchenberger",
+      "text": "DELIVERED in PR goatherdai/yaah#563 (commit 39efb9fd), in_progress until merge. workflows/pr-from-bead.yaml on_abort: discard_all → release_all (recoverable export); docs/workflows.md documents halt/release_all/discard_all guidance. Engine abort semantics unchanged (halt default already safe; discard_all a legitimate destructive opt-in). Also flattened the unrunnable repair loop to one bounded top-level round; engine limits filed as yaah-z9jd / yaah-q52t / yaah-cz6i.",
+      "created_at": "2026-11-30T01:09:35.000000000Z"
+    }
+  ]
+}

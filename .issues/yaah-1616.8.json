@@ -1,0 +1,24 @@
+{
+  "id": "yaah-1616.8",
+  "title": "tui: themeable MCP tool label color and tool detail text color",
+  "description": "MCP-served tools register under <server>_<tool> names, which never match the tool_colors map, so their block labels fall back to Dim and render like the args/detail text. Make the unknown-name fallback a dedicated themeable color (mcp_tool) with a colorful builtin default, and give the tool block's args/tag/result detail text its own themeable color (tool_detail) instead of hardcoded dim. Add both keys with values to every theme file and document them.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T20:13:48.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T20:47:51.000000000Z",
+  "started_at": "2026-12-01T20:13:53.000000000Z",
+  "closed_at": "2026-12-01T20:47:51.000000000Z",
+  "close_reason": "Merged as squash commit b9178adb via PR #612: mcp_tool theme key (ToolHex fallback for MCP-served <server>_<tool> names, lavender builtin defaults) and tool_detail theme key (tool block args/duration/result rows, themeable separately from dim); both keys in all 25 shipped theme files + configuration.md schema; rendering pinned by TestRender_ToolDetailTag; 6 Robin findings across 2 reviews fixed with threads resolved; CI green on all three platforms.",
+  "dependencies": [
+    {
+      "created_at": "2026-12-01T20:13:48.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616",
+      "type": "parent"
+    }
+  ]
+}

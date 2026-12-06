@@ -1,0 +1,40 @@
+{
+  "id": "yaah-wego",
+  "title": "Supervisor policy 2/7: budgeted snapshot renderer and v1 prompt asset",
+  "description": "internal/supervision/render.go: Snapshot -> text under a token budget (default 3K, configurable), one format shared by the `supervise` tool and the headless decider; field order per Appendix E; short stable scope labels (w1, w2, ...) so decisions can name them.\n\ninternal/prompts/supervision/meta_prompt_v1.md: the paper's prompt verbatim (shepherd-agents/shepherd-experiments, exp/live-intervention/prompts/meta_prompt_v1.txt) with scope ids substituted. Headless mode uses it as the system prompt.",
+  "acceptance_criteria": "- Rendered snapshot stays within budget for 1, 2 and 10 agents (test).\n- Field order and wording match Appendix E: feature description, event count, consecutive errors, modified files, last action + age, trailing 25 calls.\n- The prompt file is the reference text verbatim apart from scope-id substitution (pinned against exp/live-intervention/prompts/meta_prompt_v1.txt).",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T02:39:38.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T06:42:21.000000000Z",
+  "started_at": "2026-11-25T05:37:46.000000000Z",
+  "closed_at": "2026-11-25T06:42:21.000000000Z",
+  "close_reason": "Delivered via PR #407 (squash-merged): internal/supervision renderer (budgeted, monotone tiered degradation, w-labels with Known seam, forgery-hardened, honest disclosure of Note/capture-missing/none-observed) + internal/prompts/supervision/meta_prompt_v1.md byte-exact with drift guard + design-doc §4.2/§4.3 corrections and gap 6 closed. Two review rounds (Qodo 3 findings, Robin 8+4) all fixed pre-merge; full gates green.",
+  "labels": ["parity","shepherd","supervision","supervisor-policy"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T02:41:02.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.4",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-25T02:41:14.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-k0x1",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "8ad62f51-a3cf-5906-949f-bd8a99d24676",
+      "author": "Gregory Buchenberger",
+      "text": "Implementation complete; PR https://github.com/goatherdai/yaah/pull/407 opened 2026-11-25 from branch feat/wego-renderer-and-prompt (commit 267cddde over main ed896ac5). Delivered: internal/supervision/render.go (pure Render(snap, opts) -> (text, labels); w1..wN labels by ScopeID sort; 3K-token budget with tiered honest degradation; TickState injected by caller for the future Batch) + internal/prompts/supervision/meta_prompt_v1.md byte-exact (35 lines / 4200 B, sha256 72309b5ed5ce992e1a556916bee8df069e71e5b579e267adcb49960b661dcfea, upstream blob 585c6923abd5a5ba749b2d683b1c119508142fb4; NOTE the bead's original 54-line/2644-B metadata matches no upstream artifact) + drift-guard test + design-doc gap 6 closed and §4.3 reworded (scope ids are substituted in the rendered snapshot, not the system prompt). Full gates green (gofmt/build/vet/test/staticcheck). One code-review pass: 3 majors fixed in-branch (Note disclosure now rendered, modified_files (+N more) marker, header splits live/finished). Generation deliberately NOT added to AgentSnapshot — incarnation pinning belongs to the arbiter at claim time (yaah-3l34/fy28). Keep bead in_progress until PR merges.",
+      "created_at": "2026-11-25T06:07:55.000000000Z"
+    }
+  ]
+}

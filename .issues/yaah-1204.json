@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1204",
+  "title": "chore: mark internal/sandboxfake as test-only",
+  "description": "internal/sandboxfake is 45KB (3 prod files) but imported ONLY by internal/tools/workspace_*_test.go - it is never linked into the binary yet counts as the second-largest platform package. Rename to sandboxtest (or equivalent test-only naming) so production-surface counts stop including it. Optional follow-up: group internal/{jail,gitsandbox,sandboxfake} under internal/sandbox/ to make the layer legible.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "chore",
+  "created_at": "2026-11-11T02:22:39.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:13:58.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/223",
+  "labels": ["modularization"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:53.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914",
+      "type": "parent"
+    }
+  ]
+}

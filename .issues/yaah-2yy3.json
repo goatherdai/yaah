@@ -1,0 +1,91 @@
+{
+  "id": "yaah-2yy3",
+  "title": "EPIC: task-as-value parity — supervise retained children as a workflow pattern",
+  "description": "# Task-as-value: re-evaluated against current primitives\n\n## Problem\n\nShepherd v0.3.1 explicitly defers five surfaces under \"task-as-value\": ambient model service for direct task calls, returned handles, typed value projection from captured work, threading and durable children, and `oversee(implement, …)` / retry-until-acceptable — its stated north star. See `shepherd/docs/shepherd/roadmap.md:68-96` and `docs/_drafts/state-of-project.md:34-41`.\n\nyaah recorded `oversee` / task-as-value delegation as a **non-goal** in `docs/goatherd-parity.md:511-512` (D13), alongside deterministic replay and container-lane continuation. Deterministic replay has since shipped as `yaah workflow run --replay`, so the decision is due for a revisit.\n\nRe-evaluation against current source (2026-11-22):\n\n| Shepherd deferred item | yaah primitive today | Verdict |\n| --- | --- | --- |\n| Ambient model service for direct task calls | `delegate` is an explicit tool call (role/prompt/description); orchestrator stays the driver (D8) | Not covered, intentionally |\n| Returned handles (task returns a `GitRepo`-like value) | `proposal_id` is a first-class string handle used by `proposal`, `continue`/`fork`, `delegate(seed_from)` | Partial — opaque ID, not a typed authority-carrying value |\n| Typed value projection from captured work, labeled derived vs. reported | `Verdict`/`gate`/`judge` outputs and `selectorValue` step outputs; no provenance-labeled projection (`yaah-1230` open) | Partial |\n| Threading and durable children | `seed_from`/`seed_mode` + `continue`/`fork`; background `job_id` + `subagent_jobs`, but job records are lost on restart (`yaah-1559` open) | Half — threading yes, durability no |\n| `oversee(implement, …)` / retry-until-acceptable | `delegate` → `gate` (assert/judge → `Verdict`) → `select` (judge/first_success/smallest_diff) → `settle` (4 verbs), node `retry{max_attempts,backoff_seconds}`, bounded `loop`, `branch`/`on_failure`, `human`, reusable `call` | Effectively covered declaratively |\n\nConclusion: a direct Go task-as-value API would duplicate the workflow engine and violate D6 (`TaskControl` not adopted) and D8 (orchestrator is the driver, not a retained run). But the practical `oversee` shape is now expressible as a workflow, so the non-goal should be **narrowed** rather than simply retained.\n\n## Scope\n\n1. Decision record: amend `docs/goatherd-parity.md` D13 and the `internal/parity/` ledger + drift guard to supersede the blanket non-goal with: \"task-as-value as a Go SDK API remains declined (D6/D8); supported as a first-class workflow pattern.\"\n2. Ship a reusable workflow spec (e.g. `workflows/oversee.yaml`) implementing delegate → judge `gate` → `settle` with bounded `retry`/`loop` and `on_abort`, discoverable via `internal/workflow/discover` and callable through `call`.\n3. Document the pattern in `docs/workflows.md` with a worked example and the typed `Verdict` contract; add or extend an `orch-*` bench task demonstrating retry-until-acceptable.\n4. Durable children: close `yaah-1559` (persist finished background-job records across restart) so a supervised child's result survives a restart.\n5. Typed value projection: decide and record whether to add provenance-labeled \"derived from changeset vs. reported by model\" values, coordinating with `yaah-1230` (structured result envelopes). A decision, not a commitment to implement.\n\n## Non-goals\n\n- No Go `TaskControl` / task-as-value SDK API (D6 stands).\n- No returned world-resource handles and no ambient model service for direct task calls.\n- No retained top-level orchestrator run (D8 stands).\n\n## Acceptance criteria\n\n- `docs/goatherd-parity.md` D13 and the parity drift guard state that task-as-value is declined as an API but supported as a workflow pattern; `go test ./internal/parity/` passes.\n- A reusable workflow spec exists in `workflows/` and passes `yaah workflow validate`; a bench task demonstrates a judge-gated retry-until-acceptable loop that settles exactly one proposal.\n- `yaah-1559` is closed, or explicitly descoped with a written reason linked here.\n- A decision record for typed value projection exists and is linked from this epic.\n",
+  "notes": "## Coordination with PR #365 (docs(parity): complete the Shepherd↔yaah supervision parity epic)\n\nPR #365 (head `docs/shepherd-context-decline` on `goatherdai/yaah`) is the prerequisite for this epic's first scope item. It rewrites `docs/goatherd-parity.md`, adds `docs/{context-effect-fold-decision,dispatch-retry-decision,citation-checker-decision}.md`, and adds `TestLedgerScorecardVocabulary` in `internal/parity/ledger_test.go` (15 scorecard layers, 5 verdict words).\n\n- **Sequence:** land this epic's D13 amendment and `docs/task-as-value-decision.md` only after #365 merges. Editing D13/ledger first conflicts with #365 and trips its drift guard. Use the verdict vocabulary #365 pins.\n- **Decision-doc pattern:** follow #365 — a standalone `docs/task-as-value-decision.md`, registered in `docs/goatherd-parity.md` D13 and the parity ledger, with a drift-guard assertion. This also supplies the decision doc that closed `yaah-1164`'s reason referenced but which did not exist.\n- **Precedents, not open work:** #365 resolves `yaah-1163` (retry/fallback/recover), `yaah-1165` (citation checking) and likely `yaah-1018`/`yaah-1178` (scorecard/drift guard). Their `relates-to` links to this epic stay as rationale; scope item 5 (typed value projection) remains genuinely open.\n- **Parent caveat:** #365 says it closes the `yaah-hxk3` supervision-parity epic, the pre-renumber ID of `yaah-1020`, this epic's parent. If `yaah-1020` closes, reparent `yaah-2yy3` (or keep `yaah-1020` open until this epic completes) so the epic is not orphaned.\n- **Scope unchanged:** #365 does not address `oversee` / task-as-value. This epic remains the next parity decision after #365.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "epic",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-23T00:40:37.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-23T00:49:21.000000000Z",
+  "labels": ["frameworks","parity","shepherd","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T00:41:47.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1018",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-23T00:41:44.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1019",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-23T00:41:41.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1020",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-23T00:41:46.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1058",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-23T00:41:45.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1136",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-23T00:41:48.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1160",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-23T00:41:44.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1163",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-23T00:41:47.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1178",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-23T00:41:43.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1230",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-23T00:41:46.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1558",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-23T00:41:43.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1559",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "5ce68846-2d31-5305-8846-8b992e5cb63d",
+      "author": "Gregory Buchenberger",
+      "text": "Cross-reference (2026-11-24): the design for oversee-style supervision now lives in docs/supervisor-policy-design.md (yaah-1050.1.4). The primitive is a host-owned step function, Batch.Next(decisions) -> TickResult. A workflow `fanout` node with `supervise:` is the planned phase-2 third caller (§4.11): headless mode runs inside the engine the way a `gate` judge calls a model; agent mode parks the run each tick and resumes it with decisions through `workflow_run`. Any oversee pattern built under this epic should call that step function rather than add a second supervision loop. Owner's standing position: the dispatching agent's loop and the meta-agent loop are the same code; no separate LLM loop.",
+      "created_at": "2026-11-25T02:41:04.000000000Z"
+    }
+  ],
+  "estimated_minutes": 480
+}

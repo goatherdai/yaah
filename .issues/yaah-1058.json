@@ -1,0 +1,40 @@
+{
+  "id": "yaah-1058",
+  "title": "EPIC: sub-agent efficiency & orchestration",
+  "description": "Sub-agent dispatch cost and pipeline-contract fixes. Children: yaah-car (nested delegation cost), yaah-csg (sibling result re-reads), yaah-ehf (no result memoization), yaah-9bq (overlapping speculation all-or-nothing), yaah-awn (nonstandard tool-call dialects), yaah-b56 (supervised_task ErrNoSandbox), yaah-iw4 (nudge middleware), yaah-cga (dormant hooks integration).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "epic",
+  "created_at": "2026-11-11T02:19:59.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:27.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/88",
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T00:41:46.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-2yy3",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "c16eb92c-3d44-5755-98d4-dcab9c3ed139",
+      "author": "Gregory Buchenberger",
+      "text": "Proposal-tool consumer audit (2026-12-02, 3 analyst probes at b62654f1, same lens as yaah-szyp D-lite: vocabulary honesty, decision-grade observability, no silent residue). VERDICT: kernel-mediated settlement core is sound (fail-closed before mutation, typed retryable conflicts, per-parent settle lock closes path_disjoint TOCTOU, sealFailedVerbs is the honesty exemplar, report paging symmetric with subagent_jobs and tv32-safe). Defects cluster in THREE themes:\n\nTHEME 1 — ENVELOPE HONESTY: (a) HIGH nextVerbsFor (retained.go:343-351) is lane-aware not basis-aware — advertises select on moved-basis/base_ref proposals where select MUST refuse; 'next' means structurally-conceivable, not legal. (b) HIGH proposal.md says release is worktree-only but container lane implements it (git_delta.go:1191, exports to .yaah/proposal-releases) — documented ANTI-affordance; parity gate is field-name-only and cannot catch prose/action-coverage lies. (c) MED recover undocumented in schema enum text (proposal.go:59-60), is a strict alias of continue on failed seals. (d) MED no 'selectable' predicate — select-vs-apply learnable only by attempting. (e) LOW/MED prompt/extra_turns silently dropped on wrong actions while strategy/report_* are guarded (proposal.go:137-142); extra_turns silently defaulted/clamped against bounded schema.\n\nTHEME 2 — BOUNDED BUT UNRECOVERABLE: (a) HIGH list is UNBOUNDED — N proposals × (changes + ~12KiB conflict excerpts/path), no compact mode, no total/marker (retained.go:689-760, proposal_conflict.go:73); the orientation call can blow the envelope. (b) HIGH show diff clipped at 2000 lines WITH marker but NO retrieval route (clipDiff retained.go:3002; schema has report_offset/limit only) — last survivor of the tv32 no-way-back class, now confined to diffs. (c) MED conflict evidence = 4KiB whole-file excerpts, no hunks/line-offsets/divergence-window flag — caller must leave the surface to resolve.\n\nTHEME 3 — REPORTED SUCCESS, ACTUAL RESIDUE (worst class): (a) HIGH three_way apply writes parent path-by-path with NO journal/rollback/parent-lock (proposal_merge.go:145-175) — mid-loop failure/crash leaves half-merged tree unrecorded; container lane HAS applying.json (git_delta.go:1229), three_way doesn't; bypasses kernel lockParentSettle. (b) HIGH release/apply return status:settled then strand worktree into a note and r.remove(id) (retained.go:2469-2479) — janitor table routes settled-fact+active-scope to unsealed-residue = report-FOREVER-never-reclaim; highest-value fix = teardown failure as non-consuming retryable state. (c) HIGH .yaah/proposals entirely OUTSIDE janitor coverage — quarantined container artifacts (proposal_rehydrate.go:276-278) accumulate silently, manual removal only. (d) MED failed-seal discard silently skips teardown when parent scope gone then removes handle (failed_seal.go:176-185); Stale/TranscriptInvalid handles never listed. (e) MED no registry-level settlement CAS — container-lane consume-once unenforced, discard can race in-flight continue (claimContinue consulted only by continue path). (f) MED session eviction drops the trace index janitor classifies from BEFORE disk worktrees — orphan class (retention has zero worktree step). (g) LOW/MED reclamation default-off + residue visibility is manual CLI only, not in agent surface.\n\nProposed bead grouping under this epic: P2 envelope-honesty bundle (1a-e + settled-tombstone show), P2 diff/list/conflict observability (2a-c), P1/P2 three_way journal+lock + settlement CAS (3a,3e), P2 residue lifecycle (3b,3c,3d,3f,3g). Full per-finding evidence in the three probe reports; key seams persisted to memory.",
+      "created_at": "2026-12-04T02:19:56.000000000Z"
+    },
+    {
+      "id": "25dd7cb2-fde2-5196-88ba-30e7c6ac7768",
+      "author": "Gregory Buchenberger",
+      "text": "Dispatch-UX vocabulary synthesis (2026-12-05, two analyst probes at a3172188, owner decisions recorded on children): yaah-3o44 → delegate supervise: renamed revertable:, clean break (wire-only, 19 sites/7 files, no durable footprint, key 10 days old; refusal strings must move with the key — prescribes-an-impossible-remedy class). yaah-avwl → supervisor tool renamed scope_ops, supervise stays the batch verb; merge rejected (gating conflict), alias rejected (two-name guessing surface); separation itself sound (shared registry claim primitive). Durable analysis facts: the delegate boolean is a revertability-posture override, NOT an isolation knob (lane upgrade is a documented unreachable defensive guard; load-bearing effect is runner supervised_start.go:153-171); envelopecheck gates envelope fields not argument names; config supervisor.* namespace is independent of the tool name. Implementation: one PR, two sequential commits on feat/dispatch-vocab-revertable-scope-ops.",
+      "created_at": "2026-12-05T19:27:06.000000000Z"
+    },
+    {
+      "id": "fb5dde1e-ccc5-5b5c-ba58-089257197a96",
+      "author": "Gregory Buchenberger",
+      "text": "Vocabulary renames complete: PR #668 squash-merged as 19369b3b (owner-authorized). Both children closed — yaah-3o44 (delegate supervise: → revertable:) and yaah-avwl (supervisor tool → scope_ops, option A). Review trail: internal 1H+1M+5L fixed; Robin r1 4 LOW + r2 2 LOW + 1 suggestion fixed within the 2-round budget. Bonus: load-time warning for stale supervisor permission rules (permissions.RetiredToolWarning). CI green all platforms; release-please tagged v0.265.0. Local binary rebuilt at 19369b3b; branch deleted local+remote.",
+      "created_at": "2026-12-05T20:38:20.000000000Z"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "yaah-waxn.5",
+  "title": "grep tool: brace-glob include filter (*.{go,html,js}) silently returns no matches",
+  "description": "Found by a reviewer sub-agent during the 2026-11-29 TUI-epic staleness audit, then REPRODUCED FIRST-HAND by the orchestrator in the live session:\n\ngrep(pattern=\"worldBannerLines\", path=\"cmd/yaah\", include=\"*.{go,html,js}\") -> \"No matches found.\"\ngrep(pattern=\"worldBannerLines\", path=\"cmd/yaah\", include=\"*.go\") -> 8 hits (cmd/yaah/repl_loop.go:22,28,31; cmd/yaah/world_ui_test.go:12,18,31,57,75).\n\nSame pattern, same path, same tree — the brace-glob include filter silently matches nothing. This is a FALSE-NEGATIVE search result with no error or warning, exactly the class that corrupts code audits: a reviewer concluded absence-of-evidence from a broken filter. The tool description advertises standard glob syntax; ripgrep itself supports brace globs, so the defect is likely in how yaah passes the include pattern to rg (or in the non-rg fallback walker).\n\nAsk: reproduce against internal/tools grep implementation; fix brace expansion (or refuse unsupported include syntax loudly instead of returning empty); add a regression test covering *.{go,html,js} vs single-extension equivalence. Interim guidance for agents: re-run any zero-result brace-glob search with single extensions before concluding absence.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T10:14:32.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T20:15:20.000000000Z",
+  "started_at": "2026-11-29T20:00:12.000000000Z",
+  "closed_at": "2026-11-29T20:15:20.000000000Z",
+  "close_reason": "Fixed native walker brace-glob expansion: alternatives were individually anchored, so *.{go,html,js} could never match. Added regression tests for the glob regex and brace-vs-single-extension grep results.",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T10:14:32.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

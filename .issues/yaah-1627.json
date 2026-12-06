@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1627",
+  "title": "Surface broker Stats() at end-of-Run (publishDone span attribute or agent event)",
+  "description": "Follow-up from yaah-8jou.5 (PR #1626): Broker.Stats() per-subscriber delivered/dropped snapshots exist but have no production reader — Dropped()/Delivered() never had one either. Wire the snapshot into the cheapest end-of-Run surface: a span attribute in lifecycle_teardown.go publishDone (which already owns the broker's last act) or a small agent event carrying []SubscriberStats consumed by web/TUI, so 'which view is slow' shows up in traces. doctor is NOT the place (config-time; its broker check is the egress broker).",
+  "notes": "Partially landed by #475: publishDone already snapshots l.broker.Stats() at the post-PublishMustDeliver quiescence point and surfaces per-subscriber dropped/must-delivered counts via logBrokerDrops (slog Warn for must-drops, Debug for lossy). Remaining scope: the trace surface — a span attribute (or agent event) so the counts show up in OTel traces, not only in logs.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "feature",
+  "created_at": "2026-11-13T07:58:30.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-28T20:14:44.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/204",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:39.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914",
+      "type": "parent"
+    }
+  ]
+}

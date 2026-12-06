@@ -1,0 +1,28 @@
+{
+  "id": "yaah-1058.1",
+  "title": "Decide model routing for qwen4-max: ~4x p50 latency on large-context calls",
+  "description": "# Decision\n\nShould yaah keep routing a large share of provider calls to `qwen4-max`\n(p50 11.45 s, ~4× `deepseek-flash`) or constrain it? The audit data partially\nexplains the gap — qwen calls carry ~2.4× the context — so this is a policy\ncall, not an obvious defect.\n\n# Evidence (SigNoz, service `yaah`, 2026-11-29 19:00–22:45 UTC)\n\n- `deepseek-flash`: ~624 calls, p50 2.97 s / p95 18.5 s / p99 31.4 s; avg\n  input 91.6 k tokens (max 181 k), avg cache-read 88.7 k.\n- `qwen4-max`: ~132 calls, p50 11.45 s / p95 30.9 s / p99 38.2 s; avg input\n  221 k tokens (max 355 k), avg cache-read 215.8 k.\n- `deepseek-v4-pro`: 1 call, 54.3 s, 29 k input / 6.6 k output — single\n  occurrence, unexplained.\n- Provider TTFT p50 1.2 s / p95 6.0 s / max 24.1 s, so the tail is not just\n  prefill.\n\n# Questions to answer first\n\n1. Are the qwen calls mid-turn (latency-sensitive) or long-context review\n   turns (throughput matters more)?\n2. Is qwen chosen by role config, by fallback, or by explicit per-call\n   selection? `resolveProvider` silently falling back is already tracked in\n   `yaah-1614`.\n3. Was the single `deepseek-v4-pro` call a fallback or an intentional route?\n\n# Options\n\n- **A. Keep as is.** Document that qwen is reserved for the largest contexts;\n  add a dashboard panel for tokens/call and latency by model.\n- **B. Threshold routing.** Route short/mid-turn calls to flash; reserve qwen\n  for calls above a context threshold (e.g. >150 k input tokens).\n- **C. Cap/remove qwen.** Measure quality loss on review tasks first; likely\n  too blunt given context sizes.\n\n# Acceptance\n\n- The single v4-pro call is explained (fallback vs configured role).\n- Tokens/call and turn latency are compared per model; a decision is recorded\n  in this bead with the data.\n- If a routing change is chosen: config/wiring test asserts the model per\n  lane; if not: rationale plus the dashboard panel so the choice stays\n  observable.\n- Reuse `yaah-inm8` numbers; no new audit needed unless the window changes.\n\n# Related\n\n- `yaah-1058` — parent epic (sub-agent efficiency & orchestration).\n- `yaah-inm8` — source audit (provider and pricing findings).\n",
+  "notes": "Owner input 2026-11-29: deepseek-v4-pro is the configured fallback. The single 54.3s call is fallback activation, not an unexplained route, so the open question narrows to whether such a slow fallback should be bounded/surfaced (TUI notice + trace attribute) rather than why it ran.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "decision",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T23:22:34.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T23:33:28.000000000Z",
+  "labels": ["decision","models","providers","subagents"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T23:22:34.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1058",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-29T23:22:34.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-inm8",
+      "type": "discovered-from"
+    }
+  ]
+}

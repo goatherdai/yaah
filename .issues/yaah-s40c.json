@@ -1,0 +1,27 @@
+{
+  "id": "yaah-s40c",
+  "title": "Supervisor policy follow-up: model gate on individual tool calls (not planned)",
+  "description": "A model check on individual sub-agent tool calls, possible through the approval middleware's pattern. Not planned (position recorded in docs/supervisor-policy-design.md §9): it adds latency to every call and is not what Shepherd measured. Filed 2026-11-25 so the §9 bullet has a tracked home; this is a parked idea, not committed work. Design context: docs/supervisor-policy-design.md §9. Discovered from yaah-1050.1.4.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T03:41:43.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T03:41:43.000000000Z",
+  "labels": ["follow-up","parity","shepherd","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:32.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-25T03:42:54.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.4",
+      "type": "discovered-from"
+    }
+  ]
+}

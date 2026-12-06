@@ -1,0 +1,44 @@
+{
+  "id": "yaah-o4ff",
+  "title": "TUI: pin caller-resolved colour call sites — modals.go positional args + accentColor (mug9 verification residual)",
+  "description": "From the independent mutation verification of yaah-mug9 (PR #584): 11/11 mutants killed, but two coverage gaps remain. (1) modals.go passes t.Theme.SurroundColor() and t.Theme.SurroundFgColor() POSITIONALLY to the pickers/help/approval (modals.go ~:90/:103/:111/:121) — both are tcell.Color, so a transposition at a call site compiles and every existing test stays green (each component's unit test passes colours explicitly, bypassing the call site). (2) App.accentColor() (modals.go ~:75, TasksPaneBorder with NO_COLOR → ColorDefault) has no direct assertion; it is covered only transitively through the Show calls. Suggested shape: an assembly-level painted-cell test that builds the app with a theme whose surround bg/fg/accent are pairwise distinct hostile values, opens each modal/picker, and asserts the painted cells carry the right role — the same fixture style as TestTodoPaneInheritsSurroundFg. A typed colour-role wrapper would make transpositions uncompilable but is a larger design change; the test pin is the minimal fix.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-30T20:01:38.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T20:56:58.000000000Z",
+  "started_at": "2026-11-30T20:22:02.000000000Z",
+  "closed_at": "2026-11-30T20:56:58.000000000Z",
+  "close_reason": "PR #586 merged squash ca3de867: overlay call-site colour pins through the App's real call path (modals_color_test.go); both Robin LOWs fixed (tview.Styles restore verified under -shuffle=on, y==0 probe guard); all 3 CI legs green.",
+  "dependencies": [
+    {
+      "created_at": "2026-11-30T20:01:47.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-30T20:01:48.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-mug9",
+      "type": "discovered-from"
+    }
+  ],
+  "comments": [
+    {
+      "id": "65abfec3-f5d6-58a6-850b-7dd140de1a93",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented: PR goatherdai/yaah#586 (fix/o4ff-colour-call-site-pins, head 66180f66). Test-only: internal/tui/modals_color_test.go opens every overlay through the App's real call path (model/workflow/agent pickers, Ctrl+P palette, question, help, approval), draws on SimulationScreen, asserts painted cells against a pairwise-distinct hostile fixture (bg #101010 / fg #00ff00 / accent #ff0000); picker filter fields typed through the App-built layout so the bg argument's only observable surface is covered; accentColor() direct pins incl. NO_COLOR. Mutation-verified by the developer: bg/fg transposition at the model-picker call site fails painted-cell assertions; accentColor mutant fails its pin; restores digest-checked. Parent gates on the landed tree: gofmt/vet/staticcheck clean, 102 packages ok -shuffle=on. CI watch ci-586-o4ff armed. Awaiting CI + owner merge.",
+      "created_at": "2026-11-30T20:30:32.000000000Z"
+    },
+    {
+      "id": "2db02bcc-0cb4-5459-a866-49d7f3887af2",
+      "author": "Gregory Buchenberger",
+      "text": "Round 2 pushed (78cf1bb7): both Robin LOWs fixed — tview.Styles save/restore (whole struct, fg_test.go convention; verified with -shuffle=on) and y==0 guard on the approval padding probe. Threads replied + resolved. Round-1 windows failure was TestCompactionEventsMustDeliver (internal/agent timing flake), unrelated to the TUI-only diff; new head re-runs all legs. Watch ci-586-o4ff-r2 armed on 78cf1bb7.",
+      "created_at": "2026-11-30T20:45:48.000000000Z"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "id": "yaah-pnv1",
+  "title": "tool-output prune cuts single-line JSON mid-element (600/300-byte excerpt); raw spool needs a `.wrapped` twin to page",
+  "description": "Tool results that are a SINGLE-LINE JSON document (every MCP tool result: beads_*, github_*; delegate envelopes) lose their middle to the pipeline pruner on a raw byte cut, so a compact result is neither complete nor parseable inline, and recovering it costs a second call against a `.wrapped` twin of the spool.\n\nOBSERVED (v0.220.3, 2026-11-26): `beads_list priority=1` returned a 1,668-byte JSON array of 7 issues on one line; the inline result was the first 2 and the last element around `[... bytes omitted ...]` - the 5 titles the call was made for. Same shape for `beads_show` (1.9 KB), a 30-row PR list (11.7 KB) and `git log --oneline -40` (2.9 KB).\n\nROOT CAUSE: internal/agent/pipeline/pruner.go - `pruneMinResultTokens = 300`, excerpt = `pruneHeadBytes = 600` + `pruneTailBytes = 300`; `byteExcerpt` line-aligns the cuts only, and a single-line document \"keeps its rune-boundary cut - there is no whole-line form to back off to\". The structure-preserving rule (yaah-was9.13) is therefore defeated for the most common machine-readable shape.\n\nRECOVERY PATH: the notice points at ~/.yaah/truncated/<id>-prune.txt (raw, single line - `read` offset/limit cannot step through it) and its `.wrapped` sibling (internal/agent/context/spool.go:23,97,120): one extra call, two files per spill, and the wrapped copy breaks elements across lines too (line 1 ends `,{\"`, line 2 starts `\"id\":...`).\n\nCOST MODEL: a 1.6 KB result costs a second round trip to save under 1 KB.",
+  "design": "AC1 options: (a) JSON-aware excerpt - when the content is one line and json.Decoder tokenizes it, cut at top-level element boundaries inside the byte budget and emit `[... N elements omitted ...]`; (b) pretty-print for the excerpt only (the canonical spool stays raw) so the existing line alignment does the work - cheaper, but spends budget on indentation. Prefer (a).\n\nAC2: either add `byte_offset`/`byte_limit` to `read` (strict arg decoding means a deliberate schema change; leave the line-semantics offset/limit untouched) or auto-select byte windows when the file has no newline. Retiring the `.wrapped` sibling is an optional follow-up once the raw route exists.\n\nRelated: yaah-vw1v delivered the raw spool + `.wrapped` paging (closed); yaah-1091 covers `read` paging honesty (offset past EOF, unmarked limit); yaah-1068 is the tool-level truncation owner - this bead is the pipeline-excerpt counterpart and should not diverge from it when it lands.",
+  "acceptance_criteria": "1. For a single-line JSON array/object, the inline excerpt keeps WHOLE top-level elements on both sides of the omission marker, and the marker states how many elements (or bytes) were omitted.\n2. The raw spool named by the notice is pageable by BYTE WINDOW through `read` (internal/reportpage semantics: consecutive pages concatenate to the original bytes); the notice names that route; the `.wrapped` twin is no longer required to read a single-line spill.\n3. The knee is an explicit, documented decision: results at or below ~2 KB are inlined whole, or the excerpt budget scales with payload size - no fixed 600/300-byte cut on a ~1.2 KB result.\n4. Tests pin real shapes: a single-line JSON array (beads/GitHub list), pretty-printed multi-line JSON (existing line alignment must not regress), and a non-JSON single line.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-26T22:51:57.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T21:09:05.000000000Z",
+  "started_at": "2026-11-29T20:55:45.000000000Z",
+  "closed_at": "2026-11-29T21:09:05.000000000Z",
+  "close_reason": "Pruner excerpts single-line JSON at top-level element boundaries with a JSON marker, keeping whole records and parseability; small results below the prune threshold are inlined whole. read gained byte_offset/byte_limit byte windows so raw single-line spills page exactly; notices name that route. Tests cover JSON arrays/objects, multiline JSON, non-JSON lines, and byte-window reconstruction.",
+  "labels": ["context-loss","harness","tooling"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T22:52:30.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1068",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-26T22:52:29.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1091",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-26T22:52:32.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-vw1v",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-26T22:52:28.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

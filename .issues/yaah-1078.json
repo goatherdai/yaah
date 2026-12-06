@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1078",
+  "title": "role tool: unvalidated role name reaches filepath.Join — ../ escapes the roles directory on create/delete",
+  "description": "internal/tools/role.go: createRole/deleteRole interpolate the name straight into filepath.Join(dir, name+\".md\") with only non-emptiness validated. {action:create, name:\"../../NOTES\"} lands at <repo>/NOTES.md via atomicWriteFile and the same trick through delete removes an arbitrary .md the tool never advertised — all while reporting success. (Whether skills.Create/plans.Create validate their names was not verified in this audit.)",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:20:10.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:14.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/69",
+  "labels": ["silent-failure","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:26.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    }
+  ]
+}

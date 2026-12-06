@@ -1,0 +1,40 @@
+{
+  "id": "yaah-m2b6",
+  "title": "WF021 linearity proof cannot discharge a seed_from source on the repair path — seeded two-arm settle inexpressible",
+  "description": "Discovered implementing yaah-lsis (pr-from-bead review-fail repair arm). The host door now honors seed_from for proposal-lane delegates (internal/workflow/host/seed.go), but the intended spec shape CANNOT VALIDATE: WF021 reports \"proposal is never settled on every reachable path\" for BOTH the source and the repair proposal on the seeded arm.\n\nEvidence from the implementer (minimal probe .scratch/mut/probe.yaml in proposal:1796079190529665919:3's worktree): branch → {apply, seeded-repair → release + apply} reproduces both WF021 errors, so this is the validator's model, not routing. Mechanics: settledOnce reads l.runExit[id].counts&countNone; namedBy is a no-op when len(s.by)==1 && s.by[0]==at, so the repair-path disposers (release_draft, abandon on the default arm) cannot discharge the token on every path — the seeded arm's apply/release sit behind guards the may-analysis unions with countNone. seed_from is currently only a READ edge (internal/workflow/validate/proposal_flow.go:170); the analysis has no notion that a seed consumes nothing yet still requires the source disposed on that path.\n\nFix direction: teach the linearity proof that a seed_from source token is discharged on the path the seed occurs (or exempt the guarded-cone union for seed-consumed sources), WITHOUT weakening the genuine leak detection. Also outstanding when the arm lands: docs/architecture.md:702 and docs/workflow-dsl-plan.md:317 need the door-side seed_from note.\n\nRelated validator facts from the same attempt: WF023 does not model branch-arm exclusivity (a second apply arm must declare path_disjoint); WF005 output names are document-wide (duplicated arms need {name, type} bindings).",
+  "acceptance_criteria": "- A document of the shape branch → {apply, seed_from-repair → release-source + apply-repair} validates: the linearity proof discharges the seed source on the path where the seeded dispatch occurs (a seed consumes nothing but the source still owes its own settlement on that path).\n- The minimal probe from yaah-lsis (branch → {apply, seeded-repair → release + apply}) passes validation, and a genuinely-leaking variant (source never settled on some path) is still refused.\n- pr-from-bead's review-fail repair arm (yaah-lsis) can then be expressed and lands with TestReadySpecsValidate green.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Greg Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-30T23:01:46.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T21:12:07.000000000Z",
+  "started_at": "2026-12-02T17:12:56.000000000Z",
+  "closed_at": "2026-12-02T21:12:07.000000000Z",
+  "close_reason": "Merged: WF021 now accepts the seeded repair arm, with review fixes and documentation landed.",
+  "labels": ["validator","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-30T23:02:47.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1558",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-30T23:02:50.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-lsis",
+      "type": "discovered-from"
+    }
+  ],
+  "comments": [
+    {
+      "id": "b55a6a3c-88f3-50c8-bf3c-9371161e211e",
+      "author": "Greg Buchenberger",
+      "text": "## Analysis round (2026-12-02, sub-agent probes) — before implementation\n\n**Runtime semantics (verified against `internal/workflow/host/seed.go` + `seed_host_test.go`):** `seed_from` is a *pinning read*. The door requires the source proposal to be **open** at seed time (`Retained.Proposals.Has`, consumes nothing), refuses unknown/already-settled/literal/`params.` sources before any dispatch, and the run still owes the source exactly one settle. Canonical accepted shape is `release_work needs: [repair]` (`seed_host_test.go:31-36`). Non-taken branch arms seal nothing and owe nothing; a run that ends with proposals open is refused with `open_proposals_at_run_end`. `seed_mode` has no workflow-surface field.\n\n**Validator model:** WF021 is the leak half of `settledOnce` (`linearity.go:145-171`): token state is a may-bit-set `{countNone,countOnce,countTwice}` + `acts` + `by` (`proposal.go:50-71`); `countNone` present at any run end fires at the producer. `seed_from` enters only as a READ edge (`proposal_flow.go~170`). Needs deps combine via `joinDefinite` (advanced count wins); guarded alternatives combine via plain `mergeInto` union, and a `when:`-guarded settle keeps its guard-false skip alternative in its exit (`proposal_flow.go~415-445`); all run ends OR-merge into `runExit` (`~250-262`).\n\n**Repro:** probe `work→A ; gate(branch) → {land_a: apply A | repair(seed_from A→B) → release_a: release A → land_b: apply B}` validates with\n`WF021 steps.work: proposal is never settled on every reachable path: no settlement step disposes of it` — A is disposed on both arms yet `countNone` survives the union. The bead's \"both A and B\" was not reproduced (B's producer is arm-only).\n\n**Independent blocker:** `WF023 steps.land_b.policy: settles in parallel with steps.land_a ... declares no disjoint path intent` fires when both arms `apply` with `policy: three_way` — WF023 has no branch-arm exclusivity model. `policy: path_disjoint` (as `testdata/valid/speculative.yaml` uses) is the WF023-clean shape. Out of scope here; will file a follow-up.\n\n**Fix principle (replaces the bead's \"discharged on the path the seed occurs\" wording, which contradicts the runtime):** the seed is never the discharge. The proof must accept a token that has a definite disposer on *every* arm of an exclusive branch (the arms are alternatives, so per-arm disposal is disposal on every path), while still firing when any arm leaks, when a `when:`-guarded settle's skip alternative leaks, and leaving WF022 unchanged.\n\nTooling notes from this round: `go run . workflow validate <spec>` (not `./cmd/yaah`, a library package). Two analyst dispatches lost to the 600s wall clock and one report was truncated mid-sentence — filed as separate beads.",
+      "created_at": "2026-12-02T17:42:27.000000000Z"
+    }
+  ]
+}

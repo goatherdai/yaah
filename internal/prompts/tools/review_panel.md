@@ -16,6 +16,16 @@ Behavior and policy:
 
 - Blocking rule is fixed and not arg-settable: only `error` findings raised
   by at least 2 independent passes block (`error` / 2).
+- The fold sees the change: the sealed diff section the five reviewers
+  receive is appended to the meta-reviewer's prompt too, so it can check a
+  cited file:line instead of trusting the pass reports — which matters most
+  for a proposal-only file that exists in no dispatch checkout. The diff
+  appendix is bounded at 512 KiB in ALL SIX prompts (five passes and the
+  fold); when it is cut, the prompt states the omitted bytes and the
+  `proposal show` `diff_offset` route that pages the rest, and the returned
+  result carries a coverage line. If the five reports alone leave no room for
+  the diff in the fold's 1 MiB prompt, the tool returns a hard error and NO
+  verdict rather than folding a panel that was never shown the change.
 - Fail closed: if the folded answer is unreadable, or its findings are
   missing or malformed (string, null, non-object entries, unknown
   severities), the result is FAIL — never a silent pass.

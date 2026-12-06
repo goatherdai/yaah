@@ -1,0 +1,20 @@
+{
+  "id": "yaah-966",
+  "title": "flaky: TestProposalTool_ThreeWayApplyFailsClosedOnConflict fails intermittently on ubuntu CI",
+  "description": "Failed once on PR #798 CI (ubuntu-latest / go 1.26, run 42105259831): three_way apply settled instead of failing closed with a conflict. Passed on rerun and 3x locally on the same tree; the PR diff did not touch the proposal-merge path. Suspect test-order sensitivity (CI runs with -test.shuffle) or git-version/merge-environment sensitivity in the three_way git-merge fixture. Repro: run the tools suite shuffled on ubuntu and look for TestProposalTool_ThreeWayApplyFailsClosedOnConflict getting Status:settled where it wants conflict.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:17:08.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:21.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/172",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:25.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1015",
+      "type": "parent"
+    }
+  ]
+}

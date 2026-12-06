@@ -1,0 +1,21 @@
+{
+  "id": "yaah-999",
+  "title": "StreamChunk to internal/types; capability interface instead of provider downcast",
+  "description": "cacheControlOptedIn asserts *providers.OpenAIClient and treats unknown provider types as opted-in (provider_resolve.go:157-160); observability imports providers solely for StreamChunk (observability/provider.go:9-18). Fix: SupportsCacheControl() bool capability interface; StreamChunk move pairs with the llm seam fix (audit E1). [audit P-F7]",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:25.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:11:00.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/141",
+  "labels": ["arch-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:08.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914",
+      "type": "parent"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "yaah-12z5",
+  "title": "Redirected runs lose usage facts (kernel append intent conflict)",
+  "description": "PR #398 qodo review finding 6 (high, cross-repo). Related: epic yaah-1050.1. The redirect loop calls recordSubAgentUsage for every generation with the same subTraceID, while that helper always appends under one subTraceID:usage intent. In goatherd-kernel, reusing an append intent with changed content raises a conflict and identical content replays the first receipt, so later generations produce no usage fact. Fix: pass a stable generation-specific identifier into recordSubAgentUsage to form a distinct append intent per run; verify two generations each persist a usage fact. Focus: internal/agent/runner/task_runner.go[765-785], internal/agent/runner/usage.go[29-42].",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "bug",
+  "assignee": "Greg Buchenberger",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-11-24T19:08:52.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-11-26T21:09:45.000000000Z",
+  "started_at": "2026-11-24T19:28:56.000000000Z",
+  "closed_at": "2026-11-26T21:09:45.000000000Z",
+  "close_reason": "Fixed by PR #400 (013d0354): per-generation usage append intent <subTraceID>:usage:g<gen> (usage.go:36-42), so a redirect successor's usage fact persists instead of replaying the predecessor's receipt. Pinned: usage_generation_test.go:25-65."
+}

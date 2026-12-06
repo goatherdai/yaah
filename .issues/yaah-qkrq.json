@@ -1,0 +1,16 @@
+{
+  "id": "yaah-qkrq",
+  "title": "ACP server omits model picker until catalog settles; never pushes it afterward",
+  "description": "The ACP server advertises the model selector (configOptions id=model) only when the injected ModelCatalog has a non-empty snapshot at the moment session/new or session/load is handled. Model discovery runs once, asynchronously, at server startup and is bounded to 2s. A client (e.g. Zed) that connects during that startup window gets configOptions with only agent/mode/approval and no model option, and the server never re-pushes the now-available model option once discovery settles. Repro: yaah acp serve, immediately send session/new -> no id=model; wait 6s, send session/new -> id=model present with 79 models. Root cause: the catalog settles out-of-band but the server has no notification path to re-advertise configOptions to already-open sessions. Fix: add a change notification to the model catalog and have the ACP server push a config_option_update to open sessions when the catalog changes.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberger@gmail.com",
+  "created_at": "2026-11-23T05:15:58.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-23T05:22:32.000000000Z",
+  "started_at": "2026-11-23T05:16:10.000000000Z",
+  "closed_at": "2026-11-23T05:22:32.000000000Z",
+  "close_reason": "Fixed: model catalog now notifies on publish (CatalogNotifier); ACP server pushes config_option_update with the model picker to open sessions when discovery settles. Verified end-to-end + unit tests."
+}

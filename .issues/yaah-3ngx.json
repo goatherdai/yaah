@@ -1,0 +1,18 @@
+{
+  "id": "yaah-3ngx",
+  "title": "repl: /model command (TUI + ACP parity)",
+  "description": "Parity audit (yaah-hwwc): the REPL has no way to switch the model mid-session. TUI has :model with a picker; ACP routes models via session/set_config_option (config_options.go). Add /model [name] to internal/repl slash.go: bare lists (or reports current), a name switches the session's model resolution. Mirror repl.CmdAgent/CmdAgentArg's shape.",
+  "notes": "PR #463 opened: /model added to internal/repl slash table (bare reports routing, provider/model re-points both axes); SetModel returns bool so refusals are user-visible; cmd/yaah + internal/acp Session interfaces updated.\nReview follow-up in e2e7944b: SetModel's bool now honored at all call sites (ACP invalid-params with TestServer_setConfigOptionRefusedModelSwitch, web 400, TUI ephemeral refusal).",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T23:35:44.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T06:32:53.000000000Z",
+  "started_at": "2026-11-28T05:53:03.000000000Z",
+  "closed_at": "2026-11-28T06:32:53.000000000Z",
+  "close_reason": "Closed",
+  "external_ref": "gh-463"
+}

@@ -1,0 +1,22 @@
+{
+  "id": "yaah-642",
+  "title": "[yaah-lfa6] Doc-truth enforcement hardening",
+  "description": "Mechanism beads so the classes found by the 2026-06 audit cannot recur: the existing doc_parity gate covers schema properties and tool docs but not envelope fields, deferral comments, or prose restatements of code inventories. Build the gates red-first in the style of internal/tools/doc_parity_test.go.\n\n**Epic** — 3 open child beads.\n\n---\n*Mirror of bead `yaah-lfa6` from the yaah tracker (bd/Dolt, `bd show yaah-lfa6`). The tracker is authoritative; this issue mirrors it. Priority: 2.*",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-10-29T05:11:57.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-23T04:57:11.000000000Z",
+  "closed_at": "2026-11-23T04:57:11.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/198",
+  "labels": ["doc-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T04:57:11.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1036",
+      "type": "duplicates"
+    }
+  ]
+}

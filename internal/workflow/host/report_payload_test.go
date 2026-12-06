@@ -32,7 +32,7 @@ import (
 // a complete, empty JSON object), the verdict in a ```json fence, and an
 // escalation in a fence of its own.
 //
-// prFromBead's scripted reviewer answers with this text too, so the shipped
+// prFromIssue's scripted reviewer answers with this text too, so the shipped
 // workflow is pinned against the shape that broke it rather than against a bare
 // JSON object a real reviewer never sends.
 func reviewReportText(verdict string) string {

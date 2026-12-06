@@ -1,0 +1,22 @@
+{
+  "id": "yaah-iyb4",
+  "title": "workflow DSL: loop-body sequencing + body-local selector scope (make a bounded 2-round review loop expressible)",
+  "description": "Gap 3 of 3 for expressing the full PR policy as a workflow spec (owner question 2026-12-02, probe at c749df26, epic yaah-1558).\n\nGAP: two engine limits block a bounded review-round loop (poll → repair → re-poll, max_iterations 2). Stated verbatim in workflows/pr-from-bead.yaml's header: (1) a loop body's nodes are NOT sequenced against each other; (2) a settle inside a body cannot resolve a body-local sibling's output at all ('selector steps.fix.output names an out-of-scope step'). That is why the shipped example hand-unrolls ONE bounded repair round instead of using kind: loop. Note retry is per-node ATTEMPT retry (host_test.go:240-289), not graph re-entry — it does not cover this.\n\nFIX SHAPE: honor needs-edges between body nodes within an iteration (exec/loop.go), and extend template/selector scope so body-local steps resolve inside the body (ir/template.go:134-181 steps root; loopSelfSource at exec/loop.go:207-265 already lets until read the loop's own collect — the same scope argument extends to siblings). Keep max_iterations mandatory (WF034). Pin with a 2-iteration review-round test workflow.",
+  "acceptance_criteria": "A loop body can express poll→repair→re-poll: body nodes sequence via needs, a settle inside the body resolves body-local sibling outputs, and a bounded 2-iteration review-round loop runs end-to-end in a test workflow; pr-from-bead.yaml's hand-unrolled repair round can be replaced by the loop shape (or its header comment retired with evidence).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T03:42:10.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-04T03:42:10.000000000Z",
+  "labels": ["dsl","loop","scope","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-04T03:42:36.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1558",
+      "type": "parent"
+    }
+  ]
+}

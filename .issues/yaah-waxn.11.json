@@ -1,0 +1,22 @@
+{
+  "id": "yaah-waxn.11",
+  "title": "review panel: workflow-parity surface (workflow_run registry, delegate include_diff, call registry via tool)",
+  "description": "Split from yaah-waxn.9 (whose end state — the native in-session review tool — shipped separately). Three workflow-path gaps remain, verified in code 2026-12-06:\n\n1. Registry isolation: the in-session workflow_run tool composes a standalone retained runtime with a fresh proposal registry, so include_diff refuses a proposal sealed earlier by a session delegate. A parent spec that seals and calls in one run works (pr-from-bead); a session-sealed proposal does not.\n2. No include_diff on the delegate tool: an orchestrator fanning out the review roles directly cannot hand them the sealed diff by id.\n3. workflow_run passes no call registry: any spec with call nodes (pr-from-bead) is refused via the tool (WF002), so it is CLI-only.\n\nThese are optional now that the native tool exists; they matter only for running the workflow-shaped panel (or pr-from-bead) from a live session.",
+  "acceptance_criteria": "A scripted in-session test runs a call-bearing spec via the workflow_run tool path; the delegate tool accepts include_diff or an equivalent sealed-diff handle; a session-sealed proposal is reviewable through workflow_run.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-06T09:14:52.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T09:14:52.000000000Z",
+  "labels": ["ergonomics","harness","harness-ergonomics","review","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-06T09:14:52.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

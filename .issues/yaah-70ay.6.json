@@ -1,0 +1,47 @@
+{
+  "id": "yaah-70ay.6",
+  "title": "llm: one response finalization policy for streamed and non-streamed replies",
+  "description": "Dialect markup recovery and finish-reason rejection are duplicated between internal/agent/llm/client.go:274-305 and internal/agent/llm/stream.go:370-424. The error strings differ only by a \"streamed\"/\"non-streaming\" prefix, and isDegenerateStream at client.go:645-659 string-matches both spellings, proving the two copies must stay in lockstep. Extract finalizeMessage(msg, finish, dialectSeq, toolDefs, path) returning a typed ErrEmptyResponse so callers use errors.Is instead of text matching.",
+  "acceptance_criteria": "Both paths classify the same input identically; table cases for valid, content_filter, length with tool calls, empty with length, empty other, recovered markup, and rejected markup fragments; errors.Is(err, ErrEmptyResponse) works and isDegenerateStream no longer string-matches. One PR.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T18:12:32.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T00:24:24.000000000Z",
+  "started_at": "2026-11-30T00:16:59.000000000Z",
+  "closed_at": "2026-11-30T00:24:24.000000000Z",
+  "close_reason": "Closed",
+  "labels": ["architecture","dedup","llm","refactor"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T18:12:32.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-70ay",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "8ce021ad-0bd0-510c-9dec-eacbbdc19661",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented in worktree 70ay6-finalize-policy, commit d8918280 on branch refactor/finalize-policy-yaah-70ay6 (base bdf25d2d).\n\nWhat changed:\n- internal/agent/llm/finalize.go (new): finalizeMessage(msg, finish, dialectSeq, toolDefs, path) is the single response-finalization policy shared by both paths; typed EmptyResponseError behind exported ErrEmptyResponse sentinel (Is method), error text byte-identical to the old spellings so errorclassify's text matching is unchanged.\n- client.go: non-streaming path calls finalizeMessage; isDegenerateStream now errors.As(*EmptyResponseError) + Finish != length — no string matching.\n- stream.go: checkTruncatedStream tail replaced by the shared call (premature-close and JSON-validity filters stay stream-specific).\n- Test doubles that fake the error through the real client (client_test.go, client_recovery_test.go, client_output_budget_test.go, agent/swap_trim_persist_test.go) now build the typed error; finalize_test.go pins a plain-text lookalike as NOT degenerate.\n\nBehavior decisions:\n- content_filter rejection now requires zero tool calls on both paths (was: only streamed checked); non-streaming markup-rejection error now carries the path prefix like every other finalization error.\n\nGates: gofmt -l empty; go vet clean; staticcheck clean; go build ./... ok; go test ./... all ok (incl. agent, agent/llm, errorclassify). AC table in finalize_test.go: valid, content_filter (blocked + passed), length with tool calls, empty length, empty other, recovered markup (issue314Fixture), rejected markup fragments (truncatedWriteFixture), errors.Is(err, ErrEmptyResponse), isDegenerateStream table.",
+      "created_at": "2026-11-30T00:24:22.000000000Z"
+    },
+    {
+      "id": "89bd86c9-78bc-5ffc-b209-f9a0062e0200",
+      "author": "Gregory Buchenberger",
+      "text": "Merge evidence: PR #558 merged (squash eb11b227, head 81583fa0) 2026-11-30. Robin round 1: 1 MEDIUM (content_filter-with-tool-calls pass-through — rejected with evidence: intended unification to the streamed path's long-standing semantics, pinned by test and documented in finalizeMessage's doc comment), 1 LOW (doc comment precision — fixed in 81583fa0). Robin round 2 arrived after merge: 2 LOW fixes (complete structured ToolCall in the pass-through pin; explicit empty-finish rendering without '(finish_reason=)') landed uncommitted at interrupt time; committed as ba843296 on fix/finalize-robin-round2-yaah-70ay6 and opened as follow-up PR #562 with replies on both #558 threads.",
+      "created_at": "2026-11-30T00:41:07.000000000Z"
+    },
+    {
+      "id": "40f8e84f-6897-5caf-b2d8-30c4118a09db",
+      "author": "Gregory Buchenberger",
+      "text": "Follow-up PR #562 merged (squash 3f395f26, head c72e6f30) 2026-11-30T01:30Z. Robin on #562: round 1 MEDIUM (untested Finish==\"\" branch) fixed with a both-paths table case + exact-equality rendering test (c72e6f30); round 2 clean. All review threads answered and resolved across #558 and #562. Worktree 70ay6-finalize-policy removed, holder killed, claims record deleted, branches deleted locally and on the remote. yaah-70ay.6 fully closed.",
+      "created_at": "2026-11-30T01:30:27.000000000Z"
+    }
+  ],
+  "estimated_minutes": 180
+}

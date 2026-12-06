@@ -1,0 +1,27 @@
+{
+  "id": "yaah-be7o.2",
+  "title": "2C: apply a work-unit aggregate delta back to the canonical repo",
+  "description": "Promote the aggregate delta of a work unit root W back into its canonical repo R. Define conflict handling, consume-once semantics, trace facts and rollback on partial failure. Today only proposal release exports a patch; this closes that loop. Include end-to-end tests across two repos and docs.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T07:11:35.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T07:11:35.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T07:11:35.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-be7o",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-29T07:11:40.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-be7o.1",
+      "type": "blocks"
+    }
+  ],
+  "estimated_minutes": 1600
+}

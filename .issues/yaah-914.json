@@ -1,0 +1,13 @@
+{
+  "id": "yaah-914",
+  "title": "EPIC: modularization — decompose session construction and the memory/runner hotspots",
+  "description": "Code-organization track from the 2026-10 bloat/modularization analysis. Children: yaah-4sr + yaah-624 (newAgentSessionWithOptions decomposition and its dead-param cleanup), yaah-4zh + yaah-768 (per-surface adapter triplication: control-plane bridge, login/logout), yaah-1cc (promote agent subpackages), yaah-1kn (move web/serve out of cmd/yaah), yaah-26d (cut memory→observability→providers→config→budget chain), yaah-o6f (split runner.go), yaah-9y5 (split memory.go), yaah-ek3 (re-point views at internal/agent/events), yaah-ucy (sandboxfake test-only).",
+  "notes": "Validation 2026-11-22: after the beads DB reinitialization several child IDs in the original description are stale (e.g. yaah-1kn no longer resolves). The cmd-surface work is now grouped under new child epic yaah-914.1, which contains yaah-1099, yaah-993, yaah-1154 and a new workflow-CLI bead. Treat yaah-914.1 as the current cmd-surface owner.",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "epic",
+  "created_at": "2026-11-11T02:14:36.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-22T22:16:27.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/5"
+}

@@ -1,0 +1,38 @@
+{
+  "id": "yaah-gpgl",
+  "title": "webfetch: Wikipedia taxobox wikitext/template JSON leaks verbatim into extracted text",
+  "description": "Smoke test of the shipped web tools (binary at 19369b3b, #669 pipeline minus #672 fixes) found a NEW extraction defect not covered by PR #672's four findings.\n\nRepro: webfetch https://en.wikipedia.org/wiki/Raccoon (default markdown/text format).\n\nObserved: the extracted text contains the taxobox's raw embedded wikitext/template JSON verbatim — a large {{cite iucn |title=''Procyon lotor'' ...}} blob with \"status2\":{\"wt\":\"G5\"}, \"genus\":{\"wt\":\"Procyon\"} etc. — spliced into the readable output between the hatnotes and the article lead. Evidence spool: /home/greg/.yaah/truncated/1796503377940865631-tool.txt (around the \"From Wikipedia, the free encyclopedia\" section).\n\nExpected: script/style/template payloads (Wikipedia embeds parsed template data as JSON inside the page) are stripped like other non-content nodes; no raw wikitext or JSON template blobs in extracted text.\n\nLikely root cause area: the domPlainText/extractor walk does not skip the node classes carrying embedded template data (script[type=application/json] or similar mw-parser-output payloads).\n\nSecondary observation from the same smoke test (may warrant its own issue): https://animaldiversity.org/accounts/Procyon_lotor/ extraction emits duplicated lines (\"nearctic / nearctic / native / native\") — possibly walking both hidden mobile/desktop variants or link+span text twice.\n\nRelated: yaah-1185/1186/1187 (webfetch extraction/cap bugs), PR #672 (pre/table whitespace, Retry-After overflow, headerless HTML, test races — pending).",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-05T20:44:18.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-05T23:29:17.000000000Z",
+  "started_at": "2026-12-05T22:29:34.000000000Z",
+  "closed_at": "2026-12-05T23:29:17.000000000Z",
+  "close_reason": "fixed",
+  "dependencies": [
+    {
+      "created_at": "2026-12-05T20:44:25.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-ga0o",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "87925b1b-9ac5-5851-8f4b-ad5534410618",
+      "author": "Gregory Buchenberger",
+      "text": "Investigation (2026-12-05, session follow-up): neither observation reproduces on refetch.\n\nRaccoon taxobox: fetched the live page (same URL, same UA shape) and ran it through renderWebMarkdown, renderWebText, domPlainText, and readability TextContent — all clean, on BOTH the tested tree (19369b3b, checked out in a scratch worktree) and the current vibe/webtools-robin-fixes branch (#669 + #672 fixes). The data-mw template JSON lives in an attribute of <p typeof=mw:Transclusion class=mw-empty-elt> and never reaches text in a DOM parse. The leak is byte-variant-dependent, not code-version-dependent: Wikipedia likely served a different variant/revision during the smoke test. Suggest re-running the smoke test on the #672 build before spending a fix here.\n\nanimaldiversity.org duplication: current fetch shows 0 adjacent duplicate lines in both markdown and text formats (429/1718 lines). Also non-reproducible on refetch.\n\nKeeping the bead open pending a repro on the new build; will close as not-reproducible if the retest is clean.",
+      "created_at": "2026-12-05T21:13:23.000000000Z"
+    },
+    {
+      "id": "15fcb9d6-fff7-5300-a1d1-fcd5dc3a0817",
+      "author": "Gregory Buchenberger",
+      "text": "Pinned in PR #675 (commit bea79283): leak not reproducible against merged pipeline (all 4 stages + full Execute path clean); added fixture test TestWebFetch_MediaWikiTransclusionAttributesHidden pinning the mw:Transclusion/mw-empty-elt/data-mw structure so a regression fails loudly.",
+      "created_at": "2026-12-05T22:39:23.000000000Z"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "yaah-1050",
+  "title": "EPIC: Shepherd parity closure — remaining divergences",
+  "description": "# Shepherd parity closure\n\nShepherd parity is largely done on the invariants that matter: the frozen kernel\nABI is byte-identical, retained outputs and consume-once settlement ship for\nlocal sessions, and Linux/Windows enforce containment natively. What remains is\nspread across three unrelated epics and, in two cases, tracked nowhere. This\nepic is the single owner of the remaining divergences. Mechanism work stays in\nthe goatherd modules; yaah children here are either implementations or tracking\nlinks to upstream beads.\n\n## Closed / deliberately out of scope\n\n- **Kernel ABI** — 100%, frozen (goatherd-kernel v0.18.0, golden vectors against\n  Python shepherd pin `d34d5ca`).\n- **Retained outputs + settlement** — shipped (`delegate`, `proposal\n  select/apply/release/discard`, report lane).\n- **Enforcement policy by construction** — `yaah-lvsj`, closed 2026-10-28.\n- **TaskControl (D6) and materialize receipts (D7)** — deliberate bypasses;\n  the upstream decision is `shepherd-runtime-go-s3u`.\n\n## Children\n\n1. macOS Seatbelt backend — the last native enforcement hole.\n2. Per-binding read/write grants compiled to multi-root confinement.\n3. Retained outputs + settlement for container sessions (croft-dlb blocker).\n4. Decision: retain top-level session runs?\n5. Parity ledger: refresh the gap report and pin it with a drift guard.\n\n## Related, separately owned\n\n- `yaah-1tkp` containment mechanisms: `yaah-mct` and the adapter half of\n  `yaah-kit` have shipped; close or re-scope both once verified.\n- `yaah-sx7h` bench harness (results parity), `yaah-95ri` sub-agent efficiency.\n\n## Exit criteria\n\nEvery row of the parity scorecard in `yaah-shepherd-gap-report.md` is shipped,\nexplicitly declined, or owned by a bead with a verification test; the report\nmatches the current module names and pins.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "epic",
+  "created_at": "2026-11-11T02:19:54.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:33.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/98",
+  "labels": ["epic","parity","shepherd"]
+}

@@ -1,0 +1,43 @@
+{
+  "id": "yaah-e4j8",
+  "title": "tui: single mutable stop line — \"◌ interrupting\" → \"⏹ interrupted\" in place, no duplicate",
+  "description": "When the user hits Esc to interrupt a running turn, the transcript currently shows TWO \"interrupted\" lines: the stop echo \"⏹ interrupted\" (stop.go EchoStop, appended at request time) and a separate dim seal \"◌ interrupted\" (stop.go sealInterrupted, appended at DoneEvent Interrupted via proxy.go:305). The owner wants a SINGLE line that updates in place, honestly reflecting state: show the spinner \"◌ interrupting\" when the stop is requested, then transition the SAME rendered line to the square \"⏹ interrupted\" once the interrupt actually occurs (DoneEvent Interrupted) — analogous to how a tool block transitions from its running chevron to a terminal marker in place.",
+  "acceptance_criteria": "Esc on a running turn renders ONE stop line: \"◌ interrupting\" at request, updating in place to \"⏹ interrupted\" when the interrupt lands (no second appended line). go test -race ./internal/tui/... -count=3 clean; go build ./... clean; staticcheck/vet clean. Tests updated to pin the single-line transition. No production behavior change beyond the stop-line rendering.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T21:08:07.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T22:04:22.000000000Z",
+  "started_at": "2026-12-01T21:08:14.000000000Z",
+  "closed_at": "2026-12-01T22:04:22.000000000Z",
+  "close_reason": "Merged as PR #614, squash 77721739 (on origin/main, release 0.250.1). Single mutable stop line shipped; local and remote branch fix/tui-stop-line-e4j8 deleted.",
+  "comments": [
+    {
+      "id": "e2c4518b-def0-5b1e-8a1a-815075bf68e7",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented via developer subagent + internal code-review round. PR #614 (commits 8a60d1c9 + review fixes b0c43556). Single mutable stop line: '◌ interrupting' (dim) at request → '⏹ interrupted' (user) when interrupt lands / '⏹ turn ended' (dim) when turn ends without it. transcript.Item stopPending/stopGen/stopInterrupted/stopEnded; BeginStopEcho (append/re-anchor/stale-gen settle), SealStopEcho(gen,interrupted) in place; settles at both turn boundaries (DoneEvent + control.Error); non-prompt chrome; no-echo fallback preserved; stopEchoFlushed untouched. Review F1-F5 fixed (honest outcome, both boundaries+gen stamp, re-anchor, void helper, text/style pins). Acceptance: -race ./internal/tui/... -count=3 clean (2595); build/vet/staticcheck/gofmt clean; 7 mutants killed. /robin r1 requested; watches armed. Awaiting owner merge release.",
+      "created_at": "2026-12-01T21:30:51.000000000Z"
+    },
+    {
+      "id": "635a60d5-0bc9-5d82-8248-c41b26d0138c",
+      "author": "Gregory Buchenberger",
+      "text": "Robin r1 Medium fixed in 6b78a878: removed the redundant control-error stop settle. Investigation showed the agent loop always publishes the turn's DoneEvent (defer publishDone, PublishMustDeliver) BEFORE build_loop sends control.Error; the DoneEvent reconcile advances turnGen in event order on the forwarder and settles the stop row with the correct generation. So control.Error is not a DoneEvent-less boundary — settling against turnGen.Load() there risked a newer turn's gen and broke the tool-ledger generation invariant. DoneEvent is the sole generation-advancing turn end; BeginStopEcho stale-gen handling covers a dropped reconcile. Removed the test pinning the redundant behavior + unused imports. Acceptance: -race ./internal/tui/... -count=3 clean (2592); build/vet/staticcheck clean. Commit chain 8a60d1c9 -> b0c43556 -> 6b78a878. /robin r2 requested (final cycle); watches armed.",
+      "created_at": "2026-12-01T21:42:14.000000000Z"
+    },
+    {
+      "id": "23b6ea37-181a-5bbb-952d-d33a6dc183f5",
+      "author": "Gregory Buchenberger",
+      "text": "Robin r2 (final cycle) fixed in 27d485dd. M1: requestStop idle-guard (stale Ctrl-C dialog can't fabricate a pending row). M2: stop row stamped with activeTurnGen pinned at idle->active crossing via setAgentActive (all 3 agentActive writes routed through it), UI-goroutine state consistent with agentActive; forwarder turnGen bump site/order untouched (tool-ledger invariant preserved). L1: style rationale reworded. 2 regression tests, both mutants killed. Acceptance: -race ./internal/tui/... -count=3 clean (2598); build/vet/staticcheck clean. Commit chain 8a60d1c9 -> b0c43556 -> 6b78a878 -> 27d485dd. Two-cycle policy exhausted; no r3. CI watch armed; merge-readiness goes to owner.",
+      "created_at": "2026-12-01T21:57:24.000000000Z"
+    },
+    {
+      "id": "7ad4ffd8-61fa-5f91-bb48-59b974673f1f",
+      "author": "Gregory Buchenberger",
+      "text": "Delivered: PR goatherdai/yaah#614 \"fix(tui): single honest stop line — interrupting → interrupted in place (yaah-e4j8)\" squash-MERGED as 77721739efa3ca45e193b48547f60f70084ac4b1, confirmed ancestor of origin/main (tip 55667bb4, release 0.250.1). Final branch head 27d485dd (\"idle-guard requestStop + pin active-turn generation, r2\"). Closing per owner instruction; local + remote branch cleanup follows.",
+      "created_at": "2026-12-01T22:04:07.000000000Z"
+    }
+  ]
+}

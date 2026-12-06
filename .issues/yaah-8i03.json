@@ -1,0 +1,39 @@
+{
+  "id": "yaah-8i03",
+  "title": "tui: adaptive refresh throttle + no-drop critical events (yaah-30t6 T1)",
+  "description": "Track T1 mitigations, all of which survive the T3 painter rewrite. (1) Adaptive refresh throttle from aider: measure each refreshMessages pass, set min_delay = clamp(last_render*10, 50ms, 2s), coalesce markDirty within it. (2) Critical UI events must never be silently dropped: when enqueueUIEventDirect hits the uiMaxDirectFallbacks=8 cap it discards the callback — the predicted cause of tool blocks stuck in the chevron state (PLAN.md). Re-enqueue or surface instead. (3) Cache the painted line count for the mouse-capture handler in view.go, which copies the whole TextView buffer per scroll event. (4) Render steer/follow-up prompts in the conversation (PLAN.md): OnSteer/OnFollowUp in cmd/yaah/tui.go never append to conversationLog.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-26T20:27:00.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-26T23:22:52.000000000Z",
+  "started_at": "2026-11-26T21:59:56.000000000Z",
+  "closed_at": "2026-11-26T23:22:52.000000000Z",
+  "close_reason": "Merged as 5f3081eb via PR #437: adaptive throttle (min_delay clamp), bounded backpressure for critical direct events with waiter-cap drops counted, paintedLines mouse-scroll cache, steer/follow-up echo. Robin round 1: 5 findings, all fixed in 4010a9de.",
+  "labels": ["performance","tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:57:54.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-30t6",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-26T20:27:00.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-ya8y",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "ca5c2b3b-27ef-5962-9381-895a02d76029",
+      "author": "Gregory Buchenberger",
+      "text": "Audit evidence for item (2), from the tui-improvements PLAN.md audit (2026-11-26 @ 9919b80f). The agent layer is NOT the culprit: ToolStartEvent/ToolEndEvent are published as a balanced pair with the same int64 execution ID (internal/agent/agent_dispatch.go:87, :223), and the only early return publishes neither. All loss is TUI-side, with four distinct paths:\n\n1. Saturation drop (the one named here): enqueueUIEvent waits 10ms on the full 512-slot uiEventCh (event_queue.go:12, :180-186), then enqueueUIEventDirect discards the closure at the uiMaxDirectFallbacks=8 cap (event_queue.go:216-224), counted only in uiEventFallbackSat. Start and end drop independently.\n2. Reorder on the fallback path: the saturated fallback spawns a goroutine calling QueueUpdate in parallel with the single FIFO consumer (event_queue.go:37-52 vs :228-244), so ToolEnd can be applied BEFORE ToolStart — the end finds no block and is silently discarded, then the start appends a permanently-Running row. Re-enqueue alone won't fix this one; ordering matters.\n3. Broker layer above the queue: pubsub PublishMustDeliver shares ONE 50ms budget across all subscribers (internal/pubsub defaultMustDeliverTimeout) — a stalled forwarder loses whichever of the pair arrives during the stall.\n4. Mid-turn log resets: AddToolEnd is a linear scan of conversationLog (blocks.go:56-68); paths that nil/rebuild it (followup.go:42, history.go:51-101) orphan in-flight blocks.\n\nAmplifier that makes every path permanent and invisible: AddToolEnd/AddToolError return silently on no match (blocks.go:29-41, :56-68) — no log, no counter, no fallback.\n\nRecommended fix shape beyond re-enqueue: (a) count unmatched end events; (b) have DoneEvent sweep any still-Running block to a terminal state (self-healing regardless of which path dropped); (c) surface uiEventFallbackSat — pairs naturally with T0's drop/fallback counter telemetry in yaah-ya8y.",
+      "created_at": "2026-11-26T20:36:19.000000000Z"
+    }
+  ]
+}

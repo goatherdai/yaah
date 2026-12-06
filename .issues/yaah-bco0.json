@@ -1,0 +1,29 @@
+{
+  "id": "yaah-bco0",
+  "title": "Shared Go module/build caches for dispatch worlds",
+  "description": "Observed live: a dispatch subagent set GOMODCACHE=$PWD/.scratch-gomod GOCACHE=$PWD/.scratch-gocache inside its worktree — implying the shared caches are unreachable/read-only from dispatch worlds, so every Go dispatch re-downloads the module graph and rebuilds from a cold cache. On a 10-finding fix round this consumed a large share of the turn budget the agent then ran out of. Optimal: read-only mount of the host GOMODCACHE plus a persistent (or at least shared, lock-safe) GOCACHE for dispatch worlds; same question for other tool caches (npm, pip) as they arise. Acceptance: a dispatch `go build ./...` on the yaah repo does not re-download modules; measured wall-clock of a standard gate run inside a fresh dispatch world drops accordingly.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T23:00:38.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T23:00:38.000000000Z",
+  "labels": ["dispatch","harness","performance"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T23:01:00.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "bd1b075e-3c6d-5daf-be42-64d5ae46609b",
+      "author": "Gregory Buchenberger",
+      "text": "Data point from a sub-agent smoke (v0.222.1, 2026-11-26): a read-only code-reviewer dispatch took 351 s end to end, against 21 s (developer) and 34 s (analyst) in the same batch. Its 17 tool calls included `staticcheck(both)` on ./internal/atomicfile as the only Go invocation, in a fresh dispatch world, so the cold per-world module/build cache is the likely cause. Individual calls were not timed.",
+      "created_at": "2026-11-27T02:34:57.000000000Z"
+    }
+  ]
+}

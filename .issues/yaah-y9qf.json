@@ -1,0 +1,14 @@
+{
+  "id": "yaah-y9qf",
+  "title": "docs: model-list override semantics — config models: block is a curated whitelist that suppresses live discovery (intentional; document it, fix the misleading discover comment)",
+  "description": "Owner decision 2026-12-04: the override semantics are INTENTIONAL and stay — a config models: block is a curated whitelist, so operators can thin down huge listings (e.g. OpenRouter's hundreds of models) to the few they use. Do not change FetchAllModels to merge static + live.\n\nWhat remains is a documentation/clarity gap, discovered when the owner's zai picker showed only the two declared GLM entries while ZAI's Anthropic Models API lists 13 (probe verified: /api/anthropic/v1/models?lifecycle=active → 200, glm-4.5…glm-5.4):\n1. model_catalog.discover's comment says 'config-declared models first, then whatever the providers report' — misleading; for a provider WITH a static block the live lister is never called (models.go:34-39 `continue`). Correct the comment to state the override.\n2. docs/configuration.md (provider models: block) should state explicitly: declaring models: replaces live discovery for that provider — it is a whitelist, not a floor; omit the block to get the provider's full live listing (post-#644 this includes Anthropic-mode providers like zai).\n3. Optional nicety (separate decision, not in scope): a picker/log hint when a provider's listing is config-suppressed, so the behavior is visible at runtime.",
+  "acceptance_criteria": "A provider with a config models: block AND a working lister shows the union (config entries preserved verbatim, live IDs added, deduped); a provider whose lister fails still shows its config entries; tests cover merge, fallback, and dedup.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T05:09:19.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-04T05:11:10.000000000Z",
+  "labels": ["ergonomics","model-picker","providers"]
+}

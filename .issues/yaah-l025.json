@@ -1,0 +1,28 @@
+{
+  "id": "yaah-l025",
+  "title": "session: shutdown does not stop prompts queued on the run gate — RunPrompt never checks s.closed",
+  "description": "Found in review of PR #457 (yaah-l2z1), Robin round 2, low.\n\nAt 48f569f8: shutdown (cmd/yaah/session.go, the block that samples s.runCancel and joins the run gate) cancels the in-flight run once its cancel is published, then waits, bounded, for the gate. That join does not stop a prompt that is still QUEUED on the gate. s.serialize parks a RunPrompt caller on runMu.Lock(), shutdown never cancels that caller's context, and RunPrompt does not check s.closed — s.closed is read only in Start, StartWakeTurn and the wake delivery. So a RunPrompt that was waiting can take the gate right after the join samples it free, or after a timed-out join, and start a turn while shutdown is destroying the workspace substrate below it.\n\nStartWakeTurn refuses when closed; RunPrompt has no such guard.\n\nWindow: a submit racing shutdown. Narrow, but the consequence is a turn running against a torn-down sandbox. This predates PR #457; the PR only drew attention to it with a comment that over-claimed what the join covers, which was corrected there.\n\nOptions:\n(a) Make runPromptLocked, or beginRun, refuse to start once s.closed is set and return an error to the caller. The smaller change.\n(b) Have shutdown cancel queued RunPrompt contexts. Needs the session to track queued callers.\n\nSame family as yaah-i1c1 (shutdown lifecycle gaps).",
+  "acceptance_criteria": "- A RunPrompt that acquires the run gate after shutdown has begun returns an error to its caller without starting a turn.\n- The shutdown comment in cmd/yaah/session.go states exactly what the gate join guarantees and what it does not.\n- A test pins the refusal, and fails if the guard is removed.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T03:08:49.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T03:08:49.000000000Z",
+  "labels": ["session","shutdown"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T03:09:00.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-i1c1",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-28T03:09:01.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-l2z1",
+      "type": "discovered-from"
+    }
+  ]
+}

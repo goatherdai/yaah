@@ -1,0 +1,21 @@
+{
+  "id": "yaah-upc5",
+  "title": "Scope reaper: 57 unbridged leak-candidate scopes persist across days",
+  "description": "During the supervision smoke test, `supervisor status` reported 58 active scopes / 57 \"active unbridged (leak candidates; the reaper discards them after its grace period)\" — sess-* and workflow-* scopes from days-old sessions that were apparently never discarded. Effects: status/list_scopes output is dominated by stale entries, snapshot polls hit their agent budget (\"1 more agent beyond this poll's summary budget\"), and any scope-tree consumer wades through noise.\n\nInvestigate: does the reaper actually run for non-session scopes? Is its grace period effectively unbounded? Should scope rows tied to ended sessions/workflows be discarded deterministically at session end rather than by grace sweep? Acceptance: after sessions end, `supervisor status` converges to a small active set; leak-candidate count does not grow monotonically across days.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T18:19:15.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T18:19:15.000000000Z",
+  "labels": ["harness","hygiene","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T18:19:58.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

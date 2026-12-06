@@ -1,0 +1,27 @@
+{
+  "id": "yaah-yyiy",
+  "title": "Narrow WF020 to accept proposal-id-bearing collect elements (executable same-source review gate)",
+  "description": "Follow-on from yaah-xhbs (Option 1, deliberately deferred from the WF038 PR). A settle cannot point `proposals` at a report-lane collect even when every element carries a proposal_id: WF020 refuses (\"refers to steps.review.body[0], a report-lane dispatch that retains no proposal; a settle lands worktrees, so point it at a proposal-lane producer\"). Consequence: the documented same-source gate pattern — ONE review collect whose elements carry both proposal_id and verdict, filtered on its own field (where: {from: steps.review.collect, field: verdict, equals: pass}) — is unexecutable today. The fanout_settle corpus was reworked to a same-source filter on the build collect's `status` field instead (executable, but no longer demonstrates a verdict-driven filter). FIX (semantic change to WF020, with care): accept a handle whose collect elements each carry a proposal_id naming a real proposal-lane producer's worktree — the proposal_id is the link to the worktree, so the settle still points at real work. WF020's purpose (a settle must not point at work with no worktree) is preserved by requiring the proposal_id link, not by requiring the collect itself be proposal-lane. Then fanout_settle can demonstrate the verdict-driven same-source filter with no cross-collect join. Evidence: proposal:1796000371973319768:6 report P3; validate/proposal_flow.go WF020; docs/workflows.md settle bullet flags this as a tracked follow-on.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-30T01:07:08.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T01:07:08.000000000Z",
+  "labels": ["harness-ergonomics","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-30T01:07:26.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-30T01:07:23.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-xhbs",
+      "type": "related"
+    }
+  ]
+}

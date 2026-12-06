@@ -1,0 +1,21 @@
+{
+  "id": "yaah-987",
+  "title": "serve: run/task identity — the io.modelcontextprotocol/tasks extension (Phase A3)",
+  "description": "Problem: after A1 and A2 the server can run concurrently, but a caller still has no task identity. `prompt` blocks and returns text, so nothing can be polled, cancelled, or resumed, and a dropped connection loses the run entirely.\n\nWork:\n\n1. Implement the io.modelcontextprotocol/tasks extension shape from the 2026-07-28 revision: server-directed task creation, tasks/get, tasks/cancel, and notifications/tasks for state changes. The server mints taskId and returns TTL plus pollIntervalMs. 2. Keep `prompt` as a blocking, text-returning tool for compatibility (it becomes sugar over the run path). Add `run`, returning {run_id, status}, so a caller can poll. 3. Run records live in the Phase 0 store. tasks/get and tasks/cancel are readers/writers of that record only — no second state machine, no second store, no in-memory shadow. 4. A run that was live when the process died is reported failed/interrupted by the next tasks/get, never working. 5. Wire cancel through the run context so tasks/cancel aborts the agent loop and releases the session run gate.\n\nAcceptance:\n- `run` returns immediately with a run id; tasks/get transitions working →\ncompleted with the final text and token usage\n- tasks/cancel aborts and the record ends cancelled\n- kill -9 mid-run, restart, then tasks/get answers interrupted rather than working\n- `prompt`'s response is byte-identical to today for a simple call\n- race detector clean; tests drive the server over an in-memory pipe",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:19.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:07.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/151",
+  "labels": ["a2a","mcp","protocol","serve"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:15.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-890",
+      "type": "parent"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "yaah-70ay.13",
+  "title": "protocol/telemetry: collapse small repeated helpers",
+  "description": "Provider request-error decoration is copied at internal/providers/providers.go:165-172 and internal/providers/stream.go:70-79; the JSON error-body shape is parsed twice at internal/providers/apierror.go:58-78 and internal/providers/anthropic.go:650-673. SSE framing is repeated at internal/providers/stream.go:138-166, internal/mcp/http.go:207-220, cmd/yaah/web_view.go:407-410 and internal/mcp/http_server.go:586-600. OTel usage attributes are built twice at internal/observability/trace.go:212-228 and internal/agent/llm/stream.go:486-499, with four near-identical short-span helpers in trace.go:491-543.",
+  "acceptance_criteria": "One requestError, one parseProviderErrorBody, one leaf internal/sse package (Payload, Lines, Write), and one exported UsageAttrs plus a recordShortSpan helper; table tests for both OpenAI and Anthropic error bodies, malformed JSON, data:/[DONE]/event: frames, oversized lines, writer errors, and zero/reasoning-only/cache-only/full usage; streaming and non-streaming emit the same llm.* keys. Two PRs.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T18:12:40.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T18:12:40.000000000Z",
+  "labels": ["architecture","dedup","protocol","refactor"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T18:12:40.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-70ay",
+      "type": "parent"
+    }
+  ],
+  "estimated_minutes": 240
+}

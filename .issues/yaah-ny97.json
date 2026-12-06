@@ -1,0 +1,66 @@
+{
+  "id": "yaah-ny97",
+  "title": "tui: stop UX — instant echo, arming, optimistic sealing + Ctrl-C dialog (yaah-30t6 T4)",
+  "description": "Track T4 — interaction UX from PLAN.md. Stop/interrupt: (1) A stop (Esc or :stop) must echo as user input instantly so the user sees the halt was issued, with partial output sealed optimistically into the transcript with an 'interrupted' marker (hermes/opencode pattern). (2) Remove Esc's swallow points (modal-focus and typeahead ordering in input.go ActionCancel); adopt the arming pattern — first Esc arms ('esc again to interrupt'), second fires — which also fixes accidental eats. (3) Audit cancel propagation (cmd/yaah/tui.go cancelAgent): does the run context abort promptly mid-stream, mid-tool, mid-subagent, mid-compaction? The yaah-30t6 evidence (orphaned dispatch rescued by hand) suggests sub-agent teardown gaps. (4) Ctrl-C shows a confirm dialog before ending the session; shutdown stays graceful but prompt (event-queue straggler handling). Delivery of the stop UX depends on T1/T2 making input reliably responsive; the cancel audit is independent.\n\nUPDATE after the audit at 9d2040b9 (v0.225.0): T1, T2 and T3 are closed, so nothing on the rendering side blocks this. Item (3) is answered — see the audit comment on this bead. The cancel-routing hole that audit found is split out as yaah-l2z1 (Esc/:stop cannot cancel a wake-started turn) and ships first. Item (4)'s confirm dialog is blocked by yaah-i1c1 (the process manager is never closed at shutdown).",
+  "acceptance_criteria": "- Pressing Esc or :stop to stop a turn leaves no error dialog behind (today the stopped run's \"context canceled\" error reaches the TUI's error dialog).\n- A stopped turn's partial answer is saved to the session history with an interrupted marker (today the loop returns the partial text but does not append it to the conversation; only tool blocks are sealed).",
+  "notes": "Implementation in progress on feat/tui-stop-ux-ny97: engine halt classification (agent.ErrRunHalted cause via WithCancelCause in beginRun + submitStopHooks; loop classifier seals partial with HaltedContentSuffix and returns the sentinel; DoneEvent.Interrupted; ACP stopReason maps halt to cancelled); TUI arming (2s window, first Esc arms with ephemeral hint, second fires), stop echo + seal marker, :stop refuses idle, Ctrl-C confirm dialog with interrupt option. Full suite + staticcheck + race green.\nShipped in PR #461 (merged as 0c50ecf8): engine halt classification (ErrRunHalted + seal partial + persist), Esc arming, instant stop echo with dedup latch, optimistic seal marker, Ctrl-C confirm dialog, web SSE + ACP StopCancelled mapping, acpclient deadline classification. Three Robin review findings fixed, CI green.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-26T20:27:12.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T05:52:32.000000000Z",
+  "started_at": "2026-11-28T05:04:35.000000000Z",
+  "closed_at": "2026-11-28T05:52:32.000000000Z",
+  "close_reason": "Closed",
+  "external_ref": "gh-461",
+  "labels": ["tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:57:57.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-30t6",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-26T20:27:12.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-8i03",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-11-28T00:00:35.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-i1c1",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-11-26T20:27:12.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-ya8y",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "793b668c-7d3c-5a81-8c0a-da119df7b99d",
+      "author": "Gregory Buchenberger",
+      "text": "Cancel-propagation audit results for T4 item (3), from the tui-improvements PLAN.md audit (2026-11-26 @ 9919b80f) — saves re-tracing:\n\n- Mid-stream: PROMPT. The run ctx is honored in the stream loop (internal/agent/llm/stream.go:333-339 returns ctx.Err()), at the HTTP layer (internal/providers/stream.go:49 NewRequestWithContext), and during retry backoff (llm/client.go:554-558). \"Esc does nothing while the model is thinking\" is NOT a streaming blind spot.\n- Mid-tool: DEFERRED. The agent loop polls ctx.Done() only at iteration top (internal/agent/loop.go:285-292); tool bodies see cancel only where they select on ctx (dispatch wrapper selects at agent_dispatch.go:439-475, :603). A long tool that doesn't select defers the stop until it returns.\n- Wake-started turns: NOT CANCELLABLE AT ALL from the TUI. cancelAgent is assigned only in OnSubmit (cmd/yaah/tui.go:199-205) and never cleared on normal completion; StartWakeTurn (cmd/yaah/session.go:1021-1037) runs runPromptLocked directly and never sets it — so Esc/:stop during a watch-initiated turn fires a stale previous submit's cancel or nothing. The session already exposes a working HaltCurrentRun (session.go:1094-1098, used by the supervisor bridge); OnStop should route through it instead of the TUI-local cancelAgent.\n- Compaction: UNVERIFIED (ctx derivation not traced).\n- Sub-agent teardown: not deep-audited; dispatch-level ctx selects exist (agent_dispatch.go:439-475).\n\nTwo facts relevant to item (1) (instant echo / optimistic sealing): OnStop already flips the activity line to Idle synchronously (tui.go:332 → activity_state.go:39-41), but the activity enum has NO stopping/interrupted state (components/activity/activity.go:22-32) and nothing is written to the transcript (colon.go:40-42 just clears the input). Also agentActive drops immediately, so a new prompt submitted during unwind is queued behind the still-running turn by serialize() (session.go:953) — worth accounting for in the optimistic-sealing design.",
+      "created_at": "2026-11-26T20:38:14.000000000Z"
+    },
+    {
+      "id": "0d160c11-aeeb-54d0-9223-3cd21d3a6737",
+      "author": "Gregory Buchenberger",
+      "text": "T4 audit at 9d2040b9 (v0.225.0, clean main). Verified by reading the code unless marked \"analyst\". Line numbers are as of that commit.\n\nBEAD vs PLAN.md (sections \"Ctrl-C Behavior\" and \"Esc / :stop Behavior\"): every plan item is in the bead except the section's own \"fix shape\" — routing OnStop through HaltCurrentRun — which is why yaah-l2z1 was split out and ships first.\n\nNOT BUILT YET\n- Stop echo, optimistic sealing, interrupted marker. Only tool blocks are sealed today (SweepStuckToolBlocks at DoneEvent, internal/tui/proxy.go:154-159, PR #455). Partial assistant text is returned by the loop but not appended to the conversation (internal/agent/loop.go:363-368); the TUI keeps what it had painted.\n- A deliberate stop opens an \"Error\" dialog reading \"context canceled\". turnError returns ctx.Err() (loop.go:93-104); publishDone copies any non-nil run error into DoneEvent.Error (internal/agent/lifecycle_teardown.go:13-20); there is no context.Canceled check in loop.go, cmd/yaah/session.go or the TUI view files; the view shows any non-empty error (proxy.go:164-166). That modal then swallows the next Esc (internal/tui/input.go:73-75).\n- Esc swallow points still present: modal focus (input.go:73-75) and the typeahead strip (:78-80). One Esc fires; there is no arming.\n- Ctrl-C quits immediately, with no confirm and no focus guard (internal/tui/keymap.go:42, input.go:29-31). The plan's two shutdown gaps (a visible \"shutting down\" state with an escape hatch that stays armed through teardown; orphaned background processes) are tracked by yaah-i1c1, which now blocks this bead's dialog item.\n\nCANCEL PROPAGATION (item 3) — answered\n- Mid-stream: honoured (internal/agent/llm/stream.go:333-339; analyst and plan agree).\n- Mid-tool: deferred. The loop polls ctx.Done() only at iteration top (loop.go:286-290), so a stop waits for the running tool to return. bash kills the direct child only; there is no process-group kill anywhere (no Setpgid or syscall.Kill in internal/process, internal/tools/substrate/workspace.go or cmd/yaah).\n- Mid-compaction: cancellable, ctx-bound (analyst).\n- Mid-subagent (analyst): foreground dispatches are cancelled with the turn and their worlds are torn down under context.WithoutCancel with a 30s bound; background jobs and armed watches survive the turn by design and are joined at session close with a 30s drain. The suspected sub-agent teardown gap is mostly not borne out; the one stranding path is a hard process kill mid-dispatch, which the manual janitor sweep exists for.\n- yaah-i1c1 confirmed still unfixed: process.Manager exposes only Start/List/Get/Stop (internal/process/process.go:133-240) and nothing closes it at shutdown.\n\nALREADY LANDED, not T4 work: steer and follow-up echo (app.EchoPrompt in OnSteer/OnFollowUp, cmd/yaah/tui.go:325-335 at 9d2040b9). T4's echo item is the stop echo.\n\nKNOWN EDGE, out of scope: a prompt queued behind a running turn (RunPrompt waits on the run gate) cannot be cancelled until it starts. One stop ends the run in flight; the queued prompt then starts and a second stop ends it.",
+      "created_at": "2026-11-28T00:14:56.000000000Z"
+    },
+    {
+      "id": "cc1e9759-0330-5ae9-94e5-823dc2fc75c6",
+      "author": "Gregory Buchenberger",
+      "text": "T4 status 2026-11-28: item (3)'s load-bearing hole — Esc/:stop could not cancel a wake-started turn — shipped as yaah-l2z1 / PR #457 (squash 7e71937a). cmd/yaah/tui.go no longer has a TUI-local cancelAgent; both stop paths go through submitStopHooks → sess.HaltCurrentRun(), cancelling a prompt queued on the run gate first.\n\nStill open under T4: (1) instant echo + optimistic sealing of the partial answer with an interrupted marker (AC2); no error dialog after a stop (AC1 — publishDone in internal/agent/lifecycle_teardown.go copies the run's context-canceled error into the dialog unfiltered); (2) Esc arming pattern + removing the swallow points in internal/tui/input.go ActionCancel.\n\nStill blocked by yaah-i1c1 (procMgr never closed on shutdown) — see the audit comment above for why that is coupled to the Ctrl-C dialog. Related: yaah-l025 (queued prompt can start during shutdown).",
+      "created_at": "2026-11-28T03:38:05.000000000Z"
+    }
+  ]
+}

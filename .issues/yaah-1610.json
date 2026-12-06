@@ -1,0 +1,24 @@
+{
+  "id": "yaah-1610",
+  "title": "move/copy are unguarded on the orchestrator lane (yaah-qlli follow-up)",
+  "description": "The per-path lock for transfers lives only in RecordingTool (recording.go recordTransfer), which wraps sub-agent dispatch roles only. An orchestrator-lane copy/move therefore does a bare read-then-write with no lock and no CAS: it can silently revert a concurrent sub-agent write that landed in between — the same lost-update class yaah-qlli fixed elsewhere, one tool family over. Fix: move the {src,dst} set acquisition into MoveTool/CopyTool.Execute, add selfGuardsPath, and make recordTransfer skip its own lock for marked tools. Secondary: bulk_files' mutating loop takes no lock or CAS at all, and fileguard.go names it as covered.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "created_at": "2026-11-13T04:00:42.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-23T16:26:50.000000000Z",
+  "started_at": "2026-11-23T15:56:52.000000000Z",
+  "closed_at": "2026-11-23T16:26:50.000000000Z",
+  "close_reason": "Merged in PR #385 (eb798504), released in v0.206.5. Transfer locks now hold on every lane: MoveTool/CopyTool take lockConflictPathSet(src,dst) inside Execute with selfGuardsPath markers so RecordingTool does not double-lock; bulk_files takes one withFileWriteSet over the whole matched set with dry-run lock-free. GH #1 closed by the merge hook.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1",
+  "comments": [
+    {
+      "id": "beb526a9-0ee8-5800-b7c5-2ae095e9510d",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented and opened PR #385 (fix/transfer-locks-all-lanes, commit f22ec18c).\n\n- MoveTool/CopyTool now take lockConflictPathSet(src,dst) inside Execute so the orchestrator lane is guarded; selfGuardsPath markers stop RecordingTool double-locking; recordTransfer skips its own lock for marked inner tools.\n- prepareTransfer split into decode/resolve + transferRequest.validate so no-clobber check and primitive share the critical section. Stale comment updated.\n- bulk_files takes one withFileWriteSet over all matched sources + resolved destinations around the mutating loop; dry-run stays lock-free.\n- Tests: lock-held-during-primitive for move/copy, no-double-lock and cross-lane serialization through RecordingTool, whole-bulk-set held + dry-run lock-free, conformance table extended.\n- Gates: gofmt, go vet, staticcheck clean; go test ./... = 84 packages pass.\n\nAlso opened PR #384 (follow-up to merged #382) for the Qodo-review fixes: container/background lane sinks for guard denials + newline/quoting hardening.",
+      "created_at": "2026-11-23T16:06:25.000000000Z"
+    }
+  ]
+}

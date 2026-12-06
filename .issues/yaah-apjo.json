@@ -1,0 +1,24 @@
+{
+  "id": "yaah-apjo",
+  "title": "workflow reports ignore dispatch-boundary retry settings",
+  "description": "Qodo finding #3 on PR #369: standaloneRetained installs the retry policy, but the workflow host (internal/workflow/host/host.go) attaches the retained runtime only to proposal-lane requests, so a workflow report enters dispatch.Run with no retained runtime and never retries. Fix requires (a) attaching the retained runtime to report-lane requests and (b) a report->shared world-ladder fallback in startRetainedRun so a report without an isolated world still runs its runner on the session tree instead of failing with 'world unavailable'; plus workflow test-fixture coverage. Discovered during yaah-dgkh; the naive attach regressed TestWorkflowRunGoldenEndToEnd / TestWorkflowRunJSON / TestWorkflowRunRefusesCostBombAndEscapes, so it was reverted.",
+  "acceptance_criteria": "A workflow report dispatch retries under agents.subagent.retry when it has an isolated (worktree/container) world, and still runs on the shared session tree (no retry) when it does not; workflow golden/cost-bomb tests pass.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "buchenberger@gmail.com",
+  "created_at": "2026-11-23T02:54:14.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-23T04:48:58.000000000Z",
+  "closed_at": "2026-11-23T04:48:58.000000000Z",
+  "close_reason": "Fixed in 2c7f7c63: workflow host attaches the retained runtime to report-lane requests, and a report whose disposable worktree world cannot be provisioned (scopeID=='') falls back to the session container instead of returning an empty error envelope. Also fixed the workflow-harness leak (a leaked retained runtime whose runner points at 127.0.0.1:1). Full 'go test ./...' green; gofmt/vet/staticcheck clean.",
+  "labels": ["dispatch","workflow"],
+  "comments": [
+    {
+      "id": "52eb8e1a-b212-5b39-8d46-bdb530ba55fe",
+      "author": "Gregory Buchenberger",
+      "text": "Investigation from the first implementation attempt (reverted): root cause is that worldinfo.AvailabilityFor reports Worktree=true (build-level) even when cfg RetainedWorktreeRoot is empty, so resolveDispatchWorld returns WorldWorktree and then worktree provisioning fails (scopeID == ''). The report lane then returns a sealed error-envelope proposal with nil error, which ClassifyRunnerResult maps to an empty 'success' — the runner is never called. The fix needs three parts: (1) host.go attach req.Retained to report-lane requests; (2) broaden the startRetainedRun werr!=nil fallback from containerSession&&report to just report; (3) add a scopeID=='' report fallback to sessionContainerFallback. Each test passes in isolation with this fix, but the full cmd/yaah suite still fails (golden/JSON/cost-bomb) with 'runner calls = 0' plus a real 'provider error ... connection refused' — a cross-test state interaction in the workflow harness (process-scoped workflowRetainedRuntime atomic pointer / swapped workflowRunRunner seam / runWorkflowCmd in-process) that must be tracked down before landing.",
+      "created_at": "2026-11-23T03:05:40.000000000Z"
+    }
+  ]
+}

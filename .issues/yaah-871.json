@@ -1,0 +1,13 @@
+{
+  "id": "yaah-871",
+  "title": "EPIC: permissions & approval hardening — one policy surface, durable approvals, and a read-only mode that holds",
+  "description": "Umbrella epic for the permission/approval/mode findings from the 2026-11-10 comparison.\n\nFour problem classes, ordered by risk:\n(a) privilege escalation and silent-policy holes (self-editing role/config files; `ask` inert in sub-agents);\n(b) duplicated and dead policy machinery (two permission engines, three authorization entry points, three disagreeing tool sets, unwired SubAgentsOnly);\n(c) missing approval durability and inconsistent surfaces (ACP remembers by tool name only; TUI/web have no always; no project scope);\n(d) read-only ergonomics (shell withheld entirely, so plan mode cannot run rg/git log).\n\nParity targets: opencode V2's ordered ruleset + save patterns + deny-before-saved + project scope; kilocode's hard rulesets, config-path protection, read-only bash allowlist, headless deny, forceAsk for skill-shell/sandbox escalation.\n\nDeliberately NOT copied from opencode: \"read-only is just an agent\" with no executable floor (Plan inherits allow * and shell stays permitted), and whollyDisabled's last-rule-per-action hiding heuristic. yaah keeps the explicit capability set + non-approvable GateWithheld.",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "epic",
+  "created_at": "2026-11-11T02:14:11.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:09:31.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/7",
+  "labels": ["parity","permissions","security"]
+}

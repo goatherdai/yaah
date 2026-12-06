@@ -1,0 +1,20 @@
+{
+  "id": "yaah-gtka.4",
+  "title": "Desktop updater make-vs-buy: Wails v3 built-in updater vs go-selfupdate",
+  "description": "ADR-001 section 6 proposes creativeprojects/go-selfupdate for the desktop shell, but Wails v3.0.0 ships its own updater component. Evaluate the built-in updater against go-selfupdate (release artifact shape, GitHub Releases integration, rollback, platform coverage) and amend the ADR with the decision. Engine updates stay delegated to yaah update; remember Windows file locks require stopping sidecars first.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "spike",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-06T01:14:24.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T01:14:24.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-12-06T01:14:24.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-gtka",
+      "type": "parent"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "id": "yaah-vw1v",
+  "title": "Truncated-output spools: raw bytes + paged read, not line-wrapped reassembly",
+  "description": "Large tool outputs (MCP results, bash) are pruned in display and spooled to ~/.yaah/truncated/<id>-tool.txt, but the spool is LINE-WRAPPED for paging (\"join lines to recover the original bytes\"). Programmatic consumers must reassemble: this session needed Python slicers hunting for `\"result\":\"` / `\",\"diff\":\"` boundaries to extract a JSON field from a spooled delegate envelope. Inline bash pruning ([... N lines omitted ...]) has no spool path at all in some cases.\n\nFix: spool byte-identical raw output (drop or duplicate-aside the wrapping), and make the truncation notice name a first-class paged read path (read tool offset/limit against the raw spool, or a dedicated fetch action). Same lazy-retrieval principle as the dispatch-report bead: display may page, storage never loses. Acceptance: spool file bytes == original output bytes; a JSON envelope can be parsed from the spool without unwrapping gymnastics.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T18:19:12.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T23:07:00.000000000Z",
+  "started_at": "2026-11-25T20:42:23.000000000Z",
+  "closed_at": "2026-11-25T23:07:00.000000000Z",
+  "close_reason": "PR #420 merged (0.219.0) — raw spools + honest truncation notices landed, incl. round-1 fixes: pruner .wrapped sibling + withdrawSpills gate, PathValidator.ReadAllowRoots for containment-readable spools, truthful markers everywhere.",
+  "labels": ["context-loss","harness","tooling"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T18:20:01.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "741f0d95-5f27-5726-a4f8-d25890d871bb",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented via supervised dispatch and pushed as PR #420 (branch feat/vw1v-raw-spools, commit 6229662c). New internal/agent/context/spool.go: WriteSpool (canonical raw-byte files), SpoolPagerSibling (.wrapped sibling for single-line blobs, canonical stays raw), NoSpoolClause. Loop cap spills raw + pager sibling keeping the load-bearing 'full output at <path>. To read portions' shape for traceSpillPattern; pruner spills committed prunes to <id>-prune.txt with pre-commit costing (no orphan spills); markers split: substrate.DroppedMarker (true discard) vs TruncationMarker (bounded view); foldRetainedPartial switched to TruncateAtDropped (parent fix — the one cross-package failure the split surfaced); honest not-stored wording in message cap, quality gate, ACP. Byte-identity acceptance table (UTF-8/CRLF/200KB single-line/trailing newlines/invalid UTF-8) + JSON-parse-from-spool test. Full gates green. Dev hit turn_budget twice; last test fix finished by parent.",
+      "created_at": "2026-11-25T21:32:51.000000000Z"
+    },
+    {
+      "id": "b9b0b42d-e100-5ba9-a236-687ddb8209a4",
+      "author": "Gregory Buchenberger",
+      "text": "PR #420 CI green (all platforms). Robin round 1 OPEN — 2 Medium / 7 Low / 1 Suggestion, not yet addressed. Headlines from the review: (M1) the pruner never creates the pager sibling — a committed prune of a single-line blob (a JSON envelope) spills raw bytes the read tool cannot page and a contained session may refuse to read, while the recovery clause promises \"raw output byte-for-byte\" + offset/limit; fix: pruner creates the .wrapped sibling like the loop cap does, or the clause names the sibling/withdraws the promise. (M2) verify the read-path promise under containment (ReadDenialReason can reject exactly the paths WriteSpool returns — session-jail roots, YAAH_HOME default). Plus 7 Low (marker wording/quote consistency incl. the mixed truncationMarker comment in result.go, \"read the whole file\" phrasing, pruneNotice recovery wording) and 1 Suggestion. Fix round next session; threads on the PR.",
+      "created_at": "2026-11-25T21:50:58.000000000Z"
+    },
+    {
+      "id": "363da0e5-68e6-5278-b798-58afcbdeef73",
+      "author": "Gregory Buchenberger",
+      "text": "Round 1 CLOSED: merged origin/main (okcl + 0.218.0) into feat/vw1v-raw-spools, applied the supervised dispatch's salvaged patch (14 files, +527/−62), fixed the M1 test fixture (pruner protects the last batch — fixture needed a trailing turn), full gates green, pushed 42ad8271. All 10 threads resolved, summary posted. M1: prune spills now write the .wrapped sibling + withdrawSpills second MinReclaim gate. M2: PathValidator.ReadAllowRoots registered for the tool spill dir. Note: dispatch worktrees can't run git writes (index.lock denied) — filed as yaah-pvm8; salvage-via-patch by the parent is the working pattern. Awaiting CI + re-review.",
+      "created_at": "2026-11-25T22:50:21.000000000Z"
+    },
+    {
+      "id": "e0c1b379-c256-5eb3-8633-7618f264e70b",
+      "author": "Gregory Buchenberger",
+      "text": "CI green on 42ad8271 (run 45716268019, all platforms, post-merge of main incl. okcl + 0.218.0). Round 1 fully closed; awaiting user re-review/merge. yaah-okcl and yaah-0lx8 both merged and closed — this is the last open P1 in yaah-waxn.",
+      "created_at": "2026-11-25T22:55:51.000000000Z"
+    }
+  ]
+}

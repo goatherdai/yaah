@@ -1,0 +1,31 @@
+{
+  "id": "yaah-w4yy.5",
+  "title": "M4 - Nested cleanup, recovery, janitor",
+  "description": "M4 - Nested cleanup, recovery, janitor (main risk area).\n\nRewrite WorktreeOwnedBy to resolve the common git dir with git -C <repo> rev-parse --path-format=absolute --git-common-dir and compare against the child's gitdir: parent via os.SameFile, instead of assuming <repoPath>/.git is a directory. In scanWorktreePaths, derive each fork's repo from work-unit inventory ancestry rather than the session's single trustedRepo. Teach janitor to classify and verify nested proposal worktrees against the work-unit repo, preserving the never-auto-delete-on-startup invariant. Add forceRequired semantics for dirty work-unit removal.\n\nFiles: internal/agent/recovery/recovery.go, internal/janitor/{janitor.go,collector.go}, cmd/yaah/goatherd.go.\n\nAcceptance: crash recovery of a worktree cut from W; goatherd prune and janitor run reclaim a settled nested worktree and refuse a live one.\n",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T20:41:03.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T22:19:15.000000000Z",
+  "started_at": "2026-11-28T22:12:05.000000000Z",
+  "closed_at": "2026-11-28T22:19:15.000000000Z",
+  "close_reason": "WorktreeOwnedBy resolves git's common dir so linked worktree roots and their nested proposals pass ownership; Recover accepts a WorktreeRepoResolver and wiring supplies per-work-unit ancestry; startup Refresh prunes stale units; janitor reclaims settled nested worktrees and spares live ones. Added recovery, resolver and janitor tests; full gates green.",
+  "labels": ["dispatch","phase1","work-units"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T20:41:03.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-w4yy",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-28T20:41:09.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-w4yy.4",
+      "type": "blocks"
+    }
+  ]
+}

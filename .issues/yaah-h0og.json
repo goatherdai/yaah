@@ -1,0 +1,15 @@
+{
+  "id": "yaah-h0og",
+  "title": "Phase 2A: per-dispatch work-unit routing",
+  "description": "Extend Phase 1 single-work-unit sessions to multiple work units in one process. A dispatch selects its work-unit root (and therefore the repo its proposals are cut from and settle into) by ID; several subagents can share one root, and different roots can target different repos. Builds on WorkUnitID plumbing already present in SubAgentParams/DispatchRequest and per-scope recovery resolution.",
+  "acceptance_criteria": "Two work units coexist in one process; a delegate call selects one by ID; its proposal worktree, prompts, validator/jail, settlement and trace facts all use that unit's root; proposal tool settles by ID across units; end-to-end tests and docs green.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "epic",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T05:33:59.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T06:03:32.000000000Z",
+  "closed_at": "2026-11-29T06:03:32.000000000Z",
+  "close_reason": "Phase 2A complete: WorkUnitManager, per-dispatch work_unit routing in delegate, proposal routing by id, multi-unit session wiring and supervision protection, e2e tests and docs. All four children closed and gates green."
+}

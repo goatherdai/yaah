@@ -1,0 +1,40 @@
+{
+  "id": "yaah-t1m8",
+  "title": "tui zoom stage B: persist ui.zoom across restarts (config node-splice writer, atomic)",
+  "description": "Plan Stage B. No UI-pref persistence exists today. New internal/config/ui.go node-splice writer modeled on mcp.go (readConfigNode:84 empty-if-missing, findValueByKey/removeByKey splice) but using internal/atomicfile for the write (mcp.go's writeConfigNode:107 is plain os.WriteFile — non-atomic; do NOT copy that defect). Key: ui.zoom (NOT tui: — deprecated, warning at load.go:820-826). Read at TUI startup beside resolveTUITheme (cmd/yaah/tui.go); add key to defaultConfigYAML scaffold (create.go:114). Persist on level change (debounced or on-change; config writes are small). Follow-up candidate: migrate mcp.go itself to atomicfile.",
+  "acceptance_criteria": "Zoom level survives a restart (bead 74ff AC4); config comments/ordering preserved on write; write is atomic; missing config file tolerated; loader warning points at :zoom; tests for writer round-trip and startup read.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T22:19:05.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T02:41:13.000000000Z",
+  "started_at": "2026-12-02T01:09:28.000000000Z",
+  "closed_at": "2026-12-02T02:41:13.000000000Z",
+  "close_reason": "Stage B shipped: PR #622 squash-merged as 403440b1. ui.zoom persists via atomic node-splice config writer (mode preserved, dangling symlink chains resolved kernel-faithfully with a budget-only cycle guard, '..' pops the resolved prefix); ForceDraw paints the new level before the synchronous save; failure notice visible in the default layout (wrapped, pane-top). Two Robin review cycles + Copilot rounds addressed; CI 3/3 green (macOS /var false-cycle fixed). Deferred follow-ups filed: yaah-6qi4 (key-repeat write coalescing), yaah-kbt3 (config-writer hardening). Flakes filed: yaah-cacm, yaah-y5oj.",
+  "labels": ["tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-01T22:19:31.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-74ff",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-01T22:19:27.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-k4y9",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "62a04797-a366-5bb5-b3d2-7fb02d959b4e",
+      "author": "Gregory Buchenberger",
+      "text": "Stage B implemented + reviewed + PR opened. config.SetUIZoom atomic node-splice (in-place value mutation preserves keys/comments/order; mode preserved from target — 0600 stays 0600; writes THROUGH symlinks incl. dangling); Config.UI.Zoom default 1; resolveTUIZoom clamps at launch; SeedZoomLevel pre-Run seed (no persist/repaint); setZoomLevel persists after repaint via Hooks.OnZoom, failed write keeps level + 'not saved' on status line (pinned on cells); wireZoomPersistence helper owns the composition root (tested); scaffold + configuration.md/features.md/architecture.md docs. Two scoped reviewers: 2 majors (mode loosening, unpinned wiring) + all minors fixed; 4 mutants killed; -race/staticcheck/vet clean; full module 103 pkgs green. Commits 06eab0ca + cb8a38ce on feat/tui-zoom-persist-74ff → PR goatherdai/yaah#622, Robin requested. Follow-up: yaah-kbt3 (config writer hardening: mcp.go atomic migration, dir 0700 policy, dir fsync, multi-doc/alias). Accepted residual: runTUI's call to the helper is compile-invisible to tests (flagged in PR).",
+      "created_at": "2026-12-02T01:31:35.000000000Z"
+    }
+  ]
+}

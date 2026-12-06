@@ -1,0 +1,23 @@
+{
+  "id": "yaah-1018",
+  "title": "docs: publish the full Shepherd parity scorecard and decline register",
+  "description": "Expand docs/shepherd-parity.md from the dispatch-world ledger to a complete scorecard over the Python reference:\n- kernel/record, runtime/task, worlds, authority, contexts/effects,\n  providers, export/transform, devices, citation checking.\n- mark each row shipped, partially shipped, deliberately declined, or owned\n  by a bead.\n- record D6/D7 explicitly; correct the false ContentDigest claim; remove\n  closed-bead references from 'remaining divergences'.\n- refresh the external yaah-shepherd-gap-report.md, or mark its stale\n  sections superseded by this ledger.\n- update README links/wording if needed.\n\nAcceptance: no stale closed-bead references; the ledger names every row in\nthe epic's scope; at least one drift guard pins the new scorecard vocabulary.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:36.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-23T00:43:20.000000000Z",
+  "closed_at": "2026-11-23T00:43:20.000000000Z",
+  "close_reason": "Complete: scorecard covers all 15 layers with a verdict; D6/D7 recorded; ContentDigest corrected; closed-bead references removed from remaining work; gap report marked superseded. Added TestLedgerScorecardVocabulary drift guard (13/13 parity tests green).",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/126",
+  "labels": ["docs","frameworks","parity","shepherd"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T00:41:47.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-2yy3",
+      "type": "related"
+    }
+  ]
+}

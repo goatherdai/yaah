@@ -1,0 +1,27 @@
+{
+  "id": "yaah-pbib",
+  "title": "wake: typed pr-checks / pr-review sources with head tracking, superseded wakes, structured evidence",
+  "description": "Every stored CI-watch lesson is a failure mode of hand-rolled command:+jq predicates: count floor for the 3 test legs (review row is OPTIONAL, never count total), zero-fail clause (a red leg is bucket fail not pending), check-runs JSON intermittently returns an array shape (use gh pr checks), infra-cancel discrimination (conclusion cancelled + zero steps = rerun, not a code signal), head-SHA identity (superseded heads must not satisfy the predicate). A typed source makes these unrepresentable.\n\nShape: new on: sources for watch AND wait_for — pr-checks:<owner/repo#N> (or repo-scoped pr-checks:<N>) with until: green|complete|any-fail; engine resolves the PR head each poll, evaluates the test-leg matrix, excludes optional rows, and returns structured evidence (per-leg name/bucket/conclusion/steps-run, head SHA). Head policy: auto-follow current head (evidence names the SHA so the agent verifies) OR pinned mode that emits a SUPERSEDED wake when the head moves — today a head-pinned command watch after a push is silently dead until expiry and the agent must cancel/re-arm by hand every round. pr-review:<N> with author/body-nonempty/since-review-id filters (PR #617 false fire: empty COMMENTED reviews from resolveReviewThread inflated a raw count). Wake evidence must carry the structured data, not 'command exit=0' which forces a full re-fetch. Keep command: as the escape hatch. Extends docs/wake-predicate-schema-decision.md; SSRF/auth via gh CLI or the GitHub MCP seam already in-session.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T23:07:08.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T23:07:08.000000000Z",
+  "labels": ["harness","watch"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-01T23:07:22.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-lk6b",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-12-01T23:07:24.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

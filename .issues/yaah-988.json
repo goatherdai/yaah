@@ -1,0 +1,21 @@
+{
+  "id": "yaah-988",
+  "title": "serve: concurrent JSON-RPC dispatch and progress notifications in internal/mcp (Phase A1)",
+  "description": "Problem: internal/mcp/server.go Serve() reads a message, calls s.dispatch synchronously, writes the response, then reads again. A tools/call that blocks (serve's `prompt`) stops the server from reading anything else, so notifications/progress cannot be emitted during a long call and a concurrent request cannot be served. HTTPServer.handlePost also drains a decoded batch serially.\n\nWork:\n\n1. Dispatch each request in a goroutine, keeping responses correlated by JSON-RPC id. Guard every writer (stdio writer, HTTP response, SSE stream writes) with one mutex or a serialized writer queue. http_server.go already serializes per-SSE-stream via sseStream.mu — extend that pattern instead of adding a second one. 2. Add an emit path on the handler so a tool can send notifications/progress correlated with params._meta.progressToken, and honour notifications/cancelled by cancelling that request's context. 3. Bound concurrency with a small semaphore so a client cannot spawn unbounded turns. Make the limit a server option with a modest default. 4. Keep shutdown tidy: in-flight goroutines must observe ctx cancellation, and teardown must not race the writer.\n\nOut of scope: adopting the MCP 2026-07-28 stateless core (no initialize handshake, no Mcp-Session-Id, server/discover, resultType). That is a separate migration; this bead must not half-adopt it.\n\nAcceptance:\n- two overlapping tools/call requests from one stdio client both complete, with\nresponses carrying the right ids; race detector clean\n- a long call emits progress notifications the client receives before the result\n- a cancelled request stops the underlying run\n- the five existing tool schemas are unchanged\n- go test -race ./internal/mcp ./cmd/yaah passes",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:19.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:08.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/152",
+  "labels": ["a2a","mcp","protocol","serve"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:16.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-890",
+      "type": "parent"
+    }
+  ]
+}

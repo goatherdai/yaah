@@ -1,0 +1,27 @@
+{
+  "id": "yaah-yhlg",
+  "title": "tui zoom: tri-state block expansion — manual collapse at full detail, manual expand vs suppression",
+  "description": "Review finding on Stage A (yaah-k4y9), deferred deliberately. Shipped precedence: expanded = b.expanded || ctx.Level >= LevelFull (toolblock.go RenderCtx). Consequences: (1) at LevelFull/LevelEverything a manual Ctrl+T collapse is inert — the level forces expansion; (2) at LevelOutput/LevelSummary whole-item suppression hides tool/reasoning blocks regardless of a manual expand. The asymmetry is now DOCUMENTED (zoom.go header, docs/features.md, docs/architecture.md) and PINNED (TestRenderCtx_LevelExpandsBlocks table over every level × manual state). The proper fix is a tri-state expansion (default / force-expand / force-collapse) so a manual toggle wins in BOTH directions as the original design wording claimed, plus a decision on whether force-expand should beat whole-item suppression. Owner decision needed on the suppression interaction before implementing.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T22:40:25.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T22:40:25.000000000Z",
+  "labels": ["tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-01T22:40:41.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-74ff",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-01T22:40:44.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-k4y9",
+      "type": "discovered-from"
+    }
+  ]
+}

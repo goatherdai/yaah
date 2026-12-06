@@ -1,0 +1,21 @@
+{
+  "id": "yaah-940",
+  "title": "Derive permission sets + resource extraction from the was9.7 capability descriptor",
+  "description": "Consume the capability descriptor and coverage test owned by yaah-was9.7 (that bead declares read|mutate|exec|network plus a danger policy per tool). This bead owns the permission-side derivation and the resource-domain fixes.\n\nThree hand-maintained sets currently disagree about what a mutating tool is:\n- permissions.MutatingFileTools (internal/permissions/permissions.go:266-281) — inherited ceiling; includes apply_out and bulk_files, excludes bash.\n- subagent.readOnlyWorkspaceTools (internal/agent/subagent/lane.go:37-63) — lane routing whitelist; different membership.\n- readOnlyToolNames (internal/agent/tools.go:61-90) — advertising/inspection set; admits git and plan as special cases.\n\nAlso: ResourceFor (internal/permissions/permissions.go:214-254) does not extract git's `paths` array, so git rules can only ever match name-only — surprising and untested.\n\nWork:\n- Derive the three existing sets from the was9.7 capability descriptor; exported names unchanged; set-equality tests. No Policy god-object (memory tool-gating-consistency).\n- Join git's `paths` into the resource (source path first, like move), with a test proving `git: {paths/*: deny}` matches; or document + test name-only if the shape is deliberately deferred.\n- Do not duplicate was9.7's per-tool capability declarations or the danger coverage test.\n\nAcceptance: adding a new mutating tool cannot leave any of the three sets stale (test fails); git path rules work or are documented + tested as name-only; danger-table disjointness tripwire still green.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:14:52.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:26.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/178",
+  "labels": ["parity","permissions","security","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:30.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-871",
+      "type": "parent"
+    }
+  ]
+}

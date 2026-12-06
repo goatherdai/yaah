@@ -1,0 +1,17 @@
+{
+  "id": "yaah-wcem",
+  "title": "workflow: abandonHead pops the attempt without Cancel — its late envelope can cascade the 'no completable attempt' abort onto the next head",
+  "description": "Found during the yaah-uwgz subagent review (the Completed-consume fix): internal/workflow/exec/driver.go abandonHead (line ~300-307) pops the head from outstanding WITHOUT calling rt.Cancel. When the abort was triggered by a genuine Runtime.Block error, the abandoned attempt's goroutine is still running; when dispatch.Run eventually returns, host.Runtime.store records a WAKABLE envelope (the handle was never marked cancelled) that nobody polls anymore. The next head's Block consumes that stale wake, finds nothing completable, and aborts TOO — with the same misleading 'Runtime.Block returned with no completable attempt' message, even though the door is functioning. Pre-existing behavior, only reachable after a first genuine door error or malfunction abort, which is why it is out of the uwgz fix's scope (post-fix, a healthy run can no longer produce the first abort). Fix shape: abandonHead calls rt.Cancel(a.Handle) before popping (the dispatch already counted against the budget; cancelling stops the work and makes the late envelope non-wakable), or the abort path drains the door's pending generation. Pin: driver-level test with a fake door whose Block errors once for the head, then behaves; assert the second head is not aborted by the first head's late envelope.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-02T06:32:29.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T09:04:33.000000000Z",
+  "started_at": "2026-12-02T07:29:27.000000000Z",
+  "closed_at": "2026-12-02T09:04:33.000000000Z",
+  "close_reason": "Fixed via PR #636 (merged e61d32f9, squash): abandonHead now cancels the attempt it drops (timeoutAttempt's pop-then-Cancel discipline), so the abandoned attempt's late envelope can never wake the next head's Block and abort it with the same misleading 'no completable attempt' message. Cancel errors travel structurally (AttemptCompletedEvent.CancelErr -> NodeState.CancelErr, cancel_error= in the event log and '(cancel failed: ...)' in the trace record), the recorded attempt is marked Cancelled, and the audit doc 3.2 states the driver-side guarantee. Pins: TestAbandonHeadCancelsTheAttemptItsLateEnvelopeCannotAbortTheNextHead + TestAbandonHeadCancelErrorIsCarriedStructurally (lateEnvelopeDoor fake models the host door's wake generations; both verified failing pre-fix). 2 subagent reviews SHIP; exactly 2 Robin rounds (r1: 2 findings fixed, r2: 3 findings fixed); CI green on all platforms.",
+  "labels": ["harness-ergonomics","workflow"]
+}

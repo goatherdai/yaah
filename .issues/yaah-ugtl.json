@@ -1,0 +1,46 @@
+{
+  "id": "yaah-ugtl",
+  "title": "Supervisor policy 4/7: revert by construction for supervised dispatches",
+  "description": "With supervision on, Reversible is true by construction (docs/supervisor-policy-design.md §4.2): a dispatch that lane routing (LaneForRole) would send to the shared lane is upgraded to the report lane (isolated worktree, plain result, auto-discarded); a failed pre-run capture fails the dispatch at start instead of logging a warning; under supervisor.require_reversible a scope with no isolated lane (a container session) is refused, otherwise it proceeds with Reversible: false. delegate gains the per-dispatch override supervise: true|false.\n\nFiles: internal/agent/runner/task_runner.go (capture, lane), internal/tools/delegate.go (override).",
+  "acceptance_criteria": "- With supervision on, a shared-lane role's dispatch runs on the report lane (test).\n- A failed pre-run capture fails a supervised dispatch at start (test).\n- Under require_reversible a scope with no isolated lane is refused with a clear error; without it the dispatch proceeds and the snapshot shows Reversible: false.\n- delegate(supervise: false) keeps the lane the role routing chose.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T02:39:44.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T16:27:25.000000000Z",
+  "started_at": "2026-11-25T07:45:48.000000000Z",
+  "closed_at": "2026-11-25T16:27:25.000000000Z",
+  "close_reason": "Merged as b9edc876 (PR #411), released in 0.214.0 (#413). 5 Robin review rounds closed: revert-by-construction start gate, lane upgrade with role-mutability guard, nested/opt-out refusals under require_reversible, failure-class split, D5 resolution in config, docs across configuration/sub-agents/glossary/delegate.md.",
+  "labels": ["parity","shepherd","supervision","supervisor-policy"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T02:41:08.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.4",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-25T02:41:03.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-k0x1",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "433e12ac-4f10-52c0-8c4f-6e0d72cdc485",
+      "author": "Gregory Buchenberger",
+      "text": "PR #411 (feat/ugtl-revert-by-construction @ 909cdbed): 4 Robin review rounds closed — nested-delegate refusal under require_reversible (Fact B probe-pinned), supervise:false opt-out refusal, capture-failure classification split (ErrSupervisedCaptureSkipped=configuration vs ErrSupervisedCaptureFailed=preflight_transient), rule-2 runsAvailable guard, role-mutability check on the lane upgrade (documented as a defensive guard — unreachable under production registry wiring), inert require_reversible startup warn, YAML round-trip test, marker asserted on retained path, docs (configuration/sub-agents/glossary/delegate.md/schema). Full gates green incl. race. One more Robin pass was triggered before the user asked to stop re-reviews; user takes reviewer role from here. Awaiting CI + user review + merge.",
+      "created_at": "2026-11-25T15:50:07.000000000Z"
+    },
+    {
+      "id": "f5f409a7-7c7c-5845-85af-bd66955fe57f",
+      "author": "Gregory Buchenberger",
+      "text": "Round 5 closed on PR #411 @ 8a9feae2: rule-1 capture-failure refusal narrowed to isolated-sandbox scopes (shared-sandbox dispatches proceed; rule 3 still refuses under require_reversible), D5 resolution moved to config.SupervisorConfig.DispatchSupervised(), nested-seam reachability claim corrected in all docs, supervise schema description hoisted to one const, mutability test fixture registry, test-comment honesty. Full gates green; race shows only the known TestBackgroundProcess timing flake (0 data races, passes in isolation). PENDING (GitHub API outage, 500/502 on all writes): round-5 summary comment not posted; threads to resolve = #411: -yle, -ylu, -yl2, -yl-, -ymH; #412: zeGm, 0clT. NO further /robin triggers (user reviews themselves).",
+      "created_at": "2026-11-25T16:14:48.000000000Z"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1063",
+  "title": "main-loop intent-repetition detector: steer when the assistant re-announces the same intent without a mutating action",
+  "description": "The 2026-10-26 incident loop (yaah-v378): twelve consecutive assistant turns re-announced the same intent ('All four findings are real. Implementing now…') while issuing only 2-4 varied read calls per turn. loop_detection could not see it: the hard halt needs 5 IDENTICAL (tool,args,result) hashes in a 10-call window (commands varied slightly each turn), and the convergence nudge needs >=5 calls of one tool WITHIN one turn for 3 consecutive turns (each loop turn had 2-4). Add a cross-turn detector: hash a normalized assistant text prefix (strip backtick contents/numbers) and steer after N consecutive near-identical preambles with no mutating tool call (no edit/patch/write/proposal-settle class) in the window. Reuse the [STEER] injection shape from LoopDetectionMiddleware.PrepareStep. AC: a test replays the incident shape (N same-preamble turns with varied bash reads) and asserts a steer message is injected by turn N; a healthy investigate-then-edit sequence does not trigger it.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:20:01.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:26.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/86",
+  "labels": ["agent-loop","compaction","mechanism"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:37.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1",
+      "type": "parent"
+    }
+  ]
+}

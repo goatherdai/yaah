@@ -1,0 +1,34 @@
+{
+  "id": "yaah-do2y",
+  "title": "tui: append-time tool-call identity and state-aware settlement (yaah-77f1 child 1)",
+  "description": "Slice A, child 1 of yaah-77f1. Fixes the user-visible defect: from the second prompt in a TUI session, completed tool calls render as Interrupted (◌) and the earlier prompt's block shows the later call's result.\n\nRoot cause (verified at a8f5d97 and 8e07fdf9): a fresh Loop is built per prompt (cmd/yaah/build_loop.go, runPrompt), so Loop.toolIDGen restarts at 1 every run (internal/agent/agent_dispatch.go newDispatch: d.toolID = l.toolIDGen.Add(1)); the TUI uses that bare counter as block identity (internal/tui/proxy.go: fmt.Sprintf(\"%d\", e.ID)); CompleteTool / FailTool settle the FIRST block with that id with no state check (internal/tui/transcript/mutate.go); #455 (c590d995) then sweeps the never-settled block to Interrupted.\n\nChange:\n1. Engine — identity that already exists, not a new one. A tool-call event must carry an identity unique for the whole session, sourced at the append boundary: the trace record for every tool start already has owner + ordinal (path_ref = sess-<id>, path_ordinal contiguous from 0) and a content digest. Grep the trace append on the tool-start path and determine whether that identity can reach the event-emit site in this change. If it can, carry it on ToolStartEvent and ToolEndEvent. If it cannot without restructuring the emit path, add a monotonic session-scoped ordinal behind ONE helper (e.g. toolCallKey) and say so explicitly in the report — the helper is what lets slice C swap the source without touching views.\n   WITHDRAWN, do not reintroduce: the shared counter source on Loop, the Option, the builder field, and the structural tripwire test. A per-run counter is the defect; a session counter invented for the same field is still an invented id that the persisted record already has.\n2. TUI — one settlement rule for CompleteTool and FailTool, per the state-machine contract in the epic: last Running block wins; an Interrupted block heals on a late end (counted late_end, using the event's duration so the label is not inflated); an already-settled block is never overwritten (counted duplicate_end); no block means unmatched_end.\n\nPrior work, do not copy: an earlier unlanded dispatch of this slice produced a mutation-verified TUI settlement half (change 2 above — same design, keep it) plus a counter-based engine half (change 1 — withdrawn). Take change 2's shape; do not take the counter.\n\nTests (table-driven, named): an id reused by a later run settles the newer block and leaves the older block's tag, result and duration byte-identical; duplicate end does not overwrite; error after done does not flip the state; late end after Interrupted heals with the event's duration; two consecutive runs produce keys that cannot collide.\n\nOut of scope: rendering and glyphs, persistence, ACP and web views, event field renames.",
+  "acceptance_criteria": "1. In one TUI session, two consecutive prompts: each end event settles the block its own start created, and the earlier prompt's block keeps its tag, result and duration byte-identical. Pinned by a test that runs both prompts through the same App and asserts on both blocks.\n2. Settlement is state-aware: a duplicate end does not overwrite a settled block; an error after done does not flip the state; a late end after Interrupted heals it using the event's own duration (not a re-measured one).\n3. No per-run counter remains as block identity in internal/tui: `fmt.Sprintf(\"%d\", e.ID)` and any first-match settle are gone, and the identity used is stated in the report.\n4. The report answers the identity question explicitly: whether the append-time identity reached the emit site, and if not, which helper carries the fallback key.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T07:22:30.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T09:23:35.000000000Z",
+  "started_at": "2026-11-28T08:09:01.000000000Z",
+  "closed_at": "2026-11-28T09:23:35.000000000Z",
+  "close_reason": "Landed as PR #467 (squash 7083db53); session-unique tool-call identity and state-aware settlement in place across acp/tui/web/supervision consumers.",
+  "labels": ["harness","tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T07:22:48.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-77f1",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "9ca10921-8076-5500-8f35-0205967362af",
+      "author": "Gregory Buchenberger",
+      "text": "Merged as PR #467 (squash 7083db53) after 5 Robin rounds.\n\nOutcome: ToolStartEvent/ToolEndEvent carry a session-unique Key composed at the emit site from the interaction ID minted once per Loop.Run plus the run's dispatch ordinal; every consumer correlates on it (acp correlateID, tui toolBlockKey, web tool_key, supervision inFlightKey).\n\nReview rounds found a real seam bug each time, including two pre-existing ones: the ACP approval path announced a client row under the provider call id while the execution rendered under Key (dangling pending row + duplicate for every approved tool), and the in-flight table keyed on the run-scoped ordinal. The most useful lesson recorded: two of my own tests were vacuous (a fixed-scope mutant survived one; the other guarded a precondition it only logged), so both now fail loudly on an unmet precondition.\n\nThree round-3 threads remain open by repo convention as factual rejections (web tool_key exists and is tested; unmatched-end stash clearing belongs to the sweep in child 2; a test pinning today's placeholder key format would block the swap the seam exists for).\n\nGates at merge: gofmt/build/vet/staticcheck clean, go test ./... 91 packages 0 failures; CI green on all three OS legs.",
+      "created_at": "2026-11-28T09:23:31.000000000Z"
+    }
+  ]
+}

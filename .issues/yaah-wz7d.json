@@ -1,0 +1,20 @@
+{
+  "id": "yaah-wz7d",
+  "title": "review_panel Fix B: seed report-lane dispatch worlds from the proposal's sealed state",
+  "description": "Fix B of the original yaah-xex7 design (Fix A shipped: fold now receives the sealed diff appendix). Principled follow-up: extend seed_from to report-lane dispatches (today proposal-lane only) and have review_panel seed all six dispatch worlds from the proposal's sealed state — the worktree is alive until settlement and continue/fork already reseed from it. Every pass gets a real post-image tree (whole functions, caller greps, blast-radius checks) instead of diff-only evidence. Container lane: rehydrate post-images from the manifest. Fail-closed preserved: consumed/seal_failed proposal -> refuse or state the verification limit explicitly. Acceptance: (1) panel on a new-file proposal produces no 'not present on disk' caveat; (2) reviewers can read whole post-image files and grep callers; (3) consumed/seal_failed proposals refuse or state the limit; (4) existing review_panel + dispatch tests green. Related: yaah-knoe (shared appendix leaf), yaah-j2in (workflow yaml include_diff parity).",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-06T19:29:58.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T19:29:58.000000000Z",
+  "comments": [
+    {
+      "id": "cf26072b-23e7-5f0d-adc7-f22ccf178f32",
+      "author": "Gregory Buchenberger",
+      "text": "DESIGN-PASS INPUT (owner-requested research framing, 2026-12-06). What the README bibliography (docs/code-review-policy.md) actually bears on Fix B: (1) SUPPORT — SWR-Bench (Zeng et al. 2509.01494), source of the cited aggregation gains (F1 15.25→21.91%, n=5 beating one stronger pass), measured WITH FULL REPO CONTEXT; yaah's diff-over-pre-image substrate is weaker than the validated condition, and the panel itself flagged 'diff-only review' (info ×2) in the e2e probe. Fix B moves toward the research's conditions. (2) COUNTERWEIGHT — MARG (2401.04259): specialization/context raised recall but precision FELL (19.8 vs 4.7 comments/paper); a separate refine stage recovered quality. Expect more findings incl. false ones post-B; the prune stack (file:line grounding, fold pruning, error/2 gate) is the defense; warn/info noise risks alert fatigue (Aðalsteinsson 2505.16339). (3) CONSTRAINTS — MARS (2509.20502): keep independence, no reviewer-to-reviewer visibility, topology unchanged; Jain (2510.11822): evidence access does not fix agreeableness calibration, gate stays code-enforced (PR 653 missing-sources under-block is the live calibration item); Alexopoulos (2603.18740): whole-tree access exposes MORE attacker-controlled comment prose — brief-as-context-not-authority discipline matters more after B. (4) NO paper prescribes worktree seeding; Fix B is engineering inference. Per §6/dzut standard, ship it with a seeded-vs-diff-only ABLATION on the same fixtures (~$0.04/panel), not a quality claim. DESIGN TENSION to resolve first: report-lane seed_from refusal is DELIBERATE (api.go:299, retained.go:1450; rkmw chose door diff-injection instead; szyp made report continuation conversation-only). Preferred shape: NARROW panel-internal seeding (review_panel controls its own Runner dispatches) WITHOUT generalizing seed_from on the public delegate/report surface; must handle proposal lifetime coupling (settled/discarded mid-panel → fail-closed) and container-lane manifest rehydration. Fix A live-verified: fold corroborates new-file claims from diff fine; B's marginal value is modified-file/cross-file reasoning (caller greps, whole functions, interface-impact blast radius).",
+      "created_at": "2026-12-06T19:49:45.000000000Z"
+    }
+  ]
+}

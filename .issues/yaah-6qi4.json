@@ -1,0 +1,13 @@
+{
+  "id": "yaah-6qi4",
+  "title": "Coalesce or off-thread rapid zoom config writes (key-repeat fsync stutter on slow homes)",
+  "description": "Robin LOW on PR #622 (yaah-t1m8), deferred non-blocking: OnZoom runs synchronously on the UI goroutine and config.SetUIZoom does read-modify-write + temp fsync + rename on every successful zoom change. Rapid Ctrl+G/Ctrl+N key repeats become repeated blocking fsyncs on the UI thread — can stutter on slow disks or network-backed homes. ForceDraw (e7170ef2) already guarantees the visible zoom paints before the write, so the stutter is bounded to input processing, not the paint. Options: short debounce/coalesce of rapid zoom writes (last-level-wins), or move the disk write off the UI goroutine keeping the in-session level and reporting failures through the status line (needs the delivery-bool/retry machinery the seal path uses). Decide with the yaah-kbt3 config-writer hardening work.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-02T01:58:21.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T01:58:21.000000000Z",
+  "labels": ["config","tui"]
+}

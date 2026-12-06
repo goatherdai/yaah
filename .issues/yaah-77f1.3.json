@@ -1,0 +1,46 @@
+{
+  "id": "yaah-77f1.3",
+  "title": "cancelled tool end is rendered as failed/completed by ACP, web and REPL live views, and recorded as a failure by the trace capture (yaah-77f1 child 7 follow-up)",
+  "description": "Discovered in the independent review of yaah-77f1.2 (PR #492), which made the engine publish `ToolEndEvent{Outcome: cancelled}` for calls it never runs (queue-cancelled, middleware-stripped). The TUI settles that end as Interrupted, matching the persisted `cancelled` row. Three other live views and the trace capture still read only `Error`:\n\n- internal/acp/view.go (~:262-270): a cancelled end becomes a `tool_call` card with `StatusFailed` (queue-cancel: `Error != \"\"`) or `StatusCompleted` with the \"[dropped: ...]\" text (inline-limit drop: `Error == \"\"`).\n- cmd/yaah/web_view.go (~:313-316): same, for the web SSE view.\n- cmd/yaah/view_terminal.go (~:59-61): the REPL prints ✗ / ✓ by `Error`.\n- internal/agent/pipeline/trace.go (~:155): the capture payload is `\"success\": r.Error == nil`, so a cancelled call is recorded as a failure — and the supervision `HighErrorRate` advisory keys on exactly that field (pinned by internal/agent/supervision/service_test.go ~:126-145). Moot at teardown for the queue-cancel case (it only happens once ctx is done), but the trace fact disagrees with the row. Stripped calls get no declaration/capture at all (they never enter `results`) — pre-existing, now visible as an event/transcript/trace disagreement.\n\nLine numbers drift; grep the tokens. General rule this bead pins: a status field must be honoured by EVERY consumer, not only the one the originating bead names — the same \"enumerate every consumer\" lesson as child 3's `json:\"-\"` finding.\n\nSuggested shape: each live view maps `Outcome == cancelled` to its own cancelled/interrupted presentation (ACP: a terminal status that does not claim failure; web: a status field; REPL: the interrupted glyph); the trace capture carries the outcome (`\"outcome\": \"cancelled\"`) and `success` is true-or-na for a cancelled call; decide whether stripped calls should get a declaration+capture pair (they are now visible everywhere else). Coordinate with child 4 (one replay projection) so the mapping is defined once.\n",
+  "acceptance_criteria": "1. ACP, web and REPL live views render a cancelled tool end (Outcome == cancelled) as cancelled/interrupted, never as failed or completed; each has a test. 2. The trace capture records a cancelled call's outcome and does not count it as a failure for the HighErrorRate advisory; a test pins it. 3. A decision is recorded (and implemented or filed) on whether stripped calls get a trace declaration+capture pair.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T19:56:24.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T21:24:06.000000000Z",
+  "started_at": "2026-11-28T20:52:20.000000000Z",
+  "closed_at": "2026-11-28T21:24:06.000000000Z",
+  "close_reason": "Landed: PR #502 merged as the cancelled-tool-end projection across all live views + trace capture/supervision. One review round: MEDIUM (success-only trace readers still scored cancelled as errors — fixed by exporting pipeline.CaptureOutcome and teaching cmd/yaah/trace.go + runner usage profile to read it) and LOW (web row auto-expand gated on tm.error). 8/8 mutation checks killed. AC3 decided and filed as yaah-rrqg (stripped calls get a row and a glyph but no trace pair).",
+  "labels": ["acp","harness","observability","tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T19:56:24.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-77f1",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-28T19:56:24.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-77f1.2",
+      "type": "discovered-from"
+    }
+  ],
+  "comments": [
+    {
+      "id": "7b4ce1e4-3907-5e0c-b95b-9a402e1bdaa2",
+      "author": "Gregory Buchenberger",
+      "text": "PR #502 open on `843e7313` (base `81f3aa3c`). All three ACs addressed:\n1. ACP/web/REPL now consult `Outcome` first; each has a test, each mutation-checked (5/5 mutations killed).\n2. Trace capture carries `outcome` and omits `success` for cancelled; supervision counts it as a call, not an error, and neither opens nor resets the streak — test `TestSnapshotter_CancelledCallIsNotAFailure`.\n3. Decision recorded: stripped calls keep their persisted row but get no trace pair; filed `yaah-rrqg` with the two plumbing shapes and acceptance.\n\nDesign note for review: ACP has no cancelled status in its enum (pending|in_progress|completed|failed), so the view emits `StatusCancelled = \"cancelled\"` as a documented extension plus a content fallback. Alternative (`completed`) rejected because it is the lie this bead exists to remove.\n\nGates on `843e7313`: gofmt clean, build clean, vet clean, staticcheck clean, `go test ./...` = 93 packages ok / 0 failures.",
+      "created_at": "2026-11-28T20:56:27.000000000Z"
+    },
+    {
+      "id": "3068dabd-03f6-57ce-b555-36bdebcc1ba1",
+      "author": "Gregory Buchenberger",
+      "text": "Review round 1 (Robin on `843e7313`) found 2 issues; both addressed on `731ca49d`:\n- MEDIUM: `success`-only readers (cmd/yaah/trace.go `readCapturePayload`/`captureStatus`, internal/agent/runner/usage.go `subagentTraceProfile`) still scored cancelled calls as errors. Fixed by exporting the payload reader from its writer's package: `pipeline.CaptureOutcome` returns (outcome, known); all three consumers now read it consistently, and a legacy capture without an outcome keeps its old rule. Tests: TestCaptureOutcome, TestCaptureStatus+`cancelled`, TestSubagentTraceProfile_CancelledCallIsNotAnError — each mutation-checked.\n- LOW: web row auto-expanded on `d.error`; now gated on `tm.error`.\n\nRound total: 8 mutation checks, 8 killed. Gates on 731ca49d: gofmt/build/vet clean, full suite 93 packages ok / 0 failures.",
+      "created_at": "2026-11-28T21:11:10.000000000Z"
+    }
+  ]
+}

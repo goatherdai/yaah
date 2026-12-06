@@ -1,0 +1,29 @@
+{
+  "id": "yaah-nbk1",
+  "title": "[bug] Confined-exec trampoline forks test binaries recursively — OOM (1942 runner.test processes)",
+  "description": "2026-11-28 15:10:02 global OOM: 1942 live runner.test processes (2.4 GB total_vm each, ~12 MB anon RSS) exhausted 30 GB RAM + 8 GB swap. Root cause: landlock.Backend.invoke re-execs os.Executable() with a trampoline sentinel; a confined 'go test' whose suite itself starts a confined exec re-enters the test binary, recursively forking it. runner.test had no TestMain trampoline guard at the time. Fix: centralize the guard in internal/jail.MaybeRunTrampoline with a process-tree nesting marker, route all test binaries (including runner) through it, and add guard unit tests.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T22:45:09.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T05:26:59.000000000Z",
+  "started_at": "2026-11-28T22:46:18.000000000Z",
+  "closed_at": "2026-11-29T05:26:59.000000000Z",
+  "close_reason": "Fixed and merged as squash 9d6ac82 in PR goatherdai/yaah#509 (v0.234.0). Nesting guard in jail.MaybeRunTrampoline, runner TestMain guard, end-to-end marker propagation test, 5 Robin rounds with all threads resolved.",
+  "comments": [
+    {
+      "id": "9956e05f-ba41-574e-a066-93da92df9790",
+      "author": "Gregory Buchenberger",
+      "text": "Fix implemented locally (uncommitted): internal/jail.MaybeRunTrampoline now marks the process tree and refuses a nested trampoline; all four test-binary entry points (runner, tools, tools/substrate, dispatch) route through it, with the missing runner guard added. Regression tests in internal/jail/jail_test.go. Gates: gofmt, build, vet, go test ./..., staticcheck all green.",
+      "created_at": "2026-11-28T22:46:19.000000000Z"
+    },
+    {
+      "id": "d1b2fe1e-4db4-547a-a115-09b595f79376",
+      "author": "Gregory Buchenberger",
+      "text": "Committed and opened PR #509 https://github.com/goatherdai/yaah/pull/509 (branch fix/trampoline-nesting-oom, 6 commits). Robin ran 5 review rounds; 12 inline findings disposed (FIX applied where verified, REJECT with evidence otherwise), all threads resolved with owner replies. CI green on all three legs after retries of an unrelated shuffled workflow-runtime flake. Merge is manual — waiting for owner authorization.",
+      "created_at": "2026-11-29T00:06:20.000000000Z"
+    }
+  ]
+}

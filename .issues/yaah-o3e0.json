@@ -1,0 +1,16 @@
+{
+  "id": "yaah-o3e0",
+  "title": "Finished runs still accept supervisor guidance (acknowledged, never consumed)",
+  "description": "PR #398 qodo review finding 10 (medium). Related: epic yaah-1050.1. runOnce leaves the supervision registration live throughout its post-run accounting, rather than cutting delivery when subLoop.Run returns. An injection during that interval is accepted into a channel the finished loop will not drain, so the supervisor reports delivery without the agent receiving it. Fix: mark steering delivery inactive as soon as the loop returns without removing the redirect claim or sequence-level quiesce registration; make Inject reject or explicitly report guidance as undelivered in that state. Focus: internal/agent/runner/task_runner.go[650-685], internal/agent/runner/task_runner.go[767-835], internal/agent/supervision/registry.go[390-408].",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Greg Buchenberger",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-11-24T19:08:55.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-11-26T21:09:46.000000000Z",
+  "started_at": "2026-11-24T19:28:57.000000000Z",
+  "closed_at": "2026-11-26T21:09:46.000000000Z",
+  "close_reason": "Fixed by PR #400 (2c550cde): MarkReturned fires the instant the loop returns (task_runner.go:1003-1009) and Inject refuses returned/closed runs with ErrNoRun (registry.go:548-568); tool reports 'no active run to deliver it to'. Test-pinning gap tracked in yaah-v7ce."
+}

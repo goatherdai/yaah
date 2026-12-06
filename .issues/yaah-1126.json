@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1126",
+  "title": "Merge builtinPersonas into RoleRegistry (single role loader)",
+  "description": "internal/agent/subagent/persona.go re-parses the embedded role files, re-validates mode:primary, maintains its own built-in shadowing rule, and keeps a separate map. RoleRegistry.LoadBytes/LoadDir already does all of this. Two loaders mean two normalization paths (timing of normalization differs: persona.go:161-171 vs role_def.go) and a third explanation of \"built-in wins\".\n\nMake build/plan ordinary registry entries and define a persona as a capability filter (mode primary|all). Personas() becomes a query, not a parallel construction.\n\nDepends on yaah-21uk (primary-capable agents) settling the registry shape.\n\nAcceptance: one loader, one normalization; build/plan still shadow user files; Personas() output byte-identical; golden tests unchanged.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:21:49.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:15:37.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/287",
+  "labels": ["agent-files","modularization","parity","permissions","security"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:33.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914",
+      "type": "parent"
+    }
+  ]
+}

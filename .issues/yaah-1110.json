@@ -1,0 +1,20 @@
+{
+  "id": "yaah-1110",
+  "title": "memory: make session atoms retrievable, promotable, and self-correcting",
+  "description": "The consolidation middleware works: the memory store holds 137 atoms, all with embeddings and digests, all FTS-indexed, partitioned across 4 sessions. The tiered scope design is also deliberate and documented. But the retrieval and lifecycle sides have three gaps that together make the feature much less useful than it looks, and one of them was actively misleading.\n\nOBSERVED STATE (2026-10-23, ~/.yaah/state.db):\n  global   atoms: 1\n  session  atoms: 136\n  promote/supersede helpers in internal/memory or internal/agent: none (grep)\n\n(1) SESSION ATOMS ARE UNREACHABLE\ninternal/tools/memory.go:20 documents Scope on MemorySearchTool: \"Empty means\nScopeGlobal: session-scoped atoms are working-context and must not leak into a\ndefault (cross-session) recall; a caller that wants them sets Scope explicitly.\"\nBut the exposed memory_search schema accepts only query/tag/top_k (memory.go:10-12,\n:24-26) - there is no `scope` parameter. So nothing can set Scope, and the 136\nsession atoms are write-only: no later session can retrieve them.\nEvidence that this is a schema gap and not a ranking problem: searching the literal\ntoken \"typeahead\", which appears verbatim in the newest session atom, returned the\nunrelated single global atom, not the typeahead atom.\n\n(2) NOTHING PROMOTES DURABLE FACTS TO GLOBAL\nThe global tier grew to exactly one atom, by luck rather than by mechanism. Hard-won\ncross-session facts from a single long session - that sub-agents with a blocked shell\nreport work they did not do; that Alpine needs 'unsafe-eval' in a CSP or the page is\ninert; that the ACP registry auth check defaults a missing \"type\" to \"agent\" - were\nall consolidated into session scope and are now stranded. Session atoms are supposed\nto be working context, but nothing ever decides a fact has stopped being context.\n\n(3) NO SUPERSESSION, SO GLOBAL ATOMS GO STALE SILENTLY\nThe one global atom asserted \"yaah currently returns authMethods: [] ... No bead\ntracks this\", both false by the time it was read: three static agent-typed methods\nshipped in v0.102.0 and yaah-ap7/yaah-aon track the work. Because default recall can\nreturn only global atoms, that made a confident falsehood the sole recalled fact for\nevery new session in this repo. It was corrected by hand during inspection. A wrong\nglobal memory is worse than a missing one: it is asserted with authority and nothing\nin the store marks it as contested or outdated.\n\nPROPOSED (in value order)\n1. Expose `scope` in the memory_search schema (the implementation already supports it;\n   this is a schema-only change) so session atoms are at least inspectable per session.\n2. Give durable facts a route to the global tier: have the consolidator emit\n   scope:\"global\" for cross-session truths, and/or add a memory_promote that moves or\n   copies an atom up a tier with a reason.\n3. Supersede on write: when a new atom contradicts an existing global atom, replace it\n   or mark it superseded, so the store cannot accumulate confident falsehoods.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:21:28.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:09:55.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/40",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:07.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1070",
+      "type": "parent"
+    }
+  ]
+}

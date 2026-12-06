@@ -1,0 +1,27 @@
+{
+  "id": "yaah-o5e3",
+  "title": "prune: the e3qs newest-batch floor is redundant with MinTurns&gt;=1 and no test distinguishes them",
+  "description": "## Observation (found while fixing yaah-waxn.3)\n\n`internal/agent/pipeline/pruner.go` `Mark` contains two mechanisms that both shield the newest tool-result batch:\n\n1. the **turn counter**: `turns` increments on user messages and on assistant messages carrying tool calls, and `if turns < p.cfg.MinTurns { continue }`. `NewPruner` forces `MinTurns >= 1`.\n2. the **yaah-e3qs batch floor**: `protectFrom = lastBatch` when `lastBatch > lastUser`, and `if protectFrom >= 0 && i > protectFrom { continue }`.\n\nWith `MinTurns >= 1` the backwards walk already skips every tool message until it has seen one turn, which for a tail-shaped batch shields exactly the results the floor shields.\n\n## Evidence\n\nMutating the floor to `if false && lastBatch > lastUser` **compiles** (`go build` clean) and the whole `TestPruner*` / `TestSoftPrune*` set still passes — no fixture in the suite distinguishes the two mechanisms. Recorded on PR for yaah-waxn.3 (branch `fix/prune-pressure-gate`), mutation table row (b) \"SURVIVED\".\n\n`TestPruner_ProtectsNewestBatch` (added for yaah-e3qs) and `TestPruner_NewestBatchSurvivesAbovePressure` (yaah-waxn.3) pin the **property** — the newest batch is never stubbed — but not which mechanism owns it. The property is therefore real and guarded (defence in depth across two mechanisms); the attribution is not.\n\n## Why it matters\n\n- A reader of `TestPruner_ProtectsNewestBatch` believes it pins the floor; it does not.\n- Two mechanisms owning one guarantee means a future edit to `MinTurns` semantics silently removes the guarantee while the e3qs test stays green.\n\n## Options (not decided)\n\n1. Construct a fixture where the floor is the **only** shield — an assistant text reply interleaved between the batch and its eligibility boundary, so the turn counter has already advanced past it while `protectFrom` still covers it — and pin that.\n2. Delete the floor and let `MinTurns` own the guarantee, documenting it in one place.\n3. Keep both and record in the code comment which mechanism owns the guarantee in which shape.\n\nOption 1 is the cheap one and keeps defence in depth.\n\n## Acceptance\n\nA mutation to either mechanism fails at least one named test, and the code states which mechanism owns the newest-batch guarantee.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T21:51:57.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T21:51:57.000000000Z",
+  "labels": ["context-loss","harness","tooling"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T21:52:06.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-28T21:52:07.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn.3",
+      "type": "discovered-from"
+    }
+  ]
+}

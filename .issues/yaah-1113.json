@@ -1,0 +1,22 @@
+{
+  "id": "yaah-1113",
+  "title": "revisit compaction-as-sleep analogy — honest memory optimization framing",
+  "description": "The sleep analogy (light/deep sleep, consolidation=nudge) is useful but may be over-extended. Consolidation is just consolidation; equating it to sleep is a stretch. The README's compaction section should describe memory optimization benefits and mechanics honestly, not force the sleep metaphor. Need to:\n- Re-evaluate the analogy in docs/compaction-as-sleep.md\n- Rewrite README section to focus on: context compaction (summarization), scheduled consolidation (durable memory extraction), and their distinct triggers (pressure vs cadence)\n- Document actual implementation: CompactionMiddleware (reactive, overflow-driven) + ConsolidateMiddleware (proactive, cadence-driven) + consolidator sub-agent (restricted toolset, sealed proposals)\n- Keep useful concepts (boundary-aware compaction, scheduled consolidation, guardrails) but drop forced sleep terminology",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:21:30.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-12-01T17:09:06.000000000Z",
+  "closed_at": "2026-12-01T17:09:06.000000000Z",
+  "close_reason": "Landed on main: the sleep analogy is explicitly retired (docs/compaction-as-sleep.md header note) and README.md:152-167 frames the two mechanisms honestly — compaction pressure-driven at agents.default.compaction_threshold, consolidation cadence-driven via consolidate_*_interval with the restricted consolidator sub-agent. Verified at 9741f787.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/37",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:05.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1613",
+      "type": "parent"
+    }
+  ]
+}

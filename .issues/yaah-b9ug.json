@@ -1,0 +1,12 @@
+{
+  "id": "yaah-b9ug",
+  "title": "repl: mid-run interaction — steer and cancel the running turn (structural)",
+  "description": "Parity audit (yaah-hwwc): the REPL is a synchronous loop — RunPrompt blocks stdin, so mid-run steer is impossible and Ctrl+C is CloseOnInterrupt (session-level exit, not a turn cancel). TUI has :steer/:stop and ACP has session/cancel + queued semantics; the REPL alone cannot touch a running turn. Structural fix: run the turn on a background goroutine with the input loop staying live (steer channel + cancel context per turn), reusing the session's existing steer/cancel seams (internal/agent/runner steer channels, CloseOnInterrupt as the process-level backstop). Largest single parity gap; pairs with yaah-ny97 (T4 stop UX) — one design pass covering both surfaces' stop semantics is likely cheaper than two.",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T23:35:50.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-27T23:35:50.000000000Z"
+}

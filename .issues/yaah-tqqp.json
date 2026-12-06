@@ -1,0 +1,20 @@
+{
+  "id": "yaah-tqqp",
+  "title": "dispatch: prompt-path scanner does not recognize delimiter-bearing roots (Windows drive letters, spaces)",
+  "description": "Discovered from yaah-ypqn (PR #530). pathTokenByte excludes ':' and other delimiters, so a root like C:\\Users\\me\\yaah or '/home/user/my repo' can never prefix-match a token: the rewrite silently no-ops (fail-closed passthrough = pre-fix behavior, pinned by the test 'a root containing delimiter bytes rewrites nothing'). Docs state the limitation honestly. Fix shape: recognize drive-letter prefixes / scan for the root with a boundary check instead of pure token-prefix matching; flip the pinned limitation test deliberately. Acceptance: Windows drive-letter roots and spaced roots rewrite correctly; all existing passthrough rules stay pinned.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T20:08:16.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T20:08:16.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T20:08:39.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-ypqn",
+      "type": "discovered-from"
+    }
+  ]
+}

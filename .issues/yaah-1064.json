@@ -1,0 +1,25 @@
+{
+  "id": "yaah-1064",
+  "title": "compaction observability: record the summarizer call so failures are auditable after the fact",
+  "description": "During the 2026-10-26 incident (yaah-v378) the compacted_summary in state.db proved the summary was the unfilled template, but the summarizer's raw request/response could not be audited: compactProvider.Send in context_manager.go is not traced, and trace.db only records sub-agent executions. Record the compaction execution (model, prompt size, excerpt size, response, rejection reason if any) in trace.db or the CompactionDoneEvent/state, redacted to size bounds. AC: after a compaction, one can answer 'what did the summarizer receive and return, and was it accepted?' from persisted data alone.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "created_at": "2026-11-11T02:20:02.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-12-01T17:43:55.000000000Z",
+  "started_at": "2026-12-01T17:09:12.000000000Z",
+  "closed_at": "2026-12-01T17:43:55.000000000Z",
+  "close_reason": "Landed and completed: the summarizer call is traced on the compaction span (compaction.excerpt_bytes, compaction.accepted, compaction.summary_prefix, compaction.reject_reason; yaah-l12q persists the fallback's summary record with bounded reason). This session added the missing compaction.model attribute (internal/agent/context_manager.go), so trace data alone answers what ran, what it returned, and whether it was accepted.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/84",
+  "labels": ["compaction","mechanism","observability"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:36.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1613",
+      "type": "parent"
+    }
+  ]
+}

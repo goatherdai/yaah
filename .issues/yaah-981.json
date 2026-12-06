@@ -1,0 +1,15 @@
+{
+  "id": "yaah-981",
+  "title": "Bump goatherd-runtime to the arch-audit P1 fixes and adjust call sites",
+  "description": "goatherd-runtime PR #30 (branch fix/arch-audit-p1-bugs) fixes three arch-audit P1 bugs; three of the changes touch yaah's call sites. Once it merges and a runtime version is tagged, bump go.mod and make these adjustments:\n\n1. supervisor.Start signature change: goatherd-runtime's supervisor.Supervisor.Start now returns an activation error (nil-bus refused) instead of silently no-op'ing; verify no yaah code relies on the silent no-op (yaah does not import runtime/supervisor directly today — re-check after the bump).\n\n2. Scope.Halt refusal on merged scopes: halt() now errors on ScopeMerged. Callers that treat Halt as force-stop must handle the terminal-state error instead of assuming success:\n   - internal/agent/supervision/service.go:~515\n   - internal/tools/supervisor.go:~218\n   A merged scope can no longer be force-halted: route already-merged children to a no-op/log path explicitly.\n\n3. RecoveryStats.Quarantined: RecoverScopes no longer fails the whole recovery on a contradictory owner (merge + halt records); it skips and reports the owner in stats.Quarantined. internal/agent/recovery must surface that (report/count, so operators see a quarantined scope instead of silent absence).\n\nAlso update internal/agent/recovery tests that may assert on stats shape (recovery_test.go:709).",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:15.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-24T16:49:52.000000000Z",
+  "closed_at": "2026-11-24T16:49:52.000000000Z",
+  "close_reason": "Bumped goatherd-runtime v0.27.0 -> v0.28.0 (commit a155c67c). Picks up PR #5 (atomic fork record) and PR #6 (digest-error propagation; failed-seal handles keep the captured workspace). The three call-site adjustments (supervisor.Start activation error, Halt refusal on merged scopes, RecoveryStats.Quarantined) were already present in yaah; full go test ./... green with the parity ledger pin and drift guard updated together.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/159",
+  "labels": ["arch-audit","deps"]
+}

@@ -1,0 +1,57 @@
+{
+  "id": "yaah-xhbs",
+  "title": "Workflow validator accepts settle shapes the scheduler cannot execute (cross-step where/proposals join)",
+  "description": "OBSERVED LIVE 2026-11-29: workflow_run pr-from-bead --param issue=yaah-tjjk passed the validation door, ran 3 dispatches (brief/implement/review, 10m17s), then ABORTED at steps.land with: \"settle_source_unavailable: where reads steps.review.output while proposals reads steps.implement.output; correlating two steps' sets needs the join across two collects, which the scheduler does not perform yet\".\n\nThe spec shape (workflows/pr-from-bead.yaml steps.land):\n  proposals: { from: steps.implement.output, as_list: true }\n  where: { from: steps.review.output, field: verdict, equals: pass, as_list: true }\n\nDEFECT: the validator accepts a document the scheduler cannot execute. A door check that passes unexecutable specs is not a promise of executability — the run burned 10 minutes of dispatch budget and (via on_abort: discard_all) destroyed a sealed, reviewed proposal before anyone learned the shape was unsupported.\n\nFIX OPTIONS (decide): (a) implement the cross-step join in the settle collector; (b) reject the shape at validate time with a WF code naming the supported alternative (e.g. gate node on the verdict BEFORE an unconditional settle, or branch); (c) both — reject now, implement later. Whichever is chosen, the error must be a DOOR finding, not a runtime abort after dispatches have run.\n\nEVIDENCE: full run report spool /home/greg/.yaah/truncated/1795998895458592019-tool.txt (39246 bytes); nodes table shows steps.land settle failed, downstream verify/repair/open_pr/report cancelled.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-30T00:36:52.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T01:51:03.000000000Z",
+  "started_at": "2026-11-30T00:42:34.000000000Z",
+  "closed_at": "2026-11-30T01:51:03.000000000Z",
+  "close_reason": "Merged as PR goatherdai/yaah#563 (squash 6d7c61fa). WF038 settleWhereSameSource door rule shares ir.Source.SameAs with exec/settle_handles.go; fanout_settle corpus + both shipped workflows (pr-from-bead, dev-issue) reworked to executable branch-gated same-source settles. Follow-on yaah-yyiy (narrow WF020) remains open.",
+  "labels": ["harness-ergonomics","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-30T00:37:09.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-qlp0",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-30T00:37:06.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-rkmw",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-30T00:37:07.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "2928b7c7-0c3e-571c-986f-575475468c00",
+      "author": "Gregory Buchenberger",
+      "text": "Design decision (implementation in progress): fix at the DOOR, not by implementing the cross-step join. Add a validate rule rejecting a settle whose `where` reads a different source than `proposals` (the sameSource guard in exec/settle_handles.go stays as a runtime backstop). Rewrite workflows/pr-from-bead.yaml `land` into the supported shape: a branch/gate on the review verdict BEFORE an unconditional settle that reads only steps.implement.output. The cross-step join itself is a possible follow-on FEATURE; this bead's acceptance is door honesty (a finding before dispatches run, not an abort after). New WF code must keep schema/docs parity green.",
+      "created_at": "2026-11-30T00:46:17.000000000Z"
+    },
+    {
+      "id": "57dad451-456d-568f-b94e-95dc2e1dfcdf",
+      "author": "Gregory Buchenberger",
+      "text": "DELIVERED in PR goatherdai/yaah#563 (branch fix/workflow-settle-review-abort, commit 39efb9fd), in_progress until merge. WF038 settleWhereSameSource landed (shares ir.Source.SameAs with exec/settle_handles.go — one predicate, no door/scheduler drift); runtime refusal kept as backstop. fanout_settle corpus (all 4 docs) reworked to an executable same-source filter; pr-from-bead land gated by a branch on the review verdict. Option 1 (narrow WF020 for proposal-id-bearing collects) deferred to follow-on yaah-yyiy. Gates on real checkout: gofmt/build/vet rc=0, go test ./... 97 ok / 0 fail, staticcheck clean.",
+      "created_at": "2026-11-30T01:09:37.000000000Z"
+    },
+    {
+      "id": "c6bfe5bc-598e-5428-93a4-69ec0bd32abf",
+      "author": "Gregory Buchenberger",
+      "text": "CI round 1 catch (fixed): the first head 39efb9fd failed all three test legs on TestReadySpecsValidate/dev-issue — workflows/dev-issue.yaml carried the SAME cross-step where defect (proposals implement.output / where review.output) and the same blind review (.output.diff). My review missed it: I grepped shipped specs for on_abort declarations but not for the cross-step where shape across ALL workflows. Also my local gate didn't match CI (subset gofmt/staticcheck, no -shuffle=on) and my basis bdf25d2d predated main's TestReadySpecsValidate. FIX: rebased onto origin/main 028608c7 (0.239.5), fixed dev-issue.yaml identically to pr-from-bead (branch-gate land + abandon, include_diff review, flattened repair round). New head 2a850e2c. CI-matching gate green: gofmt -l . empty, vet/staticcheck ./... rc=0, go test -shuffle=on ./... 97 ok/0 fail. LESSON: when a validator rule lands, grep EVERY shipped spec/fixture for the shape it rejects; match the CI gate exactly and rebase onto current main before trusting local green.",
+      "created_at": "2026-11-30T01:24:50.000000000Z"
+    }
+  ]
+}

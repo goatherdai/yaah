@@ -1,0 +1,27 @@
+{
+  "id": "yaah-i9e4.2",
+  "title": "feat(supervision): evidence-guarded claims in envelopes and rehydration",
+  "description": "## Context\n\nSecond child of `yaah-i9e4`; depends on `yaah-i9e4.1`. Make factual assertions in model-facing envelopes and in recovered artifacts cite retained evidence, with unsupported claims downgraded rather than promoted.\n\n## Work (phases)\n\n1. **A1 — envelope field.** Carry evidence IDs into model-facing envelopes via `EnvelopeMeta` (`internal/dispatch/envelope.go:86`), `internal/dispatch/retained.go:164-252`, `internal/tools/delegate.go:396`. Do NOT occupy the reserved was9.2 hooks `contract` / `ParseEnvelopeResult` / `EnvelopeResultText` (`envelope.go:52-57,329,347`) without adopting that bead.\n2. **A2 — doc parity.** `DocsNameEveryJSONField` (`internal/envelopecheck/envelopecheck.go:108-126`) fails until `internal/prompts/tools/{delegate,proposal,subagent_jobs}.md` name the new field. Register in `internal/tools/envelope_doc_parity_test.go:24-29` and `internal/dispatch/envelope_doc_parity_test.go:20-24`.\n3. **A3 — ingestion guard.** Call the pure validator from `Envelope.FillMeta` (`envelope.go:131`) / `AddWarning` (`:156`). Keep it alongside, not inside, the stale-loop `EvidenceGuardMiddleware`. Unsupported -> downgraded status + warning note; never promoted.\n4. **A4 — rehydration guard.** Call the SAME validator in `proposalMetaFromOutput` (`internal/dispatch/retained_proposal_meta.go:85-107`), `loadWorktreeProposals` and `loadGitDeltaProposal` (`internal/dispatch/proposal_rehydrate.go:84-164,169-271`). Add a claims field to `retainedProposalMeta` (`:28-40`). Container rehydration currently drops the review pair — restore it or record the downgrade explicitly.\n5. **A5 — parity gate.** Registry/AST test modelled on `internal/agent/events/exhaustive_test.go:61` and `envelopecheck`: every claim-bearing struct must register or cite a bead exemption. Include a \"downgrade never promote\" assertion and a tampered-rehydration case.\n\n## Notes\n\nDiagnosis payoff: makes `yaah-1006` (proposals land unverified when test tools are denied), `yaah-1615` (RecordingTool misattribution — diagnosis quality only), and `yaah-1159` (path-touch conflict heuristic) visible in `supervisor status` and the trace.\n\n## Acceptance\n\n- Missing/unusable evidence never renders as verified, at ingestion or after recovery.\n- All envelope/doc parity tests green; legacy artifacts without the field degrade to unknown + warning; existing recovery/settlement tests unchanged.\n",
+  "acceptance_criteria": "A claim with missing/unusable evidence can never render as verified at ingestion or after recovery. Envelope/doc parity green. Legacy artifacts without the field degrade to unknown + warning, not hard failure. Existing recovery and settlement tests unchanged.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-22T21:34:11.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-22T21:34:11.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-11-22T21:34:11.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-i9e4",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-22T21:34:11.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-i9e4.1",
+      "type": "blocks"
+    }
+  ]
+}

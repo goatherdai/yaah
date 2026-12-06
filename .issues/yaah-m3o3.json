@@ -1,0 +1,27 @@
+{
+  "id": "yaah-m3o3",
+  "title": "Supervisor policy follow-up: incremental cursor reads for trigger on-change",
+  "description": "Under trigger: on-change a scope's Through cursor is used only as a change signal (the tick fires when a scope advanced the cursor, errored, or touched a file another scope in the batch has modified); the snapshot read stays a prefix probe. Follow-up: read the effects incrementally from the cursor instead of probing the prefix again. Design context: docs/supervisor-policy-design.md §4.2, §4.4, §9. Discovered from yaah-1050.1.4.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T03:41:38.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T03:41:38.000000000Z",
+  "labels": ["follow-up","parity","shepherd","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:35.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-25T03:42:54.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.4",
+      "type": "discovered-from"
+    }
+  ]
+}

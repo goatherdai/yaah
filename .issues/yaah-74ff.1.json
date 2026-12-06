@@ -1,0 +1,29 @@
+{
+  "id": "yaah-74ff.1",
+  "title": "tui: conversation scrollbar — window-relative thumb over the painted rows (yaah-74ff stage 1)",
+  "description": "Stage 1 of yaah-74ff (zoom ladder is stage 2): a scrollbar on the conversation pane, thumb honest to the painted window (approach A). The track reserves the pane inner rect's rightmost column so the wrap width is stable; Pane.Draw paints track and thumb as chrome cells after the row print (never content, so search/extraction stay clean). Thumb math is re-derived per frame from offset/rows/height - no state to drift. Mouse: click on thumb grabs and drags (absolute positioning); click above/below pages and rides the seams (backfill at top, return to live tail at bottom); drag ends self-heal on the next event without the button held. Progressive disclosure: dragging to the top seam backfills older items, extending the track - the thumb never claims knowledge of unpainted rows.",
+  "design": "transcript.Pane owns ScrollbarGeom (screen-space track column + thumb range), drawn in Draw; t.paneMouseCapture gains MouseLeftDown/MouseMove/MouseLeftUp cases driving ScrollToThumb on the Pane. Track/thumb colors wired from the Theme in newApp (Dim / Heading), honoring NoColor.",
+  "acceptance_criteria": "1. The track paints on the pane's rightmost inner column at every size; content wraps one column narrower and never prints under the track. 2. The thumb's position and size are correct at the tail, scrolled mid-transcript, at the top seam, and after resize/zoom or streaming appends; content that fits shows a full-height thumb. 3. Thumb drag scrolls absolutely and follows the pointer; page-clicks page; top-seam interactions backfill; bottom returns to live-tail follow. 4. A drag whose release happens outside the pane cannot leave a stuck drag (self-heals on the next event). 5. Tests cover geometry math, painted cells (SimulationScreen), and the mouse paths; the full gate is green.",
+  "notes": "Robin round 2 (3 findings): tail-follow broken by a no-op thumb grab (fixed, SetScrolled only on real movement); grab lurch + non-inverse maps (fixed: ceil forward map — exact inverse at both ends — plus fractional drag anchor; ScrollToThumb removed); track-vs-right-column alignment under the sticky header (deferred to bead yaah-1616.1 — layout taste, structural fix). All in cd6e96d3; threads replied and resolved; gate green locally.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T06:43:14.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T20:14:43.000000000Z",
+  "started_at": "2026-11-28T06:43:19.000000000Z",
+  "closed_at": "2026-11-28T20:14:43.000000000Z",
+  "close_reason": "Landed as #465: window-relative thumb over painted rows; lease expired, PR merged.",
+  "external_ref": "gh-465",
+  "labels": ["tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T06:43:14.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-74ff",
+      "type": "parent"
+    }
+  ]
+}

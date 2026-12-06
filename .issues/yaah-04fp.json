@@ -1,0 +1,63 @@
+{
+  "id": "yaah-04fp",
+  "title": "Revert parity: ignored files created after capture survive a git-worktree restore (captured-set removal in revert.go)",
+  "description": "NARROWED to residual 2 (decision 2026-12-05 after scoping probe): ignored files survive a restore on the git worktree backend. Residual 1 (container sessions) split into two filed beads: sibling-container-world attachment (P2, design/owner decisions) and worktree-in-container spike (P3); runtime-side eventual home filed as P3.\n\nFix shape (yaah-side, no external module change): record the ignored-path set at preRunCapture.capture (runner/revert.go:66-84) for ISOLATED sandboxes only (git ls-files --others --ignored --exclude-standard -z --directory, collapsed); after a successful Apply (revert.go:123) delete ignored paths NOT in the recorded set. Guard on revertCanRollBack (revert.go:34-36) — never the in-place repo sandbox (.yaah/proposals + goatherd-worktrees are deliberately ignored there; clean -fdx at repo root would destroy live worktrees). Lossless-or-loud: failed removal fails the revert with paths named (existing dispatch_run.go:344-351 contract). Failed ignored-set LISTING treated as capture failure (clears ok → Reversible:false → require_reversible refuses) — reuses the existing fatal-capture contract, no new envelope surface.\n\nSemantics honesty: this is a captured-set PATH DIFFERENCE, not content restore — the pre-image of a pre-existing ignored file MODIFIED by the worker is still not restored (capture records no ignored content). Bootstrap artifacts present at capture survive (remove-all-ignored would break the successor, which continues in the same worktree; runWorktreeBootstrap runs only at creation). Update docs/supervisor-policy-design.md §4.13/§9 in the same PR; add a comment at scope.go:48 explaining the CleanPolicy asymmetry (preserve policy sits on non-revertible lanes; worktree lane's untracked CleanAll is correct).\n\nTests: worker-created ignored file removed on revert; bootstrap ignored dir survives while new ignored paths inside it die; failed removal ends sequence with no successor; in-place sandbox never gets ignored cleanup (guard assertion).",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T02:39:37.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T01:05:23.000000000Z",
+  "started_at": "2026-12-05T22:26:00.000000000Z",
+  "closed_at": "2026-12-06T01:05:23.000000000Z",
+  "close_reason": "Shipped via PR #676 squash-merged to main 9101c2c6 (owner-authorized). Ignored-file revert parity for owned git worktrees: captured-set removal with self-guarding fd-relative os.Root sweep + root-identity pinning. Robin r1/r2 + independent safety review all fixed; runner 229 + supervision 1236 race green; all 3 CI legs green. Residual 1 split to yaah-pyuh/yaah-ng0a (owner decisions pending).",
+  "labels": ["follow-up","parity","shepherd","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:09:50.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-25T02:41:03.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.4",
+      "type": "discovered-from"
+    }
+  ],
+  "comments": [
+    {
+      "id": "e15c0585-50e5-5bea-842e-76fbe4b39e96",
+      "author": "Gregory Buchenberger",
+      "text": "PR #676 opened (fix/revert-parity-residuals, commit 8cf42735). Implementation + independent safety review (3M+5L, no HIGH — all fixed with falsification-verified pins: nil-set refusal, ownership guard inside removeIgnoredWorktreeSince, symlink-parent containment pin, degradation warning, doc overclaims corrected + third residual named (deleted ignored content not restored), ordering comment, relative-dir precondition). Gates: runner 220 + supervision 1236 race green, staticcheck repo clean. CI + Robin r1 watches armed. Residual 1 split to yaah-pyuh (runtime PreRunRef design) + yaah-ng0a (collapse decision); both filed under epic yaah-1058.",
+      "created_at": "2026-12-05T22:46:22.000000000Z"
+    },
+    {
+      "id": "3562f895-e6ff-5ca6-87ac-4be6fc4b7edf",
+      "author": "Gregory Buchenberger",
+      "text": "Robin r1: 1 MEDIUM (TOCTOU in ignoredRemovalTarget — lexical containment then os.RemoveAll re-resolves; concurrent parent→symlink swap escapes worktree). Fixed 5a81c079: fd-relative removal via os.OpenRoot once per sweep, root.RemoveAll(rel) per entry, no path-based fallback; lexical checks kept as named-reason pre-filter. New pin TestIgnoredRemovalIsFdRelativeThroughTheWorktreeRoot at the removal seam. Host gates: runner 221 race green, staticcheck clean. CI r1 all 4 legs green. /robin r2 triggered; watch armed. yaah-b1ko restrict design pass filed in bead design field (agent-mode-only v1, replace-or-expire, prefix containment, orthogonal to stop>revert>redirect>steer, survives redirect/revert on same scope).",
+      "created_at": "2026-12-05T23:03:08.000000000Z"
+    },
+    {
+      "id": "aa4b4e08-85e1-5f98-9dee-2e201d2e74ad",
+      "author": "Gregory Buchenberger",
+      "text": "Robin r2: 1 MEDIUM (root-identity TOCTOU — fd-relative guarantee started after path-based git -C listing + os.OpenRoot(dir); root-path symlink swap redirects sweep) + 1 LOW (doc 'Three cases' should be 'Two' top-level lanes). Both fixed ab150401: Lstat-refuse symlinked root → canonical resolve → open handle BEFORE listing → list via canonical → os.SameFile gate refuses swapped listing → fd-relative removals. Residual named (git not portably fd-relative; SameFile gate refuses before deletion). Doc count corrected. +8 pins (229 runner race green host). All 3 review threads resolved. No r3 per 2-round budget. Final CI watch armed on ab150401; MERGEABLE. Awaiting owner merge authorization.",
+      "created_at": "2026-12-05T23:20:03.000000000Z"
+    },
+    {
+      "id": "9710791b-852c-5373-beef-9ae3a9a8d4d1",
+      "author": "Gregory Buchenberger",
+      "text": "PR #676 READY, awaiting EXPLICIT owner merge authorization (the merge question auto-defaulted with no user answer — per standing constraint that is NOT authorization; not merged). Final head 993560a9, all 3 CI legs green (ubuntu/macos/windows), MERGEABLE/CLEAN. 4 commits: 8cf42735 feat (ignored-file revert parity), 5a81c079 Robin r1 fix (fd-relative os.Root removal closes TOCTOU), ab150401 Robin r2 fix (root-identity pinning: Lstat-refuse symlinked root → canonical resolve → open handle before listing → SameFile gate → fd-relative removals; doc 'Three'→'Two' top-level lanes), 993560a9 Windows test-portability skip (rename-while-open subtest is POSIX-only; gate still pinned on Windows by different-directory + vanished-path cases). Both Robin rounds complete, all 3 review threads resolved. Host: runner 229 race green, staticcheck clean. Residual 1 follow-ons yaah-pyuh/yaah-ng0a await owner decisions. On explicit 'merge': squash-merge, delete branch local+remote, rebuild binary, close yaah-04fp.",
+      "created_at": "2026-12-05T23:46:56.000000000Z"
+    },
+    {
+      "id": "69cf678f-4040-5380-a2c5-fa9eccd7b165",
+      "author": "Gregory Buchenberger",
+      "text": "SHIPPED. Owner-authorized squash-merge of PR #676 → main 9101c2c6. Branch fix/revert-parity-residuals deleted local+remote; worktree detached at origin/main 9101c2c6. Binary rebuilt: /home/greg/.local/bin/yaah (v0.266.2-0.20261206010447-9101c2c6ecd9, commit 9101c2c). Residual 2 (ignored-file revert parity for owned git worktrees) complete: capture records ignored paths, rollback removes run-created ignored content via self-guarding fd-relative os.Root sweep with root-identity pinning. Residual 1 remains open as follow-ons yaah-pyuh (sibling-container attachment) + yaah-ng0a (in-container worktree spike), both awaiting owner decisions; yaah-zcw0 also filed. yaah-b1ko restrict design pass filed in bead design field.",
+      "created_at": "2026-12-06T01:05:23.000000000Z"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "yaah-9pch",
+  "title": "Windows CI flake: TestToolEndEventCarriesOutcome Duration=0s",
+  "description": "TestToolEndEventCarriesOutcome (internal/agent/tool_outcome_test.go:157) fails on windows-latest with 'Duration = 0s, want the measured execution time' for both subtests. The fake tool executes faster than the Windows clock's resolution, so time.Since rounds to zero and the end.Duration <= 0 assertion trips. PRE-EXISTING on main (runs 46174072841 at b2f322f9 and 46173131650 at 4c0f31ba both fail it); not caused by PR #475 or #476. Every PR is currently red on the windows job because of it. Fix direction: make the fake tool's execution measurable on coarse clocks (tiny sleep in the fake, or loosen the assertion to Duration >= 0 while asserting monotonicity elsewhere), then confirm green on windows-latest.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T18:24:08.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T18:56:33.000000000Z",
+  "started_at": "2026-11-28T18:49:23.000000000Z",
+  "closed_at": "2026-11-28T18:56:33.000000000Z",
+  "close_reason": "Fixed in PR #481 (merged as test(agent) commit): the outcome-test fake tool now sleeps 20ms, longer than the coarsest CI clock tick (~15.6ms on Windows interrupt time), so the measured Duration is nonzero on every platform. windows-latest is green on the PR; Robin round 1 clean."
+}

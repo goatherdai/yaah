@@ -1,0 +1,25 @@
+{
+  "id": "yaah-ga0o.3",
+  "title": "webfetch P1: real parsing pipeline (readability + html-to-markdown)",
+  "description": "Replace regex HTML stripping with a real DOM pipeline:\n\n- New direct deps (justify in go.mod commentary): github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.2 (HTML to CommonMark; plugins commonmark/table/strikethrough; WithDomain assembles absolute links) and github.com/go-shiori/go-readability (Readability.js port; untagged — pin pseudo-version v0.0.0-20251205110129-5db1dc9836f0).\n- Content-type routing: JSON/XML/plain verbatim; HTML enters the pipeline.\n- markdown format (default): readability main-content extraction, full-DOM fallback when no article found, then html-to-markdown conversion; prefix metadata header (title, byline, site, published time) when available.\n- text format: readability TextContent (fallback DOM text walk), no markdown syntax.\n- html format: verbatim body (unchanged).\n\nAcceptance: fixture-based tests for heading/list/table/code preservation, absolute link resolution, readability extraction vs full-page fallback, metadata header; internal/prompts/tools/webfetch.md rewritten to match (envelope parity gate).",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T14:03:10.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-04T14:16:05.000000000Z",
+  "started_at": "2026-12-04T14:04:01.000000000Z",
+  "closed_at": "2026-12-04T14:16:05.000000000Z",
+  "close_reason": "Implemented on branch vibe/webtools-p0p1: internal/tools/webfetch_pipeline.go (readability main-content extraction with full-page DOM fallback, html-to-markdown/v2 converter with base+commonmark+table+strikethrough plugins and WithDomain absolute links, articleHeader metadata line, domPlainText walk); webfetch.go format switch rewritten (markdown/text real, non-HTML verbatim); regex stripper deleted. Deps added: JohannesKaufmann/html-to-markdown/v2 v2.5.2, go-shiori/go-readability pinned pseudo-version, x/net direct. internal/prompts/tools/webfetch.md rewritten to match (doc parity tests pass). Tests: structure preservation, boilerplate exclusion, metadata header, fallback, no-markup text, JSON verbatim, live smoke. Full go test ./... + staticcheck + vet + gofmt green.",
+  "dependencies": [
+    {
+      "created_at": "2026-12-04T14:03:10.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-ga0o",
+      "type": "parent"
+    }
+  ],
+  "estimated_minutes": 480
+}

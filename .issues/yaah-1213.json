@@ -1,0 +1,20 @@
+{
+  "id": "yaah-1213",
+  "title": "memory: P4 introspection (memory stats / journey view)",
+  "description": "P4 of docs/compaction-as-sleep.md §8 (optional, low priority). memory stats / journey-style view; hermes's learning graph is a render, not a store.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:22:44.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:52.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/214",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:46.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1070",
+      "type": "parent"
+    }
+  ]
+}

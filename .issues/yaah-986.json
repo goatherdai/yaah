@@ -1,0 +1,21 @@
+{
+  "id": "yaah-986",
+  "title": "serve: mid-run approvals via Multi Round-Trip input_required (Phase A4)",
+  "description": "Problem: an agent turn may need a decision mid-run (tool approval). agentSession.ApproveFn / ApproveCallFn already exist, but an MCP tools/call has no way to surface the question, so serve mode either auto-approves per config or the run fails. This is the same pause/resume hole A2A calls input-required, which is why it is the gate into Phase B1.\n\nWork:\n\n1. Use Multi Round-Trip Requests (SEP-2322), not server-initiated elicitation/create — that model is removed in the 2026-07-28 revision. A call returns resultType \"input_required\" with a keyed inputRequests map; the client retries the original call with inputResponses attached. 2. Map the approval bridge onto the Phase 0 record: working → input_required (Pending populated) → working. Keys are unique for the run's lifetime. 3. Apply the decision to the paused run rather than restarting the turn. A reject must cancel the tool call cleanly and let the turn finish or abort as config directs. 4. Dedupe: a repeated poll or retry must not present or apply the same decision twice.\n\nExpected to be the expensive bead in Phase A. If it cannot be done without restructuring loop.Run, stop and record that finding here — B1 can ship without advertising input-required, and B2 is unaffected.\n\nAcceptance:\n- an approval-requiring tool call yields input_required with the request key and\na human-readable prompt derived from tool name and args\n- retrying with allow resumes the SAME run and the tool executes; retrying with\nreject ends the tool call without executing it\n- no deadlock with the session run gate; a concurrent poll during input_required\nsees the paused state, not a busy error\n- two identical retries apply the decision exactly once",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:18.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:09.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/154",
+  "labels": ["a2a","mcp","protocol","serve"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:17.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-890",
+      "type": "parent"
+    }
+  ]
+}

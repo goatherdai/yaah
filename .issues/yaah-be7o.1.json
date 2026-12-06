@@ -1,0 +1,25 @@
+{
+  "id": "yaah-be7o.1",
+  "title": "2B: multi-repo discovery and non-git launch directories",
+  "description": "Add a named repos map or downward git discovery so one orchestrator can target work units at repos below a non-git parent. Define the source repo for a work unit when the launch directory is not a repo. Report the targeted repo in worldinfo, doctor and status surfaces. Include config validation, tests for discovery and non-git failures, and docs.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T07:11:34.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T07:27:36.000000000Z",
+  "started_at": "2026-11-29T07:13:08.000000000Z",
+  "closed_at": "2026-11-29T07:27:36.000000000Z",
+  "close_reason": "2B landed: work_units.repos named repo map, work_units.discover downward discovery, per-unit repo targets via unit specs with custom YAML unmarshalling, ResolveRepos/CanonicalRepoRoot/DiscoverRepos in internal/dispatch, worldinfo/work-banner reporting, doctor validation, tests and docs. Full gates green.",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T07:11:34.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-be7o",
+      "type": "parent"
+    }
+  ],
+  "estimated_minutes": 1200
+}

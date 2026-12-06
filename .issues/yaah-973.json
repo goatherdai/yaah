@@ -1,0 +1,22 @@
+{
+  "id": "yaah-973",
+  "title": "wake: add OTel spans and hook events for arm/wait/fire",
+  "description": "The wait/watch primitive has no observability: a long-horizon wait is invisible in traces and hooks. Add bounded spans (yaah.wait, yaah.watch.arm, yaah.watch.fire) and hook events (wait started/fired/timed_out, watch armed/fired/expired/cancelled) with tool/predicate duration attributes. Do not put URLs, commands or file contents in span attributes.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:11.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-12-01T16:54:40.000000000Z",
+  "closed_at": "2026-12-01T16:54:40.000000000Z",
+  "close_reason": "Landed on main: yaah.wait/yaah.watch.arm/yaah.watch.fire spans (internal/observability/trace.go:119,142,152) plus wait.start/wait.end/watch.arm/watch.fire/watch.cancel hook events (cmd/yaah/wake_observer.go), predicate targets excluded from span attributes and hook logs — commit 528e5641; verified at 9741f787.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/167",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:21.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-6yy5",
+      "type": "parent"
+    }
+  ]
+}

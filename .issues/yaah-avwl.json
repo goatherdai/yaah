@@ -1,0 +1,38 @@
+{
+  "id": "yaah-avwl",
+  "title": "dispatch ergonomics: `supervise` vs `supervisor` tool-name collision with overlapping verbs — merge or disambiguate",
+  "description": "Session audit 2026-12-04: `supervise` (batch tick loop: decisions none/steer/redirect/revert, wait tick/settled, batch binding) and `supervisor` (ad-hoc scope ops: list_scopes/inject/halt/redirect/revert/status/snapshot) are two tools with near-identical names and OVERLAPPING verbs (redirect/revert exist in both with different mechanics — batch decisions vs single-scope claim-and-replace). The meta-agent must reason carefully about which to reach for; a fresh agent will guess wrong. Evidence: this session used supervise ticks for the km2s worker and had to consult docs to confirm supervisor's inject/halt were the ad-hoc path, not the batch path.\n\nFix shape options: (a) merge into one tool with actions (batch vs scope distinguished by parameter), (b) rename `supervisor` to something non-colliding (e.g. `scope_ops` / `dispatch_scopes`), keeping `supervise` as the batch loop. Either way the docs must state the division of labor in one sentence each. Related: the delegate supervise-boolean rename (sibling bead) — together they remove the 'supervise*' naming thicket.",
+  "acceptance_criteria": "One unambiguous entry point for supervision operations (merged tool or clearly distinct names); no overlapping verb semantics across two near-identical tool names; docs state which surface to use when; existing batch-loop behavior unchanged.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "chore",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T05:30:59.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-05T20:37:05.000000000Z",
+  "closed_at": "2026-12-05T20:37:05.000000000Z",
+  "close_reason": "Shipped in PR #668, squash-merged 19369b3b. supervisor tool → scope_ops (clean break, option A). Stale-permission-rule load warning added; local themes updated. CI green; Robin r1/r2 all fixed.",
+  "labels": ["dispatch","ergonomics","naming","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-04T05:31:17.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1058",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "dd99dc7b-97b4-5b29-a91b-55f73192444d",
+      "author": "Gregory Buchenberger",
+      "text": "Owner decision 2026-12-05: option A — rename the supervisor TOOL to scope_ops, keep supervise as the canonical batch-loop verb. No merge (registration gating conflict: unconditional vs policy:agent makes it semantically lossy), no permanent alias (re-creates a two-name guessing surface). Analyst map at a3172188: separation is sound (shared Registry.Redirect CAS primitive, control-plane split) — naming only. Sites: Name() supervisor.go:188, error prefixes, doc file internal/prompts/tools/supervisor.md (doc_parity walk requires doc per tool name), capability.go:108, orchestrator_belt.go:130 + test:65, wiring_stages.go:2049/2125, alltools_test, supervisor_*_test.go family, docs (agent-instructions.md two sections, glossary, architecture, sub-agents). Config stanza supervisor.* is a SEPARATE namespace and stays. External cost to document: operator permission rules naming the old tool break on rename. Lands after sibling 3o44 (shared doc files — sequential, one PR two commits).",
+      "created_at": "2026-12-05T19:26:48.000000000Z"
+    },
+    {
+      "id": "d50440b5-bc57-5e90-a22a-11ca6c51d4fb",
+      "author": "Gregory Buchenberger",
+      "text": "Shipped in PR #668 (with yaah-3o44). Commit bb02a17e: supervisor tool → scope_ops (option A; 53 manifest paths, clean break, no alias — merging with supervise rejected: registration gating differs). Local theme keys renamed in 8 ~/.yaah/themes/*.yml files. Operator migration documented in configuration.md rename note (permission rules + agents.default.tools/persona/role tools lists). Review fix round 1519a281: halted-recovery text now names scope_ops with regression pins; reason constants pinned; BuildersExposeEqualPropertySets invariant added. Awaiting CI + Robin r1.",
+      "created_at": "2026-12-05T19:51:01.000000000Z"
+    }
+  ]
+}

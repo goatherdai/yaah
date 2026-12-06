@@ -1,0 +1,16 @@
+{
+  "id": "yaah-8g7q",
+  "title": "Live revert can wipe other agents edits in a shared workspace",
+  "description": "PR #398 qodo review finding 5 (high). Related: epic yaah-1050.1. Live revert captures and applies a full pre-run snapshot even when a sub-agent shares the root repository sandbox. Applying that snapshot can remove changes made by other writers after capture, and capturing it adds full-workspace work to dispatches that may never revert. Focus: internal/agent/runner/task_runner.go snapshot capture and apply paths. See the PR comment finding 5 for the full fix prompt.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "bug",
+  "assignee": "Greg Buchenberger",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-11-24T19:08:51.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-11-26T21:09:44.000000000Z",
+  "started_at": "2026-11-24T19:28:55.000000000Z",
+  "closed_at": "2026-11-26T21:09:44.000000000Z",
+  "close_reason": "Data-loss hazard fixed by PR #400 + PR #411: live revert Applies only when the dispatch owns an isolated sandbox (revertOwnsSandbox task_runner.go:350-360, gate :1224-1231); shared-lane rollback is skipped with an explicit note and Reversible:false, so the arbiter drops the revert. Residual (full pre-run capture on shared-lane dispatches) is documented as intended: supervision_flags_test.go:186-192."
+}

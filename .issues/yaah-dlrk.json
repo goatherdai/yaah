@@ -1,0 +1,27 @@
+{
+  "id": "yaah-dlrk",
+  "title": "Supervisor policy follow-up: interactive interval and headless model choice",
+  "description": "supervisor.interval (default 5s) and supervisor.policy_model (required for headless; a missing model is a config-validation error at load time) are config-only in this design. Follow-up: let an interactive session choose or override the interval and the headless decider's model without editing config. Design context: docs/supervisor-policy-design.md §4.7-§4.9, §9. Discovered from yaah-1050.1.4.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T03:41:41.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T03:41:41.000000000Z",
+  "labels": ["follow-up","parity","shepherd","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:33.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-25T03:42:56.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.4",
+      "type": "discovered-from"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1053",
+  "title": "github_get_file_contents returns success with no file content; 're-run the tool' hint is a no-op loop",
+  "description": "Observed while analyzing StarTrail-org/LEANN: github_get_file_contents(/README.md) -- a 53,613-byte file -- delivered NO file content. The call reported success and the only text that reached the model was a pruning notice:\n\n  [output pruned - 81 chars omitted to save context; re-run the tool if you need it again]\n\nThe same call shape on the repo root (/README-adjacent listing) returned \"[output pruned - 1239 chars omitted to save context; ...]\". In both cases the model received zero bytes of the actual payload. Recovery required falling back to webfetch against raw.githubusercontent.com.\n\nTwo distinct defects:\n\n1. SUCCESS-WITH-NO-CONTENT. A file-read tool must either deliver the body or return an error naming why not. A success frame whose payload is entirely replaced by a pruning notice is exactly the \"tool results must not lie\" failure that yaah-ebqk was about.\n\n2. THE REMEDY HINT IS A NO-OP LOOP. \"re-run the tool if you need it again\" is false for a deterministic read: re-invoking returns the identical pruned frame. There is no follow-up affordance (offset/limit, spill path, or a legible error) that reaches the content.\n\nNOTES / possible cause: 81 chars is consistent with the upstream GitHub MCP server returning a \"successfully downloaded text file (SHA: ...)\" style stub for files it will not inline; the stub is then pruned by the output pruner, so the model sees neither the body nor the notice. Unconfirmed from the harness side -- instrument whether the pruned payload was the file body or a download stub before choosing the fix.\n\nEVIDENCE: session 1793199936214646200; tool result text quoted verbatim above; webfetch fallback succeeded on the same path.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:19:56.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:31.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/94",
+  "labels": ["silent-failure","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:39.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    }
+  ]
+}

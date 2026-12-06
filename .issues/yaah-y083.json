@@ -1,0 +1,13 @@
+{
+  "id": "yaah-y083",
+  "title": "acp: session/load replay hardcodes StatusCompleted for every tool call — failed and interrupted calls replay as completed",
+  "description": "Found during the yaah-dstx subagent review (PR for the TUI restore fix): internal/acp/session_lifecycle.go:287 (replayConversation) sends every replayed tool call with Status: StatusCompleted. It never pairs the persisted result row or reads its Outcome, so a failed call — an empty-content refusal (yaah-77f1) or any other error — replays to ACP clients as completed, while a live run settles the same call StatusFailed (internal/acp/view.go:308). Interrupted/cancelled calls replay as completed too. Broader sibling of the TUI gap yaah-dstx fixed (internal/tui/history.go now consults HistoryToolCall.Failed); the ACP replay path never got the equivalent. Note the persisted result pairing logic already exists in cmd/yaah/tui_history.go applyToolResult — the fix shape is to pair result rows by ToolCallID in replayConversation and project Outcome onto StatusFailed/StatusInProgress-equivalent per the ACP session/update spec.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-02T05:13:52.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T05:13:52.000000000Z",
+  "labels": ["acp","resume"]
+}

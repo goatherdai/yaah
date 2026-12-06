@@ -1,0 +1,21 @@
+{
+  "id": "yaah-992",
+  "title": "Fund persistence convergence: retention/redaction for trace.db (yaah-1e6g)",
+  "description": "state.db/trace.db dual-write is deliberate (docs/storage.md) but retention/redaction remains unfunded: trace.db keeps deleted-session content forever. Prerequisite: an owner-scoped retention/GC API in goatherd-kernel; then decide projection vs shared body store (.agents/plans/consolidate-persistence). [audit cross-repo P2]",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:21.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:05.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/148",
+  "labels": ["arch-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:13.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914",
+      "type": "parent"
+    }
+  ]
+}

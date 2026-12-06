@@ -1,0 +1,29 @@
+{
+  "id": "yaah-vmaz",
+  "title": "review_panel registered but not belt-admitted in retained-lane sessions",
+  "description": "review_panel (yaah-waxn.9) is registered at wiring_stages.go:2132 when the retained lane is live, but defaultOrchestratorBelt (cmd/yaah/orchestrator_belt.go) omits it and no tr.belt.Know(\"review_panel\") accompanies the registration — so default-config retained sessions (the exact shape that seals proposals it reviews) never see the tool. Only the else branch (no retained lane) belt-knows it, as a mountable 'proposal' family member. Fix: belt.Know beside the registration, the registerSuperviseTool pattern. Found by dogfood: owner restarted TUI on v0.271.0 expecting the tool; surface matched curated belt exactly, no review_panel.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-06T10:45:45.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T19:34:03.000000000Z",
+  "started_at": "2026-12-06T10:45:53.000000000Z",
+  "closed_at": "2026-12-06T19:34:03.000000000Z",
+  "close_reason": "PR #689 merged into main as 47a74963 (verified via git fetch: origin/main history contains 'Merge pull request #689 from goatherdai/fix/review-panel-belt-admit-vmaz'), followed by release 0.271.1 (PR #690, 14eceacb). The belt-admit fix is shipped; local branch fix/review-panel-belt-admit-vmaz (8e966960) is patch-equivalent to merged main (git cherry empty).",
+  "comments": [
+    {
+      "id": "3b5549d4-ece0-5cf7-8147-06eedc9c2e2e",
+      "author": "Gregory Buchenberger",
+      "text": "Fix implemented + verified: tr.reg.Admit(\"review_panel\") at the registration site (wiring_stages.go, the supervise pattern — gate-bounded, no floor cost for lane-less sessions). Regression pins: cmd/yaah/wiring_review_panel_test.go (admitted+held with retained lane; gate closed but name known without it). Gates: go build/vet OK, full suite 104 packages exit 0, gofmt clean. Installed v0.271.0 commit 52de0384-dirty via atomic rename. End-to-end smoke: fresh one-shot session confirms review_panel present in tool schemas (answer: yes). Commit pending owner approval.",
+      "created_at": "2026-12-06T10:51:42.000000000Z"
+    },
+    {
+      "id": "e382b74c-c0d6-5e79-ae95-3378305a61e3",
+      "author": "Gregory Buchenberger",
+      "text": "PR opened: https://github.com/goatherdai/yaah/pull/689 (branch fix/review-panel-belt-admit-vmaz, commit 8e966960). Bead stays in_progress until merge.",
+      "created_at": "2026-12-06T10:52:40.000000000Z"
+    }
+  ]
+}

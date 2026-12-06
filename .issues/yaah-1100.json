@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1100",
+  "title": "refactor: cut memory-to-observability-to-providers-to-config-to-budget chain",
+  "description": "This 4-hop chain blocks extracting the SQLite block: internal/memory/embedlog.go:9 imports observability; observability/provider.go:9 imports providers purely for StreamChunk (used at :18,:64); providers/models.go:8 imports config; config/validate.go:10 imports agent/budget. Fix order: (1) move StreamChunk into leaf internal/types - observability already declares its own LLMProvider interface to avoid importing agent, finish that trick for the chunk type; (2) move embeddings (vector.go, embedlog.go, debounce.go) into internal/embed; (3) budget promotion covered by bead yaah-1cc. Heavy-dep ownership: modernc.org/sqlite has its sole blank import at memory.go:30 (session_repo.go:227 mentions it only in a comment); anthropic-sdk-go only in internal/providers; the OTel SDK and OTLP exporters only in internal/observability - but note the otel API itself is imported by 17 files (agent loop, llm, runner, tui, jobs, cmd), so only the exporter/SDK layer is a clean cut.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:20:22.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:09:59.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/47",
+  "labels": ["modularization"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:11.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914",
+      "type": "parent"
+    }
+  ]
+}

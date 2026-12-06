@@ -1,0 +1,21 @@
+{
+  "id": "yaah-lk6b",
+  "title": "wake: edge-triggered watches + arm-time evaluation (kill the already-true-at-arm false-fire class)",
+  "description": "Watch/wake false-fire class, three observed instances: (1) vacuous completeness equality completed==total satisfied at 0==0 before any check registers (stored lesson, PR #602); (2) reviews-count predicate counting pre-existing history; (3) PR #617 round 2: reviews>1 fired on THREE EMPTY COMMENTED reviews created by our own resolveReviewThread mutations while Robin was still running (turn 1 of 40). Root cause: command predicates are level-triggered with no arm-time baseline and no initial evaluation surfaced.\n\nShape: (a) watch arm evaluates the predicate ONCE at arm and returns the initial value/evidence in the arm response, so an already-true or vacuous predicate is visible immediately instead of on a false wake; (b) optional edge:true mode — snapshot the predicate's value/output at arm, fire only when it changes (for count-shaped predicates: increases); (c) watch list reports the last evaluated value per watch so a never-firing watch is diagnosable. wait_for shares the engine; decide whether edge semantics apply there (probably not — blocking waits want level semantics). Evidence: internal/wake predicate engine; docs/wake-predicate-schema-decision.md.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T23:07:10.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T23:07:10.000000000Z",
+  "labels": ["harness","watch"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-01T23:07:25.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

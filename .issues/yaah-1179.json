@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1179",
+  "title": "decide: retain top-level session runs (whole-run parity)",
+  "description": "# Decide whether top-level session runs become retained\n\n## Context\n\nShepherd can retain a top-level run, so the whole session — not just child\ntasks — is reversible. yaah deliberately leaves the orchestrator unconfined on\nthe host: it has ambient access, mutates the working tree directly, and cannot\nproduce a proposal. That split is load-bearing for interactive UX and the\nterminal-bench contract, but it is currently an undocumented divergence rather\nthan a decision with a scope.\n\n## Options\n\n1. **Keep it.** Host orchestrator stays unconfined and unretained. Interactive\n   responsiveness and the benchmark contract stay as-is; the gap report marks\n   this intentional, not a gap.\n2. **Opt-in retained root.** A session flag forks the root into a worktree and\n   settles at exit. Cost: TUI/web file access, checkpoints, and recovery all\n   need the root to be a scope; settlement becomes a user-facing step.\n3. **Hybrid.** Retain only for non-interactive/one-shot runs, keep interactive\n   sessions unconfined.\n\n## Acceptance\n\n- The decision is recorded with rationale and consequences for checkpoints,\n  recovery, TUI/web, and terminal-bench.\n- If \"retain\": follow-up beads filed for root scope creation, settlement UX, and\n  recovery, with a default that does not change silently.\n- If \"keep\": the parity scorecard marks whole-run retention as declined, and\n  `docs/configuration.md` explains the split.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "decision",
+  "created_at": "2026-11-11T02:22:24.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:15:14.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/249",
+  "labels": ["decision","epic","parity","shepherd"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:13.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050",
+      "type": "parent"
+    }
+  ]
+}

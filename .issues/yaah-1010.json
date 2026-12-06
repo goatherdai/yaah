@@ -1,0 +1,20 @@
+{
+  "id": "yaah-1010",
+  "title": "Decision: plan-mode toolset scope (admit plan, git, staticcheck or keep strict 9)",
+  "description": "readOnlyToolNames (internal/agent/tools.go:108) admits exactly read, grep, glob, ls, file_info, go_outline, calculate, diff, question. Gaps: the plan tool (PLAN.md management, the sanctioned planning artifact) is withheld while planning; git reads and staticcheck are genuine inspection tools but absent. Decide: admit plan (writes only .agents/plans), git read-only paths, and staticcheck — or keep the strict 9 and fix the naming instead (slash-command help and docs/features.md:44 say read-only tools for what is a curated inspection set). Either way document the exact set. Also resolve the naming collision between plan mode and the plan tool / PLAN.md.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "decision",
+  "created_at": "2026-11-11T02:17:31.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:56.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/133",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:02.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-871",
+      "type": "parent"
+    }
+  ]
+}

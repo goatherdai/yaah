@@ -1,0 +1,31 @@
+{
+  "id": "yaah-ltrs",
+  "title": "[bug] flaky: workflow chain end-to-end hangs in host.Runtime.Block on Windows CI",
+  "description": "Observed in CI run 46180029056 (Windows, job 141087260630) on PR #488: the `cmd/yaah` test binary timed out after 10m with only `TestWorkflowRunScriptedChainEndToEnd` still running (9m55s). The goroutine was parked in `internal/workflow/host/host.go:235`, `Runtime.Block(ctx, until)`, selecting on the wake channel — the second delegate`s completion never arrived, so the two-step chain could not advance. Stack: cmd/yaah/workflow_run_test.go:163 -> workflow_run.go:246 -> host.go:715 -> workflow/exec/driver.go:278 -> host.go:235. The nearby \"consolidator dispatch panicked\" log is a separate deliberate test fixture, not the cause.\n\nThis is unrelated to #488 (pipeline stripCalls and MCP framing constants only) and distinct from yaah-9pch (TestToolEndEventCarriesOutcome). Suspected race in the workflow wake handoff: a completion can land before Block arms its wait on the generation it holds, leaving no future wake. The workflow declares `max_wall_clock_seconds: 120`, yet the wait ran for ~10 minutes, so the deadline is not bounding this path either.",
+  "acceptance_criteria": "A deterministic regression test for the arm/completion race (completion recorded before Block arms) exists and passes. `go test ./cmd/yaah -run TestWorkflowRunScriptedChainEndToEnd -count=50` completes well under the 10m test timeout on Windows. `Runtime.Block` returns promptly when its wall-clock deadline expires even with no wake. gofmt/vet/staticcheck clean.",
+  "status": "in_progress",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T19:40:06.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T19:42:26.000000000Z",
+  "started_at": "2026-11-28T19:42:26.000000000Z",
+  "labels": ["ci","flaky","workflow"],
+  "comments": [
+    {
+      "id": "bbf56101-90c5-59e0-a295-8b863438411e",
+      "author": "Gregory Buchenberger",
+      "text": "New sighting, ubuntu-latest (previously Windows only): `TestWorkflowReplayReproducesTheRunWithZeroRunnerCalls` failed on a PR leg with the same signature — `steps.second: on_failure: abort — runtime_error: Runtime.Block returned with no completable attempt` (run 46190276107, job 141119244557). It is not platform-specific: the race surfaces wherever the Block arms before a stored completion is consumable. Local `-count=10` on the same commit: 10/10 green, so it is timing, not content. PR leg rerun requested; if it recurs I will pin it with the recording/replay timeline from #494.",
+      "created_at": "2026-11-28T21:22:05.000000000Z"
+    },
+    {
+      "id": "e809569e-1526-54c1-813b-082a23493956",
+      "author": "Gregory Buchenberger",
+      "text": "Additional CI sightings on PR goatherdai/yaah#509 (branch fix/trampoline-nesting-oom), all with the same signature `runtime_error: Runtime.Block returned with no completable attempt`:\n- run 46201062048, ubuntu job 141153138420: TestRetryIsObservableAndBounded (internal/workflow/host), seed 1795908275119234110. Rerun passed.\n- run 46202180424, ubuntu job 141156647762: same test, seed 1795909085139082412. Rerun passed.\n- run 46203300057, ubuntu job 141160164914: TestExampleArchitectureReviewRestrictedExecutionFromTheDocument (cmd/yaah), seed 1795909908785693282. Rerun passed.\nNone touched the workflow runtime; local -count=30 of TestRetryIsObservableAndBounded passed. Same arm/completion race as this bead.",
+      "created_at": "2026-11-29T05:55:00.000000000Z"
+    }
+  ],
+  "estimated_minutes": 240
+}

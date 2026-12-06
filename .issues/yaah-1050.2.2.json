@@ -1,0 +1,27 @@
+{
+  "id": "yaah-1050.2.2",
+  "title": "Typed subtask cache keyed by (source-hash, inputs-hash)",
+  "description": "@agent-level cache keyed by source plus transitive imports and typed input bundle; top-level key composes all subtask hashes so editing one subtask invalidates only its subtree. This is what makes counterfactual evaluation cheaper than a full re-run (paper Appendix F.2.4).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-23T06:57:06.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-23T06:57:06.000000000Z",
+  "labels": ["cro","epic","parity","shepherd","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T06:57:07.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.2",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-23T06:57:07.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.2.1",
+      "type": "blocks"
+    }
+  ]
+}

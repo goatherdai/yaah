@@ -1,0 +1,21 @@
+{
+  "id": "yaah-998",
+  "title": "Delete or wire the memory repository interfaces (zero consumers)",
+  "description": "memory/repository.go:6-52 defines SessionRepository (17 methods), MessageRepository, MemoryRepository, TodoRepository with compile-time assertions only; every caller uses *memory.DB concretely. The live ISP seams are sessions.Store (5 methods) and acp.Session. Fix: inject SessionRepository at one real seam (e.g. the persister) or delete. [audit P-F4]",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:25.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:11:00.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/140",
+  "labels": ["arch-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:08.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-914",
+      "type": "parent"
+    }
+  ]
+}

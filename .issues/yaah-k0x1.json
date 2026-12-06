@@ -1,0 +1,46 @@
+{
+  "id": "yaah-k0x1",
+  "title": "Supervisor policy 1/7: decision types and snapshot fields",
+  "description": "internal/supervisionapi: Action (none/steer/redirect/revert), Decision{Scope, Action, Reason <= 20 words, Guidance <= 60 words}, Decider interface, TickResult{Snapshot, Applied, Results, Done}, InterventionRecord.\n\nSnapshot additions (docs/supervisor-policy-design.md §4.2): per-scope feature description from the dispatch label or a summary of the dispatch prompt (Label is empty for every dispatch today); consecutive-error count derived from Trail statuses; Reversible and Redirectable flags; an in-memory table of in-flight calls fed by the host's tool-start events (events.ToolStartEvent), cleared on return. Nothing new is persisted.",
+  "acceptance_criteria": "- Types compile in internal/supervisionapi with table tests for validation (bounds, unknown action, empty scope).\n- Snapshot exposes feature description, consecutive-error count, and Reversible/Redirectable per scope.\n- A started call that has not returned appears as in-flight with its age and disappears on return.\n- No kernel or trace-record format change.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T02:39:40.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T05:35:14.000000000Z",
+  "started_at": "2026-11-25T03:48:58.000000000Z",
+  "closed_at": "2026-11-25T05:35:14.000000000Z",
+  "close_reason": "Merged as PR #405 (squash merge ed896ac5, 2026-11-25); CI green on final head 50386c5a. Qodo's two findings fixed in 50386c5a; remaining residuals tracked in yaah-04fp and the sibling beads.",
+  "labels": ["parity","shepherd","supervision","supervisor-policy"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T02:41:13.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.4",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "6fd99c03-fa98-53ea-aa52-8a51c1f948ff",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented 2026-11-25 on branch feat/k0x1-types-and-snapshot (branched from feat/supervisor-policy at 59038804, so the design doc travels with the code). Uncommitted at handoff; the bead stays in_progress until that lands.\n\nWhat is there (15 files: 7 modified, 8 new):\n- internal/supervisionapi: decision.go (Action none/steer/redirect/revert, MaxReasonWords and MaxGuidanceWords, Decision, Decider, WordCount) and tick.go (Source and Outcome constants, InterventionRecord, TickResult); supervisionapi.go gains MaxFeatureRunes, InFlightCall, and AgentSnapshot.Feature, ConsecutiveErrors, Reversible, Redirectable, InFlight.\n- internal/agent/supervision: inflight.go (a per-scope InFlightTable, memory only) and feature.go (DeriveFeature, clipRunes); snapshot.go derives the new fields; registry.go carries Feature and Redirectable plus a per-registration table, a generation-checked MarkReversible, and MarkReturned now clears the table.\n- internal/agent/subagent_loop.go gains the SubAgentConfig observer seam; internal/agent/runner/task_runner.go sets Feature and Redirectable at Register, marks Reversible after the pre-run capture, and forwards the run's tool events to its scope's table.\n\nDecisions taken where the design is silent (confirm or veto):\n1. InterventionRecord has a tenth field, DropReason, because §4.6 step 6 says a drop carries a reason; Reason stays the decider's reason.\n2. TickResult.Applied and TickResult.Results are both []InterventionRecord; Applied is the applied-or-claimed subset of Results.\n3. ConsecutiveErrors is computed over the full fact stream and ignores unpaired declarations (they neither count nor reset).\n4. Feature is the label when set, otherwise the whitespace-collapsed prompt sliced to 350 runes with no ellipsis, as the reference does; it is computed once before Register.\n5. Reversible is written only by MarkReversible; Run has no Reversible field. That was the one medium review finding.\n6. WordCount counts whitespace-separated tokens; enforcing the limits stays with yaah-3l34 and yaah-0nbb.\n\nProcess: two analysts in parallel, one developer dispatch (it ran out its 1200 s budget but sealed a complete tree), three reviewers in parallel (approve with fixes), then one developer dispatch for the fixes.\n\nValidation on the real tree: gofmt clean; go build ./...; go vet on the touched packages; staticcheck ./...; go test ./... with 85 packages passing and 13 holding no tests; go test -race on the supervision tests. 22 new test functions.\n\nLeft for later beads: Decision.Scope and AgentSnapshot.ScopeID are two names for the arbiter's join key (noted on yaah-3l34); Label is still empty for every dispatch, so Feature is always the prompt summary today.",
+      "created_at": "2026-11-25T04:54:24.000000000Z"
+    },
+    {
+      "id": "ca2ec0ca-7126-5a61-b85f-1750283ff673",
+      "author": "Gregory Buchenberger",
+      "text": "Committed and open for review, 2026-11-25: commit 306c7602 on feat/k0x1-types-and-snapshot, PR #405 against main (https://github.com/goatherdai/yaah/pull/405), 15 files, +1657/-26.\n\nThe design doc reached main through #404 while this was in progress, so the commit was rebased onto a65a169c and is the branch's only commit over main.\n\nGates on the rebased commit: gofmt clean; go build ./...; go vet on the touched packages; staticcheck ./...; go test ./... with 85 packages ok, 0 failed and 13 holding no tests; go test -race on the supervision tests. CI on the PR was still pending when this was written. Stays in_progress until #405 merges.",
+      "created_at": "2026-11-25T05:02:28.000000000Z"
+    },
+    {
+      "id": "2246fc43-d2a4-5309-9c45-7f4e18dc3c7c",
+      "author": "Gregory Buchenberger",
+      "text": "Review follow-up pushed, 2026-11-25: commit 50386c5a on feat/k0x1-types-and-snapshot (now two commits over main in PR #405).\n\nQodo's code review on #405 raised two findings; both were real and both are fixed:\n1. Medium: a snapshot could pair one run's metadata with its successor's in-flight calls, because the builder read the calls by scope ID alone after copying the registration. Registration now carries its generation and InFlightCalls returns nothing unless the live run has exactly that generation.\n2. Low: Reversible was marked whenever the pre-run capture succeeded, but the revert path only rolls back on a sandbox the sub-agent owns, so a revert on a shared sandbox would have behaved as a redirect. One predicate (revertCanRollBack) now gates both mark sites and the rollback.\n\nAlso in that commit: TestTaskRunner_InFlightObserverFeedsScopeTable failed on the windows CI job because it drives a real bash call, which is unavailable on Windows; it now skips there like the other runner tests that need a shell.\n\nGates on the tree that was pushed: gofmt clean; go build ./...; go vet on the touched packages; staticcheck ./...; go test ./... with 85 packages ok, 0 failed and 13 holding no tests; go test -race on the supervision and runner tests; GOOS=windows go vet on the three packages. CI on the new commit was still running when this was written. Stays in_progress until #405 merges.",
+      "created_at": "2026-11-25T05:27:36.000000000Z"
+    }
+  ]
+}

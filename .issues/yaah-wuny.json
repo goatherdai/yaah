@@ -1,0 +1,52 @@
+{
+  "id": "yaah-wuny",
+  "title": "Theme-driven backgrounds: keep conversation true black, explicit dark-grey surround, config-ready for ~/.yaah/themes",
+  "description": "Owner request 2026-11-29, CORRECTED direction (owner clarification): keep the conversation pane TRUE BLACK; make the SURROUND an explicit DARK GREY. Today the surround is the implicit terminal default — Ubuntu purple on Ubuntu terminal (nice contrast), plain black elsewhere (contrast lost). An explicit grey surround makes the black-conversation contrast portable across all terminals. Both backgrounds configurable if practical, centralized and easy to maintain. End-state the owner wants eventually: ~/.yaah/themes/eighties.yml defining ALL colors, including markdown.\n\nVERIFIED SEAMS (symbol anchors):\n- internal/tui/view.go buildUI: `convoBg := tcell.NewRGBColor(0, 0, 0)` hardcoded (RGB black because terminals may remap ANSI color 0) → becomes Theme.ConversationBg (default stays #000000). `t.promptEcho.SetBackgroundColor(tcell.ColorBlack)` — echo is part of the conversation column, keeps its black treatment (ANSI-vs-RGB nuance documented in view.go; preserve or centralize, do not grey it). Later in buildUI `tview.Styles.PrimitiveBackgroundColor = tcell.ColorDefault` → becomes the SurroundBg color (this one change greys most of the app surface).\n- internal/tui/components/activity/activity.go: label + flex SetBackgroundColor(tcell.ColorBlack) — surround region, route through SurroundBg.\n- internal/tui/transcript/painter.go: seam edge/ring painting hardcodes tcell.ColorBlack — the edges blend conversation into surround, so their background must become SurroundBg (grey), foreground stays the pane background; scrollbar.go already reads pane.GetBackgroundColor().\n- internal/tui/colors/theme.go: Theme struct carries ToolBg/CodeBg/MDHeading/RoleColors/ToolColors per variant but NO conversation/surround fields — add ConversationBg + SurroundBg (SurroundBg empty-string sentinel = ColorDefault/implicit, available as an option; DEFAULT is an explicit dark grey — suggest #262626 as the starting value, tunable; light variant gets a coherent light surround).\n- internal/tui/components/modelpicker + workflowpicker: SetFieldBackgroundColor(tcell.ColorBlack) — surround-region audit candidates.\n- internal/tui/pane_bg_test.go TestConversationPaneIsTrueBlack: pane pin STAYS VALID (conversation remains black); extend for the grey surround.\n- internal/config: zero theme keys today (dark/light selection seam lives elsewhere — find NewDarkTheme/NewLightTheme callers).\n\nDESIGN:\nPhase 1 (this bead): ConversationBg (default #000000, unchanged look) + SurroundBg (default dark grey) in Theme, all variants; route PrimitiveBackgroundColor, activity row, painter edges/ring, picker field backgrounds through SurroundBg; conversation column (pane + echo) keeps black. Config overrides if practical, else Theme struct as single maintenance point — document the choice. Tests: keep the true-black pane pin, add grey-surround pins (PrimitiveBackgroundColor, activity, painter edge blending).\nPhase 2 (FUTURE, separate bead): ~/.yaah/themes/<name>.yml loader covering every Theme role incl. markdown; theme selection via config. Audit remaining hardcoded tcell.Color* (ColorDarkCyan selections, banner) so Phase 2 is a loader, not a rewrite; record the audit in design notes.",
+  "acceptance_criteria": "Conversation pane stays true RGB black (centralized as a Theme field, not hardcoded in view.go). Surround renders explicit dark grey by default on every terminal — PrimitiveBackgroundColor, activity row, painter seam edges/ring, and picker field backgrounds derive from SurroundBg; empty-string sentinel keeps implicit-terminal-default available as an option. Conversation region (pane + sticky echo) keeps its black treatment. Config override wired if practical (decision documented; internal/config has no theme keys today). pane_bg_test's true-black pane pin stays valid; new tests pin the grey surround and the edge blending. Design notes record the ~/.yaah/themes/*.yml end-state plus the audit of remaining hardcoded colors so the future loader is additive.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T22:26:14.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T23:11:06.000000000Z",
+  "started_at": "2026-11-29T22:28:40.000000000Z",
+  "closed_at": "2026-11-29T23:11:06.000000000Z",
+  "close_reason": "PR #545 squash-merged as e8abbff2; CI green all legs on final head f92af19c; owner verified rendering live (grey surround, black conversation, pin on surround). Robin LOWs addressed (one rejected with tview-source evidence). Follow-ups: yaah-tjjk (Phase 2 YAML loader + audit), yaah-5aht (YAARH_THEME typo).",
+  "labels": ["theming","tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T22:26:25.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "2abe0b03-baf2-5c1d-b4be-5accb7e6bb79",
+      "author": "Gregory Buchenberger",
+      "text": "Scoping note: internal/config has NO theme keys today (grep theme/dark/light: zero matches) — the dark/light selection seam lives elsewhere (find NewDarkTheme/NewLightTheme callers, likely cmd/yaah or tui startup). So \"configurable if practical\" means either introducing the first tui theme config keys or keeping the Theme struct as the single maintenance point; document the choice. Owner's stated end-state is ~/.yaah/themes/eighties.yml covering all colors incl. markdown — Phase 2, separate bead.",
+      "created_at": "2026-11-29T22:26:24.000000000Z"
+    },
+    {
+      "id": "61cab024-eaf1-52cc-94dd-1c2076bed472",
+      "author": "Gregory Buchenberger",
+      "text": "Owner correction 2026-11-29: direction INVERTED from initial scoping — conversation stays true black; SurroundBg becomes explicit dark grey (not implicit). Rationale: black-on-grey contrast is portable across all terminals instead of depending on the terminal default (Ubuntu purple vs plain black). Implicit terminal default remains available via the empty-string sentinel, but the DEFAULT surround is grey. Echo stays in the black conversation column.",
+      "created_at": "2026-11-29T22:28:07.000000000Z"
+    },
+    {
+      "id": "d3511799-e086-578f-a9f6-e56f78a969ad",
+      "author": "Gregory Buchenberger",
+      "text": "Delivered in PR #545 (feat/tui-theme-backgrounds, head 3a466185): ConversationBg (#000000 both variants) + SurroundBg (dark #262626 / light #dcdcdc) theme fields; surround published before chrome construction; painter SetSurroundBg; pickers/approval take caller-resolved color; NO_COLOR honored in SurroundColor(); empty-sentinel opt-outs; ConversationBg guarded to true black. Review fixes: 2 MAJOR + 4 MINOR closed. Full suite 10,410/0. Config overrides deliberately skipped (tui: stanza retired) — Phase 2 loader filed as yaah-tjjk with audit; env typo filed as yaah-5aht. CI watch ci-545-wuny armed. Awaiting owner merge decision.",
+      "created_at": "2026-11-29T22:47:32.000000000Z"
+    },
+    {
+      "id": "bcf31ae0-2dec-5266-ad81-acf00cbc35f3",
+      "author": "Gregory Buchenberger",
+      "text": "Owner verified the rendering live: grey surround + black conversation approved. Pin treatment settled through two feedback iterations (ANSI black showed Ubuntu's remapped purple; true black read as conversation) — final: pin carries the surround grey (chrome). Head fef52621, PR #545 body updated, CI watch ci-545-wuny-r4 armed. Awaiting owner merge decision.",
+      "created_at": "2026-11-29T22:55:58.000000000Z"
+    }
+  ]
+}

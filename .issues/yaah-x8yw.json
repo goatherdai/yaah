@@ -1,0 +1,22 @@
+{
+  "id": "yaah-x8yw",
+  "title": "dispatch ergonomics: mode×when×cost decision table — five wait routes and three oversight axes are discoverable only by reading thousands of words",
+  "description": "Session audit 2026-12-04: the dispatch/wait surface offers five ways to wait for a sub-agent — foreground delegate (blocks the call), subagent_jobs wait (job-native block), wait_for job: (zero-turn in-call block), watch job: (cross-turn wake), supervise wait:settled (batch block) — plus the background/foreground and supervised/unsupervised axes. Each has a real niche (turn cost, wake semantics, batch binding) but the taxonomy exists only implicitly, scattered across three tool docs of dense prose. The meta-agent's mode choices this session were driven as much by learned scars (a 600s analysis timeout → max_turns 12) as by guidance.\n\nFix shape: a compact decision table in internal/prompts/tools/delegate.md (mirrored in docs/sub-agents.md): rows = task shapes (need-result-to-proceed / parallel workers / long risky mutation / quick read-only probe / cross-turn long wait), columns = dispatch mode, oversight, wait route, turn cost. State the canonical default (foreground for single need-result tasks; background+supervise for parallel mutation work; wait_for for in-turn blocking; watch for cross-turn). Docs-only; no behavior change.",
+  "acceptance_criteria": "delegate.md (and sub-agents.md) opens with or links a compact decision table covering foreground/background × unsupervised/supervised × the five wait routes, each with when-to-use and turn-cost; the background+supervise pattern stays documented; no behavior change.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "chore",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-04T05:31:00.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-04T05:31:00.000000000Z",
+  "labels": ["dispatch","docs","ergonomics","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-04T05:31:19.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1058",
+      "type": "parent"
+    }
+  ]
+}

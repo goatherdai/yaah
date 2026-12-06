@@ -1,0 +1,63 @@
+{
+  "id": "yaah-cny5",
+  "title": "Coop arm of yaah-1050.1.5 needs a worker-to-worker relay",
+  "description": "The paper's coop baseline gives its two workers peer-to-peer messaging through a shared relay sandbox (an HTTP message bus plus an MCP coop server; Appendix E). No worker-to-worker channel is registered for yaah sub-agents today: their registry is delegate plus leaf tools.\n\nWithout a relay, the coop arm of the paired runs is not the paper's condition.\n\nOWNER DECISION (2026-11-30): BUILD THE RELAY — the documented-deviation option was offered and declined. Implement a worker-to-worker message channel for sub-agents modelled on the paper's shared relay (HTTP message bus + MCP coop surface), as benchmark infrastructure for the coop arm of yaah-1050.1.5.\n\nImplementation guardrails (AGENTS.md): internal/ only; no web/ or gateway/ package; stdlib net/http only (no third-party HTTP client); errors are values; tests next to code. This is benchmark infrastructure for sub-agents, NOT a chat integration (Telegram/Discord/Slack remain out of scope). The relay must be opt-in per dispatch/run so ordinary sub-agent runs are unaffected, and must not inflate worker context when unused (the paper's non-perturbation property, Appendix C.5).\n\nSee docs/supervisor-policy-design.md §9 and docs/cooperbench-parity-audit.md. Listed as the open precondition of yaah-1050.1.5.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T02:39:32.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T01:30:24.000000000Z",
+  "started_at": "2026-11-30T22:47:00.000000000Z",
+  "closed_at": "2026-12-01T01:30:24.000000000Z",
+  "close_reason": "Merged as PR goatherdai/yaah#589 → squash df311c6045408068cd2468f7b99e8fd6f8df864a (2026-11-30T23:50:43Z, owner-merged). Worker-to-worker coop relay shipped: in-process pull-based delivery, role-gated opt-in (agents.subagent.coop), no worker-context inflation when unused, cancellation-safe inbox, EffectRead|EffectMutate capability with LaneShared routing for report roles. Robin rounds 1-2 addressed (7+2 findings); windows CI flake (internal/memory embedding timeout) rerun passed. Remote branch deleted. This unblocks the coop arm of yaah-1050.1.5 (CooperBench measurement).",
+  "labels": ["bench","follow-up","parity","shepherd"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:09:52.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-25T02:41:09.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.5",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "1ab90887-7748-5878-a706-ff019344d268",
+      "author": "Gregory Buchenberger",
+      "text": "OWNER DECISION (2026-11-30): BUILD THE RELAY. The coop arm of yaah-1050.1.5 must match the paper's condition — worker-to-worker messaging through a shared relay (Appendix E: HTTP message bus + MCP coop server in a relay sandbox). The documented-deviation option was offered and declined. Implementation to run via the pr-from-bead workflow. Scope guardrails from AGENTS.md still apply: internal/ only, no web/ or gateway/ package, stdlib net/http, no third-party HTTP client; the relay is benchmark infrastructure for sub-agents, not a chat integration.",
+      "created_at": "2026-11-30T22:02:39.000000000Z"
+    },
+    {
+      "id": "98cfe183-a16f-54c5-a452-12751e5f827d",
+      "author": "Gregory Buchenberger",
+      "text": "pr-from-bead run (2026-11-30, run workflow:pr-from-bead, 3 dispatches, 9m38s, status succeeded/all nodes terminated): brief → implement → review completed; review verdict FAIL → gate routed to abandon → proposal RELEASED (not applied, no PR). Sealed work retained at .yaah/goatherd-worktrees/releases/proposal-1796076276599899264-2.release.patch (19 files: internal/coop/{relay,relay_test}.go, internal/tools/relay*.go, runner registry/task_runner/prompt wiring, config load, prompts coop/relay docs, 4 docs).\n\nReviewer findings (evidence-backed, gates run on base 8303b0a3): HIGH (1) internal/coop/ missing from AGENTS.md + docs/code-organization.md package inventories — internal/parity doc-inventory gates fail deterministically; HIGH (2) internal/prompts/tools/relay.md never names the 'action' schema property — internal/tools doc-parity gate fails; HIGH (3) relay_opts_test.go resolves RoleProfileFor without initTestRoles(t) — order-dependent under -shuffle=on; MEDIUM (4) brief's load-bearing pull-vs-inject non-perturbation test absent (transcript-length assertion would stay green under inject mutation), plus missing concurrent-dispatch and goroutine-leak cases; MEDIUM (5) Bus.Transcript() unreachable — bus created inside NewDelegateTool, never exposed, cmd/yaah untouched, yet 3 docs claim 'transcript the bench reads afterwards'; LOW (6) Bus.SetClock dead code; LOW (7) double-negative assertion in relay_test.go.\n\nVerified GOOD: per-dispatch address minted after opts copy and before registry/prompt build; relayID reset load-bearing for nested delegates; isolation/egress classification correct; orchestrator surface unchanged; stdlib-only, errors-as-values. Mechanism is well-shaped — the fail is gates/tests/docs, not architecture.\n\nRecovery path: apply the release patch to a branch, one repair dispatch against the 7 findings, gates, PR. The workflow's bounded repair only covers post-land verify failures; review-fail recovery is manual by design.",
+      "created_at": "2026-11-30T22:13:45.000000000Z"
+    },
+    {
+      "id": "68282271-44ff-5b2b-b9e6-adf8f798e82f",
+      "author": "Gregory Buchenberger",
+      "text": "DELIVERED — PR goatherdai/yaah#589 OPEN (2026-11-30), branch feat/cny5-coop-relay, head 8438699d44fb403096d131bdb4f5367a508abf92, base 8303b0a3 (origin/main tip, release 0.244.1). Three commits: da40da57 recovered implementation (release patch applied clean), 39482e31 repair of all 7 review findings, 8438699d toolblock icon/colour.\n\nRecovery path executed: release patch → branch → commit baseline → one repair developer dispatch (proposal:1796078184652328843:1, selected) → full gates on real checkout → push → PR via REST (gh api POST /pulls; GraphQL writes scope-blocked as usual).\n\nNEW finding the full-module gate caught that neither dispatch reached: internal/tui/components/toolblock TestIconAndColor_CoverEveryBuiltIn requires a distinct Icon() + newToolColors() entry for EVERY built-in tool — relay rendered the fallback. Fixed: 📬 icon + #4488ff (dispatch-family blue), relay added to the single-rune/width test list. LESSON: a new built-in tool has FOUR exhaustiveness seams, not three — parity package inventories (AGENTS.md + code-organization.md), tool-doc parity (schema property names), role-registry test fixtures, AND the TUI toolblock icon/colour coverage. The workflow brief/review checklist should name all four.\n\nRepair highlights: non-perturbation pinned on the dispatch's OWN message list via jobs.WithSubAgentTranscript (one tool result, zero extra user turns; byte-identical context when nothing pulled; concurrent cross-delivery isolation); the old double-negative inbox assertion was VACUOUS (inbox output names the sender, not the recipient) — fixed to assert tool.From; Bus.Transcript reachable via DelegateTool.CoopBus() (harness wiring stays with yaah-1050.1.5).\n\nValidation on real checkout: gofmt/vet/staticcheck clean, go build ok, go test -shuffle=on ./... ALL packages ok (sandbox EXDEV/role-registry failures confirmed environmental). CI watch ci-589-cny5 armed (head-SHA + 3-test-leg + no-pending predicate, 2h). Bead in_progress until merge. Follow-ups filed: yaah-lsis, yaah-f1ml, yaah-w0bd (all under waxn, discovered-from this run).",
+      "created_at": "2026-11-30T22:47:12.000000000Z"
+    },
+    {
+      "id": "c5ba9d7a-6445-5a9b-a941-513b73acf89e",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 1 (3 MEDIUM) ALL FIXED per owner's \"fix before merge\" call — commit d9765e7e7b7232eacc0c880f068afbbaba86f7e3 pushed to feat/cny5-coop-relay (PR #589): (1) inbox checks the ORIGINAL ctx after AwaitInbox and returns its error — a cancelled parent no longer renders as a successful empty mailbox; TestRelayInboxCancelledContextIsNotAnEmptyMailbox pins it; (2) capability relay → EffectRead | EffectMutate (send mutates the session transcript), reason updated, no other code keyed off the old classification; (3) TestLoad_subAgentCoopFlag + TestLoad_subAgentCoopDefaultsFalse pin the config gate (note: Go field is cfg.Agent.SubAgent.Coop — yaml key 'agents', field 'Agent'). Gates: gofmt/vet/staticcheck clean, go test -shuffle=on ./... all ok. All 3 threads replied + resolved; /robin re-review requested; CI watch ci-589-r2 armed on d9765e7e. Awaiting CI + Robin round 2, then owner merge.",
+      "created_at": "2026-11-30T23:24:04.000000000Z"
+    },
+    {
+      "id": "02da4b64-9d1f-56c3-b9c9-4293c4a02285",
+      "author": "Gregory Buchenberger",
+      "text": "PR #589 CI round 3 (head 449f956a): macos+ubuntu pass; windows failed on TestReembedStaleMessageEmbeddings_RemirrorsMissingRow (internal/memory, 'timed out waiting for embedding+mirror of message rm2', package 252s) — unrelated to the relay changes, timing flake on a slow runner. Rerun of failed legs triggered (run 46539969395, in_progress); ci-589-r3 watch still armed. Merge remains owner-gated.",
+      "created_at": "2026-12-01T00:38:32.000000000Z"
+    }
+  ]
+}

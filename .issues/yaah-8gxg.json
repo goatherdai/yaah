@@ -1,0 +1,31 @@
+{
+  "id": "yaah-8gxg",
+  "title": "Redesign live redirect as an in-dispatch loop handoff",
+  "description": "PR #393 implemented yaah-1050.1.2 with a redirect hook that runs the replacement loop synchronously in the SUPERVISOR's goroutine. Qodo review found 9 findings (1 High) showing this is architecturally wrong. PR closed and branch reset to main; this bead is the redesign requirement.\n\nROOT CAUSE: the relaunch hook runs while the parent dispatch still owns the scope, the post-run pipeline and the result envelope. Nine consequences:\n\n1. Parent builds its dispatch result, stop record, transcript and usage from the CANCELLED original, so it finishes as halted/cancelled instead of delivering the corrected run's result.\n2. executeRedirect proceeds after its quiesce timeout even when the old Done channel is open — two loops can write the same workspace.\n3. Registry.Redirect locks the registration it first observed but invokes the hook from whichever generation occupies the scope after the wait — two callers can both cancel gen A, then launch B and C without stopping B.\n4. makeTaskRunner unregisters after Run returns but before close(quiesce), while executeRedirect waits for close before calling Redirect — a normal fast stop returns ErrNoRun; relaunch only happens on the timeout path.\n5. The original dispatch owns a deferred mgr.Discard(subScope.ID()); the replacement runs under that scope ID in the supervisor goroutine, so the parent can discard the scope and sandbox under the live replacement.\n6. newLoop and each replacement reuse the original steerCh, so guidance buffered for the old conversation leaks into the new one.\n7. Each hook returns its own fresh.Run result; on a second redirect the first caller gets a stale/cancelled loop's report.\n8. freshCtx uses WithoutCancel(ctx) which strips cancellation, deadline AND session interrupts; the supervisor tool blocks for the whole replacement run with no stop path.\n9. The hook skips recordSubAgentUsage, AddSubAgentUsage, CaptureSubAgentTranscript/Denials, empty-output and unexecuted-markup checks, and trace-profile enrichment — tokens go unaccounted and fabricated reports count as success.\n\nREDESIGN REQUIREMENT: implement the handoff INSIDE makeTaskRunner. The dispatch loop must own a sequence of runs on one scope identity; a redirect request sets pending guidance + a fresh loop for the parent loop to adopt when the current run returns, so the parent owns all runs' accounting and emits ONE final result. The supervisor tool should request the redirect and return promptly (not block through the replacement). Preserve trace sinks/permission ceiling on the replacement, give it a fresh steerCh, drain the old one, bind each redirect to the generation it stopped, require confirmed quiesce before reuse, and keep the replacement cancellable by session interrupts with a deadline. Reuse the same scope/workdir/sandbox — files stay on disk.\n\nAcceptance: all nine findings above addressed with regression tests; parent envelope reflects the final run's result and full accounting; no scope discard under a live replacement; supervisor redirect returns promptly; second redirects work. Gates green.\n\nContext: docs/cooperbench-parity-audit.md gap #2. Original PR #393 (closed), review comment 7113600638.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-23T20:49:21.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-24T06:01:16.000000000Z",
+  "closed_at": "2026-11-24T06:01:16.000000000Z",
+  "close_reason": "Closed",
+  "labels": ["redesign","subagents","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T20:49:28.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.1",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "5405d9ed-612e-5a14-a21c-4e62fbed8ba9",
+      "author": "Greg Buchenberger",
+      "text": "Analysis and design done. Full design doc: docs/live-redirect-redesign.md. Framing: the earlier rejected PR is not in the tree; the nine review findings are design constraints mapped to anchor sites, and the tree already shows a latent finding-4 ordering issue in task_runner.go. Seam: makeTaskRunner is one dispatch with one scope, steer channel, quiesce signal, loop and result; the single accounting seam is task_runner.go 570-673. The supervision registry is a generation-less map, which is the root of findings 3, 6, 7. Target: the task runner owns a sequence of runs on one scope identity, redirect is a pending request the parent loop adopts, the parent emits one final result with per-run accounting, each generation gets a fresh steer channel, the replacement inherits an interruptible context, and the quiesce signal fires once at the end. goatherd-runtime bumped 0.26.0 to 0.27.0 (atomic child registration), which both the redirect and the follow-on revert depend on. Breakdown created as children: registry generations, task-runner reshape, supervisor redirect action, regression tests and gates.",
+      "created_at": "2026-11-24T03:31:00.000000000Z"
+    }
+  ]
+}

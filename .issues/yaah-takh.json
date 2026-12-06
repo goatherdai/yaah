@@ -1,0 +1,35 @@
+{
+  "id": "yaah-takh",
+  "title": "tui: decide and implement steer visibility on resume - the `[STEER] ` internal-prefix policy is shared with ACP replay",
+  "description": "PLAN.md section \"Conversation pane\". T1 (#437, branch feat/tui-t1-mitigations) added the live echo: OnSteer and OnFollowUp call app.EchoPrompt (cmd/yaah/tui.go:325-335; internal/tui/helpers_msg.go:116-119). What remains: `:steer` text is injected as a `[STEER] `-prefixed user row (internal/agent/pipeline/steer.go:40) and that prefix is in internalUserPrefixes (internal/agent/context/tokens.go:115), so every replay path filters it out - including TUI resume (cmd/yaah/tui_history.go:39). A steer reaches the model but, after a restart, never the human.\n\nThe prefix policy is shared with ACP replay, so this is a deliberate decision before it is code: should steers be operator-visible in history, or only live-echoed? Follow-ups are already visible after resume (a bare user row, pipeline/followup.go:28) - an asymmetry that looks flaky to anyone reproducing it.",
+  "design": "Recommended: make steers visible on resume as a distinct row (a \"steer\" marker on the prompt), because an operator reading a transcript after a restart currently cannot see why the assistant changed course mid-turn. Implement by projecting rather than by changing what is stored: keep the internal prefix on the model path (tokens.go) and add a view-side projection of steer rows in internal/tui/history.go, so ACP and TUI share one rule.\nThe alternative (live-only echo) must then be documented as intended, in docs/features.md and docs/acp.md, with the asymmetry against follow-ups stated.",
+  "acceptance_criteria": "1. The decision is recorded on this bead (visible on resume vs live-only) with its rationale.\n2. If visible: after `--resume`, steer text appears in the transcript exactly once as a marked row, in order with the assistant text it interrupted; a regression test covers the history projection.\n3. If live-only: the asymmetry with follow-ups is documented in docs/features.md and docs/acp.md.\n4. The model-facing context is unchanged - the [STEER] prefix filtering the loop relies on still holds (existing tests green).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T00:27:26.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-27T00:27:26.000000000Z",
+  "labels": ["tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-27T00:28:24.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1107",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-27T00:28:26.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-27T00:28:22.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-hwwc",
+      "type": "related"
+    }
+  ]
+}

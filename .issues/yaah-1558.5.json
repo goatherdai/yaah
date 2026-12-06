@@ -1,0 +1,31 @@
+{
+  "id": "yaah-1558.5",
+  "title": "pr-from-bead: use code-review-panel instead of a single reviewer",
+  "description": "workflows/pr-from-bead.yaml still dispatches one report-lane code-reviewer (include_diff) and hand-unrolls one seeded repair round. The shipped code-review-panel workflow now gives five independent aspect passes, one meta-reviewer, and the deterministic review_clear gate. Route the implement proposal through that panel (inline steps or a call node) so a sealed diff gets aggregation rather than one stochastic pass. Preserve the existing settlement contract exactly: on_abort release_all, path_disjoint applies on exclusive arms, the source proposal is seeded before release, and every proposal is settled once on every path. Keep the bounded repair round as-is unless yaah-iyb4 lands first; do not silently add rounds.",
+  "acceptance_criteria": "pr-from-bead review node uses the panel (or calls it); workflow validate/explain --strict clean; a scripted or live run routes a failing panel verdict to the existing repair arm and a passing one to land/verify/open_pr with no orphaned proposals; docs/workflows.md and docs/code-review-policy.md updated with the new shape.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-05T23:09:16.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T01:19:27.000000000Z",
+  "closed_at": "2026-12-06T01:19:27.000000000Z",
+  "labels": ["architecture","orchestration","review","settlement","workflow","workflow-dsl"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-05T23:09:16.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1558",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "a01e832a-ed6f-5f67-9e9b-24c166d4b960",
+      "author": "Gregory Buchenberger",
+      "text": "Integrated in this worktree: pr-from-bead now calls the shipped code-review-panel for the initial review and the bounded re-review, routing on the child gate field; repair/re-review prompts cite the aggregated meta-review. Budget 13->24 (two panels with retry headroom). Runs need --workflow-root workflows (WF002 refuses calls without a registry). Acceptance: workflow validate/explain --strict clean; scripted host tests pin fail->repair->re-review->land, fail->release (both proposals), unreadable-meta fail-closed into repair, and unreadable repair-meta -> release, all through real worktrees with zero provider calls. A live bead run remains optional; the shipped-spec budget lesson from PR657 (retry headroom) is baked in at 8.",
+      "created_at": "2026-12-06T01:19:28.000000000Z"
+    }
+  ]
+}

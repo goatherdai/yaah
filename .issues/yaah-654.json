@@ -1,0 +1,22 @@
+{
+  "id": "yaah-654",
+  "title": "[yaah-401e.3] AGENTS.md: repo layout and convention corrections",
+  "description": "Checklist: repo layout missing 7 internal packages (banner, control, jail, parity, spinner, todo, agent/recovery) — control is cited later in the same file and jail is imported by main.go; the main.go comment should note jail.MaybeRunTrampoline runs before cmd/yaah.Execute(); the REPL consumer row names nonexistent replView — only terminalView exists (cmd/yaah/view_terminal.go); Go floor: go.mod says 1.26.3 and croft is now an indirect dependency, so the \"croft requires\" attribution is wrong; the docs/ comment enumerates pages and misses acp.md and shepherd-parity.md — make it a pointer; local-only dirs miss .beads/.dolt/.kilo/.serena/.entire and .serena/.entire are not gitignored (add to .gitignore).\n\n**Epic:** https://github.com/buchenberg/yaah/issues/641 (bead `yaah-401e`)\n\n---\n*Mirror of bead `yaah-401e.3` from the yaah tracker (bd/Dolt, `bd show yaah-401e.3`). The tracker is authoritative; this issue mirrors it. Priority: 2.*",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-10-29T05:12:22.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-23T04:57:15.000000000Z",
+  "closed_at": "2026-11-23T04:57:15.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/186",
+  "labels": ["doc-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T04:57:15.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1033",
+      "type": "duplicates"
+    }
+  ]
+}

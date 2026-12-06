@@ -1,0 +1,27 @@
+{
+  "id": "yaah-1050.2.5",
+  "title": "CRO harness loop over workflow DSL with candidate pool and dev selection",
+  "description": "Proposer reads effect traces, picks a parent, stages sibling workflow variants, runs counterfactual batches, archives failures into a ledger, promotes dev survivors, and returns the best dev candidate. Build on workflow delegate/fanout/branch/gate/select/settle and workflow_run. See audit scenario B.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-23T06:57:09.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-23T06:57:09.000000000Z",
+  "labels": ["cro","epic","parity","shepherd","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T06:57:09.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.2",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-23T06:57:09.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.2.4",
+      "type": "blocks"
+    }
+  ]
+}

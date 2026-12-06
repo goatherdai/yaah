@@ -1,0 +1,21 @@
+{
+  "id": "yaah-i9e4.1",
+  "title": "feat(claim): neutral claim type and never-promote downgrade rule",
+  "description": "## Context\n\nPrerequisite for both children of `yaah-i9e4`. Sheppherd's citation checker uses `guard_identity`: downgrade unsupported identity claims against retained evidence, never promote missing evidence. yaah has no equivalent: no `evidence_id`, `claim_id`, or `ClaimID` field exists in tracked Go code (`git grep`). The closest precedent is `retainedProposal.reviewFactID` -> `RecordMergeDecision` (`internal/dispatch/retained.go:1995-2052`) — generalize its shape, do not replace it.\n\n## Work\n\n1. New leaf package `internal/claim/` (no imports from `internal/agent`, `internal/tools`, `internal/dispatch`).\n2. Define `{subject, assertion, evidence_ids, status, reason}` with status `verified | uncertain | unsupported`.\n3. `Downgrade(claim, availableEvidence)` can only lower status. A claim is usable only if its IDs resolve to retained, non-error results/facts with a digest (analogue of the reference's `response_health.usable`).\n4. Rules: absent ID -> uncertain (with reason); unusable ID -> downgrade; conflicting IDs -> unsupported; no path raises status.\n5. Table-driven tests for every transition, including the never-promote invariant and malformed input.\n\n## Notes\n\nNaming: do not use `evidence_guard` — `docs/evidence-guard.md` and `EvidenceGuardMiddleware` (`internal/agent/pipeline/evidence_guard.go`) mean stale-tool-loop detection, a different concern.\n\n## Acceptance\n\n- Downgrade never promotes; all tests pass.\n- Leaf dependency direction holds (verify with `git grep` on imports).\n",
+  "acceptance_criteria": "Downgrade can only move verified -> uncertain -> unsupported; never promote. Missing/unusable/conflicting evidence handled. Table-driven tests pass. Leaf package has no imports from internal/agent, internal/tools, or internal/dispatch.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-22T21:34:02.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-22T21:34:02.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-11-22T21:34:02.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-i9e4",
+      "type": "parent"
+    }
+  ]
+}

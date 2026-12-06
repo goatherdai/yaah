@@ -1,0 +1,17 @@
+{
+  "id": "yaah-ya8y",
+  "title": "tui: render-cost repro bench + telemetry gate (yaah-30t6 T0)",
+  "description": "Track T0 of the yaah-30t6 plan. Build the synthetic 175-turn / ~1M-token transcript repro on the tcell simulation screen (issue acceptance criterion 4): assert refreshMessages stays inside a time budget and keystrokes echo during render. Promote to a CI regression gate. Also: fullRenderCount and the ui-event drop/fallback counters into tui.refresh span attributes; route the SLOW refreshMessages log to a file instead of stderr (silenced to /dev/null on the alt screen today).",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-26T20:26:55.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-26T21:43:55.000000000Z",
+  "started_at": "2026-11-26T20:31:46.000000000Z",
+  "closed_at": "2026-11-26T21:43:55.000000000Z",
+  "close_reason": "Render gate merged via PR #432 (ce01cf12): ratio-based session-scale render gate (warm/cold), echo-latency storm gate, telemetry attrs, tui-render.log diagnostics.",
+  "labels": ["performance","tui"]
+}

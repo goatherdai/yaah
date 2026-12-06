@@ -1,0 +1,16 @@
+{
+  "id": "yaah-vkbu",
+  "title": "Anthropic adapter fuses consecutive user messages without a separator (steer + follow-up arrive run-on)",
+  "description": "Smoke test of PR #539 (yaah-1616.6/.7): operator sent `:steer yo` then `:followup this is a follow up` during one tool call. The pipeline delivered them correctly as TWO user messages (\"[STEER] yo\" via SteerMiddleware, \"this is a follow up\" via FollowupMiddleware), but the model received them FUSED as \"[STEER] yothis is a follow up\" — no separator, boundary lost.\n\nMechanism: the Anthropic adapter's convMessages loop (internal/providers/anthropic.go, user-role case — the `msgs[len(msgs)-1].Role == MessageParamRoleUser` branch) appends consecutive user messages' content blocks into ONE user message (the API requires alternating roles). Text blocks are appended with no separator between them, so adjacent steers/follow-ups/wakes read as one run-on string.\n\nFix direction: when appending text blocks to an existing user message, insert a separator (newline) between the prior content and the new text — preserving tool_result adjacency semantics (the flushToolResults contract in the same loop must not break). Check other provider adapters for the same consecutive-user merge pattern.\n\nNot caused by PR #539 — the transcript rendering (two pending rows, class-scoped settlement) is per-message and correct; this is purely model-facing. Discovered during the live smoke test 2026-11-29.",
+  "acceptance_criteria": "A steer and a follow-up drained at the same boundary reach the model as distinguishable text (separator present); a regression test pins the separator; other providers checked for the same pattern; no change to tool_result adjacency semantics.",
+  "status": "in_progress",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Greg Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T21:35:34.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-03T23:33:27.000000000Z",
+  "started_at": "2026-12-03T23:33:27.000000000Z",
+  "labels": ["model-facing","providers"]
+}

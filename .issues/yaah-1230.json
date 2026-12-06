@@ -1,0 +1,26 @@
+{
+  "id": "yaah-1230",
+  "title": "Structured result envelopes for action/state tools",
+  "description": "## Problem\n\nResult shape is mixed. Structured JSON is used for `diff`, `go_test`, `go_mod`, `staticcheck`, `bisect`, `file_info`, `wait_for`, `watch`, `proposal`, and `delegate`. Action/state tools still return prose: `plan`, `role`, `skill`, `memory_add`/`update`/`delete`/`promote`, `background_process`, and `supervisor` (`list_scopes`/`status`).\n\nProse is fine for `read`/`grep`/`ls`; it is a loss for state changes and orchestration, where the caller needs a machine-checkable outcome.\n\n## Work\n\n- Add a small envelope for action/state tools, for example `{status, action, data, warnings}`. Reuse the `Outcome` shape where it already exists.\n- Apply it to `plan`, `role`, `skill`, `memory_*`, `background_process`, and `supervisor` list/status. Keep simple file primitives as prose.\n- Preserve human-readable text in a `summary`/`message` field where useful.\n- Add tests asserting the JSON shape and that failures remain Go errors.\n- Document which tools are structured and which are prose, and why.\n\n## Acceptance\n\nThe listed action/state tools return a stable JSON envelope; state-changing outcomes are machine-checkable; file primitives remain prose by design; docs and tests pin the split.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T03:09:23.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:09:42.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/21",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:09:58.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-23T00:41:43.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-2yy3",
+      "type": "related"
+    }
+  ]
+}

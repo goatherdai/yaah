@@ -1,0 +1,12 @@
+{
+  "id": "yaah-vc24",
+  "title": "golang-developer turn budget exhausts on rebuild-scale tasks — 3 continues needed in one session",
+  "description": "Observation (bleat session 2026-12-06): three large implementation dispatches (spike fix round bg-5, API rebuild bg-11, pivot fix round bg-14) each exhausted the golang-developer tool/turn budget mid-task, leaving partial/non-compiling trees; each required a proposal continue (extra_turns 40-50) to finish. The continue mechanism worked perfectly every time (captured conversation + sealed workspace = cheap resume), but the default budget forces a 2-dispatch pattern for any task over ~10 file edits. deepseek-flash also burned turns on giant single-batch write attempts that hit max_tokens (twice) despite small-step instructions in the prompt. Candidates: (a) raise golang-developer min/max turns for implementation-scale work, (b) role-prompt guidance that estimates task size and works in layers with builds between, (c) orchestrator guidance: for rebuild-scale briefs, plan the continue up front. Not a defect in continue itself — that is the success story. Evidence: bleat tracker bleat-by6/bleat-7cc/bleat-bto comment trails.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-06T10:10:10.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T10:10:10.000000000Z"
+}

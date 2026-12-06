@@ -39,7 +39,16 @@ func noopRunner(res string, err error) func(context.Context, string, jobs.SubAge
 
 func TestDecorateRunnerEventsEmitsPairedStartEnd(t *testing.T) {
 	sink, snapshot := collectSink()
-	runner := decorateRunnerEvents(noopRunner("the report", nil), sink)
+	// The base runner must take measurable time: on Windows the monotonic
+	// clock reads interrupt time, whose tick can be as coarse as ~15.6ms on
+	// CI runners, so an instantaneous noop legitimately measures 0s and the
+	// positive-duration pin below would flake. 25ms exceeds the worst-case
+	// tick on every platform, keeping the pin meaningful (Duration measures
+	// the base run's elapsed time) without weakening it to >= 0.
+	runner := decorateRunnerEvents(func(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+		time.Sleep(25 * time.Millisecond)
+		return noopRunner("the report", nil)(ctx, prompt, params)
+	}, sink)
 
 	res, err := runner(context.Background(), "review this diff", jobs.SubAgentParams{Role: "reviewer"})
 	if err != nil {

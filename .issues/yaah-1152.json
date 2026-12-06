@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1152",
+  "title": "a2a: agent card from the skill registry, auth, and docs (Phase B2)",
+  "description": "Finish the A2A surface so yaah is discoverable and safe to expose.\n\nWork:\n\n1. Generate the agent card from the runtime: name/version, description, and skills derived from the skill registry (project .agents/skills, ~/.yaah/skills, ~/.agents/skills) plus the role catalog. Set default input/output modes and the streaming capability from what B1 actually implements — advertise only what works. 2. Advertise auth in the card (securitySchemes / securityRequirements) and enforce it with the same bearer middleware as the MCP HTTP transport. Document the token flow. 3. docs/a2a.md in the style of docs/acp.md: what it exposes, the mapping table, how to run it, and what is deliberately out of scope. Add a README pointer beside the ACP entry. 4. Make the layer boundary explicit in docs: ACP = agent↔editor, MCP = agent↔tool, A2A = agent↔agent. Also note that IBM's agent-to-agent \"ACP\" merged into A2A while yaah's ACP is Zed's client protocol — that acronym collision is a recurring source of confusion in protocol comparisons.\n\nOut of scope: registration in a public A2A directory (none has the weight of the ACP registry yet), push notifications, mTLS.\n\nAcceptance:\n- the card lists real skills resolved from the session cwd, not a hardcoded list\n- an unauthenticated request is rejected exactly like the MCP HTTP surface\n- docs/a2a.md accurately describes the implemented surface and the mapping table\n- README links both protocol surfaces, and the ACP/A2A distinction is stated once\nin docs rather than duplicated",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:22:07.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:15:28.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/271",
+  "labels": ["a2a","mcp","protocol","serve"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:26.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-890",
+      "type": "parent"
+    }
+  ]
+}

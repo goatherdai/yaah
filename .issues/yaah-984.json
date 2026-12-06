@@ -1,0 +1,21 @@
+{
+  "id": "yaah-984",
+  "title": "Add scripted non-mutating sub-agent smoke probe (goat-joke-teller / grump / counter) as dispatch health check",
+  "description": "Add a scripted, non-mutating sub-agent dispatch smoke probe used as the\none-command health check for the dispatch substrate. Proven shape from the\n2026-11-02 diagnosis session (sess-1793675723140709695): three roles covering\nthe prose-only, refusal, and structured-contract paths —\n- goat-joke-teller (Griff): zero tools, plain prose contract\n- grump (Harold): zero tools, refusal/prickly persona\n- counter (Steve): one tool turn, structured metrics with an evidence field\n\nAll three are read-only/no-workspace-mutation, safe to run in any session.\nA healthy substrate returns three normal reports; the broken substrate\nproduced a uniform wave failure (\"no heartbeat received within deadline\") on\nall dispatches — a signature that immediately distinguishes substrate failure\nfrom role failure (zero-tool roles failing proves the failure is pre-role).\n\nImplementation: a small script (e.g. scripts/subagent-smoke.sh or a Go test)\ndispatching the three roles and asserting each returns its expected contract\nshape; document the probe in docs/ next to the dev-loop docs.\n\nACCEPTANCE:\n- One command exercises all three dispatch shapes and exits non-zero on any\n  startup failure, naming the failure class.\n- Documented alongside the yaah-dev-loop workflow for use after restarts and\n  before dispatch-heavy work.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:17.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:11.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/156",
+  "labels": ["subagents","tooling"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:18.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

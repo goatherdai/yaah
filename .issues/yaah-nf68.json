@@ -1,0 +1,27 @@
+{
+  "id": "yaah-nf68",
+  "title": "acp: an ACP-backed role on a non-shared lane is refused only at dispatch time; validate the routing precondition up front and name the fix",
+  "description": "makeTaskRunner (internal/agent/runner/task_runner.go) refuses an ACP backend when the dispatch workspace is not local (\"backend acp needs a host-visible workspace\") or when the concrete lane is the proposal lane. Both preconditions are decided before the backend is known: DispatchLaneFor (internal/agent/subagent/lane.go) sends any role file without `output: report` to the retained-proposal lane, and RoleConfig has no per-role lane override.\n\nObserved 2026-11-27: a role file without `output: report`, config `world: auto`. The dispatch ran 81527 ms, ended in a container world on the proposal lane, and returned status \"proposal\" carrying that error, recovery.retryable false, and no files. `proposal list` then showed it as an open proposal with files: [] and no error. Config validation had accepted the config. Finding the fix (add `output: report` to the role file) took reading the routing source.\n\nAsk:\n1. At config or registry load: a `roles.<name>` entry with `backend: acp` whose registered role would not dispatch on the shared lane is a validation error that names the fix (the role file needs `output: report` and a non-mutating tool list).\n2. At dispatch: check the preconditions before provisioning a world, so a misrouted ACP dispatch fails in milliseconds rather than after the world is built.\n3. Do not return a failed dispatch as an open proposal with no error, or carry the error on the proposal list entry so it cannot be mistaken for an empty result.\n\nRelated: yaah-waxn.1 (doc example), yaah-waxn.2 (silent config drops).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T06:20:32.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T06:20:32.000000000Z",
+  "labels": ["acp","config","ergonomics","harness"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T06:20:42.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-28T06:20:40.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn.1",
+      "type": "related"
+    }
+  ]
+}

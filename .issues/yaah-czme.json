@@ -1,0 +1,28 @@
+{
+  "id": "yaah-czme",
+  "title": "Proposal sealed with an empty delta says nothing about paths excluded as dispatch residue",
+  "description": "A dispatch can report files it created while its sealed proposal contains none, with no explanation. Observed on v0.222.1 (2026-11-26): a developer dispatch was asked to create three files under `.yaah-scratch/smoke-sub/` in its own world. The report listed all three with byte counts and sha256 receipts, and the supervision snapshot showed them among the modified paths, but the dispatch envelope carried no `files` and no `diff`, and `proposal show` returned no `files`, `diff` or `changes` — an empty delta with no reason attached.\n\nThe cause is the confinement-scratch scrub the seal performs: `internal/dispatch/retained.go:1318-1321` calls `ScrubConfinementScratch(wt)` (implemented in internal/tools/substrate) immediately before sealing, with a comment explaining that the env redirect keeps the scratch inside the worktree. `.yaah-scratch` is the reserved scratch directory name (`internal/janitor/janitor.go:61` ScratchDirName). Deleting it before the delta is taken is the right policy; the omission is that the scrub is silent.\n\nWhy it matters: the parent must reconcile a report that says \"3 files created\" with a proposal that has none, and the only route to finding out is inference. This is the mirror image of yaah-0qjm (residue sealed INTO the delta); the same seam should be able to say \"N path(s) excluded as dispatch residue\" and name the rule.\n\nFix: when the seal scrubs or otherwise drops paths, record the count and reason on the dispatch envelope and surface it in `proposal show` / `proposal list` — for example `excluded: {paths: 3, reason: \"confinement scratch (.yaah-scratch)\"}`. Absent means none, as with the other optional fields.",
+  "acceptance_criteria": "- A dispatch whose only writes are under `.yaah-scratch/` reports the exclusion (count plus reason) in its envelope and in `proposal show` / `proposal list`.\n- A dispatch with no excluded paths omits the field (absent means none).\n- A test pins both cases.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T02:35:24.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-27T02:36:41.000000000Z",
+  "labels": ["dispatch","ergonomics","harness","janitor"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-27T02:36:43.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-0qjm",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-27T02:36:40.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

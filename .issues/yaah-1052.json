@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1052",
+  "title": "Sub-agent lane denies powershell wholesale ('Blocked destructive operation') -- no read-only shell for analysis",
+  "description": "Every powershell call made by a dispatched analyst sub-agent was denied:\n\n  error: tool \"powershell\" denied by supervisor guard: Blocked destructive operation (powershell). Supervisor denied.\n\nThis was not a blocked command -- the guard rejected the tool by name for every invocation, including pure reads. The parent lane, running the same class of command in the same session, was not denied, so the policy diverges by lane with no documented reason.\n\nCONSEQUENCE: two analyst sub-agents surveying a codebase and its ecosystem could not clone a repo, run go list or git ls-files, measure file or shared-library sizes, or run cloc. Every size- and presence-related figure in their reports had to come back \"estimated\" or \"unverified\": they walked directory trees one REST call at a time and cross-checked byte sums by hand. Two concrete degradations this session: (a) LEANN's exact repo-wide file count is unknown; (b) Go ONNX / llama.cpp shared-library sizes in MB are approximations that a single Get-Item would have settled.\n\nROOT ISSUE: the guard is tool-granular where it needs to be command-granular. A read-only allowlist (git clone into a temp dir, git ls-files, go list, Get-ChildItem/du, wc, cloc, --version probes) covers the analytical use case while still blocking mutation. Note that the denial text does not name the offending command or the matched rule, so the sub-agent cannot self-correct or report what it was trying to do.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:19:55.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:32.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/96",
+  "labels": ["sandbox","subagent","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:41.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1055",
+      "type": "parent"
+    }
+  ]
+}

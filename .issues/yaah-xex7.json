@@ -1,0 +1,48 @@
+{
+  "id": "yaah-xex7",
+  "title": "review_panel: give the meta-reviewer the evidence it is told to verify",
+  "description": "Root cause (internal/tools/review_panel.go): reviewers receive the full sealed diff in their prompts, but the meta-reviewer receives ONLY the five pass reports — no diff — while its prompt instructs 'Verify a blocking claim before keeping it.' For claims about proposal-only files (new files exist in no dispatch checkout; all worlds are cut at pre-image HEAD), that instruction is unfulfillable. Observed in production use (bleat M4/infra panels, 2026-12-06): meta summaries carry 'not present in this checkout' caveats, and a single-pass error was downgraded to warn because the fold could not corroborate it against the file.\n\nFIX A (cheap, do first): append the sealed diff to metaPrompt exactly as reviewers get it; extend the 1MiB reviewPromptBudget check to cover diff + brief + the five reports. Makes 'verify a blocking claim' honest — new-file diffs carry full content, modified-file hunks carry cited lines.\n\nFIX B (follow-up, principled): extend seed_from to report-lane dispatches (today proposal-lane only) and have the panel seed all six dispatch worlds from the proposal's sealed state — the worktree is alive until settlement and continue/fork already reseed from it. Every pass gets a real post-image tree (whole functions, caller greps, blast-radius checks). Container lane: rehydrate post-images from the manifest. Fail-closed preserved: consumed/seal_failed proposal -> refuse or state the verification limit explicitly.\n\nAcceptance: (1) meta prompt carries the diff; budget check covers combined size; (2) planted false blocking claim in a synthetic pass report is falsified by the fold; (3) panel on a new-file proposal produces no 'not present on disk' caveat (Fix B); (4) existing review_panel tests stay green; (5) verdict envelope shape unchanged.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-06T19:02:03.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T19:30:58.000000000Z",
+  "started_at": "2026-12-06T19:04:34.000000000Z",
+  "closed_at": "2026-12-06T19:30:58.000000000Z",
+  "close_reason": "Fix A shipped: meta-reviewer now receives the sealed diff via the shared appendix helper with a combined 1 MiB budget, honest truncation marker + paging route, two-window coverage line, and UNVERIFIED-not-false clause. 3 developer rounds, 2 review panels (both PASS, 0 errors), host gates green (build, 16/16 panel tests, full internal/tools package, prompts, vet, staticcheck, gofmt). Fix B tracked as yaah-wz7d; structural residues yaah-knoe + yaah-j2in. Changes uncommitted pending owner approval.",
+  "comments": [
+    {
+      "id": "a0042a33-6876-53d2-a022-774f41da9af3",
+      "author": "Gregory Buchenberger",
+      "text": "Fix A implemented + landed (proposal select, basis 8e966960): shared reviewDiffAppendix for passes AND fold, fold diff sized as residual of 1 MiB reviewPromptBudget capped at 512 KiB (live bound, mirrors workflow door), honest truncation marker with proposal show diff_offset route, reports-overflow refusal. Panel r1: PASS, 0 errors, 12 non-blocking findings. Cheap-wins round landed (7 items: doc all-six-prompts bound, helper limit clamp, fold budget band whole-diff-fits, UNVERIFIED-not-false clause on cut, coverage line, empty-diff guard, textclip.Tail). Panel r2: PASS, 0 errors; residue = 2 honesty warns on the new coverage line + maintainability infos. Structural follow-ons filed: yaah-knoe (shared appendix leaf across tools/workflow-host/dispatch), yaah-j2in (code-review-panel.yaml meta_review include_diff parity). Fix B (seed_from report-lane seeding) remains open scope.",
+      "created_at": "2026-12-06T19:25:05.000000000Z"
+    },
+    {
+      "id": "999ed160-4311-5432-9ea1-a632d75f4061",
+      "author": "Gregory Buchenberger",
+      "text": "Fix A COMPLETE, three rounds landed via proposal select on basis 8e966960. Round 3 (coverage honesty polish): two-window coverage line (never-shown vs passes' widest window, fold's narrower window named, route at fold offset), empty-diff refusal remedy composed from real culprit, single reviewShowRoute home, dead probe render collapsed (provably byte-identical), foldShown>0 single-source emptiness gate, fail-closed FAIL return also carries coverage, test pins parse windows + fold-only-cut row + band residual assertion + unreadable-meta coverage; items 1-2 falsified A/B with byte-identical restore. HOST GATES (real checkout): go build ./... OK; TestReviewPanel 16/16 top-level PASS; full go test ./internal/tools/ -count=1 (see next note); internal/prompts ok; go vet OK; staticcheck+vet 0 diagnostics; gofmt clean. Scope split: Fix B filed as yaah-wz7d (report-lane seed_from); structural residues yaah-knoe (shared appendix leaf) + yaah-j2in (workflow yaml include_diff parity). Acceptance status: (1) meta prompt carries diff + combined budget check DONE; (2) planted-false-claim falsification: unit-testable half pinned (TestReviewPanelTool_FoldHasBothSidesOfAnUnverifiableClaim), live-model half awaits a real panel run on the rebuilt binary; (3) Fix B -> yaah-wz7d; (4) existing tests green DONE; (5) verdict envelope shape unchanged DONE. Changes UNCOMMITTED pending owner approval (3 files; the staged .agents/plans/.../PLAN.md is pre-existing cross-repo state, not this work).",
+      "created_at": "2026-12-06T19:30:31.000000000Z"
+    },
+    {
+      "id": "9b1b9d55-3bbd-5eec-b3b7-cb82d48e47e3",
+      "author": "Gregory Buchenberger",
+      "text": "DELIVERED (owner-authorized commit+push+build): commit d18d5841 on feat/review-panel-fold-evidence-xex7, pushed to origin (new branch; rebased onto origin/main 14eceacb = release 0.271.1, which already contains the vmaz belt fix via merged PR #689). 3 files, +900/−22, signed Co-authored by yaah, no stray files (staged cross-repo PLAN.md excluded). Local binary rebuilt from d18d5841 and installed to ~/.local/bin/yaah: v0.271.2-0.20261206193318-d18d584128ac+dirty (+dirty is only the pre-existing staged PLAN.md, not code). Owner restarting session onto it. PR not yet opened — owner call. Live verification of acceptance item 2 (planted false claim falsified by real fold) now possible on the rebuilt binary.",
+      "created_at": "2026-12-06T19:33:54.000000000Z"
+    },
+    {
+      "id": "b1e6a900-5171-5e9f-860d-d84917e85b22",
+      "author": "Gregory Buchenberger",
+      "text": "LIVE VERIFICATION PASSED on rebuilt binary d18d5841 (acceptance item 2/3 live half): synthetic NEW-FILE proposal (internal/panelprobe/probe.go, exists in no dispatch checkout) with a planted rune-boundary defect at line 40 (s[cut-1] vs s[cut]). review_panel FAIL verdict with error ×5 corroborating the EXACT planted defect against the sealed diff — falsification inputs ('é' @1 lone lead byte; 'éa' @2 over-trim) and the correct textclip.Bytes form cited. ZERO 'not present in this checkout' caveats in the fold summary — the original xex7 symptom is gone. Whole-diff path: no marker, no coverage line (1.8 KB diff). error/2 blocking rule fired correctly (5 and 3 sources). Probe discarded, never landed. Bonus finding filed: textclip guard_test.go evadable via &0xC0 == 0x80 spelling (new bead). Process note: the session launches the REPO-ROOT ./yaah — rebuilding only bin/yaah + ~/.local/bin/yaah left the first restart on the stale inode; verified via /proc/<pid>/exe readlink, rebuilt repo-root copy, second restart ran the new code.",
+      "created_at": "2026-12-06T19:38:52.000000000Z"
+    },
+    {
+      "id": "b7e74029-7237-57dc-84ee-c9fb16228832",
+      "author": "Gregory Buchenberger",
+      "text": "PR #691 OPEN (owner-authorized): https://github.com/goatherdai/yaah/pull/691 — 'review-panel evidence parity: the fold sees the sealed diff (yaah-xex7 Fix A + yaah-j2in)', branch feat/review-panel-fold-evidence-xex7, head 219bf376 (2 commits: d18d5841 tool Fix A +900/−22; 219bf376 workflow j2in +207/−2), based on main 14eceacb (release 0.271.1). Both beads closed; j2in host gates green (full workflow suite, TestReadySpecsValidate, validate --strict 0/0). Watches armed: ci-691 (3 non-robin check-runs all-completed → green|red) and robin-691-r1 (bot review with non-empty body; round 1 auto-starts on PR open). Merge awaits owner authorization. .yaah-scratch/ added to .git/info/exclude (dispatch build-cache hygiene, from j2in developer escalation).",
+      "created_at": "2026-12-06T19:52:08.000000000Z"
+    }
+  ]
+}

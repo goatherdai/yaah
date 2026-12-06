@@ -1,0 +1,26 @@
+{
+  "id": "yaah-iu49",
+  "title": "usertools: composition-root adapter + resume registration",
+  "description": "Child 3 of yaah-3v2w. The wiring seam in cmd/yaah, copying the wake adapter pattern exactly.\n\n- cmd/yaah/usertools_store.go: an adapter struct (like wakeStore in cmd/yaah/wake_store.go) adapting *memory.DB to usertools.Store, mapping memory.SessionTool rows to usertools definitions. Composition-root only so neither package imports the other.\n- Resume: in the session restore path (cmd/yaah/resume.go area), read the session's stored definitions, construct DefinedTool per row, and run Admit + Register for each — belt admission re-evaluated at restore time, the same contract as a toolbelt mount. The registry generation bump makes restored tools appear in the next turn's advertised tool defs with no loop changes.\n- New-session behavior: zero rows, nothing registered; the meta-tool (child 4) is always registered for the orchestrator.\n\nAcceptance: a resume test proving stored definitions come back registered and advertised (buildToolDefs sees them); a belt-refusal case at restore time (a persona/mode floor that would withhold the tool must not crash resume — skip with a warning, mirroring how the mount flow cites the refusing origin).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-12-02T18:06:07.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-12-02T18:06:07.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-12-02T18:06:07.000000000Z",
+      "created_by": "Greg Buchenberger",
+      "depends_on_id": "yaah-iggs",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-12-02T18:06:07.000000000Z",
+      "created_by": "Greg Buchenberger",
+      "depends_on_id": "yaah-qfbn",
+      "type": "blocks"
+    }
+  ]
+}

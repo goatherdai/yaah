@@ -1,0 +1,24 @@
+{
+  "id": "yaah-1615",
+  "title": "RecordingTool evidence window reopened for self-guarding tools (yaah-qlli follow-up)",
+  "description": "Because guard-routed tools implement selfGuardsPath, RecordingTool no longer holds the per-path lock across its before-snapshot / inner.Execute / after-snapshot sequence (it cannot: the lock is not reentrant). The before-snapshot now runs outside the tool's critical section, so a concurrent dispatch's write can be attributed to the wrong dispatch — the exact misattribution the wrapper lock existed to prevent. Diagnosis quality only; bytes stay correct. Fix: an onCommit hook inside withFileWrite that records the after-snapshot from the receipt digest while the lock is still held. Related simplification: replace holds its whole candidate path set across a recursive walk; per-file withFileWrite gives identical semantics with O(1) hold time and removes replaceFileLocked's unenforced 'caller holds the set' contract.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "created_at": "2026-11-13T04:00:45.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-23T17:43:52.000000000Z",
+  "started_at": "2026-11-23T17:28:40.000000000Z",
+  "closed_at": "2026-11-23T17:43:52.000000000Z",
+  "close_reason": "Merged in PR #387 (9fe1f22e), released in v0.206.6. Post-mutation images are now published from inside the tool's per-path lock via a context sink; RecordingTool prefers them over a post-unlock re-read, closing the misattribution window.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/8",
+  "comments": [
+    {
+      "id": "6806de18-5316-56e9-af40-cb8f662e99f7",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented and opened PR #387 (fix/recording-evidence-window, commit a5399ee0).\n\n- withFileWrite now publishes its post-write image via a context sink as an onCommit hook while its per-path lock is held; covers write/edit/patch/json_query with no per-tool changes.\n- append, move (both ends, incl. cross-filesystem partial-error path) and copy (destination) publish explicitly inside their own critical sections.\n- Digest+size come from the write receipt, mode from one Lstat under the lock; recordSnapshot prefers published images and falls back to a fresh read. Keyed by the same normalized path as the lock; no-op on orchestrator lane.\n- Declined the replace.go per-file simplification: its whole-set hold is needed for atomic regexp substitution across the recursive walk.\n- Tests: concurrent-dispatch regression for write and copy, move publishes both ends.\n- Gates: gofmt, go vet, staticcheck clean; go test ./... = 84 packages pass.",
+      "created_at": "2026-11-23T17:38:58.000000000Z"
+    }
+  ]
+}

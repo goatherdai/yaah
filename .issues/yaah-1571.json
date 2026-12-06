@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1571",
+  "title": "feat(workflow): propose command with bounded repair loop",
+  "description": "## Problem\n\nA model should be able to author a workflow, but an invalid spec must not run\nand a repair loop must be bounded.\n\n## Scope\n\n- `yaah workflow propose \"<intent>\"`: an orchestrator dispatch that emits a\n  spec.\n- Strict schema validation with a bounded repair loop (max 3), targeting stable\n  WF codes.\n- Dry-run/explain the result before returning it.\n- Never execute the spec; execution requires explicit approval.\n- Tests with the deterministic provider and invalid-spec fixtures.\n\n## Design\n\n- One dispatch role, not a new planner runtime.\n- The repair loop feeds diagnostics back to the model; no infinite retries.\n- The output is a spec file/content plus its validation/explain summary.\n- Self-modification gate: propose -> validate -> explain -> policy -> run.\n\n## Acceptance Criteria",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "feature",
+  "created_at": "2026-11-12T13:42:10.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:48.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/208",
+  "labels": ["architecture","area-cli","orchestration","phase-p3","settlement","workflow-dsl"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:41.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1558",
+      "type": "parent"
+    }
+  ]
+}

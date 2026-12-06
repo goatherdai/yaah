@@ -1,0 +1,31 @@
+{
+  "id": "yaah-ob9p",
+  "title": "TUI continue prompt shows approval-specific wording",
+  "description": "Robin round 2 on #603 (yaah-3p8y), Low/high-confidence: ShowContinue renders through approval.Show, which hardcodes \"Approve tool call?\", \"Tool:\"/\"Args:\" labels and \"Enter: Approve / Esc: Deny\" — so the max-iterations continue prompt reads as a tool-approval dialog. Pre-existing (the old Continue case called ShowApproval with the same component), surfaced by the ShowContinue extraction. Fix: parameterize approval.Show's title/field-labels/button wording (or a dedicated continue modal sharing the layer/expiry logic). Deferred from #603's final review cycle per owner policy — cosmetic, pre-existing, out of expiry-parity scope.",
+  "acceptance_criteria": "The TUI continue prompt shows continue-specific title/labels/buttons (e.g. \"Continue run?\", \"Enter: Continue / Esc: Stop\") while sharing the approval modal's layer/expiry/identity logic; approval wording unchanged; component tests pin both.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T07:04:23.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T16:48:43.000000000Z",
+  "started_at": "2026-12-01T15:51:54.000000000Z",
+  "closed_at": "2026-12-01T16:48:43.000000000Z",
+  "close_reason": "Shipped in PR #606 (squash 11382f71): parameterized approval component into shared core + ShowContinue with continue-specific wording; App-level render test pins the dispatch. Two Robin cycles completed.",
+  "comments": [
+    {
+      "id": "da4b3ce9-86bb-5054-a7cf-695f74c3c01f",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented in commit 0bfa6c40 on feat/small-nits-2qoy-ob9p, bundled with yaah-2qoy in PR #606. Parameterized the approval component into a shared `show` core and added ShowContinue (Continue run? / Continue-Stop buttons / Enter: Continue Esc: Stop / \" Continue \" title); modals.go selects wording via isContinue. New continue_test.go pins wording + Continue->true/Stop->false mapping. Gates: build clean, tui 853 pass, staticcheck+vet clean. /robin r1 requested; CI + review watches armed. Awaiting owner release to merge (two-cycle policy).",
+      "created_at": "2026-12-01T16:02:04.000000000Z"
+    },
+    {
+      "id": "55ef1edd-c66d-5fde-a1df-19486fefb902",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 2 (final cycle per owner two-cycle policy): 1 Medium + 1 Low, both addressed in commit e2d7d5e2. Medium: added TestShowContinue_AppRendersContinueWording pinning the App-level isContinue dispatch at render level (ShowApprovalFn nil; asserts continue wording present, approval wording absent, header accent). Low: documented that the custom ShowApprovalFn seam receives the continue prompt as a generic approval, so the wording split applies to the built-in surface only. No round 3 requested. Gates: build clean, approval 9/9, new App test passes, staticcheck+vet clean. PR #606 head e2d7d5e2; CI watch armed. Awaiting CI green then owner merge release.",
+      "created_at": "2026-12-01T16:28:19.000000000Z"
+    }
+  ]
+}

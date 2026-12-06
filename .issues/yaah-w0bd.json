@@ -1,0 +1,40 @@
+{
+  "id": "yaah-w0bd",
+  "title": "workflow_run: no background mode — long runs force manual background_process + watch plumbing",
+  "description": "Observed live on the yaah-cny5 pr-from-bead run (2026-11-30): workflow_run is blocking-only. The run took 9m38s and its spec budget allows max_wall_clock_seconds 3600 — longer than any blocking tool call can safely hold (bash caps at 600s; delegate's timeout caps at 600s). To run it unattended the orchestrator had to reinvent background execution by hand: background_process start \"./yaah workflow run ...\" + tee to a log + watch arm on process:proc-1. That works, but it loses everything the jobs lane already provides: typed status/cancel/wait, durable terminal records, result paging, and completion envelopes that arrive as follow-up messages.\n\ndelegate already has background: true with subagent_jobs management; workflow_run should reach parity. Design space: (a) background: true on workflow_run returning a job handle, managed through subagent_jobs or a sibling workflow_jobs surface; (b) first-class integration with the wake engine (watch/wait_for job:<id> predicates) so a finished run wakes the session with its report as evidence. The scheduler already runs asynchronously inside the CLI process — the gap is the tool surface, not the engine.\n\nConsequence today: every unattended workflow run costs the orchestrator 3+ setup calls (process start, watch arm, log plumbing) and reads its outcome from a raw log tail instead of a typed report; a run that outlives the session has no durable job record to resume from.\n\nRelated: yaah-lsis (review-fail repair arm), yaah-f1ml (artifact root) — all three surfaced in the same run.",
+  "acceptance_criteria": "- workflow_run accepts background: true and returns immediately with a manageable job handle; the run executes to completion without holding a tool call open.\n- Status/cancel/wait (or an equivalent watch integration) work for a backgrounded run, with the same honesty semantics as subagent_jobs (still_running vs timed_out, terminal records durable across restart).\n- The completion report (status, reason, outputs, artifacts, warnings) is retrievable after the fact, paged when large.\n- A blocking workflow_run call remains the default; existing callers are unaffected.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-30T22:43:12.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T23:46:37.000000000Z",
+  "started_at": "2026-11-30T22:52:21.000000000Z",
+  "closed_at": "2026-11-30T23:46:37.000000000Z",
+  "close_reason": "Merged as PR goatherdai/yaah#590 → squash 68ee42e6aa1a140ff6118b6c066f4d6320d22d5f (2026-11-30T23:46:14Z). workflow_run background:true reuses the jobs registry (jobs.Task kind workflow); subagent_jobs manages both kinds; synchronous single-flight gate; failed-job honesty; durable records/paging/wake. Robin rounds 1+2 addressed (FinishTool span finalization, neutral wake summary).",
+  "labels": ["harness-friction","tools","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-30T22:43:23.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-cny5",
+      "type": "discovered-from"
+    },
+    {
+      "created_at": "2026-11-30T22:43:21.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "adc1bf03-4234-5eec-8e1a-78d95233bb06",
+      "author": "Gregory Buchenberger",
+      "text": "DELIVERED in PR goatherdai/yaah#590 (head 527e6d8d). Design decision: REUSE the jobs registry with jobs.Task kind workflow — no sibling workflow_jobs tool; subagent_jobs manages both kinds (one id space, concurrency bound, root-derived cancellation, durable terminal records, paging, completion wake). background:true returns {status:running, job_id, label} immediately; single-flight gate taken synchronously (busy slot refused before a handle is minted), released by the run closure; validation-refused run = failed job with readable report, not completed. Blocking default unchanged. 7 registry tests + 6 tool tests; full gates green on real checkout. In_progress until merge.",
+      "created_at": "2026-11-30T23:04:41.000000000Z"
+    }
+  ]
+}

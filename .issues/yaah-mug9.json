@@ -1,0 +1,39 @@
+{
+  "id": "yaah-mug9",
+  "title": "TUI: theme-derived default foreground + light-surface chrome — unblock bundled light themes",
+  "description": "Discovered from Robin round 1 on PR #582 (theme ports). Verified against source: (1) internal/tui/view.go buildUI sets tview.Styles.PrimaryTextColor = tcell.ColorWhite unconditionally (~line 209); internal/tui/transcript/painter.go (~line 138) prints untagged rows — all plain assistant markdown — with that style, so any light conversation_bg renders assistant bodies white-on-near-white. (2) Chrome foregrounds are hardcoded white: components/input/input.go:36 SetTextStyle(ColorWhite); model/command/question/workflow pickers set white main/selected text; approval modal uses [white] tags; todo pane content is untagged (falls back to PrimaryTextColor). The BUILTIN light theme already carries this latent gap on its #dcdcdc surround. (3) Docs assert the opposite invariant: docs/configuration.md ~1455 ('the pane is black in both variants'), docs/tui-components.md ~84 ('true black in both variants'), internal/tui/colors/theme.go ConversationBg comment. SCOPE: make the transcript default foreground and the chrome foregrounds theme-derived (new Theme field(s), e.g. a conversation FG + chrome FG, with dark defaults preserving today's look), reconcile the three doc sites in the same change, then re-land themes/catppuccin-latte.yml (content preserved in PR #582 history at dce1e7dd and in ~/.yaah/themes/catppuccin-latte.yml) with its README row. Latte was deferred from PR #582 in commit f57b8576 rather than shipped unreadable.",
+  "acceptance_criteria": "1) A theme with a light conversation_bg renders assistant body text in a theme-derived readable foreground (painted-cell test on a SimulationScreen, mutation-verified). 2) Prompt input, pickers, approval modal, and todo pane text readable on a light surround_bg (painted-cell pins). 3) docs/configuration.md, docs/tui-components.md, and theme.go comments describe the new contract with no stale black-in-both-variants claim. 4) catppuccin-latte.yml re-lands in themes/ unchanged and loads+renders readable; README row restored. 5) Builtin dark/light behavior unchanged where the pane stays black (existing pane_bg_test pins still pass).",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-30T19:42:19.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T20:15:59.000000000Z",
+  "started_at": "2026-11-30T19:45:55.000000000Z",
+  "closed_at": "2026-11-30T20:15:59.000000000Z",
+  "close_reason": "Merged: PR goatherdai/yaah#584 squash-merged as 2028d890 (head c3f79c7b, rebased onto 0.243.0). CI green on all three legs; independent mutation verification 11/11 killed, 770-test baseline green, restores digest-verified. Latte re-landed as the first bundled light theme with conversation_fg/surround_fg #4c4f69; builtin light chrome gap fixed (#333333); docs reconciled. Residual coverage gaps filed as yaah-o4ff (P3, modals.go positional colour args + accentColor pin).",
+  "dependencies": [
+    {
+      "created_at": "2026-11-30T19:42:35.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "536a2d39-e90a-5c27-8777-eca25deffc9d",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented and out for review: PR goatherdai/yaah#584 (feat/mug9-light-surface-fg, head d7162d29). Shape: ConversationFg/SurroundFg theme fields + loader keys (strict hex, NO_COLOR/empty → terminal default); Pane captures conversation fg at construction; buildUI publishes surround fg as the chrome global BEFORE chrome construction (pinned by TestTodoPaneInheritsSurroundFg); input/5 pickers/approval/help take caller-resolved colours; approval header takes the yellow-role accent (TasksPaneBorder) so dark keeps #ffff00; builtin light surround chrome now #333333 (fixes the latent gap); docs reconciled in 3 sites. Latte RE-LANDED in the same PR with conversation_fg/surround_fg #4c4f69; eighties completed with the new keys. Gates on the landed tree: gofmt/vet/staticcheck clean, go test ./... -shuffle=on 102 ok / 0 fail; all six bundled themes load via FromName. Independent mutation verification (10 mutants) dispatched; CI watch ci-584-mug9 armed. Note: #582 (four dark ports) and this PR both add a README row after eighties — second merge rebases trivially.",
+      "created_at": "2026-11-30T19:56:37.000000000Z"
+    },
+    {
+      "id": "ae13c26f-b72e-5370-92d0-81d792e581a8",
+      "author": "Gregory Buchenberger",
+      "text": "Independent mutation verification COMPLETE (golang-tester, seeded at c3f79c7b via base_ref): 10/10 assigned mutants KILLED, 0 survived; baseline 770 tests green before and after; every touched file restored byte-for-byte (sha256 identical). Kills span the painter's captured textColor (hostile red chrome global fixture), the buildUI construction-order invariant, both NO_COLOR guards, the light SurroundFg default, the loader merge+validation table, input, approval, modelpicker. Parent additionally ran mutant 11 (help.go FgTag dropped + unused import removed): KILLED by TestShow_LabelsUseCallerForeground ('foreground = white, want the caller's #00FF00'), restore digest-verified — 11/11 total. First attempt at mutant 11 died as a BUILD failure (unused import) and was correctly not counted; the valid mutant removes the import too. Residual coverage gaps filed as P3 follow-up (modals.go positional same-typed colour args transposable without test failure; accentColor() only transitively covered). PR #584 rebased onto 0.243.0 (head c3f79c7b), README collision with merged #582 resolved; CI watch ci-584-mug9-r2 armed. Awaiting CI + owner merge.",
+      "created_at": "2026-11-30T20:01:34.000000000Z"
+    }
+  ]
+}

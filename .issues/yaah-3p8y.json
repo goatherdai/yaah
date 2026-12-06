@@ -1,0 +1,43 @@
+{
+  "id": "yaah-3p8y",
+  "title": "Continue-prompt expiry parity: Done signal + TUI/web dismissal",
+  "description": "Robin round 4 on #599 (yaah-i8a8): control.Continue has no Done signal, so the TUI continue prompt (ShowApproval without watchPromptDone) and the web ctrl.continue dialog can stay on screen looking answerable after the asker timed out or the run was cancelled — the same defect yaah-i8a8 fixed for Question/Approval. Pre-existing, deliberately out of #599 scope. Fix: add Done to control.Continue, close it on every asker exit path, wire watchPromptDone in the TUI continue path and an expiry frame + dismissal in web forwardCtrl (awaitModalDone), mirroring the question/approval implementation and tests.",
+  "acceptance_criteria": "A continue prompt whose asker stopped waiting is dismissed on TUI and web with the same identity-guarded, idempotent expiry semantics as question/approval; regression tests cover timeout and answered paths.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T04:05:43.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T14:45:17.000000000Z",
+  "started_at": "2026-12-01T06:28:14.000000000Z",
+  "closed_at": "2026-12-01T14:45:17.000000000Z",
+  "close_reason": "Shipped: #603 merged as squash 835f5315 — control.Continue.Done + AskContinue (awaitAnswer policy, stop on every failure), TUI ShowContinue + watchPromptDone, web ctrl.continue_expired on the teardown-aware sseSurface (disconnect-before-delivery park closed), guarded teardown stop. Two Robin rounds; pre-existing wording nit tracked in yaah-ob9p. CI green on all three OSes.",
+  "comments": [
+    {
+      "id": "9761763c-344c-58bb-9655-c5bc9dbf997a",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented via developer subagent (proposal applied after orchestrator review), PR #603 on feat/3p8y-continue-expiry, head 04fb7358. control.Continue.Done + AskContinue (mirrors ApproveWithin over awaitAnswer; AnswerTimeout + ctx + gone; stop on every failure); TUI ShowContinue shares one yes/no modal with ShowApproval + watchPromptDone; web ctrl.continue_expired with identity-guarded dismissal + kept buffered teardown stop; awaitModal removed (unused); docs updated. Orchestrator switched test literals to approval.ModalPageName (avoids repeating the yaah-2qoy pattern). Gates: control 31 -race, tui 849 (new tests -race), cmd/yaah 861, vet+staticcheck clean, gofmt clean. /robin requested; two-cycle budget applies. Known follow-up noted by developer: web continue ask uses ctrlSurface (no per-stream gone) — teardown covered by forwardCtrl's buffered false + ctx; sseSurface wiring would need a session-level surface handle.",
+      "created_at": "2026-12-01T06:38:31.000000000Z"
+    },
+    {
+      "id": "a8468fad-17b1-554d-b385-b05d58152ca7",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 1 (1 Medium high-conf, 1 Low) fixed in b24e2ebc. Medium was real: web continue ask rode ctrlSurface (no gone), so a disconnect before forwardCtrl drained the prompt parked the run for the full 5-min AnswerTimeout (and 409 on reconnect). Fix: installControlBridges records the bridge surface on the session (promptSurface); runPrompt's continue ask reuses it — web now rides sseSurface and awaits the stream's gone channel; TUI unchanged; bridgeless fallback kept. Low: teardown stop send now non-blocking select/default like ACP. New continue_surface_test.go pins disconnect-before-delivery, no-stream, answered, install seam. cmd/yaah 865 pass, -race clean, staticcheck clean. Threads resolved; /robin round 2 requested — final cycle; then owner merge release. The developer's 'follow-up candidate' is now closed, not deferred.",
+      "created_at": "2026-12-01T06:51:57.000000000Z"
+    },
+    {
+      "id": "489a9581-0751-5af9-8fa3-c48bb97cac2a",
+      "author": "Gregory Buchenberger",
+      "text": "Robin round 2: 1 Low only (continue dialog shows approval-specific wording) — pre-existing (old Continue case used the same ShowApproval component), cosmetic, deferred per two-cycle policy to yaah-ob9p; thread replied + resolved. No round 3. Windows CI failure on b24e2ebc was the teardown/timing flake family (TestWorkflowReplayDoesNotMutateTheOriginalRun 'Runtime.Block returned with no completable attempt', TestBackgroundJobs_PersistedCap 2s deadline) in untouched workflow/jobs code; failed-job rerun triggered, watch armed. macOS/ubuntu green. PR #603 ready for owner merge release once the rerun confirms green.",
+      "created_at": "2026-12-01T07:04:53.000000000Z"
+    },
+    {
+      "id": "70630603-edca-58c9-8fe0-5b84aade665f",
+      "author": "Gregory Buchenberger",
+      "text": "Windows rerun succeeded (run attempt 2): all three OS check runs green on b24e2ebc. The retry watch expired at the boundary but the run record confirms completed/success. PR #603 fully green and review-complete — awaiting owner merge release.",
+      "created_at": "2026-12-01T08:05:09.000000000Z"
+    }
+  ]
+}

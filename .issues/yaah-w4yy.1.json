@@ -1,0 +1,25 @@
+{
+  "id": "yaah-w4yy.1",
+  "title": "M0 - Configuration and CLI surface",
+  "description": "M0 - Configuration and CLI surface.\n\nAdd agents.default.work_units.enabled (default false) and agents.default.work_units.root (default .yaah/work-units, relative to canonical repo; absolute and ~/ allowed). Add a persistent -w/--work-unit[=name] flag that creates a work unit from the cwd repo and starts the session bound to it; reject in combination with --resume/--session for Phase 1. Validate paths and snapshot the flag in sessionOptionsFromFlags; classify it in flag_scope.go.\n\nFiles: internal/config/load.go, internal/config/validate.go, cmd/yaah/root.go, cmd/yaah/session_options.go, cmd/yaah/flag_scope.go, docs/configuration.md, README.md.\n\nAcceptance: config parity test updated; flag parse tests; no behavior change when disabled.\n",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T20:40:59.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-28T21:00:59.000000000Z",
+  "started_at": "2026-11-28T20:56:44.000000000Z",
+  "closed_at": "2026-11-28T21:00:59.000000000Z",
+  "close_reason": "Config and CLI surface landed: agents.default.work_units.{enabled,root} with normalization/validation, -w/--work-unit[=name] with resume conflict guard and SessionOptions snapshot, config parity + flag tests, docs. All gates green.",
+  "labels": ["dispatch","phase1","work-units"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T20:40:59.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-w4yy",
+      "type": "parent"
+    }
+  ]
+}

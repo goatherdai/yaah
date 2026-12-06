@@ -1,0 +1,21 @@
+{
+  "id": "yaah-cdvy",
+  "title": "GitHub MCP writes: retry/backoff and visible failure records on transient outages",
+  "description": "During yaah-ugtl round 5, a broad GitHub API outage (500/502/503) silently dropped thread-resolve calls and PR summary comments; the loss was discovered much later by noticing missing comments (code pushes had succeeded, so the gap looked cosmetic until audited). No retry or failure record exists on our side.\n\nFix direction: bounded retry with backoff on 5xx for github MCP write operations, and when retries exhaust, a durable failure note the caller sees (result field or a pending-writes log) so lost writes are never silent. Acceptance: a simulated 5xx window either lands the write on retry or leaves an explicit, visible failure record.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T18:19:12.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T18:19:12.000000000Z",
+  "labels": ["github","harness","resilience"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-25T18:19:59.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "id": "yaah-y9vc",
+  "title": "dispatch: per-lane rooting for repo-subdirectory sessions (beyond fail-closed passthrough)",
+  "description": "Discovered from yaah-ypqn (PR #530). sessionPathRoot returns '' when the session root is a repo SUBDIRECTORY, so those sessions get no rewrite (pre-fix refusals). The structurally complete fix is per-lane: a worktree/container child resolves at the repo top level, so stripping the TOP LEVEL (not the session cwd) yields the right relative path there, while a shared-lane child resolves at the session root and needs the session-root strip. Design: compute the rewrite anchor per lane at the composition seam (the gate in promptRoot already resolves the lane and the world repo), keeping the fail-closed identity checks. Acceptance: a session started in a repo subdir rewrites correctly for worktree dispatches and passes through (or rewrites correctly) for shared dispatches; wrong-anchor and cross-repo passthrough tests stay green.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T20:08:18.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T20:08:18.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T20:08:36.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-ypqn",
+      "type": "discovered-from"
+    }
+  ]
+}

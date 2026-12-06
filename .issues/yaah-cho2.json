@@ -1,0 +1,12 @@
+{
+  "id": "yaah-cho2",
+  "title": "workflow: host door race — Runtime.Block returns with no completable attempt (timing-sensitive)",
+  "description": "Two independent CI/local observations of the same unchanged seam, surfaced during PR #530 (yaah-ypqn) whose diff provably cannot reach it:\n\n1. macOS CI on PR #530 head 1c5a01d8: TestBenchSpecOrchFanoutRunsFromTheDocument (cmd/yaah/workflow_bench_spec_test.go:164) — 'steps.b_storage: on_failure: abort — runtime_error: Runtime.Block returned with no completable attempt' (internal/workflow/exec/driver.go:293 abandonHead). Attribution verified: the bench test injects its runner via swapRunRunner (workflow_run_test.go), so no DelegateTool/sessionPathRoot/repo-probe code is on the path; the diff touches no internal/workflow, bench/, or internal/jobs file; the test passed 20/20 locally; main CI was green on the exact base including macOS.\n2. Linux real-tree full suite on head b2d058c7: TestRetryIsObservableAndBounded (internal/workflow/host) failed once, then passed 5/5 on re-run — same package, same timing-sensitive class.\n\nMechanism hypothesis (from the PR #530 attribution dispatch, medium confidence): inside host.Runtime.Block, a nil return with nothing completable and no node deadlines is only explained by a store generation whose dispatch is no longer in the driver's outstanding queue — a generation-versus-identity race between the door and exec.commitHead. orch-fanout declares no per-node timeouts, so every wake is a store wake.\n\nRepro guidance: -race -count=200 on a slower/loaded host; grep host.Runtime.Block / exec.commitHead / abandonHead. Do not attribute future reds on these tests to unrelated diffs without checking this seam first.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T20:28:08.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T20:28:08.000000000Z"
+}

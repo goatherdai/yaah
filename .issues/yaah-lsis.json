@@ -1,0 +1,58 @@
+{
+  "id": "yaah-lsis",
+  "title": "pr-from-bead: review-fail releases work with no repair arm — concrete fix-list dead-ends into manual recovery",
+  "description": "Observed live on the yaah-cny5 pr-from-bead run (2026-11-30, run workflow:pr-from-bead): review verdict fail → gate_review routed to abandon → proposal released → run ended. The reviewer returned a precise, evidence-backed 7-item fix-list (3 deterministic CI reds, 2 medium test/doc gaps, 2 lows) and verified the architecture itself was sound — yet the workflow has no path from that fix-list to a repaired proposal. The bounded repair round (repair → land_fix → recheck) only triggers AFTER land, on verify failure; a review fail releases the work and terminates, forcing either a full cold re-run (paying brief+implement again) or manual recovery (apply release patch → dispatch repair → settle → gates → PR by hand).\n\nDesign space: a review-fail arm that (1) recovers the released delta (release exports a patch; the proposal is consumed, so seed_from cannot read it directly — recovery-apply or a retain-not-consume variant is needed), (2) dispatches one repair developer seeded with the released work + the review reasons, (3) re-reviews once, then lands or releases finally. Engine constraints known from the xhbs/rkmw/qlp0 work: loop-body nodes are not sequenced against each other, a settle inside a body cannot resolve body-local sibling outputs, and seed_from is refused for report-lane dispatches — so the arm likely needs top-level nodes with branch routing rather than a loop. Note the review reasons are on steps.review.output; the not_shippped emit deliberately does not read them (WF021 linearity), so a repair prompt reading them needs the same care.\n\nRelated: yaah-rkmw (real diff review, shipped), yaah-qlp0 (release_all, shipped — this bead builds on the recoverability qlp0 bought).",
+  "acceptance_criteria": "- A pr-from-bead run whose review verdict is fail can route the released work into ONE bounded repair round and a re-review, without a full re-run, OR the limitation is documented with the manual recovery recipe in the spec header.\n- The repair dispatch sees the released implementation (recovered patch or retained proposal), not a cold tree.\n- Engine constraints (body-local settle resolution, loop-body sequencing, seed_from report-lane refusal) are respected or explicitly addressed in the design.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-30T22:35:51.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-03T22:49:19.000000000Z",
+  "started_at": "2026-11-30T22:52:20.000000000Z",
+  "closed_at": "2026-12-03T22:49:19.000000000Z",
+  "close_reason": "Merged PR goatherdai/yaah#640 as 0ccd7f4c6251ac7a8149dd4b18c30945e335a68a. Two Robin rounds completed; all 6 findings fixed and resolved. Final local suite: 11,348 passed, 13 skipped; build, vet, staticcheck, gofmt, and diff checks clean. Ubuntu, macOS, and Windows CI green on c81dd2bf6cde303f384eb354e07a2164ceee9af7.",
+  "labels": ["harness-friction","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-30T22:36:01.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-cny5",
+      "type": "discovered-from"
+    },
+    {
+      "created_at": "2026-11-30T23:02:59.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-m2b6",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-11-30T22:36:03.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "0284469f-1136-5957-aad6-6ba56502ddbe",
+      "author": "Gregory Buchenberger",
+      "text": "PARTIAL DELIVERY in PR goatherdai/yaah#590 (head 527e6d8d) — ENGINE HALF shipped, spec arm BLOCKED by yaah-m2b6 (blocks edge filed). Shipped: host door honors seed_from for proposal-lane delegates (internal/workflow/host/seed.go — binding rendered at start-time snapshot, registry must hold the id OPEN via Has, door refusal = runtime_error with zero dispatches/no world; continue_from/fork_from and report-lane seed_from stay declined). 3 real-machinery tests + 2 killed mutants (one initially survived because dispatch-layer refusal masked the missing door check — killed by pinning ReasonRuntimeError + request count). Docs updated (architecture Threading, workflow-dsl-plan). Spec arm: WF021 linearity cannot discharge a seed_from source on the repair path (minimal probe reproduces; settledOnce/namedBy mechanics in m2b6) — the rewritten spec was NOT landed; workflows/pr-from-bead.yaml restored byte-identical to main plus a header note documenting the manual review-fail recovery recipe (the bead's documented-alternative acceptance). Bead stays in_progress behind m2b6.",
+      "created_at": "2026-11-30T23:04:39.000000000Z"
+    },
+    {
+      "id": "a39b4f6c-50f4-5836-8d83-7477ae132ee2",
+      "author": "Gregory Buchenberger",
+      "text": "ENGINE HALF MERGED: PR goatherdai/yaah#590 squash-merged as 68ee42e6aa1a140ff6118b6c066f4d6320d22d5f (2026-11-30T23:46:14Z) on owner authorization after Robin rounds 1+2 addressed. Door-side seed_from (seed.go, structural steps-only enforcement after round 1) is on main; pr-from-bead header carries the manual recovery recipe. Bead STAYS OPEN: the spec-side repair arm is blocked by yaah-m2b6 (WF021 linearity cannot discharge a seed_from source on the repair path). Also merged in the same PR: default artifact root (f1ml, closed) and workflow_run background mode (w0bd, closed); follow-up yaah-vzsw filed (checkpoint-persisted workspace root).",
+      "created_at": "2026-11-30T23:46:52.000000000Z"
+    },
+    {
+      "id": "1103b71a-e0cb-57a9-aae7-d9f2f26b6993",
+      "author": "Greg Buchenberger",
+      "text": "SPEC ARM IMPLEMENTED locally (2026-12-02), uncommitted. `workflows/pr-from-bead.yaml` now routes an explicit review fail into ONE seeded `review_repair` dispatch carrying `steps.review.output.reasons`; the original implement proposal remains open until the seed seals, then `release_review_source` settles it. `re_review` receives the repaired proposal's real diff via `include_diff`; pass applies the cumulative repair and runs a parallel verify → one quality repair → recheck → open_pr tail, while fail/default releases the repaired proposal and emits a final manual-recovery artifact. Unknown initial verdicts still release the original without speculative repair. Alternative-arm applies use `path_disjoint` for WF023, and max_dispatches is now the validator-computed worst case of 13.\n\n`internal/workflow/host/pr_from_bead_test.go` now executes the shipped spec through all three paths: original review pass; review fail → seeded repair → re-review pass (asserts the source id reaches SeedFrom, findings reach the repair prompt, the repaired diff reaches re-review, and source+repair+quality-fix files land); review fail → seeded repair → re-review fail (asserts both proposals are released and nothing lands).\n\nValidation: `go run . workflow validate workflows/pr-from-bead.yaml` valid, 0 errors/0 warnings; targeted shipped-spec host tests 3/3; `TestReadySpecsValidate` green; full `go test ./...` green (11,343 passed, 13 skipped); `go build ./...`, `go vet ./...`, `go run honnef.co/go/tools/cmd/staticcheck@latest ./...`, gofmt, and `git diff --check` all clean. No commit/push performed; bead stays in_progress pending review/merge.",
+      "created_at": "2026-12-02T21:21:16.000000000Z"
+    }
+  ]
+}

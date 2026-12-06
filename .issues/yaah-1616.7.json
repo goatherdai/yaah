@@ -1,0 +1,50 @@
+{
+  "id": "yaah-1616.7",
+  "title": "tui: steer and follow-up rows render as pending input (right-hand icon) and settle to the prompt icon on ingestion",
+  "description": "Owner design request (2026-11-29). Today a steer entered mid-run renders with the meat icon (promptEchoPrefix, internal/tui/helpers_msg.go ~:100) via EchoPrompt (~:124, wired at cmd/yaah/tui.go ~:411 OnSteer / ~:418 OnFollowUp) — identical to a regular prompt, with no indication it is a steer and no indication when it is actually processed. Follow-ups have the same entered-but-not-ingested shape.\n\nDESIGN (owner chose option (a) over an in-progress-tool rendering, scope = steer + follow-up):\n1. Steer and follow-up echoes render as PENDING input: a right-pointing hand icon (👉), visually distinct from the meat icon (🍖) of an ingested prompt.\n2. When the input is ingested by the engine, the row settles to the meat icon — the same processed affordance a check would give, without borrowing tool-block semantics (a steer is user input, not a tool call; the tool lifecycle seam — Key identity, ToolOutcome, Done sweep, inspection — must not be polluted with non-tool items).\n\nINGESTION SIGNALS (neither exists today — both are new typed events):\n- Steer: SteerMiddleware.PrepareStep (internal/agent/pipeline/steer.go) drains ALL queued steers at the iteration boundary and appends [STEER] messages silently (only hook: onDrain -> compaction). Publish a typed steer-ingested event on drain. The drain is BULK, so no per-message identity plumbing through the string channel is needed: the event settles every pending steer row.\n- Follow-up: consumed at turn start (internal/agent/pipeline/followup.go ~:28 appends a bare user msg) — a different seam; needs its own ingestion signal.\n- Both events ride the must-deliver publish path (lifecycle/terminal events; the pubsub mustDropped contract). New event types require allEvents() in internal/agent/events/exhaustive_test.go and an explicit case in EVERY consumer (TUI, REPL, web, ACP, NoopViews).\n\nTUI MECHANICS:\n- PromptItem needs a pending/ingested state and a state-aware mutation (the transcript already has this pattern for tool settlement — follow it, do not invent a parallel one). The ingestion event settles the matching pending rows; no duplicate rows, no re-append.\n- Regular prompts are unchanged.\n\nCONSTRAINTS:\n- LIVE-ONLY distinction: resume visibility of steers is governed by the open yaah-takh decision ([STEER] prefix filtering via agentcontext.IsInternalUserContent); this bead must not pre-empt it. Follow-ups are visible on resume as bare user rows today (the asymmetry takh documents) — the pending/ingested state need not survive resume.\n- Icons/colors via the existing theme/icon seams (zero-hex contract); the pending icon joins the icon drift test.\n- Related: yaah-1616.6 (watch-fire harness-input class — same design language of distinct icons per input class), yaah-takh (steer resume decision).\n\nACCEPTANCE:\n1. A steer entered mid-run renders a 👉 pending row, distinct from 🍖 prompt rows.\n2. On the steer drain, every pending steer row settles to 🍖 (state-aware mutation; no duplicates).\n3. A follow-up renders 👉 pending and settles to 🍖 when consumed at turn start.\n4. Ingestion events are typed, must-deliver, and handled by every consumer (exhaustive tests green).\n5. Regular prompt rendering unchanged.\n6. No change to resume projection/filtering (takh stays open).\n7. SimulationScreen paint-time tests pin the pending icon, the settlement swap, and the absence of double-render.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-29T20:47:25.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-29T22:25:46.000000000Z",
+  "started_at": "2026-11-29T20:52:06.000000000Z",
+  "closed_at": "2026-11-29T22:25:46.000000000Z",
+  "close_reason": "PR #539 squash-merged as 92ed17d0; CI green all legs on both heads; live smoke test verified 👉→🍖. Robin round closed. Follow-ups: yaah-vkbu (provider fusion), injected-steer echo candidate noted in comments.",
+  "dependencies": [
+    {
+      "created_at": "2026-11-29T20:47:25.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-29T20:47:37.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1616.6",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-29T20:47:39.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-takh",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "3f23d179-b089-5b61-95e6-a47e3db3026a",
+      "author": "Gregory Buchenberger",
+      "text": "Delivered in PR #539 (feat/tui-input-class-rendering, head 24392807): 👉 pending steer/follow-up rows settle to 🍖 on new must-deliver SteerIngestedEvent/FollowUpIngestedEvent (bulk, class-scoped settlement, critical UI queue — saturation test mutation-verified). Sticky pin honors pending; Steer/FollowUp report enqueue success and hooks echo only on acceptance. Exhaustive event gate green (4 consumers). Live-only; yaah-takh unchanged. Full suite 10,355/0 on real tree. Awaiting owner merge decision.",
+      "created_at": "2026-11-29T21:27:12.000000000Z"
+    },
+    {
+      "id": "343bdb5f-d3ad-575b-8e7d-08778b05caf5",
+      "author": "Gregory Buchenberger",
+      "text": "CI GREEN on all legs at head 24392807. Live smoke test: operator steer rendered 👉 pending and settled to 🍖 on drain. Harness-injected steers bypass the TUI echo hook (no row rendered) — candidate follow-up if owner wants injected steers visible. Model-facing fusion of same-boundary steer+follow-up is pre-existing adapter behavior, filed as yaah-vkbu (not this PR). Awaiting owner merge decision.",
+      "created_at": "2026-11-29T21:35:52.000000000Z"
+    }
+  ]
+}

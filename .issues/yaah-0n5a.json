@@ -1,0 +1,14 @@
+{
+  "id": "yaah-0n5a",
+  "title": "Multi-phase reasoning turns resume as fewer blocks than painted live (history storage shape)",
+  "description": "Found in Stage C review (yaah-ztz5, transcript reviewer F4): live capture creates ONE reasoning block per thinking PHASE (a turn with interleaved tool calls legally produces live-reason-1, live-reason-2, ...), but the resume storage shape is a single HistoryItem.Reasoning string per assistant row (internal/tui/history.go ~70,98-101), so resume emits at most ONE reasoning block per assistant message. A multi-phase turn therefore resumes as fewer blocks than it painted live — the convergence pin only covers the single-phase case. Not a Stage C defect (storage shape predates it); fix is either per-phase reasoning storage in the session history or concatenation-with-separators on resume, plus a multi-phase convergence test. Decide shape when Stage D touches reasoning content.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T23:51:03.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T03:05:54.000000000Z",
+  "closed_at": "2026-12-02T03:05:54.000000000Z",
+  "close_reason": "Owner decision 2026-12-02: ACCEPT the live-vs-resume multi-phase divergence for Stage D (pre-existing storage shape, not a renderer defect). Per-phase history storage + multi-phase convergence test filed as yaah-uld7, whose first step is documenting the accepted divergence in history.go. Closing this finding as resolved-by-decision; the storage work tracks under yaah-uld7."
+}

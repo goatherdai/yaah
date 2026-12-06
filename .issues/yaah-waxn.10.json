@@ -1,0 +1,46 @@
+{
+  "id": "yaah-waxn.10",
+  "title": "TUI subagent pane: surface ALL dispatch activity regardless of entry path",
+  "description": "Requirement (owner, 2026-12-06): every sub-agent dispatch must be visible in the TUI subagent surface regardless of what caused it — delegate tool calls, background delegates (subagent_jobs), workflow_run child dispatches (report lane, proposal lane, call-nested runs), proposal continue/fork retained runs, and any future belt tool that fans out internally (e.g. the review tool, yaah-waxn.9).\n\nCurrent shape (code walk 2026-12-06): the TUI renders sub-agent activity as tool-call blocks — toolblock.go keys on \"delegate\" and \"subagent_jobs\" — so visibility is tied to the tool call that caused the dispatch. Consequences:\n\n- in-session delegate + background: visible today.\n- workflow_run in-session: renders as a single workflow tool block (live-progress seam); its child dispatches run on the standalone runner with their own scopes and do not surface as per-sub-agent activity.\n- proposal continue/fork: retained runs triggered by a proposal tool action; per-dispatch activity is not tied to a delegate tool block.\n- a native review tool (yaah-waxn.9) would fan out five reviewers + one meta internally; without this work those six dispatches would be invisible as individual activity.\n\nDESIRE: one activity surface keyed by dispatch (role, model, lane, scope, status, live turns) that every entry path feeds — likely by generalizing the tool-block attachment (child blocks under the causing tool call) or by promoting the subagent_jobs-style snapshot into a live pane fed by the dispatch runtime/trace events.",
+  "acceptance_criteria": "A scripted test (or TUI-state test) asserts that dispatches from each entry path (delegate, background delegate, workflow_run child, proposal continue, review tool) appear in the subagent surface with role/model/status; no entry path renders as an opaque single block hiding its dispatches; docs updated.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-06T08:30:47.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T10:35:28.000000000Z",
+  "started_at": "2026-12-06T10:15:03.000000000Z",
+  "closed_at": "2026-12-06T10:35:28.000000000Z",
+  "close_reason": "Closed",
+  "labels": ["ergonomics","harness","harness-ergonomics","tui"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-06T08:30:47.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "340c97cd-c7cd-55c5-b7fb-f31fdbbc77c3",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented on PR #687 (feat/review-panel-tool). Design: emission moved to the shared runner closure instead of per-tool wiring — jobs.RunnerEventSink (late-bound session delivery, nil-safe) + jobs.WithRunnerLifecycleReported context marker (installed by the two existing reporters: the loop's setupSubAgent for sa-N, the background Launch for bg-N, so nothing is ever reported twice) + runner.decorateRunnerEvents emitting rt-N start/end pairs for every unmarked direct-runner call. Covers review_panel's five passes + meta AND proposal continue/fork. Prompt/result clipped (200B/2KiB — pass prompts carry the sealed diff); ids drawn under the sink lock so concurrent passes cannot mispair. Also carries the user-directed review->review_panel rename (type, prompt doc, capability map, belt, theme color, icon, tests, README/sub-agents/code-review-policy docs). Validation: go test/vet/gofmt clean, both panel workflows strict-validate. Merge policy: manual.",
+      "created_at": "2026-12-06T10:15:13.000000000Z"
+    },
+    {
+      "id": "07ba6314-e3d4-51fd-bb1c-1de23135c1e6",
+      "author": "Gregory Buchenberger",
+      "text": "Robin r1 on #687 (2 MEDIUM + 1 LOW) all addressed in 50ce9189: end events now carry prompt + model (via WithSubAgentModelTap) + world (via decorator-installed WorldPtr the retained runtime writes through); wiring-level test TestNewDelegateToolWiresRunnerEvents drives tool.Runner through the bound sink; NextID comment corrected. Per owner decision, Robin review CI was removed on the same PR (ed3e3a28: workflow + .github/robin.yml + Robin-only code-reviewer.md persona) — dogfooding review_panel replaces the external reviewer. Local binary built at the worktree root (v0.270.1-0.20261206102605-ed3e3a28349b) for dogfooding the pane.",
+      "created_at": "2026-12-06T10:26:43.000000000Z"
+    },
+    {
+      "id": "8f137d73-d798-55b3-af1f-36198f063e0a",
+      "author": "Gregory Buchenberger",
+      "text": "Shipped in #687, merged as e65e21b2 (squash, 2026-12-06 10:34 UTC). Runner-level lifecycle emission: jobs.RunnerEventSink + WithRunnerLifecycleReported marker + decorateRunnerEvents on the shared closure; rt-N ids; review->review_panel rename across tool/prompt/capability/belt/theme/icon/tests/docs; Robin review CI removed (dogfood review_panel). Closing.",
+      "created_at": "2026-12-06T10:35:29.000000000Z"
+    }
+  ]
+}

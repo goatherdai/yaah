@@ -1,0 +1,13 @@
+{
+  "id": "yaah-cacm",
+  "title": "joinwait bounded-join wall-clock assertion flakes on loaded macOS runners",
+  "description": "CI flake observed on PR #621 (macOS runner, run 46776943138): TestJoinBounded_MultipleTargetsWithOneWedgedStaysBounded (internal/joinwait/joinwait_test.go ~127-146) asserts total elapsed <= bound+100ms (250ms) while joining a wedged channel with a 150ms bound. On a loaded shared macOS runner the goroutine scheduling latency pushed it to 277ms — 27ms over — failing an otherwise unrelated PR. Package untouched since #566. Options: widen the slack for CI (e.g. bound+250ms or runtime.GOOS-aware), or restructure to assert the wedged join returned false without a wall-clock upper bound (the determinism property is 'does not extend the bound', which the per-target JoinBounded contract already guarantees; the wall-clock check is a belt-and-braces that flakes). Pre-existing, unrelated to yaah-ztz5.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-02T00:20:17.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T00:20:17.000000000Z",
+  "labels": ["ci","flake"]
+}

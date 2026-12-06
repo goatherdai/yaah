@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1094",
+  "title": "replace reports partial application as success and truncation hides the failures",
+  "description": "internal/tools/replace.go (~:186-208): per-file write/read errors are collected into fileResult entries that feed the SAME success message (\"Replaced N match(es) across M file(s)\") and Execute returns nil error. The message is then hard-truncated at replaceMaxResultLen, so on a wide replacement the error lines are exactly what gets cut. The model cannot distinguish a clean sweep from a half-applied one.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:20:19.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:03.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/53",
+  "labels": ["silent-failure","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:15.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    }
+  ]
+}

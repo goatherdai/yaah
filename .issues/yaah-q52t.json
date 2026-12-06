@@ -1,0 +1,21 @@
+{
+  "id": "yaah-q52t",
+  "title": "Body nodes are not sequenced and body-local needs are refused (docs disagree)",
+  "description": "Found live running workflows/pr-from-bead.yaml (proposal:1796000371973319768:6). Two engine facts disagree with the docs: (1) body nodes are NOT sequenced at runtime — each starts as soon as the iteration does, so a settle in the body is planned before the dispatch beside it has sealed anything; (2) body-local `needs` are refused by WF002/WF004 (\"WF002 steps.repair.body[1].needs[0]: unknown step id \\\"fix\\\"\"). The validator's linearity model says \"inside a body, nodes run in the order written\", but the scheduler starts every body node at once and rejects the needs that would express ordering. FIX (decide): either the scheduler sequences body nodes in written order, or `needs` accepts body-local ids — the two must agree with the docs. Until then, container bodies that need internal ordering (dispatch→settle→recheck) cannot be expressed; pr-from-bead repair was flattened to a top-level single round. Evidence: exec/loop.go, exec/fanout.go body scheduling; validate WF002/WF004; docs/workflows.md body ordering claim.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-30T01:07:07.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T01:07:07.000000000Z",
+  "labels": ["harness-ergonomics","workflow"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-30T01:07:24.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-waxn",
+      "type": "parent"
+    }
+  ]
+}

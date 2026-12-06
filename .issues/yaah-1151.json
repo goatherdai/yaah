@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1151",
+  "title": "Stale gitsandbox references after wrapper retirement (PR #763 review sweep)",
+  "description": "Kilo review on PR #763 (gitsandbox retirement) flagged five stale references to the deleted package. Docs-only sweep: (1) docs/shepherd-parity.md:467 still lists yaah-bp4 under OPEN containment-adjacent work — reword as closed/historical (yaah-ihfh style); the guard TestLedgerNamesUsefulSurfaceOwners requires the literal `yaah-bp4` string to remain, so reword, do not delete. (2) AGENTS.md directory tree still lists internal/gitsandbox/. (3) docs/code-organization.md:40 same. (4) internal/tools/retained.go:1348 comment references the dead package as a sweeper alternative. (5) internal/agent/runner/checkpoint_test.go:78-80 comment says production restores go through the \"(gitsandbox)\" wrapper — they now use the kernel CleanPreserveUntracked policy directly.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:22:06.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:15:29.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/273",
+  "labels": ["doc-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:27.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1037",
+      "type": "parent"
+    }
+  ]
+}

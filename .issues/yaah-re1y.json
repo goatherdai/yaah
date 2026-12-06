@@ -1,0 +1,16 @@
+{
+  "id": "yaah-re1y",
+  "title": "Root redirect drops guidance and jams later redirects",
+  "description": "PR #398 qodo review finding 11 (medium). Related: epic yaah-1050.1. Root redirect and revert are permitted when root halting is enabled, although no root adoption loop consumes their guidance. They cancel the current run, promise a replacement that does not start, and leave the root registration claimed for later redirects. Focus: internal/tools/supervisor.go[185-200], cmd/yaah/wiring_assemble.go[238-248], internal/prompts/tools/supervisor.md[9-11]. See the PR comment finding 11 for the full fix prompt.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Greg Buchenberger",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-11-24T19:08:55.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-11-26T21:09:46.000000000Z",
+  "started_at": "2026-11-24T19:28:58.000000000Z",
+  "closed_at": "2026-11-26T21:09:46.000000000Z",
+  "close_reason": "Fixed by PR #409/#400: root redirect/revert refused unconditionally (supervisor.go:245-262, RootScopeID wired at wiring_stages.go:1628); root registers Redirectable:false by construction (wiring_assemble.go:243-246); arbiter enforces at validation AND claim time (batch.go:1088-1104, 1172-1186)."
+}

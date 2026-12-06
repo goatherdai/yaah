@@ -1,0 +1,14 @@
+{
+  "id": "yaah-980",
+  "title": "feat(tools): move/copy tools for byte-exact file operations in sandboxes",
+  "description": "Add byte-exact move/copy leaf tools so sandboxed sub-agents can rename and copy files without shell access (bash is class-blocked for sub-dispatches by the supervisor destructive guard, and the git tool whitelist deliberately excludes mv). Scope: (1) MoveTool and CopyTool as leaf tools in internal/tools (leafTools[move],[copy]) with args path/to/force; (2) Move+Copy on the tools.Workspace port and every implementation (local host workspace, container sandbox workspace, sandboxfake); (3) safety by construction: refuse to clobber an existing target unless force, resolve paths through PathValidator (deny patterns + workspace root), wrap in ConflictTracker like write/edit/delete (rename is a parallel-worker conflict source - add to the runner registry destructive set); (4) add move/copy to the developer and golang-developer role belts; (5) tests: clobber refusal, force, deny patterns, tracker recording, container-workspace parity. Context: with these tools the dev lane's shell needs go to zero (go_test/staticcheck/go_mod/go_refactor/grep/git cover the rest). Companion to yaah-5d85 - the Move/Copy port methods ride the substrate port when it moves to tools/substrate in slice 2.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "feature",
+  "created_at": "2026-11-11T02:17:15.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-23T05:09:34.000000000Z",
+  "closed_at": "2026-11-23T05:09:34.000000000Z",
+  "close_reason": "done: move and copy tools shipped in move.go/copy.go",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/158"
+}

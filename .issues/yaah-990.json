@@ -1,0 +1,21 @@
+{
+  "id": "yaah-990",
+  "title": "decision: settle the internal run/task record shape before serve concurrency (Phase 0)",
+  "description": "Settle the internal run/task model before any serve concurrency work. Both the MCP surface (Phase A) and the A2A adapter (Phase B) project onto it, and a protocol-shaped record would force a rewrite in B1.\n\nProposed shape (package name TBD — internal/runs, or a type beside internal/sessions):\n\n  Run {\n    RunID     string    // server-minted, opaque, stable across restart\n    SessionID string    // yaah conversation id (memory DB session)\n    State     State     // queued|working|input_required|completed|failed|cancelled\n    Result    string    // terminal text, empty while live\n    Err       string    // terminal error, empty unless failed\n    Pending   []Pending // input_required requests; keys unique per run\n    Seq       uint64    // event cursor for progress/stream replay\n    CreatedAt time.Time\n    UpdatedAt time.Time\n  }\n\nRules:\n\n- no MCP types (progressToken, JSON-RPC ids) and no A2A types in this struct;\nadapters encode, the record stays neutral\n- State is THE enum. MCP tasks/get and A2A tasks/get both read it\n- Pending keys are stable for the run's lifetime: MCP inputRequests and A2A\ninput-required both require dedupe across polls\n- Seq is monotonic per run so a reconnect can replay instead of re-running\n- persist in the memory DB (internal/memory) next to sessions, NOT in a process\nmap, so tasks/get can answer after a restart; a run that was live when the process died is reported failed/interrupted, never working\n\nDeliverable: the Go type plus a short section in docs/architecture.md. No behaviour change, no wiring.\n\nAcceptance:\n- the type exists with the fields above (names may evolve; the constraints may not)\n- the package imports neither internal/mcp nor any a2a package\n- docs/architecture.md states the four constraints so A1/B1 can be reviewed\nagainst them",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "decision",
+  "created_at": "2026-11-11T02:17:20.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:07.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/150",
+  "labels": ["a2a","mcp","protocol","serve"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:14.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-890",
+      "type": "parent"
+    }
+  ]
+}

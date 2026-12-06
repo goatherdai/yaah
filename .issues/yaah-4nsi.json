@@ -1,0 +1,57 @@
+{
+  "id": "yaah-4nsi",
+  "title": "Supervisor policy follow-up: write tool declarations to the trace at start (intent before outcome)",
+  "description": "The trace middleware appends a tool call's declaration and capture together, only after the call returns (internal/agent/pipeline/trace.go); ToolCallDigest.Paired already models an unpaired declaration. Writing the declaration when the call starts closes audit gap #1 at the trace level (docs/cooperbench-parity-audit.md ranks it highest). Every trace consumer must then tolerate declarations without a result (in flight, cancelled, crashed). Read why the pair is written together before changing it.\n\nIn-flight visibility for the policy does not depend on this: it is an in-memory table fed by events.ToolStartEvent (yaah-1050.1.4, child 1).",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T02:39:35.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-05T22:24:59.000000000Z",
+  "started_at": "2026-12-05T20:51:20.000000000Z",
+  "closed_at": "2026-12-05T22:24:59.000000000Z",
+  "close_reason": "Shipped in PR #673, squash-merged 1b45242d (owner-authorized). Tool trace declarations written at call start; captures at return; unpaired = no-result across all consumers. Internal review 3M+6L + Robin r1 1M+1L + r2 2M+1L all fixed within budget. CI green all platforms; staticcheck ./... and -race clean. Branch deleted, binary rebuilt.",
+  "labels": ["follow-up","parity","shepherd","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:09:51.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-25T02:41:18.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.4",
+      "type": "discovered-from"
+    },
+    {
+      "created_at": "2026-11-28T07:52:51.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-77f1",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "4e133775-d6f0-5bdd-8403-6bf482dd70f9",
+      "author": "Gregory Buchenberger",
+      "text": "Scoping complete (analyst probe at 354a6ec9, full consumer inventory). Decisions recorded before implementation:\n1. PLACEMENT: start write in the dispatch goroutine AFTER successful acquire (beside ToolStartEvent, agent_dispatch.go ~:100 and the second publish site ~:352). Stripped calls never reach dispatch → remain pairless (yaah-rrqg neither fixed nor worsened). Queue-cancelled/never-started calls keep today's together-pair via a PostTool fallback when no declaration token rides the result.\n2. SHAPE: DeclareTool capability method on GoatherdTraceMiddleware reached via Pipeline.Find + type assertion (tool_concurrency precedent; NO fourth Middleware hook). ToolDecl{Ordinal, FactIDs} token threaded on ToolResult; PostTool stays the single capture writer and consumes the token — intent ids never re-derived (kernel AppendIntentConflictError on reuse-with-different-content).\n3. CONCURRENCY: sync.Mutex over {ordinal, lastFactIDs} for ALL writers (turn writers too — starts are now concurrent with the loop). Capture AND declaration appends cancel-free (context.WithoutCancel, matching the turn-lifecycle writers) so cancellation cannot manufacture orphans.\n4. CONSUMER CONFORMANCE (same PR): usage.go + cmd/yaah/trace.go per-turn view must not report unpaired as ok; success-rate denominator counts paired calls only. ToolCallDigest.Paired semantics reworded: unpaired = no capture observed (in flight, crash, or append failure) — render label →capture-missing becomes →no-result (honest for both cases; no invented InFlight detection from trace alone). LastAction/LastArgs may now name an in-flight call — accepted as fresher feed, pinned. Calls still counts completed only.\n5. WORDING: PR claims \"the trace half of audit gap #1's intent/outcome separation\" — the doc's #1 ranking is about the live event stream, which this does not touch.\n6. TESTS: declaration-at-start (1 fact), pair-from-token (no double ordinal), concurrent interleave under -race, per-consumer unpaired tolerance, forced capture-append failure leaves readable orphan.",
+      "created_at": "2026-12-05T20:53:42.000000000Z"
+    },
+    {
+      "id": "64cc195c-0543-5f85-9eff-239483a3fb0f",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented and shipped to PR #673 (commit abe816eb, branch feat/trace-intent-at-start, base 354a6ec9). Design per the recorded decisions; two accepted deviations: (1) supervision meta rides the CAPTURE and destructive_file_guard classifies write:result — an observation cannot exist at start; shell rule still reads declaration cmd; delivery pinned end-to-end; review confirmed timing delta is one append, no lost pre-dispatch window. (2) ToolResult.Decl couples the pipeline contract to one middleware's token (accepted; a second trace-like middleware extends the field). Internal review 3M+6L all fixed pre-PR: fallback cancel-free, usage profile yaah.tool.* schema filter (steering records excluded), staticcheck S1039, single Tools row + NO RESULT/CANCELLED columns + verdict-only denominator, cancelled arm, dead meta param removed, ordinal-monotonic chain tail, dead captureStatus removed, test gaps closed (cancelled-ctx fallback, guard delivery, tail monotonicity, out-of-turn drop). Host gates: build/vet/gofmt/staticcheck ./... clean; -race green on pipeline/supervision/supervisionapi/runner/tools/cmd-yaah. Awaiting CI + Robin r1; merge needs owner authorization.",
+      "created_at": "2026-12-05T21:23:50.000000000Z"
+    },
+    {
+      "id": "57ec65cf-72c0-52cb-835f-8b6f668f272c",
+      "author": "Gregory Buchenberger",
+      "text": "PR #673 merge-ready at 667a857b: CI all green (macOS 4m36s / Ubuntu 4m48s / Windows 9m18s), MERGEABLE. Robin r1 (1M+1L: supervisor-policy-design/architecture doc truth, types.ToolSchemaRefPrefix single home) fixed in e70d32d0; Robin r2 (2M+1L: 2s-bounded DeclareTool append, lost-write-capture conservative warn via nil-safe CaptureLost seam → service.NoteLostCapture synthetic capture_lost event, args/cmd reserved keys) fixed in 667a857b. 2-round budget exhausted, no r3 per policy. Host gates: build/vet/gofmt/staticcheck ./... clean; -race green pipeline/supervision/runner/cmd-yaah. MERGE HELD: authorization question returned no user answer (defaulted option is not consent). Awaiting explicit owner authorization, then squash-merge + branch deletion + binary rebuild + close this bead.",
+      "created_at": "2026-12-05T22:11:00.000000000Z"
+    }
+  ]
+}

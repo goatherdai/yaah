@@ -1,0 +1,47 @@
+{
+  "id": "yaah-70ay.9",
+  "title": "acp/jobs: one cancel plus bounded-join helper",
+  "description": "The cancel-then-wait-with-timer block is byte-for-byte duplicated at internal/acp/server.go:462-468 (stopRun) and internal/acp/session_lifecycle.go:613-630 (retireSession), including the stopRunJoinTimeout constant and the exact log message; internal/jobs/manager.go:371-379 CloseAndWait is a third variant that returns false instead of logging. Extract joinBounded(cancel, done, timeout, sink) bool and use it from all three.",
+  "acceptance_criteria": "One join implementation; tests for done already closed, done closing later, never closed, nil cancel and nil done, multiple targets with one wedged (bounded total wait), and verification that cancel was invoked. One PR.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-28T18:12:35.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-30T01:55:55.000000000Z",
+  "started_at": "2026-11-30T01:51:53.000000000Z",
+  "closed_at": "2026-11-30T01:55:55.000000000Z",
+  "close_reason": "Closed",
+  "labels": ["acp","architecture","dedup","refactor"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-28T18:12:35.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-70ay",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "75b58e2d-5183-5099-a7f2-b89c8778fb1d",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented in worktree 70ay9-join-bounded, commit f479915f on branch refactor/join-bounded-yaah-70ay9 (base db556f9e, release 0.239.7).\n\nWhat changed:\n- internal/joinwait (new): JoinBounded(cancel, done, timeout, sink) is the single cancel-then-bounded-join owner; nil cancel, nil done, and nil sink are all first-class. The shared expiry log message lives here ('prompt goroutine did not unwind within %s; proceeding with teardown').\n- internal/acp/server.go stopRun: join loop uses JoinBounded(nil, r.done, stopRunJoinTimeout, s.logf); the two-phase structure (all cancels before the first join) is preserved by cancelling in the first loop.\n- internal/acp/session_lifecycle.go retireSession: single JoinBounded(run.cancel, run.done, stopRunJoinTimeout, s.logf). Note: nil cancel with non-nil done now still joins (previously the join was nested under the nil-cancel guard) — an unreachable edge in practice (runningPrompt always carries a cancel).\n- internal/jobs/manager.go CloseAndWait: per-target JoinBounded(nil, j.done, time.Until(deadline), nil) with one deadline — the total bound is preserved exactly (a wedged job consumes, not extends, the wait), and the false return replaces logging, matching the original variant.\n- AGENTS.md + docs/code-organization.md: internal/joinwait listed (parity inventory guard, TestCodeOrganizationNamesEveryInternalPackage / TestAgentsLayoutNamesEveryInternalPackage).\n\nGates: gofmt -l empty; go vet clean; staticcheck clean; go test ./... exit 0 (98 ok, zero failures).\nAC tests in internal/joinwait/joinwait_test.go: done already closed; done closing later; never closed; nil cancel; nil done; cancel invoked before the join; expiry logged through sink; multiple targets with one wedged stay inside the total bound (shared-deadline pattern). Existing jobs CloseAndWait tests (join, finish, timeout) still pass unchanged; acp stopRun stuck-run timing test still passes.",
+      "created_at": "2026-11-30T01:55:53.000000000Z"
+    },
+    {
+      "id": "95addfe5-a72c-5371-a847-dabcc95dbc4c",
+      "author": "Gregory Buchenberger",
+      "text": "PR #566 review cycle (Robin, budget 3 rounds):\n- Round 1: MEDIUM — retireSession's nil-cancel join IS reachable (prompt.go:440 reassigns a done-only runningPrompt while the goroutine still flushes; the pre-refactor code skipped that join, a latent bug the refactor fixed) — pinned with TestServer_retireSessionJoinsDoneOnlyRun (0cb0e784). LOW — package comment overstated the sharing — reworded.\n- Round 2: LOW — expired-bound select could report a finished target as not joined — deterministic non-blocking probe added (8cfa9a87). LOW — CloseAndWait's finished-flag filter skipped jobs in the finalization window (pre-existing hole) — wait set now filters on the done channel.\n- Round 3: MEDIUM — rehydrated terminal records have done==nil and were counted as running by the new filter, making CloseAndWait(0) report false with nothing in flight — skipped explicitly + regression test (a18820a9). SUGGESTION — neutralize the 'prompt goroutine' log wording — rejected with evidence (byte-identical message is a dedup goal; no current caller can emit the misleading form); thread left open for reviewer confirmation.\nNote: one go test ./... run hit the known TestBenchSpecOrchGuardRunsFromTheDocument flake (cmd/yaah, yaah-ltrs Runtime.Block race); 5/5 isolated reruns plus the full package pass. Unrelated to this change.",
+      "created_at": "2026-11-30T02:28:32.000000000Z"
+    },
+    {
+      "id": "27ea31a2-a0f8-572e-af0a-3a819af87a6a",
+      "author": "Gregory Buchenberger",
+      "text": "Merge evidence: PR #566 merged (squash 14da3022, head a18820a9) 2026-11-30T02:51Z. All Robin findings across 3 rounds fixed or rejected with evidence; the single rejected SUGGESTION (log wording) left open for reviewer confirmation. Worktree 70ay9-join-bounded removed, holder killed, claims record deleted, local branch deleted. yaah-70ay.9 fully closed. Phase 1 of the yaah-70ay epic is complete.",
+      "created_at": "2026-11-30T02:52:41.000000000Z"
+    }
+  ],
+  "estimated_minutes": 60
+}

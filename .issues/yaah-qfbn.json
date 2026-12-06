@@ -1,0 +1,20 @@
+{
+  "id": "yaah-qfbn",
+  "title": "usertools: session_tools table + memory.DB methods",
+  "description": "Child 2 of yaah-3v2w. Durable persistence in internal/memory, next to the session watches (session_watches is the template — see wake_store.go's SessionWatch mapping).\n\n- New table session_tools in schema.go/migrate.go keyed by session_id: name, description, schema JSON, body JSON (template or wake spec), created_at, last_used_at. Additive migration per repo convention (pre-1.0: no compat shims, but keep migrations additive within the tracked schema).\n- memory.DB methods: SaveSessionTool, ListSessionTools, DeleteSessionTool, TouchSessionToolLastUsed (for the `list` staleness surface) — shaped exactly like SaveSessionWatch/ListSessionWatches.\n- internal/memory must not import internal/usertools; the row type lives in memory (memory.SessionTool), the same way memory.SessionWatch lives in memory and cmd/yaah adapts it to wake.WatchRecord.\n\nAcceptance: round-trip test (save → list → delete), last_used_at touch test, and a test that listing is scoped to one session id.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-12-02T18:06:02.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-12-02T18:06:02.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-12-02T18:06:02.000000000Z",
+      "created_by": "Greg Buchenberger",
+      "depends_on_id": "yaah-iggs",
+      "type": "blocks"
+    }
+  ]
+}

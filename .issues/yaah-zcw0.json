@@ -1,0 +1,20 @@
+{
+  "id": "yaah-zcw0",
+  "title": "goatherd-runtime: ignored-file rollback belongs in Capture/Apply (new CleanPolicy + capture inventory); then delete yaah's revert.go wrapper",
+  "description": "The yaah-side ignored-set removal in internal/agent/runner/revert.go (yaah-04fp PR A) is a wrapper around a fact the runtime's capture should own: goatherd-runtime sandbox/git/backend.go Capture records only head_sha/tree_sha (no ignored inventory), and Apply runs bare git clean -fd (backend.go:196-199), deliberately pinned by TestApply_PreserveLeavesIgnoredFilesAlone (clean_policy_test.go:207-217). CleanPolicy is the UNTRACKED axis only and cannot express ignored-file semantics.\n\nEventual home: a new CleanPolicy value (or capture-schema extension) in goatherd-runtime that records the ignored-path set at Capture and deletes not-in-set paths at Apply, with the same lossless-or-loud contract as CleanPreserveUntracked. Requires external repo change + release + go.mod version bump in yaah. When it lands, DELETE the yaah-side wrapper in revert.go and pass the new policy on the worktree lane (scope.go:48).\n\nEvidence: scoping probe 2026-12-05 at 3489b7ac (analyst report, bg-7).",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-05T22:29:17.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-05T22:29:17.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-12-05T22:29:38.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-04fp",
+      "type": "discovered-from"
+    }
+  ]
+}

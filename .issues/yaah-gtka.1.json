@@ -1,0 +1,23 @@
+{
+  "id": "yaah-gtka.1",
+  "title": "Spike: desktop walking skeleton — go.work + desktop module + ACP sidecar lifecycle proof",
+  "description": "Spike under epic yaah-gtka. Build a minimal walking skeleton in an isolated worktree to validate ADR-001's riskiest claims before committing to full implementation: (1) root go.work + desktop module named github.com/goatherdai/yaah/desktop sharing internal/acp across the module boundary; (2) WorkspaceService spawning yaah acp serve per workspace over stdio with stdin-EOF shutdown; (3) read-only state.db/trace.db access from the desktop module; (4) CI interaction: GOWORK=off keeps go test/staticcheck/gofmt gates green while go.work exists. Spike output is learning + a thin scaffold, not production UI. Findings feed child stories of the epic.",
+  "notes": "## Spike findings (2026-12-06, branch vibe/desktop-spike @ e8949aa2)\n\nVALIDATED:\n- Cross-module internal/acp import works (module path github.com/goatherdai/yaah/desktop satisfies the internal path-prefix rule). Unit + integration tests green.\n- Real `yaah acp serve` sidecar: initialize handshake (protocolVersion 1, agentInfo.name \"yaah\") and stdin-EOF graceful shutdown both pass end to end.\n- Root CI gates unaffected: with no committed go.work, `go test/vet/staticcheck ./...` at root never see desktop (verified: 0 package matches); `gofmt -l .` walks desktop Go files and stays clean.\n- GOOS=windows and GOOS=darwin builds of the desktop module compile (HideWindow platform split).\n\nDESIGN CHANGE vs ADR-001:\n- Use committed `replace github.com/goatherdai/yaah => ../` in desktop/go.mod instead of a committed root go.work. The repo's .gitignore already ignores go.work (bootstrap-era decision), and replace gives deterministic local resolution in CI with zero workspace files. go.work remains an optional per-machine dev convenience. ADR section 1 should be amended.\n\nNEW RISKS / FOLLOW-UPS for epic children:\n1. internal/acp's import closure is the whole agent loop (446-line go.sum). Consider splitting a slim wire-types package (acp types + jsonrpc) so the shell does not inherit the engine graph.\n2. Wails v3.0.0 is stable (2026-10-26) but this dev box lacks webkit2gtk-4.1 + gtk3 system packages; any Linux Wails build (dev or CI desktop job) needs them installed, and wails3 CLI must be added to toolchain. UI scaffold is its own story.\n3. Wails v3.0.0 ships its own updater component — ADR section 6's creativeprojects/go-selfupdate needs a make-vs-buy check.\n4. AGENTS.md's \"build constraints limited to internal/process\" rule needs an explicit desktop/ exception (proc_windows.go/proc_other.go in the spike already deviate).\n5. Desktop gates need a new CI job (gofmt/vet/staticcheck/test in desktop/) — root gates cannot cover the second module's vet/staticcheck.\n\nSpike code is minimal and mergeable as a seed if wanted; worktree retained at ~/.vibe/worktrees/yaah-ba9d0d2c5595/desktop-spike.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "spike",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-05T23:38:25.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-05T23:47:13.000000000Z",
+  "closed_at": "2026-12-05T23:47:13.000000000Z",
+  "close_reason": "Spike complete: ADR-001 architecture validated (module boundary, sidecar lifecycle, CI gates); findings and follow-ups recorded in notes; code on vibe/desktop-spike @ e8949aa2.",
+  "dependencies": [
+    {
+      "created_at": "2026-12-05T23:38:25.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-gtka",
+      "type": "parent"
+    }
+  ]
+}

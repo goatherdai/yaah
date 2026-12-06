@@ -1,0 +1,22 @@
+{
+  "id": "yaah-658",
+  "title": "[yaah-lfa6.1] Gate envelope-field disclosure in prompt docs",
+  "description": "Extend the doc_parity style (internal/tools/doc_parity_test.go): every json-tagged field of the result envelopes (proposalEnvelope world/warning, wait/cancel envelopes notes, outcome) must be named in its model-facing doc, mirroring TestToolDocs_NameEverySchemaProperty. This is the exact gap that let world/warning/notes ship undocumented while the parity tests stayed green.\n\n**Epic:** https://github.com/buchenberg/yaah/issues/642 (bead `yaah-lfa6`)\n\n---\n*Mirror of bead `yaah-lfa6.1` from the yaah tracker (bd/Dolt, `bd show yaah-lfa6.1`). The tracker is authoritative; this issue mirrors it. Priority: 2.*",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-10-29T05:12:29.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-23T04:57:17.000000000Z",
+  "closed_at": "2026-11-23T04:57:17.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/182",
+  "labels": ["doc-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T04:57:17.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1035",
+      "type": "duplicates"
+    }
+  ]
+}

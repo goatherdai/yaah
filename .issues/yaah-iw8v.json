@@ -1,0 +1,16 @@
+{
+  "id": "yaah-iw8v",
+  "title": "Empty conversations still offer failed-seal recovery",
+  "description": "PR #398 qodo review finding 7 (medium). Failed-seal verb eligibility treats JSON bytes for an empty transcript as a recoverable conversation. Fix: base advertised recovery eligibility on the decoded message count used by the continuation gate, along with workspace-seed eligibility; test a handle whose transcript is the JSON array []. Focus: internal/dispatch/failed_seal.go[30-36], internal/dispatch/failed_seal.go[88-93], internal/dispatch/retained.go[1459-1464].",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Greg Buchenberger",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-11-24T19:08:53.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-11-26T21:09:45.000000000Z",
+  "started_at": "2026-11-24T19:28:56.000000000Z",
+  "closed_at": "2026-11-26T21:09:45.000000000Z",
+  "close_reason": "Fixed by PR #400 (2c550cde): failed_seal.go:35-49 gates recovery verbs on DECODED message count (empty [] transcript -> discard only), execution gate at retained.go:1691. Pinned: failed_seal_test.go:289-314."
+}

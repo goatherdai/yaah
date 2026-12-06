@@ -1,0 +1,20 @@
+{
+  "id": "yaah-1047",
+  "title": "ACP: session modes (Plan/Build) — advertise modes, honor session/set_mode, emit current_mode_update",
+  "description": "ACP Session Modes (Plan/Build): advertise modes, honor session/set_mode, emit current_mode_update.\n\n## Why\n\nACP models agent modes (e.g. Zed's Plan/Build picker) as \"Session Modes\"\n(agentclientprotocol.com/protocol/session-modes; v1 schema defs SessionMode,\nSessionModeState, SetSessionModeRequest, SetSessionModeResponse,\nCurrentModeUpdate). Clients render the picker from the `modes` state returned\nby session/new (and load/resume/fork), switch via session/set_mode\n{sessionId, modeId}, and receive CurrentModeUpdate {currentModeId} as a\nsession/update when the mode changes (including tool-driven switches; there\nis a `switch_mode` tool kind for that).\n\nyaah today only acknowledges session/set_mode (internal/acp/server.go\nhandleSetMode ~line 1244: \"Modes are not modeled\") and session/new returns\nno `modes`, so clients show no picker and the TCK's capability-inferred\nmodes tests (inferred:modes, tck/v1/requirements.py ~573/593) SKIP with\n\"session/new returned no modes/configOptions\".\n\n## Scope\n\n1. Advertise modes: session/new, session/load, and session/resume responses\n   gain `modes: SessionModeState{currentModeId, availableModes}` — at least\n   `build` (default) and `plan`, each with name + description.\n2. Honor session/set_mode: validate modeId (unknown id = JSON-RPC error,\n   not silent success; SetSessionModeResponse is empty on success), then\n   switch session behavior via existing seams — plan = read-only tool set\n   (ToolsLevel) + planning directive; build = normal operation.\n3. Emit CurrentModeUpdate on every mode change (transport: session/update\n   variant current_mode_update), including future tool-driven switches via\n   the switch_mode tool kind.\n4. Decide + document mode persistence: either persist the current mode on\n   the session row so load/resume restore it, or re-default to `build` on\n   resume. Pick one and pin it in tests.\n5. Tests: transport tests for modes in session/new+load+resume results,\n   set_mode flipping tool visibility per session, current_mode_update\n   emission, unknown-mode error; TCK inferred:modes rows must move from\n   SKIP to PASS (57 passed / 17 skipped baseline, acp-serve).\n6. Docs: docs/acp.md — replace the \"session/set_mode | acknowledged\" row\n   with real behavior and document the mode list in the session/new\n   section; features.md if the modes are user-visible.\n\n## Notes\n\n- Base on current main: the repo refactored since v0.96 (internal/sessions/\n  registry, internal/cwdpath/, `yaah mcp serve` replaces `yaah serve --http`).\n- v1 mode tests are capability-inferred (draft: docs/protocol/v1/draft/\n  session-modes.mdx): only exercised when session/new returns non-null modes.\n- SystemPromptMode (client-provided system prompts) is a separate UNSTABLE\n  capability — out of scope here.\n- There is no mode parameter on NewSessionRequest in v1: the initial mode is\n  whatever the agent reports as currentModeId; clients switch afterwards.\n\n## Acceptance\n\nA mode-aware client shows a Plan/Build picker for yaah, session/set_mode\nswitches the tool level live for that session, current_mode_update is\nemitted on change, TCK inferred:modes tests pass, docs match behavior.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:19:53.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:34.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/99",
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:42.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1107",
+      "type": "parent"
+    }
+  ]
+}

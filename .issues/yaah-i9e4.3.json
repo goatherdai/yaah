@@ -1,0 +1,27 @@
+{
+  "id": "yaah-i9e4.3",
+  "title": "feat(dispatch): deterministic-first routing with bounded packing",
+  "description": "## Context\n\nThird child of `yaah-i9e4`; depends on `yaah-i9e4.1`. Resolve cheap deterministic verifications in code; spend a bounded model dispatch only on the ambiguous remainder, with a reason per item and token/time ceilings. This is the transferable mechanism from Shepherd's citation checker (`match_claims` positive-only matcher + `estimate`/`pack` batching), not a paper tool.\n\n## Work (phases)\n\n1. **B1 — pure verifier.** New `internal/dispatch/verifier.go`: `Check(ctx,item) -> resolved | unresolved | conflict, reason, evidenceID`. Positive-only: exact match or nothing; contradiction fails closed. Reuse the `(bool, string)` semantics of `internal/workflow/assert/assert.go:67` but stay host-side — live `grep`/`read` would break that registry's purity contract.\n2. **B2 — concrete verifiers first, no framework.** `symbol_exists` (grep / `go_outline`), `file_matches` (read), `dependency_declared` (`go_mod` verify/why), `claim_conflict` (git diff). Stable absence sentinels already exist: `grep.go:80` (\"No matches found.\"), `glob.go:76` (\"No files found.\").\n3. **B3 — host hook.** `internal/tools/delegate.go` between `:236` and `:259` (after validation/lane resolution, before `dispatch.Run`). Do not touch the single lane-resolution block (`:238-248`) or conflict context (`:250-257`). Name it `DeterministicCheck` — `preflight` is taken by the container world (`internal/dispatch/dispatch_container.go:39,47,57`). If the workflow host needs it, inject a function field on `DispatchRequest` (pattern: `BackgroundContextSeeder`; `api.go:43-46` forbids importing `internal/tools`).\n4. **B4 — estimate/pack.** New `internal/agent/budget/pack.go` (pure, beside `budget.Resolve` at `budget.go:117`; importing `internal/agent/context` is one-way safe). Reuse `context.PreflightTokens` (`tokens.go:75`) and `budget.Spec` for provenance; pack under `batch_size`, input/output tokens, `max_concurrency` (`internal/config/load.go:359`). Emit a routing manifest `{item, verdict, reason, evidence_id, route}`.\n5. **B5 — verifier tool.** `verify_refs` takes a list of `{kind, subject, expected}`, returns `{results, routed, batches}`. Register as a leaf (`internal/tools/tools.go:188`), doc at `internal/prompts/tools/verify_refs.md`, belt entry in `cmd/yaah/orchestrator_belt.go:82` with usage evidence (or fold into a family to avoid the ~780 tok/call floor at `:70-81`), and add to `internal/tools/alltools_test.go:10`. It is a VERIFIER, not a batch/wave dispatcher — `yaah-1238` explicitly excludes those.\n6. **B6 — memoization.** Cache only `resolved` verdicts, keyed by `(verifier, subject hash, workspace digest, config hash)`; invalidate on workspace digest change. This is the `yaah-459` idea scoped to deterministic results.\n7. **B7 — workflow integration.** Expose verdicts as values that `gate`/`select` consume (`internal/workflow/exec/gate.go:133`, `exec/select.go:163`). No new node kind; assert checks stay pure.\n\n## Notes\n\nCost rationale: `yaah-1016` records output tokens at 73% of bench cost (4x input, 200x cache read); `yaah-459` records cold recomputation of identical dispatches; `yaah-1162` records 1.26 tool calls per assistant turn. `yaah-1163` explicitly asks for deterministic built-in quality checks.\n\n## Acceptance\n\n- Unambiguous items never spawn a dispatch; every routed item has reason + evidence ID; conflict never auto-promotes.\n- Token estimates within a declared tolerance of `EstimatedTokens`; bench arm shows fewer turns/output tokens with no accuracy loss.\n- Doc/parity tests green; no new workflow node kind; `internal/tools` <-> `internal/agent` import boundary preserved.\n",
+  "acceptance_criteria": "Unambiguous items never spawn a dispatch. Every model-routed item has a reason and evidence ID. Ambiguous/conflict items are never auto-promoted. Token estimates within a declared tolerance of EstimatedTokens. Bench arm shows fewer sub-agent turns/output tokens with no accuracy loss. Doc/parity tests green; no new workflow node kind.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-22T21:34:21.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-22T21:34:21.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-11-22T21:34:21.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-i9e4",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-22T21:34:21.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-i9e4.1",
+      "type": "blocks"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "yaah-kbt3",
+  "title": "Config writer hardening: mcp.go atomic migration, dir mode policy, dir fsync, multi-doc/alias shapes",
+  "description": "Follow-ups from Stage B review (yaah-t1m8) that are pre-existing or repo-wide policy, out of scope for the zoom writer fix pass: (1) mcp.go writeConfigNode still uses plain os.WriteFile (non-atomic, crash-corruption risk) — migrate to the shared atomic helper now in internal/config/ui.go (writeConfigNodeAtomic); (2) config directory creation mode: three sites (create.go, mcp.go, ui.go) MkdirAll 0o755 — a fresh ~/.yaah is world-traversable while config.yaml holds provider api_key/OAuth fields; decide a 0o700 policy for credential-bearing dirs; (3) atomicfile.Replace does not fsync the parent directory, so a crash right after rename can lose the rename (content atomicity holds; durability gap) — add dir fsync or document the limit; (4) readConfigNode truncates multi-document YAML to the first doc and setIntKey flattens alias values (inherited shapes, narrow today, now behind a per-keypress write). The Stage B fix pass preserves the existing FILE mode and resolves symlinks; these four remain.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-02T01:20:35.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-02T01:20:35.000000000Z",
+  "labels": ["config","security"]
+}

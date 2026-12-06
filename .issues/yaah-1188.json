@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1188",
+  "title": "retained report-lane teardown failures are logged, never surfaced — leaked worktree invisible to the orchestrator",
+  "description": "internal/tools/retained.go (~:230-243): report-lane teardown failures only slog.Warn (worktree discard failed / scope missing) and the function returns the result unchanged, unlike the proposal lane which folds provErr/sealErr into env.Error. The one lane with no record to recover from is the one that stays quiet.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:22:29.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:14:09.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/240",
+  "labels": ["silent-failure","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:12:06.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    }
+  ]
+}

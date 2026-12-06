@@ -1,0 +1,57 @@
+{
+  "id": "yaah-tv32",
+  "title": "Dispatch reports are truncated mid-sentence instead of paged — report-lane result ended at \"mergeInto (plain union) — for\" with stop_reason completed and no retrieval route",
+  "description": "## Problem\n\nA report-lane dispatch returned `status: report, stop_reason: completed` with its `result` cut off mid-sentence and no marker, no byte count, and no retrieval route. The consumer sees a finished report that is actually a fragment.\n\nOwner directive: **nothing should ever be truncated. Use lazy retrieval and paging, never truncation.**\n\n## Evidence (2026-12-02 session, yaah-m2b6 analysis)\n\nAnalyst dispatch \"WF021 proof mechanics probe\" (10-turn cap, completed in 271s). The result ends:\n\n```\n  - `mergeInto` (plain union) — for\n```\n\n— mid-sentence, inside the \"Two ways to combine predecessors\" section, with the entire \"Fix options\" and \"Open questions\" sections missing. The envelope showed `stop_reason: completed`, no `partial: true`, no `result_total_bytes`/`result_offset` marker. The tool docs state this is by design for the report lane: \"a report-lane or shared-lane result is inline with no retrieval path\"; byte-window paging (`reportpage`, `result_offset`/`result_limit`) exists only for the proposal and background lanes.\n\nThe cut itself most likely came from the model's output limit ending the final message mid-stream (the analyst had spent its 6 tool calls and was writing the report in one message). Whatever the cause, the harness presented a fragment as a complete report.\n\n## Requested\n\n1. **Retain every report-lane and shared-lane result in full** and expose it through the same byte-window paging the proposal/background lanes have (`result_total_bytes`, `result_offset`, `result_limit`, `result_next_offset`; `subagent_jobs status` paging). Inline the head; page the rest. No lane should be \"inline with no retrieval path\".\n2. **Honest completion.** If the generator stopped mid-stream (output token limit, turn budget, deadline), the envelope must say so: `partial: true`, the real `stop_reason` (`max_tokens` / `turn_budget` / `timeout`), never `completed`.\n3. **Apply the same rule to tool results.** Audit other surfaces that truncate without a route (bash output tails, file reads, log excerpts) and make each either bounded-with-paging or bounded-with-an-explicit retrieval path. The `read` tool's `byte_offset`/`byte_limit` spool pattern is the model to follow.\n\n## Acceptance\n\n- A report-lane result longer than the envelope head window arrives with a marker naming total bytes and a paging route, and consecutive pages concatenate to the sealed report exactly.\n- A report cut by the generator's output limit carries `partial: true` and a stop reason other than `completed`.\n- A grep of the codebase finds no remaining \"inline with no retrieval path\" lane.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "greg.buchenberger@marketonce.com",
+  "created_at": "2026-12-02T17:42:30.000000000Z",
+  "created_by": "Greg Buchenberger",
+  "updated_at": "2026-12-04T08:47:44.000000000Z",
+  "started_at": "2026-12-04T05:41:23.000000000Z",
+  "closed_at": "2026-12-04T08:47:44.000000000Z",
+  "close_reason": "Shipped: PR #657 squash-merged as 4dae62c3 — report/shared retention via terminal jobs records, stop-reason honesty incl. sessionContainerFallback, no-registry docs qualification. Robin 2/2 dispositioned, CI green, host dispatch 926/926.",
+  "labels": ["dispatch","paging","report-lane","subagents","truncation"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-02T18:00:54.000000000Z",
+      "created_by": "Greg Buchenberger",
+      "depends_on_id": "yaah-1058",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "ace99661-397c-5659-9b72-c52e54da26fb",
+      "author": "Gregory Buchenberger",
+      "text": "Code verification 2026-12-04 (owner asked; post-#648/main fe2ff2f8): STILL UNIMPLEMENTED. (1) delegate.md:22 still carries 'a report-lane or shared-lane result is inline with no retrieval path' — acceptance #3 fails by grep. (2) Foreground report renders via DispatchResult.Envelope() → newEnvelope (envelope.go:124) copying Result verbatim; setReport/paging callers are proposal-lane and background-only; report-lane full text is never retained (world torn down). (3) ClassifyRunnerResult (api.go:454-457): err==nil → DispatchCompleted unconditionally; a max_tokens generator stop returns text without error, so fragments stamp 'completed' — the classifier never receives the runner's stop reason on this path. #648's continue_from is orthogonal (conversation re-run, not report retention/paging or honest stop reasons). Downstream tool-result spool (~/.yaah/truncated + read byte windows) bounds oversized tool results with a route but cannot fix source fragments. Fix shape: runner must surface stop reason + retain full report text for report/shared lanes (session-scoped artifact with a paging route, or DispatchResult extension), then setReport with that route; docs updated; acceptance grep clean.",
+      "created_at": "2026-12-04T05:40:14.000000000Z"
+    },
+    {
+      "id": "7f28665c-a9c9-5cec-8039-7b5555eac587",
+      "author": "Gregory Buchenberger",
+      "text": "Work started (owner directive: use subagents for all of the work). Developer dispatch in isolated proposal worktree cut from origin/main @ fe2ff2f8 (post-#653). Orchestrator handles settlement/PR mechanics only; implementation and verification delegated.",
+      "created_at": "2026-12-04T05:41:21.000000000Z"
+    },
+    {
+      "id": "08c47385-7a55-51ca-bced-bf7b17e1fb72",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented via subagents per owner directive: developer dispatch (bg-2, 315s, isolated worktree off fe2ff2f8) chose the preferred retention route (terminal jobs record via BackgroundJobs.RetainResult, Delivered:true, subagent_jobs status paging for all lanes); stop reasons plumb SubAgentStop → ClassifyRunnerResultWithStop → envelope partial:true + real stop_reason; docs cleaned of 'inline with no retrieval path'. Tester dispatch caught a genuine stale pin (TestFailureClass/max_tokens wanted sealed; report/shared lanes now configuration — nothing sealed) plus confirmed the environmental set is worktree-structural. Orchestrator fixed the pin (+ regression rows), host gates: dispatch 921/921, build/fmt clean. PR opened from feat/tv32-report-paging. Side effect noted for yaah-2aba: foreground dispatches are now listable terminal job records.",
+      "created_at": "2026-12-04T05:53:15.000000000Z"
+    },
+    {
+      "id": "ddf96e74-9737-5583-be10-3dc76b8a5993",
+      "author": "Gregory Buchenberger",
+      "text": "Robin r1 dispositioned (PR #657, head ed0c3fb5): the single Medium — sessionContainerFallback bypassing the stop-reason sink — fixed via subagent proposal (select, basis==HEAD): WithSubAgentStop installed before the runner, retainedStopReason/classifyRetainedBodyFailure mirrored exactly (incl. budgetGoverns), reason carried on both body returns, degradation facts unchanged. Two regression pins (fallback max_tokens → partial; typed turn_budget on error return). Host dispatch suite 923/923 green, build/fmt clean. Thread replied + resolved; /robin round 2 triggered; watches armed (review >1, CI on ed0c3fb5). Budget: 2/2 rounds used — any new substantive r2 finding becomes a follow-on bead, not a third round.",
+      "created_at": "2026-12-04T06:24:37.000000000Z"
+    },
+    {
+      "id": "bfb9370b-eac0-5bc6-9084-882b2934e026",
+      "author": "Gregory Buchenberger",
+      "text": "Robin r2 dispositioned (head 3d202d1d), budget 2/2 consumed — no r3. (1) Test-precedence finding: disagreed with evidence — the test passes on host (926/926); the error-wins rule protects context-shaped deadlines only, and typed stops winning over arbitrary provider errors is the pre-existing retainedStopReason contract the fixture pins. (2) No-registry retention finding: fixed via subagent (select) — verified nuance: bg==nil means NO truncation at all (retention buys the head+route shape), report carried whole inline; the dishonesty was prose only. Qualified all three docs copies, corrected retainReport's comment, added TestReportAndSharedLanes_NoRegistryCarriesReportWhole. Host dispatch 926/926 green, build/fmt clean. Both threads replied + resolved; CI watch armed on 3d202d1d. Merge-ready when CI green — owner's call, same as #654.",
+      "created_at": "2026-12-04T06:44:37.000000000Z"
+    }
+  ]
+}

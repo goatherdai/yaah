@@ -1,0 +1,25 @@
+{
+  "id": "yaah-2qoy",
+  "title": "Post-#599 nits: awaitModalDone drain semantics wording + test page-name constants",
+  "description": "Left open at #599 merge (28134fda), Robin round 7: (1) MEDIUM-confidence semantics nit — awaitModalDone's post-select drain claims to mirror control.awaitAnswer's honor-the-ready-answer policy, but in production askSurfaceWithin/ApproveWithin close Done only AFTER awaitAnswer has returned and drained, so a drained browser answer reaches a buffered (cap 1) channel nobody reads; the asker has already fallen back. Behavior is harmless (no leak, client dialog already settled), but the comment and the boundary test's claim overstate what the drain achieves. Fix: reword comment/test to the true sequencing, or drop the drain and prefer the expiry path once Done is closed. (2) LOW — question_expiry_test.go hardcodes \"question_modal\"/\"approval_modal\" literals instead of the exported question.ModalPageName / approval.ModalPageName constants.",
+  "acceptance_criteria": "awaitModalDone's comment and boundary test describe the true production sequencing (Done closes only after awaitAnswer returns; channels are buffered cap 1 so an orphaned send cannot block); expiry tests use question.ModalPageName / approval.ModalPageName.",
+  "status": "closed",
+  "priority": 3,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-01T04:47:44.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-01T16:48:41.000000000Z",
+  "started_at": "2026-12-01T15:51:57.000000000Z",
+  "closed_at": "2026-12-01T16:48:41.000000000Z",
+  "close_reason": "Shipped in PR #606 (squash 11382f71): honest awaitModalDone expiry-drain docs + boundary-test rewording + page-name constants. Two Robin cycles completed.",
+  "comments": [
+    {
+      "id": "c7566353-4814-5571-ab52-c5f4ddcd2554",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented in commit 0bfa6c40 on feat/small-nits-2qoy-ob9p, bundled with yaah-ob9p in PR #606. Reworded awaitModalDone's post-select drain comment + boundary test to state the drain's real job (suppress a redundant expiry frame for an already-answered dialog; a late decision is never acted on since Done closes after the asker stops waiting). Replaced question_modal/approval_modal literals in question_expiry_test.go with exported question.ModalPageName/approval.ModalPageName. Gates clean. /robin r1 requested; watches armed. Awaiting owner release to merge.",
+      "created_at": "2026-12-01T16:02:02.000000000Z"
+    }
+  ]
+}

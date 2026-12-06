@@ -1,0 +1,37 @@
+{
+  "id": "yaah-h5bo",
+  "title": "supervision: publish interventions to views - there is no supervision event; live steer/redirect/revert is invisible outside the tool reply",
+  "description": "PLAN.md sections \"Activity component\" and \"Subagent pane\". Verified at 4010a9de: there is no supervision event type in internal/agent/events (15 types registered; zero hits for supervision|Intervention|Firing). Supervision consumes events (InFlightTable.Observe, internal/agent/supervision/inflight.go:114-118) and publishes none. Intervention records reach only the dispatch envelope at completion (internal/dispatch/interventions.go:50; internal/jobs/context.go:454-461) and the supervise tool's reply. So a steer / redirect / revert / stop applied to a sub-agent is invisible while it happens, in every view (TUI, web, ACP). A root-issued action shows only as an ordinary `supervisor` or `supervise` tool block.\n\nThis is the observation half of live intervention: the harness can act mid-run, but cannot show that it did.",
+  "design": "Add one broker event, e.g. SupervisionEvent{Scope, Label (w1..wN), Action, Outcome / DropReason, Source (policy|rules|root), Tick}, published where InterventionRecord is produced (the Batch / rule arbiter), so every consumer gets the same fact at the same tick as the envelope record. It carries the same honesty rule as the envelope: absent means none.\n\nCost: the exhaustive-consumer test (internal/agent/events/exhaustive_test.go) - each view needs an explicit handling or an \"intentionally ignored\" case.\nConsumers: the TUI activity row (an overlay such as \"steered w2\"), a badge on the sub-agent row, a conversation marker line; web and ACP can follow.",
+  "acceptance_criteria": "1. Every intervention that is recorded in the dispatch envelope (applied or dropped) also emits exactly one event, in tick order, before the dispatch completes.\n2. exhaustive_test.go passes with every consumer handling the event explicitly.\n3. The TUI shows the action within one tick of it being applied, with the worker label and the outcome.\n4. A dropped action (e.g. not_reversible) is shown as dropped, never as applied.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "feature",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-27T00:27:23.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-27T00:27:23.000000000Z",
+  "labels": ["events","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-27T00:28:29.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-27T00:28:31.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-vaxv",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "0a5e1757-08bf-56cd-9d64-ed0f3f272d38",
+      "author": "Gregory Buchenberger",
+      "text": "Plan alignment (2026-11-27, .agents/plans/tui-improvements, section \"1.0 framing\"): the events exhaustive-test harness (every consumer must acknowledge every event type) is the backbone of the 1.0 definition of done (yaah-hwwc). The new event must be added to allEvents() and acknowledged by every consumer - TUI, REPL, ACP and the embedded web view (an explicit \"intentionally ignored\" case counts; the web view's 1.0 status is an open maintainer decision).",
+      "created_at": "2026-11-27T00:32:02.000000000Z"
+    }
+  ]
+}

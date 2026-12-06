@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1570",
+  "title": "feat(workflow): opt-in workflow_run tool with approval gate",
+  "description": "## Problem\n\nThe orchestrator can author a spec, but executing it from the model loop must be\nopt-in and gated.\n\n## Scope\n\n- Opt-in `workflow_run` tool: spec content/path, params, dry-run flag.\n- Validate -> explain -> approval-policy check -> execute.\n- Refuse execution when validation fails or approval is denied.\n- Trace/audit every decision.\n- Tool schema, prompt doc, and config gating.\n- Tests for denied and approved paths.\n\n## Design\n\n- The tool is an adapter over the executor; no second scheduler.\n- Default off; enabling it is an explicit config choice.\n- The model proposes; the runtime disposes.\n- Dry-run returns the explain output without executing.\n\n## Acceptance Criteria",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "feature",
+  "created_at": "2026-11-12T13:42:10.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:47.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/207",
+  "labels": ["architecture","area-tools","orchestration","phase-p3","security","settlement","workflow-dsl"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:40.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1558",
+      "type": "parent"
+    }
+  ]
+}

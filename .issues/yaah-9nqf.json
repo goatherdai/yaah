@@ -1,0 +1,31 @@
+{
+  "id": "yaah-9nqf",
+  "title": "Dispatch: recover work when proposal sealing fails",
+  "description": "Two developer dispatches for yaah-1050.1.2 spent ~10 minutes each making many successful edits, then lost ALL work at seal: `seal: persist diff: begin blob transaction: context deadline exceeded` / `context canceled`. `proposal list` showed NO open proposals afterward. A third dispatch with a leaner prompt succeeded.\n\nSCOPE CORRECTION (2026-11-23): the seal failure is NOT in yaah source. Verified with GOMODCACHE evidence: `github.com/goatherdai/goatherd-runtime@v0.25.0/settlement.go:525` emits `seal scope %s: persist diff: %w`; `merge_gate.go:326` emits `record merge proposal: %w`; the underlying `begin blob transaction` is `goatherd-kernel@v0.22.0/blob.go:112`. yaah's internal/dispatch/retained.go only calls ScopeManager.Seal through a thin `sealOutput` seam (tests override it). The failure occurs BEFORE yaah has a proposal object to retain, and the dispatch world is torn down by the runtime's seal path — so there is no yaah-side worktree to preserve and no yaah change that can make `proposal continue` recover it.\n\nUPSTREAM BEAD: filed as `shepherd-runtime-go-mtf` in the goatherd-runtime repo (P1, bug). It covers retaining the worktree/conversation on failed seal, registering a recovery handle, and a failed-seal regression test. Track that bead for the actual fix; this yaah bead stays open as the cross-repo tracker.\n\nNote: the two observed timeouts were triggered by full-suite gates inside the dispatch (yaah-a1qn, now fixed via prompt guidance in #394), but any deadline expiry during seal destroys work the same way — the recovery behavior is still needed upstream.\n\nEvidence: dispatch ids `developer — Implement live redirect tool#1` and `#2`; both world=worktree, stop_reason=timeout/cancelled, ~56 tool calls with successful edits, error at `record merge proposal: begin blob transaction` / `persist diff`. `proposal list` empty after both.\n\nAcceptance (for upstream): after a simulated seal failure, the worktree and captured conversation remain inspectable and a recover verb can seed from them; regression test for the failed-seal path.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "bug",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-23T20:45:43.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-24T01:18:25.000000000Z",
+  "started_at": "2026-11-23T20:52:49.000000000Z",
+  "closed_at": "2026-11-24T01:18:25.000000000Z",
+  "close_reason": "Implemented in yaah PR #396, merged as efe9f53. Transcript persisted before seal, failed-seal proposals listed and recoverable via ForkFromFailedSeal, reaper live set and failure classification updated. Runtime side was PR #4 / goatherd-runtime v0.26.0.",
+  "labels": ["dispatch","subagents"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-23T20:46:01.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-a1qn",
+      "type": "related"
+    },
+    {
+      "created_at": "2026-11-23T20:46:01.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-ypqn",
+      "type": "related"
+    }
+  ]
+}

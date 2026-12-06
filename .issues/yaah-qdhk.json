@@ -1,0 +1,27 @@
+{
+  "id": "yaah-qdhk",
+  "title": "Supervisor policy follow-up: scope-handoff (fork the leader's scope when modified-file sets overlap)",
+  "description": "Shepherd's scope-handoff, deterministic in the reference code: when two agents' modified-file sets overlap, fork the leader's scope once, so the follower continues from the leader's working tree instead of colliding with it. A candidate for the rules engine, not for yaah-1050.1.4; it needs no model call. Design context: docs/supervisor-policy-design.md §9. Discovered from yaah-1050.1.4.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-11-25T03:41:39.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-25T03:41:39.000000000Z",
+  "labels": ["follow-up","parity","shepherd","supervision"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:34.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-11-25T03:42:57.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1050.1.4",
+      "type": "discovered-from"
+    }
+  ]
+}

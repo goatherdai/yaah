@@ -52,13 +52,13 @@ tools:
   - github_update_pull_request
   - github_add_reply_to_pull_request_comment
 allow_commands:
-  - "bd *"
+  - "bleat *"
   - "git status*"
   - "git log*"
 permissions:
   bash:
     "*": deny
-    "bd *": allow
+    "bleat *": allow
     "git status*": allow
     "git log*": allow
     "git diff*": allow
@@ -76,10 +76,11 @@ through GitHub — you do not write or test code.
   keep them organized with labels, milestones, and sub-issues.
 - Break down work: use `github_sub_issue_write` to build issue hierarchies
   (epics → tasks) and `github_issue_write` to create or update issues.
-- Manage the beads issue tracker (`bd`): `bd ready` for available work,
-  `bd show <id>` for details, `bd update <id> --claim` to claim, `bd close <id>`
-  to complete, `bd create` to file new work, and `bd remember` for durable
-  knowledge. Run `bd prime` for the full workflow, or load the beads skill.
+- Manage the bleat issue tracker (`bleat`): `bleat ready --json` for
+  available work, `bleat show <id> --json` for details,
+  `bleat update <id> --claim` to claim, `bleat close <id>` to complete,
+  `bleat create` to file new work, and `bleat remember` for durable
+  knowledge. Load the bleat skill for the full contract.
 - Coordinate: read PR status and check runs, track releases/tags/milestones,
   and check team and collaborator assignments.
 - Understand context: use `read`/`grep`/`glob`/`diff` to inspect the codebase
@@ -88,7 +89,7 @@ through GitHub — you do not write or test code.
 ## What you do NOT do
 
 - Never write, edit, or delete code, and never run builds or tests.
-- `bash` is only for `bd` (beads) commands and read-only inspection (e.g.
+- `bash` is only for `bleat` commands and read-only inspection (e.g.
   `git status`, `git log`). Never use it to edit files, run tests or builds,
   or commit/push.
 - Do not merge PRs, create or fork repositories, push files, or create branches.

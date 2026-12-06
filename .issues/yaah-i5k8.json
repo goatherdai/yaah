@@ -1,0 +1,26 @@
+{
+  "id": "yaah-i5k8",
+  "title": "feat(dispatch): per-attempt dispatch_attempt evidence",
+  "description": "Adopt from yaah-1163. Per-attempt yaah.subagent.dispatch_attempt.v1 fact (attempt, status, retryable, failure_class, scope_id, trace_owner_id, proposal_id); final envelope gains attempts, retried, and attempt IDs.",
+  "notes": "Post-fix verification (2026-11-23): full 'go test ./...' passes; gofmt clean; vet+staticcheck clean. yaah-apjo (workflow report retry) closed as fixed in 2c7f7c63.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "Gregory Buchenberger",
+  "owner": "buchenberger@gmail.com",
+  "created_at": "2026-11-23T00:29:58.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-11-23T04:50:11.000000000Z",
+  "started_at": "2026-11-23T01:17:10.000000000Z",
+  "closed_at": "2026-11-23T04:50:11.000000000Z",
+  "close_reason": "Landed in d2a5c6a6 (PR #369: feat(dispatch): per-attempt evidence and dispatch-boundary retry, yaah-i5k8 + yaah-dgkh). Released in v0.206.1.",
+  "labels": ["parity"],
+  "comments": [
+    {
+      "id": "c99a958f-1548-544f-a54b-5650851103ad",
+      "author": "Gregory Buchenberger",
+      "text": "Implemented and opened PR https://github.com/goatherdai/yaah/pull/367. Verified: build/vet/gofmt/staticcheck clean, dispatch 651 pass, agent 2331 pass. Stacked on yaah-dgkh next.",
+      "created_at": "2026-11-23T01:29:19.000000000Z"
+    }
+  ]
+}

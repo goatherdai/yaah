@@ -1,0 +1,20 @@
+{
+  "id": "yaah-gtka.6",
+  "title": "Pin staticcheck version repo-wide in CI (root + desktop jobs)",
+  "description": "Both CI jobs run 'go run honnef.co/go/tools/cmd/staticcheck@latest ./...' (root matrix and the desktop job added in PR #679), which makes the gate non-reproducible: a future staticcheck release can change findings or require a newer Go and break CI unexpectedly. Pin one shared staticcheck version for both jobs and update it deliberately. Surfaced by Robin review on PR #679 (comment 4814420970); kept out of that PR because a desktop-only pin would diverge from the root job's existing pattern.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "chore",
+  "owner": "buchenberg@users.noreply.github.com",
+  "created_at": "2026-12-06T08:07:38.000000000Z",
+  "created_by": "Gregory Buchenberger",
+  "updated_at": "2026-12-06T08:07:38.000000000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-12-06T08:07:38.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-gtka",
+      "type": "parent"
+    }
+  ]
+}

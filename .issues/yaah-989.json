@@ -1,0 +1,21 @@
+{
+  "id": "yaah-989",
+  "title": "serve: per-caller session registry replacing the single serveState.sess (Phase A2)",
+  "description": "Problem: cmd/yaah/serve.go keeps exactly one agentSession (serveState.sess) behind st.mu, and prompt/traces/status/steer/compact all operate on it. Every caller shares one transcript, and runHeadless additionally takes the session run gate, so a second caller queues behind the first. Agent-as-a-tool only works for one client at a time.\n\nWork:\n\n1. Replace serveState's ownership of \"the session\" with a registry: map[handle]*agentSession plus a lifecycle policy (idle TTL, explicit close, max count). 2. The handle is server-minted and passed as an ordinary tool argument (the SEP-2567 pattern). Do NOT take it from Mcp-Session-Id — that header is gone in the MCP 2026-07-28 revision and must not become a dependency of the A2A mapping in B1. 3. Keep the handle → yaah conversation id mapping durable (the memory DB already has a stable session id) so a restart can re-attach, or answer a typed unknown-handle error instead of silently starting a fresh conversation. 4. Back-compat: a call with no handle behaves like today (single default session), so existing clients and the MCP hot-reload dev loop keep working. 5. Per-session token counters move into the session record; `status` reports the session it was asked about.\n\nParallelizable with A1 if the registry lands first, but A3 needs both.\n\nAcceptance:\n- two handles hold independent transcripts and message counts\n- a third call is not blocked by a long run on another handle\n- expiry/close of one handle leaves the others untouched\n- restart + same handle either re-attaches to the stored conversation or returns\na typed unknown-handle error (never a silent new conversation)\n- no behaviour change for a caller that passes no handle",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-11-11T02:17:20.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:12:06.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/149",
+  "labels": ["a2a","mcp","protocol","serve"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:11:14.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-890",
+      "type": "parent"
+    }
+  ]
+}

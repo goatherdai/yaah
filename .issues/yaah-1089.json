@@ -1,0 +1,21 @@
+{
+  "id": "yaah-1089",
+  "title": "background_process start failure returns nil error — failed launch reported as a successful tool call",
+  "description": "internal/tools/background_process.go (~:61-67): when Manager.Start fails, start alone returns fmt.Sprintf(\"Failed to start process: %v\", err), nil — every other action in the file returns a real Go error. The tool-result contract sees error==nil so approvals/telemetry record success for a process that never launched; Info is discarded too so the model cannot report a process id.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "created_at": "2026-11-11T02:20:16.000000000Z",
+  "created_by": "buchenberg",
+  "updated_at": "2026-11-18T22:10:07.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/59",
+  "labels": ["silent-failure","tool-audit"],
+  "dependencies": [
+    {
+      "created_at": "2026-11-26T21:10:19.000000000Z",
+      "created_by": "Gregory Buchenberger",
+      "depends_on_id": "yaah-1238",
+      "type": "parent"
+    }
+  ]
+}
