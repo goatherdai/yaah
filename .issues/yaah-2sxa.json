@@ -1,0 +1,11 @@
+{
+  "id": "yaah-2sxa",
+  "title": "Dispatch basis capture sweeps .yaah-scratch/ (seeded GOMODCACHE) into the sealed proposal diff",
+  "description": "Observed 2026-12-06 (bleat M6 dispatch, qwen4-max): shared GOMODCACHE is unwritable in dispatch worktree sandboxes, so the developer seeded .yaah-scratch/gomodcache and built with GOMODCACHE=$PWD/.yaah-scratch/gomodcache. The dispatch basis capture (git add -A into scratch index) then swept the ENTIRE vendored module cache into the proposal: sealed diff hit the 1 MiB cap with hundreds of third-party files (jwt/go-cmp/jsonschema-go incl. testdata PEM keys), burying ~20 real deliverables and making review_panel refuse (over prompt budget). Same family as yaah-w4vy (capture vs nested git repos). FIX SHAPE: basis capture and seal-diff must exclude harness scratch paths (.yaah-scratch/, .yaah/ worktree internals) — or the sandbox must provide a writable module cache OUTSIDE the captured tree. Repro: any dispatch that seeds a local GOMODCACHE under .yaah-scratch. Workaround used: proposal continue with instructions to rm -rf the scratch cache and rebuild against the shared cache.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "created_at": "2026-12-06T20:42:19.088093095Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-06T20:42:19.088093095Z"
+}

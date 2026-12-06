@@ -8,7 +8,7 @@
   "assignee": "greg",
   "created_at": "2026-12-06T20:04:31.022660434Z",
   "created_by": "greg",
-  "updated_at": "2026-12-06T20:11:33.397174055Z",
+  "updated_at": "2026-12-06T20:15:58.005000594Z",
   "started_at": "2026-12-06T20:11:33.351286273Z",
   "comments": [
     {
@@ -16,6 +16,12 @@
       "author": "greg",
       "text": "Cutover executed on PR branch: 0beb8998 (.issues live store + bleat skill, 680 files) and 4b625d2e (beads teardown: tracked .beads removed, hooks unset, AGENTS/CLAUDE/project-manager/.gitignore switched to bleat, dead skills removed). Dolt store backed up to .scratch/beads-backup-*.tar.gz (173MB) before deletion. Pushing to re-trigger CI.",
       "created_at": "2026-12-06T20:11:33.397173875Z"
+    },
+    {
+      "id": "a1882673-d2cb-466b-bb87-12fb7d95198e",
+      "author": "greg",
+      "text": "Workflow port landed: dev-issue + pr-from-issue (renamed from pr-from-bead) now drive bleat; tests follow the rename, all suites green. Billy working-name sweep also landed (91210644): plan, migrated issue text, and role terminology now say bleat; billy-e73-style pointers rewritten to the bleat repo's actual migrated ids (bleat-e73 etc). Remaining: CI green on new head, Robin disposition, merge.",
+      "created_at": "2026-12-06T20:15:58.005000374Z"
     }
   ]
 }

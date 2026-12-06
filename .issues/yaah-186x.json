@@ -1,0 +1,11 @@
+{
+  "id": "yaah-186x",
+  "title": "bash dangerous-pattern guard false-positives on the power-off verb inside test names and issue titles",
+  "description": "Observed 2026-12-06 twice in one session: (1) a dispatch bash guard refused a go command whose -run filter contained TestRunDataThenEOFClean... (the system power-off verb as a substring); (2) the ORCHESTRATOR's own bash call was refused for 'bleat create' because the issue TITLE quoted that verb — pattern matched on verb bleat, proving the deny-list scans the whole command string, not command position. Harmless substrings in test selectors, titles, and prose block legitimate calls. Remedy shape: anchor power verbs to command position (verb itself, or after sudo/systemctl), not substring-anywhere; or exempt quoted arguments. Workarounds used: go_test tool; rewording the title.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "created_at": "2026-12-06T21:17:45.730510512Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-06T21:17:45.730510512Z"
+}
