@@ -71,9 +71,35 @@ jobs:
           go-version: '1.26'
           cache: true
 
+      - name: setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # The Wails shell needs cgo and webkit headers on Linux: both the
+      # default GTK4 backend (webkitgtk-6.0) and the gtk3-tag fallback
+      # (webkit2gtk-4.1) are compiled so either path stays green.
+      - name: install webkit system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev libglib2.0-dev
+
+      - name: build frontend
+        working-directory: desktop/frontend
+        run: |
+          npm ci
+          npm run build
+
       - name: go vet
         working-directory: desktop
         run: go vet ./...
+
+      - name: go build (gtk4 default + gtk3 fallback)
+        working-directory: desktop
+        run: |
+          go build ./...
+          go build -tags gtk3 ./...
 
       - name: windows cross-compile (proc_windows.go)
         working-directory: desktop
@@ -88,6 +114,4 @@ jobs:
       - name: go test
         working-directory: desktop
         run: go test -shuffle=on ./...
-        env:
-          CGO_ENABLED: '0'
 

@@ -291,6 +291,39 @@ func TestWorkspaceService_streamDeathFailsPendingCall(t *testing.T) {
 	}
 }
 
+func TestWorkspaceService_restartAfterDeath(t *testing.T) {
+	// A crashed sidecar leaves a stale map entry; Start under the same
+	// workspace ID must reap it instead of wedging the workspace.
+	svc := startMode(t, "die", "ws-restart")
+
+	// Kill it mid-call and wait for the death to be observed.
+	ctx, cancel := context.WithTimeout(context.Background(), handshakeTimeout)
+	defer cancel()
+	_, err := svc.Call(ctx, "ws-restart", "yaah/die", nil)
+	if err == nil {
+		t.Fatal("die call succeeded")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for svc.Running("ws-restart") {
+		if time.Now().After(deadline) {
+			t.Fatal("sidecar never died")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// Restart under the same ID: the stale entry is reaped, the fresh
+	// sidecar handshakes, and a clean Stop finishes.
+	if err := svc.Start(context.Background(), "ws-restart", t.TempDir(), fakeSidecarBin(t)); err != nil {
+		t.Fatalf("restart after death: %v", err)
+	}
+	if !svc.Running("ws-restart") {
+		t.Fatal("restarted sidecar not running")
+	}
+	if err := svc.Stop("ws-restart"); err != nil {
+		t.Fatalf("Stop after restart: %v", err)
+	}
+}
+
 func TestWorkspaceService_responseThenEOFRace(t *testing.T) {
 	// Regression: a response delivered immediately before EOF used to
 	// deadlock failPending against the pending-call channel while
