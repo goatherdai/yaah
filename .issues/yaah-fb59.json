@@ -2,10 +2,12 @@
   "id": "yaah-fb59",
   "title": "runner: TestCreateRootScope_LocalAndIsolated assumes t.TempDir() is not a repository — inverts in every dispatch worktree",
   "description": "Found during PR #698 verification (2026-12-07): a golang-tester subagent reported TestCreateRootScope_LocalAndIsolated among 9 failures in an isolated dispatch world; all 9 passed in the real workspace.\n\nProblem: internal/agent/runner/scope_tree_test.go:86-91 creates nonGit := t.TempDir() and asserts CreateRootScope demotes it to a pure-causal root (probe.Sandbox() == nil). The premise — a fresh temp dir is not inside a git repository — is environment-dependent: internal/agent/runner/scope.go:128-135 (NewLocalGitSandbox(repoPath).Capture) resolves the nearest enclosing repository. In a yaah dispatch world TMPDIR is redirected into <worktree>/.yaah-scratch/tmp BY DESIGN (internal/tools/confinement.go:43-45, one writable root), so the fixture IS inside a repo, capture succeeds, and the assertion inverts.\n\nAcceptance: the test passes with TMPDIR both inside and outside a git repository AND still genuinely asserts the capture-probe demotion (skip-with-reason leaves it untested exactly where sub-agents run). Suggested fix: make the non-repo premise hold by construction — e.g. put a .git FILE with invalid content in the fixture so capture fails deterministically, following the repo's own GIT_CEILING_DIRECTORIES precedent (internal/tools/substrate/workspace_bootstrap_test.go:158-160). Sweep sibling internal/agent/runner tests for the same t.TempDir()-as-non-repo premise.\n\nClass: yaah-elz5 (dispatch worlds: standard marker/skip-list for sandbox-hostile tests, epic yaah-waxn); siblings yaah-18m6 (workflow_list/discover tests), yaah-zdwa (TestHostChangedPaths). This instance was previously untracked.",
-  "status": "open",
+  "status": "closed",
   "priority": 2,
   "issue_type": "task",
   "created_at": "2026-12-07T00:47:00.049278676Z",
   "created_by": "greg",
-  "updated_at": "2026-12-07T00:47:00.049278676Z"
+  "updated_at": "2026-12-07T01:40:22.728607918Z",
+  "closed_at": "2026-12-07T01:40:22.728607918Z",
+  "close_reason": "Fixed and merged in PR #700 (ad6dd0cb): output: report on golang-tester/checker roles, evidence-discipline rules, broken-.git fixture makes TestCreateRootScope's non-repo premise hold by construction in dispatch worlds. review_panel PASS, CI green."
 }
