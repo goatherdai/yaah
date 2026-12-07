@@ -216,19 +216,9 @@ func (t *App) HandleEvent(event agent.Event) {
 			t.restoreActivity()
 			// One row, one seal: the same block the start opened settles
 			// here, carrying only the honest outcome (no percentages, no
-			// before/after token arithmetic).
-			state, tag := toolblock.Done, "context compacted"
-			if e.OldMsgCount == 0 {
-				tag = "context unchanged"
-				if e.IneffectiveNote != "" {
-					tag = e.IneffectiveNote
-				}
-			} else if e.Method != "" {
-				tag = "context compacted (" + e.Method + ")"
-			}
-			if e.Summary == "" && e.IneffectiveNote != "" && e.OldMsgCount != 0 {
-				tag = e.IneffectiveNote
-			}
+			// before/after token arithmetic) — the shared event ladder
+			// owns the tag wording (yaah-2q0c).
+			state, tag := toolblock.Done, e.HonestDoneLine()
 			sealed := t.tr.SettleTool("compact", transcript.ToolEnd{Summary: tag})
 			if sealed != transcript.Settled {
 				// A done with no start in view (manual or dropped update):

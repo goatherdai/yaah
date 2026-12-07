@@ -116,6 +116,30 @@ func countCompactRows(t *testing.T, ui *App) int {
 	}
 }
 
+// TestCompaction_TagMatchesSharedLadder pins yaah-2q0c: the sealed compact
+// row's tag is the shared event ladder (agent.CompactionDoneEvent.
+// HonestDoneLine) rendered by the proxy, not a local re-spelling — the
+// event itself is the oracle, so a ladder change lands in one place and
+// fails here until the TUI picks it up.
+func TestCompaction_TagMatchesSharedLadder(t *testing.T) {
+	events := []*agent.CompactionDoneEvent{
+		{Method: "skipped", BeforeTokens: 1000, AfterTokens: 1000},
+		{Method: "skipped", IneffectiveNote: "nothing to summarize — conversation fits the preserve budget"},
+		{Method: "trim", BeforeTokens: 1000, AfterTokens: 1000, IneffectiveNote: "summarization failed (placeholder); trim dropped nothing"},
+		{Method: "trim", OldMsgCount: 4, IneffectiveNote: "summarization failed (timeout); old messages trimmed"},
+		{Method: "trim", OldMsgCount: 4},
+		{Method: "single", OldMsgCount: 3, Summary: "the summary body"},
+		{Method: "chunked", OldMsgCount: 9, Summary: "body", IneffectiveNote: "provider cooling down"},
+		{OldMsgCount: 3},
+	}
+	for _, ev := range events {
+		ui := newPendingUI(t)
+		ui.HandleEvent(ev)
+		painted := waitPainted(t, ui, ev.HonestDoneLine())
+		assertNoBogusCompactionStats(t, painted)
+	}
+}
+
 // TestCompaction_KeepsScrollbackAndRendersOneToolRow pins the whole contract
 // on the automatic path: started opens one themable toolblock, done seals
 // that same row with the compact icon, and the summary is ordinary output.
@@ -195,7 +219,7 @@ func TestCompaction_ManualAndAutoShareToolRenderer(t *testing.T) {
 	ui := newPendingUI(t)
 
 	ui.handleControlMsg(&control.CompactionSummary{
-		Summary: "manual summary body", Method: "single", Before: 1000, After: 400,
+		Summary: "manual summary body", Method: "single",
 	})
 	ui.HandleEvent(&agent.CompactionDoneEvent{
 		BeforeTokens: 1000, AfterTokens: 400, Method: "single", SavingsPct: 0.6, ElapsedSeconds: 1.5,

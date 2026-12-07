@@ -338,6 +338,39 @@ func TestSSEView_ToolFramesCarryTheSessionKey(t *testing.T) {
 	}
 }
 
+// TestSSEView_CompactionLineMatchesSharedLadder pins yaah-2q0c: the web
+// surface speaks the shared event ladder (agent.CompactionDoneEvent.
+// HonestDoneLine) — skipped/no-op passes as one honest ctrl.status line,
+// effective passes as the ctrl.compaction card header — not a local
+// re-spelling; the event itself is the oracle.
+func TestSSEView_CompactionLineMatchesSharedLadder(t *testing.T) {
+	events := []*agent.CompactionDoneEvent{
+		{Method: "skipped", BeforeTokens: 1000, AfterTokens: 1000},
+		{Method: "skipped", IneffectiveNote: "nothing to summarize — conversation fits the preserve budget"},
+		{Method: "trim", OldMsgCount: 4, IneffectiveNote: "summarization failed (timeout); old messages trimmed"},
+		{Method: "trim", OldMsgCount: 4},
+		{Method: "single", OldMsgCount: 3, Summary: "## Earlier discussion"},
+		{Method: "chunked", OldMsgCount: 9, Summary: "body", IneffectiveNote: "provider cooling down"},
+		{OldMsgCount: 3},
+	}
+	for _, ev := range events {
+		buf := newSyncBuffer()
+		v := &sseView{w: buf}
+		v.HandleEvent(ev)
+		frames := buf.String()
+		wantFrame := `"type":"ctrl.compaction"`
+		if ev.OldMsgCount == 0 {
+			wantFrame = `"type":"ctrl.status"`
+		}
+		if !strings.Contains(frames, wantFrame) {
+			t.Fatalf("event %+v: frames missing %s: %s", ev, wantFrame, frames)
+		}
+		if !strings.Contains(frames, ev.HonestDoneLine()) {
+			t.Errorf("event %+v: frames = %s, want the shared ladder line %q", ev, frames, ev.HonestDoneLine())
+		}
+	}
+}
+
 // TestSSEView_CompactionCarriesHonestSignals pins yaah-28md on the web
 // surface: started is one plain "Compacting…" status (no before/after
 // arithmetic), the automatic path sends the same honest ctrl.compaction
@@ -393,11 +426,15 @@ func TestSSEView_CompactionCarriesHonestSignals(t *testing.T) {
 		if !strings.Contains(frames, `"type":"ctrl.compaction"`) {
 			t.Fatalf("effective trim pass must send the compaction card: %s", frames)
 		}
-		if !strings.Contains(frames, "context compacted (trim)") || !strings.Contains(frames, "summarization failed (timeout)") {
-			t.Fatalf("card = %s, want the honest header and note", frames)
+		// The shared event ladder (HonestDoneLine) makes the note the honest
+		// line for a trim fallback with no summary: the card is the note
+		// alone — matching the terminal/ACP/TUI renders — not a "context
+		// compacted (trim)" header with the note replacing a suffix.
+		if !strings.Contains(frames, "summarization failed (timeout); old messages trimmed") {
+			t.Fatalf("card = %s, want the honest note as the card's line", frames)
 		}
-		if strings.Contains(frames, "no summary produced") {
-			t.Fatalf("card = %s, the note should replace the no-summary suffix", frames)
+		if strings.Contains(frames, "context compacted (trim)") || strings.Contains(frames, "no summary produced") {
+			t.Fatalf("card = %s, want the note to replace both the header and the no-summary suffix", frames)
 		}
 	})
 	t.Run("skipped and no-op passes stay status lines", func(t *testing.T) {

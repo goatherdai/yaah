@@ -148,3 +148,25 @@ func TestTerminalView_CompactionDoneSummary(t *testing.T) {
 		assertNoCompactionStats(t, got)
 	})
 }
+
+// TestTerminalView_CompactionLineMatchesSharedLadder pins yaah-2q0c: the
+// REPL done line is the shared event ladder (agent.CompactionDoneEvent.
+// HonestDoneLine) rendered dim, not a local re-spelling — for every ladder
+// case the printed line is exactly what the event itself computes.
+func TestTerminalView_CompactionLineMatchesSharedLadder(t *testing.T) {
+	events := []*agent.CompactionDoneEvent{
+		{Method: "skipped", BeforeTokens: 1000, AfterTokens: 1000},
+		{Method: "skipped", IneffectiveNote: "nothing to summarize — conversation fits the preserve budget"},
+		{Method: "trim", OldMsgCount: 4, IneffectiveNote: "summarization failed (timeout); old messages trimmed"},
+		{Method: "trim", OldMsgCount: 4},
+		{Method: "single", OldMsgCount: 3, Summary: "the fix landed"},
+		{Method: "chunked", OldMsgCount: 9, Summary: "body", IneffectiveNote: "provider cooling down"},
+		{OldMsgCount: 3},
+	}
+	for _, ev := range events {
+		got := renderTerminalEvent(t, ev)
+		if !strings.Contains(got, ev.HonestDoneLine()) {
+			t.Errorf("event %+v: output = %q, want the shared ladder line %q", ev, got, ev.HonestDoneLine())
+		}
+	}
+}

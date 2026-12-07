@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/goatherdai/yaah/internal/tui/lolcat"
 	"github.com/navidys/tvxwidgets"
@@ -283,8 +284,9 @@ func (r *Row) stateLabel() string {
 		}
 		return "Sub-agent"
 	case Compacting:
-		// No gauge, no detail: "Compacting…" (yaah-auc6).
-		return "Compacting…"
+		// No gauge, no detail: the shared Compacting label (yaah-auc6,
+		// yaah-2q0c).
+		return control.CompactingNotice
 	case Approving:
 		return "Awaiting approval…"
 	case Asking:

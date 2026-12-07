@@ -109,9 +109,6 @@ func TestHandleControlMsg_CompactionSummary(t *testing.T) {
 	ui.handleControlMsg(&control.CompactionSummary{
 		Summary: "## Goal\n- address review comments\n\n## Done\n- landed the replay knob",
 		Method:  "single",
-		Before:  90000,
-		After:   6000,
-		Window:  200000,
 	})
 
 	if ui.tr.Len() != before+2 {
@@ -140,7 +137,7 @@ func TestHandleControlMsg_CompactionSummary(t *testing.T) {
 
 	// Empty summary: still exactly one tool row, no second render.
 	before2 := ui.tr.Len()
-	ui.handleControlMsg(&control.CompactionSummary{Method: "trim", Before: 6000, After: 5000, Window: 200000})
+	ui.handleControlMsg(&control.CompactionSummary{Method: "trim"})
 	if got := ui.tr.Len() - before2; got != 1 {
 		t.Errorf("empty-summary pass added %d items, want 1 (tool row only)", got)
 	}
