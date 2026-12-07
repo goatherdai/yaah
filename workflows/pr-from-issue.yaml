@@ -321,6 +321,10 @@ spec:
         3. `git push -u origin <branch>`.
         4. `gh pr create --base main --head <branch> --title "<conventional
            title>" --body "<summary, issue id, validation performed>"`.
+        bleat mutations auto-commit `.issues/` (topic `bleat: <verb> <id>`);
+        a tracker commit made while on the branch rides the push, provided
+        it lands before the push; a mutation after it needs its own push or
+        `bleat sync --push`.
         Do NOT merge the PR, do NOT close the issue, and do not touch any
         unrelated staged files. Return ONLY the resulting PR URL.
 
@@ -423,6 +427,10 @@ spec:
         3. `git push -u origin <branch>`.
         4. `gh pr create --base main --head <branch> --title "<conventional
            title>" --body "<summary, issue id, validation performed>"`.
+        bleat mutations auto-commit `.issues/` (topic `bleat: <verb> <id>`);
+        a tracker commit made while on the branch rides the push, provided
+        it lands before the push; a mutation after it needs its own push or
+        `bleat sync --push`.
         Do NOT merge the PR, do NOT close the issue, and do not touch any
         unrelated staged files. Return ONLY the resulting PR URL.
 

@@ -16,9 +16,14 @@
 #  logs and JSONL ledgers" — self-contained, stdlib-only, testable.)
 #
 # Honesty notes, so nobody has to rediscover them:
-# - The workflow lands changes on the tree but does NOT commit, push, close
-#   the issue, or open a PR. Those stay human/agent decisions after `report`
-#   (conservative git policy).
+# - The workflow lands changes on the tree but does NOT commit code, push,
+#   close the issue, or open a PR. Those stay human/agent decisions after
+#   `report` (conservative git policy). Under bleat commit-on-write, a
+#   mutation run afterwards — e.g. `bleat close` — makes its own `.issues/`
+#   commit (topic `bleat: <verb> <id>`); a mutation made DURING the run
+#   would likewise auto-commit `.issues/` in the proposal workspace, or
+#   fail where git writes are denied; the workflow itself still commits
+#   no code and pushes nothing.
 # - Params feed templates only, never graph bounds (max_iterations is a
 #   literal by design).
 # - `continue_from` is not used in the repair round: a proposal settles exactly
@@ -211,5 +216,6 @@ spec:
       value: |
         Issue {{ params.issue }}: landed {{ steps.land.output.settled }} proposal(s);
         repair (one bounded round): {{ steps.recheck.output }}.
-        Still human: review the diff, close the issue with evidence (bleat close <id>
-        --reason "..."), commit and push only on request.
+        Still human: review the diff, close the issue with evidence (bleat
+        close <id> --reason "..." — the close auto-commits .issues/), and
+        commit code and push only on request.

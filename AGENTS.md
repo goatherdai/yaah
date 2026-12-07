@@ -285,6 +285,7 @@ bleat ready --json                 # available work
 bleat show <id> --json             # details (includes comments)
 bleat update <id> --claim --json   # claim work
 bleat close <id> --reason "..." --json   # complete work
+bleat sync --push --json           # propagate the store (also --pull/--all, --remote, --dry-run)
 ```
 
 Rules:
@@ -292,8 +293,19 @@ Rules:
 - Use `bleat` for all task tracking. Do not create markdown TODO lists or
   use TodoWrite/TaskCreate.
 - Use `bleat remember` for durable knowledge; do not create MEMORY.md files.
-- Conservative git policy by default: do not commit or push unless the
-  user asks.
+- Commit-on-write: every issue mutation (create/update/claim/close/reopen/
+  comment/note/dep/import) commits `.issues/` automatically (topic
+  `bleat: <verb> …`; requires a git user.name/user.email). The issue file
+  is written before the commit, so a refused or missing-identity commit
+  exits 1 with the mutation already applied — also in worlds where git
+  writes are denied. `remember`/`forget` and `bleat github push` do not
+  commit. Use `bleat sync --push|--pull|--all` to propagate the store
+  across clones and machines (non-fast-forward → fetch/rebase/retry); a
+  store outside a git worktree stays file-only.
+- Conservative git policy by default: do not commit or push (including
+  `bleat sync --push`/`--all`) unless the user asks. That governs manual commits
+  and pushes; bleat's automatic `.issues/` tracker commits above are
+  exempt.
 - The former bd/beads tracker was migrated losslessly and removed
   (2026-12-06); do not run `bd` in this repo. History lives in git.
 
