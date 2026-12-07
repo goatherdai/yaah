@@ -356,29 +356,32 @@ func (v *sseView) HandleEvent(evt agent.Event) {
 		// One plain busy status: compaction is running. No before/after
 		// token arithmetic — the target numbers described a pre-pass
 		// estimate, not an outcome (yaah-auc6, yaah-28md).
-		we = sseWireEvent{Type: "ctrl.status", Text: "Compacting…"}
+		we = sseWireEvent{Type: "ctrl.status", Text: control.CompactingNotice}
 	case *agent.CompactionDoneEvent:
 		if e.OldMsgCount == 0 {
 			// Skipped/no-op pass: history unchanged upstream — one honest
-			// line, no compaction claim (yaah-i19k).
-			text := "context unchanged"
-			if e.IneffectiveNote != "" {
-				text = e.IneffectiveNote
-			}
-			we = sseWireEvent{Type: "ctrl.status", Text: text}
+			// line, no compaction claim (yaah-i19k). The shared event
+			// ladder owns the wording (yaah-2q0c).
+			we = sseWireEvent{Type: "ctrl.status", Text: e.HonestDoneLine()}
 		} else {
 			// The automatic path uses the same honest card the manual
-			// :compact path below sends: which path ran, then the compacted
-			// context as normal output. No percentages, no savings/elapsed
-			// detail line (yaah-28md).
-			card := &control.CompactionSummary{Method: e.Method}
-			block := card.Header()
-			switch {
-			case e.Summary != "":
+			// :compact path below sends: which path ran (the shared event
+			// ladder, yaah-2q0c), then the compacted context as normal
+			// output. No percentages, no savings/elapsed detail line
+			// (yaah-28md).
+			block := e.HonestDoneLine()
+			if e.Summary != "" {
 				block += "\n\n" + e.Summary
-			case e.IneffectiveNote != "":
-				block += "\n\n" + e.IneffectiveNote
-			default:
+				if e.IneffectiveNote != "" {
+					// The pass's own caveat note (e.g. a cooldown notice)
+					// rides after the summary rather than being dropped
+					// with it (yaah-2q0c).
+					block += "\n\n" + e.IneffectiveNote
+				}
+			} else if e.IneffectiveNote == "" {
+				// A summarizing pass produced neither summary nor note:
+				// the honest card suffix. (A note with no summary already
+				// IS the line — appending it again would double it.)
 				block += control.NoSummaryNote
 			}
 			we = sseWireEvent{Type: "ctrl.compaction", Text: block}

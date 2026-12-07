@@ -513,8 +513,11 @@ Or the generic stdio client loop (any language; one JSON object per line):
   `clientCapabilities.session.compaction`, live compaction is sent as
   ID-addressed `compaction_update` /
   `compaction_summary_chunk` updates on `session/update`; the summary chunk
-  carries the pass's real compaction summary, and a pass that produced no
-  summary carries the honest failure note instead — never a stats line —
+  carries the pass's real compaction summary (with any caveat note the pass
+  attached riding after it), a pass that changed nothing carries the shared
+  honest done-line ("context unchanged", or the pass's note), and a pass
+  that summarized messages but produced neither summary nor note carries
+  "no summary produced" — never a stats line —
   while the completed update's `_meta` carries the structured tally. Without
   that capability, compaction degrades to plain text message chunks: one
   honest `[Compacting…]` line on start, then a bracketed completion line

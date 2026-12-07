@@ -142,11 +142,9 @@ func (t *App) handleControlMsg(msg control.Msg) {
 		// — the summary is never persisted as a chat message.
 		t.flushPendingTokens()
 		tb := toolblock.New("compact", "compact", "", t.Theme)
-		tag := "context compacted"
-		if m.Method != "" {
-			tag += " (" + m.Method + ")"
-		}
-		tb.SealState(toolblock.Done, tag, "", 0)
+		// m.Header is the one owner of the compacted wording (yaah-2q0c):
+		// re-spelling it here made this the third copy of the ladder.
+		tb.SealState(toolblock.Done, m.Header(), "", 0)
 		t.tr.Append(transcript.ToolItem(tb))
 		if m.Summary != "" {
 			t.tr.Append(transcript.MarkdownItem(m.Summary))

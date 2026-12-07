@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/agent"
+	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -107,49 +108,45 @@ func (v *View) currentCompactionID(sessionID string) string {
 // compaction_summary_chunk's content blocks ARE the compaction's summary
 // (see CompactionSummaryChunk), so a pass that produced one streams that
 // text verbatim — the stats line standing in for it was the bug
-// (yaah-eb3l). A pass with no summary — the heuristic trim fallback, or a
-// pass that dropped nothing — carries the honest failure note instead of a
-// stats line (yaah-28md): the start event already opened the card (start
-// and done are a must-deliver pair), so the chunk must still carry content
-// to close it with.
+// (yaah-eb3l) — with the pass's own caveat note (e.g. a cooldown notice)
+// riding after it rather than being dropped (yaah-2q0c). The start event
+// already opened the card (start and done are a must-deliver pair), so a
+// pass with no summary must still carry content to close it with: the
+// shared honest done-line when the pass changed nothing (a skipped pass
+// used to say "no summary produced", a state no producer reaches —
+// yaah-2q0c), the honest failure note for the heuristic trim fallback, and
+// the bare no-summary note only where a summarizing pass genuinely
+// produced neither summary nor note.
 func compactionCardBody(e *agent.CompactionDoneEvent) string {
-	if e.Summary != "" {
-		return e.Summary
-	}
-	if e.IneffectiveNote != "" {
-		return e.IneffectiveNote
-	}
-	return "no summary produced"
-}
-
-// compactionDoneLine is the honest one-line completion signal for a
-// finished compaction: which path ran, or why nothing changed. No token
-// arithmetic, no percentages, no savings/elapsed — matching the TUI's
-// yaah-auc6 contract on every surface (yaah-28md).
-func compactionDoneLine(e *agent.CompactionDoneEvent) string {
-	if e.OldMsgCount == 0 {
+	if e.Summary == "" {
+		if e.OldMsgCount == 0 {
+			return e.HonestDoneLine()
+		}
 		if e.IneffectiveNote != "" {
 			return e.IneffectiveNote
 		}
-		return "context unchanged"
+		return control.NoSummaryText
 	}
-	if e.Summary == "" && e.IneffectiveNote != "" {
-		// Trim fallback with no summary: the note is the honest line.
-		return e.IneffectiveNote
+	if e.IneffectiveNote != "" {
+		return e.Summary + "\n\n" + e.IneffectiveNote
 	}
-	if e.Method == "" {
-		return "context compacted"
-	}
-	return "context compacted (" + e.Method + ")"
+	return e.Summary
 }
 
 // compactionFallbackBody renders the done event for a client without the
-// compaction capability: one honest completion line, then the compacted
-// context as ordinary message output when the pass produced one.
+// compaction capability: one honest completion line (the shared event
+// ladder, yaah-2q0c), then the compacted context as ordinary message
+// output when the pass produced one. The pass's own caveat note (e.g. a
+// cooldown notice) rides after the summary rather than being dropped —
+// the same body the card path streams (yaah-2q0c). A note with no summary
+// already IS the ladder line, so it is not appended again.
 func compactionFallbackBody(e *agent.CompactionDoneEvent) string {
-	body := "[" + compactionDoneLine(e) + "]"
+	body := "[" + e.HonestDoneLine() + "]"
 	if e.Summary != "" {
 		body += "\n\n" + e.Summary
+		if e.IneffectiveNote != "" {
+			body += "\n\n" + e.IneffectiveNote
+		}
 	}
 	return body
 }
@@ -384,7 +381,7 @@ func (v *View) SendTo(sessionID string, send updateSender, evt agent.Event) {
 				SessionUpdate: UpdateCompaction,
 				CompactionID:  v.claimCompactionID(sessionID),
 				Status:        CompactionInProgress,
-				Summary:       []ContentBlock{textContent("Compacting…")},
+				Summary:       []ContentBlock{textContent(control.CompactingNotice)},
 				Meta: map[string]any{
 					"beforeTokens": e.BeforeTokens,
 					"targetTokens": e.TargetTokens,
@@ -395,7 +392,7 @@ func (v *View) SendTo(sessionID string, send updateSender, evt agent.Event) {
 		}
 		send(sessionID, ChunkUpdate{
 			SessionUpdate: UpdateAgentMessageChunk,
-			Content:       textContent("[Compacting…]"),
+			Content:       textContent("[" + control.CompactingNotice + "]"),
 		})
 	case *agent.CompactionDoneEvent:
 		// Capability-gated like the start event: with it, the real compacted

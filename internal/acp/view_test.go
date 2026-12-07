@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/agent"
+	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/todo"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -550,7 +551,17 @@ func TestView_compactionSummaryFallsBackToHonestNote(t *testing.T) {
 			ev: &agent.CompactionDoneEvent{
 				BeforeTokens: 1000, AfterTokens: 600, Method: "trim", OldMsgCount: 4,
 			},
-			want: "no summary produced",
+			want: control.NoSummaryText,
+		},
+		{
+			// yaah-2q0c: a skipped pass with no note carries the shared honest
+			// done-line like every other surface, not the no-summary note —
+			// "no summary produced" described a state no producer reaches.
+			name: "skipped pass claims nothing",
+			ev: &agent.CompactionDoneEvent{
+				BeforeTokens: 1000, AfterTokens: 1000, Method: "skipped",
+			},
+			want: "context unchanged",
 		},
 	}
 	for _, tc := range cases {
@@ -573,6 +584,74 @@ func TestView_compactionSummaryFallsBackToHonestNote(t *testing.T) {
 				t.Fatalf("card must still close completed: %v", done)
 			}
 		})
+	}
+}
+
+// TestView_compactionLineMatchesSharedLadder pins yaah-2q0c: the ACP
+// surfaces speak the shared event ladder (agent.CompactionDoneEvent.
+// HonestDoneLine) rather than a local re-spelling — the bracketed
+// fallback line and the chunk's no-summary body are exactly what the
+// event itself computes, and a summary-plus-note chunk keeps both.
+func TestView_compactionLineMatchesSharedLadder(t *testing.T) {
+	events := []*agent.CompactionDoneEvent{
+		{Method: "skipped", BeforeTokens: 10, AfterTokens: 10},
+		{Method: "skipped", IneffectiveNote: "nothing to summarize"},
+		{Method: "trim", OldMsgCount: 4, IneffectiveNote: "summarization failed (timeout); old messages trimmed"},
+		{Method: "trim", OldMsgCount: 4},
+		{Method: "single", OldMsgCount: 3, Summary: "## Earlier discussion"},
+		{Method: "single", OldMsgCount: 3, Summary: "body", IneffectiveNote: "provider cooling down"},
+		{OldMsgCount: 3},
+	}
+	for _, ev := range events {
+		fallback := "[" + ev.HonestDoneLine() + "]"
+		if ev.Summary != "" {
+			fallback += "\n\n" + ev.Summary
+			if ev.IneffectiveNote != "" {
+				// The rider note rides after the summary on the
+				// capability-less fallback too (yaah-2q0c).
+				fallback += "\n\n" + ev.IneffectiveNote
+			}
+		}
+		if got := compactionFallbackBody(ev); got != fallback {
+			t.Errorf("event %+v: fallback body = %q, want the shared ladder line %q", ev, got, fallback)
+		}
+		if ev.Summary != "" {
+			// The summary-verbatim chunk (plus its rider note) is pinned by
+			// TestView_compactionSummaryStreamsRealSummary and the table in
+			// TestView_compactionSummaryFallsBackToHonestNote.
+			want := ev.Summary
+			if ev.IneffectiveNote != "" {
+				want += "\n\n" + ev.IneffectiveNote
+			}
+			if got := compactionCardBody(ev); got != want {
+				t.Errorf("event %+v: chunk body = %q, want the summary with its rider note %q", ev, got, want)
+			}
+			continue
+		}
+		want := ev.HonestDoneLine()
+		if ev.OldMsgCount != 0 && ev.IneffectiveNote == "" {
+			want = control.NoSummaryText
+		}
+		if got := compactionCardBody(ev); got != want {
+			t.Errorf("event %+v: no-summary chunk body = %q, want %q", ev, got, want)
+		}
+	}
+}
+
+// TestCompactionHeaderMatchesSharedLadder pins the manual :compact card
+// header (control.CompactionSummary.Header) in lockstep with the automatic
+// path's shared ladder (agent.CompactionDoneEvent.HonestDoneLine,
+// yaah-2q0c): every method renders the identical line on both paths, so
+// the two owners of the wording cannot drift. Moved here from
+// internal/control so the leaf package need not import internal/agent for
+// the comparison.
+func TestCompactionHeaderMatchesSharedLadder(t *testing.T) {
+	for _, method := range []string{"", "single", "chunked", "trim", "skipped"} {
+		want := (&control.CompactionSummary{Method: method}).Header()
+		ev := &agent.CompactionDoneEvent{Method: method, OldMsgCount: 3}
+		if got := ev.HonestDoneLine(); got != want {
+			t.Errorf("event ladder(method=%q) = %q, want the manual header wording %q", method, got, want)
+		}
 	}
 }
 

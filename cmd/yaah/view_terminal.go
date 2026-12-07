@@ -71,23 +71,11 @@ func (v *terminalView) HandleEvent(evt agent.Event) {
 		// No-op in terminal mode — spinner already implies activity.
 
 	case *agent.CompactionDoneEvent:
-		// One honest line, then the compacted context as normal output —
-		// no token arithmetic, no percentages (yaah-28md, the REPL side of
-		// the TUI's yaah-auc6 contract). A skipped pass claims nothing.
-		line := "context unchanged"
-		if e.OldMsgCount != 0 {
-			line = "context compacted"
-			if e.Method != "" {
-				line += " (" + e.Method + ")"
-			}
-			if e.Summary == "" && e.IneffectiveNote != "" {
-				// Trim fallback with no summary: the note is the honest line.
-				line = e.IneffectiveNote
-			}
-		} else if e.IneffectiveNote != "" {
-			line = e.IneffectiveNote
-		}
-		fmt.Fprintf(os.Stderr, "\n  %s\n", DimErr(line))
+		// One honest line (the shared event ladder, yaah-2q0c), then the
+		// compacted context as normal output — no token arithmetic, no
+		// percentages (yaah-28md, the REPL side of the TUI's yaah-auc6
+		// contract). A skipped pass claims nothing.
+		fmt.Fprintf(os.Stderr, "\n  %s\n", DimErr(e.HonestDoneLine()))
 		if e.Summary != "" {
 			fmt.Fprintf(os.Stderr, "  summary:\n%s\n", e.Summary)
 		}

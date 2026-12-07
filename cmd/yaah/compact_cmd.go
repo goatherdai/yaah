@@ -160,9 +160,6 @@ func (s *agentSession) compactContext() {
 	out := &control.CompactionSummary{
 		Summary: res.Summary,
 		Method:  res.Method,
-		Before:  estTokens,
-		After:   newEstimate,
-		Window:  window,
 	}
 	if ch != nil {
 		select {
@@ -175,7 +172,7 @@ func (s *agentSession) compactContext() {
 	if res.Summary != "" {
 		fmt.Fprintf(os.Stderr, "  %s\n  summary:\n%s\n", block, res.Summary)
 	} else {
-		fmt.Fprintf(os.Stderr, "  %s — no summary produced (summarization failed; old messages trimmed)\n", block)
+		fmt.Fprintf(os.Stderr, "  %s%s (summarization failed; old messages trimmed)\n", block, control.NoSummaryNote)
 	}
 }
 

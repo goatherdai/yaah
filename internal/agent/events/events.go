@@ -395,6 +395,31 @@ type CompactionDoneEvent struct {
 
 func (*CompactionDoneEvent) eventMarker() {}
 
+// HonestDoneLine is the honest one-line completion signal for a finished
+// compaction: which path ran, or why nothing changed. No token arithmetic,
+// no percentages, no savings/elapsed (yaah-28md). It is the single home of
+// the ladder — ACP (bracketed fallback line and the no-summary chunk body),
+// the REPL stderr line, the web status/card header, and the TUI compact-row
+// tag all render it verbatim — so the surfaces cannot drift (yaah-2q0c).
+// A skipped pass (OldMsgCount == 0) claims nothing; the ineffective note
+// outranks the compacted wording whenever the pass carried one.
+func (e *CompactionDoneEvent) HonestDoneLine() string {
+	if e.OldMsgCount == 0 {
+		if e.IneffectiveNote != "" {
+			return e.IneffectiveNote
+		}
+		return "context unchanged"
+	}
+	if e.Summary == "" && e.IneffectiveNote != "" {
+		// Trim fallback with no summary: the note is the honest line.
+		return e.IneffectiveNote
+	}
+	if e.Method == "" {
+		return "context compacted"
+	}
+	return "context compacted (" + e.Method + ")"
+}
+
 // Compile-time interface satisfaction checks.
 var (
 	_ Event = (*TokenDeltaEvent)(nil)
