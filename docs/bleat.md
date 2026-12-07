@@ -34,7 +34,7 @@ remote. bleat removes all of that:
 ```
 .issues/
   <id>.json        # one file per issue (e.g. yaah-xex7.json), git-tracked
-  config.yaml      # store config (prefix, actor defaults)
+  config.json      # store config (prefix, track_memories)
   .gitignore       # ignores memories/ by default
   memories/        # bleat remember/recall — LOCAL ONLY, gitignored
 ```
@@ -57,13 +57,17 @@ bleat dep add <id> <target> --type blocks --json
 bleat search "query" --json
 bleat stats --json
 bleat doctor --json         # store integrity check
+bleat sync --push --json    # git push/pull the store (also --pull / --all, --remote, --dry-run)
 bleat prime                 # workflow context block for agents
 ```
 
 The working loop: `ready` → `update --claim` → do the work, `comment` for a
 durable trail → `close --reason`. File new issues for follow-ups instead of
-leaving silent TODOs. Conservative git policy still applies: commit
-`.issues/` changes with your work, but do not push unless asked.
+leaving silent TODOs. bleat commits `.issues/` once per mutation (topic
+`bleat: <verb> <id>`); propagate with `bleat sync --push|--pull|--all`
+(non-fast-forward → fetch/rebase/retry). A store outside a git worktree
+stays file-only. Conservative git policy still applies: do not push unless
+asked.
 
 Exit codes: `0` success · `1` general error · `2` usage/flag error ·
 `3` not initialized. `--json` affects success output only; errors go to

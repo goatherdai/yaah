@@ -31,6 +31,7 @@ bleat search "query" --json # title+id substring, all statuses, default 50 silen
 bleat stats --json
 bleat doctor --json         # store integrity; exit 1 only on fail
 bleat github push --dry-run --repo o/n --json   # preview GitHub mirror (same plan apply runs)
+bleat sync --push --json         # git push the canonical store (also --pull / --all, --remote, --dry-run)
 bleat prime                 # workflow context block
 ```
 
@@ -70,8 +71,10 @@ bleat prime                 # workflow context block
 - `--limit`: negative/non-numeric → exit 2; `0` = unlimited.
 - Memories (`bleat remember/recall/memories/forget`) are gitignored by
   default (`.issues/.gitignore`); `track_memories` config opts in.
-- Issues ride git: commit `.issues/` changes with your work; cross-machine
-  races resolve via normal git pull/rebase — file-per-issue keeps merges small.
+- Issues ride git automatically: bleat commits `.issues/` once per mutation
+  (topic `bleat: <verb> <id>`); use `bleat sync --push|--pull|--all` to
+  propagate between clones/machines (non-fast-forward → fetch/rebase/retry).
+  A store outside a git worktree stays file-only (no commit).
 - Migration from beads is ONE-TIME and input-only: `bleat import <bd-export.jsonl>`
   (use a full `bd export --all`, never the lossy passive file). See
   `docs/MIGRATION.md`.
