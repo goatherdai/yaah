@@ -2,12 +2,14 @@
   "id": "yaah-1628",
   "title": "TestAllEventsRegistryIsComplete scanner misses single-line event declarations",
   "description": "Found during yaah-vlpu hardening (PR #1623): the registry-completeness scanner in internal/agent/events/exhaustive_test.go requires each declaration line to END with 'Event struct', so a single-line form like 'type TokenDeltaEvent struct{ Text string }' would dodge allEvents() registration. Fix: scan with go/ast (the file is already parsed for the consumer gate) instead of the line-suffix heuristic.",
-  "status": "open",
+  "status": "in_progress",
   "priority": 3,
   "issue_type": "bug",
+  "assignee": "greg",
   "created_at": "2026-11-13T07:58:31.000000000Z",
   "created_by": "buchenberg",
-  "updated_at": "2026-11-18T22:12:44.000000000Z",
+  "updated_at": "2026-12-07T19:44:49.495505173Z",
+  "started_at": "2026-12-07T19:44:49.495505173Z",
   "external_ref": "https://github.com/goatherdai/yaah/issues/975",
   "dependencies": [
     {
