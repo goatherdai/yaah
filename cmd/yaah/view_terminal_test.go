@@ -88,42 +88,63 @@ func renderTerminalEvent(t *testing.T, evt agent.Event) string {
 	return <-out
 }
 
-// TestTerminalView_CompactionDoneSummary pins yaah-1061's REPL rendering:
-// a pass that compacted messages prints the produced summary, a trim
-// fallback prints a plain no-summary line, and a skipped pass
-// (OldMsgCount == 0, the TUI's rule) prints neither.
+// assertNoCompactionStats pins yaah-28md on the REPL surface: no percentage,
+// no before/after token arithmetic, no savings/elapsed wording anywhere in
+// the render.
+func assertNoCompactionStats(t *testing.T, out string) {
+	t.Helper()
+	for _, unwanted := range []string{"%", "→", "10.0K", "3.0K", "1.5s", "compacted 70"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("bogus compaction stat %q still rendered: %q", unwanted, out)
+		}
+	}
+}
+
+// TestTerminalView_CompactionDoneSummary pins the REPL rendering after
+// yaah-28md: an effective pass prints one honest line (which path ran — no
+// token arithmetic, no percentages) and the produced summary as normal
+// output; a trim fallback with no summary carries the ineffective note as
+// the line; a skipped pass (OldMsgCount == 0) claims nothing and prints no
+// summary section.
 func TestTerminalView_CompactionDoneSummary(t *testing.T) {
 	t.Run("summary produced", func(t *testing.T) {
 		got := renderTerminalEvent(t, &agent.CompactionDoneEvent{
 			BeforeTokens: 10000, AfterTokens: 3000, SavingsPct: 0.7,
 			Method: "single", OldMsgCount: 12, Summary: "the fix landed",
 		})
-		if !strings.Contains(got, "compacted 70%") {
-			t.Errorf("output = %q, want the stats line", got)
+		if !strings.Contains(got, "context compacted (single)") {
+			t.Errorf("output = %q, want the honest one-line signal", got)
 		}
 		if !strings.Contains(got, "summary:\nthe fix landed") {
 			t.Errorf("output = %q, want the produced summary", got)
 		}
+		assertNoCompactionStats(t, got)
 	})
-	t.Run("trim fallback is honest", func(t *testing.T) {
+	t.Run("trim fallback carries the note", func(t *testing.T) {
 		got := renderTerminalEvent(t, &agent.CompactionDoneEvent{
 			BeforeTokens: 10000, AfterTokens: 3000, SavingsPct: 0.7,
 			Method: "trim", OldMsgCount: 12,
+			IneffectiveNote: "summarization failed (timeout); old messages trimmed",
 		})
-		if !strings.Contains(got, "summary: no summary produced") {
-			t.Errorf("output = %q, want the plain no-summary line", got)
+		if !strings.Contains(got, "summarization failed (timeout); old messages trimmed") {
+			t.Errorf("output = %q, want the honest note line", got)
 		}
-		if strings.Contains(got, "— no summary") {
-			t.Errorf("output = %q, the card-header note form does not belong on a terminal line", got)
+		if strings.Contains(got, "summary") {
+			t.Errorf("output = %q, a no-summary pass must not open a summary section", got)
 		}
+		assertNoCompactionStats(t, got)
 	})
-	t.Run("skipped pass stays stats-only", func(t *testing.T) {
+	t.Run("skipped pass stays honest", func(t *testing.T) {
 		got := renderTerminalEvent(t, &agent.CompactionDoneEvent{
 			BeforeTokens: 3000, AfterTokens: 3000, SavingsPct: 0,
 			Method: "skipped", OldMsgCount: 0,
 		})
+		if !strings.Contains(got, "context unchanged") {
+			t.Errorf("output = %q, want the context-unchanged line", got)
+		}
 		if strings.Contains(got, "summary") {
 			t.Errorf("output = %q, a skipped pass must not claim or erase anything", got)
 		}
+		assertNoCompactionStats(t, got)
 	})
 }

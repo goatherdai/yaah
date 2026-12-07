@@ -71,23 +71,25 @@ func (v *terminalView) HandleEvent(evt agent.Event) {
 		// No-op in terminal mode — spinner already implies activity.
 
 	case *agent.CompactionDoneEvent:
-		beforeK := float64(e.BeforeTokens) / 1000.0
-		afterK := float64(e.AfterTokens) / 1000.0
-		pct := e.SavingsPct * 100
-		fmt.Fprintf(os.Stderr, "\n  %s %.0f%% (%.1fK → %.1fK, %s)\n",
-			DimErr("compacted"), pct, beforeK, afterK, DimErr(e.Method))
-		// Render the summary the pass produced (yaah-1061): the REPL user
-		// can read what replaced the context, like the TUI card and the
-		// manual :compact block. A pass that compacted nothing is
-		// stats-only (the TUI's skipped-pass rule); the trim fallback gets
-		// a plain terminal line — NoSummaryNote's card-header form is
-		// built to suffix a header, not to follow "summary:".
-		if e.OldMsgCount > 0 {
-			if e.Summary != "" {
-				fmt.Fprintf(os.Stderr, "  summary:\n%s\n", e.Summary)
-			} else {
-				fmt.Fprintf(os.Stderr, "  summary: no summary produced\n")
+		// One honest line, then the compacted context as normal output —
+		// no token arithmetic, no percentages (yaah-28md, the REPL side of
+		// the TUI's yaah-auc6 contract). A skipped pass claims nothing.
+		line := "context unchanged"
+		if e.OldMsgCount != 0 {
+			line = "context compacted"
+			if e.Method != "" {
+				line += " (" + e.Method + ")"
 			}
+			if e.Summary == "" && e.IneffectiveNote != "" {
+				// Trim fallback with no summary: the note is the honest line.
+				line = e.IneffectiveNote
+			}
+		} else if e.IneffectiveNote != "" {
+			line = e.IneffectiveNote
+		}
+		fmt.Fprintf(os.Stderr, "\n  %s\n", DimErr(line))
+		if e.Summary != "" {
+			fmt.Fprintf(os.Stderr, "  summary:\n%s\n", e.Summary)
 		}
 	case *agent.SubAgentStartEvent:
 		label := toolfmt.SubagentRoleLabel(e.Role)

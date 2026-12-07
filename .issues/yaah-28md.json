@@ -1,0 +1,37 @@
+{
+  "id": "yaah-28md",
+  "title": "views: drop bogus compaction stats from web/ACP/terminal surfaces",
+  "description": "Follow-on to yaah-auc6 (TUI compaction tool-event render, landed 9c35c537 on fix/tui-bug). The web UI, ACP view, and plain-terminal/REPL view still emit the old misleading compaction stats text: agent.CompactionStartedEvent.StartedSummary ('compacting (N→M tokens, threshold)'), agent.CompactionDoneEvent.DoneSummary ('compacted 98% (N→M tokens, method, Xs)'), control.CompactionSummary.Header ('context compacted (method): N → M tokens'), control.CompactionDetail ('60% saved · 1.5s'), and control.NoSummaryNote. Sites: cmd/yaah/web_view.go (~356-377, ~566-574), internal/acp/view.go (~122, ~357-405), cmd/yaah/view_terminal.go / view_terminal_test.go, internal/agent/events/events.go (the Summary formatters), internal/control/control.go.\n\nDesired: one honest compaction signal per surface, no before/after token arithmetic, no percentages; compacted context stays normal output. ACP compaction_update/compaction_summary_chunk semantics need a decision — see also yaah-eb3l (ACP card carries only stats, not the real summary). Web ctrl.compaction card and ctrl.status lines need the same treatment. Candidate for the same branch fix/tui-bug.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "greg",
+  "created_at": "2026-12-07T00:13:18.941729839Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-07T00:39:40.974049761Z",
+  "started_at": "2026-12-07T00:19:58.608613113Z",
+  "closed_at": "2026-12-07T00:39:40.974049761Z",
+  "close_reason": "Web/ACP/REPL compaction stats dropped; one honest signal per surface + compacted context as normal output; review panel PASS; all gates green in workspace",
+  "dependencies": [
+    {
+      "created_at": "2026-12-07T00:13:54.969560522Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-auc6",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "88e4c176-9940-477b-89c0-9a153910935e",
+      "author": "greg",
+      "text": "Taking this on in fix/tui-bug (cwd). Model: TUI change 9c35c537 (one themable tool-event row, no bogus stats). Orchestration: developer subagent implements, review_panel reviews the sealed proposal (2-round budget), golang-tester subagent verifies, then land + commit.",
+      "created_at": "2026-12-07T00:19:58.655918415Z"
+    },
+    {
+      "id": "bf3e1973-6b7b-44dc-b8c0-e4bb52f5ad16",
+      "author": "greg",
+      "text": "Implemented by developer subagent (sealed proposal), review_panel PASS (0 blocking errors, 1st of 2 allowed rounds — stopped per minimal-work instruction), golang-tester subagent gates run, then re-verified in the real workspace: go build ./..., go test ./cmd/yaah/... ./internal/acp/... ./internal/agent/... ./internal/control/... ./internal/tui/... -count=1 all green, vet/gofmt clean, old stats strings absent from non-test Go. The tester's 9 'failures' were isolated-world TMPDIR artifacts — exit 0 here. Non-blocking panel residuals filed as yaah-2q0c.",
+      "created_at": "2026-12-07T00:39:40.967181491Z"
+    }
+  ]
+}

@@ -2454,7 +2454,7 @@ func TestServer_compactionCapabilityGated(t *testing.T) {
 				if upd.CompactionID != want {
 					t.Fatalf("turn %d card id = %v, want %v (id namespace must not reset per turn)", n, upd.CompactionID, want)
 				}
-				if len(upd.Summary) != 1 || upd.Summary[0]["text"] != fmt.Sprintf("compacting (%d→%d tokens, threshold)", n, n) {
+				if len(upd.Summary) != 1 || upd.Summary[0]["text"] != "Compacting…" {
 					t.Fatalf("turn %d summary = %v, want the readable start line", n, upd.Summary)
 				}
 				lastID = upd.CompactionID
@@ -2486,13 +2486,13 @@ func TestServer_compactionCapabilityGated(t *testing.T) {
 			}
 			if variant == UpdateAgentMessageChunk {
 				content, _ := params["content"].(map[string]any)
-				if text, _ := content["text"].(string); strings.HasPrefix(text, "[compacting") {
+				if text, _ := content["text"].(string); strings.HasPrefix(text, "[Compacting") {
 					sawFallback = true
 				}
 			}
 		}
 		if !sawFallback {
-			t.Fatal("documented plain-text compaction fallback (agent_message_chunk '[compacting …]') not emitted")
+			t.Fatal("documented plain-text compaction fallback (agent_message_chunk '[Compacting…]') not emitted")
 		}
 	})
 }

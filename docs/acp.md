@@ -513,10 +513,12 @@ Or the generic stdio client loop (any language; one JSON object per line):
   `clientCapabilities.session.compaction`, live compaction is sent as
   ID-addressed `compaction_update` /
   `compaction_summary_chunk` updates on `session/update`; the summary chunk
-  carries the pass's real compaction summary, followed by the shared stats
-  line (a pass that produced no summary sends the stats line alone), and
-  the completed update's `_meta` carries the structured tally. Without that
-  capability, compaction degrades to plain text message chunks. However,
+  carries the pass's real compaction summary, and a pass that produced no
+  summary carries the honest failure note instead — never a stats line —
+  while the completed update's `_meta` carries the structured tally. Without
+  that capability, compaction degrades to plain text message chunks: one
+  honest `[Compacting…]` line on start, then a bracketed completion line
+  followed by the compacted summary as ordinary output. However,
   loaded sessions still do not replay compaction cards — the persisted
   summary is a system prompt row that replay skips, so only live compaction
   is structured (a persisted compaction record would be needed to replay).

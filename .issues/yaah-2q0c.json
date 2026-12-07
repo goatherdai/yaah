@@ -1,0 +1,11 @@
+{
+  "id": "yaah-2q0c",
+  "title": "compaction: re-share the honest done-line helper and drop dead token fields",
+  "description": "Review-panel residuals from yaah-28md (PASS, 0 blocking errors; kept minimal per owner). Non-blocking maintainability follow-ons:\n1. The honest done-line ladder is re-spelled per package (internal/acp/view.go compactionCardBody, cmd/yaah/view_terminal.go, web via control.CompactionSummary.Header(), TUI in internal/tui/proxy.go). Deleting agent.CompactionDoneEvent.DoneSummary removed the shared home that existed to prevent drift — the ARITHMETIC was the defect, not the sharing. Restore one event-level line helper all surfaces call, plus a cross-surface agreement test.\n2. control.CompactionSummary.Before/After/Window are now write-only (Header() no longer reads them; cmd/yaah/compact_cmd.go populates them; two TUI tests set them). Delete the dead fields and their writes, or document as telemetry-only.\n3. ACP compactionCardBody ignores OldMsgCount: a skipped/no-note pass says 'no summary produced' while other surfaces say 'context unchanged' (unreachable through real producers, which always set IneffectiveNote). Route through the same helper.\n4. Minor: Header()/manual :compact paths unpinned by tests; docs/acp.md wording for the empty-summary/empty-note case; IneffectiveNote dropped from web/ACP cards when a summary exists (cooldown note regression); 'Compacting…'/'no summary produced' literals re-fragmented; compaction trigger reason no longer shown on web/REPL (still in ACP _meta.reason). File per the two-review-round budget; do not expand yaah-28md.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-07T00:39:28.346834218Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-07T00:39:28.346834218Z"
+}

@@ -8,6 +8,14 @@
   "assignee": "greg",
   "created_at": "2026-12-07T00:03:47.784468660Z",
   "created_by": "greg",
-  "updated_at": "2026-12-07T00:03:53.275831157Z",
-  "started_at": "2026-12-07T00:03:53.275831157Z"
+  "updated_at": "2026-12-07T00:10:43.170150042Z",
+  "started_at": "2026-12-07T00:03:53.275831157Z",
+  "comments": [
+    {
+      "id": "58cc7560-390f-4b83-9108-8b33a8d18ead",
+      "author": "greg",
+      "text": "TUI slice landed on fix/tui-bug (9c35c537): compaction is one themable toolblock row (🗜️ icon, theme colors, sealed on done) on live/manual/resume paths; activity gauge removed, plain 'Compacting…'; bogus before/after + percentage stats gone; compacted context stays normal markdown output. ./internal/tui/... 1061/1061 green, vet + gofmt clean. Known remaining scope: web/ACP/terminal surfaces still emit the old StartedSummary/DoneSummary stats text — file a follow-on or widen this change per owner.",
+      "created_at": "2026-12-07T00:10:43.170149842Z"
+    }
+  ]
 }
