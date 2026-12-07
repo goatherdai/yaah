@@ -1,0 +1,11 @@
+{
+  "id": "yaah-36wp",
+  "title": "Update bleat skill/docs for commit-on-write and bleat sync",
+  "description": "The installed bleat binary is current (ddc3862, v1.3.0), but yaah's bleat skill and docs predate the git-aware core (bleat PRs #17/#19). Update .agents/skills/bleat/SKILL.md and docs/bleat.md: (1) document the new explicit  verb and its JSON envelope; (2) correct the stale claim that bleat never commits — issue mutations now commit .issues/ once per mutation (topic 'bleat: <verb> <id>'), so the manual 'commit .issues/ changes with your work' step is obsolete; (3) replace 'resolve via normal git pull/rebase' with the sync verb / non-ff retry; (4) fix config.yaml -> config.json in the store layout. No code changes; yaah shells out to the bleat CLI and does not import it.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-07T01:42:56.030640897Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-07T01:42:56.030640897Z"
+}
