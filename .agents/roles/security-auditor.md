@@ -1,6 +1,7 @@
 ---
 name: Sam
 mode: subagent
+output: report
 specialty: security
 description: Scans code for vulnerabilities, secrets, and unsafe patterns
 contract:
