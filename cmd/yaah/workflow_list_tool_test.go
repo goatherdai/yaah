@@ -22,7 +22,7 @@ func TestWorkflowListToolNameAndDescription(t *testing.T) {
 func TestWorkflowListToolLists(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("YAAH_HOME", home)
-	cwd := t.TempDir()
+	cwd := hermeticCwd(t)
 	t.Chdir(cwd)
 	writeListSpec(t, filepath.Join(cwd, "workflows", "foo.yaml"), "foo")
 	writeListSpec(t, filepath.Join(home, "workflows", "bar.yaml"), "bar")
@@ -44,7 +44,7 @@ func TestWorkflowListToolLists(t *testing.T) {
 
 func TestWorkflowListToolEmpty(t *testing.T) {
 	t.Setenv("YAAH_HOME", t.TempDir())
-	t.Chdir(t.TempDir())
+	t.Chdir(hermeticCwd(t))
 
 	var tool WorkflowListTool
 	out, err := tool.Execute(context.Background(), "")
