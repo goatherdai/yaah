@@ -26,6 +26,35 @@ func writeListSpec(t *testing.T, path, name string) {
 	}
 }
 
+// markGitRoot plants an empty .git regular file in dir: it pins discover's
+// stat-only isGitRoot boundary (isGitRoot accepts a .git file or directory)
+// and is deliberately NOT a resolvable repository — a real worktree gitfile
+// contains "gitdir: <path>", and an empty file is the invalid gitfile git
+// rejects (pinned by internal/dispatch/git_delta_test.go TestHostChangedPaths).
+// The two test packages carry identical helpers, and the .git-directory
+// fixtures in internal/workflow/discover are the only coverage of isGitRoot's
+// IsDir mode.
+func markGitRoot(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, ".git"), nil, 0o644); err != nil {
+		t.Fatalf("write .git marker in %s: %v", dir, err)
+	}
+}
+
+// hermeticCwd returns a fresh temp cwd that is its own project boundary. A
+// bare t.TempDir() is not hermetic on a yaah dispatch: the sandbox redirects
+// TMPDIR under the worktree (.yaah-scratch/tmp) by design, so discovery
+// walks up to the worktree and the repo's own workflows/ leak into the
+// listing. The .yaah-scratch/tmp name is illustrative, not a contract: it is
+// defined in internal/tools/substrate/confinement_scrub.go, and
+// internal/tools/confinement.go owns the TMPDIR redirect into it.
+func hermeticCwd(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	markGitRoot(t, dir)
+	return dir
+}
+
 func runListCmd(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	cmd := newWorkflowListCmd()
@@ -47,7 +76,7 @@ func runListCmd(t *testing.T, args ...string) (string, error) {
 func TestWorkflowList(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("YAAH_HOME", home)
-	cwd := t.TempDir()
+	cwd := hermeticCwd(t)
 	t.Chdir(cwd)
 
 	writeListSpec(t, filepath.Join(cwd, "workflows", "foo.yaml"), "foo")
@@ -80,7 +109,7 @@ func TestWorkflowList(t *testing.T) {
 func TestWorkflowListJSON(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("YAAH_HOME", home)
-	cwd := t.TempDir()
+	cwd := hermeticCwd(t)
 	t.Chdir(cwd)
 	writeListSpec(t, filepath.Join(cwd, "workflows", "foo.yaml"), "foo")
 
@@ -107,7 +136,7 @@ func TestWorkflowListJSON(t *testing.T) {
 func TestWorkflowRunResolvesBareName(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("YAAH_HOME", home)
-	cwd := t.TempDir()
+	cwd := hermeticCwd(t)
 	t.Chdir(cwd)
 	writeListSpec(t, filepath.Join(cwd, "workflows", "kickoff.yaml"), "kickoff")
 
@@ -128,7 +157,7 @@ func TestWorkflowRunResolvesBareName(t *testing.T) {
 
 func TestWorkflowRunBareNameNotFound(t *testing.T) {
 	t.Setenv("YAAH_HOME", t.TempDir())
-	t.Chdir(t.TempDir())
+	t.Chdir(hermeticCwd(t))
 
 	_, err := runWfRun(t, "nope")
 	if err == nil {
@@ -142,7 +171,7 @@ func TestWorkflowRunBareNameNotFound(t *testing.T) {
 func TestWorkflowRunResolvesFromWorkflowDirFlag(t *testing.T) {
 	t.Setenv("YAAH_HOME", t.TempDir())
 	extra := t.TempDir()
-	t.Chdir(t.TempDir()) // no ./workflows dir here
+	t.Chdir(hermeticCwd(t)) // no ./workflows dir here
 	writeListSpec(t, filepath.Join(extra, "kickoff.yaml"), "kickoff")
 
 	swapRunRunner(t, echoRunner("done "), nil)

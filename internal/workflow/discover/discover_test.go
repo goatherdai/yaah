@@ -19,10 +19,40 @@ func write(t *testing.T, path, content string) {
 	}
 }
 
+// markGitRoot plants an empty .git regular file in dir: it pins discover's
+// stat-only isGitRoot boundary (isGitRoot accepts a .git file or directory)
+// and is deliberately NOT a resolvable repository — a real worktree gitfile
+// contains "gitdir: <path>", and an empty file is the invalid gitfile git
+// rejects (pinned by internal/dispatch/git_delta_test.go TestHostChangedPaths).
+// The two test packages carry identical helpers, and the .git-directory
+// fixtures in internal/workflow/discover are the only coverage of isGitRoot's
+// IsDir mode.
+func markGitRoot(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, ".git"), nil, 0o644); err != nil {
+		t.Fatalf("write .git marker in %s: %v", dir, err)
+	}
+}
+
+// hermeticCwd returns a fresh temp cwd that is its own project boundary. A
+// bare t.TempDir() is not hermetic on a yaah dispatch: the sandbox redirects
+// TMPDIR under the worktree (.yaah-scratch/tmp) by design, so projectRoot
+// resolves the enclosing checkout and the repo's own workflows/ leak into
+// every listing. The marker pins the boundary to the fixture. The
+// .yaah-scratch/tmp name is illustrative, not a contract: it is defined in
+// internal/tools/substrate/confinement_scrub.go, and
+// internal/tools/confinement.go owns the TMPDIR redirect into it.
+func hermeticCwd(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	markGitRoot(t, dir)
+	return dir
+}
+
 func TestSearchDirsOrder(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("YAAH_HOME", home)
-	cwd := t.TempDir()
+	cwd := hermeticCwd(t)
 	extra1 := filepath.Join(t.TempDir(), "extra1")
 	extra2 := filepath.Join(t.TempDir(), "extra2")
 	got := SearchDirs(cwd, extra1, extra2)
@@ -40,7 +70,7 @@ func TestSearchDirsOrder(t *testing.T) {
 func TestList(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("YAAH_HOME", home)
-	cwd := t.TempDir()
+	cwd := hermeticCwd(t)
 
 	// Workspace dir: foo.yaml wins any collision; nested dir and non-spec
 	// files are skipped.
@@ -73,7 +103,7 @@ func TestList(t *testing.T) {
 
 func TestListSkipsMissingDirs(t *testing.T) {
 	t.Setenv("YAAH_HOME", t.TempDir())
-	cwd := t.TempDir() // no workflows/ dir anywhere
+	cwd := hermeticCwd(t) // no workflows/ dir anywhere
 	got, err := List(cwd)
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -86,7 +116,7 @@ func TestListSkipsMissingDirs(t *testing.T) {
 func TestResolve(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("YAAH_HOME", home)
-	cwd := t.TempDir()
+	cwd := hermeticCwd(t)
 	write(t, filepath.Join(cwd, "workflows", "foo.yaml"), "kind: Workflow\n")
 	write(t, filepath.Join(home, "workflows", "bar.yaml"), "kind: Workflow\n")
 	write(t, filepath.Join(home, "workflows", "foo.yaml"), "kind: Workflow\n")
@@ -136,7 +166,7 @@ func TestResolve(t *testing.T) {
 // lexically first entry.
 func TestListMatchesResolveExtensionOrder(t *testing.T) {
 	t.Setenv("YAAH_HOME", t.TempDir())
-	cwd := t.TempDir()
+	cwd := hermeticCwd(t)
 	write(t, filepath.Join(cwd, "workflows", "foo.json"), "kind: Workflow\n")
 	write(t, filepath.Join(cwd, "workflows", "foo.yaml"), "kind: Workflow\n")
 
@@ -164,7 +194,7 @@ func TestListMatchesResolveExtensionOrder(t *testing.T) {
 // runnable spec, and both List and Resolve must reject it.
 func TestListSkipsSymlinkToDir(t *testing.T) {
 	t.Setenv("YAAH_HOME", t.TempDir())
-	cwd := t.TempDir()
+	cwd := hermeticCwd(t)
 	if err := os.MkdirAll(filepath.Join(cwd, "workflows", "target"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +219,7 @@ func TestListSkipsSymlinkToDir(t *testing.T) {
 // carry paths that open from any cwd.
 func TestListAbsolutesRelativeExtraDir(t *testing.T) {
 	t.Setenv("YAAH_HOME", t.TempDir())
-	base := t.TempDir()
+	base := hermeticCwd(t)
 	write(t, filepath.Join(base, "workflow-specs", "rel.yaml"), "kind: Workflow\n")
 
 	// A relative extra dir resolves against the process cwd; chdir there so
@@ -279,9 +309,42 @@ func TestSearchDirsFromProjectRoot(t *testing.T) {
 	}
 }
 
+// TestProjectRootOutsideAnyGitRepo covers the no-boundary branch hermetically:
+// projectRoot returns "" and projectDirs searches no ancestor when the cwd is
+// outside any git repository. The genuine pin is projectRoot's "" return; the
+// projectDirs assertion is a shape/length guard — no ancestor workflows/
+// directory exists here to observe the root=="" early return. The cwd is a
+// fabricated path with no filesystem footprint: under a redirected dispatch
+// TMPDIR every creatable path sits inside the enclosing worktree, so a
+// genuinely git-free directory is not constructible there. filepath.Abs
+// absolutizes it once (on Windows the separator-joined literal is rooted but
+// volume-less, and Abs resolves the missing volume against the test's drive)
+// so both assertions derive from the same string; on Unix it is a no-op
+// Clean. projectRoot stats .git along the ancestor chain and nothing exists
+// at any level of this path, so every stat misses and the walk terminates at
+// the filesystem root.
+func TestProjectRootOutsideAnyGitRepo(t *testing.T) {
+	cwd, err := filepath.Abs(filepath.Join(string(os.PathSeparator), "yaah-no-git-root-here", "a", "b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root := projectRoot(cwd); root != "" {
+		t.Fatalf("projectRoot(%q) = %q, want %q", cwd, root, "")
+	}
+	want := filepath.Join(cwd, "workflows")
+	if got := projectDirs(cwd); len(got) != 1 || got[0] != want {
+		t.Fatalf("projectDirs(%q) = %v, want [%s]: no boundary, no ancestor walk", cwd, got, want)
+	}
+}
+
 // TestListStopsAtProjectRoot pins the boundary: an ancestor above the git
 // root (an attacker-writable /tmp/workflows, say) must not be searched, and a
-// cwd outside any git repository must not walk up at all.
+// cwd whose own .git marker is the boundary does not walk up. A genuinely
+// git-free cwd is not constructible under a redirected dispatch TMPDIR — the
+// fixture always lands inside the enclosing worktree — so the markedNonRepo
+// fixture below carries its own marker and pins that precondition; the
+// unmarked case is covered hermetically by TestProjectRootOutsideAnyGitRepo
+// above.
 func TestListStopsAtProjectRoot(t *testing.T) {
 	t.Setenv("YAAH_HOME", t.TempDir())
 	base := t.TempDir()
@@ -306,12 +369,51 @@ func TestListStopsAtProjectRoot(t *testing.T) {
 		t.Fatalf("Resolve(hijack) = %q, want not-found (outside the project boundary)", got)
 	}
 
-	// A cwd outside any git repository must not walk up into the base.
-	nonGit := filepath.Join(base, "no-git-here")
-	if err := os.MkdirAll(nonGit, 0o755); err != nil {
+	// A fixture whose project boundary is itself must not walk up into the
+	// base. The marker is what makes this constructible in a dispatch
+	// sandbox, where TMPDIR always sits inside the host worktree: an
+	// unmarked fixture here resolves the worktree as its project root and
+	// legitimately walks the ancestors in between (yaah-18m6).
+	markedNonRepo := filepath.Join(base, "marked-nonrepo")
+	if err := os.MkdirAll(markedNonRepo, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := Resolve(nonGit, "hijack"); err == nil {
-		t.Fatalf("Resolve(hijack) from a non-git cwd = %q, want not-found", got)
+	markGitRoot(t, markedNonRepo)
+	if got, err := Resolve(markedNonRepo, "hijack"); err == nil {
+		t.Fatalf("Resolve(hijack) from the marked cwd = %q, want not-found", got)
+	}
+}
+
+// TestListHermeticInsideEnclosingRepo pins the dispatch-world property: a
+// fixture nested INSIDE another git repository — the shape every yaah
+// dispatch sandbox constructs by redirecting TMPDIR under the worktree —
+// sees only its own specs. The fixture's own .git marker is the boundary;
+// without it projectRoot resolves the enclosing repo and its workflows/
+// leak into the listing. The hardcoded .yaah-scratch/tmp/fixture path is
+// illustrative, not a contract: the scratch name is defined in
+// internal/tools/substrate/confinement_scrub.go, and
+// internal/tools/confinement.go owns the TMPDIR redirect into it.
+func TestListHermeticInsideEnclosingRepo(t *testing.T) {
+	t.Setenv("YAAH_HOME", t.TempDir())
+	repo := t.TempDir()
+	markGitRoot(t, repo)
+	write(t, filepath.Join(repo, "workflows", "encroaching.yaml"), "kind: Workflow\n")
+
+	fixture := filepath.Join(repo, ".yaah-scratch", "tmp", "fixture")
+	write(t, filepath.Join(fixture, "workflows", "own.yaml"), "kind: Workflow\n")
+	markGitRoot(t, fixture)
+
+	specs, err := List(fixture)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(specs) != 1 || specs[0].Name != "own" {
+		t.Fatalf("List = %+v, want only the fixture's own spec", specs)
+	}
+	if want := filepath.Join(fixture, "workflows", "own.yaml"); specs[0].Path != want {
+		t.Errorf("listed path = %q, want %q", specs[0].Path, want)
+	}
+	if got, err := Resolve(fixture, "encroaching"); err == nil {
+		t.Fatalf("Resolve(encroaching) = %q, want not-found (above the fixture boundary)", got)
 	}
 }
