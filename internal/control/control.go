@@ -15,8 +15,6 @@
 package control
 
 import (
-	"fmt"
-
 	"github.com/goatherdai/yaah/internal/todo"
 )
 
@@ -57,28 +55,21 @@ type CompactionActivity struct{ Active bool }
 
 func (*CompactionActivity) marker() {}
 
-// Header renders the one-line outcome shared by every surface: which path
-// ran and how the token count moved. Surfaces append the summary (or their
-// own no-summary notice) after it.
+// Header renders the one-line honest outcome shared by every surface:
+// which path ran. Surfaces append the summary (or their own no-summary
+// notice) after it. Deliberately no before/after token arithmetic — those
+// numbers were a pre-pass estimate, not an outcome (yaah-auc6, yaah-28md).
 func (m *CompactionSummary) Header() string {
-	return fmt.Sprintf("context compacted (%s): %d → %d tokens", m.Method, m.Before, m.After)
+	if m.Method == "" {
+		return "context compacted"
+	}
+	return "context compacted (" + m.Method + ")"
 }
 
 // NoSummaryNote is the suffix every surface appends to a compaction card
 // header when the pass produced no summary (trim fallback). Shared so the
-// TUI and web wording cannot drift (yaah-i19k).
+// surfaces that render it cannot drift (yaah-i19k).
 const NoSummaryNote = " — no summary produced"
-
-// CompactionDetail renders the automatic path's savings/elapsed detail
-// shared by the TUI and web cards (yaah-i19k): "60% saved · 1.5s", plus the
-// ineffective note when present. One formatter, two surfaces, no drift.
-func CompactionDetail(savingsPct, elapsedSeconds float64, note string) string {
-	detail := fmt.Sprintf("%.0f%% saved · %.1fs", savingsPct*100, elapsedSeconds)
-	if note != "" {
-		detail += " — " + note
-	}
-	return detail
-}
 
 // WorkflowRunReport carries a completed :workflow run report so surfaces can
 // render it in the conversation stream. Render-only, like CompactionSummary:

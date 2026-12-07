@@ -422,7 +422,7 @@ func TestView_compactionStructured(t *testing.T) {
 		t.Fatalf("start status = %v", start["status"])
 	}
 	blocks, _ := start["summary"].([]any)
-	if len(blocks) != 1 || blocks[0].(map[string]any)["text"] != "compacting (10→4 tokens, threshold)" {
+	if len(blocks) != 1 || blocks[0].(map[string]any)["text"] != "Compacting…" {
 		t.Fatalf("start summary = %v", start["summary"])
 	}
 	meta, _ := start["_meta"].(map[string]any)
@@ -468,9 +468,9 @@ func TestView_compactionStructured(t *testing.T) {
 // TestView_compactionSummaryStreamsRealSummary pins yaah-eb3l: a pass that
 // produced a summary streams that text in the ID-addressed summary chunk —
 // per the ACP spec the chunk's content block IS the compaction's summary —
-// with the shared stats line after it as the card's detail, the same split
-// the TUI and web cards render (yaah-i19k). The structured tally still
-// rides _meta on the completed upsert, which carries no summary of its own.
+// and nothing else: no stats line rides along (yaah-28md). The structured
+// tally rides _meta on the completed upsert, which carries no summary of
+// its own.
 func TestView_compactionSummaryStreamsRealSummary(t *testing.T) {
 	seq := 0
 	next := func() string { seq++; return "cmp-" + strconv.Itoa(seq) }
@@ -495,16 +495,13 @@ func TestView_compactionSummaryStreamsRealSummary(t *testing.T) {
 		t.Fatalf("chunk = %v", chunk)
 	}
 	body := updateText(t, got[1])
-	if !strings.HasPrefix(body, summary) {
-		t.Fatalf("chunk must lead with the real summary, got %q", body)
+	if body != summary {
+		t.Fatalf("chunk body = %q, want exactly the real summary %q", body, summary)
 	}
-	stats := ev.DoneSummary()
-	statsAt := strings.Index(body, stats)
-	if statsAt < 0 {
-		t.Fatalf("chunk is missing the stats detail line %q: %q", stats, body)
-	}
-	if statsAt < len(summary) {
-		t.Fatalf("stats line must follow the summary, got %q", body)
+	for _, bogus := range []string{"%", "→", "1.5s", "compacted"} {
+		if strings.Contains(body, bogus) {
+			t.Fatalf("chunk body carries bogus stats %q: %q", bogus, body)
+		}
 	}
 
 	done := decodeUpdate(t, got[2])
@@ -520,14 +517,16 @@ func TestView_compactionSummaryStreamsRealSummary(t *testing.T) {
 	}
 }
 
-// TestView_compactionSummaryFallsBackToStats pins the no-summary side of
-// yaah-eb3l: the heuristic trim fallback and a pass that dropped nothing
-// carry no summary, so the chunk falls back to the shared stats line alone
-// and the card still closes completed (the start event already opened it).
-func TestView_compactionSummaryFallsBackToStats(t *testing.T) {
+// TestView_compactionSummaryFallsBackToHonestNote pins the no-summary side
+// of the chunk contract: the heuristic trim fallback and a pass that dropped
+// nothing carry no summary, so the chunk carries the honest failure note —
+// never a stats line (yaah-28md) — and the card still closes completed (the
+// start event already opened it).
+func TestView_compactionSummaryFallsBackToHonestNote(t *testing.T) {
 	cases := []struct {
 		name string
 		ev   *agent.CompactionDoneEvent
+		want string
 	}{
 		{
 			name: "trim fallback",
@@ -536,6 +535,7 @@ func TestView_compactionSummaryFallsBackToStats(t *testing.T) {
 				ElapsedSeconds: 0.2, OldMsgCount: 4, KeepMsgCount: 6,
 				IneffectiveNote: "summarization failed (bad template); old messages trimmed",
 			},
+			want: "summarization failed (bad template); old messages trimmed",
 		},
 		{
 			name: "nothing dropped",
@@ -543,6 +543,14 @@ func TestView_compactionSummaryFallsBackToStats(t *testing.T) {
 				BeforeTokens: 1000, AfterTokens: 1000, Method: "trim",
 				IneffectiveNote: "summarization failed (bad template); trim dropped nothing",
 			},
+			want: "summarization failed (bad template); trim dropped nothing",
+		},
+		{
+			name: "no note either",
+			ev: &agent.CompactionDoneEvent{
+				BeforeTokens: 1000, AfterTokens: 600, Method: "trim", OldMsgCount: 4,
+			},
+			want: "no summary produced",
 		},
 	}
 	for _, tc := range cases {
@@ -557,8 +565,8 @@ func TestView_compactionSummaryFallsBackToStats(t *testing.T) {
 			if len(got) != 3 {
 				t.Fatalf("updates = %d, want 3 (start, chunk, done)", len(got))
 			}
-			if body := updateText(t, got[1]); body != tc.ev.DoneSummary() {
-				t.Fatalf("chunk body = %q, want the stats line %q", body, tc.ev.DoneSummary())
+			if body := updateText(t, got[1]); body != tc.want {
+				t.Fatalf("chunk body = %q, want the honest body %q", body, tc.want)
 			}
 			done := decodeUpdate(t, got[2])
 			if done["status"] != CompactionCompleted {
@@ -568,31 +576,54 @@ func TestView_compactionSummaryFallsBackToStats(t *testing.T) {
 	}
 }
 
-// TestView_compactionFallbackUnchanged pins the capability-gated fallback:
-// a client without session.compaction still gets one plain
-// agent_message_chunk carrying the bracketed stats notice — no card, and no
-// summary injected into the notice.
-func TestView_compactionFallbackUnchanged(t *testing.T) {
-	ev := &agent.CompactionDoneEvent{
-		BeforeTokens: 10, AfterTokens: 4, SavingsPct: 0.6, Method: "single",
-		ElapsedSeconds: 1.5, OldMsgCount: 3, Summary: "## Earlier discussion",
-	}
-	var got []any
-	v := NewView() // no EnableCompaction: the client did not advertise the cap
-	v.SendTo("s", captureUpdate(&got), ev)
-	if len(got) != 1 {
-		t.Fatalf("updates = %d, want 1", len(got))
-	}
-	m := decodeUpdate(t, got[0])
-	if m["sessionUpdate"] != UpdateAgentMessageChunk {
-		t.Fatalf("fallback variant = %v, want %s", m["sessionUpdate"], UpdateAgentMessageChunk)
-	}
-	if m["compactionId"] != nil {
-		t.Fatalf("fallback must not be ID-addressed: %v", m)
-	}
-	if body, want := updateText(t, got[0]), "["+ev.DoneSummary()+"]"; body != want {
-		t.Fatalf("fallback body = %q, want %q", body, want)
-	}
+// TestView_compactionFallback pins the capability-gated fallback: a client
+// without session.compaction gets plain agent_message_chunk text — one
+// honest bracketed completion line, then the compacted context as ordinary
+// output when the pass produced one. No card, no stats (yaah-28md).
+func TestView_compactionFallback(t *testing.T) {
+	t.Run("effective pass streams the summary", func(t *testing.T) {
+		ev := &agent.CompactionDoneEvent{
+			BeforeTokens: 10, AfterTokens: 4, SavingsPct: 0.6, Method: "single",
+			ElapsedSeconds: 1.5, OldMsgCount: 3, Summary: "## Earlier discussion",
+		}
+		var got []any
+		v := NewView() // no EnableCompaction: the client did not advertise the cap
+		v.SendTo("s", captureUpdate(&got), ev)
+		if len(got) != 1 {
+			t.Fatalf("updates = %d, want 1", len(got))
+		}
+		m := decodeUpdate(t, got[0])
+		if m["sessionUpdate"] != UpdateAgentMessageChunk {
+			t.Fatalf("fallback variant = %v, want %s", m["sessionUpdate"], UpdateAgentMessageChunk)
+		}
+		if m["compactionId"] != nil {
+			t.Fatalf("fallback must not be ID-addressed: %v", m)
+		}
+		if body, want := updateText(t, got[0]), "[context compacted (single)]\n\n## Earlier discussion"; body != want {
+			t.Fatalf("fallback body = %q, want %q", body, want)
+		}
+	})
+	t.Run("trim fallback carries the note", func(t *testing.T) {
+		ev := &agent.CompactionDoneEvent{
+			BeforeTokens: 10, AfterTokens: 4, Method: "trim", OldMsgCount: 3,
+			IneffectiveNote: "summarization failed (timeout); old messages trimmed",
+		}
+		var got []any
+		v := NewView()
+		v.SendTo("s", captureUpdate(&got), ev)
+		if body, want := updateText(t, got[0]), "[summarization failed (timeout); old messages trimmed]"; body != want {
+			t.Fatalf("fallback body = %q, want %q", body, want)
+		}
+	})
+	t.Run("skipped pass claims nothing", func(t *testing.T) {
+		ev := &agent.CompactionDoneEvent{BeforeTokens: 10, AfterTokens: 10, Method: "skipped"}
+		var got []any
+		v := NewView()
+		v.SendTo("s", captureUpdate(&got), ev)
+		if body, want := updateText(t, got[0]), "[context unchanged]"; body != want {
+			t.Fatalf("fallback body = %q, want %q", body, want)
+		}
+	})
 }
 
 // TestView_planShape checks the todo→plan mapping, including status

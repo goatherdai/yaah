@@ -11,9 +11,9 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/goatherdai/yaah/internal/agent"
-	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/tui/components/activity"
+	"github.com/goatherdai/yaah/internal/tui/components/toolblock"
 	"github.com/goatherdai/yaah/internal/tui/transcript"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -199,47 +199,51 @@ func (t *App) HandleEvent(event agent.Event) {
 			t.markDirty()
 		})
 	case *agent.CompactionStartedEvent:
+		// Compaction is a tool event now (yaah-auc6): one themable
+		// toolblock row with an icon, running until the done event seals
+		// it. No bogus "1000→500 tokens" notice — that target never
+		// described what compaction actually does.
 		t.queueUpdateCritical(func() {
 			t.flushPendingTokens()
-			detail := fmt.Sprintf("%.1fK→%.1fK", float64(e.BeforeTokens)/1000, float64(e.TargetTokens)/1000)
-			t.setActivity(activity.Compacting, detail)
-			msg := fmt.Sprintf("[%s]%s[-]", t.Theme.Dim, e.StartedSummary())
-			t.tr.Append(transcript.TextItem(msg))
+			t.setActivity(activity.Compacting, "")
+			tb := toolblock.New("compact", "compact", "", t.Theme)
+			t.tr.Append(transcript.ToolItem(tb))
 			t.markDirty()
 		})
 	case *agent.CompactionDoneEvent:
 		t.queueUpdateCritical(func() {
 			t.flushPendingTokens()
 			t.restoreActivity()
-			// yaah-i19k (reverses yaah-30t6 AC3): the transcript is the
-			// human record of the session, not a mirror of the model's
-			// context. Compaction rewrites the context, not the rendered
-			// history: the scrollback stays and the summary lands in band
-			// through the shared card renderer (the automatic path adds a
-			// savings/elapsed detail line the manual path does not measure).
+			// One row, one seal: the same block the start opened settles
+			// here, carrying only the honest outcome (no percentages, no
+			// before/after token arithmetic).
+			state, tag := toolblock.Done, "context compacted"
 			if e.OldMsgCount == 0 {
-				// Skipped/ineffective pass: history is unchanged upstream,
-				// so nothing is claimed or erased — stats line only.
-				msg := fmt.Sprintf("[%s]%s[-]", t.Theme.Dim, e.DoneSummary())
-				t.tr.Append(transcript.TextItem(msg))
-			} else {
-				card := &control.CompactionSummary{
-					Summary: e.Summary,
-					Method:  e.Method,
-					Before:  e.BeforeTokens,
-					After:   e.AfterTokens,
+				tag = "context unchanged"
+				if e.IneffectiveNote != "" {
+					tag = e.IneffectiveNote
 				}
-				header := card.Header()
-				if e.Summary == "" {
-					header += control.NoSummaryNote
-				}
-				t.appendCompactionCard(header, e.Summary)
-				detail := control.CompactionDetail(e.SavingsPct, e.ElapsedSeconds, e.IneffectiveNote)
-				t.tr.Append(transcript.TextItem(fmt.Sprintf("[%s]%s[-]", t.Theme.Dim, detail)))
-				// Keeping the scrollback must not grow the transcript without
-				// bound: an effective compaction trims retention to the newest
-				// compactionRetentionItems items (the card just appended
-				// included). Robin round 2, yaah-i19k.
+			} else if e.Method != "" {
+				tag = "context compacted (" + e.Method + ")"
+			}
+			if e.Summary == "" && e.IneffectiveNote != "" && e.OldMsgCount != 0 {
+				tag = e.IneffectiveNote
+			}
+			sealed := t.tr.SettleTool("compact", transcript.ToolEnd{Summary: tag})
+			if sealed != transcript.Settled {
+				// A done with no start in view (manual or dropped update):
+				// build the same row already sealed so the render treatment
+				// is identical on every path.
+				tb := toolblock.New("compact", "compact", "", t.Theme)
+				tb.SealState(state, tag, "", 0)
+				t.tr.Append(transcript.ToolItem(tb))
+			}
+			// The compacted context is normal output: summary markdown in
+			// band, rendered exactly as any other assistant output.
+			if e.Summary != "" {
+				t.tr.Append(transcript.MarkdownItem(e.Summary))
+			}
+			if e.OldMsgCount != 0 {
 				t.tr.TrimRetained(compactionRetentionItems)
 			}
 			t.markDirty()
@@ -384,18 +388,6 @@ func (t *App) HandleEvent(event agent.Event) {
 			// sweep retires it as stale (yaah-ol3r).
 			t.recordToolOrphan(orphanKindDroppedSweep)
 		}
-	}
-}
-
-// appendCompactionCard renders the compaction card shared by the automatic
-// path (CompactionDoneEvent) and the manual :compact path
-// (control.CompactionSummary): a dim header line followed by the summary as
-// markdown. The markdown renderer emits its own color tags, so the summary
-// item must not be wrapped in tview tags (yaah-v378.5, yaah-i19k).
-func (t *App) appendCompactionCard(header, summary string) {
-	t.tr.Append(transcript.TextItem(fmt.Sprintf("[%s]%s[-]", t.Theme.Dim, header)))
-	if summary != "" {
-		t.tr.Append(transcript.MarkdownItem(summary))
 	}
 }
 

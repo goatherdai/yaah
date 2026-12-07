@@ -189,12 +189,19 @@ func TestRow_LabelTextTool(t *testing.T) {
 }
 
 func TestRow_LabelTextCompacting(t *testing.T) {
+	// yaah-auc6: no gauge, no bogus token detail — just "Compacting…".
 	r := newTestRow()
 	r.SetState(Compacting, "12.3K→4.0K")
 	r.renderLabel()
 	plain := lolcat.StripTags(r.lastLabel)
-	if !strings.Contains(plain, "Compacting 12.3K→4.0K") {
-		t.Errorf("label = %q; want Compacting detail", plain)
+	if !strings.Contains(plain, "Compacting…") {
+		t.Errorf("label = %q; want plain Compacting…", plain)
+	}
+	if strings.Contains(plain, "12.3K") {
+		t.Errorf("label = %q; compaction detail must not render", plain)
+	}
+	if got := r.GetItemCount(); got != 2 {
+		t.Errorf("activity row has %d children, want 2 (spinner + label); a gauge would add a third", got)
 	}
 }
 
@@ -252,7 +259,7 @@ func TestRow_StateLabels(t *testing.T) {
 		{Tool, "", "Running tool…"},
 		{SubAgent, "analyst", "Sub-agent analyst"},
 		{SubAgent, "", "Sub-agent"},
-		{Compacting, "12K→4K", "Compacting 12K→4K"},
+		{Compacting, "12K→4K", "Compacting…"},
 		{Compacting, "", "Compacting…"},
 		{Approving, "", "Awaiting approval…"},
 		{Asking, "", "Awaiting input…"},

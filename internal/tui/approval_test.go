@@ -99,6 +99,9 @@ func TestHandleControlMsg_Continue(t *testing.T) {
 // TestHandleControlMsg_CompactionSummary pins yaah-v378.5: the produced
 // summary is rendered as a DURABLE conversation entry (not ephemeral
 // status), with the trim fallback visible as "no summary produced".
+// yaah-auc6: the manual :compact path renders a sealed themable tool row
+// (icon + theme), then the compacted context as normal markdown. No card
+// header, no token arithmetic, no double render.
 func TestHandleControlMsg_CompactionSummary(t *testing.T) {
 	ui := New("test")
 	before := ui.tr.Len()
@@ -111,25 +114,37 @@ func TestHandleControlMsg_CompactionSummary(t *testing.T) {
 		Window:  200000,
 	})
 
-	if ui.tr.Len() <= before {
-		t.Fatal("compaction summary was not added to the transcript")
+	if ui.tr.Len() != before+2 {
+		t.Fatalf("transcript gained %d items, want 2 (tool row + summary)", ui.tr.Len()-before)
 	}
-	joined := ""
-	for i := before; i < ui.tr.Len(); i++ {
-		joined += ui.tr.ItemAt(i).Text + "\n"
+	row := ui.tr.ItemAt(before)
+	if row.ToolBlock == nil || row.ToolBlock.Name() != "compact" {
+		t.Fatalf("item %d = %+v, want a compact toolblock", before, row)
 	}
-	if !strings.Contains(joined, "context compacted (single): 90000 → 6000 tokens") {
-		t.Errorf("header missing from rendered entry: %q", joined)
+	if row.ToolBlock.IsRunning() {
+		t.Error("manual compaction row left Running")
 	}
-	if !strings.Contains(joined, "address review comments") {
-		t.Errorf("summary text missing from rendered entry: %q", joined)
+	if !ui.tr.ItemAt(before + 1).Markdown {
+		t.Error("compacted context is not normal markdown output")
+	}
+	ui.refreshMessages()
+	painted := ui.tr.PaintedText()
+	for _, unwanted := range []string{"90000 → 6000", "% saved", "no summary produced"} {
+		if strings.Contains(painted, unwanted) {
+			t.Errorf("bogus stat %q still rendered", unwanted)
+		}
+	}
+	if !strings.Contains(painted, "landed the replay knob") {
+		t.Errorf("summary body missing from painted transcript")
 	}
 
-	// Trim fallback: an empty summary renders the honest "no summary
-	// produced" line instead of nothing.
+	// Empty summary: still exactly one tool row, no second render.
+	before2 := ui.tr.Len()
 	ui.handleControlMsg(&control.CompactionSummary{Method: "trim", Before: 6000, After: 5000, Window: 200000})
-	last := ui.tr.ItemAt(ui.tr.Len() - 1)
-	if !strings.Contains(last.Text, "no summary produced") {
-		t.Errorf("trim fallback rendered %q, want the no-summary notice", last.Text)
+	if got := ui.tr.Len() - before2; got != 1 {
+		t.Errorf("empty-summary pass added %d items, want 1 (tool row only)", got)
+	}
+	if last := ui.tr.ItemAt(ui.tr.Len() - 1); last.ToolBlock == nil || last.ToolBlock.Name() != "compact" {
+		t.Errorf("trim fallback rendered %+v, want a compact tool row", last)
 	}
 }

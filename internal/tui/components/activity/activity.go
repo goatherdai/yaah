@@ -1,6 +1,6 @@
 // Package activity renders the dedicated activity line for the TUI:
-// a tvxwidgets.Spinner (or ActivityModeGauge during compaction) plus a
-// state label, all in a single reserved Flex row that is never removed
+// a tvxwidgets.Spinner plus a state label, all in a single reserved Flex
+// row that is never removed
 // from the layout.
 //
 // It carries ACTIVITY only. The transcript zoom level — which once appended a
@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gdamore/tcell/v2"
 	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/goatherdai/yaah/internal/tui/lolcat"
 	"github.com/navidys/tvxwidgets"
@@ -52,12 +51,11 @@ const (
 	previewLen = 60
 )
 
-// Row is the dedicated activity line: spinner (or gauge) + label.
-// Not focusable anywhere (tvxwidgets gauges/spinner have no-op Focus).
+// Row is the dedicated activity line: spinner + label.
+// Not focusable anywhere (the spinner has a no-op Focus).
 type Row struct {
 	*tview.Flex
 	spinner *tvxwidgets.Spinner
-	gauge   *tvxwidgets.ActivityModeGauge
 	label   *tview.TextView
 
 	state      State
@@ -73,15 +71,13 @@ type Row struct {
 }
 
 // NewRow creates the activity line widget. The Flex is always present in
-// the layout (never removed); when Idle the spinner/gauge are collapsed
-// via ResizeItem(p, 0, 0).
+// the layout (never removed); when Idle the spinner is collapsed via
+// ResizeItem(p, 0, 0). Compaction used to swap in a progress gauge that
+// measured nothing (yaah-auc6) — it is gone; the label just says
+// "Compacting…".
 func NewRow(th *colors.Theme) *Row {
 	sp := tvxwidgets.NewSpinner()
 	sp.SetStyle(tvxwidgets.SpinnerDotsCircling)
-
-	gauge := tvxwidgets.NewActivityModeGauge()
-	gauge.SetPgBgColor(tcell.GetColor(th.Heading))
-	gauge.SetBorder(false)
 
 	lbl := tview.NewTextView().
 		SetDynamicColors(true).
@@ -94,14 +90,12 @@ func NewRow(th *colors.Theme) *Row {
 
 	flex := tview.NewFlex().
 		AddItem(sp, spinnerW, 0, false).
-		AddItem(gauge, 0, 0, false).
 		AddItem(lbl, 0, 1, false)
 	flex.SetBackgroundColor(th.SurroundColor())
 
 	r := &Row{
 		Flex:    flex,
 		spinner: sp,
-		gauge:   gauge,
 		label:   lbl,
 		th:      th,
 	}
@@ -204,20 +198,14 @@ func (r *Row) SetEphemeral(msg string) {
 	}
 }
 
-// Pulse advances the spinner or gauge frame and refreshes the label
-// (including elapsed time). Returns false when Idle (nothing to
-// animate).
+// Pulse advances the spinner frame and refreshes the label
+// (including elapsed time). Returns false when Idle (nothing to animate).
 func (r *Row) Pulse() bool {
 	if r.state == Idle {
 		return false
 	}
 	r.seed++
-	if r.state == Compacting {
-		r.gauge.Pulse()
-		r.applyChrome()
-	} else {
-		r.spinner.Pulse()
-	}
+	r.spinner.Pulse()
 	r.renderLabel()
 	return true
 }
@@ -228,38 +216,14 @@ func (r *Row) State() State { return r.state }
 // Busy reports whether the agent is actively working (state != Idle).
 func (r *Row) Busy() bool { return r.state != Idle }
 
-// applyChrome shows/hides the spinner and gauge via ResizeItem (the
-// repo's established pattern — tview v0.42.0 has no Box.Show/Hide).
+// applyChrome shows/hides the spinner via ResizeItem (the repo's
+// established pattern — tview v0.42.0 has no Box.Show/Hide).
 func (r *Row) applyChrome() {
-	switch r.state {
-	case Compacting:
+	if r.state == Idle {
 		r.ResizeItem(r.spinner, 0, 0)
-		gw := r.gaugeWidth()
-		r.ResizeItem(r.gauge, gw, 0)
-	case Idle:
-		r.ResizeItem(r.spinner, 0, 0)
-		r.ResizeItem(r.gauge, 0, 0)
-	default:
-		r.ResizeItem(r.gauge, 0, 0)
+	} else {
 		r.ResizeItem(r.spinner, spinnerW, 0)
 	}
-}
-
-// gaugeWidth computes the gauge width as min(20, rowWidth/3), with a
-// minimum of 4. Returns 0 when the row has not been laid out yet.
-func (r *Row) gaugeWidth() int {
-	_, _, w, _ := r.GetRect()
-	if w <= 0 {
-		return 0
-	}
-	gw := w / 3
-	if gw > 20 {
-		gw = 20
-	}
-	if gw < 4 {
-		gw = 4
-	}
-	return gw
 }
 
 // renderLabel rebuilds the label text. Only calls SetText when the
@@ -319,9 +283,7 @@ func (r *Row) stateLabel() string {
 		}
 		return "Sub-agent"
 	case Compacting:
-		if r.detail != "" {
-			return "Compacting " + r.detail
-		}
+		// No gauge, no detail: "Compacting…" (yaah-auc6).
 		return "Compacting…"
 	case Approving:
 		return "Awaiting approval…"

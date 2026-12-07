@@ -107,21 +107,51 @@ func (v *View) currentCompactionID(sessionID string) string {
 // compaction_summary_chunk's content blocks ARE the compaction's summary
 // (see CompactionSummaryChunk), so a pass that produced one streams that
 // text verbatim — the stats line standing in for it was the bug
-// (yaah-eb3l). The shared stats line follows as the card's trailing detail
-// line, because the structured tally in the completed update's _meta is not
-// something a client renders. (TUI and web show the same three pieces but
-// fold the detail into the header ahead of the summary, yaah-i19k; here the
-// header rides the start update, so the detail lands after the body.) A pass
-// with no summary to show
-// — the heuristic trim fallback, or a pass that dropped nothing — falls
-// back to the stats line alone: the start event already opened the card
-// (start and done are a must-deliver pair), so the chunk must still carry
-// content to close it with.
+// (yaah-eb3l). A pass with no summary — the heuristic trim fallback, or a
+// pass that dropped nothing — carries the honest failure note instead of a
+// stats line (yaah-28md): the start event already opened the card (start
+// and done are a must-deliver pair), so the chunk must still carry content
+// to close it with.
 func compactionCardBody(e *agent.CompactionDoneEvent) string {
-	if e.Summary == "" {
-		return e.DoneSummary()
+	if e.Summary != "" {
+		return e.Summary
 	}
-	return e.Summary + "\n\n" + e.DoneSummary()
+	if e.IneffectiveNote != "" {
+		return e.IneffectiveNote
+	}
+	return "no summary produced"
+}
+
+// compactionDoneLine is the honest one-line completion signal for a
+// finished compaction: which path ran, or why nothing changed. No token
+// arithmetic, no percentages, no savings/elapsed — matching the TUI's
+// yaah-auc6 contract on every surface (yaah-28md).
+func compactionDoneLine(e *agent.CompactionDoneEvent) string {
+	if e.OldMsgCount == 0 {
+		if e.IneffectiveNote != "" {
+			return e.IneffectiveNote
+		}
+		return "context unchanged"
+	}
+	if e.Summary == "" && e.IneffectiveNote != "" {
+		// Trim fallback with no summary: the note is the honest line.
+		return e.IneffectiveNote
+	}
+	if e.Method == "" {
+		return "context compacted"
+	}
+	return "context compacted (" + e.Method + ")"
+}
+
+// compactionFallbackBody renders the done event for a client without the
+// compaction capability: one honest completion line, then the compacted
+// context as ordinary message output when the pass produced one.
+func compactionFallbackBody(e *agent.CompactionDoneEvent) string {
+	body := "[" + compactionDoneLine(e) + "]"
+	if e.Summary != "" {
+		body += "\n\n" + e.Summary
+	}
+	return body
 }
 
 // claimCompactionID allocates an id via next and records it as the
@@ -354,7 +384,7 @@ func (v *View) SendTo(sessionID string, send updateSender, evt agent.Event) {
 				SessionUpdate: UpdateCompaction,
 				CompactionID:  v.claimCompactionID(sessionID),
 				Status:        CompactionInProgress,
-				Summary:       []ContentBlock{textContent(e.StartedSummary())},
+				Summary:       []ContentBlock{textContent("Compacting…")},
 				Meta: map[string]any{
 					"beforeTokens": e.BeforeTokens,
 					"targetTokens": e.TargetTokens,
@@ -365,13 +395,14 @@ func (v *View) SendTo(sessionID string, send updateSender, evt agent.Event) {
 		}
 		send(sessionID, ChunkUpdate{
 			SessionUpdate: UpdateAgentMessageChunk,
-			Content:       textContent("[" + e.StartedSummary() + "]"),
+			Content:       textContent("[Compacting…]"),
 		})
 	case *agent.CompactionDoneEvent:
-		// Capability-gated like the start event: with it, the completed
-		// summary streams as a summary chunk appended to the (patched)
+		// Capability-gated like the start event: with it, the real compacted
+		// context streams as a summary chunk appended to the (patched)
 		// compaction card, then a completed upsert carries the tally in
-		// _meta. Fallback stays a plain text chunk.
+		// _meta. Fallback stays a plain text chunk: one honest completion
+		// line, then the compacted context as ordinary output (yaah-28md).
 		if v.compactionEnabled() {
 			id := v.currentCompactionID(sessionID)
 			meta := map[string]any{
@@ -402,7 +433,7 @@ func (v *View) SendTo(sessionID string, send updateSender, evt agent.Event) {
 		}
 		send(sessionID, ChunkUpdate{
 			SessionUpdate: UpdateAgentMessageChunk,
-			Content:       textContent("[" + e.DoneSummary() + "]"),
+			Content:       textContent(compactionFallbackBody(e)),
 		})
 	case *agent.TitleSetEvent:
 		// Live session metadata: the persisted title transitioned from

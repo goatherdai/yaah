@@ -2,14 +2,16 @@
   "id": "yaah-dnyz",
   "title": "bleat cutover: tear down beads in yaah, .issues rides PR #691",
   "description": "Owner-directed full cutover (2026-12-06): commit the migrated .issues/ (676 issues + 5 memories, verified lossless) into PR #691's branch; tear down beads machinery (AGENTS.md blocks, beads/dolt skills, tracked .beads files with backup, gitignore entries); embedded Dolt DB is LOCAL in .beads/embeddeddolt — back up before removal. CI windows leg red on head 219bf376 — triage and fix or prove flake.",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 2,
   "issue_type": "task",
   "assignee": "greg",
   "created_at": "2026-12-06T20:04:31.022660434Z",
   "created_by": "greg",
-  "updated_at": "2026-12-06T20:15:58.005000594Z",
+  "updated_at": "2026-12-06T23:55:22.000923571Z",
   "started_at": "2026-12-06T20:11:33.351286273Z",
+  "closed_at": "2026-12-06T23:55:22.000923571Z",
+  "close_reason": "Cutover complete: .issues rides PR #691 (merged a3ed3985), beads torn down, docs/wiki/org README updated, Windows CI flake fixed in the PR, workspace synced to main",
   "comments": [
     {
       "id": "76eff6c9-5e6b-4b92-a6bd-65433d3e5ab0",
@@ -22,6 +24,12 @@
       "author": "greg",
       "text": "Workflow port landed: dev-issue + pr-from-issue (renamed from pr-from-bead) now drive bleat; tests follow the rename, all suites green. Billy working-name sweep also landed (91210644): plan, migrated issue text, and role terminology now say bleat; billy-e73-style pointers rewritten to the bleat repo's actual migrated ids (bleat-e73 etc). Remaining: CI green on new head, Robin disposition, merge.",
       "created_at": "2026-12-06T20:15:58.005000374Z"
+    },
+    {
+      "id": "a40ef1cb-4268-4baa-8f74-6249bd970d54",
+      "author": "greg",
+      "text": "Cutover complete: PR #691 merged via a3ed3985 (squash); all four cutover commits + docs + CI flake fix are on main. Also landed: org README lists bleat (bleat repo now public, v1.0.0), yaah wiki has the bleat page, review policy now 'our own panel, two review rounds, Robin disabled'. Workspace caught up to main d4477072.",
+      "created_at": "2026-12-06T23:55:21.994058971Z"
     }
   ]
 }

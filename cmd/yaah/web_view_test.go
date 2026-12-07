@@ -338,48 +338,96 @@ func TestSSEView_ToolFramesCarryTheSessionKey(t *testing.T) {
 	}
 }
 
-// TestSSEView_CompactionDoneCarriesTheSummary pins yaah-i19k on the web
-// surface: the automatic path sends the same ctrl.compaction card the manual
-// :compact path sends, and a skipped pass stays a stats-only status line.
-func TestSSEView_CompactionDoneCarriesTheSummary(t *testing.T) {
-	buf := newSyncBuffer()
-	v := &sseView{w: buf}
-
-	v.HandleEvent(&agent.CompactionDoneEvent{
-		BeforeTokens: 1000, AfterTokens: 400, SavingsPct: 0.6, Method: "single",
-		OldMsgCount: 3, Summary: "## Earlier discussion\n\nWhat happened.",
+// TestSSEView_CompactionCarriesHonestSignals pins yaah-28md on the web
+// surface: started is one plain "Compacting…" status (no before/after
+// arithmetic), the automatic path sends the same honest ctrl.compaction
+// card the manual :compact path sends (which path ran, then the compacted
+// context — no percentages, no savings/elapsed), and skipped/no-op passes
+// stay status lines that claim nothing.
+func TestSSEView_CompactionCarriesHonestSignals(t *testing.T) {
+	t.Run("started is a plain Compacting status", func(t *testing.T) {
+		buf := newSyncBuffer()
+		v := &sseView{w: buf}
+		v.HandleEvent(&agent.CompactionStartedEvent{BeforeTokens: 1000, TargetTokens: 400, Reason: "threshold"})
+		frames := buf.String()
+		if !strings.Contains(frames, `"type":"ctrl.status"`) || !strings.Contains(frames, "Compacting…") {
+			t.Fatalf("started event did not send the plain Compacting… status: %s", frames)
+		}
+		for _, bogus := range []string{"→", "1000", "400 tokens", "threshold"} {
+			if strings.Contains(frames, bogus) {
+				t.Fatalf("started status carries stats (%q): %s", bogus, frames)
+			}
+		}
 	})
-	frames := buf.String()
-	if !strings.Contains(frames, `"type":"ctrl.compaction"`) {
-		t.Fatalf("auto compaction did not send the compaction card: %s", frames)
-	}
-	if !strings.Contains(frames, "context compacted (single): 1000 → 400 tokens") {
-		t.Fatalf("card header missing: %s", frames)
-	}
-	if !strings.Contains(frames, "What happened.") {
-		t.Fatalf("summary body missing from the card: %s", frames)
-	}
-
-	skipped := newSyncBuffer()
-	v2 := &sseView{w: skipped}
-	v2.HandleEvent(&agent.CompactionDoneEvent{BeforeTokens: 1000, AfterTokens: 1000, Method: "skipped"})
-	frames2 := skipped.String()
-	if !strings.Contains(frames2, `"type":"ctrl.status"`) || strings.Contains(frames2, "ctrl.compaction") {
-		t.Fatalf("skipped pass must stay a stats status line: %s", frames2)
-	}
-
-	// The protected no-op trim emits OldMsgCount 0 (yaah-i19k, Robin
-	// round 3): same stats-only treatment, never a card.
-	noop := newSyncBuffer()
-	v3 := &sseView{w: noop}
-	v3.HandleEvent(&agent.CompactionDoneEvent{
-		BeforeTokens: 1000, AfterTokens: 1000, Method: "trim",
-		IneffectiveNote: "summarization failed (placeholder); trim dropped nothing",
+	t.Run("auto done card is honest and carries the summary", func(t *testing.T) {
+		buf := newSyncBuffer()
+		v := &sseView{w: buf}
+		v.HandleEvent(&agent.CompactionDoneEvent{
+			BeforeTokens: 1000, AfterTokens: 400, SavingsPct: 0.6, Method: "single",
+			ElapsedSeconds: 1.5, OldMsgCount: 3, Summary: "## Earlier discussion\n\nWhat happened.",
+		})
+		frames := buf.String()
+		if !strings.Contains(frames, `"type":"ctrl.compaction"`) {
+			t.Fatalf("auto compaction did not send the compaction card: %s", frames)
+		}
+		if !strings.Contains(frames, "context compacted (single)") {
+			t.Fatalf("card header missing: %s", frames)
+		}
+		if !strings.Contains(frames, "What happened.") {
+			t.Fatalf("summary body missing from the card: %s", frames)
+		}
+		for _, bogus := range []string{"60% saved", "1.5s", "→", ": 1000", "no summary produced"} {
+			if strings.Contains(frames, bogus) {
+				t.Fatalf("bogus compaction stat %q in card: %s", bogus, frames)
+			}
+		}
 	})
-	frames3 := noop.String()
-	if !strings.Contains(frames3, `"type":"ctrl.status"`) || strings.Contains(frames3, "ctrl.compaction") {
-		t.Fatalf("no-op trim must stay a stats status line: %s", frames3)
-	}
+	t.Run("trim fallback note replaces the summary", func(t *testing.T) {
+		buf := newSyncBuffer()
+		v := &sseView{w: buf}
+		v.HandleEvent(&agent.CompactionDoneEvent{
+			BeforeTokens: 1000, AfterTokens: 600, SavingsPct: 0.4, Method: "trim",
+			OldMsgCount: 5, IneffectiveNote: "summarization failed (timeout); old messages trimmed",
+		})
+		frames := buf.String()
+		if !strings.Contains(frames, `"type":"ctrl.compaction"`) {
+			t.Fatalf("effective trim pass must send the compaction card: %s", frames)
+		}
+		if !strings.Contains(frames, "context compacted (trim)") || !strings.Contains(frames, "summarization failed (timeout)") {
+			t.Fatalf("card = %s, want the honest header and note", frames)
+		}
+		if strings.Contains(frames, "no summary produced") {
+			t.Fatalf("card = %s, the note should replace the no-summary suffix", frames)
+		}
+	})
+	t.Run("skipped and no-op passes stay status lines", func(t *testing.T) {
+		skipped := newSyncBuffer()
+		v2 := &sseView{w: skipped}
+		v2.HandleEvent(&agent.CompactionDoneEvent{BeforeTokens: 1000, AfterTokens: 1000, Method: "skipped"})
+		frames2 := skipped.String()
+		if !strings.Contains(frames2, `"type":"ctrl.status"`) || !strings.Contains(frames2, "context unchanged") {
+			t.Fatalf("skipped pass must be an honest status line: %s", frames2)
+		}
+		if strings.Contains(frames2, "ctrl.compaction") || strings.Contains(frames2, "%") {
+			t.Fatalf("skipped pass must not carry a card or stats: %s", frames2)
+		}
+
+		// The protected no-op trim emits OldMsgCount 0 (yaah-i19k, Robin
+		// round 3): same honest status treatment, never a card.
+		noop := newSyncBuffer()
+		v3 := &sseView{w: noop}
+		v3.HandleEvent(&agent.CompactionDoneEvent{
+			BeforeTokens: 1000, AfterTokens: 1000, Method: "trim",
+			IneffectiveNote: "summarization failed (placeholder); trim dropped nothing",
+		})
+		frames3 := noop.String()
+		if !strings.Contains(frames3, `"type":"ctrl.status"`) || !strings.Contains(frames3, "trim dropped nothing") {
+			t.Fatalf("no-op trim must carry the honest note as a status line: %s", frames3)
+		}
+		if strings.Contains(frames3, "ctrl.compaction") {
+			t.Fatalf("no-op trim must not carry a card: %s", frames3)
+		}
+	})
 }
 
 // TestForwardCtrlPromptExpiry pins yaah-i8a8 on the web surface: when the

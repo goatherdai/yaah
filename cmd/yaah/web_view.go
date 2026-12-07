@@ -353,27 +353,32 @@ func (v *sseView) HandleEvent(evt agent.Event) {
 			Interrupted:   e.Interrupted,
 			ContextTokens: ct, ContextWindow: e.ContextWindow}
 	case *agent.CompactionStartedEvent:
-		we = sseWireEvent{Type: "ctrl.status", Text: e.StartedSummary()}
+		// One plain busy status: compaction is running. No before/after
+		// token arithmetic — the target numbers described a pre-pass
+		// estimate, not an outcome (yaah-auc6, yaah-28md).
+		we = sseWireEvent{Type: "ctrl.status", Text: "Compacting…"}
 	case *agent.CompactionDoneEvent:
 		if e.OldMsgCount == 0 {
-			// Skipped/ineffective pass: history unchanged upstream — stats
-			// line only, no compaction claim (yaah-i19k).
-			we = sseWireEvent{Type: "ctrl.status", Text: e.DoneSummary()}
-		} else {
-			// The automatic path uses the same card renderer as the manual
-			// :compact path below (header + summary); it adds a savings/
-			// elapsed detail line the manual path does not measure
-			// (yaah-i19k).
-			card := &control.CompactionSummary{
-				Summary: e.Summary,
-				Method:  e.Method,
-				Before:  e.BeforeTokens,
-				After:   e.AfterTokens,
+			// Skipped/no-op pass: history unchanged upstream — one honest
+			// line, no compaction claim (yaah-i19k).
+			text := "context unchanged"
+			if e.IneffectiveNote != "" {
+				text = e.IneffectiveNote
 			}
-			block := card.Header() + " — " + control.CompactionDetail(e.SavingsPct, e.ElapsedSeconds, e.IneffectiveNote)
-			if e.Summary != "" {
+			we = sseWireEvent{Type: "ctrl.status", Text: text}
+		} else {
+			// The automatic path uses the same honest card the manual
+			// :compact path below sends: which path ran, then the compacted
+			// context as normal output. No percentages, no savings/elapsed
+			// detail line (yaah-28md).
+			card := &control.CompactionSummary{Method: e.Method}
+			block := card.Header()
+			switch {
+			case e.Summary != "":
 				block += "\n\n" + e.Summary
-			} else {
+			case e.IneffectiveNote != "":
+				block += "\n\n" + e.IneffectiveNote
+			default:
 				block += control.NoSummaryNote
 			}
 			we = sseWireEvent{Type: "ctrl.compaction", Text: block}
