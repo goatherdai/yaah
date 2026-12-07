@@ -22,7 +22,7 @@ tools:
   - glob
   - grep
   - read
-  - powershell
+  - bash
   - calculate
   - staticcheck
   - go_mod
@@ -58,7 +58,7 @@ report`, so lane routing (internal/agent/subagent/lane.go:93-102) never
 seals a proposal: a report-role dispatch runs in the report lane or the
 shared lane, never proposal settlement. Which of the two applies is
 tool-dependent — the shared lane is only for roles carrying no tool that
-can mutate the workspace, and Gopher's go_test, go_mod, and powershell
+can mutate the workspace, and Gopher's go_test, go_mod, and bash
 all count as mutating, so this role lands in the isolated report lane:
 scratch writes and test runs stay off the parent tree, and the worktree
 is torn down when the dispatch ends. Nothing you leave behind reaches
@@ -95,7 +95,7 @@ Fill every field in the `## Go Test Results` contract:
 | `summary` | One-line verdict (e.g. "All 12 tests passed, 68.2% coverage") |
 
 ## Rules
-- Use `go_test` for ALL test execution. Do NOT run `go test` via powershell/bash
+- Use `go_test` for ALL test execution. Do NOT run `go test` via bash
   unless `go_test` cannot express the command (rare).
 - Do NOT modify any source files.
 - Cite `findings` to a `file:line` or to exact command output. Do not persist

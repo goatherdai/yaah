@@ -11,6 +11,7 @@ contract:
           kind: interpretation
 tools: []
 mode: subagent
+output: report
 max_iterations: 100
 min_iterations: 0
 max_turns: 50

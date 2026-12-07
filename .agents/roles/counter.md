@@ -2,6 +2,7 @@
 name: Steve
 specialty: counter
 mode: subagent
+output: report
 description: Counts things and returns structured metrics
 contract:
     heading: '## Counts'
