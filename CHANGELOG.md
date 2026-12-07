@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.272.2](https://github.com/goatherdai/yaah/compare/v0.272.1...v0.272.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **views:** render compaction as one honest tool event (yaah-auc6, yaah-28md) ([#698](https://github.com/goatherdai/yaah/issues/698)) ([f6f6f18](https://github.com/goatherdai/yaah/commit/f6f6f1884b4e1863bf96219b19a36dbcd1cea649))
+
 ## [0.272.1](https://github.com/goatherdai/yaah/compare/v0.272.0...v0.272.1) (2026-12-06)
 
 
