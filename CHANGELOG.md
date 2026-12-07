@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.272.3](https://github.com/goatherdai/yaah/compare/v0.272.2...v0.272.3) (2026-12-07)
+
+
+### Bug Fixes
+
+* **roles,runner:** tester dispatches report-only, dispatch-world-safe tests ([#700](https://github.com/goatherdai/yaah/issues/700)) ([ad6dd0c](https://github.com/goatherdai/yaah/commit/ad6dd0cb1b1be635d95853571444f207e6ce3a06))
+
 ## [0.272.2](https://github.com/goatherdai/yaah/compare/v0.272.1...v0.272.2) (2026-12-07)
 
 
