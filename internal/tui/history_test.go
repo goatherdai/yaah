@@ -249,6 +249,8 @@ func TestRestoreHistoryEmptyErrorRowFails(t *testing.T) {
 // renderer — dim header line followed by the summary as markdown — between
 // the surrounding prompts. The cmd/yaah mapping test alone would leave this
 // rendering path unpinned.
+// yaah-auc6: a resumed compaction is a sealed themable tool row, with the
+// compacted context as normal markdown output — the same shape as live.
 func TestRestoreHistoryCompactionCard(t *testing.T) {
 	ui := New("test")
 	summary := "## Earlier discussion\n\nWhat happened."
@@ -260,10 +262,14 @@ func TestRestoreHistoryCompactionCard(t *testing.T) {
 	ui.restoreHistory()
 
 	if ui.tr.Len() != 4 {
-		t.Fatalf("transcript has %d items, want 4 (prompt, header, summary, prompt)", ui.tr.Len())
+		t.Fatalf("transcript has %d items, want 4 (prompt, tool row, summary, prompt)", ui.tr.Len())
 	}
-	if !strings.Contains(ui.tr.ItemAt(1).Text, "context compacted") {
-		t.Errorf("item 1 = %+v, want the compaction card header", ui.tr.ItemAt(1))
+	row := ui.tr.ItemAt(1)
+	if row.ToolBlock == nil || row.ToolBlock.Name() != "compact" {
+		t.Errorf("item 1 = %+v, want a compact toolblock", row)
+	}
+	if row.ToolBlock != nil && row.ToolBlock.IsRunning() {
+		t.Error("resumed compaction row left Running")
 	}
 	if !ui.tr.ItemAt(2).Markdown || ui.tr.ItemAt(2).Text != summary {
 		t.Errorf("item 2 = %+v, want the summary as markdown", ui.tr.ItemAt(2))

@@ -1,10 +1,12 @@
 package tui
 
-// compaction_display_test.go — yaah-i19k (reverses yaah-30t6 AC3): compaction
-// keeps the rendered scrollback and lands the summary in band as a card — the
-// transcript is the human record, not a mirror of the model's context. A
-// skipped pass (OldMsgCount 0) erases nothing and claims nothing; the manual
-// :compact card and the automatic card share one header format.
+// compaction_display_test.go — yaah-auc6: compaction is ONE tool event in
+// the transcript. It renders through the themable toolblock (icon, colors,
+// sealed state) exactly like any other tool call, and the compacted context
+// lands as normal markdown output. The old double render (a bogus
+// "compacting 500K→400K" notice plus a "compacted 98%" stats line) and the
+// fake activity gauge are gone. Skipped passes erase nothing and claim
+// nothing; manual :compact and the automatic path share one renderer.
 
 import (
 	"strings"
@@ -14,6 +16,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/tui/components/activity"
+	"github.com/goatherdai/yaah/internal/tui/components/toolblock"
 )
 
 // compactionProbe reads the transcript through the UI queue so the read
@@ -75,10 +78,48 @@ func assertScrollbackIntact(t *testing.T, painted string) {
 	}
 }
 
-// TestCompaction_KeepsScrollbackAndRendersSummaryCard pins the yaah-i19k
-// display: the automatic path renders the summary the DoneEvent now carries,
-// and nothing that was painted before compaction disappears.
-func TestCompaction_KeepsScrollbackAndRendersSummaryCard(t *testing.T) {
+// assertNoBogusCompactionStats pins what the owner reported: no before/after
+// token arithmetic, no percentage line, no second "compacted" render.
+func assertNoBogusCompactionStats(t *testing.T, painted string) {
+	t.Helper()
+	for _, unwanted := range []string{
+		"→500 tokens", "1000→500", "60% saved", "compacted 60%", "98%",
+		"0% saved", "compacting (", "context compacted (single): 1000 → 400 tokens",
+	} {
+		if strings.Contains(painted, unwanted) {
+			t.Errorf("bogus compaction stat %q still rendered", unwanted)
+		}
+	}
+}
+
+// countCompactRows reads the model through the UI queue and counts tool
+// blocks whose name is "compact" — the structural pin behind "one row, no
+// double render", independent of anything the painter's text happens to show.
+func countCompactRows(t *testing.T, ui *App) int {
+	t.Helper()
+	got := make(chan int, 1)
+	ui.queueUpdate(func() {
+		n := 0
+		for i := 0; i < ui.tr.Len(); i++ {
+			if tb := ui.tr.ItemAt(i).ToolBlock; tb != nil && tb.Name() == "compact" {
+				n++
+			}
+		}
+		got <- n
+	})
+	select {
+	case n := <-got:
+		return n
+	case <-time.After(2 * time.Second):
+		t.Fatal("compact-row probe never serviced")
+		return 0
+	}
+}
+
+// TestCompaction_KeepsScrollbackAndRendersOneToolRow pins the whole contract
+// on the automatic path: started opens one themable toolblock, done seals
+// that same row with the compact icon, and the summary is ordinary output.
+func TestCompaction_KeepsScrollbackAndRendersOneToolRow(t *testing.T) {
 	ui := newPendingUI(t)
 	seedCompactionConversation(ui)
 
@@ -89,22 +130,26 @@ func TestCompaction_KeepsScrollbackAndRendersSummaryCard(t *testing.T) {
 		Summary: "## What happened\n\nTwo questions were asked and answered.",
 	})
 
-	painted := waitPainted(t, ui, "context compacted (single): 1000 → 400 tokens")
+	painted := waitPainted(t, ui, "context compacted (single)")
 	assertScrollbackIntact(t, painted)
+	assertNoBogusCompactionStats(t, painted)
 	if !strings.Contains(painted, "What happened") {
-		t.Errorf("summary card body missing from painted transcript")
+		t.Errorf("summary markdown missing from painted transcript")
 	}
-	if !strings.Contains(painted, "60% saved") {
-		t.Errorf("savings detail line missing")
+	if strings.Contains(painted, toolblock.Icon("compact")) == false {
+		t.Errorf("compact tool icon %q missing — not a tool-event render", toolblock.Icon("compact"))
 	}
-	if !strings.Contains(painted, "compacting (1000→500 tokens, threshold)") {
-		t.Errorf("compaction-start notice missing")
+	if n := countCompactRows(t, ui); n != 1 {
+		t.Errorf("compact tool rows = %d, want exactly 1 (no double render)", n)
+	}
+	if strings.Count(painted, toolblock.Icon("compact")) != 1 {
+		t.Errorf("compact icon painted %d times, want 1", strings.Count(painted, toolblock.Icon("compact")))
 	}
 }
 
-// TestCompaction_SkippedPassErasesNothing pins the erasure bug fix: a pass
-// that compacted nothing (Method skipped, OldMsgCount 0) must not touch the
-// rendered history and must not claim a compaction card.
+// TestCompaction_SkippedPassErasesNothing: a pass that compacted nothing
+// (Method skipped, OldMsgCount 0) must not touch the rendered history and
+// must not claim a second row or a stats line.
 func TestCompaction_SkippedPassErasesNothing(t *testing.T) {
 	ui := newPendingUI(t)
 	seedCompactionConversation(ui)
@@ -114,16 +159,17 @@ func TestCompaction_SkippedPassErasesNothing(t *testing.T) {
 		IneffectiveNote: "nothing to summarize — conversation fits the preserve budget",
 	})
 
-	painted := waitPainted(t, ui, "compacted 0%")
+	painted := waitPainted(t, ui, "nothing to summarize")
 	assertScrollbackIntact(t, painted)
-	if strings.Contains(painted, "context compacted") {
-		t.Errorf("skipped pass rendered a compaction card")
+	assertNoBogusCompactionStats(t, painted)
+	if n := countCompactRows(t, ui); n != 1 {
+		t.Errorf("compact tool rows = %d, want 1 sealed row for a done without start", n)
 	}
 }
 
 // TestCompaction_TrimFallbackNotesNoSummary: trimming compacted messages but
-// produced no summary — the card says so instead of rendering an empty body,
-// and the scrollback still stays.
+// produced no summary — the sealed row says so instead of rendering an empty
+// body, and the scrollback still stays.
 func TestCompaction_TrimFallbackNotesNoSummary(t *testing.T) {
 	ui := newPendingUI(t)
 	seedCompactionConversation(ui)
@@ -134,19 +180,18 @@ func TestCompaction_TrimFallbackNotesNoSummary(t *testing.T) {
 		IneffectiveNote: "summarization failed (timeout); old messages trimmed",
 	})
 
-	painted := waitPainted(t, ui, "no summary produced")
+	painted := waitPainted(t, ui, "summarization failed (timeout)")
 	assertScrollbackIntact(t, painted)
-	if !strings.Contains(painted, "summarization failed (timeout)") {
-		t.Errorf("trim fallback note missing")
+	assertNoBogusCompactionStats(t, painted)
+	if n := countCompactRows(t, ui); n != 1 {
+		t.Errorf("compact tool rows = %d, want 1", n)
 	}
 }
 
-// TestCompaction_ManualAndAutoShareCardRenderer pins the unification and
-// its honest boundary (Robin round 3, yaah-i19k): both paths render the
-// identical header and a markdown body through the shared renderer; the
-// automatic path adds one savings/elapsed detail line the manual path does
-// not measure.
-func TestCompaction_ManualAndAutoShareCardRenderer(t *testing.T) {
+// TestCompaction_ManualAndAutoShareToolRenderer pins the unification:
+// both paths render the identical themable toolblock shape, with no card
+// header and no savings/elapsed detail line.
+func TestCompaction_ManualAndAutoShareToolRenderer(t *testing.T) {
 	ui := newPendingUI(t)
 
 	ui.handleControlMsg(&control.CompactionSummary{
@@ -158,22 +203,23 @@ func TestCompaction_ManualAndAutoShareCardRenderer(t *testing.T) {
 	})
 
 	painted := waitPainted(t, ui, "auto summary body")
-	if got := strings.Count(painted, "context compacted (single): 1000 → 400 tokens"); got != 2 {
-		t.Errorf("manual and auto card headers diverged: found %d identical headers, want 2", got)
-	}
 	for _, want := range []string{"manual summary body", "auto summary body"} {
 		if !strings.Contains(painted, want) {
-			t.Errorf("card body %q missing", want)
+			t.Errorf("summary body %q missing", want)
 		}
 	}
-	if got := strings.Count(painted, "60% saved · 1.5s"); got != 1 {
-		t.Errorf("detail line count = %d, want exactly 1 (automatic path only)", got)
+	if got := strings.Count(painted, toolblock.Icon("compact")); got != 2 {
+		t.Errorf("compact icon painted %d times, want 2 (one row per path)", got)
 	}
+	if n := countCompactRows(t, ui); n != 2 {
+		t.Errorf("compact tool rows = %d, want 2", n)
+	}
+	assertNoBogusCompactionStats(t, painted)
 }
 
-// TestCompaction_NoOpTrimIsStatsOnly pins the emission fix (Robin round 3,
-// yaah-i19k): the protected no-op trim now emits OldMsgCount 0, and the view
-// renders stats only — no card, no retention trim, nothing erased.
+// TestCompaction_NoOpTrimIsStatsOnly pins the emission fix: the protected
+// no-op trim emits OldMsgCount 0, so the view renders one honest sealed row
+// — no stats, no retention trim, nothing erased.
 func TestCompaction_NoOpTrimIsStatsOnly(t *testing.T) {
 	ui := newPendingUI(t)
 	seedCompactionConversation(ui)
@@ -185,16 +231,16 @@ func TestCompaction_NoOpTrimIsStatsOnly(t *testing.T) {
 
 	painted := waitPainted(t, ui, "trim dropped nothing")
 	assertScrollbackIntact(t, painted)
-	if strings.Contains(painted, "context compacted") {
-		t.Errorf("no-op trim rendered a compaction card")
+	assertNoBogusCompactionStats(t, painted)
+	if n := countCompactRows(t, ui); n != 1 {
+		t.Errorf("compact tool rows = %d, want 1", n)
 	}
 }
 
-// TestCompaction_BoundsRetainedScrollback pins the retention bound (Robin
-// round 2, yaah-i19k): an effective compaction keeps the newest
-// compactionRetentionItems items — including the card — so a long session's
-// transcript memory cannot grow without bound, while recent scrollback and
-// the summary survive.
+// TestCompaction_BoundsRetainedScrollback pins the retention bound: an
+// effective compaction keeps the newest compactionRetentionItems items —
+// including the tool row — so a long session's transcript memory cannot
+// grow without bound, while recent scrollback and the summary survive.
 func TestCompaction_BoundsRetainedScrollback(t *testing.T) {
 	ui := newPendingUI(t)
 	// Seed on the UI loop (same reason as seedCompactionConversation).
@@ -228,23 +274,20 @@ func TestCompaction_BoundsRetainedScrollback(t *testing.T) {
 	if !strings.Contains(painted, "newest message before compaction") {
 		t.Errorf("recent scrollback lost to the retention trim")
 	}
-	if !strings.Contains(painted, "context compacted (single)") {
-		t.Errorf("the compaction card itself was trimmed")
+	if n := countCompactRows(t, ui); n != 1 {
+		t.Errorf("compact tool rows = %d after retention trim, want 1", n)
 	}
 }
 
-// TestCompaction_ManualActivityGauge pins the manual :compact busy signal
-// (yaah-uite): ForceCompact runs on a View-less loop whose events never
-// reach the TUI, so the command announces itself through
-// control.CompactionActivity. Active=true must raise the same Compacting
-// gauge the automatic path's started event drives; Active=false must
-// restore the state underneath, not force Idle.
-func TestCompaction_ManualActivityGauge(t *testing.T) {
+// TestCompaction_ManualActivityLabel pins the manual :compact busy signal
+// (yaah-uite, yaah-auc6): ForceCompact runs on a View-less loop whose events
+// never reach the TUI, so the command announces itself through
+// control.CompactionActivity. Active=true raises the plain "Compacting…"
+// label (no gauge); Active=false restores the state underneath.
+func TestCompaction_ManualActivityLabel(t *testing.T) {
 	ui := newPendingUI(t)
 
-	// activityProbe reads the activity line through the UI queue so the
-	// read serializes with the handler's queued mutation.
-	activityProbe := func() activity.State {
+	stateProbe := func() activity.State {
 		got := make(chan activity.State, 1)
 		ui.queueUpdate(func() { got <- ui.activityLine.State() })
 		select {
@@ -257,33 +300,30 @@ func TestCompaction_ManualActivityGauge(t *testing.T) {
 	}
 
 	ui.handleControlMsg(&control.CompactionActivity{Active: true})
-	if got := activityProbe(); got != activity.Compacting {
+	if got := stateProbe(); got != activity.Compacting {
 		t.Fatalf("activity during manual compaction = %v, want Compacting", got)
 	}
 
 	ui.handleControlMsg(&control.CompactionActivity{Active: false})
-	if got := activityProbe(); got != activity.Idle {
+	if got := stateProbe(); got != activity.Idle {
 		t.Fatalf("activity after manual compaction = %v, want Idle", got)
 	}
 
 	// A base state underneath survives the pass: finish restores it
-	// rather than clobbering it with Idle. (Overlay-under-overlay is a
-	// replace, not a stack — the depth-1 restore stack keeps the base.)
-	// All mutations run on the test goroutine, like the handleControlMsg
-	// calls above; the queued probe's channel orders the reads after them.
+	// rather than clobbering it with Idle.
 	ui.setActivity(activity.Thinking, "")
 	ui.handleControlMsg(&control.CompactionActivity{Active: true})
 	ui.handleControlMsg(&control.CompactionActivity{Active: false})
-	if got := activityProbe(); got != activity.Thinking {
+	if got := stateProbe(); got != activity.Thinking {
 		t.Fatalf("activity after finish over a thinking base = %v, want Thinking", got)
 	}
 
 	// A finish with no start (a dropped start) must not pop an unrelated
 	// overlay: the restore is guarded on the gauge actually being
-	// Compacting (Robin round 1, yaah-uite).
+	// Compacting.
 	ui.setActivity(activity.Asking, "")
 	ui.handleControlMsg(&control.CompactionActivity{Active: false})
-	if got := activityProbe(); got != activity.Asking {
+	if got := stateProbe(); got != activity.Asking {
 		t.Fatalf("unstarted finish popped an unrelated overlay: %v, want Asking", got)
 	}
 }

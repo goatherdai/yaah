@@ -64,6 +64,10 @@ func Icon(name string) string {
 		return "🧮"
 	case "review_panel":
 		return "🧐"
+	case "compact":
+		// Compaction is a normal tool event in the transcript (yaah-auc6):
+		// same block, same theme, same icon table as every other call.
+		return "🗜️"
 	case "todowrite":
 		return "✅"
 	case "question":

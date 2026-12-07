@@ -94,11 +94,15 @@ func (t *App) restoreHistory() {
 		case HistoryWatch:
 			t.tr.Append(t.watchFireItem(item.Text))
 		case HistoryCompaction:
-			// The compaction card, resumed (yaah-i19k): the same shape the
-			// live paths render — dim header, markdown summary. Per-pass
-			// token counts are not persisted, so the resumed header names
-			// the rollover instead of the numbers.
-			t.appendCompactionCard("context compacted — earlier discussion summarized", item.Text)
+			// Compaction is a tool event (yaah-auc6): the resumed row is a
+			// sealed toolblock with the same icon and theme as a live one,
+			// and the compacted context stays normal markdown output.
+			tb := toolblock.New("history-compaction-"+strconv.Itoa(i), "compact", "", t.Theme)
+			tb.SealState(toolblock.Done, "context compacted — earlier discussion summarized", "", 0)
+			t.tr.Append(transcript.ToolItem(tb))
+			if item.Text != "" {
+				t.tr.Append(transcript.MarkdownItem(item.Text))
+			}
 		case HistoryAssistant:
 			if item.Reasoning != "" {
 				id := "history-reason-" + strconv.Itoa(i)

@@ -14,6 +14,7 @@ import (
 	"github.com/goatherdai/yaah/internal/tui/components/question"
 	subagent "github.com/goatherdai/yaah/internal/tui/components/subagent"
 	todoview "github.com/goatherdai/yaah/internal/tui/components/todo"
+	"github.com/goatherdai/yaah/internal/tui/components/toolblock"
 	"github.com/goatherdai/yaah/internal/tui/components/workflow"
 	"github.com/goatherdai/yaah/internal/tui/transcript"
 )
@@ -120,10 +121,11 @@ func (t *App) handleControlMsg(msg control.Msg) {
 		t.SetEphemeral(m.Text)
 
 	case *control.CompactionActivity:
-		// Manual :compact busy state: the same Compacting gauge the
+		// Manual :compact busy state: the same Compacting label the
 		// automatic path's CompactionStartedEvent drives. ForceCompact's
 		// View-less loop emits no surface events, so the command announces
-		// itself here (yaah-uite).
+		// itself here (yaah-uite). The compaction row itself is added by
+		// CompactionSummary below (yaah-auc6).
 		if m.Active {
 			t.setActivity(activity.Compacting, "")
 		} else if t.activityLine.State() == activity.Compacting {
@@ -134,17 +136,21 @@ func (t *App) handleControlMsg(msg control.Msg) {
 		}
 
 	case *control.CompactionSummary:
-		// A durable conversation entry, not ephemeral status: the user
-		// should be able to read what just replaced their context
-		// (yaah-v378.5). Render-only — the summary is never persisted as
-		// a chat message. Shares the card renderer with the automatic
-		// path's CompactionDoneEvent (yaah-i19k).
+		// Durable conversation entry, like a tool event (yaah-auc6):
+		// render a sealed toolblock row with the compact icon and theme,
+		// then the compacted context as normal markdown output. Render-only
+		// — the summary is never persisted as a chat message.
 		t.flushPendingTokens()
-		header := m.Header()
-		if m.Summary == "" {
-			header += control.NoSummaryNote
+		tb := toolblock.New("compact", "compact", "", t.Theme)
+		tag := "context compacted"
+		if m.Method != "" {
+			tag += " (" + m.Method + ")"
 		}
-		t.appendCompactionCard(header, m.Summary)
+		tb.SealState(toolblock.Done, tag, "", 0)
+		t.tr.Append(transcript.ToolItem(tb))
+		if m.Summary != "" {
+			t.tr.Append(transcript.MarkdownItem(m.Summary))
+		}
 		t.markDirty()
 
 	case *control.WorkflowRunReport:

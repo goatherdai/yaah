@@ -124,14 +124,14 @@ through 9 states with a depth-1 restore stack for overlay states:
 | `Responding` | First TokenDelta | Responding |
 | `Tool` | ToolStartEvent | Running \<name\>… |
 | `SubAgent` | SubAgentStartEvent | Sub-agent \<role\> ×N |
-| `Compacting` | CompactionStartedEvent; control.CompactionActivity (manual :compact) | Compacting 12.3K→4.0K (auto) / Compacting… (manual) |
+| `Compacting` | CompactionStartedEvent; control.CompactionActivity (manual :compact) | Compacting… |
 | `Approving` | Approval/Continue modal | Awaiting approval… |
 | `Asking` | Question modal | Awaiting input… |
 
 Overlay states (Tool, SubAgent, Compacting, Approving, Asking) snapshot the
 previous state and restore it when the overlay ends. The spinner animates
-continuously during any non-Idle state; during Compacting it is replaced by
-a `tvxwidgets.ActivityModeGauge`.
+continuously during any non-Idle state — including Compacting, which simply
+reads "Compacting…" (yaah-auc6: the old progress gauge measured nothing).
 
 ## Error dialog
 
