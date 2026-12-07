@@ -2,14 +2,16 @@
   "id": "yaah-auc6",
   "title": "tui: render compaction as one themable tool event; drop fake gauge and bogus stats",
   "description": "Owner-reported TUI bug (2026-12-06). Compaction currently renders twice with misleading numbers: a start notice like 'compacting: 500k -> 400K' and a second line like 'compacted: 98%'. The first does not describe what actually happens. The activity indicator also shows a progress bar during compaction that does not do anything.\n\nDesired behavior:\n- Compaction renders EXACTLY as a tool event does: one row with an icon, full TUI tool-render treatment including themability (colors/icons from theme). No double render.\n- Activity indicator: remove the ActivityModeGauge/progress-bar for Compacting; the activity line just says 'Compacting...'.\n- Drop the bogus before/after token (500k -> 400K) and percentage (98%) stat lines.\n- Keep outputting the compacted context (summary) as normal transcript output.\n\nWork in cwd on branch fix/tui-bug.",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 2,
   "issue_type": "task",
   "assignee": "greg",
   "created_at": "2026-12-07T00:03:47.784468660Z",
   "created_by": "greg",
-  "updated_at": "2026-12-07T00:10:43.170150042Z",
+  "updated_at": "2026-12-07T01:40:22.819277806Z",
   "started_at": "2026-12-07T00:03:53.275831157Z",
+  "closed_at": "2026-12-07T01:40:22.819277806Z",
+  "close_reason": "Compaction renders one themable tool event in TUI (PR #698) and one honest signal on web/ACP/REPL; fake gauge and bogus stats gone; compacted context stays normal output. CI green, merged f6f6f188.",
   "comments": [
     {
       "id": "58cc7560-390f-4b83-9108-8b33a8d18ead",
