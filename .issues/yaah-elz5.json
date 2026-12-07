@@ -8,7 +8,7 @@
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-11-25T18:19:19.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-11-25T18:19:19.000000000Z",
+  "updated_at": "2026-12-07T01:40:43.587004995Z",
   "labels": ["dispatch-worlds","harness","testing"],
   "dependencies": [
     {
@@ -16,6 +16,14 @@
       "created_by": "Gregory Buchenberger",
       "depends_on_id": "yaah-waxn",
       "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "d206ff8e-1cf6-45e3-81bb-48cdbc1ebb10",
+      "author": "greg",
+      "text": "PR #700 fixed one instance (yaah-fb59: TestCreateRootScope's t.TempDir()-as-non-repo premise now holds by construction with a broken-.git gitfile + control probes). Sibling workflow_list/discover tests (yaah-18m6), TestHostChangedPaths (yaah-zdwa), plus nested-jail/cross-device-TMPDIR/.yaah-descent lane artifacts remain open; a golang-tester report under the new evidence rules itemized 15 with quoted causes and UNVERIFIED caveats.",
+      "created_at": "2026-12-07T01:40:43.587004785Z"
     }
   ]
 }
