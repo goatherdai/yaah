@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.272.6](https://github.com/goatherdai/yaah/compare/v0.272.5...v0.272.6) (2026-12-07)
+
+
+### Bug Fixes
+
+* **roles:** sweep report lanes + bash-only tester belt (yaah-8hc2, yaah-i04d) ([#707](https://github.com/goatherdai/yaah/issues/707)) ([91e9c36](https://github.com/goatherdai/yaah/commit/91e9c3641ca9c233108bb0d9a5110cdb6d9fc011))
+
 ## [0.272.5](https://github.com/goatherdai/yaah/compare/v0.272.4...v0.272.5) (2026-12-07)
 
 
