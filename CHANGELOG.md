@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.272.4](https://github.com/goatherdai/yaah/compare/v0.272.3...v0.272.4) (2026-12-07)
+
+
+### Documentation
+
+* sync yaah bleat guidance with v1.3.0 commit-on-write (yaah-36wp) ([#702](https://github.com/goatherdai/yaah/issues/702)) ([925a9f9](https://github.com/goatherdai/yaah/commit/925a9f95475a51d33d80f110ff578e5964f5a914))
+
 ## [0.272.3](https://github.com/goatherdai/yaah/compare/v0.272.2...v0.272.3) (2026-12-07)
 
 
