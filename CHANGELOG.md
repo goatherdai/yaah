@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.272.5](https://github.com/goatherdai/yaah/compare/v0.272.4...v0.272.5) (2026-12-07)
+
+
+### Bug Fixes
+
+* **test:** hermetic workflow fixtures for dispatch worlds (yaah-18m6) ([#706](https://github.com/goatherdai/yaah/issues/706)) ([6595914](https://github.com/goatherdai/yaah/commit/6595914532cdbea8f7bd08553500098d8f6c9fd9))
+
+
+### Code Refactoring
+
+* **compaction:** one honest done-line home across surfaces (yaah-2q0c) ([#704](https://github.com/goatherdai/yaah/issues/704)) ([900c099](https://github.com/goatherdai/yaah/commit/900c0996f00ef2e7a558d46f8eb854547406bd08))
+
 ## [0.272.4](https://github.com/goatherdai/yaah/compare/v0.272.3...v0.272.4) (2026-12-07)
 
 
