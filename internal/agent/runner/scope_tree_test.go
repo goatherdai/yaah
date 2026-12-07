@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
+	goatherdgit "github.com/goatherdai/goatherd-runtime/sandbox/git"
 
 	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/config"
@@ -55,8 +57,15 @@ func TestCreateRootScope_LocalAndIsolated(t *testing.T) {
 
 	// A directory git cannot capture (not a repository) demotes the root
 	// to pure-causal: Fork captures the parent baseline first, so an
-	// uncapturable root would break every child fork.
-	nonGit := t.TempDir()
+	// uncapturable root would break every child fork. The premise holds
+	// by construction: the fixture's .git gitfile points at a nonexistent
+	// path, so git refuses the directory outright instead of walking up
+	// into the repository that encloses it (dispatch worlds point TMPDIR
+	// inside the worktree, so a bare temp dir there is NOT a non-repo).
+	// writeBrokenGitFixture also probes its enclosing repository with the
+	// same predicate production uses, so a nil sandbox here means the
+	// fixture defeated discovery — not that this world cannot capture.
+	nonGit := writeBrokenGitFixture(t)
 	probe, err := CreateRootScope(mgr, "sess-nongit", nonGit, false)
 	if err != nil {
 		t.Fatalf("CreateRootScope (non-git): %v", err)
@@ -75,13 +84,26 @@ func TestCreateRootScope_LocalAndIsolated(t *testing.T) {
 
 	// The bare case falls back to the process working directory,
 	// matching subAgentSandbox's resolution — the root and the legacy
-	// child scopes must agree on the repository.
-	bare, err := CreateRootScope(mgr, "sess-bare", "", false)
+	// child scopes must agree on the repository. Both resolutions are
+	// pinned with t.Chdir, so the inherited cwd never decides which
+	// branch holds: over the broken-.git fixture the bare root is
+	// pure-causal, over the real repo it carries the git backend.
+	t.Chdir(nonGit)
+	bare, err := CreateRootScope(mgr, "sess-bare-nongit", "", false)
 	if err != nil {
-		t.Fatalf("CreateRootScope (bare): %v", err)
+		t.Fatalf("CreateRootScope (bare, non-repo cwd): %v", err)
 	}
-	if sb := bare.Sandbox(); sb == nil || sb.Backend() != "git" {
-		t.Errorf("bare root sandbox = %#v, want the cwd git backend", sb)
+	if sb := bare.Sandbox(); sb != nil {
+		t.Errorf("bare root over a non-repo cwd = %T, want pure-causal nil", sb)
+	}
+
+	t.Chdir(repo)
+	bareRepo, err := CreateRootScope(mgr, "sess-bare-repo", "", false)
+	if err != nil {
+		t.Fatalf("CreateRootScope (bare, repo cwd): %v", err)
+	}
+	if sb := bareRepo.Sandbox(); sb == nil || sb.Backend() != "git" {
+		t.Errorf("bare root over a repo cwd = %#v, want the cwd git backend", sb)
 	}
 }
 
@@ -419,4 +441,60 @@ func TestCreateSubAgentScope_TracingOffStaysFlat(t *testing.T) {
 	if child.Parent() != nil {
 		t.Errorf("tracing-off scope must be flat, got parent %s", child.Parent().ID())
 	}
+}
+
+// writeBrokenGitFixture builds the non-repo directory the root-probe
+// tests need: a directory whose .git is a gitfile pointing at a
+// nonexistent path, so git refuses it outright and stops discovery
+// instead of walking up into the repository that encloses it. A bare
+// temp dir only defeats discovery when it sits outside a repository —
+// dispatch worlds point TMPDIR inside the worktree, so the premise must
+// hold by construction, not by placement.
+//
+// The enclosing repository is a purpose-built newRunnerTestGitRepo, and
+// the fixture is nested under it, so "a repository encloses the
+// fixture" holds in every world. Keeping the enclosing repo in the
+// temp tree also keeps its object store inside the sandbox's writable
+// root: probing the real enclosing checkout would stage objects into a
+// shared .git outside the worktree, which confinement denies — the
+// probe must never depend on a store it cannot write.
+//
+// Two control probes, both the same predicate CreateRootScope demotes
+// roots on, run before the fixture is returned: capturing the
+// enclosing repository proves this world can capture at all, and
+// capturing a plain subdirectory proves discovery walks up to the
+// enclosing repo here — so the fixture's failure is attributable to the
+// broken gitfile alone, and a control failure fails the test loudly
+// instead of letting an uncapturable world credit the fixture for a nil
+// sandbox. The nested directories are removed by cleanup.
+func writeBrokenGitFixture(t *testing.T) string {
+	t.Helper()
+	enclosing := newRunnerTestGitRepo(t)
+	dir, err := os.MkdirTemp(enclosing, "scope-tree-broken-git-")
+	if err != nil {
+		t.Fatalf("create fixture dir: %v", err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	// A .git DIRECTORY that is merely incomplete does not stop discovery
+	// — git walks up and finds the enclosing repository (verified against
+	// git's setup). Only a gitfile with a bad target stops it.
+	gitfile := filepath.Join(dir, ".git")
+	if err := os.WriteFile(gitfile, []byte("gitdir: /nonexistent/yaah-scope-tree-fixture\n"), 0o644); err != nil {
+		t.Fatalf("write %s: %v", gitfile, err)
+	}
+	probe := func(dir, what string) {
+		t.Helper()
+		sb := goatherdgit.NewLocalGitSandbox(dir, goatherdgit.WithCleanPolicy(goatherdgit.CleanPreserveUntracked))
+		if _, cerr := sb.Capture(context.Background()); cerr != nil {
+			t.Fatalf("control: capturing %s failed, so the fixture's nil result would not be attributable to the broken .git (%s): %v", dir, what, cerr)
+		}
+	}
+	probe(enclosing, "git capture is unavailable in this world")
+	sibling, err := os.MkdirTemp(enclosing, "scope-tree-discovery-")
+	if err != nil {
+		t.Fatalf("create discovery sibling: %v", err)
+	}
+	t.Cleanup(func() { os.RemoveAll(sibling) })
+	probe(sibling, "upward discovery does not reach the enclosing repository in this world")
+	return dir
 }
