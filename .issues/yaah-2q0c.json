@@ -8,6 +8,14 @@
   "assignee": "greg",
   "created_at": "2026-12-07T00:39:28.346834218Z",
   "created_by": "greg",
-  "updated_at": "2026-12-07T02:35:37.049603007Z",
-  "started_at": "2026-12-07T02:35:37.049603007Z"
+  "updated_at": "2026-12-07T02:35:37.124467163Z",
+  "started_at": "2026-12-07T02:35:37.049603007Z",
+  "comments": [
+    {
+      "id": "eb355785-b4b1-4ebb-ae2d-741bc03cbd0e",
+      "author": "greg",
+      "text": "Taking this on in fix/compaction-helper-2q0c (cwd). Pipeline: developer subagent (sealed proposal) -> review_panel (2-round budget) -> golang-tester report -> PR -> CI green -> merge.",
+      "created_at": "2026-12-07T02:35:37.124466863Z"
+    }
+  ]
 }
