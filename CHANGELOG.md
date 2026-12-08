@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.272.9](https://github.com/goatherdai/yaah/compare/v0.272.8...v0.272.9) (2026-12-08)
+
+
+### Bug Fixes
+
+* **compact:** honest note line in manual :compact REPL (yaah-qar8) ([#1083](https://github.com/goatherdai/yaah/issues/1083)) ([43fa956](https://github.com/goatherdai/yaah/commit/43fa9567f2335bf6060ef7a7fe19234998150b92))
+
 ## [0.272.8](https://github.com/goatherdai/yaah/compare/v0.272.7...v0.272.8) (2026-12-08)
 
 
