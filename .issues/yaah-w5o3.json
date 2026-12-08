@@ -1,0 +1,11 @@
+{
+  "id": "yaah-w5o3",
+  "title": "bench: investigate mainline belt growth (+55% prompt tokens/call since 2026-11-12)",
+  "description": "From PR #1085's floor-tripwire re-pin (2026-12-07, bench/terminal-bench/HISTORY.md 'Floor tripwire re-pin' section). The 13,500/call budget (yaah-6mi9.5 post-fold baseline 11,712/call measured 2026-11-12__15-53-24) failed at 18,202/call on the bench branch. Isolation: a binary built from the branch point origin/main 947d6bf8 measured 18,138/call (54,415 over 3 calls, 53,760 cache reads) — mainline belt growth, not the bench branch (+64/call from its own prompt additions). Implicated families (git log on the window): review, relay, supervise, mcp, write_evidence, overwrite_stash/write_overwrite, shellgate, plus new role prompt files. Disposal: FLOOR_BUDGET_PER_CALL re-pinned to 20,900 (18,138 + 15%) on the bench branch; the tripwire keeps watching branch-local changes at the true baseline. Mainline investigation (which families should fold or be re-curated, and the budget that follows) remains open here; when it lands, re-pin the tripwire to its new baseline. Refiled 2026-12-08: the original yaah-ge5c was created by the PR #1085 session in a different bleat store view and never landed in this repo's .issues/.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-08T06:32:05.682392815Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-08T06:32:05.682392815Z"
+}
