@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/agent"
+	"github.com/goatherdai/yaah/internal/compactiontext"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/types"
@@ -118,19 +119,22 @@ func (v *View) currentCompactionID(sessionID string) string {
 // the bare no-summary note only where a summarizing pass genuinely
 // produced neither summary nor note.
 func compactionCardBody(e *agent.CompactionDoneEvent) string {
+	if e.OldMsgCount == 0 {
+		// A pass that compacted nothing claims nothing — the shared ladder
+		// line, even over a stray summary a confused producer attached
+		// (the ladder itself rules OldMsgCount zero the winner, yaah-k1og).
+		return e.HonestDoneLine()
+	}
 	if e.Summary == "" {
-		if e.OldMsgCount == 0 {
-			return e.HonestDoneLine()
-		}
 		if e.IneffectiveNote != "" {
 			return e.IneffectiveNote
 		}
 		return control.NoSummaryText
 	}
-	if e.IneffectiveNote != "" {
-		return e.Summary + "\n\n" + e.IneffectiveNote
-	}
-	return e.Summary
+	// The summary verbatim, with the pass's own caveat note riding after
+	// it rather than dropped (yaah-2q0c) — the shared leaf composes the
+	// body so every surface renders the same shape.
+	return compactiontext.After(e.Summary, e.IneffectiveNote)
 }
 
 // compactionFallbackBody renders the done event for a client without the
@@ -142,10 +146,12 @@ func compactionCardBody(e *agent.CompactionDoneEvent) string {
 // already IS the ladder line, so it is not appended again.
 func compactionFallbackBody(e *agent.CompactionDoneEvent) string {
 	body := "[" + e.HonestDoneLine() + "]"
-	if e.Summary != "" {
-		body += "\n\n" + e.Summary
-		if e.IneffectiveNote != "" {
-			body += "\n\n" + e.IneffectiveNote
+	// Same skipped-pass guard as the card body: a pass that compacted
+	// nothing claims nothing, so a stray summary rides only behind an
+	// effective pass (yaah-k1og).
+	if e.OldMsgCount != 0 {
+		if tail := compactiontext.After(e.Summary, e.IneffectiveNote); tail != "" {
+			body += "\n\n" + tail
 		}
 	}
 	return body

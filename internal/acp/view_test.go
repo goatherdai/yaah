@@ -600,11 +600,15 @@ func TestView_compactionLineMatchesSharedLadder(t *testing.T) {
 		{Method: "trim", OldMsgCount: 4},
 		{Method: "single", OldMsgCount: 3, Summary: "## Earlier discussion"},
 		{Method: "single", OldMsgCount: 3, Summary: "body", IneffectiveNote: "provider cooling down"},
+		// A stray summary on a pass that compacted nothing must not
+		// surface: the skipped-pass guard rules OldMsgCount zero the
+		// winner in both bodies (yaah-k1og).
+		{Method: "single", OldMsgCount: 0, Summary: "stale"},
 		{OldMsgCount: 3},
 	}
 	for _, ev := range events {
 		fallback := "[" + ev.HonestDoneLine() + "]"
-		if ev.Summary != "" {
+		if ev.Summary != "" && ev.OldMsgCount != 0 {
 			fallback += "\n\n" + ev.Summary
 			if ev.IneffectiveNote != "" {
 				// The rider note rides after the summary on the
@@ -614,6 +618,14 @@ func TestView_compactionLineMatchesSharedLadder(t *testing.T) {
 		}
 		if got := compactionFallbackBody(ev); got != fallback {
 			t.Errorf("event %+v: fallback body = %q, want the shared ladder line %q", ev, got, fallback)
+		}
+		if ev.OldMsgCount == 0 {
+			// The skipped-pass guard: the honest line only, never a stray
+			// summary a confused producer attached (yaah-k1og).
+			if got := compactionCardBody(ev); got != ev.HonestDoneLine() {
+				t.Errorf("event %+v: chunk body = %q, want the honest line %q", ev, got, ev.HonestDoneLine())
+			}
+			continue
 		}
 		if ev.Summary != "" {
 			// The summary-verbatim chunk (plus its rider note) is pinned by
@@ -629,28 +641,11 @@ func TestView_compactionLineMatchesSharedLadder(t *testing.T) {
 			continue
 		}
 		want := ev.HonestDoneLine()
-		if ev.OldMsgCount != 0 && ev.IneffectiveNote == "" {
+		if ev.IneffectiveNote == "" {
 			want = control.NoSummaryText
 		}
 		if got := compactionCardBody(ev); got != want {
 			t.Errorf("event %+v: no-summary chunk body = %q, want %q", ev, got, want)
-		}
-	}
-}
-
-// TestCompactionHeaderMatchesSharedLadder pins the manual :compact card
-// header (control.CompactionSummary.Header) in lockstep with the automatic
-// path's shared ladder (agent.CompactionDoneEvent.HonestDoneLine,
-// yaah-2q0c): every method renders the identical line on both paths, so
-// the two owners of the wording cannot drift. Moved here from
-// internal/control so the leaf package need not import internal/agent for
-// the comparison.
-func TestCompactionHeaderMatchesSharedLadder(t *testing.T) {
-	for _, method := range []string{"", "single", "chunked", "trim", "skipped"} {
-		want := (&control.CompactionSummary{Method: method}).Header()
-		ev := &agent.CompactionDoneEvent{Method: method, OldMsgCount: 3}
-		if got := ev.HonestDoneLine(); got != want {
-			t.Errorf("event ladder(method=%q) = %q, want the manual header wording %q", method, got, want)
 		}
 	}
 }
@@ -696,6 +691,17 @@ func TestView_compactionFallback(t *testing.T) {
 	})
 	t.Run("skipped pass claims nothing", func(t *testing.T) {
 		ev := &agent.CompactionDoneEvent{BeforeTokens: 10, AfterTokens: 10, Method: "skipped"}
+		var got []any
+		v := NewView()
+		v.SendTo("s", captureUpdate(&got), ev)
+		if body, want := updateText(t, got[0]), "[context unchanged]"; body != want {
+			t.Fatalf("fallback body = %q, want %q", body, want)
+		}
+	})
+	t.Run("skipped pass drops a stray summary", func(t *testing.T) {
+		// The fallback tail carries the same skipped-pass guard as the
+		// card body: no summary after "context unchanged" (yaah-k1og).
+		ev := &agent.CompactionDoneEvent{Method: "single", OldMsgCount: 0, Summary: "stale"}
 		var got []any
 		v := NewView()
 		v.SendTo("s", captureUpdate(&got), ev)

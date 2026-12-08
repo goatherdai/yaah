@@ -137,6 +137,12 @@ func TestCompaction_TagMatchesSharedLadder(t *testing.T) {
 		ui.HandleEvent(ev)
 		painted := waitPainted(t, ui, ev.HonestDoneLine())
 		assertNoBogusCompactionStats(t, painted)
+		// yaah-k1og item 3: the rider note (e.g. a cooldown notice) rides
+		// the summary in the TUI too, painted with it rather than dropped
+		// with it.
+		if ev.Summary != "" && ev.IneffectiveNote != "" && !strings.Contains(painted, ev.IneffectiveNote) {
+			t.Errorf("event %+v: rider note %q missing from painted transcript", ev, ev.IneffectiveNote)
+		}
 	}
 }
 

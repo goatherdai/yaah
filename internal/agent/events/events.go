@@ -6,6 +6,7 @@ package events
 import (
 	"time"
 
+	"github.com/goatherdai/yaah/internal/compactiontext"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -401,7 +402,10 @@ func (*CompactionDoneEvent) eventMarker() {}
 // the ladder — ACP (bracketed fallback line and the no-summary chunk body),
 // the REPL stderr line, the web status/card header, and the TUI compact-row
 // tag all render it verbatim — so the surfaces cannot drift (yaah-2q0c).
-// A skipped pass (OldMsgCount == 0) claims nothing; the ineffective note
+// The effective-pass tail is compactiontext.CompactedLine, shared with the
+// manual :compact path's header (control.CompactionSummary.Header), so
+// even the two owners of that wording cannot drift (yaah-k1og). A skipped
+// pass (OldMsgCount == 0) claims nothing; the ineffective note
 // outranks the compacted wording whenever the pass carried one.
 func (e *CompactionDoneEvent) HonestDoneLine() string {
 	if e.OldMsgCount == 0 {
@@ -414,10 +418,7 @@ func (e *CompactionDoneEvent) HonestDoneLine() string {
 		// Trim fallback with no summary: the note is the honest line.
 		return e.IneffectiveNote
 	}
-	if e.Method == "" {
-		return "context compacted"
-	}
-	return "context compacted (" + e.Method + ")"
+	return compactiontext.CompactedLine(e.Method)
 }
 
 // Compile-time interface satisfaction checks.

@@ -2,10 +2,20 @@
   "id": "yaah-k1og",
   "title": "compaction: shared strings-only leaf and one renderer for card bodies",
   "description": "Residual non-blocking findings from yaah-2q0c's round-2 review_panel PASS (budget exhausted):\n\n1. (warn x2) HonestDoneLine's effective-pass branch (internal/agent/events/events.go:398-421) duplicates control.CompactionSummary.Header (internal/control/control.go:62-66): identical 'context compacted' / 'context compacted (method)' wording. The lockstep guard TestCompactionHeaderMatchesSharedLadder lives in a THIRD package (internal/acp/view_test.go), so control and events suites stay green while the two owners desync. Fix: a strings-only leaf holding the wording (NOT importing control — control/question.go:8 imports internal/tools, so events->control would drag tools into the events dep graph), with both Header() and HonestDoneLine() calling it.\n2. (warn x1) Body composition (line + '\\n\\n'+Summary + '\\n\\n'+IneffectiveNote, no-summary suffix) is re-spelled in web_view.go:371-382, acp compactionCardBody, acp compactionFallbackBody. The rider-note-after-summary rule is the newest copy. .agents/plans/compaction-display/PLAN.md:28 already requests one shared renderer.\n3. (info) TUI proxy.go:218 drops the rider note on a pass carrying BOTH Summary and IneffectiveNote (chunked+cooldown), unlike web/ACP; TestCompaction_TagMatchesSharedLadder does not assert it.\n4. (info) acp view.go:115 compactionCardBody diverges from HonestDoneLine in the unreachable corner OldMsgCount==0 && Summary!='' (no producer emits a summary on a skipped pass); gate the Summary branch on OldMsgCount!=0 for hardening.\n5. (info) cmd/yaah/compact_cmd.go:178 manual REPL path produces a compound 'context compacted (trim) — no summary produced (summarization failed...)' contradicting the ladder; root cause: agent.CompactionResult carries only Summary+Method, so the manual path cannot reach the pass note.\n6. (info) internal/tui/components/activity/activity.go now imports internal/control for one string constant (first control dependency under components); a strings-only leaf keeps widget packages off the tools graph.\n\nVerification note: round-2 panel was static-only (no tests executed); the golang-tester report (SHIP) and real-workspace gates covered execution.",
-  "status": "open",
+  "status": "in_progress",
   "priority": 2,
   "issue_type": "task",
+  "assignee": "greg",
   "created_at": "2026-12-07T03:14:48.044685516Z",
   "created_by": "greg",
-  "updated_at": "2026-12-07T03:14:48.044685516Z"
+  "updated_at": "2026-12-08T03:08:03.039994976Z",
+  "started_at": "2026-12-08T03:08:02.965575772Z",
+  "comments": [
+    {
+      "id": "2f355fb9-ef63-44e3-9f25-ff7d6b894092",
+      "author": "greg",
+      "text": "Taking this on in fix/compaction-residuals-k1og (cwd). Pipeline: analyst design pass -> developer (sealed proposal) -> review_panel (2-round budget) -> golang-tester report -> PR -> CI green -> merge.",
+      "created_at": "2026-12-08T03:08:03.039994786Z"
+    }
+  ]
 }

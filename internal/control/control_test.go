@@ -6,10 +6,10 @@ import (
 
 // TestCompactionSummaryHeader pins the manual :compact card's honest
 // header: which path ran, no token arithmetic (yaah-auc6, yaah-28md).
-// Lockstep with the automatic path's shared ladder
-// (agent.CompactionDoneEvent.HonestDoneLine, the other owner of this
-// wording — yaah-2q0c) is pinned in internal/acp/view_test.go, which
-// already imports both packages, so this leaf package stays agent-free.
+// Header delegates to compactiontext.CompactedLine — the same call the
+// automatic path's shared ladder (agent.CompactionDoneEvent.
+// HonestDoneLine) makes — so the wording has one home and this leaf
+// package stays agent-free (yaah-k1og, yaah-2q0c).
 func TestCompactionSummaryHeader(t *testing.T) {
 	for _, method := range []string{"", "single", "chunked", "trim", "skipped"} {
 		want := "context compacted"

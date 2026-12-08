@@ -36,6 +36,7 @@ yaah/
 │   ├── atomicfile/             # atomic file replace, with a Windows replace-retry
 │   ├── banner/                 # startup/status banner rendering
 │   ├── conflictapi/            # neutral conflict evidence shared by tools and the engine
+│   ├── compactiontext/         # strings-only compaction wording + body renderer
 │   ├── config/                 # config load/validate
 │   ├── control/                # control-plane message types
 │   ├── coop/                   # in-process worker-to-worker relay for the coop arm (yaah-cny5)
