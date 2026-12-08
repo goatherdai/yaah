@@ -1,7 +1,6 @@
 package events_test
 
 import (
-	"bufio"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -44,7 +43,8 @@ func allEvents() []events.Event {
 }
 
 // TestAllEventsRegistryIsComplete cross-checks the allEvents registry
-// against every "*Event struct" declaration in events.go so a new
+// against every struct event declaration in events.go — parsed with go/ast,
+// so declarations collapsed onto one line count too — so a new
 // event type cannot silently dodge registration.
 func TestAllEventsRegistryIsComplete(t *testing.T) {
 	seen := map[string]bool{}
@@ -56,23 +56,121 @@ func TestAllEventsRegistryIsComplete(t *testing.T) {
 		seen[name] = true
 	}
 
-	eventsSrc := readFile(t, "events.go")
-	sc := bufio.NewScanner(strings.NewReader(eventsSrc))
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if !strings.HasPrefix(line, "type ") || !strings.HasSuffix(line, "Event struct") {
-			continue
-		}
-		if strings.HasPrefix(line, "type Event") {
-			continue
-		}
-		name := strings.TrimSuffix(strings.TrimPrefix(line, "type "), " struct")
+	for _, name := range declaredEventStructs(t, readFile(t, "events.go")) {
 		if !seen[name] {
 			t.Errorf("event %s declared in events.go but missing from allEvents()", name)
 		}
 	}
-	if err := sc.Err(); err != nil {
-		t.Fatalf("scan events.go: %v", err)
+}
+
+// declaredEventStructs parses src with go/parser and returns, sorted, the
+// names of every struct type declared in it whose name ends in "Event".
+// Collecting through the AST instead of scanning lines is what makes the
+// registry gate complete: a one-field struct written on one line stays on
+// one line under gofmt, so gofmt-clean code holds single-line
+// declarations (TokenDeltaEvent, ThinkingEvent and FlushEvent at the time
+// of writing) that satisfy no "ends in Event struct" suffix and used to
+// dodge the check silently.
+// Single-line, multi-line and `type (...)` block declarations and
+// type parameters are all TypeSpecs to the parser, so one walk covers them;
+// the sealed Event interface is an interface, not a struct, and is excluded
+// by construction, as is any struct not named "*Event". A parse failure
+// fails the test rather than passing vacuously.
+func declaredEventStructs(t *testing.T, src string) []string {
+	t.Helper()
+	file := parseSnippet(t, "events.go", src)
+	var names []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		spec, ok := n.(*ast.TypeSpec)
+		if !ok {
+			return true
+		}
+		if _, isStruct := spec.Type.(*ast.StructType); !isStruct {
+			return true
+		}
+		if strings.HasSuffix(spec.Name.Name, "Event") {
+			names = append(names, spec.Name.Name)
+		}
+		return true
+	})
+	sort.Strings(names)
+	return names
+}
+
+// TestDeclaredEventStructsShapes pins the declaration shapes the registry
+// gate must see: the collector returns every struct named "*Event" no
+// matter how the declaration is laid out, and ignores everything else —
+// including the sealed Event interface, which is not a struct.
+func TestDeclaredEventStructsShapes(t *testing.T) {
+	tests := []struct {
+		name string
+		src  string
+		want []string
+	}{
+		{
+			name: "single-line struct event",
+			src: `package events
+
+type TokenDeltaEvent struct{ Text string }
+`,
+			want: []string{"TokenDeltaEvent"},
+		},
+		{
+			name: "multi-line struct event",
+			src: `package events
+
+type ToolStartEvent struct {
+	Key string
+}
+`,
+			want: []string{"ToolStartEvent"},
+		},
+		{
+			name: "struct events in a type block",
+			src: `package events
+
+type (
+	BetaEvent  struct{ N int }
+	AlphaEvent struct{ N int }
+	ignored    int
+)
+`,
+			want: []string{"AlphaEvent", "BetaEvent"},
+		},
+		{
+			name: "struct event with type parameters",
+			src: `package events
+
+type ParamEvent[T any] struct{ Value T }
+`,
+			want: []string{"ParamEvent"},
+		},
+		{
+			name: "Event interface ignored",
+			src: `package events
+
+type Event interface{ eventMarker() }
+
+type DoneEvent struct{}
+`,
+			want: []string{"DoneEvent"},
+		},
+		{
+			name: "non-event struct ignored",
+			src: `package events
+
+type Widget struct{ Bolts int }
+`,
+			want: nil,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := declaredEventStructs(t, tc.src)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("declaredEventStructs returned %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 
