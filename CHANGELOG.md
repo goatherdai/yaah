@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.272.8](https://github.com/goatherdai/yaah/compare/v0.272.7...v0.272.8) (2026-12-08)
+
+
+### Code Refactoring
+
+* **compaction:** strings-only leaf + one body renderer (yaah-k1og) ([#711](https://github.com/goatherdai/yaah/issues/711)) ([a2dbb09](https://github.com/goatherdai/yaah/commit/a2dbb09820997b9993fa2a559d3d764eb6ca00d7))
+
 ## [0.272.7](https://github.com/goatherdai/yaah/compare/v0.272.6...v0.272.7) (2026-12-08)
 
 
