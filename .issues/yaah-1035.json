@@ -10,7 +10,6 @@
   "updated_at": "2026-11-26T21:57:59.000000000Z",
   "closed_at": "2026-11-26T21:57:59.000000000Z",
   "close_reason": "Merged into yaah-1029 (owner decision 2026-11-26): the gate is acceptance criterion (b) of the merged doc work item — one bead, two ACs. Full scope preserved in the yaah-1029 description; related to enforcement epic yaah-1036.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/111",
   "labels": ["doc-audit"],
   "dependencies": [
     {

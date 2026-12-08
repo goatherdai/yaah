@@ -9,6 +9,5 @@
   "created_by": "buchenberg",
   "updated_at": "2026-11-22T23:39:08.000000000Z",
   "closed_at": "2026-11-22T23:39:08.000000000Z",
-  "close_reason": "Implemented: ConsolidateMiddleware with turn/iteration counters, cadence config (consolidate_turns_interval / consolidate_iters_interval), restricted consolidator role and memory-only fire-and-forget dispatch. Config path differs from the bead text (no agents.middleware.consolidate seam) but the capability shipped.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/31"
+  "close_reason": "Implemented: ConsolidateMiddleware with turn/iteration counters, cadence config (consolidate_turns_interval / consolidate_iters_interval), restricted consolidator role and memory-only fire-and-forget dispatch. Config path differs from the bead text (no agents.middleware.consolidate seam) but the capability shipped."
 }

@@ -10,6 +10,5 @@
   "updated_at": "2026-11-23T04:57:29.000000000Z",
   "closed_at": "2026-11-23T04:57:29.000000000Z",
   "close_reason": "superseded: container-lane prompt parity re-filed as yaah-1026..1030",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/201",
   "labels": ["doc-audit"]
 }

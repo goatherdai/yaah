@@ -10,6 +10,5 @@
   "updated_at": "2026-11-23T01:07:16.000000000Z",
   "closed_at": "2026-11-23T01:07:16.000000000Z",
   "close_reason": "landed in 49776348 (five bench tasks + docs/workflows.md); docs/workflows.md present; GH #18 closed",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/18",
   "labels": ["architecture","area-bench","area-docs","orchestration","phase-p2","settlement","workflow-dsl"]
 }

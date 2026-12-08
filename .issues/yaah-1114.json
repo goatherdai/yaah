@@ -10,6 +10,5 @@
   "updated_at": "2026-11-22T23:39:09.000000000Z",
   "closed_at": "2026-11-22T23:39:09.000000000Z",
   "close_reason": "Implemented: consolidator directive leads with a memory_search dedupe pass and grants memory_update for in-place merges (cmd/yaah/consolidate.go:55-63, .agents/roles/consolidator.md:22-36).",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/35",
   "labels": ["consolidate","memory"]
 }

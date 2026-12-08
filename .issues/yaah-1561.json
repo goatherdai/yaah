@@ -10,6 +10,5 @@
   "updated_at": "2026-11-23T01:07:16.000000000Z",
   "closed_at": "2026-11-23T01:07:16.000000000Z",
   "close_reason": "landed in 4ec3dd74 (adversarial suite); advvalidate_test.go + advspec_test.go + fuzz_test.go; GH #16 closed",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/16",
   "labels": ["architecture","area-security","orchestration","phase-p2","settlement","workflow-dsl"]
 }

@@ -10,6 +10,5 @@
   "updated_at": "2026-11-23T01:07:16.000000000Z",
   "closed_at": "2026-11-23T01:07:16.000000000Z",
   "close_reason": "landed in d82b290e (replay + resume idempotency); internal/workflow/replay + workflow_replay.go; GH #15 closed",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/15",
   "labels": ["architecture","area-exec","orchestration","persistence","phase-p2","settlement","workflow-dsl"]
 }

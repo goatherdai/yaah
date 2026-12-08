@@ -9,6 +9,5 @@
   "created_by": "buchenberg",
   "updated_at": "2026-11-23T05:09:34.000000000Z",
   "closed_at": "2026-11-23T05:09:34.000000000Z",
-  "close_reason": "done: wait_for and watch tools registered via registerWakeTools",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/161"
+  "close_reason": "done: wait_for and watch tools registered via registerWakeTools"
 }

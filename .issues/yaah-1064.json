@@ -12,7 +12,6 @@
   "started_at": "2026-12-01T17:09:12.000000000Z",
   "closed_at": "2026-12-01T17:43:55.000000000Z",
   "close_reason": "Landed and completed: the summarizer call is traced on the compaction span (compaction.excerpt_bytes, compaction.accepted, compaction.summary_prefix, compaction.reject_reason; yaah-l12q persists the fallback's summary record with bounded reason). This session added the missing compaction.model attribute (internal/agent/context_manager.go), so trace data alone answers what ran, what it returned, and whether it was accepted.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/84",
   "labels": ["compaction","mechanism","observability"],
   "dependencies": [
     {

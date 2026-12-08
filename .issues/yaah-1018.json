@@ -10,7 +10,6 @@
   "updated_at": "2026-11-23T00:43:20.000000000Z",
   "closed_at": "2026-11-23T00:43:20.000000000Z",
   "close_reason": "Complete: scorecard covers all 15 layers with a verdict; D6/D7 recorded; ContentDigest corrected; closed-bead references removed from remaining work; gap report marked superseded. Added TestLedgerScorecardVocabulary drift guard (13/13 parity tests green).",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/126",
   "labels": ["docs","frameworks","parity","shepherd"],
   "dependencies": [
     {

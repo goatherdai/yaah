@@ -8,6 +8,5 @@
   "created_at": "2026-11-11T02:20:05.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:20.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/78",
   "labels": ["epic","mechanism","tool-audit"]
 }

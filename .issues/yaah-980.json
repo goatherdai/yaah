@@ -9,6 +9,5 @@
   "created_by": "buchenberg",
   "updated_at": "2026-11-23T05:09:34.000000000Z",
   "closed_at": "2026-11-23T05:09:34.000000000Z",
-  "close_reason": "done: move and copy tools shipped in move.go/copy.go",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/158"
+  "close_reason": "done: move and copy tools shipped in move.go/copy.go"
 }

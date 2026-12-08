@@ -11,6 +11,5 @@
   "updated_at": "2026-12-01T17:43:57.000000000Z",
   "started_at": "2026-12-01T16:58:07.000000000Z",
   "closed_at": "2026-12-01T17:43:57.000000000Z",
-  "close_reason": "Epic complete: all 5 children verified and closed. 1113 (docs framing) and the substance of 1061/1064/1062/1181 were already on main; this session pinned the remaining acceptance criteria: ACP-shape usage/message persistence regression test, REPL automatic-path summary rendering, compaction.model span attribute, degenerate-config warning test. Gates: gofmt/vet/staticcheck clean, cmd/yaah + internal/agent/... green.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/11"
+  "close_reason": "Epic complete: all 5 children verified and closed. 1113 (docs framing) and the substance of 1061/1064/1062/1181 were already on main; this session pinned the remaining acceptance criteria: ACP-shape usage/message persistence regression test, REPL automatic-path summary rendering, compaction.model span attribute, degenerate-config warning test. Gates: gofmt/vet/staticcheck clean, cmd/yaah + internal/agent/... green."
 }

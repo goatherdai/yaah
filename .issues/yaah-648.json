@@ -10,6 +10,5 @@
   "updated_at": "2026-11-23T04:57:33.000000000Z",
   "closed_at": "2026-11-23T04:57:33.000000000Z",
   "close_reason": "done: world.go rehydration comment already corrected",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/192",
   "labels": ["doc-audit"]
 }

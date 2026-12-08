@@ -10,6 +10,5 @@
   "updated_at": "2026-11-23T01:07:16.000000000Z",
   "closed_at": "2026-11-23T01:07:16.000000000Z",
   "close_reason": "landed in 0fb3beb2 (bench IR mapping + bounded-repair golden); goldens sequential/fanout_settle/bounded_repair + IR-MAPPING.md present; GH #4 closed",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/4",
   "labels": ["architecture","area-bench","area-docs","orchestration","phase-p0","settlement","workflow-dsl"]
 }

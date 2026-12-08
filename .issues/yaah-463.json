@@ -8,6 +8,5 @@
   "created_at": "2026-10-20T20:24:03.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:40.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/292",
   "labels": ["entire","hooks","telemetry"]
 }

@@ -10,7 +10,6 @@
   "updated_at": "2026-12-01T16:54:41.000000000Z",
   "closed_at": "2026-12-01T16:54:41.000000000Z",
   "close_reason": "Landed on main: owner/lease with last-resume-wins ClaimWatches + ClaimFire scoped by armedAt and ReleaseWatchLease (internal/wake/types.go Store interface) — commit 38dc758a; the delivered-fire audit trail is satisfied via the watch.fire hook event alternative the bead offers. Verified at 9741f787.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/166",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:11:21.000000000Z",

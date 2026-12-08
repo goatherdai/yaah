@@ -10,6 +10,5 @@
   "updated_at": "2026-11-22T23:39:10.000000000Z",
   "closed_at": "2026-11-22T23:39:10.000000000Z",
   "close_reason": "Implemented: vec0 messages_vec table mirrored from message BLOBs with reconcile and delete triggers (internal/memory/message_repo.go).",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/279",
   "labels": ["embeddings","memory","no-cgo"]
 }

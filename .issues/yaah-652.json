@@ -10,6 +10,5 @@
   "updated_at": "2026-11-23T04:57:37.000000000Z",
   "closed_at": "2026-11-23T04:57:37.000000000Z",
   "close_reason": "done: protocol.go url-mode comment already corrected",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/188",
   "labels": ["doc-audit"]
 }

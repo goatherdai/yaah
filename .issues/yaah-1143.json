@@ -10,6 +10,5 @@
   "updated_at": "2026-11-22T23:39:10.000000000Z",
   "closed_at": "2026-11-22T23:39:10.000000000Z",
   "close_reason": "Implemented: ReembedStaleMessageEmbeddings heals stale-width message rows and is folded into the startup reconcile/backfill (internal/memory/message_repo.go:350,470).",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/281",
   "labels": ["embeddings","memory","no-cgo"]
 }

@@ -9,6 +9,5 @@
   "created_by": "buchenberg",
   "updated_at": "2026-11-26T21:08:28.000000000Z",
   "closed_at": "2026-11-26T21:08:28.000000000Z",
-  "close_reason": "Duplicate of yaah-1046 (same available_commands_update mechanism). The distinct skills-surface scope was carried over to yaah-1046 as a comment before closing.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/44"
+  "close_reason": "Duplicate of yaah-1046 (same available_commands_update mechanism). The distinct skills-surface scope was carried over to yaah-1046 as a comment before closing."
 }

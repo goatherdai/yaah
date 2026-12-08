@@ -10,7 +10,6 @@
   "updated_at": "2026-11-29T10:14:32.000000000Z",
   "closed_at": "2026-11-29T10:14:32.000000000Z",
   "close_reason": "validTodoStatus/validTodoPriority reject unrecognized values at write time; silent-drop premise gone.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/67",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {

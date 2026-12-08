@@ -10,7 +10,6 @@
   "updated_at": "2026-12-05T22:27:18.000000000Z",
   "closed_at": "2026-12-05T22:27:18.000000000Z",
   "close_reason": "Fixed by the yaah-ga0o pipeline, merged in #669/#672: webfetch Execute now wraps every format including html in truncateResult (internal/tools/webfetch.go, the format switch in Execute).",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/244",
   "labels": ["tool-audit"],
   "dependencies": [
     {

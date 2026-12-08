@@ -12,6 +12,5 @@
   "started_at": "2026-11-22T21:53:32.000000000Z",
   "closed_at": "2026-11-22T21:57:07.000000000Z",
   "close_reason": "Declined: decision record docs/context-effect-fold-decision.md (adopt/decline for all six contexts); ledger row updated. No context ported.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/262",
   "labels": ["effects","frameworks","parity","shepherd"]
 }

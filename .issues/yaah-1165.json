@@ -10,6 +10,5 @@
   "updated_at": "2026-11-23T00:33:41.000000000Z",
   "closed_at": "2026-11-23T00:33:41.000000000Z",
   "close_reason": "Declined: docs/citation-checker-decision.md. The Shepherd citation checker is a domain-specific PDF bibliography verifier (pdfplumber + Claude Code CLI + native jail), not a framework capability. Ledger rows updated to Declined.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/260",
   "labels": ["frameworks","parity","shepherd","tools"]
 }

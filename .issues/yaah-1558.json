@@ -8,7 +8,6 @@
   "created_at": "2026-11-12T13:41:16.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:09:28.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/3",
   "labels": ["architecture","orchestration","settlement","workflow-dsl"],
   "dependencies": [
     {

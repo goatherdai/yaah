@@ -8,7 +8,6 @@
   "created_at": "2026-11-11T02:20:13.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:10.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/64",
   "labels": ["doc-drift","tool-audit"],
   "dependencies": [
     {

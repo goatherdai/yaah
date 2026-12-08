@@ -10,7 +10,6 @@
   "updated_at": "2026-12-01T17:09:06.000000000Z",
   "closed_at": "2026-12-01T17:09:06.000000000Z",
   "close_reason": "Landed on main: the sleep analogy is explicitly retired (docs/compaction-as-sleep.md header note) and README.md:152-167 frames the two mechanisms honestly — compaction pressure-driven at agents.default.compaction_threshold, consolidation cadence-driven via consolidate_*_interval with the restricted consolidator sub-agent. Verified at 9741f787.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/37",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:10:05.000000000Z",

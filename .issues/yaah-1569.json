@@ -8,7 +8,6 @@
   "created_at": "2026-11-12T13:42:09.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:12:49.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/209",
   "labels": ["architecture","area-cli","area-docs","orchestration","phase-p3","settlement","workflow-dsl"],
   "dependencies": [
     {

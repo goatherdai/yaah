@@ -10,7 +10,6 @@
   "updated_at": "2026-11-26T21:57:58.000000000Z",
   "closed_at": "2026-11-26T21:57:58.000000000Z",
   "close_reason": "Resolved as designed (owner decision 2026-11-26): tag-filtered memory_search deliberately selects keyword-only FTS5 matching and withdraws semantic recall. This is now documented in the tool description, with explicit guidance to drop the tag and re-search when a tagged paraphrase query comes up empty. The reported recall loss is inherent to keyword matching, not a defect; re-file as a feature bead if hybrid semantic+tag retrieval is ever wanted.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/92",
   "labels": ["bug","memory","tool-audit"],
   "dependencies": [
     {

@@ -10,7 +10,6 @@
   "updated_at": "2026-12-05T22:27:21.000000000Z",
   "closed_at": "2026-12-05T22:27:21.000000000Z",
   "close_reason": "Fixed by #669: HTTP >= 400 returns the (8 KiB-capped) body in the error — webfetch.go:86 'HTTP %s\\n%s'. Pinned by TestWebFetch_ErrorStatusIncludesBody and TestWebFetch_ErrorStatusEmptyBody.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/242",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {

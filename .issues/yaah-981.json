@@ -10,6 +10,5 @@
   "updated_at": "2026-11-24T16:49:52.000000000Z",
   "closed_at": "2026-11-24T16:49:52.000000000Z",
   "close_reason": "Bumped goatherd-runtime v0.27.0 -> v0.28.0 (commit a155c67c). Picks up PR #5 (atomic fork record) and PR #6 (digest-error propagation; failed-seal handles keep the captured workspace). The three call-site adjustments (supervisor.Start activation error, Halt refusal on merged scopes, RecoveryStats.Quarantined) were already present in yaah; full go test ./... green with the parity ledger pin and drift guard updated together.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/159",
   "labels": ["arch-audit","deps"]
 }

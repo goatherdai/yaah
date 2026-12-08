@@ -8,7 +8,6 @@
   "created_at": "2026-11-11T02:17:30.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:57.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/135",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:11:04.000000000Z",

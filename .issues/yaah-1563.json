@@ -10,6 +10,5 @@
   "updated_at": "2026-11-23T01:07:16.000000000Z",
   "closed_at": "2026-11-23T01:07:16.000000000Z",
   "close_reason": "landed in c1bb6ce5 (on_abort); exec/abort.go + spec.OnAbort; GH #13 closed",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/13",
   "labels": ["architecture","area-exec","orchestration","phase-p2","settlement","workflow-dsl"]
 }

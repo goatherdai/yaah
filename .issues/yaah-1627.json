@@ -11,7 +11,6 @@
   "updated_at": "2026-12-06T21:17:11.858839438Z",
   "closed_at": "2026-12-06T21:17:11.858839438Z",
   "close_reason": "Closed as satisfied (owner call, 2026-12-06): broker Stats() is surfaced at end-of-Run — lifecycle_teardown.go:85 reads broker.Stats() once per Run after the final DoneEvent, at the documented quiescence point, and logBrokerDrops names each subscription that lost events with per-view dropped counts. Delivered as a log line rather than the publishDone span attribute the issue sketched; the counters have exactly one production reader by design. If a span attribute or agent event surface is ever wanted, file a follow-on.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/204",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:11:39.000000000Z",

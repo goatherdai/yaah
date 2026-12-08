@@ -10,6 +10,5 @@
   "updated_at": "2026-11-22T23:39:09.000000000Z",
   "closed_at": "2026-11-22T23:39:09.000000000Z",
   "close_reason": "Implemented: vec0 memory_vec table mirrored from BLOB embeddings with dimension-stamped rebuild/reconcile (internal/memory/vec.go, memory_vector.go).",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/277",
   "labels": ["embeddings","memory","no-cgo"]
 }

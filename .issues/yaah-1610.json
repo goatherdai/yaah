@@ -12,7 +12,6 @@
   "started_at": "2026-11-23T15:56:52.000000000Z",
   "closed_at": "2026-11-23T16:26:50.000000000Z",
   "close_reason": "Merged in PR #385 (eb798504), released in v0.206.5. Transfer locks now hold on every lane: MoveTool/CopyTool take lockConflictPathSet(src,dst) inside Execute with selfGuardsPath markers so RecordingTool does not double-lock; bulk_files takes one withFileWriteSet over the whole matched set with dry-run lock-free. GH #1 closed by the merge hook.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/1",
   "comments": [
     {
       "id": "beb526a9-0ee8-5800-b7c5-2ae095e9510d",

@@ -12,7 +12,6 @@
   "started_at": "2026-12-01T17:09:13.000000000Z",
   "closed_at": "2026-12-01T17:43:56.000000000Z",
   "close_reason": "Landed on main (yaah-v378.4): compaction_model knob documented in docs/configuration.md:330, resolveCompact routes to it with fallback warnings (cmd/yaah/provider_resolve.go), wiring tests TestResolveCompact_UsesConfiguredModel/Prefixed/Unset. This session added TestResolveCompact_WarnsWhenEqualToMain pinning the degenerate-config warning.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/247",
   "labels": ["compaction","config","mechanism"],
   "dependencies": [
     {

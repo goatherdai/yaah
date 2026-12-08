@@ -9,7 +9,6 @@
   "created_by": "buchenberg",
   "updated_at": "2026-11-23T04:57:04.000000000Z",
   "closed_at": "2026-11-23T04:57:04.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/200",
   "labels": ["doc-audit"],
   "dependencies": [
     {

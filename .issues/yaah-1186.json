@@ -10,7 +10,6 @@
   "updated_at": "2026-12-05T22:27:20.000000000Z",
   "closed_at": "2026-12-05T22:27:20.000000000Z",
   "close_reason": "Fixed by #669: renderWebMarkdown is a distinct readability + html-to-markdown path (internal/tools/webfetch_pipeline.go:42); text is a separate plain-text walk. Pinned by TestRenderWebMarkdown_PreservesStructure and TestRenderWebText_NoMarkup.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/241",
   "labels": ["doc-drift","tool-audit"],
   "dependencies": [
     {

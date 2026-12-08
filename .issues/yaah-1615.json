@@ -12,7 +12,6 @@
   "started_at": "2026-11-23T17:28:40.000000000Z",
   "closed_at": "2026-11-23T17:43:52.000000000Z",
   "close_reason": "Merged in PR #387 (9fe1f22e), released in v0.206.6. Post-mutation images are now published from inside the tool's per-path lock via a context sink; RecordingTool prefers them over a post-unlock re-read, closing the misattribution window.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/8",
   "comments": [
     {
       "id": "6806de18-5316-56e9-af40-cb8f662e99f7",

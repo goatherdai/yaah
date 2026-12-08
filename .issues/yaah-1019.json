@@ -11,7 +11,6 @@
   "updated_at": "2026-11-23T00:44:58.000000000Z",
   "closed_at": "2026-11-23T00:44:58.000000000Z",
   "close_reason": "Complete: written mapping (docs/supervision-parity.md); Match/Plan field-predicate algebra shipped (internal/effectpolicy: DNF reasoning, negation, 14 operators); jail + settlement unified behind a digest-citable plan (internal/permissionplan: Compile/Digest/Coverage, wired in dispatch_authority.go + git_delta.go/proposal_merge.go); explicit declines recorded (hxk3.4 fold, hxk3.2 citation, hxk3.5 budget/timeout, advisory-rules divergence, kind-hierarchies/YAML-loaders/handle-observe). Acceptance met; tests green.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/123",
   "labels": ["frameworks","parity","shepherd","supervision"],
   "dependencies": [
     {

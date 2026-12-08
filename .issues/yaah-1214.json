@@ -9,6 +9,5 @@
   "created_by": "buchenberg",
   "updated_at": "2026-11-22T23:39:11.000000000Z",
   "closed_at": "2026-11-22T23:39:11.000000000Z",
-  "close_reason": "Implemented per docs/compaction-as-sleep.md:191 (marked done): session/global scope tiers plus light/full consolidation policy via consolidate_deep_every; short/medium/long tiers structurally satisfied by conversation / PreviousSummary / durable memory.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/215"
+  "close_reason": "Implemented per docs/compaction-as-sleep.md:191 (marked done): session/global scope tiers plus light/full consolidation policy via consolidate_deep_every; short/medium/long tiers structurally satisfied by conversation / PreviousSummary / durable memory."
 }

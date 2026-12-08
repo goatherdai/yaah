@@ -12,7 +12,6 @@
   "started_at": "2026-11-28T21:37:56.000000000Z",
   "closed_at": "2026-11-29T19:29:37.000000000Z",
   "close_reason": "Not reproducible on current main; resolved on corrected-probe evidence (2026-11-29). The corrected probe (internal/tools/confinement_gotest_test.go, TestConfinedGoTest_Acceptance) drives the real dispatch-lane confinement seam — linked worktree as sole writable root, paddock placement, real ConfinementScratchEnv redirect — with the real go_test and staticcheck tools, and asserts on structured results: go_test green leg exits 0 (status ok, passed=1), a deliberately failing test is honestly reported (status failed, failed=1, non-zero exit), go vet runs clean inside the jail (vet_available=true, 0 diagnostics), and the jail's boundary holds (out-of-root write refused). Code-path reading confirms the guard cannot deny these tools: shellGuardTool's match set is bash/powershell/background_process only, and subAgentUnavailableTools drops Go toolchain tools only for non-Go-module roots. The 2026-11-02 incident is not reproducible on landlock with the current confinement seam; the probe lands as the regression guard. The INTERIM POLICY (never commit a proposal from a lane that could not execute) can be lifted for lanes whose dispatch world is a Go module under paddock confinement, but treating contract evidence as absent remains sound default practice.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/136",
   "labels": ["sandbox","subagent","tool-audit"],
   "dependencies": [
     {

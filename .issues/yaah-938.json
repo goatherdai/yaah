@@ -11,7 +11,6 @@
   "updated_at": "2026-11-23T15:27:55.000000000Z",
   "closed_at": "2026-11-23T15:27:55.000000000Z",
   "close_reason": "Guard decisions now appear in the sub-agent report/envelope; both deny paths captured per-run, folded into envelope warnings, tests and all gates green.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/179",
   "labels": ["doc-drift","parity","permissions","security","subagents"],
   "comments": [
     {

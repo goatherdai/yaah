@@ -12,7 +12,6 @@
   "started_at": "2026-12-01T17:09:09.000000000Z",
   "closed_at": "2026-12-01T17:43:53.000000000Z",
   "close_reason": "Fix verified and AC pinned: the incremental usage flush landed on main (335091a7 + 0b58ea70 serve-mode hooks — OnUsage installed on the builder so every loop a session builds flushes per LLM call). This session added the demanded regression test, TestRunPromptACPShapePersistsUsageAndMessages (cmd/yaah/usage_persistence_test.go): a session driven the way the ACP server drives it (RunPrompt, no view/ctrl channel) persists nonzero tokens_in/out and both user and assistant messages. Passes at the worktree HEAD; diff uncommitted pending maintainer commit.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/85",
   "labels": ["observability"],
   "dependencies": [
     {

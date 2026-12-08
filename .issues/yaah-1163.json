@@ -10,7 +10,6 @@
   "updated_at": "2026-11-23T00:29:59.000000000Z",
   "closed_at": "2026-11-23T00:29:59.000000000Z",
   "close_reason": "Decided: docs/dispatch-retry-decision.md. Adopt dispatch-boundary retry (preflight+report), total-timeout, evidence. Decline fallback/recover/until-predicates/authoring API. Defer sealed auto-retry. Coordinate yaah-95ri/yaah-9bq. Follow-up beads filed.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/261",
   "labels": ["frameworks","orchestration","parity","shepherd"],
   "dependencies": [
     {

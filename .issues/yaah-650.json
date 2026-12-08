@@ -10,6 +10,5 @@
   "updated_at": "2026-11-23T04:57:38.000000000Z",
   "closed_at": "2026-11-23T04:57:38.000000000Z",
   "close_reason": "done: jail.go shepherd-runtime comment already corrected",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/190",
   "labels": ["doc-audit"]
 }

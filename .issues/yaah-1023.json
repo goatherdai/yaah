@@ -10,6 +10,5 @@
   "updated_at": "2026-11-23T05:09:35.000000000Z",
   "closed_at": "2026-11-23T05:09:35.000000000Z",
   "close_reason": "done: workspace_probe.go stale DeltaApplier comment rewritten in substrate refactor",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/122",
   "labels": ["doc-audit"]
 }

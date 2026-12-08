@@ -10,7 +10,6 @@
   "updated_at": "2026-12-02T18:04:21.000000000Z",
   "closed_at": "2026-12-02T18:04:21.000000000Z",
   "close_reason": "Completed by e33f8d4c (yaah-spam): runner.go split along the listed seams; runner.go now 399 LOC. Follow-up: task_runner.go grew to 1539 LOC — new bead filed",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/51",
   "labels": ["modularization"],
   "dependencies": [
     {

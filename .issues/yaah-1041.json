@@ -8,7 +8,6 @@
   "created_at": "2026-11-11T02:19:49.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:38.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/106",
   "labels": ["container","parity","world"],
   "dependencies": [
     {

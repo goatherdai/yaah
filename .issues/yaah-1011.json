@@ -10,7 +10,6 @@
   "updated_at": "2026-11-29T10:14:35.000000000Z",
   "closed_at": "2026-11-29T10:14:35.000000000Z",
   "close_reason": "Delivered: World dissolved into Agent/Sub-agents (worldinfo.AgentRows/SubAgentRows), version header (sessioninfo.Header), Subagents Usage split (totalUsage−subUsage, session-cumulative, persisted).",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/130",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:11:00.000000000Z",

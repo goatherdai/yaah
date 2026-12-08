@@ -10,6 +10,5 @@
   "updated_at": "2026-11-23T04:57:42.000000000Z",
   "closed_at": "2026-11-23T04:57:42.000000000Z",
   "close_reason": "done: supervisor_root_test.go stop-bridge comment already corrected",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/191",
   "labels": ["doc-audit"]
 }

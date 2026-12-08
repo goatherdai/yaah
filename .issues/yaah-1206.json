@@ -8,7 +8,6 @@
   "created_at": "2026-11-11T02:22:40.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:12:56.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/221",
   "labels": ["modularization"],
   "dependencies": [
     {

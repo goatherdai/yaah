@@ -10,7 +10,6 @@
   "updated_at": "2026-12-02T18:04:16.000000000Z",
   "closed_at": "2026-12-02T18:04:16.000000000Z",
   "close_reason": "Completed by e80e79ef: memory.go split into schema/migrate/memory_crud/memory_lifecycle/memory_search/memory_vector; migrate() extracted",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/54",
   "labels": ["modularization"],
   "dependencies": [
     {
