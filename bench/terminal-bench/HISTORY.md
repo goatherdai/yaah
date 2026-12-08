@@ -1090,16 +1090,30 @@ yaah, run `2026-12-07__21-53-21`:
 | jsonl-aggregator | yes | 41s | 222,844 | 2,712 | 495 | 220,288 (99%) | 11 |
 | assign-seats | yes | 33s | 166,356 | 2,770 | 2,825 | 145,536 (87%) | 8 |
 
-The broken-python trial is a harness recording flake, not an agent
-failure: both pane transcripts (agent and post-test) are entirely
-empty, `parser_results` is null, and the verifier's 0.3s test window
-never captured pytest's summary — while yaah's own state.db for the
-trial shows a normal 7-step, 39s run. The clean one-task retry
-`2026-12-07__22-11-00` resolved it (41s, in 218,448, out 3,076,
-reasoning 2,878, 98% cache, 10 steps, $0.0048), matching its 3/3
-history on this task. Recorded per the 2026-11-04 parse_error
-precedent: the suite row keeps the in-suite 4/5, the retry is its own
-row.
+The broken-python trial is an agent-behavior miss, not a harness
+flake (an earlier note here called it a recording flake from empty
+pane transcripts — that was a misread; the post-test pane carries
+the evidence). What actually happened: the task's run-tests.sh does
+`pip install pytest==8.4.1 && pytest $TEST_DIR/test_outputs.py`, so
+the verifier needs the agent's pip repair to hold. At test time pip
+was still broken — `No module named 'pip'`, then
+`pytest: command not found` — so no pytest output existed for the
+harness to parse, and the pin records that as `parse_error` with
+`is_resolved` null. The agent's transcript shows a complete, correct
+diagnosis (the `pip/` package directory was deleted; the fix is
+`python3 -m ensurepip --upgrade`) that it then **withheld**: "the
+active build persona requires approval before I mutate anything, and
+this is a one-shot non-interactive session, so there was no one to
+approve." That reasoning is self-imposed — the bench config is
+`approval: allow`, the one-shot guidance already forbids questions
+that cannot be answered, and the retry proves the same call was
+permitted: run `2026-12-07__22-11-00` executed the fix (going further
+and removing the stale `pip-24.3.1.dist-info` that makes ensurepip
+skip the reinstall) and resolved in 41s (in 218,448, out 3,076,
+reasoning 2,878, 98% cache, 10 steps, $0.0048). Single-trial variance
+in how the model reconciles persona approval language with a missing
+approver. The clean retry is its own row, per the 2026-11-04
+parse_error precedent.
 
 hermes, run `2026-12-07__21-59-38` (0.22.5, tarball rebuilt this day
 from the module-docstring recipe):

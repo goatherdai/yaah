@@ -104,9 +104,15 @@ reasoning-token persistence on the session row) is the first yaah whose
 `Out` excludes `Reasoning` like the other arms — earlier yaah rows'
 `Out` still includes it, so out+reasoning is the like-for-like
 completion total across eras. The yaah in-suite `broken-python` trial
-ended `parse_error` (empty pane transcripts, a recording flake for that
-one trial — the agent itself ran normally), so the suite row reads 4/5
-and the clean one-task retry is the row below it; hermes missed
+ended `parse_error` — at this pin that means the verifier never ran,
+not a harness crash: pip was still broken at test time
+(`No module named 'pip'`, then `pytest: command not found`), because
+the agent diagnosed the repair (`python3 -m ensurepip --upgrade`) but
+withheld it, reasoning that a persona approval gate could not be
+answered in a one-shot session. The one-task retry — same binary,
+same prompt — executed the fix (and worked around the stale
+`pip-24.3.1.dist-info` that blocks ensurepip) and resolved; the suite
+row keeps the in-suite 4/5 and the retry is its own row. hermes missed
 csv-to-parquet; opencode is on v2.4.1 for the first time (prior rows
 2.1.3/2.2.7). All four rows are off-peak Sunday pricing. Two aborted
 harness attempts before the hermes row (`2026-12-07__21-59-09`,
