@@ -2,13 +2,15 @@
   "id": "yaah-i04d",
   "title": "Report-shaped roles with a shell tool run in the proposal lane and leave residue to settle",
   "description": "Observed during the yaah-pvm8 session (2026-11-25). A `golang-tester` dispatch was given a purely read-and-report task: verify test quality, mutation-verify two production changes (revert, run, restore byte-identically), and report findings. It changed nothing intended to persist.\n\nBecause the role's tool list includes `powershell` (a workspace-mutating tool), lane routing placed it in the PROPOSAL lane rather than the report lane. Result: the verification pass returned `proposal:1795649799553812513:6` containing its scratch artifacts (`.yaah-scratch/testqa/` logs and backups), and the orchestrator had to spend a turn on `proposal discard` to clean up residue from a dispatch that was never meant to produce settleable work.\n\nSame shape as the stored finding for the earlier supervisor-ladder session (\"the golang-tester role has powershell, so it runs in the PROPOSAL lane, not as a pure report\"), so this is recurring, not one-off.\n\nWhy it matters: proposals are consume-once and each open one carries a live worktree plus conflict-tracking overhead. A parent supervising several verification passes accumulates several proposals that must each be individually discarded, and `proposal list` fills with entries that were never candidates for landing. That is settlement ceremony for work whose deliverable was already the report text.\n\nRemedies to consider:\n1. Route by DELIVERABLE rather than by tool capability: a role whose contract is report-shaped (tester, golang-tester, reviewer, analyst, checker) should land in the report lane even when it holds a mutating tool, provided the dispatch is not asked to change the tree. Possibly via an explicit role-file field (e.g. `output: report`) rather than inferring from the tool list — reviewer/code-reviewer/analyst already behave this way.\n2. Or let the dispatcher declare it per call (an `output: report` / `no_proposal` override on `delegate`) so a read-only verification task does not inherit the role's default lane.\n3. Or auto-tear-down a proposal whose sealed delta contains ONLY scratch/ignored paths (`.yaah-scratch/`, `.scratch/`), reporting it as discarded rather than offering settlement.\n\nAcceptance: a golang-tester dispatch given a verify-only task returns a report with no proposal_id, and `proposal list` is empty afterwards.",
-  "status": "open",
+  "status": "closed",
   "priority": 2,
   "issue_type": "bug",
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-11-26T00:59:48.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-12-07T01:40:43.545746374Z",
+  "updated_at": "2026-12-08T06:31:49.770386762Z",
+  "closed_at": "2026-12-08T06:31:49.770386762Z",
+  "close_reason": "Fully resolved: #700 fixed checker/golang-tester; 6188325f (PR #707) swept the remaining report-shaped roles (counter/security-auditor/goat-joke-teller/grump/external) and added TestProjectRoleLaneInvariants. No report-shaped role seals a proposal. Closed state restored after the mirror-bookmark squash (43fa9567) wrote a pre-close snapshot back over this file.",
   "labels": ["dispatch","ergonomics","harness"],
   "dependencies": [
     {
