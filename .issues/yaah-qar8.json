@@ -8,6 +8,14 @@
   "assignee": "greg",
   "created_at": "2026-12-08T04:07:15.774486139Z",
   "created_by": "greg",
-  "updated_at": "2026-12-08T04:07:25.501135619Z",
-  "started_at": "2026-12-08T04:07:25.501135619Z"
+  "updated_at": "2026-12-08T04:07:25.573496445Z",
+  "started_at": "2026-12-08T04:07:25.501135619Z",
+  "comments": [
+    {
+      "id": "b199c2d7-5da8-46e3-8b34-48460fdec213",
+      "author": "greg",
+      "text": "Refiled from yaah-mlpj (its tracker commits lived on the k1og branch, not the squash merge a2dbb098). Taking on in fix/compact-note-plumbing (cwd).",
+      "created_at": "2026-12-08T04:07:25.573496235Z"
+    }
+  ]
 }
