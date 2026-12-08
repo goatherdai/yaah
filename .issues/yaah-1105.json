@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:21:25.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:09:57.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/43",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/835",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:10:09.000000000Z",
@@ -16,5 +16,6 @@
       "depends_on_id": "yaah-1107",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Sub-agent lifecycle is flattened to text lines ('[sub-agent: role] ...', internal/acp/view.go:120-139) with SubAgentID/Model/Duration/Result dropped; EscalationEvent loses Detail/Suggestion (view.go:140-144) though the REPL shows them. ACP's unstable_subagents RFD (SubagentUpdate, SessionMessageChunk) is what Zed opts into via accepts_subagent_updates - track it; interim: render each sub-agent as its own tool_call row (kind other) with tool_call_update on completion, and carry escalation Detail/Suggestion in content blocks or _meta. The TUI has a whole subagent pane (internal/tui/blocks.go:63) - that is the information bar. Acceptance: sub-agents appear as collapsible structured entries in Zed; escalations keep severity, detail and suggestion.","design":"","labels":null,"status":"open","title":"ACP: structured sub-agent rows + preserve escalation detail (stop flattening to prose)"},"hash":"sha256:6463d64c13f2e496ecd82061feacfe4d9e567f85255ef11812d028496365660d","number":835,"provider":"github","pushed_at":"2026-12-08T04:19:33Z","repo":"goatherdai/yaah"}}
 }

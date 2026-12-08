@@ -10,7 +10,6 @@
   "updated_at": "2026-12-01T16:54:40.000000000Z",
   "closed_at": "2026-12-01T16:54:40.000000000Z",
   "close_reason": "Landed on main: yaah.wait/yaah.watch.arm/yaah.watch.fire spans (internal/observability/trace.go:119,142,152) plus wait.start/wait.end/watch.arm/watch.fire/watch.cancel hook events (cmd/yaah/wake_observer.go), predicate targets excluded from span attributes and hook logs — commit 528e5641; verified at 9741f787.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/167",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:11:21.000000000Z",

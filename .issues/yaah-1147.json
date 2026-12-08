@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:22:04.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:31.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/276",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/864",
   "labels": ["file-tools"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1612",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"With bash and powershell blocked in sub-agent sandboxes there is no way to handle archives at all. Add an archive tool supporting pack/unpack for tar, tar.gz, and zip, workspace-confined with path-traversal-safe extraction.","design":"","labels":["file-tools"],"status":"open","title":"archive pack/unpack tool (tar, tar.gz, zip)"},"hash":"sha256:eba7e930e980b094300eabac5338767040ee4fc74d78748f10e6b9f94ec28da7","number":864,"provider":"github","pushed_at":"2026-12-08T04:20:01Z","repo":"goatherdai/yaah"}}
 }

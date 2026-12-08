@@ -9,6 +9,7 @@
   "created_at": "2026-11-23T06:51:58.000000000Z",
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-11-25T02:39:34.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/771",
   "labels": ["bench","epic","parity","shepherd","supervision"],
   "dependencies": [
     {
@@ -23,5 +24,6 @@
       "depends_on_id": "yaah-1050.1.4",
       "type": "blocks"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Run the 479-pair structurally-conflicting CooperBench split with paired baselines (solo, coop, supervised). Report pair pass rate, steer/redirect/revert coverage, and wall-clock as Appendix E does. Do not claim a score from parity by analogy: the paper's Appendix A.1 explicitly disclaims that its numbers require Shepherd. See audit section 7.\n\nMeasurement configuration (decided 2026-11-24, `docs/supervisor-policy-design.md` §7): the supervised arm runs `supervisor.policy: headless`, a stateless one-shot decider with the paper's locked v1 prompt, 5s interval, `trigger: always`, and `require_reversible: true` so every supervised worker is on an isolated lane and revert is available. Agent mode (the root agent as meta-agent) is Shepherd's programming model, not its measured setup. Supervised and unsupervised runs differ only in `policy`.\n\nReport the worker model and the decider model. The paper's figures belong to Haiku 4.5 workers with a Sonnet 4.6 (45.3%) or Opus 4.7 (54.7%) meta-agent, against a 28.8% coop baseline and a 57.2% solo ceiling. Coverage means the share of pairs in which a strategy was used at least once.\n\nOpen precondition: the coop arm needs a worker-to-worker relay (see the related bead).","design":"","labels":["bench","epic","parity","shepherd","supervision"],"status":"open","title":"Measure CooperBench parity with paired solo/coop/supervised runs"},"hash":"sha256:de8184d1d79658af7e312374ed81aeb211d2362c12d1f51cef487a2922f97834","number":771,"provider":"github","pushed_at":"2026-12-08T04:30:26Z","repo":"goatherdai/yaah"}}
 }

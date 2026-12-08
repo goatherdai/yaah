@@ -8,7 +8,7 @@
   "created_at": "2026-10-17T08:04:26.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:43.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/296",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/997",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:00:28.000000000Z",
@@ -16,5 +16,6 @@
       "depends_on_id": "yaah-1055",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"## Remaining ask\n\nAdd an optional config key to pin an explicit Go binary path for confined tool execs, so PATH resolution surprises (snap vs tarball/apt Go) are avoidable.\n\n## Context\n\nThe actionable half of the original report is fixed: `snapToolchainHint` (`internal/tools/workspace.go:394`, landed in `1938d2e`) translates the snap-confine capability failure into guidance. This item tracks only the optional pin.\n\n## Acceptance\n\n- A config key (e.g. `agents.subagent.toolchain.go`) feeds the confined exec environment/command resolution.\n- When set, the configured binary wins over PATH for sub-agent tool execs.\n- Tests cover pin precedence and the unset fallback (PATH resolution unchanged).","design":"","labels":null,"status":"open","title":"Add optional pinned Go binary path for confined tool exec"},"hash":"sha256:a4581b733caec4627d1022f92d9525126880fa8ec6c8bc34956b2cfb75d75427","number":997,"provider":"github","pushed_at":"2026-12-08T04:23:14Z","repo":"goatherdai/yaah"}}
 }

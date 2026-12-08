@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:20:06.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:19.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/76",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/802",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/urlguard.go:20-31 blockedCIDRs lists 127.0.0.0/8, RFC-1918, link-local and IPv6 equivalents, but omits 0.0.0.0/8 (and 100.64.0.0/10 CGNAT, 192.0.0.0/24, ::/128). On Linux connect(2) to 0.0.0.0 routes to 127.0.0.1, so http://0.0.0.0:<port>/ passes validateURL AND the dial-time re-check, reaching any local service the guard exists to block. The three-layer defence itself (pre-flight, redirect re-check, dial-time re-validation) is sound.","design":"","labels":["silent-failure","tool-audit"],"status":"open","title":"SSRF blocklist does not block 0.0.0.0/8 — on Linux it connects to loopback, bypassing the loopback guard"},"hash":"sha256:fcbd769f07c9a4dafe822b3b295db929c2ca54e26f667b531c241fa0a13a7351","number":802,"provider":"github","pushed_at":"2026-12-08T04:19:08Z","repo":"goatherdai/yaah"}}
 }

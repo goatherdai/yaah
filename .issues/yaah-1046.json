@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:19:52.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:36.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/102",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/761",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:10:45.000000000Z",
@@ -24,5 +24,6 @@
       "text": "Absorbed yaah-1106 (closed as duplicate): in addition to slash commands, the available_commands_update surface should also cover the SKILLS surface — yaah's skills/commands currently have no ACP surface, and Zed builds its command picker from available_commands_update (spec: slash-commands page). When implementing, publish commands from both sources (slash commands + skills) in the same update.",
       "created_at": "2026-11-26T21:06:35.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Expose yaah's slash commands to ACP clients as available_commands_update so\nmode-aware clients render a native command palette.\n\n## Surface\n\n- session/update variant `available_commands_update` carrying\n  AvailableCommand[] {id, name, description, input: AvailableCommandInput |\n  UnstructuredCommandInput} (v1 schema defs AvailableCommand,\n  AvailableCommandInput, UnstructuredCommandInput).\n- Commands the agent offers can be picked client-side and submitted as a\n  prompt; argument-taking commands use the structured input form.\n\n## Mapping\n\n- Source the list where it already lives: cmd/yaah/web.go handleCommands\n  (:compact, :model, :steer, :clear, :help, :stop, :login, :logout) and the\n  REPL slash set (internal/repl/slash.go). One shared registry so REPL, web,\n  and ACP cannot drift (web already serves the same list over /api/commands).\n- Emit once per session on session/new, session/load, and session/resume\n  (the set is static per process today); re-emit if it ever becomes dynamic.\n- Prompt semantics: an ACP client submitting \":steer text\" should behave\n  like the slash command on other surfaces (route through the same dispatch).\n\n## Acceptance\n\nA capable client shows yaah's commands in its palette with descriptions and\nargument inputs; picking one lands the equivalent command in session/prompt\nand executes with REPL/web semantics. Docs: docs/acp.md update-variant list.\n\nPriority: small (mostly the View seam + a shared command registry), high\nvisibility. Non-blocking relative to yaah-2kxs (modes) — shared only in that\nboth emit session/update variants.","design":"","labels":null,"status":"open","title":"ACP: available_commands_update — client command palette from yaah slash commands"},"hash":"sha256:73c07e53c6060f50cc6f09e0cb8136b06492f5ae744260a21f29921d653b5084","number":761,"provider":"github","pushed_at":"2026-12-08T04:18:20Z","repo":"goatherdai/yaah"}}
 }

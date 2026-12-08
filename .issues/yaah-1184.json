@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:22:27.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:14:11.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/243",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/895",
   "labels": ["tool-audit"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/http.go:200 formats \"HTTP %d %s\" with resp.StatusCode and resp.Status, but resp.Status already contains the code (\"200 OK\"), so every result opens with \"HTTP 200 200 OK\" — the first line the model reads looks like a mangled response.","design":"","labels":["tool-audit"],"status":"open","title":"http tool prints the status code twice (HTTP 200 200 OK)"},"hash":"sha256:1a55fd72336f9d4e035befd18b8f6efc67532e2c4d934b136fc394207ea47885","number":895,"provider":"github","pushed_at":"2026-12-08T04:20:27Z","repo":"goatherdai/yaah"}}
 }

@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:22:46.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:12:50.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/211",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/928",
   "labels": ["acp"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1107",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/acp/server.go:621-625 renders image and audio ContentBlocks as the literal strings '[image content not supported by this agent]' and '[audio content not supported by this agent]'. renderPrompt (server.go) flattens ContentBlocks to plain text, so multimodal prompts are accepted but their payload is thrown away.  Scope the work: - decide which modalities yaah's providers actually support and implement those - the ACP content block -> yaah message content mapping (image -> the provider's image part, audio -> the provider's audio part, resource/resource_link -> the referenced file contents) - reject unsupported modalities with a clear error rather than substituting a placeholder string, so a caller can tell the difference between 'no image in the prompt' and 'image dropped'  Check internal/types for the provider-agnostic message content representation before adding a second path.","design":"","labels":["acp"],"status":"open","title":"acp: support image and audio content blocks in session/prompt"},"hash":"sha256:679cd6ce9c53f9e9d156d4fb888352754f232a9ed949babac8f58c89b2f9d4c2","number":928,"provider":"github","pushed_at":"2026-12-08T04:20:53Z","repo":"goatherdai/yaah"}}
 }

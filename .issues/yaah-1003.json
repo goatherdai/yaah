@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:17:28.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:58.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/137",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/725",
   "labels": ["arch-audit"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-914",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"OnTitle fires on the persister AND TitleSetEvent publishes to the broker (persist.go:75-76, lifecycle_init.go:224); OnUsage/OnSubUsage are re-wrapped into control.UsageInfo at the session layer (cmd/yaah/session.go:683); ContinueAfterMaxIter (loop.go:460) duplicates control.Continue (control.go:94-100); docs/architecture.md:1128 understates the hook surface 2x. Fix: add UsageEvent, delete OnTitle, keep hooks only for must-answer queries, update the doc. [audit E4]","design":"","labels":["arch-audit"],"status":"open","title":"Converge engine notifications onto events; shrink the loop hook surface"},"hash":"sha256:a5ec24ac4b66e2325c628777844a41ab4ba0d044b9085cd7700cecb3f44116b1","number":725,"provider":"github","pushed_at":"2026-12-08T04:17:44Z","repo":"goatherdai/yaah"}}
 }

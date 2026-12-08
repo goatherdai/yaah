@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:20:04.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:22.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/80",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/798",
   "labels": ["mechanism","tool-audit"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"The class fix behind 10 instance beads. A test in the package scans internal/tools source for os/io.fs usage outside a declared allowlist; anything undeclared fails unless the tool is declared host-only via the existing isHostOnlyTool mechanism. Declared host-only is fine; undeclared os.* is a failure. Do NOT make WorkspaceSetter mandatory at the registry — the registry cannot know who touches the filesystem. See bd remember key tool-workspace-enforcement.","design":"","labels":["mechanism","tool-audit"],"status":"open","title":"EPIC-B core: source-scan enforcement — undeclared os/io.fs access in internal/tools fails the build"},"hash":"sha256:7171a0eb1fb8040bbfe1c2c15f36ce72b1802daed9ab82d71c4ec265d8a3e7f8","number":798,"provider":"github","pushed_at":"2026-12-08T04:19:05Z","repo":"goatherdai/yaah"}}
 }

@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:22:18.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:19.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/257",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/882",
   "labels": ["doc-audit"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1036",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"The HostOnlyTool doc (2 of 3 vs hostOnly() declaring 3), the pipeline-order list (9 of 11), the leaf-tool counts, and the package-tree claims drift because prose restates code. Add parity tests deriving these from code (hostOnly() declarations, defaultPipelineNames, ls internal/) in the doc_parity style — or make the prose point at the code and drop the enumerations. Repeated anti-pattern from the 2026-06 audit: the same fact stated in prose and in a table in one doc (shepherd-parity version pair) also drifts — prefer one machine-checked source.","design":"","labels":["doc-audit"],"status":"open","title":"Derive prose inventories from code in tests"},"hash":"sha256:f8eebd29bf900dc9b7cdd8117b204ce98a4715b4e840967f1ca216454339e45d","number":882,"provider":"github","pushed_at":"2026-12-08T04:20:17Z","repo":"goatherdai/yaah"}}
 }

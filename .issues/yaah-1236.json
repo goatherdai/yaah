@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T03:09:26.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:09:42.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/20",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/937",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:09:57.000000000Z",
@@ -16,5 +16,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"## Problem\n\n`buildSubAgentSysPrompt` renders the role's response contract as prompt text, but the harness only parses the `verdict` field with a regex (`parseContractVerdict`). Other declared fields are never validated, JSON-mode roles are told to emit a JSON object while shown a Markdown contract, and quality gates fall back to a PASS/FAIL heuristic when the block is absent or JSON.\n\n## Work\n\n- Parse the declared contract block from the final report into a map; support Markdown bullets and JSON.\n- Include the parsed contract in the universal result envelope (child 1).\n- Extend `ContractField` with `required`, `type` (`string`, `int`, `bool`, `path`, `command`, `url`, `enum`), and `enum`; validate after the run.\n- Add a role/contract `on_missing: warn | error` policy. Default `warn` for compatibility; QA/reviewer roles can fail closed.\n- Validate `kind` values at role-file load and in the `role` tool.\n- For `json_mode`, generate a JSON Schema from the contract and pass it through `response_format` where supported; otherwise validate the JSON after the run.\n- Fix the JSON-mode verdict mismatch so quality gates parse the same contract shape they ask for.\n- Update `list_subagents` to show required/typed fields.\n\n## Seams\n\n- `internal/rolefile/rolefile.go` (`ContractField`, `ContractDef`)\n- `internal/agent/runner/subagent_prompt.go` (contract rendering)\n- `internal/agent/runner/task_runner.go` (final report handling)\n- `internal/agent/agent_tools.go` (`parseContractVerdict`, gate verdict)\n- `internal/tools/list_subagents.go`\n- `internal/tools/delegate.go` / result envelope\n\n## Compatibility\n\nExisting role files without `required`/`type` keep working: absent metadata means the historical \"expect the field, but only warn\" behavior is preserved unless a role opts into `on_missing: error`.","design":"","labels":null,"status":"open","title":"Parse and validate subagent response contracts"},"hash":"sha256:f9e7a08d0998301743b3f7d62e9157089d80079582b186ecd306bff8d0b35345","number":937,"provider":"github","pushed_at":"2026-12-08T04:20:59Z","repo":"goatherdai/yaah"}}
 }

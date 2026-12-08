@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:20:20.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:02.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/52",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/828",
   "labels": ["modularization"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-914",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"OAuth login/logout orchestration is duplicated 4x: login.go:162-196 (CLI runLogin/runLogout) with the shared picker pickOAuthProvider (login.go:69-97; its numbered-picker primitive pickProviderNumber is at login.go:102); repl_loop.go:154-203 re-implements the selection flow inline (replLogin :154, replLogout :180 - it shares pickProviderNumber but not pickOAuthProvider); web.go:672-716 (webLogin :672, webLogout :695) re-implements it and hardcodes names[0] at web.go:688 and :711 with no picker when multiple providers are configured - a silent behavior divergence from CLI/REPL (the empty case is guarded at web.go:686). Collapse to one presentation-agnostic loginOAuth/logoutOAuth plus a status sink; give web a real picker or an explicit documented first-provider rule.","design":"","labels":["modularization"],"status":"open","title":"refactor: collapse login/logout duplication and fix web provider pick"},"hash":"sha256:b188541adcaebb89a3d14facb99d80e4e1e4d5e50bf5cbd931794502cbafad41","number":828,"provider":"github","pushed_at":"2026-12-08T04:19:28Z","repo":"goatherdai/yaah"}}
 }

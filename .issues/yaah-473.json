@@ -8,7 +8,7 @@
   "created_at": "2026-10-20T20:24:15.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:39.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/290",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1011",
   "labels": ["subagent","timeout"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1058",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Symptom: a no-tool sub-agent role timed out on a trivial prompt. Observed 2026-10-10 during a 3-way sub-agent test:\n- Run 1 (goat-joke-teller, prompt 'tell one short goat joke'): {\"error\":\"timed out\",\"timeout\":\"60s\"}.\n- Run 2 (same role, same kind of prompt, background): completed in 33497 ms — a 2-sentence joke.\n\nSo the role is functional; the failure is timeout variance, not a hang or a broken role.\n\nConfig: .agents/roles/goat-joke-teller.md sets timeout: 60 and tools: [] (no tools). A role whose entire job is one short text completion should not be near its 60s ceiling. On the slow local model (lmstudio provider, prism-ml/bonsai-27b) a trivial completion took ~33.5s, leaving only ~1.8x margin; normal latency jitter then pushes it over 60s.\n\nImpact: low-severity but flaky — intermittent failures look like harness bugs and waste a full timeout window each time.\n\nSuggested fix / investigation:\n1. Raise the default (and/or this role's) sub-agent timeout for slow local models, or make the timeout scale with the model.\n2. Confirm where model latency is spent (long model load / first-token latency vs steady-state) via the trace data (mcp__yaah__traces) rather than the self-report.\n3. Consider surfacing partial output on timeout instead of only an error, so an almost-done no-tool completion is not discarded.","design":"","labels":["subagent","timeout"],"status":"open","title":"goat-joke-teller (no-tool role) intermittently times out at its 60s budget on trivial prompts"},"hash":"sha256:c234b4357d4d37a07d9ecb30f7abc54b6c6236001a9b610952c98e45c10a4694","number":1011,"provider":"github","pushed_at":"2026-12-08T04:23:46Z","repo":"goatherdai/yaah"}}
 }

@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:22:23.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:15.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/250",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/890",
   "labels": ["docs","epic","parity","shepherd"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-2yy3",
       "type": "related"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"# Parity ledger: refresh the gap report and pin it with a drift guard\n\n## Context\n\n`yaah-shepherd-gap-report.md` (2026-10-20) is the last full parity audit. It is\nnow stale: it names `shepherd-kernel-go` / `shepherd-runtime-go` (renamed\n`goatherd-*`), pins the kernel at v0.17.0 (now v0.18.0, runtime v0.20.0), and\npredates the croft container seam, typed workspace effects, and the\nenforcement-by-construction work. It also lists shipped containment as open.\n\n## Plan\n\n1. Refresh the report against current code and pins: kernel v0.18.0, runtime\n   v0.20.0, `internal/jail` GOOS map, `sandbox/croft` adapter, workspace effects,\n   `yaah-lvsj`.\n2. Collapse the status narrative into one scorecard table: dimension, state\n   (shipped / declined / owned-by-bead), evidence (test or file), last verified.\n3. Add a drift guard in the spirit of the doc/tool parity tests: assert the\n   declared backends, platform claims, and module pins against the code, so a\n   new backend or bump fails until the table is updated.\n4. Link each open row to its bead (`yaah-ihfh.*`, `yaah-1tkp`, `croft-dlb`).\n\n## Acceptance\n\n- The scorecard matches the code at the commit that lands it.\n- The guard fails when a backend is registered, a platform claim changes, or a\n  pinned module version moves without a table update.\n- The report no longer contains pre-rename module names or resolved items.","design":"","labels":["docs","epic","parity","shepherd"],"status":"open","title":"docs: parity ledger — refresh the Shepherd gap report and pin it with a drift guard"},"hash":"sha256:397f43ecbaf9d6c549f31c1e3d64eeae75e6284c8dee8c31dc39a0d95cdfd5cd","number":890,"provider":"github","pushed_at":"2026-12-08T04:20:23Z","repo":"goatherdai/yaah"}}
 }

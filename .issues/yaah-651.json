@@ -10,6 +10,7 @@
   "updated_at": "2026-11-23T04:57:37.000000000Z",
   "closed_at": "2026-11-23T04:57:37.000000000Z",
   "close_reason": "done: skill_repo.go P3 idempotency comment already corrected",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/189",
-  "labels": ["doc-audit"]
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1036",
+  "labels": ["doc-audit"],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/memory/skill_repo.go:19-21 (\"reserved for the P3 idempotency work\") and internal/tools/skill_test.go:46 (\"P3 decides the use\") reference a plan phase no longer in the repo. Describe current behavior (\"always zero today; nothing writes it\") or drop the speculation.\n\n**Epic:** https://github.com/buchenberg/yaah/issues/640 (bead `yaah-qlf9`)\n\n---\n*Mirror of bead `yaah-qlf9.7` from the yaah tracker (bd/Dolt, `bd show yaah-qlf9.7`). The tracker is authoritative; this issue mirrors it. Priority: 3.*","design":"","labels":["doc-audit"],"status":"closed","title":"[yaah-qlf9.7] Unresolvable P3 plan-phase references in comments"},"hash":"sha256:c3c0432902a521bea8b16ac0a72c68ad692c2aae12a029be6d59385fe8166670","number":1036,"provider":"github","pushed_at":"2026-12-08T04:24:31Z","repo":"goatherdai/yaah"}}
 }

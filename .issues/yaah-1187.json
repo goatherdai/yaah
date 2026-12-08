@@ -10,7 +10,7 @@
   "updated_at": "2026-12-05T22:27:21.000000000Z",
   "closed_at": "2026-12-05T22:27:21.000000000Z",
   "close_reason": "Fixed by #669: HTTP >= 400 returns the (8 KiB-capped) body in the error — webfetch.go:86 'HTTP %s\\n%s'. Pinned by TestWebFetch_ErrorStatusIncludesBody and TestWebFetch_ErrorStatusEmptyBody.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/242",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/898",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {
@@ -19,5 +19,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/webfetch.go (~:93-95) returns a bare \"webfetch: HTTP %d\" for status >= 400 and throws away the body, while the sibling http tool returns it. A 403/404 page usually explains itself (auth message, missing route list, API error JSON); the model cannot distinguish wrong-URL from WAF-blocked and typically retries the same URL.","design":"","labels":["silent-failure","tool-audit"],"status":"closed","title":"webfetch discards the response body on HTTP >= 400 (error masking)"},"hash":"sha256:d3d1b2092fabd8045d7763a5eaf754a93704c69fcee7996d16b32cc4bfd4a022","number":898,"provider":"github","pushed_at":"2026-12-08T04:20:33Z","repo":"goatherdai/yaah"}}
 }

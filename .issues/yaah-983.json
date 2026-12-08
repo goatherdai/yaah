@@ -10,7 +10,6 @@
   "updated_at": "2026-11-29T10:14:38.000000000Z",
   "closed_at": "2026-11-29T10:14:38.000000000Z",
   "close_reason": "Prescribed hysteresis fix shipped: transcript.PinFor pins only strictly above the viewport top; TestReconcilePromptPin_Rules cites yaah-983 and asserts the corrected behavior.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/155",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:08:30.000000000Z",

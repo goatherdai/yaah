@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:19:47.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:41.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/110",
-  "labels": ["doc-audit"]
+  "external_ref": "https://github.com/goatherdai/yaah/issues/753",
+  "labels": ["doc-audit"],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Code comments that explain why work was deferred remain after the blocker shipped; in several cases a sibling file states the landed state in the present tense, so the tree documents two contradictory realities. Root cause pattern from the 2026-06 doc/comment audit: a comment records a deferral reason and is never revisited at landing.","design":"","labels":["doc-audit"],"status":"open","title":"Deferral comments that outlived their blocker"},"hash":"sha256:b6218c4f30c0147541be51e77457b256324abada79a0a03341fa41393f1d9aea","number":753,"provider":"github","pushed_at":"2026-12-08T04:18:13Z","repo":"goatherdai/yaah"}}
 }

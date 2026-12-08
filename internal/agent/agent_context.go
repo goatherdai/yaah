@@ -81,11 +81,16 @@ func (l *Loop) compactContext(ctx context.Context, threshold float64) {
 
 // CompactionResult reports what a manual compaction pass produced: the
 // summary (empty when every summarizer attempt failed and the pass fell
-// back to trimming) and which path produced it. Callers render it in the
-// conversation stream (yaah-v378.5).
+// back to trimming) and which path produced it. IneffectiveNote carries
+// the pass's own note — why summarization failed, or the anti-thrash
+// cooldown — when it produced one; with an empty summary the note IS the
+// honest done-line (CompactionDoneEvent.HonestDoneLine's rule), not a
+// suffix to re-append. Callers render it in the conversation stream
+// (yaah-v378.5).
 type CompactionResult struct {
-	Summary string
-	Method  string // "single", "chunked", or "trim"
+	Summary         string
+	Method          string // "single", "chunked", or "trim"
+	IneffectiveNote string
 }
 
 // ForceCompact runs a single compaction pass on the loop's current messages,
@@ -140,8 +145,9 @@ func (l *Loop) ForceCompact(ctx context.Context, threshold float64) CompactionRe
 	}
 
 	return CompactionResult{
-		Summary: cm.State.LastCompactionSummary,
-		Method:  cm.State.LastCompactionMethod,
+		Summary:         cm.State.LastCompactionSummary,
+		Method:          cm.State.LastCompactionMethod,
+		IneffectiveNote: cm.State.LastCompactionNote,
 	}
 }
 

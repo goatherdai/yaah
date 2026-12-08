@@ -9,6 +9,7 @@
   "created_at": "2026-11-23T06:57:09.000000000Z",
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-11-23T06:57:09.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/777",
   "labels": ["cro","epic","parity","shepherd","workflow"],
   "dependencies": [
     {
@@ -23,5 +24,6 @@
       "depends_on_id": "yaah-1050.2.4",
       "type": "blocks"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Proposer reads effect traces, picks a parent, stages sibling workflow variants, runs counterfactual batches, archives failures into a ledger, promotes dev survivors, and returns the best dev candidate. Build on workflow delegate/fanout/branch/gate/select/settle and workflow_run. See audit scenario B.","design":"","labels":["cro","epic","parity","shepherd","workflow"],"status":"open","title":"CRO harness loop over workflow DSL with candidate pool and dev selection"},"hash":"sha256:1b5d17cd6b92f20475a5afcac194bcd4fe31bbb28b6c1391a2cebd2ae482fbab","number":777,"provider":"github","pushed_at":"2026-12-08T04:30:30Z","repo":"goatherdai/yaah"}}
 }

@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:20:07.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:18.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/74",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/804",
   "labels": ["doc-drift","tool-audit"],
   "dependencies": [
     {
@@ -25,5 +25,6 @@
       "text": "Cross-reference (2026-11-24): the new `supervise` tool (yaah-fy28, child 5 of yaah-1050.1.4) ships with an embedded tool doc by design, so it does not widen this bead. The existing seven-verb `supervisor` tool (internal/tools/supervisor.go) is still described by inline Go strings and keeps this bead open.",
       "created_at": "2026-11-25T02:41:18.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/prompts/tools/ has delegate.md, subagent_jobs.md, list_subagents.md, question.md but no proposal.md or supervisor.md; both tools build their Description inline (proposal.go:20-22, supervisor.go:64-65) instead of prompts.ToolDescription, making them the only model-visible orchestration tools whose prose lives in Go literals — exactly the two with the most multi-verb behaviour (retained settlement; supervision status). Related: doc filenames are keyed by the ToolDescription arg, not Name(), so todowrite resolves via \"todo\" and memory_search_sessions via \"memory_session_search\" — an easy way to add a doc that is never embedded.","design":"","labels":["doc-drift","tool-audit"],"status":"open","title":"proposal and supervisor are model-facing tools with no embedded docs; descriptions are inline Go strings"},"hash":"sha256:543db1b365322f504115664f477fa180d7ae0eb130ce3d4a96b38d692f9e47b7","number":804,"provider":"github","pushed_at":"2026-12-08T04:19:09Z","repo":"goatherdai/yaah"}}
 }

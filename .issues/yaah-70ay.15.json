@@ -14,6 +14,7 @@
   "started_at": "2026-11-30T02:53:25.000000000Z",
   "closed_at": "2026-11-30T02:58:02.000000000Z",
   "close_reason": "Closed",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1057",
   "labels": ["architecture","dedup","refactor","toolcontract"],
   "dependencies": [
     {
@@ -43,5 +44,6 @@
       "created_at": "2026-11-30T03:44:23.000000000Z"
     }
   ],
-  "estimated_minutes": 240
+  "estimated_minutes": 240,
+  "metadata": {"sync":{"base":{"acceptance_criteria":"One action/dry_run table; a conformance test cross-checks every tool/action/dry_run pair against each tool IsDangerous and both pipeline classifiers; malformed JSON defaults conservatively; json_query set and background_process stop cases explicitly pinned. One PR.","assignee":"Gregory Buchenberger","description":"The \"did this tool call change the workspace\" decision is implemented twice independently and has already drifted: internal/agent/pipeline/evidence_guard.go:336-396 mutationSucceeded and internal/agent/pipeline/intentloop.go:102-196 madeProgress each carry per-tool/action tables, while each tool has its own IsDangerous (internal/tools/go_mod.go:133-147, git.go:114-124, json_query.go:52-59, background_process.go:27-42, replace.go:134/164, bulk.go:85-92, apply_out.go:308-317). Concrete drift: evidence_guard treats json_query action write/delete as mutating but omits the set path that json_query.go:58 includes; intentloop treats background_process start/stop/restart as progress while background_process.go:37 says stop is not dangerous. Add MutatingAction(tool, argsJSON) bool and DryRun(argsJSON) bool to the neutral internal/toolcontract package, delegate from pipeline guards and tool IsDangerous, and keep result-text interpretation in the pipeline.","design":"","labels":["architecture","dedup","refactor","toolcontract"],"status":"closed","title":"toolcontract: one mutating-action classifier shared by guards and tools"},"hash":"sha256:42eaf1d7720207e2114c3515072c045d9be2ab86cee269f53f67eb1aaac2b462","number":1057,"provider":"github","pushed_at":"2026-12-08T04:25:07Z","repo":"goatherdai/yaah"}}
 }

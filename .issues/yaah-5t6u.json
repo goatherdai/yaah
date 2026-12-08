@@ -10,6 +10,7 @@
   "created_by": "greg",
   "updated_at": "2026-12-06T21:17:11.907794679Z",
   "started_at": "2026-12-06T21:03:19.423275914Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1022",
   "labels": ["roadmap"],
   "dependencies": [
     {
@@ -56,5 +57,6 @@
       "text": "M1 progress: yaah-914.2 (runner split) verified complete at 67806615 (build/vet/runner tests green) and closed; yaah-1627 closed as satisfied (broker Stats surfaced via logBrokerDrops at teardown). yaah-914 open descendants drop from 31 to 29. Next in the 914 sequence: yaah-1205 (dead params) -> yaah-1206 (view re-pointing, the yaah-64lz seam) -> yaah-1000/1001.",
       "created_at": "2026-12-06T21:17:11.907794469Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"greg","description":"Milestone 1 of the 1.0 roadmap (yaah-nzfj). Everything else builds on this; do it first.\n\nScope: yaah-914 modularization (decompose session construction, runner.go split — yaah-914.2 in progress, memory hotspots); yaah-77f1 tool-call lifecycle (session-stable identity, honest state reconciliation, one replay projection across TUI/ACP/web); yaah-1238 tool contract hardening (typed results, validated contracts, strict arguments); yaah-ltrs flaky Windows CI chain fix as a standing gate.\n\nExit criteria: (1) one replay projection shared by every view; (2) strict tool-arg decoding with unknown-key errors on every built-in tool; (3) session/runner/memory hotspots decomposed per the yaah-914 exit; (4) CI green and non-flaky on all three legs.","design":"","labels":["roadmap"],"status":"in_progress","title":"EPIC: 1.0-M1 core integrity — modularization, tool-call lifecycle, tool contracts"},"hash":"sha256:a3f0b78588e25287685b8752c4f524166259c514ccb60f993ab508799573c122","number":1022,"provider":"github","pushed_at":"2026-12-08T04:24:05Z","repo":"goatherdai/yaah"}}
 }

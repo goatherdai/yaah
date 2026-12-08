@@ -11,7 +11,7 @@
   "updated_at": "2026-11-23T00:44:58.000000000Z",
   "closed_at": "2026-11-23T00:44:58.000000000Z",
   "close_reason": "Complete: written mapping (docs/supervision-parity.md); Match/Plan field-predicate algebra shipped (internal/effectpolicy: DNF reasoning, negation, 14 operators); jail + settlement unified behind a digest-citable plan (internal/permissionplan: Compile/Digest/Coverage, wired in dispatch_authority.go + git_delta.go/proposal_merge.go); explicit declines recorded (hxk3.4 fold, hxk3.2 citation, hxk3.5 budget/timeout, advisory-rules divergence, kind-hierarchies/YAML-loaders/handle-observe). Acceptance met; tests green.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/123",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/738",
   "labels": ["frameworks","parity","shepherd","supervision"],
   "dependencies": [
     {
@@ -28,5 +28,6 @@
       "text": "Acceptance audit: all four 'remaining' notes are now done. (1) Mapping is written in docs/supervision-parity.md. (2) Match/Plan field-predicate algebra shipped in internal/effectpolicy (full DNF reasoning, negation, 14 operators) via the PermissionPlan PRs. (3) jail + settlement unified behind a digest-citable plan in internal/permissionplan (Compile + Digest + fail-closed Coverage), wired in dispatch_authority.go + git_delta.go/proposal_merge.go. (4) Explicit declines recorded: hxk3.4 context/effect fold (docs/context-effect-fold-decision.md), citation (hxk3.2), budget/timeout (hxk3.5), advisory-rules divergence, plus kind-hierarchies / YAML-loaders / handle-observe declines. Tests green across effectpolicy, permissionplan, supervision. Ready to close pending review.",
       "created_at": "2026-11-23T00:24:24.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Compare the Python reference's JudgePredicate/gate/permission-plan model with yaah's rule-based supervisor and blocking guard. Adopt only the semantics that improve deterministic safety or review quality (for example, explicit pass/fail predicates, gate composition, or permission plans). Keep the existing trace-recorded supervisor actions and fail-closed dispatch guard.\n\nAcceptance: a written mapping of reference predicates/gates to yaah rules; implementation or explicit decline per gap; tests for each adopted gate; no silent downgrade of existing supervisor behavior.","design":"","labels":["frameworks","parity","shepherd","supervision"],"status":"closed","title":"feat(supervisor): adopt Shepherd deterministic judge/gate semantics where useful"},"hash":"sha256:d166fae37f26ae1e8fae4e558449d7ad5c8b44f3b46529aa3ec25e30f3a72916","number":738,"provider":"github","pushed_at":"2026-12-08T04:18:01Z","repo":"goatherdai/yaah"}}
 }

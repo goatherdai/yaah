@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:22:26.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:14:14.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/246",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/894",
   "labels": ["doc-drift","tool-audit"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1036",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/registry_test.go:114-127 checks Description non-empty for a hand-written slice of 11 tools while schemas_test.go checks every registered tool. Nothing reads prompts.ToolsFS or asserts that every tools/*.md is consumed and matches the schema/Execute surface, so every doc-based claim drifts silently (read.md bytes, patch.md file path, git.md fetch, webfetch.md markdown, memory_search.md tag were all found by this audit) and new tools get a schema check but no description check.","design":"","labels":["doc-drift","tool-audit"],"status":"open","title":"no test enforces doc/tool parity — description test covers 11 of 40 embedded docs"},"hash":"sha256:59845f44a70178c194174021b3e0f57e5832a2a5bfd8ba471645d99c6d3087f4","number":894,"provider":"github","pushed_at":"2026-12-08T04:20:27Z","repo":"goatherdai/yaah"}}
 }

@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:20:13.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:11.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/65",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/815",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/git.go (~:146-148) resolves git with exec.LookPath on the host before executing through the workspace, while staticcheck.go:139 has a comment explaining exactly why that is wrong (\"that is the wrong machine once a workspace can be isolated\") and uses executableExit classification instead. Inside a substrate that ships git but whose host PATH lacks it, every git action fails with a confidently wrong \"is git installed?\".","design":"","labels":["silent-failure","tool-audit"],"status":"open","title":"git pre-flights the binary on the host PATH so isolated workspaces are told \"is git installed?\""},"hash":"sha256:5d175e6386af6290f2986b3f19b642f523b9f50b7219acc7687e777ca7ff842a","number":815,"provider":"github","pushed_at":"2026-12-08T04:19:18Z","repo":"goatherdai/yaah"}}
 }

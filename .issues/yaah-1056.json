@@ -8,5 +8,6 @@
   "created_at": "2026-11-11T02:19:58.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:28.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/90"
+  "external_ref": "https://github.com/goatherdai/yaah/issues/785",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Follow-ups to the closed yaah-xyx4 memory/skill retrieval honesty epic. Children: yaah-shq (memory_search drops 384-dim embeddings when tag is set), yaah-ka6 (surface embedder probe/model mismatch as a warning).","design":"","labels":null,"status":"open","title":"EPIC: embedding/probe honesty (xyx4 follow-ups)"},"hash":"sha256:4e312dc8e1f4f82fa2710edd74679df5c86b25f708a869b28e34bd7aed22f520","number":785,"provider":"github","pushed_at":"2026-12-08T04:18:50Z","repo":"goatherdai/yaah"}}
 }

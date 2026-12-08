@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:21:56.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:37.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/286",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/854",
   "labels": ["frameworks","parity","shepherd"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-2yy3",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Source: usage-report addendum \"nice-to-have\" (cross-role handoff).\n\nCross-role conversation seeding is refused by design — a different role's system prompt/policy would leak. A distilled brief (the parent conversation compressed to a rationale summary attached to the new role's prompt) would capture most of the transfer value for `developer → golang-developer` style assembly lines.\n\n## Ask\n\nA spike/decision on a `seed_mode: summary` (or `handoff` param): summarize the source transcript in the source role's context, then seed the new role with the sealed workspace plus that summary. Consider cost (a summarizer call), fidelity, and how the summary is produced/validated.\n\n## Acceptance\n\n- A decision with adopt/decline and a design sketch, or a narrow implementation behind a flag.\n- If adopted: the summary is produced deterministically enough to test, and the new role's system prompt is not leaked from the source.","design":"","labels":["frameworks","parity","shepherd"],"status":"open","title":"spike: handoff-summary seeding for cross-role continuation"},"hash":"sha256:5d7a00c60c1b44b2d7058b47afc7a4f596f722f9b8e8526e00f33d1a83a047ba","number":854,"provider":"github","pushed_at":"2026-12-08T04:19:50Z","repo":"goatherdai/yaah"}}
 }

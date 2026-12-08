@@ -9,7 +9,7 @@
   "created_by": "buchenberg",
   "updated_at": "2026-11-23T04:57:04.000000000Z",
   "closed_at": "2026-11-23T04:57:04.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/200",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1024",
   "labels": ["doc-audit"],
   "dependencies": [
     {
@@ -18,5 +18,6 @@
       "depends_on_id": "yaah-1038",
       "type": "duplicates"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Code comments that explain why work was deferred remain after the blocker shipped; in several cases a sibling file states the landed state in the present tense, so the tree documents two contradictory realities. Root cause pattern from the 2026-06 doc/comment audit: a comment records a deferral reason and is never revisited at landing.\n\n**Epic** — 5 open child beads.\n\n---\n*Mirror of bead `yaah-qlf9` from the yaah tracker (bd/Dolt, `bd show yaah-qlf9`). The tracker is authoritative; this issue mirrors it. Priority: 2.*","design":"","labels":["doc-audit"],"status":"closed","title":"[yaah-qlf9] Deferral comments that outlived their blocker"},"hash":"sha256:27be9400dbc3a63b10d5e856c957555181620324fa9814178cf966d405d489e3","number":1024,"provider":"github","pushed_at":"2026-12-08T04:24:09Z","repo":"goatherdai/yaah"}}
 }

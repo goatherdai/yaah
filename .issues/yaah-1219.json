@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:22:54.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:09:46.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/27",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/930",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:10:01.000000000Z",
@@ -16,5 +16,6 @@
       "depends_on_id": "yaah-914",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Do not adopt an external event library (Watermill, kelindar/event, townbell/bus, etc.) for the in-process agent loop: the sealed events.Event interface + exhaustive_test + sequential HandleEvent guarantee + drop-vs-must-deliver semantics are better served by the ~150-line internal broker, and external libs (string topics, handler-error/ack semantics, marshaling, goroutine-per-subscriber) would need a translation adapter anyway.\n\nOnly revisit if a concrete need appears: durable event replay / events surviving restart / external or plugin consumers subscribing. In that case spike Watermill (GoChannel first, then its SQLite pub/sub) behind the existing Broker/View seam, keeping events.Event as the contract. Record the trigger conditions here so the decision is not re-litigated without new requirements.","design":"","labels":null,"status":"open","title":"pubsub: spike — external event library behind the Broker/View seam (Watermill) if durability is ever needed"},"hash":"sha256:f498d5b21abaf4c687a6409e2347cfbcc144add433b0c802acd07ea13a84a44c","number":930,"provider":"github","pushed_at":"2026-12-08T04:20:54Z","repo":"goatherdai/yaah"}}
 }

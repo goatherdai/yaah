@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:22:55.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:09:46.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/26",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/932",
   "labels": ["conflict","orchestration","settlement","subagent","telemetry"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1015",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"# Aggregate conflict facts for the prevention revisit\n\nThe `yaah-6xyl.4` decision declines preventive path claims until there is measured evidence, but the current conflict facts are not aggregated:\n\n- `yaah.proposal.conflict.v1` is emitted from `proposal list`/`show`, deduped per registry, not at seal/detection time; proposals that are never inspected have no fact.\n- There is no total fan-out/dispatch denominator, so \"conflicts per fan-out\" cannot be computed.\n- There is no rollup of repeated path pairs or resolution cost.\n\n## Scope\n\n- Define a small aggregate view over conflict facts: sessions with conflicts, conflict kind counts, conflicting path pairs, and proposal fan-out denominator.\n- Ensure conflict evidence is recorded when detected, not only when the orchestrator happens to call list/show.\n- Make repeated-path metrics path-based, not proposal-id-based (proposal ids are per-process).\n- Include `same_path_divergent`, `delete_modify`, `parent_overlap`, and `path_overlap`; keep duplicates separate.\n- Add a report/query path sufficient to evaluate the revisit criteria in `docs/conflict-prevention-decision.md`.\n- No path claims, scheduler, or role ownership in this bead; this is measurement only.\n\n## Acceptance\n\nA report can answer, over a defined window: how many retained/shared dispatches occurred, how many fan-outs had conflicts, which paths repeated, and which conflict kinds; the `yaah-6xyl.4` revisit criteria can be evaluated without reading individual proposals.","design":"","labels":["conflict","orchestration","settlement","subagent","telemetry"],"status":"open","title":"feat(conflict): aggregate conflict facts for prevention revisit"},"hash":"sha256:897364c20556dca24d8bfa74efdc37ee01c45a755958e4eeec8936406ce2e193","number":932,"provider":"github","pushed_at":"2026-12-08T04:20:56Z","repo":"goatherdai/yaah"}}
 }

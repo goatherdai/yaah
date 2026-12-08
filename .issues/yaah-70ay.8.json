@@ -10,6 +10,7 @@
   "created_at": "2026-11-28T18:12:34.000000000Z",
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-11-28T18:12:34.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1066",
   "labels": ["architecture","dedup","jsonrpc","refactor"],
   "dependencies": [
     {
@@ -19,5 +20,6 @@
       "type": "parent"
     }
   ],
-  "estimated_minutes": 180
+  "estimated_minutes": 180,
+  "metadata": {"sync":{"base":{"acceptance_criteria":"Both servers call NewResponse; result path omits error, error path omits result, ID echoed byte-for-byte for string, number and null, nil result becomes {}, json.RawMessage is not double-encoded; golden wire-byte test covers both transports. One PR.","assignee":"","description":"The result/error envelope is constructed identically at internal/mcp/server.go:108-116, internal/mcp/http_server.go:411-421 and internal/acp/server.go:391-407. The wire types themselves are duplicated at internal/mcp/framing.go:18-32 (JSONRPCMessage/JSONRPCError) and internal/acp/protocol.go:26-41 (Message/RPCError), differing only in ID representation (*int64 vs json.RawMessage). MCP also inlines -32601/-32602/-32603 at server.go:142,179,210,231 while ACP names them at protocol.go:43-51. Introduce a leaf internal/jsonrpc package with a generic/raw ID, NewResult, NewError, NewResponse, standard error constants, and notification detection.","design":"","labels":["architecture","dedup","jsonrpc","refactor"],"status":"open","title":"jsonrpc: one response envelope and wire type family"},"hash":"sha256:646dc44e80ec2f5dca8f528f8f4d841102c94942dd347f3b9a952104f8bb7bd0","number":1066,"provider":"github","pushed_at":"2026-12-08T04:25:29Z","repo":"goatherdai/yaah"}}
 }

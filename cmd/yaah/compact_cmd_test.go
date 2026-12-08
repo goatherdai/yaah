@@ -9,12 +9,16 @@ package yaah
 // (TestCompaction_ManualActivityGauge).
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
+	"os"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/types"
@@ -185,5 +189,113 @@ func TestCompactContext_SmallContextEmitsNoActivity(t *testing.T) {
 	}
 	if rec.providerAt >= 0 {
 		t.Fatal("small-context return reached the provider")
+	}
+}
+
+// captureStderrFor swaps os.Stderr for a pipe while fn runs and returns
+// what was written (the session_close_test pattern). A pipe is not a TTY,
+// so termcolor stays off and assertions see plain text.
+func captureStderrFor(t *testing.T, fn func()) string {
+	t.Helper()
+	saved := os.Stderr
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("pipe: %v", err)
+	}
+	os.Stderr = w
+	t.Cleanup(func() { os.Stderr = saved })
+	done := make(chan string, 1)
+	go func() {
+		var buf bytes.Buffer
+		_, _ = io.Copy(&buf, r)
+		done <- buf.String()
+	}()
+	fn()
+	_ = w.Close()
+	return <-done
+}
+
+// TestCompactContext_TrimNoteIsTheHonestLine pins yaah-qar8 end to end on
+// the REPL-without-TUI path: a trim fallback whose pass carried a note
+// prints THAT note as the line — the shared ladder's rule — and never the
+// old compound "context compacted (trim) — no summary produced (...)"
+// line. With ctrlCh nil the render block runs on stderr, which also
+// proves the note reaches ForceCompact's result even though the View-less
+// loop has no broker to carry the event.
+func TestCompactContext_TrimNoteIsTheHonestLine(t *testing.T) {
+	s, _ := newCompactTestSession(2000, compactTestMsgs(12, 800))
+	s.ctrlCh = nil
+
+	out := captureStderrFor(t, s.compactContext)
+
+	if !strings.Contains(out, "old messages trimmed") {
+		t.Fatalf("trim note missing from REPL output:\n%s", out)
+	}
+	if strings.Contains(out, "no summary produced") || strings.Contains(out, "context compacted") {
+		t.Fatalf("the compound no-summary line is still present:\n%s", out)
+	}
+	if strings.Contains(out, "summary:") {
+		t.Fatalf("summary body header printed without a summary:\n%s", out)
+	}
+}
+
+// TestRenderCompactOutcome_Ladder pins the stderr ladder's three cases
+// (yaah-qar8): the note rides after the summary on an effective pass; a
+// note without a summary IS the line (no header, no suffix); only a pass
+// with neither prints the header plus the shared no-summary suffix — and
+// the old hardcoded trim suffix is gone. The summary+note case is pinned
+// here rather than through a live pass because ForceCompact clears
+// IneffectiveCompactions before its single pass, so the cooldown note
+// cannot fire on the manual path.
+func TestRenderCompactOutcome_Ladder(t *testing.T) {
+	tests := []struct {
+		name    string
+		res     agent.CompactionResult
+		want    []string
+		notWant []string
+	}{
+		{
+			name: "summary carries the note after it",
+			res: agent.CompactionResult{
+				Summary:         "the summary body",
+				Method:          "single",
+				IneffectiveNote: "compaction ineffective 3 times; cooldown active",
+			},
+			want: []string{"context compacted (single)", "summary:", "the summary body", "compaction ineffective 3 times; cooldown active"},
+		},
+		{
+			name:    "note without a summary is the line",
+			res:     agent.CompactionResult{Method: "trim", IneffectiveNote: "summarization failed (timeout); old messages trimmed"},
+			want:    []string{"summarization failed (timeout); old messages trimmed"},
+			notWant: []string{"context compacted", "no summary produced", "summary:"},
+		},
+		{
+			name:    "neither summary nor note prints the shared suffix",
+			res:     agent.CompactionResult{Method: "trim"},
+			want:    []string{"context compacted (trim)", control.NoSummaryNote},
+			notWant: []string{"(summarization failed; old messages trimmed)"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			renderCompactOutcome(&buf, tt.res)
+			out := buf.String()
+			for _, want := range tt.want {
+				if !strings.Contains(out, want) {
+					t.Errorf("output missing %q:\n%s", want, out)
+				}
+			}
+			for _, bad := range tt.notWant {
+				if strings.Contains(out, bad) {
+					t.Errorf("output contains forbidden %q:\n%s", bad, out)
+				}
+			}
+			if tt.res.Summary != "" && tt.res.IneffectiveNote != "" {
+				if si := strings.Index(out, tt.res.Summary); si < 0 || si > strings.Index(out, tt.res.IneffectiveNote) {
+					t.Errorf("note must ride after the summary:\n%s", out)
+				}
+			}
+		})
 	}
 }

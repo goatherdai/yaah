@@ -10,7 +10,6 @@
   "updated_at": "2026-12-01T16:55:02.000000000Z",
   "closed_at": "2026-12-01T16:55:02.000000000Z",
   "close_reason": "Landed on main: ACP emits the yaah/wake extension notification on an idle fire (internal/acp/wake.go MethodWake, session_lifecycle.go SetWakeTurnRequester returning false so the digest stays queued); headless MCP serve keeps queued-follow-up behaviour (no SetWakeTurnRequester in serve path). Verified at 9741f787.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/171",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:11:24.000000000Z",

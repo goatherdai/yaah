@@ -8,7 +8,7 @@
   "created_at": "2026-11-13T07:58:31.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:12:44.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/202",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/975",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:11:38.000000000Z",
@@ -16,5 +16,6 @@
       "depends_on_id": "yaah-waxn",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Found during yaah-vlpu hardening (PR #1623): the registry-completeness scanner in internal/agent/events/exhaustive_test.go requires each declaration line to END with 'Event struct', so a single-line form like 'type TokenDeltaEvent struct{ Text string }' would dodge allEvents() registration. Fix: scan with go/ast (the file is already parsed for the consumer gate) instead of the line-suffix heuristic.","design":"","labels":null,"status":"open","title":"TestAllEventsRegistryIsComplete scanner misses single-line event declarations"},"hash":"sha256:3b47100505d7f436ddd86cd06b58e3583399be188f18785ce779a163e91c7b71","number":975,"provider":"github","pushed_at":"2026-12-08T04:22:20Z","repo":"goatherdai/yaah"}}
 }

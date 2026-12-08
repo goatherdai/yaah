@@ -9,7 +9,7 @@
   "created_by": "buchenberg",
   "updated_at": "2026-11-23T04:57:11.000000000Z",
   "closed_at": "2026-11-23T04:57:11.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/199",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1025",
   "labels": ["doc-audit"],
   "dependencies": [
     {
@@ -18,5 +18,6 @@
       "depends_on_id": "yaah-1037",
       "type": "duplicates"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Stale claims across README.md, AGENTS.md, SECURITY.md, CONTRIBUTING.md, CLAUDE.md and the docs/ pages: dead symbols (SedTool, replView, handleCommands), capability misstatements (acp.md denies the yaah login CLI and the configOptions model picker), stale inventories and counts, version/toolchain drift, and a security doc that omits the containment/egress boundary. From the 2026-06 doc/comment audit.\n\n**Epic** — 5 open child beads.\n\n---\n*Mirror of bead `yaah-401e` from the yaah tracker (bd/Dolt, `bd show yaah-401e`). The tracker is authoritative; this issue mirrors it. Priority: 2.*","design":"","labels":["doc-audit"],"status":"closed","title":"[yaah-401e] Documentation drift: top-level docs and docs/"},"hash":"sha256:e1b0d0516a8b930cdf8faf4e6949e225c699331233a7cc253b0be7fe5fa50646","number":1025,"provider":"github","pushed_at":"2026-12-08T04:24:10Z","repo":"goatherdai/yaah"}}
 }

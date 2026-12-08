@@ -9,7 +9,7 @@
   "created_by": "buchenberg",
   "updated_at": "2026-11-23T04:57:18.000000000Z",
   "closed_at": "2026-11-23T04:57:18.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/181",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1044",
   "labels": ["doc-audit"],
   "dependencies": [
     {
@@ -18,5 +18,6 @@
       "depends_on_id": "yaah-1172",
       "type": "duplicates"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Lint/test rule: a comment matching \"until ... lands\" / \"not wired yet\" / \"still unused\" must name a bead id or another falsifiable reference so it can be disproved at landing (bd show). Four HIGH findings from the 2026-06 audit (world.go:69, supervisor_root_test.go:17, wiring.go:728, filesystem_tools.go:44) would all have been caught. Complement: a staleness grep for \"cannot\"/\"impossible\" near \"not yet\" surfaces inverted rationales, which read as confident design rationale and resist skepticism.\n\n**Epic:** https://github.com/buchenberg/yaah/issues/642 (bead `yaah-lfa6`)\n\n---\n*Mirror of bead `yaah-lfa6.2` from the yaah tracker (bd/Dolt, `bd show yaah-lfa6.2`). The tracker is authoritative; this issue mirrors it. Priority: 3.*","design":"","labels":["doc-audit"],"status":"closed","title":"[yaah-lfa6.2] Deferral comments must name a falsifiable reference"},"hash":"sha256:ee1351e987b0de2a419a82d18b98a1e1ec4ac7580c69fbeff9301f204ec6ca9f","number":1044,"provider":"github","pushed_at":"2026-12-08T04:24:46Z","repo":"goatherdai/yaah"}}
 }

@@ -10,7 +10,7 @@
   "updated_at": "2026-11-29T10:14:27.000000000Z",
   "closed_at": "2026-11-29T10:14:27.000000000Z",
   "close_reason": "Delivered on every surface: worldinfo package, TUI/REPL/web/ACP rendering, doctor consumption, fidelity pinned by dispatch_world_parity_test.go.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/107",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/754",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:10:49.000000000Z",
@@ -26,5 +26,6 @@
       "text": "Staleness audit 2026-11-29 (at 06c8c44b, v0.236.0): every enumerated deliverable exists in-tree. internal/worldinfo package (Status/Derive/Resolve/…); Session.WorldStatus() plumbed through the ACP server interface; per-dispatch world via jobs.WithSubAgentWorldPtr (agent_dispatch.go) with WorldDegraded/WorldReason on sub-agent events; rendered in the TUI info pane (dissolved into Agent/Sub-agents per yaah-1011), REPL worldBannerLines (pinned by cmd/yaah/world_ui_test.go), web header badge + per-dispatch subWorld chips + dispatch lines (web/index.html worldLabel/worldTitle), and ACP SessionMeta._meta WorldMeta (protocol.go, session_lifecycle.go). Doctor consumes worldinfo (CheckDispatchWorld, containerWorldsBothLanes). The fidelity rule is pinned by internal/dispatch/dispatch_world_parity_test.go against resolveDispatchWorld. The 'only doctor reports this' premise is false on every counted surface.",
       "created_at": "2026-11-29T10:13:32.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Recent work added workspace backends (workspace.backend: local|containerd), sub-agent containment (agents.subagent.{mode,containment,network,world}), and per-dispatch worlds (internal/agent/subagent/world.go ResolveWorld, wired as tools.DispatchWorlds). Only 'yaah doctor' reports this today; no interactive UI shows it.\n\nWHAT: Add internal/worldinfo (pure derivation + cheap probes, one copy shared by all UIs and doctor), Session.WorldStatus() plumbing, per-dispatch world fields on SubAgentStart/EndEvent via the established ctx-ptr pattern (jobs.WithSubAgentWorldPtr), and render it in: TUI info pane + sub-agent pane, REPL banner + dispatch lines, web header badge + sub-agent rows (cmd/yaah/web/index.html), and ACP via SessionMeta._meta on session/new|load plus view chunk suffix.\n\nFIDELITY RULE: the session-level display must mirror the runtime ladder (resolveDispatchWorld, internal/tools/retained.go), not doctor's degradation semantics; refactor CheckContainment/CheckDispatchWorld to consume worldinfo and keep only presentation; add a parity test vs resolveDispatchWorld.\n\nNEVER SHOW: containerd socket address, deny-pattern lists, credentials.\n\nFull plan: /home/greg/Code/Agentic/Frameworks/yaah-parity/.kilo/plans/1793236986764-workspace-world-ui-status.md","design":"","labels":null,"status":"closed","title":"Surface workspace, sub-agent mode, and dispatch world in all UIs"},"hash":"sha256:57de5391c4038d76711ea3ee77f10e546d6e57c84c85a503b38a69bdc32411b7","number":754,"provider":"github","pushed_at":"2026-12-08T04:18:16Z","repo":"goatherdai/yaah"}}
 }

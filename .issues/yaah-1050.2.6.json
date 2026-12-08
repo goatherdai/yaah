@@ -9,6 +9,7 @@
   "created_at": "2026-11-23T06:57:10.000000000Z",
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-11-23T06:57:10.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/778",
   "labels": ["cro","epic","parity","shepherd","workflow"],
   "dependencies": [
     {
@@ -23,5 +24,6 @@
       "depends_on_id": "yaah-1050.2.5",
       "type": "blocks"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Run the CRO harness on one benchmark (LiveCodeBench or Terminal-Bench 2.0) and report held-out score, wall-clock, and cache-reuse/suffix-replay fraction against a full-rerun control. Do not claim paper numbers without measurement; the paper's A.1 disclaims that its gains require Shepherd.","design":"","labels":["cro","epic","parity","shepherd","workflow"],"status":"open","title":"Measure CRO parity against a full-rerun baseline"},"hash":"sha256:1348b3cdbbab3e6dff1ba507f3c2751bd6b971127913d3301ca68871aa483ab6","number":778,"provider":"github","pushed_at":"2026-12-08T04:30:31Z","repo":"goatherdai/yaah"}}
 }

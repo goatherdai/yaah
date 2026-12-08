@@ -8,7 +8,7 @@
   "created_at": "2026-10-20T20:24:00.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:41.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/293",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1008",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:12:37.000000000Z",
@@ -16,5 +16,6 @@
       "depends_on_id": "yaah-1058",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"delegate is re-registered at remainingDepth>0, so sub-agents can spawn sub-agents, each a fresh cold-start conversation. Every level multiplies the context tax (full system prompt + tool reads), but nothing surfaces the depth or its cost to the orchestrator, and there is no warning when a role's budget is about to be blown by nested dispatch.\n\nFix direction: surface nesting depth in the dispatch line / usage accounting, and/or warn when a sub-agent is about to re-dispatch within a bounded budget.","design":"","labels":null,"status":"open","title":"Nested delegation compounds context cost with no surface or guard"},"hash":"sha256:6be75eec5d2dfde04e4509fe9e47351cb47cc22a198b2f565a04171d789d16d6","number":1008,"provider":"github","pushed_at":"2026-12-08T04:23:44Z","repo":"goatherdai/yaah"}}
 }

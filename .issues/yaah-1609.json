@@ -12,7 +12,7 @@
   "started_at": "2026-11-23T16:29:00.000000000Z",
   "closed_at": "2026-11-23T17:25:26.000000000Z",
   "close_reason": "Closed via update",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/2",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/957",
   "dependencies": [
     {
       "created_at": "2026-11-23T05:09:41.000000000Z",
@@ -20,5 +20,6 @@
       "depends_on_id": "yaah-1611",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"Gregory Buchenberger","description":"The 2026-11-11 19:00 sync run created ~215 GitHub issues that re-filed content already present on GitHub, then imported them back as duplicate beads. Cleaned up on 2026-11-13: 268 duplicate GH issues closed (duplicate label + canonical pointer), 268 duplicate beads closed, 69 stale GH issues closed where the bead was already closed. Post-cleanup the trackers are 1:1 (333 open GH issues = 333 open beads with links; 9 local-only beads).\n\nRemaining risk: 'bd github sync' is bidirectional and creates a new issue for a local bead without an external_ref. Any future run can repeat the burst if a bead's link is missing or mismatched. Before running a real sync again:\n- capture a dry run and confirm there are no 'create' intents for beads whose content already exists on GitHub;\n- consider matching by normalized title/body before creating, or requiring an explicit push list ('bd github push') rather than sync-created issues;\n- the 9 local-only beads (gkll epic + children, qlli, cksc, 4pmm, rv4n, ak18) currently have no external_ref and would be pushed by a sync.\n\nEvidence: /tmp/opencode (cleanup-map.json, gh-close-fails.json, bd-sync-dryrun.log) and the 268-pair body-similarity check (>=0.95).","design":"","labels":null,"status":"closed","title":"Prevent bd github sync from re-filing issues that already exist on GitHub"},"hash":"sha256:4a6947e91e702c2d7bdd7dba7a50869819302ad2e103a2bdd20860cc88432181","number":957,"provider":"github","pushed_at":"2026-12-08T04:21:38Z","repo":"goatherdai/yaah"}}
 }

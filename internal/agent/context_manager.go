@@ -401,6 +401,7 @@ func (cm *ContextManager) compactContext(ctx context.Context, threshold float64)
 	// so the manual :compact command renders what actually happened.
 	cm.State.LastCompactionMethod = ""
 	cm.State.LastCompactionSummary = ""
+	cm.State.LastCompactionNote = ""
 
 	var span trace.Span
 	if cm.OtelEnabled {
@@ -673,6 +674,18 @@ func (cm *ContextManager) compactContext(ctx context.Context, threshold float64)
 		// lost when none was. The in-memory summary stays empty either
 		// way: trim installs none.
 		droppedByTrim := beforeTrim - len(cm.State.Messages)
+		// The pass's note is recorded in state, not only on the event:
+		// ForceCompact's View-less loop has no broker, so the manual
+		// :compact command renders the note from state (yaah-qar8).
+		trimNote := "summarization failed (" + reason + "); old messages trimmed"
+		if droppedByTrim == 0 {
+			// A no-op trim (reasoning protection kept everything) is
+			// not an effective compaction: views gate on OldMsgCount
+			// and must render stats only — never a card, never a
+			// retention trim (Robin round 3, yaah-i19k).
+			trimNote = "summarization failed (" + reason + "); trim dropped nothing"
+		}
+		cm.State.LastCompactionNote = trimNote
 		if droppedByTrim > 0 {
 			// A trim that dropped the task's user prompt leaves the
 			// agent with a preserved tail and no record of what it was
@@ -691,14 +704,6 @@ func (cm *ContextManager) compactContext(ctx context.Context, threshold float64)
 			trimSavings := 0.0
 			if beforeEstimate > 0 {
 				trimSavings = float64(beforeEstimate-afterTrim) / float64(beforeEstimate)
-			}
-			trimNote := "summarization failed (" + reason + "); old messages trimmed"
-			if droppedByTrim == 0 {
-				// A no-op trim (reasoning protection kept everything) is
-				// not an effective compaction: views gate on OldMsgCount
-				// and must render stats only — never a card, never a
-				// retention trim (Robin round 3, yaah-i19k).
-				trimNote = "summarization failed (" + reason + "); trim dropped nothing"
 			}
 			cm.Broker.PublishMustDeliver(&CompactionDoneEvent{
 				BeforeTokens:    beforeEstimate,
@@ -742,6 +747,7 @@ func (cm *ContextManager) compactContext(ctx context.Context, threshold float64)
 	if cm.State.IneffectiveCompactions >= 2 {
 		ineffectiveNote = fmt.Sprintf("compaction ineffective %d times; cooldown active", cm.State.IneffectiveCompactions)
 	}
+	cm.State.LastCompactionNote = ineffectiveNote
 
 	if cm.Broker != nil {
 		cm.Broker.PublishMustDeliver(&CompactionDoneEvent{
@@ -863,6 +869,7 @@ func (cm *ContextManager) bookImpossibleCompaction(ctx context.Context, compactR
 	cm.State.LastCachedPromptTokens = 0
 	cm.State.LastCompactionTokens = est
 	cm.State.LastCompactionMethod = "skipped"
+	cm.State.LastCompactionNote = note
 	cm.State.IneffectiveCompactions++
 	if cm.Broker != nil {
 		cm.Broker.PublishMustDeliver(&CompactionDoneEvent{

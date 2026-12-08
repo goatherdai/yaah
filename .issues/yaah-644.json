@@ -9,7 +9,7 @@
   "created_by": "buchenberg",
   "updated_at": "2026-11-23T04:57:12.000000000Z",
   "closed_at": "2026-11-23T04:57:12.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/196",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1028",
   "labels": ["doc-audit"],
   "dependencies": [
     {
@@ -18,5 +18,6 @@
       "depends_on_id": "yaah-1029",
       "type": "duplicates"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"proposalEnvelope carries World and Warning (degraded dispatch: ran, but not in the world asked for) and subagent_jobs envelopes carry Notes caveats (cancellation requested, no such job, wait interrupted) — no prompt doc names any of them. The model cannot know to read a degraded-dispatch warning. Found by the 2026-06 doc audit.\n\n**Epic:** https://github.com/buchenberg/yaah/issues/639 (bead `yaah-c3z3`)\n\n---\n*Mirror of bead `yaah-c3z3.4` from the yaah tracker (bd/Dolt, `bd show yaah-c3z3.4`). The tracker is authoritative; this issue mirrors it. Priority: 2.*","design":"","labels":["doc-audit"],"status":"closed","title":"[yaah-c3z3.4] Document envelope fields world/warning/notes in prompt docs"},"hash":"sha256:2c9fe7d0815f0d646bb5d028f091c3792563cab2c2fa25dd256f2af9e2472b2c","number":1028,"provider":"github","pushed_at":"2026-12-08T04:24:16Z","repo":"goatherdai/yaah"}}
 }

@@ -9,6 +9,7 @@
   "created_at": "2026-11-23T06:57:07.000000000Z",
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-11-23T06:57:07.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/775",
   "labels": ["cro","epic","parity","shepherd","workflow"],
   "dependencies": [
     {
@@ -23,5 +24,6 @@
       "depends_on_id": "yaah-1050.2.2",
       "type": "blocks"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Fork a parent trace at the first commit whose dependencies the candidate edit changes, restore the LLM message prefix byte-for-byte, resume under the edited workflow, reuse everything else. Distinct from workflow resume, which is hash-pinned and refuses a changed spec. See audit scenario B.","design":"","labels":["cro","epic","parity","shepherd","workflow"],"status":"open","title":"Suffix replay from the first event affected by an edit"},"hash":"sha256:5425f1f7671eea706c993c08270da00340a9e9ef7c6747519b6d82b66b4033bb","number":775,"provider":"github","pushed_at":"2026-12-08T04:30:28Z","repo":"goatherdai/yaah"}}
 }

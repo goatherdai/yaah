@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:19:47.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:40.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/109",
-  "labels": ["doc-audit"]
+  "external_ref": "https://github.com/goatherdai/yaah/issues/752",
+  "labels": ["doc-audit"],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Stale claims across README.md, AGENTS.md, SECURITY.md, CONTRIBUTING.md, CLAUDE.md and the docs/ pages: dead symbols (SedTool, replView, handleCommands), capability misstatements (acp.md denies the yaah login CLI and the configOptions model picker), stale inventories and counts, version/toolchain drift, and a security doc that omits the containment/egress boundary. From the 2026-06 doc/comment audit.","design":"","labels":["doc-audit"],"status":"open","title":"Documentation drift: top-level docs and docs/"},"hash":"sha256:d16c8a371aca49e24e58adf2b656ff5d83c8e9b44e91febd3f13a52e142290d5","number":752,"provider":"github","pushed_at":"2026-12-08T04:18:13Z","repo":"goatherdai/yaah"}}
 }

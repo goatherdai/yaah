@@ -10,6 +10,7 @@
   "updated_at": "2026-11-23T00:33:41.000000000Z",
   "closed_at": "2026-11-23T00:33:41.000000000Z",
   "close_reason": "Declined: docs/citation-checker-decision.md. The Shepherd citation checker is a domain-specific PDF bibliography verifier (pdfplumber + Claude Code CLI + native jail), not a framework capability. Ledger rows updated to Declined.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/260",
-  "labels": ["frameworks","parity","shepherd","tools"]
+  "external_ref": "https://github.com/goatherdai/yaah/issues/880",
+  "labels": ["frameworks","parity","shepherd","tools"],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Assess and port the Shepherd 0.3.1 citation-checking surface as a yaah tool or quality gate. Start from the Python implementation and its tests; preserve the user-facing behavior (validate cited sources/claims) while fitting yaah's tool registry, approval policy, and sandbox seam.\n\nAcceptance: a documented decision on the tool/quality-gate shape; implementation or explicit decline; tests covering accepted/rejected citations; no network access introduced outside the existing guarded HTTP path.","design":"","labels":["frameworks","parity","shepherd","tools"],"status":"closed","title":"feat: port Shepherd citation checking as a yaah quality tool"},"hash":"sha256:73bb9c6abd82f61c7e025582f71bb8fb7d7a526a1efaa178b997e99e1b700f49","number":880,"provider":"github","pushed_at":"2026-12-08T04:20:16Z","repo":"goatherdai/yaah"}}
 }

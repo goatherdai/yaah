@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:19:42.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:46.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/119",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/743",
   "labels": ["doc-audit"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1069",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"\"delegate dispatches a specialist sub-agent: non-blocking\" is only true for background:true (delegate.go launches a BackgroundJob and returns a job id; a plain call blocks until the dispatch returns). Risk: the model narrates running jobs for calls that already returned or skips subagent_jobs polling. tools/delegate.md states this correctly.","design":"","labels":["doc-audit"],"status":"open","title":"subagent_tools.md: delegate is blocking unless background true"},"hash":"sha256:a67508a4ecc273e10fabbc920e57d6d18716686b9b43541d553160d4888d8344","number":743,"provider":"github","pushed_at":"2026-12-08T04:18:06Z","repo":"goatherdai/yaah"}}
 }

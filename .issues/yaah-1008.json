@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:17:30.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:57.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/135",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/728",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:11:04.000000000Z",
@@ -16,5 +16,6 @@
       "depends_on_id": "yaah-871",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Update docs/features.md:44 (Plan/Build mode section), docs/acp.md:120 (session/set_mode), TUI /plan and /build help strings, and internal/prompts wording for the final vocabulary; disambiguate plan mode from the plan tool and PLAN.md. Add doc-parity coverage for the directive text (internal/tools/doc_parity_test.go pattern), the exhaustive-event consumer test for ModeChangedEvent, and unit tests asserting modeDirective symmetry (both modes present, regime sentence matches the enforcement level).","design":"","labels":null,"status":"open","title":"Mode docs and tests: features.md, acp.md, TUI help, doc parity, exhaustive events"},"hash":"sha256:bfa8ff57fb67eeb6f35e04648ca456499e529cecd4e1eaffffe564c237baffca","number":728,"provider":"github","pushed_at":"2026-12-08T04:17:50Z","repo":"goatherdai/yaah"}}
 }

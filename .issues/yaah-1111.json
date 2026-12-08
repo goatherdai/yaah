@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:21:29.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:09:54.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/38",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/841",
   "labels": ["distribution","registry","release"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1112",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"The registry manifest requires distribution.binary with a per-platform archive map. Publish GoReleaser (or equivalent) artifacts and record checksums.\n\nEXACT platform keys required by agent.schema.json / PLATFORM_MAP (verify_agents.py:43-50) — note aarch64, NOT arm64:\n  darwin-aarch64, darwin-x86_64, linux-aarch64, linux-x86_64, windows-aarch64, windows-x86_64\nA missing/mismatched key fails with 'no archive for current platform'.\n\nARCHIVE LAYOUT (Medium): verify_binary extracts the archive then runs resolve_binary_executable(extract_dir, cmd), resolving cmd relative to the EXTRACT ROOT (verify_agents.py:504-518). A tarball nesting everything under yaah-<ver>-linux-x86_64/ will fail unless cmd names the nested path. Prefer flat archives so cmd can be './yaah' (and './yaah.exe' on Windows).\n\nSHA256 (Medium): sha256 is OPTIONAL in the schema (correcting an earlier assumption), but if present it must be 64 lowercase hex and is VERIFIED — a mismatch deletes the cached archive and hard-fails the run. Generate per-platform checksums correctly or omit the field entirely.\n\nWindows archives should be .zip; Unix .tar.gz.","design":"","labels":["distribution","registry","release"],"status":"open","title":"release: publish per-platform archives with registry-canonical keys + sha256"},"hash":"sha256:438b35d91006461fc23b4dcbde57eb10a9ae856746eeeb3ac216d2f144627ca9","number":841,"provider":"github","pushed_at":"2026-12-08T04:19:37Z","repo":"goatherdai/yaah"}}
 }

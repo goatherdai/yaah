@@ -12,7 +12,7 @@
   "started_at": "2026-11-29T22:32:53.000000000Z",
   "closed_at": "2026-11-29T22:48:49.000000000Z",
   "close_reason": "Terminal background-job records persist in a new session_background_jobs table via a narrow jobs.Store seam; managers rehydrate them in agentSession.Start, seed the id counter, and prune to the per-session cap. Unknown ids remain unknown. Added round-trip, rehydrate/paging, and cap tests.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/17",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/948",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:09:57.000000000Z",
@@ -20,5 +20,6 @@
       "depends_on_id": "yaah-waxn",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"Gregory Buchenberger","description":"## Problem\n\nyaah-was9.1 shipped the universal completion envelope and subagent_jobs status/wait now surface a bounded result + result_available for terminal jobs — but job records live only in the in-memory Manager. After a process restart, a finished job's record is gone: subagent_jobs reports status=unknown with a caveat note ('a job record that disappeared', internal/prompts/tools/subagent_jobs.md:30). The docs disclose the loss; they do not prevent it. yaah-was9.1's note ('a restart should not silently lose a finished job's record') is the one item its audit found unimplemented.\n\n## Scope\n\n• Persist terminal job snapshots (id, role, description/model/world, status, bounded result, duration_ms) in the same store family as sessions, keyed by session.\n• On Manager construction, rehydrate finished records for the session so status/wait return the envelope-backed result instead of unknown.\n• Keep in-flight (non-terminal) jobs restart-scoped: only terminal records survive.\n• Bound storage (TTL or per-session cap) so long-lived sessions don't accumulate.\n• Tests: deliver → restart → status returns the record; unknown still correct for never-dispatched ids.\n\n## Seams\n\n• internal/jobs/manager.go (terminal snapshot + rehydrate)\n• the session store family in internal/memory (or the session record itself)\n• internal/tools/subagent_jobs.go (unchanged surface; unknown narrows)\n\n## Out of scope\n\n• Resuming in-flight work; replaying Deliver for jobs delivered pre-restart (delivered records may be pruned per the TTL rule).","design":"","labels":null,"status":"closed","title":"Persist finished background-job records across restart so subagent_jobs never reports a finished job as unknown"},"hash":"sha256:75de746318e9f117499fbc390c16923627c8f4b313172275810f8d55051d5f25","number":948,"provider":"github","pushed_at":"2026-12-08T04:21:23Z","repo":"goatherdai/yaah"}}
 }

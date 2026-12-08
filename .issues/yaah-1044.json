@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:19:51.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:37.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/104",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/759",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:10:47.000000000Z",
@@ -16,5 +16,6 @@
       "depends_on_id": "yaah-1107",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Map yaah's question tool to ACP elicitation so capable clients render a\nnative dialog (structured form or URL flow) instead of raw prompt text.\n\n## Surface\n\n- Requests: `elicitation/create` (CreateElicitationRequest/Response,\n  ElicitationSchema / ElicitationPropertySchema, ElicitationAcceptAction,\n  scope: ElicitationRequestScope / ElicitationSessionScope).\n- Modes: ElicitationFormMode (client renders a form) and ElicitationUrlMode\n  (client opens a URL — OAuth-style flows).\n- Agent -> client completion: `elicitation/complete` notification\n  (CompleteElicitationNotification).\n- Client capability gate: ElicitationCapabilities — yaah already parses the\n  client capability (internal/acp/protocol.go ElicitationCaps) and must not\n  send elicitation/create when absent.\n\n## Mapping\n\n- The `question` tool (answerMap delivery today: web prompts, terminal\n  picker, approval flow) gains an ACP transport: when the client advertises\n  elicitation, issue elicitation/create with a schema derived from the\n  question's options (single-select -> enum property; free text -> string);\n  the response becomes the tool result. Fall back to the current path on\n  capability absence or elicitation error.\n- ElicitationUrlMode is the natural home for `login`/`logout` provider OAuth\n  (sibling to the authMethods item in the umbrella bead).\n\n## Acceptance\n\nIn a capable client, a question tool call opens a native dialog; the user's\nanswer is the tool result; non-capable clients are unchanged. Transport\ntests cover form + url modes and the capability gate; TCK elicitation rows\nif present move from SKIP to PASS.\n\nNote: yaah's ACP code already anticipates this (ElicitationCaps parsed,\nprotocol.go:71) — finish the seam rather than add a new one.","design":"","labels":null,"status":"open","title":"ACP: elicitation — client-native dialogs for the question tool"},"hash":"sha256:e6dcbb355273d75981f0bd3b0c4e04a0d7ee3763529070ec58bd3ed4c57b5fe5","number":759,"provider":"github","pushed_at":"2026-12-08T04:18:19Z","repo":"goatherdai/yaah"}}
 }

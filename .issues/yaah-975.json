@@ -10,6 +10,5 @@
   "updated_at": "2026-11-23T05:09:32.000000000Z",
   "closed_at": "2026-11-23T05:09:32.000000000Z",
   "close_reason": "done: bulk.go shipped with dry_run plus mkdir_p and copy/move/delete",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/165",
   "labels": ["file-tools"]
 }

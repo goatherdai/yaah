@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:22:33.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:14:05.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/233",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/905",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1070",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/memory.go: three distinct states (embedding server absent, embedding server errored, vectors returned nothing) collapse into one unlabelled FTS result set because err is discarded and nothing names the path used — compare the sibling tool in the same file which labels hits [semantic]. A model cannot tell whether an empty recall means \"not known\" or \"semantic path was down\".","design":"","labels":["silent-failure","tool-audit"],"status":"open","title":"memory_search silently degrades vector to FTS and discards the vector error; retrieval path unlabelled"},"hash":"sha256:7974df13e7962243c16040f2ab66d97dccf395628d9a6d9cbd980afeaf1a2ec3","number":905,"provider":"github","pushed_at":"2026-12-08T04:20:38Z","repo":"goatherdai/yaah"}}
 }

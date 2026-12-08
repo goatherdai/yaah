@@ -12,5 +12,7 @@
   "updated_at": "2026-11-26T21:09:43.000000000Z",
   "started_at": "2026-11-24T19:28:54.000000000Z",
   "closed_at": "2026-11-26T21:09:43.000000000Z",
-  "close_reason": "Fixed by PR #400 (2c550cde): Run.Cancel is stop-by-supervisor-only and marks a monotonic haltedBySupervisor flag; redirect stop routes through Run.Handoff; adoption loop re-checks the flag before and after re-registration (task_runner.go:1160-1198). Pinned: late_halt_test.go."
+  "close_reason": "Fixed by PR #400 (2c550cde): Run.Cancel is stop-by-supervisor-only and marks a monotonic haltedBySupervisor flag; redirect stop routes through Run.Handoff; adoption loop re-checks the flag before and after re-registration (task_runner.go:1160-1198). Pinned: late_halt_test.go.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/990",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"Greg Buchenberger","description":"PR #398 qodo review finding 4 (high). Related: epic yaah-1050.1. After runOnce returns, the adoption loop consumes any pending redirect, resets haltedBySupervisor to false and starts a successor. It never checks whether a supervisor halt landed on the cancelled generation. If a halt arrives after a redirect was claimed the successor still runs; executeHalt then waits the full 10s on the sequence-wide Done (which never closes) and calls scope.Halt(), tearing down the sandbox under the still-live successor loop. See the PR comment finding 4 for the full fix prompt.","design":"","labels":null,"status":"closed","title":"Supervisor halt is ignored during a pending redirect"},"hash":"sha256:236f152ad71988cf394468d0771ce6bfb03d2c84c1256299e87bfcc1114680af","number":990,"provider":"github","pushed_at":"2026-12-08T04:23:02Z","repo":"goatherdai/yaah"}}
 }

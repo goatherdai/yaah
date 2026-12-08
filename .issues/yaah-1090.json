@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:20:17.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:06.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/57",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/821",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/diff.go (parseDiffStats) excludes \"+ \"/\"- \" prefixed lines to skip file headers, which also discards real content lines whose text begins with a space (YAML, Markdown, indented literals). A change set touching only such lines reports files_changed:1, insertions:0, deletions:0 and the model concludes nothing changed. Also mode is not validated (anything != \"unified\" silently becomes git mode). No diff_test.go covers either.","design":"","labels":["silent-failure","tool-audit"],"status":"open","title":"diff stats drop any added/removed line whose content starts with a space; mode enum unvalidated"},"hash":"sha256:8c18ec7edbbbb68b68812400266cf68b5e369627d797d50c1105990c2e68faf1","number":821,"provider":"github","pushed_at":"2026-12-08T04:19:22Z","repo":"goatherdai/yaah"}}
 }

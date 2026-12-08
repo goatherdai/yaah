@@ -10,7 +10,7 @@
   "updated_at": "2026-11-29T10:14:32.000000000Z",
   "closed_at": "2026-11-29T10:14:32.000000000Z",
   "close_reason": "validTodoStatus/validTodoPriority reject unrecognized values at write time; silent-drop premise gone.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/67",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/811",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {
@@ -27,5 +27,6 @@
       "text": "Staleness audit 2026-11-29 (at 06c8c44b, v0.236.0): fixed. internal/tools/todo.go now enforces validTodoStatus and validTodoPriority at write time ('todowrite: todo %d has invalid status %q; valid values: …'), so an unrecognized status can no longer silently drop an item from every count. Remaining nuance is deliberate: 'cancelled' is excluded from the three status counters but included in len(items) total. Referenced from yaah-dax8, whose description cited this gap — that citation is now stale and dax8's own claims were re-verified as current.",
       "created_at": "2026-11-29T10:13:32.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/todo.go (Execute): the schema declares a status enum but Execute never validates it, so \"done\"/\"blocked\"/\"in-progress\" is stored verbatim and counted in nothing. The summary then reads \"3 total, 0 completed, 0 in progress, 0 pending\" — a self-contradicting string that looks like a successful write, and downstream renderers meet a status they have no case for.","design":"","labels":["silent-failure","tool-audit"],"status":"closed","title":"todowrite accepts any status string; unrecognised status silently drops the item from every count"},"hash":"sha256:3d9ebb29f247a114403ae18f36010568bdbc70dca7237429eb26cac69a70d333","number":811,"provider":"github","pushed_at":"2026-12-08T04:19:16Z","repo":"goatherdai/yaah"}}
 }

@@ -9,6 +9,7 @@
   "created_at": "2026-11-23T06:07:08.000000000Z",
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-11-23T06:07:08.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1014",
   "labels": ["area-acp","area-tui","discovery","workflow"],
   "dependencies": [
     {
@@ -17,5 +18,6 @@
       "depends_on_id": "yaah-1107",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"## Problem\n\nAn ACP client (e.g. a Zed/VS Code-style palette) shows model, mode, permission and skill commands, but no workflows — even though yaah discovers workflow specs in the default location and has a workflow picker in the TUI.\n\n## Root cause (verified in-tree at v0.206.1)\n\n- `cmd/yaah/acp_cmd.go:239` `acpAvailableCommands(cwd)` discovers **skills only** (`skills.Discover(skillSearchPathsFor(cwd))`) and that is the sole source of `available_commands_update` (`cmd/yaah/acp_cmd.go:300`, `internal/acp/session_lifecycle.go:161-176`).\n- Workflows are advertised only as a protocol capability: `initialize` emits `workflowCapabilities.list` (`internal/acp/protocol.go:160`, `session_lifecycle.go:465`), backed by `workflow/list` (`internal/acp/server.go:678`, handler `internal/acp/workflow.go:9`). This is read-only by design; `internal/acp/protocol.go:373-375` explicitly says execution goes through the permissioned `workflow_run` tool, so no ACP run method is advertised.\n- `workflow/list` returns `{name, path}` from `internal/workflow/discover` (`--workflow-dir`, `./workflows`, `~/.yaah/workflows`) but most clients do not render an unknown capability, so the data is invisible.\n\n## Scope\n\n- Add discovered workflows to `acpAvailableCommands` (or a dedicated command update) so specs appear in the client palette alongside skills.\n- Command selection must route through the existing permissioned execution path (`workflow_run` tool), never an unguarded ACP run method.\n- Keep the read-only `workflow/list` capability; do not duplicate discovery logic.\n- Refresh the palette on the same session events as skills (`session_lifecycle.go:212,355,373,590,604`).\n\n## Acceptance\n\n- `acpAvailableCommands` test (extend `cmd/yaah/acp_cmd_test.go:141`) proves both a skill and a workflow spec from the default location appear.\n- Selecting a workflow command results in a prompt/tool call routed through `workflow_run`'s permission gate.\n- `go test ./cmd/yaah/... ./internal/acp/...` green; docs/acp.md updated (tracked separately).\n","design":"","labels":["area-acp","area-tui","discovery","workflow"],"status":"open","title":"feat(acp): expose discoverable workflows in the client command palette"},"hash":"sha256:776d32644fc4c971505ac32f176ec3c0cf97bd16337e38e6b1a46b17f077b07e","number":1014,"provider":"github","pushed_at":"2026-12-08T04:23:48Z","repo":"goatherdai/yaah"}}
 }

@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:21:38.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:09:47.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/28",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/851",
   "labels": ["acp"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1107",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/acp/server.go:53-56 sets AutoAnswerQuestions with the rationale 'ACP has no interactive question surface in Tier 1 (elicitation is a future capability)', and server.go:217-221 answers the question tool with the first option. A question that changes behaviour - which file to edit, which deploy target, which of three options - is silently resolved by yaah instead of the human.  This is the most user-visible correctness gap in the ACP surface: the answer is wrong with no signal that anything was decided.  Implement elicitation: - send the question to the client and block the turn until the client answers - use the same request/response plumbing as session/request_permission (internal/acp/approval.go) - resolve by JSON-RPC id, with a bound and a timeout outcome - map the question's options onto the client's selectable options, preserving order and the default - define the timeout / cancel outcome (the spec has a cancelled outcome for an unanswered elicitation - note that internal/acp/approval.go:169-174 already documents deviating from that for permissions, so be deliberate about the same choice here) - drop the AutoAnswerQuestions default once elicitation works, or keep it as an explicit opt-out flag","design":"","labels":["acp"],"status":"open","title":"acp: surface the question tool as ACP elicitation instead of auto-answering"},"hash":"sha256:ec313c34f382c52e034c46acb253c67ab1ef6ac6cc0b06b40d1f1877673af0d9","number":851,"provider":"github","pushed_at":"2026-12-08T04:19:48Z","repo":"goatherdai/yaah"}}
 }

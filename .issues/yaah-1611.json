@@ -8,5 +8,6 @@
   "created_at": "2026-11-13T04:00:42.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-23T05:10:03.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/12"
+  "external_ref": "https://github.com/goatherdai/yaah/issues/959",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Groups the beads-tooling beads: prevent bd github sync from re-filing existing issues (yaah-1609, P1 - root cause of the duplicate beads), repair the local beads workspace (yaah-1120), native bead tool (yaah-1156).","design":"","labels":null,"status":"open","title":"EPIC: beads tooling reliability — sync re-filing, workspace repair, native bd tool"},"hash":"sha256:1330dc19082e0278e806278b9d37298bc06c195c23a1e1e0d7a2d37a7c80350d","number":959,"provider":"github","pushed_at":"2026-12-08T04:21:42Z","repo":"goatherdai/yaah"}}
 }

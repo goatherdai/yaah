@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:19:51.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:36.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/103",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/758",
   "labels": ["container","parity","recovery"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1055",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"# No recovery or pruning path for orphaned dispatch containers\n\n## Context\n\nReport-lane container worlds are destroyed by a deferred teardown on every\nnormal return path (`runDispatchContainer` in\n`internal/tools/dispatch_container.go`). A hard kill, daemon failure, or host\ncrash between `Create` and `Destroy` leaves a container and snapshot behind.\n\nUnlike a worktree, there is no registry entry or path to find it:\n\n- the dispatch scope is pure-causal and discarded after the run;\n- `recordWorldFact` writes only `{requested, resolved, degraded, reason}` — no\n  container/snapshot identity;\n- `yaah shepherd` only scans and prunes worktrees (`cmd/yaah/shepherd.go`).\n\nThe parity ledger's \"Recovery\" section describes recording the world identity so\n`yaah shepherd` can list and prune it. That is target behavior, not shipped.\nThis is acceptance item 3 of `yaah-ihfh.3` and should be marked unshipped in the\nledger until it lands.\n\n## Acceptance\n\n1. A dispatch container's identity (container id / snapshot / namespace) is\n   recorded durably at create — containerd labels or a trace fact, whichever\n   survives a restart.\n2. `yaah shepherd` lists orphaned dispatch containers and can prune by id, or\n   the docs state the manual containerd command and the recovery contract is\n   explicitly declined.\n3. Tests cover the recorded identity and the list path without a daemon where\n   possible; an env-gated live test covers create → kill → prune.","design":"","labels":["container","parity","recovery"],"status":"open","title":"bug(dispatch-world): no recovery or pruning path for orphaned dispatch containers"},"hash":"sha256:b1632b86e84df0f7a0fc6d7a8c2b306c9c45cc7d01a434fbdf31b2f2788c746f","number":758,"provider":"github","pushed_at":"2026-12-08T04:18:18Z","repo":"goatherdai/yaah"}}
 }

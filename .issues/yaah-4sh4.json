@@ -8,5 +8,7 @@
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-11-27T23:35:51.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-11-27T23:35:51.000000000Z"
+  "updated_at": "2026-11-27T23:35:51.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1017",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Parity audit (yaah-hwwc): handlePrompt rejects a second prompt with codeBusy ('a prompt is already in flight'), so an ACP client cannot steer or follow up mid-turn — the TUI can (:steer/:followup). Decide the policy: keep codeBusy (spec-conservative), or accept a prompt while a turn runs and route it as a follow-up on completion (parity with TUI semantics). Document the decision either way in docs/acp.md. Ties into the T4/REPL mid-run design pass.","design":"","labels":null,"status":"open","title":"acp: decide concurrent-prompt policy — codeBusy vs queued follow-up (steer parity)"},"hash":"sha256:e164b831e8b281309f84f459255b972cc47b827914e91dcbfe586c5ba8828f59","number":1017,"provider":"github","pushed_at":"2026-12-08T04:23:54Z","repo":"goatherdai/yaah"}}
 }

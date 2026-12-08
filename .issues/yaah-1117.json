@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:21:33.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:09:50.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/33",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/847",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:10:04.000000000Z",
@@ -16,5 +16,6 @@
       "depends_on_id": "yaah-1070",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"P1 of docs/compaction-as-sleep.md §8. Add provenance + usage + archive-not-delete + mutation ledger to skill; skill_usage/skill_provenance + ledger tables in internal/memory; consolidator proposes skill create/patch through the sealed-proposal path.","design":"","labels":null,"status":"open","title":"skill lifecycle: P1 provenance + usage + archive-not-delete + ledger"},"hash":"sha256:401b2b06524b3b918d92c698144e5b0f63d5b2584b5192e358b27679c55c5559","number":847,"provider":"github","pushed_at":"2026-12-08T04:19:44Z","repo":"goatherdai/yaah"}}
 }

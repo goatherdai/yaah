@@ -8,7 +8,7 @@
   "created_at": "2026-10-20T20:24:15.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:40.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/291",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1012",
   "labels": ["local-models","subagent","tool-calls"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1057",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"## Symptom\n\nWhen a local model emits a tool call in a nonstandard dialect, the call is\nnever executed and the raw tool-call markup is returned as the sub-agent's\nfinal report — with no error status. Example (`counter` role,\n`prism-ml/bonsai-27b` via LM Studio, `max_turns: 1`):\n\n    <tool_call>\n    <function=bash>\n    <parameter=command>\n    find .../internal -name \"*.go\" ...\n    </parameter>\n\nReproduced 2/2 — deterministic for this role/model pair.\n\n## Root cause (two layers)\n\n1. **Model dialect.** `prism-ml/bonsai-27b` emitted an attribute-style\n   `<tool_call><function=name><parameter=name>` dialect that LM Studio's\n   own parser did not recognize, so it came back as message *content*\n   rather than `tool_calls`. Verified that LM Studio parses the *native*\n   JSON tool-call format correctly (probe returned a real `tool_calls`\n   with `finish_reason: tool_calls`), so this is a model deviation, not a\n   server bug.\n2. **yaah has no recovery parser for this dialect.** yaah already ships a\n   dialect-recovery parser for DeepSeek's DSML format\n   (`internal/agent/llm/dsml.go`). The `<function=…><parameter=…>` style\n   is not handled, so the unparsed text flows through untouched.\n\nWith `max_turns: 1` the sub-agent gets no recovery turn, so the raw text\nbecomes the \"report\".\n\n## Harness observability gap\n\n`spawn_subagent` returned the unexecuted tool-call text as if it were a\nvalid contract report. A tool call that was emitted but not executed\nshould be surfaced as an error/finding, not silently accepted.\n\n## Options\n\n1. Add a sibling parser to `dsml.go` that recovers the\n   `<function=name><parameter=name>…</parameter></function>` dialect\n   (Hermes/attribute style) into structured tool calls.\n2. Have the sub-agent runner detect \"content that is only tool-call\n   markup\" and flag it as a failed/unexecuted call.\n\n## Acceptance criteria\n\n- A sub-agent that emits the attribute-style dialect either executes the\n  tool or reports an explicit error — never a silent pseudo-success.\n- Test fixture covering the nonstandard dialect.","design":"","labels":["local-models","subagent","tool-calls"],"status":"open","title":"Sub-agent tool calls in nonstandard dialects surface as text and are reported as success"},"hash":"sha256:e6f430db3d7b08d31fdca6ac63ff527b092b41051415db01e70611b7752adb80","number":1012,"provider":"github","pushed_at":"2026-12-08T04:23:46Z","repo":"goatherdai/yaah"}}
 }

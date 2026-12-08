@@ -10,6 +10,7 @@
   "updated_at": "2026-11-22T23:39:10.000000000Z",
   "closed_at": "2026-11-22T23:39:10.000000000Z",
   "close_reason": "Implemented: ReembedStaleMessageEmbeddings heals stale-width message rows and is folded into the startup reconcile/backfill (internal/memory/message_repo.go:350,470).",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/281",
-  "labels": ["embeddings","memory","no-cgo"]
+  "external_ref": "https://github.com/goatherdai/yaah/issues/860",
+  "labels": ["embeddings","memory","no-cgo"],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Follow-up to yaah-8mxk (messages_vec index). Messages had no model-swap heal: after a model swap, message BLOBs stayed stale-width and messages_vec backfilled nothing, so session messages went semantically unsearchable (same outage as before the index, but now clearly a gap to close). Add the message-side counterpart to memory's ReembedStaleEmbeddings/ReconcileEmbeddings and wire it into the startup backfill.","design":"","labels":["embeddings","memory","no-cgo"],"status":"closed","title":"message model-swap re-embed pass (close the semantic-search outage)"},"hash":"sha256:c730a897304bac21334122f6cc23031139cbb57a11517854ce9a712b578987c6","number":860,"provider":"github","pushed_at":"2026-12-08T04:19:55Z","repo":"goatherdai/yaah"}}
 }

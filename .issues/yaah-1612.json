@@ -8,5 +8,6 @@
   "created_at": "2026-11-13T04:00:43.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-23T05:10:03.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/10"
+  "external_ref": "https://github.com/goatherdai/yaah/issues/960",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Groups the open file-ops tool beads: archive pack/unpack (yaah-1147), symlink (yaah-1149), chmod (yaah-1150), fetch_to_file (yaah-1148). Theme: the file-management surface must be complete and consistent with the guarded read/write/edit family. Landed and closed 2026-11-23: move/copy (yaah-980), mkdir_p (yaah-978), checksum (yaah-976), bulk glob (yaah-975), find-by-metadata (yaah-977).","design":"","labels":null,"status":"open","title":"EPIC: file-ops tool surface completeness — move/copy parity, bulk operations, and missing filesystem primitives"},"hash":"sha256:edc09669d71f1cf75a3b1606e56da63ade89e86f837eb7414bc803701b0869c0","number":960,"provider":"github","pushed_at":"2026-12-08T04:21:43Z","repo":"goatherdai/yaah"}}
 }

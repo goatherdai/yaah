@@ -10,6 +10,7 @@
   "created_at": "2026-11-28T18:12:36.000000000Z",
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-11-28T18:12:36.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1052",
   "labels": ["architecture","dedup","mcp","refactor"],
   "dependencies": [
     {
@@ -19,5 +20,6 @@
       "type": "parent"
     }
   ],
-  "estimated_minutes": 180
+  "estimated_minutes": 180,
+  "metadata": {"sync":{"base":{"acceptance_criteria":"Both transports use one detector; table tests for JSON line, leading whitespace beyond the old peek window, Content-Length framing, empty and whitespace-only streams, malformed headers, and second message using the cached framing; toolCache tests cover stamping, atomic replace, concurrency under -race, and old list retained on fetch error. One PR.","assignee":"","description":"Framing auto-detection is implemented twice as the same one-byte lookahead state machine: internal/mcp/client.go:295-331 autoDetectReader and internal/mcp/server.go:272-299 serverDetectReader. The client copy carries a whitespace-beyond-peek-window fix (review B13) that the server copy lacks. Separately, the initialize/fetchTools/stamp ServerName/cache tail is repeated three times at internal/mcp/client.go:333-360, internal/mcp/client.go:171-189 and internal/mcp/http.go:49-65, even though refetchTools already exists. Add NewDetectFramingReader in internal/mcp/framing.go exposing Mode(), and a toolCache.Replace that stamps and swaps under lock.","design":"","labels":["architecture","dedup","mcp","refactor"],"status":"open","title":"mcp: one framing auto-detector and tool-cache tail"},"hash":"sha256:c4ae9a58b898e5e929c6463950ef1031043c7e03f2add685d2b8a2f5551c4430","number":1052,"provider":"github","pushed_at":"2026-12-08T04:24:58Z","repo":"goatherdai/yaah"}}
 }

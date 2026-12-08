@@ -13,6 +13,7 @@
   "started_at": "2026-11-23T20:50:55.000000000Z",
   "closed_at": "2026-11-24T23:07:23.000000000Z",
   "close_reason": "Landed in PR #398 (cbbf96e6), released v0.209.0",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/769",
   "labels": ["bench","epic","parity","shepherd","supervision"],
   "dependencies": [
     {
@@ -33,5 +34,6 @@
       "depends_on_id": "yaah-8gxg",
       "type": "blocks"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"Gregory Buchenberger","description":"Paper's discard/revert: same LLM-side effect as redirect plus OverlayFS rollback to the pre-run snapshot, then a fresh loop. Must operate on a running sub-agent, not on a sealed proposal. 4.6-7.9% of paper interventions but load-bearing for corrupt writes. Existing per-turn checkpoint is private, single-use, off by default and failure-only. See audit gap #3.","design":"","labels":["bench","epic","parity","shepherd","supervision"],"status":"closed","title":"Live revert: roll a running sub-agent workspace back to pre-run checkpoint"},"hash":"sha256:bb96db060704c046c1d6bfd2696ba30b079768f02fe8e94c01c80cd3802b2962","number":769,"provider":"github","pushed_at":"2026-12-08T04:30:25Z","repo":"goatherdai/yaah"}}
 }

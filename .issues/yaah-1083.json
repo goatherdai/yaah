@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:20:13.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:10.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/64",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/814",
   "labels": ["doc-drift","tool-audit"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1069",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/prompts/tools/git.md states \"mutating actions (add, commit, push, pull, fetch) require approval\", but git.go:28 allowedGitActions marks fetch read-only (dangerous:false, pinned by git_test.go:73). The doc and the approval gate disagree about the same action, and the doc is the only place the model learns what is gated. Note the same table also calls branch read-only while branch deletes branches (separate bead).","design":"","labels":["doc-drift","tool-audit"],"status":"open","title":"git.md says fetch is gated by approval; the danger table classifies it read-only (two sources of truth)"},"hash":"sha256:f68f27aabc07b86674b58e8a075e2487d44f26fd5e878474fb587d4565457b00","number":814,"provider":"github","pushed_at":"2026-12-08T04:19:17Z","repo":"goatherdai/yaah"}}
 }

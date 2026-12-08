@@ -10,6 +10,7 @@
   "created_at": "2026-11-28T18:13:12.000000000Z",
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-11-28T18:13:12.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1058",
   "labels": ["architecture","cli","dedup","refactor"],
   "dependencies": [
     {
@@ -19,5 +20,6 @@
       "type": "parent"
     }
   ],
-  "estimated_minutes": 480
+  "estimated_minutes": 480,
+  "metadata": {"sync":{"base":{"acceptance_criteria":"One status sink, one OAuth action runner, one trace-session resolver, one repo-path helper, one provider lookup, one workflow gate/options builder, one generic sortedKeys and one indented JSON writer; fake-connection/sink/writer tests cover nil and full channels, 0/1/many providers, newest-session and no-session cases, and exact wire output; four PRs, each independently reviewable.","assignee":"","description":"CLI-layer audit found clear repeats in the composition root: status sink (persona_cmd.go:89-103 personaMsg re-inlined verbatim at compact_cmd.go:45-59 and :165-179); OAuth login/logout across CLI/REPL/web (login.go:184-230, repl_loop.go:239-288, web.go:713-757); trace latest-session resolution and store open/close (trace.go:99-120, 224-246, 610-628 plus five open/close preludes); retained repo-path fallback repeated five times (goatherd.go:161-164, janitor.go:86-89 and :145-148, wiring_stages.go:1106-1109, workflow_runner.go:197-200); provider-by-name lookup reimplemented at six sites despite resolveProviderByName at provider_resolve.go:411-417; workflow analysis gate and host.Options literal repeated across workflow_run.go, workflow_replay.go and workflow_resume.go; plus sorted map keys (10+), indented JSON writers (4), and upward .agents/<kind> search walks (skill.go:138-173 vs plan.go:8-31). Group by surface into a few small PRs rather than one large CLI rewrite.","design":"","labels":["architecture","cli","dedup","refactor"],"status":"open","title":"cmd/yaah: collapse repeated composition helpers into single owners"},"hash":"sha256:efefff2b290a425d8724931b90a627bb5874e5106a9febce01b18d97fc734068","number":1058,"provider":"github","pushed_at":"2026-12-08T04:25:08Z","repo":"goatherdai/yaah"}}
 }

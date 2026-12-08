@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:22:31.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:14:07.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/237",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/902",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/subagent_jobs.go (~:157-163): Cancel returning true only proves the id was known; Status is re-queried with its ok flag dropped, so a reaped job yields a zero-value snapshot force-labelled \"cancelled\" and marshalled as a successful cancellation of a job that no longer exists. Cancelling an already-finished job reports the stale snapshot as the outcome, and \"already done\" vs \"never existed\" are indistinguishable.","design":"","labels":["silent-failure","tool-audit"],"status":"open","title":"subagent_jobs cancel masks a reaped or finished job as a successful cancel"},"hash":"sha256:a95573a5299ae58f6450a1e157665cfd35154b957b883d2cf90e2cf3031f4025","number":902,"provider":"github","pushed_at":"2026-12-08T04:20:35Z","repo":"goatherdai/yaah"}}
 }

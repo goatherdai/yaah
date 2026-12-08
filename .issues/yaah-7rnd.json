@@ -8,5 +8,7 @@
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-12-01T18:12:56.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-12-01T18:12:56.000000000Z"
+  "updated_at": "2026-12-01T18:12:56.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1079",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"From Robin round 2 on PR #608 (yaah-vzsw), documented but not implemented per the two-cycle policy. workflowResumeOptions.workdir has no CLI flag bound, so the explicit \"caller root wins\" override is reachable only through host.Options (tests), not the command line. --artifact-root relocates emit artifacts, but the resumed dispatch runner still executes in the recorded workspace root. If a run's original tree was MOVED, a CLI user cannot redirect the resumed dispatch cwd without editing the record's workspace_root. Add an optional --workdir flag to the resume command (and consider replay) binding workflowResumeOptions.workdir, so a moved tree can be resumed against a new location. The root-selection helper workflowRootOrRecorded and host resolution already support the override; this is purely the CLI affordance + a command-level test. Current limitation is documented in the resume --artifact-root help and the workdir field comment.","design":"","labels":null,"status":"open","title":"Expose --workdir override on workflow resume for a moved tree"},"hash":"sha256:ecdb81d75901fc6fb9a2ceef22bc50e5e35f12e14a34bbe44c14e242c026a8f8","number":1079,"provider":"github","pushed_at":"2026-12-08T04:26:13Z","repo":"goatherdai/yaah"}}
 }

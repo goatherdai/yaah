@@ -9,6 +9,7 @@
   "created_at": "2026-11-29T05:55:11.000000000Z",
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-11-29T05:55:11.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1059",
   "labels": ["architecture","dedup","refactor"],
   "dependencies": [
     {
@@ -17,5 +18,6 @@
       "depends_on_id": "yaah-70ay",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Four test packages (internal/agent/runner, internal/dispatch, internal/tools, internal/tools/substrate) duplicate the same TestMain preamble that calls jail.MaybeRunTrampoline(os.Args) before m.Run(). Robin flagged the duplication in PR #509 review round 4; it was rejected there as scope creep for that fix.\n\nAcceptance: a single helper owns the trampoline check and exit behavior, and each package's TestMain is a one-line call to it. The helper must not pull the testing package into production binaries (use a dedicated test-support package if needed). All four test binaries still handle confined-exec re-entry, and the nesting guard from yaah-nbk1 stays covered by the existing tests.","design":"","labels":["architecture","dedup","refactor"],"status":"open","title":"jail: one TestMain trampoline helper for guarded test binaries"},"hash":"sha256:64708af576f5885b69b06c154e0e6190b2a6edfc9101cf07011e6b180ae2a5b8","number":1059,"provider":"github","pushed_at":"2026-12-08T04:25:09Z","repo":"goatherdai/yaah"}}
 }

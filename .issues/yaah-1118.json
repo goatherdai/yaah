@@ -10,5 +10,6 @@
   "updated_at": "2026-11-22T23:39:08.000000000Z",
   "closed_at": "2026-11-22T23:39:08.000000000Z",
   "close_reason": "Implemented: ConsolidateMiddleware with turn/iteration counters, cadence config (consolidate_turns_interval / consolidate_iters_interval), restricted consolidator role and memory-only fire-and-forget dispatch. Config path differs from the bead text (no agents.middleware.consolidate seam) but the capability shipped.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/31"
+  "external_ref": "https://github.com/goatherdai/yaah/issues/848",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"P0 of docs/compaction-as-sleep.md §8. New ConsolidateMiddleware (sibling of compaction.go) with session-scoped turnsSince/itersSince counters; ConsolidateDispatch func(ctx, kind) callback in PipelineConfig wired like ConflictPersist/SteerDrain; consolidator role file (.agents/roles/consolidator.md) with tool restriction + recursion guard; config agents.middleware.consolidate; fires a bounded pass that writes memory entries (no skills yet).","design":"","labels":null,"status":"closed","title":"consolidate: P0 counter-gated trigger middleware (nudge)"},"hash":"sha256:04e6f5bd7ffbf63cb467f2c1dd92aaaff0d5507cef3d1c574c51c7f7b14cdf26","number":848,"provider":"github","pushed_at":"2026-12-08T04:19:46Z","repo":"goatherdai/yaah"}}
 }

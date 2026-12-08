@@ -12,6 +12,7 @@
   "started_at": "2026-12-06T21:29:12.407416231Z",
   "closed_at": "2026-12-06T23:45:50.111209598Z",
   "close_reason": "Fixed on PR #694 (merge 3fda9bc4): bash guard power verbs (shutdown/reboot/halt) anchored to command position — verb/sudo-dois wrapper, first-or-second positional, whole-word; systemctl action aware; prose mentions allowed (TestDenyShellCommand_PowerVerbProseIsAllowed).",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/977",
   "comments": [
     {
       "id": "4481d035-4ef1-42c7-bf0d-299723b00c6f",
@@ -19,5 +20,6 @@
       "text": "Fix implemented on PR #694 (branch fix/dispatch-basis-scratch-sweep, commit 5462adc9). Power verbs (shutdown, reboot, halt) anchored to command position in classified segments: the verb itself, a systemctl action, or the first/second positional word of a wrapper (sudo, nohup, timeout, ...). Whole-word comparison, so filenames and test selectors no longer match. The whole-line substring scan survives in the unclassifiable fallback, the PowerShell scan, and interpreter arguments, so sh -c / xargs / env coverage is unchanged. Reported false positives pinned in TestDenyShellCommand_PowerVerbProseIsAllowed. Host gates green: gofmt/vet/staticcheck clean, go test ./... 104 packages. Will close on merge.",
       "created_at": "2026-12-06T21:50:37.873731291Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"greg","description":"Observed 2026-12-06 twice in one session: (1) a dispatch bash guard refused a go command whose -run filter contained TestRunDataThenEOFClean... (the system power-off verb as a substring); (2) the ORCHESTRATOR's own bash call was refused for 'bleat create' because the issue TITLE quoted that verb — pattern matched on verb bleat, proving the deny-list scans the whole command string, not command position. Harmless substrings in test selectors, titles, and prose block legitimate calls. Remedy shape: anchor power verbs to command position (verb itself, or after sudo/systemctl), not substring-anywhere; or exempt quoted arguments. Workarounds used: go_test tool; rewording the title.","design":"","labels":null,"status":"closed","title":"bash dangerous-pattern guard false-positives on the power-off verb inside test names and issue titles"},"hash":"sha256:555f1fee2ef0eabda46c92e12de64180c3f6981a014c18c01ca162e88210f8f3","number":977,"provider":"github","pushed_at":"2026-12-08T04:22:25Z","repo":"goatherdai/yaah"}}
 }

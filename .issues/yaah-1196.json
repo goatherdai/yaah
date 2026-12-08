@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:22:34.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:14:04.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/232",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/907",
   "labels": ["doc-drift","tool-audit"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1069",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/prompts/tools/background_process.md: \"action list shows all running processes\", but background_process.go (~:77-88) prints every entry the manager ever created (running/finished/stopped/error) and nothing is evicted. After a few restart cycles the \"running\" view is mostly corpses and the model reads stale state as live infrastructure.","design":"","labels":["doc-drift","tool-audit"],"status":"open","title":"background_process.md says list shows \"all running processes\" but it lists every tracked process including corpses"},"hash":"sha256:e0942f8af2af18cfd057cbb3e456e7700ed5eac48dd12688bcc1d5b6c84ab3a5","number":907,"provider":"github","pushed_at":"2026-12-08T04:20:39Z","repo":"goatherdai/yaah"}}
 }

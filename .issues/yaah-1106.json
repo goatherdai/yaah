@@ -10,5 +10,6 @@
   "updated_at": "2026-11-26T21:08:28.000000000Z",
   "closed_at": "2026-11-26T21:08:28.000000000Z",
   "close_reason": "Duplicate of yaah-1046 (same available_commands_update mechanism). The distinct skills-surface scope was carried over to yaah-1046 as a comment before closing.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/44"
+  "external_ref": "https://github.com/goatherdai/yaah/issues/836",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"yaah's skills/commands have no ACP surface; the spec's available_commands_update session/update is how Zed builds its command picker (spec: slash-commands page). Publish an available_commands_update derived from the discovered skills (.agents/skills + ~/.agents/skills) with name/description/input hint. Decide whether a selected command becomes a normal prompt (recommended) or a dedicated method. Acceptance: Zed's command palette lists yaah skills with descriptions; picking one sends a well-formed prompt.","design":"","labels":null,"status":"closed","title":"ACP: available_commands_update from the skills surface"},"hash":"sha256:8230812a93151ef96aefbe46d78fa1b194ea82bf5406c7cd3505e1aa0689a92f","number":836,"provider":"github","pushed_at":"2026-12-08T04:19:34Z","repo":"goatherdai/yaah"}}
 }

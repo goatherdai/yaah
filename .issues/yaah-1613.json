@@ -12,5 +12,6 @@
   "started_at": "2026-12-01T16:58:07.000000000Z",
   "closed_at": "2026-12-01T17:43:57.000000000Z",
   "close_reason": "Epic complete: all 5 children verified and closed. 1113 (docs framing) and the substance of 1061/1064/1062/1181 were already on main; this session pinned the remaining acceptance criteria: ACP-shape usage/message persistence regression test, REPL automatic-path summary rendering, compaction.model span attribute, degenerate-config warning test. Gates: gofmt/vet/staticcheck clean, cmd/yaah + internal/agent/... green.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/11"
+  "external_ref": "https://github.com/goatherdai/yaah/issues/961",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"Gregory Buchenberger","description":"Groups the budget/accounting cluster found unorganized: context budget reports optimistic (w3r1), sub-agent context ceiling line wrong (b1wv), prompt cache-miss on continue/fork (9d8v), ceiling below role floor (630n), budget regression (vodj), under-reported sub-agent usage (8z8f), no-tool role timeout (xxy), lossy compaction (l12q). Theme: every budget number the harness reports or enforces must match what actually happens.","design":"","labels":null,"status":"closed","title":"EPIC: sub-agent budget and context accounting honesty — real ceilings, accurate reporting, task-preserving compaction"},"hash":"sha256:27ed9242e914e7e42b0d75241d318bd7ee9acd5ca8ef1a26c071b2046f1c8de5","number":961,"provider":"github","pushed_at":"2026-12-08T04:21:45Z","repo":"goatherdai/yaah"}}
 }

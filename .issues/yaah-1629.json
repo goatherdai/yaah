@@ -8,7 +8,7 @@
   "created_at": "2026-11-13T07:58:31.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:12:44.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/203",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/976",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:11:38.000000000Z",
@@ -16,5 +16,6 @@
       "depends_on_id": "yaah-1617",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Found during the yaah-8jou.6 census: CompactionHook func(event any) (internal/agent/context_manager.go:79-80) is declared and documented as 'invoked during compaction' but has zero call sites and zero assignments anywhere in the repo. Either remove it (compaction cards now ride the broker properly after PR #1622) or wire it. Removal is the default — the broker is the delivery mechanism.","design":"","labels":null,"status":"open","title":"Remove or wire the dead ContextManager.CompactionHook field"},"hash":"sha256:5a85f56c9e3ceec472240cb91cb886002effc9206c7153bad8fde2793469da93","number":976,"provider":"github","pushed_at":"2026-12-08T04:22:21Z","repo":"goatherdai/yaah"}}
 }

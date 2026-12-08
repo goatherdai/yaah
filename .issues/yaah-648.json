@@ -10,6 +10,7 @@
   "updated_at": "2026-11-23T04:57:33.000000000Z",
   "closed_at": "2026-11-23T04:57:33.000000000Z",
   "close_reason": "done: world.go rehydration comment already corrected",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/192",
-  "labels": ["doc-audit"]
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1032",
+  "labels": ["doc-audit"],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/agent/subagent/world.go:69-70 \"proposal containers are opt-in until manifest rehydration lands\" — rehydration shipped: internal/tools/proposal_rehydrate.go LoadProposalRegistry, wired at runner.go:212, tested in proposal_rehydrate_test.go. retained.go:590-593 states the landed state in the present tense. Rewrite to say the resolver reports false when no per-dispatch container setup is wired, not until rehydration lands.\n\n**Epic:** https://github.com/buchenberg/yaah/issues/640 (bead `yaah-qlf9`)\n\n---\n*Mirror of bead `yaah-qlf9.2` from the yaah tracker (bd/Dolt, `bd show yaah-qlf9.2`). The tracker is authoritative; this issue mirrors it. Priority: 2.*","design":"","labels":["doc-audit"],"status":"closed","title":"[yaah-qlf9.2] world.go: manifest rehydration has landed"},"hash":"sha256:188abe549077caf4ada707150173e4c5ac8c0531e03d915272b563460ab01bea","number":1032,"provider":"github","pushed_at":"2026-12-08T04:24:24Z","repo":"goatherdai/yaah"}}
 }

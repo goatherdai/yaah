@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:22:11.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:25.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/266",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/875",
   "labels": ["conflict","orchestration","settlement","subagent"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1015",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"# Phase 2: evidence-based execution-time conflict tracking\n\nReplace the current path-touch heuristic in `ConflictTracker` with evidence\nthat a write actually happened and can conflict.\n\nCurrent limitations:\n- records before execution, so failed writes count;\n- only structured write/edit/delete tools, not shell/script/generated writes;\n- raw paths, no workspace-relative normalization;\n- isolated-world path touches are reported like real clobbers;\n- per-parent-batch reset does not line up with background/cross-turn work.\n\n## Scope\n\n- Record after successful execution; ignore failed/no-op writes.\n- Normalize to workspace-relative slash paths and handle case sensitivity\n  explicitly.\n- Capture before/after content digest and mode where the backend can provide it.\n- Distinguish:\n  - shared-lane actual write conflicts;\n  - retained-world speculative overlap (proposal manifests are authoritative);\n  - unknown mutations from shell/scripts (do not claim more than observed).\n- Align background/cross-turn records with the proposal IDs or dispatch labels\n  they belong to.\n- Keep the existing `CONFLICT:` user message as a view over the typed records;\n  do not let prose be the only channel.\n- Record conflict facts with enough identity for `proposal list`/`show`.\n\n## Acceptance\n\nTests cover failed writes not counted, successful same-path divergent writes,\nsame-path identical writes, normalized path variants, shell-induced changes\nmarked unknown rather than falsely conflict-free, retained-world warnings\nlabeled speculative, background dispatch, and shared-lane clobber detection.","design":"","labels":["conflict","orchestration","settlement","subagent"],"status":"open","title":"fix(conflict): make execution-time tracking evidence-based"},"hash":"sha256:e1aa39180ff56e31319bff824f268c13d73b93e1ecf84804018edf70871438d9","number":875,"provider":"github","pushed_at":"2026-12-08T04:20:08Z","repo":"goatherdai/yaah"}}
 }

@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:20:10.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:14.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/69",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/809",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/role.go: createRole/deleteRole interpolate the name straight into filepath.Join(dir, name+\".md\") with only non-emptiness validated. {action:create, name:\"../../NOTES\"} lands at <repo>/NOTES.md via atomicWriteFile and the same trick through delete removes an arbitrary .md the tool never advertised — all while reporting success. (Whether skills.Create/plans.Create validate their names was not verified in this audit.)","design":"","labels":["silent-failure","tool-audit"],"status":"open","title":"role tool: unvalidated role name reaches filepath.Join — ../ escapes the roles directory on create/delete"},"hash":"sha256:93674ff893e7d1f490f27e1caf39515dbe83544d762d44e86013bc9a3cf4cb8b","number":809,"provider":"github","pushed_at":"2026-12-08T04:19:12Z","repo":"goatherdai/yaah"}}
 }

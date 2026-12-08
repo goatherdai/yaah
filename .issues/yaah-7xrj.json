@@ -8,5 +8,7 @@
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-12-01T23:48:08.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-12-01T23:48:08.000000000Z"
+  "updated_at": "2026-12-01T23:48:08.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1080",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Pre-existing bug noticed during yaah-ztz5 (Stage C) review of the thinking coalescer: queueThinkingUpdate (internal/tui/event_queue.go) sets thinkingQueued=true and ignores queueUpdateDraw's drop return. If the first thinking update of a phase is dropped on a saturated UI queue, the flag stays set and every later delta coalesces into nothing — runThinkingUpdate never runs again, so the activity line's 60-rune reasoning preview can freeze for the rest of the phase. The Stage C reasoning BLOCK is immune (sealThinking's final apply goes through a critical update), but the preview inherits the old behavior. Fix: honor the drop return (reset thinkingQueued when the enqueue was dropped) or route through the critical path; pin with a saturated-queue test. Same class as the yaah-waxn ergonomics findings but a real user-visible defect, hence its own bead.","design":"","labels":null,"status":"open","title":"Thinking preview can freeze when the first coalesced update is dropped on a saturated UI queue"},"hash":"sha256:08b73aa80cddd52d9e5b047dc1a4b9aa4e0d115d227c69a6d91d410aec6dc407","number":1080,"provider":"github","pushed_at":"2026-12-08T04:26:14Z","repo":"goatherdai/yaah"}}
 }

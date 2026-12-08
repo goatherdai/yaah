@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:19:52.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:35.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/101",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/760",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:10:45.000000000Z",
@@ -16,5 +16,6 @@
       "depends_on_id": "yaah-1107",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Expose per-session settings as ACP session config options: clients render\ndropdowns/toggles (the \"configOptions\" the TCK looks for in session/new) and\npush changes back with session/set_config_option.\n\n## Surface\n\n- session/new, load, resume responses carry config option groups:\n  SessionConfigOption / SessionConfigOptionCategory with select variants\n  (SessionConfigSelect, SessionConfigSelectOptions, EnumOption) or\n  SessionConfigBoolean (BooleanConfigOptionCapabilities).\n- session/update variant `config_option_update` reports value changes;\n  clients call `session/set_config_option` (SetSessionConfigOptionRequest/\n  Response) to change them.\n\n## Mapping (yaah seams that already exist)\n\n- Approval mode: allow / ask / deny (the approvalOverride + ApproveFn seam).\n- Tools level: full / limited (agent.ToolsLevel).\n- Directive toggles: SessionOptions.Directives (session directive strings).\n- Keep model/provider selection out (that is the providers/* RPC, tracked in\n  the umbrella bead).\n- Value changes must reach the LIVE session (same session state the loop\n  reads per turn), not just subsequent sessions.\n\n## Acceptance\n\nA capable client renders these settings as pickers/toggles for the session;\nflipping one changes behavior for the next turn (e.g. approval stops\nprompting), and config_option_update reflects changes the agent makes\ninternally. Tests pin round-trip + live effect; docs/acp.md gains the\nconfig section.\n\nNote: shares the session-plumbing area with yaah-2kxs (set_mode and\nset_config_option are sibling request handlers) but neither blocks the\nother. Discovered while surveying ACP widgets after yaah-2kxs.","design":"","labels":null,"status":"open","title":"ACP: session config options — config_option_update + session/set_config_option (approval mode, tools level, directives)"},"hash":"sha256:e0966651326aff732200778bc94ce84f1f43a1de627041a3df4097db07de9b0a","number":760,"provider":"github","pushed_at":"2026-12-08T04:18:19Z","repo":"goatherdai/yaah"}}
 }

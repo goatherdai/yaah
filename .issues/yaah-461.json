@@ -8,7 +8,7 @@
   "created_at": "2026-10-20T20:24:00.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:42.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/294",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1009",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:12:38.000000000Z",
@@ -16,5 +16,6 @@
       "depends_on_id": "yaah-1058",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Parallel and speculative dispatches independently re-read the same sources (same package, same docs). There is no shared read cache across the fan-out and no \"here is what I already know\" handoff from the orchestrator into a sub-agent's initial context.\n\nCheap per read, but paid N times, and on slow local models the wall-clock cost also multiplies. Lower priority than prompt-prefix stabilization (yaah-bead-1) because reads are small relative to the cold-start prompt.\n\nFix direction: an optional shared read cache keyed by (file, content hash) within a session, or an orchestrator-supplied \"context pack\" injected into sibling dispatches so each starts from the union of what the others already read.","design":"","labels":null,"status":"open","title":"Sibling sub-agents re-read identical files (no shared read cache or handoff)"},"hash":"sha256:1906392c2470eddd6a8aae3e641a87fe153e2e0286acf0ecc9105f51e482dd96","number":1009,"provider":"github","pushed_at":"2026-12-08T04:23:44Z","repo":"goatherdai/yaah"}}
 }

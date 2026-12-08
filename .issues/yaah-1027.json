@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:19:41.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:48.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/121",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/742",
   "labels": ["doc-audit"],
   "dependencies": [
     {
@@ -17,5 +17,6 @@
       "depends_on_id": "yaah-1069",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/prompts/identity.md says timeout_seconds (10-600); the schema and clampTimeoutSeconds (delegate_schema.go, delegate.go:289) allow 0-600 where 0/omitted = the role own timeout. tools/delegate.md already says 0-600. The overrides list also omits output_limit (floor 1024) and background.","design":"","labels":["doc-audit"],"status":"open","title":"identity.md: timeout_seconds floor is 0 not 10; add output_limit/background"},"hash":"sha256:f922af3849f0f2c0389c928ae6914ac6fb484bde2a34b7dbb062028f25a57745","number":742,"provider":"github","pushed_at":"2026-12-08T04:18:05Z","repo":"goatherdai/yaah"}}
 }

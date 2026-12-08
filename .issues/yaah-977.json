@@ -10,6 +10,5 @@
   "updated_at": "2026-11-23T05:09:33.000000000Z",
   "closed_at": "2026-11-23T05:09:33.000000000Z",
   "close_reason": "done: find.go shipped with min_size/max_size/mtime filters",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/163",
   "labels": ["file-tools"]
 }

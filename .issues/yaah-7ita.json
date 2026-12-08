@@ -13,6 +13,7 @@
   "started_at": "2026-11-29T22:32:55.000000000Z",
   "closed_at": "2026-11-29T22:48:48.000000000Z",
   "close_reason": "HTTP watch evidence now extracts JSON verdict fields (status/conclusion, per-job name/conclusion) instead of dumping raw body tails; non-JSON bodies keep the bounded tail. Updated wait_for.md and the HTTP isolation decision, and pinned the shape with a GitHub Actions payload test.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1078",
   "labels": ["ergonomics","harness","watches"],
   "dependencies": [
     {
@@ -29,5 +30,6 @@
       "text": "Design input from live use (CI watches on PRs #420/#421): both watch fires delivered ~3KB of GitHub workflow-run JSON to convey one field — conclusion: success. `until:` already supports contains:/regex:; adding an `extract:` refinement (regex capture group or jq-style path) so the wake digest carries only the extracted value would make armed watches cheap to consume and keep the parent's context for real work. Suggest folding this into the 7ita watch-evidence scope.",
       "created_at": "2026-11-25T23:00:36.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"Gregory Buchenberger","description":"An `http:` watch wake dumps the tail of the raw response body as evidence — for a GitHub Actions run URL that is hundreds of useless repo-URL bytes, and the actual verdict (status/conclusion/per-job results) still required a follow-up curl. Also: two workflows (Robin + ci) share one head_sha, so run-id watches are ambiguous without checking names.\n\nFix direction: evidence extraction that understands the predicate target — for JSON bodies surface top-level status/conclusion (and jobs[] name/conclusion for the runs endpoint), or let `until`/watch config name a json-path whose value becomes the evidence excerpt. Acceptance: a CI-run watch wake alone tells the parent green/red per job with no follow-up call.","design":"","labels":["ergonomics","harness","watches"],"status":"closed","title":"Watch evidence: parse the predicate target instead of dumping raw body tails"},"hash":"sha256:66c34649145e491084b5d65ef8d55119b4b41784a30ab21ca071ec86cbccd0f3","number":1078,"provider":"github","pushed_at":"2026-12-08T04:26:13Z","repo":"goatherdai/yaah"}}
 }

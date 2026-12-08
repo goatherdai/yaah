@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:22:42.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:12:55.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/218",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/920",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:11:49.000000000Z",
@@ -16,5 +16,6 @@
       "depends_on_id": "yaah-1107",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Tracking note for the v2-targeted children: ACP v2 (draft; Zed dual-stack behind flag) REMOVES fs/*, terminal/*, session/set_mode, session/load, tool_call — the v1 work (fs/*.10, terminal/*.14, mode modeling /*.8) needs a v2 note (v2 roadmap: implement fs/terminal via new surfaces or document as v1-only). Also note: v1-added diff content blocks/locations/v elicitation/usage cost are all removed or reshaped in v2; keep yaah's v2 tracking here.","design":"","labels":null,"status":"open","title":"ACP v2 tracking: draft spec removes fs/*, terminal/*, session/set_mode, session/load, tool_call"},"hash":"sha256:9898574a437c9737aa55026797233fb3354d5b42dabe2e4f67d6f1c067b17237","number":920,"provider":"github","pushed_at":"2026-12-08T04:20:47Z","repo":"goatherdai/yaah"}}
 }

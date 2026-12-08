@@ -1,0 +1,33 @@
+{
+  "id": "yaah-qar8",
+  "title": "compaction: plumb the pass note into the manual :compact REPL path",
+  "description": "Last residual from yaah-k1og (item 5), scoped out of PR #711. Problem: cmd/yaah/compact_cmd.go:175 prints a compound line like 'context compacted (trim) — no summary produced (summarization failed; old messages trimmed)' that contradicts the shared HonestDoneLine ladder (a pass note with no summary IS the line). Root cause: agent.CompactionResult (internal/agent/agent_context.go:86-91) carries only Summary+Method; ForceCompact reads cm.State.LastCompactionSummary/Method, while IneffectiveNote exists only as locals in context_manager.go note sites (~709/753/873). Fix shape (analyst design, medium-high confidence; State persistence shape UNVERIFIED): add State.LastCompactionNote (reset with Summary/Method at ~402, set at the three note sites), add CompactionResult.IneffectiveNote, then compact_cmd prints the note as the honest line when Summary=='' and header+NoSummaryNote only when neither. Add a trim-fallback note-as-line test in cmd/yaah/compact_cmd_test.go. Verify the State struct is the persisted one before wiring.",
+  "status": "in_progress",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "greg",
+  "created_at": "2026-12-08T04:07:15.774486139Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-08T05:11:31.374110351Z",
+  "started_at": "2026-12-08T04:07:25.501135619Z",
+  "comments": [
+    {
+      "id": "b199c2d7-5da8-46e3-8b34-48460fdec213",
+      "author": "greg",
+      "text": "Refiled from yaah-mlpj (its tracker commits lived on the k1og branch, not the squash merge a2dbb098). Taking on in fix/compact-note-plumbing (cwd).",
+      "created_at": "2026-12-08T04:07:25.573496235Z"
+    },
+    {
+      "id": "aaba320e-f41b-4455-9f9b-4c8cb6630ee9",
+      "author": "greg",
+      "text": "Code + ~370 .issues/ mirror bookmarks committed as cca97503 and pushed on fix/compact-note-plumbing (owner-directed). Full workspace gates green; review_panel PASS 0 blocking. PR creation hit GitHub's secondary rate limit (retry after ~30m); watch pr-qar8-retry armed to retry in 31 minutes.",
+      "created_at": "2026-12-08T04:39:54.442359490Z"
+    },
+    {
+      "id": "d7ab6e8b-1831-4db7-9409-cd1af26df633",
+      "author": "greg",
+      "text": "PR opened after the rate-limit window: https://github.com/goatherdai/yaah/pull/1083 (number jump reflects the bleat github push mirror ~370 issues). CI watch ci-qar8-r1 armed; merge gated on green.",
+      "created_at": "2026-12-08T05:11:31.374110141Z"
+    }
+  ]
+}

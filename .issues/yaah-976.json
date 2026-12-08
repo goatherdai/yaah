@@ -10,6 +10,5 @@
   "updated_at": "2026-11-23T05:09:33.000000000Z",
   "closed_at": "2026-11-23T05:09:33.000000000Z",
   "close_reason": "done: checksum.go shipped with sha256 compare mode",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/162",
   "labels": ["file-tools"]
 }

@@ -8,5 +8,6 @@
   "created_at": "2026-11-11T02:19:59.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:27.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/89"
+  "external_ref": "https://github.com/goatherdai/yaah/issues/791",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Bench/eval harness work. Children: yaah-53i (OpenCode Terminal-Bench arm), yaah-vm9 (orch-recovery Terminal-Bench task), yaah-bpu (_mock 009 determinism track), yaah-5k6 (evidence-guard thresholds on harness traces).","design":"","labels":null,"status":"open","title":"EPIC: bench harness & evidence"},"hash":"sha256:02fb21b9dc8353d9ae77f4ad40ef89692cf9e26debea9848ef4d71955dce187d","number":791,"provider":"github","pushed_at":"2026-12-08T04:18:55Z","repo":"goatherdai/yaah"}}
 }

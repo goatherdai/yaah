@@ -8,7 +8,7 @@
   "created_at": "2026-11-13T04:00:44.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:09:34.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/9",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/962",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:09:56.000000000Z",
@@ -16,5 +16,6 @@
       "depends_on_id": "yaah-1057",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"## Problem\n\nWhen `agents.default.provider` names a provider that is unusable (e.g. missing/unresolved API key), `resolveProvider()` silently falls back to the first provider by sorted name that has a usable credential, while `resolveProviderName()` still returns the configured name. The session's provider instance and provider name then disagree.\n\nObserved 2026-11-12: config had `agents.default.provider: qwen-token-plan` with `api_key: ${DASHSCOPE_API_KEY}`. The TUI process did not have DASHSCOPE_API_KEY in its environment (it had QWEN_API_KEY / BAILIAN_TOKEN_PLAN_API_KEY), so the provider was unusable. Requests were sent to DeepSeek's base URL with model `qwen3.8-max`, producing:\n\n```\nprovider error [qwen-token-plan/qwen3.8-max]: bad request format — abort: provider returned 400: The supported API model names are deepseek-flash, deepseek-v4-pro, but you passed qwen3.8-max.\n```\n\nThe label named qwen-token-plan and the model named qwen3.8-max, but the endpoint was api.deepseek.com. The same pattern produced `provider error [deepseek/GLM-5.3]` in traces.\n\n## Where\n\n- `cmd/yaah/wiring_stages.go:103-105` — `provider: resolveProvider(cfg)` and `providerName: resolveProviderName(cfg)` resolved independently.\n- `cmd/yaah/provider_resolve.go:422` (`resolveProvider`) — silent alphabetical fallback.\n- `cmd/yaah/provider_resolve.go:145` (`resolveProviderName`) — returns the configured name regardless of whether the provider is usable.\n\n## Expected\n\n1. `resolveProvider` should emit a loud `slog.Warn` when the configured provider is unusable and it falls back, naming the configured provider and the fallback actually used (the sub-agent path already does this via `resolveSubAgent`).\n2. The reported provider name should follow the provider instance actually used (or the resolved pair should be returned together) so error labels, TUI header, and prompts cannot claim a different endpoint than the one serving the request.\n\n## Repro\n\n```bash\nenv -u DASHSCOPE_API_KEY yaah -- 'say hi in one word'\n# provider error [qwen-token-plan/qwen3.8-max]: ... api.deepseek.com 400 ...\n```\n\nWith DASHSCOPE_API_KEY set the same command succeeds.\n\n## Notes\n\nRoot cause of the user's immediate failure was the env var name (config references ${DASHSCOPE_API_KEY}, process had QWEN_API_KEY / BAILIAN_TOKEN_PLAN_API_KEY). This bead is for the misleading silent-fallback/mislabeling behaviour, which made the root cause hard to see.","design":"","labels":null,"status":"open","title":"resolveProvider silently falls back and mislabels the provider in errors"},"hash":"sha256:8d7107c79a252898556cb903e5faed5146b860f07fb250f120fa93f41d92f2f5","number":962,"provider":"github","pushed_at":"2026-12-08T04:21:45Z","repo":"goatherdai/yaah"}}
 }

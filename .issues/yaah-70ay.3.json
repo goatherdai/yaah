@@ -14,6 +14,7 @@
   "started_at": "2026-11-29T21:07:35.000000000Z",
   "closed_at": "2026-11-29T21:11:51.000000000Z",
   "close_reason": "Closed",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1061",
   "labels": ["architecture","dedup","json","refactor"],
   "dependencies": [
     {
@@ -37,5 +38,6 @@
       "created_at": "2026-11-29T21:39:13.000000000Z"
     }
   ],
-  "estimated_minutes": 120
+  "estimated_minutes": 120,
+  "metadata": {"sync":{"base":{"acceptance_criteria":"One leaf function FirstObject(s) (map[string]any, bool) with the 128-attempt cap; all nine callers delegate; table tests cover plain object, prose-wrapped, fenced, leading junk, first-of-many, malformed, non-object JSON, over-128 braces, empty and unicode input. One PR.","assignee":"Gregory Buchenberger","description":"Three byte-for-byte copies of a 128-attempt JSON object scan: internal/workflow/exec/settle_values.go:175 decodeJSONObject, internal/workflow/ir/template.go:370 decodeObjectText, internal/agent/supervision/headless.go:276 decodeReplyObject. headless.go:271-275 literally says it is duplicated rather than imported because internal/supervision must not depend on the workflow engine. Nine call sites across the three packages. A leaf package solves the layering objection. Note internal/workflow/validate/valueshape.go:104 has a different contract (first JSON value with UseNumber) and is not one of the copies.","design":"","labels":["architecture","dedup","json","refactor"],"status":"closed","title":"json: one bounded first-object extractor for model prose"},"hash":"sha256:4aa426799c53c68d236eb15d18fe6296e8611c59596820448ce9574bf63c1c71","number":1061,"provider":"github","pushed_at":"2026-12-08T04:25:15Z","repo":"goatherdai/yaah"}}
 }

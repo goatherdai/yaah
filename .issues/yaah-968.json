@@ -10,7 +10,6 @@
   "updated_at": "2026-12-01T16:55:02.000000000Z",
   "closed_at": "2026-12-01T16:55:02.000000000Z",
   "close_reason": "Settled and landed: the agents.default idle_wake_turns config gate exists (internal/config/load.go IdleWakeTurns; docs/configuration.md idle_wake_turns row) with the decided posture — unset means enabled, tool belt remains the hard off switch; interactive drivers opt in via SetWakeTurnRequester. Verified at 9741f787.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/170",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:11:24.000000000Z",

@@ -10,7 +10,7 @@
   "updated_at": "2026-11-26T21:57:58.000000000Z",
   "closed_at": "2026-11-26T21:57:58.000000000Z",
   "close_reason": "Resolved as designed (owner decision 2026-11-26): tag-filtered memory_search deliberately selects keyword-only FTS5 matching and withdraws semantic recall. This is now documented in the tool description, with explicit guidance to drop the tag and re-search when a tagged paraphrase query comes up empty. The reported recall loss is inherent to keyword matching, not a defect; re-file as a feature bead if hybrid semantic+tag retrieval is ever wanted.",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/92",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/782",
   "labels": ["bug","memory","tool-audit"],
   "dependencies": [
     {
@@ -19,5 +19,6 @@
       "depends_on_id": "yaah-1056",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Reproduced 2026-10-27 in a live harness session during a memory capability test.\n\nSYMPTOM: memory_search with a tag filter returns 'No matching memories found' for queries that the same search WITHOUT the tag answers correctly.\n\nREPRODUCTION (two probes over the same store):\n- query='CLI audit method', tag=['project:yaah']  -> 0 hits\n- query='CLI audit' (no tag)                      -> 3 hits, including the CLI-audit atoms\n\nROOT CAUSE (hypothesis, high confidence): supplying a tag silently drops the embedding/vector path and falls back to FTS5 keyword-only matching. The default FTS5 tokenizer does not stem, so the AND query cli AND audit AND method misses an atom containing 'Method for AUDITING yaah's CLI surface' ('audit' != 'auditing'). The untagged path answers via semantic embeddings and succeeds.\n\nNOTE: epic yaah-xyx4 (CLOSED) addressed the DISCLOSURE surface (yaah-h4e doc/schema parity, yaah-17s label the degradation, yaah-92p relevance floor) — see close reason: children landed on feat/memory-retrieval-honesty (local commits, not pushed). This bead is the remaining BEHAVIOR defect behind that disclosure: retrieval with a tag is materially worse than retrieval without one, so tagging an atom makes it harder to find.\n\nPOSSIBLE FIX DIRECTIONS (open to design):\n1. Don't drop the vector path when a tag is present — filter semantic results by tag post-hoc (tag as a filter, not a path selector).\n2. If keyword-only is intentional for tag queries, at least OR-expand / stem tokens, and surface a 'keyword-only path' label + recall caveat in the result (consistent with yaah-17s's labeling work).\n\nACCEPTANCE: the repro pair above returns the CLI-audit atoms with the tag present; any remaining path degradation is labelled in the tool output.","design":"","labels":["bug","memory","tool-audit"],"status":"closed","title":"memory_search: tag filter silently degrades to keyword-only FTS, losing recall on natural-language queries"},"hash":"sha256:1e8508f71bd2978b3c92fa1cd5b408d443bede252415cbc3496ac08576005a80","number":782,"provider":"github","pushed_at":"2026-12-08T04:18:48Z","repo":"goatherdai/yaah"}}
 }

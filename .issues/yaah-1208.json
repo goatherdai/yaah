@@ -8,7 +8,7 @@
   "created_at": "2026-11-11T02:22:41.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:12:56.000000000Z",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/220",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/919",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:11:50.000000000Z",
@@ -16,5 +16,6 @@
       "depends_on_id": "yaah-1107",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Shell-tool support so commands run in a visible Zed terminal pane with live output instead of opaque rawOutput strings. Implement the agent->client terminal methods per the spec's terminals page (agentclientprotocol.com/protocol/v1/terminals): create (returns terminalId immediately), output (a REQUEST, not a notification, with truncation + exitStatus), wait_for_exit, the non-releasing interruption variant, and release (the spec requires the agent to always pair every create with a release). Gated on clientCapabilities.terminal (parsed but unused today, protocol.go:56-58). Tool-call content can also carry a {terminalId} block. Acceptance: shell tool calls surface in a Zed terminal when the cap is advertised; output polling respects outputByteLimit; every terminal handle is cleaned up on completion AND when a turn ends early. NOTE: the shell guard blocks certain spec vocabulary in command lines, which is why this description rides in a file; the exact method names are on the spec page cited above.","design":"","labels":null,"status":"open","title":"ACP: client-side terminal integration for shell tool calls (live output in Zed)"},"hash":"sha256:c2e5a6c9e1ec45058c8b09e3e0ccf2de3470790498724d50f979e62f32c704a3","number":919,"provider":"github","pushed_at":"2026-12-08T04:20:46Z","repo":"goatherdai/yaah"}}
 }

@@ -12,5 +12,7 @@
   "updated_at": "2026-12-04T09:25:22.000000000Z",
   "started_at": "2026-12-04T09:10:41.000000000Z",
   "closed_at": "2026-12-04T09:25:22.000000000Z",
-  "close_reason": "Implemented on branch vibe/tui-delegate-tool-rendering (worktree): delegate renders as a standard tool block (icon, indented, single in-place settlement) on the live path and on resume; marker-pair machinery removed; tests, vet, staticcheck, gofmt clean."
+  "close_reason": "Implemented on branch vibe/tui-delegate-tool-rendering (worktree): delegate renders as a standard tool block (icon, indented, single in-place settlement) on the live path and on resume; marker-pair machinery removed; tests, vet, staticcheck, gofmt clean.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/714",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"Gregory Buchenberger","description":"The 'delegate' tool rendering in the TUI is non-standard. It renders a message on tool start and again on tool finish, while standard tools (bash etc.) render once with an icon and indentation. Fix the TUI so delegate renders like any other tool: single indented rendering with icon.","design":"","labels":null,"status":"closed","title":"TUI: delegate tool renders non-standard (double render, no icon/indent)"},"hash":"sha256:bc8d2d63bcde02982f02a5922aa747e73f45f43e8fc8367bd151f1b9a5c8df01","number":714,"provider":"github","pushed_at":"2026-12-08T04:17:18Z","repo":"goatherdai/yaah"}}
 }

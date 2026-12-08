@@ -10,6 +10,7 @@
   "updated_at": "2026-11-23T01:07:16.000000000Z",
   "closed_at": "2026-11-23T01:07:16.000000000Z",
   "close_reason": "landed in d82b290e (replay + resume idempotency); internal/workflow/replay + workflow_replay.go; GH #15 closed",
-  "external_ref": "https://github.com/goatherdai/yaah/issues/15",
-  "labels": ["architecture","area-exec","orchestration","persistence","phase-p2","settlement","workflow-dsl"]
+  "external_ref": "https://github.com/goatherdai/yaah/issues/951",
+  "labels": ["architecture","area-exec","orchestration","persistence","phase-p2","settlement","workflow-dsl"],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"## Problem\n\nThe deterministic skeleton should be testable and reproducible without model\ncalls, and resume must be idempotent under crashes.\n\n## Scope\n\n- `yaah workflow run --replay <run_id>` substitutes recorded agent outputs.\n- Deterministic skeleton runs with no model calls.\n- Resume idempotency: kill points, duplicate settle refused, no duplicate\n  dispatch.\n- Trace-backed replay equivalence tests.\n- Property tests for crash/resume sequences.\n\n## Design\n\n- Replay reads the same trace records the executor writes; no separate replay\n  format.\n- Recorded outputs are keyed by node id + item key + attempt.\n- Replay refuses when a required output is missing; no silent regeneration.\n- The spec hash must match.\n\n## Acceptance Criteria","design":"","labels":["architecture","area-exec","orchestration","persistence","phase-p2","settlement","workflow-dsl"],"status":"closed","title":"feat(workflow): replay mode and resume idempotency hardening"},"hash":"sha256:dcf9f329e2a5ada9592824cc6215f7ad5fb3e79d3af11e86ec63bb31515f6f95","number":951,"provider":"github","pushed_at":"2026-12-08T04:21:29Z","repo":"goatherdai/yaah"}}
 }
