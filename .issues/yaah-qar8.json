@@ -2,10 +2,12 @@
   "id": "yaah-qar8",
   "title": "compaction: plumb the pass note into the manual :compact REPL path",
   "description": "Last residual from yaah-k1og (item 5), scoped out of PR #711. Problem: cmd/yaah/compact_cmd.go:175 prints a compound line like 'context compacted (trim) — no summary produced (summarization failed; old messages trimmed)' that contradicts the shared HonestDoneLine ladder (a pass note with no summary IS the line). Root cause: agent.CompactionResult (internal/agent/agent_context.go:86-91) carries only Summary+Method; ForceCompact reads cm.State.LastCompactionSummary/Method, while IneffectiveNote exists only as locals in context_manager.go note sites (~709/753/873). Fix shape (analyst design, medium-high confidence; State persistence shape UNVERIFIED): add State.LastCompactionNote (reset with Summary/Method at ~402, set at the three note sites), add CompactionResult.IneffectiveNote, then compact_cmd prints the note as the honest line when Summary=='' and header+NoSummaryNote only when neither. Add a trim-fallback note-as-line test in cmd/yaah/compact_cmd_test.go. Verify the State struct is the persisted one before wiring.",
-  "status": "open",
+  "status": "in_progress",
   "priority": 2,
   "issue_type": "task",
+  "assignee": "greg",
   "created_at": "2026-12-08T04:07:15.774486139Z",
   "created_by": "greg",
-  "updated_at": "2026-12-08T04:07:15.774486139Z"
+  "updated_at": "2026-12-08T04:07:25.501135619Z",
+  "started_at": "2026-12-08T04:07:25.501135619Z"
 }
