@@ -1223,3 +1223,50 @@ per-run convention in RESULTS.md stays pinned to the three-way ledger
 of 2026-12-07__21-53-21/21-59-38/22-05-46. 3/3 with direct execution
 (vs the pre-fix miss and its 1/1 retry) is the evidence the fix works;
 the tasks live under /tmp/yaah-12s2-verify.
+
+## Three-way rerun with side-by-side per-task results (2026-12-07, deepseek-flash, peak pricing)
+
+A full three-way rerun hours after the earlier same-day suite, this
+time on a binary built from main after #1085 merged (reasoning
+persistence + the approval-axis fix; version cell `e5f7ffa (post-#1085)`)
+— the first three-way where both changes are live in a main-built yaah,
+so broken-python resolved in-suite and the suite needs no retry row.
+The owner also asked for the per-task numbers side by side, which the
+per-arm tables of every earlier section never gave in one view. Same
+five-task suite, model `deepseek-flash`, harness pin `d28711d`, one
+trial per task per arm: yaah `2026-12-07__23-01-26`, hermes 0.22.5
+`2026-12-07__23-06-48`, opencode 2.4.1 `2026-12-07__23-13-11`. All
+three runs priced at peak — the earlier 2026-12-07 rows were off-peak
+Sunday — so the dollar totals here are not like-for-like with any
+earlier row; compare token shapes and resolved counts across the
+pricing boundary.
+
+Side-by-side, one row per task (`R` = resolved verdict; time in
+seconds; `in` = prompt-in total, cache reads included, as in RESULTS.md;
+`out+rea` = billed completion total, output plus the reasoning split —
+the like-for-like shape against pre-split rows, whose Out included
+reasoning; the percentage is the cached share of prompt-in):
+
+| Task | yaah (R · time · steps) | yaah in / out+rea (cache%) | hermes (R · time · steps) | hermes in / out+rea (cache%) | opencode (R · time · steps) | opencode in / out+rea (cache%) |
+|---|---|---|---|---|---|---|
+| hello-world | yes · 6s · 3 | 54,830 / 243 (99%) | yes · 19s · 2 | 50,792 / 80 (50%) | yes · 6s · 2 | 15,383 / 80 (96%) |
+| broken-python | yes · 43s · 9 | 199,224 / 5,975 (98%) | yes · 47s · 7 | 221,486 / 4,825 (49%) | yes · 31s · 9 | 90,270 / 3,059 (96%) |
+| csv-to-parquet | yes · 28s · 11 | 214,199 / 2,605 (99%) | no · 48s · 7 | 189,524 / 1,217 (49%) | yes · 29s · 12 | 106,060 / 2,303 (97%) |
+| jsonl-aggregator | yes · 26s · 5 | 99,889 / 2,290 (98%) | yes · 37s · 5 | 139,281 / 1,813 (49%) | yes · 26s · 5 | 46,351 / 1,507 (95%) |
+| assign-seats | yes · 33s · 10 | 215,066 / 4,689 (98%) | yes · 37s · 8 | 228,886 / 3,776 (50%) | yes · 41s · 13 | 139,040 / 4,772 (97%) |
+
+**Scoreboard:** yaah 5/5 ($0.0270), hermes 4/5 ($0.1424), opencode 5/5
+($0.0203) — peak pricing, so the dollar totals are not comparable with
+the off-peak rows above; token shapes and resolved counts are the
+like-for-like columns.
+
+**Comparison:** yaah came down against its own earlier same-day run (in
+783,208 vs 854,251; billed completion 15,802 vs 20,187 = the earlier
+row's 11,324 out + 8,863 reasoning) while going 4/5 → 5/5 — the
+approval-axis fix removed the broken-python withholding, so the suite
+needs no retry row this time. opencode still posts the smallest prompt
+total (397K at 97% cached) and the cheapest cost. hermes's $0.1424 is
+its uncached input again: 420K uncached at 49% cache against yaah's
+11K at 99% and opencode's 13K at 97% — and its one miss is
+csv-to-parquet again, the same single miss as the earlier 2026-12-07
+row.
