@@ -8,7 +8,7 @@
   "assignee": "greg",
   "created_at": "2026-12-08T04:07:15.774486139Z",
   "created_by": "greg",
-  "updated_at": "2026-12-08T04:39:54.442359710Z",
+  "updated_at": "2026-12-08T05:11:31.374110351Z",
   "started_at": "2026-12-08T04:07:25.501135619Z",
   "comments": [
     {
@@ -22,6 +22,12 @@
       "author": "greg",
       "text": "Code + ~370 .issues/ mirror bookmarks committed as cca97503 and pushed on fix/compact-note-plumbing (owner-directed). Full workspace gates green; review_panel PASS 0 blocking. PR creation hit GitHub's secondary rate limit (retry after ~30m); watch pr-qar8-retry armed to retry in 31 minutes.",
       "created_at": "2026-12-08T04:39:54.442359490Z"
+    },
+    {
+      "id": "d7ab6e8b-1831-4db7-9409-cd1af26df633",
+      "author": "greg",
+      "text": "PR opened after the rate-limit window: https://github.com/goatherdai/yaah/pull/1083 (number jump reflects the bleat github push mirror ~370 issues). CI watch ci-qar8-r1 armed; merge gated on green.",
+      "created_at": "2026-12-08T05:11:31.374110141Z"
     }
   ]
 }
