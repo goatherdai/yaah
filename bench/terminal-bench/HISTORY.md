@@ -1054,6 +1054,7 @@ deepseek-flash, harness pin d28711d):
 | file-tools era (2026-11-04 to 2026-11-12) | ~20.7K | belt 27→40: file cluster + wake pair on every call |
 | curation (yaah-6mi9.1/.2, 2026-11-12) | ~13.5K | curated default belt, gated lanes admitted at registration (run 2026-11-12__14-34-03 measured 13,506/call) |
 | lazy toolbelt fold (yaah-6mi9.5, 2026-11-12) | ~11.7K | analysis + net families fold behind the toolbelt loader (27→21 schemas on the wire; run 2026-11-12__15-53-24 measured 11,712/call) |
+| mainline belt growth (2026-11-12 → 2026-12-07, yaah-ge5c) | ~18.1K | default belt grew again on main: review, relay, supervise, mcp, write_evidence, overwrite_stash/write_overwrite, shellgate admitted; base 947d6bf8 measured 18,138/call (54,415 over 3 calls), three-way-bench branch measured 18,202/call (+64 from its own prompt additions) |
 
 The 20.7K era is the lesson the tripwire exists for: it doubled the
 floor between recorded runs with no signal until the three-way
@@ -1171,3 +1172,54 @@ glibc-family exclusion filter stayed exactly as the docstring pins it.
 container ran — the driver env lacked `DOCKER_HOST`, so the docker SDK
 looked for /var/run/docker.sock. No agent ran and no accounting
 exists; they are noted here and deliberately kept out of RESULTS.md.
+
+## Floor tripwire re-pin: mainline growth, not the bench branch (2026-12-07, yaah-ge5c)
+
+The re-pinned tripwire context. After the prompt changes on this branch
+(oneshot guidance + the yaah-12s2 approval-mode fix), the floor tripwire
+failed: hello-world measured 18,202 prompt-in tokens/call against the
+13,500 budget. The branch's own additions are ~120 prompt tokens; the
+isolation run settles it — a binary built from the branch point
+(origin/main 947d6bf8) measures 18,138/call (54,415 tokens over 3
+calls, 53,760 of them cache reads). The overage is mainline belt
+growth between the 2026-11-12 fold (11,712/call) and 2026-12-07:
++6.4K/call (+55%), the same silent pattern the file-tools era set
+(10.5K → 20.7K). The curve table above carries the new row; the
+families implicated (git log on the window) are review, relay,
+supervise, mcp, write_evidence, the overwrite pair, and shellgate,
+plus new role prompt files.
+
+Disposal per the tripwire contract: the budget is re-pinned to the
+measured mainline baseline plus 15% — `FLOOR_BUDGET_PER_CALL=20900`
+in [`floor-tripwire.sh`](floor-tripwire.sh) — so the tripwire keeps
+watching this branch's own changes at the true baseline. The mainline
+investigation (which families should fold or be re-curated, and the
+budget that follows) is tracked as bleat yaah-ge5c for the maintainer;
+this bench branch does not trim mainline's belt.
+
+## broken-python 3x verification: the approval-gate withholding is gone (2026-12-07, yaah-12s2)
+
+The main ledger's broken-python miss (run 2026-12-07__21-53-21,
+`parse_error`) had a prompt cause: the agent diagnosed the repair
+(`python3 -m ensurepip --upgrade`) but withheld it, citing a persona
+approval gate no one-shot session could answer — mode.go's
+`regimeSentence` hardcoded "do not mutate ... without approval" into
+every full-access session regardless of the resolved approval mode.
+The yaah-12s2 fix (41652c7f, plus the oneshot guidance in 7fd9ebf6)
+makes the directive follow the approval axis: the bench config's
+`approval: allow` now yields a directive with no approval clause.
+
+Three fresh broken-python trials with the fixed binary
+(/tmp/yaah-bin/yaah, branch tip 41652c7f, same harness pin):
+
+| Trial | Run | Verdict | Pane evidence |
+|---|---|---|---|
+| 1 | 2026-12-07__22-30-13 | resolved, both tests passed | repair executed (ensurepip + stale dist-info workaround), 52s |
+| 2 | 2026-12-07__22-31-40 | resolved, both tests passed | repair executed, zero "approval" mentions |
+| 3 | 2026-12-07__22-32-57 | resolved, both tests passed | repair executed, zero "approval" mentions |
+
+These are post-fix verification runs, not ledger rows — the one-row-
+per-run convention in RESULTS.md stays pinned to the three-way ledger
+of 2026-12-07__21-53-21/21-59-38/22-05-46. 3/3 with direct execution
+(vs the pre-fix miss and its 1/1 retry) is the evidence the fix works;
+the tasks live under /tmp/yaah-12s2-verify.
