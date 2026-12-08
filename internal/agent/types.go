@@ -401,9 +401,15 @@ type LoopState struct {
 	// LastCompactionMethod/Summary record what the most recent pass
 	// produced ("single", "chunked", or "trim", with the summary empty
 	// for trim) so the manual :compact command can render the outcome.
-	// Both reset at the start of each pass.
+	// LastCompactionNote carries the pass's ineffective note (summarization
+	// failure, anti-thrash cooldown) when it produced one: ForceCompact's
+	// View-less loop has no broker, so CompactionDoneEvent never reaches a
+	// view and the manual command renders the note from state — with an
+	// empty summary the note IS the honest done-line (yaah-qar8). All
+	// three reset at the start of each pass.
 	LastCompactionMethod  string
 	LastCompactionSummary string
+	LastCompactionNote    string
 
 	// TurnCheckpoints holds the IDs of live turn checkpoints in creation
 	// order. Only populated when turn checkpointing is active.

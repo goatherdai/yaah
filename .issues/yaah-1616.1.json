@@ -13,6 +13,7 @@
   "updated_at": "2026-11-29T10:07:05.000000000Z",
   "closed_at": "2026-11-29T10:07:05.000000000Z",
   "close_reason": "Closed at owner's request — scrollbar track alignment under the sticky prompt header considered done.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/965",
   "dependencies": [
     {
       "created_at": "2026-11-28T07:15:51.000000000Z",
@@ -20,5 +21,6 @@
       "depends_on_id": "yaah-1616",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"1. With and without a pinned prompt, the track's top and bottom rows are flush with the right column's. 2. promptEcho wraps at the pane's content width; no header content is covered by the track. 3. Thumb math and seam semantics unchanged.","assignee":"","description":"Robin round 2 on PR #465 (finding 3): when the sticky prompt pin shows, the right column spans the full layout rows but the scrollbar track starts below the two header rows (promptEcho + promptRule), because the track is the pane's inner rect and the pane sits below the header. Bottom is already flush; the top falls short by exactly the header's rows. The track spanning only the scrollable viewport is semantically honest, so this is a layout-taste call, not a bug.","design":"If alignment is wanted: own the track at the column level — wrap messagesCol in a primitive whose Draw calls Flex.Draw then paints trough cells in the track column for the rows the pane does not cover (the header's rows), exposing the track style from a small Pane method so the painting stays in transcript; reserve that column for promptEcho too so the header wraps at the same content width and nothing gets covered. Thumb math unchanged (thumb keeps traveling the pane's rows; give ScrollbarGeom the track Y/H as inputs only if the thumb should use the full track). Not prototyped; Robin's measured table: right column rows 12-35, track rows 14-35 with a pinned prompt, 12-35 without.","labels":null,"status":"closed","title":"tui: align the scrollbar track with the right column under the sticky prompt header"},"hash":"sha256:d05dda94f464be671bf2fe69b98835efdfe7103eb2cbce9e0de299dc8daecc51","number":965,"provider":"github","pushed_at":"2026-12-08T04:21:52Z","repo":"goatherdai/yaah"}}
 }

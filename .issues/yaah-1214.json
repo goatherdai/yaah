@@ -9,5 +9,7 @@
   "created_by": "buchenberg",
   "updated_at": "2026-11-22T23:39:11.000000000Z",
   "closed_at": "2026-11-22T23:39:11.000000000Z",
-  "close_reason": "Implemented per docs/compaction-as-sleep.md:191 (marked done): session/global scope tiers plus light/full consolidation policy via consolidate_deep_every; short/medium/long tiers structurally satisfied by conversation / PreviousSummary / durable memory."
+  "close_reason": "Implemented per docs/compaction-as-sleep.md:191 (marked done): session/global scope tiers plus light/full consolidation policy via consolidate_deep_every; short/medium/long tiers structurally satisfied by conversation / PreviousSummary / durable memory.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/925",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"P3 of docs/compaction-as-sleep.md §8. Short/medium/long memory tiers (directions 4/5); cheap 'light sleep' vs expensive 'deep sleep' staging; tie the consolidation product into the tiers.","design":"","labels":null,"status":"closed","title":"memory: P3 multi-level memory + light/deep sleep"},"hash":"sha256:f0f67f0b7d416be8bd2690d5669507ce1b840de7de55dffbb3ee8652e0816cd4","number":925,"provider":"github","pushed_at":"2026-12-08T04:20:51Z","repo":"goatherdai/yaah"}}
 }

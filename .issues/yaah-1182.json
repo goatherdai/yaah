@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:26.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:14:13.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/893",
   "labels": ["tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1055",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Confinement is asserted on two independent axes: workspace isolation in internal/tools (NewIsolatedRegistry filters isHostOnlyTool; registry_isolated_test.go pins the delta is exactly [go_refactor]) and egress in internal/agent/runner (restrictiveEgress + hostNetworkLeafTools = {http,webfetch}). A workspace-isolated-but-not-confined session keeps full in-process egress through http/webfetch, so any doc or audit claiming \"isolated sessions cannot reach the network\" is wrong. The matrix exists only as code in two packages.","design":"","labels":["tool-audit"],"status":"open","title":"document the isolation vs egress matrix in one place (\"isolated\" does not mean \"no network\")"},"hash":"sha256:26e8ea042c446d6c3afae67b757e3aa9786f768f67036d969864cc8648ec075c","number":893,"provider":"github","pushed_at":"2026-12-08T04:20:26Z","repo":"goatherdai/yaah"}}
 }

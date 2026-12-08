@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:17:31.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:55.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/729",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:11:02.000000000Z",
@@ -15,5 +16,6 @@
       "depends_on_id": "yaah-871",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Mode is per-attachment and not persisted (session.go:117, docs/acp.md:122): a resumed plan-mode session silently starts in build mode, downgrading a safety posture without notice. Either persist mode in session state or inject a resume notice (Resumed in build mode) on load. Preference: persist the mode.","design":"","labels":null,"status":"open","title":"Persist session mode across load/resume or announce the downgrade"},"hash":"sha256:1a4bf46e8971e77f4372ba9df10e7d489dda7319178e6257b880eae6c6dc5667","number":729,"provider":"github","pushed_at":"2026-12-08T04:17:50Z","repo":"goatherdai/yaah"}}
 }

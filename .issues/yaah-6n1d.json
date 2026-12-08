@@ -10,6 +10,7 @@
   "created_at": "2026-11-27T01:38:35.000000000Z",
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-11-27T01:38:35.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1047",
   "labels": ["harness","silent-failure","tools"],
   "dependencies": [
     {
@@ -24,5 +25,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"- Comparing two untracked files that differ in git mode returns their diff (via --no-index) or an error naming mode: unified; it never returns files_changed: 0 with exit_code: 0.\n- Comparing tracked paths, a working-tree path against a rev, or two revs is unchanged.\n- Regression test: untracked a and b differing by one line; assert a non-empty raw_diff or an error.\n- If the fix is a refusal, the tool description states the limitation.","assignee":"","description":"The `diff` tool in its default git mode reports that two untracked files are identical when they are not.\n\nRepro (v0.222.1, commit 5754da4), two untracked files under `.scratch/` differing by three lines:\n- `diff(a=hello.orig.txt, b=hello.txt)` -> files_changed: 0, insertions: 0, deletions: 0, raw_diff: \"\", exit_code: 0\n- the same call with `mode: \"unified\"` -> the real three-line diff, exit_code: 1\n\nLikely cause: the git-mode argv is a plain `git diff --no-color -U<n> <a> <b>` (internal/tools/diff.go:118 at 5754da4). Inside a repository, git reads two existing paths that are not revisions as pathspecs against the index; untracked files have no index entry, so the output is empty with exit 0, and the tool reports that as a real zero-change comparison.\n\nWhy it matters: an agent comparing scratch files, or files not yet added, gets \"identical\" with exit 0 and no signal that nothing was compared. Silent-failure class, same family as yaah-1090 (which covers the stat parser and the unvalidated mode enum; this is a separate defect).\n\nFix: when neither side resolves to a tracked path or a rev, run the comparison with `--no-index`, or refuse with a message pointing at `mode: \"unified\"`. A comparison that did not happen must never come back as files_changed: 0 with exit_code: 0.","design":"","labels":["harness","silent-failure","tools"],"status":"open","title":"diff tool: git mode returns a silent no-difference (exit 0) for untracked files"},"hash":"sha256:da0363f49a3cbe4e3947209f9b8b862c9ce912d6634c33b0126ce38d2cb51e1d","number":1047,"provider":"github","pushed_at":"2026-12-08T04:24:51Z","repo":"goatherdai/yaah"}}
 }

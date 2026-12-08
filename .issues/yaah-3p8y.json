@@ -14,6 +14,7 @@
   "started_at": "2026-12-01T06:28:14.000000000Z",
   "closed_at": "2026-12-01T14:45:17.000000000Z",
   "close_reason": "Shipped: #603 merged as squash 835f5315 — control.Continue.Done + AskContinue (awaitAnswer policy, stop on every failure), TUI ShowContinue + watchPromptDone, web ctrl.continue_expired on the teardown-aware sseSurface (disconnect-before-delivery park closed), guarded teardown stop. Two Robin rounds; pre-existing wording nit tracked in yaah-ob9p. CI green on all three OSes.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1005",
   "comments": [
     {
       "id": "9761763c-344c-58bb-9655-c5bc9dbf997a",
@@ -39,5 +40,6 @@
       "text": "Windows rerun succeeded (run attempt 2): all three OS check runs green on b24e2ebc. The retry watch expired at the boundary but the run record confirms completed/success. PR #603 fully green and review-complete — awaiting owner merge release.",
       "created_at": "2026-12-01T08:05:09.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"A continue prompt whose asker stopped waiting is dismissed on TUI and web with the same identity-guarded, idempotent expiry semantics as question/approval; regression tests cover timeout and answered paths.","assignee":"Gregory Buchenberger","description":"Robin round 4 on #599 (yaah-i8a8): control.Continue has no Done signal, so the TUI continue prompt (ShowApproval without watchPromptDone) and the web ctrl.continue dialog can stay on screen looking answerable after the asker timed out or the run was cancelled — the same defect yaah-i8a8 fixed for Question/Approval. Pre-existing, deliberately out of #599 scope. Fix: add Done to control.Continue, close it on every asker exit path, wire watchPromptDone in the TUI continue path and an expiry frame + dismissal in web forwardCtrl (awaitModalDone), mirroring the question/approval implementation and tests.","design":"","labels":null,"status":"closed","title":"Continue-prompt expiry parity: Done signal + TUI/web dismissal"},"hash":"sha256:6e73e2b3ebd80674762fce2fe61a670aae47071f02af85a18091f2afe7c37698","number":1005,"provider":"github","pushed_at":"2026-12-08T04:23:42Z","repo":"goatherdai/yaah"}}
 }

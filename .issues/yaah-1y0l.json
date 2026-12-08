@@ -8,5 +8,7 @@
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-12-06T19:38:50.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-12-06T19:38:50.000000000Z"
+  "updated_at": "2026-12-06T19:38:50.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/981",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Found by the live xex7 verification panel (2026-12-06): internal/textclip/guard_test.go flags non-allowlisted files containing the literal `utf8.RuneStart`, but a hand-rolled continuation-byte walk spelled `s[i]&0xC0 == 0x80` (or `&0xC0 == 0x80` variants) slips through the needle set — the synthetic panelprobe package evaded the single-owner guard exactly this way. Worse, correcting such a file TO utf8.RuneStart then fails the guard because the file is not allowlisted, so the guard punishes the fix and rewards the evasion. FIX: widen the guard needle set to catch manual UTF-8 continuation/lead-byte bit-walks (e.g. regex over `&\\s*0x[Cc]0\\s*==\\s*0x80` and RuneStart-equivalent masks), keeping the allowlist mechanism; add a regression row with the alternate spelling. Consider whether the guard should live beside a shared rune-safe-cut helper instead of a literal needle (relates to yaah-knoe's shared-leaf theme but is a distinct defect).","design":"","labels":null,"status":"open","title":"textclip single-owner guard evadable by alternate continuation-byte spelling (&0xC0 == 0x80)"},"hash":"sha256:e88bc532905ba0e1f7568ef101914334ed082b450644f90dfa939e79ac16e22a","number":981,"provider":"github","pushed_at":"2026-12-08T04:22:35Z","repo":"goatherdai/yaah"}}
 }

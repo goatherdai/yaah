@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:38.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:14:00.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/914",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/json_query.go (doWrite/doDelete): the file is round-tripped through any and rewritten with json.MarshalIndent, whose error is discarded. A one-key write sorts every object key alphabetically, normalises numbers and rewrites indentation across the whole document while reporting only \"Set X to Y\". On a large package.json this produces a diff the user did not ask for and the model does not know it caused. setJSONPath comment says \"create containers as needed\" but a missing intermediate key returns \"key not found\".","design":"","labels":["silent-failure","tool-audit"],"status":"open","title":"json_query write/delete silently reformats the whole file and ignores MarshalIndent errors"},"hash":"sha256:79d028f56349d9e5a094aa51f0737c38d17b7e52863efcd0744cbcffc589fe74","number":914,"provider":"github","pushed_at":"2026-12-08T04:20:43Z","repo":"goatherdai/yaah"}}
 }

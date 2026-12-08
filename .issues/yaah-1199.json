@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:36.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:14:02.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/910",
   "labels": ["doc-drift","tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/go_mod.go (~:241-284): only tidy performs a real preview (go mod tidy -diff). For add/remove/upgrade dry_run fabricates \"would run: go get X@latest\", drops params.Flags from the message and forces success:true, so an unresolvable/typo/private module all preview as success. go_mod.md sells dry_run as \"preview destructive operations without modifying go.mod\".","design":"","labels":["doc-drift","tool-audit"],"status":"open","title":"go_mod dry_run for add/remove/upgrade is a canned message, not a preview"},"hash":"sha256:76019d632c305b21d521c44dec8348e102d2a372d3b15573a09b4e1ec5b0b2e1","number":910,"provider":"github","pushed_at":"2026-12-08T04:20:41Z","repo":"goatherdai/yaah"}}
 }

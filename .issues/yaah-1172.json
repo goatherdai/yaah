@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:19.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:19.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/884",
   "labels": ["doc-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1038",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Lint/test rule: a comment matching \"until ... lands\" / \"not wired yet\" / \"still unused\" must name a bead id or another falsifiable reference so it can be disproved at landing (bd show). Four HIGH findings from the 2026-06 audit (world.go:69, supervisor_root_test.go:17, wiring.go:728, filesystem_tools.go:44) would all have been caught. Complement: a staleness grep for \"cannot\"/\"impossible\" near \"not yet\" surfaces inverted rationales, which read as confident design rationale and resist skepticism.","design":"","labels":["doc-audit"],"status":"open","title":"Deferral comments must name a falsifiable reference"},"hash":"sha256:725daea14c19480b366a8bae6f5078104d054b2e44a252d91f8cacfe7443a9be","number":884,"provider":"github","pushed_at":"2026-12-08T04:20:18Z","repo":"goatherdai/yaah"}}
 }

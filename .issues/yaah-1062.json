@@ -12,6 +12,7 @@
   "started_at": "2026-12-01T17:09:09.000000000Z",
   "closed_at": "2026-12-01T17:43:53.000000000Z",
   "close_reason": "Fix verified and AC pinned: the incremental usage flush landed on main (335091a7 + 0b58ea70 serve-mode hooks — OnUsage installed on the builder so every loop a session builds flushes per LLM call). This session added the demanded regression test, TestRunPromptACPShapePersistsUsageAndMessages (cmd/yaah/usage_persistence_test.go): a session driven the way the ACP server drives it (RunPrompt, no view/ctrl channel) persists nonzero tokens_in/out and both user and assistant messages. Passes at the worktree HEAD; diff uncommitted pending maintainer commit.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/793",
   "labels": ["observability"],
   "dependencies": [
     {
@@ -20,5 +21,6 @@
       "depends_on_id": "yaah-1613",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"Gregory Buchenberger","description":"Several sessions show tokens_in/out = 0 in state.db while real LLM activity happened: sess-1793070391 (2026-10-26 21:06-23:36, 150 min, 0 messages, 0 tokens) and sess-1793116553 (2026-10-27 09:55-10:02, 34 messages, 0 tokens — a live agent loop the user experienced). Both are believed to be ACP/Zed sessions; the TUI/REPL sessions of the same period record usage fine. Consequence: runaway-loop incidents are invisible in session totals — the 2026-10-26 loop (5.8M tokens) was only measurable because it ran on TUI. Investigate the OnUsage flush path and persister wiring for the ACP/serve surfaces (auxProviders/loopBuilder construction for acp_cmd), and whether message persistence also differs (150-min session with 0 messages persisted). AC: a test drives an ACP-shaped session and asserts usage rows and messages are persisted; sessions with real activity always show nonzero tokens_in.","design":"","labels":["observability"],"status":"closed","title":"usage accounting: sessions on some surfaces record 0 tokens/0 usage despite real activity"},"hash":"sha256:1688f3e076b1913d83d3a574b872d1a104c1a460383697f9da9cda8f90ae9785","number":793,"provider":"github","pushed_at":"2026-12-08T04:19:00Z","repo":"goatherdai/yaah"}}
 }

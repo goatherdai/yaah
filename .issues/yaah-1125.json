@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:21:48.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:38.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/852",
   "labels": ["acp","parity","permissions","security"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-871",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Two opencode mechanisms yaah lacks:\n1. Durable per-session narrowing (opencode Session.Info.permissions): a client can tighten a session without editing project/global config, persisted with the session row.\n2. A policy hook that can only deny (opencode config/plugin/policy.ts): after user rules evaluate, an org/managed statement forces deny. yaah's nearest analogue is InheritedCeiling, which is sub-agent-only and limited to mutating file tools.\n\nAdd: (a) `session.permissions` (ruleset) accepted at create/update and by ACP, evaluated after agent rules and before saved approvals; (b) a managed deny layer evaluated last, deny-only, with a message.\n\nAcceptance: session narrowing survives resume and is enforced by the same evaluator; managed layer can force deny but never allow; managed deny cannot be overridden by yolo/saved approvals; tests + docs.","design":"","labels":["acp","parity","permissions","security"],"status":"open","title":"Per-session permission ruleset + managed deny ceiling (OpenCode parity)"},"hash":"sha256:dfab481a0aefc1b7d528e5885f7bee655756cfcec04f9f5e60e74a3e7b1f33b1","number":852,"provider":"github","pushed_at":"2026-12-08T04:19:49Z","repo":"goatherdai/yaah"}}
 }

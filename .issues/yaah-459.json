@@ -8,6 +8,7 @@
   "created_at": "2026-10-20T20:23:59.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:42.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1007",
   "labels": ["efficiency","subagents"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1058",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"No sub-agent result memoization — repeated validation re-runs a full cold-start dispatch.\n\nRepeated identical dispatches (e.g. re-running a validation after a trivial change) recompute from scratch: a fresh cold start plus fresh reads. There is no keyed result cache on (role, task hash, workspace hash).\n\nFix: memoize sub-agent reports, at minimum for deterministic read-only roles (checker, counter, golang-tester on an unchanged tree), so re-validation is near-free.","design":"","labels":["efficiency","subagents"],"status":"open","title":"No sub-agent result memoization — repeated validation re-runs a full dispatch"},"hash":"sha256:c46939568c4be8721347bfd3a096d2b93e54aca9fc1ac66b8c16b5a274c1e67a","number":1007,"provider":"github","pushed_at":"2026-12-08T04:23:43Z","repo":"goatherdai/yaah"}}
 }

@@ -10,6 +10,7 @@
   "created_at": "2026-11-28T18:12:33.000000000Z",
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-11-28T18:12:33.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1065",
   "labels": ["architecture","dedup","helpers","refactor"],
   "dependencies": [
     {
@@ -19,5 +20,6 @@
       "type": "parent"
     }
   ],
-  "estimated_minutes": 240
+  "estimated_minutes": 240,
+  "metadata": {"sync":{"base":{"acceptance_criteria":"No duplicate function bodies remain for these helpers; workflow spec-hash goldens unchanged; byte formatter has one definition with all tiers; two PRs, split workflow-facing helpers from cmd/doctor-facing helpers.","assignee":"","description":"Exact duplicates found by mechanical clone scan: resolveProviderName at internal/doctor/checks.go:850 and cmd/yaah/provider_resolve.go:144 (23 identical lines); templateText at internal/workflow/validate/authority.go:684 and cmd/yaah/workflow_dag.go:311; normalizeNumber and normalizeFloat at internal/workflow/spec/canonical.go:108 and internal/workflow/ir/serialize.go:121 (drift here changes spec hashes); humanBytes at cmd/yaah/janitor.go:292, cmd/yaah/recovery_report.go:55 (already missing the GiB tier) and internal/doctor/checks.go:1000; ExpandHomeDir at internal/tools/substrate/paths.go:10 and internal/config/load.go:891; and the binding-name rule repeated seven times in internal/workflow/exec/{gate,aggregate,select,emit,settle,fanout,loop}.go.","design":"","labels":["architecture","dedup","helpers","refactor"],"status":"open","title":"helpers: collapse byte-identical pure helper functions"},"hash":"sha256:cf9ede05d48c3ac75fcb5cda660b6cc149e4d8634b8a0087cb3d4ad88ee6aa16","number":1065,"provider":"github","pushed_at":"2026-12-08T04:25:29Z","repo":"goatherdai/yaah"}}
 }

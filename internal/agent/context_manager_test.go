@@ -397,6 +397,9 @@ func TestCompactContextTrimFallbackPersistsMarker(t *testing.T) {
 	if cm.State.LastCompactionSummary != "" {
 		t.Fatalf("trim installed an in-memory summary: %q", cm.State.LastCompactionSummary)
 	}
+	if !strings.Contains(cm.State.LastCompactionNote, "old messages trimmed") {
+		t.Fatalf("LastCompactionNote = %q, want the trim fallback's own note — the manual :compact renders it from state (yaah-qar8)", cm.State.LastCompactionNote)
+	}
 	if len(cm.State.Messages) >= before {
 		t.Fatal("expected the trim fallback to drop messages")
 	}
@@ -461,6 +464,9 @@ func TestCompactContextCountTriggerResolvesTheCount(t *testing.T) {
 	}
 	if cm.State.LastCompactionSummary != "" {
 		t.Fatalf("trim installed an in-memory summary: %q", cm.State.LastCompactionSummary)
+	}
+	if !strings.Contains(cm.State.LastCompactionNote, "old messages trimmed") {
+		t.Fatalf("LastCompactionNote = %q, want the trim fallback's own note (yaah-qar8)", cm.State.LastCompactionNote)
 	}
 	if len(cm.State.Messages) >= before {
 		t.Fatalf("the count-triggered rollover dropped nothing (%d messages) — the trigger rearms on the next message", len(cm.State.Messages))

@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:11.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:24.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/874",
   "labels": ["conflict","orchestration","settlement","subagent"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1015",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"# Phase 3: conflict resolution workflow without auto-merge\n\nGive the orchestrator enough information to resolve conflicts deliberately.\nPath-disjoint apply remains the default; no automatic content synthesis.\n\n## Scope\n\n- Extend `proposal show` / list conflict entries with a base/current/proposed\n  view for each divergent path (or a reference to an artifact containing it).\n- Make it explicit that `apply` is path-disjoint and will refuse divergent\n  overlaps.\n- Support the existing safe endings:\n  - discard one proposal;\n  - release one for manual review;\n  - create a new coordinated proposal after editing.\n- Optional, explicit `apply --strategy=three-way` for the worktree lane using\n  Git merge machinery, fail-closed on textual conflicts; do not add a\n  container-lane equivalent without a backend merge primitive.\n- No new default settlement semantics; consume-once and basis checks remain.\n\n## Acceptance\n\nTests cover: divergent same-path conflict display; identical duplicate is not\nblocked; orchestrator can discard/release one side; optional worktree three-way\napply succeeds on non-overlapping hunks and fails closed on conflict; container\nlane remains whole-path; no automatic merge; trace facts record the choice.","design":"","labels":["conflict","orchestration","settlement","subagent"],"status":"open","title":"feat(proposal): conflict resolution workflow without auto-merge"},"hash":"sha256:08de588f571e764627d7dc35b752590ef5bfa02d75e9969b3accb3d2c5d9e762","number":874,"provider":"github","pushed_at":"2026-12-08T04:20:08Z","repo":"goatherdai/yaah"}}
 }

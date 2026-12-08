@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:20:18.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:04.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/823",
   "labels": ["doc-drift","tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1069",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/prompts/tools/read.md says offset is a \"byte offset\" and limit \"max bytes\" and that the tool returns \"file contents along with metadata\", but read.go splits on newline and treats offset/limit as lines (matching the JSON schema \"Line number to start (1-based)\"/\"Maximum number of lines\") and returns bare content. A model trusting the doc mis-slices large files with no error. Foreign-harness doc leftover; same precedent shape as the old memory_search tag lie.","design":"","labels":["doc-drift","tool-audit"],"status":"open","title":"read.md documents byte semantics for a line-based tool and promises metadata it never returns"},"hash":"sha256:c7d210f62d5b52800d30601e53fbfcd4e53fdfa3891a7181533e4cd99d735d5d","number":823,"provider":"github","pushed_at":"2026-12-08T04:19:23Z","repo":"goatherdai/yaah"}}
 }

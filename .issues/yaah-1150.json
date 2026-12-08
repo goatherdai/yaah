@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:06.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:28.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/867",
   "labels": ["file-tools"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1612",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Files are created with fixed modes and there is no way to set +x on a script or tighten permissions (probe showed created dirs at 0755, files at 0644). Add a chmod tool (path + mode) confined to the workspace.","design":"","labels":["file-tools"],"status":"open","title":"chmod tool: set file permissions"},"hash":"sha256:e22508f36f0a76eca2cddba2a725b7709e0fd121dd21949785150329da52c2bf","number":867,"provider":"github","pushed_at":"2026-12-08T04:20:03Z","repo":"goatherdai/yaah"}}
 }

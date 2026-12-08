@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:20:04.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:22.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/799",
   "labels": ["mechanism","tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"The class fix behind 16 instance beads. Three pieces: (1) one truncation owner (unify helpers.go toolResultMaxLen/truncateOutput, replaceMaxResultLen, the webfetch copy, loop-level agent_truncation) with the invariant: error payloads and per-item failure lines are never truncated — failures are prepended so a cap can only eat success detail; (2) a tiny multiResult done/failed accumulator returning non-nil error on any failure (the pattern edit.go implements by hand); (3) internal/tools/conformance_test.go — table of failing scenarios per tool asserting err != nil. No ResultBuilder god-object; the rule \"nil error means the operation succeeded\" lives in the tools.go doc comment and the tests enforce it. See bd remember key tool-result-honesty.","design":"","labels":["mechanism","tool-audit"],"status":"open","title":"EPIC-A core: unify truncation policy + multiResult accumulator + conformance kit in internal/tools"},"hash":"sha256:d86c11c9b7ed449554673f064bba32612d75389750ae1e8b2dd7a0853a177077","number":799,"provider":"github","pushed_at":"2026-12-08T04:19:06Z","repo":"goatherdai/yaah"}}
 }

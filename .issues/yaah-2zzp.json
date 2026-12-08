@@ -9,6 +9,7 @@
   "created_at": "2026-11-28T06:20:32.000000000Z",
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-11-28T06:20:32.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/992",
   "labels": ["acp","ergonomics","harness","observability"],
   "dependencies": [
     {
@@ -17,5 +18,6 @@
       "depends_on_id": "yaah-waxn",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"An external ACP agent in the shared lane runs directly in the session workspace with its own tools; yaah's tool layer does not see its file effects. The dispatching agent gets the agent's self-reported summary and no record of what changed.\n\nOn 2026-11-27 the check was done by hand after the dispatch: a `find` for files newer than the dispatch start, excluding .git, .yaah, .beads and .dolt, plus `git status`. That covers writes inside the repo only. It says nothing about reads, or about writes outside the repo.\n\nAsk:\n1. For shared-lane dispatches (external backends first, ideally any shared-lane run), capture workspace state at dispatch start and end and attach the difference to the result: paths added, modified and deleted, untracked files included.\n2. State the coverage limits in the result (workspace only; reads not observed), so an empty difference is not read as proof of no side effects.\n3. Optionally, let the caller pass a workspace-restriction flag when the external agent offers one.","design":"","labels":["acp","ergonomics","harness","observability"],"status":"open","title":"delegate: attach a workspace footprint summary to shared-lane external dispatches (paths changed during the run)"},"hash":"sha256:555273bfc5ccb74bd382207d7ad4cf9b55f8c78fcafa520f36e076ed02a8ca12","number":992,"provider":"github","pushed_at":"2026-12-08T04:23:04Z","repo":"goatherdai/yaah"}}
 }

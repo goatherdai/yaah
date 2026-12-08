@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:35.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:14:03.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/908",
   "labels": ["doc-drift","tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1069",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/prompts/tools/go_refactor.md claims \"Operates at the AST level so cross-package references are handled correctly\", but the tool is imports.Process (goimports, single file) plus a read-only symbol listing — there is no cross-package rewriting anywhere. A model reaching for go_refactor to rename a symbol across packages gets a silent no-op class of \"already formatted\" success. The doc also omits that info takes dir and silently defaults it to \".\".","design":"","labels":["doc-drift","tool-audit"],"status":"open","title":"go_refactor.md overstates the tool (no cross-package refactoring exists)"},"hash":"sha256:40aee28cd77c822a64cfe5303f035479cf904e897abcd75afc9e55be3cc1c909","number":908,"provider":"github","pushed_at":"2026-12-08T04:20:40Z","repo":"goatherdai/yaah"}}
 }

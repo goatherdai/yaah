@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:40.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:12:57.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/918",
   "labels": ["modularization"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-914",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"webfetch and http are the only built-in tools doing network I/O in yaah's own goroutine, outside any confinement (tools.go:291-305 hostNetworkLeafTools; omitted under restrictive egress at runner.go:1262,1736). They are also the cleanest extraction candidates (stdlib + prompts only, no Workspace/PathValidator setters). Spike shipping them as a small child-process MCP server so the existing jail governs them. Open questions: DangerClassifier loss (MCP tools cannot implement it - wiring_mcp.go:15-19) and name-keyed policy tables (hostNetworkLeafTools, goToolchainTools). This is the only recommended tool externalization.","design":"","labels":["modularization"],"status":"open","title":"spike: child-process MCP server for webfetch/http under the jail"},"hash":"sha256:2113c6b867199768e7b7a54f16221b2c947082b96126592419780a4f12159da9","number":918,"provider":"github","pushed_at":"2026-12-08T04:20:46Z","repo":"goatherdai/yaah"}}
 }

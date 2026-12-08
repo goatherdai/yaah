@@ -13,6 +13,7 @@
   "started_at": "2026-11-29T08:16:19.000000000Z",
   "closed_at": "2026-11-29T10:14:29.000000000Z",
   "close_reason": "PR #522 merged as 06c8c44b (v0.236.0); post-merge design rounds also on main. Residual dead Theme.PinRule field filed separately.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/966",
   "dependencies": [
     {
       "created_at": "2026-11-29T08:15:58.000000000Z",
@@ -46,5 +47,6 @@
       "text": "PR goatherdai/yaah#522 MERGED as 06c8c44b (2026-11-29T10:03:51Z), release 0.236.0. The post-merge design rounds (frameless true-black conversation pane, half-block edges, pin rule removal) are also on main — the fix/tui-activity-gap branch has zero content diff vs origin/main under internal/tui. Closing per the standing close-on-merge rule. Residual cleanup: Theme.PinRule is now a dead field (zero readers) — filed separately so it cannot become a phantom key in yaah-1616.3's config surface.",
       "created_at": "2026-11-29T10:13:30.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"Gregory Buchenberger","description":"Observed by the owner: when the conversation fills the screen, its leading (bottom) edge sits flush against the activity line — no breathing room. The scrollbar runs flush too.\n\nCLARIFIED REQUIREMENT (owner): 'info pane' means the WHOLE right column (the info pane at full height), not the InfoPane component above the Tasks pane. The conversation already spans the full body height alongside the right column, so the fix is a blank seam row between the body and the activity line in Root (internal/tui/view.go buildUI): conversation, right column, and scrollbar all end one row above the activity line.\n\nAcceptance:\n1. >=1 blank row between the conversation's last row and the activity line in every right-column configuration (tasks shown/hidden, subagents shown/hidden).\n2. Scrollbar track ends at the pane's bottom row, above the seam (geometry derives from the pane rect, so it follows automatically — pinned by test).\n3. Conversation bottom == right-column bottom.\n4. Regression test pins the seam (mutation-verified: removing the spacer fails both configurations); gofmt/vet/build/tests clean.","design":"","labels":null,"status":"closed","title":"TUI: conversation pane and scrollbar must end at the info pane's bottom edge, leaving a gap above the activity line"},"hash":"sha256:38ee242396e911cb9a27e4db8c009447df8a7ff8bab32ae1936401dc18cab5ae","number":966,"provider":"github","pushed_at":"2026-12-08T04:21:57Z","repo":"goatherdai/yaah"}}
 }

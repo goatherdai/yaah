@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:30.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:14:08.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/900",
   "labels": ["doc-drift","tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1069",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/prompts/tools/list_subagents.md promises \"name, description, default model, and available tools\" and enumerates built-in role names, but SubAgentInfo has no model field and the renderer prints Role ID/Contract/Description/Tools/Budget only. The enumerated roster also goes stale the moment a user adds a role — the tool exists for runtime-discovered roles.","design":"","labels":["doc-drift","tool-audit"],"status":"open","title":"list_subagents.md advertises a \"default model\" field and a hardcoded role roster the tool never emits"},"hash":"sha256:f6d4dbc394f09115b659f784575d7a3506771b5adc46d9250d084ff0ac035c75","number":900,"provider":"github","pushed_at":"2026-12-08T04:20:34Z","repo":"goatherdai/yaah"}}
 }

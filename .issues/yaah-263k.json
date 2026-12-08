@@ -11,5 +11,7 @@
   "updated_at": "2026-11-19T23:47:44.000000000Z",
   "started_at": "2026-11-19T23:47:44.000000000Z",
   "closed_at": "2026-11-19T23:47:44.000000000Z",
-  "close_reason": "J2+J3 complete: janitor run (reclamation, dry-run/force, single-flight) + doctor integration. PR #329."
+  "close_reason": "J2+J3 complete: janitor run (reclamation, dry-run/force, single-flight) + doctor integration. PR #329.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/982",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"Gregory Buchenberger","description":"","design":"","labels":null,"status":"closed","title":"Janitor J2+J3: reclamation mode + doctor integration"},"hash":"sha256:b647e8bf2a6e4f3fd8e7ab45f39ba82e7da553fd3597da2ee4e74725fff89de4","number":982,"provider":"github","pushed_at":"2026-12-08T04:22:38Z","repo":"goatherdai/yaah"}}
 }

@@ -10,6 +10,7 @@
   "updated_at": "2026-12-02T18:04:21.000000000Z",
   "closed_at": "2026-12-02T18:04:21.000000000Z",
   "close_reason": "Completed by e33f8d4c (yaah-spam): runner.go split along the listed seams; runner.go now 399 LOC. Follow-up: task_runner.go grew to 1539 LOC — new bead filed",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/827",
   "labels": ["modularization"],
   "dependencies": [
     {
@@ -18,5 +19,6 @@
       "depends_on_id": "yaah-914",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"runner.go is 1840 lines and 95 percent of its package, holding the DelegateTool region (:52-200, NewDelegateTool at :141), makeTaskRunner (392-681), sub-agent system prompt (buildSubAgentSysPrompt 695-870), scope creation (CreateRootScope 940, createSubAgentScope 977-1073), role registry (buildSubAgentRegistry 1119-1331), budgets (budgetSpecFor 1357 through safeTruncateBytes ~1418), trace profile (subagentTraceProfile 1482-1559), confinement/network policy (recordConfinementFact 1565 through SubAgentNetworkPolicy 1703 to end ~1840). Split along those seams within the package. runner imports its parent package (runner.go:32, checkpoint.go:8 - verified) so it cannot be moved out of the subtree - split, do not extract.","design":"","labels":["modularization"],"status":"closed","title":"refactor: split internal/agent/runner/runner.go (1840 lines)"},"hash":"sha256:80c10473adc3e54116da6eb6d27f82489475065f1bc378502276da1e9b268d91","number":827,"provider":"github","pushed_at":"2026-12-08T04:19:28Z","repo":"goatherdai/yaah"}}
 }

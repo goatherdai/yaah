@@ -10,6 +10,7 @@
   "updated_at": "2026-12-05T22:27:18.000000000Z",
   "closed_at": "2026-12-05T22:27:18.000000000Z",
   "close_reason": "Fixed by the yaah-ga0o pipeline, merged in #669/#672: webfetch Execute now wraps every format including html in truncateResult (internal/tools/webfetch.go, the format switch in Execute).",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/896",
   "labels": ["tool-audit"],
   "dependencies": [
     {
@@ -18,5 +19,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/webfetch.go (~:101-103): the html branch returns string(body) raw while every other branch applies toolResultMaxLen (8192) with a truncation marker. One call can hand up to 2MiB (io.LimitReader 2MiB) to the loop, betting on the downstream loop-level truncateToolResult instead.","design":"","labels":["tool-audit"],"status":"closed","title":"webfetch format html bypasses the tool 8KiB output cap (up to 2MiB into the loop, no truncation marker)"},"hash":"sha256:b01359ddddfc406a9c8433e951813c36e2938900c58cf7ca1ea3078f88c2ea98","number":896,"provider":"github","pushed_at":"2026-12-08T04:20:29Z","repo":"goatherdai/yaah"}}
 }

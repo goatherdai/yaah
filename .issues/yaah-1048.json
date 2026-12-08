@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:19:53.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:34.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/763",
   "labels": ["container","epic","parity","sandbox","shepherd"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1055",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"# Retained outputs and settlement for container sessions\n\n## Context\n\nContainer sessions now flow through the goatherd sandbox seam (`sandbox/croft`\nadapter, yaah `afcbc94`), but `Retain` is still gated on `sessionSandbox == nil`\nin `cmd/yaah/wiring.go`. Container runs produce no retained output and cannot\nsettle.\n\nThe reason is real: settlement's `select` precondition compares\n`trace.WorkspaceState` digests as content equality, and croft states are\nsequence-keyed — re-capturing unchanged content yields a new key and a new\ndigest. **Hard blocker: `croft-dlb`** (no-change capture fast path + exposed\ncontent digest) in goatherd-croft. This is Phase 3 of `yaah-kit` and was\ndeliberately left out of that bead's scope.\n\n## Plan\n\n1. Land `croft-dlb`; confirm a no-change recapture digests equally through the\n   adapter's `Capture`.\n2. Enable capture/apply on the container lane and map the verbs:\n   `select` -> capture on parent when unmoved; `apply` -> `ApplyDelta`, failing\n   closed on `ErrDeltaConflict`; `release` -> keep the pinned state; `discard`\n   -> destroy.\n3. Revisit recovery/adoption. Croft identity is not a path, so `Addressed` stays\n   unimplemented; container recovery remains a recorded follow-up, not a silent\n   gap.\n4. Flip the `Retain` gate. Do not change the default until the oracle passes.\n5. Tests: digest stability across recapture, conflict -> apply refusal, all four\n   verbs, recovery scan does not resurrect a discarded state, env-gated live\n   session test, `orch-confinement` container arm.\n\n## Acceptance\n\n- A container session produces a proposal whose diff and file list match the\n  captured state, and all four settlement verbs behave like the local lane.\n- Two captures of unchanged content digest equally; `select` never misfires.\n- `apply` fails closed on conflict.\n- The default stays as-is until the tests and the container benchmark arm are\n  green; the change is one gate flip, not a rewrite.","design":"","labels":["container","epic","parity","sandbox","shepherd"],"status":"open","title":"feat(container): retained outputs and settlement for container sessions"},"hash":"sha256:e1d7b4eaff71b518dee6b758d600e70b985352685a5aa1d3fc4d83a86ea9f3e2","number":763,"provider":"github","pushed_at":"2026-12-08T04:18:22Z","repo":"goatherdai/yaah"}}
 }

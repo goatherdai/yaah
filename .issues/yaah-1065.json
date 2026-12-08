@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:20:03.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:23.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/796",
   "labels": ["tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Follow-up to yaah-yox (PR #597 review): defaultProposalRegistry (internal/tools/retained.go ~:129) backs zero-value RetainedRuntime/ProposalTool construction with a process-global registry, silently reintroducing cross-session proposal leakage if any composition path other than cmd/yaah wiring constructs the runtime. Consistent with errors-are-values, registry() should return nil and the tool should error 'proposal registry not configured' so an unwired composition fails loudly. Touches zero-value constructors and tests, hence a separate bead rather than widening #597.","design":"","labels":["tool-audit"],"status":"open","title":"proposal registry: fail loudly when a runtime has no registry instead of a process-global fallback"},"hash":"sha256:3e82fadec549d6d49aa3e86cee80fb1f47d667d417a1615fe1e6efa26d0bc299","number":796,"provider":"github","pushed_at":"2026-12-08T04:19:04Z","repo":"goatherdai/yaah"}}
 }

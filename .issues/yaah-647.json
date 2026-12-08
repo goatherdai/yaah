@@ -9,6 +9,7 @@
   "created_by": "buchenberg",
   "updated_at": "2026-11-23T04:57:14.000000000Z",
   "closed_at": "2026-11-23T04:57:14.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1031",
   "labels": ["doc-audit"],
   "dependencies": [
     {
@@ -17,5 +18,6 @@
       "depends_on_id": "yaah-1026",
       "type": "duplicates"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"\"halt force-stops a scope\" overstates three real outcomes: no active run = trace-only halt; quiesce timeout = cancelled-but-not-stopped report; root-scope halt refused without the supervisor_halt_root opt-in (supervisor.go). inject can also be trace-only or refused (ErrSteerBusy, steering buffer full). Add the root-scope inject clause: inject into the session root steers the session itself.\n\n**Epic:** https://github.com/buchenberg/yaah/issues/639 (bead `yaah-c3z3`)\n\n---\n*Mirror of bead `yaah-c3z3.7` from the yaah tracker (bd/Dolt, `bd show yaah-c3z3.7`). The tracker is authoritative; this issue mirrors it. Priority: 2.*","design":"","labels":["doc-audit"],"status":"closed","title":"[yaah-c3z3.7] supervisor.md: halt/inject have honest degraded outcomes"},"hash":"sha256:c89b526c475ff7967b640f5a0df16db634c82ac288d34bc176a863bcd75b6deb","number":1031,"provider":"github","pushed_at":"2026-12-08T04:24:22Z","repo":"goatherdai/yaah"}}
 }

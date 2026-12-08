@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:19:45.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:43.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/749",
   "labels": ["doc-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1037",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Checklist of stale claims: SedTool named in the dangerous-tools list (:647) does not exist anywhere; \"25 of the 26\" should be 24 of the 25 (:546, leafTools has 25 entries incl. both shells); middleware order (:187-197) lists 9 of 11 — missing intent_loop and evidence_guard, contradicting configuration.md:378-382 and internal/agent/pipeline/config.go:289; truncateOutput attributed to helpers.go is in result.go:88 (~:660); go_refactor host-only rationale cites the removed packages.Load (:605, see the filesystem_tools.go bead in yaah-qlf9); memory_promote missing from the additional-tools list (~:560); \"yaah serve\" (:1177) is the deprecated alias — canonical is \"yaah mcp serve\" (cmd/yaah/serve.go:29-34), contradicting features.md:120; the retained-lane \"world\" section (:525) is worktree-only and conditions retention on a trace store — container worlds and always-on tracing postdate it.","design":"","labels":["doc-audit"],"status":"open","title":"architecture.md: structural claim corrections"},"hash":"sha256:2795a756abf58014b98d669da8041474843d8741a0a28d008aba6f207f5a3a25","number":749,"provider":"github","pushed_at":"2026-12-08T04:18:10Z","repo":"goatherdai/yaah"}}
 }

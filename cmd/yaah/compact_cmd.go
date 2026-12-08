@@ -8,6 +8,7 @@ package yaah
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/agent/runner"
 	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/compactiontext"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -154,25 +156,45 @@ func (s *agentSession) compactContext() {
 		return
 	}
 
-	// Render the summary in the conversation stream (yaah-v378.5): the
-	// user should be able to read what just replaced their context. The
-	// summary is display-only — it already lives in the system message.
-	out := &control.CompactionSummary{
-		Summary: res.Summary,
-		Method:  res.Method,
-	}
+	// Render the outcome in the conversation stream (yaah-v378.5): the
+	// user should be able to read what just replaced their context — or,
+	// when the pass produced nothing, honestly why not. The summary is
+	// display-only — it already lives in the system message. The card
+	// keeps its trimmed shape for the TUI/web surfaces; the note rides
+	// only the REPL stderr line below (yaah-qar8).
 	if ch != nil {
 		select {
-		case ch <- out:
+		case ch <- &control.CompactionSummary{
+			Summary: res.Summary,
+			Method:  res.Method,
+		}:
 		default:
 		}
 		return
 	}
-	block := out.Header()
-	if res.Summary != "" {
-		fmt.Fprintf(os.Stderr, "  %s\n  summary:\n%s\n", block, res.Summary)
-	} else {
-		fmt.Fprintf(os.Stderr, "  %s%s (summarization failed; old messages trimmed)\n", block, control.NoSummaryNote)
+	renderCompactOutcome(os.Stderr, res)
+}
+
+// renderCompactOutcome writes the manual pass's honest done-line and, when
+// the pass produced one, the summary as the readable record of what
+// replaced the context. The line selection follows the shared event
+// ladder (agent.CompactionDoneEvent.HonestDoneLine, yaah-2q0c): when the
+// pass produced no summary but carried a note, the note IS the line — no
+// header, no suffix; the old compound line re-spelled the ladder's
+// decision locally and drifted (yaah-qar8). OldMsgCount is not plumbed
+// because every pass that reaches this block compacted at least one
+// message — an empty oldMsgs books "skipped" (returned above) and a no-op
+// trim still carries its note — so Summary/IneffectiveNote alone decide
+// the fork, and every printed string is the shared leaf's.
+func renderCompactOutcome(w io.Writer, res agent.CompactionResult) {
+	block := (&control.CompactionSummary{Summary: res.Summary, Method: res.Method}).Header()
+	switch {
+	case res.Summary != "":
+		fmt.Fprintf(w, "  %s\n  summary:\n%s\n", block, compactiontext.After(res.Summary, res.IneffectiveNote))
+	case res.IneffectiveNote != "":
+		fmt.Fprintf(w, "  %s\n", res.IneffectiveNote)
+	default:
+		fmt.Fprintf(w, "  %s%s\n", block, control.NoSummaryNote)
 	}
 }
 

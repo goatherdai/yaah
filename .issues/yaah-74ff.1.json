@@ -16,7 +16,7 @@
   "started_at": "2026-11-28T06:43:19.000000000Z",
   "closed_at": "2026-11-28T20:14:43.000000000Z",
   "close_reason": "Landed as #465: window-relative thumb over painted rows; lease expired, PR merged.",
-  "external_ref": "gh-465",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1070",
   "labels": ["tui"],
   "dependencies": [
     {
@@ -25,5 +25,6 @@
       "depends_on_id": "yaah-74ff",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"1. The track paints on the pane's rightmost inner column at every size; content wraps one column narrower and never prints under the track. 2. The thumb's position and size are correct at the tail, scrolled mid-transcript, at the top seam, and after resize/zoom or streaming appends; content that fits shows a full-height thumb. 3. Thumb drag scrolls absolutely and follows the pointer; page-clicks page; top-seam interactions backfill; bottom returns to live-tail follow. 4. A drag whose release happens outside the pane cannot leave a stuck drag (self-heals on the next event). 5. Tests cover geometry math, painted cells (SimulationScreen), and the mouse paths; the full gate is green.","assignee":"Gregory Buchenberger","description":"Stage 1 of yaah-74ff (zoom ladder is stage 2): a scrollbar on the conversation pane, thumb honest to the painted window (approach A). The track reserves the pane inner rect's rightmost column so the wrap width is stable; Pane.Draw paints track and thumb as chrome cells after the row print (never content, so search/extraction stay clean). Thumb math is re-derived per frame from offset/rows/height - no state to drift. Mouse: click on thumb grabs and drags (absolute positioning); click above/below pages and rides the seams (backfill at top, return to live tail at bottom); drag ends self-heal on the next event without the button held. Progressive disclosure: dragging to the top seam backfills older items, extending the track - the thumb never claims knowledge of unpainted rows.","design":"transcript.Pane owns ScrollbarGeom (screen-space track column + thumb range), drawn in Draw; t.paneMouseCapture gains MouseLeftDown/MouseMove/MouseLeftUp cases driving ScrollToThumb on the Pane. Track/thumb colors wired from the Theme in newApp (Dim / Heading), honoring NoColor.","labels":["tui"],"status":"closed","title":"tui: conversation scrollbar — window-relative thumb over the painted rows (yaah-74ff stage 1)"},"hash":"sha256:d44974b42949ba6a2c4c52f361989208d5d8feee50337045ec4b010aa0612c24","number":1070,"provider":"github","pushed_at":"2026-12-08T04:25:41Z","repo":"goatherdai/yaah"}}
 }

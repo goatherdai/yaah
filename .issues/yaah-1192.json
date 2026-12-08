@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:32.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:14:06.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/903",
   "labels": ["tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1070",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/memory.go: MemoryUpdateTool applies its SessionID ownership check only when t.Scope != \"\" (wiring sets Scope only for the consolidator), so an ordinary session memory_update can rewrite another session atom or a global fact by id, whereas the lower-risk MemoryPromoteTool refuses atoms outside the caller session whenever SessionID is set. The asymmetry is undocumented and reads as oversight.","design":"","labels":["tool-audit"],"status":"open","title":"memory_update ownership guard is conditional on Scope while memory_promote is unconditional — write path is less protected"},"hash":"sha256:cde7c2f833504d9618a1f8ae06d39d55ab01ce23a988c4a5c481c6d5063bcce9","number":903,"provider":"github","pushed_at":"2026-12-08T04:20:36Z","repo":"goatherdai/yaah"}}
 }

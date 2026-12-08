@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:20:14.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:09.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/817",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/go_mod.go (~:56-60, :186-193): runGo drops res.Stderr, and only runTidy sets result.Stderr; verify/graph/list/why/add/remove/upgrade yield success:false with empty output AND empty stderr — a failed module operation with no cause. In runRemove/runUpgrade the follow-up tidy error path writes tidy stdout and drops tidyErr, while result.Success still says the mutation succeeded.","design":"","labels":["silent-failure","tool-audit"],"status":"open","title":"go_mod discards the go error text for every action except tidy; post-mutation tidy failure swallowed"},"hash":"sha256:365938b13520af63dc2df3f57bed6fc9a9e6393ff12752b6eca210b4ed725657","number":817,"provider":"github","pushed_at":"2026-12-08T04:19:19Z","repo":"goatherdai/yaah"}}
 }

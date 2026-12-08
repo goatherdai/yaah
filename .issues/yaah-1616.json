@@ -8,6 +8,7 @@
   "created_at": "2026-11-13T04:00:50.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:12:46.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/964",
   "comments": [
     {
       "id": "83c252e4-baa8-559a-8d0f-d8e0d5e484c5",
@@ -15,5 +16,6 @@
       "text": "Plan location recorded (for whoever picks up a TUI item next): the \"TUI improvements\" wishlist document now lives at `.yaah/plans/tui-improvements/PLAN.md` (695 lines / 40,397 bytes, frontmatter status `draft`).\n\nIt moved out of `.agents/plans/tui-improvements/PLAN.md` on 2026-11-28 22:36 (owner relocation into `.yaah/plans/`). Two consequences worth knowing before looking for it:\n- `.yaah/` is gitignored (.gitignore:32), so the plan never appears in `git status` and is not committed anywhere — it exists only on disk in the primary checkout.\n- the `plan` tool discovers from `.agents/plans/`, so `plan list` no longer shows `tui-improvements`. Read the file directly rather than assuming the registry is authoritative.\n\nThe document keeps each original ask next to its verified current behaviour, so most items can be picked up without re-investigation (.agents/plans → .yaah/plans is the new home for plans of this kind).",
       "created_at": "2026-11-29T07:12:34.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Groups the unorganized TUI beads: sticky per-question headers (omps), info pane World→Agent/Subagents split + version header (aq70), surface workspace/sub-agent mode/dispatch world in all UIs (kj1p).","design":"","labels":null,"status":"open","title":"EPIC: TUI surface polish — info pane, sticky headers, and consistent world/agent surfacing"},"hash":"sha256:5c05cb4515d228c9e9b10893b82b412a286a4ca85ba04c6bb598f7ec820e2339","number":964,"provider":"github","pushed_at":"2026-12-08T04:21:50Z","repo":"goatherdai/yaah"}}
 }

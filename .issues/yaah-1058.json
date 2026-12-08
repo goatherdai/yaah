@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:19:59.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:27.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/789",
   "dependencies": [
     {
       "created_at": "2026-11-23T00:41:46.000000000Z",
@@ -35,5 +36,6 @@
       "text": "Vocabulary renames complete: PR #668 squash-merged as 19369b3b (owner-authorized). Both children closed — yaah-3o44 (delegate supervise: → revertable:) and yaah-avwl (supervisor tool → scope_ops, option A). Review trail: internal 1H+1M+5L fixed; Robin r1 4 LOW + r2 2 LOW + 1 suggestion fixed within the 2-round budget. Bonus: load-time warning for stale supervisor permission rules (permissions.RetiredToolWarning). CI green all platforms; release-please tagged v0.265.0. Local binary rebuilt at 19369b3b; branch deleted local+remote.",
       "created_at": "2026-12-05T20:38:20.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Sub-agent dispatch cost and pipeline-contract fixes. Children: yaah-car (nested delegation cost), yaah-csg (sibling result re-reads), yaah-ehf (no result memoization), yaah-9bq (overlapping speculation all-or-nothing), yaah-awn (nonstandard tool-call dialects), yaah-b56 (supervised_task ErrNoSandbox), yaah-iw4 (nudge middleware), yaah-cga (dormant hooks integration).","design":"","labels":null,"status":"open","title":"EPIC: sub-agent efficiency & orchestration"},"hash":"sha256:e227d8afe1876e38efa36074f60bd27f8dfc6237c57654f070664a2266381679","number":789,"provider":"github","pushed_at":"2026-12-08T04:18:54Z","repo":"goatherdai/yaah"}}
 }

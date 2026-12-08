@@ -11,6 +11,7 @@
   "updated_at": "2026-12-06T21:17:11.858839438Z",
   "closed_at": "2026-12-06T21:17:11.858839438Z",
   "close_reason": "Closed as satisfied (owner call, 2026-12-06): broker Stats() is surfaced at end-of-Run — lifecycle_teardown.go:85 reads broker.Stats() once per Run after the final DoneEvent, at the documented quiescence point, and logBrokerDrops names each subscription that lost events with per-view dropped counts. Delivered as a log line rather than the publishDone span attribute the issue sketched; the counters have exactly one production reader by design. If a span attribute or agent event surface is ever wanted, file a follow-on.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/974",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:11:39.000000000Z",
@@ -18,5 +19,6 @@
       "depends_on_id": "yaah-914",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Follow-up from yaah-8jou.5 (PR #1626): Broker.Stats() per-subscriber delivered/dropped snapshots exist but have no production reader — Dropped()/Delivered() never had one either. Wire the snapshot into the cheapest end-of-Run surface: a span attribute in lifecycle_teardown.go publishDone (which already owns the broker's last act) or a small agent event carrying []SubscriberStats consumed by web/TUI, so 'which view is slow' shows up in traces. doctor is NOT the place (config-time; its broker check is the egress broker).","design":"","labels":null,"status":"closed","title":"Surface broker Stats() at end-of-Run (publishDone span attribute or agent event)"},"hash":"sha256:02eb306f73b1fb55a65e9b065544f4fdf04b8554e9d0c8770d5f148e33994d94","number":974,"provider":"github","pushed_at":"2026-12-08T04:22:19Z","repo":"goatherdai/yaah"}}
 }

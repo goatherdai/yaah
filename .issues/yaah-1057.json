@@ -7,5 +7,7 @@
   "issue_type": "epic",
   "created_at": "2026-11-11T02:19:58.000000000Z",
   "created_by": "buchenberg",
-  "updated_at": "2026-11-18T22:10:29.000000000Z"
+  "updated_at": "2026-11-18T22:10:29.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/786",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Wire-protocol and accounting fixes on the provider boundary. Children: yaah-31j (fallback reasoning-format mismatch), yaah-n7k (json_mode hardcoded), yaah-d9b0 (zero-token usage accounting), yaah-eyh (validators bypass the LLM semaphore), yaah-rza (resume msg conversation_id ignores provider).","design":"","labels":null,"status":"open","title":"EPIC: provider/LLM protocol robustness"},"hash":"sha256:5c31520afe41efdab8415db9d36bf5abf5aed1064109a7f84dd5f6112dfd428d","number":786,"provider":"github","pushed_at":"2026-12-08T04:18:50Z","repo":"goatherdai/yaah"}}
 }

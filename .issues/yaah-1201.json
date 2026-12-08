@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:37.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:14:01.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/912",
   "labels": ["tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/edit.go (executeSingleEdit): the comment says the mapped-back fuzzy match is verified against original content \"to prevent silent corruption when fuzzy match maps to wrong location\", but matched is by construction a substring of content, so strings.Count >= 1 always and the check can only detect duplicated text, never a wrong location — the exact risk the comment names.","design":"","labels":["tool-audit"],"status":"open","title":"edit: fuzzy-match verification check is tautological (its comment promises a guarantee it cannot give)"},"hash":"sha256:4ec8ba2d8607a2ffbe33cf17aea5d350cb2927bc25573e08714e18a9bf7467d9","number":912,"provider":"github","pushed_at":"2026-12-08T04:20:42Z","repo":"goatherdai/yaah"}}
 }

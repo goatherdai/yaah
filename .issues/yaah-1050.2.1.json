@@ -9,6 +9,7 @@
   "created_at": "2026-11-23T06:57:06.000000000Z",
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-11-23T06:57:06.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/773",
   "labels": ["cro","epic","parity","shepherd","workflow"],
   "dependencies": [
     {
@@ -31,5 +32,6 @@
       "text": "Scoping dig (2026-11-30): the gap is TWO layers, not one.\n\nLayer 1 — query surface over EXISTING records (cheap, no engine change): internal/workflow/trace.Record already carries outcome-level facts per dispatch/settle: Result (full report/proposal text), OutputDigest (sha256), Error, Retryable, Files, ChildRunID, DispatchID=\"<node path>#<attempt>\". internal/workflow/store persists them as queryable rows (kind, node_path, attempt, status columns + JSON payload) in the memory DB, idempotent upserts. The ONLY read surface today is `yaah workflow explain --from-trace <run_id>` (cmd/yaah/workflow_trace.go) — single-run render, no grep, no cross-run diff, no agent-facing tool. read_effect_trace / grep_effect_traces / diff_traces at OUTCOME level are mostly store-query + CLI/tool work: diff can join two runs on node path and compare OutputDigest deterministically.\n\nLayer 2 — effect-level granularity (the real substrate gap): the trace stops at the dispatch boundary. Model calls and tool calls INSIDE a dispatch are not in the workflow trace, and the agent-side trace store carries NO dispatch_id/scope_id key (grep of internal/tracestore: zero matches) — so agent-side effects cannot be attributed back to a workflow dispatch even though the envelope reports dispatch_id. This is the SAME missing join key as yaah-1558.2 (subagent spans carry no run_id attribute) and audit recommendation #1 (first-class per-sub-agent effect stream). Stamping run/dispatch identity on sub-agent activity records once serves all three.\n\nConstraints to preserve: trace records are deliberately clock-free (seq-ordered) so two runs of one spec over scripted completions produce identical bytes — any new effect record kind must keep that property; trace is a stdlib-only leaf, exec projects records, never the reverse.\n\nSuggested split: Phase A (outcome-level read/grep/diff over existing rows) is independently deliverable; Phase B (model-call/effect granularity) depends on the dispatch-identity join key shared with yaah-1558.2.",
       "created_at": "2026-11-30T21:57:56.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Paper Appendix F.2.3: read_effect_trace / grep_effect_traces / diff_traces, plus per-example trace dumps. Proposer must inspect prior runs at model-call and effect level, not only metric aggregates. yaah has workflow store/trace but no effect-level query surface. See docs/cooperbench-parity-audit.md scenario B.","design":"","labels":["cro","epic","parity","shepherd","workflow"],"status":"open","title":"Effect-level introspection tools over workflow run traces"},"hash":"sha256:cd77bff4d279182c3cedcfc903065dad48a27a3b57ade3a5c64e9f3f7ce08efc","number":773,"provider":"github","pushed_at":"2026-12-08T04:18:40Z","repo":"goatherdai/yaah"}}
 }

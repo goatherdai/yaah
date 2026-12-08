@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:22.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:16.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/888",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:12:14.000000000Z",
@@ -15,5 +16,6 @@
       "depends_on_id": "yaah-1107",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Umbrella for the remaining ACP client widgets/Selectors surveyed after\nyaah-2kxs. Each item rides along opportunistically; split it into its own\nbead when picked up (close this one when all are done or explicitly dropped).\n\n## Items\n\n1. Terminal widget: tool-call content {\"type\":\"terminal\"} plus the\n   terminal/create|output|kill|release|wait_for_exit RPCs — map the execute\n   and background_process tools to a live client terminal (protocol.go:186\n   notes the variant is not produced yet).\n2. Session state + subagent cards: StateUpdate (running/idle/requires_action)\n   and SubagentUpdate — map the engine's existing SubAgentStart/EndEvent and\n   activity state.\n3. notice variant: toast/banner for escalations and compaction events\n   (EscalationEvent already reaches the View seam).\n4. Compaction widget: compaction_update + compaction_summary_chunk replace\n   the current fallback-to-plain-message behavior (internal/acp/view.go\n   CompactionDoneEvent comment) once the client negotiates the capability.\n5. Incremental plan edits: plan_update / plan_removed instead of full plan\n   replacement on every todo change.\n6. Model/provider picker: providers/list | set | disable +\n   ProviderCurrentConfig — map the SetModel seam on the ACP session\n   interface to client-driven model switching.\n7. Auth button: authMethods + authenticate/logout (AuthMethodTerminal) —\n   expose yaah login/logout OAuth providers as client-driven auth flows\n   (sibling to ElicitationUrlMode in the elicitation bead).\n\n## Acceptance\n\nPer-item when split out. For this umbrella: every item either lands or is\nrecorded as explicitly dropped with a reason.","design":"","labels":null,"status":"open","title":"ACP: remaining client widgets (umbrella) — terminal, state/subagent, notice, compaction, plan_update, providers, auth"},"hash":"sha256:bfddf1371f008b7fca31849497e22199d0baf5b2279a8363d7f72981fa543431","number":888,"provider":"github","pushed_at":"2026-12-08T04:20:21Z","repo":"goatherdai/yaah"}}
 }

@@ -11,6 +11,7 @@
   "updated_at": "2026-12-01T22:58:42.000000000Z",
   "closed_at": "2026-12-01T22:58:42.000000000Z",
   "close_reason": "Landed: PinRule has zero readers/writers anywhere in internal/ (git grep PinRule internal → no matches). The field was removed by the theme-loader restructure in 529c265e (yaah-tjjk #569), verified via git log -S PinRule -- internal/tui/colors.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/968",
   "dependencies": [
     {
       "created_at": "2026-11-29T10:14:28.000000000Z",
@@ -18,5 +19,6 @@
       "depends_on_id": "yaah-1616",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Found by the 2026-11-29 TUI-epic staleness audit (at 06c8c44b, v0.236.0). The post-#522 rounds removed the pin rule's only consumer, but the theme field survived: internal/tui/colors/theme.go declares PinRule (comment \"rule under the sticky prompt pin (yellow)\") and both constructors assign it (#ffff00 dark, #7f6f00 light). A repo-wide grep for PinRule returns ONLY those three lines — definition plus two assignments, zero readers.\n\nWhy it matters: colors.Theme is the documented single color authority, and yaah-1616.3 plans a tui.theme override schema with a drift guard over Theme fields. A dead field there is not inert — it becomes a phantom config key by accident.\n\nScope: delete PinRule from Theme and both constructors. Optional cosmetic rider: internal/tui/view.go buildUI carries the four-line \"Blank seam between the body and the activity line\" comment duplicated verbatim back-to-back — collapse to one.\n\nAcceptance: grep PinRule returns nothing; gofmt/vet/tests green; no behavior change (the field painted nothing).","design":"","labels":null,"status":"closed","title":"tui: remove dead Theme.PinRule field left behind by the pin-rule removal"},"hash":"sha256:05c9b07bca10f3475178c8a6a95cc64b1e8aa8a551c53259cbb553bfd09bc83e","number":968,"provider":"github","pushed_at":"2026-12-08T04:22:02Z","repo":"goatherdai/yaah"}}
 }

@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:17:26.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:59.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/724",
   "labels": ["arch-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-914",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"agent_dispatch.go branches on d.isDelegate at :57-61 (parse), :105-131 (spans + usage folding), :144-156 (start-event fallback), :161-166 (escalation parse), :173-176 (watchdog); admitTool (:96-100) also duplicates approval gating (deliberate, documented). Fix: extract a DispatchObserver seam (start-notify, escalation-parse, usage-fold, watchdog keys) the delegate wiring registers. [audit E6]","design":"","labels":["arch-audit"],"status":"open","title":"Dispatcher hardcodes delegate knowledge (8 isDelegate branches)"},"hash":"sha256:1d58bdec50f002e7e8311ffcdf43a2e66ab0393905155398c8b4863a49c1cf59","number":724,"provider":"github","pushed_at":"2026-12-08T04:17:44Z","repo":"goatherdai/yaah"}}
 }

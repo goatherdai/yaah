@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"reflect"
 	"strings"
@@ -546,11 +547,18 @@ func TestCompactContext_structuredSummary(t *testing.T) {
 		EstimateFactor: 1.3}, State: LoopState{Messages: largeConversation(30)}, Provider: fp,
 		CompactProvider: fp,
 	}
+	// Seed a stale note so the pass-start reset is pinned, not just the
+	// write paths (yaah-qar8): a new pass must clear what the last one
+	// recorded.
+	loop.State.LastCompactionNote = "stale note"
 
 	loop.compactContext(context.Background(), 0.25)
 
 	if len(fp.requests) == 0 {
 		t.Fatal("expected compact provider to be called")
+	}
+	if loop.State.LastCompactionNote != "" {
+		t.Errorf("LastCompactionNote = %q; a pass that produced a summary must record none (yaah-qar8)", loop.State.LastCompactionNote)
 	}
 	prompt := fp.requests[0].Messages[0].Content
 	for _, want := range []string{"## Goal", "## Progress", "## Key Decisions", "## Next Steps", "## Relevant Files"} {
@@ -1264,8 +1272,46 @@ func TestForceCompact_ReportsSummaryAndMethod(t *testing.T) {
 	if !strings.Contains(res.Summary, "SUMMARY of earlier conversation") {
 		t.Errorf("Summary = %q, want the produced summary", res.Summary)
 	}
+	if res.IneffectiveNote != "" {
+		t.Errorf("IneffectiveNote = %q; an effective pass carries none", res.IneffectiveNote)
+	}
 	if len(loop.State.Messages) >= 41 {
 		t.Errorf("compaction did not reduce the conversation: %d messages", len(loop.State.Messages))
+	}
+}
+
+// TestForceCompact_ReportsIneffectiveNote pins yaah-qar8: a manual pass
+// whose summarizer failed reports the pass's own note in
+// CompactionResult.IneffectiveNote — with an empty summary that note IS
+// the honest done-line the :compact command prints.
+func TestForceCompact_ReportsIneffectiveNote(t *testing.T) {
+	loop := &Loop{
+		Config: LoopConfig{
+			SystemPrompt:  "test prompt",
+			ContextWindow: 4000,
+			CompactModel:  "test",
+		},
+		Provider:        &fakeProvider{},
+		Registry:        tools.NewRegistry(),
+		CompactProvider: &fakeProvider{maxFails: 100, failErr: errors.New("summarizer down")},
+	}
+	loop.State.Messages = []types.Message{types.SystemMsg("test prompt")}
+	for i := 0; i < 20; i++ {
+		loop.State.Messages = append(loop.State.Messages,
+			types.UserMsg("message "+strings.Repeat("x", 400)),
+			types.AssistantMsg("response "+strings.Repeat("y", 400), nil))
+	}
+
+	res := loop.ForceCompact(context.Background(), 0.0)
+
+	if res.Method != "trim" {
+		t.Errorf("Method = %q, want %q", res.Method, "trim")
+	}
+	if res.Summary != "" {
+		t.Errorf("Summary = %q, want empty on the trim fallback", res.Summary)
+	}
+	if !strings.Contains(res.IneffectiveNote, "old messages trimmed") {
+		t.Errorf("IneffectiveNote = %q, want the trim fallback's own note", res.IneffectiveNote)
 	}
 }
 
@@ -1313,6 +1359,9 @@ func TestCompactContext_emptyOldFitsTail(t *testing.T) {
 	}
 	if loop.State.IneffectiveCompactions != 1 {
 		t.Errorf("IneffectiveCompactions = %d; want 1 (no-op pass must book)", loop.State.IneffectiveCompactions)
+	}
+	if loop.State.LastCompactionNote != "nothing to summarize — conversation fits the preserve budget" {
+		t.Errorf("LastCompactionNote = %q; want the skipped pass's own note (yaah-qar8)", loop.State.LastCompactionNote)
 	}
 }
 

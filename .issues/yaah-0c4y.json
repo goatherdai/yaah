@@ -11,6 +11,7 @@
   "updated_at": "2026-12-01T01:49:05.000000000Z",
   "closed_at": "2026-12-01T01:49:05.000000000Z",
   "close_reason": "Completed — all 14 themes ported from upstream palettes, audited, validated; PR #600 opened",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/715",
   "comments": [
     {
       "id": "a4e56cf6-f75e-5eef-a139-bad0b02d6bb6",
@@ -18,5 +19,6 @@
       "text": "All three tiers ported and shipped as PR #600 (https://github.com/goatherdai/yaah/pull/600). 14 themes: catppuccin frappe/macchiato + gruvbox light (T1); one dark, rose-pine main/moon/dawn, palenight, ayu dark/mirage (T2); kanagawa, everforest, solarized dark/light (T3). All palettes fetched from upstream sources (catppuccin/palette.json, iTerm2-Color-Schemes plist decodes, gruvbox.vim, solarized.vim, kanagawa colors.lua, everforest palette.md, whizkydee palenight.json, one-dark-syntax.less HSL resolution). Full-surface ports (26 root keys incl. tool_colors x71 + role_colors x11); dim-on-surround audited 2.18-3.74:1 across all 14; loader validates all 23 shipped themes; go test ./... green (10,909). PR is stacked on #597 (yaah-b2sg) since the workspace builds on it; diff auto-narrows after that merges.",
       "created_at": "2026-12-01T01:48:56.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Port 14 popular themes in three tiers, following the synthwave port method (upstream palette fetch, full-surface structure per themes/tokyo-night.yml, contrast audit dim>=2:1 on surround, TestShippedThemeFilesLoad green, README rows). Tier 1: catppuccin-frappe, catppuccin-macchiato, gruvbox-light. Tier 2: one-dark, solarized-dark, solarized-light. Tier 3: rose-pine (main/moon/dawn), palenight, ayu-dark, ayu-mirage, kanagawa, everforest.","design":"","labels":null,"status":"closed","title":"Port popular theme batch (tiers 1-3): catppuccin frappe/macchiato, gruvbox-light, one-dark, solarized x2, rose-pine x3, palenight, ayu x2, kanagawa, everforest"},"hash":"sha256:7214113e0248425f19b718221496ff578295025a7fd240711e66bd6b24ab194b","number":715,"provider":"github","pushed_at":"2026-12-08T04:17:21Z","repo":"goatherdai/yaah"}}
 }

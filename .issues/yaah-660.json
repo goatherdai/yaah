@@ -9,6 +9,7 @@
   "created_by": "buchenberg",
   "updated_at": "2026-11-23T04:57:19.000000000Z",
   "closed_at": "2026-11-23T04:57:19.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1045",
   "labels": ["doc-audit"],
   "dependencies": [
     {
@@ -17,5 +18,6 @@
       "depends_on_id": "yaah-1170",
       "type": "duplicates"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"The HostOnlyTool doc (2 of 3 vs hostOnly() declaring 3), the pipeline-order list (9 of 11), the leaf-tool counts, and the package-tree claims drift because prose restates code. Add parity tests deriving these from code (hostOnly() declarations, defaultPipelineNames, ls internal/) in the doc_parity style — or make the prose point at the code and drop the enumerations. Repeated anti-pattern from the 2026-06 audit: the same fact stated in prose and in a table in one doc (shepherd-parity version pair) also drifts — prefer one machine-checked source.\n\n**Epic:** https://github.com/buchenberg/yaah/issues/642 (bead `yaah-lfa6`)\n\n---\n*Mirror of bead `yaah-lfa6.3` from the yaah tracker (bd/Dolt, `bd show yaah-lfa6.3`). The tracker is authoritative; this issue mirrors it. Priority: 3.*","design":"","labels":["doc-audit"],"status":"closed","title":"[yaah-lfa6.3] Derive prose inventories from code in tests"},"hash":"sha256:58625df24c241153a3dac143a2bb47a445f961d89ef94e299b3b13a76a485b20","number":1045,"provider":"github","pushed_at":"2026-12-08T04:24:48Z","repo":"goatherdai/yaah"}}
 }

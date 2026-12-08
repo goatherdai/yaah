@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:20:18.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:05.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/824",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/json_query.go (deleteJSONPath, single-part branch): deleting an array index does v[idx] = nil with the comment \"replace with zero value - cannot shrink array\", then returns \"Deleted <path>\". The array keeps its length with a null slot while the tool and json_query.md (\"action delete to remove\") both claim removal, so a model that re-reads the length sees a silently different shape than it reported.","design":"","labels":["silent-failure","tool-audit"],"status":"open","title":"json_query delete of an array element claims removal but leaves null"},"hash":"sha256:86a29aa038300d2e0c4ad1483d359795985d7aa4c7b42558a39625ba6e7e61ea","number":824,"provider":"github","pushed_at":"2026-12-08T04:19:24Z","repo":"goatherdai/yaah"}}
 }

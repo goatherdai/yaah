@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:56.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:09:44.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/933",
   "labels": ["conflict","orchestration","settlement","subagent"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1015",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"# Decision: preventive dispatch path claims\n\nDeferred until the conflict model and resolution workflow have real usage data.\n\nThe model often does not know its write set before running, so up-front path\nclaims can create false confidence. Only consider prevention if repeated\noverlaps justify it.\n\nDecide whether to add:\n- optional `delegate` write-path hints/claims;\n- a scheduler that delays or rejects overlapping claims;\n- role-level path ownership;\n- nothing (keep visibility + resolution as the control).\n\nAcceptance: decision grounded in observed conflict rates/paths; if adopted,\ndefine how claims are declared, validated, released, and reconciled with actual\nchanges; if declined, record why.","design":"","labels":["conflict","orchestration","settlement","subagent"],"status":"open","title":"decision: preventive dispatch path claims for parallel sub-agents"},"hash":"sha256:627d7656f4067776147d62f225af2ac1b87c1e0926d952276d2703b4e232d967","number":933,"provider":"github","pushed_at":"2026-12-08T04:20:56Z","repo":"goatherdai/yaah"}}
 }

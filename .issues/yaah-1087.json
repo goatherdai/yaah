@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:20:15.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:07.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/818",
   "labels": ["doc-drift","tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/bisect.go:37-39: the test_cmd schema description promises \"Can also be used with good/bad to run one step\", but doMark (~:184) ignores the argument (the code comment admits it was never implemented). A model that supplies test_cmd with good gets a plain mark with no test run and no indication the argument was dropped — it can conclude a fix candidate is good when nothing was tested.","design":"","labels":["doc-drift","tool-audit"],"status":"open","title":"bisect schema advertises test_cmd for good/bad but doMark silently drops it"},"hash":"sha256:aadf999a6e816ad10293532f149b9e7c8bb2146494bccbcf2871f378b0002345","number":818,"provider":"github","pushed_at":"2026-12-08T04:19:20Z","repo":"goatherdai/yaah"}}
 }

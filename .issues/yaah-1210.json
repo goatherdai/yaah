@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:42.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:12:55.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/921",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:11:49.000000000Z",
@@ -15,5 +16,6 @@
       "depends_on_id": "yaah-1107",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Three fidelity nits: (1) session/list and session/delete return -32601 'method not found' when their callback is unwired (server.go:626-629, 797-803) - the METHOD exists; use a clearer code/message so clients do not infer the method is unknown; (2) JSON-RPC batch arrays (a [...] line) fail to unmarshal into Message and yield -32700 with id:null (server.go:1007-1012) - either support batches or return -32600 with a clear message; (3) the toolKind name table (approval.go:38-63) drifts: patch/replace land in 'other' while edit is KindEdit, todowrite/plan map to KindThink though they write - derive the kind from the tool registry instead of a hardcoded list. Acceptance: tests pin each behaviour; kind mapping matches tool semantics.","design":"","labels":null,"status":"open","title":"ACP wire fidelity: wrong error code for unwired list/delete, JSON-RPC batches crash-parse, toolKind table drift"},"hash":"sha256:4b7d05931bab4042b5dcdaf4c5516c1809c2d314b4a502931b8cd457dc22df8d","number":921,"provider":"github","pushed_at":"2026-12-08T04:20:47Z","repo":"goatherdai/yaah"}}
 }

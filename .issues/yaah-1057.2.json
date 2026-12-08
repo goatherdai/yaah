@@ -9,6 +9,7 @@
   "created_at": "2026-11-29T23:22:31.000000000Z",
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-11-29T23:22:31.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/788",
   "labels": ["cost","docs","observability","signoz"],
   "dependencies": [
     {
@@ -23,5 +24,6 @@
       "depends_on_id": "yaah-inm8",
       "type": "discovered-from"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"# Problem\n\nSigNoz carries gen_ai token attributes but has **no pricing rules** in this\nworkspace, so AI cost is either absent or derived from a number nobody can\nconvert to USD. Cost cards must be honest: real USD with rules, or \"cost\nunavailable\".\n\n# Evidence\n\n- `signoz_get_ai_pricing` (view=rules) returns `total: 0` — no rules.\n- Models actually routed in the audit window: `deepseek-flash` (~624 calls),\n  `qwen4-max` (~132), `deepseek-v4-pro` (1). Token volumes: ~85.6 M input /\n  667 k output / 83 M cache-read (provider spans).\n- `trace.estimated_total_cost` still sums to `236,784,800` in stored units —\n  meaningless without rules. Do not surface it as USD.\n\n# Task\n\n1. Add per-model pricing in SigNoz (AI Observability → Model pricing):\n   input, output, and cache-read (plus cache-write where the provider bills\n   it) for every model yaah routes to, not only the three above.\n2. Record where prices live: SigNoz workspace configuration, **not** the repo.\n   Add a short note to the observability docs page (nearest existing doc; if\n   none, `docs/observability.md`) naming the tab, the price unit, and the\n   fact that prices are stamped at ingest.\n3. If a provider's price cannot be supplied, make the dashboard/alert show\n   **\"cost unavailable\"** instead of `0` or a raw sum. A fake $0 is worse\n   than blank.\n4. Decide whether `providers/catalog` should export per-model prices as the\n   single source (would let docs and dashboards agree); if yes, file a\n   follow-up rather than expanding this bead.\n\n# Acceptance\n\n- Pricing rules exist for every model in the catalog that yaah actively\n  routes to, or each exception is documented in the note.\n- A spot-check trace shows a plausible USD cost; recompute the audit window's\n  total and compare it with the token totals from the sibling dedupe bead.\n- The note states that historical spans keep the cost stamped at ingest (no\n  retroactive fix without re-ingest).\n\n# Notes\n\nThis is mostly workspace/config + docs. No repo code change is required unless\nwe choose catalog-exported pricing.\n","design":"","labels":["cost","docs","observability","signoz"],"status":"open","title":"Configure SigNoz AI pricing rules (or show cost unavailable) for every routed model"},"hash":"sha256:c27f045b4290e740b7ae11939a2397d4ad0377fd7bf9beb1edd445857fcd1d50","number":788,"provider":"github","pushed_at":"2026-12-08T04:18:51Z","repo":"goatherdai/yaah"}}
 }

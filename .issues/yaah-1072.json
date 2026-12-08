@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:20:06.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:19.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/803",
   "labels": ["tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-890",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/retained.go:96 keeps retainedProposals in a process-global map and ProposalTool is instantiated with no session field (wiring.go:835), so under yaah web/acp-serve a session can list, show, select or discard ANOTHER session proposal (show prints its diff). list also returns bare prose (\"No open proposals.\") while show/settle return JSON envelopes, so \"no proposals\" is indistinguishable from a parse failure.","design":"","labels":["tool-audit"],"status":"open","title":"proposal list uses a process-global registry — cross-session leakage under web/acp-serve, prose output for list"},"hash":"sha256:e3a65ce28b26e83539363f0a51760776a5974f01c5908831c6b611092c36f013","number":803,"provider":"github","pushed_at":"2026-12-08T04:19:08Z","repo":"goatherdai/yaah"}}
 }

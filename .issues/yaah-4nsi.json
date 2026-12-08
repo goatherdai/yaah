@@ -13,6 +13,7 @@
   "started_at": "2026-12-05T20:51:20.000000000Z",
   "closed_at": "2026-12-05T22:24:59.000000000Z",
   "close_reason": "Shipped in PR #673, squash-merged 1b45242d (owner-authorized). Tool trace declarations written at call start; captures at return; unpaired = no-result across all consumers. Internal review 3M+6L + Robin r1 1M+1L + r2 2M+1L all fixed within budget. CI green all platforms; staticcheck ./... and -race clean. Branch deleted, binary rebuilt.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1016",
   "labels": ["follow-up","parity","shepherd","supervision"],
   "dependencies": [
     {
@@ -53,5 +54,6 @@
       "text": "PR #673 merge-ready at 667a857b: CI all green (macOS 4m36s / Ubuntu 4m48s / Windows 9m18s), MERGEABLE. Robin r1 (1M+1L: supervisor-policy-design/architecture doc truth, types.ToolSchemaRefPrefix single home) fixed in e70d32d0; Robin r2 (2M+1L: 2s-bounded DeclareTool append, lost-write-capture conservative warn via nil-safe CaptureLost seam → service.NoteLostCapture synthetic capture_lost event, args/cmd reserved keys) fixed in 667a857b. 2-round budget exhausted, no r3 per policy. Host gates: build/vet/gofmt/staticcheck ./... clean; -race green pipeline/supervision/runner/cmd-yaah. MERGE HELD: authorization question returned no user answer (defaulted option is not consent). Awaiting explicit owner authorization, then squash-merge + branch deletion + binary rebuild + close this bead.",
       "created_at": "2026-12-05T22:11:00.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"Gregory Buchenberger","description":"The trace middleware appends a tool call's declaration and capture together, only after the call returns (internal/agent/pipeline/trace.go); ToolCallDigest.Paired already models an unpaired declaration. Writing the declaration when the call starts closes audit gap #1 at the trace level (docs/cooperbench-parity-audit.md ranks it highest). Every trace consumer must then tolerate declarations without a result (in flight, cancelled, crashed). Read why the pair is written together before changing it.\n\nIn-flight visibility for the policy does not depend on this: it is an in-memory table fed by events.ToolStartEvent (yaah-1050.1.4, child 1).","design":"","labels":["follow-up","parity","shepherd","supervision"],"status":"closed","title":"Supervisor policy follow-up: write tool declarations to the trace at start (intent before outcome)"},"hash":"sha256:dcea1adf5847e37a18d2725ed7a4d954658360f1cb3cf7f38c2d38158c6b6cf8","number":1016,"provider":"github","pushed_at":"2026-12-08T04:23:53Z","repo":"goatherdai/yaah"}}
 }

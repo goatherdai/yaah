@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:21:57.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:36.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/855",
   "labels": ["frameworks","parity","shepherd"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1020",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Source: usage-report addendum §8.\n\nThe conflict taxonomy is precomputed, but `apply`/`select` have no dry-run, so a drifted tree is committed blind.\n\n## Ask\n\nA preview that reports the merge plan — paths that land, which strategy applies (`select` fast-forward vs path-disjoint `apply` vs `three_way`), and which paths fail closed — without writing the parent or consuming the output. Reuse the existing analysis; keep it read-only.\n\n## Acceptance\n\n- Preview returns the same classification `apply` would act on.\n- Nothing is written or consumed; the proposal stays open.\n- Tests: clean tree, drifted tree, conflicting tree.","design":"","labels":["frameworks","parity","shepherd"],"status":"open","title":"feat(proposal): apply dry-run / merge-plan preview"},"hash":"sha256:80831db6957aad0490694620fc2b8bc41c47481e0d2d256af837ad48953d2b9d","number":855,"provider":"github","pushed_at":"2026-12-08T04:19:51Z","repo":"goatherdai/yaah"}}
 }

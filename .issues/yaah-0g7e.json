@@ -9,6 +9,7 @@
   "created_at": "2026-11-28T07:52:11.000000000Z",
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-11-28T07:52:11.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/717",
   "dependencies": [
     {
       "created_at": "2026-11-28T07:52:49.000000000Z",
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-2s41",
       "type": "related"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Measured in ~/.yaah/trace.db on 2026-11-28: 94,057 path_entries, 94,037 contexts, 94,037 append_intents, 93,356 records, 89,635 record_edges, 430 named_blobs. The tables that exist to bound that growth are empty: evicted_paths = 0, checkpoint_snapshots = 0, materialization_intents = 0. So the store grows monotonically with no reclamation, which is the whole of the 633 MB (state.db, by contrast, is 120 MB with 10,433 messages).\n\nWork: find the intended owner of eviction (internal/tracestore seam vs. internal/janitor lifecycle vs. the goatherd-kernel StoreConfig) and wire it for closed sessions: checkpoint a session's path once it is idle/closed, then evict behind it; keep named_blobs referenced by evicted records honest; keep `yaah traces` and recovery readable for retained windows. Report both the reclaimed size and what a closed session can still answer afterwards.\n\nDo not \"fix\" this by deleting trace.db — it is the only authoritative record of what happened and the substrate yaah-XXXX would promote. Deletion masks the missing GC and returns in months.\n\nOpen question to settle first: does the kernel own this policy (making it an upstream change) or does yaah's configured backend own it?","design":"","labels":null,"status":"open","title":"trace: eviction + checkpoint machinery is modelled and never invoked (0 rows, trace.db at 633 MB)"},"hash":"sha256:118789c319481fc37b5bf3665fa6bcb3fdcd5266af8c9dcf0afbd9b474d7d8af","number":717,"provider":"github","pushed_at":"2026-12-08T04:17:27Z","repo":"goatherdai/yaah"}}
 }

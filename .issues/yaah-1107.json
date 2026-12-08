@@ -7,5 +7,7 @@
   "issue_type": "epic",
   "created_at": "2026-11-11T02:21:26.000000000Z",
   "created_by": "buchenberg",
-  "updated_at": "2026-11-18T22:09:56.000000000Z"
+  "updated_at": "2026-11-18T22:09:56.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/837",
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Epic tracking every gap from the 2026-10 ACP richness audit (yaah acp-serve vs ACP v1 spec + Zed agent_servers). yaah's ACP backbone (session lifecycle, prompt turns, permission bridge, replay, config-option model picker) is spec-conformant; the gaps are outbound RICHNESS (everything degrades to plain text chunks) plus unimplemented agent->client methods and unclaimed capabilities. Children cover: P0 - diff content blocks on tool calls, allow_always/reject_always permission options, elicitation for questions, real usage_update; P1 - compaction updates, structured sub-agents/escalations, available_commands_update, mode/config-option modeling; P2 - fs/* and terminal/* bridges, auth.logout + terminal-typed auth + capability promotion; plus wire-fidelity nits and doc drift. Do NOT port ModelList ctrl (config options cover it), expose budget internals, un-ignore DoneEvent, or touch stdout purity. Note: ACP v2 (draft; Zed dual-stack behind flag) REMOVES fs/*, terminal/*, session/set_mode, session/load, tool_call - v1-targeted work needs a v2 tracking note.","design":"","labels":null,"status":"open","title":"ACP v1 Tier 3: rich Zed surface (2026-10 audit follow-ups)"},"hash":"sha256:077be5b4894fa629a35ad08b2a11533264e043f2973dd811205405c8bfbff85d","number":837,"provider":"github","pushed_at":"2026-12-08T04:19:35Z","repo":"goatherdai/yaah"}}
 }

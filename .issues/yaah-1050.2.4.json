@@ -9,6 +9,7 @@
   "created_at": "2026-11-23T06:57:08.000000000Z",
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-11-23T06:57:08.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/776",
   "labels": ["cro","epic","parity","shepherd","workflow"],
   "dependencies": [
     {
@@ -23,5 +24,6 @@
       "depends_on_id": "yaah-1050.2.3",
       "type": "blocks"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Host-side gates from Appendix F.2.5: cite prior runs, no unexplained near-duplicate mechanisms, verbalised-sampling floor; plus improve/protect/invariant example sets with score-lift/regression thresholds. Only survivors reach full dev evaluation. Prevents proposer self-grading.","design":"","labels":["cro","epic","parity","shepherd","workflow"],"status":"open","title":"Reflection contract and targeted-eval gates for CRO candidates"},"hash":"sha256:21dbaa12f07fbac131fa664da16bfaba444c26d4df60d68aa453a50d6cf6893f","number":776,"provider":"github","pushed_at":"2026-12-08T04:30:29Z","repo":"goatherdai/yaah"}}
 }

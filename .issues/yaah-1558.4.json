@@ -11,6 +11,7 @@
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-12-05T22:46:31.000000000Z",
   "closed_at": "2026-12-05T22:46:31.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/946",
   "labels": ["architecture","orchestration","review","settlement","workflow","workflow-dsl"],
   "dependencies": [
     {
@@ -33,5 +34,6 @@
       "text": "Delivered in this worktree: registered review_clear assert in internal/workflow/assert (string args + severity ranking + fenced-payload/nested-output reading, fail-closed), unit tests, TestGateReviewClearAgreement host routing test, and the shipped panel now uses a deterministic gate instead of branching on the model verdict. Live runs bug-probe-2 (gate fail) and review-panel-e2e-4 (gate pass) confirm both arms. Docs: workflows.md registered assert list, code-review-policy.md declarative gate section. Threshold and agreement values remain an inference to calibrate on yaah data; measurement stays in yaah-dzut.",
       "created_at": "2026-12-05T22:46:31.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"Spec fields validate; a host test covers an error finding raised by one pass being non-blocking versus two passes blocking; docs/workflows.md and docs/code-review-policy.md updated.","assignee":"","description":"The review panel encodes two review rules only in the meta-reviewer prompt: error blocks, and a blocking finding should be raised by at least two independent passes. Make them declarative so they can be validated and audited: a gate/judge or assert over a structured findings list, with severity_threshold and agreement_required as spec fields. Motivation: SWR-Bench found only 27-36 shared change-actions across independent passes; Jain et al. measured TPR above 96 percent but TNR below 25 percent for single LLM judges, with minority veto beating majority voting; the WirelessCar field study ties false positives to alert fatigue. The rule should be enforced by validator/scheduler rather than prompt wording.","design":"","labels":["architecture","orchestration","review","settlement","workflow","workflow-dsl"],"status":"closed","title":"workflow DSL: first-class severity and agreement gate for review panels"},"hash":"sha256:563987e2eb16bc43549aa39db667afb8f0e60d3db551ed9bca6849327930e4e6","number":946,"provider":"github","pushed_at":"2026-12-08T04:21:18Z","repo":"goatherdai/yaah"}}
 }

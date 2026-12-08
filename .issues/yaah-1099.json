@@ -9,6 +9,7 @@
   "created_at": "2026-11-11T02:20:21.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-22T22:16:26.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/830",
   "labels": ["modularization"],
   "dependencies": [
     {
@@ -17,5 +18,6 @@
       "depends_on_id": "yaah-914.1",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"web.go (716 lines, 5 concerns, //go:embed web at :34 with 242KB of assets) and serve*.go live in package yaah where any surface can reach into siblings internals (e.g. web.go:313 type-asserts qt.(*tools.QuestionTool) on the session registry). Target shape already exists in-repo: internal/acp uses SessionFactory plus injectable callbacks (acp/server.go:88-145) with adapters kept in the composition root. Move web to internal/web and serve to an internal mcp-serve package, splitting web.go along its existing cuts (cmd/auth/handlers). Keep one binary; embed paths are package-relative so assets move verbatim.","design":"","labels":["modularization"],"status":"open","title":"refactor: move web and serve surfaces out of cmd/yaah composition root"},"hash":"sha256:ce738d3a3459b26b56bbc347f0e87d3d787eaa21ab7b3eaaa8bcbd0499dad14a","number":830,"provider":"github","pushed_at":"2026-12-08T04:19:30Z","repo":"goatherdai/yaah"}}
 }

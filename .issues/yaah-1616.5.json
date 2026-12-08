@@ -13,6 +13,7 @@
   "started_at": "2026-12-02T05:24:33.000000000Z",
   "closed_at": "2026-12-02T06:10:03.000000000Z",
   "close_reason": "Merged as PR #631 (squash 5d493665). Store.Add/Update/UpdateContent removed (zero production callers, only live mutation is Replace via todowrite); their three tests removed and TestTodoStore_Format's fixture rebuilt through Replace. components/todo Item wrapper removed and Build retyped to []todo.Item — the bead audit's claim that Build was unused was WRONG (live at internal/tui/view.go:106, Tasks pane construction), kept with a doc comment; Store.Format also live (wiring_stages.go:689), kept. Robin r1 (Low): Replace discarded SaveTodos errors — fixed: Replace returns the error, todowrite surfaces it with the resume warning, memory-first semantics documented and pinned (TestTodoStore_ReplaceSurfacesSaveError, TestTodoWriteTool_ExecuteSurfacesSaveError). Robin r2 (Medium): failed save skipped OnWrite leaving the pane stale — fixed (publish before the error return, pinned in the tool test); Low doc nit fixed (only caller-supplied-items path, not only mutation); one suggestion (defensive slice copy) rejected with evidence (sole caller builds a fresh slice per call). Both rounds within the 2-review budget; all 4 threads resolved with owner replies. CI green on ubuntu/macos/windows (one windows TestBackgroundJobs_PersistedCap flake in internal/jobs on the first head, pre-existing and untouched, did not recur). Local gates: gofmt/vet/staticcheck clean, go test ./... green, -race green on internal/todo + internal/tools.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/969",
   "dependencies": [
     {
       "created_at": "2026-11-29T10:14:30.000000000Z",
@@ -26,5 +27,6 @@
       "depends_on_id": "yaah-dax8",
       "type": "related"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"Gregory Buchenberger","description":"Found by the 2026-11-29 TUI-epic staleness audit (at 06c8c44b, v0.236.0) while re-verifying yaah-dax8. Dead code in the todo subsystem: internal/todo/todo.go Store.Add, Store.Update, Store.UpdateContent have zero callers (the only live mutation is Store.Replace via the todowrite tool); components/todo.Build and its Item wrapper are unused (the live render path is todoview.FormatList from internal/tui/control.go renderTodoPane).\n\nAcceptance: the dead methods/wrapper removed; gofmt/vet/tests green. Coordinate with yaah-dax8 (session-scoped persistence will touch this store — do not remove anything that bead's design needs; Replace/Load/Save stay).","design":"","labels":null,"status":"closed","title":"todo: remove dead Store.Add/Update/UpdateContent and unused components/todo.Build"},"hash":"sha256:bafaea7c28af34836c37b5403ab04d0f570624254c6c974f63a45e936866783a","number":969,"provider":"github","pushed_at":"2026-12-08T04:22:04Z","repo":"goatherdai/yaah"}}
 }

@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:43.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:12:54.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/923",
   "labels": ["acp","docs","security"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1107",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Registration forces yaah to stop being SILENT about how it authenticates. Document the credential story that the registry entry will advertise.\n\nCover:\n- The authMethods yaah declares (from yaah-aon) and what each one means to a client that supports ACP auth.\n- Provider credential env vars (OPENAI_API_KEY, ANTHROPIC_API_KEY, ...) and precedence vs providers.json.\n- What 'authenticate' does and does not validate (no network call on declaration).\n- Explicitly state that the agent's security posture (session/request_permission approval bridge, tool-kind classification, sandbox/egress layers) is NOT surfaced through ACP and is configured yaah-side.\n\nThis overlaps yaah-yq1 (rewrite ACP docs: acp_cmd.go help, docs/features.md, README.md, dev-loop SKILL.md handshake example). Coordinate rather than duplicate — this bead owns the auth/credential section specifically.","design":"","labels":["acp","docs","security"],"status":"open","title":"docs: ACP credential/auth-method story (authMethods, authenticate, provider env vars)"},"hash":"sha256:700ef1e7136ae7383f3186c13448f1bd3da0d3dbdd9a3380761b6dac72310f9b","number":923,"provider":"github","pushed_at":"2026-12-08T04:20:49Z","repo":"goatherdai/yaah"}}
 }

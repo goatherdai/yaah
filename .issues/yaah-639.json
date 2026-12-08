@@ -10,5 +10,7 @@
   "updated_at": "2026-11-23T04:57:29.000000000Z",
   "closed_at": "2026-11-23T04:57:29.000000000Z",
   "close_reason": "superseded: container-lane prompt parity re-filed as yaah-1026..1030",
-  "labels": ["doc-audit"]
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1023",
+  "labels": ["doc-audit"],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Model-facing prompts in internal/prompts/ describe only the worktree proposal lane. The container lane (GitDelta manifest at seal, world destroyed at seal, durable .yaah/proposals/<id>/ rehydration, whole-path post-image apply) is undocumented or contradicted, so the model reasons about a version behind the code. Found by the 2026-06 doc/comment audit (6 reviewers, ~55 distinct findings).\n\n**Epic** — 5 open child beads.\n\n---\n*Mirror of bead `yaah-c3z3` from the yaah tracker (bd/Dolt, `bd show yaah-c3z3`). The tracker is authoritative; this issue mirrors it. Priority: 1.*","design":"","labels":["doc-audit"],"status":"closed","title":"[yaah-c3z3] Container-lane prompt parity"},"hash":"sha256:d9566f91f0e4132b48adb1b3cca17dc1b8a3fd34c1eb4f018c8a64bcd4fc05db","number":1023,"provider":"github","pushed_at":"2026-12-08T04:24:07Z","repo":"goatherdai/yaah"}}
 }

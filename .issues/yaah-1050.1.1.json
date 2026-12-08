@@ -13,6 +13,7 @@
   "started_at": "2026-11-23T17:40:26.000000000Z",
   "closed_at": "2026-11-23T18:45:20.000000000Z",
   "close_reason": "Read-only increment merged in PR #389 (d880f684), released v0.207.0. Supervisor snapshot API + registry join + per-owner ordinal cursor + zero-inflation-by-construction; bot review findings triaged (3 fixed, 1 declined with evidence). Pre-execution intent and 5s cadence deferred to later increments.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/767",
   "labels": ["bench","epic","parity","shepherd","supervision"],
   "dependencies": [
     {
@@ -29,5 +30,6 @@
       "text": "First, read-only increment implemented and opened as PR #389 (feat/effect-snapshot, commit 312fb4bf).\n\n- supervisionapi: AgentSnapshot/Snapshot/SnapshotSource vocabulary; internal/tools stays decoupled.\n- Registry.Run gains optional role/workdir/startedAt; Entries() + bounded RecentlyFinished() tail; Registration carries no channels so a snapshot cannot steer. task_runner.go populates metadata at the one register site.\n- New supervision.Snapshotter joins the registry with the session's already-open trace store; pairs declarations with captures via CausedByIDs[0]; caps agents(50)/trail(25)/files(12)/strings(160B); uses kernel per-owner ordinal as Through; never errors (failed read -> agent Note). Holds no agent handle, so non-perturbation (Appendix C.5) is structural.\n- supervisor status gains a `snapshot` action + port; wiring injects nil-safe. events.go documents the deliberate partial reversal (broker still has no per-event seq numbers; cursor is the kernel ordinal).\n- Modified-file set from explicit mutating-tool args only (write/edit/append/patch/delete); shell writes deliberately not guessed. Pre-execution intent and the 5s ticker deferred to later increments.\n- Gates: gofmt, go vet, staticcheck clean; go test ./... = 84 packages pass.",
       "created_at": "2026-11-23T17:53:13.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"Gregory Buchenberger","description":"Prerequisite for CooperBench parity. Per-sub-agent immutable effect stream with intent/outcome separation and a cursor, plus a compact batched supervisor snapshot (trailing tool calls, modified-file set, error counts, last action/age). Must be non-perturbing: worker context byte-identical with and without a subscriber (paper Appendix C.5). See docs/cooperbench-parity-audit.md gap #1.","design":"","labels":["bench","epic","parity","shepherd","supervision"],"status":"closed","title":"Effect stream: typed intent/outcome records, cursor, and batched supervisor snapshot"},"hash":"sha256:19e98515d2680e0b4aa6dda82fb9b1b8723f31cde031197c7e051922c94e48c2","number":767,"provider":"github","pushed_at":"2026-12-08T04:18:27Z","repo":"goatherdai/yaah"}}
 }

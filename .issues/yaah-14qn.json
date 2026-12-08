@@ -15,6 +15,7 @@
   "started_at": "2026-11-29T20:00:14.000000000Z",
   "closed_at": "2026-11-29T20:15:23.000000000Z",
   "close_reason": "Added internal/termcolor as the single ANSI decision (NO_COLOR, TTY, FORCE_COLOR/CLICOLOR_FORCE). Wired cmd colour helpers, banner, doctor, REPL and stderr call sites; piped sessions list test asserts no ESC bytes.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/940",
   "labels": ["cli","ergonomics","harness"],
   "dependencies": [
     {
@@ -23,5 +24,6 @@
       "depends_on_id": "yaah-waxn",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"1. When stdout is not a terminal, no CLI command emits ANSI colour; the decision is made at ONE shared point (cmd colour helpers, banner, doctor), not three independent NO_COLOR reads.\n2. `NO_COLOR` (set, non-empty) still forces colour off; if a force-on escape hatch (FORCE_COLOR / CLICOLOR_FORCE) is added, it is documented.\n3. Colour written to stderr follows the same rule evaluated on stderr.\n4. A test pipes `sessions list` output and asserts it contains no ESC (0x1b) bytes; a unit test covers the helper's three outcomes (tty, pipe, NO_COLOR).","assignee":"Gregory Buchenberger","description":"REPRO (v0.220.3, Linux): `yaah sessions list | cat -v` prints `^[[1m` / `^[[2m` ... on every row when stdout is a pipe. `NO_COLOR=1 yaah sessions list` is clean - the env var is the only off switch; nothing checks whether stdout is a terminal (`git grep -nE 'IsTerminal|isatty' -- '*.go'` -> no hits).\n\nWHERE: cmd/yaah/color.go - `Bold`/`Dim` test only `os.Getenv(\"NO_COLOR\")`. Callers (17 files): sessions.go, sessions_show.go, memory.go, mcp.go, skill.go, serve.go, serve_tools.go, web.go, update.go, compact_cmd.go, acp_cmd.go, goat.go, persona_cmd.go, resume_picker.go, root_cmd.go, view_terminal.go, repl_loop.go. Two more independent NO_COLOR-only checks: internal/banner/banner.go:172 and internal/doctor/checks.go:40-41 (`doctorUseColor`).\n\nIMPACT: agents, CI and scripts that shell out to yaah get escape-polluted captures - wasted tokens, brittle greps - and must know to set NO_COLOR per command. Found while a yaah session ran `yaah sessions list` from the bash tool (stdout is never a TTY there).","design":"Detection: stdlib-only is `fi, _ := os.Stdout.Stat(); fi.Mode()&os.ModeCharDevice != 0` (false positive for /dev/null - harmless, output is discarded). Exact is `golang.org/x/term.IsTerminal(int(os.Stdout.Fd()))`; x/term v0.46.0 is in go.mod only as `// indirect` (via tcell), so promoting it to a direct require needs the AGENTS.md \"stdlib cannot cover\" justification - prefer the stdlib check unless exactness matters. Interactive surfaces (TUI, REPL, view_terminal) always have a TTY and are unaffected.","labels":["cli","ergonomics","harness"],"status":"closed","title":"CLI colour ignores whether stdout is a TTY: piped `yaah sessions list` emits ANSI escapes (NO_COLOR is the only off switch)"},"hash":"sha256:7f70ef93668de079e57005612c8d5887d6cb24832c13cac7d70afa7d6aeb2160","number":940,"provider":"github","pushed_at":"2026-12-08T04:21:04Z","repo":"goatherdai/yaah"}}
 }

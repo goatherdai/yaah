@@ -11,6 +11,7 @@
   "created_by": "Gregory Buchenberger",
   "updated_at": "2026-12-06T01:19:27.000000000Z",
   "closed_at": "2026-12-06T01:19:27.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/947",
   "labels": ["architecture","orchestration","review","settlement","workflow","workflow-dsl"],
   "dependencies": [
     {
@@ -27,5 +28,6 @@
       "text": "Integrated in this worktree: pr-from-bead now calls the shipped code-review-panel for the initial review and the bounded re-review, routing on the child gate field; repair/re-review prompts cite the aggregated meta-review. Budget 13->24 (two panels with retry headroom). Runs need --workflow-root workflows (WF002 refuses calls without a registry). Acceptance: workflow validate/explain --strict clean; scripted host tests pin fail->repair->re-review->land, fail->release (both proposals), unreadable-meta fail-closed into repair, and unreadable repair-meta -> release, all through real worktrees with zero provider calls. A live bead run remains optional; the shipped-spec budget lesson from PR657 (retry headroom) is baked in at 8.",
       "created_at": "2026-12-06T01:19:28.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"pr-from-bead review node uses the panel (or calls it); workflow validate/explain --strict clean; a scripted or live run routes a failing panel verdict to the existing repair arm and a passing one to land/verify/open_pr with no orphaned proposals; docs/workflows.md and docs/code-review-policy.md updated with the new shape.","assignee":"","description":"workflows/pr-from-bead.yaml still dispatches one report-lane code-reviewer (include_diff) and hand-unrolls one seeded repair round. The shipped code-review-panel workflow now gives five independent aspect passes, one meta-reviewer, and the deterministic review_clear gate. Route the implement proposal through that panel (inline steps or a call node) so a sealed diff gets aggregation rather than one stochastic pass. Preserve the existing settlement contract exactly: on_abort release_all, path_disjoint applies on exclusive arms, the source proposal is seeded before release, and every proposal is settled once on every path. Keep the bounded repair round as-is unless yaah-iyb4 lands first; do not silently add rounds.","design":"","labels":["architecture","orchestration","review","settlement","workflow","workflow-dsl"],"status":"closed","title":"pr-from-bead: use code-review-panel instead of a single reviewer"},"hash":"sha256:d69c4a6478e6fef4550512433ae862ae3dd726737844e158f7ffddda49c228b4","number":947,"provider":"github","pushed_at":"2026-12-08T04:21:20Z","repo":"goatherdai/yaah"}}
 }

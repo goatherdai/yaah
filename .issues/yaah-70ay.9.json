@@ -14,6 +14,7 @@
   "started_at": "2026-11-30T01:51:53.000000000Z",
   "closed_at": "2026-11-30T01:55:55.000000000Z",
   "close_reason": "Closed",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1067",
   "labels": ["acp","architecture","dedup","refactor"],
   "dependencies": [
     {
@@ -43,5 +44,6 @@
       "created_at": "2026-11-30T02:52:41.000000000Z"
     }
   ],
-  "estimated_minutes": 60
+  "estimated_minutes": 60,
+  "metadata": {"sync":{"base":{"acceptance_criteria":"One join implementation; tests for done already closed, done closing later, never closed, nil cancel and nil done, multiple targets with one wedged (bounded total wait), and verification that cancel was invoked. One PR.","assignee":"Gregory Buchenberger","description":"The cancel-then-wait-with-timer block is byte-for-byte duplicated at internal/acp/server.go:462-468 (stopRun) and internal/acp/session_lifecycle.go:613-630 (retireSession), including the stopRunJoinTimeout constant and the exact log message; internal/jobs/manager.go:371-379 CloseAndWait is a third variant that returns false instead of logging. Extract joinBounded(cancel, done, timeout, sink) bool and use it from all three.","design":"","labels":["acp","architecture","dedup","refactor"],"status":"closed","title":"acp/jobs: one cancel plus bounded-join helper"},"hash":"sha256:16c18221f57dc609853c71d4f52dc7f0c5751d6c3c0d12b45fbb81539f9fa9a7","number":1067,"provider":"github","pushed_at":"2026-12-08T04:25:34Z","repo":"goatherdai/yaah"}}
 }

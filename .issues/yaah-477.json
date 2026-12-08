@@ -8,6 +8,7 @@
   "created_at": "2026-10-20T20:38:32.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:39.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1013",
   "labels": ["memory","observability"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1056",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Residual from yaah-kin (closed 2026-10-21; core log+metric fix landed in b4c5a3b).\n\nAt startup, when an embedding server is configured, probe it once (embed a small test string) and emit a warning if the probe fails. Today a misconfigured/unreachable/OOMing embedder is only discovered lazily when the first embed fails (now logged + metered via recordEmbedFailure), but there is no early signal at startup.\n\nContext: the provider->embedder field mapping lives in cmd/yaah/memory.go (embedderFor / attachEmbedder, ~line 116); a probe hook belongs near session startup after the embedder is attached. Keep it non-fatal (semantic search should still degrade to FTS), emit a slog.Warn + optionally the same yaah.memory.embed_failures counter.","design":"","labels":["memory","observability"],"status":"open","title":"Startup probe warning when a configured embedder is unreachable"},"hash":"sha256:821eb8988394281e21023ea96bd9dee95a048277e372b15d7c3ca82c204038db","number":1013,"provider":"github","pushed_at":"2026-12-08T04:23:47Z","repo":"goatherdai/yaah"}}
 }

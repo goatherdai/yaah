@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:12.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:24.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/876",
   "labels": ["orchestration","parity","reliability","shepherd"],
   "dependencies": [
     {
@@ -22,5 +23,6 @@
       "depends_on_id": "yaah-2yy3",
       "type": "related"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"# Safe dispatch retry — v1\n\nImplements the scoped retry policy from `yaah-hxk3.5`, after that decision is\naccepted. This is not a port of Python's generic `retry()` combinator.\n\n## Scope\n\n- Retry at the dispatch boundary so every attempt gets a fresh proposal/scope\n  ID, trace owner, world, timeout, and usage accounting.\n- Add `agents.subagent.retry` with per-role override:\n  - `max_attempts`\n  - `on` / retry classes\n  - `delay_seconds`, `backoff`, `max_elapsed_seconds`\n- Only retry:\n  - preflight-transient failures (daemon/image/bootstrap/provisioning),\n  - report-lane timeout/stuck/provider-transient failures.\n- Never retry:\n  - a sealed proposal (after-seal),\n  - the shared lane (host mutation),\n  - parent cancellation / user halt,\n  - configuration errors.\n- Proposal lane: retry only provisioning failures before any work; never\n  re-run after a proposal is registered.\n- `timeout_seconds` is the total dispatch budget; each attempt gets the\n  remaining budget. `max_iterations`/`max_turns` remain per attempt. Aggregate\n  usage across attempts.\n- Record `yaah.subagent.dispatch_attempt.v1` per attempt (attempt, status,\n  retryable, failure_class, scope_id, trace_owner_id, proposal_id).\n- Extend the delegate envelope with `attempts`, `retried`, and attempt IDs.\n- Background dispatches inherit the same policy through the job runner.\n\n## Out of scope\n\n- Generic `fallback`, generic `recover`, arbitrary `until` predicates.\n- Auto-retry of sealed proposals (future decision).\n- New authoring/combinator API.\n\n## Acceptance\n\nTests cover: success on attempt 2; retryable preflight/report failure;\nnon-retryable sealed proposal/shared/cancel/configuration; total timeout split\nacross attempts; backoff/max-elapsed; attempt facts and envelope fields;\nbackground dispatch; no duplicate proposals and no leaked worktrees/containers.\nDocs/config reference and no silent behavior change when retry is unset.","design":"","labels":["orchestration","parity","reliability","shepherd"],"status":"open","title":"feat(dispatch): safe retry for preflight and report dispatches"},"hash":"sha256:03f8ea2b458ee58d26853d399c1ebe22f13cd861b0bd99c4d7b00e278f044d0f","number":876,"provider":"github","pushed_at":"2026-12-08T04:20:09Z","repo":"goatherdai/yaah"}}
 }

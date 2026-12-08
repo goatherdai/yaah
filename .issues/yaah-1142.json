@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:01.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:33.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/859",
   "labels": ["embeddings","memory"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1070",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Today recall is three silos the agent must choose between correctly: `memory_search` (distilled atoms, scope/tag filtered), `memory_search_sessions` (raw transcripts), and the `skill` tool's search action (capabilities). The failure mode is specific and real: the agent asks one surface, gets a weak or empty answer, and stops — even though the answer lives in another surface it never tried. The agent cannot reliably know up front which surface to ask, so the tool should decide.\n\nThis bead records the DECISION for a unified `recall` surface. The implementation is a follow-up feature bead once these choices are pinned — the plumbing (vec0 indexes, hybrid union, clean result shapes `Entry` / `MessageVectorResult`) is already in place from yaah-f9bq and yaah-8mxk.\n\n## The hard problem is ranking heterogeneous evidence, not plumbing\n\nThe three kinds are evidence of different trust:\n\n- a global memory atom is distilled and durable (\"the user prefers X\");\n- a session message is a raw utterance (\"I think I'd maybe prefer X\");\n- a session-scoped atom is between them.\n\nRaw cosine does not know this. yaah already encodes the principle for atoms (scope + age rendering: \"a durable global fact and a session atom from four days ago deserve different trust\"); unified recall extends it across sources. Ranking purely by cosine risks a lexically-close raw message displacing a distilled fact — a recall regression, not an improvement.","design":"","labels":["embeddings","memory"],"status":"open","title":"Unified recall: one entry point spanning memory atoms and session messages"},"hash":"sha256:a1e42966492ecbd063a6068ed4cddb5b6d1d726ce23d8ed909b9583a2668c29f","number":859,"provider":"github","pushed_at":"2026-12-08T04:19:53Z","repo":"goatherdai/yaah"}}
 }

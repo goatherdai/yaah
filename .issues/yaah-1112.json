@@ -8,5 +8,7 @@
   "created_at": "2026-11-11T02:21:30.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:09:52.000000000Z",
-  "labels": ["acp","distribution","registry"]
+  "external_ref": "https://github.com/goatherdai/yaah/issues/842",
+  "labels": ["acp","distribution","registry"],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Publish yaah as a first-class entry in the ACP agent registry so it appears in the public agent list and is installable by ACP clients (Zed, etc.).\n\nRegistry repo: /home/greg/Code/Agentic/Frameworks/registry (checkout of agentclientprotocol/registry). yaah is currently NOT listed (no yaah/ directory among 49 entries).\n\nScope is a PR to the *registry* repo, which is gated on yaah-side work tracked by the children of this epic.\n\nConfig: registry has active triggers for preview (v*) and registry (release/*-v*) channels, plus auth-check and test-registry jobs. Entry needs agent.json + icon.svg following agent.schema.json.\n\nRequired manifest fields: id, name, version, description, distribution. Optional: icon, repository, license_url, authors, website.\nid must match ^[a-z][a-z0-9-]*$ — 'yaah' is valid and currently unused.","design":"","labels":["acp","distribution","registry"],"status":"open","title":"Register yaah in the ACP registry (agentclientprotocol/registry)"},"hash":"sha256:1bb3efbe6ad0b7891a369d68953639ad4ee6b8fb17e94cac4410bc68e72869a2","number":842,"provider":"github","pushed_at":"2026-12-08T04:19:38Z","repo":"goatherdai/yaah"}}
 }

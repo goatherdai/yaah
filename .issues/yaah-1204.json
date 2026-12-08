@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:39.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:13:58.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/915",
   "labels": ["modularization"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-914",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/sandboxfake is 45KB (3 prod files) but imported ONLY by internal/tools/workspace_*_test.go - it is never linked into the binary yet counts as the second-largest platform package. Rename to sandboxtest (or equivalent test-only naming) so production-surface counts stop including it. Optional follow-up: group internal/{jail,gitsandbox,sandboxfake} under internal/sandbox/ to make the layer legible.","design":"","labels":["modularization"],"status":"open","title":"chore: mark internal/sandboxfake as test-only"},"hash":"sha256:6237ca83f18f6b943a85645b93d0d835368f2b753c223be4bc995da0cee8ec3c","number":915,"provider":"github","pushed_at":"2026-12-08T04:20:44Z","repo":"goatherdai/yaah"}}
 }

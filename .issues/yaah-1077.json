@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:20:09.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:16.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/808",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/retained.go (~:369): teardownReleasedProposal best-effort discards with _ = parent.Discard(scope), then the caller deletes the proposal from the registry and returns the envelope with no Error note. The orchestrator sees \"settled\" and proposal list no longer shows the id; the leftover worktree under .yaah/shepherd-worktrees/ is then only removable by hand. Contrast the report lane which at least slog.Warns.","design":"","labels":["silent-failure","tool-audit"],"status":"open","title":"released-proposal teardown failure is swallowed and the record deleted — worktree stranded with no recovery path"},"hash":"sha256:ebd965053e69d4b29a57a1df71869e6ea15643abc83911d69e72588fbfa2b603","number":808,"provider":"github","pushed_at":"2026-12-08T04:19:12Z","repo":"goatherdai/yaah"}}
 }

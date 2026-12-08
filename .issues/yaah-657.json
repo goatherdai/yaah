@@ -9,6 +9,7 @@
   "created_by": "buchenberg",
   "updated_at": "2026-11-23T04:57:17.000000000Z",
   "closed_at": "2026-11-23T04:57:17.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1042",
   "labels": ["doc-audit"],
   "dependencies": [
     {
@@ -17,5 +18,6 @@
       "depends_on_id": "yaah-1171",
       "type": "duplicates"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":".agents/skills/yaah-dev-loop/SKILL.md says \"Go 1.25+\" (tracked file; go.mod requires 1.26.3); docs/shepherd-parity.md states the croft/adapter version pair twice under two naming schemes (:184 prose vs :326-328 table) — point the prose at the table or generate it from go.mod; CONTRIBUTING.md says CI runs bare \"staticcheck ./...\" but CI runs go run honnef.co/go/tools/cmd/staticcheck@latest ./... plus go test -shuffle=on and a 3-OS matrix; its branch-naming rule (\"no type prefixes\") contradicts observed feat and fix prefixes in use — verify with git branch -a and fix the rule or the practice. Also registerServeTools is defined in cmd/yaah/serve_tools.go, only called from serve.go (AGENTS.md dev-loop section).\n\n**Epic:** https://github.com/buchenberg/yaah/issues/641 (bead `yaah-401e`)\n\n---\n*Mirror of bead `yaah-401e.6` from the yaah tracker (bd/Dolt, `bd show yaah-401e.6`). The tracker is authoritative; this issue mirrors it. Priority: 3.*","design":"","labels":["doc-audit"],"status":"closed","title":"[yaah-401e.6] Version and command-name consistency"},"hash":"sha256:e96bd0705ebf65181e7ade643373ed8dc808b242255775135090d644f79daa64","number":1042,"provider":"github","pushed_at":"2026-12-08T04:24:42Z","repo":"goatherdai/yaah"}}
 }

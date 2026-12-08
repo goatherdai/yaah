@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:40.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:12:56.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/917",
   "labels": ["modularization"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-914",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Events live in leaf internal/agent/events (imports only internal/types) and are re-exported via internal/agent/event_aliases.go:9. TUI (internal/tui/proxy.go:11), ACP (internal/acp/view.go:8) and the web/REPL views therefore compile-link the whole engine (memory pulls sqlite, providers pulls the Anthropic SDK) just to spell agent.Event/agent.View. Move the View seam into internal/agent/events and alias it in internal/agent; update the 4 consumers. Caution: events/exhaustive_test.go locates consumers by relative source paths - update those literals in the same change.","design":"","labels":["modularization"],"status":"open","title":"refactor: re-point view consumers at internal/agent/events"},"hash":"sha256:e6b5cfaa16fa831de25062569dd3d526f0ef28843e99870162762cfe3dfc4cf2","number":917,"provider":"github","pushed_at":"2026-12-08T04:20:45Z","repo":"goatherdai/yaah"}}
 }

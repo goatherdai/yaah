@@ -10,6 +10,7 @@
   "updated_at": "2026-12-05T22:27:20.000000000Z",
   "closed_at": "2026-12-05T22:27:20.000000000Z",
   "close_reason": "Fixed by #669: renderWebMarkdown is a distinct readability + html-to-markdown path (internal/tools/webfetch_pipeline.go:42); text is a separate plain-text walk. Pinned by TestRenderWebMarkdown_PreservesStructure and TestRenderWebText_NoMarkup.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/897",
   "labels": ["doc-drift","tool-audit"],
   "dependencies": [
     {
@@ -18,5 +19,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/webfetch.go (~:109-121): both \"text\" and the default (documented as markdown) call htmlToText, which only strips tags/scripts/styles and decodes five entities — no headings, links or code fences survive, and every href is gone. webfetch.md sells three formats where two are byte-identical and the third (\"markdown\") discards structure the tool claims to preserve.","design":"","labels":["doc-drift","tool-audit"],"status":"closed","title":"webfetch: \"markdown\" and \"text\" formats are the same code path — the markdown conversion the doc promises does not exist"},"hash":"sha256:632e5d79a85515b49d06e9a2c078fe85e2cfa5046b333c4361c48fa56adf4cf0","number":897,"provider":"github","pushed_at":"2026-12-08T04:20:31Z","repo":"goatherdai/yaah"}}
 }

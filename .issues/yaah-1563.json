@@ -10,5 +10,7 @@
   "updated_at": "2026-11-23T01:07:16.000000000Z",
   "closed_at": "2026-11-23T01:07:16.000000000Z",
   "close_reason": "landed in c1bb6ce5 (on_abort); exec/abort.go + spec.OnAbort; GH #13 closed",
-  "labels": ["architecture","area-exec","orchestration","phase-p2","settlement","workflow-dsl"]
+  "external_ref": "https://github.com/goatherdai/yaah/issues/952",
+  "labels": ["architecture","area-exec","orchestration","phase-p2","settlement","workflow-dsl"],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"## Problem\n\nWhen a run aborts, open proposals can leak. The workflow needs an explicit\ndisposition policy.\n\n## Scope\n\n- Workflow-level `on_abort: halt | release_all | discard_all` (default `halt`).\n- On abort, apply the policy to every open proposal created by the run.\n- Integrate with `yaah shepherd prune` as a safety net, not the primary\n  mechanism.\n- Assert zero open proposals after `release_all`/`discard_all`.\n- Tests for abort during fan-out, settle, and resume.\n\n## Design\n\n- Use the existing settlement path; no new cleanup engine.\n- `halt` is loud and leaves cleanup to the operator/prune.\n- The validator requires `on_abort` when any proposal may remain open.\n- Record every abort disposition in the trace.\n\n## Acceptance Criteria","design":"","labels":["architecture","area-exec","orchestration","phase-p2","settlement","workflow-dsl"],"status":"closed","title":"feat(workflow): workflow-level on_abort dispositions"},"hash":"sha256:8a3cc0daae6df5f0a25b7332d7f0affdecbbd85a0f3e11f96a4e0e237e84dbf1","number":952,"provider":"github","pushed_at":"2026-12-08T04:21:31Z","repo":"goatherdai/yaah"}}
 }

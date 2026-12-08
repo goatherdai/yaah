@@ -12,6 +12,7 @@
   "updated_at": "2026-12-05T20:37:07.000000000Z",
   "closed_at": "2026-12-05T20:37:07.000000000Z",
   "close_reason": "Shipped in PR #668, squash-merged 19369b3b. delegate supervise: → revertable: (clean break). CI green all platforms; internal review + Robin r1/r2 all fixed.",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1004",
   "labels": ["dispatch","ergonomics","naming","supervision"],
   "dependencies": [
     {
@@ -40,5 +41,6 @@
       "text": "Shipped in PR #668 (with yaah-avwl). Commit 4b52a9ba: delegate supervise: → revertable: (clean break, 9 files). Internal review fix round 1519a281 addressed 1H+1M+5L across both renames (envelope recovery text, living docs, fixture/constant pins, schema-builder invariant, rename-note tool lists, availability claim). Host gates: dispatch 979, tools 1971, supervision 1234, prompts ok. Awaiting CI + Robin r1; merge needs owner authorization.",
       "created_at": "2026-12-05T19:50:59.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"The delegate parameter no longer shares the word 'supervise' with the batch-loop tool; schema, tool docs, and prompts use the new name consistently (old name accepted as deprecated alias or cleanly migrated); doc-parity gates green.","assignee":"","description":"Session audit 2026-12-04 (owner-requested, meta-agent UX review): the word 'supervise' carries THREE distinct meanings on the tool surface — (1) the `supervise` tool (batch tick loop with steer/redirect/revert), (2) the `delegate supervise:` boolean, which actually controls per-dispatch ISOLATION/REVERTABILITY posture (upgrades a shared-lane mutating dispatch to the isolated report lane; refuses unrevertable dispatches under require_reversible), and (3) the session supervision posture. A caller reading `delegate(supervise: true)` reasonably expects 'run this worker under the supervise loop' — it does not do that. This is the worst vocabulary trap on the dispatch surface: the boolean's real semantics (reversibility guarantees) are invisible behind a name that promises oversight.\n\nFix shape: rename the delegate parameter to `revertable` or `isolated` (behavior unchanged), update delegate_schema.go, internal/prompts/tools/delegate.md, docs/sub-agents.md, and the supervision docs; keep the old key as a deprecated alias for one release if cheap. Related: the supervise/supervisor tool-name collision (sibling bead).","design":"","labels":["dispatch","ergonomics","naming","supervision"],"status":"closed","title":"dispatch ergonomics: delegate's `supervise:` boolean means revertability posture, not oversight — rename to break the triple-meaning vocabulary trap"},"hash":"sha256:808361a76c47d1c2c59068505491380395e88dd0fe2cd8f44b40fdb6fd71e526","number":1004,"provider":"github","pushed_at":"2026-12-08T04:23:37Z","repo":"goatherdai/yaah"}}
 }

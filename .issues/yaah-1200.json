@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:36.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:14:02.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/911",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/bisect.go: bisectFoundRe matches \"<sha> is the first bad commit\", but checkFound runs git bisect log which renders \"# first bad commit: [abc1234] subject\". The regex can never match, so the discovery path checkFound was written to cover is silently never covered.","design":"","labels":["silent-failure","tool-audit"],"status":"open","title":"bisect: checkFound regex can never match git bisect log output (permanently no-op safety net)"},"hash":"sha256:265b124a8edaffbbde0a505b3ae73adacf8607f0d93be003efd7c3fd6ff10348","number":911,"provider":"github","pushed_at":"2026-12-08T04:20:41Z","repo":"goatherdai/yaah"}}
 }

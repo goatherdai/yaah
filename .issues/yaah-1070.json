@@ -8,5 +8,7 @@
   "created_at": "2026-11-11T02:20:05.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:21.000000000Z",
-  "labels": ["epic","tool-audit"]
+  "external_ref": "https://github.com/goatherdai/yaah/issues/801",
+  "labels": ["epic","tool-audit"],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Small cluster: retrieval tools must report WHICH PATH ran and WHAT WAS WITHHELD, so empty recall means \"not known\", not \"search was degraded\". Instances: yaah-h4e (memory_search.md still does not disclose tag forces keyword-only FTS — the third surface of the old three-surface defect), yaah-17s (memory_search vector to FTS degradation unlabelled; vector error discarded — label the path like the sibling [semantic] output does), yaah-92p (skill semantic search has no relevance floor — every skill is reported as a match; per-skill embedding errors swallowed).","design":"","labels":["epic","tool-audit"],"status":"open","title":"EPIC: memory/skill retrieval honesty"},"hash":"sha256:edf1e03f763e86deeffc677f9b1edb2c08a14cb5589fe2cfba9473d11ef9b881","number":801,"provider":"github","pushed_at":"2026-12-08T04:19:07Z","repo":"goatherdai/yaah"}}
 }

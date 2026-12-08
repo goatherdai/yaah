@@ -10,5 +10,7 @@
   "updated_at": "2026-11-23T04:57:42.000000000Z",
   "closed_at": "2026-11-23T04:57:42.000000000Z",
   "close_reason": "done: supervisor_root_test.go stop-bridge comment already corrected",
-  "labels": ["doc-audit"]
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1033",
+  "labels": ["doc-audit"],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/supervisor_root_test.go:17-18 \"halt refuses the session root scope until the halt bridge lands\" — the bridge shipped (supervisor.go:186 \"Halt bridge (adoption plan A3)\", internal/agent/runner/halt_bridge_test.go). The rail is now the supervisor_halt_root config opt-in (supervisor.go:46-49,122). Also unify the key spelling: the comment says supervisor.halt_root, the code documents agents.default.supervisor_halt_root.\n\n**Epic:** https://github.com/buchenberg/yaah/issues/640 (bead `yaah-qlf9`)\n\n---\n*Mirror of bead `yaah-qlf9.3` from the yaah tracker (bd/Dolt, `bd show yaah-qlf9.3`). The tracker is authoritative; this issue mirrors it. Priority: 2.*","design":"","labels":["doc-audit"],"status":"closed","title":"[yaah-qlf9.3] supervisor_root_test.go: the halt bridge has landed"},"hash":"sha256:b027a5a84d0e7f980c81d2ae2e0082ff116f95c99d50aac52ea294e752bbb8d4","number":1033,"provider":"github","pushed_at":"2026-12-08T04:24:26Z","repo":"goatherdai/yaah"}}
 }

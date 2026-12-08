@@ -12,6 +12,7 @@
   "updated_at": "2026-12-02T07:34:09.000000000Z",
   "closed_at": "2026-12-02T07:34:09.000000000Z",
   "close_reason": "Closed via update",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/994",
   "dependencies": [
     {
       "created_at": "2026-12-02T05:16:28.000000000Z",
@@ -25,5 +26,6 @@
       "depends_on_id": "yaah-zstk",
       "type": "blocks"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"At L4: tool args paint uncapped (no 40-line/400-rune cut); reasoning blocks paint full phase text (RenderCtx.Level honored); event lines paint via chrome markers. Painted-cell assertions for each. L0-L3 unchanged. Full module suite green.","assignee":"","description":"Stage D2 of yaah-74ff — the remainder of level 4 (\"everything\") after D1 (yaah-zstk, full results via spool) lands. D1 makes L4 show full tool RESULTS; D2 delivers the rest of the L4 promise: uncapped raw JSON args (remove the 40-line/400-rune argsLines caps at L4), full reasoning (reasoning.RenderCtx honors Level so L4 paints the whole phase, not the 60-rune preview), and event lines rendered via the existing chrome markers. Multi-phase live-vs-resume divergence accepted and documented (see yaah-0n5a).","design":"","labels":null,"status":"closed","title":"tui zoom stage D2: level 4 uncapped raw args + full reasoning + event lines"},"hash":"sha256:aa5cd855eb6014a7f60c7db90a83bf32eabfe64ea1197de0a9f15d2991199506","number":994,"provider":"github","pushed_at":"2026-12-08T04:23:09Z","repo":"goatherdai/yaah"}}
 }

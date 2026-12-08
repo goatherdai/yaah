@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:45.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:12:51.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/927",
   "labels": ["acp","refactor"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-914",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/acp/server.go is 638 lines. docs/code-organization.md:53-60 sets the guidance at 500-800 lines per file, at which point the file should be split by responsibility. server.go currently holds: the Server struct and Session interface, the JSON-RPC connection writer, the Run loop and signal handling, method dispatch, handleSessionNew, handlePrompt, handleCancel, stopRun, renderPrompt and the question handler.  Split along the existing seams - the file already has natural boundaries: - protocol/connection plumbing (connection writer, rawOf, send helpers) - dispatch (the method table and routing) - session lifecycle (handleSessionNew, session/load, session/cancel, stopRun) - prompt handling (handlePrompt, renderPrompt, the held-open turn)  Keep this a pure move: no behaviour change, and the existing server_test.go must pass unchanged.","design":"","labels":["acp","refactor"],"status":"open","title":"acp: split internal/acp/server.go (638 LOC, over the repo's file-size guidance)"},"hash":"sha256:e43a96e605a1dd2ea5ecda59bbf58f20e10a4233b081222a79060b061ede2f38","number":927,"provider":"github","pushed_at":"2026-12-08T04:20:52Z","repo":"goatherdai/yaah"}}
 }

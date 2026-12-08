@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:22:05.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:15:30.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/866",
   "labels": ["file-tools"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1612",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"copy/move deliberately refuse symlinks and there is no way to create or inspect links. Add a symlink tool: create link, read link target, and resolve. Useful for repo layouts and shared caches.","design":"","labels":["file-tools"],"status":"open","title":"symlink tool: create and resolve symlinks"},"hash":"sha256:077cc843b7fa2bd4358beebe5bc3298d4a8630219e039ee916743499a05dacd0","number":866,"provider":"github","pushed_at":"2026-12-08T04:20:03Z","repo":"goatherdai/yaah"}}
 }

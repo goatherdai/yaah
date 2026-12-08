@@ -10,5 +10,7 @@
   "updated_at": "2026-11-23T05:09:35.000000000Z",
   "closed_at": "2026-11-23T05:09:35.000000000Z",
   "close_reason": "done: workspace_probe.go stale DeltaApplier comment rewritten in substrate refactor",
-  "labels": ["doc-audit"]
+  "external_ref": "https://github.com/goatherdai/yaah/issues/740",
+  "labels": ["doc-audit"],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/workspace_probe.go:22-25 claims DeltaApplier is unused \"because settlement over container states is blocked on croft-dlb\" — croft-dlb shipped (croft v0.9.1 / adapter v0.2.0). The fact stands (DeltaApplier is still unused) but the reason changed: yaah settles container proposals as GitDelta change manifests rather than kernel states (docs/shepherd-parity.md), so the kernel state digest path is not consulted across backends. This comment fix was previously on the working tree, deliberately undone and folded into this bead per user request.","design":"","labels":["doc-audit"],"status":"closed","title":"workspace_probe.go: DeltaApplier reason is stale (blocked on croft-dlb)"},"hash":"sha256:4677bbacd2414b2b04c4f21fb78b839e38bd31bbdf20a23d43eba1a130c5d89a","number":740,"provider":"github","pushed_at":"2026-12-08T04:18:04Z","repo":"goatherdai/yaah"}}
 }

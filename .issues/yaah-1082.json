@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:20:12.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:12.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/813",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/process/process.go (~:45-58): the 200KB log cap keeps the first 200KB and discards everything after with no marker, so for a long-running server/build the diagnostic recent output is the part thrown away while a stale prefix is returned as if complete. background_process.go logs also returns \"(no output yet)\" both for a process that produced nothing and one whose output was lost — indistinguishable.","design":"","labels":["silent-failure","tool-audit"],"status":"open","title":"background_process log buffer silently drops the TAIL — the most recent output is what gets discarded"},"hash":"sha256:3f0af1cb3e91edd963b739219b8c001ff8d90390e9440765a108753d49a3f8ba","number":813,"provider":"github","pushed_at":"2026-12-08T04:19:17Z","repo":"goatherdai/yaah"}}
 }

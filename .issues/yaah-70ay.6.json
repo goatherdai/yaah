@@ -14,6 +14,7 @@
   "started_at": "2026-11-30T00:16:59.000000000Z",
   "closed_at": "2026-11-30T00:24:24.000000000Z",
   "close_reason": "Closed",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1064",
   "labels": ["architecture","dedup","llm","refactor"],
   "dependencies": [
     {
@@ -43,5 +44,6 @@
       "created_at": "2026-11-30T01:30:27.000000000Z"
     }
   ],
-  "estimated_minutes": 180
+  "estimated_minutes": 180,
+  "metadata": {"sync":{"base":{"acceptance_criteria":"Both paths classify the same input identically; table cases for valid, content_filter, length with tool calls, empty with length, empty other, recovered markup, and rejected markup fragments; errors.Is(err, ErrEmptyResponse) works and isDegenerateStream no longer string-matches. One PR.","assignee":"Gregory Buchenberger","description":"Dialect markup recovery and finish-reason rejection are duplicated between internal/agent/llm/client.go:274-305 and internal/agent/llm/stream.go:370-424. The error strings differ only by a \"streamed\"/\"non-streaming\" prefix, and isDegenerateStream at client.go:645-659 string-matches both spellings, proving the two copies must stay in lockstep. Extract finalizeMessage(msg, finish, dialectSeq, toolDefs, path) returning a typed ErrEmptyResponse so callers use errors.Is instead of text matching.","design":"","labels":["architecture","dedup","llm","refactor"],"status":"closed","title":"llm: one response finalization policy for streamed and non-streamed replies"},"hash":"sha256:95f12343453dda60a04ec378205b32b4d23d63c7a52f7e406f88b2a5745c48d0","number":1064,"provider":"github","pushed_at":"2026-12-08T04:25:28Z","repo":"goatherdai/yaah"}}
 }

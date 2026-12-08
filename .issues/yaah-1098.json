@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:20:21.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:00.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/829",
   "labels": ["modularization"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-914",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Layering inversions (all verified): internal/config imports agent/budget (config/validate.go:10), internal/tools imports agent/{supervision,recovery,subagent} (tools/supervisor.go:12, tools/retained.go:23), internal/doctor imports agent/{pipeline,recovery} (doctor/checks.go:16 pipeline, :17 recovery), internal/toolfmt imports agent/subagent (toolfmt.go:15). Promote budget, errorclassify, supervision, recovery, subagent to top-level internal/ packages - all verified near-leaf: budget and errorclassify have ZERO internal imports; supervision/recovery/subagent import only types/gitsandbox/rolefile. Pure renames plus import-path updates. Notes: the doctor-to-agent/pipeline edge at checks.go:16 remains after this bead (pipeline is NOT promoted); do NOT promote pipeline or runner (pipeline/config.go is a god-config of concrete agent types; runner imports its parent package).","design":"","labels":["modularization"],"status":"open","title":"refactor: promote near-leaf agent subpackages to top-level internal/"},"hash":"sha256:a0fcacb200352dc74cf995e55d7e0e878f2b20509a70041570186aac11fc69bb","number":829,"provider":"github","pushed_at":"2026-12-08T04:19:29Z","repo":"goatherdai/yaah"}}
 }

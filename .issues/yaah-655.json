@@ -9,6 +9,7 @@
   "created_by": "buchenberg",
   "updated_at": "2026-11-23T04:57:16.000000000Z",
   "closed_at": "2026-11-23T04:57:16.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1040",
   "labels": ["doc-audit"],
   "dependencies": [
     {
@@ -17,5 +18,6 @@
       "depends_on_id": "yaah-1031",
       "type": "duplicates"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"web-ui.md documents a handleCommands symbol that does not exist in cmd/yaah (neighbouring symbols all check out — find the real command-list route or drop the bullet); web-ui.md \"Limitations\" ends with a capabilities sentence (delete or move); features.md REPL table omits /login /logout /roles (/reload-roles per internal/repl/slash.go) and the Memory tool row omits memory_promote; sub-agents.md reviewer row says 480s but the role file says timeout: 600, and the example-roles list omits consolidator; code-organization.md package tree lists 13 of 33 internal packages and omits sessions/cwdpath/toolfmt which its sibling pages depend on.\n\n**Epic:** https://github.com/buchenberg/yaah/issues/641 (bead `yaah-401e`)\n\n---\n*Mirror of bead `yaah-401e.4` from the yaah tracker (bd/Dolt, `bd show yaah-401e.4`). The tracker is authoritative; this issue mirrors it. Priority: 2.*","design":"","labels":["doc-audit"],"status":"closed","title":"[yaah-401e.4] web-ui.md / features.md / sub-agents.md / code-organization.md corrections"},"hash":"sha256:8ddc6cefbdb15e7ad77af84ce6fdc53b51c6c6b951da343d2890a9aa25e78248","number":1040,"provider":"github","pushed_at":"2026-12-08T04:24:39Z","repo":"goatherdai/yaah"}}
 }

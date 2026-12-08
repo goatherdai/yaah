@@ -14,6 +14,7 @@
   "started_at": "2026-11-28T18:20:14.000000000Z",
   "closed_at": "2026-11-28T19:08:30.000000000Z",
   "close_reason": "Landed via PR #477 (with review fixes in 17a5257f).",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/1051",
   "labels": ["acp","architecture","dedup","refactor"],
   "dependencies": [
     {
@@ -23,5 +24,6 @@
       "type": "parent"
     }
   ],
-  "estimated_minutes": 240
+  "estimated_minutes": 240,
+  "metadata": {"sync":{"base":{"acceptance_criteria":"One implementation of ID mint, pre-send registration, cleanup, timeout and select. Fake-connection table tests: synchronous answer, answer racing registration, timeout with empty pendingReq, runCtx cancellation with empty pendingReq, late hook fired exactly once, error response carries code, unknown ID dropped by resolvePending, two concurrent requests get distinct IDs and do not cross-deliver. go test -race ./internal/acp clean.","assignee":"Gregory Buchenberger","description":"Three near-verbatim copies of the same protocol dance: mint ID under Server.mu, register answer channel in pendingReq before sendRequest, send, then select over answer/timeout/runCtx with guaranteed cleanup. Copies: internal/acp/approval.go:126-169 and :192-249 (requestPermission), internal/acp/elicitation.go:109-150 (elicitAnswer), internal/acp/client_workspace.go:318-366 (callClientWithLate). They have already drifted: only callClientWithLate has the 30s late-answer hook. elicitation.go:114-115 explicitly says it copied the permission bridge. Also fold in the verbatim session/update sender closure at acp/server.go:375-386 and acp/approval.go:145-156. Create Server.request(ctx, conn, method, params, opts) / clientRequest owning the lifecycle; the two typed callers only decode the response, and callClientWithLate passes the late option.","design":"","labels":["acp","architecture","dedup","refactor"],"status":"closed","title":"acp: unify outbound client request lifecycle into one testable unit"},"hash":"sha256:127335be511640a394b17bdf6a32b74a8393fec29f42cf6c90fbe726aaad462d","number":1051,"provider":"github","pushed_at":"2026-12-08T04:24:58Z","repo":"goatherdai/yaah"}}
 }

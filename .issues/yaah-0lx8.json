@@ -13,6 +13,7 @@
   "started_at": "2026-11-25T20:42:22.000000000Z",
   "closed_at": "2026-11-25T22:54:07.000000000Z",
   "close_reason": "PR #421 merged — verb-aware deny gate landed (shellgate.go classifier, round-1 fixes: interpreter-pipe exemption withdrawal, read-only flag narrowing, fail-closed device check, short-flag cluster message blanking).",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/718",
   "labels": ["ergonomics","harness","safety"],
   "dependencies": [
     {
@@ -41,5 +42,6 @@
       "text": "Round 1 CLOSED: supervised dispatch produced the full fix (shellgate.go +441/−15); parent applied on feat/0lx8-deny-gate-verbs, gates green (incl. full go test ./...), pushed d3680898. All 4 threads resolved, summary posted. M1: checkCodeVerbs withdraws exemptions when any segment verb is an interpreter/wrapper; piped-into interpreters refused outright. M2: sortReadOnly/treeReadOnly/dateReadOnly, sed script walker (w/W/e/r/R, s-flags), gitReadOnly global-prefix -c/--exec-path + risky sub-flags, less/more dropped, unsafeDeviceInLine belt-and-braces. L1: fail-closed branch runs the device check. L2: isShortFlagCluster message blanking. Awaiting CI + re-review.",
       "created_at": "2026-11-25T22:50:21.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"Gregory Buchenberger","description":"The best-effort dangerous-pattern deny-list matches substrings ANYWHERE in the command line, including inside quoted arguments to read-only binaries. Evidence this ladder: (1) `grep -rn 'func Test.*Stop|halt.*record|Haltable' ...` — a read-only grep — was refused because the pattern contained \"halt\"; (2) `git commit -m` messages containing \"halt\" were refused, forcing the standing workaround of writing .scratch/commit-msg-*.txt and using `git commit -F` (documented in agent memory as a known tax).\n\nFix direction: parse the command; apply deny patterns to the executing VERB and its mutating arguments, not to data arguments of read-only binaries (grep, sed -n, cat, ls, git log/diff/show/status, curl -s). Commit-message content (-m/-F) should not be pattern-scanned as shell. Keep hard refusal for genuine mutations (rm -rf, force-push to protected refs, mkfs, dd-to-device). Acceptance: grep over any vocabulary runs unrefused; direct `git commit -m \"...halt...\"` succeeds; the classic destructive commands are still refused.","design":"","labels":["ergonomics","harness","safety"],"status":"closed","title":"Deny gate: gate the verb, not substrings inside read-only arguments"},"hash":"sha256:90880277a26b1433d39a8072b02bad90a7fd4b43e127dac6cb9ea0f05197c929","number":718,"provider":"github","pushed_at":"2026-12-08T04:17:31Z","repo":"goatherdai/yaah"}}
 }

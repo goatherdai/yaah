@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:20:14.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:09.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/816",
   "labels": ["silent-failure","tool-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1238",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"internal/tools/git.go (~:206-210): commit builds \"git commit -m msg\" and ignores params.Paths entirely, though paths is a documented schema input and add uses it. A caller asking to commit only a.go commits whatever is staged, with no error and no note — unlike validateFlags which at least rejects silently-ignored flags for dangerous actions.","design":"","labels":["silent-failure","tool-audit"],"status":"open","title":"git commit silently drops the paths argument (over-broad commit reported as success)"},"hash":"sha256:69068e3d26bdd93b997776733e5ac0c9ca4d3f2e007f06ce60be6643978d516c","number":816,"provider":"github","pushed_at":"2026-12-08T04:19:19Z","repo":"goatherdai/yaah"}}
 }

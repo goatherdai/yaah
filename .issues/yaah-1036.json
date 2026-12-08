@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:19:46.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:10:42.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/751",
   "labels": ["doc-audit"],
   "dependencies": [
     {
@@ -16,5 +17,6 @@
       "depends_on_id": "yaah-1029",
       "type": "related"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Mechanism beads so the classes found by the 2026-06 audit cannot recur: the existing doc_parity gate covers schema properties and tool docs but not envelope fields, deferral comments, or prose restatements of code inventories. Build the gates red-first in the style of internal/tools/doc_parity_test.go.","design":"","labels":["doc-audit"],"status":"open","title":"Doc-truth enforcement hardening"},"hash":"sha256:efa99d88738ec76033aad4b049f8d73de5d00f06c32971ef7c74e2f431f6b7b1","number":751,"provider":"github","pushed_at":"2026-12-08T04:18:12Z","repo":"goatherdai/yaah"}}
 }

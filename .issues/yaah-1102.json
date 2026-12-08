@@ -8,6 +8,7 @@
   "created_at": "2026-11-11T02:20:23.000000000Z",
   "created_by": "buchenberg",
   "updated_at": "2026-11-18T22:09:58.000000000Z",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/833",
   "dependencies": [
     {
       "created_at": "2026-11-26T21:10:10.000000000Z",
@@ -15,5 +16,6 @@
       "depends_on_id": "yaah-1107",
       "type": "parent"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"The flagship editor integration: fs/read_text_file sees UNSAVED buffer state, so the agent stops working on stale text after the user types. yaah implements neither fs/* method and parses clientCapabilities.Fs but nothing reads it (internal/acp/protocol.go:56-58). Bridge the read/write tools through the client when the caps are advertised (client MUST create missing files on write; read supports line/limit). File access otherwise stays yaah's own tools in the session cwd. Acceptance: with a Zed client, the read tool returns unsaved buffer content for open files; writes land in the editor (dirty buffer), not just on disk; without the cap, disk tools are used unchanged.","design":"","labels":null,"status":"open","title":"ACP: fs/read_text_file + fs/write_text_file bridge (unsaved editor buffer awareness)"},"hash":"sha256:64b8a7ff26831662b907282c272752d5c94f7295f850bbc6c8e39f3420dd3464","number":833,"provider":"github","pushed_at":"2026-12-08T04:19:31Z","repo":"goatherdai/yaah"}}
 }

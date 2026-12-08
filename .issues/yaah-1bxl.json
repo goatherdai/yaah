@@ -14,6 +14,7 @@
   "started_at": "2026-11-27T00:33:22.000000000Z",
   "closed_at": "2026-11-27T01:59:19.000000000Z",
   "close_reason": "Closed",
+  "external_ref": "https://github.com/goatherdai/yaah/issues/979",
   "labels": ["performance","tui"],
   "dependencies": [
     {
@@ -42,5 +43,6 @@
       "text": "T3 implemented and opened as PR #446 (branch feat/tui-t3-painter, single squashed commit on top of main afb3ea64). Full internal/tui rewire onto transcript.Model/Pane; DriverHooks struct; resize seam in AfterDraw; yaah-983 hysteresis pinned; all gates green (test, race, vet, gofmt, staticcheck). Awaiting review.",
       "created_at": "2026-11-27T01:29:42.000000000Z"
     }
-  ]
+  ],
+  "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"Gregory Buchenberger","description":"Track T3 — best-of-breed painter: replace the single messages TextView with a custom tview Primitive owning a line model (item -> rendered rows) and a differential cell painter writing only changed cells via tcell (pi's doRender pattern). Inherits T2's windowing/backfill design; only the painter underneath is swapped. Requirements: input preempts render frames (pi requestImmediateRender pattern); resize reflow is O(viewport); prompt-anchor rows become exact (fixes the sticky-pin double-render seam in PLAN.md). Unblocks PLAN.md polish that a line model makes tractable: shift+select scoped to the transcript pane (per-row/per-item ownership), per-response copy affordance, tool-component icon/color redesign for built-in tools. Rule from PLAN.md: every icon/glyph addition must be verified on the T0 sim-screen harness (a past icon caused recurring TUI misbehavior). Keep tview for layout/input/modals — rewrite the transcript pane, not the TUI.\n\nSCOPE ADDITION (agreed 2026-11-27, pre-implementation): extract a transcript type before the painter lands. App currently concentrates ~140 fields across eight+ concerns; every internal/tui file hangs methods off it, and goroutine ownership lives in comments rather than types. The painter rewrite forces the seam anyway (Draw needs a receiver that is not all of App), so T3 includes carving the transcript concern out of App into its own type owning: conversationLog, window state (windowStart/windowWidth/windowPrePrompt), sticky-prompt anchors, and render counters (renderedItems/renderedWidth/renderedRows/fullRenderCount, plus the frame-diff state T3 adds). App keeps chrome, input, and driver callbacks. This is extraction-once, not move-the-same-code-twice: doing the painter on top of the current App and extracting later would repeat the work. Est. +150-200 lines on top of the T3 painter estimate (source ~1,500-2,000 lines, comparable test volume). One large PR, per user preference.\n","design":"","labels":["performance","tui"],"status":"closed","title":"tui: differential transcript painter rewrite (yaah-30t6 T3, 1.0 polish)"},"hash":"sha256:46206828b035c032d63d6a6f2e6ff25f7bf548a82371b1d9090a3f0ea32350f3","number":979,"provider":"github","pushed_at":"2026-12-08T04:30:32Z","repo":"goatherdai/yaah"}}
 }
