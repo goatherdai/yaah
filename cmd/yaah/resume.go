@@ -28,8 +28,11 @@ type restoredUsage struct {
 	TokensIn     int
 	TokensOut    int
 	TokensCached int
-	SubTokensIn  int
-	SubTokensOut int
+	// TokensReasoning is the reasoning-token share of TokensOut; the
+	// flush baseline resumes it alongside the others.
+	TokensReasoning int
+	SubTokensIn     int
+	SubTokensOut    int
 }
 
 // restoredSession is what resume recovery yields for a session being attached:
@@ -83,11 +86,12 @@ func restoreSession(db sessionRestoreStore, resumeSessionID, systemPrompt string
 		return restoredSession{}, fmt.Errorf("cannot resume session %s: %w", resumeSessionID, err)
 	}
 	out.Usage = restoredUsage{
-		TokensIn:     session.TokensIn,
-		TokensOut:    session.TokensOut,
-		TokensCached: session.TokensCached,
-		SubTokensIn:  session.SubTokensIn,
-		SubTokensOut: session.SubTokensOut,
+		TokensIn:        session.TokensIn,
+		TokensOut:       session.TokensOut,
+		TokensCached:    session.TokensCached,
+		TokensReasoning: session.TokensReasoning,
+		SubTokensIn:     session.SubTokensIn,
+		SubTokensOut:    session.SubTokensOut,
 	}
 	dbMsgs, err := db.GetMessages(resumeSessionID)
 	if err != nil {

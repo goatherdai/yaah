@@ -287,6 +287,7 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 		sess.totalUsage.CompletionTokens += u.CompletionTokens
 		sess.totalUsage.TotalTokens += u.TotalTokens
 		sess.totalUsage.CachedPromptTokens += u.CacheTokens()
+		sess.totalUsage.AddReasoningTokens(u.ReasoningTokens())
 		sess.subUsage.PromptTokens += u.PromptTokens
 		sess.subUsage.CompletionTokens += u.CompletionTokens
 		sess.subUsage.TotalTokens += u.TotalTokens

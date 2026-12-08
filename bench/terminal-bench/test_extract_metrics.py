@@ -83,6 +83,60 @@ class TokenNormalizationTest(unittest.TestCase):
         self.assertEqual(usage["tokens"]["input"], 600)
         self.assertEqual(usage["tokens"]["cache_read"], 400)
 
+    def test_yaah_usage_reports_reasoning_when_column_present(self):
+        with tempfile.TemporaryDirectory() as root:
+            home = os.path.join(root, "run", "hello-world", "trial", "agent-logs", "yaah-home")
+            os.makedirs(home)
+            db = sqlite3.connect(os.path.join(home, "state.db"))
+            db.execute(
+                "CREATE TABLE sessions (tokens_in INTEGER, tokens_out INTEGER, "
+                "tokens_cached INTEGER, tokens_reasoning INTEGER, "
+                "sub_tokens_in INTEGER, sub_tokens_out INTEGER)"
+            )
+            db.execute("CREATE TABLE messages (role TEXT)")
+            db.execute("INSERT INTO sessions VALUES (1000, 100, 400, 25, 10, 5)")
+            db.commit()
+            db.close()
+            usage = em.yaah_usage(root, "run", "hello-world")
+        self.assertEqual(usage["tokens"]["input"], 600)
+        self.assertEqual(usage["tokens"]["cache_read"], 400)
+        # Output excludes the reasoning share; the two sum back to the
+        # billed completion total, so cost is unchanged by the split.
+        self.assertEqual(usage["tokens"]["output"], 75)
+        self.assertEqual(usage["tokens"]["reasoning"], 25)
+        self.assertEqual(usage["tokens_out"], 100)
+
+        pricing = {
+            "models": {
+                "deepseek-flash": {
+                    "input": 1.0, "output": 2.0,
+                    "cache_read": 0.1, "cache_write": 1.0,
+                }
+            }
+        }
+        cost_split, _ = em.compute_cost(usage["tokens"], "deepseek-flash", pricing, "off_peak")
+        cost_unsplit, _ = em.compute_cost(
+            em.token_record(600, 100, 400, 0), "deepseek-flash", pricing, "off_peak"
+        )
+        self.assertAlmostEqual(cost_split, cost_unsplit)
+
+    def test_yaah_usage_reasoning_is_null_without_column(self):
+        with tempfile.TemporaryDirectory() as root:
+            home = os.path.join(root, "run", "hello-world", "trial", "agent-logs", "yaah-home")
+            os.makedirs(home)
+            db = sqlite3.connect(os.path.join(home, "state.db"))
+            db.execute(
+                "CREATE TABLE sessions (tokens_in INTEGER, tokens_out INTEGER, "
+                "tokens_cached INTEGER, sub_tokens_in INTEGER, sub_tokens_out INTEGER)"
+            )
+            db.execute("CREATE TABLE messages (role TEXT)")
+            db.execute("INSERT INTO sessions VALUES (1000, 100, 400, 10, 5)")
+            db.commit()
+            db.close()
+            usage = em.yaah_usage(root, "run", "hello-world")
+        self.assertIsNone(usage["tokens"]["reasoning"])
+        self.assertEqual(usage["tokens"]["output"], 100)
+
     def test_malformed_pricing_degrades_cost(self):
         pricing = {"models": {"deepseek-flash": {"input": "not-a-number"}}}
         cost, key = em.compute_cost(

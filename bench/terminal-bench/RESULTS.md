@@ -42,6 +42,10 @@ Detail, methodology and caveats: [HISTORY.md](HISTORY.md).
 | 2026-11-12 | hermes | 0.22.5 | 2026-11-12__11-33-01 | 3/5 | 266,812 | 7,805 | | 88% | 17 | 127s | $0.0100 |
 | 2026-11-12 | opencode | 2.2.7 | 2026-11-12__11-49-13 | 5/5 | 279,811 | 6,161 | 3,959 | 93% | 36 | 109s | $0.0099 |
 | 2026-11-12 | hermes | 0.22.5 (fixed tarball) | 2026-11-12__12-02-53 | 5/5 | 927,306 | 22,919 | 12,795 | 97% | 51 | 349s | $0.0205 |
+| 2026-12-07 | yaah | f75a2aab (vibe/three-way-bench) | 2026-12-07__21-53-21 | 4/5 | 854,251 | 11,324 | 8,863 | 97% | 42 | 156s | $0.0190 |
+| 2026-12-07 | hermes | 0.22.5 | 2026-12-07__21-59-38 | 4/5 | 843,484 | 8,722 | 3,048 | 47% | 31 | 196s | $0.0749 |
+| 2026-12-07 | opencode | 2.4.1 | 2026-12-07__22-05-46 | 5/5 | 350,474 | 5,984 | 4,100 | 94% | 38 | 138s | $0.0100 |
+| 2026-12-07 | yaah | f75a2aab (vibe/three-way-bench) | 2026-12-07__22-11-00 | 1/1 | 218,448 | 3,076 | 2,878 | 98% | 10 | 41s | $0.0048 |
 
 Only rows with the same `Resolved` denominator are comparable: the suite was
 15 tasks, then 6, then 5 from 2026-10-17 on. Model `deepseek-flash` and
@@ -93,3 +97,24 @@ main): 5/5, with the prompt total (833K) running high against the
 0.47-0.60M family of 2026-10-31..11-04 rows — mainline moved v0.145 →
 v0.172 between, so attribute the shape to that gap, not the branch.
 All three 2026-11-12 runs are off-peak.
+
+The 2026-12-07 three-way is the first with a yaah `Reasoning` value:
+`f75a2aab` (worktree branch `vibe/three-way-bench`, main @ 947d6bf8 +
+reasoning-token persistence on the session row) is the first yaah whose
+`Out` excludes `Reasoning` like the other arms — earlier yaah rows'
+`Out` still includes it, so out+reasoning is the like-for-like
+completion total across eras. The yaah in-suite `broken-python` trial
+ended `parse_error` — at this pin that means the verifier never ran,
+not a harness crash: pip was still broken at test time
+(`No module named 'pip'`, then `pytest: command not found`), because
+the agent diagnosed the repair (`python3 -m ensurepip --upgrade`) but
+withheld it, reasoning that a persona approval gate could not be
+answered in a one-shot session. The one-task retry — same binary,
+same prompt — executed the fix (and worked around the stale
+`pip-24.3.1.dist-info` that blocks ensurepip) and resolved; the suite
+row keeps the in-suite 4/5 and the retry is its own row. hermes missed
+csv-to-parquet; opencode is on v2.4.1 for the first time (prior rows
+2.1.3/2.2.7). All four rows are off-peak Sunday pricing. Two aborted
+harness attempts before the hermes row (`2026-12-07__21-59-09`,
+`__21-59-26`) ran no agent — the driver env was missing `DOCKER_HOST`
+— and are kept out of the ledger; see HISTORY.md.

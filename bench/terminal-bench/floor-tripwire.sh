@@ -10,11 +10,17 @@
 # builds the tree fresh, runs exactly that instrument, and fails
 # closed when the measured per-call floor exceeds FLOOR_BUDGET.
 #
-# The budget is the post-fold baseline (yaah-6mi9.5: 11,712 tokens/call
-# measured 2026-11-12) plus ~15% for prompt-text noise: 13,500
-# tokens/call. A failure is not a flake —
+# The budget is the measured mainline baseline plus ~15% for
+# prompt-text noise. Re-pinned 2026-12-07 (yaah-ge5c): the 13,500 pin
+# (yaah-6mi9.5 post-fold baseline 11,712/call, 2026-11-12) failed at
+# 18,138/call on a binary built from origin/main 947d6bf8 — mainline
+# belt growth, not a bench-branch regression (the branch measured
+# 18,202, +64/call). The mainline investigation lives on yaah-ge5c;
+# when it lands (fold, curation, or accept), re-pin to its baseline.
+# Until then the budget is 18,138 + 15% ≈ 20,900 tokens/call. A failure
+# is not a flake —
 # something changed the shape of every call (a belt growth, a prompt
-# reorganization, a provider cache shift). Name the cause in the bead
+# reorganization, a provider cache shift). Name the cause in the bleat
 # evidence, then either justify the new floor by updating the budget
 # here and the floor curves in HISTORY.md, or trim what grew.
 #
@@ -30,7 +36,7 @@ REPO_ROOT="$(cd "$HERE/../.." && pwd)"
 
 # The pinned per-call budget, in prompt-in tokens (cache reads
 # included — they are prompt-in cost even when billed at a discount).
-FLOOR_BUDGET_PER_CALL=13500
+FLOOR_BUDGET_PER_CALL=20900
 
 export DOCKER_HOST="${DOCKER_HOST:-unix:///run/user/$(id -u)/podman/podman.sock}"
 
@@ -75,7 +81,8 @@ measured = f"{per_call:,.0f} prompt-in/call ({prompt_in:,} tokens over {calls} c
 if per_call > budget:
     sys.exit(
         f"floor tripwire: FAIL — measured {measured}, "
-        f"budget {budget:,.0f}/call (post-curation baseline ~13.5K plus 15%). "
+        f"budget {budget:,.0f}/call (mainline baseline 18,138 plus 15%; "
+        "yaah-ge5c). "
         "Something changed the shape of every call. Justify the new floor "
         "(update FLOOR_BUDGET_PER_CALL and the floor curves in HISTORY.md, "
         "citing the cause on yaah-6mi9.3) or trim what grew."

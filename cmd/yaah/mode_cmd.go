@@ -56,7 +56,7 @@ func (s *agentSession) switchMode(arg string) (string, bool) {
 	// between runs (REPL, ACP).
 	s.dispatchEvent(&agent.ModeChangedEvent{
 		ReadOnly: readOnly,
-		Detail:   regimeSentence(sessionToolsLevel(readOnly)),
+		Detail:   regimeSentence(sessionToolsLevel(readOnly), s.ApprovalMode()),
 	})
 	return fmt.Sprintf("session mode switched: %s — the new tool gate takes effect on the next run", s.modeWord()), true
 }

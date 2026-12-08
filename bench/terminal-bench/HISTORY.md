@@ -1054,9 +1054,172 @@ deepseek-flash, harness pin d28711d):
 | file-tools era (2026-11-04 to 2026-11-12) | ~20.7K | belt 27→40: file cluster + wake pair on every call |
 | curation (yaah-6mi9.1/.2, 2026-11-12) | ~13.5K | curated default belt, gated lanes admitted at registration (run 2026-11-12__14-34-03 measured 13,506/call) |
 | lazy toolbelt fold (yaah-6mi9.5, 2026-11-12) | ~11.7K | analysis + net families fold behind the toolbelt loader (27→21 schemas on the wire; run 2026-11-12__15-53-24 measured 11,712/call) |
+| mainline belt growth (2026-11-12 → 2026-12-07, yaah-ge5c) | ~18.1K | default belt grew again on main: review, relay, supervise, mcp, write_evidence, overwrite_stash/write_overwrite, shellgate admitted; base 947d6bf8 measured 18,138/call (54,415 over 3 calls), three-way-bench branch measured 18,202/call (+64 from its own prompt additions) |
 
 The 20.7K era is the lesson the tripwire exists for: it doubled the
 floor between recorded runs with no signal until the three-way
 comparison. Per-call bounds are the bench-shape pins;
 `agents.default.tools: ["*"]` deliberately restores the full surface
 and its floor.
+
+## Three-way with yaah reasoning tracking (2026-12-07, deepseek-flash)
+
+Run to close the last blank column in the ledger: no past row carried a
+yaah `Reasoning` value. The cause was plumbing, not the model — since
+fb4d4211 the loop accumulates reasoning tokens
+(`TotalReasoningTokens`, and the aggregate
+`CompletionTokensDetails.reasoning_tokens` the Done event carries), but
+nothing persisted them, and the extractor reads the run's
+`state.db`. `f75a2aab` (worktree branch `vibe/three-way-bench`, main @
+947d6bf8) adds a `tokens_reasoning` column to the sessions table and
+plumbs it through the incremental usage flush, the close, and resume;
+the extractor reads it when present and normalizes to metrics.v1
+(output excludes reasoning, reasoning billed at the output rate), so
+yaah `Out` is now the same shape as the other arms. Pre-split runs
+still read `reasoning: null` — verified against 2026-10-12__17-26-54.
+
+Same suite, model, harness pin (`d28711d`), one trial per task per arm;
+all rows off-peak (Sunday).
+
+yaah, run `2026-12-07__21-53-21`:
+
+| Task | Resolved | Time | in (incl cache) | out | reasoning | cached | steps |
+|---|---|---|---|---|---|---|---|
+| hello-world | yes | 6s | 72,861 | 202 | 67 | 72,064 (99%) | 4 |
+| broken-python | parse_error | 39s | 150,304 | 3,158 | 3,545 | 147,584 (98%) | 7 |
+| csv-to-parquet | yes | 37s | 241,886 | 2,482 | 1,931 | 239,488 (99%) | 12 |
+| jsonl-aggregator | yes | 41s | 222,844 | 2,712 | 495 | 220,288 (99%) | 11 |
+| assign-seats | yes | 33s | 166,356 | 2,770 | 2,825 | 145,536 (87%) | 8 |
+
+The broken-python trial is an agent-behavior miss, not a harness
+flake (an earlier note here called it a recording flake from empty
+pane transcripts — that was a misread; the post-test pane carries
+the evidence). What actually happened: the task's run-tests.sh does
+`pip install pytest==8.4.1 && pytest $TEST_DIR/test_outputs.py`, so
+the verifier needs the agent's pip repair to hold. At test time pip
+was still broken — `No module named 'pip'`, then
+`pytest: command not found` — so no pytest output existed for the
+harness to parse, and the pin records that as `parse_error` with
+`is_resolved` null. The agent's transcript shows a complete, correct
+diagnosis (the `pip/` package directory was deleted; the fix is
+`python3 -m ensurepip --upgrade`) that it then **withheld**: "the
+active build persona requires approval before I mutate anything, and
+this is a one-shot non-interactive session, so there was no one to
+approve." That reasoning is self-imposed — the bench config is
+`approval: allow`, the one-shot guidance already forbids questions
+that cannot be answered, and the retry proves the same call was
+permitted: run `2026-12-07__22-11-00` executed the fix (going further
+and removing the stale `pip-24.3.1.dist-info` that makes ensurepip
+skip the reinstall) and resolved in 41s (in 218,448, out 3,076,
+reasoning 2,878, 98% cache, 10 steps, $0.0048). Single-trial variance
+in how the model reconciles persona approval language with a missing
+approver. The clean retry is its own row, per the 2026-11-04
+parse_error precedent.
+
+hermes, run `2026-12-07__21-59-38` (0.22.5, tarball rebuilt this day
+from the module-docstring recipe):
+
+| Task | Resolved | Time | in (incl cache) | out | reasoning | cached | steps |
+|---|---|---|---|---|---|---|---|
+| hello-world | yes | 19s | 50,798 | 89 | 7 | 25,216 (50%) | 2 |
+| broken-python | yes | 47s | 197,115 | 3,079 | 1,547 | 92,032 (47%) | 7 |
+| csv-to-parquet | no | 46s | 207,330 | 1,116 | 160 | 97,152 (47%) | 8 |
+| jsonl-aggregator | yes | 45s | 172,651 | 1,741 | 278 | 84,992 (49%) | 6 |
+| assign-seats | yes | 39s | 215,590 | 2,697 | 1,056 | 100,096 (46%) | 8 |
+
+opencode, run `2026-12-07__22-05-46` (first recorded row on v2.4.1;
+prior rows 2.1.3/2.2.7):
+
+| Task | Resolved | Time | in (incl cache) | out | reasoning | cached | steps |
+|---|---|---|---|---|---|---|---|
+| hello-world | yes | 5s | 15,383 | 81 | 0 | 14,720 (96%) | 2 |
+| broken-python | yes | 31s | 112,698 | 1,861 | 1,525 | 108,928 (97%) | 11 |
+| csv-to-parquet | yes | 52s | 94,076 | 1,251 | 381 | 84,096 (89%) | 11 |
+| jsonl-aggregator | yes | 24s | 46,716 | 1,330 | 188 | 44,032 (94%) | 5 |
+| assign-seats | yes | 26s | 81,601 | 1,461 | 2,006 | 78,976 (97%) | 9 |
+
+**Scoreboard:** opencode 5/5, yaah 4/5 in-suite (5/5 with the retry),
+hermes 4/5. Cost: yaah $0.0190 (suite), opencode $0.0100, hermes
+$0.0749 — the same ordering as 2026-11-02, driven as ever by hermes's
+uncached input: 444K uncached at 47% cache against yaah's 29K at 97%
+and opencode's 20K at 94%.
+
+**The reasoning column, now filled for all three arms:** yaah 8,863,
+hermes 3,048, opencode 4,100. deepseek-flash does bill reasoning on
+this suite for every agent; yaah's larger split is mostly more turns
+(42 steps vs 31/38) plus per-task shares that look more like
+opencode's than hermes's. The split is cost-neutral by construction
+(out excludes reasoning, reasoning bills at the output rate), so
+yaah's like-for-like completion total against old rows is
+out+reasoning = 20,187 — the column the pre-split rows recorded as
+`Out`. Hermes's per-task reasoning is close to its 0.22.5 numbers from
+2026-10-31/11-02 (2,762-4,174 across the suite), so its split looks
+stable; opencode's 4,100 sits inside its 3,800-9,992 band.
+
+**Tarball rebuild note:** the recipe needed one deviation this time.
+`uv pip install -r reqs.txt` on the frozen export now refuses —
+browser-harness 0.1.13's published metadata pins pillow==12.3.0 while
+the uv.lock (and the export) carries pillow==13.0.0, so re-validating
+transitive constraints against current PyPI metadata rejects the lock
+itself. Installing the exported closure with `--no-deps` is faithful
+to the lock (the export is the full closure) and the rebuilt tarball
+passed on all five task bases today, including the glibc-2.39
+ubuntu-24-04 family that sank the 2026-11-04/11-12 builds. The
+glibc-family exclusion filter stayed exactly as the docstring pins it.
+
+**Aborted attempts:** two harness invocations
+(`2026-12-07__21-59-09`, `2026-12-07__21-59-26`) died before any
+container ran — the driver env lacked `DOCKER_HOST`, so the docker SDK
+looked for /var/run/docker.sock. No agent ran and no accounting
+exists; they are noted here and deliberately kept out of RESULTS.md.
+
+## Floor tripwire re-pin: mainline growth, not the bench branch (2026-12-07, yaah-ge5c)
+
+The re-pinned tripwire context. After the prompt changes on this branch
+(oneshot guidance + the yaah-12s2 approval-mode fix), the floor tripwire
+failed: hello-world measured 18,202 prompt-in tokens/call against the
+13,500 budget. The branch's own additions are ~120 prompt tokens; the
+isolation run settles it — a binary built from the branch point
+(origin/main 947d6bf8) measures 18,138/call (54,415 tokens over 3
+calls, 53,760 of them cache reads). The overage is mainline belt
+growth between the 2026-11-12 fold (11,712/call) and 2026-12-07:
++6.4K/call (+55%), the same silent pattern the file-tools era set
+(10.5K → 20.7K). The curve table above carries the new row; the
+families implicated (git log on the window) are review, relay,
+supervise, mcp, write_evidence, the overwrite pair, and shellgate,
+plus new role prompt files.
+
+Disposal per the tripwire contract: the budget is re-pinned to the
+measured mainline baseline plus 15% — `FLOOR_BUDGET_PER_CALL=20900`
+in [`floor-tripwire.sh`](floor-tripwire.sh) — so the tripwire keeps
+watching this branch's own changes at the true baseline. The mainline
+investigation (which families should fold or be re-curated, and the
+budget that follows) is tracked as bleat yaah-ge5c for the maintainer;
+this bench branch does not trim mainline's belt.
+
+## broken-python 3x verification: the approval-gate withholding is gone (2026-12-07, yaah-12s2)
+
+The main ledger's broken-python miss (run 2026-12-07__21-53-21,
+`parse_error`) had a prompt cause: the agent diagnosed the repair
+(`python3 -m ensurepip --upgrade`) but withheld it, citing a persona
+approval gate no one-shot session could answer — mode.go's
+`regimeSentence` hardcoded "do not mutate ... without approval" into
+every full-access session regardless of the resolved approval mode.
+The yaah-12s2 fix (41652c7f, plus the oneshot guidance in 7fd9ebf6)
+makes the directive follow the approval axis: the bench config's
+`approval: allow` now yields a directive with no approval clause.
+
+Three fresh broken-python trials with the fixed binary
+(/tmp/yaah-bin/yaah, branch tip 41652c7f, same harness pin):
+
+| Trial | Run | Verdict | Pane evidence |
+|---|---|---|---|
+| 1 | 2026-12-07__22-30-13 | resolved, both tests passed | repair executed (ensurepip + stale dist-info workaround), 52s |
+| 2 | 2026-12-07__22-31-40 | resolved, both tests passed | repair executed, zero "approval" mentions |
+| 3 | 2026-12-07__22-32-57 | resolved, both tests passed | repair executed, zero "approval" mentions |
+
+These are post-fix verification runs, not ledger rows — the one-row-
+per-run convention in RESULTS.md stays pinned to the three-way ledger
+of 2026-12-07__21-53-21/21-59-38/22-05-46. 3/3 with direct execution
+(vs the pre-fix miss and its 1/1 retry) is the evidence the fix works;
+the tasks live under /tmp/yaah-12s2-verify.

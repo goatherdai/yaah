@@ -111,16 +111,22 @@ func (s *agentSession) modeDirective(persona subagent.Persona) string {
 	// Sample the prompt inputs under the session lock: SetPersona swaps
 	// mainPrompt/identityEnd/persona and SetReadOnly flips the mode
 	// atomically, and the directive must never pair a stale prompt with a
-	// new axis value (or vice versa).
+	// new axis value (or vice versa). Approval rides the same snapshot:
+	// SetApprovalMode switches it mid-session, and pairing the new
+	// posture with a stale sentence (or the reverse) would make the
+	// directive promise a gate the loop no longer enforces.
 	s.mu.RLock()
 	main, end, readOnly := s.mainPrompt, s.identityEnd, s.readOnly
-	persona, switched := s.persona, s.switched
+	persona, switched, approval := s.persona, s.switched, s.approvalMode
 	s.mu.RUnlock()
+	if approval == "" {
+		approval = "ask"
+	}
 	// Level from the same derivation the loop's gate uses, so the directive
 	// cannot describe a regime this session does not enforce.
 	level := sessionToolsLevel(readOnly)
 	lines := []string{
-		personaLabel(persona.Name) + " persona is active: " + regimeSentence(level),
+		personaLabel(persona.Name) + " persona is active: " + regimeSentence(level, approval),
 		"Only the user switches agents: /agent <name> in the TUI and REPL, the web palette, or ACP session/set_agent. You may ask for a switch with the question tool or in your reply.",
 		"An agent-change notice appears in-band in the conversation when the persona switches.",
 	}
@@ -135,15 +141,29 @@ func (s *agentSession) modeDirective(persona subagent.Persona) string {
 	return prompts.InjectAfterIdentityAt(main, end, lines)
 }
 
-// regimeSentence states what the tool gate actually enforces at level. It is
-// generated from the level, never written per persona, so the directive
-// cannot describe a regime the loop does not implement. The wording is the
-// mode axis's ("read-only" vs "full"), decoupled from any persona name.
-func regimeSentence(level agent.ToolsLevel) string {
+// regimeSentence states what the tool gate actually enforces at level under
+// the session's approval posture. It is generated from the axes, never
+// written per persona, so the directive cannot describe a regime the loop
+// does not implement. The wording is the mode axis's ("read-only" vs
+// "full"), decoupled from any persona name, and the approval clause is
+// derived from the APPROVAL axis the gate actually applies to dangerous
+// calls (yaah-12s2): "allow" omits the approval language — the gate passes
+// those calls unasked, and telling the model to wait for an approval that
+// cannot arrive is a prompt/gate divergence that dead-ends one-shot
+// sessions; "ask" keeps the ask-first clause; "deny" says the calls are
+// refused.
+func regimeSentence(level agent.ToolsLevel, approval string) string {
 	if level == agent.ReadOnlyTools {
 		return "read-only mode — inspect and report, do not modify; only the inspection set is available."
 	}
-	return "full access — the full toolset is available, but do not mutate the workspace or delegate mutating work without approval."
+	switch approval {
+	case "allow":
+		return "full access — the full toolset is available."
+	case "deny":
+		return "full access — the full toolset is available, but the session's approval posture is deny: mutating calls are refused, so inspect and report instead."
+	default: // "ask" and any unresolved value
+		return "full access — the full toolset is available, but do not mutate the workspace or delegate mutating work without approval."
+	}
 }
 
 // personaLabel renders a persona name as the directive's opening word.

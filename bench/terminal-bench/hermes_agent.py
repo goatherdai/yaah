@@ -50,7 +50,13 @@
 #     rm -rf /opt/hermes/repo/{tests,apps,website,.github}
 #     printf "{\n  \"commit\": \"$COMMIT\",\n  \"updateMechanism\": \"external\",\n  \"baseVersion\": \"0.22.5\",\n  \"displayVersion\": \"0.22.5 (terminal-bench repack)\",\n  \"source\": \"local\",\n  \"branch\": \"v0.22.5\"\n}\n" > /opt/hermes/repo/install-stamp.json
 #     (cd /opt/hermes/repo && uv export --frozen --no-dev --no-emit-project -o /tmp/reqs.txt 2>/dev/null)
-#     uv pip install -q --python /opt/hermes/python/bin/python3 -r /tmp/reqs.txt
+#     uv pip install -q --python /opt/hermes/python/bin/python3 --no-deps -r /tmp/reqs.txt
+#     (--no-deps is LOAD-BEARING since 2026-12-07: uv re-validates
+#     transitive pins against current PyPI metadata, browser-harness
+#     0.1.13's sdist pins pillow==12.3.0 while the frozen lock carries
+#     pillow==13.0.0, and resolving rejects the lock itself. The export
+#     is the full frozen closure, so --no-deps installs exactly the
+#     lock — see HISTORY.md, 2026-12-07 section.)
 #     uv pip install -q --python /opt/hermes/python/bin/python3 --no-deps -e /opt/hermes/repo
 #     mkdir -p /opt/hermes/libs && cd /opt/hermes/python
 #     find bin lib -type f \( -name "*.so" -o -name "*.so.*" -o -name "python3.*" \) \

@@ -207,6 +207,35 @@ func (u *Usage) Accumulate(delta Usage) {
 	}
 }
 
+// ReasoningTokens reports the reasoning-token total whichever shape the
+// usage carries: wire usage and aggregates both nest it in
+// CompletionTokensDetails (OpenAI-compatible reasoning models report
+// completion_tokens_details.reasoning_tokens; the loop keeps the same
+// aggregate shape via Accumulate). Callers MUST use it rather than reading
+// the field alone so a nil-details shape (a non-reasoning model) reads as
+// zero without a nil guard at every site.
+func (u Usage) ReasoningTokens() int {
+	if d := u.CompletionTokensDetails; d != nil {
+		return d.ReasoningTokens
+	}
+	return 0
+}
+
+// AddReasoningTokens folds n reasoning tokens into u's completion details.
+// It is the scalar-side fold for ledgers that do not use Accumulate — the
+// session's hand-picked usage folds — keeping reasoning in the same
+// details field Accumulate maintains, so no second top-level counter can
+// drift against it.
+func (u *Usage) AddReasoningTokens(n int) {
+	if n <= 0 {
+		return
+	}
+	if u.CompletionTokensDetails == nil {
+		u.CompletionTokensDetails = &CompletionTokensDetails{}
+	}
+	u.CompletionTokensDetails.ReasoningTokens += n
+}
+
 // InclusivePromptTokens returns the cache-INCLUSIVE prompt total for
 // display and GenAI semantic conventions. The shape comes from
 // PromptIncludesCache, set by the provider client, rather than from

@@ -44,38 +44,67 @@ func TestSessionToolsLevel_ModeMatrix(t *testing.T) {
 
 // The regime sentences are the generated wording authority: the read-only one
 // names the withheld surface in the mode axis's vocabulary, the full one the
-// policy-bounded surface. Neither mentions a persona name.
+// policy-bounded surface. Neither mentions a persona name. The full-access
+// sentence's approval clause comes from the APPROVAL axis the gate applies
+// to dangerous calls (yaah-12s2): "ask" keeps the ask-first clause, "allow"
+// omits it (the gate passes those calls unasked — telling the model to wait
+// for an approval that cannot arrive is a prompt/gate divergence), "deny"
+// says the calls are refused.
 func TestRegimeSentence(t *testing.T) {
 	cases := []struct {
-		name  string
-		level agent.ToolsLevel
-		want  []string
-		deny  []string
+		name     string
+		level    agent.ToolsLevel
+		approval string
+		want     []string
+		deny     []string
 	}{
 		{
 			name:  "read-only says the mode and the withheld surface",
-			level: agent.ReadOnlyTools,
-			want:  []string{"read-only mode", "inspection"},
-			deny:  []string{"full access", "plan persona"},
+			level: agent.ReadOnlyTools, approval: "ask",
+			want: []string{"read-only mode", "inspection"},
+			deny: []string{"full access", "plan persona"},
 		},
 		{
-			name:  "full tools say the surface is available but policy-bounded",
-			level: agent.FullTools,
-			want:  []string{"full access", "available", "do not mutate", "approval"},
-			deny:  []string{"withheld", "read-only"},
+			name:  "read-only ignores the approval posture",
+			level: agent.ReadOnlyTools, approval: "allow",
+			want: []string{"read-only mode", "inspection"},
+			deny: []string{"full access"},
+		},
+		{
+			name:  "full tools under ask: surface available but approval-bounded",
+			level: agent.FullTools, approval: "ask",
+			want: []string{"full access", "available", "do not mutate", "approval"},
+			deny: []string{"withheld", "read-only"},
+		},
+		{
+			name:  "full tools under allow: no approval clause — the gate passes dangerous calls unasked",
+			level: agent.FullTools, approval: "allow",
+			want: []string{"full access", "available"},
+			deny: []string{"approval", "do not mutate", "refused"},
+		},
+		{
+			name:  "full tools under deny: mutating calls are refused",
+			level: agent.FullTools, approval: "deny",
+			want: []string{"full access", "refused"},
+			deny: []string{"without approval"},
+		},
+		{
+			name:  "unresolved approval posture reads as ask",
+			level: agent.FullTools, approval: "",
+			want: []string{"do not mutate", "approval"},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := regimeSentence(tc.level)
+			got := regimeSentence(tc.level, tc.approval)
 			for _, want := range tc.want {
 				if !strings.Contains(got, want) {
-					t.Errorf("regimeSentence(%v) = %q; want %q", tc.level, got, want)
+					t.Errorf("regimeSentence(%v, %q) = %q; want %q", tc.level, tc.approval, got, want)
 				}
 			}
 			for _, deny := range tc.deny {
 				if strings.Contains(got, deny) {
-					t.Errorf("regimeSentence(%v) = %q; must not contain %q", tc.level, got, deny)
+					t.Errorf("regimeSentence(%v, %q) = %q; must not contain %q", tc.level, tc.approval, got, deny)
 				}
 			}
 		})
@@ -145,6 +174,73 @@ func TestModeDirective_BothAxes(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The directive's approval clause must agree with the gate the loop applies
+// to dangerous calls (yaah-12s2): under "allow" the gate passes them unasked,
+// so the directive must not tell the model to wait for an approval that
+// cannot arrive; under "deny" the gate refuses them, so the directive must
+// say so; under "ask" it keeps the ask-first clause. A mid-session
+// SetApprovalMode must reach the next directive build.
+func TestModeDirective_ApprovalAxis(t *testing.T) {
+	build, _ := subagent.ResolvePersona(subagent.BuildPersonaName)
+
+	cases := []struct {
+		name     string
+		approval string
+		want     []string
+		deny     []string
+	}{
+		{
+			name:     "allow omits the approval clause",
+			approval: "allow",
+			want:     []string{"Build persona is active", "full access"},
+			deny:     []string{"approval", "do not mutate"},
+		},
+		{
+			name:     "deny says mutating calls are refused",
+			approval: "deny",
+			want:     []string{"full access", "refused"},
+			deny:     []string{"without approval"},
+		},
+		{
+			name:     "ask keeps the ask-first clause",
+			approval: "ask",
+			want:     []string{"do not mutate", "approval"},
+			deny:     []string{"refused"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &agentSession{mainPrompt: "BASE PROMPT BODY", persona: build, approvalMode: tc.approval}
+			got := s.modeDirective(build)
+			for _, want := range tc.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("modeDirective(%q) missing %q:\n%s", tc.approval, want, got)
+				}
+			}
+			for _, deny := range tc.deny {
+				if strings.Contains(got, deny) {
+					t.Errorf("modeDirective(%q) must not contain %q:\n%s", tc.approval, deny, got)
+				}
+			}
+		})
+	}
+
+	t.Run("a mid-session switch reaches the next directive", func(t *testing.T) {
+		s := &agentSession{mainPrompt: "BASE PROMPT BODY", persona: build}
+		before := s.modeDirective(build)
+		if !strings.Contains(before, "without approval") {
+			t.Fatalf("unresolved posture defaults to ask; directive:\n%s", before)
+		}
+		if err := s.SetApprovalMode("allow"); err != nil {
+			t.Fatalf("SetApprovalMode: %v", err)
+		}
+		after := s.modeDirective(build)
+		if strings.Contains(after, "approval") {
+			t.Errorf("directive still carries the approval clause after SetApprovalMode(\"allow\"):\n%s", after)
+		}
+	})
 }
 
 // Every directive names who switches agents, through which surfaces,

@@ -44,7 +44,7 @@ systemPrompt := prompts.Build(layers)
 |---|---|---|---|
 | Identity | `identity.md` (embedded) | Root block | Defines yaah's personality, principles, tools |
 | Persona | the session persona's role-file body (`agents.default.agent` or a switch) | Block immediately after identity | Orchestrator-only guidance; empty for `build`, and sub-agent prompts never carry it. See [agents.md](./agents.md) |
-| Mode directive | the session's mode axis (`regimeSentence`), injected after the persona layer at each loop build | Inline lines | `<Persona> persona is active: read-only mode — inspect and report, do not modify; only the inspection set is available.` (or the full-access sentence), plus who may switch axes. Generated from the enforced tools level, never per persona |
+| Mode directive | the session's mode and approval axes (`regimeSentence`), injected after the persona layer at each loop build | Inline lines | `<Persona> persona is active: read-only mode — inspect and report, do not modify; only the inspection set is available.` (or the full-access sentence, whose approval clause matches the approval posture: `ask` keeps the ask-first wording, `allow` omits it, `deny` says mutating calls are refused), plus who may switch axes. Generated from the enforced tools level and approval posture, never per persona |
 | Environment | `prompts.DetectEnvironment(cwd)` | `## Environment` | `OS: windows/amd64. Default shell: powershell.` |
 | Sub-agent dispatch | `wiring_prompt.go:subAgentDispatchLine` | Inline line | `Sub-agent dispatch: provider=zai model=GLM-5.3-Flash max_concurrency=5` |
 | User context | `~/.yaah/AGENTS.md` | `<user-preferences>` block | Cross-project user preferences |

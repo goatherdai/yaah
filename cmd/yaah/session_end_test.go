@@ -23,7 +23,10 @@ func TestEndSessionRowIsIdempotent(t *testing.T) {
 	if err := db.CreateSession(memory.Session{ID: "sess-exit", StartedAt: 1000}); err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
-	total := types.Usage{PromptTokens: 500, CompletionTokens: 300, CachedPromptTokens: 120}
+	total := types.Usage{
+		PromptTokens: 500, CompletionTokens: 300, CachedPromptTokens: 120,
+		CompletionTokensDetails: &types.CompletionTokensDetails{ReasoningTokens: 50},
+	}
 	sub := types.Usage{PromptTokens: 200, CompletionTokens: 100}
 
 	if err := endSessionRow(db, "sess-exit", 2000, total, sub); err != nil {
@@ -46,6 +49,9 @@ func TestEndSessionRowIsIdempotent(t *testing.T) {
 	if row.TokensIn != 500 || row.TokensOut != 300 || row.TokensCached != 120 {
 		t.Errorf("tokens = %d/%d/%d; want 500/300/120 (a stale close must not shrink usage)",
 			row.TokensIn, row.TokensOut, row.TokensCached)
+	}
+	if row.TokensReasoning != 50 {
+		t.Errorf("tokens_reasoning = %d; want 50 (a stale close must not shrink usage)", row.TokensReasoning)
 	}
 	if row.SubTokensIn != 200 || row.SubTokensOut != 100 {
 		t.Errorf("sub tokens = %d/%d; want 200/100", row.SubTokensIn, row.SubTokensOut)

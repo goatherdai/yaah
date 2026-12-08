@@ -237,7 +237,7 @@ func (s *agentSession) SetPersona(name string) error {
 	s.dispatchEvent(&agent.AgentChangedEvent{
 		Persona:  persona.Name,
 		ReadOnly: readOnly,
-		Detail:   regimeSentence(sessionToolsLevel(readOnly)),
+		Detail:   regimeSentence(sessionToolsLevel(readOnly), s.ApprovalMode()),
 	})
 	return nil
 }
