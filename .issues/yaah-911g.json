@@ -8,7 +8,7 @@
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-11-25T23:00:40.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-11-25T23:00:40.000000000Z",
+  "updated_at": "2026-12-08T23:46:57.170275859Z",
   "labels": ["ergonomics","harness","supervision"],
   "dependencies": [
     {
@@ -16,6 +16,14 @@
       "created_by": "Gregory Buchenberger",
       "depends_on_id": "yaah-waxn",
       "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "7b623699-8bec-4d12-b349-a1164befd6ba",
+      "author": "greg",
+      "text": "Fresh occurrence, observed 2026-12-08 in a warden-orientation session with four analyst dispatches on read-only briefs; both channels in this bead reproduced in one pass.\n\n(1) Parent side: a \"SPECULATIVE UNKNOWN MUTATIONS: Shell commands ran in isolated worlds and may have changed files there\" notice listed every analyst's bash calls. The listed commands were reads (cat -n, grep, wc) plus one heredoc redirect into a temp file under the analyst's own TMPDIR, used to word-count its report. Nothing touched the workspace, and no parent action was possible or needed.\n\n(2) Sub-agent side: one analyst's completion envelope carried the same advisory twice: 'supervisor rules steer outside the tick loop: applied — advisory rule fired; guidance \"[destructive_file_guard] WARNING: destructive operation detected (bash). Proceed with caution. (observed: bash)\" (generation 2)'. The analyst's own account: it had written and then deleted that temp word-count file; \"no repository file was created, modified, or removed\". Two extra details beyond the original report: the payload names only the tool kind (\"observed: bash\"), not the matched operation or path, so the agent could not tell what it had done wrong; and it spent the opening line of its final report justifying itself instead of answering. An advisory that cannot say what it matched teaches nothing.",
+      "created_at": "2026-12-08T23:46:57.170275689Z"
     }
   ]
 }
