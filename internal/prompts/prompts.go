@@ -131,7 +131,9 @@ func Escalation() string {
 
 // OneShotGuidance returns the non-interactivity notice injected into
 // one-shot sessions (`yaah "prompt"`): no human is watching, questions
-// dead-end the run, sensible defaults beat unanswerable questions.
+// dead-end the run, withheld actions awaiting an approval that cannot
+// arrive dead-end it just the same, and sensible defaults beat
+// unanswerable questions.
 func OneShotGuidance() string {
 	return strings.TrimSpace(oneShotRaw)
 }
