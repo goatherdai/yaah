@@ -2,12 +2,14 @@
   "id": "yaah-8hc2",
   "title": "golang-tester sub-agent picks powershell on linux; 4 calls fail before it falls back",
   "description": "Observed live 2026-11-28 during a yaah-3mxp review dispatch. A `golang-tester` sub-agent running on linux/amd64 called the `powershell` tool 4 times for plain shell work (gofmt, go build, go test sequences) and each call failed (\"command reported an error\") before it fell back to working tooling. The calls were wasted, and the failure shape is indistinguishable to the model from a genuine check failure, so it can burn turns retrying a tool that cannot work on the host.\n\nThis is the backlog note already sitting in the parent epic's description (\"golang-tester role selected the powershell tool on Linux — role→tool mapping deserves a look\") — now reproduced with a timestamp and a dispatch handle, so it is worth a bead.\n\nTwo distinct questions, either of which would fix it:\n1. WHY the role selects powershell on a POSIX host — is the role file's tool list explicit, or is `powershell` merely mounted and the model picks it from the description? Check .agents/roles/golang-tester.md against the mounted tool families for that dispatch.\n2. Whether `powershell` should even be registered on a non-Windows host, or should refuse with a message that names the correct tool instead of erroring like a failed command.\n\nAcceptance: a golang-tester dispatch on linux performs a full gate run using `bash` and zero `powershell` calls; if `powershell` remains mounted on POSIX, invoking it returns an explicit \"not available on this platform, use bash\" error rather than a command-shaped failure.",
-  "status": "open",
+  "status": "closed",
   "priority": 2,
   "issue_type": "bug",
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-11-29T05:48:58.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-11-29T05:48:58.000000000Z",
+  "updated_at": "2026-12-08T06:31:49.673023550Z",
+  "closed_at": "2026-12-08T06:31:49.673023550Z",
+  "close_reason": "Fixed in 6188325f (PR #707): golang-tester belt powershell->bash (+body mentions); TestProjectRoleLaneInvariants pins the bash-only belt. Dual-shell roles keep powershell as their only Windows shell. Closed state restored after the mirror-bookmark squash (43fa9567) wrote a pre-close snapshot back over this file.",
   "labels": ["ergonomics","harness","subagent"]
 }
