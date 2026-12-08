@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.273.0](https://github.com/goatherdai/yaah/compare/v0.272.9...v0.273.0) (2026-12-08)
+
+
+### Features
+
+* reasoning-token persistence, approval-aware mode directive, 2026-12-07 three-way bench ([#1085](https://github.com/goatherdai/yaah/issues/1085)) ([e5f7ffa](https://github.com/goatherdai/yaah/commit/e5f7ffa6e11180401f459c2a77e5116295371164))
+
 ## [0.272.9](https://github.com/goatherdai/yaah/compare/v0.272.8...v0.272.9) (2026-12-08)
 
 
