@@ -15,6 +15,7 @@
 package control
 
 import (
+	"github.com/goatherdai/yaah/internal/compactiontext"
 	"github.com/goatherdai/yaah/internal/todo"
 )
 
@@ -56,29 +57,30 @@ func (*CompactionActivity) marker() {}
 // which path ran. Surfaces append the summary (or their own no-summary
 // notice) after it. Deliberately no before/after token arithmetic — those
 // numbers were a pre-pass estimate, not an outcome (yaah-auc6, yaah-28md).
-// The effective-pass wording is pinned in lockstep with the automatic
-// path's shared ladder (agent.CompactionDoneEvent.HonestDoneLine) by
-// internal/acp/view_test.go, so the two owners of the wording cannot
-// drift.
+// The wording is compactiontext.CompactedLine — the same call the
+// automatic path's shared ladder (agent.CompactionDoneEvent.
+// HonestDoneLine) makes — so the two owners of the wording cannot drift
+// (yaah-k1og).
 func (m *CompactionSummary) Header() string {
-	if m.Method == "" {
-		return "context compacted"
-	}
-	return "context compacted (" + m.Method + ")"
+	return compactiontext.CompactedLine(m.Method)
 }
 
 // CompactingNotice is the plain busy label every surface shows while a
 // compaction pass runs: the ACP start-card text, the web status line, and
-// the TUI gauge. Shared so the surfaces cannot re-spell it (yaah-2q0c).
-const CompactingNotice = "Compacting…"
+// the TUI gauge. Aliased from the shared leaf so the surfaces cannot
+// re-spell it (yaah-2q0c, yaah-k1og).
+const CompactingNotice = compactiontext.Compacting
 
 // NoSummaryText is the bare honest failure note for a pass that summarized
 // messages but produced no summary text. NoSummaryNote is the card-suffix
 // form every surface appends to a compaction card header in the same case.
-// Shared so the surfaces that render them cannot drift (yaah-i19k, yaah-2q0c).
+// Aliased from the shared leaf so the surfaces that render them cannot
+// drift (yaah-i19k, yaah-2q0c, yaah-k1og). New code should call the
+// compactiontext leaf directly; these aliases are a compatibility shim
+// for legacy call sites out of scope here (compact_cmd.go).
 const (
-	NoSummaryText = "no summary produced"
-	NoSummaryNote = " — " + NoSummaryText
+	NoSummaryText = compactiontext.NoSummaryText
+	NoSummaryNote = compactiontext.NoSummaryNote
 )
 
 // WorkflowRunReport carries a completed :workflow run report so surfaces can

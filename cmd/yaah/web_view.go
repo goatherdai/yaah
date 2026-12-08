@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/agent"
+	"github.com/goatherdai/yaah/internal/compactiontext"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/todo"
 	"github.com/goatherdai/yaah/internal/toolfmt"
@@ -370,18 +371,15 @@ func (v *sseView) HandleEvent(evt agent.Event) {
 			// output. No percentages, no savings/elapsed detail line
 			// (yaah-28md).
 			block := e.HonestDoneLine()
-			if e.Summary != "" {
-				block += "\n\n" + e.Summary
-				if e.IneffectiveNote != "" {
-					// The pass's own caveat note (e.g. a cooldown notice)
-					// rides after the summary rather than being dropped
-					// with it (yaah-2q0c).
-					block += "\n\n" + e.IneffectiveNote
-				}
+			if body := compactiontext.After(e.Summary, e.IneffectiveNote); body != "" {
+				// The summary rides the card, with the pass's own caveat
+				// note (e.g. a cooldown notice) after it rather than
+				// dropped (yaah-2q0c). A note without a summary already
+				// IS the line — appending it again would double it.
+				block += "\n\n" + body
 			} else if e.IneffectiveNote == "" {
 				// A summarizing pass produced neither summary nor note:
-				// the honest card suffix. (A note with no summary already
-				// IS the line — appending it again would double it.)
+				// the honest card suffix.
 				block += control.NoSummaryNote
 			}
 			we = sseWireEvent{Type: "ctrl.compaction", Text: block}

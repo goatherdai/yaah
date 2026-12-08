@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/goatherdai/yaah/internal/agent"
+	"github.com/goatherdai/yaah/internal/compactiontext"
 	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/tui/components/activity"
 	"github.com/goatherdai/yaah/internal/tui/components/toolblock"
@@ -229,9 +230,11 @@ func (t *App) HandleEvent(event agent.Event) {
 				t.tr.Append(transcript.ToolItem(tb))
 			}
 			// The compacted context is normal output: summary markdown in
-			// band, rendered exactly as any other assistant output.
+			// band, rendered exactly as any other assistant output. The
+			// pass's own caveat note (e.g. a cooldown notice) rides after
+			// the summary rather than being dropped with it (yaah-k1og).
 			if e.Summary != "" {
-				t.tr.Append(transcript.MarkdownItem(e.Summary))
+				t.tr.Append(transcript.MarkdownItem(compactiontext.After(e.Summary, e.IneffectiveNote)))
 			}
 			if e.OldMsgCount != 0 {
 				t.tr.TrimRetained(compactionRetentionItems)
