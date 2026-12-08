@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.272.7](https://github.com/goatherdai/yaah/compare/v0.272.6...v0.272.7) (2026-12-08)
+
+
+### Bug Fixes
+
+* **events:** make the allEvents registry gate check every declared event (yaah-1628) ([#709](https://github.com/goatherdai/yaah/issues/709)) ([4da0cc5](https://github.com/goatherdai/yaah/commit/4da0cc5c80d8d6dbe99b6a62b8d129c64101252e))
+
 ## [0.272.6](https://github.com/goatherdai/yaah/compare/v0.272.5...v0.272.6) (2026-12-07)
 
 
