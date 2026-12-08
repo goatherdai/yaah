@@ -47,14 +47,14 @@ func TestSessionEndIdempotent(t *testing.T) {
 	if err := db.CreateSession(Session{ID: "sess-close", StartedAt: 1000}); err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
-	if err := db.EndSession("sess-close", 2000, 500, 300, 120, 200, 100); err != nil {
+	if err := db.EndSession("sess-close", 2000, 500, 300, 120, 50, 200, 100); err != nil {
 		t.Fatalf("EndSession: %v", err)
 	}
 
 	t.Run("a later close advances ended_at and keeps the larger usage", func(t *testing.T) {
 		// A second close with a later clock but a stale, smaller snapshot:
 		// the row must keep the bigger totals and end later, never earlier.
-		if err := db.EndSession("sess-close", 3000, 10, 5, 1, 2, 3); err != nil {
+		if err := db.EndSession("sess-close", 3000, 10, 5, 1, 1, 2, 3); err != nil {
 			t.Fatalf("second EndSession: %v", err)
 		}
 		s, err := db.GetSession("sess-close")
@@ -68,13 +68,16 @@ func TestSessionEndIdempotent(t *testing.T) {
 			t.Errorf("tokens = %d/%d/%d; want 500/300/120 (a close must never shrink usage)",
 				s.TokensIn, s.TokensOut, s.TokensCached)
 		}
+		if s.TokensReasoning != 50 {
+			t.Errorf("tokens_reasoning = %d; want 50 (a close must never shrink usage)", s.TokensReasoning)
+		}
 		if s.SubTokensIn != 200 || s.SubTokensOut != 100 {
 			t.Errorf("sub tokens = %d/%d; want 200/100", s.SubTokensIn, s.SubTokensOut)
 		}
 	})
 
 	t.Run("a stale clock cannot move ended_at backwards or to zero", func(t *testing.T) {
-		if err := db.EndSession("sess-close", 0, 600, 400, 130, 210, 110); err != nil {
+		if err := db.EndSession("sess-close", 0, 600, 400, 130, 60, 210, 110); err != nil {
 			t.Fatalf("third EndSession: %v", err)
 		}
 		s, err := db.GetSession("sess-close")
@@ -88,6 +91,9 @@ func TestSessionEndIdempotent(t *testing.T) {
 		if s.TokensIn != 600 || s.TokensOut != 400 {
 			t.Errorf("tokens = %d/%d; want 600/400 (a larger close still advances usage)", s.TokensIn, s.TokensOut)
 		}
+		if s.TokensReasoning != 60 {
+			t.Errorf("tokens_reasoning = %d; want 60 (a larger close still advances usage)", s.TokensReasoning)
+		}
 	})
 }
 
@@ -97,7 +103,7 @@ func TestSessionEndIdempotent(t *testing.T) {
 // store must say so instead of returning success.
 func TestSessionEndUnknownIDIsReported(t *testing.T) {
 	db := openTestDB(t)
-	err := db.EndSession("sess-nonesuch", 2000, 1, 1, 0, 0, 0)
+	err := db.EndSession("sess-nonesuch", 2000, 1, 1, 0, 0, 0, 0)
 	if !errors.Is(err, ErrSessionNotFound) {
 		t.Errorf("EndSession(unknown) = %v; want ErrSessionNotFound", err)
 	}

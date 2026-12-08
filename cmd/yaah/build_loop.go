@@ -114,6 +114,7 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string) (string, bo
 	s.totalUsage.CompletionTokens += loop.State.TotalTokens.CompletionTokens
 	s.totalUsage.TotalTokens += loop.State.TotalTokens.TotalTokens
 	s.totalUsage.CachedPromptTokens += loop.State.TotalTokens.CachedPromptTokens
+	s.totalUsage.AddReasoningTokens(loop.State.TotalTokens.ReasoningTokens())
 	s.flushUsage()
 	s.publishUsageLocked()
 	s.mu.Unlock()
@@ -184,6 +185,11 @@ func (s *agentSession) loopBuilder(
 	// session-cumulative spend at any moment is before-run + running.
 	s.mu.RLock()
 	usageBeforeRun := s.totalUsage
+	// Reasoning is snapshotted as a scalar: usageBeforeRun copies the
+	// CompletionTokensDetails pointer, and a background dispatch folding
+	// reasoning into totalUsage mid-run would otherwise retroactively
+	// inflate this "before" value at flush time.
+	reasoningBeforeRun := s.totalUsage.ReasoningTokens()
 	s.mu.RUnlock()
 
 	// OnUsage flushes the session's usage row per LLM call, so a session
@@ -201,6 +207,7 @@ func (s *agentSession) loopBuilder(
 			usageBeforeRun.PromptTokens+running.PromptTokens,
 			usageBeforeRun.CompletionTokens+running.CompletionTokens,
 			usageBeforeRun.CachedPromptTokens+running.CachedPromptTokens,
+			reasoningBeforeRun+running.ReasoningTokens(),
 			s.subUsage.PromptTokens, s.subUsage.CompletionTokens)
 		s.mu.Unlock()
 	}
@@ -219,7 +226,7 @@ func (s *agentSession) loopBuilder(
 		// only when idle (runInFlight == false).
 		s.flushUsageValues(
 			s.totalUsage.PromptTokens, s.totalUsage.CompletionTokens,
-			s.totalUsage.CachedPromptTokens,
+			s.totalUsage.CachedPromptTokens, s.totalUsage.ReasoningTokens(),
 			s.subUsage.PromptTokens, s.subUsage.CompletionTokens)
 		s.mu.Unlock()
 	}

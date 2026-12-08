@@ -248,6 +248,40 @@ func TestUsageInclusivePromptTokensShapes(t *testing.T) {
 	}
 }
 
+func TestUsageReasoningTokens(t *testing.T) {
+	t.Run("nil details read as zero", func(t *testing.T) {
+		if got := (Usage{CompletionTokens: 5}).ReasoningTokens(); got != 0 {
+			t.Errorf("ReasoningTokens = %d; want 0 without details", got)
+		}
+	})
+	t.Run("details field is the total", func(t *testing.T) {
+		u := Usage{CompletionTokensDetails: &CompletionTokensDetails{ReasoningTokens: 40}}
+		if got := u.ReasoningTokens(); got != 40 {
+			t.Errorf("ReasoningTokens = %d; want 40", got)
+		}
+	})
+	t.Run("AddReasoningTokens folds into the shared details field", func(t *testing.T) {
+		var u Usage
+		u.AddReasoningTokens(30)
+		u.AddReasoningTokens(12)
+		u.AddReasoningTokens(0)
+		if got := u.ReasoningTokens(); got != 42 {
+			t.Errorf("ReasoningTokens = %d; want 42", got)
+		}
+		if u.CompletionTokensDetails == nil {
+			t.Error("AddReasoningTokens must maintain the aggregate's CompletionTokensDetails")
+		}
+	})
+	t.Run("Accumulate and AddReasoningTokens share one ledger", func(t *testing.T) {
+		var u Usage
+		u.AddReasoningTokens(5)
+		u.Accumulate(Usage{CompletionTokensDetails: &CompletionTokensDetails{ReasoningTokens: 7}})
+		if got := u.ReasoningTokens(); got != 12 {
+			t.Errorf("ReasoningTokens = %d; want 12", got)
+		}
+	})
+}
+
 func TestUsageAccumulate(t *testing.T) {
 	tests := []struct {
 		name string

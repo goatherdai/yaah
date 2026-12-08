@@ -193,7 +193,7 @@ def yaah_usage(runs_dir, run_id, task_id):
         row = con.execute(
             f"SELECT {total('tokens_in')}, {total('tokens_out')}, "
             f"{total('tokens_cached')}, {total('sub_tokens_in')}, "
-            f"{total('sub_tokens_out')}, COUNT(*) FROM sessions"
+            f"{total('sub_tokens_out')}, {total('tokens_reasoning')}, COUNT(*) FROM sessions"
         ).fetchone()
         try:
             steps = con.execute(
@@ -203,7 +203,14 @@ def yaah_usage(runs_dir, run_id, task_id):
             steps = None
     finally:
         con.close()
-    tokens_in, tokens_out, cached, sub_in, sub_out, sessions = row
+    tokens_in, tokens_out, cached, sub_in, sub_out, reasoning, sessions = row
+    # tokens_out is yaah's billed completion total, reasoning included. When
+    # the row carries the reasoning split, the record's output excludes it
+    # (metrics.v1 semantics) and cost bills it at the output rate — the two
+    # sum back to the billed total, so cost is unchanged by the split. A
+    # state.db without the column (pre-split binaries) reports reasoning as
+    # null, never zero, so old runs read exactly as they did before.
+    has_reasoning = "tokens_reasoning" in columns
     return {
         "tokens_in": tokens_in,
         "tokens_out": tokens_out,
@@ -215,7 +222,11 @@ def yaah_usage(runs_dir, run_id, task_id):
         "sessions": sessions,
         "steps": steps,
         "tokens": token_record(
-            max(tokens_in - cached, 0), tokens_out, cached, 0
+            max(tokens_in - cached, 0),
+            max(tokens_out - reasoning, 0) if has_reasoning else tokens_out,
+            cached,
+            0,
+            reasoning if has_reasoning else None,
         ),
     }
 

@@ -53,6 +53,7 @@ func (d *DB) migrate() error {
 		tokens_in  INTEGER DEFAULT 0,
 		tokens_out INTEGER DEFAULT 0,
 		tokens_cached INTEGER DEFAULT 0,
+		tokens_reasoning INTEGER DEFAULT 0,
 		sub_tokens_in INTEGER DEFAULT 0,
 		sub_tokens_out INTEGER DEFAULT 0,
 		title           TEXT DEFAULT '',
@@ -472,6 +473,11 @@ func (d *DB) migrate() error {
 		{"sessions", "workspace_backend", "ALTER TABLE sessions ADD COLUMN workspace_backend TEXT DEFAULT ''"},
 		{"sessions", "workspace_omitted_tools", "ALTER TABLE sessions ADD COLUMN workspace_omitted_tools TEXT DEFAULT ''"},
 		{"sessions", "tokens_cached", "ALTER TABLE sessions ADD COLUMN tokens_cached INTEGER DEFAULT 0"},
+		// Reasoning tokens are part of the completion total the row
+		// already bills; the split column makes them reportable the way
+		// comparison CLIs' usage reports do (bench extractors read it
+		// as "output excludes reasoning" when present).
+		{"sessions", "tokens_reasoning", "ALTER TABLE sessions ADD COLUMN tokens_reasoning INTEGER DEFAULT 0"},
 		{"sessions", "sub_tokens_in", "ALTER TABLE sessions ADD COLUMN sub_tokens_in INTEGER DEFAULT 0"},
 		{"sessions", "sub_tokens_out", "ALTER TABLE sessions ADD COLUMN sub_tokens_out INTEGER DEFAULT 0"},
 		{"sessions", "title", "ALTER TABLE sessions ADD COLUMN title TEXT DEFAULT ''"},

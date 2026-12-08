@@ -422,14 +422,14 @@ type agentSession struct {
 	wakeCtx    context.Context
 	wakeCancel context.CancelFunc
 	totalUsage types.Usage
-	// flushIn/flushOut/flushCached/flushSubIn/flushSubOut are the last
-	// values written to the session row by the incremental usage flush.
-	// The flush is monotonic: a snapshot that arrives out of order
-	// (concurrent tool goroutines) or computed from a narrower view
+	// flushIn/flushOut/flushCached/flushReasoning/flushSubIn/flushSubOut
+	// are the last values written to the session row by the incremental
+	// usage flush. The flush is monotonic: a snapshot that arrives out of
+	// order (concurrent tool goroutines) or computed from a narrower view
 	// (the per-call hook's before-run + running) can never overwrite a
 	// larger, already-flushed total.
-	flushIn, flushOut, flushCached int
-	flushSubIn, flushSubOut        int
+	flushIn, flushOut, flushCached, flushReasoning int
+	flushSubIn, flushSubOut                        int
 	// subUsage attributes the sub-agent share of totalUsage: blocking
 	// dispatches fold it into the loop totals (agent_dispatch) and fire
 	// the loop's OnSubUsage here; background dispatches report through
@@ -789,7 +789,7 @@ func handleTerminationSignal(sigs <-chan os.Signal, closeFn func(), exitFn func(
 // session's end durable. *memory.DB is the production implementation; the
 // interface is what lets a test drive the seam without a live store.
 type sessionEnder interface {
-	EndSession(id string, endedAt int64, tokensIn int, tokensOut int, tokensCached, subTokensIn, subTokensOut int) error
+	EndSession(id string, endedAt int64, tokensIn int, tokensOut int, tokensCached, tokensReasoning, subTokensIn, subTokensOut int) error
 }
 
 // rulesService is the slice of the session's advisory rules service that
@@ -818,7 +818,7 @@ func rulesServiceOf(svc *supervision.Service) rulesService {
 }
 
 // endSessionRow durably records the session's terminal row: ended_at plus the
-// final prompt/completion, cache-hit and sub-agent attribution.
+// final prompt/completion, cache-hit, reasoning, and sub-agent attribution.
 //
 // It is a function of its own because the seam that failed is process exit,
 // which no test can shell out to: this is the one write a session makes on its
@@ -830,7 +830,7 @@ func endSessionRow(db sessionEnder, id string, endedAt int64, total, sub types.U
 		return nil
 	}
 	err := db.EndSession(id, endedAt, total.PromptTokens, total.CompletionTokens,
-		total.CachedPromptTokens, sub.PromptTokens, sub.CompletionTokens)
+		total.CachedPromptTokens, total.ReasoningTokens(), sub.PromptTokens, sub.CompletionTokens)
 	if err != nil {
 		return fmt.Errorf("end session %q: %w", id, err)
 	}
@@ -869,7 +869,7 @@ func (s *agentSession) serialize(fn func()) {
 func (s *agentSession) flushUsage() {
 	s.flushUsageValues(
 		s.totalUsage.PromptTokens, s.totalUsage.CompletionTokens,
-		s.totalUsage.CachedPromptTokens,
+		s.totalUsage.CachedPromptTokens, s.totalUsage.ReasoningTokens(),
 		s.subUsage.PromptTokens, s.subUsage.CompletionTokens)
 }
 
@@ -893,12 +893,14 @@ func (s *agentSession) seedRestoredUsage(u restoredUsage) {
 		CachedPromptTokens: u.TokensCached,
 		TotalTokens:        u.TokensIn + u.TokensOut,
 	}
+	s.totalUsage.AddReasoningTokens(u.TokensReasoning)
 	s.subUsage = types.Usage{
 		PromptTokens:     u.SubTokensIn,
 		CompletionTokens: u.SubTokensOut,
 		TotalTokens:      u.SubTokensIn + u.SubTokensOut,
 	}
 	s.flushIn, s.flushOut, s.flushCached = u.TokensIn, u.TokensOut, u.TokensCached
+	s.flushReasoning = u.TokensReasoning
 	s.flushSubIn, s.flushSubOut = u.SubTokensIn, u.SubTokensOut
 }
 
@@ -912,17 +914,19 @@ func (s *agentSession) seedRestoredUsage(u restoredUsage) {
 // tool goroutines can deliver snapshots late) is skipped rather than
 // allowed to shrink the row. A failed flush is logged, not fatal:
 // usage accounting must never take down a session.
-func (s *agentSession) flushUsageValues(tokensIn, tokensOut, tokensCached, subTokensIn, subTokensOut int) {
+func (s *agentSession) flushUsageValues(tokensIn, tokensOut, tokensCached, tokensReasoning, subTokensIn, subTokensOut int) {
 	if s.db == nil {
 		return
 	}
 	if tokensIn < s.flushIn || tokensOut < s.flushOut || tokensCached < s.flushCached ||
+		tokensReasoning < s.flushReasoning ||
 		subTokensIn < s.flushSubIn || subTokensOut < s.flushSubOut {
 		return
 	}
 	s.flushIn, s.flushOut, s.flushCached = tokensIn, tokensOut, tokensCached
+	s.flushReasoning = tokensReasoning
 	s.flushSubIn, s.flushSubOut = subTokensIn, subTokensOut
-	err := s.db.UpdateSessionUsage(s.sessionID, tokensIn, tokensOut, tokensCached, subTokensIn, subTokensOut)
+	err := s.db.UpdateSessionUsage(s.sessionID, tokensIn, tokensOut, tokensCached, tokensReasoning, subTokensIn, subTokensOut)
 	if err != nil {
 		slog.Warn("session: usage flush failed", "err", err)
 	}

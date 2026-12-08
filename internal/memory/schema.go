@@ -149,6 +149,12 @@ type Session struct {
 	// session killed mid-run still reports its spend because usage
 	// flushes incrementally (UpdateSessionUsage), not only at EndSession.
 	TokensCached int `json:"tokens_cached,omitempty"`
+	// TokensReasoning is the reasoning-token share of TokensOut
+	// (completion_tokens_details.reasoning_tokens). TokensOut still
+	// includes it — this is the split, not an extra bucket — so a
+	// non-reasoning model reports 0 and old rows without the column
+	// read as 0 via COALESCE.
+	TokensReasoning int `json:"tokens_reasoning,omitempty"`
 	// SubTokensIn/SubTokensOut attribute the sub-agent share of the
 	// session total (blocking dispatches via the loop fold, background
 	// dispatches via the jobs manager). The totals include sub-agent

@@ -286,7 +286,7 @@ func TestRestoreSession_PreRebaseSessionGetsNotice(t *testing.T) {
 
 func TestRestoreSession_CarriesPersistedUsage(t *testing.T) {
 	db := newResumeFixture(t, "resume-me")
-	if err := db.UpdateSessionUsage("resume-me", 700, 300, 120, 50, 20); err != nil {
+	if err := db.UpdateSessionUsage("resume-me", 700, 300, 120, 40, 50, 20); err != nil {
 		t.Fatalf("update session usage: %v", err)
 	}
 
@@ -295,7 +295,7 @@ func TestRestoreSession_CarriesPersistedUsage(t *testing.T) {
 		t.Fatalf("restoreSession: %v", err)
 	}
 
-	want := restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, SubTokensIn: 50, SubTokensOut: 20}
+	want := restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, TokensReasoning: 40, SubTokensIn: 50, SubTokensOut: 20}
 	if restored.Usage != want {
 		t.Errorf("Usage = %+v, want %+v", restored.Usage, want)
 	}
@@ -313,7 +313,7 @@ func TestRestoreSession_FreshSessionHasNoUsage(t *testing.T) {
 
 func TestSeedRestoredUsage_RestoresCountersAndFlushBaselines(t *testing.T) {
 	s := &agentSession{}
-	u := restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, SubTokensIn: 50, SubTokensOut: 20}
+	u := restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, TokensReasoning: 40, SubTokensIn: 50, SubTokensOut: 20}
 
 	s.seedRestoredUsage(u)
 
@@ -321,19 +321,22 @@ func TestSeedRestoredUsage_RestoresCountersAndFlushBaselines(t *testing.T) {
 		s.totalUsage.CachedPromptTokens != 120 || s.totalUsage.TotalTokens != 1000 {
 		t.Errorf("totalUsage = %+v, want prompt 700 completion 300 cached 120 total 1000", s.totalUsage)
 	}
+	if got := s.totalUsage.ReasoningTokens(); got != 40 {
+		t.Errorf("totalUsage reasoning = %d, want 40", got)
+	}
 	if s.subUsage.PromptTokens != 50 || s.subUsage.CompletionTokens != 20 || s.subUsage.TotalTokens != 70 {
 		t.Errorf("subUsage = %+v, want prompt 50 completion 20 total 70", s.subUsage)
 	}
-	if s.flushIn != 700 || s.flushOut != 300 || s.flushCached != 120 ||
+	if s.flushIn != 700 || s.flushOut != 300 || s.flushCached != 120 || s.flushReasoning != 40 ||
 		s.flushSubIn != 50 || s.flushSubOut != 20 {
-		t.Errorf("flush baselines = %d/%d/%d/%d/%d, want 700/300/120/50/20",
-			s.flushIn, s.flushOut, s.flushCached, s.flushSubIn, s.flushSubOut)
+		t.Errorf("flush baselines = %d/%d/%d/%d/%d/%d, want 700/300/120/40/50/20",
+			s.flushIn, s.flushOut, s.flushCached, s.flushReasoning, s.flushSubIn, s.flushSubOut)
 	}
 }
 
 func TestFlushUsageValues_AfterResumeDoesNotShrinkRow(t *testing.T) {
 	db := newResumeFixture(t, "resume-me")
-	if err := db.UpdateSessionUsage("resume-me", 700, 300, 120, 50, 20); err != nil {
+	if err := db.UpdateSessionUsage("resume-me", 700, 300, 120, 40, 50, 20); err != nil {
 		t.Fatalf("update session usage: %v", err)
 	}
 	session, err := db.GetSession("resume-me")
@@ -344,34 +347,34 @@ func TestFlushUsageValues_AfterResumeDoesNotShrinkRow(t *testing.T) {
 	s := &agentSession{db: db, sessionID: "resume-me"}
 	s.seedRestoredUsage(restoredUsage{
 		TokensIn: session.TokensIn, TokensOut: session.TokensOut,
-		TokensCached: session.TokensCached, SubTokensIn: session.SubTokensIn,
-		SubTokensOut: session.SubTokensOut,
+		TokensCached: session.TokensCached, TokensReasoning: session.TokensReasoning,
+		SubTokensIn: session.SubTokensIn, SubTokensOut: session.SubTokensOut,
 	})
 
 	// A flush below the restored totals must not shrink the persisted row:
 	// without seeded flush baselines the guard would let this through and
 	// overwrite the larger already-flushed totals.
-	s.flushUsageValues(600, 250, 100, 40, 10)
+	s.flushUsageValues(600, 250, 100, 30, 40, 10)
 	after, err := db.GetSession("resume-me")
 	if err != nil {
 		t.Fatalf("get session: %v", err)
 	}
 	if after.TokensIn != 700 || after.TokensOut != 300 || after.TokensCached != 120 ||
-		after.SubTokensIn != 50 || after.SubTokensOut != 20 {
-		t.Errorf("row shrank after resume: got in %d out %d cached %d sub %d/%d, want 700/300/120/50/20",
-			after.TokensIn, after.TokensOut, after.TokensCached, after.SubTokensIn, after.SubTokensOut)
+		after.TokensReasoning != 40 || after.SubTokensIn != 50 || after.SubTokensOut != 20 {
+		t.Errorf("row shrank after resume: got in %d out %d cached %d reasoning %d sub %d/%d, want 700/300/120/40/50/20",
+			after.TokensIn, after.TokensOut, after.TokensCached, after.TokensReasoning, after.SubTokensIn, after.SubTokensOut)
 	}
 
 	// A real increase continues from the restored totals.
-	s.flushUsageValues(750, 320, 130, 60, 25)
+	s.flushUsageValues(750, 320, 130, 45, 60, 25)
 	after, err = db.GetSession("resume-me")
 	if err != nil {
 		t.Fatalf("get session: %v", err)
 	}
 	if after.TokensIn != 750 || after.TokensOut != 320 || after.TokensCached != 130 ||
-		after.SubTokensIn != 60 || after.SubTokensOut != 25 {
-		t.Errorf("row after increase = in %d out %d cached %d sub %d/%d, want 750/320/130/60/25",
-			after.TokensIn, after.TokensOut, after.TokensCached, after.SubTokensIn, after.SubTokensOut)
+		after.TokensReasoning != 45 || after.SubTokensIn != 60 || after.SubTokensOut != 25 {
+		t.Errorf("row after increase = in %d out %d cached %d reasoning %d sub %d/%d, want 750/320/130/45/60/25",
+			after.TokensIn, after.TokensOut, after.TokensCached, after.TokensReasoning, after.SubTokensIn, after.SubTokensOut)
 	}
 }
 
@@ -382,12 +385,12 @@ func TestFlushUsageValues_AfterResumeDoesNotShrinkRow(t *testing.T) {
 // attaches.
 func TestSetCtrlCh_PublishesRestoredUsage(t *testing.T) {
 	db := newResumeFixture(t, "resume-me")
-	if err := db.UpdateSessionUsage("resume-me", 700, 300, 120, 50, 20); err != nil {
+	if err := db.UpdateSessionUsage("resume-me", 700, 300, 120, 40, 50, 20); err != nil {
 		t.Fatalf("update session usage: %v", err)
 	}
 
 	s := &agentSession{db: db, sessionID: "resume-me", toolReg: tools.NewRegistry()}
-	s.seedRestoredUsage(restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, SubTokensIn: 50, SubTokensOut: 20})
+	s.seedRestoredUsage(restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, TokensReasoning: 40, SubTokensIn: 50, SubTokensOut: 20})
 
 	ch := make(chan control.Msg, 8)
 	s.SetCtrlCh(ch)
