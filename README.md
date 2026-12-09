@@ -50,7 +50,9 @@ running tests, and retrying. yaah splits that work:
   first guess — and in-session, the `review_panel` tool wraps the same roles into
   one call: a sealed `proposal_id` in, one folded verdict out, with the
   blocking rule (`error` at ≥2 sources) applied in code and an unreadable
-  fold failing closed. See
+  fold failing closed. The in-session tool uses three reviewers (one per
+  specialty) or five (the default) via `review.passes_per_round`; the workflow
+  spec still runs five. See
   [code-review-policy.md](./docs/code-review-policy.md).
 
 Eight roles are built in: `analyst`, `developer`, `tester`, and `reviewer`

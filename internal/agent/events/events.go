@@ -165,6 +165,18 @@ type SubAgentStartEvent struct {
 
 func (*SubAgentStartEvent) eventMarker() {}
 
+// SubAgentModelEvent reports the model a running sub-agent resolved to, after
+// its start event. Direct-runner dispatches (review_panel passes, proposal
+// continue/fork, the consolidator) publish start before provisioning, so their
+// model is known only later; this event carries that late resolution to views
+// that keep a live row. The id matches the SubAgentStartEvent it updates.
+type SubAgentModelEvent struct {
+	SubAgentID string
+	Model      string
+}
+
+func (*SubAgentModelEvent) eventMarker() {}
+
 // SubAgentEndEvent is emitted when a sub-agent completes.
 type SubAgentEndEvent struct {
 	SubAgentID string        // matches the SubAgentStartEvent's SubAgentID

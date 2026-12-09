@@ -60,11 +60,15 @@ func decorateRunnerEvents(base tools.TaskRunner, sink *jobs.RunnerEventSink) too
 		// zero when nothing deeper resolves them — the same "empty renders
 		// nothing" contract the sa-N/bg-N events carry. Start goes out
 		// before any of this exists — the pane wants the pass visible now,
-		// not after provisioning — so the resolved fields ride the end
-		// event, like they do on the loop's finishOnce fallback.
+		// not after provisioning — so the model rides a later
+		// SubAgentModelEvent and the world rides the end event, like they do
+		// on the loop's finishOnce fallback.
 		var model string
 		var world jobs.SubAgentWorld
-		runCtx := jobs.WithSubAgentModelTap(ctx, func(m string) { model = m })
+		runCtx := jobs.WithSubAgentModelTap(ctx, func(m string) {
+			model = m
+			sink.Emit(&events.SubAgentModelEvent{SubAgentID: id, Model: m})
+		})
 		runCtx = jobs.WithSubAgentWorldPtr(runCtx, &world)
 		started := time.Now()
 		res, err := base(runCtx, prompt, params)

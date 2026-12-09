@@ -627,6 +627,7 @@ type Config struct {
 	Observability ObservabilityConfig        `yaml:"observability"`
 	Embedding     EmbeddingConfig            `yaml:"embedding"`
 	Workspace     WorkspaceConfig            `yaml:"workspace"`
+	Review        ReviewConfig               `yaml:"review"`
 
 	// UI holds the terminal UI's persisted display preferences (`ui:` in
 	// config.yaml). The TUI writes them itself when the user changes one —
@@ -743,6 +744,9 @@ func defaultConfig() *Config {
 		Workspace: WorkspaceConfig{
 			Backend: BackendLocal,
 			Root:    "/workspace",
+		},
+		Review: ReviewConfig{
+			PassesPerRound: DefaultReviewPassesPerRound,
 		},
 		UI: UIConfig{
 			// Zoom 1 (summary) is the ladder's default rung: the pre-ladder

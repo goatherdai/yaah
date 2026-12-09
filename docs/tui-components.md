@@ -150,7 +150,7 @@ durable conversation-log line; `DoneEvent.Error` is dialog-only.
 | `components/messages` | Conversation view composition; delegates to the block components |
 | `components/toolblock` | Collapsible tool-call card: header summary, duration, result body |
 | `components/reasoning` | Collapsible thinking/reasoning block, drawn as a themed tool-like item: a one-line header (state glyph, brain icon, label) in the theme's single `reasoning` colour, then the borderless body under it |
-| `components/subagent` | Sub-agent lifecycle state: role, task, elapsed time, spinner frame |
+| `components/subagent` | Sub-agent lifecycle state: role, model, world, elapsed time, spinner frame |
 | `components/approval` | Shared yes/no decision modal: dangerous-tool approval (`Show`) and the max-iterations continue prompt (`ShowContinue`) |
 | `components/question` | Modal for `question` tool prompts with selectable options |
 | `components/command` | Colon-command parser + Ctrl+P command palette |
@@ -163,7 +163,7 @@ durable conversation-log line; `DoneEvent.Error` is dialog-only.
 | `components/sessioninfo` | The "yaah" section (version, embedding status, working directory) plus the Agent provider/model/status rows |
 | `components/contextinfo` | Context window usage section; "used" is the cache-inclusive provider prompt (`LastPromptTokensInclusive`), not the uncached input |
 | `components/mcpinfo` | Connected MCP servers section |
-| `components/backgroundjobs` | Running sub-agents in the Subagents pane, with animated spinners |
+| `components/backgroundjobs` | Running sub-agents in the Subagents pane: two rows each (title + model/seconds), with animated spinners |
 | `components/todo` | Todo list sidebar |
 | `components/input` | Prompt input (bordered TextArea with pink border) |
 | `colors` | Theme tokens (single source of truth: `colors/theme.go`) |

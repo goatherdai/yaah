@@ -83,6 +83,9 @@ func (v *terminalView) HandleEvent(evt agent.Event) {
 		label := toolfmt.SubagentRoleLabel(e.Role)
 		world := worldSuffix(e.World, e.WorldDegraded, e.WorldReason)
 		fmt.Fprintf(os.Stderr, "\n╭─ sub-agent: %s · %s%s\n", BoldErr(label), e.Prompt, world)
+	case *agent.SubAgentModelEvent:
+		// Intentionally ignored: the REPL prints the resolved model on the
+		// end line; an in-progress late correction would duplicate it.
 	case *agent.SubAgentEndEvent:
 		label := toolfmt.SubagentRoleLabel(e.Role)
 		status := "completed"
