@@ -1,0 +1,11 @@
+{
+  "id": "yaah-70ct",
+  "title": "review_panel: make the code-review-panel workflow honor review.passes_per_round",
+  "description": "Follow-up to the config-only pass-count change: internal/tools/review_panel.go and cmd/yaah/wiring_stages.go now honor review.passes_per_round (3 = one pass per specialty, 5 = default with two repeats), but workflows/code-review-panel.yaml still hard-codes five delegate passes plus the fold. Workflow v1 graphs are static (needs/inputs/body cannot be templated), when guards are inert in production (exec.Config.Guard is nil in internal/workflow/host/host.go), and there is no config-to-param injection, so this needs a deliberate mechanism rather than a YAML edit. Candidate shapes: (a) a sibling 3-pass spec selected by config for bare-name runs and nested call nodes via a registry alias, keeping each topology a hash-addressable file; (b) an explicit document transform that removes the two repeat nodes and trims meta_review needs/inputs/fold prompt, with the spec hash recomputed from the transformed document; (c) wire a Guard evaluator and use when on the repeat nodes. Acceptance: running the panel through the workflow spec and through pr-from-issue calls uses the configured count; the executed graph and its spec hash stay auditable; docs/code-review-policy.md, docs/configuration.md and README stop noting the workflow as five-only; tests cover both topologies. Research caveat: no direct 5+1 vs 3+1 quality measurement exists; 3 is the cheaper option, not the better one.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-09T00:52:14.347044005Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-09T00:52:14.347044005Z"
+}
