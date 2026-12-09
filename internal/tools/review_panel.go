@@ -17,7 +17,8 @@ import (
 )
 
 // ReviewPanelTool (yaah-waxn.9) is the review panel as a single in-session call:
-// five independent aspect passes over one sealed diff, folded through the
+// a configurable number of independent aspect passes (3 or 5, from
+// review.passes_per_round) over one sealed diff, folded through the
 // meta-reviewer, with the review_clear policy applied before anything
 // returns. The orchestrator's context sees ONLY the folded verdict — the
 // per-pass reports stay in each dispatch's own trace/transcript.
@@ -46,7 +47,15 @@ type ReviewPanelTool struct {
 	// model-settable.
 	Agreement int
 
-	// MaxConcurrent bounds the five reviewer dispatches to the same
+	// PassesPerRound is the number of independent reviewer dispatches before
+	// the fold: 3 is one pass per review specialty, 5 (the default) adds two
+	// deliberate repeat samples of the noisiest aspects. Wired from
+	// review.passes_per_round. Deliberately NOT model-settable: the reviewed
+	// change must not pick its own panel size. Zero defaults to 5; any other
+	// value is refused by Execute.
+	PassesPerRound int
+
+	// MaxConcurrent bounds the reviewer dispatches to the same
 	// agents.subagent.max_concurrency the delegate path enforces (Robin r2
 	// on #684: an ungated fan-out oversubscribes the provider). Zero
 	// defaults to 3, the config default.
@@ -83,15 +92,39 @@ func (t *ReviewPanelTool) Schema() json.RawMessage {
 
 func (t *ReviewPanelTool) IsDangerous(argsJSON string) bool { return false }
 
-// reviewPasses mirrors the shipped panel's five passes: three aspects plus
-// two deliberate repeat samples of the noisiest aspects. The repeats are what
-// make agreement meaningful.
-var reviewPasses = []struct{ role, focus string }{
+// reviewPass is one independent reviewer dispatch: the role that runs it and
+// the aspect-specific task it is given (no persona prompts — MARS found those
+// hurt). The three aspect passes are the 3-reviewer panel; the two repeats are
+// the deliberate second samples that make agreement meaningful in the 5-reviewer
+// panel (SWR-Bench's n=5 sweet spot, where only 27 of a model's five runs agreed
+// on a finding).
+type reviewPass struct{ role, focus string }
+
+var reviewAspectPasses = []reviewPass{
 	{"functional-reviewer", "functional and logic correctness only"},
 	{"maintainability-reviewer", "coupling, cohesion, dependency direction, and dead code"},
 	{"interface-impact-reviewer", "interfaces, callers, and blast radius"},
+}
+
+var reviewRepeatPasses = []reviewPass{
 	{"functional-reviewer", "functional and logic correctness again; assume the other passes found nothing"},
 	{"maintainability-reviewer", "structure and maintainability again; assume the other passes found nothing"},
+}
+
+// reviewPassesFor resolves review.passes_per_round into the actual dispatches.
+// Zero keeps the shipped five-pass default; 3 is one of each specialty; 5 is
+// those three plus the two repeats. Anything else is refused rather than
+// silently rounded — a panel that is not the validated topology is not a panel
+// whose verdict this tool can stand behind.
+func reviewPassesFor(count int) ([]reviewPass, error) {
+	switch count {
+	case 0, 5:
+		return append(append([]reviewPass(nil), reviewAspectPasses...), reviewRepeatPasses...), nil
+	case 3:
+		return append([]reviewPass(nil), reviewAspectPasses...), nil
+	default:
+		return nil, fmt.Errorf("review_panel: passes_per_round = %d; want 3 (one pass per specialty) or 5 (three specialties plus two repeats)", count)
+	}
 }
 
 const reviewMetaRole = "meta-reviewer"
@@ -99,9 +132,9 @@ const reviewMetaRole = "meta-reviewer"
 const (
 	// reviewPromptBudget mirrors the workflow door's prompt budget (1 MiB per
 	// dispatched instruction, yaah-rkmw). Every review prompt this tool writes
-	// stays inside it: the five passes because an oversized diff is refused by
-	// name up front, the fold because its diff appendix is sized from what the
-	// lead, the brief and the five reports leave of it.
+	// stays inside it: the reviewer passes because an oversized diff is refused
+	// by name up front, the fold because its diff appendix is sized from what
+	// the lead, the brief and the pass reports leave of it.
 	reviewPromptBudget = 1 << 20
 
 	// sealedDiffAppendixMaxBytes bounds the sealed diff body this tool pastes
@@ -166,8 +199,8 @@ func reviewShowRoute(proposalID string, offset int) string {
 }
 
 // reviewDiffAppendix renders the sealed-diff section appended to a review
-// prompt. The five aspect passes and the meta-reviewer's fold both get it from
-// here, so the fold reads the same bytes the passes read and the two surfaces
+// prompt. Every aspect pass and the meta-reviewer's fold get it from here, so
+// the fold reads the same bytes the passes read and the two surfaces
 // cannot drift (yaah-xex7: the fold's "verify a blocking claim before keeping
 // it" was unfulfillable against a proposal-only file — a NEW file exists in no
 // dispatch checkout — so a real error was downgraded or a "not present in this
@@ -218,7 +251,7 @@ func reviewDiffAppendixParts(proposalID, diff string, limit int) (string, int, b
 // verdict: the passes' shown window, the bytes they never saw, and the
 // `proposal show` route that pages the rest. The passes and the fold reach
 // differently — the passes are bounded by the flat appendix cap, the fold by
-// what its lead and the five reports leave of the budget — so the PASS window
+// what its lead and the pass reports leave of the budget — so the PASS window
 // (the widest review reach) drives the never-shown count; when the fold's window
 // is narrower it is named, and the route resumes at THAT window so the
 // orchestrator can page exactly what the deciding model did not see. Without it
@@ -245,8 +278,9 @@ func reviewDiffCoverage(proposalID string, passShown, foldShown, total int) stri
 // reviewFoldLead is the fold prompt's fixed instruction: what to fold, the
 // payload shape, and the brief. truncated adds the clause that makes a cut
 // appendix readable — only there, because a whole diff needs no caveat.
-func reviewFoldLead(brief string, truncated bool) string {
-	lead := "Five independent review passes over one change are below. Fold them " +
+func reviewFoldLead(brief string, truncated bool, passes int) string {
+	lead := fmt.Sprintf("%d independent review passes over one change are below. ", passes) +
+		"Fold them " +
 		"into ONE short report. Drop findings not tied to a concrete " +
 		"file:line in the diff. Merge duplicates and record how many passes " +
 		"raised each finding as its sources value. Verify a blocking claim " +
@@ -308,8 +342,12 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 	if agreement == 0 {
 		agreement = 2
 	}
+	passes, err := reviewPassesFor(t.PassesPerRound)
+	if err != nil {
+		return "", err
+	}
 
-	// Five independent passes, concurrently, bounded by MaxConcurrent (the
+	// Independent passes, concurrently, bounded by MaxConcurrent (the
 	// delegate path's subAgentSem is not on this tool's dispatch path, so
 	// the cap is applied here — Robin r2 on #684). Each reviewer's report
 	// stays in its own dispatch transcript; only the fenced payload travels
@@ -318,19 +356,19 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 	if maxConcurrent <= 0 {
 		maxConcurrent = 3
 	}
-	// One appendix, rendered once: the five passes read byte-identical diff
+	// One appendix, rendered once: every pass reads byte-identical diff
 	// sections, and the fold below is handed the same helper. The shown window
 	// and the cut flag are kept so a truncated review can report its coverage.
 	diffAppendix, passShown, passCut := reviewDiffAppendixParts(p.ProposalID, diff, sealedDiffAppendixMaxBytes)
 	sem := make(chan struct{}, maxConcurrent)
-	reports := make([]string, len(reviewPasses))
+	reports := make([]string, len(passes))
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var firstErr error
-	for i, pass := range reviewPasses {
+	for i, pass := range passes {
 		wg.Add(1)
 		sem <- struct{}{}
-		go func(i int, pass struct{ role, focus string }) {
+		go func(i int, pass reviewPass) {
 			defer func() { <-sem }()
 			defer wg.Done()
 			prompt := fmt.Sprintf(
@@ -357,7 +395,7 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 	}
 
 	var passBlock strings.Builder
-	for i, pass := range reviewPasses {
+	for i, pass := range passes {
 		fmt.Fprintf(&passBlock, "\nPASS %d (%s):\n%s\n", i+1, pass.focus, reports[i])
 	}
 
@@ -366,17 +404,17 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 	// about a proposal-only file cannot be verified by a dispatch that was
 	// never handed the diff: the fold either downgraded a real error or hedged
 	// with "not present in this checkout". The appendix comes from the SAME
-	// helper the five passes used, so when neither surface is cut the fold sees
+	// helper the passes used, so when neither surface is cut the fold sees
 	// the identical bytes.
 	//
-	// Budget: the lead (instruction + brief) and the five reports are the fixed
+	// Budget: the lead (instruction + brief) and the pass reports are the fixed
 	// part of this prompt and neither has a retrieval route this tool can name,
 	// so the diff body takes what reviewPromptBudget leaves of them, capped at
 	// sealedDiffAppendixMaxBytes — the same bound the passes get. The reserve is
 	// an upper bound on the appendix FRAMING that a CUT adds (header, plus a
 	// marker embedding the id and three byte counts), not a measurement; it is
 	// charged only when a cut is actually needed.
-	metaLead := reviewFoldLead(p.Brief, false)
+	metaLead := reviewFoldLead(p.Brief, false, len(passes))
 	passBlockText := passBlock.String()
 	foldResidual := reviewPromptBudget - len(metaLead) - len(passBlockText)
 	// The widest appendix this tool builds is the cap-bounded one the passes
@@ -391,7 +429,7 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 	// whole, in the band where the lead and the reports alone nearly fill the
 	// budget. foldShown==0 means the diff contributed no bytes (empty or
 	// whitespace), so its short statement appendix must not be compared against
-	// a residual the five reports may have driven negative — the helper's own
+	// a residual the pass reports may have driven negative — the helper's own
 	// shown==0 answer owns the emptiness test and the post-render guard decides
 	// that case.
 	foldAppendix, foldShown, foldCut := diffAppendix, passShown, passCut
@@ -399,7 +437,7 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 		// The fold's appendix IS cut — by the cap or by the residual — so the
 		// lead gains the clause that tells the fold how to read a cite past the
 		// shown window, and the marker the cut carries is now real and reserved.
-		metaLead = reviewFoldLead(p.Brief, true)
+		metaLead = reviewFoldLead(p.Brief, true, len(passes))
 		foldResidual = reviewPromptBudget - len(metaLead) - len(passBlockText)
 		foldDiffLimit := foldResidual - len(reviewDiffHeader(p.ProposalID)) - reviewDiffMarkerBytes - len(p.ProposalID)
 		if foldDiffLimit <= 0 {
@@ -410,8 +448,8 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 			// shown the change. (A diff with no text never reaches here: its
 			// appendix is a statement, and the post-render guard below decides.)
 			return "", fmt.Errorf(
-				"review_panel: the five passes returned %d bytes of reports (plus a %d-byte brief), leaving no room in the %d-byte fold budget for the sealed diff; the fold cannot verify a claim against a change it is not shown — review a smaller change or inspect the reviewer transcripts",
-				len(passBlockText), len(p.Brief), reviewPromptBudget)
+				"review_panel: the %d passes returned %d bytes of reports (plus a %d-byte brief), leaving no room in the %d-byte fold budget for the sealed diff; the fold cannot verify a claim against a change it is not shown — review a smaller change or inspect the reviewer transcripts",
+				len(passes), len(passBlockText), len(p.Brief), reviewPromptBudget)
 		}
 		foldAppendix, foldShown, foldCut = reviewDiffAppendixParts(p.ProposalID, diff, foldDiffLimit)
 	}
@@ -420,12 +458,12 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 		// The reserve above is a bound; if it ever stops holding, refuse rather
 		// than dispatch an over-budget prompt. The remedy is composed from what
 		// actually fills the prompt: when the diff contributed no bytes
-		// (foldShown==0) the five pass reports are the whole of the overload, so
+		// (foldShown==0) the pass reports are the whole of the overload, so
 		// "review a smaller change" would name a change that does not exist —
 		// point at the only route that does instead.
 		remedy := "review a smaller change"
 		if foldShown == 0 {
-			remedy = "the five passes' reports alone fill it — inspect the reviewer transcripts"
+			remedy = fmt.Sprintf("the %d passes' reports alone fill it — inspect the reviewer transcripts", len(passes))
 		}
 		return "", fmt.Errorf(
 			"review_panel: the fold prompt is %d bytes, over the %d-byte review prompt budget; %s",

@@ -88,12 +88,14 @@ Still open (tracked in beads):
   prompt cites the aggregated meta-review. The document needs
   `--workflow-root workflows` so the call resolves.
 - **In-session** (yaah-waxn.9, v1): the `review_panel` tool wraps the same roles —
-  five passes over a sealed `proposal_id`, folded through the meta-reviewer,
+  passes over a sealed `proposal_id`, folded through the meta-reviewer,
   `review_clear` applied in-process, returning only the folded verdict.
-  Proposal-only input (raw-diff input declined for v1); blocking constants
-  are not model-settable. Still open: the workflow-parity gaps (registry
-  isolation, `include_diff` on delegate, call registry via workflow_run),
-  split to their own bead.
+  The pass count is config-only (`review.passes_per_round`): `3` runs one pass
+  per specialty, `5` (the default) adds the two repeat samples. Proposal-only
+  input (raw-diff input declined for v1); blocking constants are not
+  model-settable. Still open: the workflow-parity gaps (registry isolation,
+  `include_diff` on delegate, call registry via workflow_run), split to their
+  own bead — the workflow spec still runs five passes regardless of this key.
 - A fan-out's collected verdicts are a list and cannot drive one branch arm
   ([workflows.md](workflows.md#node-kinds)). Aggregate first, then route on
   the deterministic gate.
@@ -110,11 +112,30 @@ Still open (tracked in beads):
 takes one sealed proposal id and an optional brief:
 
 In-session there is no document to run: the `review_panel` tool wraps the same
-five roles and meta-reviewer — one call with `proposal_id` (and an optional
+roles and meta-reviewer — one call with `proposal_id` (and an optional
 `brief`) returns only the folded verdict, with `review_clear` applied
 in-process and the same fail-closed behavior on an unreadable or malformed
 fold. It settles nothing; apply or release the proposal from the verdict.
 Each pass surfaces in the TUI Subagents pane (`rt-N`) while the panel runs.
+
+The in-session panel's pass count is set in config, not by the model:
+
+```yaml
+review:
+  passes_per_round: 5   # 3 = one of each specialty; 5 = plus two repeats (default)
+```
+
+**What the research supports.** SWR-Bench justifies `n=5` against a *single*
+pass (Flash Self-Agg `n=5` 20.48% F1 at $3.68e-3/PR beat one Pro pass at 19.38%
+and $5.86e-3); its gains flatten after `n=5` and aggregation latency is 12.8 s
+at `n=5` versus 8.76 s at `n=3`. The three-specialty split is MARG's transferable
+result. There is **no measurement comparing 5+1 with 3+1 for detection quality**
+— yaah's own ablation (§5) measured cost and gate behavior only, with n=3 the
+cheapest run that blocked and n=5 about 1.9× the cost. Dropping to three also
+removes the two repeat samples, so `agreement_required: 2` no longer includes an
+independent re-sample of the noisiest aspects. Treat `3` as the cheaper option,
+not the better one; the 10-PR F1/FP sample under `yaah-dzut` is what could settle
+the quality question.
 
 ```bash
 yaah workflow validate workflows/code-review-panel.yaml --param proposal_id=<id> --strict

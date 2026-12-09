@@ -45,6 +45,17 @@ func Validate(cfg *Config) error {
 
 	var errs []string
 
+	// The review panel is either the three-specialty topology or the shipped
+	// five-pass topology (three specialties plus two repeat samples). Zero is
+	// the "unset" value that lets the tool's own default apply.
+	switch cfg.Review.PassesPerRound {
+	case 0, 3, 5:
+	default:
+		errs = append(errs, fmt.Sprintf(
+			"review.passes_per_round %d is invalid (must be 3 or 5)",
+			cfg.Review.PassesPerRound))
+	}
+
 	// Approval mode must be one of the known values.
 	switch cfg.Agent.Default.Approval {
 	case "", "allow", "ask", "deny":

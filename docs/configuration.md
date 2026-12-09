@@ -206,6 +206,11 @@ agents:
   quality_gates:
     developer: [tester]
 
+# ── Review ─────────────────────────────────────────────────────
+review:
+  passes_per_round: 5                # 3 = one pass per specialty;
+                                     # 5 = those plus two repeat samples
+
 # ── MCP servers ────────────────────────────────────────────────
 mcp_servers:
   filesystem:
@@ -1331,6 +1336,25 @@ Events: `session.start`, `session.end`, `turn.start`, `tool.start`,
 with timestamps, model, tool results, durations, and prune counters. Wait
 and watch events carry the predicate kind, and outcome events also carry
 the state, never the target (a URL, command or file path).
+
+## Review reference
+
+```yaml
+review:
+  passes_per_round: 5                # 3 or 5; default 5
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `passes_per_round` | `5` | Number of independent reviewer passes before the meta-reviewer's fold in the in-session `review_panel` tool. `3` runs one pass per specialty (functional, maintainability, interface impact); `5` adds a repeat of the functional and maintainability passes. |
+
+Only `3` and `5` are accepted (`0` means "unset" and uses the default);
+anything else is refused during config validation. This setting is deliberately
+config-only: a session that is being reviewed must not choose its own panel
+size. The blocking rule (`error` at two sources) and the severity threshold are
+likewise not model-settable. The `code-review-panel` workflow spec still runs
+five passes; see [code-review-policy.md](code-review-policy.md) for the
+topology and the evidence behind the default.
 
 ## Janitor
 

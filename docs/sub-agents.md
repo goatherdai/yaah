@@ -32,10 +32,11 @@ configs; the specialists are additive. The project-level `code-reviewer` role
 remains a custom role because it drives GitHub PR comments. See
 [code-review-policy.md](code-review-policy.md) for the topology and evidence.
 
-In-session, the `review_panel` tool wraps these roles: one call fans five passes
-over a sealed proposal, folds them through the meta-reviewer, and returns
-only the folded verdict — the per-pass reports stay in their own
-transcripts. The blocking rule (`error` at ≥2 sources) is applied in code;
+In-session, the `review_panel` tool wraps these roles: one call fans three
+passes (one per specialty) or five (with two repeat samples, the default —
+set `review.passes_per_round`) over a sealed proposal, folds them through the
+meta-reviewer, and returns only the folded verdict — the per-pass reports stay
+in their own transcripts. The blocking rule (`error` at ≥2 sources) is applied in code;
 an unreadable fold fails closed. The tool settles nothing: apply or release
 the proposal yourself from the verdict. Because the passes take the
 session's runner directly, each surfaces in the Subagents pane as an
