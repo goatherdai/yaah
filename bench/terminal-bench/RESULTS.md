@@ -46,6 +46,9 @@ Detail, methodology and caveats: [HISTORY.md](HISTORY.md).
 | 2026-12-07 | hermes | 0.22.5 | 2026-12-07__21-59-38 | 4/5 | 843,484 | 8,722 | 3,048 | 47% | 31 | 196s | $0.0749 |
 | 2026-12-07 | opencode | 2.4.1 | 2026-12-07__22-05-46 | 5/5 | 350,474 | 5,984 | 4,100 | 94% | 38 | 138s | $0.0100 |
 | 2026-12-07 | yaah | f75a2aab (vibe/three-way-bench) | 2026-12-07__22-11-00 | 1/1 | 218,448 | 3,076 | 2,878 | 98% | 10 | 41s | $0.0048 |
+| 2026-12-07 | yaah | e5f7ffa (post-#1085) | 2026-12-07__23-01-26 | 5/5 | 783,208 | 10,342 | 5,460 | 99% | 38 | 136s | $0.0270 |
+| 2026-12-07 | hermes | 0.22.5 | 2026-12-07__23-06-48 | 4/5 | 829,969 | 8,785 | 2,926 | 49% | 29 | 188s | $0.1424 |
+| 2026-12-07 | opencode | 2.4.1 | 2026-12-07__23-13-11 | 5/5 | 397,104 | 7,007 | 4,714 | 97% | 41 | 133s | $0.0203 |
 
 Only rows with the same `Resolved` denominator are comparable: the suite was
 15 tasks, then 6, then 5 from 2026-10-17 on. Model `deepseek-flash` and
@@ -118,3 +121,14 @@ csv-to-parquet; opencode is on v2.4.1 for the first time (prior rows
 harness attempts before the hermes row (`2026-12-07__21-59-09`,
 `__21-59-26`) ran no agent — the driver env was missing `DOCKER_HOST`
 — and are kept out of the ledger; see HISTORY.md.
+
+The 2026-12-07 evening rerun (23-01-26 / 23-06-48 / 23-13-11) is the
+first three-way on a main-built yaah since #1085 landed (reasoning
+persistence + the approval-axis fix, `e5f7ffa (post-#1085)`): 5/5 with
+broken-python resolved in-suite under the merged fix, so no retry row.
+hermes missed csv-to-parquet again, the same single miss as the earlier
+2026-12-07 row. The reasoning split is recorded for all three arms.
+These rows ran at peak pricing — the earlier 2026-12-07 rows were
+off-peak Sunday — so dollar totals are not like-for-like across the two
+clusters; compare token shapes and resolved counts. Per-task
+side-by-side: see HISTORY.md.
