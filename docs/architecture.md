@@ -572,10 +572,13 @@ at start and settled in place at end — the same path every other tool
 takes). `SubAgentStartEvent` calls `AddSubAgentStart`,
 which appends a `subagent.Block` to `App.subAgents`. `SubAgentEndEvent`
 calls `AddSubAgentEnd` (or `AddSubAgentError`) and finds the block by
-`SubAgentID` to transition it in place. `backgroundjobs.Format` renders the
-active blocks as a compact row with role, elapsed time, and task; the
-100ms activity ticker calls `AdvanceSpinner` on each active block and
-repaints the pane. Terminal blocks are pruned from the pane. Background jobs
+`SubAgentID` to transition it in place. `SubAgentModelEvent` updates the
+model in place for direct-runner dispatches, whose start event precedes
+provisioning. `backgroundjobs.Format` renders exactly two rows per active
+block: a title (spinner, role, world) and a structured model/seconds row. The
+task is deliberately absent — a review pass prompt is a multi-line sealed
+diff, and a pane row is a label, not a payload. The 100ms activity ticker
+calls `AdvanceSpinner` on each active block and repaints the pane. Terminal blocks are pruned from the pane. Background jobs
 that complete after the loop retires use the session-scoped fallback hooks
 (`SetSessionHooks`) to deliver `SubAgentEndEvent` directly to the current
 view. Role colors come from `Theme.RoleHex` in

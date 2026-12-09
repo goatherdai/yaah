@@ -278,12 +278,23 @@ func (t *App) sweepTurn(gen uint64) int {
 // AddSubAgentStart adds a sub-agent to the dedicated Subagents pane. The
 // pane shows only running work; the conversation's durable record of the
 // dispatch is the delegate call's own tool block.
-func (t *App) AddSubAgentStart(id, role, task, world string) {
+func (t *App) AddSubAgentStart(id, role, task, model, world string) {
 	sb := subagent.New(id, role, task)
+	sb.SetModel(model)
 	sb.SetWorld(world)
 	t.subAgents = append(t.subAgents, sb)
 	t.subAgentsBusy.Store(true)
 	t.renderBackgroundJobsPane()
+}
+
+// SetSubAgentModel fills in a model that was not known at start. Direct-runner
+// dispatches publish it through SubAgentModelEvent once provisioning resolves;
+// updating the existing row keeps the pane's two-line layout intact.
+func (t *App) SetSubAgentModel(id, model string) {
+	if sb := t.findSubAgent(id); sb != nil && sb.Model() != model {
+		sb.SetModel(model)
+		t.renderBackgroundJobsPane()
+	}
 }
 
 // AddSubAgentEnd completes a sub-agent and drops it from the pane. The pane

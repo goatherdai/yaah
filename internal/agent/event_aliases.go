@@ -13,6 +13,7 @@ type FlushEvent = events.FlushEvent
 type ToolStartEvent = events.ToolStartEvent
 type ToolEndEvent = events.ToolEndEvent
 type SubAgentStartEvent = events.SubAgentStartEvent
+type SubAgentModelEvent = events.SubAgentModelEvent
 type SubAgentEndEvent = events.SubAgentEndEvent
 type DoneEvent = events.DoneEvent
 type CompactionStartedEvent = events.CompactionStartedEvent
