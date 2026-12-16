@@ -166,6 +166,9 @@ function applyUpdate(
       const id = `user-${state.nextId}`;
       return {
         ...state,
+        // A new user turn ends the previous assistant segment so later
+        // assistant chunks start a fresh item after this message.
+        streamingAssistantId: null,
         items: [...state.items, { kind: "user", id, text }],
         nextId: state.nextId + 1,
       };
@@ -181,7 +184,12 @@ function applyUpdate(
         locations?: unknown[];
       };
       if (!u.toolCallId) return state;
-      return upsertTool(state, u.toolCallId, {
+      // A new tool call closes the assistant segment before it, so any
+      // text streamed afterwards becomes a new item after the tool card.
+      // tool_call_update patches an existing card in place and leaves the
+      // current streaming segment open.
+      const base = update.sessionUpdate === "tool_call" ? { ...state, streamingAssistantId: null } : state;
+      return upsertTool(base, u.toolCallId, {
         ...(u.title !== undefined ? { title: u.title } : {}),
         ...(u.kind !== undefined ? { toolKind: u.kind } : {}),
         ...(u.status !== undefined ? { status: u.status } : {}),
@@ -194,6 +202,7 @@ function applyUpdate(
       const id = `plan-${state.nextId}`;
       return {
         ...state,
+        streamingAssistantId: null,
         items: [...state.items, { kind: "plan", id, entries }],
         nextId: state.nextId + 1,
       };

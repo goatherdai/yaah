@@ -115,4 +115,50 @@ describe("conversationReducer", () => {
     expect(state.items).toHaveLength(0);
     expect(state.sessionId).toBeNull();
   });
+
+  it("keeps interleaved assistant text and tool calls in arrival order", () => {
+    let state = conversationReducer(initialConversationState, { type: "user_prompt", text: "run it" });
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_message_chunk", content: textBlock("Let me check.") },
+    });
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "tool_call", toolCallId: "tc-1", title: "bash", status: "pending" },
+    });
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "tool_call_update", toolCallId: "tc-1", status: "completed" },
+    });
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_message_chunk", content: textBlock("All done.") },
+    });
+
+    expect(state.items.map((item) => item.kind)).toEqual(["user", "assistant", "tool", "assistant"]);
+    expect(state.items[1]).toMatchObject({ text: "Let me check." });
+    expect(state.items[3]).toMatchObject({ text: "All done." });
+  });
+
+  it("starts a new assistant item after each replayed user message", () => {
+    let state = conversationReducer(initialConversationState, {
+      type: "session_update",
+      update: { sessionUpdate: "user_message_chunk", content: textBlock("q1") },
+    });
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_message_chunk", content: textBlock("a1") },
+    });
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "user_message_chunk", content: textBlock("q2") },
+    });
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_message_chunk", content: textBlock("a2") },
+    });
+
+    expect(state.items.map((item) => item.kind)).toEqual(["user", "assistant", "user", "assistant"]);
+    expect(state.items.map((item) => ("text" in item ? item.text : ""))).toEqual(["q1", "a1", "q2", "a2"]);
+  });
 });
