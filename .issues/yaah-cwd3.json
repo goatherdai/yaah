@@ -9,7 +9,7 @@
   "assignee": "greg",
   "created_at": "2026-12-16T16:17:34.889408000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-16T16:28:00.235916000Z",
+  "updated_at": "2026-12-16T16:29:58.501054000Z",
   "started_at": "2026-12-16T16:28:00.235916000Z",
   "dependencies": [
     {
@@ -17,6 +17,14 @@
       "created_by": "greg",
       "depends_on_id": "yaah-gtka",
       "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "ee577fed-b553-4711-847a-2d6338db6e2e",
+      "author": "greg",
+      "text": "Phase 0 first slice in worktree desktop/phase0-toolchain: added desktop/Taskfile.yml, DesktopBridge binding contract test (desktop/main_test.go), shared ACP/session/workspace TS types, a stream-event normalizer with Vitest tests, a frontend test:ui script, CI frontend unit-test step, and README task docs. Frontend build + 3 UI tests, gofmt, go vet, go test and go build all pass locally. Code is intentionally uncommitted pending review.",
+      "created_at": "2026-12-16T16:29:58.501054000Z"
     }
   ]
 }
