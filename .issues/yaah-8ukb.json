@@ -8,7 +8,7 @@
   "issue_type": "story",
   "created_at": "2026-12-16T16:17:59.206093000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-16T16:17:59.206093000Z",
+  "updated_at": "2026-12-16T19:18:59.637014000Z",
   "dependencies": [
     {
       "created_at": "2026-12-16T16:17:59.206093000Z",
@@ -27,6 +27,14 @@
       "created_by": "greg",
       "depends_on_id": "yaah-2xbg",
       "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "4f2f6e5e-3bef-40d3-ba7e-ac602ac49f92",
+      "author": "greg",
+      "text": "Phase 3 first slice on desktop/phase3-panels (PR pending): Git panel (status/stage/diff/commit/log/branches) and Files panel (filter/preview, confined reads) added with Go services/bridge/tests and Playwright coverage. Remaining: terminal, browser, read-only sessions/traces, workflow DAG, panel layout persistence.",
+      "created_at": "2026-12-16T19:18:59.637014000Z"
     }
   ]
 }
