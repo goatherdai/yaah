@@ -55,7 +55,14 @@ func (b *DesktopBridge) OpenWorkspace(workspaceID, dir string) error {
 	if err != nil {
 		return err
 	}
-	return b.svc.Start(b.ctx, workspaceID, dir, bin)
+	expanded, err := services.ExpandHome(dir)
+	if err != nil {
+		return err
+	}
+	if expanded == "" {
+		return errors.New("workspace directory is required")
+	}
+	return b.svc.Start(b.ctx, workspaceID, expanded, bin)
 }
 
 // CloseWorkspace gracefully stops the workspace's sidecar.
