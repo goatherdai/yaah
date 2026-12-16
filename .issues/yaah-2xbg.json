@@ -1,0 +1,26 @@
+{
+  "id": "yaah-2xbg",
+  "title": "Desktop: workspaces, sessions and navigation (Phase 2)",
+  "description": "Phase 2. Replace the hardcoded workspace \"primary\" in App.tsx with a persisted workspace registry (id, path, name, color, icon); open/close sidecars lazily, one per open workspace. Sidebar: workspaces -> sessions, grouping, pin/archive, search over session/list metadata including _meta.messageCount, drag reorder. Parallel sessions per workspace with a background-session store so switching mid-turn loses no events, plus unread/needs-attention indicators. Diff viewer from ACP diff content blocks and locations already carried by write/edit tool calls (docs/acp.md:438-448). Command palette from available_commands_update (skills) and the workflow/list extension; workflows are read-only picks executed via workflow_run. Settings panels for config, provider/model, theme, keybindings, notifications and MCP servers.",
+  "acceptance_criteria": "Two workspaces with independent sidecars and cwds; switch sessions mid-turn without losing events; resume after app restart; search spans both workspaces; diff cards support jump-to-file; palette lists skills and workflows.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "story",
+  "created_at": "2026-12-16T16:17:59.131889000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-16T16:17:59.131889000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-12-16T16:17:59.131889000Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-gtka",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-16T16:17:59.131889000Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-h50d",
+      "type": "blocks"
+    }
+  ]
+}
