@@ -8,7 +8,7 @@
   "issue_type": "story",
   "created_at": "2026-12-16T16:17:59.131889000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-16T18:45:54.486479000Z",
+  "updated_at": "2026-12-16T18:53:54.902463000Z",
   "dependencies": [
     {
       "created_at": "2026-12-16T16:17:59.131889000Z",
@@ -29,6 +29,12 @@
       "author": "greg",
       "text": "Phase 2 first slice on desktop/phase1b-conversation-ui: persisted WorkspaceRegistry (~/Library/Application Support/yaah-desktop/workspaces.json), ListWorkspaces/AddWorkspace/RemoveWorkspace bridge methods, idempotent OpenWorkspace, sidebar workspace selector with add (folder picker) and remove (stops sidecar), per-workspace session list/sidecar/event routing. Tests: registry unit tests, 18 Vitest, 3 Playwright e2e incl. switch/remove workspace. Remaining Phase 2: session search/pin/archive/rename/delete UI, rich diff viewer, command palette, settings panels, background session store for mid-turn switching.",
       "created_at": "2026-12-16T18:45:54.486479000Z"
+    },
+    {
+      "id": "bd267183-52eb-48ea-8636-e55a1fece98e",
+      "author": "greg",
+      "text": "Phase 2 second slice on desktop/phase2-tool-rendering (PR #1097): line-level diff utility + DiffView for ACP diff blocks, tool cards render text/diff/locations and auto-open on edits, sidebar session search filter and delete via SessionDelete. Vitest 20 tests, Playwright 3 e2e, desktop go/flutter checks green. Remaining: pin/archive/rename sessions, background session state for mid-turn switching, command palette, settings panels.",
+      "created_at": "2026-12-16T18:53:54.902463000Z"
     }
   ]
 }
