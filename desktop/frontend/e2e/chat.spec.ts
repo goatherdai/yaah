@@ -13,6 +13,8 @@ interface MockOptions {
   fileContents?: Record<string, string>;
   storedSessions?: unknown[];
   storedMessages?: unknown[];
+  traceRecords?: unknown[];
+  workflowGraph?: unknown;
   pickDir?: string;
 }
 
@@ -48,7 +50,7 @@ test("streams assistant text and tool cards, then answers permission and elicita
     });
     api.emit("yaah:stream:ws-1", {
       ...base,
-      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "world" } },
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "world **bold**" } },
     });
     api.emit("yaah:stream:ws-1", {
       ...base,
@@ -88,6 +90,7 @@ test("streams assistant text and tool cards, then answers permission and elicita
   });
 
   await expect(page.getByText("Hello world")).toBeVisible();
+  await expect(page.locator("strong")).toHaveText("bold");
   await expect(page.getByText("completed")).toBeVisible();
   await expect(page.getByTestId("diff-view")).toBeVisible();
   await expect(page.getByText("const a = 2")).toBeVisible();
@@ -614,4 +617,57 @@ test("sessions panel lists persisted state.db sessions and reads messages", asyn
   await page.getByTitle("Stored A").click();
   await expect(page.getByText("stored question")).toBeVisible();
   await expect(page.getByText("stored answer")).toBeVisible();
+});
+
+test("traces panel lists trace records and shows payload", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [],
+    traceRecords: [
+      {
+        recordId: "rec-1",
+        schemaRef: "yaah.tool.v1",
+        mode: "capture",
+        committedAt: "2026-12-16T10:00:00Z",
+        body: '{"tool":"bash"}',
+      },
+    ],
+  });
+  await page.getByLabel("Toggle traces panel").click();
+  await expect(page.getByText("yaah.tool.v1")).toBeVisible();
+  const call = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListTraceRecords"),
+  );
+  expect(call?.args).toEqual([100]);
+  await page.getByTitle("rec-1").click();
+  await expect(page.getByText('"tool": "bash"')).toBeVisible();
+});
+
+test("workflow panel renders a workflow DAG from the loaded graph", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [],
+    workflows: [{ name: "fix-bug", path: "/mock/old/workflows/fix-bug.yaml" }],
+    workflowGraph: {
+      name: "fix-bug",
+      nodes: [
+        { id: "triage", kind: "delegate", role: "analyst", depth: 0 },
+        { id: "implement", kind: "delegate", role: "developer", depth: 0 },
+        { id: "repair", kind: "loop", depth: 0 },
+      ],
+      edges: [
+        { from: "triage", to: "implement" },
+        { from: "implement", to: "repair" },
+      ],
+    },
+  });
+  await page.getByLabel("Toggle workflow graph panel").click();
+  await page.getByTitle("/mock/old/workflows/fix-bug.yaml").click();
+  await expect(page.getByTestId("workflow-dag")).toBeVisible();
+  await expect(page.getByText("triage")).toBeVisible();
+  await expect(page.getByText("delegate · analyst")).toBeVisible();
+  const call = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.LoadWorkflowGraph"),
+  );
+  expect(call?.args).toEqual(["/mock/old/workflows/fix-bug.yaml"]);
 });

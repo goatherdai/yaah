@@ -18,6 +18,8 @@ interface SeedOptions {
   fileContents?: Record<string, string>;
   storedSessions?: unknown[];
   storedMessages?: unknown[];
+  traceRecords?: unknown[];
+  workflowGraph?: unknown;
   pickDir?: string;
 }
 
@@ -77,6 +79,11 @@ function installDefaultHandlers(seed: SeedOptions) {
   methods.set("main.DesktopBridge.OpenExternalURL", async () => undefined);
   methods.set("main.DesktopBridge.ListStoredSessions", async () => seed.storedSessions ?? []);
   methods.set("main.DesktopBridge.StoredSessionMessages", async () => seed.storedMessages ?? []);
+  methods.set("main.DesktopBridge.ListTraceRecords", async () => seed.traceRecords ?? []);
+  methods.set(
+    "main.DesktopBridge.LoadWorkflowGraph",
+    async () => seed.workflowGraph ?? { name: "workflow", nodes: [], edges: [] },
+  );
   methods.set("main.DesktopBridge.TerminalCreate", async () => "term-1");
   methods.set("main.DesktopBridge.TerminalWrite", async () => undefined);
   methods.set("main.DesktopBridge.TerminalResize", async () => undefined);

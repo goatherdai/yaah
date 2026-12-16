@@ -45,6 +45,14 @@ export interface StoredMessage {
   timestamp: number;
 }
 
+export interface TraceRecord {
+  recordId: string;
+  schemaRef: string;
+  mode: string;
+  committedAt: string;
+  body: string;
+}
+
 export interface FileContent {
   path: string;
   content: string;

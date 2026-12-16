@@ -234,6 +234,18 @@ func (b *DesktopBridge) StoredSessionMessages(sessionID string) ([]services.Stor
 	return services.StoredSessionMessages(path, sessionID)
 }
 
+func (b *DesktopBridge) LoadWorkflowGraph(path string) (services.WorkflowGraph, error) {
+	return services.LoadWorkflowGraph(path)
+}
+
+func (b *DesktopBridge) ListTraceRecords(limit int) ([]services.TraceRecord, error) {
+	path, err := services.DefaultTraceDBPath()
+	if err != nil {
+		return nil, err
+	}
+	return services.ListTraceRecords(path, limit)
+}
+
 func (b *DesktopBridge) OpenExternalURL(raw string) error {
 	cleaned, err := services.ValidateExternalURL(raw)
 	if err != nil {

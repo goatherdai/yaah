@@ -6,6 +6,7 @@
 // between these bindings and the Go DesktopBridge methods.
 import { Call } from "@wailsio/runtime";
 import type { ACPConfigOption, ACPWorkflowListResult } from "../src/types/acp";
+import type { WorkflowGraph } from "../src/lib/workflow-graph";
 import type { MCPServerInfo } from "../src/types/settings";
 import type {
   FileContent,
@@ -14,6 +15,7 @@ import type {
   GitStatusResult,
   StoredMessage,
   StoredSession,
+  TraceRecord,
 } from "../src/types/panels";
 import type {
   SessionListResult,
@@ -101,6 +103,14 @@ export function ListStoredSessions(cwd: string): Promise<StoredSession[]> {
 
 export function StoredSessionMessages(sessionID: string): Promise<StoredMessage[]> {
   return Call.ByName("main.DesktopBridge.StoredSessionMessages", sessionID);
+}
+
+export function LoadWorkflowGraph(path: string): Promise<WorkflowGraph> {
+  return Call.ByName("main.DesktopBridge.LoadWorkflowGraph", path);
+}
+
+export function ListTraceRecords(limit: number): Promise<TraceRecord[]> {
+  return Call.ByName("main.DesktopBridge.ListTraceRecords", limit);
 }
 
 export function OpenExternalURL(url: string): Promise<void> {

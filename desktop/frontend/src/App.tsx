@@ -45,6 +45,9 @@ import { FilesPanel } from "./components/FilesPanel";
 import { TerminalPanel } from "./components/TerminalPanel";
 import { BrowserPanel } from "./components/BrowserPanel";
 import { SessionsPanel } from "./components/SessionsPanel";
+import { Markdown } from "./components/Markdown";
+import { TracesPanel } from "./components/TracesPanel";
+import { WorkflowPanel } from "./components/WorkflowPanel";
 import { WorkflowPicker } from "./components/WorkflowPicker";
 import { TextPromptDialog } from "./components/TextPromptDialog";
 import {
@@ -176,9 +179,9 @@ function ConversationItemView({ item }: { item: ConversationItem }) {
       );
     case "assistant":
       return (
-        <div className="max-w-[90%] whitespace-pre-wrap rounded-lg bg-slate-900 px-3 py-2 text-sm text-slate-200">
+        <div className="max-w-[90%] rounded-lg bg-slate-900 px-3 py-2 text-sm text-slate-200">
           {item.thinking && <div className="mb-1 text-xs italic text-slate-500">{item.thinking}</div>}
-          {item.text}
+          {item.text && <Markdown text={item.text} />}
         </div>
       );
     case "tool":
@@ -1154,6 +1157,24 @@ function App() {
           >
             Hist
           </button>
+          <button
+            className={`w-full rounded py-1.5 text-[10px] ${
+              activePanel === "traces" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
+            }`}
+            aria-label="Toggle traces panel"
+            onClick={() => setActivePanel((panel) => (panel === "traces" ? null : "traces"))}
+          >
+            Trace
+          </button>
+          <button
+            className={`w-full rounded py-1.5 text-[10px] ${
+              activePanel === "workflows" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
+            }`}
+            aria-label="Toggle workflow graph panel"
+            onClick={() => setActivePanel((panel) => (panel === "workflows" ? null : "workflows"))}
+          >
+            DAG
+          </button>
         </div>
         {activePanel && (
           <div className="overflow-hidden" style={{ width: `${panelWidth}px` }} data-testid="tool-panel">
@@ -1167,8 +1188,12 @@ function App() {
               <TerminalPanel cwd={activeWorkspace.path} />
             ) : activePanel === "browser" ? (
               <BrowserPanel />
-            ) : (
+            ) : activePanel === "sessions" ? (
               <SessionsPanel cwd={activeWorkspace.path} />
+            ) : activePanel === "traces" ? (
+              <TracesPanel />
+            ) : (
+              <WorkflowPanel workflows={workflows} />
             )}
           </div>
         )}
