@@ -3,12 +3,14 @@
   "title": "Desktop: typed ACP client and event normalization (Phase 1a)",
   "description": "Phase 1a. Extend desktop/services WorkspaceService with a typed ACP client: session/list, session/new, session/load, session/resume, session/prompt, session/cancel, session/close, session/delete, session/set_config_option (agent, mode, approval, model), plus permission and elicitation request correlation by JSON-RPC id. Set client capabilities in initialize: elicitation.form is required or yaah auto-answers questions with the first option (docs/acp.md:422-436); also session.compaction and auth.terminal. Add services/events.go to normalize raw session/update notifications into typed events (message_chunk, thought_chunk, tool_call, tool_call_update, plan, usage_update, available_commands, config_option_update, session_info_update, permission_request, elicitation, wake, error, exit) emitted as structured JSON on yaah:stream:<workspaceId> instead of raw method/params. Keep all ACP handling behind this boundary so an eventual v2 adapter is contained.",
   "acceptance_criteria": "Go unit tests cover typed calls, pending-request correlation and event normalization with the existing fake-sidecar harness; real-sidecar test with YAAH_BIN covers handshake, prompt, permission response, resume and EOF shutdown; initialize advertises elicitation.form; UI receives typed events, not raw JSON-RPC.",
-  "status": "open",
+  "status": "closed",
   "priority": 2,
   "issue_type": "story",
   "created_at": "2026-12-16T16:17:58.978437000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-16T17:12:57.862552000Z",
+  "updated_at": "2026-12-16T18:16:20.002189000Z",
+  "closed_at": "2026-12-16T18:16:20.002189000Z",
+  "close_reason": "Typed ACP client and event normalization complete; real YAAH_BIN handshake and live provider prompt smoke pass, and the React UI consumes the typed events (delivered with Phase 1b).",
   "dependencies": [
     {
       "created_at": "2026-12-16T16:17:58.978437000Z",
