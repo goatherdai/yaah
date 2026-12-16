@@ -25,6 +25,10 @@ export function WorkspaceRunning(workspaceID: string): Promise<boolean> {
   return Call.ByName("main.DesktopBridge.WorkspaceRunning", workspaceID);
 }
 
+export function PickWorkspaceDirectory(): Promise<string> {
+  return Call.ByName("main.DesktopBridge.PickWorkspaceDirectory");
+}
+
 export function SessionList(workspaceID: string, cwd: string, cursor: string): Promise<SessionListResult> {
   return Call.ByName("main.DesktopBridge.SessionList", workspaceID, cwd, cursor);
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Events } from "@wailsio/runtime";
 import {
   OpenWorkspace,
+  PickWorkspaceDirectory,
   SessionCancel,
   SessionList,
   SessionLoad,
@@ -209,6 +210,15 @@ function App() {
     }
   };
 
+  const browse = async () => {
+    try {
+      const picked = await PickWorkspaceDirectory();
+      if (picked) setDir(picked);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
   const openWorkspace = async () => {
     setError("");
     try {
@@ -336,13 +346,21 @@ function App() {
         <h1 className="text-lg font-semibold tracking-tight">yaah</h1>
         {!running ? (
           <div className="mt-3 space-y-2">
-            <input
-              className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm"
-              placeholder="/path/to/project"
-              value={dir}
-              onChange={(e) => setDir(e.target.value)}
-              aria-label="workspace directory"
-            />
+            <div className="flex gap-2">
+              <input
+                className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm"
+                placeholder="/path/to/project"
+                value={dir}
+                onChange={(e) => setDir(e.target.value)}
+                aria-label="workspace directory"
+              />
+              <button
+                className="shrink-0 rounded-md border border-slate-700 px-2 py-1.5 text-xs font-medium hover:bg-slate-800"
+                onClick={browse}
+              >
+                Browse…
+              </button>
+            </div>
             <button
               className="w-full rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-500 disabled:opacity-50"
               onClick={openWorkspace}

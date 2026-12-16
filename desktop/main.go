@@ -75,6 +75,22 @@ func (b *DesktopBridge) WorkspaceRunning(workspaceID string) bool {
 	return b.svc.Running(workspaceID)
 }
 
+// PickWorkspaceDirectory opens the native folder picker and returns the
+// selected directory, or an empty string when the user cancels.
+func (b *DesktopBridge) PickWorkspaceDirectory() (string, error) {
+	app := application.Get()
+	if app == nil || app.Dialog == nil {
+		return "", errors.New("application not ready")
+	}
+	return app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+		CanChooseDirectories: true,
+		CanChooseFiles:       false,
+		CanCreateDirectories: true,
+		Title:                "Choose workspace folder",
+		ButtonText:           "Select folder",
+	}).PromptForSingleSelection()
+}
+
 var errNotStarted = errors.New("desktop service not started")
 
 func (b *DesktopBridge) SessionList(workspaceID, cwd, cursor string) (services.SessionListResult, error) {

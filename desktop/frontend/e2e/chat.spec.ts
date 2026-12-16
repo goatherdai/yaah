@@ -11,6 +11,7 @@ async function installMock(page: Page, options: MockOptions = {}) {
     api.clearHandlers();
     (window as any).__promptResolvers = [];
     api.on("main.DesktopBridge.OpenWorkspace", async () => undefined);
+    api.on("main.DesktopBridge.PickWorkspaceDirectory", async () => "/mock/workspace");
     api.on("main.DesktopBridge.SessionList", async () => ({ sessions: opts.sessions ?? [] }));
     api.on("main.DesktopBridge.SessionNew", async () => ({
       sessionId: "sess-new",
@@ -45,6 +46,8 @@ async function installMock(page: Page, options: MockOptions = {}) {
 test("streams assistant text and tool cards, then answers permission and elicitation", async ({ page }) => {
   await page.goto("/");
   await installMock(page);
+  await page.getByRole("button", { name: "Browse…" }).click();
+  await expect(page.getByLabel("workspace directory")).toHaveValue("/mock/workspace");
   await page.getByLabel("workspace directory").fill("/tmp/ws");
   await page.getByRole("button", { name: "Open workspace" }).click();
   await expect(page.getByRole("button", { name: "New session" })).toBeVisible();
