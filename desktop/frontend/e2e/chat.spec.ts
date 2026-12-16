@@ -430,8 +430,14 @@ test("git and files panels show repo status, diff, commit and file preview", asy
   expect(commitCall?.args).toEqual(["/mock/old", "fix: update a"]);
 
   await page.getByLabel("Toggle files panel").click();
-  await page.getByLabel("Filter files").fill("src/");
-  await expect(page.getByRole("button", { name: "src/app.ts", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "src/app.ts", exact: true }).click();
+  await expect(page.getByTitle("src", { exact: true })).toBeVisible();
+  await expect(page.getByTitle("src/app.ts")).toBeVisible();
+  await page.getByTitle("src", { exact: true }).click();
+  await expect(page.getByTitle("src/app.ts")).toHaveCount(0);
+  await page.getByTitle("src", { exact: true }).click();
+  await expect(page.getByTitle("src/app.ts")).toBeVisible();
+  await page.getByLabel("Filter files").fill("app");
+  await expect(page.getByTitle("src/app.ts")).toBeVisible();
+  await page.getByTitle("src/app.ts").click();
   await expect(page.getByText("console.log('hi');")).toBeVisible();
 });
