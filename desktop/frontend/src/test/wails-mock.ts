@@ -9,6 +9,7 @@ interface SeedOptions {
   configOptions?: unknown[];
   workspaces?: Array<{ id: string; name: string; path: string }>;
   workflows?: Array<{ name: string; path: string }>;
+  mcpServers?: Array<{ name: string; transport: string; command?: string; args?: string[]; url?: string }>;
   pickDir?: string;
 }
 
@@ -64,6 +65,7 @@ function installDefaultHandlers(seed: SeedOptions) {
   methods.set("main.DesktopBridge.OpenWorkspace", async () => undefined);
   methods.set("main.DesktopBridge.PickWorkspaceDirectory", async () => seed.pickDir ?? "/mock/workspace");
   methods.set("main.DesktopBridge.ListWorkflows", async () => ({ workflows: seed.workflows ?? [] }));
+  methods.set("main.DesktopBridge.ListMCPServers", async () => seed.mcpServers ?? []);
   methods.set("main.DesktopBridge.SessionList", async () => ({ sessions }));
   methods.set("main.DesktopBridge.SessionDelete", async (_w, sessionID) => {
     sessions = sessions.filter((s) => s.sessionId !== sessionID);

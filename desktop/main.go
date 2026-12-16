@@ -193,6 +193,16 @@ func rawRequestID(id string) json.RawMessage {
 	return raw
 }
 
+// ListMCPServers returns the MCP servers configured in the user's yaah
+// config file (display-safe fields only; secrets are omitted).
+func (b *DesktopBridge) ListMCPServers() ([]services.MCPServerInfo, error) {
+	path, err := services.YaahConfigPath()
+	if err != nil {
+		return nil, err
+	}
+	return services.LoadMCPServers(path)
+}
+
 func (b *DesktopBridge) ListWorkflows(workspaceID, cwd string) (services.WorkflowListResult, error) {
 	if b.ctx == nil {
 		return services.WorkflowListResult{}, errNotStarted

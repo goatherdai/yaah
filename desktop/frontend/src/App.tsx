@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Events } from "@wailsio/runtime";
 import {
   AddWorkspace,
+  ListMCPServers,
   ListWorkflows,
   ListWorkspaces,
   OpenWorkspace,
@@ -34,6 +35,8 @@ import {
 import { applyUIEvent } from "./lib/conversation/event-router";
 import { DiffView } from "./components/DiffView";
 import { CommandPalette } from "./components/CommandPalette";
+import { SettingsPanel } from "./components/SettingsPanel";
+import type { MCPServerInfo } from "./types/settings";
 import {
   clearSessionMeta,
   groupSessions,
@@ -282,6 +285,9 @@ function App() {
   const [workflows, setWorkflows] = useState<ACPWorkflowInfo[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [mcpServers, setMcpServers] = useState<MCPServerInfo[]>([]);
+  const [mcpError, setMcpError] = useState("");
   const [error, setError] = useState("");
   const activeSessionRef = useRef<string | null>(null);
   const activeWorkspaceRef = useRef<string | null>(null);
@@ -365,13 +371,33 @@ function App() {
         e.preventDefault();
         setPaletteQuery("");
         setPaletteOpen((open) => !open);
+      } else if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        setSettingsOpen((open) => !open);
       } else if (e.key === "Escape") {
         setPaletteOpen(false);
+        setSettingsOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    let cancelled = false;
+    setMcpError("");
+    void ListMCPServers()
+      .then((servers) => {
+        if (!cancelled) setMcpServers(servers ?? []);
+      })
+      .catch((e) => {
+        if (!cancelled) setMcpError(String(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [settingsOpen]);
 
   useEffect(() => {
     if (bootstrappedRef.current) return;
@@ -780,6 +806,13 @@ function App() {
             >
               Commands ⌘K
             </button>
+            <button
+              className="mt-1 w-full rounded-md border border-slate-700 px-3 py-1.5 text-xs font-medium hover:bg-slate-800"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Open settings"
+            >
+              Settings
+            </button>
             <input
               className="mt-3 w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
               placeholder="Search sessions…"
@@ -912,6 +945,18 @@ function App() {
           onSelectCommand={selectCommand}
           onSelectWorkflow={selectWorkflow}
           onClose={() => setPaletteOpen(false)}
+        />
+      )}
+      {settingsOpen && (
+        <SettingsPanel
+          workspaces={workspaces}
+          activeWorkspace={activeWorkspace}
+          hasSession={Boolean(activeSessionId)}
+          configOptions={conversation.configOptions}
+          mcpServers={mcpServers}
+          mcpError={mcpError}
+          onConfigChange={changeConfig}
+          onClose={() => setSettingsOpen(false)}
         />
       )}
     </div>

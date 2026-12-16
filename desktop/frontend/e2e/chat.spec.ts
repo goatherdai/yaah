@@ -5,6 +5,7 @@ interface MockOptions {
   configOptions?: unknown[];
   workspaces?: Array<{ id: string; name: string; path: string }>;
   workflows?: Array<{ name: string; path: string }>;
+  mcpServers?: Array<{ name: string; transport: string; command?: string; args?: string[]; url?: string }>;
   pickDir?: string;
 }
 
@@ -344,4 +345,50 @@ test("command palette lists skills and workflows and inserts into the composer",
   await page.getByLabel("palette search").fill("skill");
   await page.getByRole("button", { name: /skill-one/ }).click();
   await expect(page.locator("textarea")).toHaveValue("/skill-one ");
+});
+
+test("settings panel shows session config, workspaces, MCP servers and shortcuts", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+    configOptions: [
+      {
+        id: "mode",
+        name: "Mode",
+        type: "select",
+        currentValue: "build",
+        options: [
+          { value: "build", name: "Full" },
+          { value: "plan", name: "Read-only" },
+        ],
+      },
+    ],
+    mcpServers: [
+      { name: "filesystem", transport: "stdio", command: "npx", args: ["-y", "server"] },
+      { name: "docs", transport: "http", url: "http://localhost:3333/mcp" },
+    ],
+  });
+  await page.getByTitle("Chat A").click();
+  await page.getByLabel("Open settings").click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("/mock/old")).toBeVisible();
+  await expect(dialog.getByText("filesystem")).toBeVisible();
+  await expect(dialog.getByText("npx -y server")).toBeVisible();
+  await expect(dialog.getByText("http://localhost:3333/mcp")).toBeVisible();
+  await expect(dialog.getByText("Open command palette")).toBeVisible();
+
+  await dialog.getByLabel("Mode").selectOption("plan");
+  const configCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SetConfigOption"),
+  );
+  expect(configCall?.args).toEqual(["ws-old", "sess-a", "mode", "plan"]);
+
+  const mcpCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListMCPServers"),
+  );
+  expect(mcpCall).toBeTruthy();
+
+  await page.getByLabel("Close settings").click();
+  await expect(dialog).toHaveCount(0);
 });
