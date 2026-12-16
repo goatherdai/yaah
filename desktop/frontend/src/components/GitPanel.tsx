@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button, TextArea } from "@radix-ui/themes";
 import {
   GitCommit,
   GitDiff,
@@ -8,6 +9,7 @@ import {
   GitUnstage,
 } from "../../bindings/desktopbridge";
 import type { GitFile, GitLogEntry, GitStatusResult } from "../types/panels";
+import { Icon } from "./Icon";
 
 export function GitPanel({ cwd }: { cwd: string }) {
   const [status, setStatus] = useState<GitStatusResult | null>(null);
@@ -77,72 +79,70 @@ export function GitPanel({ cwd }: { cwd: string }) {
 
   return (
     <div className="flex h-full flex-col overflow-hidden text-xs">
-      <div className="flex items-center gap-2 border-b border-slate-800 px-3 py-2">
-        <span className="font-mono text-slate-200">{status?.branch || "git"}</span>
+      <div className="panel-header justify-start">
+        <span className="truncate font-mono text-[11px] font-medium text-slate-200">{status?.branch || "git"}</span>
         {status && (status.ahead > 0 || status.behind > 0) && (
           <span className="text-[10px] text-slate-500">
             {status.ahead > 0 ? `↑${status.ahead}` : ""}
             {status.behind > 0 ? ` ↓${status.behind}` : ""}
           </span>
         )}
-        <button
-          className="ml-auto rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400 hover:bg-slate-800"
+        <Button
+          size="1"
+          variant="soft"
+          color="gray"
+          className="ml-auto"
           aria-label="Refresh git status"
           onClick={() => void refresh()}
           disabled={loading}
         >
           Refresh
-        </button>
+        </Button>
       </div>
 
       {error && <p className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-rose-300">{error}</p>}
 
-      <div className="border-b border-slate-800 p-2">
-        <textarea
-          className="w-full resize-none rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+      <div className="shrink-0 border-b border-slate-800/80 bg-slate-900/20 p-3">
+        <TextArea
+          size="1"
+          className="resize-none"
           rows={2}
           placeholder="Commit message"
           aria-label="Commit message"
           value={commitMessage}
           onChange={(e) => setCommitMessage(e.target.value)}
         />
-        <button
-          className="mt-1 w-full rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
-          onClick={() => void commit()}
-          disabled={!commitMessage.trim()}
-        >
+        <Button size="1" className="mt-2 !w-full" onClick={() => void commit()} disabled={!commitMessage.trim()}>
           Commit
-        </button>
+        </Button>
       </div>
 
-      <div className="flex-1 space-y-2 overflow-y-auto p-2">
+      <div className="flex-1 space-y-5 overflow-y-auto p-3">
         <div>
-          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-            Changes ({status?.files.length ?? 0})
-          </div>
+          <div className="panel-section-label">Changes ({status?.files.length ?? 0})</div>
           {status?.files.length === 0 ? (
             <p className="text-slate-600">Working tree clean.</p>
           ) : (
             <div className="space-y-1">
               {(status?.files ?? []).map((file) => (
-                <div key={file.path} className="flex items-center gap-1 rounded hover:bg-slate-900">
+                <div key={file.path} className={`flex items-center gap-1 rounded-md border border-transparent transition-colors hover:bg-slate-800/50 ${selectedPath === file.path ? "border-slate-700/60 bg-slate-800/60" : ""}`}>
                   <button
                     className="min-w-0 flex-1 truncate px-1 py-1 text-left font-mono text-[11px] text-slate-300"
                     title={file.path}
                     onClick={() => void selectFile(file)}
                   >
-                    <span className="mr-1.5 rounded bg-slate-800 px-1 text-[10px] text-slate-400">
-                      {file.status}
-                    </span>
+                    <span className="mr-1.5 rounded bg-slate-800 px-1 text-[10px] text-slate-400">{file.status}</span>
                     {file.path}
                   </button>
-                  <button
-                    className="rounded px-1 py-1 text-[10px] text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+                  <Button
+                    size="1"
+                    variant="ghost"
+                    color="gray"
                     aria-label={file.staged ? `Unstage ${file.path}` : `Stage ${file.path}`}
                     onClick={() => void toggleStage(file)}
                   >
-                    {file.staged ? "−" : "+"}
-                  </button>
+                    <Icon name={file.staged ? "minus" : "plus"} size={13} />
+                  </Button>
                 </div>
               ))}
             </div>
@@ -151,19 +151,13 @@ export function GitPanel({ cwd }: { cwd: string }) {
 
         {selectedPath && (
           <div className="rounded border border-slate-800 bg-slate-950">
-            <div className="border-b border-slate-800 px-2 py-1 font-mono text-[10px] text-slate-400">
-              Diff: {selectedPath}
-            </div>
-            <pre className="max-h-64 overflow-auto whitespace-pre p-2 font-mono text-[10px] leading-4 text-slate-300">
-              {diffText || "No diff"}
-            </pre>
+            <div className="border-b border-slate-800 px-2 py-1 font-mono text-[10px] text-slate-400">Diff: {selectedPath}</div>
+            <pre className="max-h-64 overflow-auto whitespace-pre p-2 font-mono text-[10px] leading-4 text-slate-300">{diffText || "No diff"}</pre>
           </div>
         )}
 
         <div>
-          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-            Recent commits
-          </div>
+          <div className="panel-section-label">Recent commits</div>
           {log.length === 0 ? (
             <p className="text-slate-600">No commits.</p>
           ) : (
@@ -171,9 +165,7 @@ export function GitPanel({ cwd }: { cwd: string }) {
               {log.map((entry) => (
                 <li key={entry.hash} className="flex items-baseline gap-2">
                   <span className="font-mono text-[10px] text-sky-400">{entry.hash}</span>
-                  <span className="min-w-0 flex-1 truncate text-slate-400" title={entry.subject}>
-                    {entry.subject}
-                  </span>
+                  <span className="min-w-0 flex-1 truncate text-slate-400" title={entry.subject}>{entry.subject}</span>
                 </li>
               ))}
             </ul>

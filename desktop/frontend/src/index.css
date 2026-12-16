@@ -1,5 +1,111 @@
 @import "tailwindcss";
 
+:root {
+  color-scheme: dark;
+  font-family:
+    Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #080d18;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+::selection {
+  background: rgba(14, 165, 233, 0.28);
+  color: #f8fafc;
+}
+
+* {
+  scrollbar-color: #334155 transparent;
+  scrollbar-width: thin;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: #334155;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+@layer components {
+  .panel-header {
+    @apply flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-slate-800/80 bg-slate-900/35 px-3.5 py-2;
+  }
+
+  .panel-title {
+    @apply text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400;
+  }
+
+  .panel-section-label {
+    @apply mb-2 text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500;
+  }
+
+  .panel-action {
+    @apply rounded-md border border-slate-700/70 bg-slate-900/50 px-2 py-1 text-[10px] font-medium text-slate-500 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-200 disabled:opacity-50;
+  }
+
+  .panel-input {
+    @apply w-full rounded-lg border border-slate-700/70 bg-slate-950/60 px-2.5 py-2 text-xs text-slate-200 placeholder:text-slate-600 transition-colors focus:border-sky-500/70 focus:outline-none focus:ring-2 focus:ring-sky-500/10;
+  }
+
+  .dialog-backdrop {
+    @apply fixed inset-0 z-50 flex items-start justify-center bg-slate-950/75 p-4 backdrop-blur-sm;
+  }
+
+  .dialog-surface {
+    @apply w-full rounded-xl border border-slate-700/80 bg-[#0d1424] shadow-2xl shadow-black/40;
+  }
+
+  .section-label {
+    @apply text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500;
+  }
+}
+
 .markdown-body > :first-child {
   margin-top: 0;
 }

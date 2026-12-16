@@ -29,6 +29,16 @@ async function loadWithMock(page: Page, options: MockOptions = {}) {
   await page.goto("/");
 }
 
+async function openTool(page: Page, label: string) {
+  const tab = page.getByRole("tab", { name: `${label} view`, exact: true });
+  if (await tab.isVisible().catch(() => false)) {
+    await tab.click();
+  } else {
+    await page.getByLabel("Open info pane").click();
+    if (label !== "Info") await tab.click();
+  }
+}
+
 test("streams assistant text and tool cards, then answers permission and elicitation", async ({ page }) => {
   await loadWithMock(page);
   await page.getByRole("button", { name: "Add workspace…" }).click();
@@ -135,6 +145,20 @@ test("streams assistant text and tool cards, then answers permission and elicita
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
 });
 
+test("aligns the send action with the composer's right edge", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-old", title: "Old chat" }],
+  });
+  await page.getByRole("button", { name: "Old chat", exact: true }).click();
+
+  const composer = await page.getByTestId("composer").boundingBox();
+  const send = await page.getByRole("button", { name: "Send", exact: true }).boundingBox();
+  const rightInset = composer!.x + composer!.width - (send!.x + send!.width);
+  expect(rightInset).toBeGreaterThan(0);
+  expect(rightInset).toBeLessThan(14);
+});
+
 test("loads a saved session, replays history, and switches config options", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
@@ -170,7 +194,8 @@ test("loads a saved session, replays history, and switches config options", asyn
   await expect(page.getByText("earlier question")).toBeVisible();
   await expect(page.getByText("earlier answer")).toBeVisible();
 
-  await page.getByLabel("Mode").selectOption("plan");
+  await page.getByRole("combobox", { name: "Mode" }).click();
+  await page.getByRole("option", { name: "Read-only" }).click();
   const configCall = await page.evaluate(() =>
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SetConfigOption"),
   );
@@ -343,7 +368,7 @@ test("command palette lists app commands and skills and runs compact/steer", asy
   await expect(page.getByLabel("palette search")).toBeVisible();
   await expect(palette.getByRole("button", { name: "New session" })).toBeVisible();
   await expect(palette.getByRole("button", { name: /Compact context/ })).toBeVisible();
-  await expect(palette.getByRole("button", { name: /Toggle Git panel/ })).toBeVisible();
+  await expect(palette.getByRole("button", { name: /Open Git panel/ })).toBeVisible();
   await expect(page.getByText("/skill-one")).toBeVisible();
   await expect(palette.getByText("Workflows")).toHaveCount(0);
 
@@ -433,7 +458,8 @@ test("settings panel shows session config, workspaces, MCP servers and shortcuts
   await expect(dialog.getByText("http://localhost:3333/mcp")).toBeVisible();
   await expect(dialog.getByText("Open command palette")).toBeVisible();
 
-  await dialog.getByLabel("Mode").selectOption("plan");
+  await dialog.getByRole("combobox", { name: "Mode" }).click();
+  await page.getByRole("option", { name: "Read-only" }).click();
   const configCall = await page.evaluate(() =>
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SetConfigOption"),
   );
@@ -467,7 +493,7 @@ test("git and files panels show repo status, diff, commit and file preview", asy
       "src/app.ts": "console.log('hi');\n",
     },
   });
-  await page.getByLabel("Toggle git panel").click();
+  await openTool(page, "Git");
   await expect(page.getByText("main", { exact: true })).toBeVisible();
   await expect(page.getByText("initial")).toBeVisible();
   await page.getByTitle("a.ts").click();
@@ -480,7 +506,7 @@ test("git and files panels show repo status, diff, commit and file preview", asy
   );
   expect(commitCall?.args).toEqual(["/mock/old", "fix: update a"]);
 
-  await page.getByLabel("Toggle files panel").click();
+  await openTool(page, "Files");
   await expect(page.getByText("File list truncated")).toBeVisible();
   await expect(page.getByTitle("src", { exact: true })).toBeVisible();
   await expect(page.getByTitle("src/app.ts")).toBeVisible();
@@ -499,7 +525,7 @@ test("terminal panel creates a pty, forwards input, and closes it", async ({ pag
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
     sessions: [],
   });
-  await page.getByLabel("Toggle terminal panel").click();
+  await openTool(page, "Terminal");
   await expect(page.getByTestId("terminal")).toBeVisible();
   await expect
     .poll(async () =>
@@ -527,7 +553,7 @@ test("terminal panel creates a pty, forwards input, and closes it", async ({ pag
     )
     .toBe(true);
 
-  await page.getByLabel("Toggle terminal panel").click();
+  await page.getByLabel("Close info pane").click();
   await expect
     .poll(async () =>
       page.evaluate(() =>
@@ -542,7 +568,7 @@ test("persists active panel across reload and supports resizing", async ({ page 
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
     files: ["a.ts"],
   });
-  await page.getByLabel("Toggle files panel").click();
+  await openTool(page, "Files");
   const panel = page.getByTestId("tool-panel");
   await expect(panel).toBeVisible();
   const before = await panel.boundingBox();
@@ -564,7 +590,7 @@ test("browser panel normalizes URLs, navigates history, and opens externally", a
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
     sessions: [],
   });
-  await page.getByLabel("Toggle browser panel").click();
+  await openTool(page, "Browser");
   await page.getByLabel("Browser URL").fill("example.com");
   await page.getByLabel("Browser URL").press("Enter");
   const frame = page.getByTitle("Browser");
@@ -612,7 +638,7 @@ test("sessions panel lists persisted state.db sessions and reads messages", asyn
       { role: "assistant", content: "stored answer", timestamp: 200 },
     ],
   });
-  await page.getByLabel("Toggle sessions panel").click();
+  await openTool(page, "History");
   await expect(page.getByText("Stored A")).toBeVisible();
   const listCall = await page.evaluate(() =>
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListStoredSessions"),
@@ -637,7 +663,7 @@ test("traces panel lists trace records and shows payload", async ({ page }) => {
       },
     ],
   });
-  await page.getByLabel("Toggle traces panel").click();
+  await openTool(page, "Traces");
   await expect(page.getByText("yaah.tool.v1")).toBeVisible();
   const call = await page.evaluate(() =>
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListTraceRecords"),
@@ -665,7 +691,7 @@ test("workflow panel renders a workflow DAG from the loaded graph", async ({ pag
       ],
     },
   });
-  await page.getByLabel("Toggle workflow graph panel").click();
+  await openTool(page, "DAG");
   await page.getByTitle("/mock/old/workflows/fix-bug.yaml").click();
   await expect(page.getByTestId("workflow-dag")).toBeVisible();
   await expect(page.getByText("triage")).toBeVisible();
@@ -676,7 +702,7 @@ test("workflow panel renders a workflow DAG from the loaded graph", async ({ pag
   expect(call?.args).toEqual(["/mock/old/workflows/fix-bug.yaml"]);
 });
 
-test("panel layout is scoped per workspace and panels can dock left", async ({ page }) => {
+test("info is the default view, tools stay right-docked, and layout is scoped per workspace", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [
       { id: "ws-old", name: "old", path: "/mock/old" },
@@ -684,27 +710,33 @@ test("panel layout is scoped per workspace and panels can dock left", async ({ p
     ],
     sessions: [],
     files: ["a.ts"],
+    mcpServers: [{ name: "filesystem", transport: "stdio", command: "server" }],
   });
-  await page.getByLabel("Toggle files panel").click();
-  await expect(page.getByTestId("tool-panel")).toBeVisible();
+  await page.getByLabel("Open info pane").click();
+  await expect(page.getByRole("tab", { name: "Info view" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("info-panel")).toContainText("Workspace");
+  await expect(page.getByTestId("info-panel")).toContainText("filesystem");
+
+  await openTool(page, "Files");
+  await expect(page.getByLabel("Filter files")).toBeVisible();
+  await openTool(page, "Info");
+  await expect(page.getByTestId("info-panel")).toBeVisible();
+  await openTool(page, "Files");
 
   await page.getByTitle("/mock/new").click();
   await expect(page.getByTestId("tool-panel")).toHaveCount(0);
-
   await page.getByTitle("/mock/old").click();
   await expect(page.getByLabel("Filter files")).toBeVisible();
 
   const textareaBox = await page.locator("textarea").boundingBox();
   const panelBefore = await page.getByTestId("tool-panel").boundingBox();
   expect(panelBefore!.x).toBeGreaterThan(textareaBox!.x);
-  await page.getByLabel("Dock panel left").click();
-  const panelAfter = await page.getByTestId("tool-panel").boundingBox();
-  expect(panelAfter!.x).toBeLessThan(textareaBox!.x);
-  await expect(page.getByLabel("Dock panel right")).toBeVisible();
+  await expect(page.getByLabel(/Dock panel/)).toHaveCount(0);
 
-  await page.reload();
-  const panelReloaded = await page.getByTestId("tool-panel").boundingBox();
-  expect(panelReloaded!.x).toBeLessThan((await page.locator("textarea").boundingBox())!.x);
+  await page.getByLabel("Close info pane").click();
+  await expect(page.getByTestId("tool-panel")).toHaveCount(0);
+  await page.getByLabel("Open info pane").click();
+  await expect(page.getByRole("tab", { name: "Info view" })).toHaveAttribute("aria-selected", "true");
 });
 
 test("supervision panel lists supervision trace records", async ({ page }) => {
@@ -721,7 +753,7 @@ test("supervision panel lists supervision trace records", async ({ page }) => {
       },
     ],
   });
-  await page.getByLabel("Toggle supervision panel").click();
+  await openTool(page, "Supervision");
   await expect(page.getByText("yaah.supervision.intervention.v1")).toBeVisible();
   const call = await page.evaluate(() =>
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListSupervisionRecords"),
@@ -739,7 +771,7 @@ test("closing a workspace closes its terminals", async ({ page }) => {
     ],
     sessions: [],
   });
-  await page.getByLabel("Toggle terminal panel").click();
+  await openTool(page, "Terminal");
   await page.getByLabel("Remove workspace old").click();
   await expect
     .poll(async () =>

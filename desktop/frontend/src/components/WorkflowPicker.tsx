@@ -1,3 +1,4 @@
+import { Button, TextField } from "@radix-ui/themes";
 import type { ACPWorkflowInfo } from "../types/acp";
 
 export interface WorkflowPickerProps {
@@ -16,30 +17,24 @@ export function WorkflowPicker({ workflows, query, onQueryChange, onSelect, onCl
   );
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-24"
+      className="dialog-backdrop pt-24"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-label="Workflows"
-        className="w-full max-w-xl rounded-lg border border-slate-700 bg-slate-900 p-3 shadow-xl"
+        className="dialog-surface max-w-xl p-3"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-100">Workflows</h2>
-          <button
-            className="rounded border border-slate-700 px-2 py-0.5 text-xs text-slate-300 hover:bg-slate-800"
-            aria-label="Close workflows"
-            onClick={onClose}
-          >
-            Close
-          </button>
+          <Button size="1" variant="soft" color="gray" aria-label="Close workflows" onClick={onClose}>Close</Button>
         </div>
-        <input
+        <TextField.Root
           autoFocus
+          size="2"
           aria-label="workflow search"
           placeholder="Search workflows…"
-          className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
           onKeyDown={(e) => {
@@ -53,7 +48,7 @@ export function WorkflowPicker({ workflows, query, onQueryChange, onSelect, onCl
             visible.map((workflow) => (
               <button
                 key={workflow.name}
-                className="flex w-full items-baseline gap-2 rounded px-2 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-800"
+                className="flex w-full items-baseline gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-slate-300 transition-colors hover:bg-slate-800/80 hover:text-slate-100 focus:bg-slate-800 focus:outline-none"
                 onClick={() => onSelect(workflow)}
               >
                 <span className="font-mono text-emerald-300">{workflow.name}</span>

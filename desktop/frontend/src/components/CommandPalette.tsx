@@ -1,3 +1,4 @@
+import { TextField } from "@radix-ui/themes";
 import type { ACPAvailableCommand } from "../types/acp";
 
 export interface PaletteCommand {
@@ -39,20 +40,20 @@ export function CommandPalette({
   );
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-24"
+      className="dialog-backdrop pt-24"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-label="Command palette"
-        className="w-full max-w-xl rounded-lg border border-slate-700 bg-slate-900 p-3 shadow-xl"
+        className="dialog-surface max-w-xl p-3"
         onClick={(e) => e.stopPropagation()}
       >
-        <input
+        <TextField.Root
           autoFocus
+          size="2"
           aria-label="palette search"
           placeholder="Search commands and skills…"
-          className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
           onKeyDown={(e) => {
@@ -62,14 +63,14 @@ export function CommandPalette({
         <div className="mt-2 max-h-80 space-y-3 overflow-y-auto">
           {visibleCommands.length > 0 && (
             <div>
-              <div className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              <div className="section-label px-1.5 pb-1.5 pt-1">
                 Commands
               </div>
               <div className="space-y-1">
                 {visibleCommands.map((command) => (
                   <button
                     key={command.id}
-                    className="flex w-full items-baseline gap-2 rounded px-2 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-800"
+                    className="flex w-full items-baseline gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-slate-300 transition-colors hover:bg-slate-800/80 hover:text-slate-100 focus:bg-slate-800 focus:outline-none"
                     onClick={command.onSelect}
                   >
                     <span className="flex-1 truncate">{command.title}</span>
@@ -83,14 +84,14 @@ export function CommandPalette({
           )}
           {visibleSkills.length > 0 && (
             <div>
-              <div className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              <div className="section-label px-1.5 pb-1.5 pt-1">
                 Skills
               </div>
               <div className="space-y-1">
                 {visibleSkills.map((skill) => (
                   <button
                     key={skill.name}
-                    className="flex w-full items-baseline gap-2 rounded px-2 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-800"
+                    className="flex w-full items-baseline gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-slate-300 transition-colors hover:bg-slate-800/80 hover:text-slate-100 focus:bg-slate-800 focus:outline-none"
                     onClick={() => onSelectSkill(skill)}
                   >
                     <span className="font-mono text-sky-300">/{skill.name}</span>
