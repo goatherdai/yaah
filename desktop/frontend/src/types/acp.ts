@@ -87,10 +87,12 @@ export type ACPSessionUpdate =
       sessionUpdate: "tool_call" | "tool_call_update";
       toolCallId: string;
       title?: string;
+      name?: string;
       kind?: string;
       status?: string;
       content?: ACPToolContent[];
       locations?: ACPLocation[];
+      rawInput?: unknown;
     }
   | { sessionUpdate: "plan"; entries?: ACPPlanEntry[] }
   | { sessionUpdate: "usage_update"; used?: number; size?: number; _meta?: Record<string, unknown> }

@@ -27,6 +27,7 @@ import {
 } from "./lib/conversation/reducer";
 import { applyUIEvent } from "./lib/conversation/event-router";
 import { DiffView } from "./components/DiffView";
+import { cacheToolOutput, clearCachedToolOutputs, mergeCachedToolOutput } from "./lib/tool-cache";
 import {
   clearSessionMeta,
   groupSessions,
@@ -116,10 +117,22 @@ function ToolCard({ item }: { item: Extract<ConversationItem, { kind: "tool" }> 
       )}
       {open && (
         <div className="mt-2 space-y-2">
-          {item.content.length === 0 ? (
-            <p className="text-xs text-slate-600">No output yet.</p>
-          ) : (
+          {item.content.length > 0 ? (
             item.content.map((block, i) => <ToolContentBlock key={i} block={block} />)
+          ) : item.rawInput !== undefined ? (
+            <>
+              <div>
+                <div className="mb-1 text-[10px] uppercase tracking-wide text-slate-500">Input</div>
+                <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-2 font-mono text-[11px] text-slate-400">
+                  {JSON.stringify(item.rawInput, null, 2)}
+                </pre>
+              </div>
+              <p className="text-[10px] text-slate-600">
+                Tool output is not included when replaying a saved session.
+              </p>
+            </>
+          ) : (
+            <p className="text-xs text-slate-600">No output recorded.</p>
           )}
         </div>
       )}
@@ -314,9 +327,20 @@ function App() {
         if (event.workspaceId && event.workspaceId !== ws.id) return;
         const sessionId = event.sessionId;
         if (!sessionId) return;
+        let effectiveEvent = event;
+        if (event.type === "session_update" && event.update) {
+          if (event.update.sessionUpdate === "tool_call_update") {
+            cacheToolOutput(sessionId, event.update);
+          } else if (event.update.sessionUpdate === "tool_call") {
+            const merged = mergeCachedToolOutput(sessionId, event.update);
+            if (merged !== event.update) {
+              effectiveEvent = { ...event, update: merged as ACPUIEvent["update"] };
+            }
+          }
+        }
         setConversations((prev) => {
           const base = prev[sessionId] ?? { ...initialConversationState, sessionId };
-          return { ...prev, [sessionId]: applyUIEvent({ ...base, sessionId }, event) };
+          return { ...prev, [sessionId]: applyUIEvent({ ...base, sessionId }, effectiveEvent) };
         });
         if (sessionId !== activeSessionRef.current && event.type === "session_update") {
           setUnreadSessions((prev) => (prev[sessionId] ? prev : { ...prev, [sessionId]: true }));
@@ -451,6 +475,7 @@ function App() {
         saveSessionMeta(next);
         return next;
       });
+      clearCachedToolOutputs(sessionId);
       if (renamingId === sessionId) setRenamingId(null);
       if (activeSessionRef.current === sessionId) {
         activeSessionRef.current = null;

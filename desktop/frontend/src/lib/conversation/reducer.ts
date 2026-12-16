@@ -29,6 +29,7 @@ export interface ToolItem {
   status: string;
   content: unknown[];
   locations: unknown[];
+  rawInput?: unknown;
 }
 
 export interface PlanItem {
@@ -141,6 +142,7 @@ function upsertTool(
     status: fields.status ?? "pending",
     content: fields.content ?? [],
     locations: fields.locations ?? [],
+    rawInput: fields.rawInput,
   };
   return { ...state, items: [...items, tool], nextId: state.nextId + 1 };
 }
@@ -182,6 +184,7 @@ function applyUpdate(
         status?: string;
         content?: unknown[];
         locations?: unknown[];
+        rawInput?: unknown;
       };
       if (!u.toolCallId) return state;
       // A new tool call closes the assistant segment before it, so any
@@ -195,6 +198,7 @@ function applyUpdate(
         ...(u.status !== undefined ? { status: u.status } : {}),
         ...(u.content !== undefined ? { content: u.content } : {}),
         ...(u.locations !== undefined ? { locations: u.locations } : {}),
+        ...(u.rawInput !== undefined ? { rawInput: u.rawInput } : {}),
       });
     }
     case "plan": {

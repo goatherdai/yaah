@@ -256,3 +256,68 @@ test("pins, renames and archives a session", async ({ page }) => {
   await expect(page.getByText("Archived")).toBeVisible();
   await expect(page.getByLabel("Unarchive session Beta")).toBeVisible();
 });
+
+test("restores cached tool output after reload and falls back to raw input", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+  });
+  await page.getByTitle("Chat A").click();
+  await page.evaluate(() => {
+    const api = window.__yaahTest!;
+    const base = { type: "session_update", workspaceId: "ws-old", sessionId: "sess-a" };
+    api.emit("yaah:stream:ws-old", {
+      ...base,
+      update: {
+        sessionUpdate: "tool_call",
+        toolCallId: "tc-cached",
+        title: "bash",
+        status: "pending",
+        rawInput: { cmd: "ls" },
+      },
+    });
+    api.emit("yaah:stream:ws-old", {
+      ...base,
+      update: {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "tc-cached",
+        status: "completed",
+        content: [{ type: "content", content: { type: "text", text: "cached live output" } }],
+      },
+    });
+  });
+  await page.getByText("bash", { exact: true }).click();
+  await expect(page.getByText("cached live output")).toBeVisible();
+
+  await page.reload();
+  await page.getByTitle("Chat A").click();
+  await page.evaluate(() => {
+    const api = window.__yaahTest!;
+    const base = { type: "session_update", workspaceId: "ws-old", sessionId: "sess-a" };
+    api.emit("yaah:stream:ws-old", {
+      ...base,
+      update: {
+        sessionUpdate: "tool_call",
+        toolCallId: "tc-cached",
+        title: "bash",
+        status: "completed",
+        rawInput: { cmd: "ls" },
+      },
+    });
+    api.emit("yaah:stream:ws-old", {
+      ...base,
+      update: {
+        sessionUpdate: "tool_call",
+        toolCallId: "tc-uncached",
+        title: "read",
+        status: "completed",
+        rawInput: { path: "/tmp/x" },
+      },
+    });
+  });
+  await expect(page.getByText("cached live output")).toBeHidden();
+  await page.getByText("bash", { exact: true }).click();
+  await expect(page.getByText("cached live output")).toBeVisible();
+  await page.getByText("read", { exact: true }).click();
+  await expect(page.getByText("/tmp/x")).toBeVisible();
+});

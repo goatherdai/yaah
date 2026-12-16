@@ -35,6 +35,7 @@ describe("conversationReducer", () => {
         title: "bash",
         kind: "execute",
         status: "pending",
+        rawInput: { cmd: "ls" },
       },
     });
     state = conversationReducer(state, {
@@ -48,7 +49,12 @@ describe("conversationReducer", () => {
     });
     const tools = state.items.filter((item) => item.kind === "tool");
     expect(tools).toHaveLength(1);
-    expect(tools[0]).toMatchObject({ toolCallId: "tc-1", status: "completed", title: "bash" });
+    expect(tools[0]).toMatchObject({
+      toolCallId: "tc-1",
+      status: "completed",
+      title: "bash",
+      rawInput: { cmd: "ls" },
+    });
     expect(tools[0]?.kind === "tool" && tools[0].content).toHaveLength(1);
   });
 
