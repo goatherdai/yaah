@@ -65,8 +65,11 @@ The conversation pane is `transcript.Pane`, a custom primitive that paints the
 `transcript.Model`'s wrapped-row table viewport-bounded per frame. It is
 frameless, with a true-black (`#000000`) background filling its inner rect —
 RGB black rather than ANSI color 0, which terminal themes may remap. The top
-and bottom padding rows are painted as half-block edges (`▄`/`▀`) so the black
+and bottom padding rows are painted as half-block edges (`▄`) so the black
 starts and ends at mid-cell, level with the Info pane's border glyphs. The
+bottom band takes the black from the cell *background* and the grey from the
+block: a terminal that draws the glyph a pixel short of the cell's top edge
+(Apple Terminal) would otherwise show a grey hairline under the scrollbar. The
 pane's rightmost inner column is a **scrollbar**, reserved unconditionally so
 the wrap width never changes when content becomes scrollable:
 
