@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Events } from "@wailsio/runtime";
 import {
   AddWorkspace,
@@ -45,6 +45,12 @@ import { FilesPanel } from "./components/FilesPanel";
 import { TerminalPanel } from "./components/TerminalPanel";
 import { WorkflowPicker } from "./components/WorkflowPicker";
 import { TextPromptDialog } from "./components/TextPromptDialog";
+import {
+  clampPanelWidth,
+  loadPanelLayout,
+  savePanelLayout,
+  type PanelId,
+} from "./lib/panel-layout";
 import type { MCPServerInfo } from "./types/settings";
 import {
   clearSessionMeta,
@@ -298,7 +304,9 @@ function App() {
   const [workflowQuery, setWorkflowQuery] = useState("");
   const [textPromptMode, setTextPromptMode] = useState<"steer" | "followup" | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [activePanel, setActivePanel] = useState<"git" | "files" | "terminal" | null>(null);
+  const [initialPanelLayout] = useState(() => loadPanelLayout());
+  const [activePanel, setActivePanel] = useState<PanelId | null>(initialPanelLayout.activePanel);
+  const [panelWidth, setPanelWidth] = useState(initialPanelLayout.width);
   const [mcpServers, setMcpServers] = useState<MCPServerInfo[]>([]);
   const [mcpError, setMcpError] = useState("");
   const [error, setError] = useState("");
@@ -397,6 +405,10 @@ function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    savePanelLayout({ activePanel, width: panelWidth });
+  }, [activePanel, panelWidth]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -629,6 +641,21 @@ function App() {
     } catch (e) {
       setError(String(e));
     }
+  };
+
+  const startPanelResize = (e: ReactMouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = panelWidth;
+    const onMove = (ev: MouseEvent) => {
+      setPanelWidth(clampPanelWidth(startWidth + (startX - ev.clientX)));
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
   };
 
   const openPalette = () => {
@@ -1070,6 +1097,15 @@ function App() {
       </main>
 
       <aside className="flex border-l border-slate-800">
+        {activePanel && (
+          <div
+            role="separator"
+            aria-label="Resize panel"
+            title="Drag to resize"
+            className="w-1 cursor-col-resize bg-slate-900 hover:bg-sky-500/40"
+            onMouseDown={startPanelResize}
+          />
+        )}
         <div className="flex w-11 flex-col items-center gap-1 border-r border-slate-800 p-1">
           <button
             className={`w-full rounded py-1.5 text-[10px] ${
@@ -1100,7 +1136,7 @@ function App() {
           </button>
         </div>
         {activePanel && (
-          <div className="w-80">
+          <div className="overflow-hidden" style={{ width: `${panelWidth}px` }} data-testid="tool-panel">
             {!activeWorkspace ? (
               <p className="p-3 text-xs text-slate-500">Open a workspace to use panels.</p>
             ) : activePanel === "git" ? (

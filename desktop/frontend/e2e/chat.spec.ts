@@ -527,3 +527,25 @@ test("terminal panel creates a pty, forwards input, and closes it", async ({ pag
     )
     .toBe(true);
 });
+
+test("persists active panel across reload and supports resizing", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    files: ["a.ts"],
+  });
+  await page.getByLabel("Toggle files panel").click();
+  const panel = page.getByTestId("tool-panel");
+  await expect(panel).toBeVisible();
+  const before = await panel.boundingBox();
+  const handle = await page.getByLabel("Resize panel").boundingBox();
+  await page.mouse.move(handle!.x + 2, handle!.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(handle!.x - 78, handle!.y + 100, { steps: 5 });
+  await page.mouse.up();
+  const after = await panel.boundingBox();
+  expect(after!.width).toBeGreaterThan(before!.width + 40);
+
+  await page.reload();
+  await expect(page.getByTestId("tool-panel")).toBeVisible();
+  await expect(page.getByLabel("Filter files")).toBeVisible();
+});
