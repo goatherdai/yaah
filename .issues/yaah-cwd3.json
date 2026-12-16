@@ -9,7 +9,7 @@
   "assignee": "greg",
   "created_at": "2026-12-16T16:17:34.889408000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-16T16:29:58.501054000Z",
+  "updated_at": "2026-12-16T16:57:14.796416000Z",
   "started_at": "2026-12-16T16:28:00.235916000Z",
   "dependencies": [
     {
@@ -25,6 +25,12 @@
       "author": "greg",
       "text": "Phase 0 first slice in worktree desktop/phase0-toolchain: added desktop/Taskfile.yml, DesktopBridge binding contract test (desktop/main_test.go), shared ACP/session/workspace TS types, a stream-event normalizer with Vitest tests, a frontend test:ui script, CI frontend unit-test step, and README task docs. Frontend build + 3 UI tests, gofmt, go vet, go test and go build all pass locally. Code is intentionally uncommitted pending review.",
       "created_at": "2026-12-16T16:29:58.501054000Z"
+    },
+    {
+      "id": "40fa7bdb-85d6-45c3-ab18-cf68c5d23d89",
+      "author": "greg",
+      "text": "Phase 0 continued: pinned staticcheck v0.8.2 in both CI jobs and promoted/amended ADR-001 as docs/adr/0001-desktop-application.md (closes yaah-gtka.5 and .6). Remaining Phase 0 item is yaah-gtka.3: split slim ACP wire types out of internal/acp so desktop stops inheriting the engine dependency graph.",
+      "created_at": "2026-12-16T16:57:14.796416000Z"
     }
   ]
 }
