@@ -484,3 +484,46 @@ test("git and files panels show repo status, diff, commit and file preview", asy
   await page.getByTitle("src/app.ts").click();
   await expect(page.getByText("console.log('hi');")).toBeVisible();
 });
+
+test("terminal panel creates a pty, forwards input, and closes it", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [],
+  });
+  await page.getByLabel("Toggle terminal panel").click();
+  await expect(page.getByTestId("terminal")).toBeVisible();
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalCreate"),
+      ),
+    )
+    .toBe(true);
+  const createCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.TerminalCreate"),
+  );
+  expect(createCall?.args[0]).toBe("/mock/old");
+
+  await page.locator(".xterm-helper-textarea").focus();
+  await page.keyboard.type("echo hi");
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const typed = window.__yaahTest!.calls
+          .filter((c) => c.method === "main.DesktopBridge.TerminalWrite")
+          .map((c) => String(c.args[1]))
+          .join("");
+        return typed.includes("echo hi");
+      }),
+    )
+    .toBe(true);
+
+  await page.getByLabel("Toggle terminal panel").click();
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalClose"),
+      ),
+    )
+    .toBe(true);
+});

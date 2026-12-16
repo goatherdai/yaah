@@ -93,6 +93,22 @@ export function SessionDelete(workspaceID: string, sessionID: string): Promise<v
   return Call.ByName("main.DesktopBridge.SessionDelete", workspaceID, sessionID);
 }
 
+export function TerminalCreate(cwd: string, cols: number, rows: number): Promise<string> {
+  return Call.ByName("main.DesktopBridge.TerminalCreate", cwd, cols, rows);
+}
+
+export function TerminalWrite(id: string, data: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.TerminalWrite", id, data);
+}
+
+export function TerminalResize(id: string, cols: number, rows: number): Promise<void> {
+  return Call.ByName("main.DesktopBridge.TerminalResize", id, cols, rows);
+}
+
+export function TerminalClose(id: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.TerminalClose", id);
+}
+
 export function GitStatus(cwd: string): Promise<GitStatusResult> {
   return Call.ByName("main.DesktopBridge.GitStatus", cwd);
 }

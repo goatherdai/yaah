@@ -31,6 +31,7 @@ type DesktopBridge struct {
 	svc      *services.WorkspaceService
 	acp      *services.ACPClient
 	registry *services.WorkspaceRegistry
+	terms    *services.TerminalService
 	window   application.Window
 	ctx      context.Context
 }
@@ -42,9 +43,12 @@ func (b *DesktopBridge) ServiceStartup(ctx context.Context, _ application.Servic
 	return nil
 }
 
-// ServiceShutdown stops every sidecar when the app quits.
+// ServiceShutdown stops every sidecar and terminal when the app quits.
 func (b *DesktopBridge) ServiceShutdown() error {
 	b.svc.StopAll()
+	if b.terms != nil {
+		b.terms.CloseAll()
+	}
 	return nil
 }
 
@@ -214,6 +218,34 @@ func rawRequestID(id string) json.RawMessage {
 	return raw
 }
 
+func (b *DesktopBridge) TerminalCreate(cwd string, cols, rows int) (string, error) {
+	if b.ctx == nil || b.terms == nil {
+		return "", errNotStarted
+	}
+	return b.terms.Create(cwd, cols, rows)
+}
+
+func (b *DesktopBridge) TerminalWrite(id, data string) error {
+	if b.terms == nil {
+		return errNotStarted
+	}
+	return b.terms.Write(id, data)
+}
+
+func (b *DesktopBridge) TerminalResize(id string, cols, rows int) error {
+	if b.terms == nil {
+		return errNotStarted
+	}
+	return b.terms.Resize(id, cols, rows)
+}
+
+func (b *DesktopBridge) TerminalClose(id string) error {
+	if b.terms == nil {
+		return errNotStarted
+	}
+	return b.terms.Close(id)
+}
+
 func (b *DesktopBridge) GitStatus(cwd string) (services.GitStatusResult, error) {
 	return services.GitStatus(cwd)
 }
@@ -303,10 +335,23 @@ func main() {
 	if err != nil {
 		log.Fatalf("workspace registry: %v", err)
 	}
+	terms := services.NewTerminalService(
+		func(id, data string) {
+			if app != nil {
+				app.Event.Emit("yaah:terminal:data", map[string]any{"id": id, "data": data})
+			}
+		},
+		func(id string, code int) {
+			if app != nil {
+				app.Event.Emit("yaah:terminal:exit", map[string]any{"id": id, "code": code})
+			}
+		},
+	)
 	bridge := &DesktopBridge{
 		svc:      svc,
 		acp:      services.NewACPClient(svc),
 		registry: registry,
+		terms:    terms,
 	}
 
 	app = application.New(application.Options{

@@ -42,6 +42,7 @@ import type { PaletteCommand } from "./components/CommandPalette";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { GitPanel } from "./components/GitPanel";
 import { FilesPanel } from "./components/FilesPanel";
+import { TerminalPanel } from "./components/TerminalPanel";
 import { WorkflowPicker } from "./components/WorkflowPicker";
 import { TextPromptDialog } from "./components/TextPromptDialog";
 import type { MCPServerInfo } from "./types/settings";
@@ -297,7 +298,7 @@ function App() {
   const [workflowQuery, setWorkflowQuery] = useState("");
   const [textPromptMode, setTextPromptMode] = useState<"steer" | "followup" | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [activePanel, setActivePanel] = useState<"git" | "files" | null>(null);
+  const [activePanel, setActivePanel] = useState<"git" | "files" | "terminal" | null>(null);
   const [mcpServers, setMcpServers] = useState<MCPServerInfo[]>([]);
   const [mcpError, setMcpError] = useState("");
   const [error, setError] = useState("");
@@ -1088,6 +1089,15 @@ function App() {
           >
             Files
           </button>
+          <button
+            className={`w-full rounded py-1.5 text-[10px] ${
+              activePanel === "terminal" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
+            }`}
+            aria-label="Toggle terminal panel"
+            onClick={() => setActivePanel((panel) => (panel === "terminal" ? null : "terminal"))}
+          >
+            Term
+          </button>
         </div>
         {activePanel && (
           <div className="w-80">
@@ -1095,8 +1105,10 @@ function App() {
               <p className="p-3 text-xs text-slate-500">Open a workspace to use panels.</p>
             ) : activePanel === "git" ? (
               <GitPanel cwd={activeWorkspace.path} />
-            ) : (
+            ) : activePanel === "files" ? (
               <FilesPanel root={activeWorkspace.path} />
+            ) : (
+              <TerminalPanel cwd={activeWorkspace.path} />
             )}
           </div>
         )}

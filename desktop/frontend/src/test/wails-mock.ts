@@ -72,6 +72,10 @@ function installDefaultHandlers(seed: SeedOptions) {
   methods.set("main.DesktopBridge.PickWorkspaceDirectory", async () => seed.pickDir ?? "/mock/workspace");
   methods.set("main.DesktopBridge.ListWorkflows", async () => ({ workflows: seed.workflows ?? [] }));
   methods.set("main.DesktopBridge.ListMCPServers", async () => seed.mcpServers ?? []);
+  methods.set("main.DesktopBridge.TerminalCreate", async () => "term-1");
+  methods.set("main.DesktopBridge.TerminalWrite", async () => undefined);
+  methods.set("main.DesktopBridge.TerminalResize", async () => undefined);
+  methods.set("main.DesktopBridge.TerminalClose", async () => undefined);
   methods.set("main.DesktopBridge.GitStatus", async () => seed.gitStatus ?? { branch: "main", ahead: 0, behind: 0, files: [] });
   methods.set("main.DesktopBridge.GitDiff", async () => seed.gitDiff ?? "");
   methods.set("main.DesktopBridge.GitStage", async () => undefined);
