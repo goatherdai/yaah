@@ -3,12 +3,14 @@
   "title": "Desktop: toolchain and frontend foundation (Phase 0)",
   "description": "Phase 0 foundation for the harnss-like desktop client described in the local plan at .scratch/desktop-plan.md (gitignored). Deliver the toolchain and frontend base before conversation work starts: (1) add desktop/Taskfile.yml with dev, build:frontend, build:go, build:all, test:go, test:ui, lint and run tasks; (2) make generated Wails bindings work, or add a contract test that compares Go DesktopBridge method signatures with frontend/bindings/desktopbridge.ts; (3) set up Vitest, React Testing Library and Playwright config plus Tailwind/shadcn ui base components; (4) define shared TS types (acp.ts, session.ts, workspace.ts) mirroring the ACP v1 session/update union and config option shapes from docs/acp.md:47-88; (5) add task test:ui to the desktop CI job while keeping GOWORK=off semantics intact. Existing open children yaah-gtka.3 (wire types), .5 (ADR), .6 (staticcheck) are folded into Phase 0/4 and must not be duplicated here.",
   "acceptance_criteria": "task lint && task test:go && task test:ui green on macOS and in the desktop CI job; Taskfile replaces the README multi-step commands; binding contract test fails when a Go bridge method and its TS binding disagree; ACP TS types compile against a scripted session/update fixture.",
-  "status": "open",
+  "status": "in_progress",
   "priority": 2,
   "issue_type": "story",
+  "assignee": "greg",
   "created_at": "2026-12-16T16:17:34.889408000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-16T16:17:34.889408000Z",
+  "updated_at": "2026-12-16T16:28:00.235916000Z",
+  "started_at": "2026-12-16T16:28:00.235916000Z",
   "dependencies": [
     {
       "created_at": "2026-12-16T16:17:34.889408000Z",
