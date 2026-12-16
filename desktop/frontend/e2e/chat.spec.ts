@@ -47,10 +47,11 @@ test("streams assistant text and tool cards, then answers permission and elicita
   await page.goto("/");
   await installMock(page);
   await page.getByRole("button", { name: "Browse…" }).click();
-  await expect(page.getByLabel("workspace directory")).toHaveValue("/mock/workspace");
-  await page.getByLabel("workspace directory").fill("/tmp/ws");
-  await page.getByRole("button", { name: "Open workspace" }).click();
   await expect(page.getByRole("button", { name: "New session" })).toBeVisible();
+  const openCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.OpenWorkspace"),
+  );
+  expect(openCall?.args).toEqual(["primary", "/mock/workspace"]);
   await page.getByRole("button", { name: "New session" }).click();
   await expect(page.locator("textarea")).toBeEnabled();
 

@@ -210,26 +210,31 @@ function App() {
     }
   };
 
-  const browse = async () => {
+  const openWorkspacePath = async (path: string) => {
+    setError("");
     try {
-      const picked = await PickWorkspaceDirectory();
-      if (picked) setDir(picked);
+      await OpenWorkspace(WORKSPACE_ID, path);
+      setWorkspacePath(path);
+      setRunning(true);
+      await refreshSessions(path);
     } catch (e) {
       setError(String(e));
     }
   };
 
-  const openWorkspace = async () => {
-    setError("");
+  const browse = async () => {
     try {
-      await OpenWorkspace(WORKSPACE_ID, dir);
-      setWorkspacePath(dir);
-      setRunning(true);
-      await refreshSessions(dir);
+      const picked = await PickWorkspaceDirectory();
+      if (picked) {
+        setDir(picked);
+        await openWorkspacePath(picked);
+      }
     } catch (e) {
       setError(String(e));
     }
   };
+
+  const openWorkspace = () => openWorkspacePath(dir);
 
   const newSession = async () => {
     if (!workspacePath) return;
