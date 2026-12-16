@@ -197,6 +197,28 @@ func (c *ACPClient) SessionCancel(ctx context.Context, workspaceID, sessionID st
 	return c.svc.Notify(workspaceID, "session/cancel", raw)
 }
 
+func (c *ACPClient) SessionCompact(ctx context.Context, workspaceID, sessionID string) error {
+	return c.call(ctx, workspaceID, "session/compact", struct {
+		SessionID string `json:"sessionId"`
+	}{sessionID}, nil)
+}
+
+func (c *ACPClient) SessionSteer(ctx context.Context, workspaceID, sessionID, text string) error {
+	params := struct {
+		SessionID string `json:"sessionId"`
+		Text      string `json:"text"`
+	}{sessionID, text}
+	return c.call(ctx, workspaceID, "session/steer", params, nil)
+}
+
+func (c *ACPClient) SessionFollowUp(ctx context.Context, workspaceID, sessionID, text string) error {
+	params := struct {
+		SessionID string `json:"sessionId"`
+		Text      string `json:"text"`
+	}{sessionID, text}
+	return c.call(ctx, workspaceID, "session/followup", params, nil)
+}
+
 func (c *ACPClient) SessionClose(ctx context.Context, workspaceID, sessionID string) error {
 	return c.call(ctx, workspaceID, "session/close", struct {
 		SessionID string `json:"sessionId"`

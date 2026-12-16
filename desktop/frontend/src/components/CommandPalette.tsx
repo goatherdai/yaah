@@ -1,4 +1,4 @@
-import type { ACPAvailableCommand, ACPWorkflowInfo } from "../types/acp";
+import type { ACPAvailableCommand } from "../types/acp";
 
 export interface PaletteCommand {
   id: string;
@@ -10,22 +10,18 @@ export interface PaletteCommand {
 export interface CommandPaletteProps {
   commands: PaletteCommand[];
   skills: ACPAvailableCommand[];
-  workflows: ACPWorkflowInfo[];
   query: string;
   onQueryChange: (query: string) => void;
   onSelectSkill: (skill: ACPAvailableCommand) => void;
-  onSelectWorkflow: (workflow: ACPWorkflowInfo) => void;
   onClose: () => void;
 }
 
 export function CommandPalette({
   commands,
   skills,
-  workflows,
   query,
   onQueryChange,
   onSelectSkill,
-  onSelectWorkflow,
   onClose,
 }: CommandPaletteProps) {
   const q = query.trim().toLowerCase();
@@ -41,11 +37,6 @@ export function CommandPalette({
       skill.name.toLowerCase().includes(q) ||
       (skill.description ?? "").toLowerCase().includes(q),
   );
-  const visibleWorkflows = workflows.filter(
-    (workflow) =>
-      !q || workflow.name.toLowerCase().includes(q) || workflow.path.toLowerCase().includes(q),
-  );
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-24"
@@ -60,7 +51,7 @@ export function CommandPalette({
         <input
           autoFocus
           aria-label="palette search"
-          placeholder="Search skills and workflows…"
+          placeholder="Search commands and skills…"
           className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
@@ -111,30 +102,9 @@ export function CommandPalette({
               </div>
             </div>
           )}
-          {visibleWorkflows.length > 0 && (
-            <div>
-              <div className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                Workflows
-              </div>
-              <div className="space-y-1">
-                {visibleWorkflows.map((workflow) => (
-                  <button
-                    key={workflow.name}
-                    className="flex w-full items-baseline gap-2 rounded px-2 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-800"
-                    onClick={() => onSelectWorkflow(workflow)}
-                  >
-                    <span className="font-mono text-emerald-300">{workflow.name}</span>
-                    <span className="min-w-0 flex-1 truncate text-slate-500">
-                      {workflow.path}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {visibleCommands.length === 0 && visibleSkills.length === 0 && visibleWorkflows.length === 0 && (
+          {visibleCommands.length === 0 && visibleSkills.length === 0 && (
             <p className="px-1 py-2 text-xs text-slate-500">
-              No matching commands, skills or workflows.
+              No matching commands or skills.
             </p>
           )}
         </div>

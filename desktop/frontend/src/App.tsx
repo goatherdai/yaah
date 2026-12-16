@@ -9,7 +9,10 @@ import {
   PickWorkspaceDirectory,
   RemoveWorkspace,
   SessionCancel,
+  SessionCompact,
   SessionDelete,
+  SessionFollowUp,
+  SessionSteer,
   SessionList,
   SessionLoad,
   SessionNew,
@@ -39,6 +42,8 @@ import type { PaletteCommand } from "./components/CommandPalette";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { GitPanel } from "./components/GitPanel";
 import { FilesPanel } from "./components/FilesPanel";
+import { WorkflowPicker } from "./components/WorkflowPicker";
+import { TextPromptDialog } from "./components/TextPromptDialog";
 import type { MCPServerInfo } from "./types/settings";
 import {
   clearSessionMeta,
@@ -288,6 +293,9 @@ function App() {
   const [workflows, setWorkflows] = useState<ACPWorkflowInfo[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
+  const [workflowPickerOpen, setWorkflowPickerOpen] = useState(false);
+  const [workflowQuery, setWorkflowQuery] = useState("");
+  const [textPromptMode, setTextPromptMode] = useState<"steer" | "followup" | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activePanel, setActivePanel] = useState<"git" | "files" | null>(null);
   const [mcpServers, setMcpServers] = useState<MCPServerInfo[]>([]);
@@ -380,7 +388,9 @@ function App() {
         setSettingsOpen((open) => !open);
       } else if (e.key === "Escape") {
         setPaletteOpen(false);
+        setWorkflowPickerOpen(false);
         setSettingsOpen(false);
+        setTextPromptMode(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -632,7 +642,35 @@ function App() {
 
   const selectWorkflow = (workflow: ACPWorkflowInfo) => {
     setInput(`Run the workflow "${workflow.name}".`);
+    setWorkflowPickerOpen(false);
     setPaletteOpen(false);
+  };
+
+  const openWorkflowPicker = () => {
+    setWorkflowQuery("");
+    setWorkflowPickerOpen(true);
+    setPaletteOpen(false);
+  };
+
+  const submitTextPrompt = async (text: string) => {
+    const mode = textPromptMode;
+    setTextPromptMode(null);
+    if (!mode || !activeWorkspace || !activeSessionId) return;
+    try {
+      if (mode === "steer") await SessionSteer(activeWorkspace.id, activeSessionId, text);
+      else await SessionFollowUp(activeWorkspace.id, activeSessionId, text);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const compactContext = async () => {
+    if (!activeWorkspace || !activeSessionId) return;
+    try {
+      await SessionCompact(activeWorkspace.id, activeSessionId);
+    } catch (e) {
+      setError(String(e));
+    }
   };
 
   const paletteCommands: PaletteCommand[] = [
@@ -647,6 +685,53 @@ function App() {
             },
           },
         ]
+      : []),
+    ...(activeWorkspace && activeSessionId
+      ? [
+          {
+            id: "compact",
+            title: "Compact context",
+            hint: "TUI :compact",
+            onSelect: () => {
+              setPaletteOpen(false);
+              void compactContext();
+            },
+          },
+        ]
+      : []),
+    ...(busy && activeSessionId
+      ? [
+          {
+            id: "steer",
+            title: "Steer current turn…",
+            hint: "TUI :steer",
+            onSelect: () => {
+              setPaletteOpen(false);
+              setTextPromptMode("steer");
+            },
+          },
+          {
+            id: "followup",
+            title: "Queue follow-up…",
+            hint: "TUI :followup",
+            onSelect: () => {
+              setPaletteOpen(false);
+              setTextPromptMode("followup");
+            },
+          },
+          {
+            id: "stop-turn",
+            title: "Stop current turn",
+            hint: "TUI :stop",
+            onSelect: () => {
+              setPaletteOpen(false);
+              void cancel();
+            },
+          },
+        ]
+      : []),
+    ...(activeWorkspace
+      ? [{ id: "workflows", title: "Run workflow…", onSelect: openWorkflowPicker }]
       : []),
     {
       id: "settings",
@@ -673,18 +758,6 @@ function App() {
         setActivePanel((panel) => (panel === "files" ? null : "files"));
       },
     },
-    ...(busy
-      ? [
-          {
-            id: "stop-turn",
-            title: "Stop current turn",
-            onSelect: () => {
-              setPaletteOpen(false);
-              void cancel();
-            },
-          },
-        ]
-      : []),
     ...workspaces
       .filter((ws) => ws.id !== activeWorkspaceId)
       .map((ws) => ({
@@ -875,6 +948,13 @@ function App() {
             </button>
             <button
               className="mt-1 w-full rounded-md border border-slate-700 px-3 py-1.5 text-xs font-medium hover:bg-slate-800"
+              onClick={openWorkflowPicker}
+              aria-label="Open workflows"
+            >
+              Workflows
+            </button>
+            <button
+              className="mt-1 w-full rounded-md border border-slate-700 px-3 py-1.5 text-xs font-medium hover:bg-slate-800"
               onClick={() => setSettingsOpen(true)}
               aria-label="Open settings"
             >
@@ -1041,12 +1121,31 @@ function App() {
         <CommandPalette
           commands={paletteCommands}
           skills={conversation.availableCommands ?? []}
-          workflows={workflows}
           query={paletteQuery}
           onQueryChange={setPaletteQuery}
           onSelectSkill={selectSkill}
-          onSelectWorkflow={selectWorkflow}
           onClose={() => setPaletteOpen(false)}
+        />
+      )}
+      {workflowPickerOpen && (
+        <WorkflowPicker
+          workflows={workflows}
+          query={workflowQuery}
+          onQueryChange={setWorkflowQuery}
+          onSelect={selectWorkflow}
+          onClose={() => setWorkflowPickerOpen(false)}
+        />
+      )}
+      {textPromptMode && (
+        <TextPromptDialog
+          title={textPromptMode === "steer" ? "Steer current turn" : "Queue follow-up"}
+          placeholder={
+            textPromptMode === "steer"
+              ? "Guidance injected into the running turn…"
+              : "Message to run after the current turn…"
+          }
+          onSubmit={(text) => void submitTextPrompt(text)}
+          onClose={() => setTextPromptMode(null)}
         />
       )}
       {settingsOpen && (

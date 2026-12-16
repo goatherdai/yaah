@@ -162,6 +162,27 @@ func (b *DesktopBridge) SessionCancel(workspaceID, sessionID string) error {
 	return b.acp.SessionCancel(context.Background(), workspaceID, sessionID)
 }
 
+func (b *DesktopBridge) SessionCompact(workspaceID, sessionID string) error {
+	if b.ctx == nil {
+		return errNotStarted
+	}
+	return b.acp.SessionCompact(b.ctx, workspaceID, sessionID)
+}
+
+func (b *DesktopBridge) SessionSteer(workspaceID, sessionID, text string) error {
+	if b.ctx == nil {
+		return errNotStarted
+	}
+	return b.acp.SessionSteer(b.ctx, workspaceID, sessionID, text)
+}
+
+func (b *DesktopBridge) SessionFollowUp(workspaceID, sessionID, text string) error {
+	if b.ctx == nil {
+		return errNotStarted
+	}
+	return b.acp.SessionFollowUp(b.ctx, workspaceID, sessionID, text)
+}
+
 func (b *DesktopBridge) SessionClose(workspaceID, sessionID string) error {
 	if b.ctx == nil {
 		return errNotStarted

@@ -310,7 +310,7 @@ test("renders replayed tool output and falls back to raw input", async ({ page }
   await expect(page.getByText("/tmp/x")).toBeVisible();
 });
 
-test("command palette lists skills and workflows and inserts into the composer", async ({ page }) => {
+test("command palette lists app commands and skills and runs compact/steer", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
     sessions: [{ sessionId: "sess-a", title: "Chat A" }],
@@ -330,34 +330,69 @@ test("command palette lists skills and workflows and inserts into the composer",
       },
     });
   });
-  const workflowCall = await page.evaluate(() =>
-    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListWorkflows"),
-  );
-  expect(workflowCall?.args).toEqual(["ws-old", "/mock/old"]);
 
   await page.getByLabel("Open command palette").click();
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await expect(page.getByLabel("palette search")).toBeVisible();
   await expect(palette.getByRole("button", { name: "New session" })).toBeVisible();
+  await expect(palette.getByRole("button", { name: /Compact context/ })).toBeVisible();
   await expect(palette.getByRole("button", { name: /Toggle Git panel/ })).toBeVisible();
   await expect(page.getByText("/skill-one")).toBeVisible();
-  await expect(page.getByText("review", { exact: true })).toBeVisible();
+  await expect(palette.getByText("Workflows")).toHaveCount(0);
 
-  await page.getByLabel("palette search").fill("rev");
-  await expect(page.getByText("/skill-one")).toHaveCount(0);
-  await page.getByRole("button", { name: /review/ }).click();
-  await expect(page.getByLabel("palette search")).toHaveCount(0);
-  await expect(page.locator("textarea")).toHaveValue('Run the workflow "review".');
-
-  await page.getByLabel("Open command palette").click();
   await page.getByLabel("palette search").fill("skill");
   await page.getByRole("button", { name: /skill-one/ }).click();
   await expect(page.locator("textarea")).toHaveValue("/skill-one ");
 
   await page.getByLabel("Open command palette").click();
-  await page.getByLabel("palette search").fill("toggle git");
-  await palette.getByRole("button", { name: /Toggle Git panel/ }).click();
-  await expect(page.getByText("main", { exact: true })).toBeVisible();
+  await page.getByLabel("palette search").fill("compact");
+  await palette.getByRole("button", { name: /Compact context/ }).click();
+  const compactCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SessionCompact"),
+  );
+  expect(compactCall?.args).toEqual(["ws-old", "sess-a"]);
+
+  await page.locator("textarea").fill("hello");
+  await page.locator("textarea").press("Enter");
+  await page.getByLabel("Open command palette").click();
+  await page.getByLabel("palette search").fill("steer");
+  await palette.getByRole("button", { name: /Steer current turn/ }).click();
+  const steerDialog = page.getByRole("dialog", { name: "Steer current turn" });
+  await steerDialog.getByLabel("prompt text").fill("focus on tests");
+  await steerDialog.getByRole("button", { name: "Submit" }).click();
+  const steerCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SessionSteer"),
+  );
+  expect(steerCall?.args).toEqual(["ws-old", "sess-a", "focus on tests"]);
+
+  await page.evaluate(() => {
+    for (const resolve of (window as any).__promptResolvers as Array<(v: unknown) => void>) {
+      resolve({ stopReason: "end_turn" });
+    }
+  });
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+});
+
+test("workflow picker lists workflows and inserts a run prompt", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+    workflows: [{ name: "review", path: "/mock/workflows/review.yaml" }],
+  });
+  await page.getByTitle("Chat A").click();
+  const workflowCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListWorkflows"),
+  );
+  expect(workflowCall?.args).toEqual(["ws-old", "/mock/old"]);
+
+  await page.getByLabel("Open workflows").click();
+  const dialog = page.getByRole("dialog", { name: "Workflows" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("review", { exact: true })).toBeVisible();
+  await dialog.getByLabel("workflow search").fill("rev");
+  await dialog.getByRole("button", { name: /review/ }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("textarea")).toHaveValue('Run the workflow "review".');
 });
 
 test("settings panel shows session config, workspaces, MCP servers and shortcuts", async ({ page }) => {

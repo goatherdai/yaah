@@ -73,6 +73,18 @@ export function SessionCancel(workspaceID: string, sessionID: string): Promise<v
   return Call.ByName("main.DesktopBridge.SessionCancel", workspaceID, sessionID);
 }
 
+export function SessionCompact(workspaceID: string, sessionID: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.SessionCompact", workspaceID, sessionID);
+}
+
+export function SessionSteer(workspaceID: string, sessionID: string, text: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.SessionSteer", workspaceID, sessionID, text);
+}
+
+export function SessionFollowUp(workspaceID: string, sessionID: string, text: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.SessionFollowUp", workspaceID, sessionID, text);
+}
+
 export function SessionClose(workspaceID: string, sessionID: string): Promise<void> {
   return Call.ByName("main.DesktopBridge.SessionClose", workspaceID, sessionID);
 }

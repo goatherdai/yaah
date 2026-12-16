@@ -103,6 +103,9 @@ function installDefaultHandlers(seed: SeedOptions) {
     });
   });
   methods.set("main.DesktopBridge.SessionCancel", async () => undefined);
+  methods.set("main.DesktopBridge.SessionCompact", async () => undefined);
+  methods.set("main.DesktopBridge.SessionSteer", async () => undefined);
+  methods.set("main.DesktopBridge.SessionFollowUp", async () => undefined);
   methods.set("main.DesktopBridge.SetConfigOption", async (_w, _s, _c, value) => [
     {
       id: "mode",
