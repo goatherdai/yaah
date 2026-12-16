@@ -21,9 +21,10 @@ import (
 
 const newThemeScript = "../../../scripts/new-theme.sh"
 
-// runNewTheme runs the generator and returns its stdout (the YAML). Skipped
-// where bash is not available (windows CI).
-func runNewTheme(t *testing.T, args ...string) string {
+// runNewTheme runs the generator and returns its stdout (the YAML, or the
+// palette in seed mode) and its stderr (warnings). Skipped where bash is
+// not available (windows CI).
+func runNewTheme(t *testing.T, args ...string) (string, string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("scripts/new-theme.sh needs bash; skipped on windows")
@@ -43,7 +44,14 @@ func runNewTheme(t *testing.T, args ...string) string {
 	if err := cmd.Run(); err != nil {
 		t.Fatalf("new-theme.sh %s: %v\nstderr:\n%s", strings.Join(args, " "), err, stderr.String())
 	}
-	return stdout.String()
+	return stdout.String(), stderr.String()
+}
+
+// runNewTheme2 is runNewTheme for callers that only need stdout.
+func runNewTheme2(t *testing.T, args ...string) string {
+	t.Helper()
+	stdout, _ := runNewTheme(t, args...)
+	return stdout
 }
 
 // loadGenerated runs generator output through the real loader, with NO_COLOR
@@ -149,7 +157,7 @@ func unionKeys(a, b map[string]string) []string {
 // theme: the RECIPE must reach every value the builtin sets, with the same
 // colour, or the recipe is not a faithful spelling of the look it claims.
 func TestNewThemeScript_BuiltinPaletteIsDarkBuiltin(t *testing.T) {
-	got := loadGenerated(t, runNewTheme(t, "-o", "-"))
+	got := loadGenerated(t, runNewTheme2(t, "-o", "-"))
 	want := NewDarkTheme()
 	if diff := themeDiff(got, want); diff != "" {
 		t.Fatalf("generated builtin palette differs from NewDarkTheme():\n%s", diff)
@@ -161,7 +169,7 @@ func TestNewThemeScript_BuiltinPaletteIsDarkBuiltin(t *testing.T) {
 // builtin colour the palette did not choose. The keys are read off the
 // loader's own struct, so a new key fails here until the RECIPE sets it.
 func TestNewThemeScript_SetsEveryLoaderKey(t *testing.T) {
-	yaml := "\n" + runNewTheme(t, "-o", "-")
+	yaml := "\n" + runNewTheme2(t, "-o", "-")
 	typ := reflect.TypeOf(themeFile{})
 	for i := 0; i < typ.NumField(); i++ {
 		key := strings.Split(typ.Field(i).Tag.Get("yaml"), ",")[0]
@@ -176,7 +184,7 @@ func TestNewThemeScript_SetsEveryLoaderKey(t *testing.T) {
 // role maps cover exactly the builtin entries (a new builtin tool without a
 // palette group shows up here), with the tiers and refinements derived.
 func TestNewThemeScript_ExamplePaletteLoads(t *testing.T) {
-	yaml := runNewTheme(t, filepath.Join("..", "..", "..", "scripts", "theme-palettes", "dusk.sh"), "-o", "-")
+	yaml := runNewTheme2(t, filepath.Join("..", "..", "..", "scripts", "theme-palettes", "dusk.sh"), "-o", "-")
 	got := loadGenerated(t, yaml)
 	dark := NewDarkTheme()
 
@@ -209,5 +217,51 @@ func TestNewThemeScript_ExamplePaletteLoads(t *testing.T) {
 	want := [6]string{"#7aa2f7", "#7aa2f7", "#7aa2f7", "#7aa2f7", "#7aa2f7", "#7aa2f7"}
 	if got.MDHeading != want {
 		t.Errorf("md_heading = %v, want six times ACCENT", got.MDHeading)
+	}
+}
+
+// TestNewThemeScript_SeedModeSolvesForContrast pins --seed: the derived
+// palette generates a loadable theme with no contrast warning in either
+// polarity — the point of solving each lightness against its surface — and
+// keeps the roles distinct. An accent that collapsed onto the text, or an
+// error that matched the prompt colour, would be a derivation bug.
+func TestNewThemeScript_SeedModeSolvesForContrast(t *testing.T) {
+	for _, mode := range []string{"--dark", "--light"} {
+		t.Run(mode, func(t *testing.T) {
+			yaml, stderr := runNewTheme(t, "--seed", "#DE747F", "--seed", "#F29F05", mode, "--apply", "-o", "-")
+			if strings.Contains(stderr, "warning") {
+				t.Fatalf("seed mode left contrast warnings:\n%s", stderr)
+			}
+			got := loadGenerated(t, yaml)
+			if got.Heading == got.SurroundFg || got.Error == got.User || got.Connected == got.Error {
+				t.Errorf("roles collapsed: heading %q ink %q user %q error %q connected %q",
+					got.Heading, got.SurroundFg, got.User, got.Error, got.Connected)
+			}
+			if got.User == "" || got.SurroundBg == "" || got.ConversationBg == "" {
+				t.Errorf("seed palette left a core role empty: canvas %q pane %q user %q", got.SurroundBg, got.ConversationBg, got.User)
+			}
+		})
+	}
+}
+
+// TestNewThemeScript_SeedPaletteRoundTrips pins the printed-palette path:
+// --seed without --apply prints a palette FILE — valid shell, every core
+// role set — that the script then accepts as its input.
+func TestNewThemeScript_SeedPaletteRoundTrips(t *testing.T) {
+	palette, _ := runNewTheme(t, "--seed", "#DE747F")
+	if !strings.Contains(palette, "THEME_NAME=\"") || !strings.Contains(palette, "\nCANVAS=\"") {
+		t.Fatalf("--seed did not print a palette file:\n%s", palette)
+	}
+	path := filepath.Join(t.TempDir(), "seed.sh")
+	if err := os.WriteFile(path, []byte(palette), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	yaml, stderr := runNewTheme(t, path, "-o", "-")
+	if strings.Contains(stderr, "warning") {
+		t.Fatalf("generating from the printed palette warned:\n%s", stderr)
+	}
+	got := loadGenerated(t, yaml)
+	if got.SurroundBg == "" || got.ConversationBg == "" {
+		t.Errorf("printed palette lost a surface: canvas %q pane %q", got.SurroundBg, got.ConversationBg)
 	}
 }

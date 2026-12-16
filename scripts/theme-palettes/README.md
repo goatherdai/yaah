@@ -33,6 +33,43 @@ scripts/new-theme.sh palette.sh -o -                   # print the YAML instead 
 scripts/new-theme.sh palette.sh -o themes/mine.yml     # write into the repo, to bundle the theme
 ```
 
+## Seed mode — start from one colour
+
+Not sure where to start? Give the script a colour and let it derive a palette,
+then edit the result like any other:
+
+```sh
+scripts/new-theme.sh --seed "#de747f"                                  # prints a palette
+scripts/new-theme.sh --seed "#de747f" -o ~/.yaah/palettes/rose.sh       # …or saves it
+scripts/new-theme.sh --seed "#de747f" --seed "#f29f05" --apply         # text + accent seeds → theme too
+scripts/new-theme.sh --seed "#de747f" --light --apply                    # light surfaces
+```
+
+The derivation works in OKLCH — perceptual lightness, chroma separate from
+hue — so "a step lighter" means the same at every hue:
+
+- **Accents** are analogous steps from the seed (the accent at `h+45°`, its
+  lighter partner at `h+65°`), or the second seed when you give one; the
+  highlight is the seed itself.
+- **Surfaces** come from the far side of the wheel (`h+250°`) at low chroma,
+  the pane a step darker and `+15°` further round — a cool chrome around a
+  tinted pane, as in a sunset.
+- **Text** is the seed hue at low chroma: a near-white `INK`, then two tiers
+  by lower chroma and lightness.
+- **Status** hues are conventional (red `25°`, amber `85°`, green `150°`, the
+  surface hue for info); only their lightness is derived.
+- Every lightness is then **solved** against the surface the role sits on until
+  it clears the WCAG floor (4.5:1 for text, 3:1 for accents and tiers),
+  lightening on dark surfaces and darkening on light ones.
+
+The recipe's constants — surface lightness and chroma, the hue offsets, each
+role's starting lightness — are the literals at the top of `derive` in
+[`../new-theme.sh`](../new-theme.sh); change them there to change the house
+recipe. Out-of-gamut colours are clipped to sRGB, and the generator proposes
+rather than decides: the moves it cannot make are exactly the ones worth making
+yourself — how colourful the chrome should be, whether `RUN` is a semantic
+green or your cream.
+
 ## The palette file
 
 A palette sets shell variables. `dusk.sh` sets only the ten core roles; the
@@ -63,8 +100,8 @@ needs more than the core.
 | Role | Default | Drives |
 |---|---|---|
 | `PANE_INK` | `INK` | plain conversation text (`conversation_fg`) — set it for a light pane with dark text |
-| `INK_MUTED` | `INK` blended 70 % toward `CANVAS` | secondary text, the conversation border, quotes |
-| `INK_FAINT` | `INK` blended 50 % toward `CANVAS` | faded chrome: separators, placeholders, system messages, tool detail rows, rules |
+| `INK_MUTED` | `INK` blended 70 % toward `CANVAS`, in OKLCH | secondary text, the conversation border, quotes |
+| `INK_FAINT` | `INK` blended 50 % toward `CANVAS`, in OKLCH | faded chrome: separators, placeholders, system messages, tool detail rows, rules |
 | `DANGER` | `ERROR` | destructive tools (delete, rmdir, skill), the security-auditor role |
 | `SUCCESS` | `RUN` | the connected indicator |
 | `AMBER` | `WARN` | search, git and timer tools, the counter role |
