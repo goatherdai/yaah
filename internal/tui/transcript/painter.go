@@ -161,10 +161,37 @@ func (p *Pane) Draw(screen tcell.Screen) {
 // reads as overrunning the frame unless those cells are restored. The
 // surround is a grey, not black, so the ring reads as the boundary
 // between the pane and the chrome around it. Border-ring cells keep
-// their glyphs and title foreground. Top/bottom padding bands become
-// half-block edges (▄ above, ▀ below) in the fill color, so the fill
+// their glyphs and title foreground.
+//
+// The top/bottom padding bands become half-block edges so the fill
 // starts and ends at mid-cell — level with neighboring panes' border
-// glyphs, which sit at the cell center rather than its edge.
+// glyphs, which sit at the cell center rather than its edge. Which half
+// is the block and which the cell background is deliberately NOT
+// symmetric. A terminal may draw a block glyph a pixel short of the
+// cell's edge, and that gap shows the cell's BACKGROUND: Apple Terminal
+// leaves such a hairline above ▀, so a bottom band of "▀ in the fill on
+// the surround" opened a surround-coloured line through the fill just
+// under the scrollbar, with the fill's block below it. Each band
+// therefore takes its fill from the background at the edge that meets
+// the fill. The top band is ▄ in the fill on the surround — the fill
+// block sits at the bottom, meeting the inner rect, and a gap at the top
+// only widens the surround half. The bottom band is ▄ in the surround on
+// the fill — the fill is the background at the top, meeting the last
+// content row whatever the glyph's metrics, and the surround's block
+// sits below. On a terminal that draws the blocks exactly, both forms
+// render the same mid-cell edge.
+//
+// A transparent surround (tcell.ColorDefault — the NO_COLOR and
+// empty-sentinel resolution) cannot be the block's foreground: the
+// default foreground is the terminal's TEXT colour, not its background.
+// The bottom band then keeps the ▀ form, whose surround half is the
+// background; a hairline there shows the terminal's own background,
+// which under NO_COLOR is the surround.
+//
+// A framed pane keeps the ▀ form too: its row below the inner rect is
+// the border line itself, the frame, whose cells carry the surround as
+// their background (TestFillStaysInsideBorder). A border insets the
+// inner rect horizontally; the frameless padding band never does.
 func (p *Pane) keepFillInsideBorder(screen tcell.Screen) {
 	ox, oy, ow, oh := p.GetRect()
 	ix, iy, iw, ih := p.GetInnerRect()
@@ -174,18 +201,24 @@ func (p *Pane) keepFillInsideBorder(screen tcell.Screen) {
 	if ix == ox && iy == oy && iw == ow && ih == oh {
 		return // no border or padding: the fill is the whole rect
 	}
-	edge := tcell.StyleDefault.Foreground(p.GetBackgroundColor()).Background(p.surroundBg)
+	fill, surround := p.GetBackgroundColor(), p.surroundBg
+	topEdge := tcell.StyleDefault.Foreground(fill).Background(surround)
+	bottomRune, bottomEdge := '▄', tcell.StyleDefault.Foreground(surround).Background(fill)
+	framed := ix > ox || ix+iw < ox+ow
+	if framed || surround == tcell.ColorDefault {
+		bottomRune, bottomEdge = '▀', topEdge
+	}
 	for sy := oy; sy < oy+oh; sy++ {
 		for sx := ox; sx < ox+ow; sx++ {
 			if sx >= ix && sx < ix+iw && sy >= iy && sy < iy+ih {
 				continue
 			}
 			if sy < iy {
-				screen.SetContent(sx, sy, '▄', nil, edge)
+				screen.SetContent(sx, sy, '▄', nil, topEdge)
 				continue
 			}
 			if sy >= iy+ih {
-				screen.SetContent(sx, sy, '▀', nil, edge)
+				screen.SetContent(sx, sy, bottomRune, nil, bottomEdge)
 				continue
 			}
 			str, st, _ := screen.Get(sx, sy)

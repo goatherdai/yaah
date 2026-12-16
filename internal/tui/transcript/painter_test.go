@@ -71,10 +71,17 @@ func TestFillStaysInsideBorder(t *testing.T) {
 	}
 }
 
-// TestHalfBlockEdgesAlignFill pins the padding-band treatment: the top
-// row is ▄ and the bottom row ▀ in the fill color on the surround, so the
-// black starts and ends at mid-cell — level with neighboring border
-// glyphs — while the inner rows carry the full fill.
+// TestHalfBlockEdgesAlignFill pins the padding-band treatment: both
+// bands are ▄, the top in the fill on the surround and the bottom in the
+// surround on the fill, so the black starts and ends at mid-cell — level
+// with neighboring border glyphs — while the inner rows carry the full
+// fill. The bottom band's fill must be the cell BACKGROUND: a terminal
+// that draws the block a pixel short of the cell's top edge (Apple
+// Terminal) exposes that background in the hairline, and it has to be
+// the fill or a surround line cuts through the pane just under the
+// scrollbar. The pre-fix form, ▀ in the fill on the surround, painted
+// the same mid-cell edge in a simulated screen — only the fg/bg roles
+// distinguish it, which is what this pins.
 func TestHalfBlockEdgesAlignFill(t *testing.T) {
 	sim := tcell.NewSimulationScreen("UTF-8")
 	if err := sim.Init(); err != nil {
@@ -106,13 +113,60 @@ func TestHalfBlockEdgesAlignFill(t *testing.T) {
 			t.Errorf("top edge col %d fg/bg %v/%v, want true black on the surround %v", x, fg, bg, surround)
 		}
 		bot := cells[7*w+x]
-		if len(bot.Runes) == 0 || bot.Runes[0] != '▀' {
-			t.Fatalf("bottom edge col %d = %q, want ▀", x, bot.Runes)
+		if len(bot.Runes) == 0 || bot.Runes[0] != '▄' {
+			t.Fatalf("bottom edge col %d = %q, want ▄ in the surround on the fill", x, bot.Runes)
+		}
+		fg, bg, _ = bot.Style.Decompose()
+		if fg != surround || bg != trueBlack {
+			t.Errorf("bottom edge col %d fg/bg %v/%v, want the surround %v on true black: the fill must be the background at the band's top edge", x, fg, bg, surround)
 		}
 		for y := 1; y < 7; y++ {
 			_, bg, _ := cells[y*w+x].Style.Decompose()
 			if bg != trueBlack {
 				t.Errorf("inner cell (%d,%d) background %v, want true black", x, y, bg)
+			}
+		}
+	}
+}
+
+// TestHalfBlockEdgesTransparentSurround pins the fallback for a
+// surround that is the terminal's own background (the NO_COLOR and
+// empty-sentinel resolution): it cannot be a block's foreground — the
+// default foreground is the TEXT colour — so the bottom band keeps the
+// ▀ in the fill on the (transparent) surround. A mutant that painted
+// ▄ in the "surround" here would draw the lower half of the band in
+// the terminal's text colour, a bright line above the activity row.
+func TestHalfBlockEdgesTransparentSurround(t *testing.T) {
+	sim := tcell.NewSimulationScreen("UTF-8")
+	if err := sim.Init(); err != nil {
+		t.Fatalf("init simulation screen: %v", err)
+	}
+	t.Cleanup(sim.Fini)
+	sim.SetSize(20, 8)
+
+	th := colors.NewDarkTheme()
+	m := NewModel(&th)
+	p := NewPane(m)
+	trueBlack := tcell.NewRGBColor(0, 0, 0)
+	p.SetBackgroundColor(trueBlack)
+	p.SetBorderPadding(1, 1, 0, 0)
+	p.SetRect(0, 0, 20, 8)
+	p.Draw(sim)
+	sim.Show()
+
+	cells, w, _ := sim.GetContents()
+	for x := 0; x < 20; x++ {
+		for _, tc := range []struct {
+			y    int
+			want rune
+		}{{0, '▄'}, {7, '▀'}} {
+			c := cells[tc.y*w+x]
+			if len(c.Runes) == 0 || c.Runes[0] != tc.want {
+				t.Fatalf("edge row %d col %d = %q, want %q", tc.y, x, c.Runes, tc.want)
+			}
+			fg, bg, _ := c.Style.Decompose()
+			if fg != trueBlack || bg != tcell.ColorDefault {
+				t.Errorf("edge row %d col %d fg/bg %v/%v, want true black on the terminal default", tc.y, x, fg, bg)
 			}
 		}
 	}

@@ -68,8 +68,13 @@ func TestSurroundBgIsThemedGrey(t *testing.T) {
 // pane's half-block padding bands carry the surround as their background (so
 // the conversation's fill begins at mid-cell and the frame reads as an edge of
 // the grey chrome), the interior stays the conversation fill, and the blank
-// seam below the body paints the surround. A construction-time capture that
-// ran before buildUI's surround assignment would leave these cells black.
+// seam below the body paints the surround. The bottom band is the mirror
+// image BY BACKGROUND, not by block: its fill is the cell background and the
+// surround the ▄ block, so a terminal that draws the glyph a pixel short of
+// the cell's top edge (Apple Terminal) cannot open a surround hairline
+// between the last content row and the fill (owner report: a grey line just
+// under the scrollbar). A construction-time capture that ran before
+// buildUI's surround assignment would leave these cells black.
 func TestSurroundBlendsIntoChrome(t *testing.T) {
 	// Seeded loud and restored afterwards: the painted seam must come from
 	// buildUI's assignment, not from a global some earlier test left at the
@@ -104,8 +109,8 @@ func TestSurroundBlendsIntoChrome(t *testing.T) {
 	if r, fg, bg := cell(px+5, py); r != '▄' || fg != fill || bg != surround {
 		t.Errorf("top edge cell = %q fg %v bg %v, want ▄ in the fill on the surround", r, fg, bg)
 	}
-	if r, _, bg := cell(px+5, py+ph-1); r != '▀' || bg != surround {
-		t.Errorf("bottom edge cell = %q bg %v, want ▀ on the surround", r, bg)
+	if r, fg, bg := cell(px+5, py+ph-1); r != '▄' || fg != surround || bg != fill {
+		t.Errorf("bottom edge cell = %q fg %v bg %v, want ▄ in the surround on the fill: the fill must be the cell background at the band's top edge", r, fg, bg)
 	}
 	if _, _, bg := cell(px+5, py+ph/2); bg != fill {
 		t.Errorf("conversation interior background = %v, want the conversation fill %v", bg, fill)
