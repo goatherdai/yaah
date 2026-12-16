@@ -336,7 +336,10 @@ test("command palette lists skills and workflows and inserts into the composer",
   expect(workflowCall?.args).toEqual(["ws-old", "/mock/old"]);
 
   await page.getByLabel("Open command palette").click();
+  const palette = page.getByRole("dialog", { name: "Command palette" });
   await expect(page.getByLabel("palette search")).toBeVisible();
+  await expect(palette.getByRole("button", { name: "New session" })).toBeVisible();
+  await expect(palette.getByRole("button", { name: /Toggle Git panel/ })).toBeVisible();
   await expect(page.getByText("/skill-one")).toBeVisible();
   await expect(page.getByText("review", { exact: true })).toBeVisible();
 
@@ -350,6 +353,11 @@ test("command palette lists skills and workflows and inserts into the composer",
   await page.getByLabel("palette search").fill("skill");
   await page.getByRole("button", { name: /skill-one/ }).click();
   await expect(page.locator("textarea")).toHaveValue("/skill-one ");
+
+  await page.getByLabel("Open command palette").click();
+  await page.getByLabel("palette search").fill("toggle git");
+  await palette.getByRole("button", { name: /Toggle Git panel/ }).click();
+  await expect(page.getByText("main", { exact: true })).toBeVisible();
 });
 
 test("settings panel shows session config, workspaces, MCP servers and shortcuts", async ({ page }) => {

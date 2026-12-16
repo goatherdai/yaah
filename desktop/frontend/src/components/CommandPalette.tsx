@@ -1,21 +1,30 @@
 import type { ACPAvailableCommand, ACPWorkflowInfo } from "../types/acp";
 
+export interface PaletteCommand {
+  id: string;
+  title: string;
+  hint?: string;
+  onSelect: () => void;
+}
+
 export interface CommandPaletteProps {
-  commands: ACPAvailableCommand[];
+  commands: PaletteCommand[];
+  skills: ACPAvailableCommand[];
   workflows: ACPWorkflowInfo[];
   query: string;
   onQueryChange: (query: string) => void;
-  onSelectCommand: (command: ACPAvailableCommand) => void;
+  onSelectSkill: (skill: ACPAvailableCommand) => void;
   onSelectWorkflow: (workflow: ACPWorkflowInfo) => void;
   onClose: () => void;
 }
 
 export function CommandPalette({
   commands,
+  skills,
   workflows,
   query,
   onQueryChange,
-  onSelectCommand,
+  onSelectSkill,
   onSelectWorkflow,
   onClose,
 }: CommandPaletteProps) {
@@ -23,8 +32,14 @@ export function CommandPalette({
   const visibleCommands = commands.filter(
     (command) =>
       !q ||
-      command.name.toLowerCase().includes(q) ||
-      (command.description ?? "").toLowerCase().includes(q),
+      command.title.toLowerCase().includes(q) ||
+      (command.hint ?? "").toLowerCase().includes(q),
+  );
+  const visibleSkills = skills.filter(
+    (skill) =>
+      !q ||
+      skill.name.toLowerCase().includes(q) ||
+      (skill.description ?? "").toLowerCase().includes(q),
   );
   const visibleWorkflows = workflows.filter(
     (workflow) =>
@@ -37,6 +52,8 @@ export function CommandPalette({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-label="Command palette"
         className="w-full max-w-xl rounded-lg border border-slate-700 bg-slate-900 p-3 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -55,18 +72,39 @@ export function CommandPalette({
           {visibleCommands.length > 0 && (
             <div>
               <div className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                Skills
+                Commands
               </div>
               <div className="space-y-1">
                 {visibleCommands.map((command) => (
                   <button
-                    key={command.name}
+                    key={command.id}
                     className="flex w-full items-baseline gap-2 rounded px-2 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-800"
-                    onClick={() => onSelectCommand(command)}
+                    onClick={command.onSelect}
                   >
-                    <span className="font-mono text-sky-300">/{command.name}</span>
+                    <span className="flex-1 truncate">{command.title}</span>
+                    {command.hint && (
+                      <span className="truncate text-[10px] text-slate-500">{command.hint}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {visibleSkills.length > 0 && (
+            <div>
+              <div className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                Skills
+              </div>
+              <div className="space-y-1">
+                {visibleSkills.map((skill) => (
+                  <button
+                    key={skill.name}
+                    className="flex w-full items-baseline gap-2 rounded px-2 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-800"
+                    onClick={() => onSelectSkill(skill)}
+                  >
+                    <span className="font-mono text-sky-300">/{skill.name}</span>
                     <span className="min-w-0 flex-1 truncate text-slate-500">
-                      {command.description}
+                      {skill.description}
                     </span>
                   </button>
                 ))}
@@ -94,9 +132,9 @@ export function CommandPalette({
               </div>
             </div>
           )}
-          {visibleCommands.length === 0 && visibleWorkflows.length === 0 && (
+          {visibleCommands.length === 0 && visibleSkills.length === 0 && visibleWorkflows.length === 0 && (
             <p className="px-1 py-2 text-xs text-slate-500">
-              No matching skills or workflows.
+              No matching commands, skills or workflows.
             </p>
           )}
         </div>

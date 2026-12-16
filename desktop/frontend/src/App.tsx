@@ -35,6 +35,7 @@ import {
 import { applyUIEvent } from "./lib/conversation/event-router";
 import { DiffView } from "./components/DiffView";
 import { CommandPalette } from "./components/CommandPalette";
+import type { PaletteCommand } from "./components/CommandPalette";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { GitPanel } from "./components/GitPanel";
 import { FilesPanel } from "./components/FilesPanel";
@@ -624,7 +625,7 @@ function App() {
     setPaletteOpen(true);
   };
 
-  const selectCommand = (command: ACPAvailableCommand) => {
+  const selectSkill = (command: ACPAvailableCommand) => {
     setInput(`/${command.name}${command.input?.hint ? " " : ""}`);
     setPaletteOpen(false);
   };
@@ -633,6 +634,69 @@ function App() {
     setInput(`Run the workflow "${workflow.name}".`);
     setPaletteOpen(false);
   };
+
+  const paletteCommands: PaletteCommand[] = [
+    ...(activeWorkspace
+      ? [
+          {
+            id: "new-session",
+            title: "New session",
+            onSelect: () => {
+              setPaletteOpen(false);
+              void newSession();
+            },
+          },
+        ]
+      : []),
+    {
+      id: "settings",
+      title: "Open settings",
+      hint: "⌘,",
+      onSelect: () => {
+        setPaletteOpen(false);
+        setSettingsOpen(true);
+      },
+    },
+    {
+      id: "toggle-git",
+      title: "Toggle Git panel",
+      onSelect: () => {
+        setPaletteOpen(false);
+        setActivePanel((panel) => (panel === "git" ? null : "git"));
+      },
+    },
+    {
+      id: "toggle-files",
+      title: "Toggle Files panel",
+      onSelect: () => {
+        setPaletteOpen(false);
+        setActivePanel((panel) => (panel === "files" ? null : "files"));
+      },
+    },
+    ...(busy
+      ? [
+          {
+            id: "stop-turn",
+            title: "Stop current turn",
+            onSelect: () => {
+              setPaletteOpen(false);
+              void cancel();
+            },
+          },
+        ]
+      : []),
+    ...workspaces
+      .filter((ws) => ws.id !== activeWorkspaceId)
+      .map((ws) => ({
+        id: `switch-${ws.id}`,
+        title: `Switch workspace: ${ws.name}`,
+        hint: ws.path,
+        onSelect: () => {
+          setPaletteOpen(false);
+          void activateWorkspace(ws);
+        },
+      })),
+  ];
 
   const applySessionMeta = (sessionId: string, patch: Partial<SessionMeta>) => {
     setSessionMeta((prev) => {
@@ -975,11 +1039,12 @@ function App() {
       )}
       {paletteOpen && (
         <CommandPalette
-          commands={conversation.availableCommands ?? []}
+          commands={paletteCommands}
+          skills={conversation.availableCommands ?? []}
           workflows={workflows}
           query={paletteQuery}
           onQueryChange={setPaletteQuery}
-          onSelectCommand={selectCommand}
+          onSelectSkill={selectSkill}
           onSelectWorkflow={selectWorkflow}
           onClose={() => setPaletteOpen(false)}
         />
