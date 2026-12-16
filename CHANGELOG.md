@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.273.1](https://github.com/goatherdai/yaah/compare/v0.273.0...v0.273.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **tui:** conversation pane bottom band paints fill as cell background ([#1090](https://github.com/goatherdai/yaah/issues/1090)) ([73d36a7](https://github.com/goatherdai/yaah/commit/73d36a79afc250bb05a72c9a9e36ecdf4ef6cc00))
+
 ## [0.273.0](https://github.com/goatherdai/yaah/compare/v0.272.9...v0.273.0) (2026-12-08)
 
 
