@@ -2,13 +2,15 @@
   "id": "yaah-gtka.3",
   "title": "Split slim ACP wire-types package for cross-module sharing",
   "description": "Spike yaah-gtka.1 finding: importing internal/acp from desktop/ drags the whole agent-loop dependency closure into the desktop module (446-line go.sum). Split the wire types (protocol structs, jsonrpc framing already separate) into a slim package both the server and the desktop module import, so the shell does not inherit the engine graph. Decide placement honoring the internal path-prefix rule (desktop must import it). Defer until the desktop shell's actual type needs are known from the UI stories.",
-  "status": "open",
+  "status": "closed",
   "priority": 3,
   "issue_type": "task",
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-12-06T01:14:23.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-12-06T01:14:23.000000000Z",
+  "updated_at": "2026-12-16T17:03:21.262034000Z",
+  "closed_at": "2026-12-16T17:03:21.262034000Z",
+  "close_reason": "Split ACP handshake/session-new wire types into internal/acp/wire and aliased them from internal/acp; desktop now imports only the slim package. Desktop go.sum shrank from 463 to 31 lines. Fixed the fake-sidecar hang test (empty select tripped Go's deadlock detector once the engine graph was no longer linked).",
   "dependencies": [
     {
       "created_at": "2026-12-06T01:14:23.000000000Z",
