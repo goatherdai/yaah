@@ -1573,3 +1573,7 @@ foreground would resolve to the terminal default and silently disappear.
 
 Selection backgrounds (command palette, question, pickers) and the startup
 banner are not yet part of the theme surface.
+
+`scripts/new-theme.sh` generates a theme file from a small palette of
+surfaces, text tiers and accents instead of the full key list — see
+[From a palette](../themes/README.md#from-a-palette).

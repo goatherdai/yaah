@@ -58,3 +58,25 @@ comment, and the loader rejects the resulting empty value rather than
 silently keeping the default. One YAML document per file; unknown keys are
 rejected. `surround_bg` also accepts `""` as a sentinel for the terminal's
 own background; `conversation_bg: ""` is accepted but the pane guards it and paints true black.
+
+### From a palette
+
+`scripts/new-theme.sh` generates a theme from a handful of palette roles —
+surfaces, text tiers, accents, status colours — so you never have to name the
+sixty-odd keys. Edit the PALETTE block at the top of the script (yaah's
+signature look, spelled as roles) or keep palettes in their own files;
+`scripts/theme-palettes/dusk.sh` sets only the ten core roles and lets the
+muted text tiers and status refinements derive from them:
+
+```sh
+scripts/new-theme.sh                                          # PALETTE block → ~/.yaah/themes/<name>.yml
+scripts/new-theme.sh scripts/theme-palettes/dusk.sh            # → ~/.yaah/themes/dusk.yml
+scripts/new-theme.sh scripts/theme-palettes/dusk.sh -o themes/dusk.yml
+```
+
+The RECIPE further down maps roles onto every key, including every tool and
+role colour, and the script warns about text pairs under 3:1 contrast. The
+role reference, the derivation rules and the checks the script runs are in
+[scripts/theme-palettes/README.md](../scripts/theme-palettes/README.md). The
+`internal/tui/colors` tests generate both palettes and load them through the
+real loader, so the recipe cannot drift from the key surface.
