@@ -27,7 +27,6 @@ import {
 } from "./lib/conversation/reducer";
 import { applyUIEvent } from "./lib/conversation/event-router";
 import { DiffView } from "./components/DiffView";
-import { cacheToolOutput, clearCachedToolOutputs, mergeCachedToolOutput } from "./lib/tool-cache";
 import {
   clearSessionMeta,
   groupSessions,
@@ -327,20 +326,9 @@ function App() {
         if (event.workspaceId && event.workspaceId !== ws.id) return;
         const sessionId = event.sessionId;
         if (!sessionId) return;
-        let effectiveEvent = event;
-        if (event.type === "session_update" && event.update) {
-          if (event.update.sessionUpdate === "tool_call_update") {
-            cacheToolOutput(sessionId, event.update);
-          } else if (event.update.sessionUpdate === "tool_call") {
-            const merged = mergeCachedToolOutput(sessionId, event.update);
-            if (merged !== event.update) {
-              effectiveEvent = { ...event, update: merged as ACPUIEvent["update"] };
-            }
-          }
-        }
         setConversations((prev) => {
           const base = prev[sessionId] ?? { ...initialConversationState, sessionId };
-          return { ...prev, [sessionId]: applyUIEvent({ ...base, sessionId }, effectiveEvent) };
+          return { ...prev, [sessionId]: applyUIEvent({ ...base, sessionId }, event) };
         });
         if (sessionId !== activeSessionRef.current && event.type === "session_update") {
           setUnreadSessions((prev) => (prev[sessionId] ? prev : { ...prev, [sessionId]: true }));
@@ -475,7 +463,6 @@ function App() {
         saveSessionMeta(next);
         return next;
       });
-      clearCachedToolOutputs(sessionId);
       if (renamingId === sessionId) setRenamingId(null);
       if (activeSessionRef.current === sessionId) {
         activeSessionRef.current = null;

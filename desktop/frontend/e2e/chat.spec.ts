@@ -257,7 +257,7 @@ test("pins, renames and archives a session", async ({ page }) => {
   await expect(page.getByLabel("Unarchive session Beta")).toBeVisible();
 });
 
-test("restores cached tool output after reload and falls back to raw input", async ({ page }) => {
+test("renders replayed tool output and falls back to raw input", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
     sessions: [{ sessionId: "sess-a", title: "Chat A" }],
@@ -270,9 +270,9 @@ test("restores cached tool output after reload and falls back to raw input", asy
       ...base,
       update: {
         sessionUpdate: "tool_call",
-        toolCallId: "tc-cached",
+        toolCallId: "tc-1",
         title: "bash",
-        status: "pending",
+        status: "completed",
         rawInput: { cmd: "ls" },
       },
     });
@@ -280,44 +280,25 @@ test("restores cached tool output after reload and falls back to raw input", asy
       ...base,
       update: {
         sessionUpdate: "tool_call_update",
-        toolCallId: "tc-cached",
+        toolCallId: "tc-1",
         status: "completed",
-        content: [{ type: "content", content: { type: "text", text: "cached live output" } }],
-      },
-    });
-  });
-  await page.getByText("bash", { exact: true }).click();
-  await expect(page.getByText("cached live output")).toBeVisible();
-
-  await page.reload();
-  await page.getByTitle("Chat A").click();
-  await page.evaluate(() => {
-    const api = window.__yaahTest!;
-    const base = { type: "session_update", workspaceId: "ws-old", sessionId: "sess-a" };
-    api.emit("yaah:stream:ws-old", {
-      ...base,
-      update: {
-        sessionUpdate: "tool_call",
-        toolCallId: "tc-cached",
-        title: "bash",
-        status: "completed",
-        rawInput: { cmd: "ls" },
+        content: [{ type: "content", content: { type: "text", text: "replayed tool output" } }],
       },
     });
     api.emit("yaah:stream:ws-old", {
       ...base,
       update: {
         sessionUpdate: "tool_call",
-        toolCallId: "tc-uncached",
+        toolCallId: "tc-2",
         title: "read",
         status: "completed",
         rawInput: { path: "/tmp/x" },
       },
     });
   });
-  await expect(page.getByText("cached live output")).toBeHidden();
+  await expect(page.getByText("replayed tool output")).toBeHidden();
   await page.getByText("bash", { exact: true }).click();
-  await expect(page.getByText("cached live output")).toBeVisible();
+  await expect(page.getByText("replayed tool output")).toBeVisible();
   await page.getByText("read", { exact: true }).click();
   await expect(page.getByText("/tmp/x")).toBeVisible();
 });
