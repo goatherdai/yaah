@@ -1,0 +1,32 @@
+{
+  "id": "yaah-8ukb",
+  "title": "Desktop: tool panels — terminal, browser, git, files, traces (Phase 3)",
+  "description": "Phase 3. Client-side panels for harnss parity; none may perform agent work. Terminal: Go PTY service plus @xterm/xterm, workspace-scoped lifecycle; new Go dependency needs a stated reason per AGENTS.md. Browser: native Wails webview with URL bar and external-link handling. Git: git.go wrapping status, log, diff, stage, commit, branches and worktrees. Files: tree, read, write, watch with writes confined to the workspace. Sessions/traces: read-only state.db and trace.db views via internal/tracestore.OpenReadOnly, filtered by cwd because state.db is global; never write from desktop. Supervision and workflow DAG views from trace records and workflow/list. Panels dock, resize and remember layout per workspace.",
+  "acceptance_criteria": "Each panel is dockable/resizable, remembers layout and is scoped to the active workspace; all Go gates stay green; read-only panels never write to state.db; terminal processes are killed when their workspace closes.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "story",
+  "created_at": "2026-12-16T16:17:59.206093000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-16T16:17:59.206093000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-12-16T16:17:59.206093000Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-gtka",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-16T16:17:59.206093000Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-h50d",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-12-16T16:17:59.206093000Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-2xbg",
+      "type": "blocks"
+    }
+  ]
+}
