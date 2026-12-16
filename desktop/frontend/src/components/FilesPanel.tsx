@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button, TextField } from "@radix-ui/themes";
 import { ListFiles, ReadWorkspaceFile } from "../../bindings/desktopbridge";
 import { buildFileTree, filterFileTree, flattenFileTree } from "../lib/file-tree";
 import type { FileContent } from "../types/panels";
@@ -61,19 +62,13 @@ export function FilesPanel({ root }: { root: string }) {
 
   return (
     <div className="flex h-full flex-col overflow-hidden text-xs">
-      <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2">
-        <span className="text-slate-300">Files</span>
-        <button
-          className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400 hover:bg-slate-800"
-          aria-label="Refresh files"
-          onClick={refresh}
-        >
-          Refresh
-        </button>
+      <div className="panel-header">
+        <span className="panel-title">Files</span>
+        <Button size="1" variant="soft" color="gray" aria-label="Refresh files" onClick={refresh}>Refresh</Button>
       </div>
-      <div className="border-b border-slate-800 p-2">
-        <input
-          className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+      <div className="shrink-0 border-b border-slate-800/80 p-3">
+        <TextField.Root
+          size="1"
           placeholder="Filter files…"
           aria-label="Filter files"
           value={query}
@@ -88,7 +83,7 @@ export function FilesPanel({ root }: { root: string }) {
         </p>
       )}
 
-      <div className="max-h-56 overflow-y-auto p-1">
+      <div className="max-h-64 shrink-0 overflow-y-auto p-2">
         {rows.length === 0 ? (
           <p className="px-2 py-1 text-slate-600">No files.</p>
         ) : (

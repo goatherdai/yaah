@@ -19,41 +19,32 @@ describe("panel layout", () => {
   });
 
   it("normalizes persisted values and rejects unknown panels", () => {
-    expect(normalizePanelLayout(null)).toEqual({ activePanel: null, width: DEFAULT_PANEL_WIDTH, side: "right" });
+    expect(normalizePanelLayout(null)).toEqual({ activePanel: null, width: DEFAULT_PANEL_WIDTH });
     expect(normalizePanelLayout({ activePanel: "files", width: 500, side: "left" })).toEqual({
       activePanel: "files",
       width: 500,
-      side: "left",
     });
     expect(normalizePanelLayout({ activePanel: "bogus", width: "wide", side: "up" })).toEqual({
       activePanel: null,
       width: DEFAULT_PANEL_WIDTH,
-      side: "right",
     });
+    expect(normalizePanelLayout({ activePanel: "info" }).activePanel).toBe("info");
     expect(normalizePanelLayout({ activePanel: "supervision" }).activePanel).toBe("supervision");
   });
 
-  it("keeps layouts scoped per workspace and merges patches", () => {
+  it("keeps right-docked layouts scoped per workspace and merges patches", () => {
     const empty = normalizePanelLayoutMap(null);
     expect(getPanelLayout(empty, "ws-a").activePanel).toBeNull();
 
     const first = setPanelLayout(empty, "ws-a", { activePanel: "files", width: 420 });
-    const withLeft = setPanelLayout(first, "ws-a", { side: "left" });
-    expect(getPanelLayout(withLeft, "ws-a")).toEqual({
-      activePanel: "files",
-      width: 420,
-      side: "left",
-    });
-    expect(getPanelLayout(withLeft, "ws-b")).toEqual({
-      activePanel: null,
-      width: DEFAULT_PANEL_WIDTH,
-      side: "right",
-    });
+    const withInfo = setPanelLayout(first, "ws-a", { activePanel: "info" });
+    expect(getPanelLayout(withInfo, "ws-a")).toEqual({ activePanel: "info", width: 420 });
+    expect(getPanelLayout(withInfo, "ws-b")).toEqual({ activePanel: null, width: DEFAULT_PANEL_WIDTH });
   });
 
   it("drops malformed map entries when normalizing", () => {
     expect(normalizePanelLayoutMap({ ok: { activePanel: "git" }, bad: 42, nil: null })).toEqual({
-      ok: { activePanel: "git", width: DEFAULT_PANEL_WIDTH, side: "right" },
+      ok: { activePanel: "git", width: DEFAULT_PANEL_WIDTH },
     });
   });
 });

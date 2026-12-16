@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button } from "@radix-ui/themes";
 import { ListStoredSessions, StoredSessionMessages } from "../../bindings/desktopbridge";
 import type { StoredMessage, StoredSession } from "../types/panels";
 
@@ -44,15 +45,9 @@ export function SessionsPanel({ cwd }: { cwd: string }) {
 
   return (
     <div className="flex h-full flex-col overflow-hidden text-xs">
-      <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2">
-        <span className="text-slate-300">Stored sessions</span>
-        <button
-          className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-400 hover:bg-slate-800"
-          aria-label="Refresh stored sessions"
-          onClick={load}
-        >
-          Refresh
-        </button>
+      <div className="panel-header">
+        <span className="panel-title">Stored sessions</span>
+        <Button size="1" variant="soft" color="gray" aria-label="Refresh stored sessions" onClick={load}>Refresh</Button>
       </div>
 
       {error && <p className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-rose-300">{error}</p>}

@@ -1,0 +1,100 @@
+import { Badge } from "@radix-ui/themes";
+import type { ReactNode } from "react";
+import type { ACPConfigOption } from "../types/acp";
+import type { MCPServerInfo } from "../types/settings";
+import type { WorkspaceInfo } from "../types/workspace";
+import { Icon, type IconName } from "./Icon";
+
+interface InfoPanelProps {
+  workspace: WorkspaceInfo | null;
+  sessionName: string;
+  busy: boolean;
+  configOptions: ACPConfigOption[];
+  usage: { used?: number; size?: number } | null;
+  mcpServers: MCPServerInfo[];
+  mcpError: string;
+}
+
+function InfoSection({ title, icon, children }: { title: string; icon: IconName; children: ReactNode }) {
+  return (
+    <section className="rounded-xl border border-slate-800/80 bg-slate-900/35 p-3.5">
+      <h3 className="mb-3 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+        <Icon name={icon} size={14} className="text-sky-400" />
+        {title}
+      </h3>
+      <div className="space-y-2.5">{children}</div>
+    </section>
+  );
+}
+
+function InfoRow({ label, children, mono = false }: { label: string; children: ReactNode; mono?: boolean }) {
+  return (
+    <div className="grid grid-cols-[72px_minmax(0,1fr)] items-baseline gap-3 text-[11px] leading-5">
+      <span className="text-slate-500">{label}</span>
+      <span className={`min-w-0 break-words text-slate-300 ${mono ? "font-mono text-[10px]" : ""}`}>{children}</span>
+    </div>
+  );
+}
+
+export function InfoPanel({
+  workspace,
+  sessionName,
+  busy,
+  configOptions,
+  usage,
+  mcpServers,
+  mcpError,
+}: InfoPanelProps) {
+  const optionValue = (id: string) => {
+    const option = configOptions.find((candidate) => candidate.id === id);
+    const choice = option?.options?.find((candidate) => candidate.value === option.currentValue);
+    return choice?.name ?? option?.currentValue ?? "Not set";
+  };
+
+  if (!workspace) {
+    return <p className="p-4 text-xs leading-5 text-slate-500">Open a workspace to inspect its session information.</p>;
+  }
+
+  return (
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3" data-testid="info-panel">
+      <InfoSection title="Workspace" icon="folder">
+        <InfoRow label="Name">{workspace.name}</InfoRow>
+        <InfoRow label="Directory" mono>{workspace.path}</InfoRow>
+      </InfoSection>
+
+      <InfoSection title="Agent" icon="sparkles">
+        <InfoRow label="Session">{sessionName}</InfoRow>
+        <InfoRow label="Status">
+          <Badge color={busy ? "sky" : "gray"} variant="soft" size="1">
+            {busy ? "Active" : "Idle"}
+          </Badge>
+        </InfoRow>
+        <InfoRow label="Mode">{optionValue("mode")}</InfoRow>
+        <InfoRow label="Model">{optionValue("model")}</InfoRow>
+      </InfoSection>
+
+      <InfoSection title="Context" icon="trace">
+        <InfoRow label="Used">{usage?.used?.toLocaleString() ?? "No usage reported"}</InfoRow>
+        {usage?.size !== undefined && <InfoRow label="Window">{usage.size.toLocaleString()}</InfoRow>}
+      </InfoSection>
+
+      <InfoSection title="MCP" icon="command">
+        {mcpError ? (
+          <p className="text-[11px] leading-5 text-rose-300">{mcpError}</p>
+        ) : mcpServers.length === 0 ? (
+          <p className="text-[11px] leading-5 text-slate-500">No MCP servers configured.</p>
+        ) : (
+          <ul className="space-y-2">
+            {mcpServers.map((server) => (
+              <li key={server.name} className="flex items-center gap-2 text-[11px]">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                <span className="font-medium text-slate-300">{server.name}</span>
+                <span className="text-[10px] text-slate-500">{server.transport || "unknown"}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </InfoSection>
+    </div>
+  );
+}

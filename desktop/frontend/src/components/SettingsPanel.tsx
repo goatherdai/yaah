@@ -1,3 +1,4 @@
+import { Button, Select } from "@radix-ui/themes";
 import type { ACPConfigOption } from "../types/acp";
 import type { MCPServerInfo } from "../types/settings";
 import type { WorkspaceInfo } from "../types/workspace";
@@ -32,32 +33,21 @@ export function SettingsPanel({
   onClose,
 }: SettingsPanelProps) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-16"
-      onClick={onClose}
-    >
+    <div className="dialog-backdrop pt-16" onClick={onClose}>
       <div
         role="dialog"
         aria-label="Settings"
-        className="flex max-h-[80vh] w-full max-w-2xl flex-col rounded-lg border border-slate-700 bg-slate-900 shadow-xl"
+        className="dialog-surface flex max-h-[80vh] max-w-2xl flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
+        <div className="flex items-center justify-between border-b border-slate-800/80 bg-slate-900/30 px-5 py-4">
           <h2 className="text-sm font-semibold text-slate-100">Settings</h2>
-          <button
-            className="rounded border border-slate-700 px-2 py-0.5 text-xs text-slate-300 hover:bg-slate-800"
-            aria-label="Close settings"
-            onClick={onClose}
-          >
-            Close
-          </button>
+          <Button size="1" variant="soft" color="gray" aria-label="Close settings" onClick={onClose}>Close</Button>
         </div>
 
-        <div className="space-y-5 overflow-y-auto p-4 text-xs">
+        <div className="space-y-6 overflow-y-auto p-5 text-xs">
           <section>
-            <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-              Session
-            </h3>
+            <h3 className="section-label mb-2.5">Session</h3>
             {!hasSession ? (
               <p className="text-slate-500">No active session.</p>
             ) : configOptions.length === 0 ? (
@@ -67,17 +57,14 @@ export function SettingsPanel({
                 {configOptions.map((option) => (
                   <label key={option.id} className="flex items-center gap-2 text-slate-300">
                     <span>{option.name}</span>
-                    <select
-                      className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
-                      value={option.currentValue ?? ""}
-                      onChange={(e) => onConfigChange(option.id, e.target.value)}
-                    >
-                      {(option.options ?? []).map((choice) => (
-                        <option key={choice.value} value={choice.value}>
-                          {choice.name}
-                        </option>
-                      ))}
-                    </select>
+                    <Select.Root size="1" value={option.currentValue ?? ""} onValueChange={(value) => onConfigChange(option.id, value)}>
+                      <Select.Trigger variant="surface" aria-label={option.name} placeholder="Not set" />
+                      <Select.Content position="popper">
+                        {(option.options ?? []).map((choice) => (
+                          <Select.Item key={choice.value} value={choice.value}>{choice.name}</Select.Item>
+                        ))}
+                      </Select.Content>
+                    </Select.Root>
                   </label>
                 ))}
               </div>
@@ -85,24 +72,16 @@ export function SettingsPanel({
           </section>
 
           <section>
-            <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-              Workspaces
-            </h3>
+            <h3 className="section-label mb-2.5">Workspaces</h3>
             {workspaces.length === 0 ? (
               <p className="text-slate-500">No workspaces registered.</p>
             ) : (
-              <ul className="space-y-1">
+              <ul className="space-y-1 rounded-lg border border-slate-800/80 bg-slate-950/35 p-2">
                 {workspaces.map((ws) => (
                   <li key={ws.id} className="flex items-baseline gap-2">
                     <span className="font-medium text-slate-200">{ws.name}</span>
-                    {ws.id === activeWorkspace?.id && (
-                      <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">
-                        active
-                      </span>
-                    )}
-                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-500" title={ws.path}>
-                      {ws.path}
-                    </span>
+                    {ws.id === activeWorkspace?.id && <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">active</span>}
+                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-500" title={ws.path}>{ws.path}</span>
                   </li>
                 ))}
               </ul>
@@ -110,29 +89,21 @@ export function SettingsPanel({
           </section>
 
           <section>
-            <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-              MCP servers
-            </h3>
+            <h3 className="section-label mb-2.5">MCP servers</h3>
             {mcpError ? (
               <p className="text-rose-300">{mcpError}</p>
             ) : mcpServers.length === 0 ? (
-              <p className="text-slate-500">
-                No MCP servers configured in ~/.yaah/config.yaml.
-              </p>
+              <p className="text-slate-500">No MCP servers configured in ~/.yaah/config.yaml.</p>
             ) : (
               <ul className="space-y-2">
                 {mcpServers.map((server) => (
-                  <li key={server.name} className="rounded border border-slate-800 bg-slate-950 p-2">
+                  <li key={server.name} className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-3">
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-slate-200">{server.name}</span>
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
-                        {server.transport || "unknown"}
-                      </span>
+                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">{server.transport || "unknown"}</span>
                     </div>
                     <div className="mt-1 truncate font-mono text-[11px] text-slate-500">
-                      {server.command
-                        ? [server.command, ...(server.args ?? [])].join(" ")
-                        : server.url ?? ""}
+                      {server.command ? [server.command, ...(server.args ?? [])].join(" ") : server.url ?? ""}
                     </div>
                   </li>
                 ))}
@@ -141,16 +112,12 @@ export function SettingsPanel({
           </section>
 
           <section>
-            <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-              Keyboard shortcuts
-            </h3>
+            <h3 className="section-label mb-2.5">Keyboard shortcuts</h3>
             <ul className="space-y-1">
               {SHORTCUTS.map((shortcut) => (
                 <li key={shortcut.keys} className="flex items-center justify-between gap-4">
                   <span className="text-slate-400">{shortcut.action}</span>
-                  <kbd className="rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
-                    {shortcut.keys}
-                  </kbd>
+                  <kbd className="rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">{shortcut.keys}</kbd>
                 </li>
               ))}
             </ul>

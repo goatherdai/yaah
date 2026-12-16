@@ -1,21 +1,19 @@
-export type PanelId = "git" | "files" | "terminal" | "browser" | "sessions" | "traces" | "workflows" | "supervision";
-
-export type PanelSide = "left" | "right";
+export type PanelId = "info" | "git" | "files" | "terminal" | "browser" | "sessions" | "traces" | "workflows" | "supervision";
 
 export interface PanelLayout {
   activePanel: PanelId | null;
   width: number;
-  side: PanelSide;
 }
 
 export type PanelLayoutMap = Record<string, PanelLayout>;
 
-export const DEFAULT_PANEL_WIDTH = 320;
-export const MIN_PANEL_WIDTH = 240;
-export const MAX_PANEL_WIDTH = 640;
+export const DEFAULT_PANEL_WIDTH = 400;
+export const MIN_PANEL_WIDTH = 320;
+export const MAX_PANEL_WIDTH = 720;
 
-const STORAGE_KEY = "yaah-panel-layout-v2";
+const STORAGE_KEY = "yaah-panel-layout-v3";
 const PANEL_IDS: PanelId[] = [
+  "info",
   "git",
   "files",
   "terminal",
@@ -27,7 +25,7 @@ const PANEL_IDS: PanelId[] = [
 ];
 
 export function defaultPanelLayout(): PanelLayout {
-  return { activePanel: null, width: DEFAULT_PANEL_WIDTH, side: "right" };
+  return { activePanel: null, width: DEFAULT_PANEL_WIDTH };
 }
 
 export function clampPanelWidth(width: number): number {
@@ -45,8 +43,7 @@ export function normalizePanelLayout(value: unknown): PanelLayout {
       ? (record.activePanel as PanelId)
       : null;
   const width = typeof record.width === "number" ? clampPanelWidth(record.width) : DEFAULT_PANEL_WIDTH;
-  const side = record.side === "left" ? "left" : "right";
-  return { activePanel: active, width, side };
+  return { activePanel: active, width };
 }
 
 export function normalizePanelLayoutMap(value: unknown): PanelLayoutMap {
