@@ -209,3 +209,27 @@ test("switches between workspaces and removes one", async ({ page }) => {
   );
   expect(removeCall?.args).toEqual(["ws-b"]);
 });
+
+test("keeps background session streaming and marks it unread until opened", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [
+      { sessionId: "sess-a", title: "Chat A" },
+      { sessionId: "sess-b", title: "Chat B" },
+    ],
+  });
+  await page.getByTitle("Chat A").click();
+  await page.getByTitle("Chat B").click();
+  await page.evaluate(() => {
+    window.__yaahTest!.emit("yaah:stream:ws-old", {
+      type: "session_update",
+      workspaceId: "ws-old",
+      sessionId: "sess-a",
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "background hello" } },
+    });
+  });
+  await expect(page.getByLabel("new activity")).toBeVisible();
+  await page.getByTitle("Chat A").click();
+  await expect(page.getByText("background hello")).toBeVisible();
+  await expect(page.getByLabel("new activity")).toHaveCount(0);
+});

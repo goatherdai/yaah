@@ -242,9 +242,11 @@ function App() {
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionQuery, setSessionQuery] = useState("");
-  const [conversation, setConversation] = useState<ConversationState>(initialConversationState);
+  const [conversations, setConversations] = useState<Record<string, ConversationState>>({});
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [busySessions, setBusySessions] = useState<Record<string, boolean>>({});
+  const [unreadSessions, setUnreadSessions] = useState<Record<string, boolean>>({});
   const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const activeSessionRef = useRef<string | null>(null);
   const activeWorkspaceRef = useRef<string | null>(null);
@@ -252,15 +254,34 @@ function App() {
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const activeWorkspace = workspaces.find((ws) => ws.id === activeWorkspaceId) ?? null;
+  const conversation = activeSessionId
+    ? (conversations[activeSessionId] ?? { ...initialConversationState, sessionId: activeSessionId })
+    : initialConversationState;
+  const busy = activeSessionId ? Boolean(busySessions[activeSessionId]) : false;
+
+  const updateConversation = (sessionId: string, updater: (prev: ConversationState) => ConversationState) => {
+    setConversations((prev) => {
+      const current = prev[sessionId] ?? { ...initialConversationState, sessionId };
+      return { ...prev, [sessionId]: updater(current) };
+    });
+  };
+
+  const markRead = (sessionId: string) => {
+    setUnreadSessions((prev) => {
+      if (!prev[sessionId]) return prev;
+      const next = { ...prev };
+      delete next[sessionId];
+      return next;
+    });
+  };
 
   const activateWorkspace = async (ws: WorkspaceInfo) => {
     setError("");
     activeWorkspaceRef.current = ws.id;
     setActiveWorkspaceId(ws.id);
     activeSessionRef.current = null;
-    setConversation({ ...initialConversationState });
+    setActiveSessionId(null);
     setSessionQuery("");
-    setBusy(false);
     try {
       await OpenWorkspace(ws.id, ws.path);
       const result = await SessionList(ws.id, ws.path, "");
@@ -274,11 +295,18 @@ function App() {
   useEffect(() => {
     const offs = workspaces.map((ws) =>
       Events.On(`${EVENT_PREFIX}${ws.id}`, (ev: any) => {
-        if (activeWorkspaceRef.current !== ws.id) return;
         const event = ev?.data as ACPUIEvent | undefined;
         if (!event?.type) return;
-        if (event.sessionId && activeSessionRef.current && event.sessionId !== activeSessionRef.current) return;
-        setConversation((prev) => applyUIEvent(prev, event));
+        if (event.workspaceId && event.workspaceId !== ws.id) return;
+        const sessionId = event.sessionId;
+        if (!sessionId) return;
+        setConversations((prev) => {
+          const base = prev[sessionId] ?? { ...initialConversationState, sessionId };
+          return { ...prev, [sessionId]: applyUIEvent({ ...base, sessionId }, event) };
+        });
+        if (sessionId !== activeSessionRef.current && event.type === "session_update") {
+          setUnreadSessions((prev) => (prev[sessionId] ? prev : { ...prev, [sessionId]: true }));
+        }
       }),
     );
     return () => {
@@ -334,9 +362,8 @@ function App() {
         activeWorkspaceRef.current = null;
         setActiveWorkspaceId(null);
         activeSessionRef.current = null;
-        setConversation({ ...initialConversationState });
+        setActiveSessionId(null);
         setSessions([]);
-        setBusy(false);
         if (next.length > 0) await activateWorkspace(next[0]);
       }
     } catch (e) {
@@ -350,11 +377,16 @@ function App() {
     try {
       const result = await SessionNew(activeWorkspace.id, activeWorkspace.path);
       activeSessionRef.current = result.sessionId;
-      setConversation({
-        ...initialConversationState,
-        sessionId: result.sessionId,
-        configOptions: result.configOptions ?? [],
-      });
+      setActiveSessionId(result.sessionId);
+      markRead(result.sessionId);
+      setConversations((prev) => ({
+        ...prev,
+        [result.sessionId]: {
+          ...initialConversationState,
+          sessionId: result.sessionId,
+          configOptions: result.configOptions ?? [],
+        },
+      }));
       await refreshSessions(activeWorkspace.id, activeWorkspace.path);
     } catch (e) {
       setError(String(e));
@@ -365,10 +397,16 @@ function App() {
     if (!activeWorkspace) return;
     setError("");
     activeSessionRef.current = sessionId;
-    setConversation({ ...initialConversationState, sessionId });
+    setActiveSessionId(sessionId);
+    markRead(sessionId);
+    // A session already loaded in this workspace keeps its live state so
+    // switching back mid-turn neither loses events nor trips session/load's
+    // busy rejection while a prompt is in flight.
+    if (conversations[sessionId]) return;
+    updateConversation(sessionId, () => ({ ...initialConversationState, sessionId }));
     try {
       const result = await SessionLoad(activeWorkspace.id, sessionId, activeWorkspace.path);
-      setConversation((prev) => ({
+      updateConversation(sessionId, (prev) => ({
         ...prev,
         configOptions: result.configOptions ?? prev.configOptions,
       }));
@@ -381,10 +419,22 @@ function App() {
     if (!activeWorkspace) return;
     try {
       await SessionDelete(activeWorkspace.id, sessionId);
-      if (conversation.sessionId === sessionId) {
+      setConversations((prev) => {
+        if (!(sessionId in prev)) return prev;
+        const next = { ...prev };
+        delete next[sessionId];
+        return next;
+      });
+      setBusySessions((prev) => {
+        if (!(sessionId in prev)) return prev;
+        const next = { ...prev };
+        delete next[sessionId];
+        return next;
+      });
+      markRead(sessionId);
+      if (activeSessionRef.current === sessionId) {
         activeSessionRef.current = null;
-        setConversation({ ...initialConversationState });
-        setBusy(false);
+        setActiveSessionId(null);
       }
       await refreshSessions(activeWorkspace.id, activeWorkspace.path);
     } catch (e) {
@@ -393,45 +443,53 @@ function App() {
   };
 
   const send = async () => {
-    const sessionId = conversation.sessionId;
+    const sessionId = activeSessionId;
     const workspaceID = activeWorkspace?.id;
     const text = input.trim();
-    if (!sessionId || !text || busy || !workspaceID) return;
+    if (!sessionId || !text || busySessions[sessionId] || !workspaceID) return;
     setError("");
     setInput("");
-    setBusy(true);
-    setConversation((prev) => conversationReducer(prev, { type: "user_prompt", text }));
+    setBusySessions((prev) => ({ ...prev, [sessionId]: true }));
+    updateConversation(sessionId, (prev) => conversationReducer(prev, { type: "user_prompt", text }));
     try {
       const result = await SessionPrompt(workspaceID, sessionId, text);
-      setConversation((prev) => conversationReducer(prev, { type: "turn_complete", stopReason: result.stopReason }));
+      updateConversation(sessionId, (prev) =>
+        conversationReducer(prev, { type: "turn_complete", stopReason: result.stopReason }),
+      );
     } catch (e) {
       setError(String(e));
-      setConversation((prev) => conversationReducer(prev, { type: "error", message: String(e) }));
+      updateConversation(sessionId, (prev) =>
+        conversationReducer(prev, { type: "error", message: String(e) }),
+      );
     } finally {
-      setBusy(false);
+      setBusySessions((prev) => {
+        const next = { ...prev };
+        delete next[sessionId];
+        return next;
+      });
     }
   };
 
   const cancel = async () => {
-    if (conversation.sessionId && activeWorkspace) {
-      await SessionCancel(activeWorkspace.id, conversation.sessionId);
+    if (activeSessionId && activeWorkspace) {
+      await SessionCancel(activeWorkspace.id, activeSessionId);
     }
   };
 
   const choosePermission = async (optionId: string) => {
     const pending = conversation.permission;
-    if (!pending || !activeWorkspace) return;
+    if (!pending || !activeWorkspace || !activeSessionId) return;
     try {
       await RespondPermission(activeWorkspace.id, JSON.stringify(pending.requestId), optionId);
     } catch (e) {
       setError(String(e));
     }
-    setConversation((prev) => conversationReducer(prev, { type: "permission_clear" }));
+    updateConversation(activeSessionId, (prev) => conversationReducer(prev, { type: "permission_clear" }));
   };
 
   const answerElicitation = async (answer: string) => {
     const pending = conversation.elicitation;
-    if (!pending || !activeWorkspace) return;
+    if (!pending || !activeWorkspace || !activeSessionId) return;
     try {
       await RespondElicitation(
         activeWorkspace.id,
@@ -442,30 +500,30 @@ function App() {
     } catch (e) {
       setError(String(e));
     }
-    setConversation((prev) => conversationReducer(prev, { type: "elicitation_clear" }));
+    updateConversation(activeSessionId, (prev) => conversationReducer(prev, { type: "elicitation_clear" }));
   };
 
   const cancelElicitation = async () => {
     const pending = conversation.elicitation;
-    if (!pending || !activeWorkspace) return;
+    if (!pending || !activeWorkspace || !activeSessionId) return;
     try {
       await RespondElicitation(activeWorkspace.id, JSON.stringify(pending.requestId), "cancel", "");
     } catch (e) {
       setError(String(e));
     }
-    setConversation((prev) => conversationReducer(prev, { type: "elicitation_clear" }));
+    updateConversation(activeSessionId, (prev) => conversationReducer(prev, { type: "elicitation_clear" }));
   };
 
   const changeConfig = async (configId: string, value: string) => {
-    if (!conversation.sessionId || !activeWorkspace) return;
+    if (!activeSessionId || !activeWorkspace) return;
     try {
       const options: ACPConfigOption[] = await SetConfigOption(
         activeWorkspace.id,
-        conversation.sessionId,
+        activeSessionId,
         configId,
         value,
       );
-      setConversation((prev) => ({ ...prev, configOptions: options ?? prev.configOptions }));
+      updateConversation(activeSessionId, (prev) => ({ ...prev, configOptions: options ?? prev.configOptions }));
     } catch (e) {
       setError(String(e));
     }
@@ -538,31 +596,57 @@ function App() {
               onChange={(e) => setSessionQuery(e.target.value)}
             />
             <div className="mt-2 flex-1 space-y-1 overflow-y-auto">
-              {visibleSessions.map((session) => (
-                <div
-                  key={session.sessionId}
-                  className={`flex items-center rounded text-xs ${
-                    session.sessionId === conversation.sessionId
-                      ? "bg-slate-800 text-slate-100"
-                      : "text-slate-400 hover:bg-slate-900"
-                  }`}
-                >
-                  <button
-                    className="min-w-0 flex-1 truncate px-2 py-1.5 text-left"
-                    onClick={() => openSession(session.sessionId)}
-                    title={session.title ?? session.sessionId}
+              {visibleSessions.map((session) => {
+                const sessionState = conversations[session.sessionId];
+                const running = Boolean(busySessions[session.sessionId]);
+                const attention = Boolean(sessionState?.permission || sessionState?.elicitation);
+                const unread = Boolean(unreadSessions[session.sessionId]);
+                return (
+                  <div
+                    key={session.sessionId}
+                    className={`flex items-center rounded text-xs ${
+                      session.sessionId === activeSessionId
+                        ? "bg-slate-800 text-slate-100"
+                        : "text-slate-400 hover:bg-slate-900"
+                    }`}
                   >
-                    {session.title || session.sessionId}
-                  </button>
-                  <button
-                    className="px-2 py-1.5 text-slate-500 hover:text-rose-300"
-                    aria-label={`Delete session ${session.title ?? session.sessionId}`}
-                    onClick={() => void deleteSession(session.sessionId)}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
+                    <button
+                      className="min-w-0 flex-1 px-2 py-1.5 text-left"
+                      onClick={() => openSession(session.sessionId)}
+                      title={session.title ?? session.sessionId}
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {running && (
+                          <span
+                            aria-label="running"
+                            className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-sky-400"
+                          />
+                        )}
+                        {attention && (
+                          <span
+                            aria-label="needs attention"
+                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
+                          />
+                        )}
+                        {!running && !attention && unread && (
+                          <span
+                            aria-label="new activity"
+                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"
+                          />
+                        )}
+                        <span className="truncate">{session.title || session.sessionId}</span>
+                      </span>
+                    </button>
+                    <button
+                      className="px-2 py-1.5 text-slate-500 hover:text-rose-300"
+                      aria-label={`Delete session ${session.title ?? session.sessionId}`}
+                      onClick={() => void deleteSession(session.sessionId)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </>
         ) : (
