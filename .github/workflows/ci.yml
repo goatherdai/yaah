@@ -95,6 +95,14 @@ jobs:
         working-directory: desktop/frontend
         run: npm run test:ui
 
+      - name: install Playwright chromium
+        working-directory: desktop/frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: frontend e2e tests
+        working-directory: desktop/frontend
+        run: npm run test:e2e
+
       - name: go vet
         working-directory: desktop
         run: go vet ./...
