@@ -47,7 +47,20 @@ test("streams assistant text and tool cards, then answers permission and elicita
     });
     api.emit("yaah:stream:ws-1", {
       ...base,
-      update: { sessionUpdate: "tool_call_update", toolCallId: "tc1", status: "completed" },
+      update: {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "tc1",
+        status: "completed",
+        content: [
+          {
+            type: "diff",
+            path: "/repo/a.ts",
+            oldText: "const a = 1",
+            newText: "const a = 2",
+          },
+        ],
+        locations: [{ path: "/repo/a.ts", line: 1 }],
+      },
     });
     api.emit("yaah:stream:ws-1", {
       type: "permission_request",
@@ -67,6 +80,8 @@ test("streams assistant text and tool cards, then answers permission and elicita
 
   await expect(page.getByText("Hello world")).toBeVisible();
   await expect(page.getByText("completed")).toBeVisible();
+  await expect(page.getByTestId("diff-view")).toBeVisible();
+  await expect(page.getByText("const a = 2")).toBeVisible();
   await expect(page.getByText("Permission requested")).toBeVisible();
   await page.getByRole("button", { name: "Allow" }).click();
 
@@ -123,7 +138,7 @@ test("loads a saved session, replays history, and switches config options", asyn
       },
     ],
   });
-  await page.getByRole("button", { name: "Old chat" }).click();
+  await page.getByRole("button", { name: "Old chat", exact: true }).click();
 
   await page.evaluate(() => {
     const api = window.__yaahTest!;
@@ -146,6 +161,18 @@ test("loads a saved session, replays history, and switches config options", asyn
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SetConfigOption"),
   );
   expect(configCall?.args).toEqual(["ws-old", "sess-old", "mode", "plan"]);
+
+  await page.getByLabel("search sessions").fill("zzz");
+  await expect(page.getByRole("button", { name: "Old chat", exact: true })).toHaveCount(0);
+  await page.getByLabel("search sessions").fill("old");
+  await expect(page.getByRole("button", { name: "Old chat", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Delete session Old chat" }).click();
+  await expect(page.getByRole("button", { name: "Old chat", exact: true })).toHaveCount(0);
+  const deleteCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SessionDelete"),
+  );
+  expect(deleteCall?.args).toEqual(["ws-old", "sess-old"]);
 });
 
 test("switches between workspaces and removes one", async ({ page }) => {

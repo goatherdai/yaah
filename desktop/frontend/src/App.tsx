@@ -7,6 +7,7 @@ import {
   PickWorkspaceDirectory,
   RemoveWorkspace,
   SessionCancel,
+  SessionDelete,
   SessionList,
   SessionLoad,
   SessionNew,
@@ -25,6 +26,7 @@ import {
   type ConversationState,
 } from "./lib/conversation/reducer";
 import { applyUIEvent } from "./lib/conversation/event-router";
+import { DiffView } from "./components/DiffView";
 
 const EVENT_PREFIX = "yaah:stream:";
 
@@ -39,18 +41,77 @@ function elicitationOptions(schema: unknown): string[] {
   return values.filter((value): value is string => typeof value === "string");
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function hasDiffContent(content: unknown[]): boolean {
+  return content.some((block) => isRecord(block) && block.type === "diff" && typeof block.path === "string");
+}
+
+function ToolContentBlock({ block }: { block: unknown }) {
+  if (isRecord(block) && block.type === "diff" && typeof block.path === "string") {
+    return (
+      <DiffView
+        path={block.path}
+        oldText={typeof block.oldText === "string" ? block.oldText : null}
+        newText={typeof block.newText === "string" ? block.newText : ""}
+      />
+    );
+  }
+  if (isRecord(block) && block.type === "content") {
+    const inner = block.content;
+    if (isRecord(inner) && inner.type === "text" && typeof inner.text === "string") {
+      return (
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-2 font-mono text-[11px] text-slate-400">
+          {inner.text}
+        </pre>
+      );
+    }
+  }
+  return (
+    <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-2 font-mono text-[11px] text-slate-400">
+      {JSON.stringify(block, null, 2)}
+    </pre>
+  );
+}
+
 function ToolCard({ item }: { item: Extract<ConversationItem, { kind: "tool" }> }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => hasDiffContent(item.content));
+  const autoOpened = useRef(false);
+  useEffect(() => {
+    if (!autoOpened.current && hasDiffContent(item.content)) {
+      autoOpened.current = true;
+      setOpen(true);
+    }
+  }, [item.content]);
+  const locations = item.locations.filter(
+    (loc): loc is { path: string; line?: number } => isRecord(loc) && typeof loc.path === "string",
+  );
   return (
     <div className="rounded-md border border-slate-800 bg-slate-900/60 p-3 text-sm">
       <button className="flex w-full items-center justify-between gap-2 text-left" onClick={() => setOpen((v) => !v)}>
         <span className="font-mono text-xs text-slate-200">{item.title}</span>
         <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-400">{item.status}</span>
       </button>
+      {locations.length > 0 && (
+        <div className="mt-1 space-y-0.5 font-mono text-[10px] text-slate-500">
+          {locations.map((loc, i) => (
+            <div key={i} className="truncate" title={loc.path}>
+              {loc.path}
+              {loc.line ? `:${loc.line}` : ""}
+            </div>
+          ))}
+        </div>
+      )}
       {open && (
-        <pre className="mt-2 overflow-x-auto rounded bg-slate-950 p-2 font-mono text-[11px] text-slate-400">
-          {JSON.stringify(item.content, null, 2)}
-        </pre>
+        <div className="mt-2 space-y-2">
+          {item.content.length === 0 ? (
+            <p className="text-xs text-slate-600">No output yet.</p>
+          ) : (
+            item.content.map((block, i) => <ToolContentBlock key={i} block={block} />)
+          )}
+        </div>
       )}
     </div>
   );
@@ -180,6 +241,7 @@ function App() {
   const [workspaces, setWorkspaces] = useState<WorkspaceInfo[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [sessionQuery, setSessionQuery] = useState("");
   const [conversation, setConversation] = useState<ConversationState>(initialConversationState);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -197,6 +259,7 @@ function App() {
     setActiveWorkspaceId(ws.id);
     activeSessionRef.current = null;
     setConversation({ ...initialConversationState });
+    setSessionQuery("");
     setBusy(false);
     try {
       await OpenWorkspace(ws.id, ws.path);
@@ -314,6 +377,21 @@ function App() {
     }
   };
 
+  const deleteSession = async (sessionId: string) => {
+    if (!activeWorkspace) return;
+    try {
+      await SessionDelete(activeWorkspace.id, sessionId);
+      if (conversation.sessionId === sessionId) {
+        activeSessionRef.current = null;
+        setConversation({ ...initialConversationState });
+        setBusy(false);
+      }
+      await refreshSessions(activeWorkspace.id, activeWorkspace.path);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
   const send = async () => {
     const sessionId = conversation.sessionId;
     const workspaceID = activeWorkspace?.id;
@@ -393,6 +471,14 @@ function App() {
     }
   };
 
+  const sessionFilter = sessionQuery.trim().toLowerCase();
+  const visibleSessions = sessions.filter(
+    (session) =>
+      !sessionFilter ||
+      (session.title ?? "").toLowerCase().includes(sessionFilter) ||
+      session.sessionId.toLowerCase().includes(sessionFilter),
+  );
+
   return (
     <div className="flex h-screen bg-slate-950 text-slate-200">
       <aside className="flex w-64 flex-col border-r border-slate-800 p-3">
@@ -444,20 +530,38 @@ function App() {
             >
               New session
             </button>
-            <div className="mt-3 flex-1 space-y-1 overflow-y-auto">
-              {sessions.map((session) => (
-                <button
+            <input
+              className="mt-3 w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+              placeholder="Search sessions…"
+              aria-label="search sessions"
+              value={sessionQuery}
+              onChange={(e) => setSessionQuery(e.target.value)}
+            />
+            <div className="mt-2 flex-1 space-y-1 overflow-y-auto">
+              {visibleSessions.map((session) => (
+                <div
                   key={session.sessionId}
-                  className={`block w-full truncate rounded px-2 py-1.5 text-left text-xs ${
+                  className={`flex items-center rounded text-xs ${
                     session.sessionId === conversation.sessionId
                       ? "bg-slate-800 text-slate-100"
                       : "text-slate-400 hover:bg-slate-900"
                   }`}
-                  onClick={() => openSession(session.sessionId)}
-                  title={session.title ?? session.sessionId}
                 >
-                  {session.title || session.sessionId}
-                </button>
+                  <button
+                    className="min-w-0 flex-1 truncate px-2 py-1.5 text-left"
+                    onClick={() => openSession(session.sessionId)}
+                    title={session.title ?? session.sessionId}
+                  >
+                    {session.title || session.sessionId}
+                  </button>
+                  <button
+                    className="px-2 py-1.5 text-slate-500 hover:text-rose-300"
+                    aria-label={`Delete session ${session.title ?? session.sessionId}`}
+                    onClick={() => void deleteSession(session.sessionId)}
+                  >
+                    ×
+                  </button>
+                </div>
               ))}
             </div>
           </>
