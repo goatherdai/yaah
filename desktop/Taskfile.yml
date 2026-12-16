@@ -37,9 +37,15 @@ tasks:
   lint:
     desc: Formatting, vet, and frontend type-check/build
     cmds:
-      - gofmt -l .
-      - go vet ./...
       - task: build:frontend
+      - |
+        out=$(gofmt -l .)
+        if [ -n "$out" ]; then
+          echo "gofmt needed:"
+          echo "$out"
+          exit 1
+        fi
+      - go vet ./...
 
   dev:
     desc: Frontend dev server (Vite on WAILS_VITE_PORT or 9245)

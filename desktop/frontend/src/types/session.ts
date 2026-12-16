@@ -17,7 +17,7 @@ export interface SessionStartResult {
 
 export interface PermissionOption {
   optionId: string;
-  label: string;
+  name: string;
   kind: "allow_once" | "allow_always" | "reject_once" | "reject_always";
 }
 

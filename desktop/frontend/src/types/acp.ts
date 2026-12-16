@@ -13,13 +13,21 @@ export interface ACPTextContent {
   text: string;
 }
 
+// ACP diff blocks carry flattened path/oldText/newText fields
+// (internal/acp/protocol.go UpdateContent), not a text body.
 export interface ACPDiffContent {
   type: "diff";
-  text: string;
-  oldText?: string;
+  path?: string;
+  oldText?: string | null;
+  newText?: string;
 }
 
-export type ACPContentBlock = ACPTextContent | ACPDiffContent | { type: string; [key: string]: unknown };
+export interface ACPUnknownContentBlock {
+  type: string;
+  [key: string]: unknown;
+}
+
+export type ACPContentBlock = ACPTextContent | ACPDiffContent;
 
 export interface ACPLocation {
   path: string;
@@ -70,5 +78,11 @@ export type ACPSessionUpdate =
   | { sessionUpdate: "usage_update"; used?: number; size?: number; _meta?: Record<string, unknown> }
   | { sessionUpdate: "available_commands_update"; availableCommands?: ACPAvailableCommand[] }
   | { sessionUpdate: "config_option_update"; configOptions?: ACPConfigOption[] }
-  | { sessionUpdate: "session_info_update"; title?: string; updatedAt?: string }
-  | { sessionUpdate: string; [key: string]: unknown };
+  | { sessionUpdate: "session_info_update"; title?: string; updatedAt?: string };
+
+// Unknown/future variants stay separate so narrowing on a known
+// sessionUpdate value still narrows the rest of the object.
+export interface ACPUnknownSessionUpdate {
+  sessionUpdate: string;
+  [key: string]: unknown;
+}
