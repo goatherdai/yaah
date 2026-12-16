@@ -174,7 +174,7 @@ function ElicitationModal({
 }
 
 function App() {
-  const [dir, setDir] = useState("");
+
   const [workspacePath, setWorkspacePath] = useState("");
   const [running, setRunning] = useState(false);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
@@ -225,16 +225,11 @@ function App() {
   const browse = async () => {
     try {
       const picked = await PickWorkspaceDirectory();
-      if (picked) {
-        setDir(picked);
-        await openWorkspacePath(picked);
-      }
+      if (picked) await openWorkspacePath(picked);
     } catch (e) {
       setError(String(e));
     }
   };
-
-  const openWorkspace = () => openWorkspacePath(dir);
 
   const newSession = async () => {
     if (!workspacePath) return;
@@ -350,28 +345,12 @@ function App() {
       <aside className="flex w-64 flex-col border-r border-slate-800 p-3">
         <h1 className="text-lg font-semibold tracking-tight">yaah</h1>
         {!running ? (
-          <div className="mt-3 space-y-2">
-            <div className="flex gap-2">
-              <input
-                className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm"
-                placeholder="/path/to/project"
-                value={dir}
-                onChange={(e) => setDir(e.target.value)}
-                aria-label="workspace directory"
-              />
-              <button
-                className="shrink-0 rounded-md border border-slate-700 px-2 py-1.5 text-xs font-medium hover:bg-slate-800"
-                onClick={browse}
-              >
-                Browse…
-              </button>
-            </div>
+          <div className="mt-3">
             <button
-              className="w-full rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-500 disabled:opacity-50"
-              onClick={openWorkspace}
-              disabled={!dir}
+              className="w-full rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-500"
+              onClick={browse}
             >
-              Open workspace
+              Choose workspace folder…
             </button>
           </div>
         ) : (

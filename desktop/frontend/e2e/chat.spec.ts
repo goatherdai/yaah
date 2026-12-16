@@ -46,7 +46,7 @@ async function installMock(page: Page, options: MockOptions = {}) {
 test("streams assistant text and tool cards, then answers permission and elicitation", async ({ page }) => {
   await page.goto("/");
   await installMock(page);
-  await page.getByRole("button", { name: "Browse…" }).click();
+  await page.getByRole("button", { name: "Choose workspace folder…" }).click();
   await expect(page.getByRole("button", { name: "New session" })).toBeVisible();
   const openCall = await page.evaluate(() =>
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.OpenWorkspace"),
@@ -151,8 +151,7 @@ test("loads a saved session, replays history, and switches config options", asyn
       },
     ],
   });
-  await page.getByLabel("workspace directory").fill("/tmp/ws");
-  await page.getByRole("button", { name: "Open workspace" }).click();
+  await page.getByRole("button", { name: "Choose workspace folder…" }).click();
   await page.getByRole("button", { name: "Old chat" }).click();
 
   await page.evaluate(() => {
