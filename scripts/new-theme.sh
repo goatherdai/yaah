@@ -219,6 +219,8 @@ contrast_report() {
   below "$PANE_INK" "$PANE" 4.5 "conversation text (PANE_INK on PANE)"
   below "$INK_MUTED" "$CANVAS" 3 "secondary text (INK_MUTED on CANVAS)"
   below "$INK_FAINT" "$CANVAS" 3 "faded chrome (INK_FAINT on CANVAS)"
+  below "$INK_MUTED" "$PANE" 3 "quotes in the conversation (INK_MUTED on PANE)"
+  below "$INK_FAINT" "$PANE" 3 "tool summary and result rows (INK_FAINT on PANE)"
   below "$ACCENT" "$CANVAS" 3 "accent on chrome"
   below "$ACCENT" "$PANE" 3 "headings and links in the conversation"
   below "$ACCENT_ALT" "$PANE" 3 "detail and code in the conversation"

@@ -111,6 +111,12 @@ accept the warning if the element is decorative.
 - **Light themes.** Set a light `PANE` and `CANVAS`, a dark `INK` and
   `PANE_INK`, and dark accents; the muted tiers blend toward the light surface
   on their own.
+- **`INK_FAINT` does more than separators.** It also paints the tool blocks'
+  summary and result rows, which sit on `PANE`, and the banner tagline, which
+  `banner.go` paints with the terminal's dim attribute *on top* of the colour.
+  A faint tier that passes 3:1 on `CANVAS` can still be unreadable in either
+  place; the script checks it on `PANE` too, and a pane lighter than the
+  canvas usually needs the tier set by hand rather than derived.
 - **Check the result in your terminal**, not only on paper: terminals differ
   in how they draw truecolour and how they render block glyphs.
 
