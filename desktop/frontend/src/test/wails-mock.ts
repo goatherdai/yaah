@@ -19,6 +19,7 @@ interface SeedOptions {
   storedSessions?: unknown[];
   storedMessages?: unknown[];
   traceRecords?: unknown[];
+  supervisionRecords?: unknown[];
   workflowGraph?: unknown;
   pickDir?: string;
 }
@@ -80,6 +81,10 @@ function installDefaultHandlers(seed: SeedOptions) {
   methods.set("main.DesktopBridge.ListStoredSessions", async () => seed.storedSessions ?? []);
   methods.set("main.DesktopBridge.StoredSessionMessages", async () => seed.storedMessages ?? []);
   methods.set("main.DesktopBridge.ListTraceRecords", async () => seed.traceRecords ?? []);
+  methods.set(
+    "main.DesktopBridge.ListSupervisionRecords",
+    async () => seed.supervisionRecords ?? [],
+  );
   methods.set(
     "main.DesktopBridge.LoadWorkflowGraph",
     async () => seed.workflowGraph ?? { name: "workflow", nodes: [], edges: [] },

@@ -48,13 +48,18 @@ import { SessionsPanel } from "./components/SessionsPanel";
 import { Markdown } from "./components/Markdown";
 import { TracesPanel } from "./components/TracesPanel";
 import { WorkflowPanel } from "./components/WorkflowPanel";
+import { SupervisionPanel } from "./components/SupervisionPanel";
 import { WorkflowPicker } from "./components/WorkflowPicker";
 import { TextPromptDialog } from "./components/TextPromptDialog";
 import {
   clampPanelWidth,
-  loadPanelLayout,
-  savePanelLayout,
+  getPanelLayout,
+  loadPanelLayouts,
+  savePanelLayouts,
+  setPanelLayout,
   type PanelId,
+  type PanelLayout,
+  type PanelLayoutMap,
 } from "./lib/panel-layout";
 import type { MCPServerInfo } from "./types/settings";
 import {
@@ -309,9 +314,7 @@ function App() {
   const [workflowQuery, setWorkflowQuery] = useState("");
   const [textPromptMode, setTextPromptMode] = useState<"steer" | "followup" | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [initialPanelLayout] = useState(() => loadPanelLayout());
-  const [activePanel, setActivePanel] = useState<PanelId | null>(initialPanelLayout.activePanel);
-  const [panelWidth, setPanelWidth] = useState(initialPanelLayout.width);
+  const [panelLayouts, setPanelLayouts] = useState<PanelLayoutMap>(() => loadPanelLayouts());
   const [mcpServers, setMcpServers] = useState<MCPServerInfo[]>([]);
   const [mcpError, setMcpError] = useState("");
   const [error, setError] = useState("");
@@ -321,6 +324,17 @@ function App() {
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const activeWorkspace = workspaces.find((ws) => ws.id === activeWorkspaceId) ?? null;
+  const panelScope = activeWorkspaceId ?? "";
+  const panelLayout = getPanelLayout(panelLayouts, panelScope);
+  const activePanel = panelLayout.activePanel;
+  const panelWidth = panelLayout.width;
+  const panelSide = panelLayout.side;
+  const updatePanelLayout = (patch: Partial<PanelLayout>) => {
+    setPanelLayouts((prev) => setPanelLayout(prev, panelScope, patch));
+  };
+  const togglePanel = (id: PanelId) => {
+    updatePanelLayout({ activePanel: activePanel === id ? null : id });
+  };
   const conversation = activeSessionId
     ? (conversations[activeSessionId] ?? { ...initialConversationState, sessionId: activeSessionId })
     : initialConversationState;
@@ -412,8 +426,8 @@ function App() {
   }, []);
 
   useEffect(() => {
-    savePanelLayout({ activePanel, width: panelWidth });
-  }, [activePanel, panelWidth]);
+    savePanelLayouts(panelLayouts);
+  }, [panelLayouts]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -653,7 +667,8 @@ function App() {
     const startX = e.clientX;
     const startWidth = panelWidth;
     const onMove = (ev: MouseEvent) => {
-      setPanelWidth(clampPanelWidth(startWidth + (startX - ev.clientX)));
+      const delta = panelSide === "left" ? ev.clientX - startX : startX - ev.clientX;
+      updatePanelLayout({ width: clampPanelWidth(startWidth + delta) });
     };
     const onUp = () => {
       window.removeEventListener("mousemove", onMove);
@@ -780,7 +795,7 @@ function App() {
       title: "Toggle Git panel",
       onSelect: () => {
         setPaletteOpen(false);
-        setActivePanel((panel) => (panel === "git" ? null : "git"));
+        togglePanel("git");
       },
     },
     {
@@ -788,7 +803,7 @@ function App() {
       title: "Toggle Files panel",
       onSelect: () => {
         setPaletteOpen(false);
-        setActivePanel((panel) => (panel === "files" ? null : "files"));
+        togglePanel("files");
       },
     },
     ...workspaces
@@ -923,7 +938,7 @@ function App() {
 
   return (
     <div className="flex h-screen bg-slate-950 text-slate-200">
-      <aside className="flex w-64 flex-col border-r border-slate-800 p-3">
+      <aside className="order-1 flex w-64 flex-col border-r border-slate-800 p-3">
         <h1 className="text-lg font-semibold tracking-tight">yaah</h1>
 
         <div className="mt-3 space-y-1">
@@ -1025,7 +1040,7 @@ function App() {
         )}
       </aside>
 
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className={`flex min-w-0 flex-1 flex-col ${panelSide === "left" ? "order-3" : "order-2"}`}>
         {conversation.configOptions.length > 0 && (
           <div className="flex flex-wrap gap-2 border-b border-slate-800 px-4 py-2">
             {conversation.configOptions.map((option) => (
@@ -1101,7 +1116,9 @@ function App() {
         </div>
       </main>
 
-      <aside className="flex border-l border-slate-800">
+      <aside
+        className={`flex ${panelSide === "left" ? "order-2 flex-row-reverse border-r" : "order-3 border-l"} border-slate-800`}
+      >
         {activePanel && (
           <div
             role="separator"
@@ -1111,13 +1128,17 @@ function App() {
             onMouseDown={startPanelResize}
           />
         )}
-        <div className="flex w-11 flex-col items-center gap-1 border-r border-slate-800 p-1">
+        <div
+          className={`flex w-11 flex-col items-center gap-1 p-1 ${
+            panelSide === "left" ? "border-l border-slate-800" : "border-r border-slate-800"
+          }`}
+        >
           <button
             className={`w-full rounded py-1.5 text-[10px] ${
               activePanel === "git" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
             }`}
             aria-label="Toggle git panel"
-            onClick={() => setActivePanel((panel) => (panel === "git" ? null : "git"))}
+            onClick={() => togglePanel("git")}
           >
             Git
           </button>
@@ -1126,7 +1147,7 @@ function App() {
               activePanel === "files" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
             }`}
             aria-label="Toggle files panel"
-            onClick={() => setActivePanel((panel) => (panel === "files" ? null : "files"))}
+            onClick={() => togglePanel("files")}
           >
             Files
           </button>
@@ -1135,7 +1156,7 @@ function App() {
               activePanel === "terminal" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
             }`}
             aria-label="Toggle terminal panel"
-            onClick={() => setActivePanel((panel) => (panel === "terminal" ? null : "terminal"))}
+            onClick={() => togglePanel("terminal")}
           >
             Term
           </button>
@@ -1144,7 +1165,7 @@ function App() {
               activePanel === "browser" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
             }`}
             aria-label="Toggle browser panel"
-            onClick={() => setActivePanel((panel) => (panel === "browser" ? null : "browser"))}
+            onClick={() => togglePanel("browser")}
           >
             Web
           </button>
@@ -1153,7 +1174,7 @@ function App() {
               activePanel === "sessions" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
             }`}
             aria-label="Toggle sessions panel"
-            onClick={() => setActivePanel((panel) => (panel === "sessions" ? null : "sessions"))}
+            onClick={() => togglePanel("sessions")}
           >
             Hist
           </button>
@@ -1162,7 +1183,7 @@ function App() {
               activePanel === "traces" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
             }`}
             aria-label="Toggle traces panel"
-            onClick={() => setActivePanel((panel) => (panel === "traces" ? null : "traces"))}
+            onClick={() => togglePanel("traces")}
           >
             Trace
           </button>
@@ -1171,9 +1192,26 @@ function App() {
               activePanel === "workflows" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
             }`}
             aria-label="Toggle workflow graph panel"
-            onClick={() => setActivePanel((panel) => (panel === "workflows" ? null : "workflows"))}
+            onClick={() => togglePanel("workflows")}
           >
             DAG
+          </button>
+          <button
+            className={`w-full rounded py-1.5 text-[10px] ${
+              activePanel === "supervision" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
+            }`}
+            aria-label="Toggle supervision panel"
+            onClick={() => togglePanel("supervision")}
+          >
+            Sup
+          </button>
+          <button
+            className="mt-auto w-full rounded py-1.5 text-[10px] text-slate-500 hover:bg-slate-900"
+            aria-label={panelSide === "left" ? "Dock panel right" : "Dock panel left"}
+            title={panelSide === "left" ? "Dock panel on right" : "Dock panel on left"}
+            onClick={() => updatePanelLayout({ side: panelSide === "left" ? "right" : "left" })}
+          >
+            {panelSide === "left" ? "⇥" : "⇤"}
           </button>
         </div>
         {activePanel && (
@@ -1192,8 +1230,10 @@ function App() {
               <SessionsPanel cwd={activeWorkspace.path} />
             ) : activePanel === "traces" ? (
               <TracesPanel />
-            ) : (
+            ) : activePanel === "workflows" ? (
               <WorkflowPanel workflows={workflows} />
+            ) : (
+              <SupervisionPanel />
             )}
           </div>
         )}

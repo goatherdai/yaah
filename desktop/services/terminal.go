@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sync"
 )
 
@@ -12,18 +13,23 @@ type terminalHandle interface {
 	Close() error
 }
 
+type terminalEntry struct {
+	handle terminalHandle
+	cwd    string
+}
+
 // TerminalService owns PTY-backed shells keyed by an opaque terminal id.
 type TerminalService struct {
 	mu     sync.Mutex
 	nextID int
-	terms  map[string]terminalHandle
+	terms  map[string]terminalEntry
 	onData func(id, data string)
 	onExit func(id string, code int)
 }
 
 func NewTerminalService(onData func(id, data string), onExit func(id string, code int)) *TerminalService {
 	return &TerminalService{
-		terms:  make(map[string]terminalHandle),
+		terms:  make(map[string]terminalEntry),
 		onData: onData,
 		onExit: onExit,
 	}
@@ -60,19 +66,19 @@ func (s *TerminalService) Create(cwd string, cols, rows int) (string, error) {
 		return "", err
 	}
 	s.mu.Lock()
-	s.terms[id] = handle
+	s.terms[id] = terminalEntry{handle: handle, cwd: filepath.Clean(cwd)}
 	s.mu.Unlock()
 	return id, nil
 }
 
 func (s *TerminalService) get(id string) (terminalHandle, error) {
 	s.mu.Lock()
-	handle := s.terms[id]
+	entry, ok := s.terms[id]
 	s.mu.Unlock()
-	if handle == nil {
+	if !ok || entry.handle == nil {
 		return nil, fmt.Errorf("unknown terminal %q", id)
 	}
-	return handle, nil
+	return entry.handle, nil
 }
 
 func (s *TerminalService) Write(id, data string) error {
@@ -96,20 +102,42 @@ func (s *TerminalService) Resize(id string, cols, rows int) error {
 
 func (s *TerminalService) Close(id string) error {
 	s.mu.Lock()
-	handle := s.terms[id]
+	entry, ok := s.terms[id]
 	delete(s.terms, id)
 	s.mu.Unlock()
-	if handle == nil {
+	if !ok || entry.handle == nil {
 		return nil
 	}
-	return handle.Close()
+	return entry.handle.Close()
+}
+
+// CloseForWorkspace closes every terminal whose cwd is inside the given
+// workspace directory. Called when a workspace closes or is removed.
+func (s *TerminalService) CloseForWorkspace(dir string) {
+	if dir == "" {
+		return
+	}
+	root := filepath.Clean(dir)
+	var ids []string
+	s.mu.Lock()
+	for id, entry := range s.terms {
+		if entry.cwd == root {
+			ids = append(ids, id)
+		}
+	}
+	s.mu.Unlock()
+	for _, id := range ids {
+		_ = s.Close(id)
+	}
 }
 
 func (s *TerminalService) CloseAll() {
 	s.mu.Lock()
 	handles := make([]terminalHandle, 0, len(s.terms))
-	for id, handle := range s.terms {
-		handles = append(handles, handle)
+	for id, entry := range s.terms {
+		if entry.handle != nil {
+			handles = append(handles, entry.handle)
+		}
 		delete(s.terms, id)
 	}
 	s.mu.Unlock()

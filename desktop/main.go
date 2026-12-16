@@ -75,8 +75,17 @@ func (b *DesktopBridge) OpenWorkspace(workspaceID, dir string) error {
 	return b.svc.Start(b.ctx, workspaceID, expanded, bin)
 }
 
-// CloseWorkspace gracefully stops the workspace's sidecar.
+// CloseWorkspace gracefully stops the workspace's sidecar and closes any
+// terminal processes opened for that workspace.
 func (b *DesktopBridge) CloseWorkspace(workspaceID string) error {
+	if b.terms != nil {
+		for _, ws := range b.registry.List() {
+			if ws.ID == workspaceID {
+				b.terms.CloseForWorkspace(ws.Path)
+				break
+			}
+		}
+	}
 	return b.svc.Stop(workspaceID)
 }
 
@@ -98,9 +107,7 @@ func (b *DesktopBridge) AddWorkspace(dir string) (services.Workspace, error) {
 // RemoveWorkspace stops any live sidecar for the workspace and removes it
 // from the registry.
 func (b *DesktopBridge) RemoveWorkspace(workspaceID string) error {
-	if b.svc.Running(workspaceID) {
-		_ = b.svc.Stop(workspaceID)
-	}
+	_ = b.CloseWorkspace(workspaceID)
 	return b.registry.Remove(workspaceID)
 }
 
@@ -244,6 +251,14 @@ func (b *DesktopBridge) ListTraceRecords(limit int) ([]services.TraceRecord, err
 		return nil, err
 	}
 	return services.ListTraceRecords(path, limit)
+}
+
+func (b *DesktopBridge) ListSupervisionRecords(limit int) ([]services.TraceRecord, error) {
+	path, err := services.DefaultTraceDBPath()
+	if err != nil {
+		return nil, err
+	}
+	return services.ListSupervisionRecords(path, limit)
 }
 
 func (b *DesktopBridge) OpenExternalURL(raw string) error {

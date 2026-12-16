@@ -3,6 +3,7 @@
 package services
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -55,5 +56,29 @@ func TestTerminalServiceCreateWriteOutputClose(t *testing.T) {
 	}
 	if err := svc.Write(id, "x"); err == nil {
 		t.Fatal("Write after Close succeeded, want error")
+	}
+}
+
+func TestTerminalServiceCloseForWorkspace(t *testing.T) {
+	t.Setenv("SHELL", "/bin/sh")
+	svc := NewTerminalService(nil, nil)
+	t.Cleanup(svc.CloseAll)
+
+	dirA := t.TempDir()
+	dirB := t.TempDir()
+	idA, err := svc.Create(filepath.Join(dirA, "."), 80, 24)
+	if err != nil {
+		t.Fatalf("Create A: %v", err)
+	}
+	idB, err := svc.Create(dirB, 80, 24)
+	if err != nil {
+		t.Fatalf("Create B: %v", err)
+	}
+	svc.CloseForWorkspace(dirA)
+	if err := svc.Write(idA, "x"); err == nil {
+		t.Fatal("Write to workspace A terminal succeeded after CloseForWorkspace")
+	}
+	if err := svc.Write(idB, "echo still_alive\n"); err != nil {
+		t.Fatalf("Write to workspace B terminal failed: %v", err)
 	}
 }

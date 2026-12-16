@@ -14,6 +14,7 @@ interface MockOptions {
   storedSessions?: unknown[];
   storedMessages?: unknown[];
   traceRecords?: unknown[];
+  supervisionRecords?: unknown[];
   workflowGraph?: unknown;
   pickDir?: string;
 }
@@ -670,4 +671,78 @@ test("workflow panel renders a workflow DAG from the loaded graph", async ({ pag
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.LoadWorkflowGraph"),
   );
   expect(call?.args).toEqual(["/mock/old/workflows/fix-bug.yaml"]);
+});
+
+test("panel layout is scoped per workspace and panels can dock left", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [
+      { id: "ws-old", name: "old", path: "/mock/old" },
+      { id: "ws-new", name: "new", path: "/mock/new" },
+    ],
+    sessions: [],
+    files: ["a.ts"],
+  });
+  await page.getByLabel("Toggle files panel").click();
+  await expect(page.getByTestId("tool-panel")).toBeVisible();
+
+  await page.getByTitle("/mock/new").click();
+  await expect(page.getByTestId("tool-panel")).toHaveCount(0);
+
+  await page.getByTitle("/mock/old").click();
+  await expect(page.getByLabel("Filter files")).toBeVisible();
+
+  const textareaBox = await page.locator("textarea").boundingBox();
+  const panelBefore = await page.getByTestId("tool-panel").boundingBox();
+  expect(panelBefore!.x).toBeGreaterThan(textareaBox!.x);
+  await page.getByLabel("Dock panel left").click();
+  const panelAfter = await page.getByTestId("tool-panel").boundingBox();
+  expect(panelAfter!.x).toBeLessThan(textareaBox!.x);
+  await expect(page.getByLabel("Dock panel right")).toBeVisible();
+
+  await page.reload();
+  const panelReloaded = await page.getByTestId("tool-panel").boundingBox();
+  expect(panelReloaded!.x).toBeLessThan((await page.locator("textarea").boundingBox())!.x);
+});
+
+test("supervision panel lists supervision trace records", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [],
+    supervisionRecords: [
+      {
+        recordId: "sup-1",
+        schemaRef: "yaah.supervision.intervention.v1",
+        mode: "capture",
+        committedAt: "2026-12-16T10:00:00Z",
+        body: '{"rule":"high_error_rate"}',
+      },
+    ],
+  });
+  await page.getByLabel("Toggle supervision panel").click();
+  await expect(page.getByText("yaah.supervision.intervention.v1")).toBeVisible();
+  const call = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListSupervisionRecords"),
+  );
+  expect(call?.args).toEqual([100]);
+  await page.getByTitle("sup-1").click();
+  await expect(page.getByText('"rule": "high_error_rate"')).toBeVisible();
+});
+
+test("closing a workspace closes its terminals", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [
+      { id: "ws-old", name: "old", path: "/mock/old" },
+      { id: "ws-new", name: "new", path: "/mock/new" },
+    ],
+    sessions: [],
+  });
+  await page.getByLabel("Toggle terminal panel").click();
+  await page.getByLabel("Remove workspace old").click();
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalClose"),
+      ),
+    )
+    .toBe(true);
 });

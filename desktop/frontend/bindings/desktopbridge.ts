@@ -113,6 +113,10 @@ export function ListTraceRecords(limit: number): Promise<TraceRecord[]> {
   return Call.ByName("main.DesktopBridge.ListTraceRecords", limit);
 }
 
+export function ListSupervisionRecords(limit: number): Promise<TraceRecord[]> {
+  return Call.ByName("main.DesktopBridge.ListSupervisionRecords", limit);
+}
+
 export function OpenExternalURL(url: string): Promise<void> {
   return Call.ByName("main.DesktopBridge.OpenExternalURL", url);
 }

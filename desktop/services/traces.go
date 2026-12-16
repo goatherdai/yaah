@@ -31,6 +31,18 @@ func DefaultTraceDBPath() (string, error) {
 // missing database or an uninitialized database (no records table yet)
 // yields an empty list rather than an error.
 func ListTraceRecords(dbPath string, limit int) ([]TraceRecord, error) {
+	return queryTraceRecords(dbPath, limit, "")
+}
+
+// ListSupervisionRecords reads recent supervision-related trace records:
+// yaah's intervention/deny facts and the kernel's supervisor firings.
+func ListSupervisionRecords(dbPath string, limit int) ([]TraceRecord, error) {
+	return queryTraceRecords(dbPath, limit, `WHERE r.schema_ref LIKE 'yaah.supervision.%'
+		OR r.schema_ref LIKE 'yaah.supervisor.%'
+		OR r.schema_ref LIKE 'goatherd.supervisor.%'`)
+}
+
+func queryTraceRecords(dbPath string, limit int, where string) ([]TraceRecord, error) {
 	if limit <= 0 {
 		limit = 100
 	}
@@ -43,7 +55,7 @@ func ListTraceRecords(dbPath string, limit int) ([]TraceRecord, error) {
 	}
 	defer db.Close()
 	rows, err := db.Query(`SELECT r.record_id, r.schema_ref, r.mode, COALESCE(ai.committed_at, ''), r.body_json
-		FROM records r LEFT JOIN append_intents ai ON ai.append_intent_id = r.append_intent_id
+		FROM records r LEFT JOIN append_intents ai ON ai.append_intent_id = r.append_intent_id `+where+`
 		ORDER BY ai.committed_at DESC LIMIT ?`, limit)
 	if err != nil {
 		if strings.Contains(err.Error(), "no such table") {
