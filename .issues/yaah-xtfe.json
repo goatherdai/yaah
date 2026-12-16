@@ -1,0 +1,32 @@
+{
+  "id": "yaah-xtfe",
+  "title": "Desktop: productization — onboarding, notifications, packaging, updater (Phase 4)",
+  "description": "Phase 4. Onboarding wizard (binary check, authenticate + authMethods login, folder picker, feature tour); OS notifications on turn completion and needs-attention with always/unfocused/never settings; updater decision from yaah-gtka.4 (Wails built-in vs go-selfupdate, engine updates via yaah update, stop sidecars first on Windows); packaging with wails3 build for macOS arm64 and Intel, Windows and Linux (.app/.dmg, .msi, .deb/AppImage), signing and notarization, release workflow artifacts; a11y, keyboard navigation, OS theme following; update docs/acp.md consumer list, desktop/README.md and AGENTS.md consumer table. Today no desktop packaging exists at all.",
+  "acceptance_criteria": "A signed, auto-updating build installs on macOS and Windows and launches without YAAH_BIN (resolved beside the app or on PATH); onboarding completes on a fresh machine; notifications respect settings; release CI emits desktop artifacts alongside the CLI.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "story",
+  "created_at": "2026-12-16T16:17:59.280759000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-16T16:17:59.280759000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-12-16T16:17:59.280759000Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-gtka",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-16T16:17:59.280759000Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-h50d",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-12-16T16:17:59.280759000Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-8ukb",
+      "type": "blocks"
+    }
+  ]
+}
