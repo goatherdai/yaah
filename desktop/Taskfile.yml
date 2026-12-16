@@ -1,0 +1,53 @@
+version: '3'
+
+# Cross-platform task entry points for the yaah desktop module. Run from this
+# directory; the frontend must be built before any Go command because main.go
+# embeds frontend/dist.
+
+tasks:
+  build:frontend:
+    desc: Build the Vite/React frontend (also type-checks via tsc)
+    dir: frontend
+    cmds:
+      - npm run build
+
+  build:go:
+    desc: Build the desktop module with both Linux webkit backends
+    cmds:
+      - go build ./...
+      - go build -tags gtk3 ./...
+
+  build:all:
+    desc: Frontend then Go builds
+    cmds:
+      - task: build:frontend
+      - task: build:go
+
+  test:go:
+    desc: Desktop module unit tests
+    cmds:
+      - go test -shuffle=on ./...
+
+  test:ui:
+    desc: Frontend unit tests
+    dir: frontend
+    cmds:
+      - npm run test:ui
+
+  lint:
+    desc: Formatting, vet, and frontend type-check/build
+    cmds:
+      - gofmt -l .
+      - go vet ./...
+      - task: build:frontend
+
+  dev:
+    desc: Frontend dev server (Vite on WAILS_VITE_PORT or 9245)
+    dir: frontend
+    cmds:
+      - npm run dev
+
+  run:
+    desc: Run the desktop shell against the local yaah binary
+    cmds:
+      - go run .

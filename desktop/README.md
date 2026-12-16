@@ -34,6 +34,14 @@ Wails v3 defaults to the GTK4 backend (`webkitgtk-6.0`); `-tags gtk3`
 selects the GTK3 backend for systems that only ship `webkit2gtk-4.1`.
 macOS and Windows need no tags (native WebKit / WebView2).
 
+## Tasks
+
+`Taskfile.yml` wraps the common commands: `task build:frontend`,
+`task build:go`, `task build:all`, `task test:go`, `task test:ui`,
+`task lint`, `task dev`, and `task run`. The binding contract test in
+`main_test.go` keeps the hand-written `frontend/bindings/desktopbridge.ts`
+in sync with `DesktopBridge` until the wails3 generator is available.
+
 ## Run
 
 ```bash

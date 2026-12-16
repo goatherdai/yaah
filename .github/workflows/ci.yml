@@ -91,6 +91,10 @@ jobs:
           npm ci
           npm run build
 
+      - name: frontend unit tests
+        working-directory: desktop/frontend
+        run: npm run test:ui
+
       - name: go vet
         working-directory: desktop
         run: go vet ./...
