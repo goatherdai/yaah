@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Events } from "@wailsio/runtime";
 import {
   AddWorkspace,
+  ListWorkflows,
   ListWorkspaces,
   OpenWorkspace,
   PickWorkspaceDirectory,
@@ -16,7 +17,12 @@ import {
   RespondElicitation,
   RespondPermission,
 } from "../bindings/desktopbridge";
-import type { ACPConfigOption, ACPUIEvent } from "./types/acp";
+import type {
+  ACPAvailableCommand,
+  ACPConfigOption,
+  ACPUIEvent,
+  ACPWorkflowInfo,
+} from "./types/acp";
 import type { PermissionOption, SessionSummary } from "./types/session";
 import type { WorkspaceInfo } from "./types/workspace";
 import {
@@ -27,6 +33,7 @@ import {
 } from "./lib/conversation/reducer";
 import { applyUIEvent } from "./lib/conversation/event-router";
 import { DiffView } from "./components/DiffView";
+import { CommandPalette } from "./components/CommandPalette";
 import {
   clearSessionMeta,
   groupSessions,
@@ -272,6 +279,9 @@ function App() {
   const [busySessions, setBusySessions] = useState<Record<string, boolean>>({});
   const [unreadSessions, setUnreadSessions] = useState<Record<string, boolean>>({});
   const [input, setInput] = useState("");
+  const [workflows, setWorkflows] = useState<ACPWorkflowInfo[]>([]);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteQuery, setPaletteQuery] = useState("");
   const [error, setError] = useState("");
   const activeSessionRef = useRef<string | null>(null);
   const activeWorkspaceRef = useRef<string | null>(null);
@@ -310,11 +320,16 @@ function App() {
     setRenamingId(null);
     try {
       await OpenWorkspace(ws.id, ws.path);
-      const result = await SessionList(ws.id, ws.path, "");
+      const [result, workflowResult] = await Promise.all([
+        SessionList(ws.id, ws.path, ""),
+        ListWorkflows(ws.id, ws.path).catch(() => ({ workflows: [] })),
+      ]);
       setSessions(result.sessions ?? []);
+      setWorkflows(workflowResult.workflows ?? []);
     } catch (e) {
       setError(String(e));
       setSessions([]);
+      setWorkflows([]);
     }
   };
 
@@ -343,6 +358,20 @@ function App() {
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [conversation.items]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteQuery("");
+        setPaletteOpen((open) => !open);
+      } else if (e.key === "Escape") {
+        setPaletteOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     if (bootstrappedRef.current) return;
@@ -561,6 +590,21 @@ function App() {
     }
   };
 
+  const openPalette = () => {
+    setPaletteQuery("");
+    setPaletteOpen(true);
+  };
+
+  const selectCommand = (command: ACPAvailableCommand) => {
+    setInput(`/${command.name}${command.input?.hint ? " " : ""}`);
+    setPaletteOpen(false);
+  };
+
+  const selectWorkflow = (workflow: ACPWorkflowInfo) => {
+    setInput(`Run the workflow "${workflow.name}".`);
+    setPaletteOpen(false);
+  };
+
   const applySessionMeta = (sessionId: string, patch: Partial<SessionMeta>) => {
     setSessionMeta((prev) => {
       const next = updateSessionMeta(prev, sessionId, patch);
@@ -729,6 +773,13 @@ function App() {
             >
               New session
             </button>
+            <button
+              className="mt-1 w-full rounded-md border border-slate-700 px-3 py-1.5 text-xs font-medium hover:bg-slate-800"
+              onClick={openPalette}
+              aria-label="Open command palette"
+            >
+              Commands ⌘K
+            </button>
             <input
               className="mt-3 w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
               placeholder="Search sessions…"
@@ -850,6 +901,17 @@ function App() {
           options={elicitationOptions(conversation.elicitation.schema)}
           onAnswer={answerElicitation}
           onCancel={cancelElicitation}
+        />
+      )}
+      {paletteOpen && (
+        <CommandPalette
+          commands={conversation.availableCommands ?? []}
+          workflows={workflows}
+          query={paletteQuery}
+          onQueryChange={setPaletteQuery}
+          onSelectCommand={selectCommand}
+          onSelectWorkflow={selectWorkflow}
+          onClose={() => setPaletteOpen(false)}
         />
       )}
     </div>

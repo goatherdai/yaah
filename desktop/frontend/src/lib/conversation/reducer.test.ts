@@ -87,6 +87,21 @@ describe("conversationReducer", () => {
     expect(state.configOptions[0]?.currentValue).toBe("build");
   });
 
+  it("stores the advertised command palette entries", () => {
+    const state = conversationReducer(initialConversationState, {
+      type: "session_update",
+      update: {
+        sessionUpdate: "available_commands_update",
+        availableCommands: [
+          { name: "skill-one", description: "Does one", input: { hint: "query" } },
+        ],
+      },
+    });
+    expect(state.availableCommands).toEqual([
+      { name: "skill-one", description: "Does one", input: { hint: "query" } },
+    ]);
+  });
+
   it("replays user and assistant history on session load", () => {
     let state = conversationReducer(initialConversationState, {
       type: "session_reset",

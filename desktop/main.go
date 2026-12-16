@@ -193,6 +193,13 @@ func rawRequestID(id string) json.RawMessage {
 	return raw
 }
 
+func (b *DesktopBridge) ListWorkflows(workspaceID, cwd string) (services.WorkflowListResult, error) {
+	if b.ctx == nil {
+		return services.WorkflowListResult{}, errNotStarted
+	}
+	return b.acp.WorkflowList(b.ctx, workspaceID, cwd)
+}
+
 func (b *DesktopBridge) RespondPermission(workspaceID, requestID, optionID string) error {
 	return b.acp.RespondPermission(workspaceID, rawRequestID(requestID), optionID)
 }

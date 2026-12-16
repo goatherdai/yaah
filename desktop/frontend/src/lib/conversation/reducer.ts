@@ -1,4 +1,5 @@
 import type {
+  ACPAvailableCommand,
   ACPConfigOption,
   ACPContentBlock,
   ACPPlanEntry,
@@ -60,6 +61,7 @@ export interface ConversationState {
   nextId: number;
   streamingAssistantId: string | null;
   configOptions: ACPConfigOption[];
+  availableCommands: ACPAvailableCommand[];
   permission: PendingPermission | null;
   elicitation: PendingElicitation | null;
   usage: { used?: number; size?: number } | null;
@@ -73,6 +75,7 @@ export const initialConversationState: ConversationState = {
   nextId: 1,
   streamingAssistantId: null,
   configOptions: [],
+  availableCommands: [],
   permission: null,
   elicitation: null,
   usage: null,
@@ -218,6 +221,10 @@ function applyUpdate(
     case "config_option_update": {
       const options = (update as { configOptions?: ACPConfigOption[] }).configOptions ?? [];
       return { ...state, configOptions: options };
+    }
+    case "available_commands_update": {
+      const commands = (update as { availableCommands?: ACPAvailableCommand[] }).availableCommands ?? [];
+      return { ...state, availableCommands: commands };
     }
     default:
       return state;

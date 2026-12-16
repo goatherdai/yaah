@@ -50,6 +50,15 @@ export interface ACPAvailableCommand {
   input?: { hint?: string };
 }
 
+export interface ACPWorkflowInfo {
+  name: string;
+  path: string;
+}
+
+export interface ACPWorkflowListResult {
+  workflows: ACPWorkflowInfo[];
+}
+
 export interface ACPPlanEntry {
   content: string;
   status?: string;

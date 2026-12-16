@@ -4,6 +4,7 @@ interface MockOptions {
   sessions?: Array<{ sessionId: string; title?: string }>;
   configOptions?: unknown[];
   workspaces?: Array<{ id: string; name: string; path: string }>;
+  workflows?: Array<{ name: string; path: string }>;
   pickDir?: string;
 }
 
@@ -301,4 +302,46 @@ test("renders replayed tool output and falls back to raw input", async ({ page }
   await expect(page.getByText("replayed tool output")).toBeVisible();
   await page.getByText("read", { exact: true }).click();
   await expect(page.getByText("/tmp/x")).toBeVisible();
+});
+
+test("command palette lists skills and workflows and inserts into the composer", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+    workflows: [{ name: "review", path: "/mock/workflows/review.yaml" }],
+  });
+  await page.getByTitle("Chat A").click();
+  await page.evaluate(() => {
+    window.__yaahTest!.emit("yaah:stream:ws-old", {
+      type: "session_update",
+      workspaceId: "ws-old",
+      sessionId: "sess-a",
+      update: {
+        sessionUpdate: "available_commands_update",
+        availableCommands: [
+          { name: "skill-one", description: "Does one", input: { hint: "query" } },
+        ],
+      },
+    });
+  });
+  const workflowCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListWorkflows"),
+  );
+  expect(workflowCall?.args).toEqual(["ws-old", "/mock/old"]);
+
+  await page.getByLabel("Open command palette").click();
+  await expect(page.getByLabel("palette search")).toBeVisible();
+  await expect(page.getByText("/skill-one")).toBeVisible();
+  await expect(page.getByText("review", { exact: true })).toBeVisible();
+
+  await page.getByLabel("palette search").fill("rev");
+  await expect(page.getByText("/skill-one")).toHaveCount(0);
+  await page.getByRole("button", { name: /review/ }).click();
+  await expect(page.getByLabel("palette search")).toHaveCount(0);
+  await expect(page.locator("textarea")).toHaveValue('Run the workflow "review".');
+
+  await page.getByLabel("Open command palette").click();
+  await page.getByLabel("palette search").fill("skill");
+  await page.getByRole("button", { name: /skill-one/ }).click();
+  await expect(page.locator("textarea")).toHaveValue("/skill-one ");
 });
