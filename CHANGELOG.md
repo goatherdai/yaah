@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.276.0](https://github.com/goatherdai/yaah/compare/v0.275.0...v0.276.0) (2026-12-16)
+
+
+### Features
+
+* **desktop:** diff rendering and session search/delete ([#1097](https://github.com/goatherdai/yaah/issues/1097)) ([8bab6dd](https://github.com/goatherdai/yaah/commit/8bab6dda896032a4134297dfc9ab1b37d8a8ba2f))
+
 ## [0.275.0](https://github.com/goatherdai/yaah/compare/v0.274.0...v0.275.0) (2026-12-16)
 
 
