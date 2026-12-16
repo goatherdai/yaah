@@ -649,6 +649,15 @@ func (s *Server) dispatch(
 		case "workflow/list":
 			s.handleWorkflowList(msg, respOK, respErr)
 
+		case "session/compact":
+			s.handleSessionCompact(msg, respOK, respErr)
+
+		case "session/steer":
+			s.handleSessionSteer(msg, respOK, respErr)
+
+		case "session/followup":
+			s.handleSessionFollowup(msg, respOK, respErr)
+
 		default:
 			respErr(msg.ID, jsonrpc.CodeMethodNotFound, "method not found: "+msg.Method)
 		}

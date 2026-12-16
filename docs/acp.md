@@ -65,6 +65,9 @@ sub-agents, and prompts all resolve against it.
 | `session/update` | supported | variants below |
 | `session/request_permission` | supported | tool approvals delegated to the client; all four option kinds (`allow_once`/`allow_always`/`reject_once`/`reject_always`) are offered, and an always-decision is remembered for the rest of the session — an `allow_always` also persists project-scoped for later sessions, except for credential-shaped targets (see [Approvals and questions](#approvals-and-questions)) |
 | `workflow/list` | supported (yaah extension) | discovered workflow documents for a client's picker; advertised only when wired, and read-only by design — running one goes through the `workflow_run` tool (see [Workflows](#workflows-yaah-extension)) |
+| `session/compact` | supported (yaah extension) | triggers context compaction (the ACP counterpart of `:compact`); busy error while a turn is running |
+| `session/steer` | supported (yaah extension) | injects guidance into the running turn (`{sessionId, text}`); requires an in-flight turn (busy error otherwise) |
+| `session/followup` | supported (yaah extension) | queues a follow-up message for after the running turn (`{sessionId, text}`); requires an in-flight turn |
 
 `session/update` variants: `agent_message_chunk`, `agent_thought_chunk`,
 `tool_call`, `tool_call_update`, `plan`, `usage_update`,
