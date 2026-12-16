@@ -2,8 +2,17 @@
 // The wails3 CLI's generator is not available on this dev box (its GTK4
 // backend needs webkitgtk-6.0); Call.ByName keeps the same wire contract
 // the generated bindings use, and these can be replaced by generated code
-// once the toolchain lands (epic yaah-gtka).
+// once the toolchain lands (epic yaah-gtka). main_test.go enforces parity
+// between these bindings and the Go DesktopBridge methods.
 import { Call } from "@wailsio/runtime";
+import type { ACPConfigOption } from "../src/types/acp";
+import type {
+  SessionListResult,
+  SessionNewResult,
+  SessionLoadResult,
+  PromptResult,
+} from "../src/types/session";
+import type { WorkspaceInfo } from "../src/types/workspace";
 
 export function OpenWorkspace(workspaceID: string, dir: string): Promise<void> {
   return Call.ByName("main.DesktopBridge.OpenWorkspace", workspaceID, dir);
@@ -15,4 +24,74 @@ export function CloseWorkspace(workspaceID: string): Promise<void> {
 
 export function WorkspaceRunning(workspaceID: string): Promise<boolean> {
   return Call.ByName("main.DesktopBridge.WorkspaceRunning", workspaceID);
+}
+
+export function PickWorkspaceDirectory(): Promise<string> {
+  return Call.ByName("main.DesktopBridge.PickWorkspaceDirectory");
+}
+
+export function ListWorkspaces(): Promise<WorkspaceInfo[]> {
+  return Call.ByName("main.DesktopBridge.ListWorkspaces");
+}
+
+export function AddWorkspace(dir: string): Promise<WorkspaceInfo> {
+  return Call.ByName("main.DesktopBridge.AddWorkspace", dir);
+}
+
+export function RemoveWorkspace(workspaceID: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.RemoveWorkspace", workspaceID);
+}
+
+export function SessionList(workspaceID: string, cwd: string, cursor: string): Promise<SessionListResult> {
+  return Call.ByName("main.DesktopBridge.SessionList", workspaceID, cwd, cursor);
+}
+
+export function SessionNew(workspaceID: string, cwd: string): Promise<SessionNewResult> {
+  return Call.ByName("main.DesktopBridge.SessionNew", workspaceID, cwd);
+}
+
+export function SessionLoad(workspaceID: string, sessionID: string, cwd: string): Promise<SessionLoadResult> {
+  return Call.ByName("main.DesktopBridge.SessionLoad", workspaceID, sessionID, cwd);
+}
+
+export function SessionResume(workspaceID: string, sessionID: string, cwd: string): Promise<SessionLoadResult> {
+  return Call.ByName("main.DesktopBridge.SessionResume", workspaceID, sessionID, cwd);
+}
+
+export function SessionPrompt(workspaceID: string, sessionID: string, text: string): Promise<PromptResult> {
+  return Call.ByName("main.DesktopBridge.SessionPrompt", workspaceID, sessionID, text);
+}
+
+export function SessionCancel(workspaceID: string, sessionID: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.SessionCancel", workspaceID, sessionID);
+}
+
+export function SessionClose(workspaceID: string, sessionID: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.SessionClose", workspaceID, sessionID);
+}
+
+export function SessionDelete(workspaceID: string, sessionID: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.SessionDelete", workspaceID, sessionID);
+}
+
+export function SetConfigOption(
+  workspaceID: string,
+  sessionID: string,
+  configID: string,
+  value: string,
+): Promise<ACPConfigOption[]> {
+  return Call.ByName("main.DesktopBridge.SetConfigOption", workspaceID, sessionID, configID, value);
+}
+
+export function RespondPermission(workspaceID: string, requestID: string, optionID: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.RespondPermission", workspaceID, requestID, optionID);
+}
+
+export function RespondElicitation(
+  workspaceID: string,
+  requestID: string,
+  action: string,
+  contentJSON: string,
+): Promise<void> {
+  return Call.ByName("main.DesktopBridge.RespondElicitation", workspaceID, requestID, action, contentJSON);
 }

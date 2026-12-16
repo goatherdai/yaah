@@ -1,0 +1,111 @@
+// Browser test double for @wailsio/runtime, aliased in Vite's test mode.
+// E2E tests seed window.__yaahSeed before page load; the mock installs the
+// default DesktopBridge handlers so the app sees a working bridge on mount.
+type EventHandler = (event: { data: unknown }) => void;
+type MethodHandler = (...args: unknown[]) => unknown;
+
+interface SeedOptions {
+  sessions?: Array<{ sessionId: string; title?: string }>;
+  configOptions?: unknown[];
+  workspaces?: Array<{ id: string; name: string; path: string }>;
+  pickDir?: string;
+}
+
+const listeners = new Map<string, Set<EventHandler>>();
+const methods = new Map<string, MethodHandler>();
+const calls: Array<{ method: string; args: unknown[] }> = [];
+
+export const Call = {
+  async ByName(name: string, ...args: unknown[]) {
+    calls.push({ method: name, args });
+    const handler = methods.get(name);
+    if (!handler) throw new Error(`no mock handler for ${name}`);
+    return await handler(...args);
+  },
+};
+
+export const Events = {
+  On(name: string, callback: EventHandler) {
+    const set = listeners.get(name) ?? new Set<EventHandler>();
+    set.add(callback);
+    listeners.set(name, set);
+    return () => {
+      set.delete(callback);
+    };
+  },
+};
+
+declare global {
+  interface Window {
+    __yaahTest?: {
+      on(method: string, handler: MethodHandler): void;
+      clearHandlers(): void;
+      emit(name: string, data: unknown): void;
+      calls: Array<{ method: string; args: unknown[] }>;
+    };
+    __yaahSeed?: SeedOptions;
+  }
+}
+
+function installDefaultHandlers(seed: SeedOptions) {
+  let workspaces = [...(seed.workspaces ?? [])];
+  (window as unknown as { __promptResolvers: unknown[] }).__promptResolvers = [];
+  methods.set("main.DesktopBridge.ListWorkspaces", async () => workspaces);
+  methods.set("main.DesktopBridge.AddWorkspace", async (dir) => {
+    const ws = { id: "ws-1", name: "workspace", path: String(dir) };
+    workspaces = [...workspaces.filter((w) => w.id !== ws.id), ws];
+    return ws;
+  });
+  methods.set("main.DesktopBridge.RemoveWorkspace", async (id) => {
+    workspaces = workspaces.filter((w) => w.id !== id);
+  });
+  methods.set("main.DesktopBridge.OpenWorkspace", async () => undefined);
+  methods.set("main.DesktopBridge.PickWorkspaceDirectory", async () => seed.pickDir ?? "/mock/workspace");
+  methods.set("main.DesktopBridge.SessionList", async () => ({ sessions: seed.sessions ?? [] }));
+  methods.set("main.DesktopBridge.SessionNew", async () => ({
+    sessionId: "sess-new",
+    configOptions: seed.configOptions ?? [],
+  }));
+  methods.set("main.DesktopBridge.SessionLoad", async () => ({
+    configOptions: seed.configOptions ?? [],
+  }));
+  methods.set("main.DesktopBridge.SessionPrompt", () => {
+    return new Promise((resolve) => {
+      (window as unknown as { __promptResolvers: Array<(v: unknown) => void> }).__promptResolvers.push(resolve);
+    });
+  });
+  methods.set("main.DesktopBridge.SessionCancel", async () => undefined);
+  methods.set("main.DesktopBridge.SetConfigOption", async (_w, _s, _c, value) => [
+    {
+      id: "mode",
+      name: "Mode",
+      type: "select",
+      currentValue: value,
+      options: [
+        { value: "build", name: "Full" },
+        { value: "plan", name: "Read-only" },
+      ],
+    },
+  ]);
+  methods.set("main.DesktopBridge.RespondPermission", async () => undefined);
+  methods.set("main.DesktopBridge.RespondElicitation", async () => undefined);
+}
+
+if (typeof window !== "undefined") {
+  window.__yaahTest = {
+    on(method, handler) {
+      methods.set(method, handler);
+    },
+    clearHandlers() {
+      methods.clear();
+      calls.length = 0;
+    },
+    emit(name, data) {
+      for (const callback of listeners.get(name) ?? []) {
+        callback({ data });
+      }
+    },
+    calls,
+  };
+  if (window.__yaahSeed) installDefaultHandlers(window.__yaahSeed);
+}

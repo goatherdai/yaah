@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -168,5 +169,66 @@ func TestNormalizeEvents(t *testing.T) {
 	rev := NormalizeRequest("ws", req)
 	if rev.Type != "permission_request" || rev.SessionID != "s2" || string(rev.RequestID) != "7" {
 		t.Fatalf("request event = %+v", rev)
+	}
+}
+
+// TestACPClient_realSidecarPrompt is an opt-in live smoke against a real
+// yaah binary and the configured provider. It costs a few tokens and needs
+// credentials, so it only runs with YAAH_LIVE_SMOKE=1 and YAAH_BIN set.
+func TestACPClient_realSidecarPrompt(t *testing.T) {
+	if os.Getenv("YAAH_LIVE_SMOKE") != "1" {
+		t.Skip("set YAAH_LIVE_SMOKE=1 and YAAH_BIN for the live provider smoke")
+	}
+	bin := os.Getenv("YAAH_BIN")
+	if bin == "" {
+		t.Skip("YAAH_BIN not set")
+	}
+	cwd := os.Getenv("YAAH_LIVE_CWD")
+	if cwd == "" {
+		cwd = t.TempDir()
+	}
+
+	var mu sync.Mutex
+	var text strings.Builder
+	svc := NewWorkspaceService(func(workspaceID string, msg jsonrpc.Message) {
+		ev := NormalizeNotification(workspaceID, msg)
+		if ev.Type != "session_update" {
+			return
+		}
+		var update struct {
+			SessionUpdate string `json:"sessionUpdate"`
+			Content       struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		}
+		if json.Unmarshal(ev.Update, &update) == nil && update.SessionUpdate == "agent_message_chunk" {
+			mu.Lock()
+			text.WriteString(update.Content.Text)
+			mu.Unlock()
+		}
+	})
+	t.Cleanup(svc.StopAll)
+	if err := svc.Start(context.Background(), "ws-live", cwd, bin); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	client := NewACPClient(svc)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	created, err := client.SessionNew(ctx, "ws-live", cwd, nil)
+	if err != nil {
+		t.Fatalf("SessionNew: %v", err)
+	}
+	res, err := client.SessionPrompt(ctx, "ws-live", created.SessionID, "Reply with exactly YAAH_OK and nothing else.")
+	if err != nil {
+		t.Fatalf("SessionPrompt: %v", err)
+	}
+	if res.StopReason != "end_turn" {
+		t.Fatalf("stopReason = %q, want end_turn", res.StopReason)
+	}
+	mu.Lock()
+	got := text.String()
+	mu.Unlock()
+	if !strings.Contains(got, "YAAH_OK") {
+		t.Fatalf("streamed assistant text = %q, want YAAH_OK", got)
 	}
 }

@@ -72,7 +72,7 @@ export interface ACPUIEvent {
     | string;
   workspaceId?: string;
   sessionId?: string;
-  update?: ACPSessionUpdate;
+  update?: ACPSessionUpdate | ACPUnknownSessionUpdate;
   requestId?: string | number;
   params?: unknown;
   method?: string;

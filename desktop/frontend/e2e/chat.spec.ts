@@ -1,0 +1,184 @@
+import { expect, test, type Page } from "@playwright/test";
+
+interface MockOptions {
+  sessions?: Array<{ sessionId: string; title?: string }>;
+  configOptions?: unknown[];
+  workspaces?: Array<{ id: string; name: string; path: string }>;
+  pickDir?: string;
+}
+
+// Seed the Wails mock before the app mounts; src/test/wails-mock.ts installs
+// the default DesktopBridge handlers from this seed.
+async function loadWithMock(page: Page, options: MockOptions = {}) {
+  await page.addInitScript((opts) => {
+    (window as unknown as { __yaahSeed: unknown }).__yaahSeed = opts;
+  }, options);
+  await page.goto("/");
+}
+
+test("streams assistant text and tool cards, then answers permission and elicitation", async ({ page }) => {
+  await loadWithMock(page);
+  await page.getByRole("button", { name: "Add workspace…" }).click();
+  await expect(page.getByRole("button", { name: "New session" })).toBeVisible();
+  const openCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.OpenWorkspace"),
+  );
+  expect(openCall?.args).toEqual(["ws-1", "/mock/workspace"]);
+  await page.getByRole("button", { name: "New session" }).click();
+  await expect(page.locator("textarea")).toBeEnabled();
+
+  await page.locator("textarea").fill("hello");
+  await page.locator("textarea").press("Enter");
+
+  await page.evaluate(() => {
+    const api = window.__yaahTest!;
+    const base = { type: "session_update", workspaceId: "ws-1", sessionId: "sess-new" };
+    api.emit("yaah:stream:ws-1", {
+      ...base,
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Hello " } },
+    });
+    api.emit("yaah:stream:ws-1", {
+      ...base,
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "world" } },
+    });
+    api.emit("yaah:stream:ws-1", {
+      ...base,
+      update: { sessionUpdate: "tool_call", toolCallId: "tc1", title: "bash", status: "pending" },
+    });
+    api.emit("yaah:stream:ws-1", {
+      ...base,
+      update: { sessionUpdate: "tool_call_update", toolCallId: "tc1", status: "completed" },
+    });
+    api.emit("yaah:stream:ws-1", {
+      type: "permission_request",
+      workspaceId: "ws-1",
+      sessionId: "sess-new",
+      requestId: 42,
+      params: {
+        sessionId: "sess-new",
+        toolCall: { toolCallId: "tc1", title: "bash" },
+        options: [
+          { optionId: "allow_once", name: "Allow", kind: "allow_once" },
+          { optionId: "reject_once", name: "Deny", kind: "reject_once" },
+        ],
+      },
+    });
+  });
+
+  await expect(page.getByText("Hello world")).toBeVisible();
+  await expect(page.getByText("completed")).toBeVisible();
+  await expect(page.getByText("Permission requested")).toBeVisible();
+  await page.getByRole("button", { name: "Allow" }).click();
+
+  const permissionCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.RespondPermission"),
+  );
+  expect(permissionCall?.args).toEqual(["ws-1", "42", "allow_once"]);
+  await expect(page.getByText("Permission requested")).toBeHidden();
+
+  await page.evaluate(() => {
+    window.__yaahTest!.emit("yaah:stream:ws-1", {
+      type: "elicitation_request",
+      workspaceId: "ws-1",
+      sessionId: "sess-new",
+      requestId: "req-1",
+      params: {
+        sessionId: "sess-new",
+        message: "Pick one",
+        requestedSchema: { properties: { answer: { enum: ["alpha", "beta"] } } },
+      },
+    });
+  });
+  await expect(page.getByText("Pick one")).toBeVisible();
+  await page.getByLabel("beta").check();
+  await page.getByRole("button", { name: "Answer" }).click();
+
+  const elicitationCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.RespondElicitation"),
+  );
+  expect(elicitationCall?.args).toEqual(["ws-1", '"req-1"', "accept", '{"answer":"beta"}']);
+
+  await page.evaluate(() => {
+    for (const resolve of (window as any).__promptResolvers as Array<(v: unknown) => void>) {
+      resolve({ stopReason: "end_turn" });
+    }
+  });
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+});
+
+test("loads a saved session, replays history, and switches config options", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-old", title: "Old chat" }],
+    configOptions: [
+      {
+        id: "mode",
+        name: "Mode",
+        type: "select",
+        currentValue: "build",
+        options: [
+          { value: "build", name: "Full" },
+          { value: "plan", name: "Read-only" },
+        ],
+      },
+    ],
+  });
+  await page.getByRole("button", { name: "Old chat" }).click();
+
+  await page.evaluate(() => {
+    const api = window.__yaahTest!;
+    const base = { type: "session_update", workspaceId: "ws-old", sessionId: "sess-old" };
+    api.emit("yaah:stream:ws-old", {
+      ...base,
+      update: { sessionUpdate: "user_message_chunk", content: { type: "text", text: "earlier question" } },
+    });
+    api.emit("yaah:stream:ws-old", {
+      ...base,
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "earlier answer" } },
+    });
+  });
+
+  await expect(page.getByText("earlier question")).toBeVisible();
+  await expect(page.getByText("earlier answer")).toBeVisible();
+
+  await page.getByLabel("Mode").selectOption("plan");
+  const configCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SetConfigOption"),
+  );
+  expect(configCall?.args).toEqual(["ws-old", "sess-old", "mode", "plan"]);
+});
+
+test("switches between workspaces and removes one", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [
+      { id: "ws-a", name: "alpha", path: "/a" },
+      { id: "ws-b", name: "beta", path: "/b" },
+    ],
+  });
+  await expect(page.getByRole("button", { name: "New session" })).toBeVisible();
+  const opens = await page.evaluate(() =>
+    window.__yaahTest!.calls.filter((c) => c.method === "main.DesktopBridge.OpenWorkspace").map((c) => c.args),
+  );
+  expect(opens).toEqual([["ws-a", "/a"]]);
+
+  await page.getByRole("button", { name: "beta", exact: true }).click();
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        window.__yaahTest!.calls
+          .filter((c) => c.method === "main.DesktopBridge.OpenWorkspace")
+          .map((c) => c.args),
+      ),
+    )
+    .toEqual([
+      ["ws-a", "/a"],
+      ["ws-b", "/b"],
+    ]);
+
+  await page.getByRole("button", { name: "Remove workspace beta" }).click();
+  await expect(page.getByRole("button", { name: "beta", exact: true })).toHaveCount(0);
+  const removeCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.RemoveWorkspace"),
+  );
+  expect(removeCall?.args).toEqual(["ws-b"]);
+});

@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { applyUIEvent } from "./event-router";
+import { initialConversationState } from "./reducer";
+
+describe("applyUIEvent", () => {
+  it("routes session_update into the reducer", () => {
+    const state = applyUIEvent(initialConversationState, {
+      type: "session_update",
+      sessionId: "s1",
+      update: {
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "hi" },
+      },
+    });
+    expect(state.items[0]).toMatchObject({ kind: "assistant", text: "hi" });
+  });
+
+  it("captures permission requests for the active session only", () => {
+    const active = { ...initialConversationState, sessionId: "s1" };
+    const other = applyUIEvent(active, {
+      type: "permission_request",
+      sessionId: "other",
+      requestId: 1,
+      params: { options: [{ optionId: "allow_once", name: "Allow", kind: "allow_once" }] },
+    });
+    expect(other.permission).toBeNull();
+
+    const state = applyUIEvent(active, {
+      type: "permission_request",
+      sessionId: "s1",
+      requestId: 42,
+      params: {
+        sessionId: "s1",
+        toolCall: { toolCallId: "tc1", title: "bash" },
+        options: [{ optionId: "allow_once", name: "Allow", kind: "allow_once" }],
+      },
+    });
+    expect(state.permission).toMatchObject({
+      requestId: 42,
+      options: [{ optionId: "allow_once", name: "Allow" }],
+    });
+  });
+
+  it("captures elicitation requests with their schema", () => {
+    const active = { ...initialConversationState, sessionId: "s1" };
+    const state = applyUIEvent(active, {
+      type: "elicitation_request",
+      sessionId: "s1",
+      requestId: "req-2",
+      params: {
+        sessionId: "s1",
+        message: "Pick one",
+        requestedSchema: { properties: { answer: { enum: ["a", "b"] } } },
+      },
+    });
+    expect(state.elicitation?.message).toBe("Pick one");
+    expect(state.elicitation?.schema).toBeTruthy();
+  });
+});

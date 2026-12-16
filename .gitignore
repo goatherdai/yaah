@@ -13,6 +13,8 @@
 coverage.txt
 coverage.html
 .playwright-mcp/
+desktop/frontend/test-results/
+desktop/frontend/playwright-report/
 
 # Go workspace files (we use a single module)
 go.work

@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"log"
 
@@ -27,8 +28,11 @@ const eventPrefix = "yaah:stream:"
 // method; the frontend calls them as
 // Call.ByName("main.DesktopBridge.<Method>", ...).
 type DesktopBridge struct {
-	svc *services.WorkspaceService
-	ctx context.Context
+	svc      *services.WorkspaceService
+	acp      *services.ACPClient
+	registry *services.WorkspaceRegistry
+	window   application.Window
+	ctx      context.Context
 }
 
 // ServiceStartup captures the application context; sidecar lifetimes are
@@ -44,16 +48,27 @@ func (b *DesktopBridge) ServiceShutdown() error {
 	return nil
 }
 
-// OpenWorkspace spawns a sidecar for dir under workspaceID.
+// OpenWorkspace spawns a sidecar for dir under workspaceID. It is
+// idempotent: an already-running workspace is left untouched.
 func (b *DesktopBridge) OpenWorkspace(workspaceID, dir string) error {
 	if b.ctx == nil {
 		return errors.New("desktop service not started")
+	}
+	if b.svc.Running(workspaceID) {
+		return nil
 	}
 	bin, err := services.ResolveYaahBinary()
 	if err != nil {
 		return err
 	}
-	return b.svc.Start(b.ctx, workspaceID, dir, bin)
+	expanded, err := services.ExpandHome(dir)
+	if err != nil {
+		return err
+	}
+	if expanded == "" {
+		return errors.New("workspace directory is required")
+	}
+	return b.svc.Start(b.ctx, workspaceID, expanded, bin)
 }
 
 // CloseWorkspace gracefully stops the workspace's sidecar.
@@ -64,6 +79,130 @@ func (b *DesktopBridge) CloseWorkspace(workspaceID string) error {
 // WorkspaceRunning reports whether the workspace's sidecar is live.
 func (b *DesktopBridge) WorkspaceRunning(workspaceID string) bool {
 	return b.svc.Running(workspaceID)
+}
+
+// ListWorkspaces returns the persisted workspace registry.
+func (b *DesktopBridge) ListWorkspaces() []services.Workspace {
+	return b.registry.List()
+}
+
+// AddWorkspace registers a folder in the workspace registry.
+func (b *DesktopBridge) AddWorkspace(dir string) (services.Workspace, error) {
+	return b.registry.Add(dir)
+}
+
+// RemoveWorkspace stops any live sidecar for the workspace and removes it
+// from the registry.
+func (b *DesktopBridge) RemoveWorkspace(workspaceID string) error {
+	if b.svc.Running(workspaceID) {
+		_ = b.svc.Stop(workspaceID)
+	}
+	return b.registry.Remove(workspaceID)
+}
+
+// PickWorkspaceDirectory opens the native folder picker and returns the
+// selected directory, or an empty string when the user cancels.
+func (b *DesktopBridge) PickWorkspaceDirectory() (string, error) {
+	app := application.Get()
+	if app == nil || app.Dialog == nil {
+		return "", errors.New("application not ready")
+	}
+	window := b.window
+	if window == nil {
+		window = app.Window.Current()
+	}
+	return app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+		CanChooseDirectories: true,
+		CanChooseFiles:       false,
+		CanCreateDirectories: true,
+		Window:               window,
+		Title:                "Choose workspace folder",
+		ButtonText:           "Select folder",
+	}).PromptForSingleSelection()
+}
+
+var errNotStarted = errors.New("desktop service not started")
+
+func (b *DesktopBridge) SessionList(workspaceID, cwd, cursor string) (services.SessionListResult, error) {
+	if b.ctx == nil {
+		return services.SessionListResult{}, errNotStarted
+	}
+	return b.acp.SessionList(b.ctx, workspaceID, cwd, cursor)
+}
+
+func (b *DesktopBridge) SessionNew(workspaceID, cwd string) (services.SessionNewResult, error) {
+	if b.ctx == nil {
+		return services.SessionNewResult{}, errNotStarted
+	}
+	return b.acp.SessionNew(b.ctx, workspaceID, cwd, nil)
+}
+
+func (b *DesktopBridge) SessionLoad(workspaceID, sessionID, cwd string) (services.SessionLoadResult, error) {
+	if b.ctx == nil {
+		return services.SessionLoadResult{}, errNotStarted
+	}
+	return b.acp.SessionLoad(b.ctx, workspaceID, sessionID, cwd)
+}
+
+func (b *DesktopBridge) SessionResume(workspaceID, sessionID, cwd string) (services.SessionLoadResult, error) {
+	if b.ctx == nil {
+		return services.SessionLoadResult{}, errNotStarted
+	}
+	return b.acp.SessionResume(b.ctx, workspaceID, sessionID, cwd)
+}
+
+func (b *DesktopBridge) SessionPrompt(workspaceID, sessionID, text string) (services.PromptResult, error) {
+	if b.ctx == nil {
+		return services.PromptResult{}, errNotStarted
+	}
+	return b.acp.SessionPrompt(b.ctx, workspaceID, sessionID, text)
+}
+
+func (b *DesktopBridge) SessionCancel(workspaceID, sessionID string) error {
+	return b.acp.SessionCancel(context.Background(), workspaceID, sessionID)
+}
+
+func (b *DesktopBridge) SessionClose(workspaceID, sessionID string) error {
+	if b.ctx == nil {
+		return errNotStarted
+	}
+	return b.acp.SessionClose(b.ctx, workspaceID, sessionID)
+}
+
+func (b *DesktopBridge) SessionDelete(workspaceID, sessionID string) error {
+	if b.ctx == nil {
+		return errNotStarted
+	}
+	return b.acp.SessionDelete(b.ctx, workspaceID, sessionID)
+}
+
+func (b *DesktopBridge) SetConfigOption(workspaceID, sessionID, configID, value string) ([]services.ConfigOption, error) {
+	if b.ctx == nil {
+		return nil, errNotStarted
+	}
+	return b.acp.SetConfigOption(b.ctx, workspaceID, sessionID, configID, value)
+}
+
+// rawRequestID accepts the JSON spelling of the request id the renderer
+// received (number or string) and echoes it unchanged on the wire.
+func rawRequestID(id string) json.RawMessage {
+	if json.Valid([]byte(id)) {
+		return json.RawMessage(id)
+	}
+	raw, _ := json.Marshal(id)
+	return raw
+}
+
+func (b *DesktopBridge) RespondPermission(workspaceID, requestID, optionID string) error {
+	return b.acp.RespondPermission(workspaceID, rawRequestID(requestID), optionID)
+}
+
+func (b *DesktopBridge) RespondElicitation(workspaceID, requestID, action, contentJSON string) error {
+	var content json.RawMessage
+	if contentJSON != "" {
+		content = json.RawMessage(contentJSON)
+	}
+	return b.acp.RespondElicitation(workspaceID, rawRequestID(requestID), action, content)
 }
 
 func main() {
@@ -82,7 +221,19 @@ func main() {
 	svc.SetRequestHandler(func(workspaceID string, msg jsonrpc.Message) {
 		emit(workspaceID, services.NormalizeRequest(workspaceID, msg))
 	})
-	bridge := &DesktopBridge{svc: svc}
+	registryPath, err := services.DefaultRegistryPath()
+	if err != nil {
+		log.Fatalf("workspace registry path: %v", err)
+	}
+	registry, err := services.NewWorkspaceRegistry(registryPath)
+	if err != nil {
+		log.Fatalf("workspace registry: %v", err)
+	}
+	bridge := &DesktopBridge{
+		svc:      svc,
+		acp:      services.NewACPClient(svc),
+		registry: registry,
+	}
 
 	app = application.New(application.Options{
 		Name:        "yaah",
@@ -98,7 +249,7 @@ func main() {
 		},
 	})
 
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	bridge.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "yaah",
 		Width:            1000,
 		Height:           618,
