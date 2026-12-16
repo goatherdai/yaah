@@ -53,6 +53,11 @@ export interface TraceRecord {
   body: string;
 }
 
+export interface FileList {
+  files: string[];
+  truncated: boolean;
+}
+
 export interface FileContent {
   path: string;
   content: string;

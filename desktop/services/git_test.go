@@ -122,3 +122,57 @@ func TestGitStatusStageCommitLog(t *testing.T) {
 		t.Fatalf("branches = %+v", branches)
 	}
 }
+
+func TestGitStatusPreservesSpecialPaths(t *testing.T) {
+	dir := initGitRepo(t)
+	tabName := "tab\tname.txt"
+	cafeName := "café.txt"
+	for _, name := range []string{tabName, cafeName} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := GitStage(dir, []string{name}); err != nil {
+			t.Fatalf("stage %q: %v", name, err)
+		}
+	}
+	if err := GitCommit(dir, "special names"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, tabName), []byte("y\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	renamed := "café-renamed.txt"
+	if _, err := runGit(dir, "mv", cafeName, renamed); err != nil {
+		t.Fatal(err)
+	}
+
+	status, err := GitStatus(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byPath := map[string]GitFile{}
+	for _, f := range status.Files {
+		byPath[f.Path] = f
+	}
+	if _, ok := byPath[tabName]; !ok {
+		t.Fatalf("missing tab path in %+v", status.Files)
+	}
+	if _, ok := byPath[renamed]; !ok {
+		t.Fatalf("missing renamed path in %+v", status.Files)
+	}
+	if _, ok := byPath[cafeName]; ok {
+		t.Fatalf("original rename path should not appear: %+v", status.Files)
+	}
+
+	list, err := ListFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	for _, f := range list.Files {
+		found[f] = true
+	}
+	if !found[tabName] || !found[renamed] {
+		t.Fatalf("ListFiles paths = %v, want tab and renamed entries", list.Files)
+	}
+}

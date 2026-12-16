@@ -15,6 +15,7 @@ interface SeedOptions {
   gitLog?: unknown[];
   gitBranches?: unknown[];
   files?: string[];
+  filesTruncated?: boolean;
   fileContents?: Record<string, string>;
   storedSessions?: unknown[];
   storedMessages?: unknown[];
@@ -100,7 +101,10 @@ function installDefaultHandlers(seed: SeedOptions) {
   methods.set("main.DesktopBridge.GitCommit", async () => undefined);
   methods.set("main.DesktopBridge.GitLog", async () => seed.gitLog ?? []);
   methods.set("main.DesktopBridge.GitBranches", async () => seed.gitBranches ?? []);
-  methods.set("main.DesktopBridge.ListFiles", async () => seed.files ?? []);
+  methods.set("main.DesktopBridge.ListFiles", async () => ({
+    files: seed.files ?? [],
+    truncated: seed.filesTruncated ?? false,
+  }));
   methods.set("main.DesktopBridge.ReadWorkspaceFile", async (_root, relPath) => ({
     path: String(relPath),
     content: seed.fileContents?.[String(relPath)] ?? "",

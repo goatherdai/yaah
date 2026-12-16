@@ -329,7 +329,7 @@ func (b *DesktopBridge) GitBranches(cwd string) ([]services.GitBranch, error) {
 	return services.GitBranches(cwd)
 }
 
-func (b *DesktopBridge) ListFiles(root string) ([]string, error) {
+func (b *DesktopBridge) ListFiles(root string) (services.FileList, error) {
 	return services.ListFiles(root)
 }
 

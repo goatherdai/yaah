@@ -10,6 +10,7 @@ interface MockOptions {
   gitDiff?: string;
   gitLog?: unknown[];
   files?: string[];
+  filesTruncated?: boolean;
   fileContents?: Record<string, string>;
   storedSessions?: unknown[];
   storedMessages?: unknown[];
@@ -460,6 +461,7 @@ test("git and files panels show repo status, diff, commit and file preview", asy
     gitDiff: "--- a/a.ts\n+++ b/a.ts\n-old\n+new",
     gitLog: [{ hash: "abc1234", author: "Dev", date: "2 minutes ago", subject: "initial" }],
     files: ["a.ts", "src/app.ts"],
+    filesTruncated: true,
     fileContents: {
       "a.ts": "export const a = 1;\n",
       "src/app.ts": "console.log('hi');\n",
@@ -479,6 +481,7 @@ test("git and files panels show repo status, diff, commit and file preview", asy
   expect(commitCall?.args).toEqual(["/mock/old", "fix: update a"]);
 
   await page.getByLabel("Toggle files panel").click();
+  await expect(page.getByText("File list truncated")).toBeVisible();
   await expect(page.getByTitle("src", { exact: true })).toBeVisible();
   await expect(page.getByTitle("src/app.ts")).toBeVisible();
   await page.getByTitle("src", { exact: true }).click();

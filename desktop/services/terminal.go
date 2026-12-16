@@ -50,11 +50,15 @@ func (s *TerminalService) Create(cwd string, cols, rows int) (string, error) {
 	id := fmt.Sprintf("term-%d", s.nextID)
 	s.mu.Unlock()
 
+	// The shell can exit before Create registers the handle; hold the exit
+	// callback until registration completes so the entry is not left orphaned.
+	ready := make(chan struct{})
 	handle, err := startPTY(cwd, cols, rows, func(buf []byte) {
 		if s.onData != nil {
 			s.onData(id, string(buf))
 		}
 	}, func(code int) {
+		<-ready
 		s.mu.Lock()
 		delete(s.terms, id)
 		s.mu.Unlock()
@@ -63,11 +67,13 @@ func (s *TerminalService) Create(cwd string, cols, rows int) (string, error) {
 		}
 	})
 	if err != nil {
+		close(ready)
 		return "", err
 	}
 	s.mu.Lock()
 	s.terms[id] = terminalEntry{handle: handle, cwd: filepath.Clean(cwd)}
 	s.mu.Unlock()
+	close(ready)
 	return id, nil
 }
 

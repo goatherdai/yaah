@@ -52,19 +52,22 @@ func runGit(cwd string, args ...string) (string, error) {
 }
 
 func GitStatus(cwd string) (GitStatusResult, error) {
-	out, err := runGit(cwd, "status", "--porcelain=v1", "--branch")
+	// -z avoids C-quoted paths so spaces, tabs, quotes and non-ASCII names
+	// arrive verbatim as NUL-separated records.
+	out, err := runGit(cwd, "status", "--porcelain=v1", "--branch", "-z")
 	if err != nil {
 		return GitStatusResult{}, err
 	}
 	res := GitStatusResult{Files: []GitFile{}}
 	abRe := regexp.MustCompile(`\[(?:ahead (\d+))?(?:, )?(?:behind (\d+))?\]`)
-	lines := strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n")
-	for _, line := range lines {
-		if line == "" {
+	tokens := strings.Split(out, "\x00")
+	for i := 0; i < len(tokens); i++ {
+		entry := tokens[i]
+		if entry == "" {
 			continue
 		}
-		if strings.HasPrefix(line, "## ") {
-			header := strings.TrimPrefix(line, "## ")
+		if strings.HasPrefix(entry, "## ") {
+			header := strings.TrimPrefix(entry, "## ")
 			if idx := strings.Index(header, " ["); idx >= 0 {
 				if m := abRe.FindStringSubmatch(header[idx:]); m != nil {
 					res.Ahead, _ = strconv.Atoi(m[1])
@@ -79,15 +82,16 @@ func GitStatus(cwd string) (GitStatusResult, error) {
 			res.Branch = strings.TrimSpace(header)
 			continue
 		}
-		if len(line) < 3 {
+		if len(entry) < 3 {
 			continue
 		}
-		x, y := line[0], line[1]
-		path := strings.TrimSpace(line[3:])
-		if idx := strings.LastIndex(path, " -> "); idx >= 0 {
-			path = path[idx+4:]
+		x, y := entry[0], entry[1]
+		path := entry[3:]
+		if x == 'R' || x == 'C' || y == 'R' || y == 'C' {
+			// The next record is the original path; the panel shows the
+			// destination path.
+			i++
 		}
-		path = strings.Trim(path, `"`)
 		status := strings.TrimSpace(string([]byte{x, y}))
 		staged := x != ' ' && x != '?'
 		if status == "??" {

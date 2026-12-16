@@ -10,6 +10,7 @@ import type { WorkflowGraph } from "../src/lib/workflow-graph";
 import type { MCPServerInfo } from "../src/types/settings";
 import type {
   FileContent,
+  FileList,
   GitBranch,
   GitLogEntry,
   GitStatusResult,
@@ -165,7 +166,7 @@ export function GitBranches(cwd: string): Promise<GitBranch[]> {
   return Call.ByName("main.DesktopBridge.GitBranches", cwd);
 }
 
-export function ListFiles(root: string): Promise<string[]> {
+export function ListFiles(root: string): Promise<FileList> {
   return Call.ByName("main.DesktopBridge.ListFiles", root);
 }
 

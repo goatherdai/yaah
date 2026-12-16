@@ -5,6 +5,7 @@ import type { FileContent } from "../types/panels";
 
 export function FilesPanel({ root }: { root: string }) {
   const [files, setFiles] = useState<string[]>([]);
+  const [truncated, setTruncated] = useState(false);
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [selectedPath, setSelectedPath] = useState("");
@@ -14,9 +15,13 @@ export function FilesPanel({ root }: { root: string }) {
   const refresh = () => {
     setError("");
     void ListFiles(root)
-      .then((list) => setFiles(list ?? []))
+      .then((list) => {
+        setFiles(list?.files ?? []);
+        setTruncated(Boolean(list?.truncated));
+      })
       .catch((e) => {
         setFiles([]);
+        setTruncated(false);
         setError(String(e));
       });
   };
@@ -77,6 +82,11 @@ export function FilesPanel({ root }: { root: string }) {
       </div>
 
       {error && <p className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-rose-300">{error}</p>}
+      {truncated && (
+        <p className="border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[10px] text-amber-300">
+          File list truncated — showing the first 5000 entries.
+        </p>
+      )}
 
       <div className="max-h-56 overflow-y-auto p-1">
         {rows.length === 0 ? (
