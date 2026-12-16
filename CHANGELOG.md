@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.275.0](https://github.com/goatherdai/yaah/compare/v0.274.0...v0.275.0) (2026-12-16)
+
+
+### Features
+
+* **desktop:** add typed ACP client and event normalization ([#1092](https://github.com/goatherdai/yaah/issues/1092)) ([23b6d54](https://github.com/goatherdai/yaah/commit/23b6d543bb5d3b8b0a07ff505bff8c57f12d864f))
+* **desktop:** conversation UI — streaming, tools, approvals, elicitation ([#1094](https://github.com/goatherdai/yaah/issues/1094)) ([88db58b](https://github.com/goatherdai/yaah/commit/88db58b0e3c88827416ee3220cc160e02d59221e))
+
 ## [0.274.0](https://github.com/goatherdai/yaah/compare/v0.273.1...v0.274.0) (2026-12-16)
 
 
