@@ -28,9 +28,10 @@ const eventPrefix = "yaah:stream:"
 // method; the frontend calls them as
 // Call.ByName("main.DesktopBridge.<Method>", ...).
 type DesktopBridge struct {
-	svc *services.WorkspaceService
-	acp *services.ACPClient
-	ctx context.Context
+	svc    *services.WorkspaceService
+	acp    *services.ACPClient
+	window application.Window
+	ctx    context.Context
 }
 
 // ServiceStartup captures the application context; sidecar lifetimes are
@@ -82,10 +83,15 @@ func (b *DesktopBridge) PickWorkspaceDirectory() (string, error) {
 	if app == nil || app.Dialog == nil {
 		return "", errors.New("application not ready")
 	}
+	window := b.window
+	if window == nil {
+		window = app.Window.Current()
+	}
 	return app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
 		CanChooseDirectories: true,
 		CanChooseFiles:       false,
 		CanCreateDirectories: true,
+		Window:               window,
 		Title:                "Choose workspace folder",
 		ButtonText:           "Select folder",
 	}).PromptForSingleSelection()
@@ -207,7 +213,7 @@ func main() {
 		},
 	})
 
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	bridge.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "yaah",
 		Width:            1000,
 		Height:           618,
