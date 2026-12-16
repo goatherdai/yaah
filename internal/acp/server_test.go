@@ -401,6 +401,9 @@ func initialize(t *testing.T, h *acpHarness) {
 		`"agentInfo"`,
 		`"authMethods":[{"id":`,
 		`"name":"yaah"`,
+		`"session/compact"`,
+		`"session/steer"`,
+		`"session/followup"`,
 	} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("initialize result missing %s: %s", want, raw)

@@ -507,6 +507,17 @@ func (s *Server) capabilities() AgentCaps {
 		PromptCapabilities: &PromptCaps{EmbeddedContext: true},
 		Session:            sc,
 		Workflow:           wc,
+		// yaah extension methods beyond ACP v1. Clients that do not know
+		// them ignore _meta; extension-aware clients can feature-detect.
+		Meta: map[string]any{
+			"yaah": map[string]any{
+				"extensions": []string{
+					"session/compact",
+					"session/steer",
+					"session/followup",
+				},
+			},
+		},
 	}
 	if s.Logout != nil {
 		caps.Auth = &AgentAuthCaps{Logout: &LogoutCaps{}}
