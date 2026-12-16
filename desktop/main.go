@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"log"
 
@@ -28,6 +29,7 @@ const eventPrefix = "yaah:stream:"
 // Call.ByName("main.DesktopBridge.<Method>", ...).
 type DesktopBridge struct {
 	svc *services.WorkspaceService
+	acp *services.ACPClient
 	ctx context.Context
 }
 
@@ -66,6 +68,90 @@ func (b *DesktopBridge) WorkspaceRunning(workspaceID string) bool {
 	return b.svc.Running(workspaceID)
 }
 
+var errNotStarted = errors.New("desktop service not started")
+
+func (b *DesktopBridge) SessionList(workspaceID, cwd, cursor string) (services.SessionListResult, error) {
+	if b.ctx == nil {
+		return services.SessionListResult{}, errNotStarted
+	}
+	return b.acp.SessionList(b.ctx, workspaceID, cwd, cursor)
+}
+
+func (b *DesktopBridge) SessionNew(workspaceID, cwd string) (services.SessionNewResult, error) {
+	if b.ctx == nil {
+		return services.SessionNewResult{}, errNotStarted
+	}
+	return b.acp.SessionNew(b.ctx, workspaceID, cwd, nil)
+}
+
+func (b *DesktopBridge) SessionLoad(workspaceID, sessionID, cwd string) (services.SessionLoadResult, error) {
+	if b.ctx == nil {
+		return services.SessionLoadResult{}, errNotStarted
+	}
+	return b.acp.SessionLoad(b.ctx, workspaceID, sessionID, cwd)
+}
+
+func (b *DesktopBridge) SessionResume(workspaceID, sessionID, cwd string) (services.SessionLoadResult, error) {
+	if b.ctx == nil {
+		return services.SessionLoadResult{}, errNotStarted
+	}
+	return b.acp.SessionResume(b.ctx, workspaceID, sessionID, cwd)
+}
+
+func (b *DesktopBridge) SessionPrompt(workspaceID, sessionID, text string) (services.PromptResult, error) {
+	if b.ctx == nil {
+		return services.PromptResult{}, errNotStarted
+	}
+	return b.acp.SessionPrompt(b.ctx, workspaceID, sessionID, text)
+}
+
+func (b *DesktopBridge) SessionCancel(workspaceID, sessionID string) error {
+	return b.acp.SessionCancel(context.Background(), workspaceID, sessionID)
+}
+
+func (b *DesktopBridge) SessionClose(workspaceID, sessionID string) error {
+	if b.ctx == nil {
+		return errNotStarted
+	}
+	return b.acp.SessionClose(b.ctx, workspaceID, sessionID)
+}
+
+func (b *DesktopBridge) SessionDelete(workspaceID, sessionID string) error {
+	if b.ctx == nil {
+		return errNotStarted
+	}
+	return b.acp.SessionDelete(b.ctx, workspaceID, sessionID)
+}
+
+func (b *DesktopBridge) SetConfigOption(workspaceID, sessionID, configID, value string) ([]services.ConfigOption, error) {
+	if b.ctx == nil {
+		return nil, errNotStarted
+	}
+	return b.acp.SetConfigOption(b.ctx, workspaceID, sessionID, configID, value)
+}
+
+// rawRequestID accepts the JSON spelling of the request id the renderer
+// received (number or string) and echoes it unchanged on the wire.
+func rawRequestID(id string) json.RawMessage {
+	if json.Valid([]byte(id)) {
+		return json.RawMessage(id)
+	}
+	raw, _ := json.Marshal(id)
+	return raw
+}
+
+func (b *DesktopBridge) RespondPermission(workspaceID, requestID, optionID string) error {
+	return b.acp.RespondPermission(workspaceID, rawRequestID(requestID), optionID)
+}
+
+func (b *DesktopBridge) RespondElicitation(workspaceID, requestID, action, contentJSON string) error {
+	var content json.RawMessage
+	if contentJSON != "" {
+		content = json.RawMessage(contentJSON)
+	}
+	return b.acp.RespondElicitation(workspaceID, rawRequestID(requestID), action, content)
+}
+
 func main() {
 	// The app pointer is wired after New; notifications that race app
 	// creation are dropped, which is fine for a scaffold: nothing is
@@ -82,7 +168,7 @@ func main() {
 	svc.SetRequestHandler(func(workspaceID string, msg jsonrpc.Message) {
 		emit(workspaceID, services.NormalizeRequest(workspaceID, msg))
 	})
-	bridge := &DesktopBridge{svc: svc}
+	bridge := &DesktopBridge{svc: svc, acp: services.NewACPClient(svc)}
 
 	app = application.New(application.Options{
 		Name:        "yaah",

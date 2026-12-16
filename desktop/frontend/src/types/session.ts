@@ -8,11 +8,30 @@ export interface SessionInfo {
   messageCount?: number;
 }
 
-export interface SessionStartResult {
+export interface SessionSummary {
   sessionId: string;
-  agentSessionId?: string;
-  agentName?: string;
+  cwd?: string;
+  title?: string;
+  updatedAt?: string;
+  _meta?: { messageCount?: number };
+}
+
+export interface SessionListResult {
+  sessions: SessionSummary[];
+  nextCursor?: string;
+}
+
+export interface SessionNewResult {
+  sessionId: string;
   configOptions?: ACPConfigOption[];
+}
+
+export interface SessionLoadResult {
+  configOptions?: ACPConfigOption[];
+}
+
+export interface PromptResult {
+  stopReason: string;
 }
 
 export interface PermissionOption {
@@ -26,4 +45,17 @@ export interface PermissionRequest {
   requestId: string;
   toolCallId?: string;
   options: PermissionOption[];
+}
+
+export interface PermissionRequestParams {
+  sessionId?: string;
+  toolCall?: { toolCallId?: string; title?: string };
+  options?: PermissionOption[];
+}
+
+export interface ElicitationRequestParams {
+  sessionId?: string;
+  message?: string;
+  mode?: string;
+  requestedSchema?: unknown;
 }
