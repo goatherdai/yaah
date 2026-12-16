@@ -48,7 +48,7 @@ sub-agents, and prompts all resolve against it.
 
 | Method | Status | Notes |
 |---|---|---|
-| `initialize` | supported | advertises `agentCapabilities.loadSession: true`, `sessionCapabilities` for `resume`, `list`, `close`, `delete`, `workflowCapabilities.list` when a workflow-listing callback is wired (see [Workflows](#workflows-yaah-extension)), and a static catalog of agent-typed `authMethods` (see [Authentication and credentials](#authentication-and-credentials)) |
+| `initialize` | supported | advertises `agentCapabilities.loadSession: true`, `sessionCapabilities` for `resume`, `list`, `close`, `delete`, `workflowCapabilities.list` when a workflow-listing callback is wired (see [Workflows](#workflows-yaah-extension)), `_meta.yaah.extensions` listing the yaah extension methods (`session/compact`, `session/steer`, `session/followup`), and a static catalog of agent-typed `authMethods` (see [Authentication and credentials](#authentication-and-credentials)) |
 | `authenticate` | supported | validates the named auth method and answers `{}`; no credential check, no network call |
 | `logout` | supported | removes all stored OAuth provider tokens; advertised only when wired (`agentCapabilities.auth.logout`) |
 | `session/new` | supported | requires the client's absolute cwd; every call creates a distinct session; advertises `configOptions` (the agent, mode and approval selectors, plus model when a catalog is wired) |
@@ -65,6 +65,9 @@ sub-agents, and prompts all resolve against it.
 | `session/update` | supported | variants below |
 | `session/request_permission` | supported | tool approvals delegated to the client; all four option kinds (`allow_once`/`allow_always`/`reject_once`/`reject_always`) are offered, and an always-decision is remembered for the rest of the session — an `allow_always` also persists project-scoped for later sessions, except for credential-shaped targets (see [Approvals and questions](#approvals-and-questions)) |
 | `workflow/list` | supported (yaah extension) | discovered workflow documents for a client's picker; advertised only when wired, and read-only by design — running one goes through the `workflow_run` tool (see [Workflows](#workflows-yaah-extension)) |
+| `session/compact` | supported (yaah extension) | triggers context compaction (the ACP counterpart of `:compact`); busy error while a turn is running |
+| `session/steer` | supported (yaah extension) | injects guidance into the running turn (`{sessionId, text}`); requires an in-flight turn (busy error otherwise) |
+| `session/followup` | supported (yaah extension) | queues a follow-up message for after the running turn (`{sessionId, text}`); requires an in-flight turn |
 
 `session/update` variants: `agent_message_chunk`, `agent_thought_chunk`,
 `tool_call`, `tool_call_update`, `plan`, `usage_update`,

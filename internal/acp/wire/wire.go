@@ -82,6 +82,7 @@ type AgentCaps struct {
 	Auth               *AgentAuthCaps `json:"auth,omitempty"`
 	Session            *SessionCaps   `json:"sessionCapabilities,omitempty"`
 	Workflow           *WorkflowCaps  `json:"workflowCapabilities,omitempty"`
+	Meta               map[string]any `json:"_meta,omitempty"`
 }
 
 // PromptCaps advertise richer session/prompt content.

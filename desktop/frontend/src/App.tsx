@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Events } from "@wailsio/runtime";
 import {
   AddWorkspace,
@@ -9,7 +9,10 @@ import {
   PickWorkspaceDirectory,
   RemoveWorkspace,
   SessionCancel,
+  SessionCompact,
   SessionDelete,
+  SessionFollowUp,
+  SessionSteer,
   SessionList,
   SessionLoad,
   SessionNew,
@@ -35,7 +38,29 @@ import {
 import { applyUIEvent } from "./lib/conversation/event-router";
 import { DiffView } from "./components/DiffView";
 import { CommandPalette } from "./components/CommandPalette";
+import type { PaletteCommand } from "./components/CommandPalette";
 import { SettingsPanel } from "./components/SettingsPanel";
+import { GitPanel } from "./components/GitPanel";
+import { FilesPanel } from "./components/FilesPanel";
+import { TerminalPanel } from "./components/TerminalPanel";
+import { BrowserPanel } from "./components/BrowserPanel";
+import { SessionsPanel } from "./components/SessionsPanel";
+import { Markdown } from "./components/Markdown";
+import { TracesPanel } from "./components/TracesPanel";
+import { WorkflowPanel } from "./components/WorkflowPanel";
+import { SupervisionPanel } from "./components/SupervisionPanel";
+import { WorkflowPicker } from "./components/WorkflowPicker";
+import { TextPromptDialog } from "./components/TextPromptDialog";
+import {
+  clampPanelWidth,
+  getPanelLayout,
+  loadPanelLayouts,
+  savePanelLayouts,
+  setPanelLayout,
+  type PanelId,
+  type PanelLayout,
+  type PanelLayoutMap,
+} from "./lib/panel-layout";
 import type { MCPServerInfo } from "./types/settings";
 import {
   clearSessionMeta,
@@ -159,9 +184,9 @@ function ConversationItemView({ item }: { item: ConversationItem }) {
       );
     case "assistant":
       return (
-        <div className="max-w-[90%] whitespace-pre-wrap rounded-lg bg-slate-900 px-3 py-2 text-sm text-slate-200">
+        <div className="max-w-[90%] rounded-lg bg-slate-900 px-3 py-2 text-sm text-slate-200">
           {item.thinking && <div className="mb-1 text-xs italic text-slate-500">{item.thinking}</div>}
-          {item.text}
+          {item.text && <Markdown text={item.text} />}
         </div>
       );
     case "tool":
@@ -285,7 +310,11 @@ function App() {
   const [workflows, setWorkflows] = useState<ACPWorkflowInfo[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
+  const [workflowPickerOpen, setWorkflowPickerOpen] = useState(false);
+  const [workflowQuery, setWorkflowQuery] = useState("");
+  const [textPromptMode, setTextPromptMode] = useState<"steer" | "followup" | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [panelLayouts, setPanelLayouts] = useState<PanelLayoutMap>(() => loadPanelLayouts());
   const [mcpServers, setMcpServers] = useState<MCPServerInfo[]>([]);
   const [mcpError, setMcpError] = useState("");
   const [error, setError] = useState("");
@@ -295,6 +324,17 @@ function App() {
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const activeWorkspace = workspaces.find((ws) => ws.id === activeWorkspaceId) ?? null;
+  const panelScope = activeWorkspaceId ?? "";
+  const panelLayout = getPanelLayout(panelLayouts, panelScope);
+  const activePanel = panelLayout.activePanel;
+  const panelWidth = panelLayout.width;
+  const panelSide = panelLayout.side;
+  const updatePanelLayout = (patch: Partial<PanelLayout>) => {
+    setPanelLayouts((prev) => setPanelLayout(prev, panelScope, patch));
+  };
+  const togglePanel = (id: PanelId) => {
+    updatePanelLayout({ activePanel: activePanel === id ? null : id });
+  };
   const conversation = activeSessionId
     ? (conversations[activeSessionId] ?? { ...initialConversationState, sessionId: activeSessionId })
     : initialConversationState;
@@ -376,12 +416,18 @@ function App() {
         setSettingsOpen((open) => !open);
       } else if (e.key === "Escape") {
         setPaletteOpen(false);
+        setWorkflowPickerOpen(false);
         setSettingsOpen(false);
+        setTextPromptMode(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    savePanelLayouts(panelLayouts);
+  }, [panelLayouts]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -616,20 +662,162 @@ function App() {
     }
   };
 
+  const startPanelResize = (e: ReactMouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = panelWidth;
+    const onMove = (ev: MouseEvent) => {
+      const delta = panelSide === "left" ? ev.clientX - startX : startX - ev.clientX;
+      updatePanelLayout({ width: clampPanelWidth(startWidth + delta) });
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
   const openPalette = () => {
     setPaletteQuery("");
     setPaletteOpen(true);
   };
 
-  const selectCommand = (command: ACPAvailableCommand) => {
+  const selectSkill = (command: ACPAvailableCommand) => {
     setInput(`/${command.name}${command.input?.hint ? " " : ""}`);
     setPaletteOpen(false);
   };
 
   const selectWorkflow = (workflow: ACPWorkflowInfo) => {
     setInput(`Run the workflow "${workflow.name}".`);
+    setWorkflowPickerOpen(false);
     setPaletteOpen(false);
   };
+
+  const openWorkflowPicker = () => {
+    setWorkflowQuery("");
+    setWorkflowPickerOpen(true);
+    setPaletteOpen(false);
+  };
+
+  const submitTextPrompt = async (text: string) => {
+    const mode = textPromptMode;
+    setTextPromptMode(null);
+    if (!mode || !activeWorkspace || !activeSessionId) return;
+    try {
+      if (mode === "steer") await SessionSteer(activeWorkspace.id, activeSessionId, text);
+      else await SessionFollowUp(activeWorkspace.id, activeSessionId, text);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const compactContext = async () => {
+    if (!activeWorkspace || !activeSessionId) return;
+    try {
+      await SessionCompact(activeWorkspace.id, activeSessionId);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const paletteCommands: PaletteCommand[] = [
+    ...(activeWorkspace
+      ? [
+          {
+            id: "new-session",
+            title: "New session",
+            onSelect: () => {
+              setPaletteOpen(false);
+              void newSession();
+            },
+          },
+        ]
+      : []),
+    ...(activeWorkspace && activeSessionId
+      ? [
+          {
+            id: "compact",
+            title: "Compact context",
+            hint: "TUI :compact",
+            onSelect: () => {
+              setPaletteOpen(false);
+              void compactContext();
+            },
+          },
+        ]
+      : []),
+    ...(busy && activeSessionId
+      ? [
+          {
+            id: "steer",
+            title: "Steer current turn…",
+            hint: "TUI :steer",
+            onSelect: () => {
+              setPaletteOpen(false);
+              setTextPromptMode("steer");
+            },
+          },
+          {
+            id: "followup",
+            title: "Queue follow-up…",
+            hint: "TUI :followup",
+            onSelect: () => {
+              setPaletteOpen(false);
+              setTextPromptMode("followup");
+            },
+          },
+          {
+            id: "stop-turn",
+            title: "Stop current turn",
+            hint: "TUI :stop",
+            onSelect: () => {
+              setPaletteOpen(false);
+              void cancel();
+            },
+          },
+        ]
+      : []),
+    ...(activeWorkspace
+      ? [{ id: "workflows", title: "Run workflow…", onSelect: openWorkflowPicker }]
+      : []),
+    {
+      id: "settings",
+      title: "Open settings",
+      hint: "⌘,",
+      onSelect: () => {
+        setPaletteOpen(false);
+        setSettingsOpen(true);
+      },
+    },
+    {
+      id: "toggle-git",
+      title: "Toggle Git panel",
+      onSelect: () => {
+        setPaletteOpen(false);
+        togglePanel("git");
+      },
+    },
+    {
+      id: "toggle-files",
+      title: "Toggle Files panel",
+      onSelect: () => {
+        setPaletteOpen(false);
+        togglePanel("files");
+      },
+    },
+    ...workspaces
+      .filter((ws) => ws.id !== activeWorkspaceId)
+      .map((ws) => ({
+        id: `switch-${ws.id}`,
+        title: `Switch workspace: ${ws.name}`,
+        hint: ws.path,
+        onSelect: () => {
+          setPaletteOpen(false);
+          void activateWorkspace(ws);
+        },
+      })),
+  ];
 
   const applySessionMeta = (sessionId: string, patch: Partial<SessionMeta>) => {
     setSessionMeta((prev) => {
@@ -750,7 +938,7 @@ function App() {
 
   return (
     <div className="flex h-screen bg-slate-950 text-slate-200">
-      <aside className="flex w-64 flex-col border-r border-slate-800 p-3">
+      <aside className="order-1 flex w-64 flex-col border-r border-slate-800 p-3">
         <h1 className="text-lg font-semibold tracking-tight">yaah</h1>
 
         <div className="mt-3 space-y-1">
@@ -808,6 +996,13 @@ function App() {
             </button>
             <button
               className="mt-1 w-full rounded-md border border-slate-700 px-3 py-1.5 text-xs font-medium hover:bg-slate-800"
+              onClick={openWorkflowPicker}
+              aria-label="Open workflows"
+            >
+              Workflows
+            </button>
+            <button
+              className="mt-1 w-full rounded-md border border-slate-700 px-3 py-1.5 text-xs font-medium hover:bg-slate-800"
               onClick={() => setSettingsOpen(true)}
               aria-label="Open settings"
             >
@@ -845,7 +1040,7 @@ function App() {
         )}
       </aside>
 
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className={`flex min-w-0 flex-1 flex-col ${panelSide === "left" ? "order-3" : "order-2"}`}>
         {conversation.configOptions.length > 0 && (
           <div className="flex flex-wrap gap-2 border-b border-slate-800 px-4 py-2">
             {conversation.configOptions.map((option) => (
@@ -921,6 +1116,129 @@ function App() {
         </div>
       </main>
 
+      <aside
+        className={`flex ${panelSide === "left" ? "order-2 flex-row-reverse border-r" : "order-3 border-l"} border-slate-800`}
+      >
+        {activePanel && (
+          <div
+            role="separator"
+            aria-label="Resize panel"
+            title="Drag to resize"
+            className="w-1 cursor-col-resize bg-slate-900 hover:bg-sky-500/40"
+            onMouseDown={startPanelResize}
+          />
+        )}
+        <div
+          className={`flex w-11 flex-col items-center gap-1 p-1 ${
+            panelSide === "left" ? "border-l border-slate-800" : "border-r border-slate-800"
+          }`}
+        >
+          <button
+            className={`w-full rounded py-1.5 text-[10px] ${
+              activePanel === "git" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
+            }`}
+            aria-label="Toggle git panel"
+            onClick={() => togglePanel("git")}
+          >
+            Git
+          </button>
+          <button
+            className={`w-full rounded py-1.5 text-[10px] ${
+              activePanel === "files" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
+            }`}
+            aria-label="Toggle files panel"
+            onClick={() => togglePanel("files")}
+          >
+            Files
+          </button>
+          <button
+            className={`w-full rounded py-1.5 text-[10px] ${
+              activePanel === "terminal" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
+            }`}
+            aria-label="Toggle terminal panel"
+            onClick={() => togglePanel("terminal")}
+          >
+            Term
+          </button>
+          <button
+            className={`w-full rounded py-1.5 text-[10px] ${
+              activePanel === "browser" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
+            }`}
+            aria-label="Toggle browser panel"
+            onClick={() => togglePanel("browser")}
+          >
+            Web
+          </button>
+          <button
+            className={`w-full rounded py-1.5 text-[10px] ${
+              activePanel === "sessions" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
+            }`}
+            aria-label="Toggle sessions panel"
+            onClick={() => togglePanel("sessions")}
+          >
+            Hist
+          </button>
+          <button
+            className={`w-full rounded py-1.5 text-[10px] ${
+              activePanel === "traces" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
+            }`}
+            aria-label="Toggle traces panel"
+            onClick={() => togglePanel("traces")}
+          >
+            Trace
+          </button>
+          <button
+            className={`w-full rounded py-1.5 text-[10px] ${
+              activePanel === "workflows" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
+            }`}
+            aria-label="Toggle workflow graph panel"
+            onClick={() => togglePanel("workflows")}
+          >
+            DAG
+          </button>
+          <button
+            className={`w-full rounded py-1.5 text-[10px] ${
+              activePanel === "supervision" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
+            }`}
+            aria-label="Toggle supervision panel"
+            onClick={() => togglePanel("supervision")}
+          >
+            Sup
+          </button>
+          <button
+            className="mt-auto w-full rounded py-1.5 text-[10px] text-slate-500 hover:bg-slate-900"
+            aria-label={panelSide === "left" ? "Dock panel right" : "Dock panel left"}
+            title={panelSide === "left" ? "Dock panel on right" : "Dock panel on left"}
+            onClick={() => updatePanelLayout({ side: panelSide === "left" ? "right" : "left" })}
+          >
+            {panelSide === "left" ? "⇥" : "⇤"}
+          </button>
+        </div>
+        {activePanel && (
+          <div className="overflow-hidden" style={{ width: `${panelWidth}px` }} data-testid="tool-panel">
+            {!activeWorkspace ? (
+              <p className="p-3 text-xs text-slate-500">Open a workspace to use panels.</p>
+            ) : activePanel === "git" ? (
+              <GitPanel cwd={activeWorkspace.path} />
+            ) : activePanel === "files" ? (
+              <FilesPanel root={activeWorkspace.path} />
+            ) : activePanel === "terminal" ? (
+              <TerminalPanel cwd={activeWorkspace.path} />
+            ) : activePanel === "browser" ? (
+              <BrowserPanel />
+            ) : activePanel === "sessions" ? (
+              <SessionsPanel cwd={activeWorkspace.path} />
+            ) : activePanel === "traces" ? (
+              <TracesPanel />
+            ) : activePanel === "workflows" ? (
+              <WorkflowPanel workflows={workflows} />
+            ) : (
+              <SupervisionPanel />
+            )}
+          </div>
+        )}
+      </aside>
+
       {conversation.permission && (
         <PermissionModal
           options={conversation.permission.options}
@@ -938,13 +1256,33 @@ function App() {
       )}
       {paletteOpen && (
         <CommandPalette
-          commands={conversation.availableCommands ?? []}
-          workflows={workflows}
+          commands={paletteCommands}
+          skills={conversation.availableCommands ?? []}
           query={paletteQuery}
           onQueryChange={setPaletteQuery}
-          onSelectCommand={selectCommand}
-          onSelectWorkflow={selectWorkflow}
+          onSelectSkill={selectSkill}
           onClose={() => setPaletteOpen(false)}
+        />
+      )}
+      {workflowPickerOpen && (
+        <WorkflowPicker
+          workflows={workflows}
+          query={workflowQuery}
+          onQueryChange={setWorkflowQuery}
+          onSelect={selectWorkflow}
+          onClose={() => setWorkflowPickerOpen(false)}
+        />
+      )}
+      {textPromptMode && (
+        <TextPromptDialog
+          title={textPromptMode === "steer" ? "Steer current turn" : "Queue follow-up"}
+          placeholder={
+            textPromptMode === "steer"
+              ? "Guidance injected into the running turn…"
+              : "Message to run after the current turn…"
+          }
+          onSubmit={(text) => void submitTextPrompt(text)}
+          onClose={() => setTextPromptMode(null)}
         />
       )}
       {settingsOpen && (

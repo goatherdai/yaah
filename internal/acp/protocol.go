@@ -212,6 +212,13 @@ type SessionTargetParams struct {
 	SessionID string `json:"sessionId"`
 }
 
+// SessionTextParams are the params of the yaah extension methods that act
+// on a session with a text payload (session/steer, session/followup).
+type SessionTextParams struct {
+	SessionID string `json:"sessionId"`
+	Text      string `json:"text"`
+}
+
 // ListSessionsParams are the params of session/list. cwd (optional)
 // filters by exact working directory; cursor pages through the result.
 type ListSessionsParams struct {

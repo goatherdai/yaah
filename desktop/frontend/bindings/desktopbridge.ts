@@ -6,7 +6,18 @@
 // between these bindings and the Go DesktopBridge methods.
 import { Call } from "@wailsio/runtime";
 import type { ACPConfigOption, ACPWorkflowListResult } from "../src/types/acp";
+import type { WorkflowGraph } from "../src/lib/workflow-graph";
 import type { MCPServerInfo } from "../src/types/settings";
+import type {
+  FileContent,
+  FileList,
+  GitBranch,
+  GitLogEntry,
+  GitStatusResult,
+  StoredMessage,
+  StoredSession,
+  TraceRecord,
+} from "../src/types/panels";
 import type {
   SessionListResult,
   SessionNewResult,
@@ -67,12 +78,100 @@ export function SessionCancel(workspaceID: string, sessionID: string): Promise<v
   return Call.ByName("main.DesktopBridge.SessionCancel", workspaceID, sessionID);
 }
 
+export function SessionCompact(workspaceID: string, sessionID: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.SessionCompact", workspaceID, sessionID);
+}
+
+export function SessionSteer(workspaceID: string, sessionID: string, text: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.SessionSteer", workspaceID, sessionID, text);
+}
+
+export function SessionFollowUp(workspaceID: string, sessionID: string, text: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.SessionFollowUp", workspaceID, sessionID, text);
+}
+
 export function SessionClose(workspaceID: string, sessionID: string): Promise<void> {
   return Call.ByName("main.DesktopBridge.SessionClose", workspaceID, sessionID);
 }
 
 export function SessionDelete(workspaceID: string, sessionID: string): Promise<void> {
   return Call.ByName("main.DesktopBridge.SessionDelete", workspaceID, sessionID);
+}
+
+export function ListStoredSessions(cwd: string): Promise<StoredSession[]> {
+  return Call.ByName("main.DesktopBridge.ListStoredSessions", cwd);
+}
+
+export function StoredSessionMessages(sessionID: string): Promise<StoredMessage[]> {
+  return Call.ByName("main.DesktopBridge.StoredSessionMessages", sessionID);
+}
+
+export function LoadWorkflowGraph(path: string): Promise<WorkflowGraph> {
+  return Call.ByName("main.DesktopBridge.LoadWorkflowGraph", path);
+}
+
+export function ListTraceRecords(limit: number): Promise<TraceRecord[]> {
+  return Call.ByName("main.DesktopBridge.ListTraceRecords", limit);
+}
+
+export function ListSupervisionRecords(limit: number): Promise<TraceRecord[]> {
+  return Call.ByName("main.DesktopBridge.ListSupervisionRecords", limit);
+}
+
+export function OpenExternalURL(url: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.OpenExternalURL", url);
+}
+
+export function TerminalCreate(cwd: string, cols: number, rows: number): Promise<string> {
+  return Call.ByName("main.DesktopBridge.TerminalCreate", cwd, cols, rows);
+}
+
+export function TerminalWrite(id: string, data: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.TerminalWrite", id, data);
+}
+
+export function TerminalResize(id: string, cols: number, rows: number): Promise<void> {
+  return Call.ByName("main.DesktopBridge.TerminalResize", id, cols, rows);
+}
+
+export function TerminalClose(id: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.TerminalClose", id);
+}
+
+export function GitStatus(cwd: string): Promise<GitStatusResult> {
+  return Call.ByName("main.DesktopBridge.GitStatus", cwd);
+}
+
+export function GitDiff(cwd: string, path: string, staged: boolean): Promise<string> {
+  return Call.ByName("main.DesktopBridge.GitDiff", cwd, path, staged);
+}
+
+export function GitStage(cwd: string, paths: string[]): Promise<void> {
+  return Call.ByName("main.DesktopBridge.GitStage", cwd, paths);
+}
+
+export function GitUnstage(cwd: string, paths: string[]): Promise<void> {
+  return Call.ByName("main.DesktopBridge.GitUnstage", cwd, paths);
+}
+
+export function GitCommit(cwd: string, message: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.GitCommit", cwd, message);
+}
+
+export function GitLog(cwd: string, limit: number): Promise<GitLogEntry[]> {
+  return Call.ByName("main.DesktopBridge.GitLog", cwd, limit);
+}
+
+export function GitBranches(cwd: string): Promise<GitBranch[]> {
+  return Call.ByName("main.DesktopBridge.GitBranches", cwd);
+}
+
+export function ListFiles(root: string): Promise<FileList> {
+  return Call.ByName("main.DesktopBridge.ListFiles", root);
+}
+
+export function ReadWorkspaceFile(root: string, relPath: string): Promise<FileContent> {
+  return Call.ByName("main.DesktopBridge.ReadWorkspaceFile", root, relPath);
 }
 
 export function ListMCPServers(): Promise<MCPServerInfo[]> {

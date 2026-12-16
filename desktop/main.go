@@ -31,6 +31,7 @@ type DesktopBridge struct {
 	svc      *services.WorkspaceService
 	acp      *services.ACPClient
 	registry *services.WorkspaceRegistry
+	terms    *services.TerminalService
 	window   application.Window
 	ctx      context.Context
 }
@@ -42,9 +43,12 @@ func (b *DesktopBridge) ServiceStartup(ctx context.Context, _ application.Servic
 	return nil
 }
 
-// ServiceShutdown stops every sidecar when the app quits.
+// ServiceShutdown stops every sidecar and terminal when the app quits.
 func (b *DesktopBridge) ServiceShutdown() error {
 	b.svc.StopAll()
+	if b.terms != nil {
+		b.terms.CloseAll()
+	}
 	return nil
 }
 
@@ -71,8 +75,17 @@ func (b *DesktopBridge) OpenWorkspace(workspaceID, dir string) error {
 	return b.svc.Start(b.ctx, workspaceID, expanded, bin)
 }
 
-// CloseWorkspace gracefully stops the workspace's sidecar.
+// CloseWorkspace gracefully stops the workspace's sidecar and closes any
+// terminal processes opened for that workspace.
 func (b *DesktopBridge) CloseWorkspace(workspaceID string) error {
+	if b.terms != nil {
+		for _, ws := range b.registry.List() {
+			if ws.ID == workspaceID {
+				b.terms.CloseForWorkspace(ws.Path)
+				break
+			}
+		}
+	}
 	return b.svc.Stop(workspaceID)
 }
 
@@ -94,9 +107,7 @@ func (b *DesktopBridge) AddWorkspace(dir string) (services.Workspace, error) {
 // RemoveWorkspace stops any live sidecar for the workspace and removes it
 // from the registry.
 func (b *DesktopBridge) RemoveWorkspace(workspaceID string) error {
-	if b.svc.Running(workspaceID) {
-		_ = b.svc.Stop(workspaceID)
-	}
+	_ = b.CloseWorkspace(workspaceID)
 	return b.registry.Remove(workspaceID)
 }
 
@@ -162,6 +173,27 @@ func (b *DesktopBridge) SessionCancel(workspaceID, sessionID string) error {
 	return b.acp.SessionCancel(context.Background(), workspaceID, sessionID)
 }
 
+func (b *DesktopBridge) SessionCompact(workspaceID, sessionID string) error {
+	if b.ctx == nil {
+		return errNotStarted
+	}
+	return b.acp.SessionCompact(b.ctx, workspaceID, sessionID)
+}
+
+func (b *DesktopBridge) SessionSteer(workspaceID, sessionID, text string) error {
+	if b.ctx == nil {
+		return errNotStarted
+	}
+	return b.acp.SessionSteer(b.ctx, workspaceID, sessionID, text)
+}
+
+func (b *DesktopBridge) SessionFollowUp(workspaceID, sessionID, text string) error {
+	if b.ctx == nil {
+		return errNotStarted
+	}
+	return b.acp.SessionFollowUp(b.ctx, workspaceID, sessionID, text)
+}
+
 func (b *DesktopBridge) SessionClose(workspaceID, sessionID string) error {
 	if b.ctx == nil {
 		return errNotStarted
@@ -191,6 +223,118 @@ func rawRequestID(id string) json.RawMessage {
 	}
 	raw, _ := json.Marshal(id)
 	return raw
+}
+
+func (b *DesktopBridge) ListStoredSessions(cwd string) ([]services.StoredSession, error) {
+	path, err := services.DefaultStateDBPath()
+	if err != nil {
+		return nil, err
+	}
+	return services.ListStoredSessions(path, cwd)
+}
+
+func (b *DesktopBridge) StoredSessionMessages(sessionID string) ([]services.StoredMessage, error) {
+	path, err := services.DefaultStateDBPath()
+	if err != nil {
+		return nil, err
+	}
+	return services.StoredSessionMessages(path, sessionID)
+}
+
+func (b *DesktopBridge) LoadWorkflowGraph(path string) (services.WorkflowGraph, error) {
+	return services.LoadWorkflowGraph(path)
+}
+
+func (b *DesktopBridge) ListTraceRecords(limit int) ([]services.TraceRecord, error) {
+	path, err := services.DefaultTraceDBPath()
+	if err != nil {
+		return nil, err
+	}
+	return services.ListTraceRecords(path, limit)
+}
+
+func (b *DesktopBridge) ListSupervisionRecords(limit int) ([]services.TraceRecord, error) {
+	path, err := services.DefaultTraceDBPath()
+	if err != nil {
+		return nil, err
+	}
+	return services.ListSupervisionRecords(path, limit)
+}
+
+func (b *DesktopBridge) OpenExternalURL(raw string) error {
+	cleaned, err := services.ValidateExternalURL(raw)
+	if err != nil {
+		return err
+	}
+	app := application.Get()
+	if app == nil || app.Browser == nil {
+		return errors.New("application not ready")
+	}
+	return app.Browser.OpenURL(cleaned)
+}
+
+func (b *DesktopBridge) TerminalCreate(cwd string, cols, rows int) (string, error) {
+	if b.ctx == nil || b.terms == nil {
+		return "", errNotStarted
+	}
+	return b.terms.Create(cwd, cols, rows)
+}
+
+func (b *DesktopBridge) TerminalWrite(id, data string) error {
+	if b.terms == nil {
+		return errNotStarted
+	}
+	return b.terms.Write(id, data)
+}
+
+func (b *DesktopBridge) TerminalResize(id string, cols, rows int) error {
+	if b.terms == nil {
+		return errNotStarted
+	}
+	return b.terms.Resize(id, cols, rows)
+}
+
+func (b *DesktopBridge) TerminalClose(id string) error {
+	if b.terms == nil {
+		return errNotStarted
+	}
+	return b.terms.Close(id)
+}
+
+func (b *DesktopBridge) GitStatus(cwd string) (services.GitStatusResult, error) {
+	return services.GitStatus(cwd)
+}
+
+func (b *DesktopBridge) GitDiff(cwd, path string, staged bool) (string, error) {
+	return services.GitDiff(cwd, path, staged)
+}
+
+func (b *DesktopBridge) GitStage(cwd string, paths []string) error {
+	return services.GitStage(cwd, paths)
+}
+
+func (b *DesktopBridge) GitUnstage(cwd string, paths []string) error {
+	return services.GitUnstage(cwd, paths)
+}
+
+func (b *DesktopBridge) GitCommit(cwd, message string) error {
+	return services.GitCommit(cwd, message)
+}
+
+func (b *DesktopBridge) GitLog(cwd string, limit int) ([]services.GitLogEntry, error) {
+	return services.GitLog(cwd, limit)
+}
+
+func (b *DesktopBridge) GitBranches(cwd string) ([]services.GitBranch, error) {
+	return services.GitBranches(cwd)
+}
+
+func (b *DesktopBridge) ListFiles(root string) (services.FileList, error) {
+	return services.ListFiles(root)
+}
+
+func (b *DesktopBridge) ReadWorkspaceFile(root, relPath string) (services.FileContent, error) {
+	return services.ReadWorkspaceFile(root, relPath)
 }
 
 // ListMCPServers returns the MCP servers configured in the user's yaah
@@ -246,10 +390,23 @@ func main() {
 	if err != nil {
 		log.Fatalf("workspace registry: %v", err)
 	}
+	terms := services.NewTerminalService(
+		func(id, data string) {
+			if app != nil {
+				app.Event.Emit("yaah:terminal:data", map[string]any{"id": id, "data": data})
+			}
+		},
+		func(id string, code int) {
+			if app != nil {
+				app.Event.Emit("yaah:terminal:exit", map[string]any{"id": id, "code": code})
+			}
+		},
+	)
 	bridge := &DesktopBridge{
 		svc:      svc,
 		acp:      services.NewACPClient(svc),
 		registry: registry,
+		terms:    terms,
 	}
 
 	app = application.New(application.Options{

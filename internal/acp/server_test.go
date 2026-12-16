@@ -60,6 +60,31 @@ type fakeSession struct {
 	// world is what WorldStatus reports; session/new and session/load
 	// tests set it to pin the `_meta` block.
 	world worldinfo.Status
+	// extensions record session/compact, session/steer and session/followup.
+	compacted bool
+	steers    []string
+	followups []string
+}
+
+func (f *fakeSession) Compact() bool {
+	f.mu.Lock()
+	f.compacted = true
+	f.mu.Unlock()
+	return true
+}
+
+func (f *fakeSession) Steer(text string) bool {
+	f.mu.Lock()
+	f.steers = append(f.steers, text)
+	f.mu.Unlock()
+	return true
+}
+
+func (f *fakeSession) FollowUp(text string) bool {
+	f.mu.Lock()
+	f.followups = append(f.followups, text)
+	f.mu.Unlock()
+	return true
 }
 
 func (f *fakeSession) TurnBudgetExhausted() bool {
@@ -376,6 +401,9 @@ func initialize(t *testing.T, h *acpHarness) {
 		`"agentInfo"`,
 		`"authMethods":[{"id":`,
 		`"name":"yaah"`,
+		`"session/compact"`,
+		`"session/steer"`,
+		`"session/followup"`,
 	} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("initialize result missing %s: %s", want, raw)

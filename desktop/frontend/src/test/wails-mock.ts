@@ -10,6 +10,18 @@ interface SeedOptions {
   workspaces?: Array<{ id: string; name: string; path: string }>;
   workflows?: Array<{ name: string; path: string }>;
   mcpServers?: Array<{ name: string; transport: string; command?: string; args?: string[]; url?: string }>;
+  gitStatus?: unknown;
+  gitDiff?: string;
+  gitLog?: unknown[];
+  gitBranches?: unknown[];
+  files?: string[];
+  filesTruncated?: boolean;
+  fileContents?: Record<string, string>;
+  storedSessions?: unknown[];
+  storedMessages?: unknown[];
+  traceRecords?: unknown[];
+  supervisionRecords?: unknown[];
+  workflowGraph?: unknown;
   pickDir?: string;
 }
 
@@ -66,6 +78,39 @@ function installDefaultHandlers(seed: SeedOptions) {
   methods.set("main.DesktopBridge.PickWorkspaceDirectory", async () => seed.pickDir ?? "/mock/workspace");
   methods.set("main.DesktopBridge.ListWorkflows", async () => ({ workflows: seed.workflows ?? [] }));
   methods.set("main.DesktopBridge.ListMCPServers", async () => seed.mcpServers ?? []);
+  methods.set("main.DesktopBridge.OpenExternalURL", async () => undefined);
+  methods.set("main.DesktopBridge.ListStoredSessions", async () => seed.storedSessions ?? []);
+  methods.set("main.DesktopBridge.StoredSessionMessages", async () => seed.storedMessages ?? []);
+  methods.set("main.DesktopBridge.ListTraceRecords", async () => seed.traceRecords ?? []);
+  methods.set(
+    "main.DesktopBridge.ListSupervisionRecords",
+    async () => seed.supervisionRecords ?? [],
+  );
+  methods.set(
+    "main.DesktopBridge.LoadWorkflowGraph",
+    async () => seed.workflowGraph ?? { name: "workflow", nodes: [], edges: [] },
+  );
+  methods.set("main.DesktopBridge.TerminalCreate", async () => "term-1");
+  methods.set("main.DesktopBridge.TerminalWrite", async () => undefined);
+  methods.set("main.DesktopBridge.TerminalResize", async () => undefined);
+  methods.set("main.DesktopBridge.TerminalClose", async () => undefined);
+  methods.set("main.DesktopBridge.GitStatus", async () => seed.gitStatus ?? { branch: "main", ahead: 0, behind: 0, files: [] });
+  methods.set("main.DesktopBridge.GitDiff", async () => seed.gitDiff ?? "");
+  methods.set("main.DesktopBridge.GitStage", async () => undefined);
+  methods.set("main.DesktopBridge.GitUnstage", async () => undefined);
+  methods.set("main.DesktopBridge.GitCommit", async () => undefined);
+  methods.set("main.DesktopBridge.GitLog", async () => seed.gitLog ?? []);
+  methods.set("main.DesktopBridge.GitBranches", async () => seed.gitBranches ?? []);
+  methods.set("main.DesktopBridge.ListFiles", async () => ({
+    files: seed.files ?? [],
+    truncated: seed.filesTruncated ?? false,
+  }));
+  methods.set("main.DesktopBridge.ReadWorkspaceFile", async (_root, relPath) => ({
+    path: String(relPath),
+    content: seed.fileContents?.[String(relPath)] ?? "",
+    truncated: false,
+    binary: false,
+  }));
   methods.set("main.DesktopBridge.SessionList", async () => ({ sessions }));
   methods.set("main.DesktopBridge.SessionDelete", async (_w, sessionID) => {
     sessions = sessions.filter((s) => s.sessionId !== sessionID);
@@ -83,6 +128,9 @@ function installDefaultHandlers(seed: SeedOptions) {
     });
   });
   methods.set("main.DesktopBridge.SessionCancel", async () => undefined);
+  methods.set("main.DesktopBridge.SessionCompact", async () => undefined);
+  methods.set("main.DesktopBridge.SessionSteer", async () => undefined);
+  methods.set("main.DesktopBridge.SessionFollowUp", async () => undefined);
   methods.set("main.DesktopBridge.SetConfigOption", async (_w, _s, _c, value) => [
     {
       id: "mode",

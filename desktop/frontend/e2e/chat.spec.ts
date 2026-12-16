@@ -6,6 +6,17 @@ interface MockOptions {
   workspaces?: Array<{ id: string; name: string; path: string }>;
   workflows?: Array<{ name: string; path: string }>;
   mcpServers?: Array<{ name: string; transport: string; command?: string; args?: string[]; url?: string }>;
+  gitStatus?: unknown;
+  gitDiff?: string;
+  gitLog?: unknown[];
+  files?: string[];
+  filesTruncated?: boolean;
+  fileContents?: Record<string, string>;
+  storedSessions?: unknown[];
+  storedMessages?: unknown[];
+  traceRecords?: unknown[];
+  supervisionRecords?: unknown[];
+  workflowGraph?: unknown;
   pickDir?: string;
 }
 
@@ -41,7 +52,7 @@ test("streams assistant text and tool cards, then answers permission and elicita
     });
     api.emit("yaah:stream:ws-1", {
       ...base,
-      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "world" } },
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "world **bold**" } },
     });
     api.emit("yaah:stream:ws-1", {
       ...base,
@@ -81,6 +92,7 @@ test("streams assistant text and tool cards, then answers permission and elicita
   });
 
   await expect(page.getByText("Hello world")).toBeVisible();
+  await expect(page.locator("strong")).toHaveText("bold");
   await expect(page.getByText("completed")).toBeVisible();
   await expect(page.getByTestId("diff-view")).toBeVisible();
   await expect(page.getByText("const a = 2")).toBeVisible();
@@ -305,7 +317,7 @@ test("renders replayed tool output and falls back to raw input", async ({ page }
   await expect(page.getByText("/tmp/x")).toBeVisible();
 });
 
-test("command palette lists skills and workflows and inserts into the composer", async ({ page }) => {
+test("command palette lists app commands and skills and runs compact/steer", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
     sessions: [{ sessionId: "sess-a", title: "Chat A" }],
@@ -325,26 +337,69 @@ test("command palette lists skills and workflows and inserts into the composer",
       },
     });
   });
+
+  await page.getByLabel("Open command palette").click();
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await expect(page.getByLabel("palette search")).toBeVisible();
+  await expect(palette.getByRole("button", { name: "New session" })).toBeVisible();
+  await expect(palette.getByRole("button", { name: /Compact context/ })).toBeVisible();
+  await expect(palette.getByRole("button", { name: /Toggle Git panel/ })).toBeVisible();
+  await expect(page.getByText("/skill-one")).toBeVisible();
+  await expect(palette.getByText("Workflows")).toHaveCount(0);
+
+  await page.getByLabel("palette search").fill("skill");
+  await page.getByRole("button", { name: /skill-one/ }).click();
+  await expect(page.locator("textarea")).toHaveValue("/skill-one ");
+
+  await page.getByLabel("Open command palette").click();
+  await page.getByLabel("palette search").fill("compact");
+  await palette.getByRole("button", { name: /Compact context/ }).click();
+  const compactCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SessionCompact"),
+  );
+  expect(compactCall?.args).toEqual(["ws-old", "sess-a"]);
+
+  await page.locator("textarea").fill("hello");
+  await page.locator("textarea").press("Enter");
+  await page.getByLabel("Open command palette").click();
+  await page.getByLabel("palette search").fill("steer");
+  await palette.getByRole("button", { name: /Steer current turn/ }).click();
+  const steerDialog = page.getByRole("dialog", { name: "Steer current turn" });
+  await steerDialog.getByLabel("prompt text").fill("focus on tests");
+  await steerDialog.getByRole("button", { name: "Submit" }).click();
+  const steerCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SessionSteer"),
+  );
+  expect(steerCall?.args).toEqual(["ws-old", "sess-a", "focus on tests"]);
+
+  await page.evaluate(() => {
+    for (const resolve of (window as any).__promptResolvers as Array<(v: unknown) => void>) {
+      resolve({ stopReason: "end_turn" });
+    }
+  });
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+});
+
+test("workflow picker lists workflows and inserts a run prompt", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+    workflows: [{ name: "review", path: "/mock/workflows/review.yaml" }],
+  });
+  await page.getByTitle("Chat A").click();
   const workflowCall = await page.evaluate(() =>
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListWorkflows"),
   );
   expect(workflowCall?.args).toEqual(["ws-old", "/mock/old"]);
 
-  await page.getByLabel("Open command palette").click();
-  await expect(page.getByLabel("palette search")).toBeVisible();
-  await expect(page.getByText("/skill-one")).toBeVisible();
-  await expect(page.getByText("review", { exact: true })).toBeVisible();
-
-  await page.getByLabel("palette search").fill("rev");
-  await expect(page.getByText("/skill-one")).toHaveCount(0);
-  await page.getByRole("button", { name: /review/ }).click();
-  await expect(page.getByLabel("palette search")).toHaveCount(0);
+  await page.getByLabel("Open workflows").click();
+  const dialog = page.getByRole("dialog", { name: "Workflows" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("review", { exact: true })).toBeVisible();
+  await dialog.getByLabel("workflow search").fill("rev");
+  await dialog.getByRole("button", { name: /review/ }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(page.locator("textarea")).toHaveValue('Run the workflow "review".');
-
-  await page.getByLabel("Open command palette").click();
-  await page.getByLabel("palette search").fill("skill");
-  await page.getByRole("button", { name: /skill-one/ }).click();
-  await expect(page.locator("textarea")).toHaveValue("/skill-one ");
 });
 
 test("settings panel shows session config, workspaces, MCP servers and shortcuts", async ({ page }) => {
@@ -391,4 +446,306 @@ test("settings panel shows session config, workspaces, MCP servers and shortcuts
 
   await page.getByLabel("Close settings").click();
   await expect(dialog).toHaveCount(0);
+});
+
+test("git and files panels show repo status, diff, commit and file preview", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [],
+    gitStatus: {
+      branch: "main",
+      ahead: 1,
+      behind: 0,
+      files: [{ path: "a.ts", status: "M", staged: false }],
+    },
+    gitDiff: "--- a/a.ts\n+++ b/a.ts\n-old\n+new",
+    gitLog: [{ hash: "abc1234", author: "Dev", date: "2 minutes ago", subject: "initial" }],
+    files: ["a.ts", "src/app.ts"],
+    filesTruncated: true,
+    fileContents: {
+      "a.ts": "export const a = 1;\n",
+      "src/app.ts": "console.log('hi');\n",
+    },
+  });
+  await page.getByLabel("Toggle git panel").click();
+  await expect(page.getByText("main", { exact: true })).toBeVisible();
+  await expect(page.getByText("initial")).toBeVisible();
+  await page.getByTitle("a.ts").click();
+  await expect(page.getByText("+new")).toBeVisible();
+
+  await page.getByLabel("Commit message").fill("fix: update a");
+  await page.getByRole("button", { name: "Commit", exact: true }).click();
+  const commitCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.GitCommit"),
+  );
+  expect(commitCall?.args).toEqual(["/mock/old", "fix: update a"]);
+
+  await page.getByLabel("Toggle files panel").click();
+  await expect(page.getByText("File list truncated")).toBeVisible();
+  await expect(page.getByTitle("src", { exact: true })).toBeVisible();
+  await expect(page.getByTitle("src/app.ts")).toBeVisible();
+  await page.getByTitle("src", { exact: true }).click();
+  await expect(page.getByTitle("src/app.ts")).toHaveCount(0);
+  await page.getByTitle("src", { exact: true }).click();
+  await expect(page.getByTitle("src/app.ts")).toBeVisible();
+  await page.getByLabel("Filter files").fill("app");
+  await expect(page.getByTitle("src/app.ts")).toBeVisible();
+  await page.getByTitle("src/app.ts").click();
+  await expect(page.getByText("console.log('hi');")).toBeVisible();
+});
+
+test("terminal panel creates a pty, forwards input, and closes it", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [],
+  });
+  await page.getByLabel("Toggle terminal panel").click();
+  await expect(page.getByTestId("terminal")).toBeVisible();
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalCreate"),
+      ),
+    )
+    .toBe(true);
+  const createCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.TerminalCreate"),
+  );
+  expect(createCall?.args[0]).toBe("/mock/old");
+
+  await page.locator(".xterm-helper-textarea").focus();
+  await page.keyboard.type("echo hi");
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const typed = window.__yaahTest!.calls
+          .filter((c) => c.method === "main.DesktopBridge.TerminalWrite")
+          .map((c) => String(c.args[1]))
+          .join("");
+        return typed.includes("echo hi");
+      }),
+    )
+    .toBe(true);
+
+  await page.getByLabel("Toggle terminal panel").click();
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalClose"),
+      ),
+    )
+    .toBe(true);
+});
+
+test("persists active panel across reload and supports resizing", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    files: ["a.ts"],
+  });
+  await page.getByLabel("Toggle files panel").click();
+  const panel = page.getByTestId("tool-panel");
+  await expect(panel).toBeVisible();
+  const before = await panel.boundingBox();
+  const handle = await page.getByLabel("Resize panel").boundingBox();
+  await page.mouse.move(handle!.x + 2, handle!.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(handle!.x - 78, handle!.y + 100, { steps: 5 });
+  await page.mouse.up();
+  const after = await panel.boundingBox();
+  expect(after!.width).toBeGreaterThan(before!.width + 40);
+
+  await page.reload();
+  await expect(page.getByTestId("tool-panel")).toBeVisible();
+  await expect(page.getByLabel("Filter files")).toBeVisible();
+});
+
+test("browser panel normalizes URLs, navigates history, and opens externally", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [],
+  });
+  await page.getByLabel("Toggle browser panel").click();
+  await page.getByLabel("Browser URL").fill("example.com");
+  await page.getByLabel("Browser URL").press("Enter");
+  const frame = page.getByTitle("Browser");
+  await expect(frame).toHaveAttribute("src", "https://example.com/");
+
+  await page.getByLabel("Browser URL").fill("https://example.org/docs");
+  await page.getByLabel("Go").click();
+  await expect(frame).toHaveAttribute("src", "https://example.org/docs");
+
+  await page.getByLabel("Back").click();
+  await expect(frame).toHaveAttribute("src", "https://example.com/");
+
+  await page.getByLabel("Open in system browser").click();
+  const externalCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.OpenExternalURL"),
+  );
+  expect(externalCall?.args).toEqual(["https://example.com/"]);
+
+  await page.getByLabel("Browser URL").fill("javascript:alert(1)");
+  await page.getByLabel("Go").click();
+  await expect(page.getByText("Enter an http(s) URL")).toBeVisible();
+});
+
+test("sessions panel lists persisted state.db sessions and reads messages", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [],
+    storedSessions: [
+      {
+        id: "sess-a",
+        title: "Stored A",
+        model: "p/m",
+        cwd: "/mock/old",
+        startedAt: 100,
+        updatedAt: 200,
+        tokensIn: 120,
+        tokensOut: 45,
+        tokensCached: 0,
+        tokensReasoning: 0,
+        messageCount: 2,
+      },
+    ],
+    storedMessages: [
+      { role: "user", content: "stored question", timestamp: 100 },
+      { role: "assistant", content: "stored answer", timestamp: 200 },
+    ],
+  });
+  await page.getByLabel("Toggle sessions panel").click();
+  await expect(page.getByText("Stored A")).toBeVisible();
+  const listCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListStoredSessions"),
+  );
+  expect(listCall?.args).toEqual(["/mock/old"]);
+  await page.getByTitle("Stored A").click();
+  await expect(page.getByText("stored question")).toBeVisible();
+  await expect(page.getByText("stored answer")).toBeVisible();
+});
+
+test("traces panel lists trace records and shows payload", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [],
+    traceRecords: [
+      {
+        recordId: "rec-1",
+        schemaRef: "yaah.tool.v1",
+        mode: "capture",
+        committedAt: "2026-12-16T10:00:00Z",
+        body: '{"tool":"bash"}',
+      },
+    ],
+  });
+  await page.getByLabel("Toggle traces panel").click();
+  await expect(page.getByText("yaah.tool.v1")).toBeVisible();
+  const call = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListTraceRecords"),
+  );
+  expect(call?.args).toEqual([100]);
+  await page.getByTitle("rec-1").click();
+  await expect(page.getByText('"tool": "bash"')).toBeVisible();
+});
+
+test("workflow panel renders a workflow DAG from the loaded graph", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [],
+    workflows: [{ name: "fix-bug", path: "/mock/old/workflows/fix-bug.yaml" }],
+    workflowGraph: {
+      name: "fix-bug",
+      nodes: [
+        { id: "triage", kind: "delegate", role: "analyst", depth: 0 },
+        { id: "implement", kind: "delegate", role: "developer", depth: 0 },
+        { id: "repair", kind: "loop", depth: 0 },
+      ],
+      edges: [
+        { from: "triage", to: "implement" },
+        { from: "implement", to: "repair" },
+      ],
+    },
+  });
+  await page.getByLabel("Toggle workflow graph panel").click();
+  await page.getByTitle("/mock/old/workflows/fix-bug.yaml").click();
+  await expect(page.getByTestId("workflow-dag")).toBeVisible();
+  await expect(page.getByText("triage")).toBeVisible();
+  await expect(page.getByText("delegate · analyst")).toBeVisible();
+  const call = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.LoadWorkflowGraph"),
+  );
+  expect(call?.args).toEqual(["/mock/old/workflows/fix-bug.yaml"]);
+});
+
+test("panel layout is scoped per workspace and panels can dock left", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [
+      { id: "ws-old", name: "old", path: "/mock/old" },
+      { id: "ws-new", name: "new", path: "/mock/new" },
+    ],
+    sessions: [],
+    files: ["a.ts"],
+  });
+  await page.getByLabel("Toggle files panel").click();
+  await expect(page.getByTestId("tool-panel")).toBeVisible();
+
+  await page.getByTitle("/mock/new").click();
+  await expect(page.getByTestId("tool-panel")).toHaveCount(0);
+
+  await page.getByTitle("/mock/old").click();
+  await expect(page.getByLabel("Filter files")).toBeVisible();
+
+  const textareaBox = await page.locator("textarea").boundingBox();
+  const panelBefore = await page.getByTestId("tool-panel").boundingBox();
+  expect(panelBefore!.x).toBeGreaterThan(textareaBox!.x);
+  await page.getByLabel("Dock panel left").click();
+  const panelAfter = await page.getByTestId("tool-panel").boundingBox();
+  expect(panelAfter!.x).toBeLessThan(textareaBox!.x);
+  await expect(page.getByLabel("Dock panel right")).toBeVisible();
+
+  await page.reload();
+  const panelReloaded = await page.getByTestId("tool-panel").boundingBox();
+  expect(panelReloaded!.x).toBeLessThan((await page.locator("textarea").boundingBox())!.x);
+});
+
+test("supervision panel lists supervision trace records", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [],
+    supervisionRecords: [
+      {
+        recordId: "sup-1",
+        schemaRef: "yaah.supervision.intervention.v1",
+        mode: "capture",
+        committedAt: "2026-12-16T10:00:00Z",
+        body: '{"rule":"high_error_rate"}',
+      },
+    ],
+  });
+  await page.getByLabel("Toggle supervision panel").click();
+  await expect(page.getByText("yaah.supervision.intervention.v1")).toBeVisible();
+  const call = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListSupervisionRecords"),
+  );
+  expect(call?.args).toEqual([100]);
+  await page.getByTitle("sup-1").click();
+  await expect(page.getByText('"rule": "high_error_rate"')).toBeVisible();
+});
+
+test("closing a workspace closes its terminals", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [
+      { id: "ws-old", name: "old", path: "/mock/old" },
+      { id: "ws-new", name: "new", path: "/mock/new" },
+    ],
+    sessions: [],
+  });
+  await page.getByLabel("Toggle terminal panel").click();
+  await page.getByLabel("Remove workspace old").click();
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalClose"),
+      ),
+    )
+    .toBe(true);
 });
