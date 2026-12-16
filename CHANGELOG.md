@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.277.0](https://github.com/goatherdai/yaah/compare/v0.276.0...v0.277.0) (2026-12-16)
+
+
+### Features
+
+* **desktop:** phase 3 tool panels, markdown rendering, and dockable layout ([#1099](https://github.com/goatherdai/yaah/issues/1099)) ([8d6f7c7](https://github.com/goatherdai/yaah/commit/8d6f7c77ced9bb4e4c1128027012dbdcdacde8ac))
+
 ## [0.276.0](https://github.com/goatherdai/yaah/compare/v0.275.0...v0.276.0) (2026-12-16)
 
 
