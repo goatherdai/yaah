@@ -28,10 +28,11 @@ const eventPrefix = "yaah:stream:"
 // method; the frontend calls them as
 // Call.ByName("main.DesktopBridge.<Method>", ...).
 type DesktopBridge struct {
-	svc    *services.WorkspaceService
-	acp    *services.ACPClient
-	window application.Window
-	ctx    context.Context
+	svc      *services.WorkspaceService
+	acp      *services.ACPClient
+	registry *services.WorkspaceRegistry
+	window   application.Window
+	ctx      context.Context
 }
 
 // ServiceStartup captures the application context; sidecar lifetimes are
@@ -47,10 +48,14 @@ func (b *DesktopBridge) ServiceShutdown() error {
 	return nil
 }
 
-// OpenWorkspace spawns a sidecar for dir under workspaceID.
+// OpenWorkspace spawns a sidecar for dir under workspaceID. It is
+// idempotent: an already-running workspace is left untouched.
 func (b *DesktopBridge) OpenWorkspace(workspaceID, dir string) error {
 	if b.ctx == nil {
 		return errors.New("desktop service not started")
+	}
+	if b.svc.Running(workspaceID) {
+		return nil
 	}
 	bin, err := services.ResolveYaahBinary()
 	if err != nil {
@@ -74,6 +79,25 @@ func (b *DesktopBridge) CloseWorkspace(workspaceID string) error {
 // WorkspaceRunning reports whether the workspace's sidecar is live.
 func (b *DesktopBridge) WorkspaceRunning(workspaceID string) bool {
 	return b.svc.Running(workspaceID)
+}
+
+// ListWorkspaces returns the persisted workspace registry.
+func (b *DesktopBridge) ListWorkspaces() []services.Workspace {
+	return b.registry.List()
+}
+
+// AddWorkspace registers a folder in the workspace registry.
+func (b *DesktopBridge) AddWorkspace(dir string) (services.Workspace, error) {
+	return b.registry.Add(dir)
+}
+
+// RemoveWorkspace stops any live sidecar for the workspace and removes it
+// from the registry.
+func (b *DesktopBridge) RemoveWorkspace(workspaceID string) error {
+	if b.svc.Running(workspaceID) {
+		_ = b.svc.Stop(workspaceID)
+	}
+	return b.registry.Remove(workspaceID)
 }
 
 // PickWorkspaceDirectory opens the native folder picker and returns the
@@ -197,7 +221,19 @@ func main() {
 	svc.SetRequestHandler(func(workspaceID string, msg jsonrpc.Message) {
 		emit(workspaceID, services.NormalizeRequest(workspaceID, msg))
 	})
-	bridge := &DesktopBridge{svc: svc, acp: services.NewACPClient(svc)}
+	registryPath, err := services.DefaultRegistryPath()
+	if err != nil {
+		log.Fatalf("workspace registry path: %v", err)
+	}
+	registry, err := services.NewWorkspaceRegistry(registryPath)
+	if err != nil {
+		log.Fatalf("workspace registry: %v", err)
+	}
+	bridge := &DesktopBridge{
+		svc:      svc,
+		acp:      services.NewACPClient(svc),
+		registry: registry,
+	}
 
 	app = application.New(application.Options{
 		Name:        "yaah",

@@ -12,6 +12,7 @@ import type {
   SessionLoadResult,
   PromptResult,
 } from "../src/types/session";
+import type { WorkspaceInfo } from "../src/types/workspace";
 
 export function OpenWorkspace(workspaceID: string, dir: string): Promise<void> {
   return Call.ByName("main.DesktopBridge.OpenWorkspace", workspaceID, dir);
@@ -27,6 +28,18 @@ export function WorkspaceRunning(workspaceID: string): Promise<boolean> {
 
 export function PickWorkspaceDirectory(): Promise<string> {
   return Call.ByName("main.DesktopBridge.PickWorkspaceDirectory");
+}
+
+export function ListWorkspaces(): Promise<WorkspaceInfo[]> {
+  return Call.ByName("main.DesktopBridge.ListWorkspaces");
+}
+
+export function AddWorkspace(dir: string): Promise<WorkspaceInfo> {
+  return Call.ByName("main.DesktopBridge.AddWorkspace", dir);
+}
+
+export function RemoveWorkspace(workspaceID: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.RemoveWorkspace", workspaceID);
 }
 
 export function SessionList(workspaceID: string, cwd: string, cursor: string): Promise<SessionListResult> {

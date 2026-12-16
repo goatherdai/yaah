@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Events } from "@wailsio/runtime";
 import {
+  AddWorkspace,
+  ListWorkspaces,
   OpenWorkspace,
   PickWorkspaceDirectory,
+  RemoveWorkspace,
   SessionCancel,
   SessionList,
   SessionLoad,
@@ -14,6 +17,7 @@ import {
 } from "../bindings/desktopbridge";
 import type { ACPConfigOption, ACPUIEvent } from "./types/acp";
 import type { PermissionOption, SessionSummary } from "./types/session";
+import type { WorkspaceInfo } from "./types/workspace";
 import {
   conversationReducer,
   initialConversationState,
@@ -22,8 +26,7 @@ import {
 } from "./lib/conversation/reducer";
 import { applyUIEvent } from "./lib/conversation/event-router";
 
-const WORKSPACE_ID = "primary";
-const EVENT_NAME = `yaah:stream:${WORKSPACE_ID}`;
+const EVENT_PREFIX = "yaah:stream:";
 
 function elicitationOptions(schema: unknown): string[] {
   if (typeof schema !== "object" || schema === null) return [];
@@ -174,87 +177,134 @@ function ElicitationModal({
 }
 
 function App() {
-
-  const [workspacePath, setWorkspacePath] = useState("");
-  const [running, setRunning] = useState(false);
+  const [workspaces, setWorkspaces] = useState<WorkspaceInfo[]>([]);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [conversation, setConversation] = useState<ConversationState>(initialConversationState);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const activeSessionRef = useRef<string | null>(null);
+  const activeWorkspaceRef = useRef<string | null>(null);
+  const bootstrappedRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
+  const activeWorkspace = workspaces.find((ws) => ws.id === activeWorkspaceId) ?? null;
+
+  const activateWorkspace = async (ws: WorkspaceInfo) => {
+    setError("");
+    activeWorkspaceRef.current = ws.id;
+    setActiveWorkspaceId(ws.id);
+    activeSessionRef.current = null;
+    setConversation({ ...initialConversationState });
+    setBusy(false);
+    try {
+      await OpenWorkspace(ws.id, ws.path);
+      const result = await SessionList(ws.id, ws.path, "");
+      setSessions(result.sessions ?? []);
+    } catch (e) {
+      setError(String(e));
+      setSessions([]);
+    }
+  };
+
   useEffect(() => {
-    const off = Events.On(EVENT_NAME, (ev: any) => {
-      const event = ev?.data as ACPUIEvent | undefined;
-      if (!event?.type) return;
-      if (event.sessionId && activeSessionRef.current && event.sessionId !== activeSessionRef.current) return;
-      setConversation((prev) => applyUIEvent(prev, event));
-    });
+    const offs = workspaces.map((ws) =>
+      Events.On(`${EVENT_PREFIX}${ws.id}`, (ev: any) => {
+        if (activeWorkspaceRef.current !== ws.id) return;
+        const event = ev?.data as ACPUIEvent | undefined;
+        if (!event?.type) return;
+        if (event.sessionId && activeSessionRef.current && event.sessionId !== activeSessionRef.current) return;
+        setConversation((prev) => applyUIEvent(prev, event));
+      }),
+    );
     return () => {
-      off();
+      for (const off of offs) off();
     };
-  }, []);
+  }, [workspaces]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [conversation.items]);
 
-  const refreshSessions = async (cwd: string) => {
+  useEffect(() => {
+    if (bootstrappedRef.current) return;
+    bootstrappedRef.current = true;
+    void (async () => {
+      try {
+        const list = await ListWorkspaces();
+        setWorkspaces(list);
+        if (list.length > 0) await activateWorkspace(list[0]);
+      } catch (e) {
+        setError(String(e));
+      }
+    })();
+  }, []);
+
+  const refreshSessions = async (workspaceID: string, cwd: string) => {
     try {
-      const result = await SessionList(WORKSPACE_ID, cwd, "");
+      const result = await SessionList(workspaceID, cwd, "");
       setSessions(result.sessions ?? []);
     } catch (e) {
       setError(String(e));
     }
   };
 
-  const openWorkspacePath = async (path: string) => {
-    setError("");
+  const addWorkspace = async () => {
     try {
-      await OpenWorkspace(WORKSPACE_ID, path);
-      setWorkspacePath(path);
-      setRunning(true);
-      await refreshSessions(path);
+      const picked = await PickWorkspaceDirectory();
+      if (!picked) return;
+      const ws = await AddWorkspace(picked);
+      setWorkspaces((prev) => (prev.some((w) => w.id === ws.id) ? prev : [...prev, ws]));
+      await activateWorkspace(ws);
     } catch (e) {
       setError(String(e));
     }
   };
 
-  const browse = async () => {
+  const removeWorkspace = async (ws: WorkspaceInfo) => {
     try {
-      const picked = await PickWorkspaceDirectory();
-      if (picked) await openWorkspacePath(picked);
+      await RemoveWorkspace(ws.id);
+      const next = workspaces.filter((w) => w.id !== ws.id);
+      setWorkspaces(next);
+      if (activeWorkspaceId === ws.id) {
+        activeWorkspaceRef.current = null;
+        setActiveWorkspaceId(null);
+        activeSessionRef.current = null;
+        setConversation({ ...initialConversationState });
+        setSessions([]);
+        setBusy(false);
+        if (next.length > 0) await activateWorkspace(next[0]);
+      }
     } catch (e) {
       setError(String(e));
     }
   };
 
   const newSession = async () => {
-    if (!workspacePath) return;
+    if (!activeWorkspace) return;
     setError("");
     try {
-      const result = await SessionNew(WORKSPACE_ID, workspacePath);
+      const result = await SessionNew(activeWorkspace.id, activeWorkspace.path);
       activeSessionRef.current = result.sessionId;
       setConversation({
         ...initialConversationState,
         sessionId: result.sessionId,
         configOptions: result.configOptions ?? [],
       });
-      await refreshSessions(workspacePath);
+      await refreshSessions(activeWorkspace.id, activeWorkspace.path);
     } catch (e) {
       setError(String(e));
     }
   };
 
   const openSession = async (sessionId: string) => {
-    if (!workspacePath) return;
+    if (!activeWorkspace) return;
     setError("");
     activeSessionRef.current = sessionId;
     setConversation({ ...initialConversationState, sessionId });
     try {
-      const result = await SessionLoad(WORKSPACE_ID, sessionId, workspacePath);
+      const result = await SessionLoad(activeWorkspace.id, sessionId, activeWorkspace.path);
       setConversation((prev) => ({
         ...prev,
         configOptions: result.configOptions ?? prev.configOptions,
@@ -266,14 +316,15 @@ function App() {
 
   const send = async () => {
     const sessionId = conversation.sessionId;
+    const workspaceID = activeWorkspace?.id;
     const text = input.trim();
-    if (!sessionId || !text || busy) return;
+    if (!sessionId || !text || busy || !workspaceID) return;
     setError("");
     setInput("");
     setBusy(true);
     setConversation((prev) => conversationReducer(prev, { type: "user_prompt", text }));
     try {
-      const result = await SessionPrompt(WORKSPACE_ID, sessionId, text);
+      const result = await SessionPrompt(workspaceID, sessionId, text);
       setConversation((prev) => conversationReducer(prev, { type: "turn_complete", stopReason: result.stopReason }));
     } catch (e) {
       setError(String(e));
@@ -284,14 +335,16 @@ function App() {
   };
 
   const cancel = async () => {
-    if (conversation.sessionId) await SessionCancel(WORKSPACE_ID, conversation.sessionId);
+    if (conversation.sessionId && activeWorkspace) {
+      await SessionCancel(activeWorkspace.id, conversation.sessionId);
+    }
   };
 
   const choosePermission = async (optionId: string) => {
     const pending = conversation.permission;
-    if (!pending) return;
+    if (!pending || !activeWorkspace) return;
     try {
-      await RespondPermission(WORKSPACE_ID, JSON.stringify(pending.requestId), optionId);
+      await RespondPermission(activeWorkspace.id, JSON.stringify(pending.requestId), optionId);
     } catch (e) {
       setError(String(e));
     }
@@ -300,10 +353,10 @@ function App() {
 
   const answerElicitation = async (answer: string) => {
     const pending = conversation.elicitation;
-    if (!pending) return;
+    if (!pending || !activeWorkspace) return;
     try {
       await RespondElicitation(
-        WORKSPACE_ID,
+        activeWorkspace.id,
         JSON.stringify(pending.requestId),
         "accept",
         JSON.stringify({ answer }),
@@ -316,9 +369,9 @@ function App() {
 
   const cancelElicitation = async () => {
     const pending = conversation.elicitation;
-    if (!pending) return;
+    if (!pending || !activeWorkspace) return;
     try {
-      await RespondElicitation(WORKSPACE_ID, JSON.stringify(pending.requestId), "cancel", "");
+      await RespondElicitation(activeWorkspace.id, JSON.stringify(pending.requestId), "cancel", "");
     } catch (e) {
       setError(String(e));
     }
@@ -326,10 +379,10 @@ function App() {
   };
 
   const changeConfig = async (configId: string, value: string) => {
-    if (!conversation.sessionId) return;
+    if (!conversation.sessionId || !activeWorkspace) return;
     try {
       const options: ACPConfigOption[] = await SetConfigOption(
-        WORKSPACE_ID,
+        activeWorkspace.id,
         conversation.sessionId,
         configId,
         value,
@@ -344,22 +397,49 @@ function App() {
     <div className="flex h-screen bg-slate-950 text-slate-200">
       <aside className="flex w-64 flex-col border-r border-slate-800 p-3">
         <h1 className="text-lg font-semibold tracking-tight">yaah</h1>
-        {!running ? (
-          <div className="mt-3">
-            <button
-              className="w-full rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-500"
-              onClick={browse}
+
+        <div className="mt-3 space-y-1">
+          {workspaces.map((ws) => (
+            <div
+              key={ws.id}
+              className={`flex items-center rounded text-xs ${
+                ws.id === activeWorkspaceId
+                  ? "bg-slate-800 text-slate-100"
+                  : "text-slate-400 hover:bg-slate-900"
+              }`}
             >
-              Choose workspace folder…
-            </button>
-          </div>
-        ) : (
+              <button
+                className="min-w-0 flex-1 truncate px-2 py-1.5 text-left"
+                onClick={() => void activateWorkspace(ws)}
+                title={ws.path}
+              >
+                {ws.name}
+              </button>
+              <button
+                className="px-2 py-1.5 text-slate-500 hover:text-rose-300"
+                aria-label={`Remove workspace ${ws.name}`}
+                onClick={() => void removeWorkspace(ws)}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <button
+          className="mt-2 w-full rounded-md border border-slate-700 px-2 py-1.5 text-xs font-medium hover:bg-slate-800"
+          onClick={addWorkspace}
+        >
+          Add workspace…
+        </button>
+
+        {activeWorkspace ? (
           <>
-            <p className="mt-2 truncate text-xs text-slate-500" title={workspacePath}>
-              {workspacePath}
+            <p className="mt-2 truncate text-xs text-slate-500" title={activeWorkspace.path}>
+              {activeWorkspace.path}
             </p>
             <button
-              className="mt-3 rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-500"
+              className="mt-3 w-full rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-500"
               onClick={newSession}
             >
               New session
@@ -381,6 +461,8 @@ function App() {
               ))}
             </div>
           </>
+        ) : (
+          <p className="mt-3 text-xs text-slate-500">Add a workspace folder to start.</p>
         )}
       </aside>
 
