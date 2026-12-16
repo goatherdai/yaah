@@ -48,7 +48,8 @@ type WorkspaceService struct {
 	// onNotify, when set, receives every server notification (method
 	// set, no ID) from any workspace's sidecar. The real shell forwards
 	// these as scoped Wails events; the spike keeps the raw message.
-	onNotify func(workspaceID string, msg jsonrpc.Message)
+	onNotify  func(workspaceID string, msg jsonrpc.Message)
+	onRequest func(workspaceID string, msg jsonrpc.Message)
 }
 
 // NewWorkspaceService creates a service with an optional notification sink.
@@ -81,6 +82,7 @@ type workspaceSidecar struct {
 	stdout    io.ReadCloser
 	writer    *jsonrpc.NewlineWriter
 	pendingMu sync.Mutex
+	writeMu   sync.Mutex
 	pending   map[string]chan jsonrpc.Message
 	waitErr   error
 	waitDone  chan struct{}
@@ -169,7 +171,16 @@ func (s *WorkspaceService) handshake(ctx context.Context, sc *workspaceSidecar) 
 			Name:    "yaah-desktop",
 			Version: "0.0.0-spike",
 		},
-		ClientCapabilities: &wire.ClientCaps{},
+		// elicitation.form is required: without it yaah auto-answers
+		// question-tool prompts with the first option. session.compaction
+		// enables structured compaction cards; auth.terminal lets the
+		// UI launch `yaah login`. fs/* and terminal/* stay unadvertised
+		// until their panels exist (Phase 3).
+		ClientCapabilities: &wire.ClientCaps{
+			Elicitation: &wire.ElicitationCaps{Form: wire.FlexCap(true)},
+			Session:     &wire.ClientSessionCaps{Compaction: wire.FlexCap(true)},
+			Auth:        &wire.ClientAuthCaps{Terminal: true},
+		},
 	})
 	if err != nil {
 		return fmt.Errorf("workspace %q: marshal initialize: %w", sc.id, err)
@@ -197,8 +208,18 @@ func (s *WorkspaceService) handshake(ctx context.Context, sc *workspaceSidecar) 
 	return nil
 }
 
+// SetRequestHandler installs the handler for server-initiated ACP requests
+// (session/request_permission, elicitation/create). The handler must not
+// block: it registers the request and answers it later via Respond.
+func (s *WorkspaceService) SetRequestHandler(handler func(workspaceID string, msg jsonrpc.Message)) {
+	s.mu.Lock()
+	s.onRequest = handler
+	s.mu.Unlock()
+}
+
 // readLoop pumps stdout until EOF, correlating responses to pending calls
-// and handing notifications to the sink, then reaps the process.
+// and handing notifications or server requests to their sinks, then reaps
+// the process.
 func (s *WorkspaceService) readLoop(sc *workspaceSidecar) {
 	reader := jsonrpc.NewNewlineReader(sc.stdout)
 	for {
@@ -211,6 +232,15 @@ func (s *WorkspaceService) readLoop(sc *workspaceSidecar) {
 		}
 		if len(msg.ID) > 0 && msg.Method == "" {
 			sc.deliver(msg)
+			continue
+		}
+		if len(msg.ID) > 0 && msg.Method != "" {
+			// A server-initiated request (permission, elicitation): route it
+			// to the typed client, which owns the correlation until the UI
+			// answers. Never block the read loop here.
+			if s.onRequest != nil {
+				s.onRequest(sc.id, msg)
+			}
 			continue
 		}
 		if s.onNotify != nil {
@@ -241,6 +271,29 @@ func (s *WorkspaceService) Notify(workspaceID, method string, params json.RawMes
 		return fmt.Errorf("workspace %q has no sidecar", workspaceID)
 	}
 	return sc.notify(jsonrpc.NewNotification(method, params))
+}
+
+// Respond answers a server-initiated request, echoing its raw JSON-RPC id.
+// The typed ACP client uses it for permission and elicitation answers.
+func (s *WorkspaceService) Respond(workspaceID string, id json.RawMessage, result any, rpcErr *jsonrpc.Error) error {
+	if len(id) == 0 {
+		return fmt.Errorf("respond requires a request id")
+	}
+	s.mu.RLock()
+	sc := s.sidecars[workspaceID]
+	s.mu.RUnlock()
+	if sc == nil {
+		return fmt.Errorf("workspace %q has no sidecar", workspaceID)
+	}
+	msg := jsonrpc.Message{JSONRPC: jsonrpc.Version, ID: id, Error: rpcErr}
+	if rpcErr == nil {
+		raw, err := json.Marshal(result)
+		if err != nil {
+			return err
+		}
+		msg.Result = raw
+	}
+	return sc.write(msg)
 }
 
 // call writes a request and waits for the correlated response.
@@ -285,6 +338,8 @@ func (sc *workspaceSidecar) notify(msg jsonrpc.Message) error {
 }
 
 func (sc *workspaceSidecar) write(msg jsonrpc.Message) error {
+	sc.writeMu.Lock()
+	defer sc.writeMu.Unlock()
 	if err := sc.writer.WriteMessage(msg); err != nil {
 		return fmt.Errorf("write %s: %w", msg.Method, err)
 	}

@@ -81,6 +81,9 @@ func TestHelperSidecar(t *testing.T) {
 			_ = writer.WriteMessage(jsonrpc.Message{JSONRPC: jsonrpc.Version, ID: msg.ID, Result: result})
 			os.Exit(0)
 		case "initialize":
+			if path := os.Getenv("GO_WANT_INIT_FILE"); path != "" {
+				_ = os.WriteFile(path, msg.Params, 0o600)
+			}
 			result, _ := json.Marshal(wire.InitializeResult{
 				ProtocolVersion: wire.ProtocolVersion,
 				AgentInfo: wire.ImplementationInfo{
@@ -89,8 +92,45 @@ func TestHelperSidecar(t *testing.T) {
 				},
 			})
 			_ = writer.WriteMessage(jsonrpc.Message{JSONRPC: jsonrpc.Version, ID: msg.ID, Result: result})
+			if os.Getenv("GO_WANT_SIDECAR_MODE") == "ask" {
+				// Server-initiated request: the client must answer it with
+				// the same raw JSON-RPC id.
+				params, _ := json.Marshal(map[string]any{
+					"sessionId": "sess-ask",
+					"toolCall":  map[string]any{"toolCallId": "tc1", "title": "bash"},
+					"options": []map[string]any{
+						{"optionId": "allow_once", "name": "Allow", "kind": "allow_once"},
+					},
+				})
+				_ = writer.WriteMessage(jsonrpc.Message{
+					JSONRPC: jsonrpc.Version,
+					ID:      json.RawMessage("42"),
+					Method:  "session/request_permission",
+					Params:  params,
+				})
+				for {
+					// The initialized notification may still be in flight;
+					// wait for the response to our request (id + no method).
+					resp, err := reader.ReadMessage()
+					if err != nil || (len(resp.ID) > 0 && resp.Method == "") {
+						if err == nil {
+							raw, _ := json.Marshal(resp)
+							if path := os.Getenv("GO_WANT_RESPONSE_FILE"); path != "" {
+								_ = os.WriteFile(path, raw, 0o600)
+							}
+						}
+						break
+					}
+				}
+				os.Exit(0)
+			}
 		case "session/new":
 			result, _ := json.Marshal(map[string]any{"sessionId": "sess-fake"})
+			_ = writer.WriteMessage(jsonrpc.Message{JSONRPC: jsonrpc.Version, ID: msg.ID, Result: result})
+		case "session/list":
+			result, _ := json.Marshal(map[string]any{
+				"sessions": []map[string]any{{"sessionId": "sess-1", "title": "first"}},
+			})
 			_ = writer.WriteMessage(jsonrpc.Message{JSONRPC: jsonrpc.Version, ID: msg.ID, Result: result})
 		case "yaah/push":
 			// Notification trigger: push a notification back at the
