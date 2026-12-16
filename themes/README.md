@@ -76,5 +76,7 @@ scripts/new-theme.sh scripts/theme-palettes/dusk.sh -o themes/dusk.yml
 
 The RECIPE further down maps roles onto every key, including every tool and
 role colour, and the script warns about text pairs under 3:1 contrast. The
+role reference, the derivation rules and the checks the script runs are in
+[scripts/theme-palettes/README.md](../scripts/theme-palettes/README.md). The
 `internal/tui/colors` tests generate both palettes and load them through the
 real loader, so the recipe cannot drift from the key surface.
