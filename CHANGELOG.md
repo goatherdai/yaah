@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.274.0](https://github.com/goatherdai/yaah/compare/v0.273.1...v0.274.0) (2026-12-16)
+
+
+### Features
+
+* **desktop:** Phase 0 toolchain and frontend foundation ([#1089](https://github.com/goatherdai/yaah/issues/1089)) ([0593cae](https://github.com/goatherdai/yaah/commit/0593caeead59413d7469e5ccca10e5295a6c6da2))
+* **themes:** palette-to-theme generator (scripts/new-theme.sh) ([#1093](https://github.com/goatherdai/yaah/issues/1093)) ([c9905c1](https://github.com/goatherdai/yaah/commit/c9905c1c6b580f551724d18eb94bdff93bd2a796))
+
 ## [0.273.1](https://github.com/goatherdai/yaah/compare/v0.273.0...v0.273.1) (2026-12-16)
 
 
