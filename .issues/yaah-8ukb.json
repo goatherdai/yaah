@@ -8,7 +8,7 @@
   "issue_type": "story",
   "created_at": "2026-12-16T16:17:59.206093000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-16T20:15:09.665509000Z",
+  "updated_at": "2026-12-16T23:16:42.876645000Z",
   "dependencies": [
     {
       "created_at": "2026-12-16T16:17:59.206093000Z",
@@ -41,6 +41,12 @@
       "author": "greg",
       "text": "Phase 3 slices pushed to PR #1099 (desktop/phase3-panels): Git/Files/Terminal/Browser/Sessions(Hist)/Traces/Workflow DAG/Supervision panels, markdown rendering, resizable dockable per-workspace panel layout with persistence, read-only state.db/trace.db services (mode=ro), terminal lifecycle tied to workspace close. Deviations: Browser uses sandboxed iframe + Wails open-external (Wails v3 has no embeddable child webview); Files panel is read-only (no write/watch yet). Verified: 37 Vitest, 19 Playwright, desktop go tests/vet/staticcheck, Windows cross-build.",
       "created_at": "2026-12-16T20:15:09.665509000Z"
+    },
+    {
+      "id": "8bd23822-5874-4fe6-b1bf-1dd24310ff5c",
+      "author": "greg",
+      "text": "Scope reduced in PR #1103: the right rail is limited to Info, Browser and Terminal. GitPanel, FilesPanel, SessionsPanel (History), TracesPanel, WorkflowPanel (DAG) and SupervisionPanel stay in desktop/frontend/src/components but are no longer imported or mounted; their Go services, bridge methods, bindings and e2e mocks are unchanged, so a tab can be restored by re-adding its import and Tabs.Content entry. The palette's Open Git/Files panel commands were removed. Under the reduced scope the acceptance criteria are met by #1099 plus #1103; still open are the browser iframe deviation (recorded above) and the Windows terminal stub. Files write/watch and git worktrees are out of scope unless those panels return.",
+      "created_at": "2026-12-16T23:16:42.876645000Z"
     }
   ]
 }
