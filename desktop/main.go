@@ -71,14 +71,16 @@ func main() {
 	// creation are dropped, which is fine for a scaffold: nothing is
 	// listening yet either.
 	var app *application.App
-	svc := services.NewWorkspaceService(func(workspaceID string, msg jsonrpc.Message) {
-		if app == nil {
-			return
+	emit := func(workspaceID string, ev services.UIEvent) {
+		if app != nil {
+			app.Event.Emit(eventPrefix+workspaceID, ev)
 		}
-		app.Event.Emit(eventPrefix+workspaceID, map[string]string{
-			"method": msg.Method,
-			"params": string(msg.Params),
-		})
+	}
+	svc := services.NewWorkspaceService(func(workspaceID string, msg jsonrpc.Message) {
+		emit(workspaceID, services.NormalizeNotification(workspaceID, msg))
+	})
+	svc.SetRequestHandler(func(workspaceID string, msg jsonrpc.Message) {
+		emit(workspaceID, services.NormalizeRequest(workspaceID, msg))
 	})
 	bridge := &DesktopBridge{svc: svc}
 

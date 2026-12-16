@@ -60,6 +60,24 @@ export interface ACPToolContent {
   [key: string]: unknown;
 }
 
+// Structured payload emitted on yaah:stream:<workspaceId> by the Go bridge.
+export interface ACPUIEvent {
+  type:
+    | "session_update"
+    | "permission_request"
+    | "elicitation_request"
+    | "wake"
+    | "notification"
+    | "request"
+    | string;
+  workspaceId?: string;
+  sessionId?: string;
+  update?: ACPSessionUpdate;
+  requestId?: string | number;
+  params?: unknown;
+  method?: string;
+}
+
 // The discriminated union the conversation reducer consumes.
 export type ACPSessionUpdate =
   | { sessionUpdate: "agent_message_chunk"; content: ACPContentBlock }
