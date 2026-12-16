@@ -8,6 +8,8 @@ interface SeedOptions {
   sessions?: Array<{ sessionId: string; title?: string }>;
   configOptions?: unknown[];
   workspaces?: Array<{ id: string; name: string; path: string }>;
+  workflows?: Array<{ name: string; path: string }>;
+  mcpServers?: Array<{ name: string; transport: string; command?: string; args?: string[]; url?: string }>;
   pickDir?: string;
 }
 
@@ -49,6 +51,7 @@ declare global {
 
 function installDefaultHandlers(seed: SeedOptions) {
   let workspaces = [...(seed.workspaces ?? [])];
+  let sessions = [...(seed.sessions ?? [])];
   (window as unknown as { __promptResolvers: unknown[] }).__promptResolvers = [];
   methods.set("main.DesktopBridge.ListWorkspaces", async () => workspaces);
   methods.set("main.DesktopBridge.AddWorkspace", async (dir) => {
@@ -61,7 +64,12 @@ function installDefaultHandlers(seed: SeedOptions) {
   });
   methods.set("main.DesktopBridge.OpenWorkspace", async () => undefined);
   methods.set("main.DesktopBridge.PickWorkspaceDirectory", async () => seed.pickDir ?? "/mock/workspace");
-  methods.set("main.DesktopBridge.SessionList", async () => ({ sessions: seed.sessions ?? [] }));
+  methods.set("main.DesktopBridge.ListWorkflows", async () => ({ workflows: seed.workflows ?? [] }));
+  methods.set("main.DesktopBridge.ListMCPServers", async () => seed.mcpServers ?? []);
+  methods.set("main.DesktopBridge.SessionList", async () => ({ sessions }));
+  methods.set("main.DesktopBridge.SessionDelete", async (_w, sessionID) => {
+    sessions = sessions.filter((s) => s.sessionId !== sessionID);
+  });
   methods.set("main.DesktopBridge.SessionNew", async () => ({
     sessionId: "sess-new",
     configOptions: seed.configOptions ?? [],

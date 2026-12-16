@@ -5,7 +5,8 @@
 // once the toolchain lands (epic yaah-gtka). main_test.go enforces parity
 // between these bindings and the Go DesktopBridge methods.
 import { Call } from "@wailsio/runtime";
-import type { ACPConfigOption } from "../src/types/acp";
+import type { ACPConfigOption, ACPWorkflowListResult } from "../src/types/acp";
+import type { MCPServerInfo } from "../src/types/settings";
 import type {
   SessionListResult,
   SessionNewResult,
@@ -72,6 +73,14 @@ export function SessionClose(workspaceID: string, sessionID: string): Promise<vo
 
 export function SessionDelete(workspaceID: string, sessionID: string): Promise<void> {
   return Call.ByName("main.DesktopBridge.SessionDelete", workspaceID, sessionID);
+}
+
+export function ListMCPServers(): Promise<MCPServerInfo[]> {
+  return Call.ByName("main.DesktopBridge.ListMCPServers");
+}
+
+export function ListWorkflows(workspaceID: string, cwd: string): Promise<ACPWorkflowListResult> {
+  return Call.ByName("main.DesktopBridge.ListWorkflows", workspaceID, cwd);
 }
 
 export function SetConfigOption(

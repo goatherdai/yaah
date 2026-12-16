@@ -35,6 +35,7 @@ describe("conversationReducer", () => {
         title: "bash",
         kind: "execute",
         status: "pending",
+        rawInput: { cmd: "ls" },
       },
     });
     state = conversationReducer(state, {
@@ -48,7 +49,12 @@ describe("conversationReducer", () => {
     });
     const tools = state.items.filter((item) => item.kind === "tool");
     expect(tools).toHaveLength(1);
-    expect(tools[0]).toMatchObject({ toolCallId: "tc-1", status: "completed", title: "bash" });
+    expect(tools[0]).toMatchObject({
+      toolCallId: "tc-1",
+      status: "completed",
+      title: "bash",
+      rawInput: { cmd: "ls" },
+    });
     expect(tools[0]?.kind === "tool" && tools[0].content).toHaveLength(1);
   });
 
@@ -79,6 +85,21 @@ describe("conversationReducer", () => {
     expect(state.usage).toEqual({ used: 10, size: 100 });
     expect(state.items.some((item) => item.kind === "plan")).toBe(true);
     expect(state.configOptions[0]?.currentValue).toBe("build");
+  });
+
+  it("stores the advertised command palette entries", () => {
+    const state = conversationReducer(initialConversationState, {
+      type: "session_update",
+      update: {
+        sessionUpdate: "available_commands_update",
+        availableCommands: [
+          { name: "skill-one", description: "Does one", input: { hint: "query" } },
+        ],
+      },
+    });
+    expect(state.availableCommands).toEqual([
+      { name: "skill-one", description: "Does one", input: { hint: "query" } },
+    ]);
   });
 
   it("replays user and assistant history on session load", () => {

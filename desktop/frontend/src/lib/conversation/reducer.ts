@@ -1,4 +1,5 @@
 import type {
+  ACPAvailableCommand,
   ACPConfigOption,
   ACPContentBlock,
   ACPPlanEntry,
@@ -29,6 +30,7 @@ export interface ToolItem {
   status: string;
   content: unknown[];
   locations: unknown[];
+  rawInput?: unknown;
 }
 
 export interface PlanItem {
@@ -59,6 +61,7 @@ export interface ConversationState {
   nextId: number;
   streamingAssistantId: string | null;
   configOptions: ACPConfigOption[];
+  availableCommands: ACPAvailableCommand[];
   permission: PendingPermission | null;
   elicitation: PendingElicitation | null;
   usage: { used?: number; size?: number } | null;
@@ -72,6 +75,7 @@ export const initialConversationState: ConversationState = {
   nextId: 1,
   streamingAssistantId: null,
   configOptions: [],
+  availableCommands: [],
   permission: null,
   elicitation: null,
   usage: null,
@@ -141,6 +145,7 @@ function upsertTool(
     status: fields.status ?? "pending",
     content: fields.content ?? [],
     locations: fields.locations ?? [],
+    rawInput: fields.rawInput,
   };
   return { ...state, items: [...items, tool], nextId: state.nextId + 1 };
 }
@@ -182,6 +187,7 @@ function applyUpdate(
         status?: string;
         content?: unknown[];
         locations?: unknown[];
+        rawInput?: unknown;
       };
       if (!u.toolCallId) return state;
       // A new tool call closes the assistant segment before it, so any
@@ -195,6 +201,7 @@ function applyUpdate(
         ...(u.status !== undefined ? { status: u.status } : {}),
         ...(u.content !== undefined ? { content: u.content } : {}),
         ...(u.locations !== undefined ? { locations: u.locations } : {}),
+        ...(u.rawInput !== undefined ? { rawInput: u.rawInput } : {}),
       });
     }
     case "plan": {
@@ -214,6 +221,10 @@ function applyUpdate(
     case "config_option_update": {
       const options = (update as { configOptions?: ACPConfigOption[] }).configOptions ?? [];
       return { ...state, configOptions: options };
+    }
+    case "available_commands_update": {
+      const commands = (update as { availableCommands?: ACPAvailableCommand[] }).availableCommands ?? [];
+      return { ...state, availableCommands: commands };
     }
     default:
       return state;

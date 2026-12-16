@@ -4,6 +4,8 @@ interface MockOptions {
   sessions?: Array<{ sessionId: string; title?: string }>;
   configOptions?: unknown[];
   workspaces?: Array<{ id: string; name: string; path: string }>;
+  workflows?: Array<{ name: string; path: string }>;
+  mcpServers?: Array<{ name: string; transport: string; command?: string; args?: string[]; url?: string }>;
   pickDir?: string;
 }
 
@@ -47,7 +49,20 @@ test("streams assistant text and tool cards, then answers permission and elicita
     });
     api.emit("yaah:stream:ws-1", {
       ...base,
-      update: { sessionUpdate: "tool_call_update", toolCallId: "tc1", status: "completed" },
+      update: {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "tc1",
+        status: "completed",
+        content: [
+          {
+            type: "diff",
+            path: "/repo/a.ts",
+            oldText: "const a = 1",
+            newText: "const a = 2",
+          },
+        ],
+        locations: [{ path: "/repo/a.ts", line: 1 }],
+      },
     });
     api.emit("yaah:stream:ws-1", {
       type: "permission_request",
@@ -67,6 +82,8 @@ test("streams assistant text and tool cards, then answers permission and elicita
 
   await expect(page.getByText("Hello world")).toBeVisible();
   await expect(page.getByText("completed")).toBeVisible();
+  await expect(page.getByTestId("diff-view")).toBeVisible();
+  await expect(page.getByText("const a = 2")).toBeVisible();
   await expect(page.getByText("Permission requested")).toBeVisible();
   await page.getByRole("button", { name: "Allow" }).click();
 
@@ -123,7 +140,7 @@ test("loads a saved session, replays history, and switches config options", asyn
       },
     ],
   });
-  await page.getByRole("button", { name: "Old chat" }).click();
+  await page.getByRole("button", { name: "Old chat", exact: true }).click();
 
   await page.evaluate(() => {
     const api = window.__yaahTest!;
@@ -146,6 +163,18 @@ test("loads a saved session, replays history, and switches config options", asyn
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SetConfigOption"),
   );
   expect(configCall?.args).toEqual(["ws-old", "sess-old", "mode", "plan"]);
+
+  await page.getByLabel("search sessions").fill("zzz");
+  await expect(page.getByRole("button", { name: "Old chat", exact: true })).toHaveCount(0);
+  await page.getByLabel("search sessions").fill("old");
+  await expect(page.getByRole("button", { name: "Old chat", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Delete session Old chat" }).click();
+  await expect(page.getByRole("button", { name: "Old chat", exact: true })).toHaveCount(0);
+  const deleteCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SessionDelete"),
+  );
+  expect(deleteCall?.args).toEqual(["ws-old", "sess-old"]);
 });
 
 test("switches between workspaces and removes one", async ({ page }) => {
@@ -181,4 +210,185 @@ test("switches between workspaces and removes one", async ({ page }) => {
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.RemoveWorkspace"),
   );
   expect(removeCall?.args).toEqual(["ws-b"]);
+});
+
+test("keeps background session streaming and marks it unread until opened", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [
+      { sessionId: "sess-a", title: "Chat A" },
+      { sessionId: "sess-b", title: "Chat B" },
+    ],
+  });
+  await page.getByTitle("Chat A").click();
+  await page.getByTitle("Chat B").click();
+  await page.evaluate(() => {
+    window.__yaahTest!.emit("yaah:stream:ws-old", {
+      type: "session_update",
+      workspaceId: "ws-old",
+      sessionId: "sess-a",
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "background hello" } },
+    });
+  });
+  await expect(page.getByLabel("new activity")).toBeVisible();
+  await page.getByTitle("Chat A").click();
+  await expect(page.getByText("background hello")).toBeVisible();
+  await expect(page.getByLabel("new activity")).toHaveCount(0);
+});
+
+test("pins, renames and archives a session", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [
+      { sessionId: "sess-a", title: "Chat A" },
+      { sessionId: "sess-b", title: "Chat B" },
+    ],
+  });
+  await expect(page.getByTitle("Chat A")).toBeVisible();
+  await page.getByLabel("Pin session Chat B").click();
+  await expect(page.getByText("Pinned")).toBeVisible();
+
+  await page.getByLabel("Rename session Chat B").click();
+  const renameInput = page.getByLabel("Rename Chat B");
+  await renameInput.fill("Beta");
+  await renameInput.press("Enter");
+  await expect(page.getByTitle("Chat B")).toContainText("Beta");
+
+  await page.getByLabel("Archive session Beta").click();
+  await expect(page.getByText("Archived")).toBeVisible();
+  await expect(page.getByLabel("Unarchive session Beta")).toBeVisible();
+});
+
+test("renders replayed tool output and falls back to raw input", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+  });
+  await page.getByTitle("Chat A").click();
+  await page.evaluate(() => {
+    const api = window.__yaahTest!;
+    const base = { type: "session_update", workspaceId: "ws-old", sessionId: "sess-a" };
+    api.emit("yaah:stream:ws-old", {
+      ...base,
+      update: {
+        sessionUpdate: "tool_call",
+        toolCallId: "tc-1",
+        title: "bash",
+        status: "completed",
+        rawInput: { cmd: "ls" },
+      },
+    });
+    api.emit("yaah:stream:ws-old", {
+      ...base,
+      update: {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "tc-1",
+        status: "completed",
+        content: [{ type: "content", content: { type: "text", text: "replayed tool output" } }],
+      },
+    });
+    api.emit("yaah:stream:ws-old", {
+      ...base,
+      update: {
+        sessionUpdate: "tool_call",
+        toolCallId: "tc-2",
+        title: "read",
+        status: "completed",
+        rawInput: { path: "/tmp/x" },
+      },
+    });
+  });
+  await expect(page.getByText("replayed tool output")).toBeHidden();
+  await page.getByText("bash", { exact: true }).click();
+  await expect(page.getByText("replayed tool output")).toBeVisible();
+  await page.getByText("read", { exact: true }).click();
+  await expect(page.getByText("/tmp/x")).toBeVisible();
+});
+
+test("command palette lists skills and workflows and inserts into the composer", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+    workflows: [{ name: "review", path: "/mock/workflows/review.yaml" }],
+  });
+  await page.getByTitle("Chat A").click();
+  await page.evaluate(() => {
+    window.__yaahTest!.emit("yaah:stream:ws-old", {
+      type: "session_update",
+      workspaceId: "ws-old",
+      sessionId: "sess-a",
+      update: {
+        sessionUpdate: "available_commands_update",
+        availableCommands: [
+          { name: "skill-one", description: "Does one", input: { hint: "query" } },
+        ],
+      },
+    });
+  });
+  const workflowCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListWorkflows"),
+  );
+  expect(workflowCall?.args).toEqual(["ws-old", "/mock/old"]);
+
+  await page.getByLabel("Open command palette").click();
+  await expect(page.getByLabel("palette search")).toBeVisible();
+  await expect(page.getByText("/skill-one")).toBeVisible();
+  await expect(page.getByText("review", { exact: true })).toBeVisible();
+
+  await page.getByLabel("palette search").fill("rev");
+  await expect(page.getByText("/skill-one")).toHaveCount(0);
+  await page.getByRole("button", { name: /review/ }).click();
+  await expect(page.getByLabel("palette search")).toHaveCount(0);
+  await expect(page.locator("textarea")).toHaveValue('Run the workflow "review".');
+
+  await page.getByLabel("Open command palette").click();
+  await page.getByLabel("palette search").fill("skill");
+  await page.getByRole("button", { name: /skill-one/ }).click();
+  await expect(page.locator("textarea")).toHaveValue("/skill-one ");
+});
+
+test("settings panel shows session config, workspaces, MCP servers and shortcuts", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+    configOptions: [
+      {
+        id: "mode",
+        name: "Mode",
+        type: "select",
+        currentValue: "build",
+        options: [
+          { value: "build", name: "Full" },
+          { value: "plan", name: "Read-only" },
+        ],
+      },
+    ],
+    mcpServers: [
+      { name: "filesystem", transport: "stdio", command: "npx", args: ["-y", "server"] },
+      { name: "docs", transport: "http", url: "http://localhost:3333/mcp" },
+    ],
+  });
+  await page.getByTitle("Chat A").click();
+  await page.getByLabel("Open settings").click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("/mock/old")).toBeVisible();
+  await expect(dialog.getByText("filesystem")).toBeVisible();
+  await expect(dialog.getByText("npx -y server")).toBeVisible();
+  await expect(dialog.getByText("http://localhost:3333/mcp")).toBeVisible();
+  await expect(dialog.getByText("Open command palette")).toBeVisible();
+
+  await dialog.getByLabel("Mode").selectOption("plan");
+  const configCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SetConfigOption"),
+  );
+  expect(configCall?.args).toEqual(["ws-old", "sess-a", "mode", "plan"]);
+
+  const mcpCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListMCPServers"),
+  );
+  expect(mcpCall).toBeTruthy();
+
+  await page.getByLabel("Close settings").click();
+  await expect(dialog).toHaveCount(0);
 });

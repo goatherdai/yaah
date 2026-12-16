@@ -839,6 +839,75 @@ func TestServer_sessionLoadReplaysHistory(t *testing.T) {
 	}
 }
 
+// TestServer_sessionLoadReplaysToolResult checks that a persisted tool
+// result row is replayed as a tool_call_update paired with its tool_call,
+// carrying result content, status and (for edit tools) diff content.
+func TestServer_sessionLoadReplaysToolResult(t *testing.T) {
+	fac := &fakeSession{
+		id: "sess-load-tool",
+		history: []types.Message{
+			{Role: "user", Content: "edit the file"},
+			{Role: "assistant", ToolCalls: []types.ToolCall{{
+				ID: "call-edit",
+				Function: types.ToolCallFn{
+					Name:      "edit",
+					Arguments: `{"filePath":"/tmp/a.txt","oldString":"a","newString":"b"}`,
+				},
+			}}},
+			{Role: "tool", ToolCallID: "call-edit", Content: "edited", Outcome: types.ToolOutcomeOK},
+			{Role: "assistant", Content: "done"},
+		},
+	}
+	h := newACPHarness(t, fac)
+	initialize(t, h)
+	if err := h.send("session/load", 3, loadParams(t, h, "sess-load-tool")); err != nil {
+		t.Fatal(err)
+	}
+	var sawCall, sawResult bool
+	for {
+		msg := h.recv(t)
+		if msg.Method == "session/update" {
+			var env updateEnvelope
+			if err := json.Unmarshal(msg.Params, &env); err != nil {
+				t.Fatal(err)
+			}
+			var up ToolCallUpdate
+			if err := json.Unmarshal(env.Update, &up); err != nil {
+				continue
+			}
+			if up.SessionUpdate == UpdateToolCall && up.ToolCallID == "call-edit" {
+				sawCall = true
+			}
+			if up.SessionUpdate == UpdateToolCallUpdate && up.ToolCallID == "call-edit" {
+				sawResult = true
+				if up.Status != StatusCompleted {
+					t.Errorf("replayed tool status = %q, want completed", up.Status)
+				}
+				var text, diff bool
+				for _, c := range up.Content {
+					if c.Type == "content" && c.Content != nil && c.Content.Text == "edited" {
+						text = true
+					}
+					if c.Type == "diff" && c.Path == "/tmp/a.txt" && c.NewText != nil && *c.NewText == "b" {
+						diff = true
+					}
+				}
+				if !text || !diff {
+					t.Errorf("replayed tool content = %+v, want result text and diff", up.Content)
+				}
+			}
+			continue
+		}
+		if msg.Error != nil {
+			t.Fatalf("session/load returned error: %+v", msg.Error)
+		}
+		break
+	}
+	if !sawCall || !sawResult {
+		t.Fatalf("replay tool call=%v result=%v, want both", sawCall, sawResult)
+	}
+}
+
 // TestServer_sessionLoadUnknownSessionRejected covers the
 // foreign-session-id rejection for session/load: an id the session
 // store never issued fails the underlying build, and the server

@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { Events } from "@wailsio/runtime";
 import {
   AddWorkspace,
+  ListMCPServers,
+  ListWorkflows,
   ListWorkspaces,
   OpenWorkspace,
   PickWorkspaceDirectory,
   RemoveWorkspace,
   SessionCancel,
+  SessionDelete,
   SessionList,
   SessionLoad,
   SessionNew,
@@ -15,7 +18,12 @@ import {
   RespondElicitation,
   RespondPermission,
 } from "../bindings/desktopbridge";
-import type { ACPConfigOption, ACPUIEvent } from "./types/acp";
+import type {
+  ACPAvailableCommand,
+  ACPConfigOption,
+  ACPUIEvent,
+  ACPWorkflowInfo,
+} from "./types/acp";
 import type { PermissionOption, SessionSummary } from "./types/session";
 import type { WorkspaceInfo } from "./types/workspace";
 import {
@@ -25,6 +33,20 @@ import {
   type ConversationState,
 } from "./lib/conversation/reducer";
 import { applyUIEvent } from "./lib/conversation/event-router";
+import { DiffView } from "./components/DiffView";
+import { CommandPalette } from "./components/CommandPalette";
+import { SettingsPanel } from "./components/SettingsPanel";
+import type { MCPServerInfo } from "./types/settings";
+import {
+  clearSessionMeta,
+  groupSessions,
+  loadSessionMeta,
+  saveSessionMeta,
+  sessionDisplayName,
+  updateSessionMeta,
+  type SessionMeta,
+  type SessionMetaMap,
+} from "./lib/session-meta";
 
 const EVENT_PREFIX = "yaah:stream:";
 
@@ -39,18 +61,89 @@ function elicitationOptions(schema: unknown): string[] {
   return values.filter((value): value is string => typeof value === "string");
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function hasDiffContent(content: unknown[]): boolean {
+  return content.some((block) => isRecord(block) && block.type === "diff" && typeof block.path === "string");
+}
+
+function ToolContentBlock({ block }: { block: unknown }) {
+  if (isRecord(block) && block.type === "diff" && typeof block.path === "string") {
+    return (
+      <DiffView
+        path={block.path}
+        oldText={typeof block.oldText === "string" ? block.oldText : null}
+        newText={typeof block.newText === "string" ? block.newText : ""}
+      />
+    );
+  }
+  if (isRecord(block) && block.type === "content") {
+    const inner = block.content;
+    if (isRecord(inner) && inner.type === "text" && typeof inner.text === "string") {
+      return (
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-2 font-mono text-[11px] text-slate-400">
+          {inner.text}
+        </pre>
+      );
+    }
+  }
+  return (
+    <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-2 font-mono text-[11px] text-slate-400">
+      {JSON.stringify(block, null, 2)}
+    </pre>
+  );
+}
+
 function ToolCard({ item }: { item: Extract<ConversationItem, { kind: "tool" }> }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => hasDiffContent(item.content));
+  const autoOpened = useRef(false);
+  useEffect(() => {
+    if (!autoOpened.current && hasDiffContent(item.content)) {
+      autoOpened.current = true;
+      setOpen(true);
+    }
+  }, [item.content]);
+  const locations = item.locations.filter(
+    (loc): loc is { path: string; line?: number } => isRecord(loc) && typeof loc.path === "string",
+  );
   return (
     <div className="rounded-md border border-slate-800 bg-slate-900/60 p-3 text-sm">
       <button className="flex w-full items-center justify-between gap-2 text-left" onClick={() => setOpen((v) => !v)}>
         <span className="font-mono text-xs text-slate-200">{item.title}</span>
         <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-400">{item.status}</span>
       </button>
+      {locations.length > 0 && (
+        <div className="mt-1 space-y-0.5 font-mono text-[10px] text-slate-500">
+          {locations.map((loc, i) => (
+            <div key={i} className="truncate" title={loc.path}>
+              {loc.path}
+              {loc.line ? `:${loc.line}` : ""}
+            </div>
+          ))}
+        </div>
+      )}
       {open && (
-        <pre className="mt-2 overflow-x-auto rounded bg-slate-950 p-2 font-mono text-[11px] text-slate-400">
-          {JSON.stringify(item.content, null, 2)}
-        </pre>
+        <div className="mt-2 space-y-2">
+          {item.content.length > 0 ? (
+            item.content.map((block, i) => <ToolContentBlock key={i} block={block} />)
+          ) : item.rawInput !== undefined ? (
+            <>
+              <div>
+                <div className="mb-1 text-[10px] uppercase tracking-wide text-slate-500">Input</div>
+                <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-2 font-mono text-[11px] text-slate-400">
+                  {JSON.stringify(item.rawInput, null, 2)}
+                </pre>
+              </div>
+              <p className="text-[10px] text-slate-600">
+                Tool output is not included when replaying a saved session.
+              </p>
+            </>
+          ) : (
+            <p className="text-xs text-slate-600">No output recorded.</p>
+          )}
+        </div>
       )}
     </div>
   );
@@ -180,9 +273,21 @@ function App() {
   const [workspaces, setWorkspaces] = useState<WorkspaceInfo[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
-  const [conversation, setConversation] = useState<ConversationState>(initialConversationState);
+  const [sessionQuery, setSessionQuery] = useState("");
+  const [sessionMeta, setSessionMeta] = useState<SessionMetaMap>(() => loadSessionMeta());
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [conversations, setConversations] = useState<Record<string, ConversationState>>({});
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [busySessions, setBusySessions] = useState<Record<string, boolean>>({});
+  const [unreadSessions, setUnreadSessions] = useState<Record<string, boolean>>({});
   const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [workflows, setWorkflows] = useState<ACPWorkflowInfo[]>([]);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteQuery, setPaletteQuery] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [mcpServers, setMcpServers] = useState<MCPServerInfo[]>([]);
+  const [mcpError, setMcpError] = useState("");
   const [error, setError] = useState("");
   const activeSessionRef = useRef<string | null>(null);
   const activeWorkspaceRef = useRef<string | null>(null);
@@ -190,32 +295,65 @@ function App() {
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const activeWorkspace = workspaces.find((ws) => ws.id === activeWorkspaceId) ?? null;
+  const conversation = activeSessionId
+    ? (conversations[activeSessionId] ?? { ...initialConversationState, sessionId: activeSessionId })
+    : initialConversationState;
+  const busy = activeSessionId ? Boolean(busySessions[activeSessionId]) : false;
+
+  const updateConversation = (sessionId: string, updater: (prev: ConversationState) => ConversationState) => {
+    setConversations((prev) => {
+      const current = prev[sessionId] ?? { ...initialConversationState, sessionId };
+      return { ...prev, [sessionId]: updater(current) };
+    });
+  };
+
+  const markRead = (sessionId: string) => {
+    setUnreadSessions((prev) => {
+      if (!prev[sessionId]) return prev;
+      const next = { ...prev };
+      delete next[sessionId];
+      return next;
+    });
+  };
 
   const activateWorkspace = async (ws: WorkspaceInfo) => {
     setError("");
     activeWorkspaceRef.current = ws.id;
     setActiveWorkspaceId(ws.id);
     activeSessionRef.current = null;
-    setConversation({ ...initialConversationState });
-    setBusy(false);
+    setActiveSessionId(null);
+    setSessionQuery("");
+    setRenamingId(null);
     try {
       await OpenWorkspace(ws.id, ws.path);
-      const result = await SessionList(ws.id, ws.path, "");
+      const [result, workflowResult] = await Promise.all([
+        SessionList(ws.id, ws.path, ""),
+        ListWorkflows(ws.id, ws.path).catch(() => ({ workflows: [] })),
+      ]);
       setSessions(result.sessions ?? []);
+      setWorkflows(workflowResult.workflows ?? []);
     } catch (e) {
       setError(String(e));
       setSessions([]);
+      setWorkflows([]);
     }
   };
 
   useEffect(() => {
     const offs = workspaces.map((ws) =>
       Events.On(`${EVENT_PREFIX}${ws.id}`, (ev: any) => {
-        if (activeWorkspaceRef.current !== ws.id) return;
         const event = ev?.data as ACPUIEvent | undefined;
         if (!event?.type) return;
-        if (event.sessionId && activeSessionRef.current && event.sessionId !== activeSessionRef.current) return;
-        setConversation((prev) => applyUIEvent(prev, event));
+        if (event.workspaceId && event.workspaceId !== ws.id) return;
+        const sessionId = event.sessionId;
+        if (!sessionId) return;
+        setConversations((prev) => {
+          const base = prev[sessionId] ?? { ...initialConversationState, sessionId };
+          return { ...prev, [sessionId]: applyUIEvent({ ...base, sessionId }, event) };
+        });
+        if (sessionId !== activeSessionRef.current && event.type === "session_update") {
+          setUnreadSessions((prev) => (prev[sessionId] ? prev : { ...prev, [sessionId]: true }));
+        }
       }),
     );
     return () => {
@@ -226,6 +364,40 @@ function App() {
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [conversation.items]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteQuery("");
+        setPaletteOpen((open) => !open);
+      } else if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        setSettingsOpen((open) => !open);
+      } else if (e.key === "Escape") {
+        setPaletteOpen(false);
+        setSettingsOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    let cancelled = false;
+    setMcpError("");
+    void ListMCPServers()
+      .then((servers) => {
+        if (!cancelled) setMcpServers(servers ?? []);
+      })
+      .catch((e) => {
+        if (!cancelled) setMcpError(String(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [settingsOpen]);
 
   useEffect(() => {
     if (bootstrappedRef.current) return;
@@ -271,9 +443,8 @@ function App() {
         activeWorkspaceRef.current = null;
         setActiveWorkspaceId(null);
         activeSessionRef.current = null;
-        setConversation({ ...initialConversationState });
+        setActiveSessionId(null);
         setSessions([]);
-        setBusy(false);
         if (next.length > 0) await activateWorkspace(next[0]);
       }
     } catch (e) {
@@ -287,11 +458,16 @@ function App() {
     try {
       const result = await SessionNew(activeWorkspace.id, activeWorkspace.path);
       activeSessionRef.current = result.sessionId;
-      setConversation({
-        ...initialConversationState,
-        sessionId: result.sessionId,
-        configOptions: result.configOptions ?? [],
-      });
+      setActiveSessionId(result.sessionId);
+      markRead(result.sessionId);
+      setConversations((prev) => ({
+        ...prev,
+        [result.sessionId]: {
+          ...initialConversationState,
+          sessionId: result.sessionId,
+          configOptions: result.configOptions ?? [],
+        },
+      }));
       await refreshSessions(activeWorkspace.id, activeWorkspace.path);
     } catch (e) {
       setError(String(e));
@@ -302,10 +478,16 @@ function App() {
     if (!activeWorkspace) return;
     setError("");
     activeSessionRef.current = sessionId;
-    setConversation({ ...initialConversationState, sessionId });
+    setActiveSessionId(sessionId);
+    markRead(sessionId);
+    // A session already loaded in this workspace keeps its live state so
+    // switching back mid-turn neither loses events nor trips session/load's
+    // busy rejection while a prompt is in flight.
+    if (conversations[sessionId]) return;
+    updateConversation(sessionId, () => ({ ...initialConversationState, sessionId }));
     try {
       const result = await SessionLoad(activeWorkspace.id, sessionId, activeWorkspace.path);
-      setConversation((prev) => ({
+      updateConversation(sessionId, (prev) => ({
         ...prev,
         configOptions: result.configOptions ?? prev.configOptions,
       }));
@@ -314,46 +496,87 @@ function App() {
     }
   };
 
-  const send = async () => {
-    const sessionId = conversation.sessionId;
-    const workspaceID = activeWorkspace?.id;
-    const text = input.trim();
-    if (!sessionId || !text || busy || !workspaceID) return;
-    setError("");
-    setInput("");
-    setBusy(true);
-    setConversation((prev) => conversationReducer(prev, { type: "user_prompt", text }));
+  const deleteSession = async (sessionId: string) => {
+    if (!activeWorkspace) return;
     try {
-      const result = await SessionPrompt(workspaceID, sessionId, text);
-      setConversation((prev) => conversationReducer(prev, { type: "turn_complete", stopReason: result.stopReason }));
+      await SessionDelete(activeWorkspace.id, sessionId);
+      setConversations((prev) => {
+        if (!(sessionId in prev)) return prev;
+        const next = { ...prev };
+        delete next[sessionId];
+        return next;
+      });
+      setBusySessions((prev) => {
+        if (!(sessionId in prev)) return prev;
+        const next = { ...prev };
+        delete next[sessionId];
+        return next;
+      });
+      markRead(sessionId);
+      setSessionMeta((prev) => {
+        const next = clearSessionMeta(prev, sessionId);
+        saveSessionMeta(next);
+        return next;
+      });
+      if (renamingId === sessionId) setRenamingId(null);
+      if (activeSessionRef.current === sessionId) {
+        activeSessionRef.current = null;
+        setActiveSessionId(null);
+      }
+      await refreshSessions(activeWorkspace.id, activeWorkspace.path);
     } catch (e) {
       setError(String(e));
-      setConversation((prev) => conversationReducer(prev, { type: "error", message: String(e) }));
+    }
+  };
+
+  const send = async () => {
+    const sessionId = activeSessionId;
+    const workspaceID = activeWorkspace?.id;
+    const text = input.trim();
+    if (!sessionId || !text || busySessions[sessionId] || !workspaceID) return;
+    setError("");
+    setInput("");
+    setBusySessions((prev) => ({ ...prev, [sessionId]: true }));
+    updateConversation(sessionId, (prev) => conversationReducer(prev, { type: "user_prompt", text }));
+    try {
+      const result = await SessionPrompt(workspaceID, sessionId, text);
+      updateConversation(sessionId, (prev) =>
+        conversationReducer(prev, { type: "turn_complete", stopReason: result.stopReason }),
+      );
+    } catch (e) {
+      setError(String(e));
+      updateConversation(sessionId, (prev) =>
+        conversationReducer(prev, { type: "error", message: String(e) }),
+      );
     } finally {
-      setBusy(false);
+      setBusySessions((prev) => {
+        const next = { ...prev };
+        delete next[sessionId];
+        return next;
+      });
     }
   };
 
   const cancel = async () => {
-    if (conversation.sessionId && activeWorkspace) {
-      await SessionCancel(activeWorkspace.id, conversation.sessionId);
+    if (activeSessionId && activeWorkspace) {
+      await SessionCancel(activeWorkspace.id, activeSessionId);
     }
   };
 
   const choosePermission = async (optionId: string) => {
     const pending = conversation.permission;
-    if (!pending || !activeWorkspace) return;
+    if (!pending || !activeWorkspace || !activeSessionId) return;
     try {
       await RespondPermission(activeWorkspace.id, JSON.stringify(pending.requestId), optionId);
     } catch (e) {
       setError(String(e));
     }
-    setConversation((prev) => conversationReducer(prev, { type: "permission_clear" }));
+    updateConversation(activeSessionId, (prev) => conversationReducer(prev, { type: "permission_clear" }));
   };
 
   const answerElicitation = async (answer: string) => {
     const pending = conversation.elicitation;
-    if (!pending || !activeWorkspace) return;
+    if (!pending || !activeWorkspace || !activeSessionId) return;
     try {
       await RespondElicitation(
         activeWorkspace.id,
@@ -364,33 +587,165 @@ function App() {
     } catch (e) {
       setError(String(e));
     }
-    setConversation((prev) => conversationReducer(prev, { type: "elicitation_clear" }));
+    updateConversation(activeSessionId, (prev) => conversationReducer(prev, { type: "elicitation_clear" }));
   };
 
   const cancelElicitation = async () => {
     const pending = conversation.elicitation;
-    if (!pending || !activeWorkspace) return;
+    if (!pending || !activeWorkspace || !activeSessionId) return;
     try {
       await RespondElicitation(activeWorkspace.id, JSON.stringify(pending.requestId), "cancel", "");
     } catch (e) {
       setError(String(e));
     }
-    setConversation((prev) => conversationReducer(prev, { type: "elicitation_clear" }));
+    updateConversation(activeSessionId, (prev) => conversationReducer(prev, { type: "elicitation_clear" }));
   };
 
   const changeConfig = async (configId: string, value: string) => {
-    if (!conversation.sessionId || !activeWorkspace) return;
+    if (!activeSessionId || !activeWorkspace) return;
     try {
       const options: ACPConfigOption[] = await SetConfigOption(
         activeWorkspace.id,
-        conversation.sessionId,
+        activeSessionId,
         configId,
         value,
       );
-      setConversation((prev) => ({ ...prev, configOptions: options ?? prev.configOptions }));
+      updateConversation(activeSessionId, (prev) => ({ ...prev, configOptions: options ?? prev.configOptions }));
     } catch (e) {
       setError(String(e));
     }
+  };
+
+  const openPalette = () => {
+    setPaletteQuery("");
+    setPaletteOpen(true);
+  };
+
+  const selectCommand = (command: ACPAvailableCommand) => {
+    setInput(`/${command.name}${command.input?.hint ? " " : ""}`);
+    setPaletteOpen(false);
+  };
+
+  const selectWorkflow = (workflow: ACPWorkflowInfo) => {
+    setInput(`Run the workflow "${workflow.name}".`);
+    setPaletteOpen(false);
+  };
+
+  const applySessionMeta = (sessionId: string, patch: Partial<SessionMeta>) => {
+    setSessionMeta((prev) => {
+      const next = updateSessionMeta(prev, sessionId, patch);
+      saveSessionMeta(next);
+      return next;
+    });
+  };
+
+  const startRename = (session: SessionSummary) => {
+    setRenamingId(session.sessionId);
+    setRenameValue(sessionDisplayName(session, sessionMeta));
+  };
+
+  const commitRename = (session: SessionSummary) => {
+    const label = renameValue.trim();
+    applySessionMeta(session.sessionId, { label: label || undefined });
+    setRenamingId(null);
+  };
+
+  const groupedSessions = groupSessions(sessions, sessionMeta, sessionQuery);
+
+  const renderSessionRow = (session: SessionSummary) => {
+    const meta = sessionMeta[session.sessionId] ?? {};
+    const name = sessionDisplayName(session, sessionMeta);
+    const sessionState = conversations[session.sessionId];
+    const running = Boolean(busySessions[session.sessionId]);
+    const attention = Boolean(sessionState?.permission || sessionState?.elicitation);
+    const unread = Boolean(unreadSessions[session.sessionId]);
+    const isRenaming = renamingId === session.sessionId;
+    return (
+      <div
+        key={session.sessionId}
+        className={`flex items-center rounded text-xs ${
+          session.sessionId === activeSessionId
+            ? "bg-slate-800 text-slate-100"
+            : "text-slate-400 hover:bg-slate-900"
+        }`}
+      >
+        {isRenaming ? (
+          <input
+            autoFocus
+            className="min-w-0 flex-1 rounded border border-sky-500 bg-slate-950 px-1 py-1 text-xs text-slate-100 focus:outline-none"
+            aria-label={`Rename ${name}`}
+            value={renameValue}
+            onChange={(e) => setRenameValue(e.target.value)}
+            onBlur={() => commitRename(session)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitRename(session);
+              if (e.key === "Escape") setRenamingId(null);
+            }}
+          />
+        ) : (
+          <button
+            className="min-w-0 flex-1 px-2 py-1.5 text-left"
+            onClick={() => openSession(session.sessionId)}
+            onDoubleClick={() => startRename(session)}
+            title={session.title ?? session.sessionId}
+          >
+            <span className="flex min-w-0 items-center gap-1.5">
+              {running && (
+                <span
+                  aria-label="running"
+                  className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-sky-400"
+                />
+              )}
+              {attention && (
+                <span
+                  aria-label="needs attention"
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
+                />
+              )}
+              {!running && !attention && unread && (
+                <span
+                  aria-label="new activity"
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"
+                />
+              )}
+              <span className="truncate">{name}</span>
+            </span>
+          </button>
+        )}
+        <button
+          className="px-1 py-1.5 text-[11px] text-slate-500 hover:text-amber-300"
+          aria-label={meta.pinned ? `Unpin session ${name}` : `Pin session ${name}`}
+          title={meta.pinned ? "Unpin" : "Pin"}
+          onClick={() => applySessionMeta(session.sessionId, { pinned: !meta.pinned })}
+        >
+          {meta.pinned ? "★" : "☆"}
+        </button>
+        <button
+          className="px-1 py-1.5 text-[11px] text-slate-500 hover:text-sky-300"
+          aria-label={`Rename session ${name}`}
+          title="Rename"
+          onClick={() => startRename(session)}
+        >
+          ✎
+        </button>
+        <button
+          className="px-1 py-1.5 text-[11px] text-slate-500 hover:text-slate-200"
+          aria-label={meta.archived ? `Unarchive session ${name}` : `Archive session ${name}`}
+          title={meta.archived ? "Unarchive" : "Archive"}
+          onClick={() => applySessionMeta(session.sessionId, { archived: !meta.archived })}
+        >
+          {meta.archived ? "↥" : "▣"}
+        </button>
+        <button
+          className="px-1 py-1.5 text-[11px] text-slate-500 hover:text-rose-300"
+          aria-label={`Delete session ${name}`}
+          title="Delete"
+          onClick={() => void deleteSession(session.sessionId)}
+        >
+          ×
+        </button>
+      </div>
+    );
   };
 
   return (
@@ -444,21 +799,45 @@ function App() {
             >
               New session
             </button>
-            <div className="mt-3 flex-1 space-y-1 overflow-y-auto">
-              {sessions.map((session) => (
-                <button
-                  key={session.sessionId}
-                  className={`block w-full truncate rounded px-2 py-1.5 text-left text-xs ${
-                    session.sessionId === conversation.sessionId
-                      ? "bg-slate-800 text-slate-100"
-                      : "text-slate-400 hover:bg-slate-900"
-                  }`}
-                  onClick={() => openSession(session.sessionId)}
-                  title={session.title ?? session.sessionId}
-                >
-                  {session.title || session.sessionId}
-                </button>
-              ))}
+            <button
+              className="mt-1 w-full rounded-md border border-slate-700 px-3 py-1.5 text-xs font-medium hover:bg-slate-800"
+              onClick={openPalette}
+              aria-label="Open command palette"
+            >
+              Commands ⌘K
+            </button>
+            <button
+              className="mt-1 w-full rounded-md border border-slate-700 px-3 py-1.5 text-xs font-medium hover:bg-slate-800"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Open settings"
+            >
+              Settings
+            </button>
+            <input
+              className="mt-3 w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+              placeholder="Search sessions…"
+              aria-label="search sessions"
+              value={sessionQuery}
+              onChange={(e) => setSessionQuery(e.target.value)}
+            />
+            <div className="mt-2 flex-1 space-y-1 overflow-y-auto">
+              {groupedSessions.pinned.length > 0 && (
+                <div>
+                  <div className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    Pinned
+                  </div>
+                  <div className="space-y-1">{groupedSessions.pinned.map(renderSessionRow)}</div>
+                </div>
+              )}
+              {groupedSessions.active.map(renderSessionRow)}
+              {groupedSessions.archived.length > 0 && (
+                <div className="pt-2">
+                  <div className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    Archived
+                  </div>
+                  <div className="space-y-1">{groupedSessions.archived.map(renderSessionRow)}</div>
+                </div>
+              )}
             </div>
           </>
         ) : (
@@ -555,6 +934,29 @@ function App() {
           options={elicitationOptions(conversation.elicitation.schema)}
           onAnswer={answerElicitation}
           onCancel={cancelElicitation}
+        />
+      )}
+      {paletteOpen && (
+        <CommandPalette
+          commands={conversation.availableCommands ?? []}
+          workflows={workflows}
+          query={paletteQuery}
+          onQueryChange={setPaletteQuery}
+          onSelectCommand={selectCommand}
+          onSelectWorkflow={selectWorkflow}
+          onClose={() => setPaletteOpen(false)}
+        />
+      )}
+      {settingsOpen && (
+        <SettingsPanel
+          workspaces={workspaces}
+          activeWorkspace={activeWorkspace}
+          hasSession={Boolean(activeSessionId)}
+          configOptions={conversation.configOptions}
+          mcpServers={mcpServers}
+          mcpError={mcpError}
+          onConfigChange={changeConfig}
+          onClose={() => setSettingsOpen(false)}
         />
       )}
     </div>

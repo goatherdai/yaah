@@ -242,14 +242,16 @@ Load flow (`internal/acp/server.go` `handleSessionLoad`):
    `session/update` notifications: each persisted user message replays as
    `user_message_chunk`, each persisted assistant text as
    `agent_message_chunk`, and each persisted tool call as a `tool_call`
-   (with its provider `toolCallId`, kind, and raw input). Conversation
-   internals are skipped: system rows (compaction summaries and
-   post-interrupt continuations), tool results, the assistant
-   tool-call-only rows whose text is the synthetic `[tool:…]` summary, and
-   user-role rows that carry agent-internal guidance rather than user
-   input (`[STEER] ` steering/loop-detection nudges, `SUPERVISOR: `
-   checkpoint-recovery guidance, `CONFLICT: ` sub-agent conflict reports,
-   `[BACKGROUND <role>]` background-job result deliveries).
+   (with its provider `toolCallId`, kind, and raw input) paired with a
+   `tool_call_update` carrying its persisted result content and status
+   (plus diff content for `write`/`edit` calls). Conversation internals
+   are skipped: system rows (compaction summaries and post-interrupt
+   continuations), the assistant tool-call-only rows whose text is the
+   synthetic `[tool:…]` summary, and user-role rows that carry
+   agent-internal guidance rather than user input (`[STEER] `
+   steering/loop-detection nudges, `SUPERVISOR: ` checkpoint-recovery
+   guidance, `CONFLICT: ` sub-agent conflict reports, `[BACKGROUND <role>]`
+   background-job result deliveries).
 4. The request then answers with the session result: `configOptions` (the
    agent/mode/approval selectors, model when a catalog is
    wired) and `_meta` when the session has a

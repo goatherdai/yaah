@@ -229,11 +229,11 @@ func (s *Server) handleSessionNew(ctx context.Context, msg jsonrpc.Message, send
 // replayable folds one persisted conversation message into the ACP
 // update variant it replays as, with the text to stream. Empty text
 // means "do not replay": system rows (compaction summaries,
-// post-interrupt continuations) and tool-result rows are conversation
-// internals; user rows carrying agent-internal guidance (the markers
-// above) never reached the client as stream content either;
-// assistant rows that carry no real text are the tool-call-only
-// records above.
+// post-interrupt continuations) and tool-result rows are replayed
+// through their tool call instead (see replayConversation); user rows
+// carrying agent-internal guidance (the markers above) never reached
+// the client as stream content either; assistant rows that carry no
+// real text are the tool-call-only records above.
 func replayable(m types.Message) (updateKind, text string) {
 	switch m.Role {
 	case "user":
@@ -257,9 +257,16 @@ func replayable(m types.Message) (updateKind, text string) {
 // replayConversation streams one session's history to the client as
 // session/update notifications. ACP requires the entire conversation
 // before the session/load response; text is replayed as message chunks
-// and tool activity as tool_call / tool_call_update pairs.
+// and tool activity as tool_call / tool_call_update pairs, including the
+// persisted tool result (content, status, and diffs for edit tools).
 func (s *Server) replayConversation(st *sessionState, sendUpdate updateSender) {
 	history := st.sess.History()
+	toolResults := make(map[string]types.Message)
+	for _, m := range history {
+		if m.Role == "tool" && m.ToolCallID != "" {
+			toolResults[m.ToolCallID] = m
+		}
+	}
 	replayed := 0
 	for _, m := range history {
 		updateKind, text := replayable(m)
@@ -291,9 +298,41 @@ func (s *Server) replayConversation(st *sessionState, sendUpdate updateSender) {
 			}
 			sendUpdate(st.id, update)
 			replayed++
+			if result, ok := toolResults[call.ID]; ok {
+				sendUpdate(st.id, replayToolResult(name, call, result))
+				replayed++
+			}
 		}
 	}
 	s.logf("session/load: %s replayed %d update(s)", st.id, replayed)
+}
+
+// replayToolResult builds the tool_call_update carrying a persisted tool
+// result row, mirroring the live view's content/diff/status shape.
+func replayToolResult(name string, call types.ToolCall, result types.Message) ToolCallUpdate {
+	status := StatusCompleted
+	switch result.Outcome {
+	case types.ToolOutcomeError:
+		status = StatusFailed
+	case types.ToolOutcomeCancelled:
+		status = StatusCancelled
+	}
+	update := ToolCallUpdate{
+		SessionUpdate: UpdateToolCallUpdate,
+		ToolCallID:    call.ID,
+		Status:        status,
+		Content: []UpdateContent{{
+			Type:    "content",
+			Content: &ContentBlock{Type: "text", Text: result.Content},
+		}},
+	}
+	if isEditClassTool(name) && result.Outcome != types.ToolOutcomeError && result.Outcome != types.ToolOutcomeCancelled {
+		if locs, diffs := diffWalker(name, call.Function.Arguments); len(diffs) > 0 {
+			update.Locations = locs
+			update.Content = append(diffs, update.Content...)
+		}
+	}
+	return update
 }
 
 // handleSessionLoad resumes a persisted conversation: it builds the

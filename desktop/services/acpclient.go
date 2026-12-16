@@ -63,6 +63,29 @@ type PromptResult struct {
 	StopReason string `json:"stopReason"`
 }
 
+type WorkflowInfo struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
+type WorkflowListResult struct {
+	Workflows []WorkflowInfo `json:"workflows"`
+}
+
+func (c *ACPClient) WorkflowList(ctx context.Context, workspaceID, cwd string) (WorkflowListResult, error) {
+	var out WorkflowListResult
+	params := struct {
+		Cwd string `json:"cwd,omitempty"`
+	}{Cwd: cwd}
+	if err := c.call(ctx, workspaceID, "workflow/list", params, &out); err != nil {
+		return out, err
+	}
+	if out.Workflows == nil {
+		out.Workflows = []WorkflowInfo{}
+	}
+	return out, nil
+}
+
 type ToolCall struct {
 	ToolCallID string          `json:"toolCallId"`
 	Title      string          `json:"title,omitempty"`
