@@ -6,6 +6,11 @@ interface MockOptions {
   workspaces?: Array<{ id: string; name: string; path: string }>;
   workflows?: Array<{ name: string; path: string }>;
   mcpServers?: Array<{ name: string; transport: string; command?: string; args?: string[]; url?: string }>;
+  gitStatus?: unknown;
+  gitDiff?: string;
+  gitLog?: unknown[];
+  files?: string[];
+  fileContents?: Record<string, string>;
   pickDir?: string;
 }
 
@@ -391,4 +396,42 @@ test("settings panel shows session config, workspaces, MCP servers and shortcuts
 
   await page.getByLabel("Close settings").click();
   await expect(dialog).toHaveCount(0);
+});
+
+test("git and files panels show repo status, diff, commit and file preview", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [],
+    gitStatus: {
+      branch: "main",
+      ahead: 1,
+      behind: 0,
+      files: [{ path: "a.ts", status: "M", staged: false }],
+    },
+    gitDiff: "--- a/a.ts\n+++ b/a.ts\n-old\n+new",
+    gitLog: [{ hash: "abc1234", author: "Dev", date: "2 minutes ago", subject: "initial" }],
+    files: ["a.ts", "src/app.ts"],
+    fileContents: {
+      "a.ts": "export const a = 1;\n",
+      "src/app.ts": "console.log('hi');\n",
+    },
+  });
+  await page.getByLabel("Toggle git panel").click();
+  await expect(page.getByText("main", { exact: true })).toBeVisible();
+  await expect(page.getByText("initial")).toBeVisible();
+  await page.getByTitle("a.ts").click();
+  await expect(page.getByText("+new")).toBeVisible();
+
+  await page.getByLabel("Commit message").fill("fix: update a");
+  await page.getByRole("button", { name: "Commit", exact: true }).click();
+  const commitCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.GitCommit"),
+  );
+  expect(commitCall?.args).toEqual(["/mock/old", "fix: update a"]);
+
+  await page.getByLabel("Toggle files panel").click();
+  await page.getByLabel("Filter files").fill("src/");
+  await expect(page.getByRole("button", { name: "src/app.ts", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "src/app.ts", exact: true }).click();
+  await expect(page.getByText("console.log('hi');")).toBeVisible();
 });

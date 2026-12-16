@@ -36,6 +36,8 @@ import { applyUIEvent } from "./lib/conversation/event-router";
 import { DiffView } from "./components/DiffView";
 import { CommandPalette } from "./components/CommandPalette";
 import { SettingsPanel } from "./components/SettingsPanel";
+import { GitPanel } from "./components/GitPanel";
+import { FilesPanel } from "./components/FilesPanel";
 import type { MCPServerInfo } from "./types/settings";
 import {
   clearSessionMeta,
@@ -286,6 +288,7 @@ function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [activePanel, setActivePanel] = useState<"git" | "files" | null>(null);
   const [mcpServers, setMcpServers] = useState<MCPServerInfo[]>([]);
   const [mcpError, setMcpError] = useState("");
   const [error, setError] = useState("");
@@ -920,6 +923,40 @@ function App() {
           )}
         </div>
       </main>
+
+      <aside className="flex border-l border-slate-800">
+        <div className="flex w-11 flex-col items-center gap-1 border-r border-slate-800 p-1">
+          <button
+            className={`w-full rounded py-1.5 text-[10px] ${
+              activePanel === "git" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
+            }`}
+            aria-label="Toggle git panel"
+            onClick={() => setActivePanel((panel) => (panel === "git" ? null : "git"))}
+          >
+            Git
+          </button>
+          <button
+            className={`w-full rounded py-1.5 text-[10px] ${
+              activePanel === "files" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
+            }`}
+            aria-label="Toggle files panel"
+            onClick={() => setActivePanel((panel) => (panel === "files" ? null : "files"))}
+          >
+            Files
+          </button>
+        </div>
+        {activePanel && (
+          <div className="w-80">
+            {!activeWorkspace ? (
+              <p className="p-3 text-xs text-slate-500">Open a workspace to use panels.</p>
+            ) : activePanel === "git" ? (
+              <GitPanel cwd={activeWorkspace.path} />
+            ) : (
+              <FilesPanel root={activeWorkspace.path} />
+            )}
+          </div>
+        )}
+      </aside>
 
       {conversation.permission && (
         <PermissionModal

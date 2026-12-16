@@ -8,6 +8,12 @@ import { Call } from "@wailsio/runtime";
 import type { ACPConfigOption, ACPWorkflowListResult } from "../src/types/acp";
 import type { MCPServerInfo } from "../src/types/settings";
 import type {
+  FileContent,
+  GitBranch,
+  GitLogEntry,
+  GitStatusResult,
+} from "../src/types/panels";
+import type {
   SessionListResult,
   SessionNewResult,
   SessionLoadResult,
@@ -73,6 +79,42 @@ export function SessionClose(workspaceID: string, sessionID: string): Promise<vo
 
 export function SessionDelete(workspaceID: string, sessionID: string): Promise<void> {
   return Call.ByName("main.DesktopBridge.SessionDelete", workspaceID, sessionID);
+}
+
+export function GitStatus(cwd: string): Promise<GitStatusResult> {
+  return Call.ByName("main.DesktopBridge.GitStatus", cwd);
+}
+
+export function GitDiff(cwd: string, path: string, staged: boolean): Promise<string> {
+  return Call.ByName("main.DesktopBridge.GitDiff", cwd, path, staged);
+}
+
+export function GitStage(cwd: string, paths: string[]): Promise<void> {
+  return Call.ByName("main.DesktopBridge.GitStage", cwd, paths);
+}
+
+export function GitUnstage(cwd: string, paths: string[]): Promise<void> {
+  return Call.ByName("main.DesktopBridge.GitUnstage", cwd, paths);
+}
+
+export function GitCommit(cwd: string, message: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.GitCommit", cwd, message);
+}
+
+export function GitLog(cwd: string, limit: number): Promise<GitLogEntry[]> {
+  return Call.ByName("main.DesktopBridge.GitLog", cwd, limit);
+}
+
+export function GitBranches(cwd: string): Promise<GitBranch[]> {
+  return Call.ByName("main.DesktopBridge.GitBranches", cwd);
+}
+
+export function ListFiles(root: string): Promise<string[]> {
+  return Call.ByName("main.DesktopBridge.ListFiles", root);
+}
+
+export function ReadWorkspaceFile(root: string, relPath: string): Promise<FileContent> {
+  return Call.ByName("main.DesktopBridge.ReadWorkspaceFile", root, relPath);
 }
 
 export function ListMCPServers(): Promise<MCPServerInfo[]> {

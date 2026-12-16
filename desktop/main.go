@@ -193,6 +193,42 @@ func rawRequestID(id string) json.RawMessage {
 	return raw
 }
 
+func (b *DesktopBridge) GitStatus(cwd string) (services.GitStatusResult, error) {
+	return services.GitStatus(cwd)
+}
+
+func (b *DesktopBridge) GitDiff(cwd, path string, staged bool) (string, error) {
+	return services.GitDiff(cwd, path, staged)
+}
+
+func (b *DesktopBridge) GitStage(cwd string, paths []string) error {
+	return services.GitStage(cwd, paths)
+}
+
+func (b *DesktopBridge) GitUnstage(cwd string, paths []string) error {
+	return services.GitUnstage(cwd, paths)
+}
+
+func (b *DesktopBridge) GitCommit(cwd, message string) error {
+	return services.GitCommit(cwd, message)
+}
+
+func (b *DesktopBridge) GitLog(cwd string, limit int) ([]services.GitLogEntry, error) {
+	return services.GitLog(cwd, limit)
+}
+
+func (b *DesktopBridge) GitBranches(cwd string) ([]services.GitBranch, error) {
+	return services.GitBranches(cwd)
+}
+
+func (b *DesktopBridge) ListFiles(root string) ([]string, error) {
+	return services.ListFiles(root)
+}
+
+func (b *DesktopBridge) ReadWorkspaceFile(root, relPath string) (services.FileContent, error) {
+	return services.ReadWorkspaceFile(root, relPath)
+}
+
 // ListMCPServers returns the MCP servers configured in the user's yaah
 // config file (display-safe fields only; secrets are omitted).
 func (b *DesktopBridge) ListMCPServers() ([]services.MCPServerInfo, error) {

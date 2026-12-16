@@ -10,6 +10,12 @@ interface SeedOptions {
   workspaces?: Array<{ id: string; name: string; path: string }>;
   workflows?: Array<{ name: string; path: string }>;
   mcpServers?: Array<{ name: string; transport: string; command?: string; args?: string[]; url?: string }>;
+  gitStatus?: unknown;
+  gitDiff?: string;
+  gitLog?: unknown[];
+  gitBranches?: unknown[];
+  files?: string[];
+  fileContents?: Record<string, string>;
   pickDir?: string;
 }
 
@@ -66,6 +72,20 @@ function installDefaultHandlers(seed: SeedOptions) {
   methods.set("main.DesktopBridge.PickWorkspaceDirectory", async () => seed.pickDir ?? "/mock/workspace");
   methods.set("main.DesktopBridge.ListWorkflows", async () => ({ workflows: seed.workflows ?? [] }));
   methods.set("main.DesktopBridge.ListMCPServers", async () => seed.mcpServers ?? []);
+  methods.set("main.DesktopBridge.GitStatus", async () => seed.gitStatus ?? { branch: "main", ahead: 0, behind: 0, files: [] });
+  methods.set("main.DesktopBridge.GitDiff", async () => seed.gitDiff ?? "");
+  methods.set("main.DesktopBridge.GitStage", async () => undefined);
+  methods.set("main.DesktopBridge.GitUnstage", async () => undefined);
+  methods.set("main.DesktopBridge.GitCommit", async () => undefined);
+  methods.set("main.DesktopBridge.GitLog", async () => seed.gitLog ?? []);
+  methods.set("main.DesktopBridge.GitBranches", async () => seed.gitBranches ?? []);
+  methods.set("main.DesktopBridge.ListFiles", async () => seed.files ?? []);
+  methods.set("main.DesktopBridge.ReadWorkspaceFile", async (_root, relPath) => ({
+    path: String(relPath),
+    content: seed.fileContents?.[String(relPath)] ?? "",
+    truncated: false,
+    binary: false,
+  }));
   methods.set("main.DesktopBridge.SessionList", async () => ({ sessions }));
   methods.set("main.DesktopBridge.SessionDelete", async (_w, sessionID) => {
     sessions = sessions.filter((s) => s.sessionId !== sessionID);
