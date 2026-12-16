@@ -17,7 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/acp"
+	"github.com/goatherdai/yaah/internal/acp/wire"
 	"github.com/goatherdai/yaah/internal/jsonrpc"
 )
 
@@ -163,13 +163,13 @@ func spawn(ctx context.Context, workspaceID, dir, bin string, args []string) (*w
 // handshake performs initialize and the initialized notification.
 func (s *WorkspaceService) handshake(ctx context.Context, sc *workspaceSidecar) error {
 	go s.readLoop(sc)
-	params, err := json.Marshal(acp.InitializeParams{
-		ProtocolVersion: acp.ProtocolVersion,
-		ClientInfo: &acp.ImplementationInfo{
+	params, err := json.Marshal(wire.InitializeParams{
+		ProtocolVersion: wire.ProtocolVersion,
+		ClientInfo: &wire.ImplementationInfo{
 			Name:    "yaah-desktop",
 			Version: "0.0.0-spike",
 		},
-		ClientCapabilities: &acp.ClientCaps{},
+		ClientCapabilities: &wire.ClientCaps{},
 	})
 	if err != nil {
 		return fmt.Errorf("workspace %q: marshal initialize: %w", sc.id, err)
@@ -180,13 +180,13 @@ func (s *WorkspaceService) handshake(ctx context.Context, sc *workspaceSidecar) 
 	if err != nil {
 		return err
 	}
-	var result acp.InitializeResult
+	var result wire.InitializeResult
 	if err := json.Unmarshal(resp.Result, &result); err != nil {
 		return fmt.Errorf("workspace %q: decode initialize result: %w", sc.id, err)
 	}
-	if result.ProtocolVersion != acp.ProtocolVersion {
+	if result.ProtocolVersion != wire.ProtocolVersion {
 		return fmt.Errorf("workspace %q: protocol version mismatch: agent speaks %d, client speaks %d",
-			sc.id, result.ProtocolVersion, acp.ProtocolVersion)
+			sc.id, result.ProtocolVersion, wire.ProtocolVersion)
 	}
 	if result.AgentInfo.Name != "yaah" {
 		return fmt.Errorf("workspace %q: unexpected agent %q", sc.id, result.AgentInfo.Name)

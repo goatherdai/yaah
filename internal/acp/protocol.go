@@ -18,7 +18,39 @@ package acp
 
 import (
 	"encoding/json"
-	"strings"
+
+	"github.com/goatherdai/yaah/internal/acp/wire"
+)
+
+// Wire types for the initialize/auth/session-new handshake live in
+// internal/acp/wire so thin clients can import them without pulling in the
+// agent loop. Aliases below keep the rest of this package unchanged.
+type (
+	InitializeParams   = wire.InitializeParams
+	ClientCaps         = wire.ClientCaps
+	ClientSessionCaps  = wire.ClientSessionCaps
+	ElicitationCaps    = wire.ElicitationCaps
+	ClientAuthCaps     = wire.ClientAuthCaps
+	FSCaps             = wire.FSCaps
+	ImplementationInfo = wire.ImplementationInfo
+	InitializeResult   = wire.InitializeResult
+	AgentCaps          = wire.AgentCaps
+	PromptCaps         = wire.PromptCaps
+	MCPCaps            = wire.MCPCaps
+	AgentAuthCaps      = wire.AgentAuthCaps
+	LogoutCaps         = wire.LogoutCaps
+	SessionCaps        = wire.SessionCaps
+	SessionListCaps    = wire.SessionListCaps
+	SessionResumeCaps  = wire.SessionResumeCaps
+	SessionCloseCaps   = wire.SessionCloseCaps
+	SessionDeleteCaps  = wire.SessionDeleteCaps
+	WorkflowCaps       = wire.WorkflowCaps
+	WorkflowListCaps   = wire.WorkflowListCaps
+	AuthMethod         = wire.AuthMethod
+	AuthenticateParams = wire.AuthenticateParams
+	SessionNewParams   = wire.SessionNewParams
+	McpServerRef       = wire.McpServerRef
+	EnvVariable        = wire.EnvVariable
 )
 
 // === JSON-RPC 2.0 wire types ===
@@ -28,216 +60,10 @@ import (
 // server-defined code: no prompt turn may overlap; retry after it ends.
 const codeBusy = -32002
 
-// === initialize ===
-
-// InitializeParams are the params of the client's initialize request.
-type InitializeParams struct {
-	ProtocolVersion    int                 `json:"protocolVersion"`
-	ClientCapabilities *ClientCaps         `json:"clientCapabilities,omitempty"`
-	ClientInfo         *ImplementationInfo `json:"clientInfo,omitempty"`
-}
-
-// ClientCaps are the capabilities the client advertised. The server
-// gates behavior on them: session/request_permission answers are only
-// expected from connected clients, and question-tool prompts route
-// through elicitation/create only when the client advertised
-// elicitation.form.
-type ClientCaps struct {
-	Fs          *FSCaps            `json:"fs,omitempty"`
-	Terminal    bool               `json:"terminal,omitempty"`
-	Session     *ClientSessionCaps `json:"session,omitempty"`
-	Elicitation *ElicitationCaps   `json:"elicitation,omitempty"`
-	Auth        *ClientAuthCaps    `json:"auth,omitempty"`
-}
-
-// ClientSessionCaps mirrors the client's session capabilities object
-// (clientCapabilities.session on initialize). The response-side
-// SessionCaps (the sessionCapabilities the agent advertises) is a
-// separate type; this one is what the client sends.
-type ClientSessionCaps struct {
-	// Compaction advertises support for ID-addressed compaction
-	// updates. The spec shapes it as an object; flexCap tolerant of
-	// both the boolean and object spellings is used to decode it.
-	Compaction flexCap `json:"compaction,omitempty"`
-}
-
 // capsSupportsCompaction reports whether the client advertised the
 // session.compaction capability ({} or true).
 func capsSupportsCompaction(caps *ClientCaps) bool {
 	return caps != nil && caps.Session != nil && bool(caps.Session.Compaction)
-}
-
-// ElicitationCaps is the client's elicitation capability set. On the
-// wire the spec shapes form/url as capability objects ({} = advertised;
-// real Zed payloads also send the boolean true), so each field unrolls
-// both spellings; an unparseable payload counts as not advertised
-// rather than failing the whole initialize decode.
-type ElicitationCaps struct {
-	Form flexCap `json:"form,omitempty"`
-	URL  flexCap `json:"url,omitempty"`
-}
-
-// flexCap is one optional capability field that the spec defines as an
-// object but some clients send as a boolean. Accepted payloads: true
-// (the boolean spelling), or any object ({} and property-carrying
-// objects both mean advertised); false, null, or anything else counts
-// as not advertised.
-type flexCap bool
-
-func (c *flexCap) UnmarshalJSON(data []byte) error {
-	s := strings.TrimSpace(string(data))
-	*c = s == "true" || (len(s) >= 2 && s[0] == '{' && s[len(s)-1] == '}')
-	return nil
-}
-
-// ClientAuthCaps is the client's auth-method capability set (only the
-// terminal variant is opt-in).
-type ClientAuthCaps struct {
-	Terminal bool `json:"terminal,omitempty"`
-}
-
-// FSCaps is the client's file-system capability set.
-type FSCaps struct {
-	ReadTextFile  bool `json:"readTextFile,omitempty"`
-	WriteTextFile bool `json:"writeTextFile,omitempty"`
-}
-
-// ImplementationInfo names one side of the connection.
-type ImplementationInfo struct {
-	Name    string `json:"name"`
-	Title   string `json:"title,omitempty"`
-	Version string `json:"version,omitempty"`
-}
-
-// InitializeResult is the result of the initialize handshake. The
-// server speaks protocol version 1 only and advertises a static catalog
-// of agent-typed auth methods (staticAuthMethods); a client may answer
-// with authenticate naming one of them.
-type InitializeResult struct {
-	ProtocolVersion   int                `json:"protocolVersion"`
-	AgentCapabilities AgentCaps          `json:"agentCapabilities"`
-	AgentInfo         ImplementationInfo `json:"agentInfo"`
-	AuthMethods       []AuthMethod       `json:"authMethods"`
-}
-
-// AgentCaps advertises what the server supports. loadSession is
-// advertised because a fresh acp-serve process can rebuild a prior
-// conversation from the SQLite session store (internal/memory);
-// Session is advertised with the lifecycle methods the server can
-// actually serve (below). promptCapabilities extras, MCP transports,
-// additionalDirectories, and session modes are unsupported (Tier 3);
-// configOptions are not a capability — they ride on the session
-// results and session/set_config_option, and are emitted only when a
-// model catalog is wired (see ModelCatalog / NewServer).
-type AgentCaps struct {
-	LoadSession        bool           `json:"loadSession,omitempty"`
-	PromptCapabilities *PromptCaps    `json:"promptCapabilities,omitempty"`
-	MCPCapabilities    *MCPCaps       `json:"mcpCapabilities,omitempty"`
-	Auth               *AgentAuthCaps `json:"auth,omitempty"`
-	Session            *SessionCaps   `json:"sessionCapabilities,omitempty"`
-	Workflow           *WorkflowCaps  `json:"workflowCapabilities,omitempty"`
-}
-
-// PromptCaps advertise richer session/prompt content. text and resource_link
-// are baseline; embeddedContext covers resource blocks. Image/audio remain
-// false because yaah's provider messages are text-only.
-type PromptCaps struct {
-	Image           bool `json:"image,omitempty"`
-	Audio           bool `json:"audio,omitempty"`
-	EmbeddedContext bool `json:"embeddedContext,omitempty"`
-}
-
-// MCPCaps advertise optional MCP transports beyond stdio. yaah leaves both
-// false and omits the object: only stdio client servers are supported.
-type MCPCaps struct {
-	HTTP bool `json:"http,omitempty"`
-	SSE  bool `json:"sse,omitempty"`
-}
-
-// AgentAuthCaps advertise protocol-driven auth features.
-type AgentAuthCaps struct {
-	Logout *LogoutCaps `json:"logout,omitempty"`
-}
-
-// LogoutCaps is the empty capability object advertising logout.
-type LogoutCaps struct{}
-
-// SessionCaps are the optional session-method capabilities.
-// session/load itself is governed by LoadSession (legacy binding).
-// Each field is a pointer: nil means "not advertised", an empty struct
-// means advertised with no options.
-type SessionCaps struct {
-	List   *SessionListCaps   `json:"list,omitempty"`
-	Resume *SessionResumeCaps `json:"resume,omitempty"`
-	Close  *SessionCloseCaps  `json:"close,omitempty"`
-	Delete *SessionDeleteCaps `json:"delete,omitempty"`
-}
-
-// SessionListCaps advertise session/list. No options exist yet; the
-// empty struct flips the capability.
-type SessionListCaps struct{}
-
-// SessionResumeCaps advertise session/resume (restore without replay).
-type SessionResumeCaps struct{}
-
-// SessionCloseCaps advertise session/close (cancel-then-free, sessions
-// are no longer usable afterwards).
-type SessionCloseCaps struct{}
-
-// SessionDeleteCaps advertise session/delete (remove from the session
-// store; unknown ids succeed silently).
-type SessionDeleteCaps struct{}
-
-// AuthMethod is one entry of the initialize response's authMethods
-// catalog. The schema's terminal variant requires `type: "terminal"`;
-// the agent variant has no `type` at all, and a method without one is
-// treated as agent-typed. The static catalog is agent-typed; a terminal
-// method is added only when the client enabled clientCapabilities.auth.terminal
-// (see auth.go).
-type AuthMethod struct {
-	ID          string            `json:"id"`
-	Name        string            `json:"name"`
-	Description string            `json:"description,omitempty"`
-	Type        string            `json:"type,omitempty"`
-	Args        []string          `json:"args,omitempty"`
-	Env         map[string]string `json:"env,omitempty"`
-}
-
-// AuthenticateParams are the params of the authenticate request.
-// methodId must name one of the methods the initialize response
-// advertised.
-type AuthenticateParams struct {
-	MethodID string `json:"methodId"`
-}
-
-// === session/new ===
-
-// SessionNewParams are the params of session/new. Per spec, cwd MUST
-// govern the session's filesystem context and mcpServers list servers
-// the agent should connect to; both are processed here (cwd becomes the
-// process working directory before the underlying session is built;
-// client-declared stdio MCP servers are started and merged with the
-// config-declared set via mcpManifestsFromACP). Field must be absolute.
-type SessionNewParams struct {
-	Cwd        string         `json:"cwd,omitempty"`
-	McpServers []McpServerRef `json:"mcpServers,omitempty"`
-}
-
-// McpServerRef is one client-declared MCP server. Only stdio is
-// supported (the spec requires it of every agent); HTTP and SSE would
-// need mcpCapabilities advertised first.
-type McpServerRef struct {
-	Type    string        `json:"type,omitempty"`
-	Name    string        `json:"name,omitempty"`
-	Command string        `json:"command,omitempty"`
-	Args    []string      `json:"args,omitempty"`
-	Env     []EnvVariable `json:"env,omitempty"`
-}
-
-// EnvVariable is one environment variable for an MCP server process.
-type EnvVariable struct {
-	Name  string `json:"name"`
-	Value string `json:"value"`
 }
 
 // SessionNewResult is the result of session/new. configOptions carries the
@@ -347,18 +173,6 @@ type ListSessionsResult struct {
 }
 
 // === workflow (list) ===
-
-// WorkflowCaps advertise the workflow selector surface. The list field
-// flips one method, mirroring sessionCapabilities.list. The surface is
-// read-only by design: executing a workflow goes through the permissioned
-// workflow_run tool, so ACP advertises no run method.
-type WorkflowCaps struct {
-	List *WorkflowListCaps `json:"list,omitempty"`
-}
-
-// WorkflowListCaps advertises workflow/list. No options exist yet; the
-// empty struct flips the capability.
-type WorkflowListCaps struct{}
 
 // WorkflowInfo is one discovered workflow spec: the bare name (the run
 // handle) and its absolute path.

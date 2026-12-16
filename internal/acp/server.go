@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/goatherdai/yaah/internal/acp/wire"
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/joinwait"
@@ -25,7 +26,7 @@ import (
 )
 
 // ProtocolVersion is the ACP major version this server speaks.
-const ProtocolVersion = 1
+const ProtocolVersion = wire.ProtocolVersion
 
 // ErrInvalidCursor is the sentinel the ListSessions callback returns
 // (possibly wrapped) for a malformed pagination cursor. session/list
