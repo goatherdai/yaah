@@ -143,15 +143,23 @@ func TestDecorateRunnerEventsEndCarriesResolvedModelAndWorld(t *testing.T) {
 	}
 
 	evts := snapshot()
-	if len(evts) != 2 {
-		t.Fatalf("got %d events, want the pair", len(evts))
+	if len(evts) != 3 {
+		t.Fatalf("got %d events, want start + late model + end", len(evts))
 	}
 	start := evts[0].(*events.SubAgentStartEvent)
-	end := evts[1].(*events.SubAgentEndEvent)
+	modelEvt, ok := evts[1].(*events.SubAgentModelEvent)
+	if !ok {
+		t.Fatalf("second event is %T, want *events.SubAgentModelEvent", evts[1])
+	}
+	end := evts[2].(*events.SubAgentEndEvent)
 	// Start precedes resolution by design: the pane wants the pass visible
-	// before provisioning, so its model/world stay empty.
+	// before provisioning, so its model/world stay empty there. The resolved
+	// model rides its own event so a live pane row can show it mid-run.
 	if start.Model != "" || start.World != "" {
 		t.Errorf("start = %+v, want model/world unset before the dispatch resolves them", start)
+	}
+	if modelEvt.SubAgentID != start.SubAgentID || modelEvt.Model != "glm-4.7" {
+		t.Errorf("model event = %+v, want id %q and the resolved model", modelEvt, start.SubAgentID)
 	}
 	if end.Model != "glm-4.7" {
 		t.Errorf("end.Model = %q, want the model the dispatch resolved", end.Model)
@@ -196,13 +204,27 @@ func TestNewDelegateToolWiresRunnerEvents(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
-	if len(got) != 2 {
-		t.Fatalf("got %d events through the wired sink, want a start/end pair", len(got))
+	var start *events.SubAgentStartEvent
+	var end *events.SubAgentEndEvent
+	var modelEvt *events.SubAgentModelEvent
+	for _, e := range got {
+		switch evt := e.(type) {
+		case *events.SubAgentStartEvent:
+			start = evt
+		case *events.SubAgentModelEvent:
+			modelEvt = evt
+		case *events.SubAgentEndEvent:
+			end = evt
+		}
 	}
-	start := got[0].(*events.SubAgentStartEvent)
-	end := got[1].(*events.SubAgentEndEvent)
+	if start == nil || end == nil {
+		t.Fatalf("got %d events through the wired sink, want a start/end pair: %+v", len(got), got)
+	}
 	if start.SubAgentID != end.SubAgentID {
 		t.Fatalf("ids mispaired through the wired sink: %q vs %q", start.SubAgentID, end.SubAgentID)
+	}
+	if modelEvt != nil && modelEvt.SubAgentID != start.SubAgentID {
+		t.Errorf("model event id = %q, want %q", modelEvt.SubAgentID, start.SubAgentID)
 	}
 	if end.Error == "" {
 		t.Error("end.Error = empty, want the zero-opts dispatch failure carried")

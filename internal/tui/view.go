@@ -104,9 +104,12 @@ func (t *App) buildUI() {
 
 	t.InfoPane = infopane.Build(t.Theme.InfoPaneBorder)
 	t.TodoPane = localTodo.Build(nil, t.Theme.TasksPaneBorder)
+	// Two fixed rows per dispatch: a title and a structured model/timer row.
+	// No wrapping — a long model name clips at the pane edge instead of
+	// creating a third row the fixed height would clip away.
 	t.BackgroundJobsPane = tview.NewTextView().
 		SetDynamicColors(true).
-		SetWordWrap(true)
+		SetWrap(false)
 	t.BackgroundJobsPane.SetBorder(true)
 	t.BackgroundJobsPane.SetTitle(" Subagents ")
 	t.BackgroundJobsPane.SetBorderColor(tcell.GetColor(t.Theme.SubAgentsBorder))

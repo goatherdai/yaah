@@ -33,6 +33,9 @@ func TestLoad_returnsDefaultsWhenFileMissing(t *testing.T) {
 	if cfg.Agent.Default.Approval != "ask" {
 		t.Errorf("Default.Approval = %q, want %q", cfg.Agent.Default.Approval, "ask")
 	}
+	if cfg.Review.PassesPerRound != DefaultReviewPassesPerRound {
+		t.Errorf("Review.PassesPerRound = %d, want %d", cfg.Review.PassesPerRound, DefaultReviewPassesPerRound)
+	}
 }
 
 func TestLoad_invalidThemeNameStillLoads(t *testing.T) {
@@ -481,6 +484,35 @@ agents:
 	got := cfg.Agent.Default.Tools
 	if len(got) != 3 || got[0] != "read" || got[1] != "bash" || got[2] != "write" {
 		t.Errorf("tools = %v, want [read bash write]", got)
+	}
+}
+
+func TestLoad_reviewPassesPerRound(t *testing.T) {
+	for _, tc := range []struct {
+		yaml string
+		want int
+	}{
+		{"review:\n  passes_per_round: 3\n", 3},
+		{"review:\n  passes_per_round: 5\n", 5},
+		{"", DefaultReviewPassesPerRound},
+	} {
+		tmp := t.TempDir()
+		t.Setenv("YAAH_HOME", tmp)
+		if tc.yaml != "" {
+			if err := os.WriteFile(filepath.Join(tmp, "config.yaml"), []byte(tc.yaml), 0o644); err != nil {
+				t.Fatalf("WriteFile() error: %v", err)
+			}
+		}
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load(%q) error: %v", tc.yaml, err)
+		}
+		if cfg.Review.PassesPerRound != tc.want {
+			t.Errorf("Load(%q).Review.PassesPerRound = %d, want %d", tc.yaml, cfg.Review.PassesPerRound, tc.want)
+		}
+		if err := Validate(cfg); err != nil {
+			t.Errorf("Load(%q) should validate: %v", tc.yaml, err)
+		}
 	}
 }
 

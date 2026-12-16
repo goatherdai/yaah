@@ -122,7 +122,7 @@ func TestAddSubAgentStartAndEnd(t *testing.T) {
 	ui := New("test")
 
 	// Sub-agents belong to the dedicated pane, not the conversation log.
-	ui.AddSubAgentStart("sub-1", "analyst", "Analyze the code", "")
+	ui.AddSubAgentStart("sub-1", "analyst", "Analyze the code", "gpt-5", "")
 
 	if ui.tr.Len() != 0 {
 		t.Errorf("sub-agent must not add a conversation item, got %d", ui.tr.Len())
@@ -151,7 +151,7 @@ func TestAddSubAgentStartAndEnd(t *testing.T) {
 func TestAddSubAgentError(t *testing.T) {
 	ui := New("test")
 
-	ui.AddSubAgentStart("sub-1", "analyst", "Analyze the code", "")
+	ui.AddSubAgentStart("sub-1", "analyst", "Analyze the code", "gpt-5", "")
 	ui.AddSubAgentError("sub-1")
 
 	if len(ui.subAgents) != 0 {
@@ -164,8 +164,8 @@ func TestAddSubAgentError(t *testing.T) {
 
 func TestAdvanceSubAgentSpinners(t *testing.T) {
 	ui := New("test")
-	ui.AddSubAgentStart("sub-1", "analyst", "Task 1", "")
-	ui.AddSubAgentStart("sub-2", "reviewer", "Task 2", "")
+	ui.AddSubAgentStart("sub-1", "analyst", "Task 1", "gpt-5", "")
+	ui.AddSubAgentStart("sub-2", "reviewer", "Task 2", "gpt-5", "")
 
 	before1 := ui.subAgents[0].SpinnerFrame()
 	before2 := ui.subAgents[1].SpinnerFrame()
@@ -255,11 +255,34 @@ func TestToggleAllTools(t *testing.T) {
 	}
 }
 
+// TestSetSubAgentModel pins the late model update used by rt-N dispatches:
+// it fills the existing row in place and does not add a second one.
+func TestSetSubAgentModel(t *testing.T) {
+	ui := New("test")
+	ui.AddSubAgentStart("rt-1", "functional-reviewer", "pass", "", "")
+	ui.SetSubAgentModel("rt-1", "glm-4.7")
+	sb := ui.findSubAgent("rt-1")
+	if sb == nil {
+		t.Fatal("block not found")
+	}
+	if got := sb.Model(); got != "glm-4.7" {
+		t.Errorf("Model = %q, want glm-4.7", got)
+	}
+	if len(ui.subAgents) != 1 {
+		t.Errorf("late model added a row: %d blocks", len(ui.subAgents))
+	}
+	// Unknown ids are a no-op: the end may land after the block was pruned.
+	ui.SetSubAgentModel("rt-2", "glm-4.7")
+	if len(ui.subAgents) != 1 {
+		t.Errorf("unknown id added a row: %d blocks", len(ui.subAgents))
+	}
+}
+
 // TestAddSubAgentStartCarriesWorld pins the per-dispatch world on the pane
 // row: the label comes from the SubAgentStartEvent, not the session summary.
 func TestAddSubAgentStartCarriesWorld(t *testing.T) {
 	ui := New("test")
-	ui.AddSubAgentStart("sub-1", "developer", "Task", "worktree (degraded: no image)")
+	ui.AddSubAgentStart("sub-1", "developer", "Task", "gpt-5", "worktree (degraded: no image)")
 	sb := ui.findSubAgent("sub-1")
 	if sb == nil {
 		t.Fatal("block not found")

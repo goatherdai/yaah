@@ -28,6 +28,7 @@ func allEvents() []events.Event {
 		&events.ToolStartEvent{},
 		&events.ToolEndEvent{},
 		&events.SubAgentStartEvent{},
+		&events.SubAgentModelEvent{},
 		&events.SubAgentEndEvent{},
 		&events.EscalationEvent{},
 		&events.TitleSetEvent{},

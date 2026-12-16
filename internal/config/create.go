@@ -76,6 +76,10 @@ agents:
 # hooks:
 #   dir: ~/.yaah/hooks
 
+# review:
+#   passes_per_round: 5          # 3 (one pass per specialty) or 5 (default:
+#                                # three specialties plus two repeat samples)
+
 # editor: code --wait
 
 # ui:

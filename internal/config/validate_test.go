@@ -54,6 +54,24 @@ func TestValidateInvalidApproval(t *testing.T) {
 	}
 }
 
+func TestValidateReviewPassesPerRound(t *testing.T) {
+	for _, n := range []int{0, 3, 5} {
+		cfg := defaultConfig()
+		cfg.Review.PassesPerRound = n
+		if err := Validate(cfg); err != nil {
+			t.Errorf("passes_per_round %d should be valid: %v", n, err)
+		}
+	}
+	for _, n := range []int{-1, 1, 2, 4, 6, 10} {
+		cfg := defaultConfig()
+		cfg.Review.PassesPerRound = n
+		err := Validate(cfg)
+		if err == nil || !strings.Contains(err.Error(), "review.passes_per_round") {
+			t.Errorf("passes_per_round %d should be rejected with the key named, got %v", n, err)
+		}
+	}
+}
+
 func TestValidateCompactionThresholdRange(t *testing.T) {
 	cfg := defaultConfig()
 	cfg.Agent.Default.CompactionThreshold = 1.5

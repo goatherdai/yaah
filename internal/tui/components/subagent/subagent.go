@@ -15,6 +15,7 @@ type Block struct {
 	role         string
 	displayName  string
 	task         string
+	model        string
 	world        string
 	state        State
 	startTime    time.Time
@@ -51,9 +52,15 @@ func (b *Block) ID() string             { return b.id }
 func (b *Block) Role() string           { return b.role }
 func (b *Block) S() State               { return b.state }
 func (b *Block) Task() string           { return b.task }
+func (b *Block) Model() string          { return b.model }
 func (b *Block) World() string          { return b.world }
 func (b *Block) DisplayName() string    { return b.displayName }
 func (b *Block) Elapsed() time.Duration { return time.Since(b.startTime) }
+
+// SetModel records the model the dispatch resolved to. It is set from the
+// start event when the caller knew it, and updated in place by a late
+// SubAgentModelEvent for direct-runner dispatches.
+func (b *Block) SetModel(m string) { b.model = m }
 
 // SetWorld records the dispatch world label shown beside the role
 // ("worktree", "container", or a degraded label). Empty renders nothing.

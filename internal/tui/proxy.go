@@ -173,9 +173,15 @@ func (t *App) HandleEvent(event agent.Event) {
 		}
 	case *agent.SubAgentStartEvent:
 		t.queueUpdateDrawCritical(func() {
-			t.AddSubAgentStart(e.SubAgentID, e.Role, e.Prompt,
+			t.AddSubAgentStart(e.SubAgentID, e.Role, e.Prompt, e.Model,
 				toolfmt.SubagentWorldLabel(e.World, e.WorldDegraded, e.WorldReason))
 			t.setActivity(activity.SubAgent, activity.FormatSubAgentDetail(e.Role, len(t.subAgents)))
+		})
+	case *agent.SubAgentModelEvent:
+		// Direct-runner dispatches resolve their model after start; fill it
+		// into the existing row instead of adding a second one.
+		t.queueUpdateDrawCritical(func() {
+			t.SetSubAgentModel(e.SubAgentID, e.Model)
 		})
 	case *agent.SubAgentEndEvent:
 		t.queueUpdateDrawCritical(func() {

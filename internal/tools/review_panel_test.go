@@ -126,6 +126,56 @@ func TestReviewPanelTool_PassPath(t *testing.T) {
 	}
 }
 
+// TestReviewPanelTool_ThreePasses pins the 3-reviewer topology: one pass per
+// specialty, no repeat samples, and a fold that is told it folded three — not
+// five — reports. The policy gate is unchanged.
+func TestReviewPanelTool_ThreePasses(t *testing.T) {
+	runner := &fakeReviewRunner{meta: reviewerPayload("pass", "[]")}
+	tool := newReviewPanelTool(t, runner.run, nil)
+	tool.PassesPerRound = 3
+	out, err := tool.Execute(context.Background(), argsJSON("proposal-1"))
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if !strings.Contains(out, "PASS") {
+		t.Errorf("result = %q, want PASS", out)
+	}
+	if len(runner.roles) != 4 {
+		t.Fatalf("dispatched %d roles (%v), want 3 reviewers + 1 fold", len(runner.roles), runner.roles)
+	}
+	gotReviewers := append([]string(nil), runner.roles[:3]...)
+	sort.Strings(gotReviewers)
+	wantReviewers := []string{"functional-reviewer", "interface-impact-reviewer", "maintainability-reviewer"}
+	if strings.Join(gotReviewers, ",") != strings.Join(wantReviewers, ",") {
+		t.Errorf("reviewer roles = %v, want %v", gotReviewers, wantReviewers)
+	}
+	if runner.roles[3] != "meta-reviewer" {
+		t.Errorf("last dispatch role = %q, want meta-reviewer", runner.roles[3])
+	}
+	meta := runner.prompts[3]
+	if !strings.Contains(meta, "3 independent review passes") {
+		t.Errorf("fold prompt should name three passes:\n%s", clip(meta, 500))
+	}
+	if !strings.Contains(meta, "PASS 3") || strings.Contains(meta, "PASS 4") {
+		t.Errorf("fold prompt should carry exactly three pass reports:\n%s", clip(meta, 500))
+	}
+}
+
+func TestReviewPanelTool_InvalidPassesRefused(t *testing.T) {
+	for _, n := range []int{-1, 1, 2, 4, 6} {
+		runner := &fakeReviewRunner{meta: reviewerPayload("pass", "[]")}
+		tool := newReviewPanelTool(t, runner.run, nil)
+		tool.PassesPerRound = n
+		if _, err := tool.Execute(context.Background(), argsJSON("proposal-1")); err == nil ||
+			!strings.Contains(err.Error(), "passes_per_round") {
+			t.Errorf("passes_per_round %d: err = %v, want a refusal naming the key", n, err)
+		}
+		if len(runner.prompts) != 0 {
+			t.Errorf("passes_per_round %d dispatched %d sub-agents, want 0", n, len(runner.prompts))
+		}
+	}
+}
+
 func TestReviewPanelTool_BlockingFindingFails(t *testing.T) {
 	findings := `[{"path":"x.go:1","severity":"error","note":"broken","sources":2}]`
 	runner := &fakeReviewRunner{meta: reviewerPayload("fail", findings)}

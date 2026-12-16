@@ -25,6 +25,17 @@ func TestNew_ActiveState(t *testing.T) {
 	}
 }
 
+func TestSetModel(t *testing.T) {
+	b := New("rt-1", "functional-reviewer", "pass")
+	if b.Model() != "" {
+		t.Errorf("Model = %q, want empty until resolved", b.Model())
+	}
+	b.SetModel("glm-4.7")
+	if b.Model() != "glm-4.7" {
+		t.Errorf("Model = %q, want glm-4.7", b.Model())
+	}
+}
+
 func TestNew_DisplayName(t *testing.T) {
 	b := New("sa-1", "developer", "task")
 	name := b.DisplayName()

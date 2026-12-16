@@ -333,6 +333,10 @@ func (v *View) SendTo(sessionID string, send updateSender, evt agent.Event) {
 				Content: &ContentBlock{Type: "text", Text: text("role: %s\nmodel: %s\ntask: %s%s", label, e.Model, e.Prompt, world)},
 			}},
 		})
+	case *agent.SubAgentModelEvent:
+		// Intentionally ignored: ACP's sub-agent tool call reports its model
+		// on start/end; a late correction to an in-progress call is not part
+		// of the ACP update vocabulary.
 	case *agent.SubAgentEndEvent:
 		label := toolfmt.SubagentRoleLabel(e.Role)
 		status := StatusCompleted

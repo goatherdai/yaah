@@ -2120,7 +2120,8 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 				ResidueScan: residueScan,
 			})
 			// The review panel as a single in-session tool (yaah-waxn.9):
-			// five independent passes over a sealed proposal, folded through
+			// a configurable number of independent passes (3 or 5, from
+			// review.passes_per_round) over a sealed proposal, folded through
 			// the meta-reviewer, review_clear applied before anything
 			// returns. Report-only: it settles nothing.
 			//
@@ -2140,8 +2141,9 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			// proposals; the gate already bounds it to the lane.
 			tr.reg.Admit("review_panel")
 			tr.reg.Register(&tools.ReviewPanelTool{
-				Runner:        st.taskTool.Runner,
-				MaxConcurrent: cfg.Agent.SubAgent.MaxConcurrency,
+				Runner:         st.taskTool.Runner,
+				MaxConcurrent:  cfg.Agent.SubAgent.MaxConcurrency,
+				PassesPerRound: cfg.Review.PassesPerRound,
 				Diff: func(id string) (string, []string, error) {
 					if st.taskTool.Retained != nil && st.taskTool.Retained.Proposals.Has(id) {
 						return st.taskTool.Retained.Proposals.ReviewDiff(id)

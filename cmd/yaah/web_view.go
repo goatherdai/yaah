@@ -326,6 +326,10 @@ func (v *sseView) HandleEvent(evt agent.Event) {
 			Type: "subagent.start", Role: e.Role, Model: e.Model, Prompt: e.Prompt,
 			World: e.World, WorldDegraded: e.WorldDegraded, WorldReason: e.WorldReason,
 		}
+	case *agent.SubAgentModelEvent:
+		// Intentionally ignored: the browser's start frame already carries
+		// the model when the caller knows it; the late correction is only
+		// needed by views that keep a live per-dispatch row.
 	case *agent.SubAgentEndEvent:
 		// The end frame deliberately carries no world: the browser can only
 		// correlate a sub-agent to a tool row heuristically, and the start

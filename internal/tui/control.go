@@ -349,9 +349,11 @@ func (t *App) renderBackgroundJobsPane() {
 				height++
 			}
 		}
-		rows := height*2 + 2 // header + 2 rows per agent (name line + task line) + border
-		if rows > 8 {
-			rows = 8
+		rows := height*2 + 2 // header + 2 rows per agent (title + model/timer) + border
+		// A review_panel fan-out can have six live passes; show them all
+		// instead of clipping at three the way the old two-row task line did.
+		if rows > 14 {
+			rows = 14
 		}
 		t.rightPane.ResizeItem(t.BackgroundJobsPane, rows, 0)
 	}
