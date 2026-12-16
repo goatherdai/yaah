@@ -218,6 +218,18 @@ func rawRequestID(id string) json.RawMessage {
 	return raw
 }
 
+func (b *DesktopBridge) OpenExternalURL(raw string) error {
+	cleaned, err := services.ValidateExternalURL(raw)
+	if err != nil {
+		return err
+	}
+	app := application.Get()
+	if app == nil || app.Browser == nil {
+		return errors.New("application not ready")
+	}
+	return app.Browser.OpenURL(cleaned)
+}
+
 func (b *DesktopBridge) TerminalCreate(cwd string, cols, rows int) (string, error) {
 	if b.ctx == nil || b.terms == nil {
 		return "", errNotStarted

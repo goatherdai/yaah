@@ -549,3 +549,32 @@ test("persists active panel across reload and supports resizing", async ({ page 
   await expect(page.getByTestId("tool-panel")).toBeVisible();
   await expect(page.getByLabel("Filter files")).toBeVisible();
 });
+
+test("browser panel normalizes URLs, navigates history, and opens externally", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [],
+  });
+  await page.getByLabel("Toggle browser panel").click();
+  await page.getByLabel("Browser URL").fill("example.com");
+  await page.getByLabel("Browser URL").press("Enter");
+  const frame = page.getByTitle("Browser");
+  await expect(frame).toHaveAttribute("src", "https://example.com/");
+
+  await page.getByLabel("Browser URL").fill("https://example.org/docs");
+  await page.getByLabel("Go").click();
+  await expect(frame).toHaveAttribute("src", "https://example.org/docs");
+
+  await page.getByLabel("Back").click();
+  await expect(frame).toHaveAttribute("src", "https://example.com/");
+
+  await page.getByLabel("Open in system browser").click();
+  const externalCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.OpenExternalURL"),
+  );
+  expect(externalCall?.args).toEqual(["https://example.com/"]);
+
+  await page.getByLabel("Browser URL").fill("javascript:alert(1)");
+  await page.getByLabel("Go").click();
+  await expect(page.getByText("Enter an http(s) URL")).toBeVisible();
+});

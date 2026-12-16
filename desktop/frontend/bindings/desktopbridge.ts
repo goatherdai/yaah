@@ -93,6 +93,10 @@ export function SessionDelete(workspaceID: string, sessionID: string): Promise<v
   return Call.ByName("main.DesktopBridge.SessionDelete", workspaceID, sessionID);
 }
 
+export function OpenExternalURL(url: string): Promise<void> {
+  return Call.ByName("main.DesktopBridge.OpenExternalURL", url);
+}
+
 export function TerminalCreate(cwd: string, cols: number, rows: number): Promise<string> {
   return Call.ByName("main.DesktopBridge.TerminalCreate", cwd, cols, rows);
 }

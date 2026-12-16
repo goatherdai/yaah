@@ -43,6 +43,7 @@ import { SettingsPanel } from "./components/SettingsPanel";
 import { GitPanel } from "./components/GitPanel";
 import { FilesPanel } from "./components/FilesPanel";
 import { TerminalPanel } from "./components/TerminalPanel";
+import { BrowserPanel } from "./components/BrowserPanel";
 import { WorkflowPicker } from "./components/WorkflowPicker";
 import { TextPromptDialog } from "./components/TextPromptDialog";
 import {
@@ -1134,6 +1135,15 @@ function App() {
           >
             Term
           </button>
+          <button
+            className={`w-full rounded py-1.5 text-[10px] ${
+              activePanel === "browser" ? "bg-slate-800 text-slate-100" : "text-slate-500 hover:bg-slate-900"
+            }`}
+            aria-label="Toggle browser panel"
+            onClick={() => setActivePanel((panel) => (panel === "browser" ? null : "browser"))}
+          >
+            Web
+          </button>
         </div>
         {activePanel && (
           <div className="overflow-hidden" style={{ width: `${panelWidth}px` }} data-testid="tool-panel">
@@ -1143,8 +1153,10 @@ function App() {
               <GitPanel cwd={activeWorkspace.path} />
             ) : activePanel === "files" ? (
               <FilesPanel root={activeWorkspace.path} />
-            ) : (
+            ) : activePanel === "terminal" ? (
               <TerminalPanel cwd={activeWorkspace.path} />
+            ) : (
+              <BrowserPanel />
             )}
           </div>
         )}
