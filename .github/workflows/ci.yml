@@ -44,7 +44,7 @@ jobs:
         run: go vet ./...
 
       - name: staticcheck
-        run: go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 
       - name: go test
         run: go test -shuffle=on ./...
@@ -90,6 +90,10 @@ jobs:
         run: |
           npm ci
           npm run build
+
+      - name: frontend unit tests
+        working-directory: desktop/frontend
+        run: npm run test:ui
 
       - name: go vet
         working-directory: desktop

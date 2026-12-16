@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/acp"
+	"github.com/goatherdai/yaah/internal/acp/wire"
 	"github.com/goatherdai/yaah/internal/jsonrpc"
 )
 
@@ -58,9 +58,14 @@ func TestHelperSidecar(t *testing.T) {
 			// bypass the test framework, whose PASS line would
 			// otherwise land on the JSON-RPC stdout stream.
 			// Hang mode deliberately ignores EOF so Stop's kill
-			// fallback is exercised.
+			// fallback is exercised. Sleep rather than use an empty
+			// select: this helper no longer links the engine graph,
+			// so a no-case select trips Go's deadlock detector before
+			// Stop reaches its kill path.
 			if os.Getenv("GO_WANT_SIDECAR_MODE") == "hang" {
-				select {}
+				for {
+					time.Sleep(time.Second)
+				}
 			}
 			os.Exit(0)
 		}
@@ -76,9 +81,9 @@ func TestHelperSidecar(t *testing.T) {
 			_ = writer.WriteMessage(jsonrpc.Message{JSONRPC: jsonrpc.Version, ID: msg.ID, Result: result})
 			os.Exit(0)
 		case "initialize":
-			result, _ := json.Marshal(acp.InitializeResult{
-				ProtocolVersion: acp.ProtocolVersion,
-				AgentInfo: acp.ImplementationInfo{
+			result, _ := json.Marshal(wire.InitializeResult{
+				ProtocolVersion: wire.ProtocolVersion,
+				AgentInfo: wire.ImplementationInfo{
 					Name:    "yaah",
 					Version: "test",
 				},
@@ -117,7 +122,7 @@ func TestWorkspaceService_handshakeAndShutdown(t *testing.T) {
 	}
 
 	// A session/new round-trip through the pending-call machinery.
-	params, err := json.Marshal(acp.SessionNewParams{Cwd: dir})
+	params, err := json.Marshal(wire.SessionNewParams{Cwd: dir})
 	if err != nil {
 		t.Fatalf("marshal session/new: %v", err)
 	}
@@ -226,8 +231,8 @@ func TestWorkspaceService_callOnMissingWorkspace(t *testing.T) {
 // ProtocolVersion and the jsonrpc framing live in the root module's
 // internal packages and are imported here.
 func TestCrossModuleWireTypes(t *testing.T) {
-	if acp.ProtocolVersion != 1 {
-		t.Fatalf("acp.ProtocolVersion = %d, want 1", acp.ProtocolVersion)
+	if wire.ProtocolVersion != 1 {
+		t.Fatalf("wire.ProtocolVersion = %d, want 1", wire.ProtocolVersion)
 	}
 	if jsonrpc.Version != "2.0" {
 		t.Fatalf("jsonrpc.Version = %q, want 2.0", jsonrpc.Version)
