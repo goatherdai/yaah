@@ -233,3 +233,26 @@ test("keeps background session streaming and marks it unread until opened", asyn
   await expect(page.getByText("background hello")).toBeVisible();
   await expect(page.getByLabel("new activity")).toHaveCount(0);
 });
+
+test("pins, renames and archives a session", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [
+      { sessionId: "sess-a", title: "Chat A" },
+      { sessionId: "sess-b", title: "Chat B" },
+    ],
+  });
+  await expect(page.getByTitle("Chat A")).toBeVisible();
+  await page.getByLabel("Pin session Chat B").click();
+  await expect(page.getByText("Pinned")).toBeVisible();
+
+  await page.getByLabel("Rename session Chat B").click();
+  const renameInput = page.getByLabel("Rename Chat B");
+  await renameInput.fill("Beta");
+  await renameInput.press("Enter");
+  await expect(page.getByTitle("Chat B")).toContainText("Beta");
+
+  await page.getByLabel("Archive session Beta").click();
+  await expect(page.getByText("Archived")).toBeVisible();
+  await expect(page.getByLabel("Unarchive session Beta")).toBeVisible();
+});

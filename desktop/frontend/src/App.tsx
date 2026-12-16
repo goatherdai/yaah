@@ -27,6 +27,16 @@ import {
 } from "./lib/conversation/reducer";
 import { applyUIEvent } from "./lib/conversation/event-router";
 import { DiffView } from "./components/DiffView";
+import {
+  clearSessionMeta,
+  groupSessions,
+  loadSessionMeta,
+  saveSessionMeta,
+  sessionDisplayName,
+  updateSessionMeta,
+  type SessionMeta,
+  type SessionMetaMap,
+} from "./lib/session-meta";
 
 const EVENT_PREFIX = "yaah:stream:";
 
@@ -242,6 +252,9 @@ function App() {
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionQuery, setSessionQuery] = useState("");
+  const [sessionMeta, setSessionMeta] = useState<SessionMetaMap>(() => loadSessionMeta());
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
   const [conversations, setConversations] = useState<Record<string, ConversationState>>({});
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [busySessions, setBusySessions] = useState<Record<string, boolean>>({});
@@ -282,6 +295,7 @@ function App() {
     activeSessionRef.current = null;
     setActiveSessionId(null);
     setSessionQuery("");
+    setRenamingId(null);
     try {
       await OpenWorkspace(ws.id, ws.path);
       const result = await SessionList(ws.id, ws.path, "");
@@ -432,6 +446,12 @@ function App() {
         return next;
       });
       markRead(sessionId);
+      setSessionMeta((prev) => {
+        const next = clearSessionMeta(prev, sessionId);
+        saveSessionMeta(next);
+        return next;
+      });
+      if (renamingId === sessionId) setRenamingId(null);
       if (activeSessionRef.current === sessionId) {
         activeSessionRef.current = null;
         setActiveSessionId(null);
@@ -529,13 +549,122 @@ function App() {
     }
   };
 
-  const sessionFilter = sessionQuery.trim().toLowerCase();
-  const visibleSessions = sessions.filter(
-    (session) =>
-      !sessionFilter ||
-      (session.title ?? "").toLowerCase().includes(sessionFilter) ||
-      session.sessionId.toLowerCase().includes(sessionFilter),
-  );
+  const applySessionMeta = (sessionId: string, patch: Partial<SessionMeta>) => {
+    setSessionMeta((prev) => {
+      const next = updateSessionMeta(prev, sessionId, patch);
+      saveSessionMeta(next);
+      return next;
+    });
+  };
+
+  const startRename = (session: SessionSummary) => {
+    setRenamingId(session.sessionId);
+    setRenameValue(sessionDisplayName(session, sessionMeta));
+  };
+
+  const commitRename = (session: SessionSummary) => {
+    const label = renameValue.trim();
+    applySessionMeta(session.sessionId, { label: label || undefined });
+    setRenamingId(null);
+  };
+
+  const groupedSessions = groupSessions(sessions, sessionMeta, sessionQuery);
+
+  const renderSessionRow = (session: SessionSummary) => {
+    const meta = sessionMeta[session.sessionId] ?? {};
+    const name = sessionDisplayName(session, sessionMeta);
+    const sessionState = conversations[session.sessionId];
+    const running = Boolean(busySessions[session.sessionId]);
+    const attention = Boolean(sessionState?.permission || sessionState?.elicitation);
+    const unread = Boolean(unreadSessions[session.sessionId]);
+    const isRenaming = renamingId === session.sessionId;
+    return (
+      <div
+        key={session.sessionId}
+        className={`flex items-center rounded text-xs ${
+          session.sessionId === activeSessionId
+            ? "bg-slate-800 text-slate-100"
+            : "text-slate-400 hover:bg-slate-900"
+        }`}
+      >
+        {isRenaming ? (
+          <input
+            autoFocus
+            className="min-w-0 flex-1 rounded border border-sky-500 bg-slate-950 px-1 py-1 text-xs text-slate-100 focus:outline-none"
+            aria-label={`Rename ${name}`}
+            value={renameValue}
+            onChange={(e) => setRenameValue(e.target.value)}
+            onBlur={() => commitRename(session)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitRename(session);
+              if (e.key === "Escape") setRenamingId(null);
+            }}
+          />
+        ) : (
+          <button
+            className="min-w-0 flex-1 px-2 py-1.5 text-left"
+            onClick={() => openSession(session.sessionId)}
+            onDoubleClick={() => startRename(session)}
+            title={session.title ?? session.sessionId}
+          >
+            <span className="flex min-w-0 items-center gap-1.5">
+              {running && (
+                <span
+                  aria-label="running"
+                  className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-sky-400"
+                />
+              )}
+              {attention && (
+                <span
+                  aria-label="needs attention"
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
+                />
+              )}
+              {!running && !attention && unread && (
+                <span
+                  aria-label="new activity"
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"
+                />
+              )}
+              <span className="truncate">{name}</span>
+            </span>
+          </button>
+        )}
+        <button
+          className="px-1 py-1.5 text-[11px] text-slate-500 hover:text-amber-300"
+          aria-label={meta.pinned ? `Unpin session ${name}` : `Pin session ${name}`}
+          title={meta.pinned ? "Unpin" : "Pin"}
+          onClick={() => applySessionMeta(session.sessionId, { pinned: !meta.pinned })}
+        >
+          {meta.pinned ? "★" : "☆"}
+        </button>
+        <button
+          className="px-1 py-1.5 text-[11px] text-slate-500 hover:text-sky-300"
+          aria-label={`Rename session ${name}`}
+          title="Rename"
+          onClick={() => startRename(session)}
+        >
+          ✎
+        </button>
+        <button
+          className="px-1 py-1.5 text-[11px] text-slate-500 hover:text-slate-200"
+          aria-label={meta.archived ? `Unarchive session ${name}` : `Archive session ${name}`}
+          title={meta.archived ? "Unarchive" : "Archive"}
+          onClick={() => applySessionMeta(session.sessionId, { archived: !meta.archived })}
+        >
+          {meta.archived ? "↥" : "▣"}
+        </button>
+        <button
+          className="px-1 py-1.5 text-[11px] text-slate-500 hover:text-rose-300"
+          aria-label={`Delete session ${name}`}
+          title="Delete"
+          onClick={() => void deleteSession(session.sessionId)}
+        >
+          ×
+        </button>
+      </div>
+    );
+  };
 
   return (
     <div className="flex h-screen bg-slate-950 text-slate-200">
@@ -596,57 +725,23 @@ function App() {
               onChange={(e) => setSessionQuery(e.target.value)}
             />
             <div className="mt-2 flex-1 space-y-1 overflow-y-auto">
-              {visibleSessions.map((session) => {
-                const sessionState = conversations[session.sessionId];
-                const running = Boolean(busySessions[session.sessionId]);
-                const attention = Boolean(sessionState?.permission || sessionState?.elicitation);
-                const unread = Boolean(unreadSessions[session.sessionId]);
-                return (
-                  <div
-                    key={session.sessionId}
-                    className={`flex items-center rounded text-xs ${
-                      session.sessionId === activeSessionId
-                        ? "bg-slate-800 text-slate-100"
-                        : "text-slate-400 hover:bg-slate-900"
-                    }`}
-                  >
-                    <button
-                      className="min-w-0 flex-1 px-2 py-1.5 text-left"
-                      onClick={() => openSession(session.sessionId)}
-                      title={session.title ?? session.sessionId}
-                    >
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        {running && (
-                          <span
-                            aria-label="running"
-                            className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-sky-400"
-                          />
-                        )}
-                        {attention && (
-                          <span
-                            aria-label="needs attention"
-                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
-                          />
-                        )}
-                        {!running && !attention && unread && (
-                          <span
-                            aria-label="new activity"
-                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"
-                          />
-                        )}
-                        <span className="truncate">{session.title || session.sessionId}</span>
-                      </span>
-                    </button>
-                    <button
-                      className="px-2 py-1.5 text-slate-500 hover:text-rose-300"
-                      aria-label={`Delete session ${session.title ?? session.sessionId}`}
-                      onClick={() => void deleteSession(session.sessionId)}
-                    >
-                      ×
-                    </button>
+              {groupedSessions.pinned.length > 0 && (
+                <div>
+                  <div className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    Pinned
                   </div>
-                );
-              })}
+                  <div className="space-y-1">{groupedSessions.pinned.map(renderSessionRow)}</div>
+                </div>
+              )}
+              {groupedSessions.active.map(renderSessionRow)}
+              {groupedSessions.archived.length > 0 && (
+                <div className="pt-2">
+                  <div className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    Archived
+                  </div>
+                  <div className="space-y-1">{groupedSessions.archived.map(renderSessionRow)}</div>
+                </div>
+              )}
             </div>
           </>
         ) : (
