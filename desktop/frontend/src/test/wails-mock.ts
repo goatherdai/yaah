@@ -16,6 +16,8 @@ interface SeedOptions {
   gitBranches?: unknown[];
   files?: string[];
   fileContents?: Record<string, string>;
+  storedSessions?: unknown[];
+  storedMessages?: unknown[];
   pickDir?: string;
 }
 
@@ -73,6 +75,8 @@ function installDefaultHandlers(seed: SeedOptions) {
   methods.set("main.DesktopBridge.ListWorkflows", async () => ({ workflows: seed.workflows ?? [] }));
   methods.set("main.DesktopBridge.ListMCPServers", async () => seed.mcpServers ?? []);
   methods.set("main.DesktopBridge.OpenExternalURL", async () => undefined);
+  methods.set("main.DesktopBridge.ListStoredSessions", async () => seed.storedSessions ?? []);
+  methods.set("main.DesktopBridge.StoredSessionMessages", async () => seed.storedMessages ?? []);
   methods.set("main.DesktopBridge.TerminalCreate", async () => "term-1");
   methods.set("main.DesktopBridge.TerminalWrite", async () => undefined);
   methods.set("main.DesktopBridge.TerminalResize", async () => undefined);

@@ -11,6 +11,8 @@ interface MockOptions {
   gitLog?: unknown[];
   files?: string[];
   fileContents?: Record<string, string>;
+  storedSessions?: unknown[];
+  storedMessages?: unknown[];
   pickDir?: string;
 }
 
@@ -577,4 +579,39 @@ test("browser panel normalizes URLs, navigates history, and opens externally", a
   await page.getByLabel("Browser URL").fill("javascript:alert(1)");
   await page.getByLabel("Go").click();
   await expect(page.getByText("Enter an http(s) URL")).toBeVisible();
+});
+
+test("sessions panel lists persisted state.db sessions and reads messages", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [],
+    storedSessions: [
+      {
+        id: "sess-a",
+        title: "Stored A",
+        model: "p/m",
+        cwd: "/mock/old",
+        startedAt: 100,
+        updatedAt: 200,
+        tokensIn: 120,
+        tokensOut: 45,
+        tokensCached: 0,
+        tokensReasoning: 0,
+        messageCount: 2,
+      },
+    ],
+    storedMessages: [
+      { role: "user", content: "stored question", timestamp: 100 },
+      { role: "assistant", content: "stored answer", timestamp: 200 },
+    ],
+  });
+  await page.getByLabel("Toggle sessions panel").click();
+  await expect(page.getByText("Stored A")).toBeVisible();
+  const listCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListStoredSessions"),
+  );
+  expect(listCall?.args).toEqual(["/mock/old"]);
+  await page.getByTitle("Stored A").click();
+  await expect(page.getByText("stored question")).toBeVisible();
+  await expect(page.getByText("stored answer")).toBeVisible();
 });

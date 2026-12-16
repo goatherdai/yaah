@@ -23,6 +23,28 @@ export interface GitBranch {
   current: boolean;
 }
 
+export interface StoredSession {
+  id: string;
+  title: string;
+  model: string;
+  cwd: string;
+  startedAt: number;
+  updatedAt: number;
+  tokensIn: number;
+  tokensOut: number;
+  tokensCached: number;
+  tokensReasoning: number;
+  messageCount: number;
+}
+
+export interface StoredMessage {
+  role: string;
+  content: string;
+  toolName?: string;
+  toolCallId?: string;
+  timestamp: number;
+}
+
 export interface FileContent {
   path: string;
   content: string;

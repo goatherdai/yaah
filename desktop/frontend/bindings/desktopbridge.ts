@@ -12,6 +12,8 @@ import type {
   GitBranch,
   GitLogEntry,
   GitStatusResult,
+  StoredMessage,
+  StoredSession,
 } from "../src/types/panels";
 import type {
   SessionListResult,
@@ -91,6 +93,14 @@ export function SessionClose(workspaceID: string, sessionID: string): Promise<vo
 
 export function SessionDelete(workspaceID: string, sessionID: string): Promise<void> {
   return Call.ByName("main.DesktopBridge.SessionDelete", workspaceID, sessionID);
+}
+
+export function ListStoredSessions(cwd: string): Promise<StoredSession[]> {
+  return Call.ByName("main.DesktopBridge.ListStoredSessions", cwd);
+}
+
+export function StoredSessionMessages(sessionID: string): Promise<StoredMessage[]> {
+  return Call.ByName("main.DesktopBridge.StoredSessionMessages", sessionID);
 }
 
 export function OpenExternalURL(url: string): Promise<void> {

@@ -1,4 +1,4 @@
-export type PanelId = "git" | "files" | "terminal" | "browser";
+export type PanelId = "git" | "files" | "terminal" | "browser" | "sessions";
 
 export interface PanelLayout {
   activePanel: PanelId | null;
@@ -10,7 +10,7 @@ export const MIN_PANEL_WIDTH = 240;
 export const MAX_PANEL_WIDTH = 640;
 
 const STORAGE_KEY = "yaah-panel-layout-v1";
-const PANEL_IDS: PanelId[] = ["git", "files", "terminal", "browser"];
+const PANEL_IDS: PanelId[] = ["git", "files", "terminal", "browser", "sessions"];
 
 export function clampPanelWidth(width: number): number {
   if (!Number.isFinite(width)) return DEFAULT_PANEL_WIDTH;

@@ -218,6 +218,22 @@ func rawRequestID(id string) json.RawMessage {
 	return raw
 }
 
+func (b *DesktopBridge) ListStoredSessions(cwd string) ([]services.StoredSession, error) {
+	path, err := services.DefaultStateDBPath()
+	if err != nil {
+		return nil, err
+	}
+	return services.ListStoredSessions(path, cwd)
+}
+
+func (b *DesktopBridge) StoredSessionMessages(sessionID string) ([]services.StoredMessage, error) {
+	path, err := services.DefaultStateDBPath()
+	if err != nil {
+		return nil, err
+	}
+	return services.StoredSessionMessages(path, sessionID)
+}
+
 func (b *DesktopBridge) OpenExternalURL(raw string) error {
 	cleaned, err := services.ValidateExternalURL(raw)
 	if err != nil {
