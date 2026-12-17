@@ -1,0 +1,11 @@
+{
+  "id": "yaah-pptm",
+  "title": "Desktop: script install and release assets (Phase 4a)",
+  "description": "Phase 4a. Ship the desktop shell as bare binaries on the same GitHub release as the CLI (yaah-desktop-<goos>-<goarch>: darwin arm64/amd64, linux amd64 with the gtk3 tag, windows amd64/arm64) and install them from the root install.sh / install.ps1, which now verify every download against checksums.txt. macOS assembles ~/Applications/yaah.app, Windows gets a Start Menu entry, Linux skips the desktop with package hints when WebKitGTK 4.1 is missing. Update path: re-run the installer. The desktop finds its engine as yaah on PATH, so the CLI stays a prerequisite.\n\nLeft to the rest of Phase 4 (yaah-xtfe): DMG/NSIS/deb installers, signing and notarization, the in-app updater (decision in yaah-gtka.4), a linux/arm64 desktop build, onboarding and notifications.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-17T00:42:27.769848000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-17T00:42:27.769848000Z"
+}
