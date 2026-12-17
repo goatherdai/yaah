@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.278.1](https://github.com/goatherdai/yaah/compare/v0.278.0...v0.278.1) (2026-12-17)
+
+
+### Code Refactoring
+
+* **desktop:** focus the right rail on Info, Browser and Terminal ([#1103](https://github.com/goatherdai/yaah/issues/1103)) ([394aea0](https://github.com/goatherdai/yaah/commit/394aea023b4f786620c168a5eaddeb1f21e79bb7))
+
 ## [0.278.0](https://github.com/goatherdai/yaah/compare/v0.277.0...v0.278.0) (2026-12-16)
 
 
