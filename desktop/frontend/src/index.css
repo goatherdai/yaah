@@ -1,9 +1,28 @@
+/* Layer order is the contract that lets Tailwind utilities win against Radix
+   Themes' component styles without !important. Radix's stylesheet is imported
+   into its own layer so app utilities (in `utilities`, declared last) always
+   override component defaults. */
+@layer theme, base, radix, components, utilities;
+
 @import "tailwindcss";
+@import "@radix-ui/themes/styles.css" layer(radix);
+
+/* Single source of truth for app surfaces. Radix components keep using the
+   Radix theme tokens configured in main.tsx (<Theme appearance="dark" …>);
+   these tokens bridge the app's own utilities to the same palette. */
+@theme {
+  --color-canvas: #080d18;
+  --color-surface: #0b1120;
+  --color-panel: #0d1424;
+
+  --font-sans:
+    Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
 
 :root {
   color-scheme: dark;
-  font-family:
-    Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -17,7 +36,7 @@ body,
 body {
   margin: 0;
   overflow: hidden;
-  background: #080d18;
+  background: var(--color-canvas);
 }
 
 button,
@@ -93,14 +112,6 @@ button:disabled {
     @apply w-full rounded-lg border border-slate-700/70 bg-slate-950/60 px-2.5 py-2 text-xs text-slate-200 placeholder:text-slate-600 transition-colors focus:border-sky-500/70 focus:outline-none focus:ring-2 focus:ring-sky-500/10;
   }
 
-  .dialog-backdrop {
-    @apply fixed inset-0 z-50 flex items-start justify-center bg-slate-950/75 p-4 backdrop-blur-sm;
-  }
-
-  .dialog-surface {
-    @apply w-full rounded-xl border border-slate-700/80 bg-[#0d1424] shadow-2xl shadow-black/40;
-  }
-
   .section-label {
     @apply text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500;
   }
@@ -148,7 +159,7 @@ button:disabled {
   text-decoration: underline;
 }
 .markdown-body code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 0.8rem;
   background: rgba(15, 23, 42, 0.9);
   padding: 0.05rem 0.25rem;

@@ -206,7 +206,15 @@ test("loads a saved session, replays history, and switches config options", asyn
   await page.getByLabel("search sessions").fill("old");
   await expect(page.getByRole("button", { name: "Old chat", exact: true })).toBeVisible();
 
+  // Deleting is destructive, so it asks first; cancelling keeps the session.
   await page.getByRole("button", { name: "Delete session Old chat" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Delete this session?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("button", { name: "Old chat", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Delete session Old chat" }).click();
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByRole("button", { name: "Old chat", exact: true })).toHaveCount(0);
   const deleteCall = await page.evaluate(() =>
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SessionDelete"),
@@ -620,4 +628,65 @@ test("closing a workspace closes its terminals", async ({ page }) => {
       ),
     )
     .toBe(true);
+});
+
+test("follows new output only while the reader is at the bottom", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+  });
+  await page.getByTitle("Chat A").click();
+
+  const streamChunk = (text: string) =>
+    page.evaluate((body) => {
+      window.__yaahTest!.emit("yaah:stream:ws-old", {
+        type: "session_update",
+        workspaceId: "ws-old",
+        sessionId: "sess-a",
+        update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: body } },
+      });
+    }, text);
+
+  // Fill the transcript past the viewport.
+  for (let i = 0; i < 40; i += 1) {
+    await streamChunk(`line ${i} of a long streaming answer\n\n`);
+  }
+
+  const transcript = page.getByTestId("transcript");
+  const distanceFromBottom = () =>
+    transcript.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+
+  await expect.poll(distanceFromBottom).toBeLessThan(5);
+
+  // Reading history stops the follow.
+  await transcript.evaluate((el) => {
+    el.scrollTop = 0;
+    el.dispatchEvent(new Event("scroll"));
+  });
+  await streamChunk("a new chunk while the reader is scrolled up\n\n");
+  await expect.poll(() => transcript.evaluate((el) => el.scrollTop)).toBe(0);
+  expect(await distanceFromBottom()).toBeGreaterThan(100);
+});
+
+test("dialogs trap focus and return it to the trigger on close", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [],
+  });
+  await page.getByLabel("Open settings").click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await expect(dialog).toBeVisible();
+
+  for (let i = 0; i < 15; i += 1) await page.keyboard.press("Tab");
+  const focusInsideDialog = await page.evaluate(
+    () => document.activeElement?.closest('[role="dialog"]') !== null,
+  );
+  expect(focusInsideDialog).toBe(true);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  const focusedAfterClose = await page.evaluate(() =>
+    document.activeElement?.getAttribute("aria-label"),
+  );
+  expect(focusedAfterClose).toBe("Open settings");
 });
