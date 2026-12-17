@@ -1,5 +1,6 @@
-import { memo } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import type { ConversationItem } from "../lib/conversation/reducer";
+import { TRANSCRIPT_WINDOW, nextWindow, windowItems } from "../lib/transcript-window";
 import { useStickToBottom } from "../hooks/use-stick-to-bottom";
 import { Icon } from "./Icon";
 import { TranscriptItem } from "./TranscriptItem";
@@ -17,16 +18,50 @@ function StopNote({ stopReason }: { stopReason: string | null }) {
 }
 
 /**
- * The conversation scroll area. Memoized so a draft keystroke or a sidebar
- * interaction does not re-render the whole transcript; only a new items array
- * (a streamed chunk) does.
+ * The conversation area. Memoized so a draft keystroke or a sidebar interaction
+ * does not re-render the transcript; only a new items array (a streamed chunk)
+ * does.
+ *
+ * Long sessions are windowed to the newest TRANSCRIPT_WINDOW items. The control
+ * that pulls older ones in lives above the scroll area on purpose: anywhere
+ * inside it would scroll the reader's position away when focused.
  */
 export const Transcript = memo(function Transcript({ items, sessionId, error, stopReason }: TranscriptProps) {
-  const { ref } = useStickToBottom<HTMLDivElement>(items);
+  const { ref, element: scroller } = useStickToBottom<HTMLDivElement>(items);
+  const [visible, setVisible] = useState(TRANSCRIPT_WINDOW);
+  const { shown, hidden } = windowItems(items, visible);
+  const scrollAnchor = useRef<{ fromBottom: number; viewportTop: number } | null>(null);
+
+  const showEarlier = () => {
+    if (scroller) {
+      scrollAnchor.current = {
+        fromBottom: scroller.scrollHeight - scroller.scrollTop,
+        viewportTop: scroller.getBoundingClientRect().top,
+      };
+    }
+    setVisible((current) => nextWindow(current));
+  };
+
+  // Pulling older messages in must not move the line the reader is on: restore
+  // the distance from the bottom, corrected for the scroll area itself moving
+  // when the "show earlier" bar disappears on the last expansion.
+  useLayoutEffect(() => {
+    const anchor = scrollAnchor.current;
+    if (!scroller || !anchor) return;
+    const shifted = scroller.getBoundingClientRect().top - anchor.viewportTop;
+    scroller.scrollTop = scroller.scrollHeight - anchor.fromBottom + shifted;
+    scrollAnchor.current = null;
+  }, [visible, scroller]);
 
   if (items.length === 0) {
     return (
-      <div ref={ref} data-testid="transcript" className="min-h-0 flex-1 overflow-y-auto">
+      <div
+        ref={ref}
+        data-testid="transcript"
+        tabIndex={0}
+        aria-label="Conversation"
+        className="min-h-0 flex-1 overflow-y-auto focus-visible:outline-none"
+      >
         <div className="mx-auto flex h-full max-w-md flex-col items-center justify-center px-6 py-12 text-center">
           <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-sky-400/15 bg-sky-400/[0.07] text-sky-400 shadow-lg shadow-sky-950/20">
             <Icon name="sparkles" size={27} />
@@ -51,20 +86,42 @@ export const Transcript = memo(function Transcript({ items, sessionId, error, st
   }
 
   return (
-    <div ref={ref} data-testid="transcript" className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-6 py-6 max-[1100px]:px-4">
-        {items.map((item) => (
-          <TranscriptItem key={item.id} item={item} />
-        ))}
-        {error && (
-          <p
-            role="alert"
-            className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs leading-5 text-rose-300"
+    <div className="flex min-h-0 flex-1 flex-col">
+      {hidden > 0 && (
+        <div className="flex shrink-0 justify-center border-b border-slate-800/60 bg-surface/60 px-4 py-1.5">
+          <button
+            type="button"
+            onClick={showEarlier}
+            className="rounded-full border border-slate-800 bg-slate-900/60 px-3 py-1 text-[10px] uppercase tracking-[0.14em] text-slate-500 transition-colors hover:border-slate-700 hover:text-slate-300"
           >
-            {error}
-          </p>
-        )}
-        <StopNote stopReason={stopReason} />
+            Show earlier messages ({hidden} hidden)
+          </button>
+        </div>
+      )}
+      <div
+        ref={ref}
+        data-testid="transcript"
+        tabIndex={0}
+        aria-label="Conversation"
+        className="min-h-0 flex-1 overflow-y-auto focus-visible:outline-none"
+      >
+        <div
+          data-testid="transcript-list"
+          className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-6 py-6 max-[1100px]:px-4"
+        >
+          {shown.map((item) => (
+            <TranscriptItem key={item.id} item={item} />
+          ))}
+          {error && (
+            <p
+              role="alert"
+              className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs leading-5 text-rose-300"
+            >
+              {error}
+            </p>
+          )}
+          <StopNote stopReason={stopReason} />
+        </div>
       </div>
     </div>
   );
