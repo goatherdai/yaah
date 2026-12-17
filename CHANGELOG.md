@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.278.0](https://github.com/goatherdai/yaah/compare/v0.277.0...v0.278.0) (2026-12-16)
+
+
+### Features
+
+* **desktop:** UI polish (Radix Themes + lucide) and new-theme seed mode ([#1101](https://github.com/goatherdai/yaah/issues/1101)) ([3ad13df](https://github.com/goatherdai/yaah/commit/3ad13df8c7ea3553d55aa29391737710cc5f64d2))
+
 ## [0.277.0](https://github.com/goatherdai/yaah/compare/v0.276.0...v0.277.0) (2026-12-16)
 
 
