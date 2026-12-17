@@ -8,7 +8,7 @@
   "assignee": "greg",
   "created_at": "2026-12-17T00:26:55.519029000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-17T00:34:35.810817000Z",
+  "updated_at": "2026-12-17T00:39:05.749570000Z",
   "started_at": "2026-12-17T00:26:57.701078000Z",
   "comments": [
     {
@@ -16,6 +16,12 @@
       "author": "greg",
       "text": "Done in worktree vibe/desktop-frontend-architecture (uncommitted). App.tsx 1328 -> 16 lines; workbench state provider (src/state/workbench.tsx) over a session reducer (src/lib/workbench-sessions.ts); turn/busy derived from ConversationState.turn so busySessions and the activeSession/activeWorkspace ref mirrors are gone; stream events batched per animation frame; transcript memoized per item with stick-to-bottom scrolling; Radix Themes dialogs with focus trap + captured focus return (verified by e2e); index.css declares @layer theme,base,radix,components,utilities and imports the Radix stylesheet into 'radix', so the 88 !important overrides are gone (proved by A/B measuring button widths with jSDOM-free Playwright: 263px/287px with layer vs 132px/103px unlayered); @theme tokens replace the hex literals; xterm code-split; ErrorBoundary added; noImplicitAny enabled. Verification: tsc clean, 59 unit/component tests (was 37), 17 e2e (was 15), go build+test in desktop/ green.",
       "created_at": "2026-12-17T00:34:35.810817000Z"
+    },
+    {
+      "id": "dd90d38b-bf08-4679-b36f-6a238cd11676",
+      "author": "greg",
+      "text": "Opened https://github.com/goatherdai/yaah/pull/1105 from branch vibe/desktop-frontend-architecture (commit 19665fec) against main. CI running: desktop module + test on ubuntu/macos/windows.",
+      "created_at": "2026-12-17T00:39:05.749570000Z"
     }
   ]
 }
