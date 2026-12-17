@@ -134,15 +134,17 @@ func TestCacheControlOptedIn(t *testing.T) {
 	}
 }
 
-// TestResolveProviderAndName_FallbackNamesTheServingProvider pins yaah-1614:
-// when the configured provider is configured but unusable, resolution falls back
-// to the first usable entry — and the NAME must follow the instance, otherwise
-// every error label names an endpoint that never saw the request.
-func TestResolveProviderAndName_FallbackNamesTheServingProvider(t *testing.T) {
+// TestResolveProviderAndName_UnusableConfiguredProviderFailsClearly pins the
+// no-silent-fallback rule: when the configured provider is unusable, resolution
+// must NOT route the session to a different entry (which would serve the
+// configured model on an endpoint that does not host it, or an embeddings-only
+// daemon that rejects the chat request with a misleading error). It returns the
+// NoProviderStub and names the entry the user has to fix.
+func TestResolveProviderAndName_UnusableConfiguredProviderFailsClearly(t *testing.T) {
 	cfg := &config.Config{
 		Providers: map[string]config.Provider{
 			// Remote base URL with an unsubstituted ${VAR}: no credential, so
-			// the entry cannot authenticate and is skipped.
+			// the entry cannot authenticate.
 			"broken": {API: "openai", BaseURL: "https://broken.example.invalid", APIKey: "${YAAH_TEST_UNSET_KEY}"},
 			"zeta":   {API: "openai", BaseURL: "https://zeta.example.invalid", APIKey: "real-key"},
 		},
@@ -150,14 +152,15 @@ func TestResolveProviderAndName_FallbackNamesTheServingProvider(t *testing.T) {
 	cfg.Agent.Default.Provider = "broken"
 
 	prov, name := resolveProviderAndName(cfg)
-	if prov == nil {
-		t.Fatal("expected a provider instance")
+	stub, ok := prov.(*providers.NoProviderStub)
+	if !ok {
+		t.Fatalf("provider = %T, want the NoProviderStub — an unusable configured provider must not silently fall back to another entry", prov)
 	}
-	if _, stub := prov.(*providers.NoProviderStub); stub {
-		t.Fatal("a usable provider is configured; the stub must not be returned")
+	if stub.Provider != "broken" {
+		t.Errorf("stub.Provider = %q, want %q", stub.Provider, "broken")
 	}
-	if name != "zeta" {
-		t.Errorf("name = %q, want %q — the returned name must be the provider that actually serves", name, "zeta")
+	if name != "broken" {
+		t.Errorf("name = %q, want %q — the label names the entry that has to be fixed", name, "broken")
 	}
 }
 
