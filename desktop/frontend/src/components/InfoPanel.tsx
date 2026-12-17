@@ -59,7 +59,9 @@ export function InfoPanel({
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3" data-testid="info-panel">
       <InfoSection title="Workspace" icon="folder">
         <InfoRow label="Name">{workspace.name}</InfoRow>
-        <InfoRow label="Directory" mono>{workspace.path}</InfoRow>
+        <InfoRow label="Directory" mono>
+          {workspace.path}
+        </InfoRow>
       </InfoSection>
 
       <InfoSection title="Agent" icon="sparkles">

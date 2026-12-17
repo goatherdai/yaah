@@ -71,14 +71,7 @@ export interface ACPToolContent {
 
 // Structured payload emitted on yaah:stream:<workspaceId> by the Go bridge.
 export interface ACPUIEvent {
-  type:
-    | "session_update"
-    | "permission_request"
-    | "elicitation_request"
-    | "wake"
-    | "notification"
-    | "request"
-    | string;
+  type: "session_update" | "permission_request" | "elicitation_request" | "wake" | "notification" | "request" | string;
   workspaceId?: string;
   sessionId?: string;
   update?: ACPSessionUpdate | ACPUnknownSessionUpdate;

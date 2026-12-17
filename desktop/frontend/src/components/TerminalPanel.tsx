@@ -91,7 +91,9 @@ export function TerminalPanel({ cwd }: { cwd: string }) {
 
   return (
     <div className="flex h-full flex-col overflow-hidden text-xs">
-      <div className="panel-header"><span className="panel-title">Terminal</span></div>
+      <div className="panel-header">
+        <span className="panel-title">Terminal</span>
+      </div>
       {error && <p className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-rose-300">{error}</p>}
       <div ref={containerRef} className="min-h-0 flex-1 overflow-hidden p-1" data-testid="terminal" />
     </div>

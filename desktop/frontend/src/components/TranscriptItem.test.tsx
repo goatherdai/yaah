@@ -14,9 +14,7 @@ describe("TranscriptItem", () => {
 
   it("renders assistant markdown and thinking", () => {
     render(
-      <TranscriptItem
-        item={{ kind: "assistant", id: "a1", text: "use **bold** text", thinking: "considering" }}
-      />,
+      <TranscriptItem item={{ kind: "assistant", id: "a1", text: "use **bold** text", thinking: "considering" }} />,
     );
     expect(screen.getByText("considering")).toBeTruthy();
     expect(screen.getByText("bold")).toBeTruthy();

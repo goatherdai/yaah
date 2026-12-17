@@ -4,11 +4,7 @@
 // one atomically, so no component needs a ref mirror of the active session.
 import type { ACPConfigOption, ACPUIEvent } from "../types/acp";
 import { applyUIEvent } from "./conversation/event-router";
-import {
-  conversationReducer,
-  initialConversationState,
-  type ConversationState,
-} from "./conversation/reducer";
+import { conversationReducer, initialConversationState, type ConversationState } from "./conversation/reducer";
 
 export interface WorkbenchSessions {
   activeSessionId: string | null;
@@ -35,17 +31,11 @@ export const initialWorkbenchSessions: WorkbenchSessions = {
   unread: {},
 };
 
-export function emptyConversation(
-  sessionId: string,
-  configOptions: ACPConfigOption[] = [],
-): ConversationState {
+export function emptyConversation(sessionId: string, configOptions: ACPConfigOption[] = []): ConversationState {
   return { ...initialConversationState, sessionId, configOptions };
 }
 
-export function conversationFor(
-  state: WorkbenchSessions,
-  sessionId: string | null,
-): ConversationState {
+export function conversationFor(state: WorkbenchSessions, sessionId: string | null): ConversationState {
   if (!sessionId) return initialConversationState;
   return state.conversations[sessionId] ?? emptyConversation(sessionId);
 }
@@ -69,10 +59,7 @@ function withConversation(
   return { ...state, conversations: { ...state.conversations, [sessionId]: next } };
 }
 
-export function workbenchSessionsReducer(
-  state: WorkbenchSessions,
-  action: WorkbenchSessionsAction,
-): WorkbenchSessions {
+export function workbenchSessionsReducer(state: WorkbenchSessions, action: WorkbenchSessionsAction): WorkbenchSessions {
   switch (action.type) {
     case "activate":
       return {
@@ -136,8 +123,7 @@ export function workbenchSessionsReducer(
       const conversations = { ...state.conversations };
       delete conversations[action.sessionId];
       return {
-        activeSessionId:
-          state.activeSessionId === action.sessionId ? null : state.activeSessionId,
+        activeSessionId: state.activeSessionId === action.sessionId ? null : state.activeSessionId,
         conversations,
         unread: clearUnread(state.unread, action.sessionId),
       };

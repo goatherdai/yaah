@@ -27,16 +27,10 @@ export function CommandPalette({ open, commands, skills, onSelectSkill, onClose 
   }, [open]);
   const q = query.trim().toLowerCase();
   const visibleCommands = commands.filter(
-    (command) =>
-      !q ||
-      command.title.toLowerCase().includes(q) ||
-      (command.hint ?? "").toLowerCase().includes(q),
+    (command) => !q || command.title.toLowerCase().includes(q) || (command.hint ?? "").toLowerCase().includes(q),
   );
   const visibleSkills = skills.filter(
-    (skill) =>
-      !q ||
-      skill.name.toLowerCase().includes(q) ||
-      (skill.description ?? "").toLowerCase().includes(q),
+    (skill) => !q || skill.name.toLowerCase().includes(q) || (skill.description ?? "").toLowerCase().includes(q),
   );
 
   return (

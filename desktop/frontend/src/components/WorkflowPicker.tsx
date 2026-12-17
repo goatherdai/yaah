@@ -16,8 +16,7 @@ export function WorkflowPicker({ open, workflows, onSelect, onClose }: WorkflowP
   }, [open]);
   const q = query.trim().toLowerCase();
   const visible = workflows.filter(
-    (workflow) =>
-      !q || workflow.name.toLowerCase().includes(q) || workflow.path.toLowerCase().includes(q),
+    (workflow) => !q || workflow.name.toLowerCase().includes(q) || workflow.path.toLowerCase().includes(q),
   );
 
   return (

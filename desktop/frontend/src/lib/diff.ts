@@ -20,7 +20,10 @@ export function diffLines(oldText: string | null | undefined, newText: string | 
   const b = splitLines(newText);
   if (a.length === 0 && b.length === 0) return [];
   if (a.length * b.length > 4_000_000) {
-    return [...a.map((text) => ({ kind: "remove" as const, text })), ...b.map((text) => ({ kind: "add" as const, text }))];
+    return [
+      ...a.map((text) => ({ kind: "remove" as const, text })),
+      ...b.map((text) => ({ kind: "add" as const, text })),
+    ];
   }
 
   const rows = a.length + 1;
@@ -30,9 +33,7 @@ export function diffLines(oldText: string | null | undefined, newText: string | 
     for (let j = b.length - 1; j >= 0; j--) {
       const idx = i * cols + j;
       lcs[idx] =
-        a[i] === b[j]
-          ? lcs[(i + 1) * cols + (j + 1)] + 1
-          : Math.max(lcs[(i + 1) * cols + j], lcs[i * cols + (j + 1)]);
+        a[i] === b[j] ? lcs[(i + 1) * cols + (j + 1)] + 1 : Math.max(lcs[(i + 1) * cols + j], lcs[i * cols + (j + 1)]);
     }
   }
 

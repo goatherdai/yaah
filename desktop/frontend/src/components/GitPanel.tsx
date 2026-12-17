@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, TextArea } from "@radix-ui/themes";
-import {
-  GitCommit,
-  GitDiff,
-  GitLog,
-  GitStage,
-  GitStatus,
-  GitUnstage,
-} from "../../bindings/desktopbridge";
+import { GitCommit, GitDiff, GitLog, GitStage, GitStatus, GitUnstage } from "../../bindings/desktopbridge";
 import type { GitFile, GitLogEntry, GitStatusResult } from "../types/panels";
 import { Icon } from "./Icon";
 
@@ -125,7 +118,10 @@ export function GitPanel({ cwd }: { cwd: string }) {
           ) : (
             <div className="space-y-1">
               {(status?.files ?? []).map((file) => (
-                <div key={file.path} className={`flex items-center gap-1 rounded-md border border-transparent transition-colors hover:bg-slate-800/50 ${selectedPath === file.path ? "border-slate-700/60 bg-slate-800/60" : ""}`}>
+                <div
+                  key={file.path}
+                  className={`flex items-center gap-1 rounded-md border border-transparent transition-colors hover:bg-slate-800/50 ${selectedPath === file.path ? "border-slate-700/60 bg-slate-800/60" : ""}`}
+                >
                   <button
                     className="min-w-0 flex-1 truncate px-1 py-1 text-left font-mono text-[11px] text-slate-300"
                     title={file.path}
@@ -151,8 +147,12 @@ export function GitPanel({ cwd }: { cwd: string }) {
 
         {selectedPath && (
           <div className="rounded border border-slate-800 bg-slate-950">
-            <div className="border-b border-slate-800 px-2 py-1 font-mono text-[10px] text-slate-400">Diff: {selectedPath}</div>
-            <pre className="max-h-64 overflow-auto whitespace-pre p-2 font-mono text-[10px] leading-4 text-slate-300">{diffText || "No diff"}</pre>
+            <div className="border-b border-slate-800 px-2 py-1 font-mono text-[10px] text-slate-400">
+              Diff: {selectedPath}
+            </div>
+            <pre className="max-h-64 overflow-auto whitespace-pre p-2 font-mono text-[10px] leading-4 text-slate-300">
+              {diffText || "No diff"}
+            </pre>
           </div>
         )}
 
@@ -165,7 +165,9 @@ export function GitPanel({ cwd }: { cwd: string }) {
               {log.map((entry) => (
                 <li key={entry.hash} className="flex items-baseline gap-2">
                   <span className="font-mono text-[10px] text-sky-400">{entry.hash}</span>
-                  <span className="min-w-0 flex-1 truncate text-slate-400" title={entry.subject}>{entry.subject}</span>
+                  <span className="min-w-0 flex-1 truncate text-slate-400" title={entry.subject}>
+                    {entry.subject}
+                  </span>
                 </li>
               ))}
             </ul>

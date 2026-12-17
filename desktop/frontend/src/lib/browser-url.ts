@@ -9,9 +9,10 @@ export function normalizeBrowserUrl(input: string): string | null {
   if (localHost) {
     candidate = `http://${candidate}`;
   } else if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(candidate)) {
-    candidate = !/\s/.test(candidate) && candidate.includes(".")
-      ? `https://${candidate}`
-      : `https://duckduckgo.com/?q=${encodeURIComponent(candidate)}`;
+    candidate =
+      !/\s/.test(candidate) && candidate.includes(".")
+        ? `https://${candidate}`
+        : `https://duckduckgo.com/?q=${encodeURIComponent(candidate)}`;
   }
   try {
     const url = new URL(candidate);

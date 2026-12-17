@@ -64,7 +64,9 @@ export function FilesPanel({ root }: { root: string }) {
     <div className="flex h-full flex-col overflow-hidden text-xs">
       <div className="panel-header">
         <span className="panel-title">Files</span>
-        <Button size="1" variant="soft" color="gray" aria-label="Refresh files" onClick={refresh}>Refresh</Button>
+        <Button size="1" variant="soft" color="gray" aria-label="Refresh files" onClick={refresh}>
+          Refresh
+        </Button>
       </div>
       <div className="shrink-0 border-b border-slate-800/80 p-3">
         <TextField.Root
@@ -120,9 +122,7 @@ export function FilesPanel({ root }: { root: string }) {
               <p className="p-3 text-slate-500">Binary file — preview unavailable.</p>
             ) : preview ? (
               <>
-                {preview.truncated && (
-                  <p className="px-3 pt-2 text-[10px] text-amber-300">Preview truncated.</p>
-                )}
+                {preview.truncated && <p className="px-3 pt-2 text-[10px] text-amber-300">Preview truncated.</p>}
                 <pre className="max-h-[40vh] overflow-auto whitespace-pre-wrap p-3 font-mono text-[10px] leading-4 text-slate-300">
                   {preview.content}
                 </pre>

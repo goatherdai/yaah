@@ -36,7 +36,9 @@ export function SupervisionPanel() {
     <div className="flex h-full flex-col overflow-hidden text-xs">
       <div className="panel-header">
         <span className="panel-title">Supervision</span>
-        <Button size="1" variant="soft" color="gray" aria-label="Refresh supervision records" onClick={load}>Refresh</Button>
+        <Button size="1" variant="soft" color="gray" aria-label="Refresh supervision records" onClick={load}>
+          Refresh
+        </Button>
       </div>
 
       {error && <p className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-rose-300">{error}</p>}

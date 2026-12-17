@@ -34,11 +34,7 @@ export function saveSessionMeta(map: SessionMetaMap): void {
   }
 }
 
-export function updateSessionMeta(
-  map: SessionMetaMap,
-  sessionId: string,
-  patch: Partial<SessionMeta>,
-): SessionMetaMap {
+export function updateSessionMeta(map: SessionMetaMap, sessionId: string, patch: Partial<SessionMeta>): SessionMetaMap {
   const merged = { ...(map[sessionId] ?? {}), ...patch };
   const cleaned: SessionMeta = {};
   if (merged.pinned) cleaned.pinned = true;

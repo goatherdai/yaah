@@ -42,12 +42,7 @@ export function ElicitationDialog({ message, options, onAnswer, onCancel }: Elic
               ))}
             </div>
           ) : (
-            <TextField.Root
-              size="2"
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              aria-label="answer"
-            />
+            <TextField.Root size="2" value={value} onChange={(e) => setValue(e.target.value)} aria-label="answer" />
           )}
         </div>
         <div className="mt-4 flex justify-end gap-2">

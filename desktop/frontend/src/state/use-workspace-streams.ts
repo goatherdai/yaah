@@ -14,10 +14,7 @@ export const EVENT_PREFIX = "yaah:stream:";
  * workspace id list only, so adding a workspace re-subscribes without the
  * handler identity churning on every render.
  */
-export function useWorkspaceStreams(
-  workspaceIds: string[],
-  dispatch: Dispatch<WorkbenchSessionsAction>,
-) {
+export function useWorkspaceStreams(workspaceIds: string[], dispatch: Dispatch<WorkbenchSessionsAction>) {
   // Keying on the joined ids keeps the effect off array identity.
   const key = workspaceIds.join("|");
   const dispatchRef = useRef(dispatch);

@@ -13,11 +13,7 @@ interface TranscriptProps {
 
 function StopNote({ stopReason }: { stopReason: string | null }) {
   if (!stopReason || stopReason === "end_turn") return null;
-  return (
-    <p className="text-center text-[10px] uppercase tracking-[0.14em] text-slate-600">
-      Turn ended: {stopReason}
-    </p>
-  );
+  return <p className="text-center text-[10px] uppercase tracking-[0.14em] text-slate-600">Turn ended: {stopReason}</p>;
 }
 
 /**

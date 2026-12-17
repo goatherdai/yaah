@@ -18,12 +18,7 @@ import type {
   StoredSession,
   TraceRecord,
 } from "../src/types/panels";
-import type {
-  SessionListResult,
-  SessionNewResult,
-  SessionLoadResult,
-  PromptResult,
-} from "../src/types/session";
+import type { SessionListResult, SessionNewResult, SessionLoadResult, PromptResult } from "../src/types/session";
 import type { WorkspaceInfo } from "../src/types/workspace";
 
 export function OpenWorkspace(workspaceID: string, dir: string): Promise<void> {

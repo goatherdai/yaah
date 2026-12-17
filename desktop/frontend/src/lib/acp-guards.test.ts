@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { decodeSessionUpdate, isACPContentBlock, isDiffContent, isKnownSessionUpdate, isTextContent } from "./acp-guards";
+import {
+  decodeSessionUpdate,
+  isACPContentBlock,
+  isDiffContent,
+  isKnownSessionUpdate,
+  isTextContent,
+} from "./acp-guards";
 
 describe("ACP content guards", () => {
   it("narrows text content to its text field", () => {

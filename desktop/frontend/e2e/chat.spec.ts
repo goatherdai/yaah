@@ -239,9 +239,7 @@ test("switches between workspaces and removes one", async ({ page }) => {
   await expect
     .poll(async () =>
       page.evaluate(() =>
-        window.__yaahTest!.calls
-          .filter((c) => c.method === "main.DesktopBridge.OpenWorkspace")
-          .map((c) => c.args),
+        window.__yaahTest!.calls.filter((c) => c.method === "main.DesktopBridge.OpenWorkspace").map((c) => c.args),
       ),
     )
     .toEqual([
@@ -364,9 +362,7 @@ test("command palette lists app commands and skills and runs compact/steer", asy
       sessionId: "sess-a",
       update: {
         sessionUpdate: "available_commands_update",
-        availableCommands: [
-          { name: "skill-one", description: "Does one", input: { hint: "query" } },
-        ],
+        availableCommands: [{ name: "skill-one", description: "Does one", input: { hint: "query" } }],
       },
     });
   });
@@ -490,9 +486,7 @@ test("terminal panel creates a pty, forwards input, and closes it", async ({ pag
   await expect(page.getByTestId("terminal")).toBeVisible();
   await expect
     .poll(async () =>
-      page.evaluate(() =>
-        window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalCreate"),
-      ),
+      page.evaluate(() => window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalCreate")),
     )
     .toBe(true);
   const createCall = await page.evaluate(() =>
@@ -505,8 +499,8 @@ test("terminal panel creates a pty, forwards input, and closes it", async ({ pag
   await expect
     .poll(async () =>
       page.evaluate(() => {
-        const typed = window.__yaahTest!.calls
-          .filter((c) => c.method === "main.DesktopBridge.TerminalWrite")
+        const typed = window
+          .__yaahTest!.calls.filter((c) => c.method === "main.DesktopBridge.TerminalWrite")
           .map((c) => String(c.args[1]))
           .join("");
         return typed.includes("echo hi");
@@ -517,9 +511,7 @@ test("terminal panel creates a pty, forwards input, and closes it", async ({ pag
   await page.getByLabel("Close info pane").click();
   await expect
     .poll(async () =>
-      page.evaluate(() =>
-        window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalClose"),
-      ),
+      page.evaluate(() => window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalClose")),
     )
     .toBe(true);
 });
@@ -623,9 +615,7 @@ test("closing a workspace closes its terminals", async ({ page }) => {
   await page.getByLabel("Remove workspace old").click();
   await expect
     .poll(async () =>
-      page.evaluate(() =>
-        window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalClose"),
-      ),
+      page.evaluate(() => window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalClose")),
     )
     .toBe(true);
 });
@@ -653,8 +643,7 @@ test("follows new output only while the reader is at the bottom", async ({ page 
   }
 
   const transcript = page.getByTestId("transcript");
-  const distanceFromBottom = () =>
-    transcript.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  const distanceFromBottom = () => transcript.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
 
   await expect.poll(distanceFromBottom).toBeLessThan(5);
 
@@ -678,15 +667,11 @@ test("dialogs trap focus and return it to the trigger on close", async ({ page }
   await expect(dialog).toBeVisible();
 
   for (let i = 0; i < 15; i += 1) await page.keyboard.press("Tab");
-  const focusInsideDialog = await page.evaluate(
-    () => document.activeElement?.closest('[role="dialog"]') !== null,
-  );
+  const focusInsideDialog = await page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null);
   expect(focusInsideDialog).toBe(true);
 
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  const focusedAfterClose = await page.evaluate(() =>
-    document.activeElement?.getAttribute("aria-label"),
-  );
+  const focusedAfterClose = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
   expect(focusedAfterClose).toBe("Open settings");
 });

@@ -36,11 +36,7 @@ import type { SessionSummary } from "../types/session";
 import type { WorkspaceInfo } from "../types/workspace";
 import type { MCPServerInfo } from "../types/settings";
 import type { ConversationState } from "../lib/conversation/reducer";
-import {
-  conversationFor,
-  initialWorkbenchSessions,
-  workbenchSessionsReducer,
-} from "../lib/workbench-sessions";
+import { conversationFor, initialWorkbenchSessions, workbenchSessionsReducer } from "../lib/workbench-sessions";
 import {
   clearSessionMeta,
   loadSessionMeta,
@@ -195,9 +191,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [overlays, setOverlays] = useState<Overlays>(CLOSED_OVERLAYS);
   const [draft, setDraft] = useState("");
   const overlayTrigger = useRef<HTMLElement | null>(null);
-  const overlayOpen = Boolean(
-    overlays.palette || overlays.workflows || overlays.settings || overlays.textPrompt,
-  );
+  const overlayOpen = Boolean(overlays.palette || overlays.workflows || overlays.settings || overlays.textPrompt);
 
   const activeWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? null;
   const panelScope = activeWorkspaceId ?? "";
@@ -218,9 +212,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const sessionFlags = useMemo(() => buildSessionFlags(sessionsState.conversations), [flagsSignature]);
 
   const activeSession = sessions.find((session) => session.sessionId === activeSessionId);
-  const activeSessionName = activeSession
-    ? sessionDisplayName(activeSession, sessionMeta)
-    : "New conversation";
+  const activeSessionName = activeSession ? sessionDisplayName(activeSession, sessionMeta) : "New conversation";
 
   // Commands are async and outlive the render that started them, so they read
   // one snapshot ref instead of closing over state (that would churn their
@@ -276,36 +268,31 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setSessions(result.sessions ?? []);
   }, []);
 
-  const activateWorkspace = useCallback(
-    async (workspace: WorkspaceInfo) => {
-      setError("");
-      setActiveWorkspaceId(workspace.id);
-      dispatch({ type: "activate", sessionId: null });
-      try {
-        await OpenWorkspace(workspace.id, workspace.path);
-        const [result, workflowResult] = await Promise.all([
-          SessionList(workspace.id, workspace.path, ""),
-          ListWorkflows(workspace.id, workspace.path).catch(() => ({ workflows: [] })),
-        ]);
-        setSessions(result.sessions ?? []);
-        setWorkflows(workflowResult.workflows ?? []);
-      } catch (e) {
-        setError(String(e));
-        setSessions([]);
-        setWorkflows([]);
-      }
-    },
-    [],
-  );
+  const activateWorkspace = useCallback(async (workspace: WorkspaceInfo) => {
+    setError("");
+    setActiveWorkspaceId(workspace.id);
+    dispatch({ type: "activate", sessionId: null });
+    try {
+      await OpenWorkspace(workspace.id, workspace.path);
+      const [result, workflowResult] = await Promise.all([
+        SessionList(workspace.id, workspace.path, ""),
+        ListWorkflows(workspace.id, workspace.path).catch(() => ({ workflows: [] })),
+      ]);
+      setSessions(result.sessions ?? []);
+      setWorkflows(workflowResult.workflows ?? []);
+    } catch (e) {
+      setError(String(e));
+      setSessions([]);
+      setWorkflows([]);
+    }
+  }, []);
 
   const addWorkspace = useCallback(async () => {
     try {
       const picked = await PickWorkspaceDirectory();
       if (!picked) return;
       const workspace = await AddWorkspace(picked);
-      setWorkspaces((prev) =>
-        prev.some((candidate) => candidate.id === workspace.id) ? prev : [...prev, workspace],
-      );
+      setWorkspaces((prev) => (prev.some((candidate) => candidate.id === workspace.id) ? prev : [...prev, workspace]));
       await activateWorkspace(workspace);
     } catch (e) {
       setError(String(e));
@@ -500,19 +487,13 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     [panelScope],
   );
 
-  const openPanel = useCallback(
-    (panel: PanelId) => updatePanelLayout({ activePanel: panel }),
-    [updatePanelLayout],
-  );
+  const openPanel = useCallback((panel: PanelId) => updatePanelLayout({ activePanel: panel }), [updatePanelLayout]);
 
   const togglePanel = useCallback(() => {
     updatePanelLayout({ activePanel: panelLayout.activePanel ? null : "info" });
   }, [panelLayout.activePanel, updatePanelLayout]);
 
-  const setPanelWidth = useCallback(
-    (width: number) => updatePanelLayout({ width }),
-    [updatePanelLayout],
-  );
+  const setPanelWidth = useCallback((width: number) => updatePanelLayout({ width }), [updatePanelLayout]);
 
   const insertDraft = useCallback((text: string) => setDraft(text), []);
 
@@ -635,10 +616,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  const conversationValue = useMemo<ConversationValue>(
-    () => ({ conversation, busy }),
-    [conversation, busy],
-  );
+  const conversationValue = useMemo<ConversationValue>(() => ({ conversation, busy }), [conversation, busy]);
 
   const draftValue = useMemo<DraftValue>(() => ({ draft, setDraft }), [draft]);
 

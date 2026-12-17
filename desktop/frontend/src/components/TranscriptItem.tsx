@@ -61,9 +61,11 @@ const ToolCard = memo(function ToolCard({ item }: { item: Extract<ConversationIt
           <Icon name="terminal" size={15} className="shrink-0 text-slate-500" />
           <span className="truncate font-mono text-xs text-slate-200">{item.title}</span>
         </span>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-          item.status === "completed" ? "bg-emerald-500/10 text-emerald-300" : "bg-slate-800 text-slate-400"
-        }`}>
+        <span
+          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+            item.status === "completed" ? "bg-emerald-500/10 text-emerald-300" : "bg-slate-800 text-slate-400"
+          }`}
+        >
           {item.status}
         </span>
       </button>
@@ -89,9 +91,7 @@ const ToolCard = memo(function ToolCard({ item }: { item: Extract<ConversationIt
                   {JSON.stringify(item.rawInput, null, 2)}
                 </pre>
               </div>
-              <p className="text-[10px] text-slate-600">
-                Tool output is not included when replaying a saved session.
-              </p>
+              <p className="text-[10px] text-slate-600">Tool output is not included when replaying a saved session.</p>
             </>
           ) : (
             <p className="text-xs text-slate-600">No output recorded.</p>

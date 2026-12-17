@@ -9,9 +9,6 @@ export function parseStreamEvent(data: unknown): ACPStreamEvent | null {
   if (typeof data !== "object" || data === null) return null;
   const raw = data as Record<string, unknown>;
   if (typeof raw.method !== "string" || raw.method.length === 0) return null;
-  const params =
-    typeof raw.params === "string"
-      ? raw.params
-      : JSON.stringify(raw.params ?? null);
+  const params = typeof raw.params === "string" ? raw.params : JSON.stringify(raw.params ?? null);
   return { method: raw.method, params };
 }

@@ -92,14 +92,10 @@ describe("conversationReducer", () => {
       type: "session_update",
       update: {
         sessionUpdate: "available_commands_update",
-        availableCommands: [
-          { name: "skill-one", description: "Does one", input: { hint: "query" } },
-        ],
+        availableCommands: [{ name: "skill-one", description: "Does one", input: { hint: "query" } }],
       },
     });
-    expect(state.availableCommands).toEqual([
-      { name: "skill-one", description: "Does one", input: { hint: "query" } },
-    ]);
+    expect(state.availableCommands).toEqual([{ name: "skill-one", description: "Does one", input: { hint: "query" } }]);
   });
 
   it("replays user and assistant history on session load", () => {
