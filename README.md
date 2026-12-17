@@ -199,6 +199,13 @@ From source (Go 1.26.3+):
 go install github.com/goatherdai/yaah@latest
 ```
 
+Both installers verify every download against the release's `checksums.txt`
+and also install the desktop app (`yaah-desktop`, preview): on macOS it
+appears as **yaah** in `~/Applications`, on Windows in the Start Menu, on
+Linux as `yaah-desktop` (needs WebKitGTK 4.1). For the CLI alone use
+`curl -fsSL …/install.sh | sh -s -- --cli-only` or set `YAAH_NO_DESKTOP=1`.
+Re-running the installer updates the desktop; `yaah update` covers the CLI.
+
 `yaah update` replaces the binary in place. On Windows the swap runs after
 yaah exits and needs exclusive access to `yaah.exe`, so close other yaah
 processes first; an unapplied swap is reported by the next `yaah update` and by

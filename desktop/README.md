@@ -46,6 +46,22 @@ desktop/
   jsdom; `npm run test:e2e` drives the real UI against the Wails mock in
   `src/test/wails-mock.ts`.
 
+## Install
+
+Released builds are bare binaries on the same GitHub release as the CLI
+(`yaah-desktop-<goos>-<goarch>`), installed by the root installers, which
+verify them against the release's `checksums.txt`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/goatherdai/yaah/main/install.sh | sh
+```
+
+On macOS the installer also assembles `~/Applications/yaah.app`; on Windows
+`install.ps1` adds a Start Menu entry. The Linux build uses the `gtk3` tag
+(`webkit2gtk-4.1`). The desktop finds its engine as `yaah` on `PATH`, so the
+CLI stays a prerequisite. DMG/NSIS/deb installers, signing and an in-app
+updater are not built yet; re-run the installer to update.
+
 ## Build
 
 The frontend must be built before any Go command: `main.go` embeds
