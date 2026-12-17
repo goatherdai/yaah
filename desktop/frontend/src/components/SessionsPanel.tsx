@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button } from "@radix-ui/themes";
 import { ListStoredSessions, StoredSessionMessages } from "../../bindings/desktopbridge";
 import type { StoredMessage, StoredSession } from "../types/panels";
@@ -16,7 +16,7 @@ export function SessionsPanel({ cwd }: { cwd: string }) {
   const [messages, setMessages] = useState<StoredMessage[]>([]);
   const [error, setError] = useState("");
 
-  const load = () => {
+  const load = useCallback(() => {
     setError("");
     void ListStoredSessions(cwd)
       .then((list) => setSessions(list ?? []))
@@ -24,13 +24,13 @@ export function SessionsPanel({ cwd }: { cwd: string }) {
         setSessions([]);
         setError(String(e));
       });
-  };
+  }, [cwd]);
 
   useEffect(() => {
     setSelectedId("");
     setMessages([]);
     load();
-  }, [cwd]);
+  }, [load]);
 
   const open = async (id: string) => {
     setSelectedId(id);

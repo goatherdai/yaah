@@ -32,14 +32,14 @@ export function TerminalPanel({ cwd }: { cwd: string }) {
 
     let terminalId = "";
     let disposed = false;
-    const offData = Events.On("yaah:terminal:data", (ev: any) => {
-      const payload = ev?.data as { id?: string; data?: string } | undefined;
+    const offData = Events.On("yaah:terminal:data", (ev: unknown) => {
+      const payload = (ev as { data?: { id?: string; data?: string } } | undefined)?.data;
       if (payload?.id && payload.id === terminalId && payload.data) {
         term.write(payload.data);
       }
     });
-    const offExit = Events.On("yaah:terminal:exit", (ev: any) => {
-      const payload = ev?.data as { id?: string; code?: number } | undefined;
+    const offExit = Events.On("yaah:terminal:exit", (ev: unknown) => {
+      const payload = (ev as { data?: { id?: string; code?: number } } | undefined)?.data;
       if (payload?.id === terminalId) {
         term.writeln(`\r\n[process exited ${payload.code ?? 0}]`);
       }

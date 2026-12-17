@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button, TextField } from "@radix-ui/themes";
 import { ListFiles, ReadWorkspaceFile } from "../../bindings/desktopbridge";
 import { buildFileTree, filterFileTree, flattenFileTree } from "../lib/file-tree";
@@ -13,7 +13,7 @@ export function FilesPanel({ root }: { root: string }) {
   const [preview, setPreview] = useState<FileContent | null>(null);
   const [error, setError] = useState("");
 
-  const refresh = () => {
+  const refresh = useCallback(() => {
     setError("");
     void ListFiles(root)
       .then((list) => {
@@ -25,7 +25,7 @@ export function FilesPanel({ root }: { root: string }) {
         setTruncated(false);
         setError(String(e));
       });
-  };
+  }, [root]);
 
   useEffect(() => {
     setSelectedPath("");
@@ -33,7 +33,7 @@ export function FilesPanel({ root }: { root: string }) {
     setQuery("");
     setCollapsed(new Set());
     refresh();
-  }, [root]);
+  }, [refresh]);
 
   const openFile = async (path: string) => {
     setSelectedPath(path);

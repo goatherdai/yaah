@@ -173,6 +173,14 @@ export function useDraft(): DraftValue {
 
 const CLOSED_OVERLAYS: Overlays = { palette: false, workflows: false, settings: false, textPrompt: null };
 
+function buildSessionFlags(conversations: Record<string, ConversationState>): Record<string, SessionFlags> {
+  const flags: Record<string, SessionFlags> = {};
+  for (const [id, state] of Object.entries(conversations)) {
+    flags[id] = { running: state.turn === "running", attention: Boolean(state.permission || state.elicitation) };
+  }
+  return flags;
+}
+
 export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [sessionsState, dispatch] = useReducer(workbenchSessionsReducer, initialWorkbenchSessions);
   const [workspaces, setWorkspaces] = useState<WorkspaceInfo[]>([]);
@@ -203,14 +211,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const flagsSignature = Object.entries(sessionsState.conversations)
     .map(([id, state]) => `${id}:${state.turn}:${state.permission ? "p" : ""}${state.elicitation ? "e" : ""}`)
     .join("|");
-  // Recomputed only when the signature changes, not on every streamed chunk.
-  const sessionFlags = useMemo(() => {
-    const flags: Record<string, SessionFlags> = {};
-    for (const [id, state] of Object.entries(sessionsState.conversations)) {
-      flags[id] = { running: state.turn === "running", attention: Boolean(state.permission || state.elicitation) };
-    }
-    return flags;
-  }, [flagsSignature]);
+  // Recomputed only when the signature changes: depending on the conversations
+  // object would rebuild the flags on every streamed chunk, which is exactly
+  // what the signature exists to prevent.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on flagsSignature
+  const sessionFlags = useMemo(() => buildSessionFlags(sessionsState.conversations), [flagsSignature]);
 
   const activeSession = sessions.find((session) => session.sessionId === activeSessionId);
   const activeSessionName = activeSession

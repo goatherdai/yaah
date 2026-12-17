@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button, TextArea } from "@radix-ui/themes";
 import {
   GitCommit,
@@ -20,7 +20,7 @@ export function GitPanel({ cwd }: { cwd: string }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     setLoading(true);
     try {
       const [st, entries] = await Promise.all([GitStatus(cwd), GitLog(cwd, 10)]);
@@ -34,14 +34,14 @@ export function GitPanel({ cwd }: { cwd: string }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [cwd]);
 
   useEffect(() => {
     setSelectedPath("");
     setDiffText("");
     setCommitMessage("");
     void refresh();
-  }, [cwd]);
+  }, [refresh]);
 
   const selectFile = async (file: GitFile) => {
     setSelectedPath(file.path);
