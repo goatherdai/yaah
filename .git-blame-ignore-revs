@@ -1,0 +1,7 @@
+# Commits that are formatting-only; git blame should skip them.
+#
+# Enable locally with:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+#
+# Prettier adoption for desktop/frontend (printWidth 120, double quotes).
+77a9d1d7bc9a
