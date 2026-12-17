@@ -2,10 +2,12 @@
   "id": "yaah-bbyq",
   "title": "desktop frontend: remaining follow-ups after the componentization pass",
   "description": "Deferred from yaah-mgiw (see that issue for context): (1) virtualize the transcript — every conversation item renders, so very long sessions still mount thousands of nodes; (2) the six parked panels (Git/Files/Sessions/Traces/Workflow/Supervision) are not mounted in the rail and still hand-roll fetch/loading/error state with no cancellation guard (GitPanel.refresh races a workspace switch) — give them the useResource treatment if/when they return; (3) adopt ESLint + Prettier: tsc is currently the only static gate and there is no lint script; (4) consider lazily loading react-markdown/highlight.js (~100 kB of the main chunk) and measure startup; (5) the command palette navigates with Tab only — add roving focus/arrow-key selection.",
-  "status": "open",
+  "status": "in_progress",
   "priority": 2,
   "issue_type": "task",
+  "assignee": "greg",
   "created_at": "2026-12-17T00:34:35.861417000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-17T00:34:35.861417000Z"
+  "updated_at": "2026-12-17T00:48:00.283366000Z",
+  "started_at": "2026-12-17T00:48:00.283366000Z"
 }
