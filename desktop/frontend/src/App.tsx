@@ -41,15 +41,12 @@ import { DiffView } from "./components/DiffView";
 import { CommandPalette } from "./components/CommandPalette";
 import type { PaletteCommand } from "./components/CommandPalette";
 import { SettingsPanel } from "./components/SettingsPanel";
-import { GitPanel } from "./components/GitPanel";
-import { FilesPanel } from "./components/FilesPanel";
+// GitPanel, FilesPanel, SessionsPanel, TracesPanel, WorkflowPanel and
+// SupervisionPanel are deliberately not imported: the rail is limited to Info,
+// Browser and Terminal for now, and those components stay in ./components.
 import { TerminalPanel } from "./components/TerminalPanel";
 import { BrowserPanel } from "./components/BrowserPanel";
-import { SessionsPanel } from "./components/SessionsPanel";
 import { Markdown } from "./components/Markdown";
-import { TracesPanel } from "./components/TracesPanel";
-import { WorkflowPanel } from "./components/WorkflowPanel";
-import { SupervisionPanel } from "./components/SupervisionPanel";
 import { WorkflowPicker } from "./components/WorkflowPicker";
 import { TextPromptDialog } from "./components/TextPromptDialog";
 import { Icon, type IconName } from "./components/Icon";
@@ -80,14 +77,8 @@ const EVENT_PREFIX = "yaah:stream:";
 
 const TOOL_PANELS: Array<{ id: PanelId; label: string; icon: IconName }> = [
   { id: "info", label: "Info", icon: "info" },
-  { id: "git", label: "Git", icon: "branch" },
-  { id: "files", label: "Files", icon: "files" },
-  { id: "terminal", label: "Terminal", icon: "terminal" },
   { id: "browser", label: "Browser", icon: "globe" },
-  { id: "sessions", label: "History", icon: "history" },
-  { id: "traces", label: "Traces", icon: "trace" },
-  { id: "workflows", label: "DAG", icon: "workflow" },
-  { id: "supervision", label: "Supervision", icon: "shield" },
+  { id: "terminal", label: "Terminal", icon: "terminal" },
 ];
 
 function elicitationOptions(schema: unknown): string[] {
@@ -816,22 +807,6 @@ function App() {
         setSettingsOpen(true);
       },
     },
-    {
-      id: "open-git",
-      title: "Open Git panel",
-      onSelect: () => {
-        setPaletteOpen(false);
-        openPanel("git");
-      },
-    },
-    {
-      id: "open-files",
-      title: "Open Files panel",
-      onSelect: () => {
-        setPaletteOpen(false);
-        openPanel("files");
-      },
-    },
     ...workspaces
       .filter((ws) => ws.id !== activeWorkspaceId)
       .map((ws) => ({
@@ -1275,14 +1250,8 @@ function App() {
               </Tabs.Content>
               {activeWorkspace && (
                 <>
-                  <Tabs.Content value="git" className="h-full overflow-hidden outline-none"><GitPanel cwd={activeWorkspace.path} /></Tabs.Content>
-                  <Tabs.Content value="files" className="h-full overflow-hidden outline-none"><FilesPanel root={activeWorkspace.path} /></Tabs.Content>
-                  <Tabs.Content value="terminal" className="h-full overflow-hidden outline-none"><TerminalPanel cwd={activeWorkspace.path} /></Tabs.Content>
                   <Tabs.Content value="browser" className="h-full overflow-hidden outline-none"><BrowserPanel /></Tabs.Content>
-                  <Tabs.Content value="sessions" className="h-full overflow-hidden outline-none"><SessionsPanel cwd={activeWorkspace.path} /></Tabs.Content>
-                  <Tabs.Content value="traces" className="h-full overflow-hidden outline-none"><TracesPanel /></Tabs.Content>
-                  <Tabs.Content value="workflows" className="h-full overflow-hidden outline-none"><WorkflowPanel workflows={workflows} /></Tabs.Content>
-                  <Tabs.Content value="supervision" className="h-full overflow-hidden outline-none"><SupervisionPanel /></Tabs.Content>
+                  <Tabs.Content value="terminal" className="h-full overflow-hidden outline-none"><TerminalPanel cwd={activeWorkspace.path} /></Tabs.Content>
                 </>
               )}
               {!activeWorkspace && activePanel !== "info" && (

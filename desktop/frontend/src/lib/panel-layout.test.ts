@@ -20,8 +20,8 @@ describe("panel layout", () => {
 
   it("normalizes persisted values and rejects unknown panels", () => {
     expect(normalizePanelLayout(null)).toEqual({ activePanel: null, width: DEFAULT_PANEL_WIDTH });
-    expect(normalizePanelLayout({ activePanel: "files", width: 500, side: "left" })).toEqual({
-      activePanel: "files",
+    expect(normalizePanelLayout({ activePanel: "terminal", width: 500, side: "left" })).toEqual({
+      activePanel: "terminal",
       width: 500,
     });
     expect(normalizePanelLayout({ activePanel: "bogus", width: "wide", side: "up" })).toEqual({
@@ -29,22 +29,24 @@ describe("panel layout", () => {
       width: DEFAULT_PANEL_WIDTH,
     });
     expect(normalizePanelLayout({ activePanel: "info" }).activePanel).toBe("info");
-    expect(normalizePanelLayout({ activePanel: "supervision" }).activePanel).toBe("supervision");
+    expect(normalizePanelLayout({ activePanel: "browser" }).activePanel).toBe("browser");
+    // A retired panel id from an older persisted layout falls back to a closed panel.
+    expect(normalizePanelLayout({ activePanel: "git" }).activePanel).toBeNull();
   });
 
   it("keeps right-docked layouts scoped per workspace and merges patches", () => {
     const empty = normalizePanelLayoutMap(null);
     expect(getPanelLayout(empty, "ws-a").activePanel).toBeNull();
 
-    const first = setPanelLayout(empty, "ws-a", { activePanel: "files", width: 420 });
+    const first = setPanelLayout(empty, "ws-a", { activePanel: "terminal", width: 420 });
     const withInfo = setPanelLayout(first, "ws-a", { activePanel: "info" });
     expect(getPanelLayout(withInfo, "ws-a")).toEqual({ activePanel: "info", width: 420 });
     expect(getPanelLayout(withInfo, "ws-b")).toEqual({ activePanel: null, width: DEFAULT_PANEL_WIDTH });
   });
 
   it("drops malformed map entries when normalizing", () => {
-    expect(normalizePanelLayoutMap({ ok: { activePanel: "git" }, bad: 42, nil: null })).toEqual({
-      ok: { activePanel: "git", width: DEFAULT_PANEL_WIDTH },
+    expect(normalizePanelLayoutMap({ ok: { activePanel: "browser" }, bad: 42, nil: null })).toEqual({
+      ok: { activePanel: "browser", width: DEFAULT_PANEL_WIDTH },
     });
   });
 });
