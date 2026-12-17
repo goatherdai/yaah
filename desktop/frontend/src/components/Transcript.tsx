@@ -1,0 +1,75 @@
+import { memo } from "react";
+import type { ConversationItem } from "../lib/conversation/reducer";
+import { useStickToBottom } from "../hooks/use-stick-to-bottom";
+import { Icon } from "./Icon";
+import { TranscriptItem } from "./TranscriptItem";
+
+interface TranscriptProps {
+  items: ConversationItem[];
+  sessionId: string | null;
+  error: string | null;
+  stopReason: string | null;
+}
+
+function StopNote({ stopReason }: { stopReason: string | null }) {
+  if (!stopReason || stopReason === "end_turn") return null;
+  return (
+    <p className="text-center text-[10px] uppercase tracking-[0.14em] text-slate-600">
+      Turn ended: {stopReason}
+    </p>
+  );
+}
+
+/**
+ * The conversation scroll area. Memoized so a draft keystroke or a sidebar
+ * interaction does not re-render the whole transcript; only a new items array
+ * (a streamed chunk) does.
+ */
+export const Transcript = memo(function Transcript({ items, sessionId, error, stopReason }: TranscriptProps) {
+  const { ref } = useStickToBottom<HTMLDivElement>(items);
+
+  if (items.length === 0) {
+    return (
+      <div ref={ref} data-testid="transcript" className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex h-full max-w-md flex-col items-center justify-center px-6 py-12 text-center">
+          <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-sky-400/15 bg-sky-400/[0.07] text-sky-400 shadow-lg shadow-sky-950/20">
+            <Icon name="sparkles" size={27} />
+          </div>
+          <h2 className="text-xl font-semibold tracking-tight text-slate-200">
+            {sessionId ? "What should we work on?" : "Build with yaah"}
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-slate-500">
+            {sessionId
+              ? "Ask a question, inspect the workspace, or start a task. Yaah can use tools and show its work here."
+              : "Open a workspace and start a session to begin a conversation."}
+          </p>
+          {sessionId && (
+            <div className="mt-6 flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/50 px-3 py-1.5 text-[10px] text-slate-600">
+              <Icon name="command" size={12} />
+              Explore commands and skills with ⌘K
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div ref={ref} data-testid="transcript" className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-6 py-6 max-[1100px]:px-4">
+        {items.map((item) => (
+          <TranscriptItem key={item.id} item={item} />
+        ))}
+        {error && (
+          <p
+            role="alert"
+            className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs leading-5 text-rose-300"
+          >
+            {error}
+          </p>
+        )}
+        <StopNote stopReason={stopReason} />
+      </div>
+    </div>
+  );
+});

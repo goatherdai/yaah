@@ -112,7 +112,7 @@ export function GitPanel({ cwd }: { cwd: string }) {
           value={commitMessage}
           onChange={(e) => setCommitMessage(e.target.value)}
         />
-        <Button size="1" className="mt-2 !w-full" onClick={() => void commit()} disabled={!commitMessage.trim()}>
+        <Button size="1" className="mt-2 w-full" onClick={() => void commit()} disabled={!commitMessage.trim()}>
           Commit
         </Button>
       </div>

@@ -1,0 +1,103 @@
+import { lazy, Suspense, type MouseEvent as ReactMouseEvent } from "react";
+import { Tabs } from "@radix-ui/themes";
+import { useActions, useConversation, useWorkbench } from "../state/workbench";
+import { clampPanelWidth, type PanelId } from "../lib/panel-layout";
+import { BrowserPanel } from "./BrowserPanel";
+import { Icon, type IconName } from "./Icon";
+import { InfoPanel } from "./InfoPanel";
+
+// xterm is ~300 kB of the bundle and only matters once the terminal is opened.
+const TerminalPanel = lazy(() =>
+  import("./TerminalPanel").then((module) => ({ default: module.TerminalPanel })),
+);
+
+const TOOL_PANELS: Array<{ id: PanelId; label: string; icon: IconName }> = [
+  { id: "info", label: "Info", icon: "info" },
+  { id: "browser", label: "Browser", icon: "globe" },
+  { id: "terminal", label: "Terminal", icon: "terminal" },
+];
+
+const TAB_CONTENT = "flex h-full flex-col overflow-hidden outline-none";
+
+export function PanelHost() {
+  const { activeWorkspace, activeSessionName, mcpServers, mcpError, panelLayout } = useWorkbench();
+  const { conversation, busy } = useConversation();
+  const { openPanel, setPanelWidth } = useActions();
+  const activePanel = panelLayout.activePanel;
+  const panelWidth = panelLayout.width;
+
+  const startResize = (e: ReactMouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = panelWidth;
+    const onMove = (ev: MouseEvent) => setPanelWidth(clampPanelWidth(startWidth + (startX - ev.clientX)));
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
+  if (!activePanel) return null;
+
+  return (
+    <aside className="order-3 flex shrink-0 border-l border-slate-800/80 bg-panel" aria-label="Workspace tools">
+      <div
+        role="separator"
+        aria-label="Resize panel"
+        aria-orientation="vertical"
+        title="Drag to resize"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowLeft") setPanelWidth(clampPanelWidth(panelWidth + 24));
+          if (e.key === "ArrowRight") setPanelWidth(clampPanelWidth(panelWidth - 24));
+        }}
+        className="w-1 cursor-col-resize bg-slate-900 transition-colors hover:bg-sky-500/60 focus-visible:bg-sky-500/60 focus-visible:outline-none"
+        onMouseDown={startResize}
+      />
+      <Tabs.Root
+        value={activePanel}
+        onValueChange={(value) => openPanel(value as PanelId)}
+        className="flex h-full min-w-0 flex-col overflow-hidden"
+        style={{ width: `${panelWidth}px` }}
+      >
+        <Tabs.List size="1" className="shrink-0 flex-wrap" aria-label="Workspace tool views">
+          {TOOL_PANELS.map((panel) => (
+            <Tabs.Trigger key={panel.id} value={panel.id} className="gap-1.5" aria-label={`${panel.label} view`}>
+              <Icon name={panel.icon} size={13} />
+              {panel.label}
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+        <div className="min-h-0 flex-1" data-testid="tool-panel">
+          <Tabs.Content value="info" className={TAB_CONTENT}>
+            <InfoPanel
+              workspace={activeWorkspace}
+              sessionName={activeSessionName}
+              busy={busy}
+              configOptions={conversation.configOptions}
+              usage={conversation.usage}
+              mcpServers={mcpServers}
+              mcpError={mcpError}
+            />
+          </Tabs.Content>
+          {activeWorkspace ? (
+            <>
+              <Tabs.Content value="browser" className={TAB_CONTENT}>
+                <BrowserPanel />
+              </Tabs.Content>
+              <Tabs.Content value="terminal" className={TAB_CONTENT}>
+                <Suspense fallback={<p className="p-4 text-xs text-slate-500">Loading terminal…</p>}>
+                  <TerminalPanel cwd={activeWorkspace.path} />
+                </Suspense>
+              </Tabs.Content>
+            </>
+          ) : (
+            activePanel !== "info" && <p className="p-4 text-xs text-slate-500">Open a workspace to use tools.</p>
+          )}
+        </div>
+      </Tabs.Root>
+    </aside>
+  );
+}

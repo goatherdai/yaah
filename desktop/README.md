@@ -16,7 +16,35 @@ desktop/
 └── frontend/            # Vite + React + TS + Tailwind
     ├── bindings/         # Hand-written bridge bindings (see note below)
     └── src/
+        ├── state/        # WorkbenchProvider: session/workspace/layout state + commands
+        ├── components/   # Shell, sidebar, chat pane, panels, dialogs
+        ├── hooks/        # Reusable view behaviour (stick-to-bottom)
+        ├── lib/          # Pure logic: reducers, guards, layout, diff, markdown helpers
+        └── types/        # Wire types for the ACP surface and panel payloads
 ```
+
+### Frontend architecture
+
+- **State** lives in one provider (`src/state/workbench.tsx`). The session
+  slice — active session, per-session conversations, unread marks — is a
+  reducer (`src/lib/workbench-sessions.ts`), so `busy` derives from
+  `conversation.turn` instead of a parallel map and the stream handler can
+  compare events against the active session atomically.
+- **Contexts split by update frequency**: a streamed chunk re-renders the
+  conversation pane only; a draft keystroke re-renders the composer only.
+- **Stream events are batched per animation frame** (`src/lib/event-batch.ts`)
+  and the transcript memoizes per item, so chunk rate never costs a full-tree
+  render.
+- **Dialogs are Radix Themes dialogs** (focus trap, `aria-modal`, focus return)
+  and stay mounted while closed so focus can return to the trigger.
+- **Styling has one order-of-precedence contract**: `index.css` declares
+  `@layer theme, base, radix, components, utilities` and imports the Radix
+  stylesheet into `radix`. Tailwind utilities therefore override Radix
+  component styles without `!important`, and app surfaces come from `@theme`
+  tokens (`bg-canvas`, `bg-surface`, `bg-panel`).
+- **Tests**: `npm run test:ui` covers pure logic in node and components in
+  jsdom; `npm run test:e2e` drives the real UI against the Wails mock in
+  `src/test/wails-mock.ts`.
 
 ## Build
 

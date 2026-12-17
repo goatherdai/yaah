@@ -182,4 +182,28 @@ describe("conversationReducer", () => {
     expect(state.items.map((item) => item.kind)).toEqual(["user", "assistant", "user", "assistant"]);
     expect(state.items.map((item) => ("text" in item ? item.text : ""))).toEqual(["q1", "a1", "q2", "a2"]);
   });
+  it("tracks the turn so views derive busy state from the conversation", () => {
+    expect(initialConversationState.turn).toBe("idle");
+
+    const running = conversationReducer(initialConversationState, {
+      type: "user_prompt",
+      text: "do it",
+    });
+    expect(running.turn).toBe("running");
+
+    const done = conversationReducer(running, { type: "turn_complete", stopReason: "end_turn" });
+    expect(done.turn).toBe("idle");
+    expect(done.stopReason).toBe("end_turn");
+  });
+
+  it("returns to idle when the turn fails", () => {
+    const running = conversationReducer(initialConversationState, {
+      type: "user_prompt",
+      text: "do it",
+    });
+    const failed = conversationReducer(running, { type: "error", message: "boom" });
+
+    expect(failed.turn).toBe("idle");
+    expect(failed.error).toBe("boom");
+  });
 });

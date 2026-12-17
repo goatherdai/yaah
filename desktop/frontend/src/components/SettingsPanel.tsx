@@ -1,4 +1,4 @@
-import { Button, Select } from "@radix-ui/themes";
+import { Button, Dialog, Select } from "@radix-ui/themes";
 import type { ACPConfigOption } from "../types/acp";
 import type { MCPServerInfo } from "../types/settings";
 import type { WorkspaceInfo } from "../types/workspace";
@@ -12,6 +12,7 @@ const SHORTCUTS = [
 ];
 
 export interface SettingsPanelProps {
+  open: boolean;
   workspaces: WorkspaceInfo[];
   activeWorkspace: WorkspaceInfo | null;
   hasSession: boolean;
@@ -23,6 +24,7 @@ export interface SettingsPanelProps {
 }
 
 export function SettingsPanel({
+  open,
   workspaces,
   activeWorkspace,
   hasSession,
@@ -33,19 +35,18 @@ export function SettingsPanel({
   onClose,
 }: SettingsPanelProps) {
   return (
-    <div className="dialog-backdrop pt-16" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-label="Settings"
-        className="dialog-surface flex max-h-[80vh] max-w-2xl flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
+      <Dialog.Content maxWidth="672px" aria-describedby={undefined} className="p-0">
         <div className="flex items-center justify-between border-b border-slate-800/80 bg-slate-900/30 px-5 py-4">
-          <h2 className="text-sm font-semibold text-slate-100">Settings</h2>
-          <Button size="1" variant="soft" color="gray" aria-label="Close settings" onClick={onClose}>Close</Button>
+          <Dialog.Title className="text-sm font-semibold text-slate-100">Settings</Dialog.Title>
+          <Dialog.Close>
+            <Button size="1" variant="soft" color="gray" aria-label="Close settings">
+              Close
+            </Button>
+          </Dialog.Close>
         </div>
 
-        <div className="space-y-6 overflow-y-auto p-5 text-xs">
+        <div className="max-h-[70vh] space-y-6 overflow-y-auto p-5 text-xs">
           <section>
             <h3 className="section-label mb-2.5">Session</h3>
             {!hasSession ? (
@@ -123,7 +124,7 @@ export function SettingsPanel({
             </ul>
           </section>
         </div>
-      </div>
-    </div>
+      </Dialog.Content>
+    </Dialog.Root>
   );
 }

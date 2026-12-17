@@ -55,10 +55,16 @@ export interface PendingElicitation {
   schema: unknown;
 }
 
+// A turn is "running" from the moment a prompt is accepted until the prompt
+// call settles. It lives in the conversation state so every view reads one
+// source of truth for busy/cancel affordances instead of a parallel map.
+export type ConversationTurn = "idle" | "running";
+
 export interface ConversationState {
   sessionId: string | null;
   items: ConversationItem[];
   nextId: number;
+  turn: ConversationTurn;
   streamingAssistantId: string | null;
   configOptions: ACPConfigOption[];
   availableCommands: ACPAvailableCommand[];
@@ -73,6 +79,7 @@ export const initialConversationState: ConversationState = {
   sessionId: null,
   items: [],
   nextId: 1,
+  turn: "idle",
   streamingAssistantId: null,
   configOptions: [],
   availableCommands: [],
@@ -244,6 +251,7 @@ export function conversationReducer(
         ...state,
         items: [...state.items, { kind: "user", id, text: action.text }],
         nextId: state.nextId + 1,
+        turn: "running",
         streamingAssistantId: null,
         stopReason: null,
         error: null,
@@ -264,8 +272,13 @@ export function conversationReducer(
     case "usage":
       return { ...state, usage: { used: action.used, size: action.size } };
     case "turn_complete":
-      return { ...state, stopReason: action.stopReason, streamingAssistantId: null };
+      return {
+        ...state,
+        turn: "idle",
+        stopReason: action.stopReason,
+        streamingAssistantId: null,
+      };
     case "error":
-      return { ...state, error: action.message };
+      return { ...state, turn: "idle", error: action.message };
   }
 }
