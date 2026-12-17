@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.279.0](https://github.com/goatherdai/yaah/compare/v0.278.1...v0.279.0) (2026-12-17)
+
+
+### Features
+
+* **desktop:** componentize the frontend, derive view state, one CSS layer ([#1105](https://github.com/goatherdai/yaah/issues/1105)) ([485516d](https://github.com/goatherdai/yaah/commit/485516d4900197c4ec30894df1e7e77b2f146592))
+
 ## [0.278.1](https://github.com/goatherdai/yaah/compare/v0.278.0...v0.278.1) (2026-12-17)
 
 
