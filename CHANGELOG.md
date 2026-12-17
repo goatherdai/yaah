@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.280.0](https://github.com/goatherdai/yaah/compare/v0.279.0...v0.280.0) (2026-12-17)
+
+
+### Features
+
+* **release:** ship desktop binaries and install them from the release scripts ([#1107](https://github.com/goatherdai/yaah/issues/1107)) ([0e9eb16](https://github.com/goatherdai/yaah/commit/0e9eb166676f1243abe040f099c96e2c3b219b07))
+
 ## [0.279.0](https://github.com/goatherdai/yaah/compare/v0.278.1...v0.279.0) (2026-12-17)
 
 
