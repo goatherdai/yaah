@@ -134,9 +134,90 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # The desktop shell ships as bare binaries beside the CLI's, on the same
+  # release and under the same checksums.txt, so the root install scripts can
+  # fetch both. DMG/NSIS/deb packaging and signing come later (yaah-xtfe);
+  # the binaries are the unit of distribution for now.
+  #
+  # main.go embeds frontend/dist, so every leg builds the frontend first.
+  # Only the native targets use cgo (Wails' Cocoa and WebKitGTK bindings),
+  # which is what forces a runner per OS; Windows cross-builds with
+  # CGO_ENABLED=0 exactly like the CLI job above.
+  desktop:
+    name: desktop (${{ matrix.goos }}/${{ matrix.goarch }})
+    needs: [release-please]
+    if: ${{ always() && (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-latest, goos: darwin, goarch: arm64 }
+          - { runner: macos-latest, goos: darwin, goarch: amd64 }
+          # gtk3 tag (webkit2gtk-4.1) rather than the GTK4 default: it runs on
+          # Ubuntu 22.04 / Debian 12 and later, where webkitgtk-6.0 is newer.
+          - { runner: ubuntu-latest, goos: linux, goarch: amd64, tags: gtk3 }
+          - { runner: ubuntu-latest, goos: windows, goarch: amd64 }
+          - { runner: ubuntu-latest, goos: windows, goarch: arm64 }
+          # No linux/arm64 leg: it needs a cross cgo toolchain for WebKitGTK.
+          # The CLI asset still covers that platform.
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+
+      - name: setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: true
+
+      - name: setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: install webkit system deps
+        if: matrix.goos == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev libglib2.0-dev
+
+      - name: build frontend
+        working-directory: desktop/frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: build desktop
+        shell: bash
+        working-directory: desktop
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          BUILD_TAGS: ${{ matrix.tags }}
+          CGO_ENABLED: ${{ matrix.goos == 'windows' && '0' || '1' }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          out="dist/yaah-desktop-${GOOS}-${GOARCH}"
+          if [ "$GOOS" = "windows" ]; then out="${out}.exe"; fi
+          go build -trimpath -ldflags '-s -w' ${BUILD_TAGS:+-tags "$BUILD_TAGS"} -o "$out" .
+          file "$out"
+
+      - name: upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: yaah-desktop-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: desktop/dist/*
+          if-no-files-found: error
+
   upload:
     name: upload release assets
-    needs: [release-please, build]
+    # desktop is listed for ordering only: a failed desktop leg must not keep
+    # the CLI's assets off the release, which the always() below guarantees.
+    needs: [release-please, build, desktop]
     # Attach whatever build actually produced. Gating on release_created meant
     # a re-run could never repair a release whose first run failed mid-flight.
     if: ${{ always() && needs.build.result == 'success' }}
