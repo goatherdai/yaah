@@ -1,0 +1,11 @@
+{
+  "id": "yaah-mgiw",
+  "title": "desktop frontend: componentize, fix view state, use CSS/JS frameworks properly",
+  "description": "Architecture review follow-up on desktop/frontend. Six workstreams: (1) derive turn/busy from the conversation reducer, drop busySessions and the activeSession/activeWorkspace ref mirrors and dead reducer fields; (2) split the 1358-line App.tsx into shell + workspace sidebar + session list/row + transcript + composer + panel host + dialogs, with a workbench context instead of 26 useState cells; (3) add a useResource hook (cancel-safe) and use it in the eight self-fetching tool panels; (4) coalesce stream events with rAF, memoize transcript items and markdown, add stick-to-bottom scrolling; (5) replace hand-rolled modals with Radix Themes Dialog (focus trap, aria-modal, initial/return focus) and confirm destructive session delete; (6) single design-token source: @theme tokens mapped to Radix vars, Radix stylesheet in a cascade layer so Tailwind wins without !important, remove hex literals, code-split xterm/markdown, add jsdom component tests + ErrorBoundary. No Go changes intended; bindings contract must stay in sync.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-17T00:26:55.519029000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-17T00:26:55.519029000Z"
+}
