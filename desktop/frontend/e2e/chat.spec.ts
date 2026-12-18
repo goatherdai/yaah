@@ -501,6 +501,10 @@ test("stores provider keys in the system vault and reloads the active session", 
   await expect(dialog.getByText("${OPENAI_API_KEY}", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Authenticate with yaah login.")).toBeVisible();
 
+  await dialog.getByLabel("openai API key").fill("discarded-secret");
+  await page.getByLabel("Close settings").click();
+  await page.getByLabel("Open settings").click();
+  await expect(dialog.getByLabel("openai API key")).toHaveValue("");
   await dialog.getByLabel("openai API key").fill("test-only-secret");
   await dialog.getByRole("button", { name: "Save openai credential" }).click();
   await expect(dialog.getByRole("status")).toContainText("API key saved to the system vault");

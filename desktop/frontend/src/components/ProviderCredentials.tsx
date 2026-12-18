@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@radix-ui/themes";
 import type { ProviderCredentialInfo } from "../types/settings";
 
 interface ProviderCredentialsProps {
+  active: boolean;
   providers: ProviderCredentialInfo[];
   error: string;
   busy: boolean;
@@ -22,14 +23,26 @@ function restartMessage(action: string, count: number) {
   return `${action}. ${count === 0 ? "No running workspaces needed a restart." : `Restarted ${count} running workspace${count === 1 ? "" : "s"}.`}`;
 }
 
-export function ProviderCredentials({ providers, error, busy, onSave, onDelete }: ProviderCredentialsProps) {
+export function ProviderCredentials({ active, providers, error, busy, onSave, onDelete }: ProviderCredentialsProps) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [pending, setPending] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ provider: string; action: "save" | "delete" } | null>(null);
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
 
-  const run = async (provider: string, action: () => Promise<number>, message: string) => {
-    setPending(provider);
+  useEffect(() => {
+    if (active) return;
+    setDrafts({});
+    setNotice("");
+    setActionError("");
+  }, [active]);
+
+  const run = async (
+    provider: string,
+    pendingAction: "save" | "delete",
+    action: () => Promise<number>,
+    message: string,
+  ) => {
+    setPending({ provider, action: pendingAction });
     setNotice("");
     setActionError("");
     try {
@@ -47,7 +60,7 @@ export function ProviderCredentials({ providers, error, busy, onSave, onDelete }
     event.preventDefault();
     const secret = drafts[provider] ?? "";
     if (!secret || busy || pending) return;
-    void run(provider, () => onSave(provider, secret), "API key saved to the system vault");
+    void run(provider, "save", () => onSave(provider, secret), "API key saved to the system vault");
   };
 
   return (
@@ -96,7 +109,7 @@ export function ProviderCredentials({ providers, error, busy, onSave, onDelete }
                     disabled={busy || pending !== null || !(drafts[provider.name] ?? "")}
                     aria-label={`Save ${provider.name} credential`}
                   >
-                    {pending === provider.name ? "Saving…" : "Save"}
+                    {pending?.provider === provider.name && pending.action === "save" ? "Saving…" : "Save"}
                   </Button>
                   {provider.source === "keyring" && (
                     <Button
@@ -107,10 +120,15 @@ export function ProviderCredentials({ providers, error, busy, onSave, onDelete }
                       disabled={busy || pending !== null}
                       aria-label={`Delete ${provider.name} credential`}
                       onClick={() =>
-                        void run(provider.name, () => onDelete(provider.name), "API key deleted from the system vault")
+                        void run(
+                          provider.name,
+                          "delete",
+                          () => onDelete(provider.name),
+                          "API key deleted from the system vault",
+                        )
                       }
                     >
-                      Delete
+                      {pending?.provider === provider.name && pending.action === "delete" ? "Deleting…" : "Delete"}
                     </Button>
                   )}
                 </form>

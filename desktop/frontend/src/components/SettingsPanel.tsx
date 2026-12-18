@@ -59,6 +59,7 @@ export function SettingsPanel({
 
         <div className="max-h-[70vh] space-y-6 overflow-y-auto p-5 text-xs">
           <ProviderCredentials
+            active={open}
             providers={providerCredentials}
             error={providerCredentialError}
             busy={credentialsBusy}
