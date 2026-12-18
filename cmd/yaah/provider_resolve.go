@@ -417,16 +417,19 @@ func resolveProviderByName(pmap map[string]config.Provider, name string) agent.P
 	return nil
 }
 
-// resolveProviderAndName picks the best available provider from the config and
-// returns the name it actually resolved to in lockstep with the instance
-// (yaah-1614).
+// resolveProviderAndName resolves the provider the session will run on and
+// returns the name it resolved to in lockstep with the instance (yaah-1614):
+// the instance and its name come from one decision, so error envelopes label
+// the endpoint that actually served (or would have served) the request.
 //
-// The instance and its name must come from one decision. Resolved separately,
-// an unusable configured provider left the instance on the first usable entry
-// (alphabetically) while resolveProviderName kept reporting the configured
-// one, so every error envelope labelled a provider that never served the
-// request — undiagnosable precisely when the configured provider is the broken
-// one.
+// When the configured provider is usable it wins, exactly as configured. When
+// it is not — missing or unresolved credential — resolution does NOT silently
+// fall back to another entry. A fallback would send the configured model to an
+// endpoint that does not host it, or, worse, an embeddings-only local daemon
+// (the memory embedder's keyless endpoint) that answers the chat request with
+// a misleading "exceeds context size (2048)" 400. Instead the session fails
+// clearly, naming the entry the user must fix; the explicit agents.fallback
+// config remains the sanctioned runtime-fallback path.
 func resolveProviderAndName(cfg *config.Config) (agent.Provider, string) {
 	configured := resolveProviderName(cfg)
 	if p, ok := cfg.Providers[configured]; ok {
@@ -436,31 +439,10 @@ func resolveProviderAndName(cfg *config.Config) (agent.Provider, string) {
 		}
 	}
 
-	// Deterministic fallback: prefer the first provider by sorted name.
-	// Loud, not silent: the session is about to run on an endpoint the user
-	// did not ask for, so both names are logged — the configured one to fix,
-	// and the selected one that every later error label will carry.
-	names := make([]string, 0, len(cfg.Providers))
-	for name := range cfg.Providers {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		p := cfg.Providers[name]
-		if prov, usable := makeProvider(name, p); usable {
-			slog.Warn("configured provider is not usable (missing or unresolved credential?); falling back to the first usable provider",
-				"configured", configured, "selected", name)
-			warnPromptCachingNotOptedIn(cfg, name, prov)
-			return prov, name
-		}
-	}
-
-	// Last resort: a stub that explains the issue. The configured name is the
-	// one returned with it: nothing served the request, and that entry is what
-	// the user has to fix.
-	slog.Warn("no configured provider is usable; the session will run on a stub that explains how to fix it",
-		"configured", configured)
-	return &providers.NoProviderStub{}, configured
+	slog.Warn("configured provider is not usable; the session will fail clearly until it is fixed",
+		"configured", configured,
+		"hint", "set the provider's API key (the env var its config references) or fix ~/.yaah/config.yaml")
+	return &providers.NoProviderStub{Provider: configured}, configured
 }
 
 // makeModelLister adapts makeProvider to the providers.ModelLister
