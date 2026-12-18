@@ -2,10 +2,12 @@
   "id": "yaah-7dit",
   "title": "Desktop: secure provider credentials in Settings",
   "description": "Core productization follow-up to yaah-xtfe. Let desktop users store API keys in the OS credential vault for providers whose config uses api_key: ${ENV_VAR}; list only display-safe provider/credential status in Settings, save and delete secrets through DesktopBridge, and inject stored values into newly spawned ACP sidecars without writing them to config.yaml or returning them to React. Include service tests, frontend tests, docs, and restart behavior for running workspaces. Onboarding wizard remains separate.",
-  "status": "open",
+  "status": "in_progress",
   "priority": 2,
   "issue_type": "task",
+  "assignee": "greg",
   "created_at": "2026-12-18T00:54:19.846642000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-18T00:54:19.846642000Z"
+  "updated_at": "2026-12-18T00:54:27.089417000Z",
+  "started_at": "2026-12-18T00:54:27.089417000Z"
 }
