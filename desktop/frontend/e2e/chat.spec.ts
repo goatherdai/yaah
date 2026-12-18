@@ -665,6 +665,11 @@ test("closing a workspace closes its terminals", async ({ page }) => {
     sessions: [],
   });
   await openTool(page, "Terminal");
+  await expect
+    .poll(async () =>
+      page.evaluate(() => window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalCreate")),
+    )
+    .toBe(true);
   await page.getByLabel("Remove workspace old").click();
   await expect
     .poll(async () =>
