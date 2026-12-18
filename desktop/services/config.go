@@ -21,6 +21,10 @@ type MCPServerInfo struct {
 }
 
 type yaahConfigFile struct {
+	Providers map[string]struct {
+		Auth   string `yaml:"auth"`
+		APIKey string `yaml:"api_key"`
+	} `yaml:"providers"`
 	MCPServers map[string]struct {
 		Command   string   `yaml:"command"`
 		Args      []string `yaml:"args"`
@@ -42,18 +46,26 @@ func YaahConfigPath() (string, error) {
 	return filepath.Join(home, ".yaah", "config.yaml"), nil
 }
 
-// LoadMCPServers reads the MCP server entries from a yaah config file.
-// A missing file is not an error (returns an empty list).
-func LoadMCPServers(path string) ([]MCPServerInfo, error) {
+func loadYaahConfig(path string) (yaahConfigFile, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return []MCPServerInfo{}, nil
+		return yaahConfigFile{}, nil
 	}
 	if err != nil {
-		return nil, err
+		return yaahConfigFile{}, err
 	}
 	var cfg yaahConfigFile
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
+		return yaahConfigFile{}, err
+	}
+	return cfg, nil
+}
+
+// LoadMCPServers reads the MCP server entries from a yaah config file.
+// A missing file is not an error (returns an empty list).
+func LoadMCPServers(path string) ([]MCPServerInfo, error) {
+	cfg, err := loadYaahConfig(path)
+	if err != nil {
 		return nil, err
 	}
 	names := make([]string, 0, len(cfg.MCPServers))

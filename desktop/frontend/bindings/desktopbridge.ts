@@ -7,7 +7,7 @@
 import { Call } from "@wailsio/runtime";
 import type { ACPConfigOption, ACPWorkflowListResult } from "../src/types/acp";
 import type { WorkflowGraph } from "../src/lib/workflow-graph";
-import type { MCPServerInfo } from "../src/types/settings";
+import type { MCPServerInfo, ProviderCredentialInfo } from "../src/types/settings";
 import type {
   FileContent,
   FileList,
@@ -171,6 +171,18 @@ export function ReadWorkspaceFile(root: string, relPath: string): Promise<FileCo
 
 export function ListMCPServers(): Promise<MCPServerInfo[]> {
   return Call.ByName("main.DesktopBridge.ListMCPServers");
+}
+
+export function ListProviderCredentials(): Promise<ProviderCredentialInfo[]> {
+  return Call.ByName("main.DesktopBridge.ListProviderCredentials");
+}
+
+export function SetProviderCredential(provider: string, secret: string): Promise<number> {
+  return Call.ByName("main.DesktopBridge.SetProviderCredential", provider, secret);
+}
+
+export function DeleteProviderCredential(provider: string): Promise<number> {
+  return Call.ByName("main.DesktopBridge.DeleteProviderCredential", provider);
 }
 
 export function ListWorkflows(workspaceID: string, cwd: string): Promise<ACPWorkflowListResult> {

@@ -9,7 +9,9 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
+	"sync"
 
 	"github.com/goatherdai/yaah/desktop/services"
 	"github.com/goatherdai/yaah/internal/jsonrpc"
@@ -28,12 +30,14 @@ const eventPrefix = "yaah:stream:"
 // method; the frontend calls them as
 // Call.ByName("main.DesktopBridge.<Method>", ...).
 type DesktopBridge struct {
-	svc      *services.WorkspaceService
-	acp      *services.ACPClient
-	registry *services.WorkspaceRegistry
-	terms    *services.TerminalService
-	window   application.Window
-	ctx      context.Context
+	svc          *services.WorkspaceService
+	acp          *services.ACPClient
+	registry     *services.WorkspaceRegistry
+	terms        *services.TerminalService
+	credentials  *services.ProviderCredentialService
+	credentialMu sync.RWMutex
+	window       application.Window
+	ctx          context.Context
 }
 
 // ServiceStartup captures the application context; sidecar lifetimes are
@@ -166,6 +170,8 @@ func (b *DesktopBridge) SessionPrompt(workspaceID, sessionID, text string) (serv
 	if b.ctx == nil {
 		return services.PromptResult{}, errNotStarted
 	}
+	b.credentialMu.RLock()
+	defer b.credentialMu.RUnlock()
 	return b.acp.SessionPrompt(b.ctx, workspaceID, sessionID, text)
 }
 
@@ -347,6 +353,76 @@ func (b *DesktopBridge) ListMCPServers() ([]services.MCPServerInfo, error) {
 	return services.LoadMCPServers(path)
 }
 
+// ListProviderCredentials returns display-safe provider credential status.
+func (b *DesktopBridge) ListProviderCredentials() ([]services.ProviderCredentialInfo, error) {
+	if b.credentials == nil {
+		return nil, errNotStarted
+	}
+	return b.credentials.List()
+}
+
+func restartRunningWorkspaces(
+	workspaces []services.Workspace,
+	running func(string) bool,
+	stop func(string) error,
+	open func(services.Workspace) error,
+) (int, error) {
+	var stopped []services.Workspace
+	var errs []error
+	for _, workspace := range workspaces {
+		if !running(workspace.ID) {
+			continue
+		}
+		if err := stop(workspace.ID); err != nil {
+			errs = append(errs, fmt.Errorf("stop workspace %q: %w", workspace.ID, err))
+		}
+		stopped = append(stopped, workspace)
+	}
+	restarted := 0
+	for _, workspace := range stopped {
+		if err := open(workspace); err != nil {
+			errs = append(errs, fmt.Errorf("restart workspace %q: %w", workspace.ID, err))
+			continue
+		}
+		restarted++
+	}
+	return restarted, errors.Join(errs...)
+}
+
+func (b *DesktopBridge) restartRunningWorkspaces() (int, error) {
+	return restartRunningWorkspaces(b.registry.List(), b.svc.Running, b.svc.Stop, func(workspace services.Workspace) error {
+		return b.OpenWorkspace(workspace.ID, workspace.Path)
+	})
+}
+
+func (b *DesktopBridge) mutateProviderCredential(action func() error, verb string) (int, error) {
+	if b.ctx == nil || b.credentials == nil {
+		return 0, errNotStarted
+	}
+	b.credentialMu.Lock()
+	defer b.credentialMu.Unlock()
+	if err := action(); err != nil {
+		return 0, err
+	}
+	restarted, err := b.restartRunningWorkspaces()
+	if err != nil {
+		return restarted, fmt.Errorf("credential %s, but workspace restart failed: %w", verb, err)
+	}
+	return restarted, nil
+}
+
+func (b *DesktopBridge) SetProviderCredential(provider, secret string) (int, error) {
+	return b.mutateProviderCredential(func() error {
+		return b.credentials.Set(provider, secret)
+	}, "saved")
+}
+
+func (b *DesktopBridge) DeleteProviderCredential(provider string) (int, error) {
+	return b.mutateProviderCredential(func() error {
+		return b.credentials.Delete(provider)
+	}, "deleted")
+}
+
 func (b *DesktopBridge) ListWorkflows(workspaceID, cwd string) (services.WorkflowListResult, error) {
 	if b.ctx == nil {
 		return services.WorkflowListResult{}, errNotStarted
@@ -390,6 +466,12 @@ func main() {
 	if err != nil {
 		log.Fatalf("workspace registry: %v", err)
 	}
+	configPath, err := services.YaahConfigPath()
+	if err != nil {
+		log.Fatalf("yaah config path: %v", err)
+	}
+	credentials := services.NewProviderCredentialService(configPath, nil)
+	svc.SetEnvironmentResolver(credentials.Environment)
 	terms := services.NewTerminalService(
 		func(id, data string) {
 			if app != nil {
@@ -403,10 +485,11 @@ func main() {
 		},
 	)
 	bridge := &DesktopBridge{
-		svc:      svc,
-		acp:      services.NewACPClient(svc),
-		registry: registry,
-		terms:    terms,
+		svc:         svc,
+		acp:         services.NewACPClient(svc),
+		registry:    registry,
+		terms:       terms,
+		credentials: credentials,
 	}
 
 	app = application.New(application.Options{

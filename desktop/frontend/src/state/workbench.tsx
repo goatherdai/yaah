@@ -12,7 +12,9 @@ import {
 } from "react";
 import {
   AddWorkspace,
+  DeleteProviderCredential,
   ListMCPServers,
+  ListProviderCredentials,
   ListWorkflows,
   ListWorkspaces,
   OpenWorkspace,
@@ -30,11 +32,12 @@ import {
   SessionPrompt,
   SessionSteer,
   SetConfigOption,
+  SetProviderCredential,
 } from "../../bindings/desktopbridge";
 import type { ACPAvailableCommand, ACPConfigOption, ACPWorkflowInfo } from "../types/acp";
 import type { SessionSummary } from "../types/session";
 import type { WorkspaceInfo } from "../types/workspace";
-import type { MCPServerInfo } from "../types/settings";
+import type { MCPServerInfo, ProviderCredentialInfo } from "../types/settings";
 import type { ConversationState } from "../lib/conversation/reducer";
 import { conversationFor, initialWorkbenchSessions, workbenchSessionsReducer } from "../lib/workbench-sessions";
 import {
@@ -89,6 +92,8 @@ interface WorkbenchValue {
   workflows: ACPWorkflowInfo[];
   mcpServers: MCPServerInfo[];
   mcpError: string;
+  providerCredentials: ProviderCredentialInfo[];
+  providerCredentialError: string;
   error: string;
   panelScope: string;
   panelLayout: PanelLayout;
@@ -113,6 +118,8 @@ interface ActionsValue {
   answerElicitation: (answer: string) => Promise<void>;
   cancelElicitation: () => Promise<void>;
   changeConfig: (configId: string, value: string) => Promise<void>;
+  saveProviderCredential: (provider: string, secret: string) => Promise<number>;
+  deleteProviderCredential: (provider: string) => Promise<number>;
   compactContext: () => Promise<void>;
   submitTextPrompt: (mode: TextPromptMode, text: string) => Promise<void>;
   applySessionMeta: (sessionId: string, patch: Partial<SessionMeta>) => void;
@@ -187,10 +194,13 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [panelLayouts, setPanelLayouts] = useState<PanelLayoutMap>(() => loadPanelLayouts());
   const [mcpServers, setMcpServers] = useState<MCPServerInfo[]>([]);
   const [mcpError, setMcpError] = useState("");
+  const [providerCredentials, setProviderCredentials] = useState<ProviderCredentialInfo[]>([]);
+  const [providerCredentialError, setProviderCredentialError] = useState("");
   const [error, setError] = useState("");
   const [overlays, setOverlays] = useState<Overlays>(CLOSED_OVERLAYS);
   const [draft, setDraft] = useState("");
   const overlayTrigger = useRef<HTMLElement | null>(null);
+  const invalidatedSessions = useRef(new Set<string>());
   const overlayOpen = Boolean(overlays.palette || overlays.workflows || overlays.settings || overlays.textPrompt);
 
   const activeWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? null;
@@ -251,6 +261,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     if (!overlays.settings && panelLayout.activePanel !== "info") return;
     let cancelled = false;
     setMcpError("");
+    setProviderCredentialError("");
     void ListMCPServers()
       .then((servers) => {
         if (!cancelled) setMcpServers(servers ?? []);
@@ -258,10 +269,47 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       .catch((e) => {
         if (!cancelled) setMcpError(String(e));
       });
+    void ListProviderCredentials()
+      .then((providers) => {
+        if (!cancelled) setProviderCredentials(providers ?? []);
+      })
+      .catch((e) => {
+        if (!cancelled) setProviderCredentialError(String(e));
+      });
     return () => {
       cancelled = true;
     };
   }, [overlays.settings, panelLayout.activePanel]);
+
+  const mutateProviderCredential = useCallback(async (mutation: () => Promise<number>) => {
+    const restarted = await mutation();
+    for (const sessionId of Object.keys(latest.current.sessionsState.conversations)) {
+      invalidatedSessions.current.add(sessionId);
+    }
+    const providers = await ListProviderCredentials();
+    setProviderCredentials(providers ?? []);
+    const workspace = latest.current.activeWorkspace;
+    const sessionId = latest.current.sessionsState.activeSessionId;
+    if (workspace && sessionId && invalidatedSessions.current.has(sessionId)) {
+      dispatch({ type: "conversation_reset", sessionId });
+      const result = await SessionLoad(workspace.id, sessionId, workspace.path);
+      invalidatedSessions.current.delete(sessionId);
+      if (result.configOptions) {
+        dispatch({ type: "config_options", sessionId, options: result.configOptions });
+      }
+    }
+    return restarted;
+  }, []);
+
+  const saveProviderCredential = useCallback(
+    (provider: string, secret: string) => mutateProviderCredential(() => SetProviderCredential(provider, secret)),
+    [mutateProviderCredential],
+  );
+
+  const deleteProviderCredential = useCallback(
+    (provider: string) => mutateProviderCredential(() => DeleteProviderCredential(provider)),
+    [mutateProviderCredential],
+  );
 
   const refreshSessions = useCallback(async (workspace: WorkspaceInfo) => {
     const result = await SessionList(workspace.id, workspace.path, "");
@@ -342,11 +390,13 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "activate", sessionId });
     // A session already loaded in this workspace keeps its live state so
     // switching back mid-turn neither loses events nor trips session/load's
-    // busy rejection while a prompt is in flight.
-    if (latest.current.sessionsState.conversations[sessionId]) return;
+    // busy rejection while a prompt is in flight. Credential changes restart
+    // the sidecar, so those sessions must be attached again once.
+    if (latest.current.sessionsState.conversations[sessionId] && !invalidatedSessions.current.has(sessionId)) return;
     dispatch({ type: "conversation_reset", sessionId });
     try {
       const result = await SessionLoad(workspace.id, sessionId, workspace.path);
+      invalidatedSessions.current.delete(sessionId);
       if (result.configOptions) {
         dispatch({ type: "config_options", sessionId, options: result.configOptions });
       }
@@ -521,6 +571,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       answerElicitation,
       cancelElicitation,
       changeConfig,
+      saveProviderCredential,
+      deleteProviderCredential,
       compactContext,
       submitTextPrompt,
       applySessionMeta,
@@ -565,6 +617,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       answerElicitation,
       cancelElicitation,
       changeConfig,
+      saveProviderCredential,
+      deleteProviderCredential,
       compactContext,
       submitTextPrompt,
       applySessionMeta,
@@ -591,6 +645,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       workflows,
       mcpServers,
       mcpError,
+      providerCredentials,
+      providerCredentialError,
       error,
       panelScope,
       panelLayout,
@@ -609,6 +665,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       workflows,
       mcpServers,
       mcpError,
+      providerCredentials,
+      providerCredentialError,
       error,
       panelScope,
       panelLayout,

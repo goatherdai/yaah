@@ -1,7 +1,8 @@
 import { Button, Dialog, Select } from "@radix-ui/themes";
 import type { ACPConfigOption } from "../types/acp";
-import type { MCPServerInfo } from "../types/settings";
+import type { MCPServerInfo, ProviderCredentialInfo } from "../types/settings";
 import type { WorkspaceInfo } from "../types/workspace";
+import { ProviderCredentials } from "./ProviderCredentials";
 
 const SHORTCUTS = [
   { keys: "⌘K / Ctrl+K", action: "Open command palette" },
@@ -19,6 +20,11 @@ export interface SettingsPanelProps {
   configOptions: ACPConfigOption[];
   mcpServers: MCPServerInfo[];
   mcpError: string;
+  providerCredentials: ProviderCredentialInfo[];
+  providerCredentialError: string;
+  credentialsBusy: boolean;
+  onSaveProviderCredential: (provider: string, secret: string) => Promise<number>;
+  onDeleteProviderCredential: (provider: string) => Promise<number>;
   onConfigChange: (configId: string, value: string) => void;
   onClose: () => void;
 }
@@ -31,6 +37,11 @@ export function SettingsPanel({
   configOptions,
   mcpServers,
   mcpError,
+  providerCredentials,
+  providerCredentialError,
+  credentialsBusy,
+  onSaveProviderCredential,
+  onDeleteProviderCredential,
   onConfigChange,
   onClose,
 }: SettingsPanelProps) {
@@ -47,6 +58,15 @@ export function SettingsPanel({
         </div>
 
         <div className="max-h-[70vh] space-y-6 overflow-y-auto p-5 text-xs">
+          <ProviderCredentials
+            active={open}
+            providers={providerCredentials}
+            error={providerCredentialError}
+            busy={credentialsBusy}
+            onSave={onSaveProviderCredential}
+            onDelete={onDeleteProviderCredential}
+          />
+
           <section>
             <h3 className="section-label mb-2.5">Session</h3>
             {!hasSession ? (

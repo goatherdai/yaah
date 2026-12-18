@@ -1,12 +1,50 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"reflect"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/goatherdai/yaah/desktop/services"
 )
+
+func TestRestartRunningWorkspaces(t *testing.T) {
+	workspaces := []services.Workspace{{ID: "ws-a"}, {ID: "ws-b"}, {ID: "ws-idle"}}
+	var stopped, opened []string
+	restarted, err := restartRunningWorkspaces(
+		workspaces,
+		func(id string) bool { return id != "ws-idle" },
+		func(id string) error {
+			stopped = append(stopped, id)
+			if id == "ws-a" {
+				return errors.New("stop failed")
+			}
+			return nil
+		},
+		func(workspace services.Workspace) error {
+			opened = append(opened, workspace.ID)
+			if workspace.ID == "ws-b" {
+				return errors.New("open failed")
+			}
+			return nil
+		},
+	)
+	if restarted != 1 {
+		t.Fatalf("restarted = %d, want 1", restarted)
+	}
+	if !reflect.DeepEqual(stopped, []string{"ws-a", "ws-b"}) {
+		t.Fatalf("stopped = %v", stopped)
+	}
+	if !reflect.DeepEqual(opened, []string{"ws-a", "ws-b"}) {
+		t.Fatalf("opened = %v", opened)
+	}
+	if err == nil || !strings.Contains(err.Error(), "stop failed") || !strings.Contains(err.Error(), "open failed") {
+		t.Fatalf("error = %v, want both lifecycle failures", err)
+	}
+}
 
 // TestDesktopBridgeBindingContract guards the hand-written TS bindings.
 // Until the wails3 generator is available, a bridge method can drift from

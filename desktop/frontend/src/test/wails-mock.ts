@@ -1,3 +1,5 @@
+import type { ProviderCredentialInfo } from "../types/settings";
+
 // Browser test double for @wailsio/runtime, aliased in Vite's test mode.
 // E2E tests seed window.__yaahSeed before page load; the mock installs the
 // default DesktopBridge handlers so the app sees a working bridge on mount.
@@ -10,6 +12,7 @@ interface SeedOptions {
   workspaces?: Array<{ id: string; name: string; path: string }>;
   workflows?: Array<{ name: string; path: string }>;
   mcpServers?: Array<{ name: string; transport: string; command?: string; args?: string[]; url?: string }>;
+  providerCredentials?: ProviderCredentialInfo[];
   gitStatus?: unknown;
   gitDiff?: string;
   gitLog?: unknown[];
@@ -64,6 +67,7 @@ declare global {
 function installDefaultHandlers(seed: SeedOptions) {
   let workspaces = [...(seed.workspaces ?? [])];
   let sessions = [...(seed.sessions ?? [])];
+  let providerCredentials = [...(seed.providerCredentials ?? [])];
   (window as unknown as { __promptResolvers: unknown[] }).__promptResolvers = [];
   methods.set("main.DesktopBridge.ListWorkspaces", async () => workspaces);
   methods.set("main.DesktopBridge.AddWorkspace", async (dir) => {
@@ -78,6 +82,19 @@ function installDefaultHandlers(seed: SeedOptions) {
   methods.set("main.DesktopBridge.PickWorkspaceDirectory", async () => seed.pickDir ?? "/mock/workspace");
   methods.set("main.DesktopBridge.ListWorkflows", async () => ({ workflows: seed.workflows ?? [] }));
   methods.set("main.DesktopBridge.ListMCPServers", async () => seed.mcpServers ?? []);
+  methods.set("main.DesktopBridge.ListProviderCredentials", async () => providerCredentials);
+  methods.set("main.DesktopBridge.SetProviderCredential", async (provider) => {
+    providerCredentials = providerCredentials.map((candidate) =>
+      candidate.name === provider ? { ...candidate, source: "keyring" as const, configured: true } : candidate,
+    );
+    return workspaces.length > 0 ? 1 : 0;
+  });
+  methods.set("main.DesktopBridge.DeleteProviderCredential", async (provider) => {
+    providerCredentials = providerCredentials.map((candidate) =>
+      candidate.name === provider ? { ...candidate, source: "missing" as const, configured: false } : candidate,
+    );
+    return workspaces.length > 0 ? 1 : 0;
+  });
   methods.set("main.DesktopBridge.OpenExternalURL", async () => undefined);
   methods.set("main.DesktopBridge.ListStoredSessions", async () => seed.storedSessions ?? []);
   methods.set("main.DesktopBridge.StoredSessionMessages", async () => seed.storedMessages ?? []);

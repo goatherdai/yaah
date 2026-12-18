@@ -100,6 +100,24 @@ YAAH_BIN=/path/to/yaah go run -tags gtk3 .
 `ResolveYaahBinary` finds the engine via `YAAH_BIN`, then `PATH`, then a
 binary shipped beside the app.
 
+## Provider credentials
+
+Settings can save and delete API keys for providers whose `config.yaml` entry
+uses exactly `api_key: ${ENV_VAR}`. Keys live in the macOS Keychain, Windows
+Credential Manager, or the Linux Secret Service through
+`github.com/zalando/go-keyring`; the standard library has no cross-platform
+credential-vault API. The vault account is the environment variable name, so
+providers that reference the same variable share one entry.
+
+The bridge returns only provider names, variable names, and credential status
+to React. Stored values are injected into each newly spawned ACP sidecar's
+environment, replacing any inherited entry with the same name. They are not
+written to `config.yaml`, set process-wide, returned by the bridge, or copied
+into terminal processes. Saving or deleting a key waits for active prompts,
+restarts running sidecars, and reloads the current frontend session. OAuth
+providers continue to use `yaah login`; literal keys remain in `config.yaml`
+and are read-only in Settings.
+
 ## Bindings note
 
 `frontend/bindings/desktopbridge.ts` is hand-written against
