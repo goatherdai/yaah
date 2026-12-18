@@ -49,9 +49,29 @@ export function BrowserPanel() {
   return (
     <div className="flex h-full flex-col overflow-hidden text-xs">
       <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-1.5 border-b border-slate-800/80 bg-slate-900/35 px-2 py-1.5">
-        <Button size="1" variant="soft" color="gray" aria-label="Back" disabled={index <= 0} onClick={back}><Icon name="chevron-left" size={14} /></Button>
-        <Button size="1" variant="soft" color="gray" aria-label="Forward" disabled={index < 0 || index >= history.length - 1} onClick={forward}><Icon name="chevron-right" size={14} /></Button>
-        <Button size="1" variant="soft" color="gray" aria-label="Reload page" disabled={!current} onClick={() => setReloadKey((k) => k + 1)}><Icon name="reload" size={14} /></Button>
+        <Button size="1" variant="soft" color="gray" aria-label="Back" disabled={index <= 0} onClick={back}>
+          <Icon name="chevron-left" size={14} />
+        </Button>
+        <Button
+          size="1"
+          variant="soft"
+          color="gray"
+          aria-label="Forward"
+          disabled={index < 0 || index >= history.length - 1}
+          onClick={forward}
+        >
+          <Icon name="chevron-right" size={14} />
+        </Button>
+        <Button
+          size="1"
+          variant="soft"
+          color="gray"
+          aria-label="Reload page"
+          disabled={!current}
+          onClick={() => setReloadKey((k) => k + 1)}
+        >
+          <Icon name="reload" size={14} />
+        </Button>
         <TextField.Root
           size="1"
           aria-label="Browser URL"
@@ -66,8 +86,19 @@ export function BrowserPanel() {
             }
           }}
         />
-        <Button size="1" aria-label="Go" onClick={go}>Go</Button>
-        <Button size="1" variant="soft" color="gray" aria-label="Open in system browser" disabled={!current} onClick={() => void openExternal()}><Icon name="external-link" size={14} /></Button>
+        <Button size="1" aria-label="Go" onClick={go}>
+          Go
+        </Button>
+        <Button
+          size="1"
+          variant="soft"
+          color="gray"
+          aria-label="Open in system browser"
+          disabled={!current}
+          onClick={() => void openExternal()}
+        >
+          <Icon name="external-link" size={14} />
+        </Button>
       </div>
 
       {error && <p className="border-b border-rose-500/30 bg-rose-500/10 px-2 py-1 text-rose-300">{error}</p>}
@@ -83,10 +114,14 @@ export function BrowserPanel() {
             referrerPolicy="no-referrer"
           />
         ) : (
-          <div className="flex h-full items-center justify-center p-4 text-center text-slate-600">Enter a URL or search term to preview a page.</div>
+          <div className="flex h-full items-center justify-center p-4 text-center text-slate-600">
+            Enter a URL or search term to preview a page.
+          </div>
         )}
       </div>
-      <p className="border-t border-slate-800 px-2 py-1 text-[10px] text-slate-600">Some sites block embedding; open in your browser to view.</p>
+      <p className="border-t border-slate-800 px-2 py-1 text-[10px] text-slate-600">
+        Some sites block embedding; open in your browser to view.
+      </p>
     </div>
   );
 }

@@ -9,9 +9,7 @@ export default defineConfig(({ mode }) => ({
     mode === "test"
       ? {
           alias: {
-            "@wailsio/runtime": fileURLToPath(
-              new URL("./src/test/wails-mock.ts", import.meta.url),
-            ),
+            "@wailsio/runtime": fileURLToPath(new URL("./src/test/wails-mock.ts", import.meta.url)),
           },
         }
       : undefined,

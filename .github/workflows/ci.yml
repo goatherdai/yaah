@@ -91,6 +91,12 @@ jobs:
           npm ci
           npm run build
 
+      - name: frontend lint and format
+        working-directory: desktop/frontend
+        run: |
+          npm run lint
+          npm run format:check
+
       - name: frontend unit tests
         working-directory: desktop/frontend
         run: npm run test:ui

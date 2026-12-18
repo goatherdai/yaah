@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Dialog, TextField } from "@radix-ui/themes";
 import type { ACPAvailableCommand } from "../types/acp";
+import { useListNavigation } from "../hooks/use-list-navigation";
 
 export interface PaletteCommand {
   id: string;
@@ -17,6 +18,11 @@ export interface CommandPaletteProps {
   onClose: () => void;
 }
 
+const OPTION_CLASS =
+  "flex w-full items-baseline gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-slate-300 transition-colors";
+const ACTIVE_CLASS = "bg-slate-800 text-slate-100";
+const IDLE_CLASS = "hover:bg-slate-800/80 hover:text-slate-100";
+
 /** Search state is local: typing in the palette filters it, nothing else. */
 export function CommandPalette({ open, commands, skills, onSelectSkill, onClose }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
@@ -25,18 +31,23 @@ export function CommandPalette({ open, commands, skills, onSelectSkill, onClose 
   useEffect(() => {
     if (open) setQuery("");
   }, [open]);
+
   const q = query.trim().toLowerCase();
   const visibleCommands = commands.filter(
-    (command) =>
-      !q ||
-      command.title.toLowerCase().includes(q) ||
-      (command.hint ?? "").toLowerCase().includes(q),
+    (command) => !q || command.title.toLowerCase().includes(q) || (command.hint ?? "").toLowerCase().includes(q),
   );
   const visibleSkills = skills.filter(
-    (skill) =>
-      !q ||
-      skill.name.toLowerCase().includes(q) ||
-      (skill.description ?? "").toLowerCase().includes(q),
+    (skill) => !q || skill.name.toLowerCase().includes(q) || (skill.description ?? "").toLowerCase().includes(q),
+  );
+
+  const optionCount = visibleCommands.length + visibleSkills.length;
+  const nav = useListNavigation(
+    optionCount,
+    (index) => {
+      if (index < visibleCommands.length) visibleCommands[index].onSelect();
+      else onSelectSkill(visibleSkills[index - visibleCommands.length]);
+    },
+    "palette",
   );
 
   return (
@@ -45,20 +56,35 @@ export function CommandPalette({ open, commands, skills, onSelectSkill, onClose 
         <TextField.Root
           autoFocus
           size="2"
+          role="combobox"
           aria-label="palette search"
+          aria-expanded
+          aria-controls="palette-list"
+          aria-autocomplete="list"
+          aria-activedescendant={optionCount > 0 ? nav.activeOptionId : undefined}
           placeholder="Search commands and skills…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={nav.onKeyDown}
         />
-        <div className="mt-2 max-h-80 space-y-3 overflow-y-auto">
+        <div
+          id="palette-list"
+          role="listbox"
+          aria-label="Commands and skills"
+          className="mt-2 max-h-80 space-y-3 overflow-y-auto"
+        >
           {visibleCommands.length > 0 && (
-            <div>
+            <div role="group" aria-label="Commands">
               <div className="section-label px-1.5 pb-1.5 pt-1">Commands</div>
               <div className="space-y-1">
-                {visibleCommands.map((command) => (
+                {visibleCommands.map((command, index) => (
                   <button
                     key={command.id}
-                    className="flex w-full items-baseline gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-slate-300 transition-colors hover:bg-slate-800/80 hover:text-slate-100 focus:bg-slate-800 focus:outline-none"
+                    id={nav.optionId(index)}
+                    role="option"
+                    aria-selected={index === nav.activeIndex}
+                    className={`${OPTION_CLASS} ${index === nav.activeIndex ? ACTIVE_CLASS : IDLE_CLASS}`}
+                    onMouseEnter={() => nav.setActive(index)}
                     onClick={command.onSelect}
                   >
                     <span className="flex-1 truncate">{command.title}</span>
@@ -69,25 +95,30 @@ export function CommandPalette({ open, commands, skills, onSelectSkill, onClose 
             </div>
           )}
           {visibleSkills.length > 0 && (
-            <div>
+            <div role="group" aria-label="Skills">
               <div className="section-label px-1.5 pb-1.5 pt-1">Skills</div>
               <div className="space-y-1">
-                {visibleSkills.map((skill) => (
-                  <button
-                    key={skill.name}
-                    className="flex w-full items-baseline gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-slate-300 transition-colors hover:bg-slate-800/80 hover:text-slate-100 focus:bg-slate-800 focus:outline-none"
-                    onClick={() => onSelectSkill(skill)}
-                  >
-                    <span className="font-mono text-sky-300">/{skill.name}</span>
-                    <span className="min-w-0 flex-1 truncate text-slate-500">{skill.description}</span>
-                  </button>
-                ))}
+                {visibleSkills.map((skill, offset) => {
+                  const index = visibleCommands.length + offset;
+                  return (
+                    <button
+                      key={skill.name}
+                      id={nav.optionId(index)}
+                      role="option"
+                      aria-selected={index === nav.activeIndex}
+                      className={`${OPTION_CLASS} ${index === nav.activeIndex ? ACTIVE_CLASS : IDLE_CLASS}`}
+                      onMouseEnter={() => nav.setActive(index)}
+                      onClick={() => onSelectSkill(skill)}
+                    >
+                      <span className="font-mono text-sky-300">/{skill.name}</span>
+                      <span className="min-w-0 flex-1 truncate text-slate-500">{skill.description}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
-          {visibleCommands.length === 0 && visibleSkills.length === 0 && (
-            <p className="px-1 py-2 text-xs text-slate-500">No matching commands or skills.</p>
-          )}
+          {optionCount === 0 && <p className="px-1 py-2 text-xs text-slate-500">No matching commands or skills.</p>}
         </div>
       </Dialog.Content>
     </Dialog.Root>

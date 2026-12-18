@@ -36,11 +36,7 @@ const KNOWN_SESSION_UPDATES = new Set([
 ]);
 
 export function isKnownSessionUpdate(value: unknown): value is ACPSessionUpdate {
-  return (
-    isRecord(value) &&
-    typeof value.sessionUpdate === "string" &&
-    KNOWN_SESSION_UPDATES.has(value.sessionUpdate)
-  );
+  return isRecord(value) && typeof value.sessionUpdate === "string" && KNOWN_SESSION_UPDATES.has(value.sessionUpdate);
 }
 
 // Decode at the boundary: known variants narrow into ACPSessionUpdate,

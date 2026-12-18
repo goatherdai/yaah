@@ -12,16 +12,8 @@ import { WorkflowPicker } from "./WorkflowPicker";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 
 export function Shell() {
-  const {
-    workspaces,
-    activeWorkspace,
-    activeWorkspaceId,
-    activeSessionId,
-    workflows,
-    mcpServers,
-    mcpError,
-    overlays,
-  } = useWorkbench();
+  const { workspaces, activeWorkspace, activeWorkspaceId, activeSessionId, workflows, mcpServers, mcpError, overlays } =
+    useWorkbench();
   const { conversation, busy } = useConversation();
   const actions = useActions();
 
@@ -100,14 +92,7 @@ export function Shell() {
           onSelect: run(() => void actions.activateWorkspace(workspace)),
         })),
     ];
-  }, [
-    actions,
-    activeWorkspace,
-    activeSessionId,
-    activeWorkspaceId,
-    busy,
-    workspaces,
-  ]);
+  }, [actions, activeWorkspace, activeSessionId, activeWorkspaceId, busy, workspaces]);
 
   return (
     <div className="flex h-screen overflow-hidden bg-canvas text-slate-200 antialiased">

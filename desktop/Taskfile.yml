@@ -34,9 +34,17 @@ tasks:
     cmds:
       - npm run test:ui
 
+  lint:ui:
+    desc: Frontend lint and format check
+    dir: frontend
+    cmds:
+      - npm run lint
+      - npm run format:check
+
   lint:
     desc: Formatting, vet, and frontend type-check/build
     cmds:
+      - task: lint:ui
       - task: build:frontend
       - |
         out=$(gofmt -l .)

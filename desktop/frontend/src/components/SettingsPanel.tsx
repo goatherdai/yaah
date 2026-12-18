@@ -58,11 +58,17 @@ export function SettingsPanel({
                 {configOptions.map((option) => (
                   <label key={option.id} className="flex items-center gap-2 text-slate-300">
                     <span>{option.name}</span>
-                    <Select.Root size="1" value={option.currentValue ?? ""} onValueChange={(value) => onConfigChange(option.id, value)}>
+                    <Select.Root
+                      size="1"
+                      value={option.currentValue ?? ""}
+                      onValueChange={(value) => onConfigChange(option.id, value)}
+                    >
                       <Select.Trigger variant="surface" aria-label={option.name} placeholder="Not set" />
                       <Select.Content position="popper">
                         {(option.options ?? []).map((choice) => (
-                          <Select.Item key={choice.value} value={choice.value}>{choice.name}</Select.Item>
+                          <Select.Item key={choice.value} value={choice.value}>
+                            {choice.name}
+                          </Select.Item>
                         ))}
                       </Select.Content>
                     </Select.Root>
@@ -81,8 +87,12 @@ export function SettingsPanel({
                 {workspaces.map((ws) => (
                   <li key={ws.id} className="flex items-baseline gap-2">
                     <span className="font-medium text-slate-200">{ws.name}</span>
-                    {ws.id === activeWorkspace?.id && <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">active</span>}
-                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-500" title={ws.path}>{ws.path}</span>
+                    {ws.id === activeWorkspace?.id && (
+                      <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">active</span>
+                    )}
+                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-500" title={ws.path}>
+                      {ws.path}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -101,10 +111,12 @@ export function SettingsPanel({
                   <li key={server.name} className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-3">
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-slate-200">{server.name}</span>
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">{server.transport || "unknown"}</span>
+                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
+                        {server.transport || "unknown"}
+                      </span>
                     </div>
                     <div className="mt-1 truncate font-mono text-[11px] text-slate-500">
-                      {server.command ? [server.command, ...(server.args ?? [])].join(" ") : server.url ?? ""}
+                      {server.command ? [server.command, ...(server.args ?? [])].join(" ") : (server.url ?? "")}
                     </div>
                   </li>
                 ))}
@@ -118,7 +130,9 @@ export function SettingsPanel({
               {SHORTCUTS.map((shortcut) => (
                 <li key={shortcut.keys} className="flex items-center justify-between gap-4">
                   <span className="text-slate-400">{shortcut.action}</span>
-                  <kbd className="rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">{shortcut.keys}</kbd>
+                  <kbd className="rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                    {shortcut.keys}
+                  </kbd>
                 </li>
               ))}
             </ul>

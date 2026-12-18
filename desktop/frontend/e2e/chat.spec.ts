@@ -239,9 +239,7 @@ test("switches between workspaces and removes one", async ({ page }) => {
   await expect
     .poll(async () =>
       page.evaluate(() =>
-        window.__yaahTest!.calls
-          .filter((c) => c.method === "main.DesktopBridge.OpenWorkspace")
-          .map((c) => c.args),
+        window.__yaahTest!.calls.filter((c) => c.method === "main.DesktopBridge.OpenWorkspace").map((c) => c.args),
       ),
     )
     .toEqual([
@@ -364,9 +362,7 @@ test("command palette lists app commands and skills and runs compact/steer", asy
       sessionId: "sess-a",
       update: {
         sessionUpdate: "available_commands_update",
-        availableCommands: [
-          { name: "skill-one", description: "Does one", input: { hint: "query" } },
-        ],
+        availableCommands: [{ name: "skill-one", description: "Does one", input: { hint: "query" } }],
       },
     });
   });
@@ -374,18 +370,18 @@ test("command palette lists app commands and skills and runs compact/steer", asy
   await page.getByLabel("Open command palette").click();
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await expect(page.getByLabel("palette search")).toBeVisible();
-  await expect(palette.getByRole("button", { name: "New session" })).toBeVisible();
-  await expect(palette.getByRole("button", { name: /Compact context/ })).toBeVisible();
+  await expect(palette.getByRole("option", { name: "New session" })).toBeVisible();
+  await expect(palette.getByRole("option", { name: /Compact context/ })).toBeVisible();
   await expect(page.getByText("/skill-one")).toBeVisible();
   await expect(palette.getByText("Workflows")).toHaveCount(0);
 
   await page.getByLabel("palette search").fill("skill");
-  await page.getByRole("button", { name: /skill-one/ }).click();
+  await page.getByRole("option", { name: /skill-one/ }).click();
   await expect(page.locator("textarea")).toHaveValue("/skill-one ");
 
   await page.getByLabel("Open command palette").click();
   await page.getByLabel("palette search").fill("compact");
-  await palette.getByRole("button", { name: /Compact context/ }).click();
+  await palette.getByRole("option", { name: /Compact context/ }).click();
   const compactCall = await page.evaluate(() =>
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SessionCompact"),
   );
@@ -395,7 +391,7 @@ test("command palette lists app commands and skills and runs compact/steer", asy
   await page.locator("textarea").press("Enter");
   await page.getByLabel("Open command palette").click();
   await page.getByLabel("palette search").fill("steer");
-  await palette.getByRole("button", { name: /Steer current turn/ }).click();
+  await palette.getByRole("option", { name: /Steer current turn/ }).click();
   const steerDialog = page.getByRole("dialog", { name: "Steer current turn" });
   await steerDialog.getByLabel("prompt text").fill("focus on tests");
   await steerDialog.getByRole("button", { name: "Submit" }).click();
@@ -429,7 +425,7 @@ test("workflow picker lists workflows and inserts a run prompt", async ({ page }
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("review", { exact: true })).toBeVisible();
   await dialog.getByLabel("workflow search").fill("rev");
-  await dialog.getByRole("button", { name: /review/ }).click();
+  await dialog.getByRole("option", { name: /review/ }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator("textarea")).toHaveValue('Run the workflow "review".');
 });
@@ -490,9 +486,7 @@ test("terminal panel creates a pty, forwards input, and closes it", async ({ pag
   await expect(page.getByTestId("terminal")).toBeVisible();
   await expect
     .poll(async () =>
-      page.evaluate(() =>
-        window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalCreate"),
-      ),
+      page.evaluate(() => window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalCreate")),
     )
     .toBe(true);
   const createCall = await page.evaluate(() =>
@@ -505,8 +499,8 @@ test("terminal panel creates a pty, forwards input, and closes it", async ({ pag
   await expect
     .poll(async () =>
       page.evaluate(() => {
-        const typed = window.__yaahTest!.calls
-          .filter((c) => c.method === "main.DesktopBridge.TerminalWrite")
+        const typed = window
+          .__yaahTest!.calls.filter((c) => c.method === "main.DesktopBridge.TerminalWrite")
           .map((c) => String(c.args[1]))
           .join("");
         return typed.includes("echo hi");
@@ -517,9 +511,7 @@ test("terminal panel creates a pty, forwards input, and closes it", async ({ pag
   await page.getByLabel("Close info pane").click();
   await expect
     .poll(async () =>
-      page.evaluate(() =>
-        window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalClose"),
-      ),
+      page.evaluate(() => window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalClose")),
     )
     .toBe(true);
 });
@@ -623,9 +615,7 @@ test("closing a workspace closes its terminals", async ({ page }) => {
   await page.getByLabel("Remove workspace old").click();
   await expect
     .poll(async () =>
-      page.evaluate(() =>
-        window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalClose"),
-      ),
+      page.evaluate(() => window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalClose")),
     )
     .toBe(true);
 });
@@ -647,24 +637,25 @@ test("follows new output only while the reader is at the bottom", async ({ page 
       });
     }, text);
 
-  // Fill the transcript past the viewport.
+  // Fill the transcript past the viewport; the view follows the stream.
   for (let i = 0; i < 40; i += 1) {
     await streamChunk(`line ${i} of a long streaming answer\n\n`);
   }
 
   const transcript = page.getByTestId("transcript");
-  const distanceFromBottom = () =>
-    transcript.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  const distanceFromBottom = () => transcript.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  const scrollTop = () => transcript.evaluate((el) => el.scrollTop);
 
   await expect.poll(distanceFromBottom).toBeLessThan(5);
 
-  // Reading history stops the follow.
-  await transcript.evaluate((el) => {
-    el.scrollTop = 0;
-    el.dispatchEvent(new Event("scroll"));
-  });
+  // A real reader scroll (wheel) stops the follow.
+  await transcript.hover();
+  await page.mouse.wheel(0, -600);
+  await expect.poll(distanceFromBottom).toBeGreaterThan(100);
+  const parked = await scrollTop();
+
   await streamChunk("a new chunk while the reader is scrolled up\n\n");
-  await expect.poll(() => transcript.evaluate((el) => el.scrollTop)).toBe(0);
+  await expect.poll(scrollTop).toBe(parked);
   expect(await distanceFromBottom()).toBeGreaterThan(100);
 });
 
@@ -678,15 +669,82 @@ test("dialogs trap focus and return it to the trigger on close", async ({ page }
   await expect(dialog).toBeVisible();
 
   for (let i = 0; i < 15; i += 1) await page.keyboard.press("Tab");
-  const focusInsideDialog = await page.evaluate(
-    () => document.activeElement?.closest('[role="dialog"]') !== null,
-  );
+  const focusInsideDialog = await page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null);
   expect(focusInsideDialog).toBe(true);
 
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  const focusedAfterClose = await page.evaluate(() =>
-    document.activeElement?.getAttribute("aria-label"),
-  );
+  const focusedAfterClose = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
   expect(focusedAfterClose).toBe("Open settings");
+});
+
+test("command palette runs the highlighted option from the keyboard", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+  });
+  await page.getByTitle("Chat A").click();
+  await page.getByLabel("Open command palette").click();
+
+  const search = page.getByLabel("palette search");
+  await expect(page.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+
+  // Enter runs the highlighted entry: "Open settings" is the only match.
+  await search.fill("Open settings");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+});
+
+test("windows a long transcript and keeps the reader's place when expanding", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+  });
+  await page.getByTitle("Chat A").click();
+
+  await page.evaluate(() => {
+    const api = window.__yaahTest!;
+    for (let i = 0; i < 120; i += 1) {
+      api.emit("yaah:stream:ws-old", {
+        type: "session_update",
+        workspaceId: "ws-old",
+        sessionId: "sess-a",
+        update: { sessionUpdate: "user_message_chunk", content: { type: "text", text: `message ${i}` } },
+      });
+    }
+  });
+
+  const transcript = page.getByTestId("transcript");
+  const list = page.getByTestId("transcript-list");
+  await expect(page.getByText("message 119")).toBeVisible();
+  await expect(page.getByText("message 0", { exact: true })).toHaveCount(0);
+  // 50 newest items only; the other 70 stay unmounted.
+  expect(await list.locator("> *").count()).toBe(50);
+
+  // At the bottom of the stream, expanding must leave the view untouched.
+  const anchor = page.getByText("message 70", { exact: true });
+  const before = await anchor.boundingBox();
+  await page.getByRole("button", { name: /Show earlier messages \(70 hidden\)/ }).click();
+  await expect(page.getByRole("button", { name: /\(20 hidden\)/ })).toBeVisible();
+  const after = await anchor.boundingBox();
+  expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(4);
+  expect(await transcript.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(5);
+
+  // Reading history: park at the top, expand again, stay on the same line.
+  await transcript.evaluate((el) => {
+    el.scrollTop = 0;
+    el.dispatchEvent(new Event("scroll"));
+  });
+  const topItem = page.getByText("message 20", { exact: true });
+  const parked = await topItem.boundingBox();
+  await page.getByRole("button", { name: /Show earlier messages \(20 hidden\)/ }).click();
+  await expect(page.getByRole("button", { name: /Show earlier messages/ })).toHaveCount(0);
+  expect(Math.abs(((await topItem.boundingBox())?.y ?? 0) - (parked?.y ?? 0))).toBeLessThan(4);
+
+  await expect(page.getByText("message 0", { exact: true })).toHaveCount(1);
 });

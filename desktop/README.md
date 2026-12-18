@@ -42,9 +42,14 @@ desktop/
   stylesheet into `radix`. Tailwind utilities therefore override Radix
   component styles without `!important`, and app surfaces come from `@theme`
   tokens (`bg-canvas`, `bg-surface`, `bg-panel`).
+- **Long sessions are windowed**: the transcript mounts the newest 50 items and
+  pulls older ones in on demand, keeping the reader's line in place.
 - **Tests**: `npm run test:ui` covers pure logic in node and components in
   jsdom; `npm run test:e2e` drives the real UI against the Wails mock in
   `src/test/wails-mock.ts`.
+- **Static gates**: `npm run lint` (ESLint, zero warnings) and
+  `npm run format:check` (Prettier) run in CI and in `task lint`. `tsc` still
+  runs as part of `npm run build`.
 
 ## Install
 
@@ -82,7 +87,7 @@ macOS and Windows need no tags (native WebKit / WebView2).
 
 `Taskfile.yml` wraps the common commands: `task build:frontend`,
 `task build:go`, `task build:all`, `task test:go`, `task test:ui`,
-`task lint`, `task dev`, and `task run`. The binding contract test in
+`task lint:ui`, `task lint`, `task dev`, and `task run`. The binding contract test in
 `main_test.go` keeps the hand-written `frontend/bindings/desktopbridge.ts`
 in sync with `DesktopBridge` until the wails3 generator is available.
 

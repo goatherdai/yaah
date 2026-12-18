@@ -2,19 +2,10 @@ import { describe, expect, it } from "vitest";
 import { buildFileTree, filterFileTree, flattenFileTree } from "./file-tree";
 
 describe("file tree", () => {
-  const tree = buildFileTree([
-    "src/app.ts",
-    "src/lib/util.ts",
-    "README.md",
-    "a.txt",
-  ]);
+  const tree = buildFileTree(["src/app.ts", "src/lib/util.ts", "README.md", "a.txt"]);
 
   it("builds directories before files in sorted order", () => {
-    expect(tree.map((n) => `${n.isDir ? "d:" : "f:"}${n.path}`)).toEqual([
-      "d:src",
-      "f:a.txt",
-      "f:README.md",
-    ]);
+    expect(tree.map((n) => `${n.isDir ? "d:" : "f:"}${n.path}`)).toEqual(["d:src", "f:a.txt", "f:README.md"]);
     expect(tree[0].children.map((n) => n.path)).toEqual(["src/lib", "src/app.ts"]);
   });
 

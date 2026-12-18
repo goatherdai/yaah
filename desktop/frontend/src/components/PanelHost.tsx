@@ -7,9 +7,7 @@ import { Icon, type IconName } from "./Icon";
 import { InfoPanel } from "./InfoPanel";
 
 // xterm is ~300 kB of the bundle and only matters once the terminal is opened.
-const TerminalPanel = lazy(() =>
-  import("./TerminalPanel").then((module) => ({ default: module.TerminalPanel })),
-);
+const TerminalPanel = lazy(() => import("./TerminalPanel").then((module) => ({ default: module.TerminalPanel })));
 
 const TOOL_PANELS: Array<{ id: PanelId; label: string; icon: IconName }> = [
   { id: "info", label: "Info", icon: "info" },

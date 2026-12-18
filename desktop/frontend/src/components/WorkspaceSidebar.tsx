@@ -31,10 +31,7 @@ export function WorkspaceSidebar() {
   // lived in the shell.
   useEffect(() => setQuery(""), [activeWorkspaceId]);
 
-  const grouped = useMemo(
-    () => groupSessions(sessions, sessionMeta, query),
-    [sessions, sessionMeta, query],
-  );
+  const grouped = useMemo(() => groupSessions(sessions, sessionMeta, query), [sessions, sessionMeta, query]);
 
   const renderRow = (session: (typeof sessions)[number]) => {
     const meta = sessionMeta[session.sessionId] ?? {};

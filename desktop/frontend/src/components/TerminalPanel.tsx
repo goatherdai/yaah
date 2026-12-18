@@ -32,14 +32,14 @@ export function TerminalPanel({ cwd }: { cwd: string }) {
 
     let terminalId = "";
     let disposed = false;
-    const offData = Events.On("yaah:terminal:data", (ev: any) => {
-      const payload = ev?.data as { id?: string; data?: string } | undefined;
+    const offData = Events.On("yaah:terminal:data", (ev: unknown) => {
+      const payload = (ev as { data?: { id?: string; data?: string } } | undefined)?.data;
       if (payload?.id && payload.id === terminalId && payload.data) {
         term.write(payload.data);
       }
     });
-    const offExit = Events.On("yaah:terminal:exit", (ev: any) => {
-      const payload = ev?.data as { id?: string; code?: number } | undefined;
+    const offExit = Events.On("yaah:terminal:exit", (ev: unknown) => {
+      const payload = (ev as { data?: { id?: string; code?: number } } | undefined)?.data;
       if (payload?.id === terminalId) {
         term.writeln(`\r\n[process exited ${payload.code ?? 0}]`);
       }
@@ -91,7 +91,9 @@ export function TerminalPanel({ cwd }: { cwd: string }) {
 
   return (
     <div className="flex h-full flex-col overflow-hidden text-xs">
-      <div className="panel-header"><span className="panel-title">Terminal</span></div>
+      <div className="panel-header">
+        <span className="panel-title">Terminal</span>
+      </div>
       {error && <p className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-rose-300">{error}</p>}
       <div ref={containerRef} className="min-h-0 flex-1 overflow-hidden p-1" data-testid="terminal" />
     </div>

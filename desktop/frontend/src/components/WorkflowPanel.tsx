@@ -31,7 +31,9 @@ export function WorkflowPanel({ workflows }: { workflows: ACPWorkflowInfo[] }) {
 
   return (
     <div className="flex h-full flex-col overflow-hidden text-xs">
-      <div className="panel-header"><span className="panel-title">Workflow graph</span></div>
+      <div className="panel-header">
+        <span className="panel-title">Workflow graph</span>
+      </div>
       {error && <p className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-rose-300">{error}</p>}
 
       <div className="max-h-40 overflow-y-auto border-b border-slate-800 p-1">

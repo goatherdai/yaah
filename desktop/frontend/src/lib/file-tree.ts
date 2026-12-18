@@ -48,9 +48,7 @@ export function filterFileTree(nodes: FileTreeNode[], query: string): FileTreeNo
     if (!node.isDir) {
       return node.path.toLowerCase().includes(q) || node.name.toLowerCase().includes(q) ? node : null;
     }
-    const children = node.children
-      .map(visit)
-      .filter((child): child is FileTreeNode => child !== null);
+    const children = node.children.map(visit).filter((child): child is FileTreeNode => child !== null);
     if (children.length === 0 && !node.path.toLowerCase().includes(q)) return null;
     return { ...node, children };
   };

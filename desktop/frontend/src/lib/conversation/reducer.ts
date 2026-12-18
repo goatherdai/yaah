@@ -157,10 +157,7 @@ function upsertTool(
   return { ...state, items: [...items, tool], nextId: state.nextId + 1 };
 }
 
-function applyUpdate(
-  state: ConversationState,
-  update: ACPSessionUpdate | ACPUnknownSessionUpdate,
-): ConversationState {
+function applyUpdate(state: ConversationState, update: ACPSessionUpdate | ACPUnknownSessionUpdate): ConversationState {
   switch (update.sessionUpdate) {
     case "agent_message_chunk": {
       const next = upsertAssistant(state);
@@ -238,10 +235,7 @@ function applyUpdate(
   }
 }
 
-export function conversationReducer(
-  state: ConversationState,
-  action: ConversationAction,
-): ConversationState {
+export function conversationReducer(state: ConversationState, action: ConversationAction): ConversationState {
   switch (action.type) {
     case "session_reset":
       return { ...initialConversationState, sessionId: action.sessionId };
