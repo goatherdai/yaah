@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.282.0](https://github.com/goatherdai/yaah/compare/v0.281.0...v0.282.0) (2026-12-18)
+
+
+### Features
+
+* **desktop:** store provider keys in OS credential vault ([#1112](https://github.com/goatherdai/yaah/issues/1112)) ([9cb1813](https://github.com/goatherdai/yaah/commit/9cb18135845e04eafc3049bba59a2ea456df336a))
+
 ## [0.281.0](https://github.com/goatherdai/yaah/compare/v0.280.0...v0.281.0) (2026-12-18)
 
 
