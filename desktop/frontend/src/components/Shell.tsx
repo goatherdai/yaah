@@ -12,8 +12,19 @@ import { WorkflowPicker } from "./WorkflowPicker";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 
 export function Shell() {
-  const { workspaces, activeWorkspace, activeWorkspaceId, activeSessionId, workflows, mcpServers, mcpError, overlays } =
-    useWorkbench();
+  const {
+    workspaces,
+    activeWorkspace,
+    activeWorkspaceId,
+    activeSessionId,
+    workflows,
+    mcpServers,
+    mcpError,
+    providerCredentials,
+    providerCredentialError,
+    sessionFlags,
+    overlays,
+  } = useWorkbench();
   const { conversation, busy } = useConversation();
   const actions = useActions();
 
@@ -151,6 +162,11 @@ export function Shell() {
         configOptions={conversation.configOptions}
         mcpServers={mcpServers}
         mcpError={mcpError}
+        providerCredentials={providerCredentials}
+        providerCredentialError={providerCredentialError}
+        credentialsBusy={Object.values(sessionFlags).some((flags) => flags.running)}
+        onSaveProviderCredential={actions.saveProviderCredential}
+        onDeleteProviderCredential={actions.deleteProviderCredential}
         onConfigChange={(configId, value) => void actions.changeConfig(configId, value)}
         onClose={actions.closeSettings}
       />

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -83,6 +84,10 @@ func TestHelperSidecar(t *testing.T) {
 		case "initialize":
 			if path := os.Getenv("GO_WANT_INIT_FILE"); path != "" {
 				_ = os.WriteFile(path, msg.Params, 0o600)
+			}
+			if path := os.Getenv("GO_WANT_ENV_FILE"); path != "" {
+				encoded, _ := json.Marshal(os.Environ())
+				_ = os.WriteFile(path, encoded, 0o600)
 			}
 			result, _ := json.Marshal(wire.InitializeResult{
 				ProtocolVersion: wire.ProtocolVersion,
@@ -195,6 +200,66 @@ func TestWorkspaceService_handshakeAndShutdown(t *testing.T) {
 	}
 	if err := svc.Stop("ws-1"); err == nil {
 		t.Fatal("double Stop succeeded")
+	}
+}
+
+func TestWorkspaceService_injectsEnvironmentOverrides(t *testing.T) {
+	t.Setenv("DESKTOP_TEST_OVERRIDE", "parent-value")
+	t.Setenv("DESKTOP_TEST_INHERIT", "inherited-value")
+	envPath := filepath.Join(t.TempDir(), "environment.json")
+	t.Setenv("GO_WANT_ENV_FILE", envPath)
+	svc := NewWorkspaceService(nil)
+	startFake(t, svc)
+	t.Cleanup(svc.StopAll)
+	svc.SetEnvironmentResolver(func() (map[string]string, error) {
+		return map[string]string{"DESKTOP_TEST_OVERRIDE": "child-value"}, nil
+	})
+	if err := svc.Start(context.Background(), "ws-env", t.TempDir(), fakeSidecarBin(t)); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	data, err := os.ReadFile(envPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env []string
+	if err := json.Unmarshal(data, &env); err != nil {
+		t.Fatal(err)
+	}
+	var overrides int
+	for _, entry := range env {
+		switch entry {
+		case "DESKTOP_TEST_OVERRIDE=child-value":
+			overrides++
+		case "DESKTOP_TEST_OVERRIDE=parent-value":
+			t.Fatal("sidecar retained the overridden parent environment entry")
+		}
+	}
+	if overrides != 1 {
+		t.Fatalf("override entries = %d, want 1", overrides)
+	}
+	if !strings.Contains(strings.Join(env, "\n"), "DESKTOP_TEST_INHERIT=inherited-value") {
+		t.Fatal("sidecar did not inherit the parent environment")
+	}
+}
+
+func TestWorkspaceService_environmentResolverFailureAllowsRetry(t *testing.T) {
+	svc := NewWorkspaceService(nil)
+	startFake(t, svc)
+	t.Cleanup(svc.StopAll)
+	resolve := true
+	svc.SetEnvironmentResolver(func() (map[string]string, error) {
+		if resolve {
+			return nil, os.ErrPermission
+		}
+		return nil, nil
+	})
+	dir := t.TempDir()
+	if err := svc.Start(context.Background(), "ws-env-error", dir, fakeSidecarBin(t)); err == nil {
+		t.Fatal("Start succeeded with a failing environment resolver")
+	}
+	resolve = false
+	if err := svc.Start(context.Background(), "ws-env-error", dir, fakeSidecarBin(t)); err != nil {
+		t.Fatalf("Start after resolver failure: %v", err)
 	}
 }
 

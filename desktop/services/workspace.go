@@ -13,6 +13,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
+	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -39,11 +42,12 @@ var defaultSpawnArgs = []string{"acp", "serve"}
 // spawned in that workspace's directory and stays independent (ADR-001
 // section 4).
 type WorkspaceService struct {
-	mu        sync.RWMutex
-	sidecars  map[string]*workspaceSidecar
-	nextID    atomic.Int64
-	spawnArgs []string
-	shutdown  time.Duration
+	mu                 sync.RWMutex
+	sidecars           map[string]*workspaceSidecar
+	nextID             atomic.Int64
+	spawnArgs          []string
+	shutdown           time.Duration
+	resolveEnvironment func() (map[string]string, error)
 
 	// onNotify, when set, receives every server notification (method
 	// set, no ID) from any workspace's sidecar. The real shell forwards
@@ -72,6 +76,13 @@ func (s *WorkspaceService) setSpawnArgs(args []string) {
 // the kill-fallback path runs in bounded time.
 func (s *WorkspaceService) setShutdown(d time.Duration) {
 	s.shutdown = d
+}
+
+// SetEnvironmentResolver installs the per-spawn environment override source.
+func (s *WorkspaceService) SetEnvironmentResolver(resolver func() (map[string]string, error)) {
+	s.mu.Lock()
+	s.resolveEnvironment = resolver
+	s.mu.Unlock()
 }
 
 // workspaceSidecar is one live sidecar process.
@@ -108,9 +119,21 @@ func (s *WorkspaceService) Start(ctx context.Context, workspaceID, dir, bin stri
 	// concurrent Start with the same ID.
 	s.sidecars[workspaceID] = nil
 	args := s.spawnArgs
+	resolveEnvironment := s.resolveEnvironment
 	s.mu.Unlock()
 
-	sc, err := spawn(ctx, workspaceID, dir, bin, args)
+	var env map[string]string
+	if resolveEnvironment != nil {
+		var err error
+		env, err = resolveEnvironment()
+		if err != nil {
+			s.mu.Lock()
+			delete(s.sidecars, workspaceID)
+			s.mu.Unlock()
+			return fmt.Errorf("workspace %q: resolve sidecar environment: %w", workspaceID, err)
+		}
+	}
+	sc, err := spawn(ctx, workspaceID, dir, bin, args, env)
 	if err != nil {
 		s.mu.Lock()
 		delete(s.sidecars, workspaceID)
@@ -132,9 +155,10 @@ func (s *WorkspaceService) Start(ctx context.Context, workspaceID, dir, bin stri
 
 // spawn starts the process and returns the sidecar shell; the caller wires
 // the reader loop. A nil reservation cleanup on error is Start's job.
-func spawn(ctx context.Context, workspaceID, dir, bin string, args []string) (*workspaceSidecar, error) {
+func spawn(ctx context.Context, workspaceID, dir, bin string, args []string, env map[string]string) (*workspaceSidecar, error) {
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
+	cmd.Env = mergeEnvironment(os.Environ(), env)
 	hideWindow(cmd)
 	// `yaah acp serve` sends all diagnostics to stderr; a nil Stderr
 	// would route them to /dev/null and a failed startup would surface
@@ -160,6 +184,41 @@ func spawn(ctx context.Context, workspaceID, dir, bin string, args []string) (*w
 		pending:  make(map[string]chan jsonrpc.Message),
 		waitDone: make(chan struct{}),
 	}, nil
+}
+
+func mergeEnvironment(base []string, overrides map[string]string) []string {
+	if len(overrides) == 0 {
+		return base
+	}
+	canonical := func(name string) string {
+		if runtime.GOOS == "windows" {
+			return strings.ToUpper(name)
+		}
+		return name
+	}
+	overridden := make(map[string]string, len(overrides))
+	for name, value := range overrides {
+		overridden[canonical(name)] = value
+	}
+	env := make([]string, 0, len(base)+len(overrides))
+	for _, entry := range base {
+		name, _, ok := strings.Cut(entry, "=")
+		if ok {
+			if _, replace := overridden[canonical(name)]; replace {
+				continue
+			}
+		}
+		env = append(env, entry)
+	}
+	names := make([]string, 0, len(overrides))
+	for name := range overrides {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		env = append(env, name+"="+overrides[name])
+	}
+	return env
 }
 
 // handshake performs initialize and the initialized notification.

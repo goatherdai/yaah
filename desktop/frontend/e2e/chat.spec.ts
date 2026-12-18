@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { ProviderCredentialInfo } from "../src/types/settings";
 
 interface MockOptions {
   sessions?: Array<{ sessionId: string; title?: string }>;
@@ -6,6 +7,7 @@ interface MockOptions {
   workspaces?: Array<{ id: string; name: string; path: string }>;
   workflows?: Array<{ name: string; path: string }>;
   mcpServers?: Array<{ name: string; transport: string; command?: string; args?: string[]; url?: string }>;
+  providerCredentials?: ProviderCredentialInfo[];
   gitStatus?: unknown;
   gitDiff?: string;
   gitLog?: unknown[];
@@ -475,6 +477,53 @@ test("settings panel shows session config, workspaces, MCP servers and shortcuts
 
   await page.getByLabel("Close settings").click();
   await expect(dialog).toHaveCount(0);
+});
+
+test("stores provider keys in the system vault and reloads the active session", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+    providerCredentials: [
+      {
+        name: "openai",
+        environmentVariable: "OPENAI_API_KEY",
+        source: "missing",
+        configured: false,
+        editable: true,
+      },
+      { name: "github", source: "oauth", configured: false, editable: false },
+    ],
+  });
+  await page.getByTitle("Chat A").click();
+  await page.getByLabel("Open settings").click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await expect(dialog.getByText("openai", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("${OPENAI_API_KEY}", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Authenticate with yaah login.")).toBeVisible();
+
+  await dialog.getByLabel("openai API key").fill("test-only-secret");
+  await dialog.getByRole("button", { name: "Save openai credential" }).click();
+  await expect(dialog.getByRole("status")).toContainText("API key saved to the system vault");
+  await expect(dialog.getByRole("status")).toContainText("Restarted 1 running workspace");
+  await expect(dialog.getByText("System vault", { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel("openai API key")).toHaveValue("");
+  const saveCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SetProviderCredential"),
+  );
+  expect(saveCall?.args).toEqual(["openai", "test-only-secret"]);
+  expect(
+    await page.evaluate(
+      () => window.__yaahTest!.calls.filter((c) => c.method === "main.DesktopBridge.SessionLoad").length,
+    ),
+  ).toBe(2);
+
+  await dialog.getByRole("button", { name: "Delete openai credential" }).click();
+  await expect(dialog.getByRole("status")).toContainText("API key deleted from the system vault");
+  await expect(dialog.getByText("Not configured", { exact: true })).toBeVisible();
+  const deleteCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.DeleteProviderCredential"),
+  );
+  expect(deleteCall?.args).toEqual(["openai"]);
 });
 
 test("terminal panel creates a pty, forwards input, and closes it", async ({ page }) => {
