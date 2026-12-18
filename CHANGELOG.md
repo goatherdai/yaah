@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.281.0](https://github.com/goatherdai/yaah/compare/v0.280.0...v0.281.0) (2026-12-18)
+
+
+### Features
+
+* **desktop:** ESLint/Prettier gates, transcript windowing, keyboard-first palette ([#1109](https://github.com/goatherdai/yaah/issues/1109)) ([a65c114](https://github.com/goatherdai/yaah/commit/a65c11473db6a1a73ecdc6bfc063adddee9fffdd))
+
+
+### Code Refactoring
+
+* **providers:** fail clearly instead of silently falling back ([#1110](https://github.com/goatherdai/yaah/issues/1110)) ([8bdd9e9](https://github.com/goatherdai/yaah/commit/8bdd9e98601c9c9fd758fe810d3ecff5ec99365b))
+
 ## [0.280.0](https://github.com/goatherdai/yaah/compare/v0.279.0...v0.280.0) (2026-12-17)
 
 
