@@ -23,6 +23,7 @@ const harness = vi.hoisted(() => ({
     busy: false,
     configOptions: [] as unknown[],
     queued: {} as Record<string, number>,
+    usage: undefined as { used?: number; size?: number } | undefined,
   },
   actions: {
     followUp: vi.fn(async (_text: string) => true),
@@ -41,6 +42,7 @@ vi.mock("../state/workbench", async () => {
         sessionId: harness.state.sessionId,
         configOptions: harness.state.configOptions,
         availableCommands: [],
+        usage: harness.state.usage,
       },
       busy: harness.state.busy,
     }),
@@ -60,6 +62,7 @@ beforeEach(() => {
   harness.state.busy = false;
   harness.state.configOptions = [];
   harness.state.queued = {};
+  harness.state.usage = undefined;
   for (const action of Object.values(harness.actions)) action.mockClear();
 });
 
@@ -182,5 +185,21 @@ describe("Composer", () => {
     harness.state.queued = { "sess-1": 1 };
     renderComposer();
     expect(screen.getByRole("status").textContent).toContain("Queued");
+  });
+
+  it("pins the context-usage ring inside the prompt, indeterminate without a window size", () => {
+    renderComposer();
+    const composer = screen.getByTestId("composer");
+    const ring = screen.getByTestId("context-ring");
+    expect(composer.contains(ring)).toBe(true);
+    expect(ring.getAttribute("aria-label")).toBe("Context usage not reported");
+    cleanup();
+
+    harness.state.usage = { used: 84_000, size: 200_000 };
+    renderComposer();
+    expect(screen.getByTestId("composer").contains(screen.getByTestId("context-ring"))).toBe(true);
+    const used = screen.getByTestId("context-ring");
+    expect(used.getAttribute("aria-label")).toBe("Context used: 42%");
+    expect(used.textContent).toContain("42%");
   });
 });

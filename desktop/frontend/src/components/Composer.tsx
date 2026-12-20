@@ -11,6 +11,7 @@ import { promptPlaceholder, sendAction, type SendAction } from "../lib/composer"
 import { useActions, useConversation, useDraft, useWorkbench } from "../state/workbench";
 import type { ACPConfigOption } from "../types/acp";
 import { ConfigOptionItems } from "./ConfigOptionItems";
+import { ContextRing } from "./ContextRing";
 import { Icon } from "./Icon";
 import { ModelSelect } from "./ModelSelect";
 
@@ -129,8 +130,13 @@ export function Composer() {
         )}
         <div
           data-testid="composer"
-          className="w-full overflow-hidden rounded-xl border border-slate-700/80 bg-slate-900/75 shadow-lg shadow-black/10 transition-colors focus-within:border-sky-500/70 focus-within:ring-2 focus-within:ring-sky-500/10"
+          className="relative w-full overflow-hidden rounded-xl border border-slate-700/80 bg-slate-900/75 shadow-lg shadow-black/10 transition-colors focus-within:border-sky-500/70 focus-within:ring-2 focus-within:ring-sky-500/10"
         >
+          {/* Context usage sits in the prompt's top-right corner; the
+              textarea's right padding keeps typed text clear of it. */}
+          <div className="absolute right-1.5 top-1.5 z-10">
+            <ContextRing usage={conversation.usage} />
+          </div>
           {queuedCount > 0 && (
             <div className="flex px-2.5 pt-2">
               <span
@@ -144,7 +150,7 @@ export function Composer() {
           )}
           <TextArea
             size="2"
-            className="min-h-16 resize-none rounded-b-none border-0 bg-transparent shadow-none"
+            className="min-h-16 resize-none rounded-b-none border-0 bg-transparent pr-16 shadow-none"
             rows={2}
             placeholder={promptPlaceholder(hasSession)}
             aria-label="Prompt"

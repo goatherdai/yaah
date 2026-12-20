@@ -12,10 +12,10 @@ const SEVERITY_CLASSES: Record<string, { arc: string; text: string }> = {
 };
 
 /**
- * The header's context-usage ring: an SVG arc showing how full the model's
- * context window is, with the percentage beside it. All the percentage,
- * threshold and wording logic lives in lib/context-ring; this component only
- * paints it.
+ * The prompt's context-usage ring: an SVG arc showing how full the model's
+ * context window is, with the percentage beside it, pinned to the prompt's
+ * top-right corner. All the percentage, threshold and wording logic lives in
+ * lib/context-ring; this component only paints it.
  *
  * Without a reported window size the ring is indeterminate — a neutral track
  * and no percentage — so a driver that never reports `size` still gets a

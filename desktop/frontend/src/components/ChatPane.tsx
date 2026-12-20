@@ -2,7 +2,6 @@ import { IconButton, Select, Tooltip } from "@radix-ui/themes";
 import { ZOOM_LEVELS, zoomLevelName, type ZoomLevel } from "../lib/transcript-zoom";
 import { useActions, useConversation, useWorkbench } from "../state/workbench";
 import { Composer } from "./Composer";
-import { ContextRing } from "./ContextRing";
 import { Icon } from "./Icon";
 import { Transcript } from "./Transcript";
 
@@ -60,7 +59,6 @@ export function ChatPane() {
               aria-label="Turn in progress"
             />
           )}
-          <ContextRing usage={conversation.usage} />
           <Tooltip content={activePanel ? "Close workspace tools" : "Open session info and workspace tools"}>
             <IconButton
               size="2"

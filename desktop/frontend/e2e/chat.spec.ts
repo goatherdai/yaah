@@ -419,7 +419,7 @@ test("omits command and workflow buttons from the sidebar", async ({ page }) => 
   expect(workflowCall).toBeUndefined();
 });
 
-test("header shows the zoom select and a context ring, not the session title", async ({ page }) => {
+test("header keeps the zoom select only; the prompt carries the context ring", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-h", name: "headroom", path: "/mock/headroom" }],
     sessions: [{ sessionId: "sess-h", title: "Header chat" }],
@@ -432,12 +432,22 @@ test("header shows the zoom select and a context ring, not the session title", a
   // The title block is gone: the session name lives only in the sidebar row.
   await expect(header.getByText("Header chat")).toHaveCount(0);
   await expect(header.getByText("headroom")).toHaveCount(0);
+  // The ring belongs to the prompt, not the banner.
+  await expect(header.getByTestId("context-ring")).toHaveCount(0);
 
-  // No usage reported yet: an indeterminate ring with no percentage.
-  const ring = page.getByTestId("context-ring");
+  // No usage reported yet: an indeterminate ring with no percentage, pinned
+  // to the prompt's top-right corner.
+  const composer = page.getByTestId("composer");
+  const ring = composer.getByTestId("context-ring");
   await expect(ring).toBeVisible();
   await expect(ring).toHaveAttribute("aria-label", "Context usage not reported");
   await expect(ring).not.toContainText("%");
+  const composerBox = await composer.boundingBox();
+  const ringBox = await ring.boundingBox();
+  expect(composerBox).not.toBeNull();
+  expect(ringBox).not.toBeNull();
+  expect(composerBox!.x + composerBox!.width - (ringBox!.x + ringBox!.width)).toBeLessThan(20);
+  expect(ringBox!.y - composerBox!.y).toBeLessThan(20);
 
   // A usage_update paints the percentage and bands it by severity.
   const emitUsage = (used: number, size: number) =>
