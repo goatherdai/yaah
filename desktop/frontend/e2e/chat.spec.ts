@@ -43,7 +43,7 @@ async function openTool(page: Page, label: string) {
 
 test("streams assistant text and tool cards, then answers permission and elicitation", async ({ page }) => {
   await loadWithMock(page);
-  await page.getByRole("button", { name: "Add workspace…" }).click();
+  await page.getByRole("button", { name: "Add workspace" }).click();
   await expect(page.getByRole("button", { name: "New session" })).toBeVisible();
   const openCall = await page.evaluate(() =>
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.OpenWorkspace"),

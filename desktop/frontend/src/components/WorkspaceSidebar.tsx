@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { Button, TextField } from "@radix-ui/themes";
+import { Button, IconButton, TextField, Tooltip } from "@radix-ui/themes";
 import { useActions, useWorkbench } from "../state/workbench";
 import { clampSidebarWidth } from "../lib/sidebar-layout";
 import { groupSessions, sessionDisplayName } from "../lib/session-meta";
@@ -84,7 +84,17 @@ export function WorkspaceSidebar() {
         <div className="shrink-0 p-3 pb-2">
           <div className="mb-2 flex items-center justify-between px-1">
             <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Workspaces</span>
-            <span className="text-[10px] tabular-nums text-slate-600">{workspaces.length}</span>
+            <Tooltip content="Add workspace">
+              <IconButton
+                size="1"
+                variant="ghost"
+                color="gray"
+                aria-label="Add workspace"
+                onClick={() => void addWorkspace()}
+              >
+                <Icon name="plus" size={13} />
+              </IconButton>
+            </Tooltip>
           </div>
           <div className="space-y-1">
             {workspaces.map((workspace) => (
@@ -118,28 +128,27 @@ export function WorkspaceSidebar() {
               </div>
             ))}
           </div>
-          <Button size="1" variant="soft" color="gray" className="mt-2 w-full" onClick={() => void addWorkspace()}>
-            <Icon name="plus" size={13} />
-            Add workspace…
-          </Button>
         </div>
 
         {activeWorkspace ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="shrink-0 px-3 pb-3">
+            <div className="shrink-0 px-3 pb-2">
               <p className="mb-3 truncate px-1 font-mono text-[10px] text-slate-600" title={activeWorkspace.path}>
                 {activeWorkspace.path}
               </p>
-              <Button size="2" className="w-full" onClick={() => void newSession()}>
-                <Icon name="plus" size={14} />
-                New session
-              </Button>
-            </div>
-
-            <div className="shrink-0 px-3 pb-2">
               <div className="mb-2 flex items-center justify-between px-1">
                 <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Sessions</span>
-                <span className="text-[10px] tabular-nums text-slate-600">{sessions.length}</span>
+                <Tooltip content="New session">
+                  <IconButton
+                    size="1"
+                    variant="ghost"
+                    color="gray"
+                    aria-label="New session"
+                    onClick={() => void newSession()}
+                  >
+                    <Icon name="plus" size={13} />
+                  </IconButton>
+                </Tooltip>
               </div>
               <TextField.Root
                 size="1"
