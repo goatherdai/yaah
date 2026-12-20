@@ -2,10 +2,12 @@
   "id": "yaah-4yx0",
   "title": "ACP Phase 6: desktop consumes the new ACP surface",
   "description": "Umbrella for the desktop-consumer findings from .scratch/acp-consolidated-plan.md (findings ACP-31..35, plan section 4 Phase 6).\n\nScope:\n- ACP-31: render compaction_update / compaction_summary_chunk (desktop advertises session.compaction but the reducer drops the cards).\n- ACP-32: apply session_info_update so live title changes reach the sidebar/header.\n- ACP-33: stop advertising auth.terminal until an Authenticate/Logout/AuthStatus bridge + login UI exists (follow-on issue filed; desktop's OS-vault provider-credentials panel covers key management meanwhile).\n- ACP-34: consume yaah/wake in the frontend (Go bridge currently drops the event for lacking a routed sessionId; frontend has no handler).\n- ACP-35: surface unknown session updates visibly in dev builds.\n\nVerification: go vet/staticcheck/gofmt, go test ./internal/acp ./cmd/yaah ./desktop/..., vitest run, TCK CONFORMANT 68/6.",
-  "status": "open",
+  "status": "in_progress",
   "priority": 2,
   "issue_type": "task",
+  "assignee": "greg",
   "created_at": "2026-12-20T02:29:58.902805000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-20T02:29:58.902805000Z"
+  "updated_at": "2026-12-20T02:30:01.104406000Z",
+  "started_at": "2026-12-20T02:30:01.104406000Z"
 }
