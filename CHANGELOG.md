@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.285.0](https://github.com/goatherdai/yaah/compare/v0.284.0...v0.285.0) (2026-12-20)
+
+
+### Features
+
+* **desktop:** collapsible sidebar, grouped model picker, composer pills; ACP reasoning-effort axis ([#1118](https://github.com/goatherdai/yaah/issues/1118)) ([5d1d699](https://github.com/goatherdai/yaah/commit/5d1d699dd9dfc0d35da7c0597e7f3e71d82a70e5))
+
 ## [0.284.0](https://github.com/goatherdai/yaah/compare/v0.283.0...v0.284.0) (2026-12-20)
 
 
