@@ -115,17 +115,18 @@ export function WorkspaceSidebar() {
               <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Sessions</span>
               <span className="text-[10px] tabular-nums text-slate-600">{sessions.length}</span>
             </div>
-            <div className="relative">
-              <Icon name="search" size={13} className="pointer-events-none absolute left-2.5 top-2.5 text-slate-600" />
-              <TextField.Root
-                size="1"
-                className="w-full pl-7"
-                placeholder="Search sessions…"
-                aria-label="search sessions"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
+            <TextField.Root
+              size="1"
+              className="w-full"
+              placeholder="Search sessions…"
+              aria-label="search sessions"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            >
+              <TextField.Slot>
+                <Icon name="search" size={13} className="text-slate-600" />
+              </TextField.Slot>
+            </TextField.Root>
           </div>
           <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3 pt-1">
             {grouped.pinned.length > 0 && (
