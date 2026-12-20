@@ -189,7 +189,10 @@ if [ "$DESKTOP_INSTALLED" = "1" ] && [ "$GOOS" = "darwin" ]; then
         warn "$APP already exists and was not created by this installer; left untouched."
         warn "  start the desktop with: ${INSTALL_DIR}/yaah-desktop"
     else
-        mkdir -p "$APP/Contents/MacOS"
+        mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+        fetch "${RELEASE_BASE}/yaah-desktop.icns" "$TMP/yaah-desktop.icns" || err "could not download the desktop app icon"
+        verify "$TMP/yaah-desktop.icns" "yaah-desktop.icns"
+        ditto --norsrc "$TMP/yaah-desktop.icns" "$APP/Contents/Resources/yaah.icns"
         VERSION="${RELEASE_BASE##*/}"
         case "$VERSION" in v*) ;; *) VERSION="0" ;; esac
         cat > "$APP/Contents/Info.plist" <<EOF
@@ -199,6 +202,7 @@ if [ "$DESKTOP_INSTALLED" = "1" ] && [ "$GOOS" = "darwin" ]; then
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleExecutable</key><string>yaah-desktop</string>
+    <key>CFBundleIconFile</key><string>yaah.icns</string>
     <key>CFBundleIdentifier</key><string>dev.goatherd.yaah.desktop</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>yaah</string>

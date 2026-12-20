@@ -21,6 +21,9 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+//go:embed assets/yaah.png
+var applicationIcon []byte
+
 // eventPrefix scopes every sidecar notification to its workspace; the
 // frontend subscribes to eventPrefix + workspace ID.
 const eventPrefix = "yaah:stream:"
@@ -495,6 +498,7 @@ func main() {
 	app = application.New(application.Options{
 		Name:        "yaah",
 		Description: "yaah desktop shell",
+		Icon:        applicationIcon,
 		Services: []application.Service{
 			application.NewService(bridge),
 		},

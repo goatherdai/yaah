@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"errors"
+	"image/png"
 	"os"
 	"reflect"
 	"regexp"
@@ -10,6 +12,16 @@ import (
 
 	"github.com/goatherdai/yaah/desktop/services"
 )
+
+func TestApplicationIcon(t *testing.T) {
+	config, err := png.DecodeConfig(bytes.NewReader(applicationIcon))
+	if err != nil {
+		t.Fatalf("decode embedded application icon: %v", err)
+	}
+	if config.Width != 1024 || config.Height != 1024 {
+		t.Fatalf("application icon is %dx%d, want 1024x1024", config.Width, config.Height)
+	}
+}
 
 func TestRestartRunningWorkspaces(t *testing.T) {
 	workspaces := []services.Workspace{{ID: "ws-a"}, {ID: "ws-b"}, {ID: "ws-idle"}}

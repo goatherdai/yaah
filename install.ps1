@@ -98,6 +98,11 @@ if ($env:YAAH_NO_DESKTOP -eq "1") {
         Assert-Checksum $DesktopTmp $DesktopBinary $Checksums
         $DesktopDest = Join-Path $InstallDir "yaah-desktop.exe"
         Move-Item -Force $DesktopTmp $DesktopDest
+        $IconTmp = Join-Path $Tmp "yaah-desktop.ico"
+        Get-ReleaseFile "yaah-desktop.ico" $IconTmp
+        Assert-Checksum $IconTmp "yaah-desktop.ico" $Checksums
+        $IconDest = Join-Path $InstallDir "yaah-desktop.ico"
+        Move-Item -Force $IconTmp $IconDest
         Write-Host "  installed yaah-desktop to $DesktopDest" -ForegroundColor Green
         # Start Menu entry, so the app is reachable without a terminal.
         try {
@@ -105,6 +110,7 @@ if ($env:YAAH_NO_DESKTOP -eq "1") {
             $Shell = New-Object -ComObject WScript.Shell
             $Shortcut = $Shell.CreateShortcut((Join-Path $Programs "yaah.lnk"))
             $Shortcut.TargetPath = $DesktopDest
+            $Shortcut.IconLocation = "${IconDest},0"
             $Shortcut.Save()
             Write-Host "  Start Menu entry: yaah" -ForegroundColor Green
         } catch {
