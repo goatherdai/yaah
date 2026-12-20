@@ -9,10 +9,10 @@
   "assignee": "greg",
   "created_at": "2026-12-16T16:17:34.889408000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-16T17:03:21.483207000Z",
+  "updated_at": "2026-12-20T17:33:07.583466000Z",
   "started_at": "2026-12-16T16:28:00.235916000Z",
-  "closed_at": "2026-12-16T17:03:21.483207000Z",
-  "close_reason": "Phase 0 complete: Taskfile, DesktopBridge binding contract test, shared ACP/session/workspace TS types, Vitest + stream-event tests, CI frontend test step, staticcheck pinned to v0.8.2, ADR-001 promoted/amended, and ACP wire-type split. Frontend and desktop gates green; root staticcheck/gofmt/vet green (one pre-existing environment-specific root test fails: TestBootstrap_RejectsTrackedDeniedFile because .env is gitignored here).",
+  "closed_at": "2026-12-20T17:33:07.583466000Z",
+  "close_reason": "Shipped. desktop/Taskfile.yml (dev/build/test/lint/run); hand-written bindings guarded by TestDesktopBridgeBindingContract in desktop/main_test.go; Vitest + RTL + Playwright + ESLint/Prettier gates (#1089, #1109); ACP v1 wire types in desktop/frontend/src/types/acp.ts; dedicated CI job with GOWORK=off (#679). The staticcheck pin (0.3) stays in yaah-gtka.6 because the desktop job is still unpinned.",
   "dependencies": [
     {
       "created_at": "2026-12-16T16:17:34.889408000Z",
