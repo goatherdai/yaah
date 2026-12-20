@@ -59,7 +59,7 @@ export function ModelSelect({
           {children ?? current?.name ?? option.currentValue ?? "Not set"}
         </Button>
       </Popover.Trigger>
-      <Popover.Content align="start" width="240px" className="p-1.5">
+      <Popover.Content align="start" width="240px" className="max-h-[70vh] overflow-y-auto overscroll-contain p-1.5">
         {groups.map((group) => {
           const isCollapsed = collapsed.has(group.provider);
           return (
