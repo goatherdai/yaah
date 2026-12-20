@@ -1,0 +1,11 @@
+{
+  "id": "yaah-6l77",
+  "title": "Desktop ACP auth bridge: Authenticate/Logout/AuthStatus + login UI over auth/status",
+  "description": "Follow-on from ACP Phase 6 (yaah-4yx0, finding ACP-33). Phase 6 stops advertising auth.terminal (dead advertisement: the desktop never bridged the authenticate/logout requests and has no terminal-login UI). When picked up: add ACPClient.AuthStatus (session-level auth/status, server side landed with Phase 5), Authenticate/Logout bridges, and a login surface — deciding whether the desktop's OS-vault provider-credentials panel (PR #1112) supersedes the terminal-login flow entirely, in which case auth.terminal stays permanently unadvertised and this issue closes as wontfix.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-20T02:30:01.219638000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-20T02:30:01.219638000Z"
+}
