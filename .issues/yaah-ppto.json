@@ -8,9 +8,9 @@
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-11-23T06:07:10.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-12-20T01:38:35.337288000Z",
-  "closed_at": "2026-12-20T01:38:35.337288000Z",
-  "close_reason": "docs/acp.md documents the full workflow surface: the Workflows (yaah extension) section covers workflowCapabilities.list, the workflow/list method and its picker contract (cwd canonicalization, never-null pages, discovery order), and now the /workflow command pair (list | run <name>) with its guards (mode floor, single-flight) and progress reporting (yaah/workflow_progress notifications, report chunk); the Command palette table carries both rows and the catalog rule (workflows named through /workflow, specs are not themselves commands). docs/workflows.md In-session surfaces covers the same for the TUI/ACP parity.",
+  "updated_at": "2026-12-20T17:36:35.810548000Z",
+  "closed_at": "2026-12-20T17:36:35.810548000Z",
+  "close_reason": "Shipped: docs/acp.md documents the workflow/list yaah extension and its client-picker behaviour (initialize row and method table).",
   "labels": ["area-acp","area-docs","workflow"],
   "dependencies": [
     {
