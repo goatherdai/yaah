@@ -19,9 +19,12 @@ func TestLowerMessage_AssistantContentNull(t *testing.T) {
 		ToolCalls: []types.ToolCall{{ID: "c1", Type: "function", Function: types.ToolCallFn{Name: "read", Arguments: "{}"}}},
 	}
 
-	w := lowerMessage(msg, lowerOptions{})
+	w, err := lowerMessage(msg, lowerOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if w.Content != nil {
-		t.Errorf("assistant with only tool_calls should have nil content, got %q", *w.Content)
+		t.Errorf("assistant with only tool_calls should have nil content, got %v", w.Content)
 	}
 
 	data, _ := json.Marshal(w)
@@ -35,8 +38,11 @@ func TestLowerMessage_AssistantContentNull(t *testing.T) {
 func TestLowerMessage_AssistantContentPresent(t *testing.T) {
 	msg := types.Message{Role: "assistant", Content: "hello"}
 
-	w := lowerMessage(msg, lowerOptions{})
-	if w.Content == nil || *w.Content != "hello" {
+	w, err := lowerMessage(msg, lowerOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Content == nil || contentString(w.Content) != "hello" {
 		t.Errorf("assistant with text should have content, got %v", w.Content)
 	}
 }
@@ -44,8 +50,11 @@ func TestLowerMessage_AssistantContentPresent(t *testing.T) {
 func TestLowerMessage_AssistantEmptyContentNoToolCalls(t *testing.T) {
 	msg := types.Message{Role: "assistant", Content: ""}
 
-	w := lowerMessage(msg, lowerOptions{})
-	if w.Content == nil || *w.Content != "" {
+	w, err := lowerMessage(msg, lowerOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Content == nil || contentString(w.Content) != "" {
 		t.Errorf("assistant with no tool_calls should have empty-string content, got %v", w.Content)
 	}
 }
@@ -53,7 +62,10 @@ func TestLowerMessage_AssistantEmptyContentNoToolCalls(t *testing.T) {
 func TestLowerMessage_ThinkingModeAlwaysSetsReasoning(t *testing.T) {
 	msg := types.Message{Role: "assistant", Content: "hi", ReasoningContent: ""}
 
-	w := lowerMessage(msg, lowerOptions{ThinkingMode: true})
+	w, err := lowerMessage(msg, lowerOptions{ThinkingMode: true})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if w.ReasoningContent == nil {
 		t.Fatal("thinking mode should always set reasoning_content on assistant")
 	}
@@ -72,7 +84,10 @@ func TestLowerMessage_ThinkingModeAlwaysSetsReasoning(t *testing.T) {
 func TestLowerMessage_NonThinkingOmitsEmptyReasoning(t *testing.T) {
 	msg := types.Message{Role: "assistant", Content: "hi", ReasoningContent: ""}
 
-	w := lowerMessage(msg, lowerOptions{})
+	w, err := lowerMessage(msg, lowerOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if w.ReasoningContent != nil {
 		t.Errorf("non-thinking mode should omit empty reasoning_content, got %q", *w.ReasoningContent)
 	}
@@ -81,7 +96,10 @@ func TestLowerMessage_NonThinkingOmitsEmptyReasoning(t *testing.T) {
 func TestLowerMessage_NonThinkingPreservesReasoning(t *testing.T) {
 	msg := types.Message{Role: "assistant", Content: "hi", ReasoningContent: "let me think"}
 
-	w := lowerMessage(msg, lowerOptions{})
+	w, err := lowerMessage(msg, lowerOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if w.ReasoningContent == nil || *w.ReasoningContent != "let me think" {
 		t.Errorf("non-thinking mode should preserve non-empty reasoning_content")
 	}
@@ -90,7 +108,10 @@ func TestLowerMessage_NonThinkingPreservesReasoning(t *testing.T) {
 func TestLowerMessage_UserContentAlwaysPresent(t *testing.T) {
 	msg := types.Message{Role: "user", Content: ""}
 
-	w := lowerMessage(msg, lowerOptions{})
+	w, err := lowerMessage(msg, lowerOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if w.Content == nil {
 		t.Fatal("user message should always have content set")
 	}
@@ -98,12 +119,15 @@ func TestLowerMessage_UserContentAlwaysPresent(t *testing.T) {
 
 func TestLowerRequest_samplingPassthrough(t *testing.T) {
 	temp, topP := 0.0, 0.0
-	wire := lowerRequest(types.ChatRequest{
+	wire, lerr := lowerRequest(types.ChatRequest{
 		Model:       "m",
 		Messages:    []types.Message{{Role: "user", Content: "hi"}},
 		Temperature: &temp,
 		TopP:        &topP,
 	}, lowerOptions{})
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
 
 	// Explicit zeros must reach the wire (parity W1.4): omitempty on a
 	// pointer omits only nil, so deterministic sampling is expressible.
@@ -119,7 +143,7 @@ func TestLowerRequest_samplingPassthrough(t *testing.T) {
 	}
 
 	// Unset stays off the wire entirely.
-	plain, err := json.Marshal(lowerRequest(types.ChatRequest{
+	plain, err := json.Marshal(mustLowerRequest(t, types.ChatRequest{
 		Model:    "m",
 		Messages: []types.Message{{Role: "user", Content: "hi"}},
 	}, lowerOptions{}))
@@ -143,7 +167,10 @@ func TestLowerRequest_ThinkingMode(t *testing.T) {
 		},
 	}
 
-	wire := lowerRequest(req, lowerOptions{ThinkingMode: true, AllowPromotion: true})
+	wire, lerr := lowerRequest(req, lowerOptions{ThinkingMode: true, AllowPromotion: true})
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
 
 	if wire.Messages[1].ReasoningContent == nil || *wire.Messages[1].ReasoningContent != "thinking..." {
 		t.Error("first assistant should preserve reasoning")
@@ -211,13 +238,45 @@ func TestMergeSystemMessages_NoSystem(t *testing.T) {
 	}
 }
 
+// TestMergeSystemMessages_PartsRow pins the Copilot-mode fix (review round
+// 1): a user row with parts lowers from its parts alone, so the buffered
+// system text must join as a leading text member — merging it into Content
+// would silently drop the whole system prompt from the provider call.
+func TestMergeSystemMessages_PartsRow(t *testing.T) {
+	msgs := []types.Message{
+		{Role: "system", Content: "sys1"},
+		types.UserMsgWithParts("look [image: image/png]", []types.ContentPart{
+			{Type: "text", Text: "look"},
+			{Type: "image", Data: "AAAA", MimeType: "image/png"},
+		}),
+	}
+
+	out := mergeSystemMessages(msgs)
+
+	if len(out) != 1 {
+		t.Fatalf("expected 1 message, got %d", len(out))
+	}
+	if len(out[0].Parts) != 3 {
+		t.Fatalf("parts = %+v, want the system text prepended", out[0].Parts)
+	}
+	if out[0].Parts[0].Type != "text" || out[0].Parts[0].Text != "sys1\n\n" {
+		t.Errorf("leading part = %+v, want the buffered system text", out[0].Parts[0])
+	}
+	if out[0].Parts[1].Text != "look" || out[0].Parts[2].Type != "image" {
+		t.Errorf("original parts disturbed: %+v", out[0].Parts[1:])
+	}
+}
+
 func TestCopilotMode_LowerMessages(t *testing.T) {
 	msgs := []types.Message{
 		{Role: "system", Content: "you are helpful"},
 		{Role: "user", Content: "hello"},
 	}
 
-	out := lowerMessages(msgs, lowerOptions{CopilotMode: true, AllowPromotion: true})
+	out, lerr := lowerMessages(msgs, lowerOptions{CopilotMode: true, AllowPromotion: true})
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
 
 	if len(out) != 1 {
 		t.Fatalf("Copilot mode should merge system into user, expected 1 msg got %d", len(out))
@@ -226,7 +285,7 @@ func TestCopilotMode_LowerMessages(t *testing.T) {
 		t.Errorf("expected user role, got %s", out[0].Role)
 	}
 	want := "you are helpful\n\nhello"
-	if out[0].Content == nil || *out[0].Content != want {
+	if out[0].Content == nil || contentString(out[0].Content) != want {
 		t.Errorf("expected %q, got %v", want, out[0].Content)
 	}
 }
@@ -275,7 +334,10 @@ func TestLowerRequest_explicitThinkingFalseIsNotPromoted(t *testing.T) {
 		},
 	}
 
-	wire := lowerRequest(req, c.lowerOptions(req.Model))
+	wire, lerr := lowerRequest(req, c.lowerOptions(req.Model))
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
 	if wire.Messages[0].ReasoningContent != nil {
 		t.Error("explicit thinking:false must not be promoted by history")
 	}
@@ -283,7 +345,10 @@ func TestLowerRequest_explicitThinkingFalseIsNotPromoted(t *testing.T) {
 	// Without an override the history promotion still applies, so the guard
 	// above does not disable the heuristic for unconfigured models.
 	req.Model = "unconfigured-model"
-	wire = lowerRequest(req, c.lowerOptions(req.Model))
+	wire, lerr = lowerRequest(req, c.lowerOptions(req.Model))
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
 	if wire.Messages[0].ReasoningContent == nil {
 		t.Error("unconfigured model should still promote on history")
 	}
@@ -300,7 +365,7 @@ func TestLowerRequest_suppressReasoning(t *testing.T) {
 		ReasoningSignature: "sig",
 	}}
 
-	plain := lowerRequest(types.ChatRequest{Model: "m", Messages: history}, lowerOptions{ThinkingMode: true, AllowPromotion: true})
+	plain := mustLowerRequest(t, types.ChatRequest{Model: "m", Messages: history}, lowerOptions{ThinkingMode: true, AllowPromotion: true})
 	body, err := json.Marshal(plain)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
@@ -309,7 +374,7 @@ func TestLowerRequest_suppressReasoning(t *testing.T) {
 		t.Fatalf("baseline: thinking mode should send reasoning_content, got %s", body)
 	}
 
-	suppressed := lowerRequest(types.ChatRequest{
+	suppressed := mustLowerRequest(t, types.ChatRequest{
 		Model:             "m",
 		Messages:          history,
 		SuppressReasoning: true,
@@ -340,7 +405,7 @@ func TestLowerRequest_cacheControlRequiresOptIn(t *testing.T) {
 	}
 
 	t.Run("default strips cache_control", func(t *testing.T) {
-		wire := lowerRequest(req, lowerOptions{})
+		wire := mustLowerRequest(t, req, lowerOptions{})
 		for i, m := range wire.Messages {
 			if m.CacheControl != nil {
 				t.Errorf("message %d kept CacheControl", i)
@@ -356,7 +421,7 @@ func TestLowerRequest_cacheControlRequiresOptIn(t *testing.T) {
 	})
 
 	t.Run("opt-in emits cache_control", func(t *testing.T) {
-		body, err := json.Marshal(lowerRequest(req, lowerOptions{CacheControl: true}))
+		body, err := json.Marshal(mustLowerRequest(t, req, lowerOptions{CacheControl: true}))
 		if err != nil {
 			t.Fatalf("marshal: %v", err)
 		}
@@ -496,5 +561,100 @@ func TestDedupeToolResults_AllowsSameIDAcrossTurns(t *testing.T) {
 	got := dedupeToolResults(msgs)
 	if len(got) != len(msgs) {
 		t.Fatalf("dedupe dropped a legitimate cross-turn reuse: %d -> %d messages", len(msgs), len(got))
+	}
+}
+
+// contentString reads a lowered message's string content; part-array
+// contents read as the empty string (they assert through JSON instead).
+func contentString(c any) string {
+	if p, ok := c.(*string); ok && p != nil {
+		return *p
+	}
+	return ""
+}
+
+// mustLowerRequest lowers and fails the test on a lowering error.
+func mustLowerRequest(t *testing.T, req types.ChatRequest, opts lowerOptions) wireRequest {
+	t.Helper()
+	wire, err := lowerRequest(req, opts)
+	if err != nil {
+		t.Fatalf("lowerRequest: %v", err)
+	}
+	return wire
+}
+
+// TestLowerMessage_UserParts pins the Phase 7 multimodal lowering: a user
+// row with parts lowers to the OpenAI content-parts array (image_url data
+// URI, input_audio with the coarse format tag) and the transcript text is
+// not sent.
+func TestLowerMessage_UserParts(t *testing.T) {
+	msg := types.UserMsgWithParts("look:\n[image: image/png]", []types.ContentPart{
+		{Type: "text", Text: "look:"},
+		{Type: "image", Data: "AAAA", MimeType: "image/png"},
+		{Type: "audio", Data: "BBBB", MimeType: "audio/wav"},
+	})
+
+	w, err := lowerMessage(msg, lowerOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw struct {
+		Content []map[string]any `json:"content"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		t.Fatal(err)
+	}
+	if len(raw.Content) != 3 {
+		t.Fatalf("content parts = %+v", raw.Content)
+	}
+	if raw.Content[0]["type"] != "text" || raw.Content[0]["text"] != "look:" {
+		t.Errorf("text part = %+v", raw.Content[0])
+	}
+	img, ok := raw.Content[1]["image_url"].(map[string]any)
+	if !ok || img["url"] != "data:image/png;base64,AAAA" {
+		t.Errorf("image part = %+v", raw.Content[1])
+	}
+	aud, ok := raw.Content[2]["input_audio"].(map[string]any)
+	if !ok || aud["data"] != "BBBB" || aud["format"] != "wav" {
+		t.Errorf("audio part = %+v", raw.Content[2])
+	}
+}
+
+// TestLowerMessage_UserPartsImageURL lowers an image carried as a remote
+// URL reference instead of inline base64.
+func TestLowerMessage_UserPartsImageURL(t *testing.T) {
+	msg := types.UserMsgWithParts("[image]", []types.ContentPart{
+		{Type: "image", URL: "https://example.com/cat.png"},
+	})
+	w, err := lowerMessage(msg, lowerOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts, ok := w.Content.([]wireContentPart)
+	if !ok || len(parts) != 1 {
+		t.Fatalf("content = %+v", w.Content)
+	}
+	if parts[0].ImageURL == nil || parts[0].ImageURL.URL != "https://example.com/cat.png" {
+		t.Errorf("image part = %+v", parts[0])
+	}
+}
+
+// TestLowerMessage_UserPartsErrors pins the honesty rule: parts the wire
+// cannot carry fail the lowering instead of being silently dropped.
+func TestLowerMessage_UserPartsErrors(t *testing.T) {
+	for name, parts := range map[string][]types.ContentPart{
+		"image without payload":  {{Type: "image"}},
+		"audio without data":     {{Type: "audio", MimeType: "audio/wav"}},
+		"unsupported audio mime": {{Type: "audio", Data: "AAAA", MimeType: "audio/flac"}},
+		"unknown part type":      {{Type: "video", Data: "AAAA"}},
+	} {
+		_, err := lowerMessage(types.UserMsgWithParts("x", parts), lowerOptions{})
+		if err == nil {
+			t.Errorf("%s: lowering succeeded, want error", name)
+		}
 	}
 }

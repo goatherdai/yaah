@@ -16,7 +16,16 @@ deliberately out of scope (Tier 3).
   this server implementation is unchanged. Permission requests from the
   external agent are denied by default; an interactive session in `ask`
   mode surfaces them to the user through the approval prompt instead
-  (`auto_approve: true` per agent is the non-interactive opt-in). See
+  (`auto_approve: true` per agent is the non-interactive opt-in). The
+  client advertises the `plan` capability (plan updates are harvested
+  into the result) and attaches a **Run facts** appendix to every
+  delegate result: stop reason, child session id, the observed tool
+  calls with statuses, permission requests and denials, the token/cost
+  bill, and the last plan — with the full transcript (tool rows with
+  content, streamed thinking) captured for audit, so a dispatch can be
+  reviewed from yaah instead of the external agent's own logs
+  (yaah-qmvi). `subagent_update` and `session_message` are deliberately
+  unadopted: yaah flattens sub-agents into `tool_call` rows. See
   [workflows.md](./workflows.md#node-kinds).
 
 ## Overview
@@ -48,16 +57,18 @@ sub-agents, and prompts all resolve against it.
 
 | Method | Status | Notes |
 |---|---|---|
-| `initialize` | supported | advertises `agentCapabilities.loadSession: true`, `sessionCapabilities` for `resume`, `list`, `close`, `delete`, `options`, `workflowCapabilities.list` when a workflow-listing callback is wired (see [Workflows](#workflows-yaah-extension)), `_meta.yaah.extensions` listing the yaah extension methods (`session/compact`, `session/steer`, `session/followup`, `session/mcp`), and a static catalog of agent-typed `authMethods` (see [Authentication and credentials](#authentication-and-credentials)) |
+| `initialize` | supported | advertises `agentCapabilities.loadSession: true`, `sessionCapabilities` for `resume`, `list`, `close`, `delete`, `options`, `additionalDirectories`, `systemPrompt`, `title` (when a title callback is wired), `workflowCapabilities.list` when a workflow-listing callback is wired (see [Workflows](#workflows-yaah-extension)), `mcpCapabilities.http` (HTTP client-declared MCP servers; SSE is not advertised), `_meta.yaah.extensions` listing the yaah extension methods (`session/compact`, `session/steer`, `session/followup`, `session/mcp`), and a static catalog of agent-typed `authMethods` (see [Authentication and credentials](#authentication-and-credentials)) |
 | `authenticate` | supported | validates the named auth method and answers `{}`; no credential check, no network call |
+| `auth/status` | supported | read-only credential posture (`{state: "authenticated"|"unauthenticated", accounts: [{label, active}]}`): authenticated when the default provider resolves a usable credential; accounts list every usable provider, the default marked active. Never changes state, never errors `-32000`; advertised only when wired (`agentCapabilities.auth.status`) |
 | `logout` | supported | removes all stored OAuth provider tokens; advertised only when wired (`agentCapabilities.auth.logout`) |
-| `session/new` | supported | requires the client's absolute cwd; every call creates a distinct session; advertises `configOptions` (the agent, mode and approval selectors, plus model when a catalog is wired) and `modes` (the spec's `SessionModeState`) |
-| `session/load` | supported | resume + replay; re-advertises `configOptions` and `modes` like `session/new`; see below |
-| `session/resume` | supported | re-attach to a persisted session without replaying history |
+| `session/new` | supported | requires the client's absolute cwd; every call creates a distinct session; accepts `additionalDirectories` (extra absolute workspace roots) and `systemPrompt` (append mode); advertises `configOptions` (the agent, mode and approval selectors, plus model when a catalog is wired) and `modes` (the spec's `SessionModeState`) |
+| `session/load` | supported | resume + replay; re-advertises `configOptions` and `modes` like `session/new`; accepts `additionalDirectories` and `systemPrompt` like `session/new`; see below |
+| `session/resume` | supported | re-attach to a persisted session without replaying history; accepts `additionalDirectories` and `systemPrompt` like `session/new` |
 | `session/list` | supported | persisted sessions as `SessionInfo` pages (cwd filter, opaque cursor) |
 | `session/close` | supported | cancels in-flight work, frees the session; the id stays loadable in a later process |
 | `session/delete` | supported | removes the conversation from the store; unknown/deleted ids succeed silently |
-| `session/prompt` | supported | streams updates, then answers with a `stopReason` |
+| `session/set_title` | supported | stores a client-chosen title on the persisted conversation (`{sessionId, title}` → `{title}` — the normalized title actually stored); the session need not be live, an unknown id answers `-32002`; advertised only when wired (`sessionCapabilities.title`) |
+| `session/prompt` | supported | streams updates, then answers with a `stopReason`; a W3C `traceparent` in `_meta` links the prompt's root OTel span to the client's trace (a link, not a parent) |
 | `session/cancel` | supported | notification; cancels the in-flight turn |
 | `session/set_mode` | supported | sets the mode axis: `plan` makes the session read-only, `build` full access; the persona is untouched (see [agents.md](./agents.md)); unknown ids are invalid params and the change is pushed as `current_mode_update` + `config_option_update` |
 | `session/set_agent` | supported | switches the ADDRESSED session's persona: validates against the persona registry (a miss is invalid params) and answers the session's effective persona plus its read-only posture; effective at the next loop build |
@@ -121,14 +132,17 @@ When an armed `watch` fires while the ACP session is idle, the agent sends a
 ```json
 {"jsonrpc":"2.0","method":"yaah/wake","params":{
   "sessionId":"sess-...",
-  "prompt":"[WATCH] armed watch fired: ..."
+  "prompt":"[WATCH] armed watch fired: ...",
+  "summary":"tests-pass (shell: exit 0): tests green"
 }}
 ```
 
 It is a notification, not a request: clients that do not know the method
 ignore it. The same digest is also queued as a follow-up, so the next
 `session/prompt` always delivers it to the model even if the client ignores
-the extension. The `prompt` field is the display copy; a client that wants
+the extension. `prompt` is the full model-facing digest (multi-line, with
+the harness trailer) — a client surface should render `summary`, the
+compact fired-predicate line, instead. A client that wants
 the model to act immediately can send a short `session/prompt` (for example
 "continue") and the queued digest will be injected between turns. Echoing the
 digest back as a prompt would duplicate it.
@@ -191,12 +205,18 @@ call. A separate approval gate on `workflow_run` is not shipped yet (see
 [workflows.md](./workflows.md#in-session-surfaces)). `workflow/list` only
 names what is available; it never opens or executes a document.
 
-**Palette caveat.** `available_commands_update` carries the built-in
-commands and discovered skills only (`internal/acp` merges the reserved
-catalog with the skills the factory discovers), so a workflow spec never
-appears as a slash command. A client that wants a workflow picker reads
-`workflow/list` and then asks the agent to run the chosen name through
-`workflow_run`.
+**The `/workflow` command pair.** `available_commands_update` carries the
+built-in commands and discovered skills; workflow specs are named and
+started through `/workflow` (list and run), the ACP counterpart of the
+TUI's `:workflow` pair. Both drive the same shared launcher
+(`cmd/yaah/workflow_launch.go`), so resolution against the session's
+working directory, the read guard, and the process-wide single-flight
+gate behave identically on every surface. `/workflow run` is refused in
+a read-only (plan) session — the `workflow_run` tool is withheld from
+the belt there, and the command must not be a bypass around that floor —
+and while another run holds the slot. A started run reports through the
+control stream: each transition as a `yaah/workflow_progress`
+notification and the final report as one agent message chunk.
 
 **Live progress: the `yaah/workflow_progress` notification.** While a
 workflow runs inside the session, each node/run transition is emitted as
@@ -249,6 +269,8 @@ model:
 | `/followup <text>` | `session/followup` while a turn runs; an ordinary prompt while idle | the argument becomes the prompt text |
 | `/model [value]`, `/agent [value]`, `/mode [value]` | `session/set_config_option` | bare form re-emits `config_option_update` (the picker refresh) without switching |
 | `/roles` | reload the role registry | reports in-band through the session's control stream |
+| `/workflow list` | discover the session's runnable workflow documents | one readable chunk (`name  path` rows) before the response |
+| `/workflow run <name>` | start a workflow run asynchronously | the response confirms the resolved path; progress arrives as `yaah/workflow_progress` and the report as an agent message chunk; refused in read-only (plan) sessions and while another run holds the process-wide slot |
 
 A command's response keeps the `session/prompt` result schema
 (`stopReason: end_turn`), and errors carry the underlying operation's own
@@ -260,10 +282,12 @@ A selected **skill** command is translated into an explicit `skill` tool
 load instruction before the model turn starts. Unknown slash or colon text
 passes through unchanged.
 
-The catalog is **built-ins and skills**: discovered workflow specs are
-never advertised as slash commands, so a workflow picker composes
-`workflow/list` with a prompt instead (see
-[Workflows](#workflows-yaah-extension)).
+The catalog is **built-ins and skills**; `/workflow` is advertised only
+when the session carries the workflow launch seam (every `yaah acp serve`
+session does). Discovered workflow specs are not themselves commands —
+they are named and started through `/workflow`, which composes
+`workflow/list`'s discovery with the TUI's `:workflow` execution path
+(see [Workflows](#workflows-yaah-extension)).
 
 ## Authentication
 
@@ -273,7 +297,12 @@ method with args `["login"]`, so the client can launch `yaah login`
 interactively and reconnect. Terminal methods are never accepted by
 `authenticate`. When the server is wired with a logout callback, it advertises
 `agentCapabilities.auth.logout` and `logout` removes all stored OAuth provider
-tokens.
+tokens. When it is wired with a status callback (`yaah acp serve` always is),
+it advertises `agentCapabilities.auth.status`: `auth/status` answers the
+read-only credential posture — `authenticated` when the default provider
+resolves a usable credential (real API key, keyless local endpoint, or stored
+OAuth token), with one account per usable provider (label = provider name, the
+default marked active). It never changes state and never answers `-32000`.
 
 ## Session lifecycle
 
@@ -323,7 +352,8 @@ nothing beyond the id the client already holds.
 
 Load flow (`internal/acp/server.go` `handleSessionLoad`):
 
-1. The client sends `{sessionId, cwd, mcpServers}`. The cwd is required,
+1. The client sends `{sessionId, cwd, mcpServers, additionalDirectories?,
+   systemPrompt?}`. The cwd is required,
    absolute, and must match the session's original cwd when the id is
    already live in this process.
 2. The underlying session is built bound to that id — the same
@@ -334,14 +364,23 @@ Load flow (`internal/acp/server.go` `handleSessionLoad`):
    other frontends (REPL, TUI) are resumable too; they are yaah's own
    sessions in the same store.
 3. Before responding, the agent **streams the conversation back** as
-   `session/update` notifications: each persisted user message replays as
+   `session/update` notifications — the same transcript the TUI resumes
+   with (`DisplayHistory()`, not just the post-compaction tail): the
+   archived pre-compaction rows the store kept replay first, then the
+   live conversation. Each persisted user message replays as
    `user_message_chunk`, each persisted assistant text as
    `agent_message_chunk`, and each persisted tool call as a `tool_call`
    (with its provider `toolCallId`, kind, and raw input) paired with a
    `tool_call_update` carrying its persisted result content and status
-   (plus diff content for `write`/`edit` calls). Conversation internals
-   are skipped: system rows (compaction summaries and post-interrupt
-   continuations), the assistant tool-call-only rows whose text is the
+   (plus diff content for `write`/`edit` calls). Compaction records
+   replay in place: with the `session.compaction` capability each is a
+   completed `compaction_update` card (a fresh session-scoped id, the
+   summary as its content); without it the summary streams as an
+   ordinary agent message chunk. A persisted wake digest replays as one
+   bracketed agent line (`[<fired predicates>]`), matching the live
+   wake rendering — it was injected by yaah, not typed by the user.
+   Conversation internals are skipped: other system rows,
+   the assistant tool-call-only rows whose text is the
    synthetic `[tool:…]` summary, and user-role rows that carry
    agent-internal guidance rather than user input (`[STEER] `
    steering/loop-detection nudges, `SUPERVISOR: ` checkpoint-recovery
@@ -424,6 +463,40 @@ it. A still-live session is torn down first (same contract as close).
 Deleting an already-deleted or never-created id succeeds silently — the
 store no longer holding the id is exactly the requested end state; real
 store failures surface as internal errors.
+
+`session/set_title` (`sessionCapabilities.title`) stores a client-chosen
+title on the persisted conversation: `{sessionId, title}` → `{title}`.
+The session need not be live — the title lands on the store row, so it
+survives close and shows in `session/list`. The stored title is
+normalized the way derived titles are (whitespace collapsed, capped with
+an ellipsis) and the response echoes what was actually stored; an empty
+title clears the label. An id the store never issued answers `-32002`.
+Advertised only when a title callback is wired (`yaah acp serve` wires one
+through the session store).
+
+### systemPrompt and additionalDirectories
+
+`session/new`, `session/load`, and `session/resume` accept two optional
+params beyond `cwd` and `mcpServers`:
+
+- **`systemPrompt`** (`sessionCapabilities.systemPrompt`) — client-level
+  instructions folded into the session's system prompt. yaah implements
+  the spec's **append** mode only: `{mode: "append", content: [...text
+  blocks...]}` rides behind the session's own directive as a labeled
+  "Client-provided instructions" section, effective at the next loop
+  build (a live `session/resume` re-applies it immediately). Any other
+  mode, a non-text content block, or empty content is rejected with
+  invalid params — the capability is honest about what is implemented.
+- **`additionalDirectories`**
+  (`sessionCapabilities.additionalDirectories`) — extra absolute workspace
+  roots the session may touch. Each entry must be absolute (relative or
+  empty entries are invalid params) and is canonicalized like a cwd; the
+  accepted roots are reachable by the session's file tools, though yaah's
+  workspace containment is policy-wide rather than cwd-list-driven. A
+  server started with a `--workspace` root does not advertise the
+  capability and rejects the parameter with invalid params: the
+  containment would deny the declared roots, so accepting them would
+  promise access the policy refuses.
 
 ## Authentication and credentials
 
@@ -592,16 +665,37 @@ Or the generic stdio client loop (any language; one JSON object per line):
 
 ## Tier 3: partial and deliberately unsupported surfaces
 
-- **HTTP/SSE MCP transports** — not advertised (`mcpCapabilities` omits
-  them). Client-declared **stdio** MCP servers are started and merged with
-  the config-declared set for that session; their tools join the session's
-  tool registry.
+- **HTTP MCP transport** — advertised (`mcpCapabilities.http`).
+  Client-declared MCP servers may be **stdio** (command, args, env) or
+  **http** (url, headers); both are started and merged with the
+  config-declared set for that session, and their tools join the session's
+  tool registry. SSE-as-client is not advertised.
 - **Context/content blocks** — text, embedded resources, and resource links
-  are accepted on prompts; image and audio blocks are rejected with
-  invalid params because yaah's provider message model has no multimodal
-  content parts. Unrecognized block types are preserved as inline
+  are accepted on prompts. **Image and audio blocks are accepted and
+  advertised** (`promptCapabilities.image` / `promptCapabilities.audio`):
+  they lower onto the providers' multimodal content parts — the
+  OpenAI-compatible `image_url` (data URI or remote URL) and `input_audio`
+  (wav/mp3) shapes, and Anthropic base64/URL image blocks. The Anthropic
+  Messages API has no audio input, so an audio prompt on that path fails
+  with a clear error rather than dropping the media. A media block missing
+  its base64 payload (or an audio block without a MIME type) is refused
+  with invalid params; the transcript text records a `[image: …]` /
+  `[audio: …]` placeholder while the model receives the real payload.
+  Unrecognized block types are preserved as inline
   `[unsupported content block: …]` text for forward compatibility. Outbound
   tool-call content is text plus `diff` blocks for `write`/`edit` tool calls.
+- **`notice` (unstable)** — when the client advertises
+  `clientCapabilities.session.notices`, fire-and-forget prose (the
+  max-iterations continue marker, the compaction busy marker when the
+  compaction capability is absent) rides the `notice` session update
+  instead of an agent message chunk. Without the capability the
+  documented chunk fallback stands. Transcript-history markers (persona
+  and mode lines) stay in-band: notices are live events, not history.
+- **`plan_update` / `plan_removed` (unstable)** — when the client
+  advertises `clientCapabilities.plan`, the todo list streams as the
+  ID-addressed pair (a stable `todo` planId; a cleared list sends
+  `plan_removed`). Without the capability the v1 `plan` full-replace
+  update stands, which is silent when the list clears.
 - **`fs/` and `terminal/` client capabilities** — when the client advertises
   `clientCapabilities.fs.readTextFile` / `writeTextFile`, text reads and
   writes go through the client, so open unsaved editor buffers are visible.
@@ -615,8 +709,18 @@ Or the generic stdio client loop (any language; one JSON object per line):
   unchanged. Client writes are text-only: yaah creates parent directories and
   restores an existing mode when possible, but the editor owns atomicity and
   the buffer itself. Binary writes fall back to the local workspace.
-- **`additionalDirectories`** — not advertised; sessions act in the cwd
-  the lifecycle request named.
+- **`additionalDirectories`** — advertised
+  (`sessionCapabilities.additionalDirectories`) and accepted on
+  `session/new`, `session/load`, and `session/resume`: each entry must be
+  an absolute path (relative or empty entries are invalid params) and is
+  canonicalized like a cwd. yaah's file tools are not cwd-confined —
+  workspace containment is policy-wide — so the extra roots are accepted
+  and reachable, but unlike the cwd they do not steer session placement.
+  A server started with a `--workspace` root leaves the capability
+  unadvertised and rejects the parameter: containment would deny the
+  declared roots. `session/options` does not take them (its preview still
+  assumes the
+  cwd alone).
 - **Compaction replay** — with the client advertising
   `clientCapabilities.session.compaction`, live compaction is sent as
   ID-addressed `compaction_update` /
@@ -629,10 +733,10 @@ Or the generic stdio client loop (any language; one JSON object per line):
   while the completed update's `_meta` carries the structured tally. Without
   that capability, compaction degrades to plain text message chunks: one
   honest `[Compacting…]` line on start, then a bracketed completion line
-  followed by the compacted summary as ordinary output. However,
-  loaded sessions still do not replay compaction cards — the persisted
-  summary is a system prompt row that replay skips, so only live compaction
-  is structured (a persisted compaction record would be needed to replay).
+  followed by the compacted summary as ordinary output. Loaded sessions
+  replay their persisted compaction records the same way — a completed
+  card per record with the compaction capability, an ordinary agent
+  message chunk without it (see [session/load](#sessionload-resume-and-the-acp-session-id)).
 
 ## ACP v2 tracking
 

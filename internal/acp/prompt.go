@@ -12,6 +12,8 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/jsonrpc"
+	"github.com/goatherdai/yaah/internal/observability"
+	"github.com/goatherdai/yaah/internal/types"
 )
 
 // handleCancel cancels the in-flight turn if it belongs to the given
@@ -353,7 +355,7 @@ func (s *Server) handlePrompt(
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, "sessionId is required")
 		return
 	}
-	promptText, renderErr := renderPrompt(p.Prompt)
+	promptText, promptParts, renderErr := renderPrompt(p.Prompt)
 	if renderErr != nil {
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, renderErr.Error())
 		return
@@ -361,6 +363,13 @@ func (s *Server) handlePrompt(
 	if promptText == "" {
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, "prompt must contain at least one non-empty content block")
 		return
+	}
+	// A W3C traceparent in _meta links the prompt's OTel root span to
+	// the client's trace (observability.StartPrompt reads it from the
+	// context). Every other _meta key is ignored per the spec's
+	// extensibility rule.
+	if p.Meta != nil && p.Meta.TraceParent != "" {
+		rootCtx = observability.WithClientTraceParent(rootCtx, p.Meta.TraceParent)
 	}
 
 	// Built-in commands are routed before the single-flight
@@ -414,6 +423,9 @@ func (s *Server) handlePrompt(
 			return "cmp-" + strconv.FormatInt(st.compactionSeq.Add(1), 10)
 		})
 	}
+	if capsSupportsNotices(caps) {
+		view.EnableNotices()
+	}
 	st.run = &runningPrompt{cancel: cancel, done: runDone}
 	st.ctrl = ctrlCh
 	st.view = view
@@ -442,7 +454,20 @@ func (s *Server) handlePrompt(
 
 	go func() {
 		defer close(runDone)
-		_, _, runErr := sess.RunPrompt(promptCtx, promptText)
+		var runErr error
+		if len(promptParts) > 0 {
+			// The session must carry the media to the provider; the
+			// advertised promptCapabilities.image/audio promise it.
+			runner, ok := sess.(partsPrompter)
+			if !ok {
+				s.logf("prompt with media blocks on a session without the parts seam: %s", p.SessionID)
+				runErr = fmt.Errorf("session does not support multimodal prompt parts")
+			} else {
+				_, _, runErr = runner.RunPromptWithParts(promptCtx, promptText, promptParts)
+			}
+		} else {
+			_, _, runErr = sess.RunPrompt(promptCtx, promptText)
+		}
 
 		stopReason := StopEndTurn
 		switch {
@@ -515,46 +540,91 @@ func (s *Server) handlePrompt(
 	}()
 }
 
+// partsPrompter is the optional multimodal seam a Session implements so
+// image and audio prompt blocks reach the provider instead of a text
+// placeholder. *agentSession in cmd/yaah satisfies it.
+type partsPrompter interface {
+	// RunPromptWithParts runs one turn whose user message carries
+	// multimodal parts; prompt stays the transcript text.
+	RunPromptWithParts(ctx context.Context, prompt string, parts []types.ContentPart) (string, bool, error)
+}
+
 // renderPrompt folds ACP content blocks into the flat text prompt the
-// underlying agent session speaks. Text, embedded resources, and resource
-// links are accepted; image and audio blocks are rejected with a clear error
-// because yaah's provider message model has no multimodal content parts.
-// Silently substituting a placeholder would tell the caller the image/audio
+// underlying agent session speaks, plus the multimodal parts image and
+// audio blocks lower into. Text, embedded resources, and resource links
+// join both surfaces. Image and audio blocks become ContentParts; the
+// flat text carries a placeholder marker (the transcript projection the
+// session records and replays), while the parts carry the real text
+// member the model reads — the marker never reaches the provider. A
+// media block missing its base64 payload or MIME type is rejected:
+// silently substituting a placeholder would tell the caller the media
 // was seen when it was not.
-func renderPrompt(blocks []ContentBlock) (string, error) {
-	var parts []string
+func renderPrompt(blocks []ContentBlock) (string, []types.ContentPart, error) {
+	var display []string
+	var textParts []string
+	var contentParts []types.ContentPart
 	for _, b := range blocks {
 		switch b.Type {
 		case "text":
-			parts = append(parts, b.Text)
+			display = append(display, b.Text)
+			textParts = append(textParts, b.Text)
 		case "resource_link":
 			link := b.URI
 			if b.Name != "" {
 				link += " (" + b.Name + ")"
 			}
-			parts = append(parts, "[resource link: "+link+"]")
+			marker := "[resource link: " + link + "]"
+			display = append(display, marker)
+			textParts = append(textParts, marker)
 		case "resource":
+			var marker string
 			if b.Resource != nil {
 				if b.Resource.Text != "" {
-					parts = append(parts, b.Resource.Text)
+					marker = b.Resource.Text
 				} else {
-					parts = append(parts, "[resource: "+b.Resource.URI+"]")
+					marker = "[resource: " + b.Resource.URI + "]"
 				}
 			} else {
-				parts = append(parts, "[embedded resource]")
+				marker = "[embedded resource]"
 			}
-		case "image", "audio":
-			return "", fmt.Errorf("%s content blocks are not supported by this agent", b.Type)
+			display = append(display, marker)
+			textParts = append(textParts, marker)
+		case "image":
+			if b.Data == "" && b.URI == "" {
+				return "", nil, fmt.Errorf("image content block carries neither data nor uri")
+			}
+			display = append(display, "[image"+mimeSuffix(b.MimeType)+"]")
+			contentParts = append(contentParts, types.ContentPart{
+				Type:     "image",
+				Data:     b.Data,
+				URL:      b.URI,
+				MimeType: b.MimeType,
+			})
+		case "audio":
+			if b.Data == "" {
+				return "", nil, fmt.Errorf("audio content block carries no data")
+			}
+			if b.MimeType == "" {
+				return "", nil, fmt.Errorf("audio content block carries no mimeType")
+			}
+			display = append(display, "[audio"+mimeSuffix(b.MimeType)+"]")
+			contentParts = append(contentParts, types.ContentPart{
+				Type:     "audio",
+				Data:     b.Data,
+				MimeType: b.MimeType,
+			})
 		default:
 			// Unknown block types are preserved as text for forward
 			// compatibility: a newer ACP client may add a type this server
 			// does not model, and dropping or rejecting it would be worse
 			// than showing the reference.
-			parts = append(parts, fmt.Sprintf("[unsupported content block: %s]", b.Type))
+			marker := fmt.Sprintf("[unsupported content block: %s]", b.Type)
+			display = append(display, marker)
+			textParts = append(textParts, marker)
 		}
 	}
 	var out strings.Builder
-	for _, p := range parts {
+	for _, p := range display {
 		if strings.TrimSpace(p) == "" {
 			continue
 		}
@@ -563,5 +633,36 @@ func renderPrompt(blocks []ContentBlock) (string, error) {
 		}
 		out.WriteString(p)
 	}
-	return out.String(), nil
+	var text strings.Builder
+	for _, p := range textParts {
+		if strings.TrimSpace(p) == "" {
+			continue
+		}
+		if text.Len() > 0 {
+			text.WriteString("\n")
+		}
+		text.WriteString(p)
+	}
+	// The text member leads the parts so providers that render parts in
+	// order show the instruction before the media. A prompt without media
+	// blocks stays on the pure-text path (nil parts): the parts array
+	// would only restate the text.
+	if len(contentParts) == 0 {
+		return out.String(), nil, nil
+	}
+	parts := make([]types.ContentPart, 0, len(contentParts)+1)
+	if text.Len() > 0 {
+		parts = append(parts, types.ContentPart{Type: "text", Text: text.String()})
+	}
+	parts = append(parts, contentParts...)
+	return out.String(), parts, nil
+}
+
+// mimeSuffix renders a content block's MIME type for its text placeholder,
+// or nothing when the block did not carry one.
+func mimeSuffix(mimeType string) string {
+	if mimeType == "" {
+		return ""
+	}
+	return ": " + mimeType
 }

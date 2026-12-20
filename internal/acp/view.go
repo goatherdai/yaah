@@ -30,6 +30,10 @@ type View struct {
 	// clientCapabilities.session.compaction (set at prompt start from
 	// the server's stored caps).
 	compaction bool
+	// notices records whether the client advertised
+	// clientCapabilities.session.notices (RFD): live notices replace
+	// the plain-message fallback for fire-and-forget prose.
+	notices bool
 	// compactionNext allocates agent-owned compaction ids supplied by
 	// the server from a session-lifetime counter (a fresh view is built
 	// per prompt turn; the id namespace must not reset). Nil unless
@@ -66,6 +70,20 @@ func (v *View) EnableCompaction(next func() string) {
 	v.compaction = true
 	v.compactionNext = next
 	v.mu.Unlock()
+}
+
+// EnableNotices turns on the live `notice` session update (RFD). The
+// server calls it when the connection advertised session.notices.
+func (v *View) EnableNotices() {
+	v.mu.Lock()
+	v.notices = true
+	v.mu.Unlock()
+}
+
+func (v *View) noticesEnabled() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.notices
 }
 
 // EnableEscalations wires a session-lifetime escalation id allocator.
@@ -400,6 +418,18 @@ func (v *View) SendTo(sessionID string, send updateSender, evt agent.Event) {
 			})
 			break
 		}
+		if v.noticesEnabled() {
+			// A notices-capable client gets the busy marker as a live
+			// notice; the honest completion body still follows as an
+			// ordinary message, because it is content, not a
+			// fire-and-forget marker.
+			send(sessionID, NoticeUpdate{
+				SessionUpdate: UpdateNotice,
+				Severity:      NoticeInfo,
+				Title:         control.CompactingNotice,
+			})
+			break
+		}
 		send(sessionID, ChunkUpdate{
 			SessionUpdate: UpdateAgentMessageChunk,
 			Content:       textContent("[" + control.CompactingNotice + "]"),
@@ -570,6 +600,13 @@ func (v *ViewWithWrite) HandleEvent(evt agent.Event) {
 // per prompt turn when the connection advertised session.compaction.
 func (v *ViewWithWrite) EnableCompaction(next func() string) {
 	v.av.EnableCompaction(next)
+}
+
+// EnableNotices turns on the live notice session update (see
+// View.EnableNotices). The server calls it per prompt turn when the
+// connection advertised session.notices.
+func (v *ViewWithWrite) EnableNotices() {
+	v.av.EnableNotices()
 }
 
 // EnableEscalations wires the session-scoped escalation id allocator.

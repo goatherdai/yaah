@@ -39,7 +39,12 @@ func (c *OpenAIClient) SendStream(ctx context.Context, req types.ChatRequest) (<
 		defer close(chunks)
 		defer close(errs)
 
-		body, err := json.Marshal(lowerRequest(req, c.lowerOptions(req.Model)))
+		wireReq, lerr := lowerRequest(req, c.lowerOptions(req.Model))
+		if lerr != nil {
+			errs <- lerr
+			return
+		}
+		body, err := json.Marshal(wireReq)
 		if err != nil {
 			errs <- fmt.Errorf("marshal request: %w", err)
 			return

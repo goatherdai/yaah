@@ -130,6 +130,38 @@ export const TranscriptItem = memo(function TranscriptItem({ item }: { item: Con
       );
     case "tool":
       return <ToolCard item={item} />;
+    case "compaction":
+      return (
+        <div className="rounded-xl border border-slate-800/80 bg-slate-900/45 px-3.5 py-3 text-xs leading-6 text-slate-300 shadow-sm">
+          <div className="mb-1.5 flex items-center justify-between gap-3">
+            <span className="flex min-w-0 items-center gap-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              <Icon name="sparkles" size={13} className="shrink-0 text-slate-500" />
+              Context compaction
+            </span>
+            <span
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                item.status === "completed"
+                  ? "bg-emerald-500/10 text-emerald-300"
+                  : item.status === "failed"
+                    ? "bg-rose-500/10 text-rose-300"
+                    : "bg-slate-800 text-slate-400"
+              }`}
+            >
+              {item.status}
+            </span>
+          </div>
+          {item.error && <div className="text-rose-300">{item.error}</div>}
+          {item.summary.length > 0 && (
+            <div className="space-y-2">
+              {item.summary.map((text, i) => (
+                <Markdown key={i} text={text} />
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    case "notice":
+      return <p className="max-w-[82%] text-[11px] leading-5 text-slate-500">{item.text}</p>;
     case "plan":
       return (
         <div className="rounded-xl border border-slate-800/80 bg-slate-900/45 p-3.5 text-xs leading-6 text-slate-300">

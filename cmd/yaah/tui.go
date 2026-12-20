@@ -1,7 +1,6 @@
 package yaah
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"log"
@@ -21,7 +20,6 @@ import (
 	"github.com/goatherdai/yaah/internal/tui/components/workflowpicker"
 	"github.com/goatherdai/yaah/internal/tui/transcript"
 	"github.com/goatherdai/yaah/internal/workflow/discover"
-	"github.com/goatherdai/yaah/internal/workflow/exec"
 	"github.com/spf13/cobra"
 )
 
@@ -437,93 +435,24 @@ func runTUI(initialSpec string) error {
 		go sess.Compact()
 	}
 	app.Hooks.OnWorkflowRun = func(specPath string) {
-		// A bare name resolves against the search dirs (default-location
-		// feature) before the read guard; a path passes through unchanged.
-		if resolved, err := resolveWorkflowSpec(specPath, nil); err != nil {
+		// The shared driver (workflow_launch.go) resolves, guards, and
+		// starts the run; refusals report through the same channel the
+		// run report will, so the Workflow pane and transcript render
+		// them identically.
+		if _, err := sess.LaunchWorkflow(specPath); err != nil {
 			sendCtrlMsg(controlCh, nil, &control.WorkflowRunReport{
 				Path:   specPath,
 				OK:     false,
 				Report: err.Error(),
 			}, tuiSendTimeout)
-			return
-		} else {
-			specPath = resolved
 		}
-		// Read-only guard before we spend anything.
-		st, err := os.Stat(specPath)
-		if err != nil {
-			sendCtrlMsg(controlCh, nil, &control.WorkflowRunReport{
-				Path:   specPath,
-				OK:     false,
-				Report: fmt.Sprintf("cannot read spec: %v", err),
-			}, tuiSendTimeout)
-			return
-		}
-		if st.IsDir() {
-			sendCtrlMsg(controlCh, nil, &control.WorkflowRunReport{
-				Path:   specPath,
-				OK:     false,
-				Report: fmt.Sprintf("cannot read spec: %s is a directory, not a file", specPath),
-			}, tuiSendTimeout)
-			return
-		}
-		// Single-flight: the runner exchanges its run-specific retained
-		// runtime through a process-global pointer, so two overlapping runs
-		// would cross wires on proposal-lane work. Refuse rather than race.
-		if !workflowRunGate.TryLock() {
-			sendCtrlMsg(controlCh, nil, &control.WorkflowRunReport{
-				Path:   specPath,
-				OK:     false,
-				Report: "a workflow run is already in progress",
-			}, tuiSendTimeout)
-			return
-		}
-		go func() { // do not block the UI; a run can take minutes
-			defer workflowRunGate.Unlock()
-			var buf bytes.Buffer
-			c := &cobra.Command{Use: "workflow run"}
-			c.SetOut(&buf) // capture the CLI's own report text
-			c.SetErr(&buf)
-			err := runWorkflowRun(c, specPath, workflowRunOptions{
-				// Feed each committed node/run transition to the TUI's Workflow
-				// pane as a control-plane message: the conversation keeps only
-				// the tool block (when the run came from the tool) or the
-				// durable report (the :workflow run path), and the live
-				// per-node progress shows in the right column (yaah-aez5).
-				progress: func(p exec.ProgressEvent) {
-					if msg := workflowProgressMsg(p); msg != nil {
-						sendCtrlMsg(controlCh, nil, msg, tuiSendTimeout)
-					}
-				},
-			})
-			report := buf.String()
-			if err != nil && strings.TrimSpace(report) == "" {
-				// The run failed before it could write a report; surface the
-				// error rather than an empty body under a "failed" header.
-				report = err.Error()
-			}
-			sendCtrlMsg(controlCh, nil, &control.WorkflowRunReport{
-				Path:   specPath,
-				OK:     err == nil,
-				Report: report,
-			}, tuiSendTimeout)
-		}()
 	}
 	app.Hooks.OnWorkflowList = func() {
 		go func() {
-			cwd, err := os.Getwd()
+			entries, err := sess.WorkflowSpecs()
 			if err != nil {
 				sendCtrlMsg(controlCh, nil, &control.Status{Text: err.Error()}, tuiSendTimeout)
 				return
-			}
-			specs, err := discover.List(cwd)
-			if err != nil {
-				sendCtrlMsg(controlCh, nil, &control.Status{Text: err.Error()}, tuiSendTimeout)
-				return
-			}
-			entries := make([]control.WorkflowListEntry, 0, len(specs))
-			for _, s := range specs {
-				entries = append(entries, control.WorkflowListEntry{Name: s.Name, Path: s.Path})
 			}
 			sendCtrlMsg(controlCh, nil, &control.WorkflowList{Specs: entries}, tuiSendTimeout)
 		}()

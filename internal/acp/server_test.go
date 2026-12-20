@@ -25,13 +25,14 @@ import (
 
 // fakeSession is a controllable Session for server tests.
 type fakeSession struct {
-	mu      sync.Mutex
-	prompt  func(ctx context.Context, prompt string) (string, bool, error)
-	view    agent.View
-	ctrl    chan<- control.Msg
-	approve func(ctx context.Context, callID, name, args string) bool
+	mu          sync.Mutex
+	prompt      func(ctx context.Context, prompt string) (string, bool, error)
+	promptParts func(ctx context.Context, prompt string, parts []types.ContentPart) (string, bool, error)
+	view        agent.View
+	ctrl        chan<- control.Msg
+	approve     func(ctx context.Context, callID, name, args string) bool
 	// wake is the idle-wake requester installed by the server.
-	wake   func(string) bool
+	wake   func(text, summary string) bool
 	closed int
 	// id is the persisted conversation id AgentSessionID reports; set
 	// at construction and never mutated.
@@ -47,6 +48,9 @@ type fakeSession struct {
 	refuseModel bool
 	// persona tracks SetPersona for session-mode/agent tests.
 	persona string
+	// clientSystemPrompt tracks SetClientSystemPrompt for
+	// systemPrompt tests.
+	clientSystemPrompt string
 	// readOnly and approvalMode track the mode and approval axes, so
 	// config-option tests can assert the switch reached the session.
 	readOnly     bool
@@ -77,6 +81,17 @@ type fakeSession struct {
 	compactBlock chan struct{}
 	// reloads counts ReloadRoles calls (the /roles command).
 	reloads int
+	// displayHistory is what DisplayHistory reports for replay tests
+	// (the archived-rows projection); nil falls back to history.
+	displayHistory []types.Message
+	// workflowSpecs / workflowErr back WorkflowSpecs; launches records
+	// LaunchWorkflow's specs, launchErr its refusal, launchResolved the
+	// path a started run reports.
+	workflowSpecs  []control.WorkflowListEntry
+	workflowErr    error
+	launches       []string
+	launchErr      error
+	launchResolved string
 }
 
 func (f *fakeSession) Compact() bool {
@@ -129,6 +144,15 @@ func (f *fakeSession) RunPrompt(ctx context.Context, prompt string) (string, boo
 	}
 	return f.prompt(ctx, prompt)
 }
+
+// promptParts, when set, is what RunPromptWithParts answers; the default
+// delegates to the plain prompt surface so text-only tests are unaffected.
+func (f *fakeSession) RunPromptWithParts(ctx context.Context, prompt string, parts []types.ContentPart) (string, bool, error) {
+	if f.promptParts == nil {
+		return f.RunPrompt(ctx, prompt)
+	}
+	return f.promptParts(ctx, prompt, parts)
+}
 func (f *fakeSession) SetView(v agent.View) {
 	f.mu.Lock()
 	f.view = v
@@ -142,7 +166,7 @@ func (f *fakeSession) SetCtrlCh(c chan<- control.Msg) {
 	f.mu.Unlock()
 }
 func (f *fakeSession) Start() { f.mu.Lock(); f.calls = append(f.calls, "start"); f.mu.Unlock() }
-func (f *fakeSession) SetWakeTurnRequester(fn func(string) bool) {
+func (f *fakeSession) SetWakeTurnRequester(fn func(text, summary string) bool) {
 	f.mu.Lock()
 	f.wake = fn
 	f.mu.Unlock()
@@ -208,6 +232,12 @@ func (f *fakeSession) SetPersona(name string) error {
 	f.persona = name
 	f.mu.Unlock()
 	return nil
+}
+
+func (f *fakeSession) SetClientSystemPrompt(text string) {
+	f.mu.Lock()
+	f.clientSystemPrompt = text
+	f.mu.Unlock()
 }
 
 func (f *fakeSession) IsReadOnly() bool {
@@ -281,6 +311,41 @@ func (f *fakeSession) History() []types.Message {
 	out := make([]types.Message, len(f.history))
 	copy(out, f.history)
 	return out
+}
+
+// DisplayHistory reports the archived-plus-live transcript replay
+// streams: displayHistory when a test sets it (the archived-rows
+// projection), else the same rows History carries.
+func (f *fakeSession) DisplayHistory() []types.Message {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	src := f.displayHistory
+	if src == nil {
+		src = f.history
+	}
+	out := make([]types.Message, len(src))
+	copy(out, src)
+	return out
+}
+
+// WorkflowSpecs is the /workflow list seam; LaunchWorkflow is /workflow
+// run's: launches records the specs asked to run, launchErr is the
+// refusal to answer with, launchResolved is the path a started run
+// reports.
+func (f *fakeSession) WorkflowSpecs() ([]control.WorkflowListEntry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.workflowSpecs, f.workflowErr
+}
+
+func (f *fakeSession) LaunchWorkflow(spec string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.launches = append(f.launches, spec)
+	if f.launchErr != nil {
+		return "", f.launchErr
+	}
+	return f.launchResolved, nil
 }
 
 // currentView returns the view the server installed, under lock.
@@ -1926,22 +1991,99 @@ func TestServer_sessionCloseOnEOF(t *testing.T) {
 	t.Fatal("session was never closed after stdin EOF")
 }
 
-func TestServer_multimodalPromptBlocksRejected(t *testing.T) {
-	for _, blockType := range []string{"image", "audio"} {
-		t.Run(blockType, func(t *testing.T) {
+// TestServer_multimodalPromptBlocksDelivered pins the Phase 7 multimodal
+// surface: image and audio prompt blocks reach the session's parts seam
+// (never dropped to a placeholder), the text member carries the real
+// instruction, and the transcript text carries the placeholder marker.
+func TestServer_multimodalPromptBlocksDelivered(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		block string
+		check func(t *testing.T, prompt string, parts []types.ContentPart)
+	}{
+		{
+			name:  "image",
+			block: `{"type":"image","data":"AAAA","mimeType":"image/png"}`,
+			check: func(t *testing.T, prompt string, parts []types.ContentPart) {
+				if len(parts) != 2 || parts[0].Type != "text" || parts[1].Type != "image" {
+					t.Fatalf("parts = %+v, want text+image", parts)
+				}
+				if parts[1].Data != "AAAA" || parts[1].MimeType != "image/png" {
+					t.Errorf("image part = %+v", parts[1])
+				}
+				if parts[0].Text != "describe this" {
+					t.Errorf("text member = %q", parts[0].Text)
+				}
+				if !strings.Contains(prompt, "[image: image/png]") {
+					t.Errorf("transcript text %q lacks the placeholder marker", prompt)
+				}
+			},
+		},
+		{
+			name:  "audio",
+			block: `{"type":"audio","data":"AAAA","mimeType":"audio/wav"}`,
+			check: func(t *testing.T, prompt string, parts []types.ContentPart) {
+				if len(parts) != 2 || parts[1].Type != "audio" || parts[1].Data != "AAAA" || parts[1].MimeType != "audio/wav" {
+					t.Fatalf("parts = %+v, want text+audio payload", parts)
+				}
+				if !strings.Contains(prompt, "[audio: audio/wav]") {
+					t.Errorf("transcript text %q lacks the placeholder marker", prompt)
+				}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotPrompt string
+			var gotParts []types.ContentPart
+			sess := &fakeSession{id: "sess-test"}
+			sess.promptParts = func(_ context.Context, prompt string, parts []types.ContentPart) (string, bool, error) {
+				gotPrompt = prompt
+				gotParts = parts
+				return "ok", false, nil
+			}
+			h := newACPHarness(t, sess)
+			initialize(t, h)
+			sid := newSession(t, h)
+			params := fmt.Sprintf(`{"sessionId":%q,"prompt":[{"type":"text","text":"describe this"},%s]}`, sid, tc.block)
+			if err := h.send("session/prompt", 6, params); err != nil {
+				t.Fatal(err)
+			}
+			msg := h.recv(t)
+			if msg.Error != nil {
+				t.Fatalf("%s prompt rejected: %+v", tc.name, msg.Error)
+			}
+			tc.check(t, gotPrompt, gotParts)
+		})
+	}
+}
+
+// TestServer_multimodalPromptBlocksValidated pins the honesty rule: a
+// media block missing its payload is refused as invalid params instead
+// of being silently dropped to a placeholder.
+func TestServer_multimodalPromptBlocksValidated(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		block string
+		want  string
+	}{
+		{"image without data or uri", `{"type":"image","mimeType":"image/png"}`, "neither data nor uri"},
+		{"audio without data", `{"type":"audio","mimeType":"audio/wav"}`, "no data"},
+		{"audio without mimeType", `{"type":"audio","data":"AAAA"}`, "no mimeType"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			h := newACPHarness(t, &fakeSession{id: "sess-test"})
 			initialize(t, h)
 			sid := newSession(t, h)
-			params := fmt.Sprintf(`{"sessionId":%q,"prompt":[{"type":%q,"data":"AAAA","mimeType":"application/octet-stream"}]}`, sid, blockType)
+			params := fmt.Sprintf(`{"sessionId":%q,"prompt":[{"type":"text","text":"hi"},%s]}`, sid, tc.block)
 			if err := h.send("session/prompt", 6, params); err != nil {
 				t.Fatal(err)
 			}
 			msg := h.recv(t)
 			if msg.Error == nil || msg.Error.Code != jsonrpc.CodeInvalidParams {
-				t.Fatalf("%s prompt response = %+v, want invalid params", blockType, msg)
+				t.Fatalf("prompt response = %+v, want invalid params", msg)
 			}
-			if !strings.Contains(msg.Error.Message, blockType) {
-				t.Errorf("error %q does not name %s", msg.Error.Message, blockType)
+			if !strings.Contains(msg.Error.Message, tc.want) {
+				t.Errorf("error %q does not say %q", msg.Error.Message, tc.want)
 			}
 		})
 	}
@@ -2743,7 +2885,7 @@ func TestServer_availableCommandsAndSkillPrompt(t *testing.T) {
 	if params.Update.SessionUpdate != UpdateAvailableCommands {
 		t.Fatalf("commands update = %+v", params.Update)
 	}
-	advertised := builtinCommandsFor()
+	advertised := builtinCommandsFor(sess)
 	if len(params.Update.AvailableCommands) != len(advertised)+1 {
 		t.Fatalf("commands update = %+v", params.Update)
 	}
@@ -2799,6 +2941,9 @@ func TestServer_logoutAndTerminalAuth(t *testing.T) {
 	if init.AgentCapabilities.PromptCapabilities == nil || !init.AgentCapabilities.PromptCapabilities.EmbeddedContext {
 		t.Fatalf("embeddedContext not advertised: %+v", init.AgentCapabilities.PromptCapabilities)
 	}
+	if init.AgentCapabilities.PromptCapabilities == nil || !init.AgentCapabilities.PromptCapabilities.Image || !init.AgentCapabilities.PromptCapabilities.Audio {
+		t.Fatalf("image/audio prompt capabilities not advertised: %+v", init.AgentCapabilities.PromptCapabilities)
+	}
 	if err := h.send("logout", 2, `{}`); err != nil {
 		t.Fatal(err)
 	}
@@ -2809,6 +2954,67 @@ func TestServer_logoutAndTerminalAuth(t *testing.T) {
 	if loggedOut != 1 {
 		t.Fatalf("logout callbacks = %d, want 1", loggedOut)
 	}
+}
+
+// TestServer_authStatus pins the auth/status contract: wired-means-
+// advertised (the capability and the method exist only when the
+// composition wired a status callback), the response relays the
+// callback's answer verbatim, and the method never changes state —
+// no matter what the callback says, the call is a read.
+func TestServer_authStatus(t *testing.T) {
+	t.Run("unwired: capability absent, method not found", func(t *testing.T) {
+		h := newACPHarness(t, nil)
+		if err := h.send("initialize", 1, `{"protocolVersion":1,"clientCapabilities":{"auth":{"terminal":true}}}`); err != nil {
+			t.Fatal(err)
+		}
+		var init InitializeResult
+		if err := json.Unmarshal(h.recv(t).Result, &init); err != nil {
+			t.Fatal(err)
+		}
+		if init.AgentCapabilities.Auth != nil && init.AgentCapabilities.Auth.Status != nil {
+			t.Fatalf("auth.status advertised without an AuthStatus callback: %+v", init.AgentCapabilities.Auth)
+		}
+		if err := h.send("auth/status", 2, `{}`); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error == nil || msg.Error.Code != jsonrpc.CodeMethodNotFound {
+			t.Fatalf("expected method-not-found for unwired auth/status, got %+v", msg)
+		}
+	})
+
+	t.Run("wired: capability advertised, response relayed verbatim", func(t *testing.T) {
+		h := newACPHarness(t, nil)
+		want := AuthStatusResponse{
+			State:    "authenticated",
+			Accounts: []AuthAccount{{Label: "zai", Active: true}},
+		}
+		h.server.AuthStatus = func() AuthStatusResponse { return want }
+		if err := h.send("initialize", 1, `{"protocolVersion":1,"clientCapabilities":{"auth":{"terminal":true}}}`); err != nil {
+			t.Fatal(err)
+		}
+		var init InitializeResult
+		if err := json.Unmarshal(h.recv(t).Result, &init); err != nil {
+			t.Fatal(err)
+		}
+		if init.AgentCapabilities.Auth == nil || init.AgentCapabilities.Auth.Status == nil {
+			t.Fatalf("auth.status must be advertised when AuthStatus is wired: %+v", init.AgentCapabilities.Auth)
+		}
+		if err := h.send("auth/status", 2, `{}`); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error != nil {
+			t.Fatalf("auth/status error: %+v", msg.Error)
+		}
+		var got AuthStatusResponse
+		if err := json.Unmarshal(msg.Result, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.State != want.State || len(got.Accounts) != 1 || got.Accounts[0].Label != "zai" || !got.Accounts[0].Active {
+			t.Fatalf("auth/status response = %+v, want %+v", got, want)
+		}
+	})
 }
 
 func TestServer_batchRequestRejectedAsArray(t *testing.T) {

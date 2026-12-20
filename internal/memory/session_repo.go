@@ -331,6 +331,35 @@ func DeriveSessionTitle(content string) string {
 	return c
 }
 
+// SetSessionTitle stores a client-chosen title for the persisted
+// conversation named by id (ACP session/set_title). The title is
+// normalized the way DeriveSessionTitle normalizes derived titles —
+// whitespace collapsed, hard-capped at maxSessionTitleRunes with an
+// ellipsis — so a picker column stores client and derived titles in one
+// shape. Unlike derivation, an explicitly set title may be empty: a
+// client clearing the label is honored, not refused. The stored title is
+// returned. An id the store never issued returns ErrSessionNotFound so
+// the caller can answer with the protocol's resource-not-found code
+// instead of a silent no-op.
+func (d *DB) SetSessionTitle(id, title string) (string, error) {
+	c := strings.Join(strings.Fields(strings.TrimSpace(title)), " ")
+	if r := []rune(c); len(r) > maxSessionTitleRunes {
+		c = string(r[:maxSessionTitleRunes]) + "…"
+	}
+	res, err := d.sql.Exec(`UPDATE sessions SET title = ? WHERE id = ?`, c, id)
+	if err != nil {
+		return "", err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return "", err
+	}
+	if n == 0 {
+		return "", ErrSessionNotFound
+	}
+	return c, nil
+}
+
 // EndSession sets the ended_at timestamp and final token counts for a
 // session, including the cache-hit and sub-agent attribution columns.
 //

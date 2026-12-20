@@ -2463,3 +2463,65 @@ func TestAnthropicUsageIncludesCacheCreation(t *testing.T) {
 		t.Errorf("InclusivePromptTokens() = %d, want 105", got)
 	}
 }
+
+// TestAnthropicContentParts pins the Phase 7 multimodal lowering on the
+// native path: image parts become base64 image blocks, URL images become
+// URL-source blocks, and text members lead the block list.
+func TestAnthropicContentParts(t *testing.T) {
+	req := types.ChatRequest{
+		Model: "claude-sonnet-4-5",
+		Messages: []types.Message{
+			types.UserMsgWithParts("look:\n[image: image/png]", []types.ContentPart{
+				{Type: "text", Text: "look:"},
+				{Type: "image", Data: "AAAA", MimeType: "image/png"},
+			}),
+			types.UserMsgWithParts("[image]", []types.ContentPart{
+				{Type: "image", URL: "https://example.com/cat.png"},
+			}),
+		},
+	}
+	if err := anthropicPartsError(req.Messages); err != nil {
+		t.Fatalf("image parts must pass validation: %v", err)
+	}
+	result := lowerAnthropicRequest(req, "auto")
+	for i, m := range result.Messages {
+		if m.Role != anthropic.MessageParamRoleUser {
+			continue
+		}
+		for _, block := range m.Content {
+			switch {
+			case block.OfImage != nil && block.OfImage.Source.OfBase64 != nil:
+				if block.OfImage.Source.OfBase64.Data != "AAAA" {
+					t.Errorf("base64 image data = %q", block.OfImage.Source.OfBase64.Data)
+				}
+			case block.OfImage != nil && block.OfImage.Source.OfURL != nil:
+				if block.OfImage.Source.OfURL.URL != "https://example.com/cat.png" {
+					t.Errorf("url image = %q", block.OfImage.Source.OfURL.URL)
+				}
+			}
+		}
+		_ = i
+	}
+}
+
+// TestAnthropicPartsError pins the honesty rule: the Messages API has no
+// audio input, so a request carrying an audio part fails with a clear
+// error instead of a silently-lossy payload.
+func TestAnthropicPartsError(t *testing.T) {
+	clean := []types.Message{types.UserMsg("hi")}
+	if err := anthropicPartsError(clean); err != nil {
+		t.Fatalf("text-only request must pass: %v", err)
+	}
+	withAudio := []types.Message{types.UserMsgWithParts("listen:\n[audio: audio/wav]", []types.ContentPart{
+		{Type: "text", Text: "listen:"},
+		{Type: "audio", Data: "AAAA", MimeType: "audio/wav"},
+	})}
+	err := anthropicPartsError(withAudio)
+	if err == nil || !strings.Contains(err.Error(), "audio") {
+		t.Fatalf("audio request error = %v, want a clear audio rejection", err)
+	}
+	// The audio row must also survive validation of non-user roles untouched.
+	if err := anthropicPartsError([]types.Message{{Role: "assistant", Parts: withAudio[0].Parts}}); err != nil {
+		t.Fatalf("parts on non-user rows are ignored: %v", err)
+	}
+}

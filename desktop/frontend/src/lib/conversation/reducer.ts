@@ -39,7 +39,28 @@ export interface PlanItem {
   entries: ACPPlanEntry[];
 }
 
-export type ConversationItem = UserItem | AssistantItem | ToolItem | PlanItem;
+// One context-compaction card, upserted by compactionId: the first
+// compaction_update fixes its timeline position, later ones patch by
+// omission, and compaction_summary_chunk appends the pass's summary text.
+export interface CompactionItem {
+  kind: "compaction";
+  id: string;
+  compactionId: string;
+  status: string;
+  error?: string;
+  summary: string[];
+  meta?: Record<string, unknown>;
+}
+
+// A one-line transcript annotation (wake firings, dev-only unknown-update
+// markers) — rendered like the turn-ended divider, not as chat content.
+export interface NoticeItem {
+  kind: "notice";
+  id: string;
+  text: string;
+}
+
+export type ConversationItem = UserItem | AssistantItem | ToolItem | PlanItem | CompactionItem | NoticeItem;
 
 export interface PendingPermission {
   requestId: string | number;
@@ -73,6 +94,9 @@ export interface ConversationState {
   usage: { used?: number; size?: number } | null;
   stopReason: string | null;
   error: string | null;
+  /** Live session metadata from session_info_update (not replayed on reset). */
+  sessionTitle?: string;
+  sessionUpdatedAt?: string;
 }
 
 export const initialConversationState: ConversationState = {
@@ -94,6 +118,7 @@ export type ConversationAction =
   | { type: "session_reset"; sessionId: string | null }
   | { type: "user_prompt"; text: string }
   | { type: "session_update"; update: ACPSessionUpdate | ACPUnknownSessionUpdate }
+  | { type: "notice"; text: string }
   | { type: "permission_request"; request: PendingPermission }
   | { type: "permission_clear" }
   | { type: "elicitation_request"; request: PendingElicitation }
@@ -102,6 +127,14 @@ export type ConversationAction =
   | { type: "usage"; used?: number; size?: number }
   | { type: "turn_complete"; stopReason: string }
   | { type: "error"; message: string };
+
+// Dev builds surface unknown session-update variants as visible transcript
+// notices so a new server-side variant degrades observably instead of
+// silently; production drops them. The setter exists for tests.
+let surfaceUnknownUpdates = import.meta.env.DEV;
+export function setSurfaceUnknownUpdates(value: boolean): void {
+  surfaceUnknownUpdates = value;
+}
 
 function textOf(content: ACPContentBlock | undefined): string {
   if (!content || typeof content !== "object") return "";
@@ -155,6 +188,77 @@ function upsertTool(
     rawInput: fields.rawInput,
   };
   return { ...state, items: [...items, tool], nextId: state.nextId + 1 };
+}
+
+// upsertCompaction patches an existing compaction card by omission (the
+// server never sends explicit-null clears) or creates it at the current
+// timeline position, closing the streaming assistant segment like a tool
+// call so later text starts a fresh item after the card.
+function upsertCompaction(
+  state: ConversationState,
+  compactionId: string,
+  fields: Partial<Pick<CompactionItem, "status" | "error" | "summary" | "meta">>,
+): ConversationState {
+  let found = false;
+  const items = state.items.map((item) => {
+    if (item.kind !== "compaction" || item.compactionId !== compactionId) return item;
+    found = true;
+    return { ...item, ...fields };
+  });
+  if (found) return { ...state, items };
+  const id = `compaction-${state.nextId}`;
+  const item: CompactionItem = {
+    kind: "compaction",
+    id,
+    compactionId,
+    status: fields.status ?? "in_progress",
+    ...(fields.error !== undefined ? { error: fields.error } : {}),
+    summary: fields.summary ?? [],
+    ...(fields.meta !== undefined ? { meta: fields.meta } : {}),
+  };
+  return {
+    ...state,
+    streamingAssistantId: null,
+    items: [...state.items, item],
+    nextId: state.nextId + 1,
+  };
+}
+
+// appendCompactionSummary appends one summary chunk's text to its card in
+// receive order; a chunk for an unseen compactionId creates the card as
+// in-progress (the server contract: the chunk itself is the start signal).
+function appendCompactionSummary(state: ConversationState, compactionId: string, text: string): ConversationState {
+  let found = false;
+  const items = state.items.map((item) => {
+    if (item.kind !== "compaction" || item.compactionId !== compactionId) return item;
+    found = true;
+    return { ...item, summary: [...item.summary, text] };
+  });
+  if (found) return { ...state, items };
+  const id = `compaction-${state.nextId}`;
+  const item: CompactionItem = {
+    kind: "compaction",
+    id,
+    compactionId,
+    status: "in_progress",
+    summary: text ? [text] : [],
+  };
+  return {
+    ...state,
+    streamingAssistantId: null,
+    items: [...state.items, item],
+    nextId: state.nextId + 1,
+  };
+}
+
+function appendNotice(state: ConversationState, text: string): ConversationState {
+  const id = `notice-${state.nextId}`;
+  return {
+    ...state,
+    streamingAssistantId: null,
+    items: [...state.items, { kind: "notice", id, text }],
+    nextId: state.nextId + 1,
+  };
 }
 
 function applyUpdate(state: ConversationState, update: ACPSessionUpdate | ACPUnknownSessionUpdate): ConversationState {
@@ -230,8 +334,36 @@ function applyUpdate(state: ConversationState, update: ACPSessionUpdate | ACPUnk
       const commands = (update as { availableCommands?: ACPAvailableCommand[] }).availableCommands ?? [];
       return { ...state, availableCommands: commands };
     }
-    default:
-      return state;
+    case "compaction_update": {
+      const u = update as Extract<ACPSessionUpdate, { sessionUpdate: "compaction_update" }>;
+      return upsertCompaction(state, u.compactionId, {
+        ...(u.status !== undefined ? { status: u.status } : {}),
+        ...(u.error !== undefined ? { error: u.error } : {}),
+        ...(u.summary !== undefined ? { summary: u.summary.map(textOf).filter(Boolean) } : {}),
+        ...(u._meta !== undefined ? { meta: u._meta } : {}),
+      });
+    }
+    case "compaction_summary_chunk": {
+      const u = update as Extract<ACPSessionUpdate, { sessionUpdate: "compaction_summary_chunk" }>;
+      return appendCompactionSummary(state, u.compactionId, textOf(u.content));
+    }
+    case "session_info_update": {
+      const u = update as Extract<ACPSessionUpdate, { sessionUpdate: "session_info_update" }>;
+      return {
+        ...state,
+        ...(u.title !== undefined ? { sessionTitle: u.title } : {}),
+        ...(u.updatedAt !== undefined ? { sessionUpdatedAt: u.updatedAt } : {}),
+      };
+    }
+    default: {
+      // A future or unhandled variant: production drops it, a dev build
+      // surfaces a visible notice so the degradation is observable
+      // instead of silent (ACP-35).
+      if (!surfaceUnknownUpdates) return state;
+      const name = (update as { sessionUpdate?: unknown }).sessionUpdate;
+      if (typeof name !== "string") return state;
+      return appendNotice(state, `unhandled session update: ${name}`);
+    }
   }
 }
 
@@ -253,6 +385,8 @@ export function conversationReducer(state: ConversationState, action: Conversati
     }
     case "session_update":
       return applyUpdate(state, action.update);
+    case "notice":
+      return appendNotice(state, action.text);
     case "permission_request":
       return { ...state, permission: action.request };
     case "permission_clear":

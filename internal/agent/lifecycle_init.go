@@ -14,15 +14,21 @@ import (
 )
 
 // initMessages appends the user input to the conversation, persisting
-// messages and emitting session-start hooks for new conversations.
-func (l *Loop) initMessages(userInput string) {
+// messages and emitting session-start hooks for new conversations. Parts
+// (multimodal prompt members) attach to the user row when present; the
+// text stays the transcript projection.
+func (l *Loop) initMessages(userInput string, parts []types.ContentPart) {
+	user := types.UserMsg(userInput)
+	if len(parts) > 0 {
+		user = types.UserMsgWithParts(userInput, parts)
+	}
 	if l.State.Messages != nil {
-		l.State.Messages = append(l.State.Messages, types.UserMsg(userInput))
+		l.State.Messages = append(l.State.Messages, user)
 		l.Persister.Persist(l.State.Messages[len(l.State.Messages)-1])
 	} else {
 		l.State.Messages = []types.Message{
 			types.SystemMsg(l.Config.SystemPrompt),
-			types.UserMsg(userInput),
+			user,
 		}
 		l.Hooks.Emit(HookEvent{
 			Event: events.SessionStart,

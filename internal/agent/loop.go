@@ -260,6 +260,21 @@ func lastAssistantText(messages []types.Message) string {
 // Run executes the full conversation loop for a single user message
 // using the middleware pipeline.
 func (l *Loop) Run(ctx context.Context, userInput string) (response string, runErr error) {
+	return l.runInput(ctx, userInput, nil)
+}
+
+// RunWithParts executes one turn whose user message carries multimodal
+// parts (image/audio from ACP prompt blocks). userInput stays the
+// display text: it is what hooks, traces, and the transcript record,
+// while parts are what the providers receive.
+func (l *Loop) RunWithParts(ctx context.Context, userInput string, parts []types.ContentPart) (response string, runErr error) {
+	if len(parts) == 0 {
+		return l.Run(ctx, userInput)
+	}
+	return l.runInput(ctx, userInput, parts)
+}
+
+func (l *Loop) runInput(ctx context.Context, userInput string, parts []types.ContentPart) (response string, runErr error) {
 	// turnID is the stable per-interaction cross-link shared by the OTel
 	// spans, the persisted messages, and the Goatherd turn facts of this
 	// prompt-to-answer exchange.
@@ -285,11 +300,11 @@ func (l *Loop) Run(ctx context.Context, userInput string) (response string, runE
 	// emits carries a key unique for the whole session, composed from this
 	// interaction's ID. A fresh Loop is built per prompt, so the dispatch
 	// ordinal alone repeats across prompts and can never be an identity.
-	return l.runMiddleware(withToolCallScope(ctx, turnID), userInput, turnID)
+	return l.runMiddleware(withToolCallScope(ctx, turnID), userInput, turnID, parts)
 }
 
 // runMiddleware executes the agent loop using the middleware pipeline.
-func (l *Loop) runMiddleware(ctx context.Context, userInput, turnID string) (response string, runErr error) {
+func (l *Loop) runMiddleware(ctx context.Context, userInput, turnID string, parts []types.ContentPart) (response string, runErr error) {
 	defer l.publishDone(&response, &runErr)
 	defer l.teardown(&runErr)
 
@@ -316,7 +331,7 @@ func (l *Loop) runMiddleware(ctx context.Context, userInput, turnID string) (res
 	l.applyDefaults()
 	// Per-Run signal: a previous Run's budget end must not color this one.
 	l.State.TurnBudgetExhausted = false
-	l.initMessages(userInput)
+	l.initMessages(userInput, parts)
 
 	// messages is the authoritative working copy of the conversation for
 	// this Run. l.State.Messages has exactly two writers: the deferred

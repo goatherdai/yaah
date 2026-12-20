@@ -27,6 +27,11 @@ type Message struct {
 	ToolCallID         string        `json:"tool_call_id,omitempty"`
 	Name               string        `json:"name,omitempty"`
 	CacheControl       *CacheControl `json:"cache_control,omitempty"`
+	// Parts are the multimodal members of a user row (image/audio next to
+	// the text). They ride persistence like every other field, and the
+	// provider lowerings emit them as the message's content; Content stays
+	// the transcript/display projection. Text-only sessions never set them.
+	Parts []ContentPart `json:"parts,omitempty"`
 	// Outcome is the structured result of the tool call this row answers
 	// (role "tool" only). It is engine bookkeeping, never provider wire
 	// data, so it is excluded from marshalling; the zero value is
@@ -37,6 +42,19 @@ type Message struct {
 	// written before durations were persisted or an interval under the
 	// persisted resolution — and must render as "no data", never as 0ms.
 	Duration time.Duration `json:"-"`
+}
+
+// ContentPart is one multimodal member of a user message: the
+// provider-agnostic shape the ACP image/audio prompt blocks lower into.
+// Type is "text", "image", or "audio". Images carry either base64 Data
+// (with MimeType) or a URL reference; audio carries base64 Data with a
+// MimeType.
+type ContentPart struct {
+	Type     string `json:"type"`
+	Text     string `json:"text,omitempty"`
+	MimeType string `json:"mimeType,omitempty"`
+	Data     string `json:"data,omitempty"`
+	URL      string `json:"url,omitempty"`
 }
 
 // CacheControl marks a message for Anthropic prompt caching.
@@ -272,6 +290,16 @@ func ToolResultMsg(callID, name, content string) Message {
 // UserMsg creates a user message.
 func UserMsg(content string) Message {
 	return Message{Role: "user", Content: content}
+}
+
+// UserMsgWithParts creates a user message carrying multimodal parts.
+// Parts are the provider truth: when present, the OpenAI-compatible and
+// Anthropic lowerings emit them as the message's content and Content is
+// the transcript text (the display projection — placeholders where the
+// media sits). Parts are only meaningful on user rows; lowerings ignore
+// them everywhere else.
+func UserMsgWithParts(content string, parts []ContentPart) Message {
+	return Message{Role: "user", Content: content, Parts: parts}
 }
 
 // SystemMsg creates a system message.

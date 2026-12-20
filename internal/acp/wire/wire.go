@@ -24,11 +24,16 @@ type ClientCaps struct {
 	Session     *ClientSessionCaps `json:"session,omitempty"`
 	Elicitation *ElicitationCaps   `json:"elicitation,omitempty"`
 	Auth        *ClientAuthCaps    `json:"auth,omitempty"`
+	// Plan advertises the ID-addressed plan_update/plan_removed session
+	// updates (unstable).
+	Plan FlexCap `json:"plan,omitempty"`
 }
 
 // ClientSessionCaps mirrors the client's session capabilities object.
 type ClientSessionCaps struct {
 	Compaction FlexCap `json:"compaction,omitempty"`
+	// Notices advertises the live `notice` session update (RFD).
+	Notices FlexCap `json:"notices,omitempty"`
 }
 
 // ElicitationCaps is the client's elicitation capability set.
@@ -100,19 +105,42 @@ type MCPCaps struct {
 
 // AgentAuthCaps advertise protocol-driven auth features.
 type AgentAuthCaps struct {
-	Logout *LogoutCaps `json:"logout,omitempty"`
+	Logout *LogoutCaps     `json:"logout,omitempty"`
+	Status *AuthStatusCaps `json:"status,omitempty"`
 }
 
 // LogoutCaps is the empty capability object advertising logout.
 type LogoutCaps struct{}
 
+// AuthStatusCaps is the empty capability object advertising the
+// auth/status method (and the agent's right to send auth/status_update).
+type AuthStatusCaps struct{}
+
+// AuthStatusResponse is the response to auth/status: whether the agent
+// can start a session without the user signing in, plus the accounts it
+// has configured (display only — no secrets, no stable identifiers).
+type AuthStatusResponse struct {
+	State    string        `json:"state"`
+	Accounts []AuthAccount `json:"accounts,omitempty"`
+}
+
+// AuthAccount is one configured account or credential, for display only.
+type AuthAccount struct {
+	Label       string `json:"label,omitempty"`
+	Description string `json:"description,omitempty"`
+	Active      bool   `json:"active,omitempty"`
+}
+
 // SessionCaps are the optional session-method capabilities.
 type SessionCaps struct {
-	List    *SessionListCaps    `json:"list,omitempty"`
-	Resume  *SessionResumeCaps  `json:"resume,omitempty"`
-	Close   *SessionCloseCaps   `json:"close,omitempty"`
-	Delete  *SessionDeleteCaps  `json:"delete,omitempty"`
-	Options *SessionOptionsCaps `json:"options,omitempty"`
+	List                  *SessionListCaps                  `json:"list,omitempty"`
+	Resume                *SessionResumeCaps                `json:"resume,omitempty"`
+	Close                 *SessionCloseCaps                 `json:"close,omitempty"`
+	Delete                *SessionDeleteCaps                `json:"delete,omitempty"`
+	Options               *SessionOptionsCaps               `json:"options,omitempty"`
+	AdditionalDirectories *SessionAdditionalDirectoriesCaps `json:"additionalDirectories,omitempty"`
+	SystemPrompt          *SessionSystemPromptCaps          `json:"systemPrompt,omitempty"`
+	Title                 *SessionTitleCaps                 `json:"title,omitempty"`
 }
 
 type SessionListCaps struct{}
@@ -123,6 +151,18 @@ type SessionDeleteCaps struct{}
 // SessionOptionsCaps is the empty capability object advertising
 // session/options (pre-session config preview).
 type SessionOptionsCaps struct{}
+
+// SessionAdditionalDirectoriesCaps is the empty capability object
+// advertising additionalDirectories on the session lifecycle requests.
+type SessionAdditionalDirectoriesCaps struct{}
+
+// SessionSystemPromptCaps is the empty capability object advertising
+// systemPrompt on the session lifecycle requests (append mode).
+type SessionSystemPromptCaps struct{}
+
+// SessionTitleCaps is the empty capability object advertising
+// session/set_title.
+type SessionTitleCaps struct{}
 
 // WorkflowCaps advertise the read-only workflow/list surface.
 type WorkflowCaps struct {
@@ -150,17 +190,43 @@ type AuthenticateParams struct {
 
 // SessionNewParams are the params of session/new.
 type SessionNewParams struct {
-	Cwd        string         `json:"cwd,omitempty"`
-	McpServers []McpServerRef `json:"mcpServers,omitempty"`
+	Cwd                   string         `json:"cwd,omitempty"`
+	McpServers            []McpServerRef `json:"mcpServers,omitempty"`
+	AdditionalDirectories []string       `json:"additionalDirectories,omitempty"`
+	SystemPrompt          *SystemPrompt  `json:"systemPrompt,omitempty"`
 }
 
-// McpServerRef is one client-declared MCP server (stdio only).
+// SystemPrompt is the client-provided system-level instructions for a
+// session. yaah implements the append mode; every other mode (and any
+// non-text content block) is refused so the capability is honest.
+type SystemPrompt struct {
+	Mode    string              `json:"mode"`
+	Content []SystemPromptBlock `json:"content"`
+}
+
+// SystemPromptBlock is one block of systemPrompt content. Only text
+// blocks are accepted; a block of any other type keeps its type so the
+// refusal can name it.
+type SystemPromptBlock struct {
+	Type string `json:"type"`
+	Text string `json:"text,omitempty"`
+}
+
+// McpServerRef is one client-declared MCP server (stdio or HTTP).
 type McpServerRef struct {
 	Type    string        `json:"type,omitempty"`
 	Name    string        `json:"name,omitempty"`
 	Command string        `json:"command,omitempty"`
 	Args    []string      `json:"args,omitempty"`
 	Env     []EnvVariable `json:"env,omitempty"`
+	URL     string        `json:"url,omitempty"`
+	Headers []HttpHeader  `json:"headers,omitempty"`
+}
+
+// HttpHeader is one header an HTTP MCP server's requests carry.
+type HttpHeader struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
 // EnvVariable is one environment variable for an MCP server process.

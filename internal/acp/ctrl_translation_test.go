@@ -12,6 +12,7 @@ import (
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/jsonrpc"
 	"github.com/goatherdai/yaah/internal/mcp"
+	"github.com/goatherdai/yaah/internal/todo"
 )
 
 // TestCtrlUsageSplitUpdate pins the UsageInfo translation (ACP-17): the
@@ -349,4 +350,83 @@ func TestSessionMCPStatus(t *testing.T) {
 			t.Fatalf("response = %+v, want %d", msg, jsonrpc.CodeMethodNotFound)
 		}
 	})
+}
+
+// TestCtrlContinueNotice pins the RFD notice path: a client advertising
+// session.notices gets the max-iterations marker as a live notice; the
+// fallback chunk covers everyone else.
+func TestCtrlContinueNotice(t *testing.T) {
+	s := NewServer(nil, "test", nil, nil)
+	s.clientCaps = &ClientCaps{Session: &ClientSessionCaps{Notices: true}}
+	st := &sessionState{id: "s"}
+	got := &[]capturedUpdate{}
+	ch := make(chan control.Msg, 4)
+
+	decision := make(chan bool, 1)
+	forwardOne(&control.Continue{MaxIter: 8, AnswerCh: decision}, st, capturedSender(got), s, ch)
+	if len(*got) != 1 {
+		t.Fatalf("updates = %d, want 1 notice", len(*got))
+	}
+	n := (*got)[0].update.(NoticeUpdate)
+	if n.SessionUpdate != UpdateNotice || n.Severity != NoticeWarning || n.Title != "Max iterations (8) reached" {
+		t.Fatalf("notice = %+v", n)
+	}
+	if n.Description != "Continuing automatically." {
+		t.Errorf("description = %q", n.Description)
+	}
+
+	// Without the capability the documented chunk fallback holds.
+	s.clientCaps = nil
+	got2 := &[]capturedUpdate{}
+	decision2 := make(chan bool, 1)
+	forwardOne(&control.Continue{MaxIter: 8, AnswerCh: decision2}, st, capturedSender(got2), s, ch)
+	if len(*got2) != 1 {
+		t.Fatalf("updates = %d, want 1 chunk", len(*got2))
+	}
+	if c := (*got2)[0].update.(ChunkUpdate); c.Content.Text != "Max iterations (8) reached — continuing." {
+		t.Fatalf("chunk = %q", c.Content.Text)
+	}
+}
+
+// TestCtrlTodosPlanUpdate pins the unstable plan capability: plan-capable
+// clients get plan_update upserts keyed by the stable todo planId and a
+// plan_removed when the list clears; everyone else keeps the v1 `plan`
+// full-replace, which is silent on clear.
+func TestCtrlTodosPlanUpdate(t *testing.T) {
+	s := NewServer(nil, "test", nil, nil)
+	s.clientCaps = &ClientCaps{Plan: true}
+	st := &sessionState{id: "s"}
+	got := &[]capturedUpdate{}
+	ch := make(chan control.Msg, 4)
+
+	items := []todo.Item{{Content: "write tests", Status: "in_progress"}}
+	forwardOne(&control.Todos{Items: items}, st, capturedSender(got), s, ch)
+	forwardOne(&control.Todos{}, st, capturedSender(got), s, ch)
+	if len(*got) != 2 {
+		t.Fatalf("updates = %d, want plan_update + plan_removed", len(*got))
+	}
+	up := (*got)[0].update.(PlanItemsUpdate)
+	if up.SessionUpdate != UpdatePlanUpdate || up.Plan.Type != "items" || up.Plan.PlanID != todoPlanID {
+		t.Fatalf("plan_update = %+v", up)
+	}
+	if len(up.Plan.Entries) != 1 || up.Plan.Entries[0].Content != "write tests" {
+		t.Errorf("entries = %+v", up.Plan.Entries)
+	}
+	rm := (*got)[1].update.(PlanRemovedUpdate)
+	if rm.SessionUpdate != UpdatePlanRemoved || rm.PlanID != todoPlanID {
+		t.Fatalf("plan_removed = %+v", rm)
+	}
+
+	// Without the capability the v1 surface holds: `plan` on items,
+	// silence on clear.
+	s.clientCaps = nil
+	got2 := &[]capturedUpdate{}
+	forwardOne(&control.Todos{Items: items}, st, capturedSender(got2), s, ch)
+	forwardOne(&control.Todos{}, st, capturedSender(got2), s, ch)
+	if len(*got2) != 1 {
+		t.Fatalf("updates = %d, want the single v1 plan update", len(*got2))
+	}
+	if p := (*got2)[0].update.(PlanUpdate); p.SessionUpdate != UpdatePlan {
+		t.Fatalf("plan update = %+v", p)
+	}
 }

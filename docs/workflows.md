@@ -303,10 +303,17 @@ CLI-only; the in-session tools start from the session workspace):
 - **TUI.** `:workflow run <spec>` runs a document and renders the report as a
   durable block; `:workflow run` with no spec opens a picker over the
   discovered specs; `:workflow list` prints them. Bare `:workflow` only
-  prints usage.
-- **ACP.** `workflow/list` is advertised read-only for a client's picker. The
-  server advertises no `workflow/run` method: execution goes through the
-  `workflow_run` tool on the default belt instead.
+  prints usage. A read-only (plan) session refuses `:workflow run`: the
+  shared launcher's mode floor applies to every command surface.
+- **ACP.** `workflow/list` is advertised read-only for a client's picker, and
+  the `/workflow list` / `/workflow run <name>` built-in commands are the
+  palette's execution surface: deterministic, model-free, driving the same
+  shared launcher the TUI's `:workflow` pair uses. A read-only (plan) session
+  refuses `/workflow run` — `workflow_run` is withheld from the belt there,
+  and the commands are no bypass around that floor — and a second run while
+  one holds the process-wide slot is refused. Progress arrives as
+  `yaah/workflow_progress` notifications and the report as an agent message
+  chunk (see [acp.md](./acp.md)).
 
 Not shipped: `propose` (model-authored specs plus a bounded repair loop),
 `render` (a template gallery and metrics), and an approval-gated

@@ -12,6 +12,28 @@ describe("TranscriptItem", () => {
     expect(screen.getByText("hello there")).toBeTruthy();
   });
 
+  it("renders a compaction card with status and summary", () => {
+    render(
+      <TranscriptItem
+        item={{
+          kind: "compaction",
+          id: "c1",
+          compactionId: "comp-1",
+          status: "completed",
+          summary: ["kept the plan and the failing test"],
+        }}
+      />,
+    );
+    expect(screen.getByText("Context compaction")).toBeTruthy();
+    expect(screen.getByText("completed")).toBeTruthy();
+    expect(screen.getByText(/kept the plan/)).toBeTruthy();
+  });
+
+  it("renders a notice as a plain line", () => {
+    render(<TranscriptItem item={{ kind: "notice", id: "n1", text: "Watch fired while idle: ci green" }} />);
+    expect(screen.getByText("Watch fired while idle: ci green")).toBeTruthy();
+  });
+
   it("renders assistant markdown and thinking", () => {
     render(
       <TranscriptItem item={{ kind: "assistant", id: "a1", text: "use **bold** text", thinking: "considering" }} />,

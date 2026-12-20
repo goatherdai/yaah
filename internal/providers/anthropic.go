@@ -288,6 +288,9 @@ func (c *AnthropicClient) requestOpts(ctx context.Context) []option.RequestOptio
 // Send translates a ChatRequest to the Anthropic Messages API and returns
 // the response.
 func (c *AnthropicClient) Send(ctx context.Context, req types.ChatRequest) (*types.ChatResponse, error) {
+	if err := anthropicPartsError(req.Messages); err != nil {
+		return nil, err
+	}
 	mode := c.replayMode()
 	msg, err := c.client.Messages.New(ctx, c.lowerWithMode(req, mode), c.requestOpts(ctx)...)
 	if err != nil {
@@ -514,6 +517,51 @@ func anthropicTextBlock(text string, cc *types.CacheControl) anthropic.ContentBl
 	return anthropic.ContentBlockParamUnion{OfText: &block}
 }
 
+// anthropicContentParts converts multimodal user-row parts into content
+// blocks. Text parts become text blocks; images become base64 or URL
+// source blocks. Audio parts must have been rejected by
+// anthropicPartsError first — the Messages API has no audio input, and
+// silently dropping one would tell the caller their audio was seen.
+func anthropicContentParts(parts []types.ContentPart) []anthropic.ContentBlockParamUnion {
+	out := make([]anthropic.ContentBlockParamUnion, 0, len(parts))
+	for _, p := range parts {
+		switch p.Type {
+		case "text":
+			out = append(out, anthropicTextBlock(p.Text, nil))
+		case "image":
+			switch {
+			case p.Data != "":
+				mime := p.MimeType
+				if mime == "" {
+					mime = "image/png"
+				}
+				out = append(out, anthropic.NewImageBlockBase64(mime, p.Data))
+			case p.URL != "":
+				out = append(out, anthropic.NewImageBlock(anthropic.URLImageSourceParam{URL: p.URL}))
+			}
+		}
+	}
+	return out
+}
+
+// anthropicPartsError reports the first user-row part the Anthropic
+// Messages API cannot carry: audio input. Send/SendStream run it before
+// lowering so the request fails with a clear error instead of a
+// silently-lossy payload.
+func anthropicPartsError(msgs []types.Message) error {
+	for _, m := range msgs {
+		if m.Role != "user" {
+			continue
+		}
+		for _, p := range m.Parts {
+			if p.Type == "audio" {
+				return fmt.Errorf("audio content parts are not supported by the Anthropic provider")
+			}
+		}
+	}
+	return nil
+}
+
 // lowerAnthropicRequest converts a ChatRequest into the SDK's
 // MessageNewParams. The message walk preserves the ordering invariants the
 // Messages API requires:
@@ -565,7 +613,14 @@ func lowerAnthropicRequest(req types.ChatRequest, replay string) anthropic.Messa
 			blocks = append(blocks, pendingToolResults...)
 			pendingToolResults = nil
 
-			if m.Content != "" {
+			// A user row with multimodal parts emits the parts as its
+			// content; Content is the transcript projection and is not
+			// sent. Audio parts never reach here: anthropicPartsError
+			// rejects them before any lowering runs, because the
+			// Messages API has no audio input.
+			if len(m.Parts) > 0 {
+				blocks = append(blocks, anthropicContentParts(m.Parts)...)
+			} else if m.Content != "" {
 				blocks = append(blocks, anthropicTextBlock(m.Content, m.CacheControl))
 			}
 

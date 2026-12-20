@@ -9,6 +9,48 @@ import (
 	"github.com/goatherdai/yaah/internal/jobs"
 )
 
+// toolCallFact is one external tool call the collector observed, patched
+// by tool_call_update as the run streams. Title and status feed the run
+// facts; content holds the call's textual output so a dispatch can be
+// audited from yaah instead of the agent's own log directory (yaah-qmvi).
+type toolCallFact struct {
+	id      string
+	title   string
+	kind    string
+	status  string
+	content strings.Builder
+}
+
+// toolCallFactSnapshot is the immutable copy of a toolCallFact taken under
+// the collector lock. The live fact stays mutable: a nonconforming or late
+// agent may stream tool_call_update patches after the prompt response, and
+// the runner reads the harvest outside the lock, so handing out the live
+// pointers (and their strings.Builders) would be a data race (review
+// round 1).
+type toolCallFactSnapshot struct {
+	id      string
+	title   string
+	kind    string
+	status  string
+	content string
+}
+
+// harvest is the run's collected state: the final answer plus everything
+// the dispatching agent needs to judge the external run.
+type harvest struct {
+	text            string
+	thinking        string
+	messageChunks   int
+	toolFacts       []toolCallFactSnapshot
+	toolCalls       int
+	permissions     int
+	updates         int
+	usage           acp.SessionUsageUpdate
+	denials         []jobs.SubAgentDenial
+	permissionKinds []string
+	planLines       []string
+}
+
 // collector is the client side of an ACP connection. It turns the agent's
 // streamed updates into one final text result and answers permission
 // requests per the runner's posture: deny — a reject option plus a recorded
@@ -19,6 +61,7 @@ import (
 type collector struct {
 	mu                sync.Mutex
 	text              strings.Builder
+	thinking          strings.Builder
 	updates           int
 	messageChunks     int
 	toolCalls         int
@@ -35,6 +78,11 @@ type collector struct {
 	approveCtx      context.Context
 	denials         []jobs.SubAgentDenial
 	permissionKinds []string
+	// toolFacts tracks tool calls by id (tool_call creates, tool_call_update
+	// patches); toolOrder keeps first-seen order for the facts appendix.
+	toolFacts map[string]*toolCallFact
+	toolOrder []string
+	lastPlan  []string
 }
 
 var _ acp.Client = (*collector)(nil)
@@ -50,12 +98,109 @@ func (c *collector) SessionUpdate(_ context.Context, p acp.SessionNotification) 
 		if block := u.AgentMessageChunk.Content.Text; block != nil {
 			c.text.WriteString(block.Text)
 		}
+	case u.AgentThoughtChunk != nil:
+		if block := u.AgentThoughtChunk.Content.Text; block != nil {
+			c.thinking.WriteString(block.Text)
+		}
 	case u.ToolCall != nil:
 		c.toolCalls++
+		c.patchToolFact(string(u.ToolCall.ToolCallId), func(f *toolCallFact) {
+			if u.ToolCall.Title != "" {
+				f.title = u.ToolCall.Title
+			}
+			if u.ToolCall.Kind != "" {
+				f.kind = string(u.ToolCall.Kind)
+			}
+			if u.ToolCall.Status != "" {
+				f.status = string(u.ToolCall.Status)
+			}
+			f.content.WriteString(toolCallContentText(u.ToolCall.Content))
+		})
+	case u.ToolCallUpdate != nil:
+		c.patchToolFact(string(u.ToolCallUpdate.ToolCallId), func(f *toolCallFact) {
+			if v, ok := u.ToolCallUpdate.Title.Value(); ok && v != "" {
+				f.title = v
+			}
+			if v, ok := u.ToolCallUpdate.Kind.Value(); ok && v != "" {
+				f.kind = string(v)
+			}
+			if v, ok := u.ToolCallUpdate.Status.Value(); ok && v != "" {
+				f.status = string(v)
+			}
+			if blocks, ok := u.ToolCallUpdate.Content.Value(); ok {
+				f.content.Reset()
+				f.content.WriteString(toolCallContentText(blocks))
+			}
+		})
+	case u.Plan != nil:
+		c.lastPlan = c.lastPlan[:0]
+		for _, entry := range u.Plan.Entries {
+			line := entry.Content
+			if entry.Status != "" {
+				line += " [" + string(entry.Status) + "]"
+			}
+			c.lastPlan = append(c.lastPlan, line)
+		}
+	case u.PlanUpdate != nil:
+		// ID-addressed plan upsert (the client advertised the plan
+		// capability): the items variant replaces the snapshot; a
+		// markdown plan renders by reference.
+		switch {
+		case u.PlanUpdate.Plan.Items != nil:
+			c.lastPlan = c.lastPlan[:0]
+			for _, entry := range u.PlanUpdate.Plan.Items.Entries {
+				line := entry.Content
+				if entry.Status != "" {
+					line += " [" + string(entry.Status) + "]"
+				}
+				c.lastPlan = append(c.lastPlan, line)
+			}
+		case u.PlanUpdate.Plan.Markdown != nil:
+			c.lastPlan = []string{"[markdown plan: " + u.PlanUpdate.Plan.Markdown.Content + "]"}
+		}
+	case u.PlanRemoved != nil:
+		c.lastPlan = nil
 	case u.UsageUpdate != nil:
 		c.lastUsage = *u.UsageUpdate
 	}
 	return nil
+}
+
+// patchToolFact upserts the observed tool call by id: the first sighting
+// fixes its order slot; later patches fill or replace fields.
+func (c *collector) patchToolFact(id string, patch func(*toolCallFact)) {
+	if id == "" {
+		return
+	}
+	if c.toolFacts == nil {
+		c.toolFacts = make(map[string]*toolCallFact)
+	}
+	f, ok := c.toolFacts[id]
+	if !ok {
+		f = &toolCallFact{id: id}
+		c.toolFacts[id] = f
+		c.toolOrder = append(c.toolOrder, id)
+	}
+	patch(f)
+}
+
+// toolCallContentText flattens a tool call's content blocks into bounded
+// text: nested text blocks verbatim, other blocks by reference.
+func toolCallContentText(blocks []acp.ToolCallContent) string {
+	var out strings.Builder
+	for _, block := range blocks {
+		switch {
+		case block.Content != nil && block.Content.Content.Text != nil:
+			out.WriteString(block.Content.Content.Text.Text)
+		case block.Diff != nil:
+			out.WriteString("[diff: " + block.Diff.Path + "]")
+		case block.Terminal != nil:
+			out.WriteString("[terminal output]")
+		case block.Session != nil:
+			out.WriteString("[session]")
+		}
+	}
+	return out.String()
 }
 
 func (c *collector) RequestPermission(_ context.Context, p acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
@@ -138,12 +283,36 @@ func (c *collector) recordDenial(tool, reason string) {
 	c.denials = append(c.denials, jobs.SubAgentDenial{Tool: tool, Reason: reason})
 }
 
-// result returns a snapshot of everything collected during the turn.
-func (c *collector) result() (text string, chunks, calls, permissions, updates int, usage acp.SessionUsageUpdate, denials []jobs.SubAgentDenial, permissionKinds []string) {
+// result returns a snapshot of everything collected during the turn:
+// the final answer, the streamed thinking, the observed tool calls (with
+// titles and content), the last plan, and the permission/usage facts.
+func (c *collector) result() harvest {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.text.String(), c.messageChunks, c.toolCalls, c.permissions, c.updates, c.lastUsage,
-		append([]jobs.SubAgentDenial(nil), c.denials...), append([]string(nil), c.permissionKinds...)
+	h := harvest{
+		text:            c.text.String(),
+		thinking:        c.thinking.String(),
+		messageChunks:   c.messageChunks,
+		toolCalls:       c.toolCalls,
+		permissions:     c.permissions,
+		updates:         c.updates,
+		usage:           c.lastUsage,
+		denials:         append([]jobs.SubAgentDenial(nil), c.denials...),
+		permissionKinds: append([]string(nil), c.permissionKinds...),
+		planLines:       append([]string(nil), c.lastPlan...),
+	}
+	for _, id := range c.toolOrder {
+		if f, ok := c.toolFacts[id]; ok {
+			h.toolFacts = append(h.toolFacts, toolCallFactSnapshot{
+				id:      f.id,
+				title:   f.title,
+				kind:    f.kind,
+				status:  f.status,
+				content: f.content.String(),
+			})
+		}
+	}
+	return h
 }
 
 func notFound(method string) *acp.RequestError { return acp.NewMethodNotFound(method) }

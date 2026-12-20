@@ -26,32 +26,41 @@ import (
 // internal/acp/wire so thin clients can import them without pulling in the
 // agent loop. Aliases below keep the rest of this package unchanged.
 type (
-	InitializeParams   = wire.InitializeParams
-	ClientCaps         = wire.ClientCaps
-	ClientSessionCaps  = wire.ClientSessionCaps
-	ElicitationCaps    = wire.ElicitationCaps
-	ClientAuthCaps     = wire.ClientAuthCaps
-	FSCaps             = wire.FSCaps
-	ImplementationInfo = wire.ImplementationInfo
-	InitializeResult   = wire.InitializeResult
-	AgentCaps          = wire.AgentCaps
-	PromptCaps         = wire.PromptCaps
-	MCPCaps            = wire.MCPCaps
-	AgentAuthCaps      = wire.AgentAuthCaps
-	LogoutCaps         = wire.LogoutCaps
-	SessionCaps        = wire.SessionCaps
-	SessionListCaps    = wire.SessionListCaps
-	SessionResumeCaps  = wire.SessionResumeCaps
-	SessionCloseCaps   = wire.SessionCloseCaps
-	SessionDeleteCaps  = wire.SessionDeleteCaps
-	SessionOptionsCaps = wire.SessionOptionsCaps
-	WorkflowCaps       = wire.WorkflowCaps
-	WorkflowListCaps   = wire.WorkflowListCaps
-	AuthMethod         = wire.AuthMethod
-	AuthenticateParams = wire.AuthenticateParams
-	SessionNewParams   = wire.SessionNewParams
-	McpServerRef       = wire.McpServerRef
-	EnvVariable        = wire.EnvVariable
+	InitializeParams                 = wire.InitializeParams
+	ClientCaps                       = wire.ClientCaps
+	ClientSessionCaps                = wire.ClientSessionCaps
+	ElicitationCaps                  = wire.ElicitationCaps
+	ClientAuthCaps                   = wire.ClientAuthCaps
+	FSCaps                           = wire.FSCaps
+	ImplementationInfo               = wire.ImplementationInfo
+	InitializeResult                 = wire.InitializeResult
+	AgentCaps                        = wire.AgentCaps
+	PromptCaps                       = wire.PromptCaps
+	MCPCaps                          = wire.MCPCaps
+	AgentAuthCaps                    = wire.AgentAuthCaps
+	LogoutCaps                       = wire.LogoutCaps
+	AuthStatusCaps                   = wire.AuthStatusCaps
+	AuthStatusResponse               = wire.AuthStatusResponse
+	AuthAccount                      = wire.AuthAccount
+	SessionCaps                      = wire.SessionCaps
+	SessionListCaps                  = wire.SessionListCaps
+	SessionResumeCaps                = wire.SessionResumeCaps
+	SessionCloseCaps                 = wire.SessionCloseCaps
+	SessionDeleteCaps                = wire.SessionDeleteCaps
+	SessionOptionsCaps               = wire.SessionOptionsCaps
+	SessionAdditionalDirectoriesCaps = wire.SessionAdditionalDirectoriesCaps
+	SessionSystemPromptCaps          = wire.SessionSystemPromptCaps
+	SessionTitleCaps                 = wire.SessionTitleCaps
+	WorkflowCaps                     = wire.WorkflowCaps
+	WorkflowListCaps                 = wire.WorkflowListCaps
+	AuthMethod                       = wire.AuthMethod
+	AuthenticateParams               = wire.AuthenticateParams
+	SessionNewParams                 = wire.SessionNewParams
+	McpServerRef                     = wire.McpServerRef
+	EnvVariable                      = wire.EnvVariable
+	HttpHeader                       = wire.HttpHeader
+	SystemPrompt                     = wire.SystemPrompt
+	SystemPromptBlock                = wire.SystemPromptBlock
 )
 
 // === JSON-RPC 2.0 wire types ===
@@ -73,6 +82,22 @@ const (
 // session.compaction capability ({} or true).
 func capsSupportsCompaction(caps *ClientCaps) bool {
 	return caps != nil && caps.Session != nil && bool(caps.Session.Compaction)
+}
+
+// capsSupportsNotices reports whether the client advertised the
+// session.notices capability ({} or true): the live, fire-and-forget
+// `notice` session update (RFD). Without it the prose notices keep their
+// agent_message_chunk fallback.
+func capsSupportsNotices(caps *ClientCaps) bool {
+	return caps != nil && caps.Session != nil && bool(caps.Session.Notices)
+}
+
+// capsSupportsPlanUpdates reports whether the client advertised the plan
+// capability: the ID-addressed plan_update/plan_removed session updates
+// (unstable). Without it the v1 `plan` full-replace update keeps covering
+// the todo list.
+func capsSupportsPlanUpdates(caps *ClientCaps) bool {
+	return caps != nil && bool(caps.Plan)
 }
 
 // SessionNewResult is the result of session/new. configOptions carries the
@@ -118,9 +143,11 @@ type SessionModeState struct {
 // session IDs — ones yaah never created in its session store — are
 // rejected with invalid params.
 type SessionLoadParams struct {
-	SessionID  string         `json:"sessionId"`
-	Cwd        string         `json:"cwd,omitempty"`
-	McpServers []McpServerRef `json:"mcpServers,omitempty"`
+	SessionID             string         `json:"sessionId"`
+	Cwd                   string         `json:"cwd,omitempty"`
+	McpServers            []McpServerRef `json:"mcpServers,omitempty"`
+	AdditionalDirectories []string       `json:"additionalDirectories,omitempty"`
+	SystemPrompt          *SystemPrompt  `json:"systemPrompt,omitempty"`
 }
 
 // SessionLoadResult is the result of session/load. Attaching to a
@@ -218,9 +245,11 @@ type WorkflowListResult struct {
 // persisted conversation without replaying its history. They mirror the
 // session/load params (sessionId required; cwd and mcpServers optional).
 type SessionResumeParams struct {
-	SessionID  string         `json:"sessionId"`
-	Cwd        string         `json:"cwd,omitempty"`
-	McpServers []McpServerRef `json:"mcpServers,omitempty"`
+	SessionID             string         `json:"sessionId"`
+	Cwd                   string         `json:"cwd,omitempty"`
+	McpServers            []McpServerRef `json:"mcpServers,omitempty"`
+	AdditionalDirectories []string       `json:"additionalDirectories,omitempty"`
+	SystemPrompt          *SystemPrompt  `json:"systemPrompt,omitempty"`
 }
 
 // SessionResumeResult re-advertises the session's config options and
@@ -260,6 +289,20 @@ type SessionTargetParams struct {
 	SessionID string `json:"sessionId"`
 }
 
+// SessionSetTitleParams are the params of session/set_title: the ACP
+// session id and the client-chosen title. The session need not be live —
+// the title is stored against the persisted conversation.
+type SessionSetTitleParams struct {
+	SessionID string `json:"sessionId"`
+	Title     string `json:"title"`
+}
+
+// SessionSetTitleResult is the result of session/set_title: the title
+// actually stored (the server may normalize it).
+type SessionSetTitleResult struct {
+	Title string `json:"title"`
+}
+
 // SessionTextParams are the params of the yaah extension methods that act
 // on a session with a text payload (session/steer, session/followup).
 type SessionTextParams struct {
@@ -280,6 +323,16 @@ type ListSessionsParams struct {
 type PromptParams struct {
 	SessionID string         `json:"sessionId"`
 	Prompt    []ContentBlock `json:"prompt"`
+	// Meta is the request's _meta object. yaah reads the W3C
+	// traceparent a client sends and links the prompt's OTel root span
+	// to the client's trace; every other key is ignored per the
+	// spec's extensibility rule.
+	Meta *PromptMeta `json:"_meta,omitempty"`
+}
+
+// PromptMeta is the _meta extension object of session/prompt.
+type PromptMeta struct {
+	TraceParent string `json:"traceparent,omitempty"`
 }
 
 // ContentBlock is one block of user prompt content. text, resource, and
@@ -291,6 +344,10 @@ type ContentBlock struct {
 	URI      string          `json:"uri,omitempty"`      // resource_link
 	Name     string          `json:"name,omitempty"`     // resource_link
 	Resource *ResourceBundle `json:"resource,omitempty"` // embedded resource
+	// Data and MimeType carry the base64 payload of image and audio
+	// blocks (both required by the schema when the block is present).
+	Data     string          `json:"data,omitempty"`
+	MimeType string          `json:"mimeType,omitempty"`
 	Raw      json.RawMessage `json:"-"`
 }
 
@@ -406,6 +463,12 @@ const (
 
 	UpdateCompaction             = "compaction_update"
 	UpdateCompactionSummaryChunk = "compaction_summary_chunk"
+
+	// Newer (unstable) variants, each gated on a client capability:
+	// notice on session.notices, plan_update/plan_removed on plan.
+	UpdateNotice      = "notice"
+	UpdatePlanUpdate  = "plan_update"
+	UpdatePlanRemoved = "plan_removed"
 )
 
 // Tool call statuses.
@@ -601,6 +664,53 @@ type SessionInfoUpdate struct {
 	SessionUpdate string `json:"sessionUpdate"`
 	Title         string `json:"title,omitempty"`
 	UpdatedAt     string `json:"updatedAt,omitempty"`
+}
+
+// NoticeUpdate is the live, fire-and-forget notice (RFD, gated on the
+// client's session.notices capability). Notices are not session history:
+// they never replay, and the agent must not rely on them being seen. The
+// plain-message fallback covers clients without the capability.
+type NoticeUpdate struct {
+	SessionUpdate string `json:"sessionUpdate"`
+	Severity      string `json:"severity"`
+	Title         string `json:"title"`
+	Description   string `json:"description,omitempty"`
+}
+
+// Notice severities (schema NoticeSeverity).
+const (
+	NoticeInfo    = "info"
+	NoticeWarning = "warning"
+	NoticeError   = "error"
+)
+
+// todoPlanID is the stable planId of the session's single todo list.
+// yaah carries one plan per session, so a fixed id keeps plan_update
+// upserts and plan_removed correlated for clients.
+const todoPlanID = "todo"
+
+// PlanItemsUpdate is the ID-addressed plan upsert (unstable, gated on
+// the client's plan capability): one items-typed plan content carrying
+// the full entry list, which the client replaces wholesale.
+type PlanItemsUpdate struct {
+	SessionUpdate string       `json:"sessionUpdate"`
+	Plan          PlanItemsBag `json:"plan"`
+}
+
+// PlanItemsBag is the `plan` member of a plan_update: the content
+// discriminator plus the items payload.
+type PlanItemsBag struct {
+	Type    string      `json:"type"`
+	PlanID  string      `json:"planId"`
+	Entries []PlanEntry `json:"entries"`
+}
+
+// PlanRemovedUpdate removes the session's plan by id (unstable, gated on
+// the client's plan capability). Clients ignore a removal for an
+// unknown id.
+type PlanRemovedUpdate struct {
+	SessionUpdate string `json:"sessionUpdate"`
+	PlanID        string `json:"planId"`
 }
 
 // updateEnvelope is the session/update notification params shape.

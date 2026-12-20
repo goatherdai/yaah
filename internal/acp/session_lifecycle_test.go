@@ -957,3 +957,326 @@ func TestServer_replayToolCallStatuses(t *testing.T) {
 		t.Errorf("call-none has no result row but replayed a tool_call_update")
 	}
 }
+
+// TestServer_sessionNewAdditionalDirectories pins the
+// additionalDirectories intake (sessionCapabilities.additionalDirectories):
+// absolute paths are canonicalized and de-duplicated into BuildOptions,
+// and every relative or empty entry is invalid params (the spec's rule,
+// same as cwd).
+func TestServer_sessionNewAdditionalDirectories(t *testing.T) {
+	t.Run("absolute accepted, canonicalized, deduplicated", func(t *testing.T) {
+		dir := t.TempDir()
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if real, err := filepath.EvalSymlinks(abs); err == nil {
+			abs = real
+		}
+		want := filepath.Clean(abs)
+
+		h := newACPHarness(t, nil)
+		var got BuildOptions
+		h.server.newSession = func(build BuildOptions) (Session, error) {
+			got = build
+			return &fakeSession{id: "sess-ad"}, nil
+		}
+		initialize(t, h)
+		cwd, _ := json.Marshal(h.cwd)
+		d, _ := json.Marshal(dir)
+		// The same directory twice: canonicalized output keeps one entry.
+		params := fmt.Sprintf(`{"cwd":%s,"mcpServers":[],"additionalDirectories":[%s,%s]}`, cwd, string(d), string(d))
+		if err := h.send("session/new", 2, params); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error != nil {
+			t.Fatalf("session/new with additionalDirectories failed: %+v", msg.Error)
+		}
+		if len(got.AdditionalDirectories) != 1 || got.AdditionalDirectories[0] != want {
+			t.Fatalf("BuildOptions.AdditionalDirectories = %v, want [%s]", got.AdditionalDirectories, want)
+		}
+	})
+
+	for _, tc := range []struct {
+		name string
+		dir  string
+	}{
+		{"relative rejected", "relative/path"},
+		{"empty rejected", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newACPHarness(t, nil)
+			initialize(t, h)
+			cwd, _ := json.Marshal(h.cwd)
+			params := fmt.Sprintf(`{"cwd":%s,"mcpServers":[],"additionalDirectories":[%q]}`, cwd, tc.dir)
+			if err := h.send("session/new", 2, params); err != nil {
+				t.Fatal(err)
+			}
+			msg := h.recv(t)
+			if msg.Error == nil || msg.Error.Code != jsonrpc.CodeInvalidParams {
+				t.Fatalf("expected invalid params for %q, got %+v", tc.dir, msg)
+			}
+		})
+	}
+}
+
+// TestServer_confinedWorkspaceGatesAdditionalDirectories pins the review
+// round 1 fix: a server started with a workspace root (--workspace) cannot
+// honor client-declared additionalDirectories — the path validator would
+// deny the declared roots — so the capability stays unadvertised and the
+// parameter is rejected outright instead of being accepted as a no-op.
+func TestServer_confinedWorkspaceGatesAdditionalDirectories(t *testing.T) {
+	h := newACPHarness(t, nil)
+	h.server.WorkspaceConfined = true
+	h.server.newSession = func(build BuildOptions) (Session, error) {
+		t.Errorf("confined server built a session despite rejected additionalDirectories: %+v", build)
+		return &fakeSession{id: "sess-x"}, nil
+	}
+	if err := h.send("initialize", 1, `{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"test-client","version":"1"}}`); err != nil {
+		t.Fatal(err)
+	}
+	msg := h.recv(t)
+	if msg.Error != nil {
+		t.Fatalf("initialize failed: %+v", msg.Error)
+	}
+	if raw := string(msg.Result); strings.Contains(raw, `"additionalDirectories"`) {
+		t.Errorf("confined server advertised additionalDirectories: %s", raw)
+	}
+
+	cwd, _ := json.Marshal(h.cwd)
+	params := fmt.Sprintf(`{"cwd":%s,"mcpServers":[],"additionalDirectories":["/tmp"]}`, cwd)
+	if err := h.send("session/new", 2, params); err != nil {
+		t.Fatal(err)
+	}
+	msg = h.recv(t)
+	if msg.Error == nil || msg.Error.Code != jsonrpc.CodeInvalidParams {
+		t.Fatalf("confined session/new with additionalDirectories = %+v, want invalid params", msg)
+	}
+}
+
+// TestServer_systemPrompt pins the systemPrompt intake
+// (sessionCapabilities.systemPrompt): append mode folds text blocks
+// into BuildOptions, a live session/resume re-applies the fragment via
+// SetClientSystemPrompt, and every other mode, non-text block, or empty
+// content is invalid params — the capability is honest about what yaah
+// implements.
+func TestServer_systemPrompt(t *testing.T) {
+	t.Run("append mode text blocks reach BuildOptions joined", func(t *testing.T) {
+		h := newACPHarness(t, nil)
+		var got BuildOptions
+		h.server.newSession = func(build BuildOptions) (Session, error) {
+			got = build
+			return &fakeSession{id: "sess-sp"}, nil
+		}
+		initialize(t, h)
+		cwd, _ := json.Marshal(h.cwd)
+		params := fmt.Sprintf(`{"cwd":%s,"mcpServers":[],"systemPrompt":{"mode":"append","content":[{"type":"text","text":"Always run gofmt."},{"type":"text","text":"Be terse."}]}}`, cwd)
+		if err := h.send("session/new", 2, params); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error != nil {
+			t.Fatalf("session/new with systemPrompt failed: %+v", msg.Error)
+		}
+		if got.SystemPrompt != "Always run gofmt.\n\nBe terse." {
+			t.Fatalf("BuildOptions.SystemPrompt = %q, want the two text blocks joined", got.SystemPrompt)
+		}
+	})
+
+	for _, tc := range []struct {
+		name   string
+		prompt string
+	}{
+		{"replace mode rejected", `{"mode":"replace","content":[{"type":"text","text":"x"}]}`},
+		{"missing mode rejected", `{"content":[{"type":"text","text":"x"}]}`},
+		{"non-text block rejected", `{"mode":"append","content":[{"type":"image","url":"file:///x.png"}]}`},
+		{"empty content rejected", `{"mode":"append","content":[]}`},
+		{"whitespace-only content rejected", `{"mode":"append","content":[{"type":"text","text":"  "}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newACPHarness(t, nil)
+			initialize(t, h)
+			cwd, _ := json.Marshal(h.cwd)
+			params := fmt.Sprintf(`{"cwd":%s,"mcpServers":[],"systemPrompt":%s}`, cwd, tc.prompt)
+			if err := h.send("session/new", 2, params); err != nil {
+				t.Fatal(err)
+			}
+			msg := h.recv(t)
+			if msg.Error == nil || msg.Error.Code != jsonrpc.CodeInvalidParams {
+				t.Fatalf("expected invalid params for %s, got %+v", tc.prompt, msg)
+			}
+		})
+	}
+
+	t.Run("live session/resume applies the fragment to the session", func(t *testing.T) {
+		sess := &fakeSession{id: "sess-sp-live"}
+		h := newACPHarness(t, sess)
+		initialize(t, h)
+		sid := newSession(t, h)
+		cwd, _ := json.Marshal(h.cwd)
+		body := fmt.Sprintf(`{"sessionId":%q,"cwd":%s,"mcpServers":[],"systemPrompt":{"mode":"append","content":[{"type":"text","text":"Prefer short answers."}]}}`, sid, cwd)
+		if err := h.send("session/resume", 3, body); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error != nil {
+			t.Fatalf("session/resume with systemPrompt failed: %+v", msg.Error)
+		}
+		sess.mu.Lock()
+		got := sess.clientSystemPrompt
+		sess.mu.Unlock()
+		if got != "Prefer short answers." {
+			t.Fatalf("session received clientSystemPrompt %q, want the fragment", got)
+		}
+	})
+}
+
+// TestServer_httpMCPServerRef pins the mcpCapabilities.http intake: an
+// HTTP MCP server ref is accepted with its URL and headers, and a ref
+// without a valid http/https URL (or naming an unadvertised transport)
+// is invalid params.
+func TestServer_httpMCPServerRef(t *testing.T) {
+	t.Run("http ref accepted with url and headers", func(t *testing.T) {
+		h := newACPHarness(t, nil)
+		var got BuildOptions
+		h.server.newSession = func(build BuildOptions) (Session, error) {
+			got = build
+			return &fakeSession{id: "sess-http"}, nil
+		}
+		initialize(t, h)
+		cwd, _ := json.Marshal(h.cwd)
+		params := fmt.Sprintf(`{"cwd":%s,"mcpServers":[{"type":"http","name":"docs","url":"https://mcp.example.com/sse","headers":[{"name":"Authorization","value":"Bearer x"}]}]}`, cwd)
+		if err := h.send("session/new", 2, params); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error != nil {
+			t.Fatalf("session/new with http MCP ref failed: %+v", msg.Error)
+		}
+		if len(got.MCPServers) != 1 {
+			t.Fatalf("BuildOptions.MCPServers = %+v, want one ref", got.MCPServers)
+		}
+		ref := got.MCPServers[0]
+		if ref.Type != "http" || ref.URL != "https://mcp.example.com/sse" || len(ref.Headers) != 1 || ref.Headers[0].Name != "Authorization" {
+			t.Fatalf("http ref = %+v", ref)
+		}
+	})
+
+	for _, tc := range []struct {
+		name string
+		ref  string
+	}{
+		{"missing url rejected", `{"type":"http","name":"docs"}`},
+		{"non-http scheme rejected", `{"type":"http","name":"docs","url":"ftp://mcp.example.com"}`},
+		{"relative url rejected", `{"type":"http","name":"docs","url":"/mcp"}`},
+		{"unadvertised sse transport rejected", `{"type":"sse","name":"docs","url":"https://mcp.example.com"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newACPHarness(t, nil)
+			initialize(t, h)
+			cwd, _ := json.Marshal(h.cwd)
+			params := fmt.Sprintf(`{"cwd":%s,"mcpServers":[%s]}`, cwd, tc.ref)
+			if err := h.send("session/new", 2, params); err != nil {
+				t.Fatal(err)
+			}
+			msg := h.recv(t)
+			if msg.Error == nil || msg.Error.Code != jsonrpc.CodeInvalidParams {
+				t.Fatalf("expected invalid params for %s, got %+v", tc.ref, msg)
+			}
+		})
+	}
+}
+
+// TestServer_sessionSetTitle pins session/set_title
+// (sessionCapabilities.title): wired-means-advertised, the stored (and
+// possibly normalized) title is echoed, an id the store never issued is
+// the spec's resource-not-found code, and a store failure is internal.
+func TestServer_sessionSetTitle(t *testing.T) {
+	t.Run("stores the title and echoes what the server kept", func(t *testing.T) {
+		h := newACPHarness(t, nil)
+		h.server.SetTitle = func(id, title string) (string, error) {
+			return strings.Join(strings.Fields(title), " "), nil
+		}
+		initialize(t, h)
+		sid := newSession(t, h)
+		if err := h.send("session/set_title", 3, fmt.Sprintf(`{"sessionId":%q,"title":"  My   neat   title "}`, sid)); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error != nil {
+			t.Fatalf("session/set_title failed: %+v", msg.Error)
+		}
+		var res SessionSetTitleResult
+		if err := json.Unmarshal(msg.Result, &res); err != nil {
+			t.Fatal(err)
+		}
+		if res.Title != "My neat title" {
+			t.Fatalf("set_title result = %q, want the normalized title", res.Title)
+		}
+	})
+
+	t.Run("unknown session is resource-not-found", func(t *testing.T) {
+		h := newACPHarness(t, nil)
+		h.server.SetTitle = func(id, title string) (string, error) {
+			return "", fmt.Errorf("%w: no persisted conversation %s", ErrNoSession, id)
+		}
+		initialize(t, h)
+		if err := h.send("session/set_title", 2, `{"sessionId":"sess-ghost","title":"x"}`); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error == nil || msg.Error.Code != codeResourceNotFound {
+			t.Fatalf("expected resource-not-found for unknown session, got %+v", msg)
+		}
+	})
+
+	t.Run("store failure is internal", func(t *testing.T) {
+		h := newACPHarness(t, nil)
+		h.server.SetTitle = func(id, title string) (string, error) {
+			return "", fmt.Errorf("disk on fire")
+		}
+		initialize(t, h)
+		if err := h.send("session/set_title", 2, `{"sessionId":"sess-x","title":"x"}`); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error == nil || msg.Error.Code != jsonrpc.CodeInternal {
+			t.Fatalf("expected internal error for store failure, got %+v", msg)
+		}
+	})
+
+	t.Run("unwired is method-not-found and unadvertised", func(t *testing.T) {
+		h := newACPHarness(t, nil)
+		if err := h.send("initialize", 1, `{"protocolVersion":1}`); err != nil {
+			t.Fatal(err)
+		}
+		var init InitializeResult
+		if err := json.Unmarshal(h.recv(t).Result, &init); err != nil {
+			t.Fatal(err)
+		}
+		if init.AgentCapabilities.Session != nil && init.AgentCapabilities.Session.Title != nil {
+			t.Fatalf("title advertised without a SetTitle callback: %+v", init.AgentCapabilities.Session)
+		}
+		if err := h.send("session/set_title", 2, `{"sessionId":"sess-x","title":"x"}`); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error == nil || msg.Error.Code != jsonrpc.CodeMethodNotFound {
+			t.Fatalf("expected method-not-found for unwired set_title, got %+v", msg)
+		}
+	})
+
+	t.Run("missing sessionId is invalid params", func(t *testing.T) {
+		h := newACPHarness(t, nil)
+		h.server.SetTitle = func(id, title string) (string, error) { return title, nil }
+		initialize(t, h)
+		if err := h.send("session/set_title", 2, `{"title":"x"}`); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error == nil || msg.Error.Code != jsonrpc.CodeInvalidParams {
+			t.Fatalf("expected invalid params for missing sessionId, got %+v", msg)
+		}
+	})
+}

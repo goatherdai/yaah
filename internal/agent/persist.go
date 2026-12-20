@@ -165,7 +165,7 @@ func (p *SessionPersister) Persist(msg types.Message) {
 // (the deterministic ID and position both depend on the index).
 func (p *SessionPersister) newMessage(msg types.Message, idx int) memory.Message {
 	m := projectRow(msg)
-	m.ID = messageID(p.sessionID, idx, msg.Role, m.Content, msg.ReasoningContent, m.ToolName, msg.ToolCallID, m.ToolCalls)
+	m.ID = messageID(p.sessionID, idx, msg.Role, m.Content, msg.ReasoningContent, m.ToolName, msg.ToolCallID, m.ToolCalls, m.Parts)
 	m.SessionID = p.sessionID
 	m.Idx = idx
 	m.Timestamp = time.Now().Unix()
@@ -197,6 +197,12 @@ func projectRow(msg types.Message) memory.Message {
 	if msg.Role == "tool" {
 		toolName = msg.Name
 	}
+	partsJSON := ""
+	if len(msg.Parts) > 0 {
+		if data, err := json.Marshal(msg.Parts); err == nil {
+			partsJSON = string(data)
+		}
+	}
 	return memory.Message{
 		Role:               msg.Role,
 		Content:            content,
@@ -205,6 +211,12 @@ func projectRow(msg types.Message) memory.Message {
 		ToolName:           toolName,
 		ToolCallID:         msg.ToolCallID,
 		ToolCalls:          toolCallsJSON,
+		// Multimodal membership: the parts ride the row so a resume
+		// restores the real payloads, not the [image: …] transcript
+		// placeholders (review round 1). Only user rows ever carry
+		// them; a marshal failure degrades to text-only rather than
+		// failing the whole persist.
+		Parts: partsJSON,
 		// Tool result outcome and timing: the persisted status a replay reads
 		// instead of inferring failure from the result text (yaah-77f1), and
 		// the measured duration it renders. Only tool rows carry them; an
@@ -543,12 +555,13 @@ func (p *SessionPersister) writeMsg(m memory.Message) error {
 // message fields. This makes persistence idempotent: the debounced writer
 // coalesces a re-submitted message by ID, and the embedding goroutine targets
 // a stable row. Position-keyed (session + idx) so identical content at
-// different positions stays distinct; content-keyed (all remaining fields) so
-// a changed message at the same position gets a different fingerprint.
-func messageID(sessionID string, idx int, role, content, reasoning, toolName, toolCallID, toolCalls string) string {
+// different positions stays distinct; content-keyed (all remaining fields,
+// including the multimodal parts) so a changed message at the same position
+// gets a different fingerprint.
+func messageID(sessionID string, idx int, role, content, reasoning, toolName, toolCallID, toolCalls, parts string) string {
 	sum := sha256.Sum256([]byte(fmt.Sprintf(
-		"%s\x00%d\x00%s\x00%s\x00%s\x00%s\x00%s\x00%s",
-		sessionID, idx, role, content, reasoning, toolName, toolCallID, toolCalls,
+		"%s\x00%d\x00%s\x00%s\x00%s\x00%s\x00%s\x00%s\x00%s",
+		sessionID, idx, role, content, reasoning, toolName, toolCallID, toolCalls, parts,
 	)))
 	return hex.EncodeToString(sum[:])
 }

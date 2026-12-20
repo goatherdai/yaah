@@ -215,6 +215,14 @@ type Message struct {
 	// interval under 1ms). Never rendered as 0ms — see the resume
 	// projection.
 	DurationMs int64 `json:"duration_ms,omitempty"`
+	// Parts is the JSON-encoded multimodal membership of a user row
+	// (types.ContentPart array: image/audio members next to the text).
+	// Empty — the zero value — means the row has no parts: either a
+	// text-only row, or one written before the column existed. Content
+	// stays the transcript projection (the [image: …] placeholders); a
+	// resume restores the real payloads from here so the provider sees
+	// the media, not the placeholder text.
+	Parts string `json:"parts,omitempty"`
 }
 
 // DB is the yaah persistent database.

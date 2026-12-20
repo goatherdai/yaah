@@ -407,3 +407,32 @@ func TestResolveReadOnlyMode(t *testing.T) {
 		t.Fatal("typo'd mode value resolved read-only; want full (validation catches typos)")
 	}
 }
+
+// The client-supplied system prompt (ACP session/new|load|resume
+// systemPrompt, append mode) rides behind the directive as its own
+// labeled section; SetClientSystemPrompt mid-session reaches the next
+// build, and an empty value clears it.
+func TestModeDirective_ClientSystemPrompt(t *testing.T) {
+	build, _ := subagent.ResolvePersona(subagent.BuildPersonaName)
+	s := &agentSession{mainPrompt: "BASE PROMPT BODY", persona: build}
+
+	if got := s.modeDirective(build); strings.Contains(got, "Client-provided instructions") {
+		t.Errorf("directive with no client prompt must not carry the client section:\n%s", got)
+	}
+
+	s.SetClientSystemPrompt("Always run gofmt.")
+	got := s.modeDirective(build)
+	for _, want := range []string{"Client-provided instructions", "Always run gofmt."} {
+		if !strings.Contains(got, want) {
+			t.Errorf("modeDirective missing %q:\n%s", want, got)
+		}
+	}
+	if !strings.HasSuffix(got, "Always run gofmt.") {
+		t.Errorf("client section must be the directive's final block:\n%s", got)
+	}
+
+	s.SetClientSystemPrompt("")
+	if got := s.modeDirective(build); strings.Contains(got, "Client-provided instructions") {
+		t.Errorf("clearing the client prompt must remove the section:\n%s", got)
+	}
+}

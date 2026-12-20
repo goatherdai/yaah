@@ -40,6 +40,12 @@ type SessionOptions struct {
 	// to config directives.
 	DirectiveOverrides []string
 
+	// ClientSystemPrompt is the client-supplied system prompt fragment
+	// (ACP session/new/load/resume systemPrompt, append mode): a
+	// labeled section appended to the session's mode directive at every
+	// loop build. Empty means the client sent none.
+	ClientSystemPrompt string
+
 	// WorkspaceRoot is --workspace: restrict file-accessing tools to
 	// this directory; empty disables containment.
 	WorkspaceRoot string

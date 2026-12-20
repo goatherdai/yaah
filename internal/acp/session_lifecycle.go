@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,6 +21,7 @@ import (
 	"github.com/goatherdai/yaah/internal/jsonrpc"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
+	"github.com/goatherdai/yaah/internal/wake"
 	"github.com/goatherdai/yaah/internal/worldinfo"
 )
 
@@ -47,13 +50,79 @@ func canonicalCwd(cwd string) (string, error) {
 	return filepath.Clean(abs), nil
 }
 
+// canonicalAdditionalDirs validates the client-declared extra workspace
+// roots: each must be an absolute path (the spec's rule, same as cwd),
+// canonicalized exactly like a session cwd so a later surface compares
+// like for like. Existence is not required — an agent may be asked to
+// work in a directory created later.
+//
+// A confined server (WorkspaceConfined) never gets this far: the
+// capability is unadvertised and the parameter is rejected before intake,
+// because the path validator would deny the declared roots.
+func canonicalAdditionalDirs(dirs []string) ([]string, error) {
+	if len(dirs) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(dirs))
+	for _, dir := range dirs {
+		if dir == "" {
+			return nil, fmt.Errorf("additionalDirectories contains an empty path")
+		}
+		if !filepath.IsAbs(dir) {
+			return nil, fmt.Errorf("additionalDirectories entry %q must be an absolute path", dir)
+		}
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			return nil, fmt.Errorf("additionalDirectories entry %q: %w", dir, err)
+		}
+		if real, err := filepath.EvalSymlinks(abs); err == nil {
+			abs = real
+		}
+		if c := filepath.Clean(abs); !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// renderSystemPrompt folds the client-provided system-level instructions
+// into the text the session appends to its own prompt. yaah implements
+// the append mode only; every other mode and any non-text content block
+// is an error, per the spec's "error rather than approximate" rule, and
+// an empty content list is refused (the client sent nothing to apply).
+func renderSystemPrompt(sp *SystemPrompt) (string, error) {
+	if sp == nil {
+		return "", nil
+	}
+	if sp.Mode != "append" {
+		return "", fmt.Errorf("systemPrompt: unsupported mode %q (append is the only mode yaah supports)", sp.Mode)
+	}
+	if len(sp.Content) == 0 {
+		return "", fmt.Errorf("systemPrompt: content must not be empty")
+	}
+	var texts []string
+	for i, block := range sp.Content {
+		if block.Type != "text" {
+			return "", fmt.Errorf("systemPrompt: content[%d] is a %q block; only text blocks are supported", i, block.Type)
+		}
+		if strings.TrimSpace(block.Text) != "" {
+			texts = append(texts, block.Text)
+		}
+	}
+	if len(texts) == 0 {
+		return "", fmt.Errorf("systemPrompt: content carries no text")
+	}
+	return strings.Join(texts, "\n\n"), nil
+}
+
 // resolveMCPRefs checks the client-declared MCP servers and turns each
 // command into an absolute path. Only stdio is supported (the spec
 // requires it of every agent; HTTP/SSE would need mcpCapabilities
 // first). ACP asks clients for an absolute command, but real clients
 // commonly send a bare executable name ("npx", "uvx") or a path
 // relative to the session cwd; resolve those here instead of rejecting
-// an otherwise usable server.
+// an otherwise usable server. HTTP servers (mcpCapabilities.http) are
+// accepted with an http/https URL; SSE is not advertised.
 func resolveMCPRefs(refs []McpServerRef, cwd string) ([]McpServerRef, error) {
 	out := make([]McpServerRef, 0, len(refs))
 	seen := make(map[string]bool, len(refs))
@@ -65,17 +134,24 @@ func resolveMCPRefs(refs []McpServerRef, cwd string) ([]McpServerRef, error) {
 			return nil, fmt.Errorf("mcpServers: duplicate name %q", ref.Name)
 		}
 		seen[ref.Name] = true
-		if ref.Type != "" && ref.Type != "stdio" {
+		switch ref.Type {
+		case "", "stdio":
+			if ref.Command == "" {
+				return nil, fmt.Errorf("mcpServers[%d].command is required", i)
+			}
+			command, err := resolveMCPCommand(ref.Command, cwd)
+			if err != nil {
+				return nil, fmt.Errorf("mcpServers[%d].command: %w", i, err)
+			}
+			ref.Command = command
+		case "http":
+			u, err := url.Parse(ref.URL)
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				return nil, fmt.Errorf("mcpServers[%d].url: a valid http or https URL is required for the http transport", i)
+			}
+		default:
 			return nil, fmt.Errorf("mcpServers[%d]: unsupported transport %q", i, ref.Type)
 		}
-		if ref.Command == "" {
-			return nil, fmt.Errorf("mcpServers[%d].command is required", i)
-		}
-		command, err := resolveMCPCommand(ref.Command, cwd)
-		if err != nil {
-			return nil, fmt.Errorf("mcpServers[%d].command: %w", i, err)
-		}
-		ref.Command = command
 		out = append(out, ref)
 	}
 	return out, nil
@@ -143,8 +219,8 @@ func (s *Server) buildSession(opts BuildOptions, expectedID string, sendUpdate u
 	// extension notification so the client can surface (or prompt on) it,
 	// and return false so the digest stays queued as a follow-up for the
 	// next session/prompt.
-	sess.SetWakeTurnRequester(func(prompt string) bool {
-		s.notifyWake(id, prompt)
+	sess.SetWakeTurnRequester(func(prompt, summary string) bool {
+		s.notifyWake(id, prompt, summary)
 		return false
 	})
 	if err := s.wrapClientWorkspace(st); err != nil {
@@ -191,6 +267,13 @@ func (s *Server) installSessionSurfaces(st *sessionState, sendUpdate updateSende
 			return "cmp-" + strconv.FormatInt(st.compactionSeq.Add(1), 10)
 		})
 	}
+	// Notice support rides the between-run view too, not only the
+	// per-prompt one (prompt.go): an idle-time producer that emits a
+	// notice outside a turn would otherwise fall back to an in-band
+	// chunk on this surface (review round 1).
+	if capsSupportsNotices(caps) {
+		view.EnableNotices()
+	}
 	ctrlCh := make(chan control.Msg, 64)
 	baseCtx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -211,7 +294,7 @@ func (s *Server) refreshAvailableCommands(st *sessionState, sendUpdate updateSen
 	if s.AvailableCommands == nil || st == nil || sendUpdate == nil {
 		return
 	}
-	commands := builtinCommandsFor()
+	commands := builtinCommandsFor(st.sess)
 	for _, command := range s.AvailableCommands(st.cwd) {
 		if builtinCommandNames[command.Name] {
 			continue
@@ -251,7 +334,21 @@ func (s *Server) handleSessionNew(ctx context.Context, msg jsonrpc.Message, send
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
 		return
 	}
-	st, err := s.buildSession(BuildOptions{Cwd: cwd, MCPServers: mcpRefs}, "", sendUpdate)
+	if s.WorkspaceConfined && len(p.AdditionalDirectories) > 0 {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, "additionalDirectories are not supported by this agent: the server is confined to its --workspace root")
+		return
+	}
+	extraDirs, err := canonicalAdditionalDirs(p.AdditionalDirectories)
+	if err != nil {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+		return
+	}
+	systemPrompt, err := renderSystemPrompt(p.SystemPrompt)
+	if err != nil {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+		return
+	}
+	st, err := s.buildSession(BuildOptions{Cwd: cwd, MCPServers: mcpRefs, AdditionalDirectories: extraDirs, SystemPrompt: systemPrompt}, "", sendUpdate)
 	if err != nil {
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, "create session: "+err.Error())
 		return
@@ -280,16 +377,26 @@ func (s *Server) handleSessionNew(ctx context.Context, msg jsonrpc.Message, send
 
 // replayable folds one persisted conversation message into the ACP
 // update variant it replays as, with the text to stream. Empty text
-// means "do not replay": system rows (compaction summaries,
-// post-interrupt continuations) and tool-result rows are replayed
-// through their tool call instead (see replayConversation); user rows
-// carrying agent-internal guidance (the markers above) never reached
-// the client as stream content either; assistant rows that carry no
-// real text are the tool-call-only records above.
+// means "do not replay": system rows are replayed as compaction cards
+// (see replayConversation), tool-result rows are replayed through their
+// tool call instead; user rows carrying agent-internal guidance (the
+// markers above) never reached the client as stream content either;
+// assistant rows that carry no real text are the tool-call-only records
+// above.
 func replayable(m types.Message) (updateKind, text string) {
 	switch m.Role {
 	case "user":
 		if m.Content == "" || agentcontext.IsInternalUserContent(m.Content) {
+			return "", ""
+		}
+		// A wake digest was persisted as a user row when the watch
+		// fired; it was injected by yaah, not typed by the user, so it
+		// must not replay as the user's message. The live path renders
+		// a wake as one bracketed agent line; replay matches it.
+		if wake.IsWakeDigest(m.Content) {
+			if summary := wake.SummaryFromDigest(m.Content); summary != "" {
+				return UpdateAgentMessageChunk, "[" + summary + "]"
+			}
 			return "", ""
 		}
 		return UpdateUserMessageChunk, m.Content
@@ -306,13 +413,34 @@ func replayable(m types.Message) (updateKind, text string) {
 	}
 }
 
+// compactionCardText extracts the replayable body of a compaction carrier
+// system row: the anchored continuation notice carries the summary, and
+// the trim fallback's marker carries its own explanation (the same rows
+// the TUI projects as compaction cards, yaah-i19k). ok reports whether
+// the row is a compaction record at all; every other system row stays
+// skipped — a live run never streamed it.
+func compactionCardText(m types.Message) (string, bool) {
+	if m.Role != "system" {
+		return "", false
+	}
+	if summary, ok := agentcontext.SummaryFromContinuation(m.Content); ok {
+		return summary, true
+	}
+	if strings.HasPrefix(m.Content, agentcontext.FallbackMarkerPrefix) {
+		return m.Content, true
+	}
+	return "", false
+}
+
 // replayConversation streams one session's history to the client as
 // session/update notifications. ACP requires the entire conversation
-// before the session/load response; text is replayed as message chunks
-// and tool activity as tool_call / tool_call_update pairs, including the
-// persisted tool result (content, status, and diffs for edit tools).
+// before the session/load response; text is replayed as message chunks,
+// tool activity as tool_call / tool_call_update pairs (including the
+// persisted tool result: content, status, and diffs for edit tools), and
+// archived rows plus compaction cards from DisplayHistory — the same
+// transcript the TUI resumes with, not just the post-rollover tail.
 func (s *Server) replayConversation(st *sessionState, sendUpdate updateSender) {
-	history := st.sess.History()
+	history := st.sess.DisplayHistory()
 	toolResults := make(map[string]types.Message)
 	for _, m := range history {
 		if m.Role == "tool" && m.ToolCallID != "" {
@@ -321,6 +449,11 @@ func (s *Server) replayConversation(st *sessionState, sendUpdate updateSender) {
 	}
 	replayed := 0
 	for _, m := range history {
+		if body, isCard := compactionCardText(m); isCard {
+			s.sendReplayCompactionCard(st, sendUpdate, body)
+			replayed++
+			continue
+		}
 		updateKind, text := replayable(m)
 		if text != "" {
 			sendUpdate(st.id, ChunkUpdate{
@@ -365,6 +498,34 @@ func (s *Server) replayConversation(st *sessionState, sendUpdate updateSender) {
 		}
 	}
 	s.logf("session/load: %s replayed %d update(s)", st.id, replayed)
+}
+
+// sendReplayCompactionCard replays one archived compaction record. With
+// the session.compaction capability it is a completed compaction_update
+// card (a fresh id from the session's counter — the same cmp-<n>
+// namespace the live path uses) whose content is the summary; without
+// it, the summary streams as an ordinary agent message chunk, the
+// spec's fallback rule.
+func (s *Server) sendReplayCompactionCard(st *sessionState, sendUpdate updateSender, body string) {
+	s.mu.Lock()
+	id := ""
+	if capsSupportsCompaction(s.clientCaps) {
+		id = "cmp-" + strconv.FormatInt(st.compactionSeq.Add(1), 10)
+	}
+	s.mu.Unlock()
+	if id == "" {
+		sendUpdate(st.id, ChunkUpdate{
+			SessionUpdate: UpdateAgentMessageChunk,
+			Content:       textContent(body),
+		})
+		return
+	}
+	sendUpdate(st.id, CompactionUpdate{
+		SessionUpdate: UpdateCompaction,
+		CompactionID:  id,
+		Status:        CompactionCompleted,
+		Summary:       []ContentBlock{textContent(body)},
+	})
 }
 
 // replayToolStatus projects a persisted tool result row's outcome onto
@@ -436,6 +597,20 @@ func (s *Server) handleSessionLoad(
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
 		return
 	}
+	if s.WorkspaceConfined && len(p.AdditionalDirectories) > 0 {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, "additionalDirectories are not supported by this agent: the server is confined to its --workspace root")
+		return
+	}
+	extraDirs, err := canonicalAdditionalDirs(p.AdditionalDirectories)
+	if err != nil {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+		return
+	}
+	systemPrompt, err := renderSystemPrompt(p.SystemPrompt)
+	if err != nil {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+		return
+	}
 
 	s.mu.Lock()
 	st, live := s.sessions[p.SessionID]
@@ -454,6 +629,15 @@ func (s *Server) handleSessionLoad(
 				fmt.Sprintf("session %q was created with cwd %q, requested %q", st.id, st.cwd, cwd))
 			return
 		}
+		// A re-attach may carry the client's session instructions again
+		// (a reconnecting client replays its saved params): re-applying
+		// them is the same text the session was built with, and the
+		// seam is effective at the next loop build. additionalDirectories
+		// need no action — access follows the existing permission
+		// policy, which is not cwd-confined.
+		if systemPrompt != "" {
+			st.sess.SetClientSystemPrompt(systemPrompt)
+		}
 		s.replayConversation(st, sendUpdate)
 		respOK(msg.ID, SessionLoadResult{
 			ConfigOptions: s.loadConfigOptions(ctx, st),
@@ -465,9 +649,11 @@ func (s *Server) handleSessionLoad(
 	}
 
 	st, err = s.buildSession(BuildOptions{
-		ResumeID:   p.SessionID,
-		Cwd:        cwd,
-		MCPServers: mcpRefs,
+		ResumeID:              p.SessionID,
+		Cwd:                   cwd,
+		MCPServers:            mcpRefs,
+		AdditionalDirectories: extraDirs,
+		SystemPrompt:          systemPrompt,
 	}, p.SessionID, sendUpdate)
 	if err != nil {
 		s.respResumeErr(msg, err, respErr)
@@ -560,22 +746,48 @@ func sameDir(a, b string) bool {
 // advertised only when this server instance was wired for it, so a
 // client never calls a method the server cannot execute.
 func (s *Server) capabilities() AgentCaps {
-	sc := &SessionCaps{Resume: &SessionResumeCaps{}, Close: &SessionCloseCaps{}, Options: &SessionOptionsCaps{}}
+	sc := &SessionCaps{Resume: &SessionResumeCaps{}, Close: &SessionCloseCaps{}}
 	if s.ListSessions != nil {
 		sc.List = &SessionListCaps{}
 	}
 	if s.DeleteSession != nil {
 		sc.Delete = &SessionDeleteCaps{}
 	}
+	sc.Options = &SessionOptionsCaps{}
+	// additionalDirectories and systemPrompt are core behavior, not
+	// wired seams: the file tool surface is not cwd-confined (the extra
+	// roots are accessible by policy), and append-mode system prompts
+	// ride the session's own prompt assembly. A confined server
+	// (--workspace) is the exception: the path validator would deny the
+	// declared roots, so the capability stays unadvertised and the
+	// parameter is rejected at intake (review round 1).
+	if !s.WorkspaceConfined {
+		sc.AdditionalDirectories = &SessionAdditionalDirectoriesCaps{}
+	}
+	sc.SystemPrompt = &SessionSystemPromptCaps{}
+	if s.SetTitle != nil {
+		sc.Title = &SessionTitleCaps{}
+	}
 	var wc *WorkflowCaps
 	if s.ListWorkflows != nil {
 		wc = &WorkflowCaps{List: &WorkflowListCaps{}}
 	}
 	caps := AgentCaps{
-		LoadSession:        true,
-		PromptCapabilities: &PromptCaps{EmbeddedContext: true},
-		Session:            sc,
-		Workflow:           wc,
+		LoadSession: true,
+		// The server accepts image and audio prompt blocks and lowers
+		// them onto the providers' multimodal content parts (the
+		// OpenAI-compatible image_url/input_audio shapes; Anthropic
+		// images — the Messages API has no audio input, so an audio
+		// prompt on that path fails with a clear error). A model
+		// without the modality may still refuse; the capability
+		// promises delivery, not comprehension.
+		PromptCapabilities: &PromptCaps{Image: true, Audio: true, EmbeddedContext: true},
+		// The HTTP MCP client transport exists (internal/mcp), so
+		// client-declared http servers are accepted and advertised;
+		// SSE-as-client is not implemented and stays unadvertised.
+		MCPCapabilities: &MCPCaps{HTTP: true},
+		Session:         sc,
+		Workflow:        wc,
 		// yaah extension methods beyond ACP v1. Clients that do not know
 		// them ignore _meta; extension-aware clients can feature-detect.
 		Meta: map[string]any{
@@ -589,8 +801,18 @@ func (s *Server) capabilities() AgentCaps {
 			},
 		},
 	}
+	// Wired-means-advertised for both auth features: logout only when
+	// the composition wired a logout path, auth/status only when it can
+	// report the credential posture.
+	auth := &AgentAuthCaps{}
 	if s.Logout != nil {
-		caps.Auth = &AgentAuthCaps{Logout: &LogoutCaps{}}
+		auth.Logout = &LogoutCaps{}
+	}
+	if s.AuthStatus != nil {
+		auth.Status = &AuthStatusCaps{}
+	}
+	if s.Logout != nil || s.AuthStatus != nil {
+		caps.Auth = auth
 	}
 	return caps
 }
@@ -689,6 +911,20 @@ func (s *Server) handleSessionResume(
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
 		return
 	}
+	if s.WorkspaceConfined && len(p.AdditionalDirectories) > 0 {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, "additionalDirectories are not supported by this agent: the server is confined to its --workspace root")
+		return
+	}
+	extraDirs, err := canonicalAdditionalDirs(p.AdditionalDirectories)
+	if err != nil {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+		return
+	}
+	systemPrompt, err := renderSystemPrompt(p.SystemPrompt)
+	if err != nil {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+		return
+	}
 
 	s.mu.Lock()
 	st, live := s.sessions[p.SessionID]
@@ -707,6 +943,9 @@ func (s *Server) handleSessionResume(
 				fmt.Sprintf("session %q was created with cwd %q, requested %q", st.id, st.cwd, cwd))
 			return
 		}
+		if systemPrompt != "" {
+			st.sess.SetClientSystemPrompt(systemPrompt)
+		}
 		respOK(msg.ID, SessionResumeResult{
 			ConfigOptions: s.loadConfigOptions(ctx, st),
 			Modes:         sessionModeState(st.sess),
@@ -717,9 +956,11 @@ func (s *Server) handleSessionResume(
 	}
 
 	st, err = s.buildSession(BuildOptions{
-		ResumeID:   p.SessionID,
-		Cwd:        cwd,
-		MCPServers: mcpRefs,
+		ResumeID:              p.SessionID,
+		Cwd:                   cwd,
+		MCPServers:            mcpRefs,
+		AdditionalDirectories: extraDirs,
+		SystemPrompt:          systemPrompt,
 	}, p.SessionID, sendUpdate)
 	if err != nil {
 		s.respResumeErr(msg, err, respErr)
@@ -931,6 +1172,46 @@ func (s *Server) handleSessionDelete(
 		return
 	}
 	respOK(msg.ID, nil)
+}
+
+// handleSessionSetTitle implements session/set_title (sessionCapabilities.title):
+// store a client-chosen title against the persisted conversation the
+// ACP session id names. The session need not be live; an id the store
+// never issued is resource-not-found, any other store failure is an
+// internal error. The result echoes the title actually stored, so a
+// client can render what the server normalized it to.
+func (s *Server) handleSessionSetTitle(
+	msg jsonrpc.Message,
+	respOK func(id json.RawMessage, result any),
+	respErr func(id json.RawMessage, code int, message string),
+) {
+	var p SessionSetTitleParams
+	if len(msg.Params) > 0 {
+		if err := json.Unmarshal(msg.Params, &p); err != nil {
+			respErr(msg.ID, jsonrpc.CodeInvalidParams, "invalid params: "+err.Error())
+			return
+		}
+	}
+	if p.SessionID == "" {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, "sessionId is required")
+		return
+	}
+	if s.SetTitle == nil {
+		// Wired-means-advertised: capabilities never advertise title
+		// without wiring, but a client may still ask.
+		respErr(msg.ID, jsonrpc.CodeMethodNotFound, "session/set_title is not available in this server configuration")
+		return
+	}
+	title, err := s.SetTitle(p.SessionID, p.Title)
+	if err != nil {
+		if errors.Is(err, ErrNoSession) {
+			respErr(msg.ID, codeResourceNotFound, "unknown session id (no persisted conversation with this id)")
+			return
+		}
+		respErr(msg.ID, jsonrpc.CodeInternal, "set session title: "+err.Error())
+		return
+	}
+	respOK(msg.ID, SessionSetTitleResult{Title: title})
 }
 
 // installQuestionHandler routes question-tool prompts to the client.

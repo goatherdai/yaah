@@ -30,7 +30,7 @@ func TestDeliverWakeOffersToRequester(t *testing.T) {
 		closeCh:    make(chan struct{}),
 	}
 	var got string
-	sess.SetWakeTurnRequester(func(text string) bool {
+	sess.SetWakeTurnRequester(func(text, summary string) bool {
 		got = text
 		return true
 	})
@@ -50,7 +50,7 @@ func TestDeliverWakeFallsBackWhenRequesterDeclines(t *testing.T) {
 		followupCh: make(chan string, 1),
 		closeCh:    make(chan struct{}),
 	}
-	sess.SetWakeTurnRequester(func(string) bool { return false })
+	sess.SetWakeTurnRequester(func(string, string) bool { return false })
 	sess.deliverWake("busy wake", "")
 	select {
 	case got := <-sess.followupCh:
@@ -99,7 +99,7 @@ func TestStartWakeTurnRefusesBusyGate(t *testing.T) {
 	sess := &agentSession{}
 	sess.runMu.Lock()
 	defer sess.runMu.Unlock()
-	if sess.StartWakeTurn("wake") {
+	if sess.StartWakeTurn("wake", "") {
 		t.Fatal("StartWakeTurn ran while the run gate was held")
 	}
 }

@@ -82,14 +82,19 @@ type Session interface {
 	// than once; every driver calls it exactly once.
 	Start()
 	// SetWakeTurnRequester installs the driver's policy for a watch that
-	// fires while the session is idle. Returning true means the driver
-	// started a turn for it; false queues the digest as a follow-up.
-	// Headless drivers leave it unset.
-	SetWakeTurnRequester(func(string) bool)
+	// fires while the session is idle. The digest text is the model-facing
+	// prompt; the summary is the compact fired-predicate line a driver can
+	// surface to the user (the ACP server sends it in the yaah/wake
+	// notification so a client need not render the whole digest).
+	// Returning true means the driver started a turn for it; false queues
+	// the digest as a follow-up. Headless drivers leave it unset.
+	SetWakeTurnRequester(func(text, summary string) bool)
 	// StartWakeTurn is the session-backed requester interactive drivers
 	// install. It claims the run gate and runs the wake prompt on its own
 	// goroutine, reporting false when a turn already holds the gate.
-	StartWakeTurn(string) bool
+	// The summary is accepted for seam parity and unused: the turn's
+	// prompt is the digest.
+	StartWakeTurn(text, summary string) bool
 	// IdleWakeTurnsEnabled reports whether the configured policy allows a
 	// watch to start a turn while the session is idle.
 	IdleWakeTurnsEnabled() bool
@@ -181,6 +186,13 @@ type agentSession struct {
 	// re-resolving the snapshot inputs; the ACP approval config option
 	// writes it mid-session. Guarded by mu.
 	approvalMode string
+	// clientSystemPrompt is the client-supplied system prompt fragment
+	// (ACP session/new/load/resume systemPrompt, append mode): a
+	// labeled section appended to the mode directive at every loop
+	// build. Empty means the client sent none. Set at construction from
+	// the ACP BuildOptions and switchable mid-session
+	// (SetClientSystemPrompt); guarded by mu.
+	clientSystemPrompt string
 	// promptLayers retains the construction-time persona-independent
 	// prompt layers (yaah-21uk.12): a persona switch rebinds only the
 	// persona body and re-renders from them, so the memory snapshot and
@@ -400,9 +412,10 @@ type agentSession struct {
 	wakeHooks *events.HookEmitter
 	// wakeTurnRequester is the driver's policy for a watch that fires while
 	// the session is idle. It is installed by interactive drivers after
-	// their view exists; nil means queue the digest as a follow-up. Guarded
-	// by mu.
-	wakeTurnRequester func(string) bool
+	// their view exists; nil means queue the digest as a follow-up. It
+	// receives the model-facing digest text and the compact
+	// fired-predicate summary. Guarded by mu.
+	wakeTurnRequester func(text, summary string) bool
 	// startOnce runs the deferred start work (watch rehydration) once.
 	startOnce sync.Once
 	// closed is set at the start of teardown so a wake goroutine spawned just
@@ -1059,6 +1072,12 @@ func (s *agentSession) LastFinishReason() string {
 // reach; only its caller's cancel can stop it before it starts
 // (yaah-l2z1).
 func (s *agentSession) RunPrompt(ctx context.Context, prompt string) (string, bool, error) {
+	return s.RunPromptWithParts(ctx, prompt, nil)
+}
+
+// RunPromptWithParts runs one turn whose user message carries multimodal
+// parts (ACP image/audio prompt blocks). prompt stays the transcript text.
+func (s *agentSession) RunPromptWithParts(ctx context.Context, prompt string, parts []types.ContentPart) (string, bool, error) {
 	var (
 		response string
 		streamed bool
@@ -1070,7 +1089,7 @@ func (s *agentSession) RunPrompt(ctx context.Context, prompt string) (string, bo
 	// and both runs would write the same message indices. Queuing here makes
 	// any stray concurrent submit start from the committed transcript.
 	s.serialize(func() {
-		response, streamed, err = s.runPromptLocked(ctx, prompt)
+		response, streamed, err = s.runPromptLocked(ctx, prompt, parts)
 	})
 	return response, streamed, err
 }
@@ -1098,10 +1117,10 @@ func (s *agentSession) beginRun(ctx context.Context) (context.Context, func()) {
 }
 
 // runPromptLocked runs one turn. The caller must hold the run gate (runMu).
-func (s *agentSession) runPromptLocked(ctx context.Context, prompt string) (string, bool, error) {
+func (s *agentSession) runPromptLocked(ctx context.Context, prompt string, parts []types.ContentPart) (string, bool, error) {
 	runCtx, release := s.beginRun(ctx)
 	defer release()
-	return s.runPrompt(runCtx, prompt)
+	return s.runPrompt(runCtx, prompt, parts)
 }
 
 // Start completes session construction after the driver has installed its
@@ -1141,10 +1160,11 @@ func (s *agentSession) IdleWakeTurnsEnabled() bool {
 }
 
 // SetWakeTurnRequester installs the driver's idle-wake policy. The requester
-// returns true when it started a turn for the digest, false when a turn
-// already holds the gate (the session then queues the digest as a follow-up).
-// A nil requester queues every wake.
-func (s *agentSession) SetWakeTurnRequester(fn func(string) bool) {
+// receives the model-facing digest text and the compact fired-predicate
+// summary, and returns true when it started a turn for the digest, false when
+// a turn already holds the gate (the session then queues the digest as a
+// follow-up). A nil requester queues every wake.
+func (s *agentSession) SetWakeTurnRequester(fn func(text, summary string) bool) {
 	s.mu.Lock()
 	s.wakeTurnRequester = fn
 	s.mu.Unlock()
@@ -1155,7 +1175,8 @@ func (s *agentSession) SetWakeTurnRequester(fn func(string) bool) {
 // goroutine, so the wake manager's delivery path never blocks on a turn.
 // It reports false when a turn already holds the gate or the session is
 // closing; the caller then queues the digest as a follow-up.
-func (s *agentSession) StartWakeTurn(text string) bool {
+func (s *agentSession) StartWakeTurn(text, summary string) bool {
+	_ = summary // accepted for requester-seam parity; the turn prompt is the digest
 	if s.closed.Load() {
 		return false
 	}
@@ -1174,7 +1195,7 @@ func (s *agentSession) StartWakeTurn(text string) bool {
 	go func() {
 		defer s.runMu.Unlock()
 		defer release()
-		_, _, _ = s.runPrompt(runCtx, text)
+		_, _, _ = s.runPrompt(runCtx, text, nil)
 	}()
 	return true
 }
@@ -1199,7 +1220,7 @@ func (s *agentSession) deliverWakeResult(text, summary string) bool {
 	s.mu.RLock()
 	request := s.wakeTurnRequester
 	s.mu.RUnlock()
-	if request != nil && request(text) {
+	if request != nil && request(text, summary) {
 		return true
 	}
 	s.queueWakeFollowup(text)

@@ -39,6 +39,19 @@ describe("ACP session updates", () => {
     }
   });
 
+  it("treats the compaction card variants as known", () => {
+    expect(
+      isKnownSessionUpdate({ sessionUpdate: "compaction_update", compactionId: "c1", status: "in_progress" }),
+    ).toBe(true);
+    expect(
+      isKnownSessionUpdate({
+        sessionUpdate: "compaction_summary_chunk",
+        compactionId: "c1",
+        content: { type: "text", text: "summary" },
+      }),
+    ).toBe(true);
+  });
+
   it("keeps unknown variants separate", () => {
     const raw = { sessionUpdate: "future_variant", payload: 1 };
     expect(isKnownSessionUpdate(raw)).toBe(false);

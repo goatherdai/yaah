@@ -79,19 +79,24 @@ type Session interface {
 	// not).
 	Start()
 	// SetWakeTurnRequester installs the ACP wake policy. The server's
-	// requester sends the yaah/wake extension notification and returns
-	// false, so the digest remains queued for the next session/prompt as
-	// well.
-	SetWakeTurnRequester(func(string) bool)
+	// requester sends the yaah/wake extension notification (digest text
+	// plus the compact fired-predicate summary) and returns false, so
+	// the digest remains queued for the next session/prompt as well.
+	SetWakeTurnRequester(func(text, summary string) bool)
 	SetApproveCallFn(func(ctx context.Context, callID, name, args string) bool)
 	// AgentSessionID returns the id of the underlying persisted
 	// conversation (the memory-DB session id). The ACP server exposes
 	// it as the ACP session id, so a later session/load in a fresh
 	// process names the same conversation.
 	AgentSessionID() string
-	// History returns the session's conversation state for replay on
-	// session/load (the conversation the restored loop carries).
+	// History returns the session's conversation state (the
+	// conversation the restored loop carries).
 	History() []types.Message
+	// DisplayHistory returns the session's conversation for replay on
+	// session/load: the archived pre-compaction rows the store kept
+	// plus the live conversation — the same projection the TUI resumes
+	// with, so every consumer renders the same transcript.
+	DisplayHistory() []types.Message
 	// SetModel switches the provider and model subsequent turns use.
 	// An in-flight turn finishes on the model it started with. The bool
 	// reports whether the switch landed; a provider the session cannot
@@ -120,6 +125,11 @@ type Session interface {
 	// change is effective at the next loop build. An invalid name is
 	// refused with an error naming the miss reason.
 	SetPersona(name string) error
+	// SetClientSystemPrompt records the client-supplied system prompt
+	// fragment (session/new/load/resume systemPrompt, append mode).
+	// The change is effective at the next loop build; live sessions
+	// re-apply it immediately for subsequent prompts.
+	SetClientSystemPrompt(text string)
 	// ProviderName and ModelName report the current selection, which the
 	// ACP server renders as the model picker's currentValue.
 	ProviderName() string
@@ -140,6 +150,17 @@ type BuildOptions struct {
 	ResumeID   string
 	Cwd        string
 	MCPServers []McpServerRef
+	// AdditionalDirectories are the client-declared extra workspace
+	// roots, validated absolute and canonicalized on intake. yaah's file
+	// tool surface is not cwd-confined, so an unconfined server needs no
+	// extra plumbing: the session records them and access follows the
+	// existing permission policy. A server with WorkspaceConfined set
+	// never receives them — the parameter is unadvertised and rejected.
+	AdditionalDirectories []string
+	// SystemPrompt is the client-provided session instruction text
+	// (systemPrompt append mode, text blocks joined), already validated:
+	// empty means none was sent.
+	SystemPrompt string
 }
 
 // SessionFactory builds one underlying agent session. It is invoked
@@ -204,6 +225,32 @@ type Server struct {
 	// agentCapabilities.auth.logout advertisement. It removes yaah-side
 	// stored OAuth credentials; nil leaves logout unadvertised.
 	Logout func() error
+
+	// AuthStatus, when non-nil, backs the auth/status method and the
+	// agentCapabilities.auth.status advertisement: the connection's
+	// credential posture — whether a session can start without a
+	// sign-in, plus the configured accounts (display only). Nil leaves
+	// the method unadvertised.
+	AuthStatus func() AuthStatusResponse
+
+	// SetTitle, when non-nil, backs session/set_title and the
+	// sessionCapabilities.title advertisement: it stores a client-chosen
+	// title for a persisted session (which need not be live on this
+	// connection) and returns the stored, possibly normalized title.
+	// An unknown session must answer the store's not-found error so the
+	// handler maps it to the spec's resource-not-found code.
+	SetTitle func(sessionID, title string) (string, error)
+
+	// WorkspaceConfined marks a server started with a workspace root
+	// (--workspace): file access is confined to that root, so
+	// client-declared additionalDirectories would be denied by the path
+	// validator rather than granted. A confined server does not
+	// advertise sessionCapabilities.additionalDirectories and rejects
+	// the parameter outright — accepting and ignoring it would promise
+	// access the containment refuses (review round 1). An unconfined
+	// server accepts the directories: its file tool surface is not
+	// cwd-confined, so the declared roots are reachable by policy.
+	WorkspaceConfined bool
 
 	// AutoAnswerQuestions, when true, answers question-tool prompts
 	// with the first option. Used as the fallback when the client did
@@ -685,6 +732,16 @@ func (s *Server) dispatch(
 			}
 			// AuthenticateResponse carries only an optional _meta.
 			respOK(msg.ID, struct{}{})
+
+		case "auth/status":
+			if s.AuthStatus == nil {
+				respErr(msg.ID, jsonrpc.CodeMethodNotFound, "auth/status is not supported")
+				continue
+			}
+			respOK(msg.ID, s.AuthStatus())
+
+		case "session/set_title":
+			s.handleSessionSetTitle(msg, respOK, respErr)
 
 		case "logout":
 			if s.Logout == nil {

@@ -3,6 +3,7 @@ package memory
 import (
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -106,5 +107,52 @@ func TestSessionEndUnknownIDIsReported(t *testing.T) {
 	err := db.EndSession("sess-nonesuch", 2000, 1, 1, 0, 0, 0, 0)
 	if !errors.Is(err, ErrSessionNotFound) {
 		t.Errorf("EndSession(unknown) = %v; want ErrSessionNotFound", err)
+	}
+}
+
+// TestDB_SetSessionTitle pins the client-title contract (ACP
+// session/set_title): the stored title is normalized the way derived
+// titles are (whitespace collapsed, capped with an ellipsis), an
+// explicitly-set empty title is honored (clearing a label is not an
+// error), the stored value is returned, and an id the store never
+// issued is ErrSessionNotFound — not a silent no-op.
+func TestDB_SetSessionTitle(t *testing.T) {
+	db := openTestDB(t)
+	if err := db.CreateSession(Session{ID: "sess-title", StartedAt: 1000}); err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+
+	got, err := db.SetSessionTitle("sess-title", "  My   neat   title ")
+	if err != nil {
+		t.Fatalf("SetSessionTitle: %v", err)
+	}
+	if got != "My neat title" {
+		t.Fatalf("returned title = %q; want the whitespace-collapsed form", got)
+	}
+	s, err := db.GetSession("sess-title")
+	if err != nil {
+		t.Fatalf("GetSession: %v", err)
+	}
+	if s.Title != "My neat title" {
+		t.Fatalf("stored title = %q; want %q", s.Title, "My neat title")
+	}
+
+	// The cap mirrors DeriveSessionTitle: hard cut with an ellipsis.
+	long := strings.Repeat("a", maxSessionTitleRunes+10)
+	got, err = db.SetSessionTitle("sess-title", long)
+	if err != nil {
+		t.Fatalf("SetSessionTitle long: %v", err)
+	}
+	if want := strings.Repeat("a", maxSessionTitleRunes) + "…"; got != want {
+		t.Fatalf("capped title length = %d; want %d with ellipsis", len(got), len(want))
+	}
+
+	// An explicit empty title is a clear, not an error.
+	if got, err = db.SetSessionTitle("sess-title", "   "); err != nil || got != "" {
+		t.Fatalf("clearing title = %q, %v; want \"\", nil", got, err)
+	}
+
+	if _, err := db.SetSessionTitle("sess-nonesuch", "x"); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("unknown id = %v; want ErrSessionNotFound", err)
 	}
 }

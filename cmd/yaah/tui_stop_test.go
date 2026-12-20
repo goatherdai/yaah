@@ -209,7 +209,7 @@ func TestSubmitStopHooks_CancelsWakeTurn(t *testing.T) {
 		sess := newRecordingSession(prov)
 		_, onStop := submitStopHooks(&fakeTUI{}, sess)
 
-		if !sess.StartWakeTurn("[WATCH] ci is green") {
+		if !sess.StartWakeTurn("[WATCH] ci is green", "") {
 			t.Fatal("StartWakeTurn refused to start a turn on an idle session")
 		}
 		// Entering Send proves the run is in flight and its cancel published,
@@ -233,7 +233,7 @@ func TestSubmitStopHooks_CancelsWakeTurn(t *testing.T) {
 		// scheduler. The cancel must already be published regardless: before
 		// the fix it was published from inside that goroutine, so a stop
 		// issued here could be a no-op.
-		if !sess.StartWakeTurn("[WATCH] ci is green") {
+		if !sess.StartWakeTurn("[WATCH] ci is green", "") {
 			t.Fatal("StartWakeTurn refused to start a turn on an idle session")
 		}
 		if !runPublished(sess.agentSession) {
@@ -269,7 +269,7 @@ func TestSubmitStopHooks_StopCancelsTheQueuedPrompt(t *testing.T) {
 	sess := newRecordingSession(prov)
 	onSubmit, onStop := submitStopHooks(&fakeTUI{}, sess)
 
-	if !sess.StartWakeTurn("[WATCH] ci is green") {
+	if !sess.StartWakeTurn("[WATCH] ci is green", "") {
 		t.Fatal("StartWakeTurn refused to start a turn on an idle session")
 	}
 	waitForProvider(t, prov)

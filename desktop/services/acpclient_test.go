@@ -41,8 +41,8 @@ func TestHandshakeAdvertisesCapabilities(t *testing.T) {
 	if caps.Session == nil || !bool(caps.Session.Compaction) {
 		t.Fatalf("session.compaction not advertised: %+v", caps)
 	}
-	if caps.Auth == nil || !caps.Auth.Terminal {
-		t.Fatalf("auth.terminal not advertised: %+v", caps)
+	if caps.Auth != nil {
+		t.Fatalf("auth capabilities should stay unadvertised until the login bridge exists: %+v", caps)
 	}
 	if caps.Fs != nil || caps.Terminal {
 		t.Fatalf("fs/terminal capabilities should stay unadvertised: %+v", caps)
@@ -181,6 +181,17 @@ func TestNormalizeEvents(t *testing.T) {
 	}
 	if ev.Params != nil {
 		t.Fatalf("raw params should be replaced by typed update: %s", ev.Params)
+	}
+
+	// A wake notification must carry the session id so the stream layer
+	// routes it to the conversation instead of dropping it.
+	wake := json.RawMessage(`{"sessionId":"s1","prompt":"watch fired: tests pass"}`)
+	wev := NormalizeNotification("ws", jsonrpc.Message{Method: "yaah/wake", Params: wake})
+	if wev.Type != "wake" || wev.SessionID != "s1" {
+		t.Fatalf("wake event = %+v", wev)
+	}
+	if !strings.Contains(string(wev.Params), "watch fired") {
+		t.Fatalf("wake digest not carried: %s", wev.Params)
 	}
 
 	req := jsonrpc.Message{

@@ -232,13 +232,14 @@ func (s *WorkspaceService) handshake(ctx context.Context, sc *workspaceSidecar) 
 		},
 		// elicitation.form is required: without it yaah auto-answers
 		// question-tool prompts with the first option. session.compaction
-		// enables structured compaction cards; auth.terminal lets the
-		// UI launch `yaah login`. fs/* and terminal/* stay unadvertised
-		// until their panels exist (Phase 3).
+		// enables structured compaction cards. fs/*, terminal/*, and
+		// auth.terminal stay unadvertised until their panels and bridges
+		// exist: advertising auth.terminal would offer a terminal-login
+		// flow the app cannot drive — provider keys are managed by the
+		// desktop's own credentials panel (yaah-4yx0, follow-on yaah-6l77).
 		ClientCapabilities: &wire.ClientCaps{
 			Elicitation: &wire.ElicitationCaps{Form: wire.FlexCap(true)},
 			Session:     &wire.ClientSessionCaps{Compaction: wire.FlexCap(true)},
-			Auth:        &wire.ClientAuthCaps{Terminal: true},
 		},
 	})
 	if err != nil {
