@@ -1,0 +1,11 @@
+{
+  "id": "yaah-y5v2",
+  "title": "acp: compact lifecycle — session/compact blocks the dispatch goroutine and is unobservable",
+  "description": "Consolidated plan .scratch/acp-consolidated-plan.md Phase 2 (findings ACP-08..13). session/compact runs Compact() synchronously on the dispatch goroutine (internal/acp/commands.go), blocking session/cancel and every other session for up to 5 minutes; manual compaction's control messages (CompactionActivity/CompactionSummary) have no ACP translator; the control channel exists only during session/prompt; newACPAgentSession calls Start() before the ACP view/control/wake are installed; the ACP view does not implement AcceptsEventsBetweenRuns. Fix: async per-session compaction operation state, built-in command catalog with /compact, control-channel forwarder per session lifetime, Start after view install, AcceptsEventsBetweenRuns. Depends on Phase 1 busy/unknown-session codes.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-20T00:10:51.322617000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-20T00:10:51.322617000Z"
+}
