@@ -238,6 +238,35 @@ func TestMergeSystemMessages_NoSystem(t *testing.T) {
 	}
 }
 
+// TestMergeSystemMessages_PartsRow pins the Copilot-mode fix (review round
+// 1): a user row with parts lowers from its parts alone, so the buffered
+// system text must join as a leading text member — merging it into Content
+// would silently drop the whole system prompt from the provider call.
+func TestMergeSystemMessages_PartsRow(t *testing.T) {
+	msgs := []types.Message{
+		{Role: "system", Content: "sys1"},
+		types.UserMsgWithParts("look [image: image/png]", []types.ContentPart{
+			{Type: "text", Text: "look"},
+			{Type: "image", Data: "AAAA", MimeType: "image/png"},
+		}),
+	}
+
+	out := mergeSystemMessages(msgs)
+
+	if len(out) != 1 {
+		t.Fatalf("expected 1 message, got %d", len(out))
+	}
+	if len(out[0].Parts) != 3 {
+		t.Fatalf("parts = %+v, want the system text prepended", out[0].Parts)
+	}
+	if out[0].Parts[0].Type != "text" || out[0].Parts[0].Text != "sys1\n\n" {
+		t.Errorf("leading part = %+v, want the buffered system text", out[0].Parts[0])
+	}
+	if out[0].Parts[1].Text != "look" || out[0].Parts[2].Type != "image" {
+		t.Errorf("original parts disturbed: %+v", out[0].Parts[1:])
+	}
+}
+
 func TestCopilotMode_LowerMessages(t *testing.T) {
 	msgs := []types.Message{
 		{Role: "system", Content: "you are helpful"},

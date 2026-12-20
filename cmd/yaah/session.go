@@ -82,14 +82,19 @@ type Session interface {
 	// than once; every driver calls it exactly once.
 	Start()
 	// SetWakeTurnRequester installs the driver's policy for a watch that
-	// fires while the session is idle. Returning true means the driver
-	// started a turn for it; false queues the digest as a follow-up.
-	// Headless drivers leave it unset.
-	SetWakeTurnRequester(func(string) bool)
+	// fires while the session is idle. The digest text is the model-facing
+	// prompt; the summary is the compact fired-predicate line a driver can
+	// surface to the user (the ACP server sends it in the yaah/wake
+	// notification so a client need not render the whole digest).
+	// Returning true means the driver started a turn for it; false queues
+	// the digest as a follow-up. Headless drivers leave it unset.
+	SetWakeTurnRequester(func(text, summary string) bool)
 	// StartWakeTurn is the session-backed requester interactive drivers
 	// install. It claims the run gate and runs the wake prompt on its own
 	// goroutine, reporting false when a turn already holds the gate.
-	StartWakeTurn(string) bool
+	// The summary is accepted for seam parity and unused: the turn's
+	// prompt is the digest.
+	StartWakeTurn(text, summary string) bool
 	// IdleWakeTurnsEnabled reports whether the configured policy allows a
 	// watch to start a turn while the session is idle.
 	IdleWakeTurnsEnabled() bool
@@ -407,9 +412,10 @@ type agentSession struct {
 	wakeHooks *events.HookEmitter
 	// wakeTurnRequester is the driver's policy for a watch that fires while
 	// the session is idle. It is installed by interactive drivers after
-	// their view exists; nil means queue the digest as a follow-up. Guarded
-	// by mu.
-	wakeTurnRequester func(string) bool
+	// their view exists; nil means queue the digest as a follow-up. It
+	// receives the model-facing digest text and the compact
+	// fired-predicate summary. Guarded by mu.
+	wakeTurnRequester func(text, summary string) bool
 	// startOnce runs the deferred start work (watch rehydration) once.
 	startOnce sync.Once
 	// closed is set at the start of teardown so a wake goroutine spawned just
@@ -1154,10 +1160,11 @@ func (s *agentSession) IdleWakeTurnsEnabled() bool {
 }
 
 // SetWakeTurnRequester installs the driver's idle-wake policy. The requester
-// returns true when it started a turn for the digest, false when a turn
-// already holds the gate (the session then queues the digest as a follow-up).
-// A nil requester queues every wake.
-func (s *agentSession) SetWakeTurnRequester(fn func(string) bool) {
+// receives the model-facing digest text and the compact fired-predicate
+// summary, and returns true when it started a turn for the digest, false when
+// a turn already holds the gate (the session then queues the digest as a
+// follow-up). A nil requester queues every wake.
+func (s *agentSession) SetWakeTurnRequester(fn func(text, summary string) bool) {
 	s.mu.Lock()
 	s.wakeTurnRequester = fn
 	s.mu.Unlock()
@@ -1168,7 +1175,8 @@ func (s *agentSession) SetWakeTurnRequester(fn func(string) bool) {
 // goroutine, so the wake manager's delivery path never blocks on a turn.
 // It reports false when a turn already holds the gate or the session is
 // closing; the caller then queues the digest as a follow-up.
-func (s *agentSession) StartWakeTurn(text string) bool {
+func (s *agentSession) StartWakeTurn(text, summary string) bool {
+	_ = summary // accepted for requester-seam parity; the turn prompt is the digest
 	if s.closed.Load() {
 		return false
 	}
@@ -1212,7 +1220,7 @@ func (s *agentSession) deliverWakeResult(text, summary string) bool {
 	s.mu.RLock()
 	request := s.wakeTurnRequester
 	s.mu.RUnlock()
-	if request != nil && request(text) {
+	if request != nil && request(text, summary) {
 		return true
 	}
 	s.queueWakeFollowup(text)

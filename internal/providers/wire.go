@@ -180,6 +180,13 @@ func mergeSystemMessages(msgs []types.Message) []types.Message {
 		if sysBuf != "" {
 			if m.Role == "assistant" && len(m.ToolCalls) > 0 {
 				out = append(out, types.UserMsg(sysBuf))
+			} else if m.Role == "user" && len(m.Parts) > 0 {
+				// A parts row lowers from m.Parts alone (lowerMessage
+				// never reads m.Content), so the buffered system text
+				// must join the parts as a leading text member or the
+				// whole system prompt would silently vanish from the
+				// provider call.
+				m.Parts = append([]types.ContentPart{{Type: "text", Text: sysBuf}}, m.Parts...)
 			} else {
 				m.Content = sysBuf + m.Content
 			}

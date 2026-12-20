@@ -199,6 +199,15 @@ func restoreMessage(m memory.Message) types.Message {
 	if m.ToolCalls != "" {
 		json.Unmarshal([]byte(m.ToolCalls), &msg.ToolCalls)
 	}
+	// The persisted multimodal members of a user row (review round 1):
+	// restoring only the Content text would replay the [image: …] /
+	// [audio: …] placeholders to the provider while the payloads stayed
+	// in the DB. A decode failure degrades to the text-only row — the
+	// transcript projection is still intact — rather than failing the
+	// whole resume.
+	if m.Parts != "" {
+		_ = json.Unmarshal([]byte(m.Parts), &msg.Parts)
+	}
 	// The persister writes a synthetic "[tool:name] {args}" content for an
 	// assistant row that carried only tool calls (persist.go:newMessage).
 	// The model never produced that text — a live run keeps Content empty

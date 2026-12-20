@@ -673,3 +673,42 @@ func TestRunnerRunFactsHarvest(t *testing.T) {
 		t.Errorf("assistant row = %+v", transcript[2])
 	}
 }
+
+// TestRunnerRunOutputLimitCapsFacts pins the review round 1 fix: the run
+// facts appendix is part of the returned result, so the caller's
+// OutputLimit bounds the composed text. Truncating the answer and appending
+// the appendix afterward would exceed the cap by the whole appendix.
+func TestRunnerRunOutputLimitCapsFacts(t *testing.T) {
+	agent := &fakeAgent{reply: strings.Repeat("answer ", 100)}
+	agent.extraUpdates = []acp.SessionUpdate{
+		{ToolCall: &acp.SessionUpdateToolCall{
+			ToolCallId: acp.ToolCallId("t1"),
+			Title:      "bash — run tests",
+			Kind:       acp.ToolKind("execute"),
+			Status:     acp.ToolCallStatus("in_progress"),
+		}},
+		{ToolCallUpdate: &acp.SessionToolCallUpdate{
+			ToolCallId: acp.ToolCallId("t1"),
+			Status:     acp.PatchSet(acp.ToolCallStatus("completed")),
+		}},
+	}
+	r := New(Manifest{Name: "fake", Command: "fake"})
+	r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
+		return wire(t, agent, c), nil
+	}
+	const limit = 200
+	got, err := r.Run(context.Background(), "go", jobs.SubAgentParams{OutputLimit: limit})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	marker := "...[truncated by acpclient]..."
+	if !strings.Contains(got, marker) {
+		t.Errorf("result missing the truncation marker:\n%s", got)
+	}
+	// The truncation marker (newline-prefixed) is the one permitted
+	// overshoot; the appendix must not push the result past the cap by
+	// its own length.
+	if n := len(got); n > limit+1+len(marker) {
+		t.Errorf("result = %d bytes, want at most %d (cap + marker)", n, limit+1+len(marker))
+	}
+}

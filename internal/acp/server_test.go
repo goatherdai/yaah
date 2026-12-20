@@ -32,7 +32,7 @@ type fakeSession struct {
 	ctrl        chan<- control.Msg
 	approve     func(ctx context.Context, callID, name, args string) bool
 	// wake is the idle-wake requester installed by the server.
-	wake   func(string) bool
+	wake   func(text, summary string) bool
 	closed int
 	// id is the persisted conversation id AgentSessionID reports; set
 	// at construction and never mutated.
@@ -166,7 +166,7 @@ func (f *fakeSession) SetCtrlCh(c chan<- control.Msg) {
 	f.mu.Unlock()
 }
 func (f *fakeSession) Start() { f.mu.Lock(); f.calls = append(f.calls, "start"); f.mu.Unlock() }
-func (f *fakeSession) SetWakeTurnRequester(fn func(string) bool) {
+func (f *fakeSession) SetWakeTurnRequester(fn func(text, summary string) bool) {
 	f.mu.Lock()
 	f.wake = fn
 	f.mu.Unlock()

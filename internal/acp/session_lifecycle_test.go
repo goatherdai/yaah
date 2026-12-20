@@ -1021,6 +1021,40 @@ func TestServer_sessionNewAdditionalDirectories(t *testing.T) {
 	}
 }
 
+// TestServer_confinedWorkspaceGatesAdditionalDirectories pins the review
+// round 1 fix: a server started with a workspace root (--workspace) cannot
+// honor client-declared additionalDirectories — the path validator would
+// deny the declared roots — so the capability stays unadvertised and the
+// parameter is rejected outright instead of being accepted as a no-op.
+func TestServer_confinedWorkspaceGatesAdditionalDirectories(t *testing.T) {
+	h := newACPHarness(t, nil)
+	h.server.WorkspaceConfined = true
+	h.server.newSession = func(build BuildOptions) (Session, error) {
+		t.Errorf("confined server built a session despite rejected additionalDirectories: %+v", build)
+		return &fakeSession{id: "sess-x"}, nil
+	}
+	if err := h.send("initialize", 1, `{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"test-client","version":"1"}}`); err != nil {
+		t.Fatal(err)
+	}
+	msg := h.recv(t)
+	if msg.Error != nil {
+		t.Fatalf("initialize failed: %+v", msg.Error)
+	}
+	if raw := string(msg.Result); strings.Contains(raw, `"additionalDirectories"`) {
+		t.Errorf("confined server advertised additionalDirectories: %s", raw)
+	}
+
+	cwd, _ := json.Marshal(h.cwd)
+	params := fmt.Sprintf(`{"cwd":%s,"mcpServers":[],"additionalDirectories":["/tmp"]}`, cwd)
+	if err := h.send("session/new", 2, params); err != nil {
+		t.Fatal(err)
+	}
+	msg = h.recv(t)
+	if msg.Error == nil || msg.Error.Code != jsonrpc.CodeInvalidParams {
+		t.Fatalf("confined session/new with additionalDirectories = %+v, want invalid params", msg)
+	}
+}
+
 // TestServer_systemPrompt pins the systemPrompt intake
 // (sessionCapabilities.systemPrompt): append mode folds text blocks
 // into BuildOptions, a live session/resume re-applies the fragment via

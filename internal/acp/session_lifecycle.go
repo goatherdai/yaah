@@ -55,6 +55,10 @@ func canonicalCwd(cwd string) (string, error) {
 // canonicalized exactly like a session cwd so a later surface compares
 // like for like. Existence is not required — an agent may be asked to
 // work in a directory created later.
+//
+// A confined server (WorkspaceConfined) never gets this far: the
+// capability is unadvertised and the parameter is rejected before intake,
+// because the path validator would deny the declared roots.
 func canonicalAdditionalDirs(dirs []string) ([]string, error) {
 	if len(dirs) == 0 {
 		return nil, nil
@@ -215,8 +219,8 @@ func (s *Server) buildSession(opts BuildOptions, expectedID string, sendUpdate u
 	// extension notification so the client can surface (or prompt on) it,
 	// and return false so the digest stays queued as a follow-up for the
 	// next session/prompt.
-	sess.SetWakeTurnRequester(func(prompt string) bool {
-		s.notifyWake(id, prompt)
+	sess.SetWakeTurnRequester(func(prompt, summary string) bool {
+		s.notifyWake(id, prompt, summary)
 		return false
 	})
 	if err := s.wrapClientWorkspace(st); err != nil {
@@ -262,6 +266,13 @@ func (s *Server) installSessionSurfaces(st *sessionState, sendUpdate updateSende
 		view.EnableCompaction(func() string {
 			return "cmp-" + strconv.FormatInt(st.compactionSeq.Add(1), 10)
 		})
+	}
+	// Notice support rides the between-run view too, not only the
+	// per-prompt one (prompt.go): an idle-time producer that emits a
+	// notice outside a turn would otherwise fall back to an in-band
+	// chunk on this surface (review round 1).
+	if capsSupportsNotices(caps) {
+		view.EnableNotices()
 	}
 	ctrlCh := make(chan control.Msg, 64)
 	baseCtx, cancel := context.WithCancel(context.Background())
@@ -321,6 +332,10 @@ func (s *Server) handleSessionNew(ctx context.Context, msg jsonrpc.Message, send
 	mcpRefs, err := resolveMCPRefs(p.McpServers, cwd)
 	if err != nil {
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+		return
+	}
+	if s.WorkspaceConfined && len(p.AdditionalDirectories) > 0 {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, "additionalDirectories are not supported by this agent: the server is confined to its --workspace root")
 		return
 	}
 	extraDirs, err := canonicalAdditionalDirs(p.AdditionalDirectories)
@@ -582,6 +597,10 @@ func (s *Server) handleSessionLoad(
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
 		return
 	}
+	if s.WorkspaceConfined && len(p.AdditionalDirectories) > 0 {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, "additionalDirectories are not supported by this agent: the server is confined to its --workspace root")
+		return
+	}
 	extraDirs, err := canonicalAdditionalDirs(p.AdditionalDirectories)
 	if err != nil {
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
@@ -727,7 +746,7 @@ func sameDir(a, b string) bool {
 // advertised only when this server instance was wired for it, so a
 // client never calls a method the server cannot execute.
 func (s *Server) capabilities() AgentCaps {
-	sc := &SessionCaps{Resume: &SessionResumeCaps{}, Close: &SessionCloseCaps{}, Options: &SessionOptionsCaps{}}
+	sc := &SessionCaps{Resume: &SessionResumeCaps{}, Close: &SessionCloseCaps{}}
 	if s.ListSessions != nil {
 		sc.List = &SessionListCaps{}
 	}
@@ -738,8 +757,13 @@ func (s *Server) capabilities() AgentCaps {
 	// additionalDirectories and systemPrompt are core behavior, not
 	// wired seams: the file tool surface is not cwd-confined (the extra
 	// roots are accessible by policy), and append-mode system prompts
-	// ride the session's own prompt assembly.
-	sc.AdditionalDirectories = &SessionAdditionalDirectoriesCaps{}
+	// ride the session's own prompt assembly. A confined server
+	// (--workspace) is the exception: the path validator would deny the
+	// declared roots, so the capability stays unadvertised and the
+	// parameter is rejected at intake (review round 1).
+	if !s.WorkspaceConfined {
+		sc.AdditionalDirectories = &SessionAdditionalDirectoriesCaps{}
+	}
 	sc.SystemPrompt = &SessionSystemPromptCaps{}
 	if s.SetTitle != nil {
 		sc.Title = &SessionTitleCaps{}
@@ -885,6 +909,10 @@ func (s *Server) handleSessionResume(
 	mcpRefs, err := resolveMCPRefs(p.McpServers, cwd)
 	if err != nil {
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+		return
+	}
+	if s.WorkspaceConfined && len(p.AdditionalDirectories) > 0 {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, "additionalDirectories are not supported by this agent: the server is confined to its --workspace root")
 		return
 	}
 	extraDirs, err := canonicalAdditionalDirs(p.AdditionalDirectories)

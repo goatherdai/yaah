@@ -43,6 +43,36 @@ func TestRestoreMessage_carriesReasoningSignature(t *testing.T) {
 	}
 }
 
+// A persisted multimodal user row carries its real payloads in the parts
+// column; Content holds only the [image: …] placeholders. Restore must
+// decode the parts or a resumed session would replay the placeholders to
+// the provider instead of the media (review round 1).
+func TestRestoreMessage_decodesParts(t *testing.T) {
+	got := restoreMessage(memory.Message{
+		Role:    "user",
+		Content: "look [image: image/png]",
+		Parts:   `[{"type":"text","text":"look"},{"type":"image","mimeType":"image/png","data":"aGk="}]`,
+	})
+	if len(got.Parts) != 2 {
+		t.Fatalf("Parts = %+v, want 2 members", got.Parts)
+	}
+	if got.Parts[1].Type != "image" || got.Parts[1].Data != "aGk=" || got.Parts[1].MimeType != "image/png" {
+		t.Errorf("image part = %+v", got.Parts[1])
+	}
+
+	// A row with empty parts (text-only, or pre-column) restores without
+	// them, and undecodable parts degrade to the text-only row rather
+	// than failing the resume.
+	plain := restoreMessage(memory.Message{Role: "user", Content: "text only"})
+	if len(plain.Parts) != 0 {
+		t.Errorf("plain row Parts = %+v, want none", plain.Parts)
+	}
+	broken := restoreMessage(memory.Message{Role: "user", Content: "text", Parts: "[not json"})
+	if len(broken.Parts) != 0 {
+		t.Errorf("undecodable parts leaked: %+v", broken.Parts)
+	}
+}
+
 // A tool-call-only assistant row is stored with a synthetic "[tool:name]
 // {args}" content. Restore must hand the model the original shape — empty
 // content plus structured tool calls — or a resumed session teaches the model

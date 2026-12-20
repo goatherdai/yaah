@@ -21,13 +21,27 @@ type toolCallFact struct {
 	content strings.Builder
 }
 
+// toolCallFactSnapshot is the immutable copy of a toolCallFact taken under
+// the collector lock. The live fact stays mutable: a nonconforming or late
+// agent may stream tool_call_update patches after the prompt response, and
+// the runner reads the harvest outside the lock, so handing out the live
+// pointers (and their strings.Builders) would be a data race (review
+// round 1).
+type toolCallFactSnapshot struct {
+	id      string
+	title   string
+	kind    string
+	status  string
+	content string
+}
+
 // harvest is the run's collected state: the final answer plus everything
 // the dispatching agent needs to judge the external run.
 type harvest struct {
 	text            string
 	thinking        string
 	messageChunks   int
-	toolFacts       []*toolCallFact
+	toolFacts       []toolCallFactSnapshot
 	toolCalls       int
 	permissions     int
 	updates         int
@@ -289,7 +303,13 @@ func (c *collector) result() harvest {
 	}
 	for _, id := range c.toolOrder {
 		if f, ok := c.toolFacts[id]; ok {
-			h.toolFacts = append(h.toolFacts, f)
+			h.toolFacts = append(h.toolFacts, toolCallFactSnapshot{
+				id:      f.id,
+				title:   f.title,
+				kind:    f.kind,
+				status:  f.status,
+				content: f.content.String(),
+			})
 		}
 	}
 	return h

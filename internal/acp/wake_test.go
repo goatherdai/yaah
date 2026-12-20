@@ -14,7 +14,7 @@ func TestNotifyWakeWritesExtensionNotification(t *testing.T) {
 		logf: func(string, ...any) {},
 	}}
 
-	s.notifyWake("sess-1", "watch fired: ci is green")
+	s.notifyWake("sess-1", "watch fired: ci is green", "tests-pass (shell: exit 0)")
 
 	var msg jsonrpc.Message
 	if err := json.Unmarshal(bytes.TrimSpace(out.Bytes()), &msg); err != nil {
@@ -29,6 +29,9 @@ func TestNotifyWakeWritesExtensionNotification(t *testing.T) {
 	}
 	if params.SessionID != "sess-1" || params.Prompt != "watch fired: ci is green" {
 		t.Fatalf("params = %+v", params)
+	}
+	if params.Summary != "tests-pass (shell: exit 0)" {
+		t.Fatalf("summary = %q, want the fired-predicate line", params.Summary)
 	}
 }
 
@@ -50,7 +53,7 @@ func TestBuildSessionInstallsWakeRequester(t *testing.T) {
 	if fn == nil {
 		t.Fatal("buildSession did not install a wake requester")
 	}
-	if fn("watch prompt") {
+	if fn("watch prompt", "") {
 		t.Fatal("the ACP requester must return false so the digest also queues")
 	}
 }

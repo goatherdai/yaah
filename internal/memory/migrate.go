@@ -84,6 +84,11 @@ func (d *DB) migrate() error {
 		-- unknown / unmeasured.
 		outcome           TEXT DEFAULT '',
 		duration_ms       INTEGER DEFAULT 0,
+		-- parts: the JSON-encoded multimodal members of a user row, so a
+		-- resumed session replays the real payloads instead of the
+		-- transcript placeholders. Additive with an empty default: rows
+		-- written before the column read as text-only.
+		parts             TEXT DEFAULT '',
 		PRIMARY KEY (session_id, idx)
 	);
 
@@ -453,6 +458,11 @@ func (d *DB) migrate() error {
 		// backfill and no schema-version bump is needed.
 		{"messages", "outcome", "ALTER TABLE messages ADD COLUMN outcome TEXT DEFAULT ''"},
 		{"messages", "duration_ms", "ALTER TABLE messages ADD COLUMN duration_ms INTEGER DEFAULT 0"},
+		// Multimodal prompt parts (review round 1): the JSON-encoded
+		// types.ContentPart array of a user row. Additive with an empty
+		// default — pre-parts rows read as text-only, exactly the legacy
+		// behaviour — so no backfill and no schema-version bump.
+		{"messages", "parts", "ALTER TABLE messages ADD COLUMN parts TEXT DEFAULT ''"},
 		{"sessions", "system_prompt", "ALTER TABLE sessions ADD COLUMN system_prompt TEXT DEFAULT ''"},
 		{"sessions", "compacted_summary", "ALTER TABLE sessions ADD COLUMN compacted_summary TEXT DEFAULT ''"},
 		{"memory", "embedding", "ALTER TABLE memory ADD COLUMN embedding BLOB"},

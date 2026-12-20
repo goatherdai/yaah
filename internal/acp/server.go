@@ -79,10 +79,10 @@ type Session interface {
 	// not).
 	Start()
 	// SetWakeTurnRequester installs the ACP wake policy. The server's
-	// requester sends the yaah/wake extension notification and returns
-	// false, so the digest remains queued for the next session/prompt as
-	// well.
-	SetWakeTurnRequester(func(string) bool)
+	// requester sends the yaah/wake extension notification (digest text
+	// plus the compact fired-predicate summary) and returns false, so
+	// the digest remains queued for the next session/prompt as well.
+	SetWakeTurnRequester(func(text, summary string) bool)
 	SetApproveCallFn(func(ctx context.Context, callID, name, args string) bool)
 	// AgentSessionID returns the id of the underlying persisted
 	// conversation (the memory-DB session id). The ACP server exposes
@@ -152,9 +152,10 @@ type BuildOptions struct {
 	MCPServers []McpServerRef
 	// AdditionalDirectories are the client-declared extra workspace
 	// roots, validated absolute and canonicalized on intake. yaah's file
-	// tool surface is not cwd-confined, so they need no extra plumbing:
-	// the session records them and access follows the existing
-	// permission policy.
+	// tool surface is not cwd-confined, so an unconfined server needs no
+	// extra plumbing: the session records them and access follows the
+	// existing permission policy. A server with WorkspaceConfined set
+	// never receives them — the parameter is unadvertised and rejected.
 	AdditionalDirectories []string
 	// SystemPrompt is the client-provided session instruction text
 	// (systemPrompt append mode, text blocks joined), already validated:
@@ -239,6 +240,17 @@ type Server struct {
 	// An unknown session must answer the store's not-found error so the
 	// handler maps it to the spec's resource-not-found code.
 	SetTitle func(sessionID, title string) (string, error)
+
+	// WorkspaceConfined marks a server started with a workspace root
+	// (--workspace): file access is confined to that root, so
+	// client-declared additionalDirectories would be denied by the path
+	// validator rather than granted. A confined server does not
+	// advertise sessionCapabilities.additionalDirectories and rejects
+	// the parameter outright — accepting and ignoring it would promise
+	// access the containment refuses (review round 1). An unconfined
+	// server accepts the directories: its file tool surface is not
+	// cwd-confined, so the declared roots are reachable by policy.
+	WorkspaceConfined bool
 
 	// AutoAnswerQuestions, when true, answers question-tool prompts
 	// with the first option. Used as the fallback when the client did

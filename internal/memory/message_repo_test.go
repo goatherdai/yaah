@@ -176,3 +176,55 @@ func TestSearchMessagesVector_ScanSkipsStaleWidthRows(t *testing.T) {
 		t.Errorf("expected the dim-mismatch warning, got: %q", logs.String())
 	}
 }
+
+// TestDB_MessagePartsRoundtrip pins the multimodal persistence seam (review
+// round 1): the JSON-encoded parts column must survive the AddMessage →
+// GetMessages roundtrip, because a resume restores the real image/audio
+// payloads from it — Content only carries the [image: …] placeholders.
+func TestDB_MessagePartsRoundtrip(t *testing.T) {
+	db := openTestDB(t)
+
+	parts := `[{"type":"text","text":"look"},{"type":"image","mimeType":"image/png","data":"aGk="}]`
+	if err := db.AddMessage(Message{
+		ID:        "parts-0",
+		SessionID: "ses-test",
+		Idx:       0,
+		Role:      "user",
+		Content:   "look [image: image/png]",
+		Parts:     parts,
+		Timestamp: 1,
+	}); err != nil {
+		t.Fatalf("AddMessage: %v", err)
+	}
+
+	got, err := db.GetMessages("ses-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("rows = %d, want 1", len(got))
+	}
+	if got[0].Parts != parts {
+		t.Fatalf("Parts = %q, want %q", got[0].Parts, parts)
+	}
+
+	// A row written before the column existed (legacy schema, empty parts)
+	// reads back as text-only — the zero value, never an error.
+	if err := db.AddMessage(Message{
+		ID:        "plain-1",
+		SessionID: "ses-test",
+		Idx:       1,
+		Role:      "user",
+		Content:   "text only",
+		Timestamp: 2,
+	}); err != nil {
+		t.Fatalf("AddMessage plain: %v", err)
+	}
+	got, err = db.GetMessages("ses-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[1].Parts != "" {
+		t.Fatalf("plain row Parts = %q, want empty", got[1].Parts)
+	}
+}

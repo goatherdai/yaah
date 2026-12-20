@@ -132,14 +132,17 @@ When an armed `watch` fires while the ACP session is idle, the agent sends a
 ```json
 {"jsonrpc":"2.0","method":"yaah/wake","params":{
   "sessionId":"sess-...",
-  "prompt":"[WATCH] armed watch fired: ..."
+  "prompt":"[WATCH] armed watch fired: ...",
+  "summary":"tests-pass (shell: exit 0): tests green"
 }}
 ```
 
 It is a notification, not a request: clients that do not know the method
 ignore it. The same digest is also queued as a follow-up, so the next
 `session/prompt` always delivers it to the model even if the client ignores
-the extension. The `prompt` field is the display copy; a client that wants
+the extension. `prompt` is the full model-facing digest (multi-line, with
+the harness trailer) — a client surface should render `summary`, the
+compact fired-predicate line, instead. A client that wants
 the model to act immediately can send a short `session/prompt` (for example
 "continue") and the queued digest will be injected between turns. Echoing the
 digest back as a prompt would duplicate it.
@@ -489,7 +492,11 @@ params beyond `cwd` and `mcpServers`:
   roots the session may touch. Each entry must be absolute (relative or
   empty entries are invalid params) and is canonicalized like a cwd; the
   accepted roots are reachable by the session's file tools, though yaah's
-  workspace containment is policy-wide rather than cwd-list-driven.
+  workspace containment is policy-wide rather than cwd-list-driven. A
+  server started with a `--workspace` root does not advertise the
+  capability and rejects the parameter with invalid params: the
+  containment would deny the declared roots, so accepting them would
+  promise access the policy refuses.
 
 ## Authentication and credentials
 
@@ -709,7 +716,10 @@ Or the generic stdio client loop (any language; one JSON object per line):
   canonicalized like a cwd. yaah's file tools are not cwd-confined —
   workspace containment is policy-wide — so the extra roots are accepted
   and reachable, but unlike the cwd they do not steer session placement.
-  `session/options` does not take them (its preview still assumes the
+  A server started with a `--workspace` root leaves the capability
+  unadvertised and rejects the parameter: containment would deny the
+  declared roots. `session/options` does not take them (its preview still
+  assumes the
   cwd alone).
 - **Compaction replay** — with the client advertising
   `clientCapabilities.session.compaction`, live compaction is sent as
@@ -723,10 +733,10 @@ Or the generic stdio client loop (any language; one JSON object per line):
   while the completed update's `_meta` carries the structured tally. Without
   that capability, compaction degrades to plain text message chunks: one
   honest `[Compacting…]` line on start, then a bracketed completion line
-  followed by the compacted summary as ordinary output. However,
-  loaded sessions still do not replay compaction cards — the persisted
-  summary is a system prompt row that replay skips, so only live compaction
-  is structured (a persisted compaction record would be needed to replay).
+  followed by the compacted summary as ordinary output. Loaded sessions
+  replay their persisted compaction records the same way — a completed
+  card per record with the compaction capability, an ordinary agent
+  message chunk without it (see [session/load](#sessionload-resume-and-the-acp-session-id)).
 
 ## ACP v2 tracking
 

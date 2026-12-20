@@ -39,9 +39,13 @@ export function applyUIEvent(state: ConversationState, event: ACPUIEvent): Conve
     case "wake": {
       // An idle watch fired. The digest is queued as the next prompt's
       // follow-up, but without a transcript line the firing stays
-      // invisible until the user happens to prompt again.
-      const params = (event.params ?? {}) as { prompt?: string };
-      const text = params.prompt?.replace(/^\[WATCH\]\s*/, "");
+      // invisible until the user happens to prompt again. Summary is the
+      // compact fired-predicate line the server sends for exactly this;
+      // older builds without it fall back to the digest's first line —
+      // never the whole digest, which is model-facing prose with a
+      // harness trailer.
+      const params = (event.params ?? {}) as { summary?: string; prompt?: string };
+      const text = params.summary || params.prompt?.replace(/^\[WATCH\]\s*/, "").split("\n")[0];
       if (!text) return state;
       return conversationReducer(state, { type: "notice", text: `Watch fired while idle: ${text}` });
     }

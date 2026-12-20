@@ -391,6 +391,11 @@ func runACPServe(cmd *cobra.Command, args []string) error {
 	)
 	srv.ListSessions = acpListSessions(reg)
 	srv.DeleteSession = acpDeleteSession(reg)
+	// A --workspace root confines file access, so client-declared
+	// additionalDirectories cannot be honored: the server leaves the
+	// capability unadvertised and rejects the parameter (review
+	// round 1).
+	srv.WorkspaceConfined = sessionOptionsFromFlags().WorkspaceRoot != ""
 	srv.AvailableCommands = acpAvailableCommands
 	srv.Logout = acpLogout
 	srv.AuthStatus = func() acp.AuthStatusResponse { return acpAuthStatus(cfg) }

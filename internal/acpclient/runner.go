@@ -310,7 +310,7 @@ func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentPar
 	// log directory.
 	transcript := []types.Message{{Role: "user", Content: turnPrompt}}
 	for _, f := range h.toolFacts {
-		content := f.content.String()
+		content := f.content
 		if content == "" {
 			content = "(no content)"
 		}
@@ -354,19 +354,33 @@ func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentPar
 		span.SetAttributes(attrs...)
 	}
 
-	text := h.text
-	if params.OutputLimit > 0 && len(text) > params.OutputLimit {
-		text = truncateUTF8Bytes(text, params.OutputLimit) + "\n...[truncated by acpclient]..."
-	}
 	// The run facts ride after the answer so the dispatching agent can
 	// judge the external run (yaah-qmvi): which tools ran and how they
 	// ended, what was asked and denied, the token/cost bill, the stop
-	// reason, and the child session id for follow-up.
+	// reason, and the child session id for follow-up. The block is
+	// bounded (factsByteBudget) so a runaway plan or denial list cannot
+	// crowd the answer out of the output cap.
+	text := h.text
 	if facts := runFacts(h, string(session.SessionId), string(resp.StopReason)); facts != "" {
+		if len(facts) > factsByteBudget {
+			facts = truncateUTF8Bytes(facts, factsByteBudget) + "\n...[run facts truncated]..."
+		}
 		text += "\n\n" + facts
+	}
+	// The cap applies to the composed result. Truncating the answer and
+	// appending the facts afterward would let the return exceed the
+	// caller's OutputLimit by the whole appendix (review round 1).
+	if params.OutputLimit > 0 && len(text) > params.OutputLimit {
+		text = truncateUTF8Bytes(text, params.OutputLimit) + "\n...[truncated by acpclient]..."
 	}
 	return text, nil
 }
+
+// factsByteBudget bounds the run facts appendix: the per-tool rows are
+// already capped (factsToolLines), but plan entries and denial reasons
+// are caller-shaped and unbounded, and a facts block that dwarfs the
+// answer would invert the appendix's role.
+const factsByteBudget = 8 * 1024
 
 // factsToolLines caps the per-tool rows in the facts appendix; the count
 // above them always reports the true total.

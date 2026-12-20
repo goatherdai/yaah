@@ -16,15 +16,34 @@ describe("applyUIEvent", () => {
   });
 
   it("renders wake notifications as visible notices", () => {
+    const summary = "tests-pass (shell: exit 0): tests green";
+    const prompt =
+      "[WATCH] armed watch fired:\n- ci-check (shell: exit 0): tests green\n\nThis is a harness wake, not a message from the user. Continue the task.";
     const state = applyUIEvent(initialConversationState, {
       type: "wake",
       sessionId: "s1",
-      params: { sessionId: "s1", prompt: "[WATCH] - tests-pass (ci green) every 60s" },
+      params: { sessionId: "s1", prompt, summary },
     });
     expect(state.items).toHaveLength(1);
     expect(state.items[0]).toMatchObject({
       kind: "notice",
-      text: "Watch fired while idle: - tests-pass (ci green) every 60s",
+      text: `Watch fired while idle: ${summary}`,
+    });
+  });
+
+  it("falls back to the digest's first line when the server sent no summary", () => {
+    const prompt =
+      "[WATCH] armed watch fired:\n- ci-check (shell: exit 0): tests green\n\nThis is a harness wake, not a message from the user.";
+    const state = applyUIEvent(initialConversationState, {
+      type: "wake",
+      sessionId: "s1",
+      params: { sessionId: "s1", prompt },
+    });
+    expect(state.items).toHaveLength(1);
+    // Only the single header line — never the model-facing trailer.
+    expect(state.items[0]).toMatchObject({
+      kind: "notice",
+      text: "Watch fired while idle: armed watch fired:",
     });
   });
 
