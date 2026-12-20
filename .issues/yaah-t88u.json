@@ -1,12 +1,14 @@
 {
   "id": "yaah-t88u",
   "title": "acp: remaining spec surface - auth/status, set_title, systemPrompt, additionalDirectories, mcpCapabilities.http, traceparent link (plan Phase 5)",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 2,
   "issue_type": "task",
   "assignee": "greg",
   "created_at": "2026-12-20T01:46:51.042530000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-20T01:46:53.371453000Z",
-  "started_at": "2026-12-20T01:46:53.371453000Z"
+  "updated_at": "2026-12-20T02:01:30.536542000Z",
+  "started_at": "2026-12-20T01:46:53.371453000Z",
+  "closed_at": "2026-12-20T02:01:30.536542000Z",
+  "close_reason": "Implemented on branch acp-consolidation commit 75ccd992. auth/status (wired via acpAuthStatus from config credentials, agentCapabilities.auth.status, never errors); session/set_title via new memory.SetSessionTitle (sessionCapabilities.title, -32002 unknown id, normalized title echoed); mcpCapabilities.http with client-declared http MCP refs mapped to mcp.Manifest; additionalDirectories on session/new/load/resume (absolute-only, canonicalized, advertised always); systemPrompt append mode with new Session.SetClientSystemPrompt seam into the mode directive; session/prompt _meta.traceparent linking the prompt root OTel span to the client trace (context-value route through observability.ParseTraceParent/WithClientTraceParent). Gates: build/vet/gofmt/staticcheck clean, package tests + race green, full suite green except pre-existing TestBootstrap_RejectsTrackedDeniedFile, TCK CONFORMANT 68 passed / 6 skipped (ADDDIRS-001 + SYSPROMPT-001/002/003 flipped), stdio smoke on the real binary all-pass."
 }
