@@ -8,7 +8,7 @@
   "assignee": "greg",
   "created_at": "2026-11-11T02:22:42.000000000Z",
   "created_by": "buchenberg",
-  "updated_at": "2026-12-20T00:23:37.766626000Z",
+  "updated_at": "2026-12-20T17:36:36.191548000Z",
   "started_at": "2026-12-20T00:08:44.780281000Z",
   "external_ref": "https://github.com/goatherdai/yaah/issues/921",
   "dependencies": [
@@ -25,6 +25,12 @@
       "author": "greg",
       "text": "ACP consolidation Phase 1 progress (working tree, uncommitted): the error-code drift is fixed. Busy moved off -32002 to the yaah-defined -32003 (documented in docs/acp.md); unknown session ids now answer the spec's -32002 resource-not-found with a clean message on every addressing method (prompt/set_mode/set_agent/set_config_option/close/compact/steer/followup), and session/load + session/resume classify sentinel-wrapped factory failures (acp.ErrNoSession over memory.ErrSessionNotFound) the same way, never leaking raw store text. Tests: TestServer_unknownSessionIsResourceNotFound, TestServer_loadResumeUnknownSessionIsResourceNotFound. Still open in this issue: (1) list/delete -32601 wording when unwired, (3) toolKind name-table drift. TCK ACP-INFO-UNKNOWNSESSION-001 now records -32002.",
       "created_at": "2026-12-20T00:23:37.766625000Z"
+    },
+    {
+      "id": "c74e8726-b051-4d57-8dce-b3b0d60be158",
+      "author": "greg",
+      "text": "Status 2026-12-20: (2) JSON-RPC batches are handled deliberately — server.go:609 batchUnsupportedMessage answers them instead of crash-parsing. (1) the error code for an unwired session/list or session/delete and (3) toolKind table drift were not re-verified; still open for those.",
+      "created_at": "2026-12-20T17:36:36.191548000Z"
     }
   ],
   "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Three fidelity nits: (1) session/list and session/delete return -32601 'method not found' when their callback is unwired (server.go:626-629, 797-803) - the METHOD exists; use a clearer code/message so clients do not infer the method is unknown; (2) JSON-RPC batch arrays (a [...] line) fail to unmarshal into Message and yield -32700 with id:null (server.go:1007-1012) - either support batches or return -32600 with a clear message; (3) the toolKind name table (approval.go:38-63) drifts: patch/replace land in 'other' while edit is KindEdit, todowrite/plan map to KindThink though they write - derive the kind from the tool registry instead of a hardcoded list. Acceptance: tests pin each behaviour; kind mapping matches tool semantics.","design":"","labels":null,"status":"open","title":"ACP wire fidelity: wrong error code for unwired list/delete, JSON-RPC batches crash-parse, toolKind table drift"},"hash":"sha256:4b7d05931bab4042b5dcdaf4c5516c1809c2d314b4a502931b8cd457dc22df8d","number":921,"provider":"github","pushed_at":"2026-12-08T04:20:47Z","repo":"goatherdai/yaah"}}
