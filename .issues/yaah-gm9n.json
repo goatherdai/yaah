@@ -8,7 +8,7 @@
   "assignee": "greg",
   "created_at": "2026-12-20T18:17:18.516932000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-20T18:21:42.868582000Z",
+  "updated_at": "2026-12-20T18:26:51.986583000Z",
   "started_at": "2026-12-20T18:17:30.977726000Z",
   "closed_at": "2026-12-20T18:21:42.868582000Z",
   "close_reason": "Closed",
@@ -26,6 +26,12 @@
       "author": "greg",
       "text": "Landed in 3749d0a5. Composer.test.tsx (8 jsdom tests) + e2e queue spec added; proto routes prose to followUp while leaving :steer/:compact commands on their own routing. Verified: 165 unit + 24 e2e.",
       "created_at": "2026-12-20T18:21:42.793939000Z"
+    },
+    {
+      "id": "fa157a90-60de-42a4-9108-5b4033fe7a58",
+      "author": "greg",
+      "text": "Greg's review: the context-usage ring belongs in the upper right of the prompt window (his list had it under Prompt component). Moved from ChatPane header into the composer card's top-right corner with textarea right padding; e2e asserts ring absent from header and pinned within 20px of the composer's top-right. Commit 071342b8.",
+      "created_at": "2026-12-20T18:26:51.986583000Z"
     }
   ]
 }
