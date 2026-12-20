@@ -25,7 +25,7 @@ describe("desktop colon commands", () => {
     expect(suggestions.map((command) => command.name)).toEqual(["compact", "steer", "skill-one", "plain-skill"]);
   });
 
-  it("keeps picker-covered and mid-turn commands out of the palette, even when advertised", () => {
+  it("keeps picker-covered and subcommand commands out of the palette, even when advertised", () => {
     const advertised = [
       { name: "model", description: "Show or switch the model" },
       { name: "agent", description: "Show or switch the agent persona" },
@@ -35,11 +35,12 @@ describe("desktop colon commands", () => {
       { name: "workflow", description: "List runnable workflows" },
     ];
     const catalog = commandCatalog(advertised);
-    expect(catalog.map((command) => command.name)).toEqual(["compact", "steer", "workflow"]);
+    expect(catalog.map((command) => command.name)).toEqual(["compact", "steer"]);
     // Hidden from the palette is not dead: typed input still reaches the
     // server's typed aliases.
     expect(isBuiltInCommand("model")).toBe(true);
     expect(isBuiltInCommand("followup")).toBe(true);
+    expect(isBuiltInCommand("workflow")).toBe(true);
   });
 
   it("puts an exact match before longer names and hides suggestions in arguments", () => {

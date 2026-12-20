@@ -37,6 +37,7 @@ import type { MCPServerInfo, ProviderCredentialInfo } from "../types/settings";
 import type { ConversationState } from "../lib/conversation/reducer";
 import { conversationFor, initialWorkbenchSessions, workbenchSessionsReducer } from "../lib/workbench-sessions";
 import { commandUsage, isBuiltInCommand, parseColonCommand, requiresCommandArgument } from "../lib/commands";
+import { errorText } from "../lib/errors";
 import {
   clearSessionMeta,
   loadSessionMeta,
@@ -472,8 +473,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       const result = await SessionPrompt(workspace.id, sessionId, trimmed);
       dispatch({ type: "turn_complete", sessionId, stopReason: result.stopReason });
     } catch (e) {
-      setError(String(e));
-      dispatch({ type: "turn_error", sessionId, message: String(e) });
+      const message = errorText(e);
+      setError(message);
+      dispatch({ type: "turn_error", sessionId, message });
     }
   }, []);
 
@@ -495,7 +497,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       await SessionPrompt(workspace.id, sessionId, text);
       return true;
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
       return false;
     }
   }, []);
@@ -553,7 +555,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       const options: ACPConfigOption[] = await SetConfigOption(workspace.id, sessionId, configId, value);
       if (options) dispatch({ type: "config_options", sessionId, options });
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     }
   }, []);
 
