@@ -8,7 +8,7 @@
   "assignee": "greg",
   "created_at": "2026-12-20T17:55:41.975874000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-20T17:59:16.855217000Z",
+  "updated_at": "2026-12-20T18:21:42.734243000Z",
   "started_at": "2026-12-20T17:55:42.397306000Z",
   "dependencies": [
     {
@@ -16,6 +16,14 @@
       "created_by": "greg",
       "depends_on_id": "yaah-sfbg",
       "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "41f54e3b-865d-4e70-8268-0097e5b1f612",
+      "author": "greg",
+      "text": "Landed in 5b8b2acd (on top of the header commit; three-way merge of ChatPane/chat.spec clean). lucide Masks -> VenetianMask; icon test rewritten to assert distinct icons. Verified: 154 unit + 23 e2e.",
+      "created_at": "2026-12-20T18:21:42.734243000Z"
     }
   ]
 }
