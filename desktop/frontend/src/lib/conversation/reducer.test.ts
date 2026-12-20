@@ -89,6 +89,23 @@ describe("conversationReducer", () => {
     expect(state.streamingAssistantId).toBeNull();
   });
 
+  it("reattaches a late chunk after turn_complete to the trailing assistant message", () => {
+    let state = conversationReducer(initialConversationState, { type: "user_prompt", text: "hi" });
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_message_chunk", content: textBlock("consisten") },
+    });
+    state = conversationReducer(state, { type: "turn_complete", stopReason: "end_turn" });
+    // The RPC that ends the turn can resolve before the last token is
+    // flushed; the straggler must not open a one-char assistant message.
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_message_chunk", content: textBlock("t.") },
+    });
+    expect(state.items).toHaveLength(2);
+    expect(state.items[1]).toMatchObject({ kind: "assistant", text: "consistent." });
+  });
+
   it("tracks tool calls and updates by toolCallId", () => {
     let state = conversationReducer(initialConversationState, {
       type: "session_update",

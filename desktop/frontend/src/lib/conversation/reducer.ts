@@ -146,6 +146,14 @@ function textOf(content: ACPContentBlock | undefined): string {
 
 function upsertAssistant(state: ConversationState): { state: ConversationState; id: string } {
   if (state.streamingAssistantId) return { state, id: state.streamingAssistantId };
+  // A chunk can arrive after turn_complete cleared the streaming pointer
+  // (the RPC that ends the turn resolves before the last streamed token is
+  // flushed through the frame batcher). When the trailing item is still an
+  // assistant message, keep appending to it rather than opening a new
+  // one-item message for the straggler; a real boundary (user message, tool
+  // card, plan, notice) always leaves a non-assistant item last.
+  const last = state.items[state.items.length - 1];
+  if (last?.kind === "assistant") return { state, id: last.id };
   const id = `asst-${state.nextId}`;
   const item: AssistantItem = { kind: "assistant", id, text: "", thinking: "" };
   return {
