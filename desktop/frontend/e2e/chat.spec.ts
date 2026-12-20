@@ -503,7 +503,9 @@ test("unknown colon commands stay editable and Escape dismisses typeahead", asyn
   await expect(prompt).toHaveValue(":nosuch");
 });
 
-test("settings panel shows session config, workspaces, MCP servers and shortcuts", async ({ page }) => {
+test("settings panel shows workspaces, MCP servers and shortcuts — session selectors stay in the composer", async ({
+  page,
+}) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
     sessions: [{ sessionId: "sess-a", title: "Chat A" }],
@@ -533,21 +535,17 @@ test("settings panel shows session config, workspaces, MCP servers and shortcuts
   await expect(dialog.getByText("npx -y server")).toBeVisible();
   await expect(dialog.getByText("http://localhost:3333/mcp")).toBeVisible();
   await expect(dialog.getByText("Show command typeahead")).toBeVisible();
+  // Session config selectors live in the composer pills, not the modal.
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
+  await page.getByLabel("Close settings").click();
+  await expect(dialog).toHaveCount(0);
 
-  await dialog.getByRole("combobox", { name: "Mode" }).click();
-  await page.getByRole("option", { name: "Read-only" }).click();
-  const configCall = await page.evaluate(() =>
-    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SetConfigOption"),
-  );
-  expect(configCall?.args).toEqual(["ws-old", "sess-a", "mode", "plan"]);
+  await expect(page.getByRole("combobox", { name: "Mode", exact: true })).toBeVisible();
 
   const mcpCall = await page.evaluate(() =>
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListMCPServers"),
   );
   expect(mcpCall).toBeTruthy();
-
-  await page.getByLabel("Close settings").click();
-  await expect(dialog).toHaveCount(0);
 });
 
 test("stores provider keys in the system vault and reloads the active session", async ({ page }) => {

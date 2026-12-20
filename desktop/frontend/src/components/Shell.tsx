@@ -13,7 +13,6 @@ export function Shell() {
   const {
     workspaces,
     activeWorkspace,
-    activeSessionId,
     mcpServers,
     mcpError,
     providerCredentials,
@@ -76,8 +75,6 @@ export function Shell() {
         open={overlays.settings}
         workspaces={workspaces}
         activeWorkspace={activeWorkspace}
-        hasSession={Boolean(activeSessionId)}
-        configOptions={conversation.configOptions}
         mcpServers={mcpServers}
         mcpError={mcpError}
         providerCredentials={providerCredentials}
@@ -85,7 +82,6 @@ export function Shell() {
         credentialsBusy={Object.values(sessionFlags).some((flags) => flags.running)}
         onSaveProviderCredential={actions.saveProviderCredential}
         onDeleteProviderCredential={actions.deleteProviderCredential}
-        onConfigChange={(configId, value) => void actions.changeConfig(configId, value)}
         onClose={actions.closeSettings}
       />
     </div>
