@@ -23,6 +23,7 @@ import {
   RespondPermission,
   SessionCancel,
   SessionDelete,
+  SessionFollowUp,
   SessionList,
   SessionLoad,
   SessionNew,
@@ -88,6 +89,8 @@ interface WorkbenchValue {
   unread: Record<string, true>;
   /** Per-session activity dots; identity only changes when a flag flips. */
   sessionFlags: Record<string, SessionFlags>;
+  /** Follow-ups queued on a running turn, per session. */
+  queued: Record<string, number>;
   activeSessionId: string | null;
   activeSessionName: string;
   mcpServers: MCPServerInfo[];
@@ -116,6 +119,7 @@ interface ActionsValue {
   openSession: (sessionId: string) => Promise<void>;
   deleteSession: (sessionId: string) => Promise<void>;
   send: (text: string) => Promise<void>;
+  followUp: (text: string) => Promise<boolean>;
   runCommand: (text: string) => Promise<boolean>;
   cancel: () => Promise<void>;
   choosePermission: (optionId: string) => Promise<void>;
@@ -198,6 +202,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
   const [overlays, setOverlays] = useState<Overlays>(CLOSED_OVERLAYS);
   const [draft, setDraft] = useState("");
+  // Follow-ups accepted by the server for the running turn, keyed by session
+  // and dropped when that session's turn settles (see the effect below).
+  const [queued, setQueued] = useState<Record<string, number>>({});
+  const queuedTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const overlayTrigger = useRef<HTMLElement | null>(null);
   const invalidatedSessions = useRef(new Set<string>());
   const overlayOpen = overlays.settings;
@@ -266,6 +274,40 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     savePanelLayouts(panelLayouts);
   }, [panelLayouts]);
+
+  // A queued follow-up notice is transient: it clears itself shortly after the
+  // turn settles, or after a while if the turn carries on (the follow-up
+  // extends the same turn, so there is no server event for its consumption).
+  const clearQueuedLater = useCallback((sessionId: string) => {
+    const timers = queuedTimers.current;
+    if (timers.has(sessionId)) return;
+    timers.set(
+      sessionId,
+      setTimeout(() => {
+        timers.delete(sessionId);
+        setQueued((prev) => {
+          const next = { ...prev };
+          delete next[sessionId];
+          return next;
+        });
+      }, 6000),
+    );
+  }, []);
+
+  useEffect(() => {
+    for (const sessionId of Object.keys(queued)) {
+      if (sessionsState.conversations[sessionId]?.turn === "running") continue;
+      clearQueuedLater(sessionId);
+    }
+  }, [queued, sessionsState.conversations, clearQueuedLater]);
+
+  useEffect(() => {
+    const timers = queuedTimers.current;
+    return () => {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
 
   // The transcript zoom level is a display preference shared across
   // workspaces and sessions (unlike panel layout, which is scoped).
@@ -479,6 +521,31 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const followUp = useCallback(
+    async (text: string) => {
+      const { activeWorkspace: workspace, conversation: current } = latest.current;
+      const sessionId = latest.current.sessionsState.activeSessionId;
+      const trimmed = text.trim();
+      if (!sessionId || !workspace || !trimmed) return false;
+      // A settled turn has nothing to queue onto: the caller sends it as an
+      // ordinary prompt instead.
+      if (current.turn !== "running") return false;
+      setError("");
+      try {
+        await SessionFollowUp(workspace.id, sessionId, trimmed);
+      } catch (e) {
+        // The server refused (a turn that just finished, a full queue). The
+        // composer still holds the draft, so the text is not lost.
+        setError(errorText(e));
+        return false;
+      }
+      setQueued((prev) => ({ ...prev, [sessionId]: (prev[sessionId] ?? 0) + 1 }));
+      clearQueuedLater(sessionId);
+      return true;
+    },
+    [clearQueuedLater],
+  );
+
   const runCommand = useCallback(async (text: string) => {
     const { activeWorkspace: workspace } = latest.current;
     const sessionId = latest.current.sessionsState.activeSessionId;
@@ -601,6 +668,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       openSession,
       deleteSession,
       send,
+      followUp,
       runCommand,
       cancel,
       choosePermission,
@@ -632,6 +700,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       openSession,
       deleteSession,
       send,
+      followUp,
       runCommand,
       cancel,
       choosePermission,
@@ -660,6 +729,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       sessionMeta,
       unread: sessionsState.unread,
       sessionFlags,
+      queued,
       activeSessionId,
       activeSessionName,
       mcpServers,
@@ -682,6 +752,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       sessionMeta,
       sessionsState.unread,
       sessionFlags,
+      queued,
       activeSessionId,
       activeSessionName,
       mcpServers,

@@ -585,6 +585,59 @@ test("colon typeahead completes commands and skills", async ({ page }) => {
   await expect(prompt).toHaveValue(":skill-one ");
 });
 
+test("Send while a turn runs queues a follow-up instead of prompting", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+  });
+  await page.getByTitle("Chat A").click();
+  const prompt = page.getByLabel("Prompt");
+
+  // One bottom row: the hint lives in the placeholder, and a running turn
+  // turns the primary button into Stop.
+  await expect(prompt).toHaveAttribute("placeholder", "Enter to send · Shift+Enter for a new line · : for commands");
+  await prompt.fill("hello");
+  await prompt.press("Enter");
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+
+  // Typing while busy flips the primary button back to Send and keeps a
+  // compact Stop beside it, so stopping never requires clearing the draft.
+  await prompt.fill("also check the docs");
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop turn" })).toBeVisible();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+
+  // The draft queues through session/followup, not a fresh prompt, and the
+  // composer clears itself with a Queued chip.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.__yaahTest!.calls.some(
+          (call) => call.method === "main.DesktopBridge.SessionFollowUp" && call.args[2] === "also check the docs",
+        ),
+      ),
+    )
+    .toBe(true);
+  expect(
+    await page.evaluate(() =>
+      window.__yaahTest!.calls.some(
+        (call) => call.method === "main.DesktopBridge.SessionPrompt" && call.args[2] === "also check the docs",
+      ),
+    ),
+  ).toBe(false);
+  await expect(prompt).toHaveValue("");
+  await expect(page.getByText("Queued")).toBeVisible();
+
+  // Stop stays reachable with a draft typed a second time.
+  await prompt.fill("more");
+  await page.getByRole("button", { name: "Stop turn" }).click();
+  expect(
+    await page.evaluate(() =>
+      window.__yaahTest!.calls.some((call) => call.method === "main.DesktopBridge.SessionCancel"),
+    ),
+  ).toBe(true);
+});
+
 test("unknown colon commands stay editable and Escape dismisses typeahead", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
