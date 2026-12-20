@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { Theme } from "@radix-ui/themes";
 import App from "./App";
 import { GetTheme } from "../bindings/desktopbridge";
+import { applyThemeCss } from "./lib/theme";
 import type { ThemeInfo } from "./types/theme";
 // index.css owns both Tailwind and the layered Radix Themes stylesheet.
 import "./index.css";
@@ -14,6 +15,7 @@ const fallbackTheme: ThemeInfo = {
   gray: "slate",
   headingHex: "#00ffff",
   surroundBgHex: "#262626",
+  conversationBgHex: "#080d18",
 };
 
 function Root() {
@@ -25,6 +27,7 @@ function Root() {
       .then((resolved) => {
         if (!cancelled && resolved) {
           setTheme(resolved);
+          applyThemeCss(resolved);
         }
       })
       .catch(() => {

@@ -47,7 +47,7 @@ func TestLoadThemeInfoResolvesConfiguredTheme(t *testing.T) {
 	if err := os.MkdirAll(themes, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(themes, "rose-pine.yml"), []byte("heading: \"#c4a7e7\"\nsurround_bg: \"#1f1d2e\"\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(themes, "rose-pine.yml"), []byte("heading: \"#c4a7e7\"\nsurround_bg: \"#1f1d2e\"\nconversation_bg: \"#191724\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cfg := filepath.Join(home, "config.yaml")
@@ -71,5 +71,8 @@ func TestLoadThemeInfoResolvesConfiguredTheme(t *testing.T) {
 	}
 	if info.Gray != "mauve" {
 		t.Errorf("Gray = %q, want mauve", info.Gray)
+	}
+	if info.ConversationBgHex != "#191724" {
+		t.Errorf("ConversationBgHex = %q, want #191724", info.ConversationBgHex)
 	}
 }

@@ -77,6 +77,7 @@ function installDefaultHandlers(seed: SeedOptions) {
     gray: "slate",
     headingHex: "#00ffff",
     surroundBgHex: "#262626",
+    conversationBgHex: "#080d18",
   }));
   methods.set("main.DesktopBridge.AddWorkspace", async (dir) => {
     const ws = { id: "ws-1", name: "workspace", path: String(dir) };

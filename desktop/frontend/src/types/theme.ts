@@ -38,4 +38,5 @@ export interface ThemeInfo {
   gray: RadixGray;
   headingHex: string;
   surroundBgHex: string;
+  conversationBgHex: string;
 }

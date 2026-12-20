@@ -31,8 +31,9 @@ type ThemeInfo struct {
 	Gray string `json:"gray"`
 	// HeadingHex and SurroundBgHex are the resolved source colours, exposed
 	// so a later pass can drive fine-grained tokens instead of a named scale.
-	HeadingHex    string `json:"headingHex"`
-	SurroundBgHex string `json:"surroundBgHex"`
+	HeadingHex        string `json:"headingHex"`
+	SurroundBgHex     string `json:"surroundBgHex"`
+	ConversationBgHex string `json:"conversationBgHex"`
 }
 
 var hexRe = regexp.MustCompile(`^#([0-9a-fA-F]{6})$`)
@@ -55,12 +56,13 @@ func LoadThemeInfo(path string) (ThemeInfo, error) {
 		return ThemeInfo{}, err
 	}
 	return ThemeInfo{
-		Name:          name,
-		Appearance:    appearanceOf(name, th.SurroundBg),
-		Accent:        nearestAccent(th.Heading),
-		Gray:          nearestGray(th.SurroundBg),
-		HeadingHex:    th.Heading,
-		SurroundBgHex: th.SurroundBg,
+		Name:              name,
+		Appearance:        appearanceOf(name, th.SurroundBg),
+		Accent:            nearestAccent(th.Heading),
+		Gray:              nearestGray(th.SurroundBg),
+		HeadingHex:        th.Heading,
+		SurroundBgHex:     th.SurroundBg,
+		ConversationBgHex: th.ConversationBg,
 	}, nil
 }
 
