@@ -12,6 +12,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/jsonrpc"
+	"github.com/goatherdai/yaah/internal/observability"
 )
 
 // handleCancel cancels the in-flight turn if it belongs to the given
@@ -361,6 +362,13 @@ func (s *Server) handlePrompt(
 	if promptText == "" {
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, "prompt must contain at least one non-empty content block")
 		return
+	}
+	// A W3C traceparent in _meta links the prompt's OTel root span to
+	// the client's trace (observability.StartPrompt reads it from the
+	// context). Every other _meta key is ignored per the spec's
+	// extensibility rule.
+	if p.Meta != nil && p.Meta.TraceParent != "" {
+		rootCtx = observability.WithClientTraceParent(rootCtx, p.Meta.TraceParent)
 	}
 
 	// Built-in commands are routed before the single-flight

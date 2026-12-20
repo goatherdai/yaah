@@ -35,14 +35,78 @@ func tracer() trace.Tracer {
 	return otel.Tracer("yaah")
 }
 
+// clientTraceParentKey is the context key carrying the W3C traceparent a
+// client sent with its request (ACP session/prompt _meta.traceparent).
+// The ACP server wraps the request context with it; StartPrompt reads it
+// and links the prompt root span to the client's trace.
+type clientTraceParentKey struct{}
+
+// WithClientTraceParent returns ctx carrying the client traceparent for
+// the request. An empty tp clears the value.
+func WithClientTraceParent(ctx context.Context, tp string) context.Context {
+	return context.WithValue(ctx, clientTraceParentKey{}, tp)
+}
+
+// ClientTraceParentFrom returns the client traceparent carried by ctx,
+// or "" when the request carried none.
+func ClientTraceParentFrom(ctx context.Context) string {
+	if v, ok := ctx.Value(clientTraceParentKey{}).(string); ok {
+		return v
+	}
+	return ""
+}
+
+// ParseTraceParent parses a W3C traceparent header value
+// (version-traceid-spanid-flags) into the remote span context it names.
+// The bool reports whether the value parsed; a malformed or unparsable
+// traceparent yields false and no link is made. The flags field maps the
+// sampled bit ("01") to FlagsSampled; every other bit pattern leaves the
+// flags zero (the link itself is what matters, not the sampling decision).
+func ParseTraceParent(tp string) (trace.SpanContext, bool) {
+	parts := strings.Split(strings.TrimSpace(tp), "-")
+	if len(parts) != 4 || len(parts[0]) != 2 {
+		return trace.SpanContext{}, false
+	}
+	tid, err := trace.TraceIDFromHex(parts[1])
+	if err != nil {
+		return trace.SpanContext{}, false
+	}
+	sid, err := trace.SpanIDFromHex(parts[2])
+	if err != nil {
+		return trace.SpanContext{}, false
+	}
+	var flags trace.TraceFlags
+	if parts[3] == "01" {
+		flags = trace.FlagsSampled
+	}
+	return trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID:    tid,
+		SpanID:     sid,
+		TraceFlags: flags,
+		Remote:     true,
+	}), true
+}
+
 // StartPrompt creates the root span for a single user-visible question-
 // to-answer interaction. All agent.turn spans for this prompt are
 // children of this span. The prompt text is truncated to 200 chars as
 // an attribute so traces are self-documenting. sessionID and turnID
 // cross-link the span tree to `sessions`/`messages` rows and Goatherd
 // turn facts carrying the same turn_id.
+//
+// When the request context carries a client traceparent (ACP
+// session/prompt _meta.traceparent, set via WithClientTraceParent), the
+// root span LINKS to the client's span — a link, not a parent, because
+// the client's trace and yaah's trace are separate traces that correlate
+// rather than nest.
 func StartPrompt(ctx context.Context, sessionID, turnID, prompt string) (context.Context, trace.Span) {
-	ctx, span := tracer().Start(ctx, "prompt")
+	var spanOpts []trace.SpanStartOption
+	if tp := ClientTraceParentFrom(ctx); tp != "" {
+		if sc, ok := ParseTraceParent(tp); ok {
+			spanOpts = append(spanOpts, trace.WithLinks(trace.Link{SpanContext: sc}))
+		}
+	}
+	ctx, span := tracer().Start(ctx, "prompt", spanOpts...)
 	attrs := []attribute.KeyValue{}
 	if sessionID != "" {
 		attrs = append(attrs, attribute.String("session.id", sessionID))

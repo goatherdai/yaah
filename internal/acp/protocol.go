@@ -26,32 +26,41 @@ import (
 // internal/acp/wire so thin clients can import them without pulling in the
 // agent loop. Aliases below keep the rest of this package unchanged.
 type (
-	InitializeParams   = wire.InitializeParams
-	ClientCaps         = wire.ClientCaps
-	ClientSessionCaps  = wire.ClientSessionCaps
-	ElicitationCaps    = wire.ElicitationCaps
-	ClientAuthCaps     = wire.ClientAuthCaps
-	FSCaps             = wire.FSCaps
-	ImplementationInfo = wire.ImplementationInfo
-	InitializeResult   = wire.InitializeResult
-	AgentCaps          = wire.AgentCaps
-	PromptCaps         = wire.PromptCaps
-	MCPCaps            = wire.MCPCaps
-	AgentAuthCaps      = wire.AgentAuthCaps
-	LogoutCaps         = wire.LogoutCaps
-	SessionCaps        = wire.SessionCaps
-	SessionListCaps    = wire.SessionListCaps
-	SessionResumeCaps  = wire.SessionResumeCaps
-	SessionCloseCaps   = wire.SessionCloseCaps
-	SessionDeleteCaps  = wire.SessionDeleteCaps
-	SessionOptionsCaps = wire.SessionOptionsCaps
-	WorkflowCaps       = wire.WorkflowCaps
-	WorkflowListCaps   = wire.WorkflowListCaps
-	AuthMethod         = wire.AuthMethod
-	AuthenticateParams = wire.AuthenticateParams
-	SessionNewParams   = wire.SessionNewParams
-	McpServerRef       = wire.McpServerRef
-	EnvVariable        = wire.EnvVariable
+	InitializeParams                 = wire.InitializeParams
+	ClientCaps                       = wire.ClientCaps
+	ClientSessionCaps                = wire.ClientSessionCaps
+	ElicitationCaps                  = wire.ElicitationCaps
+	ClientAuthCaps                   = wire.ClientAuthCaps
+	FSCaps                           = wire.FSCaps
+	ImplementationInfo               = wire.ImplementationInfo
+	InitializeResult                 = wire.InitializeResult
+	AgentCaps                        = wire.AgentCaps
+	PromptCaps                       = wire.PromptCaps
+	MCPCaps                          = wire.MCPCaps
+	AgentAuthCaps                    = wire.AgentAuthCaps
+	LogoutCaps                       = wire.LogoutCaps
+	AuthStatusCaps                   = wire.AuthStatusCaps
+	AuthStatusResponse               = wire.AuthStatusResponse
+	AuthAccount                      = wire.AuthAccount
+	SessionCaps                      = wire.SessionCaps
+	SessionListCaps                  = wire.SessionListCaps
+	SessionResumeCaps                = wire.SessionResumeCaps
+	SessionCloseCaps                 = wire.SessionCloseCaps
+	SessionDeleteCaps                = wire.SessionDeleteCaps
+	SessionOptionsCaps               = wire.SessionOptionsCaps
+	SessionAdditionalDirectoriesCaps = wire.SessionAdditionalDirectoriesCaps
+	SessionSystemPromptCaps          = wire.SessionSystemPromptCaps
+	SessionTitleCaps                 = wire.SessionTitleCaps
+	WorkflowCaps                     = wire.WorkflowCaps
+	WorkflowListCaps                 = wire.WorkflowListCaps
+	AuthMethod                       = wire.AuthMethod
+	AuthenticateParams               = wire.AuthenticateParams
+	SessionNewParams                 = wire.SessionNewParams
+	McpServerRef                     = wire.McpServerRef
+	EnvVariable                      = wire.EnvVariable
+	HttpHeader                       = wire.HttpHeader
+	SystemPrompt                     = wire.SystemPrompt
+	SystemPromptBlock                = wire.SystemPromptBlock
 )
 
 // === JSON-RPC 2.0 wire types ===
@@ -118,9 +127,11 @@ type SessionModeState struct {
 // session IDs — ones yaah never created in its session store — are
 // rejected with invalid params.
 type SessionLoadParams struct {
-	SessionID  string         `json:"sessionId"`
-	Cwd        string         `json:"cwd,omitempty"`
-	McpServers []McpServerRef `json:"mcpServers,omitempty"`
+	SessionID             string         `json:"sessionId"`
+	Cwd                   string         `json:"cwd,omitempty"`
+	McpServers            []McpServerRef `json:"mcpServers,omitempty"`
+	AdditionalDirectories []string       `json:"additionalDirectories,omitempty"`
+	SystemPrompt          *SystemPrompt  `json:"systemPrompt,omitempty"`
 }
 
 // SessionLoadResult is the result of session/load. Attaching to a
@@ -218,9 +229,11 @@ type WorkflowListResult struct {
 // persisted conversation without replaying its history. They mirror the
 // session/load params (sessionId required; cwd and mcpServers optional).
 type SessionResumeParams struct {
-	SessionID  string         `json:"sessionId"`
-	Cwd        string         `json:"cwd,omitempty"`
-	McpServers []McpServerRef `json:"mcpServers,omitempty"`
+	SessionID             string         `json:"sessionId"`
+	Cwd                   string         `json:"cwd,omitempty"`
+	McpServers            []McpServerRef `json:"mcpServers,omitempty"`
+	AdditionalDirectories []string       `json:"additionalDirectories,omitempty"`
+	SystemPrompt          *SystemPrompt  `json:"systemPrompt,omitempty"`
 }
 
 // SessionResumeResult re-advertises the session's config options and
@@ -260,6 +273,20 @@ type SessionTargetParams struct {
 	SessionID string `json:"sessionId"`
 }
 
+// SessionSetTitleParams are the params of session/set_title: the ACP
+// session id and the client-chosen title. The session need not be live —
+// the title is stored against the persisted conversation.
+type SessionSetTitleParams struct {
+	SessionID string `json:"sessionId"`
+	Title     string `json:"title"`
+}
+
+// SessionSetTitleResult is the result of session/set_title: the title
+// actually stored (the server may normalize it).
+type SessionSetTitleResult struct {
+	Title string `json:"title"`
+}
+
 // SessionTextParams are the params of the yaah extension methods that act
 // on a session with a text payload (session/steer, session/followup).
 type SessionTextParams struct {
@@ -280,6 +307,16 @@ type ListSessionsParams struct {
 type PromptParams struct {
 	SessionID string         `json:"sessionId"`
 	Prompt    []ContentBlock `json:"prompt"`
+	// Meta is the request's _meta object. yaah reads the W3C
+	// traceparent a client sends and links the prompt's OTel root span
+	// to the client's trace; every other key is ignored per the
+	// spec's extensibility rule.
+	Meta *PromptMeta `json:"_meta,omitempty"`
+}
+
+// PromptMeta is the _meta extension object of session/prompt.
+type PromptMeta struct {
+	TraceParent string `json:"traceparent,omitempty"`
 }
 
 // ContentBlock is one block of user prompt content. text, resource, and

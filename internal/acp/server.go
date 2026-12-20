@@ -125,6 +125,11 @@ type Session interface {
 	// change is effective at the next loop build. An invalid name is
 	// refused with an error naming the miss reason.
 	SetPersona(name string) error
+	// SetClientSystemPrompt records the client-supplied system prompt
+	// fragment (session/new/load/resume systemPrompt, append mode).
+	// The change is effective at the next loop build; live sessions
+	// re-apply it immediately for subsequent prompts.
+	SetClientSystemPrompt(text string)
 	// ProviderName and ModelName report the current selection, which the
 	// ACP server renders as the model picker's currentValue.
 	ProviderName() string
@@ -145,6 +150,16 @@ type BuildOptions struct {
 	ResumeID   string
 	Cwd        string
 	MCPServers []McpServerRef
+	// AdditionalDirectories are the client-declared extra workspace
+	// roots, validated absolute and canonicalized on intake. yaah's file
+	// tool surface is not cwd-confined, so they need no extra plumbing:
+	// the session records them and access follows the existing
+	// permission policy.
+	AdditionalDirectories []string
+	// SystemPrompt is the client-provided session instruction text
+	// (systemPrompt append mode, text blocks joined), already validated:
+	// empty means none was sent.
+	SystemPrompt string
 }
 
 // SessionFactory builds one underlying agent session. It is invoked
@@ -209,6 +224,21 @@ type Server struct {
 	// agentCapabilities.auth.logout advertisement. It removes yaah-side
 	// stored OAuth credentials; nil leaves logout unadvertised.
 	Logout func() error
+
+	// AuthStatus, when non-nil, backs the auth/status method and the
+	// agentCapabilities.auth.status advertisement: the connection's
+	// credential posture — whether a session can start without a
+	// sign-in, plus the configured accounts (display only). Nil leaves
+	// the method unadvertised.
+	AuthStatus func() AuthStatusResponse
+
+	// SetTitle, when non-nil, backs session/set_title and the
+	// sessionCapabilities.title advertisement: it stores a client-chosen
+	// title for a persisted session (which need not be live on this
+	// connection) and returns the stored, possibly normalized title.
+	// An unknown session must answer the store's not-found error so the
+	// handler maps it to the spec's resource-not-found code.
+	SetTitle func(sessionID, title string) (string, error)
 
 	// AutoAnswerQuestions, when true, answers question-tool prompts
 	// with the first option. Used as the fallback when the client did
@@ -690,6 +720,16 @@ func (s *Server) dispatch(
 			}
 			// AuthenticateResponse carries only an optional _meta.
 			respOK(msg.ID, struct{}{})
+
+		case "auth/status":
+			if s.AuthStatus == nil {
+				respErr(msg.ID, jsonrpc.CodeMethodNotFound, "auth/status is not supported")
+				continue
+			}
+			respOK(msg.ID, s.AuthStatus())
+
+		case "session/set_title":
+			s.handleSessionSetTitle(msg, respOK, respErr)
 
 		case "logout":
 			if s.Logout == nil {

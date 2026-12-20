@@ -181,6 +181,13 @@ type agentSession struct {
 	// re-resolving the snapshot inputs; the ACP approval config option
 	// writes it mid-session. Guarded by mu.
 	approvalMode string
+	// clientSystemPrompt is the client-supplied system prompt fragment
+	// (ACP session/new/load/resume systemPrompt, append mode): a
+	// labeled section appended to the mode directive at every loop
+	// build. Empty means the client sent none. Set at construction from
+	// the ACP BuildOptions and switchable mid-session
+	// (SetClientSystemPrompt); guarded by mu.
+	clientSystemPrompt string
 	// promptLayers retains the construction-time persona-independent
 	// prompt layers (yaah-21uk.12): a persona switch rebinds only the
 	// persona body and re-renders from them, so the memory snapshot and

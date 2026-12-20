@@ -47,6 +47,9 @@ type fakeSession struct {
 	refuseModel bool
 	// persona tracks SetPersona for session-mode/agent tests.
 	persona string
+	// clientSystemPrompt tracks SetClientSystemPrompt for
+	// systemPrompt tests.
+	clientSystemPrompt string
 	// readOnly and approvalMode track the mode and approval axes, so
 	// config-option tests can assert the switch reached the session.
 	readOnly     bool
@@ -219,6 +222,12 @@ func (f *fakeSession) SetPersona(name string) error {
 	f.persona = name
 	f.mu.Unlock()
 	return nil
+}
+
+func (f *fakeSession) SetClientSystemPrompt(text string) {
+	f.mu.Lock()
+	f.clientSystemPrompt = text
+	f.mu.Unlock()
 }
 
 func (f *fakeSession) IsReadOnly() bool {
@@ -2855,6 +2864,67 @@ func TestServer_logoutAndTerminalAuth(t *testing.T) {
 	if loggedOut != 1 {
 		t.Fatalf("logout callbacks = %d, want 1", loggedOut)
 	}
+}
+
+// TestServer_authStatus pins the auth/status contract: wired-means-
+// advertised (the capability and the method exist only when the
+// composition wired a status callback), the response relays the
+// callback's answer verbatim, and the method never changes state —
+// no matter what the callback says, the call is a read.
+func TestServer_authStatus(t *testing.T) {
+	t.Run("unwired: capability absent, method not found", func(t *testing.T) {
+		h := newACPHarness(t, nil)
+		if err := h.send("initialize", 1, `{"protocolVersion":1,"clientCapabilities":{"auth":{"terminal":true}}}`); err != nil {
+			t.Fatal(err)
+		}
+		var init InitializeResult
+		if err := json.Unmarshal(h.recv(t).Result, &init); err != nil {
+			t.Fatal(err)
+		}
+		if init.AgentCapabilities.Auth != nil && init.AgentCapabilities.Auth.Status != nil {
+			t.Fatalf("auth.status advertised without an AuthStatus callback: %+v", init.AgentCapabilities.Auth)
+		}
+		if err := h.send("auth/status", 2, `{}`); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error == nil || msg.Error.Code != jsonrpc.CodeMethodNotFound {
+			t.Fatalf("expected method-not-found for unwired auth/status, got %+v", msg)
+		}
+	})
+
+	t.Run("wired: capability advertised, response relayed verbatim", func(t *testing.T) {
+		h := newACPHarness(t, nil)
+		want := AuthStatusResponse{
+			State:    "authenticated",
+			Accounts: []AuthAccount{{Label: "zai", Active: true}},
+		}
+		h.server.AuthStatus = func() AuthStatusResponse { return want }
+		if err := h.send("initialize", 1, `{"protocolVersion":1,"clientCapabilities":{"auth":{"terminal":true}}}`); err != nil {
+			t.Fatal(err)
+		}
+		var init InitializeResult
+		if err := json.Unmarshal(h.recv(t).Result, &init); err != nil {
+			t.Fatal(err)
+		}
+		if init.AgentCapabilities.Auth == nil || init.AgentCapabilities.Auth.Status == nil {
+			t.Fatalf("auth.status must be advertised when AuthStatus is wired: %+v", init.AgentCapabilities.Auth)
+		}
+		if err := h.send("auth/status", 2, `{}`); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error != nil {
+			t.Fatalf("auth/status error: %+v", msg.Error)
+		}
+		var got AuthStatusResponse
+		if err := json.Unmarshal(msg.Result, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.State != want.State || len(got.Accounts) != 1 || got.Accounts[0].Label != "zai" || !got.Accounts[0].Active {
+			t.Fatalf("auth/status response = %+v, want %+v", got, want)
+		}
+	})
 }
 
 func TestServer_batchRequestRejectedAsArray(t *testing.T) {

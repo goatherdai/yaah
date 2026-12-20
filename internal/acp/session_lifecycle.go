@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -48,13 +50,75 @@ func canonicalCwd(cwd string) (string, error) {
 	return filepath.Clean(abs), nil
 }
 
+// canonicalAdditionalDirs validates the client-declared extra workspace
+// roots: each must be an absolute path (the spec's rule, same as cwd),
+// canonicalized exactly like a session cwd so a later surface compares
+// like for like. Existence is not required — an agent may be asked to
+// work in a directory created later.
+func canonicalAdditionalDirs(dirs []string) ([]string, error) {
+	if len(dirs) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(dirs))
+	for _, dir := range dirs {
+		if dir == "" {
+			return nil, fmt.Errorf("additionalDirectories contains an empty path")
+		}
+		if !filepath.IsAbs(dir) {
+			return nil, fmt.Errorf("additionalDirectories entry %q must be an absolute path", dir)
+		}
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			return nil, fmt.Errorf("additionalDirectories entry %q: %w", dir, err)
+		}
+		if real, err := filepath.EvalSymlinks(abs); err == nil {
+			abs = real
+		}
+		if c := filepath.Clean(abs); !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// renderSystemPrompt folds the client-provided system-level instructions
+// into the text the session appends to its own prompt. yaah implements
+// the append mode only; every other mode and any non-text content block
+// is an error, per the spec's "error rather than approximate" rule, and
+// an empty content list is refused (the client sent nothing to apply).
+func renderSystemPrompt(sp *SystemPrompt) (string, error) {
+	if sp == nil {
+		return "", nil
+	}
+	if sp.Mode != "append" {
+		return "", fmt.Errorf("systemPrompt: unsupported mode %q (append is the only mode yaah supports)", sp.Mode)
+	}
+	if len(sp.Content) == 0 {
+		return "", fmt.Errorf("systemPrompt: content must not be empty")
+	}
+	var texts []string
+	for i, block := range sp.Content {
+		if block.Type != "text" {
+			return "", fmt.Errorf("systemPrompt: content[%d] is a %q block; only text blocks are supported", i, block.Type)
+		}
+		if strings.TrimSpace(block.Text) != "" {
+			texts = append(texts, block.Text)
+		}
+	}
+	if len(texts) == 0 {
+		return "", fmt.Errorf("systemPrompt: content carries no text")
+	}
+	return strings.Join(texts, "\n\n"), nil
+}
+
 // resolveMCPRefs checks the client-declared MCP servers and turns each
 // command into an absolute path. Only stdio is supported (the spec
 // requires it of every agent; HTTP/SSE would need mcpCapabilities
 // first). ACP asks clients for an absolute command, but real clients
 // commonly send a bare executable name ("npx", "uvx") or a path
 // relative to the session cwd; resolve those here instead of rejecting
-// an otherwise usable server.
+// an otherwise usable server. HTTP servers (mcpCapabilities.http) are
+// accepted with an http/https URL; SSE is not advertised.
 func resolveMCPRefs(refs []McpServerRef, cwd string) ([]McpServerRef, error) {
 	out := make([]McpServerRef, 0, len(refs))
 	seen := make(map[string]bool, len(refs))
@@ -66,17 +130,24 @@ func resolveMCPRefs(refs []McpServerRef, cwd string) ([]McpServerRef, error) {
 			return nil, fmt.Errorf("mcpServers: duplicate name %q", ref.Name)
 		}
 		seen[ref.Name] = true
-		if ref.Type != "" && ref.Type != "stdio" {
+		switch ref.Type {
+		case "", "stdio":
+			if ref.Command == "" {
+				return nil, fmt.Errorf("mcpServers[%d].command is required", i)
+			}
+			command, err := resolveMCPCommand(ref.Command, cwd)
+			if err != nil {
+				return nil, fmt.Errorf("mcpServers[%d].command: %w", i, err)
+			}
+			ref.Command = command
+		case "http":
+			u, err := url.Parse(ref.URL)
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				return nil, fmt.Errorf("mcpServers[%d].url: a valid http or https URL is required for the http transport", i)
+			}
+		default:
 			return nil, fmt.Errorf("mcpServers[%d]: unsupported transport %q", i, ref.Type)
 		}
-		if ref.Command == "" {
-			return nil, fmt.Errorf("mcpServers[%d].command is required", i)
-		}
-		command, err := resolveMCPCommand(ref.Command, cwd)
-		if err != nil {
-			return nil, fmt.Errorf("mcpServers[%d].command: %w", i, err)
-		}
-		ref.Command = command
 		out = append(out, ref)
 	}
 	return out, nil
@@ -252,7 +323,17 @@ func (s *Server) handleSessionNew(ctx context.Context, msg jsonrpc.Message, send
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
 		return
 	}
-	st, err := s.buildSession(BuildOptions{Cwd: cwd, MCPServers: mcpRefs}, "", sendUpdate)
+	extraDirs, err := canonicalAdditionalDirs(p.AdditionalDirectories)
+	if err != nil {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+		return
+	}
+	systemPrompt, err := renderSystemPrompt(p.SystemPrompt)
+	if err != nil {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+		return
+	}
+	st, err := s.buildSession(BuildOptions{Cwd: cwd, MCPServers: mcpRefs, AdditionalDirectories: extraDirs, SystemPrompt: systemPrompt}, "", sendUpdate)
 	if err != nil {
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, "create session: "+err.Error())
 		return
@@ -501,6 +582,16 @@ func (s *Server) handleSessionLoad(
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
 		return
 	}
+	extraDirs, err := canonicalAdditionalDirs(p.AdditionalDirectories)
+	if err != nil {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+		return
+	}
+	systemPrompt, err := renderSystemPrompt(p.SystemPrompt)
+	if err != nil {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+		return
+	}
 
 	s.mu.Lock()
 	st, live := s.sessions[p.SessionID]
@@ -519,6 +610,15 @@ func (s *Server) handleSessionLoad(
 				fmt.Sprintf("session %q was created with cwd %q, requested %q", st.id, st.cwd, cwd))
 			return
 		}
+		// A re-attach may carry the client's session instructions again
+		// (a reconnecting client replays its saved params): re-applying
+		// them is the same text the session was built with, and the
+		// seam is effective at the next loop build. additionalDirectories
+		// need no action — access follows the existing permission
+		// policy, which is not cwd-confined.
+		if systemPrompt != "" {
+			st.sess.SetClientSystemPrompt(systemPrompt)
+		}
 		s.replayConversation(st, sendUpdate)
 		respOK(msg.ID, SessionLoadResult{
 			ConfigOptions: s.loadConfigOptions(ctx, st),
@@ -530,9 +630,11 @@ func (s *Server) handleSessionLoad(
 	}
 
 	st, err = s.buildSession(BuildOptions{
-		ResumeID:   p.SessionID,
-		Cwd:        cwd,
-		MCPServers: mcpRefs,
+		ResumeID:              p.SessionID,
+		Cwd:                   cwd,
+		MCPServers:            mcpRefs,
+		AdditionalDirectories: extraDirs,
+		SystemPrompt:          systemPrompt,
 	}, p.SessionID, sendUpdate)
 	if err != nil {
 		s.respResumeErr(msg, err, respErr)
@@ -632,6 +734,16 @@ func (s *Server) capabilities() AgentCaps {
 	if s.DeleteSession != nil {
 		sc.Delete = &SessionDeleteCaps{}
 	}
+	sc.Options = &SessionOptionsCaps{}
+	// additionalDirectories and systemPrompt are core behavior, not
+	// wired seams: the file tool surface is not cwd-confined (the extra
+	// roots are accessible by policy), and append-mode system prompts
+	// ride the session's own prompt assembly.
+	sc.AdditionalDirectories = &SessionAdditionalDirectoriesCaps{}
+	sc.SystemPrompt = &SessionSystemPromptCaps{}
+	if s.SetTitle != nil {
+		sc.Title = &SessionTitleCaps{}
+	}
 	var wc *WorkflowCaps
 	if s.ListWorkflows != nil {
 		wc = &WorkflowCaps{List: &WorkflowListCaps{}}
@@ -639,8 +751,12 @@ func (s *Server) capabilities() AgentCaps {
 	caps := AgentCaps{
 		LoadSession:        true,
 		PromptCapabilities: &PromptCaps{EmbeddedContext: true},
-		Session:            sc,
-		Workflow:           wc,
+		// The HTTP MCP client transport exists (internal/mcp), so
+		// client-declared http servers are accepted and advertised;
+		// SSE-as-client is not implemented and stays unadvertised.
+		MCPCapabilities: &MCPCaps{HTTP: true},
+		Session:         sc,
+		Workflow:        wc,
 		// yaah extension methods beyond ACP v1. Clients that do not know
 		// them ignore _meta; extension-aware clients can feature-detect.
 		Meta: map[string]any{
@@ -654,8 +770,18 @@ func (s *Server) capabilities() AgentCaps {
 			},
 		},
 	}
+	// Wired-means-advertised for both auth features: logout only when
+	// the composition wired a logout path, auth/status only when it can
+	// report the credential posture.
+	auth := &AgentAuthCaps{}
 	if s.Logout != nil {
-		caps.Auth = &AgentAuthCaps{Logout: &LogoutCaps{}}
+		auth.Logout = &LogoutCaps{}
+	}
+	if s.AuthStatus != nil {
+		auth.Status = &AuthStatusCaps{}
+	}
+	if s.Logout != nil || s.AuthStatus != nil {
+		caps.Auth = auth
 	}
 	return caps
 }
@@ -754,6 +880,16 @@ func (s *Server) handleSessionResume(
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
 		return
 	}
+	extraDirs, err := canonicalAdditionalDirs(p.AdditionalDirectories)
+	if err != nil {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+		return
+	}
+	systemPrompt, err := renderSystemPrompt(p.SystemPrompt)
+	if err != nil {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+		return
+	}
 
 	s.mu.Lock()
 	st, live := s.sessions[p.SessionID]
@@ -772,6 +908,9 @@ func (s *Server) handleSessionResume(
 				fmt.Sprintf("session %q was created with cwd %q, requested %q", st.id, st.cwd, cwd))
 			return
 		}
+		if systemPrompt != "" {
+			st.sess.SetClientSystemPrompt(systemPrompt)
+		}
 		respOK(msg.ID, SessionResumeResult{
 			ConfigOptions: s.loadConfigOptions(ctx, st),
 			Modes:         sessionModeState(st.sess),
@@ -782,9 +921,11 @@ func (s *Server) handleSessionResume(
 	}
 
 	st, err = s.buildSession(BuildOptions{
-		ResumeID:   p.SessionID,
-		Cwd:        cwd,
-		MCPServers: mcpRefs,
+		ResumeID:              p.SessionID,
+		Cwd:                   cwd,
+		MCPServers:            mcpRefs,
+		AdditionalDirectories: extraDirs,
+		SystemPrompt:          systemPrompt,
 	}, p.SessionID, sendUpdate)
 	if err != nil {
 		s.respResumeErr(msg, err, respErr)
@@ -996,6 +1137,46 @@ func (s *Server) handleSessionDelete(
 		return
 	}
 	respOK(msg.ID, nil)
+}
+
+// handleSessionSetTitle implements session/set_title (sessionCapabilities.title):
+// store a client-chosen title against the persisted conversation the
+// ACP session id names. The session need not be live; an id the store
+// never issued is resource-not-found, any other store failure is an
+// internal error. The result echoes the title actually stored, so a
+// client can render what the server normalized it to.
+func (s *Server) handleSessionSetTitle(
+	msg jsonrpc.Message,
+	respOK func(id json.RawMessage, result any),
+	respErr func(id json.RawMessage, code int, message string),
+) {
+	var p SessionSetTitleParams
+	if len(msg.Params) > 0 {
+		if err := json.Unmarshal(msg.Params, &p); err != nil {
+			respErr(msg.ID, jsonrpc.CodeInvalidParams, "invalid params: "+err.Error())
+			return
+		}
+	}
+	if p.SessionID == "" {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, "sessionId is required")
+		return
+	}
+	if s.SetTitle == nil {
+		// Wired-means-advertised: capabilities never advertise title
+		// without wiring, but a client may still ask.
+		respErr(msg.ID, jsonrpc.CodeMethodNotFound, "session/set_title is not available in this server configuration")
+		return
+	}
+	title, err := s.SetTitle(p.SessionID, p.Title)
+	if err != nil {
+		if errors.Is(err, ErrNoSession) {
+			respErr(msg.ID, codeResourceNotFound, "unknown session id (no persisted conversation with this id)")
+			return
+		}
+		respErr(msg.ID, jsonrpc.CodeInternal, "set session title: "+err.Error())
+		return
+	}
+	respOK(msg.ID, SessionSetTitleResult{Title: title})
 }
 
 // installQuestionHandler routes question-tool prompts to the client.

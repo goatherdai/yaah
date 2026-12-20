@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"time"
 
 	"github.com/goatherdai/yaah/internal/acp"
@@ -49,9 +50,14 @@ Implemented:
   initialize                  Handshake (protocol version 1)
   authenticate                Validate a declared auth method (method id only;
                               no credential presence check, no network call)
+  auth/status                 Read-only credential posture: authenticated when
+                              the default provider resolves a usable credential
+                              (advertised via agentCapabilities.auth.status)
   logout                      Remove stored OAuth credentials (advertised via
                               agentCapabilities.auth.logout)
-  session/new                 Create a session (honors the client's cwd)
+  session/new                 Create a session (honors the client's cwd,
+                              additionalDirectories, and append-mode
+                              systemPrompt)
   session/load                Resume a session from ~/.yaah state.db in a
                               fresh process; replays the conversation as
                               session/update notifications before answering
@@ -60,6 +66,9 @@ Implemented:
   session/list                Page through persisted sessions (cwd filter)
   session/close               Cancel in-flight work and free a session
   session/delete              Remove a session from the store
+  session/set_title           Store a client-chosen title on the persisted
+                              conversation (advertised via
+                              sessionCapabilities.title)
   session/prompt              Run a turn; responds with a stopReason
   session/cancel              Cancel the in-flight turn (notification)
   session/set_mode            Switch Plan/Build mode (backed by personas);
@@ -138,6 +147,7 @@ func newACPAgentSession(build acp.BuildOptions) (acp.Session, error) {
 	opts.ResumeSessionID = build.ResumeID
 	opts.Cwd = build.Cwd
 	opts.MCPManifests = mcpManifestsFromACP(build.MCPServers)
+	opts.ClientSystemPrompt = build.SystemPrompt
 	sess, err := newAgentSessionWithOptions(opts, false, false)
 	if err != nil {
 		// An id the store never issued (or one with no persisted
@@ -161,14 +171,28 @@ func newACPAgentSession(build acp.BuildOptions) (acp.Session, error) {
 	return sess, nil
 }
 
-// mcpManifestsFromACP converts ACP's stdio server entries to the
-// manifest form the MCP client starts.
+// mcpManifestsFromACP converts ACP's MCP server entries — stdio command
+// refs and HTTP url refs — to the manifest form the MCP client starts.
 func mcpManifestsFromACP(refs []acp.McpServerRef) map[string]mcp.Manifest {
 	if len(refs) == 0 {
 		return nil
 	}
 	out := make(map[string]mcp.Manifest, len(refs))
 	for _, ref := range refs {
+		if ref.Type == "http" {
+			headers := make(map[string]string, len(ref.Headers))
+			for _, h := range ref.Headers {
+				if h.Name != "" {
+					headers[h.Name] = h.Value
+				}
+			}
+			out[ref.Name] = mcp.Manifest{
+				URL:       ref.URL,
+				Headers:   headers,
+				Transport: "http",
+			}
+			continue
+		}
 		env := make(map[string]string, len(ref.Env))
 		for _, e := range ref.Env {
 			if e.Name != "" {
@@ -261,6 +285,46 @@ func acpLogout() error {
 	return errors.Join(errs...)
 }
 
+// acpAuthStatus reports whether the agent can start a session without a
+// sign-in (auth/status): authenticated when the DEFAULT provider — the one
+// a fresh session would actually run on — resolves a usable credential
+// (a real API key, a keyless local endpoint, or a stored OAuth token).
+// Accounts list every provider that can authenticate; the default one is
+// marked active. Display only: labels are provider names, never keys.
+func acpAuthStatus(cfg *config.Config) acp.AuthStatusResponse {
+	defaultProvider := resolveProviderName(cfg)
+	names := make([]string, 0, len(cfg.Providers))
+	for name := range cfg.Providers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var accounts []acp.AuthAccount
+	defaultUsable := false
+	for _, name := range names {
+		p := cfg.Providers[name]
+		usable := false
+		if p.Auth == "oauth" {
+			if token, err := oauthTokenStore().Load(name); err == nil && token != nil {
+				usable = true
+			}
+		} else {
+			usable = p.HasCredential()
+		}
+		if !usable {
+			continue
+		}
+		accounts = append(accounts, acp.AuthAccount{Label: name, Active: name == defaultProvider})
+		if name == defaultProvider {
+			defaultUsable = true
+		}
+	}
+	state := "unauthenticated"
+	if defaultUsable {
+		state = "authenticated"
+	}
+	return acp.AuthStatusResponse{State: state, Accounts: accounts}
+}
+
 // acpAvailableCommands exposes discovered skills as ACP slash commands. A
 // selected command is sent back as ordinary prompt text; the server translates
 // it into a skill-tool load instruction (see translateCommandPrompt).
@@ -329,6 +393,7 @@ func runACPServe(cmd *cobra.Command, args []string) error {
 	srv.DeleteSession = acpDeleteSession(reg)
 	srv.AvailableCommands = acpAvailableCommands
 	srv.Logout = acpLogout
+	srv.AuthStatus = func() acp.AuthStatusResponse { return acpAuthStatus(cfg) }
 	srv.ListWorkflows = acpListWorkflows()
 
 	// Saved approvals (yaah-x6vi.6): allow-always answers persist
@@ -337,6 +402,21 @@ func runACPServe(cmd *cobra.Command, args []string) error {
 	// degrades to session-only memory and the server logs every one.
 	if db, err := memory.OpenDefault(); err == nil {
 		defer db.Close()
+		// session/set_title (sessionCapabilities.title): the title lands
+		// on the persisted conversation row, so it survives close and a
+		// later session/load. An id the store never issued maps to the
+		// ACP unknown-session sentinel for the spec's resource-not-found
+		// answer.
+		srv.SetTitle = func(sessionID, title string) (string, error) {
+			stored, err := db.SetSessionTitle(sessionID, title)
+			if err != nil {
+				if errors.Is(err, memory.ErrSessionNotFound) {
+					return "", fmt.Errorf("%w: %s", acp.ErrNoSession, err)
+				}
+				return "", err
+			}
+			return stored, nil
+		}
 		srv.SaveApproval = func(cwd, tool, resource string) error {
 			// The durable carve-out (yaah-x6vi.7): a persisted "always" for
 			// a credential-shaped target is refused at the save seam.

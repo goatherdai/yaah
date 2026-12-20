@@ -91,6 +91,16 @@ func (s *agentSession) SetApprovalMode(mode string) error {
 	return nil
 }
 
+// SetClientSystemPrompt records the client-supplied system prompt
+// fragment (ACP session/new/load/resume systemPrompt, append mode).
+// Effective at the NEXT loop build, like every other axis switch: an
+// in-flight run keeps the prompt it started with. Empty clears it.
+func (s *agentSession) SetClientSystemPrompt(text string) {
+	s.mu.Lock()
+	s.clientSystemPrompt = text
+	s.mu.Unlock()
+}
+
 // Mode reports the ACP mode vocabulary value the session's mode axis maps
 // to: a read-only session is "plan", everything else "build". Wire
 // vocabulary only — the session stores and switches readOnly; this is the
@@ -118,6 +128,7 @@ func (s *agentSession) modeDirective(persona subagent.Persona) string {
 	s.mu.RLock()
 	main, end, readOnly := s.mainPrompt, s.identityEnd, s.readOnly
 	persona, switched, approval := s.persona, s.switched, s.approvalMode
+	clientPrompt := s.clientSystemPrompt
 	s.mu.RUnlock()
 	if approval == "" {
 		approval = "ask"
@@ -138,7 +149,15 @@ func (s *agentSession) modeDirective(persona subagent.Persona) string {
 		lines = append(lines,
 			"This persona supersedes any persona named earlier in this conversation: earlier turns may show a different agent persona; ignore that persona's character, voice and style — behave as the persona named above from your next word on.")
 	}
-	return prompts.InjectAfterIdentityAt(main, end, lines)
+	directive := prompts.InjectAfterIdentityAt(main, end, lines)
+	if clientPrompt == "" {
+		return directive
+	}
+	// The client-supplied fragment rides behind the directive as its own
+	// labeled section, appended at the end of the prompt: the client's
+	// instructions rank as session-local user configuration, after the
+	// harness identity, mode, and environment blocks.
+	return directive + "\n\n" + "Client-provided instructions (from the connected client, via ACP):\n" + clientPrompt
 }
 
 // regimeSentence states what the tool gate actually enforces at level under

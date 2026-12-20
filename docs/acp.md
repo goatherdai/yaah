@@ -48,16 +48,18 @@ sub-agents, and prompts all resolve against it.
 
 | Method | Status | Notes |
 |---|---|---|
-| `initialize` | supported | advertises `agentCapabilities.loadSession: true`, `sessionCapabilities` for `resume`, `list`, `close`, `delete`, `options`, `workflowCapabilities.list` when a workflow-listing callback is wired (see [Workflows](#workflows-yaah-extension)), `_meta.yaah.extensions` listing the yaah extension methods (`session/compact`, `session/steer`, `session/followup`, `session/mcp`), and a static catalog of agent-typed `authMethods` (see [Authentication and credentials](#authentication-and-credentials)) |
+| `initialize` | supported | advertises `agentCapabilities.loadSession: true`, `sessionCapabilities` for `resume`, `list`, `close`, `delete`, `options`, `additionalDirectories`, `systemPrompt`, `title` (when a title callback is wired), `workflowCapabilities.list` when a workflow-listing callback is wired (see [Workflows](#workflows-yaah-extension)), `mcpCapabilities.http` (HTTP client-declared MCP servers; SSE is not advertised), `_meta.yaah.extensions` listing the yaah extension methods (`session/compact`, `session/steer`, `session/followup`, `session/mcp`), and a static catalog of agent-typed `authMethods` (see [Authentication and credentials](#authentication-and-credentials)) |
 | `authenticate` | supported | validates the named auth method and answers `{}`; no credential check, no network call |
+| `auth/status` | supported | read-only credential posture (`{state: "authenticated"|"unauthenticated", accounts: [{label, active}]}`): authenticated when the default provider resolves a usable credential; accounts list every usable provider, the default marked active. Never changes state, never errors `-32000`; advertised only when wired (`agentCapabilities.auth.status`) |
 | `logout` | supported | removes all stored OAuth provider tokens; advertised only when wired (`agentCapabilities.auth.logout`) |
-| `session/new` | supported | requires the client's absolute cwd; every call creates a distinct session; advertises `configOptions` (the agent, mode and approval selectors, plus model when a catalog is wired) and `modes` (the spec's `SessionModeState`) |
-| `session/load` | supported | resume + replay; re-advertises `configOptions` and `modes` like `session/new`; see below |
-| `session/resume` | supported | re-attach to a persisted session without replaying history |
+| `session/new` | supported | requires the client's absolute cwd; every call creates a distinct session; accepts `additionalDirectories` (extra absolute workspace roots) and `systemPrompt` (append mode); advertises `configOptions` (the agent, mode and approval selectors, plus model when a catalog is wired) and `modes` (the spec's `SessionModeState`) |
+| `session/load` | supported | resume + replay; re-advertises `configOptions` and `modes` like `session/new`; accepts `additionalDirectories` and `systemPrompt` like `session/new`; see below |
+| `session/resume` | supported | re-attach to a persisted session without replaying history; accepts `additionalDirectories` and `systemPrompt` like `session/new` |
 | `session/list` | supported | persisted sessions as `SessionInfo` pages (cwd filter, opaque cursor) |
 | `session/close` | supported | cancels in-flight work, frees the session; the id stays loadable in a later process |
 | `session/delete` | supported | removes the conversation from the store; unknown/deleted ids succeed silently |
-| `session/prompt` | supported | streams updates, then answers with a `stopReason` |
+| `session/set_title` | supported | stores a client-chosen title on the persisted conversation (`{sessionId, title}` → `{title}` — the normalized title actually stored); the session need not be live, an unknown id answers `-32002`; advertised only when wired (`sessionCapabilities.title`) |
+| `session/prompt` | supported | streams updates, then answers with a `stopReason`; a W3C `traceparent` in `_meta` links the prompt's root OTel span to the client's trace (a link, not a parent) |
 | `session/cancel` | supported | notification; cancels the in-flight turn |
 | `session/set_mode` | supported | sets the mode axis: `plan` makes the session read-only, `build` full access; the persona is untouched (see [agents.md](./agents.md)); unknown ids are invalid params and the change is pushed as `current_mode_update` + `config_option_update` |
 | `session/set_agent` | supported | switches the ADDRESSED session's persona: validates against the persona registry (a miss is invalid params) and answers the session's effective persona plus its read-only posture; effective at the next loop build |
@@ -283,7 +285,12 @@ method with args `["login"]`, so the client can launch `yaah login`
 interactively and reconnect. Terminal methods are never accepted by
 `authenticate`. When the server is wired with a logout callback, it advertises
 `agentCapabilities.auth.logout` and `logout` removes all stored OAuth provider
-tokens.
+tokens. When it is wired with a status callback (`yaah acp serve` always is),
+it advertises `agentCapabilities.auth.status`: `auth/status` answers the
+read-only credential posture — `authenticated` when the default provider
+resolves a usable credential (real API key, keyless local endpoint, or stored
+OAuth token), with one account per usable provider (label = provider name, the
+default marked active). It never changes state and never answers `-32000`.
 
 ## Session lifecycle
 
@@ -333,7 +340,8 @@ nothing beyond the id the client already holds.
 
 Load flow (`internal/acp/server.go` `handleSessionLoad`):
 
-1. The client sends `{sessionId, cwd, mcpServers}`. The cwd is required,
+1. The client sends `{sessionId, cwd, mcpServers, additionalDirectories?,
+   systemPrompt?}`. The cwd is required,
    absolute, and must match the session's original cwd when the id is
    already live in this process.
 2. The underlying session is built bound to that id — the same
@@ -443,6 +451,36 @@ it. A still-live session is torn down first (same contract as close).
 Deleting an already-deleted or never-created id succeeds silently — the
 store no longer holding the id is exactly the requested end state; real
 store failures surface as internal errors.
+
+`session/set_title` (`sessionCapabilities.title`) stores a client-chosen
+title on the persisted conversation: `{sessionId, title}` → `{title}`.
+The session need not be live — the title lands on the store row, so it
+survives close and shows in `session/list`. The stored title is
+normalized the way derived titles are (whitespace collapsed, capped with
+an ellipsis) and the response echoes what was actually stored; an empty
+title clears the label. An id the store never issued answers `-32002`.
+Advertised only when a title callback is wired (`yaah acp serve` wires one
+through the session store).
+
+### systemPrompt and additionalDirectories
+
+`session/new`, `session/load`, and `session/resume` accept two optional
+params beyond `cwd` and `mcpServers`:
+
+- **`systemPrompt`** (`sessionCapabilities.systemPrompt`) — client-level
+  instructions folded into the session's system prompt. yaah implements
+  the spec's **append** mode only: `{mode: "append", content: [...text
+  blocks...]}` rides behind the session's own directive as a labeled
+  "Client-provided instructions" section, effective at the next loop
+  build (a live `session/resume` re-applies it immediately). Any other
+  mode, a non-text content block, or empty content is rejected with
+  invalid params — the capability is honest about what is implemented.
+- **`additionalDirectories`**
+  (`sessionCapabilities.additionalDirectories`) — extra absolute workspace
+  roots the session may touch. Each entry must be absolute (relative or
+  empty entries are invalid params) and is canonicalized like a cwd; the
+  accepted roots are reachable by the session's file tools, though yaah's
+  workspace containment is policy-wide rather than cwd-list-driven.
 
 ## Authentication and credentials
 
@@ -611,10 +649,11 @@ Or the generic stdio client loop (any language; one JSON object per line):
 
 ## Tier 3: partial and deliberately unsupported surfaces
 
-- **HTTP/SSE MCP transports** — not advertised (`mcpCapabilities` omits
-  them). Client-declared **stdio** MCP servers are started and merged with
-  the config-declared set for that session; their tools join the session's
-  tool registry.
+- **HTTP MCP transport** — advertised (`mcpCapabilities.http`).
+  Client-declared MCP servers may be **stdio** (command, args, env) or
+  **http** (url, headers); both are started and merged with the
+  config-declared set for that session, and their tools join the session's
+  tool registry. SSE-as-client is not advertised.
 - **Context/content blocks** — text, embedded resources, and resource links
   are accepted on prompts; image and audio blocks are rejected with
   invalid params because yaah's provider message model has no multimodal
@@ -634,8 +673,15 @@ Or the generic stdio client loop (any language; one JSON object per line):
   unchanged. Client writes are text-only: yaah creates parent directories and
   restores an existing mode when possible, but the editor owns atomicity and
   the buffer itself. Binary writes fall back to the local workspace.
-- **`additionalDirectories`** — not advertised; sessions act in the cwd
-  the lifecycle request named.
+- **`additionalDirectories`** — advertised
+  (`sessionCapabilities.additionalDirectories`) and accepted on
+  `session/new`, `session/load`, and `session/resume`: each entry must be
+  an absolute path (relative or empty entries are invalid params) and is
+  canonicalized like a cwd. yaah's file tools are not cwd-confined —
+  workspace containment is policy-wide — so the extra roots are accepted
+  and reachable, but unlike the cwd they do not steer session placement.
+  `session/options` does not take them (its preview still assumes the
+  cwd alone).
 - **Compaction replay** — with the client advertising
   `clientCapabilities.session.compaction`, live compaction is sent as
   ID-addressed `compaction_update` /
