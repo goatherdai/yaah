@@ -20,6 +20,7 @@ import type {
 } from "../src/types/panels";
 import type { SessionListResult, SessionNewResult, SessionLoadResult, PromptResult } from "../src/types/session";
 import type { WorkspaceInfo } from "../src/types/workspace";
+import type { ThemeInfo } from "../src/types/theme";
 
 export function OpenWorkspace(workspaceID: string, dir: string): Promise<void> {
   return Call.ByName("main.DesktopBridge.OpenWorkspace", workspaceID, dir);
@@ -39,6 +40,10 @@ export function PickWorkspaceDirectory(): Promise<string> {
 
 export function ListWorkspaces(): Promise<WorkspaceInfo[]> {
   return Call.ByName("main.DesktopBridge.ListWorkspaces");
+}
+
+export function GetTheme(): Promise<ThemeInfo> {
+  return Call.ByName("main.DesktopBridge.GetTheme");
 }
 
 export function AddWorkspace(dir: string): Promise<WorkspaceInfo> {

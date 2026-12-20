@@ -106,6 +106,16 @@ func (b *DesktopBridge) ListWorkspaces() []services.Workspace {
 	return b.registry.List()
 }
 
+// GetTheme resolves the yaah config `theme:` selection for the renderer so the
+// desktop's accent and appearance can match the TUI's chosen look.
+func (b *DesktopBridge) GetTheme() (services.ThemeInfo, error) {
+	path, err := services.YaahConfigPath()
+	if err != nil {
+		return services.ThemeInfo{}, err
+	}
+	return services.LoadThemeInfo(path)
+}
+
 // AddWorkspace registers a folder in the workspace registry.
 func (b *DesktopBridge) AddWorkspace(dir string) (services.Workspace, error) {
 	return b.registry.Add(dir)

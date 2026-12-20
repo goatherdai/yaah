@@ -70,6 +70,14 @@ function installDefaultHandlers(seed: SeedOptions) {
   let providerCredentials = [...(seed.providerCredentials ?? [])];
   (window as unknown as { __promptResolvers: unknown[] }).__promptResolvers = [];
   methods.set("main.DesktopBridge.ListWorkspaces", async () => workspaces);
+  methods.set("main.DesktopBridge.GetTheme", async () => ({
+    name: "default",
+    appearance: "dark",
+    accent: "sky",
+    gray: "slate",
+    headingHex: "#00ffff",
+    surroundBgHex: "#262626",
+  }));
   methods.set("main.DesktopBridge.AddWorkspace", async (dir) => {
     const ws = { id: "ws-1", name: "workspace", path: String(dir) };
     workspaces = [...workspaces.filter((w) => w.id !== ws.id), ws];

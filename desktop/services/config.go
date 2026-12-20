@@ -31,6 +31,7 @@ type yaahConfigFile struct {
 		URL       string   `yaml:"url"`
 		Transport string   `yaml:"transport"`
 	} `yaml:"mcp_servers"`
+	Theme string `yaml:"theme"`
 }
 
 // YaahConfigPath resolves the yaah config file: $YAAH_HOME/config.yaml when
