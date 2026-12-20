@@ -8,7 +8,7 @@
   "assignee": "greg",
   "created_at": "2026-12-20T18:17:18.516932000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-20T18:17:30.977726000Z",
+  "updated_at": "2026-12-20T18:21:42.793939000Z",
   "started_at": "2026-12-20T18:17:30.977726000Z",
   "dependencies": [
     {
@@ -16,6 +16,14 @@
       "created_by": "greg",
       "depends_on_id": "yaah-sfbg",
       "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "5892af2a-f282-4d3f-a4a0-0bff201550c6",
+      "author": "greg",
+      "text": "Landed in 3749d0a5. Composer.test.tsx (8 jsdom tests) + e2e queue spec added; proto routes prose to followUp while leaving :steer/:compact commands on their own routing. Verified: 165 unit + 24 e2e.",
+      "created_at": "2026-12-20T18:21:42.793939000Z"
     }
   ]
 }
