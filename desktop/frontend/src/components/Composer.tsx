@@ -111,18 +111,18 @@ export function Composer() {
                 role="option"
                 aria-selected={index === activeIndex}
                 className={`flex w-full items-baseline gap-3 rounded-lg px-3 py-2 text-left text-xs transition-colors ${
-                  index === activeIndex ? "bg-sky-500/15 text-slate-100" : "text-slate-400 hover:bg-slate-800/80"
+                  index === activeIndex ? "bg-sky-500/15 text-conversation-fg" : "text-fg-muted hover:bg-slate-800/80"
                 }`}
                 onMouseEnter={() => setActive(index)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => acceptSuggestion(index)}
               >
-                <span className={`shrink-0 font-mono ${index === activeIndex ? "text-sky-300" : "text-slate-500"}`}>
+                <span className={`shrink-0 font-mono ${index === activeIndex ? "text-status-info" : "text-fg-faint"}`}>
                   :{command.name}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{command.description}</span>
                 {command.input?.hint && (
-                  <span className="truncate text-[10px] text-slate-600">{command.input.hint}</span>
+                  <span className="truncate text-[10px] text-fg-faint">{command.input.hint}</span>
                 )}
               </button>
             ))}
@@ -141,7 +141,7 @@ export function Composer() {
             <div className="flex px-2.5 pt-2">
               <span
                 role="status"
-                className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-sky-300"
+                className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-status-info"
               >
                 <Icon name="check" size={11} className="shrink-0" />
                 Queued
@@ -242,9 +242,9 @@ export function ComposerPromptBar({ options, action, onPrimary, onStop, onConfig
                 key={option.id}
                 option={option}
                 onValueChange={(value) => onConfigChange(option.id, value)}
-                triggerClassName="mx-0 h-5 gap-1 px-1.5 text-[9px] font-medium text-slate-400"
+                triggerClassName="mx-0 h-5 gap-1 px-1.5 text-[9px] font-medium text-fg-muted"
               >
-                <span className="text-slate-600">{option.name}</span>{" "}
+                <span className="text-fg-faint">{option.name}</span>{" "}
                 <span>{modelDisplayName(current) || option.currentValue || "—"}</span>
               </ModelSelect>
             );
@@ -259,11 +259,11 @@ export function ComposerPromptBar({ options, action, onPrimary, onStop, onConfig
               <Select.Trigger
                 variant="ghost"
                 color="gray"
-                className="mx-0 h-5 gap-1 px-1.5 text-[9px] font-medium text-slate-400"
+                className="mx-0 h-5 gap-1 px-1.5 text-[9px] font-medium text-fg-muted"
                 aria-label={option.name}
                 placeholder="Not set"
               >
-                <span className="text-slate-600">{option.name}</span>{" "}
+                <span className="text-fg-faint">{option.name}</span>{" "}
                 <span>{current?.name ?? option.currentValue ?? "—"}</span>
               </Select.Trigger>
               <Select.Content position="popper">

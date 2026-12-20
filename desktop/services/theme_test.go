@@ -52,6 +52,10 @@ func TestLoadThemeInfoResolvesConfiguredTheme(t *testing.T) {
 			"surround_bg: \"#1f1d2e\"\n"+
 			"conversation_bg: \"#191724\"\n"+
 			"user: \"#ebbcba\"\n"+
+			"conversation_fg: \"#e0def4\"\n"+
+			"surround_fg: \"#e0def4\"\n"+
+			"secondary: \"#908caa\"\n"+
+			"dim: \"#6e6a86\"\n"+
 			"md_heading:\n"+
 			"  - \"#ebbcba\"\n  - \"#f6c177\"\n  - \"#f6c177\"\n  - \"#31748f\"\n  - \"#9ccfd8\"\n  - \"#c4a7e7\"\n"+
 			"md_link: \"#9ccfd8\"\n"+
@@ -106,5 +110,17 @@ func TestLoadThemeInfoResolvesConfiguredTheme(t *testing.T) {
 	}
 	if info.User != "#ebbcba" {
 		t.Errorf("User = %q, want #ebbcba", info.User)
+	}
+	if info.ConversationFgHex != "#e0def4" {
+		t.Errorf("ConversationFgHex = %q, want #e0def4", info.ConversationFgHex)
+	}
+	if info.SurroundFgHex != "#e0def4" {
+		t.Errorf("SurroundFgHex = %q, want #e0def4", info.SurroundFgHex)
+	}
+	if info.SecondaryHex != "#908caa" {
+		t.Errorf("SecondaryHex = %q, want #908caa", info.SecondaryHex)
+	}
+	if info.DimHex != "#6e6a86" {
+		t.Errorf("DimHex = %q, want #6e6a86", info.DimHex)
 	}
 }

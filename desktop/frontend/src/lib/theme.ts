@@ -20,6 +20,10 @@ export const fallbackTheme: ThemeInfo = {
   headingHex: "#00ffff",
   surroundBgHex: "#262626",
   conversationBgHex: "#080d18",
+  conversationFgHex: "#e2e8f0",
+  surroundFgHex: "#e2e8f0",
+  secondaryHex: "#94a3b8",
+  dimHex: "#64748b",
   user: "#0284c7",
   markdown: {
     headings: ["#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff"],
@@ -64,6 +68,13 @@ function relativeLuminance([r, g, b]: [number, number, number]): number {
   return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
 }
 
+/** True when a hex colour reads as a light surface, so text laid over it must
+ * be dark. Mirrors the Go bridge's appearanceOf luminance threshold. */
+function isLightHex(hex: string): boolean {
+  const rgb = hexToRgb(hex);
+  return rgb !== null && relativeLuminance(rgb) > 0.55;
+}
+
 function hexToRgb(hex: string): [number, number, number] | null {
   const match = /^#([0-9a-fA-F]{6})$/.exec(hex);
   if (!match) return null;
@@ -85,6 +96,9 @@ export function themeCssVars(theme: ThemeInfo): Record<string, string> {
   // Surface and panel sit above the canvas: lighter in dark themes, darker in
   // light ones, so the layering direction survives an appearance flip.
   const target = theme.appearance === "light" ? "#000000" : "#ffffff";
+  const conversationIsLight = isLightHex(conversation);
+  const lightFg = "#1e293b";
+  const lightMuted = "#475569";
   const md = theme.markdown;
   return {
     "--color-canvas": surround,
@@ -92,7 +106,14 @@ export function themeCssVars(theme: ThemeInfo): Record<string, string> {
     "--color-surface": mixHex(surround, target, 0.05),
     "--color-panel": mixHex(surround, target, 0.1),
     "--color-conversation-surface": mixHex(conversation, target, 0.06),
-    "--color-conversation-inset": mixHex(conversation, "#000000", 0.35),
+    "--color-conversation-inset": mixHex(conversation, "#000000", conversationIsLight ? 0.06 : 0.35),
+    "--color-conversation-fg": theme.conversationFgHex || (conversationIsLight ? lightFg : "#e2e8f0"),
+    "--color-surround-fg": theme.surroundFgHex || (theme.appearance === "light" ? lightFg : "#e2e8f0"),
+    "--color-fg-muted": theme.secondaryHex || (conversationIsLight ? lightMuted : "#94a3b8"),
+    "--color-fg-faint": theme.dimHex || "#64748b",
+    "--color-status-success": conversationIsLight ? "#15803d" : "#6ee7b7",
+    "--color-status-danger": conversationIsLight ? "#be123c" : "#fda4af",
+    "--color-status-info": conversationIsLight ? "#0369a1" : "#38bdf8",
     "--md-heading-1": md.headings[0],
     "--md-heading-2": md.headings[1],
     "--md-heading-3": md.headings[2],

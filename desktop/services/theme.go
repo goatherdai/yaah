@@ -34,6 +34,15 @@ type ThemeInfo struct {
 	HeadingHex        string `json:"headingHex"`
 	SurroundBgHex     string `json:"surroundBgHex"`
 	ConversationBgHex string `json:"conversationBgHex"`
+	// The text hierarchy the TUI pairs with those two surfaces:
+	// ConversationFgHex/SurroundFgHex are the untagged foregrounds, and
+	// SecondaryHex/DimHex are the muted and faint tiers. The renderer drives
+	// its text tokens from these instead of the old hardcoded light-slate
+	// palette, so a light conversation or surround reads dark-on-light.
+	ConversationFgHex string `json:"conversationFgHex"`
+	SurroundFgHex     string `json:"surroundFgHex"`
+	SecondaryHex      string `json:"secondaryHex"`
+	DimHex            string `json:"dimHex"`
 	// User is the theme's user-message colour (colors.Theme.User); the desktop
 	// tints the user prompt bubble with it the way the TUI paints user text.
 	User string `json:"user"`
@@ -84,6 +93,10 @@ func LoadThemeInfo(path string) (ThemeInfo, error) {
 		HeadingHex:        th.Heading,
 		SurroundBgHex:     th.SurroundBg,
 		ConversationBgHex: th.ConversationBg,
+		ConversationFgHex: th.ConversationFg,
+		SurroundFgHex:     th.SurroundFg,
+		SecondaryHex:      th.Secondary,
+		DimHex:            th.Dim,
 		User:              th.User,
 		Markdown: MarkdownThemeInfo{
 			Headings: th.MDHeading,

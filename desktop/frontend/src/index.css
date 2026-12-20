@@ -17,6 +17,13 @@
   --color-conversation: #080d18;
   --color-conversation-surface: #0f172a;
   --color-conversation-inset: #020617;
+  --color-conversation-fg: #e2e8f0;
+  --color-surround-fg: #e2e8f0;
+  --color-fg-muted: #94a3b8;
+  --color-fg-faint: #64748b;
+  --color-status-success: #6ee7b7;
+  --color-status-danger: #fda4af;
+  --color-status-info: #38bdf8;
 
   --font-sans: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -174,7 +181,7 @@ button:disabled {
   margin: 0.15rem 0;
 }
 .markdown-body a {
-  color: #7dd3fc;
+  color: var(--md-link, #7dd3fc);
   text-decoration: underline;
 }
 /* Answer markdown (the non-compact register) takes the theme's tviewmd
@@ -218,6 +225,7 @@ button:disabled {
 .markdown-body code {
   font-family: var(--font-mono);
   font-size: 0.8rem;
+  color: var(--md-code-fg, #cc99ff);
   background: var(--color-conversation-inset);
   padding: 0.05rem 0.25rem;
   border-radius: 0.25rem;
@@ -234,9 +242,9 @@ button:disabled {
   padding: 0;
 }
 .markdown-body blockquote {
-  border-left: 3px solid #334155;
+  border-left: 3px solid color-mix(in srgb, var(--md-quote-fg, #94a3b8) 40%, transparent);
   padding-left: 0.75rem;
-  color: #94a3b8;
+  color: var(--md-quote-fg, #94a3b8);
   margin: 0.5rem 0;
 }
 .markdown-body table {

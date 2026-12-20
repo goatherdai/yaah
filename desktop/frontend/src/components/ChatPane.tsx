@@ -56,9 +56,9 @@ export function ChatPane() {
               <Select.Trigger
                 variant="ghost"
                 aria-label="Transcript zoom"
-                className="mx-0 h-5 gap-1 px-1.5 text-[10px] font-medium text-slate-400"
+                className="mx-0 h-5 gap-1 px-1.5 text-[10px] font-medium text-surround-fg"
               >
-                <span className="text-slate-600">Zoom</span>{" "}
+                <span className="text-fg-faint">Zoom</span>{" "}
                 <span>
                   {zoomLevel}: {zoomLevelName(zoomLevel)}
                 </span>
@@ -98,7 +98,7 @@ export function ChatPane() {
 
       {error && (
         <div className="flex items-start gap-2 border-b border-rose-500/30 bg-rose-500/10 px-5 py-2.5">
-          <p role="alert" className="flex-1 text-xs leading-5 text-rose-300">
+          <p role="alert" className="flex-1 text-xs leading-5 text-status-danger">
             {error}
           </p>
           <IconButton size="1" variant="ghost" color="gray" aria-label="Dismiss error" onClick={dismissError}>

@@ -10,6 +10,10 @@ const rosePine: ThemeInfo = {
   headingHex: "#c4a7e7",
   surroundBgHex: "#1f1d2e",
   conversationBgHex: "#191724",
+  conversationFgHex: "#e0def4",
+  surroundFgHex: "#e0def4",
+  secondaryHex: "#908caa",
+  dimHex: "#6e6a86",
   user: "#ebbcba",
   markdown: {
     headings: ["#ebbcba", "#f6c177", "#f6c177", "#31748f", "#9ccfd8", "#c4a7e7"],
@@ -54,6 +58,39 @@ describe("themeCssVars", () => {
     expect(vars["--md-code-fg"]).toBe("#31748f");
     expect(vars["--md-quote-fg"]).toBe("#908caa");
     expect(vars["--md-hr"]).toBe("#6e6a86");
+  });
+
+  it("publishes the themed text hierarchy", () => {
+    const vars = themeCssVars(rosePine);
+    expect(vars["--color-conversation-fg"]).toBe("#e0def4");
+    expect(vars["--color-surround-fg"]).toBe("#e0def4");
+    expect(vars["--color-fg-muted"]).toBe("#908caa");
+    expect(vars["--color-fg-faint"]).toBe("#6e6a86");
+    // Status accents stay light on a dark conversation.
+    expect(vars["--color-status-success"]).toBe("#6ee7b7");
+    expect(vars["--color-status-danger"]).toBe("#fda4af");
+  });
+
+  it("reads dark-on-light for a light conversation (catppuccin-latte)", () => {
+    const latte: ThemeInfo = {
+      ...rosePine,
+      appearance: "light",
+      surroundBgHex: "#e6e9ef",
+      conversationBgHex: "#eff1f5",
+      conversationFgHex: "#4c4f69",
+      surroundFgHex: "#4c4f69",
+      secondaryHex: "#6c6f85",
+      dimHex: "#9ca0b0",
+    };
+    const vars = themeCssVars(latte);
+    expect(vars["--color-conversation-fg"]).toBe("#4c4f69");
+    expect(vars["--color-fg-muted"]).toBe("#6c6f85");
+    // Status accents switch to dark steps so they stay legible on light.
+    expect(vars["--color-status-success"]).toBe("#15803d");
+    expect(vars["--color-status-danger"]).toBe("#be123c");
+    expect(vars["--color-status-info"]).toBe("#0369a1");
+    // The inset stays a subtle grey rather than a near-black recess.
+    expect(vars["--color-conversation-inset"]).not.toBe(vars["--color-conversation"]);
   });
 
   it("resolves a tool's colour with the MCP fallback", () => {

@@ -87,6 +87,10 @@ function installDefaultHandlers(seed: SeedOptions) {
     },
     toolColors: {},
     mcpTool: "#64748b",
+    conversationFgHex: "#e2e8f0",
+    surroundFgHex: "#e2e8f0",
+    secondaryHex: "#94a3b8",
+    dimHex: "#64748b",
     user: "#0284c7",
   }));
   methods.set("main.DesktopBridge.AddWorkspace", async (dir) => {

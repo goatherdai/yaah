@@ -17,8 +17,8 @@ export function Markdown({ text, compact = false }: { text: string; compact?: bo
     <div
       className={
         compact
-          ? "markdown-body text-xs leading-5 text-slate-500"
-          : "markdown-body markdown-themed text-sm text-slate-200"
+          ? "markdown-body text-xs leading-5 text-fg-faint"
+          : "markdown-body markdown-themed text-sm text-conversation-fg"
       }
     >
       <ReactMarkdown

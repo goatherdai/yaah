@@ -47,6 +47,10 @@ export interface ThemeInfo {
   headingHex: string;
   surroundBgHex: string;
   conversationBgHex: string;
+  conversationFgHex: string;
+  surroundFgHex: string;
+  secondaryHex: string;
+  dimHex: string;
   user: string;
   markdown: MarkdownTheme;
   toolColors: Record<string, string>;

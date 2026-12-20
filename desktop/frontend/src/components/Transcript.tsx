@@ -20,7 +20,7 @@ interface TranscriptProps {
 
 function StopNote({ stopReason }: { stopReason: string | null }) {
   if (!stopReason || stopReason === "end_turn") return null;
-  return <p className="text-center text-[10px] uppercase tracking-[0.14em] text-slate-600">Turn ended: {stopReason}</p>;
+  return <p className="text-center text-[10px] uppercase tracking-[0.14em] text-fg-faint">Turn ended: {stopReason}</p>;
 }
 
 /**
@@ -86,19 +86,19 @@ export const Transcript = memo(function Transcript({
         className="min-h-0 flex-1 overflow-y-auto focus-visible:outline-none"
       >
         <div className="mx-auto flex h-full max-w-md flex-col items-center justify-center px-6 py-12 text-center">
-          <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-sky-400/15 bg-sky-400/[0.07] text-sky-400 shadow-lg shadow-sky-950/20">
+          <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-sky-400/15 bg-sky-400/[0.07] text-status-info shadow-lg shadow-sky-950/20">
             <Icon name="sparkles" size={27} />
           </div>
-          <h2 className="text-xl font-semibold tracking-tight text-slate-200">
+          <h2 className="text-xl font-semibold tracking-tight text-conversation-fg">
             {sessionId ? "What should we work on?" : "Build with yaah"}
           </h2>
-          <p className="mt-2 text-sm leading-6 text-slate-500">
+          <p className="mt-2 text-sm leading-6 text-fg-faint">
             {sessionId
               ? "Ask a question, inspect the workspace, or start a task. Yaah can use tools and show its work here."
               : "Open a workspace and start a session to begin a conversation."}
           </p>
           {sessionId && (
-            <div className="mt-6 flex items-center gap-2 rounded-full border border-slate-800 bg-conversation-surface/50 px-3 py-1.5 text-[10px] text-slate-600">
+            <div className="mt-6 flex items-center gap-2 rounded-full border border-slate-800 bg-conversation-surface/50 px-3 py-1.5 text-[10px] text-fg-faint">
               <Icon name="command" size={12} />
               Type : for commands and skills
             </div>
@@ -117,7 +117,7 @@ export const Transcript = memo(function Transcript({
           <button
             type="button"
             onClick={showEarlier}
-            className="rounded-full border border-slate-800 bg-conversation-surface/60 px-3 py-1 text-[10px] uppercase tracking-[0.14em] text-slate-500 transition-colors hover:border-slate-700 hover:text-slate-300"
+            className="rounded-full border border-slate-800 bg-conversation-surface/60 px-3 py-1 text-[10px] uppercase tracking-[0.14em] text-fg-faint transition-colors hover:border-slate-700 hover:text-conversation-fg"
           >
             Show earlier messages ({hidden} hidden)
           </button>
@@ -146,7 +146,7 @@ export const Transcript = memo(function Transcript({
           {error && (
             <p
               role="alert"
-              className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs leading-5 text-rose-300"
+              className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs leading-5 text-status-danger"
             >
               {error}
             </p>
