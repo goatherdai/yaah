@@ -8,10 +8,10 @@
   "assignee": "greg",
   "created_at": "2026-11-11T02:19:53.000000000Z",
   "created_by": "buchenberg",
-  "updated_at": "2026-12-20T00:23:32.735279000Z",
+  "updated_at": "2026-12-20T17:36:34.166313000Z",
   "started_at": "2026-12-20T00:08:44.532900000Z",
-  "closed_at": "2026-12-20T00:23:32.735279000Z",
-  "close_reason": "Implemented in the ACP consolidation Phase 1 working tree: SessionModeState (modes) emitted on session/new, session/load, session/resume, and session/options; session/set_mode validates ids, switches the mode axis live, and emits current_mode_update (currentModeId field per schema) alongside config_option_update; the mode config option stays the generic picker. Mode persistence follows the existing behavior (mode axis re-derives from agents.default.mode on resume) and is documented in docs/acp.md. TCK ACP-MODES-001 and ACP-MODES-002 flipped from SKIP to PASS; full suite CONFORMANT (64 passed, 10 skipped). Tests: TestServer_modesAcrossSessionLifecycle.",
+  "closed_at": "2026-12-20T17:36:34.166313000Z",
+  "close_reason": "Shipped: modes are advertised, session/set_mode is honored and current_mode_update emitted (prompt.go:79; docs/acp.md session/set_mode row). The desktop mode pill consumes it (#1118).",
   "external_ref": "https://github.com/goatherdai/yaah/issues/762",
   "dependencies": [
     {
