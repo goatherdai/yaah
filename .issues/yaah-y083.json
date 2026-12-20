@@ -9,9 +9,9 @@
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-12-02T05:13:52.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-12-20T00:23:35.314012000Z",
+  "updated_at": "2026-12-20T17:36:36.064759000Z",
   "started_at": "2026-12-20T00:08:44.668928000Z",
-  "closed_at": "2026-12-20T00:23:35.314012000Z",
-  "close_reason": "Fixed in the ACP consolidation Phase 1 working tree: replayConversation now pairs each persisted result row by ToolCallID before emitting the initial tool_call and projects Outcome onto its status (completed/failed/cancelled); a call with no result row replays as in_progress instead of hard-coded completed. The follow-up tool_call_update keeps carrying content/diffs. Test: TestServer_replayToolCallStatuses (pins all four statuses plus the no-update-for-resultless-calls rule).",
+  "closed_at": "2026-12-20T17:36:36.064759000Z",
+  "close_reason": "Shipped: replayToolStatus (session_lifecycle.go:532) projects the persisted result row's Outcome onto the replayed tool call (error -> failed, cancelled -> cancelled, else completed); replay_history_test.go covers it.",
   "labels": ["acp","resume"]
 }
