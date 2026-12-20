@@ -188,26 +188,27 @@ func TestProtocolRoundTrips(t *testing.T) {
 func TestForwardOne_TranslatesControlMessages(t *testing.T) {
 	var got []capturedUpdate
 	s := NewServer(nil, "test", nil, nil)
+	st := &sessionState{id: "s"}
 	send := func(sessionID string, update any) { got = append(got, capturedUpdate{sessionID, update}) }
 	ch := make(chan control.Msg, 1)
 
-	if !forwardOne(&control.Status{Text: "working"}, "s", send, s, ch) {
+	if !forwardOne(&control.Status{Text: "working"}, st, send, s, ch) {
 		t.Fatal("status should continue")
 	}
-	if !forwardOne(&control.Error{Err: errors.New("boom")}, "s", send, s, ch) {
+	if !forwardOne(&control.Error{Err: errors.New("boom")}, st, send, s, ch) {
 		t.Fatal("error should continue")
 	}
-	if !forwardOne(&control.Fallback{Provider: "p", Model: "m"}, "s", send, s, ch) {
+	if !forwardOne(&control.Fallback{Provider: "p", Model: "m"}, st, send, s, ch) {
 		t.Fatal("fallback should continue")
 	}
-	if !forwardOne(&control.ContextInfo{Tokens: 10, Window: 100}, "s", send, s, ch) {
+	if !forwardOne(&control.ContextInfo{Tokens: 10, Window: 100}, st, send, s, ch) {
 		t.Fatal("context info should continue")
 	}
-	if !forwardOne(&control.Todos{Items: []todo.Item{{Content: "step", Status: "cancelled", Priority: "high"}}}, "s", send, s, ch) {
+	if !forwardOne(&control.Todos{Items: []todo.Item{{Content: "step", Status: "cancelled", Priority: "high"}}}, st, send, s, ch) {
 		t.Fatal("todos should continue")
 	}
 	answer := make(chan bool, 1)
-	if !forwardOne(&control.Continue{MaxIter: 3, AnswerCh: answer}, "s", send, s, ch) {
+	if !forwardOne(&control.Continue{MaxIter: 3, AnswerCh: answer}, st, send, s, ch) {
 		t.Fatal("continue should continue")
 	}
 	if !<-answer {
@@ -225,7 +226,7 @@ func TestForwardOne_TranslatesControlMessages(t *testing.T) {
 	if plan, ok := got[4].update.(PlanUpdate); !ok || len(plan.Entries) != 1 || plan.Entries[0].Status != PlanPending {
 		t.Errorf("plan update = %+v", got[4].update)
 	}
-	if forwardOne(&control.Done{}, "s", send, s, ch) {
+	if forwardOne(&control.Done{}, st, send, s, ch) {
 		t.Error("done should stop the forwarder")
 	}
 }
@@ -239,7 +240,7 @@ func TestForwardCtrl_FlushDrainsQueue(t *testing.T) {
 	ch <- &control.Status{Text: "two"}
 	flush := make(chan struct{})
 	done := make(chan struct{})
-	go s.forwardCtrl(context.Background(), ch, "s", send, flush, done)
+	go s.forwardCtrl(context.Background(), ch, &sessionState{id: "s"}, send, flush, done)
 	close(flush)
 	select {
 	case <-done:
@@ -256,7 +257,7 @@ func TestForwardCtrl_CancelStops(t *testing.T) {
 	ch := make(chan control.Msg)
 	done := make(chan struct{})
 	ctx, cancel := context.WithCancel(context.Background())
-	go s.forwardCtrl(ctx, ch, "s", func(string, any) {}, make(chan struct{}), done)
+	go s.forwardCtrl(ctx, ch, &sessionState{id: "s"}, func(string, any) {}, make(chan struct{}), done)
 	cancel()
 	select {
 	case <-done:

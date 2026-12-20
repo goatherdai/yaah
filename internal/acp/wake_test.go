@@ -41,7 +41,7 @@ func TestBuildSessionInstallsWakeRequester(t *testing.T) {
 		},
 		logf: func(string, ...any) {},
 	}
-	if _, err := s.buildSession(BuildOptions{}, ""); err != nil {
+	if _, err := s.buildSession(BuildOptions{}, "", nil); err != nil {
 		t.Fatalf("buildSession: %v", err)
 	}
 	fake.mu.Lock()

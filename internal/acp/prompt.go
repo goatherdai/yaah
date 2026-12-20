@@ -25,19 +25,7 @@ func (s *Server) handleCancel(msg jsonrpc.Message) {
 		s.logf("cancel ignored: sessionId is required")
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st, ok := s.sessions[p.SessionID]
-	if !ok {
-		s.logf("cancel ignored: unknown session %q", p.SessionID)
-		return
-	}
-	if st.run == nil || st.run.cancel == nil {
-		s.logf("cancel ignored: no prompt in flight for %s", p.SessionID)
-		return
-	}
-	s.logf("cancelling prompt turn: %s", p.SessionID)
-	st.run.cancel()
+	s.cancelTurn(p.SessionID)
 }
 
 // handleSetMode sets the session's mode axis through the ACP mode
@@ -74,7 +62,7 @@ func (s *Server) handleSetMode(
 	st, ok := s.sessions[p.SessionID]
 	s.mu.Unlock()
 	if !ok {
-		respErr(msg.ID, jsonrpc.CodeInvalidParams, "unknown session id")
+		respErr(msg.ID, codeResourceNotFound, "unknown session id")
 		return
 	}
 	if st.sess.Mode() == p.ModeID {
@@ -85,6 +73,13 @@ func (s *Server) handleSetMode(
 	// the session read-only, "build" gives it full access. The persona is
 	// untouched.
 	st.sess.SetReadOnly(p.ModeID == SessionModePlan)
+	// Both mode surfaces move together: mode-aware clients key off
+	// current_mode_update (Zed's Plan/Build pill), picker clients off the
+	// config_option_update that re-renders the generic mode selector.
+	sendUpdate(st.id, CurrentModeUpdate{
+		SessionUpdate: UpdateCurrentMode,
+		CurrentModeID: p.ModeID,
+	})
 	sendUpdate(st.id, ConfigOptionUpdate{
 		SessionUpdate: UpdateConfigOption,
 		ConfigOptions: sessionConfigOptions(s.modelCatalog(ctx), st.sess),
@@ -128,7 +123,7 @@ func (s *Server) handleSetAgent(
 	st, ok := s.sessions[p.SessionID]
 	s.mu.Unlock()
 	if !ok {
-		respErr(msg.ID, jsonrpc.CodeInvalidParams, "unknown session id")
+		respErr(msg.ID, codeResourceNotFound, "unknown session id")
 		return
 	}
 	if _, resolvable := subagent.ResolvePersona(name); !resolvable {
@@ -193,9 +188,28 @@ func (s *Server) handleSetConfigOption(
 	st, ok := s.sessions[p.SessionID]
 	s.mu.Unlock()
 	if !ok {
-		respErr(msg.ID, jsonrpc.CodeInvalidParams, "unknown session id (call session/new first)")
+		respErr(msg.ID, codeResourceNotFound, "unknown session id (call session/new first)")
 		return
 	}
+	result, code, message := s.applyConfigOption(ctx, st, p.ConfigID, p.Value, sendUpdate)
+	if code != 0 {
+		respErr(msg.ID, code, message)
+		return
+	}
+	respOK(msg.ID, result)
+}
+
+// applyConfigOption switches one session config option on st and returns
+// the recomputed selector set to echo back. A non-zero code is the error
+// to answer with (code and wording identical to the old inline switch).
+// This is the shared core of session/set_config_option and the typed
+// /model, /agent and /mode commands. ctx bounds the model-catalog wait.
+func (s *Server) applyConfigOption(
+	ctx context.Context,
+	st *sessionState,
+	configID, value string,
+	sendUpdate updateSender,
+) (SetConfigOptionResult, int, string) {
 	catalog := s.modelCatalog(ctx)
 	// echo recomputes the full selector set from the session's CURRENT
 	// state, so every response describes the axes as they now stand.
@@ -203,77 +217,92 @@ func (s *Server) handleSetConfigOption(
 		return SetConfigOptionResult{ConfigOptions: sessionConfigOptions(catalog, st.sess)}
 	}
 	pushUpdate := func() {
-		sendUpdate(st.id, ConfigOptionUpdate{SessionUpdate: UpdateConfigOption, ConfigOptions: echo().ConfigOptions})
+		if sendUpdate != nil {
+			sendUpdate(st.id, ConfigOptionUpdate{SessionUpdate: UpdateConfigOption, ConfigOptions: echo().ConfigOptions})
+		}
 	}
-	switch p.ConfigID {
+	switch configID {
 	case ConfigOptionAgentID:
 		// The agent axis: switch the persona the session runs as. The
 		// value must be one the session advertises (same contract as the
 		// model picker), which also keeps session/set_agent and this
 		// path agreeing on the refusal wording.
 		advertised := sessionConfigOptions(catalog, st.sess)
-		if !configOptionHasValue(advertised, ConfigOptionAgentID, p.Value) {
-			respErr(msg.ID, jsonrpc.CodeInvalidParams, fmt.Sprintf("unknown value %q for configId %q", p.Value, p.ConfigID))
-			return
+		if !configOptionHasValue(advertised, ConfigOptionAgentID, value) {
+			return SetConfigOptionResult{}, jsonrpc.CodeInvalidParams, fmt.Sprintf("unknown value %q for configId %q", value, configID)
 		}
-		if err := st.sess.SetPersona(p.Value); err != nil {
-			respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
-			return
+		if err := st.sess.SetPersona(value); err != nil {
+			return SetConfigOptionResult{}, jsonrpc.CodeInvalidParams, err.Error()
 		}
 		pushUpdate()
-		respOK(msg.ID, echo())
+		return echo(), 0, ""
 	case ConfigOptionModeID:
-		if !validSessionMode(p.Value) {
-			respErr(msg.ID, jsonrpc.CodeInvalidParams, fmt.Sprintf("unknown mode %q (available: %s, %s)", p.Value, SessionModeBuild, SessionModePlan))
-			return
+		if !validSessionMode(value) {
+			return SetConfigOptionResult{}, jsonrpc.CodeInvalidParams, fmt.Sprintf("unknown mode %q (available: %s, %s)", value, SessionModeBuild, SessionModePlan)
 		}
 		// The mode axis: read-only vs full, independent of the persona
-		// (the same seam session/set_mode drives).
-		if st.sess.Mode() != p.Value {
-			st.sess.SetReadOnly(p.Value == SessionModePlan)
+		// (the same seam session/set_mode drives). Both mode surfaces
+		// move together, exactly like session/set_mode.
+		if st.sess.Mode() != value {
+			st.sess.SetReadOnly(value == SessionModePlan)
+			if sendUpdate != nil {
+				sendUpdate(st.id, CurrentModeUpdate{
+					SessionUpdate: UpdateCurrentMode,
+					CurrentModeID: value,
+				})
+			}
 			pushUpdate()
 		}
-		respOK(msg.ID, echo())
+		return echo(), 0, ""
 	case ConfigOptionApprovalID:
 		// The approval axis: the posture dangerous calls meet. Validate
 		// against the advertised options so an unknown value never lands.
-		if !configOptionHasValue(sessionConfigOptions(catalog, st.sess), ConfigOptionApprovalID, p.Value) {
-			respErr(msg.ID, jsonrpc.CodeInvalidParams, fmt.Sprintf("unknown value %q for configId %q", p.Value, p.ConfigID))
-			return
+		if !configOptionHasValue(sessionConfigOptions(catalog, st.sess), ConfigOptionApprovalID, value) {
+			return SetConfigOptionResult{}, jsonrpc.CodeInvalidParams, fmt.Sprintf("unknown value %q for configId %q", value, configID)
 		}
-		if err := st.sess.SetApprovalMode(p.Value); err != nil {
-			respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
-			return
+		if err := st.sess.SetApprovalMode(value); err != nil {
+			return SetConfigOptionResult{}, jsonrpc.CodeInvalidParams, err.Error()
 		}
-		s.logf("session %s: approval set to %s", st.id, p.Value)
+		s.logf("session %s: approval set to %s", st.id, value)
 		pushUpdate()
-		respOK(msg.ID, echo())
+		return echo(), 0, ""
 	case ConfigOptionModelID:
 		// Validate against the options the session advertises right now,
 		// not against the raw catalog: the picker also lists a current model
 		// discovery no longer reports, and re-selecting it must stay valid.
 		advertised := sessionConfigOptions(catalog, st.sess)
-		if !configOptionHasValue(advertised, ConfigOptionModelID, p.Value) {
-			respErr(msg.ID, jsonrpc.CodeInvalidParams, fmt.Sprintf("unknown value %q for configId %q", p.Value, p.ConfigID))
-			return
+		if !configOptionHasValue(advertised, ConfigOptionModelID, value) {
+			return SetConfigOptionResult{}, jsonrpc.CodeInvalidParams, fmt.Sprintf("unknown value %q for configId %q", value, configID)
 		}
-		provider, model, split := splitModelValue(p.Value)
+		provider, model, split := splitModelValue(value)
 		if !split {
-			respErr(msg.ID, jsonrpc.CodeInvalidParams, fmt.Sprintf("invalid value %q: want \"<provider>/<model>\"", p.Value))
-			return
+			return SetConfigOptionResult{}, jsonrpc.CodeInvalidParams, fmt.Sprintf("invalid value %q: want \"<provider>/<model>\"", value)
 		}
 		if !st.sess.SetModel(provider, model) {
 			// SetModel refuses-and-warns internally (unusable provider):
 			// surface the refusal, not a confirmation of a switch that
 			// did not land.
-			respErr(msg.ID, jsonrpc.CodeInvalidParams, fmt.Sprintf("cannot switch to %q: provider %q is not usable by this session", p.Value, provider))
-			return
+			return SetConfigOptionResult{}, jsonrpc.CodeInvalidParams, fmt.Sprintf("cannot switch to %q: provider %q is not usable by this session", value, provider)
 		}
 		s.logf("session %s: model set to %s/%s", st.id, provider, model)
-		respOK(msg.ID, echo())
+		return echo(), 0, ""
 	default:
-		respErr(msg.ID, jsonrpc.CodeInvalidParams, fmt.Sprintf("unsupported configId %q (supported: %s, %s, %s, %s)", p.ConfigID, ConfigOptionAgentID, ConfigOptionModeID, ConfigOptionApprovalID, ConfigOptionModelID))
+		return SetConfigOptionResult{}, jsonrpc.CodeInvalidParams, fmt.Sprintf("unsupported configId %q (supported: %s, %s, %s, %s)", configID, ConfigOptionAgentID, ConfigOptionModeID, ConfigOptionApprovalID, ConfigOptionModelID)
 	}
+}
+
+// sendConfigOptionUpdate re-emits the session's selector set in-band —
+// the picker refresh behind the bare /model, /agent and /mode commands,
+// which show a client what it can switch to without changing anything.
+// ctx bounds the model-catalog wait.
+func (s *Server) sendConfigOptionUpdate(ctx context.Context, st *sessionState, sendUpdate updateSender) {
+	if sendUpdate == nil {
+		return
+	}
+	sendUpdate(st.id, ConfigOptionUpdate{
+		SessionUpdate: UpdateConfigOption,
+		ConfigOptions: sessionConfigOptions(s.modelCatalog(ctx), st.sess),
+	})
 }
 
 // translateCommandPrompt turns a palette selection into a normal prompt. The
@@ -335,6 +364,17 @@ func (s *Server) handlePrompt(
 		return
 	}
 
+	// Built-in slash commands are routed before the single-flight
+	// rejection: stop, steer and follow-up address the running turn, so
+	// they must not be refused as busy. A routed command answers here
+	// and never reaches RunPrompt; a follow-up while idle falls through
+	// as an ordinary prompt (TUI parity).
+	if handled, runText := s.routeBuiltinCommand(rootCtx, msg, promptText, sendUpdate, respOK, respErr); handled {
+		return
+	} else {
+		promptText = runText
+	}
+
 	ctrlCh := make(chan control.Msg, 64)
 	promptCtx, cancel := context.WithCancel(rootCtx)
 	runDone := make(chan struct{})
@@ -344,13 +384,22 @@ func (s *Server) handlePrompt(
 	if !ok {
 		s.mu.Unlock()
 		cancel()
-		respErr(msg.ID, jsonrpc.CodeInvalidParams, "unknown session id (call session/new first)")
+		respErr(msg.ID, codeResourceNotFound, "unknown session id (call session/new first)")
 		return
 	}
 	if st.run != nil && st.run.cancel != nil {
 		s.mu.Unlock()
 		cancel()
 		respErr(msg.ID, codeBusy, "a prompt is already in flight for this session")
+		return
+	}
+	// Manual compaction holds the session's run gate for its whole pass:
+	// a prompt that interleaved would branch from the pre-compaction
+	// transcript, so it waits.
+	if st.compact != nil {
+		s.mu.Unlock()
+		cancel()
+		respErr(msg.ID, codeBusy, "a compaction is in progress for this session")
 		return
 	}
 	// Snapshot the caps under the lock like the other readers, and
@@ -390,7 +439,7 @@ func (s *Server) handlePrompt(
 	// a still-unwinding prompt.
 	ctrlDone := make(chan struct{})
 	flush := make(chan struct{})
-	go s.forwardCtrl(promptCtx, ctrlCh, p.SessionID, sendUpdate, flush, ctrlDone)
+	go s.forwardCtrl(promptCtx, ctrlCh, st, sendUpdate, flush, ctrlDone)
 
 	go func() {
 		defer close(runDone)
@@ -399,13 +448,19 @@ func (s *Server) handlePrompt(
 		stopReason := StopEndTurn
 		switch {
 		case runErr == nil:
-			if sess.TurnBudgetExhausted() {
+			switch {
+			case sess.TurnBudgetExhausted():
 				// The turn produced text, but only after the soft
 				// tool-turn cap stripped tools: the agent stopped
 				// because it could not act, not because it was done.
 				stopReason = StopMaxTurnRequests
 				s.logf("prompt hit turn budget: %s", p.SessionID)
-			} else {
+			case sess.LastFinishReason() == "length":
+				// The provider cut the response at its output-token
+				// budget: the turn is truncated, not finished.
+				stopReason = StopMaxTokens
+				s.logf("prompt truncated by token budget: %s", p.SessionID)
+			default:
 				s.logf("prompt completed: %s", p.SessionID)
 			}
 		case errors.Is(runErr, agent.ErrRunHalted):
@@ -436,6 +491,17 @@ func (s *Server) handlePrompt(
 		// ctrlDone guarantees every queued update is on the wire before
 		// the response. Only then is the prompt context cancelled. The
 		// join handle stays in st.run so teardown can still join.
+		// Restore the session-lifetime surfaces BEFORE freeing the
+		// single-flight slot: every in-run producer has returned, and
+		// an idle operation that slips in the moment the slot frees
+		// (a manual compaction, a role reload) must find its consumer
+		// installed, not the dying prompt channel.
+		if st.baseCtrl != nil {
+			sess.SetCtrlCh(st.baseCtrl)
+		}
+		if st.baseView != nil {
+			sess.SetView(st.baseView)
+		}
 		s.mu.Lock()
 		st.run = &runningPrompt{done: runDone}
 		st.ctrl = nil

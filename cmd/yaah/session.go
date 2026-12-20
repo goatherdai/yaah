@@ -239,6 +239,10 @@ type agentSession struct {
 	// outcome (tool-stripped final answer or hard iteration limit) so
 	// the ACP server can report max_turn_requests instead of end_turn.
 	turnBudgetExhausted bool
+	// lastFinishReason mirrors the provider's canonical finish reason
+	// for the last Run so the ACP server can report max_tokens for a
+	// response cut at the output-token budget ("length").
+	lastFinishReason string
 	// titlePublished tracks the persisted session title (empty until the
 	// first user message derives one). Cached across prompt runs so the
 	// store's one-shot title adoption is known without re-reading; built
@@ -1035,6 +1039,15 @@ func (s *agentSession) TurnBudgetExhausted() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.turnBudgetExhausted
+}
+
+// LastFinishReason reports the provider's canonical finish reason for
+// the last Run ("stop", "length", ...). ACP maps "length" to stopReason
+// max_tokens so a truncated turn is not reported as a normal end.
+func (s *agentSession) LastFinishReason() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.lastFinishReason
 }
 
 // RunPrompt runs one prompt under a context the session owns: derived

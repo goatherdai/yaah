@@ -44,6 +44,7 @@ type (
 	SessionResumeCaps  = wire.SessionResumeCaps
 	SessionCloseCaps   = wire.SessionCloseCaps
 	SessionDeleteCaps  = wire.SessionDeleteCaps
+	SessionOptionsCaps = wire.SessionOptionsCaps
 	WorkflowCaps       = wire.WorkflowCaps
 	WorkflowListCaps   = wire.WorkflowListCaps
 	AuthMethod         = wire.AuthMethod
@@ -56,9 +57,17 @@ type (
 // === JSON-RPC 2.0 wire types ===
 //
 // The wire types (Message, Error) and the reserved error codes live in
-// internal/jsonrpc, shared with the MCP surface. codeBusy is ACP's own
-// server-defined code: no prompt turn may overlap; retry after it ends.
-const codeBusy = -32002
+// internal/jsonrpc, shared with the MCP surface. ACP assigns two codes in
+// the JSON-RPC server range: -32000 authentication required and -32002
+// resource not found (an unknown session id). codeBusy is yaah's own
+// server-defined code for the single-flight rule — no prompt turn (or
+// compaction) may overlap on one session; retry after the in-flight one
+// ends. It is documented in docs/acp.md; revisit if the spec or a common
+// client adopts a convention for it.
+const (
+	codeBusy             = -32003
+	codeResourceNotFound = -32002
+)
 
 // capsSupportsCompaction reports whether the client advertised the
 // session.compaction capability ({} or true).
@@ -72,6 +81,11 @@ func capsSupportsCompaction(caps *ClientCaps) bool {
 type SessionNewResult struct {
 	SessionID     string                `json:"sessionId"`
 	ConfigOptions []SessionConfigOption `json:"configOptions,omitempty"`
+	// Modes is the spec's SessionModeState (the Plan/Build vocabulary);
+	// Zed's mode pill keys off it. Always present: yaah always has the
+	// read-only/full mode axis. The mode config option remains the
+	// generic picker for clients that ignore it.
+	Modes *SessionModeState `json:"modes,omitempty"`
 	// Meta carries yaah's `_meta` extensions, including the session's
 	// workspace/dispatch-world posture. Spec clients ignore it.
 	Meta *SessionMeta `json:"_meta,omitempty"`
@@ -82,6 +96,15 @@ type SessionMode struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+}
+
+// SessionModeState is the spec's mode state block: the mode the session
+// is in plus the modes it can switch to. Returned by session/new,
+// session/load, session/resume, and session/options; currentModeId
+// always names one of availableModes' ids.
+type SessionModeState struct {
+	CurrentModeID  string        `json:"currentModeId"`
+	AvailableModes []SessionMode `json:"availableModes"`
 }
 
 // === session/load ===
@@ -106,6 +129,8 @@ type SessionLoadParams struct {
 // the same model picker without a separate request.
 type SessionLoadResult struct {
 	ConfigOptions []SessionConfigOption `json:"configOptions,omitempty"`
+	// Modes mirrors SessionNewResult.Modes for the restored session.
+	Modes *SessionModeState `json:"modes,omitempty"`
 	// Meta mirrors SessionNewResult.Meta: the restored session's posture.
 	Meta *SessionMeta `json:"_meta,omitempty"`
 }
@@ -203,7 +228,30 @@ type SessionResumeParams struct {
 // without replaying history.
 type SessionResumeResult struct {
 	ConfigOptions []SessionConfigOption `json:"configOptions,omitempty"`
+	Modes         *SessionModeState     `json:"modes,omitempty"`
 	Persona       string                `json:"persona,omitempty"`
+}
+
+// SessionOptionsParams are the params of session/options
+// (sessionCapabilities.options): the config a session-to-be would start
+// with, without creating one. cwd is required exactly like session/new
+// (and validated the same way); sessionId, when set, previews restoring
+// that persisted conversation instead of a fresh session. yaah does not
+// model additionalDirectories yet: a non-empty list is invalid params
+// until Phase 5 of the ACP consolidation plan wires it.
+type SessionOptionsParams struct {
+	Cwd                   string   `json:"cwd"`
+	AdditionalDirectories []string `json:"additionalDirectories,omitempty"`
+	SessionID             string   `json:"sessionId,omitempty"`
+}
+
+// SessionOptionsResult is the result of session/options: the
+// configOptions and modes the addressed (or to-be-created) session
+// advertises, matching what session/new or session/load would return
+// for the same session.
+type SessionOptionsResult struct {
+	ConfigOptions []SessionConfigOption `json:"configOptions,omitempty"`
+	Modes         *SessionModeState     `json:"modes,omitempty"`
 }
 
 // SessionTargetParams are the params of session/close and session/delete:
@@ -333,6 +381,11 @@ const (
 	// iteration limit) rather than choosing to finish. Clients use it to
 	// offer a continuation instead of treating the turn as complete.
 	StopMaxTurnRequests = "max_turn_requests"
+	// StopMaxTokens reports that the turn ended because the provider cut
+	// the response at its output-token budget (finish reason "length")
+	// rather than the agent choosing to finish. Clients use it to offer a
+	// retry with a higher budget.
+	StopMaxTokens = "max_tokens"
 )
 
 // === session/update notifications ===
@@ -349,6 +402,7 @@ const (
 	UpdateSessionInfo       = "session_info_update"
 	UpdateAvailableCommands = "available_commands_update"
 	UpdateConfigOption      = "config_option_update"
+	UpdateCurrentMode       = "current_mode_update"
 
 	UpdateCompaction             = "compaction_update"
 	UpdateCompactionSummaryChunk = "compaction_summary_chunk"
@@ -607,6 +661,16 @@ type SetModeParams struct {
 type ConfigOptionUpdate struct {
 	SessionUpdate string                `json:"sessionUpdate"`
 	ConfigOptions []SessionConfigOption `json:"configOptions"`
+}
+
+// CurrentModeUpdate is the spec's current_mode_update session-update
+// variant: the session's mode changed (session/set_mode or the mode
+// config option). Emitted alongside config_option_update whenever the
+// mode axis moves, so mode-aware clients (Zed's Plan/Build pill) and
+// picker clients stay in sync from the same switch.
+type CurrentModeUpdate struct {
+	SessionUpdate string `json:"sessionUpdate"`
+	CurrentModeID string `json:"currentModeId"`
 }
 
 // ACP session mode ids. Build is the default; plan narrows the tool surface.

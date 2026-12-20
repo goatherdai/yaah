@@ -383,13 +383,14 @@ func TestServer_sessionCloseCancelsInFlightAndFrees(t *testing.T) {
 		t.Fatalf("session closed %d time(s), want 1", n)
 	}
 
-	// The session was freed; the id is not closable again.
+	// The session was freed; the id is not closable again — the spec's
+	// resource-not-found code, not invalid params.
 	if err := h.send("session/close", 5, fmt.Sprintf(`{"sessionId":%q}`, sid)); err != nil {
 		t.Fatal(err)
 	}
 	msg := h.recv(t)
-	if msg.Error == nil || msg.Error.Code != jsonrpc.CodeInvalidParams {
-		t.Fatalf("expected invalid params closing a retired session, got %+v", msg)
+	if msg.Error == nil || msg.Error.Code != codeResourceNotFound {
+		t.Fatalf("expected resource-not-found closing a retired session, got %+v", msg)
 	}
 }
 
@@ -588,5 +589,371 @@ func TestReplayableSyntheticCarrierNeedsToolCalls(t *testing.T) {
 				t.Errorf("replayable() = (%q, %q), want (%q, %q)", kind, text, tc.wantKind, tc.wantText)
 			}
 		})
+	}
+}
+
+// assertModes pins the spec's modes block: present, with a current id
+// that names one of the available modes and the build/plan vocabulary
+// with human-readable names.
+func assertModes(t *testing.T, modes *SessionModeState, current string) {
+	t.Helper()
+	if modes == nil {
+		t.Fatal("modes block is absent")
+	}
+	if modes.CurrentModeID != current {
+		t.Fatalf("modes.currentModeId = %q, want %q", modes.CurrentModeID, current)
+	}
+	ids := make(map[string]string, len(modes.AvailableModes))
+	for _, m := range modes.AvailableModes {
+		if m.ID == "" || m.Name == "" {
+			t.Fatalf("available mode %+v lacks id or name", m)
+		}
+		ids[m.ID] = m.Name
+	}
+	if _, ok := ids[current]; !ok {
+		t.Fatalf("currentModeId %q is not one of availableModes %v", current, ids)
+	}
+	if _, ok := ids[SessionModeBuild]; !ok {
+		t.Fatalf("availableModes %v lacks the build mode", ids)
+	}
+	if _, ok := ids[SessionModePlan]; !ok {
+		t.Fatalf("availableModes %v lacks the plan mode", ids)
+	}
+}
+
+// TestServer_modesAcrossSessionLifecycle pins the SessionModeState
+// advertisement: session/new, session/load, and session/resume all
+// carry the modes block with the session's current mode, so a
+// mode-aware client (Zed's Plan/Build pill) can render and switch.
+func TestServer_modesAcrossSessionLifecycle(t *testing.T) {
+	t.Run("new, load, and resume advertise modes", func(t *testing.T) {
+		h := newACPHarness(t, &fakeSession{id: "sess-test"})
+		initialize(t, h)
+		cwd, _ := json.Marshal(h.cwd)
+		if err := h.send("session/new", 2, fmt.Sprintf(`{"cwd":%s,"mcpServers":[]}`, cwd)); err != nil {
+			t.Fatal(err)
+		}
+		created := h.recv(t)
+		var newResult SessionNewResult
+		if err := json.Unmarshal(created.Result, &newResult); err != nil {
+			t.Fatalf("session/new result: %v", err)
+		}
+		assertModes(t, newResult.Modes, SessionModeBuild)
+
+		if err := h.send("session/load", 3, loadParams(t, h, newResult.SessionID)); err != nil {
+			t.Fatal(err)
+		}
+		loaded := h.recv(t)
+		var loadResult SessionLoadResult
+		if err := json.Unmarshal(loaded.Result, &loadResult); err != nil {
+			t.Fatalf("session/load result: %v", err)
+		}
+		assertModes(t, loadResult.Modes, SessionModeBuild)
+
+		if err := h.send("session/resume", 4, loadParams(t, h, newResult.SessionID)); err != nil {
+			t.Fatal(err)
+		}
+		resumed := h.recv(t)
+		var resumeResult SessionResumeResult
+		if err := json.Unmarshal(resumed.Result, &resumeResult); err != nil {
+			t.Fatalf("session/resume result: %v", err)
+		}
+		assertModes(t, resumeResult.Modes, SessionModeBuild)
+	})
+
+	t.Run("load after set_mode reports the switched mode", func(t *testing.T) {
+		sess := &fakeSession{id: "sess-test"}
+		h := newACPHarness(t, sess)
+		initialize(t, h)
+		sid := newSession(t, h)
+		if err := h.send("session/set_mode", 3, fmt.Sprintf(`{"sessionId":%q,"modeId":"plan"}`, sid)); err != nil {
+			t.Fatal(err)
+		}
+		h.recv(t) // current_mode_update
+		h.recv(t) // config_option_update
+		if ack := h.recv(t); ack.Error != nil {
+			t.Fatalf("set_mode error: %+v", ack.Error)
+		}
+
+		if err := h.send("session/load", 4, loadParams(t, h, sid)); err != nil {
+			t.Fatal(err)
+		}
+		loaded := h.recv(t)
+		var loadResult SessionLoadResult
+		if err := json.Unmarshal(loaded.Result, &loadResult); err != nil {
+			t.Fatalf("session/load result: %v", err)
+		}
+		assertModes(t, loadResult.Modes, SessionModePlan)
+	})
+}
+
+// TestServer_sessionOptions pins session/options
+// (sessionCapabilities.options): the pre-session preview returns the
+// same configOptions and modes session/new would advertise, a live
+// sessionId answers from the session's current state without a factory
+// build, an unknown persisted id is resource-not-found, and
+// additionalDirectories are refused rather than silently ignored.
+func TestServer_sessionOptions(t *testing.T) {
+	optionsParams := func(h *acpHarness, sessionId string) string {
+		cwd, _ := json.Marshal(h.cwd)
+		if sessionId == "" {
+			return fmt.Sprintf(`{"cwd":%s}`, cwd)
+		}
+		return fmt.Sprintf(`{"cwd":%s,"sessionId":%q}`, cwd, sessionId)
+	}
+
+	t.Run("initialize advertises the options capability", func(t *testing.T) {
+		h := newACPHarness(t, nil)
+		if err := h.send("initialize", 1, `{"protocolVersion":1,"clientCapabilities":{}}`); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if !strings.Contains(string(msg.Result), `"options":{}`) {
+			t.Fatalf("initialize result lacks sessionCapabilities.options: %s", msg.Result)
+		}
+	})
+
+	t.Run("fresh preview equals what session/new advertises", func(t *testing.T) {
+		sess := &fakeSession{id: "sess-test"}
+		h := newACPHarness(t, sess)
+		initialize(t, h)
+		sid := newSession(t, h)
+		if sid != "sess-test" {
+			t.Fatalf("session id = %q", sid)
+		}
+
+		if err := h.send("session/options", 3, optionsParams(h, "")); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error != nil {
+			t.Fatalf("session/options error: %+v", msg.Error)
+		}
+		var preview SessionOptionsResult
+		if err := json.Unmarshal(msg.Result, &preview); err != nil {
+			t.Fatalf("session/options result: %v", err)
+		}
+		assertModes(t, preview.Modes, SessionModeBuild)
+		assertModeConfigOption(t, preview.ConfigOptions, SessionModeBuild)
+	})
+
+	t.Run("live session answers without a factory build", func(t *testing.T) {
+		sess := &fakeSession{id: "sess-test"}
+		h := newACPHarness(t, sess)
+		initialize(t, h)
+		sid := newSession(t, h)
+		before := len(h.resumes())
+
+		if err := h.send("session/options", 3, optionsParams(h, sid)); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error != nil {
+			t.Fatalf("session/options error: %+v", msg.Error)
+		}
+		var preview SessionOptionsResult
+		if err := json.Unmarshal(msg.Result, &preview); err != nil {
+			t.Fatalf("session/options result: %v", err)
+		}
+		assertModes(t, preview.Modes, SessionModeBuild)
+		if after := len(h.resumes()); after != before {
+			t.Fatalf("session/options built a session for a live id: %d -> %d factory calls", before, after)
+		}
+	})
+
+	t.Run("unknown persisted id is resource-not-found", func(t *testing.T) {
+		h := newACPHarnessFactory(t, func(resumeID string) (Session, error) {
+			return nil, fmt.Errorf("%w: session %s is not in the store", ErrNoSession, resumeID)
+		})
+		initialize(t, h)
+		if err := h.send("session/options", 3, optionsParams(h, "sess-foreign")); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error == nil || msg.Error.Code != codeResourceNotFound {
+			t.Fatalf("session/options on unknown id = %+v, want code %d", msg, codeResourceNotFound)
+		}
+		if strings.Contains(msg.Error.Message, "store") {
+			t.Fatalf("error message leaks factory text: %q", msg.Error.Message)
+		}
+	})
+
+	t.Run("additionalDirectories are refused, not ignored", func(t *testing.T) {
+		h := newACPHarness(t, nil)
+		initialize(t, h)
+		cwd, _ := json.Marshal(h.cwd)
+		if err := h.send("session/options", 3, fmt.Sprintf(`{"cwd":%s,"additionalDirectories":["/tmp"]}`, cwd)); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error == nil || msg.Error.Code != jsonrpc.CodeInvalidParams {
+			t.Fatalf("session/options with additionalDirectories = %+v, want invalid params", msg)
+		}
+	})
+}
+
+// TestServer_unknownSessionIsResourceNotFound pins the error-code fix:
+// every method that addresses a live session id answers the spec's
+// resource-not-found code (-32002) for an id this server never created,
+// with a clean message — never the wrapped store or factory text.
+func TestServer_unknownSessionIsResourceNotFound(t *testing.T) {
+	cases := []struct {
+		method string
+		params string
+	}{
+		{"session/prompt", `{"sessionId":"sess-ghost","prompt":[{"type":"text","text":"hi"}]}`},
+		{"session/set_mode", `{"sessionId":"sess-ghost","modeId":"plan"}`},
+		{"session/set_agent", `{"sessionId":"sess-ghost","agent":"build"}`},
+		{"session/set_config_option", `{"sessionId":"sess-ghost","configId":"mode","value":"plan"}`},
+		{"session/close", `{"sessionId":"sess-ghost"}`},
+		{"session/compact", `{"sessionId":"sess-ghost"}`},
+		{"session/steer", `{"sessionId":"sess-ghost","text":"turn left"}`},
+		{"session/followup", `{"sessionId":"sess-ghost","text":"then right"}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.method, func(t *testing.T) {
+			h := newACPHarness(t, nil)
+			initialize(t, h)
+			if err := h.send(tc.method, 9, tc.params); err != nil {
+				t.Fatal(err)
+			}
+			msg := h.recv(t)
+			if msg.Error == nil || msg.Error.Code != codeResourceNotFound {
+				t.Fatalf("%s on unknown session = %+v, want code %d", tc.method, msg, codeResourceNotFound)
+			}
+			for _, leak := range []string{"sql:", "sess-ghost is not"} {
+				if strings.Contains(msg.Error.Message, leak) {
+					t.Fatalf("%s error message leaks internals: %q", tc.method, msg.Error.Message)
+				}
+			}
+		})
+	}
+}
+
+// TestServer_loadResumeUnknownSessionIsResourceNotFound pins the
+// build-failure classification: session/load and session/resume naming
+// an id the store never issued answer resource-not-found with a clean
+// message, while a non-sentinel build failure keeps the invalid-params
+// answer it always had.
+func TestServer_loadResumeUnknownSessionIsResourceNotFound(t *testing.T) {
+	t.Run("sentinel-wrapped factory failure", func(t *testing.T) {
+		h := newACPHarnessFactory(t, func(resumeID string) (Session, error) {
+			return nil, fmt.Errorf("%w: raw store detail that must not leak", ErrNoSession)
+		})
+		initialize(t, h)
+		for _, method := range []string{"session/load", "session/resume"} {
+			if err := h.send(method, 3, loadParams(t, h, "sess-foreign")); err != nil {
+				t.Fatal(err)
+			}
+			msg := h.recv(t)
+			if msg.Error == nil || msg.Error.Code != codeResourceNotFound {
+				t.Fatalf("%s = %+v, want code %d", method, msg, codeResourceNotFound)
+			}
+			if strings.Contains(msg.Error.Message, "raw store detail") {
+				t.Fatalf("%s leaked factory text: %q", method, msg.Error.Message)
+			}
+		}
+	})
+
+	t.Run("other build failures stay invalid params", func(t *testing.T) {
+		h := newACPHarnessFactory(t, func(resumeID string) (Session, error) {
+			return nil, fmt.Errorf("session factory exploded")
+		})
+		initialize(t, h)
+		if err := h.send("session/load", 3, loadParams(t, h, "sess-any")); err != nil {
+			t.Fatal(err)
+		}
+		msg := h.recv(t)
+		if msg.Error == nil || msg.Error.Code != jsonrpc.CodeInvalidParams {
+			t.Fatalf("session/load = %+v, want invalid params", msg)
+		}
+	})
+}
+
+// TestServer_replayToolCallStatuses pins the replay status projection:
+// the initial replayed tool_call carries the status its persisted
+// result settled on (completed, failed, cancelled), and a call with no
+// result row — interrupted before it settled — replays as in_progress
+// instead of hard-coded completed.
+func TestServer_replayToolCallStatuses(t *testing.T) {
+	sess := &fakeSession{
+		id: "sess-replay",
+		history: []types.Message{
+			{Role: "user", Content: "run things"},
+			{Role: "assistant", ToolCalls: []types.ToolCall{
+				{ID: "call-ok", Type: "function", Function: types.ToolCallFn{Name: "read", Arguments: `{}`}},
+				{ID: "call-err", Type: "function", Function: types.ToolCallFn{Name: "bash", Arguments: `{}`}},
+				{ID: "call-cancel", Type: "function", Function: types.ToolCallFn{Name: "edit", Arguments: `{}`}},
+				{ID: "call-none", Type: "function", Function: types.ToolCallFn{Name: "grep", Arguments: `{}`}},
+			}},
+			{Role: "tool", ToolCallID: "call-ok", Content: "file text", Outcome: types.ToolOutcomeOK},
+			{Role: "tool", ToolCallID: "call-err", Content: "boom", Outcome: types.ToolOutcomeError},
+			{Role: "tool", ToolCallID: "call-cancel", Content: "never ran", Outcome: types.ToolOutcomeCancelled},
+		},
+	}
+	h := newACPHarness(t, sess)
+	initialize(t, h)
+	if err := h.send("session/load", 3, loadParams(t, h, "sess-replay")); err != nil {
+		t.Fatal(err)
+	}
+
+	calls := map[string]ToolCallUpdate{}
+	updates := map[string]ToolCallUpdate{}
+	for {
+		msg := h.recv(t)
+		if msg.Method != "session/update" {
+			if msg.Error != nil {
+				t.Fatalf("session/load error: %+v", msg.Error)
+			}
+			break
+		}
+		var kind struct {
+			Update struct {
+				SessionUpdate string `json:"sessionUpdate"`
+			} `json:"update"`
+		}
+		if err := json.Unmarshal(msg.Params, &kind); err != nil {
+			t.Fatalf("update params: %v", err)
+		}
+		if kind.Update.SessionUpdate != UpdateToolCall && kind.Update.SessionUpdate != UpdateToolCallUpdate {
+			continue
+		}
+		var envelope struct {
+			Update ToolCallUpdate `json:"update"`
+		}
+		if err := json.Unmarshal(msg.Params, &envelope); err != nil {
+			t.Fatalf("update params: %v", err)
+		}
+		switch envelope.Update.SessionUpdate {
+		case UpdateToolCall:
+			calls[envelope.Update.ToolCallID] = envelope.Update
+		case UpdateToolCallUpdate:
+			updates[envelope.Update.ToolCallID] = envelope.Update
+		}
+	}
+
+	want := map[string]string{
+		"call-ok":     StatusCompleted,
+		"call-err":    StatusFailed,
+		"call-cancel": StatusCancelled,
+		"call-none":   StatusInProgress,
+	}
+	for id, status := range want {
+		call, ok := calls[id]
+		if !ok {
+			t.Fatalf("no replayed tool_call for %s", id)
+		}
+		if call.Status != status {
+			t.Errorf("tool_call %s status = %q, want %q", id, call.Status, status)
+		}
+	}
+	// Only calls with a persisted result row get the follow-up update.
+	for _, id := range []string{"call-ok", "call-err", "call-cancel"} {
+		if _, ok := updates[id]; !ok {
+			t.Errorf("no tool_call_update replayed for %s", id)
+		}
+	}
+	if _, ok := updates["call-none"]; ok {
+		t.Errorf("call-none has no result row but replayed a tool_call_update")
 	}
 }

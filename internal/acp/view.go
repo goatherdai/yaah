@@ -577,6 +577,16 @@ func (v *ViewWithWrite) EnableEscalations(next func() string) {
 	v.av.EnableEscalations(next)
 }
 
+// AcceptsEventsBetweenRuns reports whether the view is safe to receive
+// agent events outside a prompt turn. Every write goes through the
+// connection's mutex-serialized writer, so a between-run event (a
+// background job completing, a watch firing, the startup persona
+// announcement) is delivered directly instead of buffered for a run
+// that may never come.
+func (v *ViewWithWrite) AcceptsEventsBetweenRuns() bool {
+	return true
+}
+
 // Announce marks a tool call as created by a permission request.
 func (v *ViewWithWrite) Announce(callID string) {
 	v.av.Announce(callID)

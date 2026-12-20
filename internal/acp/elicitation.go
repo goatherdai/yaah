@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/tools"
 )
 
@@ -179,6 +180,85 @@ func chosenLabels(content json.RawMessage, multiple bool) []string {
 
 func capsAdvertiseElicitation(caps *ClientCaps) bool {
 	return caps != nil && caps.Elicitation != nil && bool(caps.Elicitation.Form)
+}
+
+// The max-iteration continue dialog's options (ACP-19): the same two
+// choices the TUI modal offers, routed through the shared form schema.
+const (
+	continueOption = "Continue"
+	stopOption     = "Stop"
+)
+
+// elicitContinue routes the max-iteration continue ask (control.Continue,
+// ACP-19) through elicitation/create when the client advertises
+// elicitation.form. asked reports whether the request went out; the
+// decision is delivered to m.AnswerCh from a goroutine so the ctrl
+// forwarder never blocks on the client. When asked is false the caller
+// applies the documented fallback: the notice chunk plus AutoContinue.
+//
+// The dialog mirrors the TUI modal's wording. Every outcome that is not an
+// explicit Continue answers stop — decline, cancel, timeout, and an
+// unparseable result — because continuing spends another round of budget on
+// a run nobody confirmed (yaah-3p8y). m.Done closes when the asker stops
+// waiting; it cancels the pending request so the dialog cannot park the
+// connection's answer window past the ask.
+func (s *Server) elicitContinue(st *sessionState, m *control.Continue) bool {
+	s.mu.Lock()
+	c := s.conn
+	caps := s.clientCaps
+	runCtx := st.prunCtx
+	s.mu.Unlock()
+	if c == nil || !capsAdvertiseElicitation(caps) || m.AnswerCh == nil {
+		return false
+	}
+	if runCtx == nil {
+		runCtx = context.Background()
+	}
+	question := fmt.Sprintf("The agent reached the iteration limit (%d). Continue?", m.MaxIter)
+	schema := elicitationFormSchema(question, false, []tools.QuestionOption{
+		{Label: continueOption, Description: "run another round of turns"},
+		{Label: stopOption, Description: "end the turn here"},
+	})
+
+	askCtx, cancel := context.WithCancel(runCtx)
+	go func() {
+		defer cancel()
+		// The asker stops waiting on Done (its own timeout, or the turn
+		// ending): abandon the client request with it.
+		if m.Done != nil {
+			go func() {
+				select {
+				case <-m.Done:
+					cancel()
+				case <-askCtx.Done():
+				}
+			}()
+		}
+		cont := false
+		resp, outcome, err := s.requestClient(askCtx, c, "elicitation/create", ElicitationParams{
+			Message:         question,
+			Mode:            ElicitationModeForm,
+			SessionID:       st.id,
+			RequestedSchema: schema,
+		}, clientRequestOptions{Timeout: s.answerTimeout()})
+		if err == nil && outcome == clientAnswered && resp.err == nil {
+			var out ElicitationResult
+			if json.Unmarshal(resp.result, &out) == nil && out.Action == ElicitationAccept {
+				labels := chosenLabels(out.Content, false)
+				cont = len(labels) == 1 && labels[0] == continueOption
+			}
+		}
+		if !cont {
+			s.logf("continue elicitation for session %s: not continuing", st.id)
+		}
+		// Non-blocking: AskContinue buffers cap 1 and stops reading once
+		// Done closes, so a late decision must not block.
+		select {
+		case m.AnswerCh <- cont:
+		default:
+		}
+	}()
+	return true
 }
 
 func orEmpty(v, fallback string) string {

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	agentcontext "github.com/goatherdai/yaah/internal/agent/context"
@@ -116,7 +117,11 @@ func resolveMCPCommand(command, cwd string) (string, error) {
 // its persisted conversation id. expectedID, when non-empty, pins the
 // id the factory must resume; a mismatch closes the half-built session
 // instead of exposing it under an id the client never negotiated.
-func (s *Server) buildSession(opts BuildOptions, expectedID string) (*sessionState, error) {
+// sendUpdate, when non-nil, wires the session-lifetime control channel
+// and event view before Start() (see installSessionSurfaces); a nil
+// sendUpdate (tests driving buildSession directly) leaves the session
+// without between-run surfaces, exactly as before.
+func (s *Server) buildSession(opts BuildOptions, expectedID string, sendUpdate updateSender) (*sessionState, error) {
 	sess, err := s.newSession(opts)
 	if err != nil {
 		return nil, err
@@ -146,6 +151,9 @@ func (s *Server) buildSession(opts BuildOptions, expectedID string) (*sessionSta
 		sess.Close()
 		return nil, err
 	}
+	if sendUpdate != nil {
+		s.installSessionSurfaces(st, sendUpdate)
+	}
 	s.mu.Lock()
 	if _, exists := s.sessions[id]; exists {
 		s.mu.Unlock()
@@ -155,18 +163,61 @@ func (s *Server) buildSession(opts BuildOptions, expectedID string) (*sessionSta
 	s.sessions[id] = st
 	s.mu.Unlock()
 	s.installQuestionHandler(st)
+	// Start last (ACP-12): it rehydrates background jobs and re-arms
+	// watches, and those notifications must find the view, the control
+	// forwarder and the wake handler already installed.
+	sess.Start()
 	s.logf("agent session built: %s (cwd %s)", id, opts.Cwd)
 	return st, nil
 }
 
+// installSessionSurfaces wires the session-lifetime control channel and
+// event view (ACP-11, ACP-13): one forwarder per session, living until
+// teardown cancels its context. Idle-time producers (manual compaction,
+// role reload) report in-band, and between-run events (startup persona,
+// background jobs, watches) stream to the client instead of being
+// buffered for a prompt that may never come. Each prompt swaps both
+// surfaces for its own turn and restores them when the turn ends.
+func (s *Server) installSessionSurfaces(st *sessionState, sendUpdate updateSender) {
+	s.mu.Lock()
+	caps := s.clientCaps
+	s.mu.Unlock()
+	view := NewViewWithWrite(sendUpdate, st.id)
+	view.EnableEscalations(func() string {
+		return "escalation-" + strconv.FormatInt(st.escalationSeq.Add(1), 10)
+	})
+	if capsSupportsCompaction(caps) {
+		view.EnableCompaction(func() string {
+			return "cmp-" + strconv.FormatInt(st.compactionSeq.Add(1), 10)
+		})
+	}
+	ctrlCh := make(chan control.Msg, 64)
+	baseCtx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	st.baseCtrl = ctrlCh
+	st.baseView = view
+	st.baseCancel = cancel
+	go s.forwardCtrl(baseCtx, ctrlCh, st, sendUpdate, nil, done)
+	st.sess.SetCtrlCh(ctrlCh)
+	st.sess.SetView(view)
+}
+
 // refreshAvailableCommands discovers the session's command palette and emits
 // it as available_commands_update. It is called after new/load/resume so a
-// client can build its picker without a separate request.
+// client can build its picker without a separate request. The reserved
+// built-in commands come first; discovered skills follow, and a skill named
+// like a built-in is skipped — the built-in's behavior is not overridable.
 func (s *Server) refreshAvailableCommands(st *sessionState, sendUpdate updateSender) {
 	if s.AvailableCommands == nil || st == nil || sendUpdate == nil {
 		return
 	}
-	commands := s.AvailableCommands(st.cwd)
+	commands := builtinCommandsFor()
+	for _, command := range s.AvailableCommands(st.cwd) {
+		if builtinCommandNames[command.Name] {
+			continue
+		}
+		commands = append(commands, command)
+	}
 	st.commands = commands
 	if len(commands) == 0 {
 		return
@@ -200,7 +251,7 @@ func (s *Server) handleSessionNew(ctx context.Context, msg jsonrpc.Message, send
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
 		return
 	}
-	st, err := s.buildSession(BuildOptions{Cwd: cwd, MCPServers: mcpRefs}, "")
+	st, err := s.buildSession(BuildOptions{Cwd: cwd, MCPServers: mcpRefs}, "", sendUpdate)
 	if err != nil {
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, "create session: "+err.Error())
 		return
@@ -208,6 +259,7 @@ func (s *Server) handleSessionNew(ctx context.Context, msg jsonrpc.Message, send
 	respOK(msg.ID, SessionNewResult{
 		SessionID:     st.id,
 		ConfigOptions: sessionConfigOptions(s.modelCatalog(ctx), st.sess),
+		Modes:         sessionModeState(st.sess),
 		Meta:          sessionMetaOf(st),
 	})
 	s.refreshAvailableCommands(st, sendUpdate)
@@ -285,13 +337,21 @@ func (s *Server) replayConversation(st *sessionState, sendUpdate updateSender) {
 			}
 			name := call.Function.Name
 			title := name
+			// The initial row carries the status the persisted result
+			// settles on (failed/cancelled calls replay honestly, not
+			// as completed); a call with no result row was interrupted
+			// before it settled and replays as in_progress.
+			status := StatusInProgress
+			if result, ok := toolResults[call.ID]; ok {
+				status = replayToolStatus(result)
+			}
 			update := ToolCallUpdate{
 				SessionUpdate: UpdateToolCall,
 				ToolCallID:    call.ID,
 				Title:         title,
 				Name:          name,
 				Kind:          toolKind(name),
-				Status:        StatusCompleted,
+				Status:        status,
 			}
 			if json.Valid([]byte(call.Function.Arguments)) {
 				update.RawInput = json.RawMessage(call.Function.Arguments)
@@ -307,16 +367,23 @@ func (s *Server) replayConversation(st *sessionState, sendUpdate updateSender) {
 	s.logf("session/load: %s replayed %d update(s)", st.id, replayed)
 }
 
+// replayToolStatus projects a persisted tool result row's outcome onto
+// the tool-call status the replay's initial row carries.
+func replayToolStatus(result types.Message) string {
+	switch result.Outcome {
+	case types.ToolOutcomeError:
+		return StatusFailed
+	case types.ToolOutcomeCancelled:
+		return StatusCancelled
+	default:
+		return StatusCompleted
+	}
+}
+
 // replayToolResult builds the tool_call_update carrying a persisted tool
 // result row, mirroring the live view's content/diff/status shape.
 func replayToolResult(name string, call types.ToolCall, result types.Message) ToolCallUpdate {
-	status := StatusCompleted
-	switch result.Outcome {
-	case types.ToolOutcomeError:
-		status = StatusFailed
-	case types.ToolOutcomeCancelled:
-		status = StatusCancelled
-	}
+	status := replayToolStatus(result)
 	update := ToolCallUpdate{
 		SessionUpdate: UpdateToolCallUpdate,
 		ToolCallID:    call.ID,
@@ -390,6 +457,7 @@ func (s *Server) handleSessionLoad(
 		s.replayConversation(st, sendUpdate)
 		respOK(msg.ID, SessionLoadResult{
 			ConfigOptions: s.loadConfigOptions(ctx, st),
+			Modes:         sessionModeState(st.sess),
 			Meta:          sessionMetaOf(st),
 		})
 		s.refreshAvailableCommands(st, sendUpdate)
@@ -400,14 +468,15 @@ func (s *Server) handleSessionLoad(
 		ResumeID:   p.SessionID,
 		Cwd:        cwd,
 		MCPServers: mcpRefs,
-	}, p.SessionID)
+	}, p.SessionID, sendUpdate)
 	if err != nil {
-		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+		s.respResumeErr(msg, err, respErr)
 		return
 	}
 	s.replayConversation(st, sendUpdate)
 	respOK(msg.ID, SessionLoadResult{
 		ConfigOptions: s.loadConfigOptions(ctx, st),
+		Modes:         sessionModeState(st.sess),
 		Meta:          sessionMetaOf(st),
 	})
 	s.refreshAvailableCommands(st, sendUpdate)
@@ -491,7 +560,7 @@ func sameDir(a, b string) bool {
 // advertised only when this server instance was wired for it, so a
 // client never calls a method the server cannot execute.
 func (s *Server) capabilities() AgentCaps {
-	sc := &SessionCaps{Resume: &SessionResumeCaps{}, Close: &SessionCloseCaps{}}
+	sc := &SessionCaps{Resume: &SessionResumeCaps{}, Close: &SessionCloseCaps{}, Options: &SessionOptionsCaps{}}
 	if s.ListSessions != nil {
 		sc.List = &SessionListCaps{}
 	}
@@ -515,6 +584,7 @@ func (s *Server) capabilities() AgentCaps {
 					"session/compact",
 					"session/steer",
 					"session/followup",
+					"session/mcp",
 				},
 			},
 		},
@@ -637,7 +707,11 @@ func (s *Server) handleSessionResume(
 				fmt.Sprintf("session %q was created with cwd %q, requested %q", st.id, st.cwd, cwd))
 			return
 		}
-		respOK(msg.ID, SessionResumeResult{ConfigOptions: s.loadConfigOptions(ctx, st), Persona: st.sess.PersonaName()})
+		respOK(msg.ID, SessionResumeResult{
+			ConfigOptions: s.loadConfigOptions(ctx, st),
+			Modes:         sessionModeState(st.sess),
+			Persona:       st.sess.PersonaName(),
+		})
 		s.refreshAvailableCommands(st, sendUpdate)
 		return
 	}
@@ -646,37 +720,145 @@ func (s *Server) handleSessionResume(
 		ResumeID:   p.SessionID,
 		Cwd:        cwd,
 		MCPServers: mcpRefs,
-	}, p.SessionID)
+	}, p.SessionID, sendUpdate)
+	if err != nil {
+		s.respResumeErr(msg, err, respErr)
+		return
+	}
+	respOK(msg.ID, SessionResumeResult{
+		ConfigOptions: s.loadConfigOptions(ctx, st),
+		Modes:         sessionModeState(st.sess),
+	})
+	s.refreshAvailableCommands(st, sendUpdate)
+}
+
+// respResumeErr classifies a failed session build for session/load and
+// session/resume: an id the store never issued is the spec's
+// resource-not-found code with a clean message (never the wrapped store
+// error text), while any other build failure keeps the invalid-params
+// answer it always had.
+func (s *Server) respResumeErr(msg jsonrpc.Message, err error, respErr func(id json.RawMessage, code int, message string)) {
+	if errors.Is(err, ErrNoSession) {
+		respErr(msg.ID, codeResourceNotFound, "unknown session id (no persisted conversation with this id)")
+		return
+	}
+	respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+}
+
+// handleSessionOptions implements session/options
+// (sessionCapabilities.options): the configOptions and modes a session
+// would start with, without creating one, so a client can populate its
+// new-session screen before the first prompt. With sessionId it
+// previews restoring that persisted conversation (live or persisted —
+// a live one answers from its current state); without it, it previews
+// a fresh session in the given cwd.
+//
+// The values must equal what session/new or session/load would
+// advertise, so a fresh or persisted preview is computed the only
+// honest way available: build the underlying session, read its
+// selector state, then tear it down. A fresh preview also deletes the
+// conversation row the build persisted (when the delete callback is
+// wired) so the picker leaves no residue in session/list; a persisted
+// preview keeps the row, exactly like a failed load would.
+func (s *Server) handleSessionOptions(
+	ctx context.Context,
+	msg jsonrpc.Message,
+	respOK func(id json.RawMessage, result any),
+	respErr func(id json.RawMessage, code int, message string),
+) {
+	var p SessionOptionsParams
+	if len(msg.Params) > 0 {
+		if err := json.Unmarshal(msg.Params, &p); err != nil {
+			respErr(msg.ID, jsonrpc.CodeInvalidParams, "invalid params: "+err.Error())
+			return
+		}
+	}
+	cwd, err := canonicalCwd(p.Cwd)
 	if err != nil {
 		respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
 		return
 	}
-	respOK(msg.ID, SessionResumeResult{ConfigOptions: s.loadConfigOptions(ctx, st)})
-	s.refreshAvailableCommands(st, sendUpdate)
+	if len(p.AdditionalDirectories) > 0 {
+		respErr(msg.ID, jsonrpc.CodeInvalidParams, "additionalDirectories are not supported by this agent")
+		return
+	}
+
+	// A live session answers from its current state without a build.
+	if p.SessionID != "" {
+		s.mu.Lock()
+		st, live := s.sessions[p.SessionID]
+		s.mu.Unlock()
+		if live {
+			respOK(msg.ID, SessionOptionsResult{
+				ConfigOptions: sessionConfigOptions(s.modelCatalog(ctx), st.sess),
+				Modes:         sessionModeState(st.sess),
+			})
+			return
+		}
+	}
+
+	sess, err := s.newSession(BuildOptions{
+		ResumeID: p.SessionID,
+		Cwd:      cwd,
+	})
+	if err != nil {
+		s.respResumeErr(msg, err, respErr)
+		return
+	}
+	result := SessionOptionsResult{
+		ConfigOptions: sessionConfigOptions(s.modelCatalog(ctx), sess),
+		Modes:         sessionModeState(sess),
+	}
+	id := sess.AgentSessionID()
+	sess.Close()
+	if p.SessionID == "" && s.DeleteSession != nil && id != "" {
+		// The preview persisted a fresh conversation row; remove it so
+		// the picker leaves nothing behind. A failure is logged, never
+		// fatal — the preview already answered honestly.
+		if err := s.DeleteSession(id); err != nil && !errors.Is(err, ErrNoSession) {
+			s.logf("session/options: delete preview session %s: %v", id, err)
+		}
+	}
+	respOK(msg.ID, result)
 }
 
 // retireSession is the shared teardown of session/close and session/
 // delete: cancel any in-flight turn exactly like session/cancel, join
-// the prompt goroutine (bounded — a wedged stdout write must not hang
-// the request), drop the session from the live set, and free the
-// underlying agent session. The dropped id stays resumable in a later
-// process; the conversation itself is persisted store data.
+// the prompt goroutine and any in-flight manual compaction (both
+// bounded — a wedged stdout write must not hang the request), stop the
+// session-lifetime control forwarder, drop the session from the live
+// set, and free the underlying agent session. The dropped id stays
+// resumable in a later process; the conversation itself is persisted
+// store data.
 func (s *Server) retireSession(st *sessionState) {
-	// Snapshot the run under the server lock: the prompt goroutine
-	// reassigns st.run (finished turns keep only the join handle) and
-	// reads must not race that write.
+	// Snapshot the run and compaction under the server lock: the prompt
+	// goroutine reassigns st.run and the compaction goroutine
+	// st.compact; reads must not race those writes.
 	s.mu.Lock()
 	run := st.run
+	compact := st.compact
+	cancelBase := st.baseCancel
 	s.mu.Unlock()
 	if run != nil {
 		// Cancel and join in one bounded step: a wedged stdout write must
 		// not hang the request.
 		joinwait.JoinBounded(run.cancel, run.done, stopRunJoinTimeout, s.logf)
 	}
+	if compact != nil {
+		// A compaction pass has no cancel — the engine bounds it by its
+		// own timeout — so teardown only joins, bounded like the run.
+		joinwait.JoinBounded(nil, compact.done, stopRunJoinTimeout, s.logf)
+	}
 	s.mu.Lock()
 	delete(s.sessions, st.id)
 	s.mu.Unlock()
 	st.sess.Close()
+	if cancelBase != nil {
+		// Stop the session-lifetime forwarder after Close: its Done
+		// sentinel lets it drain the queue first; the cancel covers a
+		// sentinel dropped on a full channel.
+		cancelBase()
+	}
 }
 
 // handleSessionClose implements session/close (sessionCapabilities.close):
@@ -703,7 +885,7 @@ func (s *Server) handleSessionClose(
 	st, ok := s.sessions[p.SessionID]
 	s.mu.Unlock()
 	if !ok {
-		respErr(msg.ID, jsonrpc.CodeInvalidParams, "unknown session id")
+		respErr(msg.ID, codeResourceNotFound, "unknown session id")
 		return
 	}
 	s.retireSession(st)
@@ -818,14 +1000,17 @@ func (s *Server) installQuestionHandler(st *sessionState) {
 }
 
 // ctrlChFor returns the control channel of the prompt currently running
-// in st, or nil.
+// in st, or the session-lifetime channel when the session is idle.
 func (s *Server) ctrlChFor(st *sessionState) chan<- control.Msg {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if st == nil {
 		return nil
 	}
-	return st.ctrl
+	if st.ctrl != nil {
+		return st.ctrl
+	}
+	return st.baseCtrl
 }
 
 // close tears every underlying session down with the server.

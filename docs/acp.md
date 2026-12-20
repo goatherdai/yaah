@@ -48,41 +48,64 @@ sub-agents, and prompts all resolve against it.
 
 | Method | Status | Notes |
 |---|---|---|
-| `initialize` | supported | advertises `agentCapabilities.loadSession: true`, `sessionCapabilities` for `resume`, `list`, `close`, `delete`, `workflowCapabilities.list` when a workflow-listing callback is wired (see [Workflows](#workflows-yaah-extension)), `_meta.yaah.extensions` listing the yaah extension methods (`session/compact`, `session/steer`, `session/followup`), and a static catalog of agent-typed `authMethods` (see [Authentication and credentials](#authentication-and-credentials)) |
+| `initialize` | supported | advertises `agentCapabilities.loadSession: true`, `sessionCapabilities` for `resume`, `list`, `close`, `delete`, `options`, `workflowCapabilities.list` when a workflow-listing callback is wired (see [Workflows](#workflows-yaah-extension)), `_meta.yaah.extensions` listing the yaah extension methods (`session/compact`, `session/steer`, `session/followup`, `session/mcp`), and a static catalog of agent-typed `authMethods` (see [Authentication and credentials](#authentication-and-credentials)) |
 | `authenticate` | supported | validates the named auth method and answers `{}`; no credential check, no network call |
 | `logout` | supported | removes all stored OAuth provider tokens; advertised only when wired (`agentCapabilities.auth.logout`) |
-| `session/new` | supported | requires the client's absolute cwd; every call creates a distinct session; advertises `configOptions` (the agent, mode and approval selectors, plus model when a catalog is wired) |
-| `session/load` | supported | resume + replay; re-advertises `configOptions` like `session/new`; see below |
+| `session/new` | supported | requires the client's absolute cwd; every call creates a distinct session; advertises `configOptions` (the agent, mode and approval selectors, plus model when a catalog is wired) and `modes` (the spec's `SessionModeState`) |
+| `session/load` | supported | resume + replay; re-advertises `configOptions` and `modes` like `session/new`; see below |
 | `session/resume` | supported | re-attach to a persisted session without replaying history |
 | `session/list` | supported | persisted sessions as `SessionInfo` pages (cwd filter, opaque cursor) |
 | `session/close` | supported | cancels in-flight work, frees the session; the id stays loadable in a later process |
 | `session/delete` | supported | removes the conversation from the store; unknown/deleted ids succeed silently |
 | `session/prompt` | supported | streams updates, then answers with a `stopReason` |
 | `session/cancel` | supported | notification; cancels the in-flight turn |
-| `session/set_mode` | supported | sets the mode axis: `plan` makes the session read-only, `build` full access; the persona is untouched (see [agents.md](./agents.md)); unknown ids are invalid params and the change is pushed as `config_option_update` |
+| `session/set_mode` | supported | sets the mode axis: `plan` makes the session read-only, `build` full access; the persona is untouched (see [agents.md](./agents.md)); unknown ids are invalid params and the change is pushed as `current_mode_update` + `config_option_update` |
 | `session/set_agent` | supported | switches the ADDRESSED session's persona: validates against the persona registry (a miss is invalid params) and answers the session's effective persona plus its read-only posture; effective at the next loop build |
-| `session/set_config_option` | supported | the three session axes — `configId: "agent"` (persona), `"mode"` (read-only/full), `"approval"` (`allow`/`ask`/`deny`) — and the model picker (`configId: "model"`); validates the value, applies it to subsequent turns, emits `config_option_update`, and echoes the recomputed `configOptions` set. A model pick persists with the session row, so a resume re-routes to it (parity W4); a persona switch supersedes the pick with the persona file's routing, after which a new pick can be made |
+| `session/set_config_option` | supported | the three session axes — `configId: "agent"` (persona), `"mode"` (read-only/full), `"approval"` (`allow`/`ask`/`deny`) — and the model picker (`configId: "model"`); validates the value, applies it to subsequent turns, emits `config_option_update` (plus `current_mode_update` when the mode axis moved), and echoes the recomputed `configOptions` set. A model pick persists with the session row, so a resume re-routes to it (parity W4); a persona switch supersedes the pick with the persona file's routing, after which a new pick can be made |
+| `session/options` | supported | pre-session preview (`sessionCapabilities.options`): the `configOptions` and `modes` a session would start with for a cwd, without creating one; with `sessionId`, what restoring that persisted session would yield. `additionalDirectories` are not supported yet and are rejected |
 | `session/update` | supported | variants below |
 | `session/request_permission` | supported | tool approvals delegated to the client; all four option kinds (`allow_once`/`allow_always`/`reject_once`/`reject_always`) are offered, and an always-decision is remembered for the rest of the session — an `allow_always` also persists project-scoped for later sessions, except for credential-shaped targets (see [Approvals and questions](#approvals-and-questions)) |
 | `workflow/list` | supported (yaah extension) | discovered workflow documents for a client's picker; advertised only when wired, and read-only by design — running one goes through the `workflow_run` tool (see [Workflows](#workflows-yaah-extension)) |
-| `session/compact` | supported (yaah extension) | triggers context compaction (the ACP counterpart of `:compact`); busy error while a turn is running |
+| `session/compact` | supported (yaah extension) | starts context compaction (the ACP counterpart of `:compact`) asynchronously — the response reports the start, progress and summary arrive as `session/update`, and dispatch keeps serving while the pass runs; busy error while a turn or another compaction is running |
 | `session/steer` | supported (yaah extension) | injects guidance into the running turn (`{sessionId, text}`); requires an in-flight turn (busy error otherwise) |
 | `session/followup` | supported (yaah extension) | queues a follow-up message for after the running turn (`{sessionId, text}`); requires an in-flight turn |
+| `session/mcp` | supported (yaah extension) | the session's MCP server status — `{sessionId}` in, `{servers: [{name, transport, command?, url?, connected, toolCount, error?}]}` out; the same facts the TUI info pane shows, so a client can render an MCP status surface without a prompt round-trip. `servers` is never null; an unknown session id answers `-32002` |
 
 `session/update` variants: `agent_message_chunk`, `agent_thought_chunk`,
 `tool_call`, `tool_call_update`, `plan`, `usage_update`,
-`available_commands_update`, and `user_message_chunk` (replay only, on
+`available_commands_update`, `config_option_update`,
+`current_mode_update` (emitted alongside `config_option_update` whenever
+the mode axis moves), and `user_message_chunk` (replay only, on
 `session/load`; `session/resume` re-attaches without any history replay). `usage_update` streams the
 context occupancy during the turn and once more at turn end with the
 engine's cumulative token tally, finish reason, and response model in
-its `_meta` (cumulative `cost` is omitted — no pricing source).
+its `_meta` (cumulative `cost` is omitted — no pricing source). A
+separate `usage_update` carries the session-cumulative agent/sub-agent
+split in `_meta` (`agent` = the orchestrator's own spend, `sub` = the
+sub-agent share, each with `promptTokens`/`completionTokens`/
+`cachedPromptTokens`/`totalTokens`, zero counts omitted); its
+`used`/`size` restate the last known occupancy, because those fields
+mean context occupancy, not spend.
 
 `stopReason` values: `end_turn` (the model finished), `max_turn_requests`
 (a request budget ended the turn — the soft `max_turns` cap stripped tools
-before the model finished, or `max_iterations` was exhausted), `cancelled`,
+before the model finished, or `max_iterations` was exhausted), `max_tokens`
+(the provider cut the response at its output-token budget — finish reason
+`length`; the client can offer a retry with a higher budget), `cancelled`,
 and `refusal` (the turn failed with an error). Clients should treat
 `max_turn_requests` as continuable: sending another `session/prompt`
 resumes with a fresh budget.
+
+Error codes beyond JSON-RPC's reserved set: ACP assigns `-32000`
+(authentication required) and `-32002` (resource not found — yaah answers
+it for every method that addresses a session id this server never issued,
+including `session/load`/`session/resume` naming an id the store never
+persisted). `-32003` is yaah's own server-defined code for the
+single-flight rule: a prompt and a compaction may not overlap on one
+session, so a second `session/prompt`, a `session/compact` while a turn
+runs, a prompt while a compaction runs, or a `session/load`/
+`session/resume` for a live id while its prompt runs is rejected busy
+with `-32003`; retry after the in-flight operation ends.
 
 `session_info_update` is sent when a session's title transitions from
 empty (the first user message that derives one). It carries `title` and
@@ -113,6 +136,19 @@ digest back as a prompt would duplicate it.
 `yaah/wake` is the ACP counterpart of the TUI/REPL/web idle turn. MCP serve
 has no client notification channel and keeps the queued-follow-up behaviour
 only.
+
+**Between-run events.** The session's event view and control stream live for
+the whole session, not just during a prompt turn: the startup persona
+announcement, background-job completions, watch fires, and idle operations
+(manual compaction, role reload) reach the client when they happen, instead
+of being buffered for a run that may never come. The writes share the
+connection's serialized writer, so ordering with prompt responses is safe.
+A manual compaction started while the session is idle reports through this
+stream: with the `session.compaction` capability it opens and closes one
+ID-addressed compaction card (the summary rides a
+`compaction_summary_chunk`; a pass that compacted nothing closes the card
+with the honest outcome note); without the capability it degrades to plain
+message chunks.
 
 ## Workflows (yaah extension)
 
@@ -155,25 +191,74 @@ call. A separate approval gate on `workflow_run` is not shipped yet (see
 [workflows.md](./workflows.md#in-session-surfaces)). `workflow/list` only
 names what is available; it never opens or executes a document.
 
-**Palette caveat.** `available_commands_update` carries skills only
-(`cmd/yaah/acp_cmd.go`), so a workflow spec never appears as a slash command.
-A client that wants a workflow picker reads `workflow/list` and then asks the
-agent to run the chosen name through `workflow_run`.
+**Palette caveat.** `available_commands_update` carries the built-in
+commands and discovered skills only (`internal/acp` merges the reserved
+catalog with the skills the factory discovers), so a workflow spec never
+appears as a slash command. A client that wants a workflow picker reads
+`workflow/list` and then asks the agent to run the chosen name through
+`workflow_run`.
+
+**Live progress: the `yaah/workflow_progress` notification.** While a
+workflow runs inside the session, each node/run transition is emitted as
+one id-less notification:
+
+```json
+{"jsonrpc":"2.0","method":"yaah/workflow_progress","params":{
+  "sessionId":"s1","nodePath":"build","state":"running","attempt":2
+}}
+```
+
+`state` is the small vocabulary a view renders directly (`started`
+run-level, `queued`, `running`, `succeeded`, `failed`, `skipped`,
+`cancelled`, `finished` run-level); `nodePath` is empty for run-level
+facts; `attempt` rides `running` (1-based); `reason` carries a terminal
+fact's cause and `runStatus` a finished run's disposition
+(`succeeded`/`failed`/`aborted`/`cancelled`/`budget_exceeded`), both
+omitted when empty. It is a standalone method, not a `session/update`
+variant, because the v1 update union is closed — an unknown
+`sessionUpdate` tag can fail a strict client's whole-notification parse;
+clients that do not know the method ignore it harmlessly, exactly like
+`yaah/wake`. A workflow run's report arrives once at completion as an
+ordinary `agent_message_chunk` (the verdict line plus the markdown
+report), so a client that ignores the notifications still sees the
+outcome.
 
 ## Command palette
 
 After `session/new`, `session/load`, and `session/resume`, the agent sends an
-`available_commands_update` containing the skills discovered for the session
+`available_commands_update` containing the session's command palette: the
+reserved built-in commands first, then the skills discovered for the session
 cwd (project `.agents/skills`, `~/.yaah/skills`, and `~/.agents/skills`).
-Each command carries the skill name, its description, and an argument hint.
-ACP sends a selected command back as ordinary prompt text (`/name args`); the
-server translates a known skill command into an explicit `skill` tool load
-instruction before the model turn starts. Unknown slash text passes through
-unchanged.
+Each command carries its name, a description, and where it takes one an
+argument hint. A skill named like a built-in is skipped — the reserved
+names cannot be shadowed.
 
-The catalog is **skills-only**: discovered workflow specs are never advertised
-as slash commands, so a workflow picker composes `workflow/list` with a prompt
-instead (see [Workflows](#workflows-yaah-extension)).
+ACP sends a selected command back as ordinary prompt text (`/name args`).
+Built-in commands are executed by the server, never reaching the model:
+
+| Command | Operation | Notes |
+|---|---|---|
+| `/compact` | `session/compact` | asynchronous start; the response is the prompt result (`stopReason: end_turn`) |
+| `/stop` | `session/cancel` | idempotent; succeeds with nothing in flight |
+| `/steer <text>` | `session/steer` | refused busy while idle (TUI parity) |
+| `/followup <text>` | `session/followup` while a turn runs; an ordinary prompt while idle | the argument becomes the prompt text |
+| `/model [value]`, `/agent [value]`, `/mode [value]` | `session/set_config_option` | bare form re-emits `config_option_update` (the picker refresh) without switching |
+| `/roles` | reload the role registry | reports in-band through the session's control stream |
+
+A command's response keeps the `session/prompt` result schema
+(`stopReason: end_turn`), and errors carry the underlying operation's own
+code (`-32003` busy, `-32002` unknown session, `-32601` when the session
+lacks the capability). The JSON-RPC methods remain the canonical client
+API.
+
+A selected **skill** command is translated into an explicit `skill` tool
+load instruction before the model turn starts. Unknown slash text passes
+through unchanged.
+
+The catalog is **built-ins and skills**: discovered workflow specs are
+never advertised as slash commands, so a workflow picker composes
+`workflow/list` with a prompt instead (see
+[Workflows](#workflows-yaah-extension)).
 
 ## Authentication
 
@@ -198,7 +283,7 @@ can also re-attach to it in a fresh process.
 Every call creates a separate conversation; two calls return two distinct
 ids, and prompts on different sessions may run concurrently. A missing or
 relative cwd is rejected with invalid params (`-32602`); a second prompt on
-a session whose turn is still in flight is rejected busy (`-32002`),
+a session whose turn is still in flight is rejected busy (`-32003`),
 as is a `session/load` for a live id while its prompt runs — both retry
 after the turn ends. The session has three axes — agent, mode, approval
 (see [agents.md](./agents.md)): a fresh session resolves
@@ -207,10 +292,12 @@ after the turn ends. The session has three axes — agent, mode, approval
 three are advertised as `configOptions` (`id: "agent"`, `"mode"`,
 `"approval"`, plus the model picker when a catalog is wired); the mode
 selector keeps the spec's `build`/`plan` wire values (display names
-"Full"/"Read-only"). This server is greenfield and does not emit the
-legacy `modes` field, so clients must support config options.
-`session/set_mode` sets the mode axis — read-only vs full — and pushes
-`config_option_update`. Read-only mode withholds the mutating tool set,
+"Full"/"Read-only"). The spec's `modes` block (`SessionModeState`) is
+emitted alongside them on `session/new`, `session/load`, `session/resume`,
+and `session/options` — mode-aware clients (Zed's Plan/Build pill) key off
+it, while the generic mode config option stays the picker for clients
+that ignore it. `session/set_mode` sets the mode axis — read-only vs
+full — and pushes `current_mode_update` + `config_option_update`. Read-only mode withholds the mutating tool set,
 leaving the inspection set (see [features.md](./features.md#plan-mode) for
 the full list); an in-flight turn keeps the mode it started with. A `git`
 call that turns out to be mutating (`commit`, `push`, `branch -D`) is
@@ -439,6 +526,17 @@ produced the request.
   defaulted to first option"), an option-less entry `NoOptionsNote`
   ("— no user answer; no options offered"), and an entry left unanswered
   because auto-answer is disabled `NoAnswerNote` ("— no user answer").
+- **The max-iteration continue ask** routes through `elicitation/create`
+  too, when the client advertised `elicitation.form`
+  (`internal/acp/elicitation.go`): reaching the iteration limit asks
+  "The agent reached the iteration limit (N). Continue?" with
+  `Continue`/`Stop` options, and only an explicit `Continue` continues —
+  a decline, cancel, timeout, or unparseable answer stops the turn
+  (continuing spends another round of budget nobody confirmed). Without
+  the capability the documented fallback stands: a notice chunk
+  ("Max iterations (N) reached — continuing.") and auto-continue when
+  `AutoContinue` is on (default), which is also the behavior of a
+  headless client that never advertises elicitation.
 
 ### Diff content and locations
 

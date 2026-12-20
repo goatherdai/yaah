@@ -107,6 +107,7 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string) (string, bo
 	s.msgIdx = loop.Persister.MsgIdx()
 	s.previousSummary = loop.State.PreviousSummary
 	s.turnBudgetExhausted = loop.State.TurnBudgetExhausted
+	s.lastFinishReason = loop.State.LastFinishReason
 	s.mu.Unlock()
 
 	s.mu.Lock()

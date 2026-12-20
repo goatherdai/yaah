@@ -3,6 +3,7 @@ package acp
 import (
 	"encoding/json"
 
+	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -121,4 +122,49 @@ func usageMeta(usage types.Usage, finishReason, responseModel string) json.RawMe
 		return nil
 	}
 	return raw
+}
+
+// usageSplitMeta renders the session-cumulative agent/sub-agent usage split
+// (control.UsageInfo, ACP-17) as a usage_update _meta bag. Each entry keeps
+// only non-zero counts, with the same key names usageMeta uses; an entirely
+// zero split returns nil so the caller can skip a content-free update.
+func usageSplitMeta(agent, sub control.Usage) json.RawMessage {
+	a := usageCounts(agent)
+	s := usageCounts(sub)
+	if a == nil && s == nil {
+		return nil
+	}
+	m := map[string]any{}
+	if a != nil {
+		m["agent"] = a
+	}
+	if s != nil {
+		m["sub"] = s
+	}
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return nil
+	}
+	return raw
+}
+
+// usageCounts flattens one side of the usage split, omitting zero counts.
+func usageCounts(u control.Usage) map[string]any {
+	m := map[string]any{}
+	if u.PromptTokens > 0 {
+		m["promptTokens"] = u.PromptTokens
+	}
+	if u.CompletionTokens > 0 {
+		m["completionTokens"] = u.CompletionTokens
+	}
+	if u.CachedTokens > 0 {
+		m["cachedPromptTokens"] = u.CachedTokens
+	}
+	if u.TotalTokens > 0 {
+		m["totalTokens"] = u.TotalTokens
+	}
+	if len(m) == 0 {
+		return nil
+	}
+	return m
 }

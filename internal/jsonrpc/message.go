@@ -33,9 +33,10 @@ type Error struct {
 	Message string `json:"message"`
 }
 
-// The reserved JSON-RPC 2.0 error codes. Server-defined codes (ACP's -32002
-// busy, MCP's -32000 connection-lost) stay with the protocol that defines
-// them.
+// The reserved JSON-RPC 2.0 error codes. Protocol-assigned codes in the
+// server range stay with the protocol that defines them: ACP assigns
+// -32000 (authentication required), -32002 (resource not found) and
+// yaah's -32003 (session busy); MCP assigns -32000 (connection lost).
 const (
 	CodeParseError     = -32700
 	CodeInvalidRequest = -32600
