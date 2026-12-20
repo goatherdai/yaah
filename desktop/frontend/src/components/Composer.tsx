@@ -146,7 +146,7 @@ export function Composer() {
             }}
             disabled={!conversation.sessionId}
           />
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-2.5 pb-2.5 pt-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2.5 pb-2.5 pt-1">
             {/* Session controls live inside the prompt widget (Zed-style
                 pills) instead of crowding the banner's centered title. */}
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -166,8 +166,8 @@ export function Composer() {
                       aria-label={option.name}
                       placeholder="Not set"
                     >
-                      <span className="text-slate-600">{option.name}</span>
-                      {current?.name ?? option.currentValue ?? "—"}
+                      <span className="text-slate-600">{option.name}</span>{" "}
+                      <span>{current?.name ?? option.currentValue ?? "—"}</span>
                     </Select.Trigger>
                     <Select.Content position="popper">
                       <ConfigOptionItems option={option} />
@@ -176,8 +176,8 @@ export function Composer() {
                 );
               })}
             </div>
-            <div className="flex items-center gap-3">
-              <span className="pl-1 text-[9px] text-slate-600">
+            <div className="ml-auto flex items-center gap-3">
+              <span className="text-[11px] text-slate-500">
                 {busy
                   ? "Yaah is working… · :steer or :followup"
                   : "Enter to send · Shift+Enter for a new line · : for commands"}
