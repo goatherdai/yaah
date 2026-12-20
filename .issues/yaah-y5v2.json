@@ -2,12 +2,14 @@
   "id": "yaah-y5v2",
   "title": "acp: compact lifecycle — session/compact blocks the dispatch goroutine and is unobservable",
   "description": "Consolidated plan .scratch/acp-consolidated-plan.md Phase 2 (findings ACP-08..13). session/compact runs Compact() synchronously on the dispatch goroutine (internal/acp/commands.go), blocking session/cancel and every other session for up to 5 minutes; manual compaction's control messages (CompactionActivity/CompactionSummary) have no ACP translator; the control channel exists only during session/prompt; newACPAgentSession calls Start() before the ACP view/control/wake are installed; the ACP view does not implement AcceptsEventsBetweenRuns. Fix: async per-session compaction operation state, built-in command catalog with /compact, control-channel forwarder per session lifetime, Start after view install, AcceptsEventsBetweenRuns. Depends on Phase 1 busy/unknown-session codes.",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 2,
   "issue_type": "task",
   "assignee": "greg",
   "created_at": "2026-12-20T00:10:51.322617000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-20T00:35:46.029323000Z",
-  "started_at": "2026-12-20T00:35:46.029323000Z"
+  "updated_at": "2026-12-20T00:58:21.091715000Z",
+  "started_at": "2026-12-20T00:35:46.029323000Z",
+  "closed_at": "2026-12-20T00:58:21.091715000Z",
+  "close_reason": "Implemented in Phase 2 of the ACP consolidation plan (findings ACP-09/10/11/12/13). session/compact and /compact now start the pass asynchronously (startCompaction, per-session st.compact state) and answer once started; a prompt during a compaction and a second compaction are refused with -32003; teardown joins the pass bounded (retireSession, stopRun). Control delivery lives for the session lifetime: installSessionSurfaces wires a base control channel + event view and one forwarder per session before the session becomes visible, and sess.Start() moved out of the factory to the end of buildSession so startup/background/watch notifications find their surfaces; each prompt swaps both surfaces for its turn and restores them before freeing the single-flight slot; ViewWithWrite.AcceptsEventsBetweenRuns reports true (mutex-serialized writer). Manual compaction translation added to ctrl.go: CompactionActivity open/close and CompactionSummary map onto the capability-gated compaction_update card (same cmp-N id namespace) and compaction_summary_chunk, with plain-message fallback without the capability and honest no-op closes (last status note as card content, _meta.method). Verified: internal/acp + cmd/yaah green incl. -race -count=2; gofmt/vet/staticcheck clean; new tests TestServer_compactLifecycle, TestServer_builtinCompactBusy, TestServer_buildSessionStartsAfterSurfaces, TestCtrlManualCompactionTranslation; TCK CONFORMANT 64 passed / 10 skipped (no regression from Phase 1)."
 }
