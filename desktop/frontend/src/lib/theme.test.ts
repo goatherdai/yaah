@@ -89,8 +89,11 @@ describe("themeCssVars", () => {
     expect(vars["--color-status-success"]).toBe("#15803d");
     expect(vars["--color-status-danger"]).toBe("#be123c");
     expect(vars["--color-status-info"]).toBe("#0369a1");
+    expect(vars["--color-status-warning"]).toBe("#b45309");
     // The inset stays a subtle grey rather than a near-black recess.
     expect(vars["--color-conversation-inset"]).not.toBe(vars["--color-conversation"]);
+    // Selection stands apart from the surface in both appearances.
+    expect(vars["--color-selection"]).not.toBe(vars["--color-surface"]);
   });
 
   it("resolves a tool's colour with the MCP fallback", () => {

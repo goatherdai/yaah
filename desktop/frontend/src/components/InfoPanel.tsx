@@ -17,9 +17,9 @@ interface InfoPanelProps {
 
 function InfoSection({ title, icon, children }: { title: string; icon: IconName; children: ReactNode }) {
   return (
-    <section className="rounded-xl border border-slate-800/80 bg-slate-900/35 p-3.5">
-      <h3 className="mb-3 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-        <Icon name={icon} size={14} className="text-sky-400" />
+    <section className="rounded-xl border border-slate-800/80 bg-panel/50 p-3.5">
+      <h3 className="mb-3 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-muted">
+        <Icon name={icon} size={14} className="text-status-info" />
         {title}
       </h3>
       <div className="space-y-2.5">{children}</div>
@@ -30,8 +30,8 @@ function InfoSection({ title, icon, children }: { title: string; icon: IconName;
 function InfoRow({ label, children, mono = false }: { label: string; children: ReactNode; mono?: boolean }) {
   return (
     <div className="grid grid-cols-[72px_minmax(0,1fr)] items-baseline gap-3 text-[11px] leading-5">
-      <span className="text-slate-500">{label}</span>
-      <span className={`min-w-0 break-words text-slate-300 ${mono ? "font-mono text-[10px]" : ""}`}>{children}</span>
+      <span className="text-fg-faint">{label}</span>
+      <span className={`min-w-0 break-words text-surround-fg ${mono ? "font-mono text-[10px]" : ""}`}>{children}</span>
     </div>
   );
 }
@@ -76,7 +76,7 @@ export function InfoPanel({
   };
 
   if (!workspace) {
-    return <p className="p-4 text-xs leading-5 text-slate-500">Open a workspace to inspect its session information.</p>;
+    return <p className="p-4 text-xs leading-5 text-fg-faint">Open a workspace to inspect its session information.</p>;
   }
 
   return (
@@ -118,16 +118,16 @@ export function InfoPanel({
 
       <InfoSection title="MCP" icon="command">
         {mcpError ? (
-          <p className="text-[11px] leading-5 text-rose-300">{mcpError}</p>
+          <p className="text-[11px] leading-5 text-status-danger">{mcpError}</p>
         ) : mcpServers.length === 0 ? (
-          <p className="text-[11px] leading-5 text-slate-500">No MCP servers configured.</p>
+          <p className="text-[11px] leading-5 text-fg-faint">No MCP servers configured.</p>
         ) : (
           <ul className="space-y-2">
             {mcpServers.map((server) => (
               <li key={server.name} className="flex items-center gap-2 text-[11px]">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                <span className="font-medium text-slate-300">{server.name}</span>
-                <span className="text-[10px] text-slate-500">{server.transport || "unknown"}</span>
+                <span className="font-medium text-surround-fg">{server.name}</span>
+                <span className="text-[10px] text-fg-faint">{server.transport || "unknown"}</span>
               </li>
             ))}
           </ul>

@@ -86,13 +86,13 @@ export function PanelHost() {
                 <BrowserPanel />
               </Tabs.Content>
               <Tabs.Content value="terminal" className={TAB_CONTENT}>
-                <Suspense fallback={<p className="p-4 text-xs text-slate-500">Loading terminal…</p>}>
+                <Suspense fallback={<p className="p-4 text-xs text-fg-faint">Loading terminal…</p>}>
                   <TerminalPanel cwd={activeWorkspace.path} />
                 </Suspense>
               </Tabs.Content>
             </>
           ) : (
-            activePanel !== "info" && <p className="p-4 text-xs text-slate-500">Open a workspace to use tools.</p>
+            activePanel !== "info" && <p className="p-4 text-xs text-fg-faint">Open a workspace to use tools.</p>
           )}
         </div>
       </Tabs.Root>

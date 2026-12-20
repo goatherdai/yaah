@@ -73,9 +73,9 @@ export function GitPanel({ cwd }: { cwd: string }) {
   return (
     <div className="flex h-full flex-col overflow-hidden text-xs">
       <div className="panel-header justify-start">
-        <span className="truncate font-mono text-[11px] font-medium text-slate-200">{status?.branch || "git"}</span>
+        <span className="truncate font-mono text-[11px] font-medium text-surround-fg">{status?.branch || "git"}</span>
         {status && (status.ahead > 0 || status.behind > 0) && (
-          <span className="text-[10px] text-slate-500">
+          <span className="text-[10px] text-fg-faint">
             {status.ahead > 0 ? `↑${status.ahead}` : ""}
             {status.behind > 0 ? ` ↓${status.behind}` : ""}
           </span>
@@ -93,9 +93,9 @@ export function GitPanel({ cwd }: { cwd: string }) {
         </Button>
       </div>
 
-      {error && <p className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-rose-300">{error}</p>}
+      {error && <p className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-status-danger">{error}</p>}
 
-      <div className="shrink-0 border-b border-slate-800/80 bg-slate-900/20 p-3">
+      <div className="shrink-0 border-b border-slate-800/80 bg-panel/40 p-3">
         <TextArea
           size="1"
           className="resize-none"
@@ -114,16 +114,16 @@ export function GitPanel({ cwd }: { cwd: string }) {
         <div>
           <div className="panel-section-label">Changes ({status?.files.length ?? 0})</div>
           {status?.files.length === 0 ? (
-            <p className="text-slate-600">Working tree clean.</p>
+            <p className="text-fg-faint">Working tree clean.</p>
           ) : (
             <div className="space-y-1">
               {(status?.files ?? []).map((file) => (
                 <div
                   key={file.path}
-                  className={`flex items-center gap-1 rounded-md border border-transparent transition-colors hover:bg-slate-800/50 ${selectedPath === file.path ? "border-slate-700/60 bg-slate-800/60" : ""}`}
+                  className={`flex items-center gap-1 rounded-md border border-transparent transition-colors hover:bg-selection ${selectedPath === file.path ? "border-slate-700/60 bg-selection" : ""}`}
                 >
                   <button
-                    className="min-w-0 flex-1 truncate px-1 py-1 text-left font-mono text-[11px] text-slate-300"
+                    className="min-w-0 flex-1 truncate px-1 py-1 text-left font-mono text-[11px] text-surround-fg"
                     title={file.path}
                     onClick={() => void selectFile(file)}
                   >
@@ -159,13 +159,13 @@ export function GitPanel({ cwd }: { cwd: string }) {
         <div>
           <div className="panel-section-label">Recent commits</div>
           {log.length === 0 ? (
-            <p className="text-slate-600">No commits.</p>
+            <p className="text-fg-faint">No commits.</p>
           ) : (
             <ul className="space-y-1">
               {log.map((entry) => (
                 <li key={entry.hash} className="flex items-baseline gap-2">
-                  <span className="font-mono text-[10px] text-sky-400">{entry.hash}</span>
-                  <span className="min-w-0 flex-1 truncate text-slate-400" title={entry.subject}>
+                  <span className="font-mono text-[10px] text-status-info">{entry.hash}</span>
+                  <span className="min-w-0 flex-1 truncate text-fg-muted" title={entry.subject}>
                     {entry.subject}
                   </span>
                 </li>

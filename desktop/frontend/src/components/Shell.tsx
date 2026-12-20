@@ -51,7 +51,7 @@ export function Shell() {
   }, [actions, overlays.settings]);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-canvas text-slate-200 antialiased">
+    <div className="flex h-screen overflow-hidden bg-canvas text-surround-fg antialiased">
       <WorkspaceSidebar />
       <ChatPane />
       <PanelHost />

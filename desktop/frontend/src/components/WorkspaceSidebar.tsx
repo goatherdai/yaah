@@ -72,18 +72,18 @@ export function WorkspaceSidebar() {
     >
       <div className="flex h-full min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-800/70 px-4">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-500/10 text-sky-300 shadow-sm shadow-sky-950/30">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-500/10 text-status-info shadow-sm shadow-sky-950/30">
             <Icon name="sparkles" size={20} />
           </div>
           <div>
-            <h1 className="text-[15px] font-semibold tracking-tight text-slate-100">yaah</h1>
-            <p className="text-[9px] font-medium uppercase tracking-[0.18em] text-slate-500">Agent workspace</p>
+            <h1 className="text-[15px] font-semibold tracking-tight text-surround-fg">yaah</h1>
+            <p className="text-[9px] font-medium uppercase tracking-[0.18em] text-fg-faint">Agent workspace</p>
           </div>
         </header>
 
         <div className="shrink-0 p-3 pb-2">
           <div className="mb-2 flex items-center justify-between px-1">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Workspaces</span>
+            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint">Workspaces</span>
             <Tooltip content="Add workspace">
               <IconButton
                 size="1"
@@ -102,8 +102,8 @@ export function WorkspaceSidebar() {
                 key={workspace.id}
                 className={`group flex items-center rounded-lg border text-xs transition-colors ${
                   workspace.id === activeWorkspaceId
-                    ? "border-slate-700/80 bg-slate-800/80 text-slate-100 shadow-sm"
-                    : "border-transparent text-slate-400 hover:bg-slate-800/45 hover:text-slate-300"
+                    ? "border-slate-700/80 bg-selection text-surround-fg shadow-sm"
+                    : "border-transparent text-fg-muted hover:bg-selection hover:text-surround-fg"
                 }`}
               >
                 <button
@@ -114,12 +114,14 @@ export function WorkspaceSidebar() {
                   <Icon
                     name="folder"
                     size={14}
-                    className={workspace.id === activeWorkspaceId ? "shrink-0 text-sky-400" : "shrink-0 text-slate-600"}
+                    className={
+                      workspace.id === activeWorkspaceId ? "shrink-0 text-status-info" : "shrink-0 text-fg-faint"
+                    }
                   />
                   <span className="truncate font-medium">{workspace.name}</span>
                 </button>
                 <button
-                  className="mr-1 rounded p-1 text-slate-600 opacity-0 transition-opacity hover:bg-rose-500/10 hover:text-rose-300 group-hover:opacity-100 group-focus-within:opacity-100"
+                  className="mr-1 rounded p-1 text-fg-faint opacity-0 transition-opacity hover:bg-rose-500/10 hover:text-status-danger group-hover:opacity-100 group-focus-within:opacity-100"
                   aria-label={`Remove workspace ${workspace.name}`}
                   onClick={() => void removeWorkspace(workspace)}
                 >
@@ -133,11 +135,11 @@ export function WorkspaceSidebar() {
         {activeWorkspace ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="shrink-0 px-3 pb-2">
-              <p className="mb-3 truncate px-1 font-mono text-[10px] text-slate-600" title={activeWorkspace.path}>
+              <p className="mb-3 truncate px-1 font-mono text-[10px] text-fg-faint" title={activeWorkspace.path}>
                 {activeWorkspace.path}
               </p>
               <div className="mb-2 flex items-center justify-between px-1">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Sessions</span>
+                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint">Sessions</span>
                 <Tooltip content="New session">
                   <IconButton
                     size="1"
@@ -159,14 +161,14 @@ export function WorkspaceSidebar() {
                 onChange={(e) => setQuery(e.target.value)}
               >
                 <TextField.Slot>
-                  <Icon name="search" size={13} className="text-slate-600" />
+                  <Icon name="search" size={13} className="text-fg-faint" />
                 </TextField.Slot>
               </TextField.Root>
             </div>
             <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3 pt-1">
               {grouped.pinned.length > 0 && (
                 <div>
-                  <div className="px-2 pb-1.5 pt-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-600">
+                  <div className="px-2 pb-1.5 pt-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-fg-faint">
                     Pinned
                   </div>
                   <div className="space-y-1">{grouped.pinned.map(renderRow)}</div>
@@ -175,7 +177,7 @@ export function WorkspaceSidebar() {
               {grouped.active.map(renderRow)}
               {grouped.archived.length > 0 && (
                 <div className="pt-2">
-                  <div className="px-2 pb-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-600">
+                  <div className="px-2 pb-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-fg-faint">
                     Archived
                   </div>
                   <div className="space-y-1">{grouped.archived.map(renderRow)}</div>
@@ -185,7 +187,7 @@ export function WorkspaceSidebar() {
           </div>
         ) : (
           <div className="flex flex-1 items-center justify-center p-6 text-center">
-            <p className="max-w-40 text-xs leading-5 text-slate-600">Add a workspace folder to start a conversation.</p>
+            <p className="max-w-40 text-xs leading-5 text-fg-faint">Add a workspace folder to start a conversation.</p>
           </div>
         )}
 
@@ -200,7 +202,7 @@ export function WorkspaceSidebar() {
           >
             <Icon name="settings" size={15} />
             Settings
-            <kbd className="ml-auto font-mono text-[9px] text-slate-600">⌘,</kbd>
+            <kbd className="ml-auto font-mono text-[9px] text-fg-faint">⌘,</kbd>
           </Button>
         </div>
       </div>

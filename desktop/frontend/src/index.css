@@ -17,6 +17,7 @@
   --color-conversation: #080d18;
   --color-conversation-surface: #0f172a;
   --color-conversation-inset: #020617;
+  --color-selection: #1e293b;
   --color-conversation-fg: #e2e8f0;
   --color-surround-fg: #e2e8f0;
   --color-fg-muted: #94a3b8;
@@ -24,6 +25,7 @@
   --color-status-success: #6ee7b7;
   --color-status-danger: #fda4af;
   --color-status-info: #38bdf8;
+  --color-status-warning: #fcd34d;
 
   --font-sans: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -119,27 +121,27 @@ button:disabled {
   }
 
   .panel-header {
-    @apply flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-slate-800/80 bg-slate-900/35 px-3.5 py-2;
+    @apply flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-slate-800/80 bg-surface/65 px-3.5 py-2;
   }
 
   .panel-title {
-    @apply text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400;
+    @apply text-[11px] font-semibold uppercase tracking-[0.12em] text-fg-muted;
   }
 
   .panel-section-label {
-    @apply mb-2 text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500;
+    @apply mb-2 text-[9px] font-semibold uppercase tracking-[0.14em] text-fg-faint;
   }
 
   .panel-action {
-    @apply rounded-md border border-slate-700/70 bg-slate-900/50 px-2 py-1 text-[10px] font-medium text-slate-500 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-200 disabled:opacity-50;
+    @apply rounded-md border border-slate-700/70 bg-panel/60 px-2 py-1 text-[10px] font-medium text-fg-muted transition-colors hover:bg-conversation-inset hover:text-surround-fg disabled:opacity-50;
   }
 
   .panel-input {
-    @apply w-full rounded-lg border border-slate-700/70 bg-slate-950/60 px-2.5 py-2 text-xs text-slate-200 placeholder:text-slate-600 transition-colors focus:border-sky-500/70 focus:outline-none focus:ring-2 focus:ring-sky-500/10;
+    @apply w-full rounded-lg border border-slate-700/70 bg-conversation-inset px-2.5 py-2 text-xs text-surround-fg placeholder:text-fg-faint transition-colors focus:border-sky-500/70 focus:outline-none focus:ring-2 focus:ring-sky-500/10;
   }
 
   .section-label {
-    @apply text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500;
+    @apply text-[9px] font-semibold uppercase tracking-[0.14em] text-fg-faint;
   }
 }
 

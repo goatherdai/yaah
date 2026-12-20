@@ -111,7 +111,7 @@ export function Composer() {
                 role="option"
                 aria-selected={index === activeIndex}
                 className={`flex w-full items-baseline gap-3 rounded-lg px-3 py-2 text-left text-xs transition-colors ${
-                  index === activeIndex ? "bg-sky-500/15 text-conversation-fg" : "text-fg-muted hover:bg-slate-800/80"
+                  index === activeIndex ? "bg-sky-500/15 text-conversation-fg" : "text-fg-muted hover:bg-selection/80"
                 }`}
                 onMouseEnter={() => setActive(index)}
                 onMouseDown={(event) => event.preventDefault()}

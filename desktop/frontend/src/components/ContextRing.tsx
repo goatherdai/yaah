@@ -6,9 +6,9 @@ import { RING_CIRCUMFERENCE, RING_RADIUS, RING_SIZE, RING_STROKE, contextRing } 
 // additions), amber for the warning band (needs-attention dot, truncation
 // notes), rose for critical (error surfaces).
 const SEVERITY_CLASSES: Record<string, { arc: string; text: string }> = {
-  normal: { arc: "text-emerald-400", text: "text-slate-400" },
-  warning: { arc: "text-amber-400", text: "text-amber-300" },
-  critical: { arc: "text-rose-400", text: "text-rose-300" },
+  normal: { arc: "text-status-success", text: "text-fg-muted" },
+  warning: { arc: "text-status-warning", text: "text-status-warning" },
+  critical: { arc: "text-status-danger", text: "text-status-danger" },
 };
 
 /**
@@ -41,7 +41,7 @@ export function ContextRing({ usage }: { usage: { used?: number; size?: number }
           width={RING_SIZE}
           height={RING_SIZE}
           viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
-          className={ring.known ? palette.arc : "text-slate-600"}
+          className={ring.known ? palette.arc : "text-fg-faint"}
         >
           <circle
             cx={center}

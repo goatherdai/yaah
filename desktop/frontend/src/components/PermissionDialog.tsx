@@ -23,10 +23,10 @@ export function PermissionDialog({ options, toolTitle, onChoose }: PermissionDia
         onPointerDownOutside={(event) => event.preventDefault()}
       >
         <div className="flex items-center gap-2">
-          <Icon name="shield" size={17} className="text-amber-300" />
-          <Dialog.Title className="text-amber-200">Permission requested</Dialog.Title>
+          <Icon name="shield" size={17} className="text-status-warning" />
+          <Dialog.Title className="text-status-warning">Permission requested</Dialog.Title>
         </div>
-        {toolTitle && <p className="mt-1 font-mono text-xs text-slate-400">{toolTitle}</p>}
+        {toolTitle && <p className="mt-1 font-mono text-xs text-fg-muted">{toolTitle}</p>}
         <div className="mt-4 flex flex-wrap gap-2">
           {options.map((option) => (
             <Button

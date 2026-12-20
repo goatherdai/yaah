@@ -84,7 +84,7 @@ const ToolCard = memo(function ToolCard({
   return (
     <div className="overflow-hidden rounded-xl border border-slate-800/90 bg-conversation-surface/55 text-sm shadow-sm">
       <button
-        className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-slate-800/40"
+        className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-selection/40"
         onClick={() => setOpen((v) => !v)}
       >
         <span className="flex min-w-0 items-center gap-2.5">
@@ -175,7 +175,7 @@ const ThinkingBlock = memo(function ThinkingBlock({
         aria-expanded={open}
         aria-label={thinkingToggleLabel(open)}
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left transition-colors hover:bg-slate-800/30"
+        className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left transition-colors hover:bg-selection/30"
       >
         <span className="flex min-w-0 items-center gap-2">
           <Icon name="brain" size={13} className="shrink-0 text-fg-faint" />
