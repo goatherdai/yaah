@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Button, TextField } from "@radix-ui/themes";
 import { useActions, useWorkbench } from "../state/workbench";
+import { clampSidebarWidth } from "../lib/sidebar-layout";
 import { groupSessions, sessionDisplayName } from "../lib/session-meta";
 import { Icon } from "./Icon";
 import { SessionRow } from "./SessionRow";
@@ -16,8 +17,9 @@ export function WorkspaceSidebar() {
     sessionFlags,
     activeSessionId,
     sidebarOpen,
+    sidebarWidth,
   } = useWorkbench();
-  const { activateWorkspace, addWorkspace, removeWorkspace, newSession, openSettings } = useActions();
+  const { activateWorkspace, addWorkspace, removeWorkspace, newSession, openSettings, setSidebarWidth } = useActions();
   const [query, setQuery] = useState("");
 
   // A workspace switch starts a fresh session search, as it did when the query
@@ -48,131 +50,164 @@ export function WorkspaceSidebar() {
     );
   };
 
+  // Mirrored from the right-hand pane's separator: the handle sits on the
+  // sidebar's right edge, so dragging right widens and left narrows.
+  const startResize = (e: ReactMouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = sidebarWidth;
+    const onMove = (ev: MouseEvent) => setSidebarWidth(clampSidebarWidth(startWidth + (ev.clientX - startX)));
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
   return (
-    <aside className="order-1 flex w-72 shrink-0 flex-col border-r border-slate-800/80 bg-surface max-[1100px]:w-64">
-      <header className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-800/70 px-4">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-500/10 text-sky-300 shadow-sm shadow-sky-950/30">
-          <Icon name="sparkles" size={20} />
-        </div>
-        <div>
-          <h1 className="text-[15px] font-semibold tracking-tight text-slate-100">yaah</h1>
-          <p className="text-[9px] font-medium uppercase tracking-[0.18em] text-slate-500">Agent workspace</p>
-        </div>
-      </header>
+    <aside
+      className="order-1 flex shrink-0 flex-row border-r border-slate-800/80 bg-surface"
+      style={{ width: `${sidebarWidth}px` }}
+    >
+      <div className="flex h-full min-w-0 flex-1 flex-col">
+        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-800/70 px-4">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-500/10 text-sky-300 shadow-sm shadow-sky-950/30">
+            <Icon name="sparkles" size={20} />
+          </div>
+          <div>
+            <h1 className="text-[15px] font-semibold tracking-tight text-slate-100">yaah</h1>
+            <p className="text-[9px] font-medium uppercase tracking-[0.18em] text-slate-500">Agent workspace</p>
+          </div>
+        </header>
 
-      <div className="shrink-0 p-3 pb-2">
-        <div className="mb-2 flex items-center justify-between px-1">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Workspaces</span>
-          <span className="text-[10px] tabular-nums text-slate-600">{workspaces.length}</span>
-        </div>
-        <div className="space-y-1">
-          {workspaces.map((workspace) => (
-            <div
-              key={workspace.id}
-              className={`group flex items-center rounded-lg border text-xs transition-colors ${
-                workspace.id === activeWorkspaceId
-                  ? "border-slate-700/80 bg-slate-800/80 text-slate-100 shadow-sm"
-                  : "border-transparent text-slate-400 hover:bg-slate-800/45 hover:text-slate-300"
-              }`}
-            >
-              <button
-                className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-left"
-                onClick={() => void activateWorkspace(workspace)}
-                title={workspace.path}
+        <div className="shrink-0 p-3 pb-2">
+          <div className="mb-2 flex items-center justify-between px-1">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Workspaces</span>
+            <span className="text-[10px] tabular-nums text-slate-600">{workspaces.length}</span>
+          </div>
+          <div className="space-y-1">
+            {workspaces.map((workspace) => (
+              <div
+                key={workspace.id}
+                className={`group flex items-center rounded-lg border text-xs transition-colors ${
+                  workspace.id === activeWorkspaceId
+                    ? "border-slate-700/80 bg-slate-800/80 text-slate-100 shadow-sm"
+                    : "border-transparent text-slate-400 hover:bg-slate-800/45 hover:text-slate-300"
+                }`}
               >
-                <Icon
-                  name="folder"
-                  size={14}
-                  className={workspace.id === activeWorkspaceId ? "shrink-0 text-sky-400" : "shrink-0 text-slate-600"}
-                />
-                <span className="truncate font-medium">{workspace.name}</span>
-              </button>
-              <button
-                className="mr-1 rounded p-1 text-slate-600 opacity-0 transition-opacity hover:bg-rose-500/10 hover:text-rose-300 group-hover:opacity-100 group-focus-within:opacity-100"
-                aria-label={`Remove workspace ${workspace.name}`}
-                onClick={() => void removeWorkspace(workspace)}
+                <button
+                  className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-left"
+                  onClick={() => void activateWorkspace(workspace)}
+                  title={workspace.path}
+                >
+                  <Icon
+                    name="folder"
+                    size={14}
+                    className={workspace.id === activeWorkspaceId ? "shrink-0 text-sky-400" : "shrink-0 text-slate-600"}
+                  />
+                  <span className="truncate font-medium">{workspace.name}</span>
+                </button>
+                <button
+                  className="mr-1 rounded p-1 text-slate-600 opacity-0 transition-opacity hover:bg-rose-500/10 hover:text-rose-300 group-hover:opacity-100 group-focus-within:opacity-100"
+                  aria-label={`Remove workspace ${workspace.name}`}
+                  onClick={() => void removeWorkspace(workspace)}
+                >
+                  <Icon name="close" size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+          <Button size="1" variant="soft" color="gray" className="mt-2 w-full" onClick={() => void addWorkspace()}>
+            <Icon name="plus" size={13} />
+            Add workspace…
+          </Button>
+        </div>
+
+        {activeWorkspace ? (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="shrink-0 px-3 pb-3">
+              <p className="mb-3 truncate px-1 font-mono text-[10px] text-slate-600" title={activeWorkspace.path}>
+                {activeWorkspace.path}
+              </p>
+              <Button size="2" className="w-full" onClick={() => void newSession()}>
+                <Icon name="plus" size={14} />
+                New session
+              </Button>
+            </div>
+
+            <div className="shrink-0 px-3 pb-2">
+              <div className="mb-2 flex items-center justify-between px-1">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Sessions</span>
+                <span className="text-[10px] tabular-nums text-slate-600">{sessions.length}</span>
+              </div>
+              <TextField.Root
+                size="1"
+                className="w-full"
+                placeholder="Search sessions…"
+                aria-label="search sessions"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
               >
-                <Icon name="close" size={12} />
-              </button>
+                <TextField.Slot>
+                  <Icon name="search" size={13} className="text-slate-600" />
+                </TextField.Slot>
+              </TextField.Root>
             </div>
-          ))}
-        </div>
-        <Button size="1" variant="soft" color="gray" className="mt-2 w-full" onClick={() => void addWorkspace()}>
-          <Icon name="plus" size={13} />
-          Add workspace…
-        </Button>
-      </div>
-
-      {activeWorkspace ? (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="shrink-0 px-3 pb-3">
-            <p className="mb-3 truncate px-1 font-mono text-[10px] text-slate-600" title={activeWorkspace.path}>
-              {activeWorkspace.path}
-            </p>
-            <Button size="2" className="w-full" onClick={() => void newSession()}>
-              <Icon name="plus" size={14} />
-              New session
-            </Button>
-          </div>
-
-          <div className="shrink-0 px-3 pb-2">
-            <div className="mb-2 flex items-center justify-between px-1">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Sessions</span>
-              <span className="text-[10px] tabular-nums text-slate-600">{sessions.length}</span>
+            <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3 pt-1">
+              {grouped.pinned.length > 0 && (
+                <div>
+                  <div className="px-2 pb-1.5 pt-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-600">
+                    Pinned
+                  </div>
+                  <div className="space-y-1">{grouped.pinned.map(renderRow)}</div>
+                </div>
+              )}
+              {grouped.active.map(renderRow)}
+              {grouped.archived.length > 0 && (
+                <div className="pt-2">
+                  <div className="px-2 pb-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-600">
+                    Archived
+                  </div>
+                  <div className="space-y-1">{grouped.archived.map(renderRow)}</div>
+                </div>
+              )}
             </div>
-            <TextField.Root
-              size="1"
-              className="w-full"
-              placeholder="Search sessions…"
-              aria-label="search sessions"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            >
-              <TextField.Slot>
-                <Icon name="search" size={13} className="text-slate-600" />
-              </TextField.Slot>
-            </TextField.Root>
           </div>
-          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3 pt-1">
-            {grouped.pinned.length > 0 && (
-              <div>
-                <div className="px-2 pb-1.5 pt-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-600">
-                  Pinned
-                </div>
-                <div className="space-y-1">{grouped.pinned.map(renderRow)}</div>
-              </div>
-            )}
-            {grouped.active.map(renderRow)}
-            {grouped.archived.length > 0 && (
-              <div className="pt-2">
-                <div className="px-2 pb-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-600">
-                  Archived
-                </div>
-                <div className="space-y-1">{grouped.archived.map(renderRow)}</div>
-              </div>
-            )}
+        ) : (
+          <div className="flex flex-1 items-center justify-center p-6 text-center">
+            <p className="max-w-40 text-xs leading-5 text-slate-600">Add a workspace folder to start a conversation.</p>
           </div>
-        </div>
-      ) : (
-        <div className="flex flex-1 items-center justify-center p-6 text-center">
-          <p className="max-w-40 text-xs leading-5 text-slate-600">Add a workspace folder to start a conversation.</p>
-        </div>
-      )}
+        )}
 
-      <div className="shrink-0 border-t border-slate-800/70 p-2">
-        <Button
-          size="2"
-          variant="ghost"
-          color="gray"
-          className="w-full justify-start"
-          onClick={openSettings}
-          aria-label="Open settings"
-        >
-          <Icon name="settings" size={15} />
-          Settings
-          <kbd className="ml-auto font-mono text-[9px] text-slate-600">⌘,</kbd>
-        </Button>
+        <div className="shrink-0 border-t border-slate-800/70 p-2">
+          <Button
+            size="2"
+            variant="ghost"
+            color="gray"
+            className="w-full justify-start"
+            onClick={openSettings}
+            aria-label="Open settings"
+          >
+            <Icon name="settings" size={15} />
+            Settings
+            <kbd className="ml-auto font-mono text-[9px] text-slate-600">⌘,</kbd>
+          </Button>
+        </div>
       </div>
+      <div
+        role="separator"
+        aria-label="Resize sidebar"
+        aria-orientation="vertical"
+        title="Drag to resize"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight") setSidebarWidth(clampSidebarWidth(sidebarWidth + 24));
+          if (e.key === "ArrowLeft") setSidebarWidth(clampSidebarWidth(sidebarWidth - 24));
+        }}
+        className="w-1 shrink-0 cursor-col-resize bg-slate-900 transition-colors hover:bg-sky-500/60 focus-visible:bg-sky-500/60 focus-visible:outline-none"
+        onMouseDown={startResize}
+      />
     </aside>
   );
 }

@@ -13,7 +13,7 @@ export function ChatPane() {
 
   return (
     <main className="order-2 flex min-w-0 flex-1 flex-col bg-canvas">
-      <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-800/80 bg-surface/65 px-5 py-2.5">
+      <header className="relative flex min-h-16 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-800/80 bg-surface/65 px-5 py-2.5">
         <Tooltip content={sidebarOpen ? "Hide sessions sidebar" : "Show sessions sidebar"}>
           <IconButton
             size="2"
@@ -26,12 +26,14 @@ export function ChatPane() {
             <Icon name={sidebarOpen ? "chevron-right" : "menu"} size={17} />
           </IconButton>
         </Tooltip>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-slate-600">
+        {/* The title block is pinned to the banner's geometric center,
+            independent of how wide either side's controls are. */}
+        <div className="pointer-events-none absolute left-1/2 top-1/2 w-max max-w-[50%] -translate-x-1/2 -translate-y-1/2">
+          <div className="flex items-center justify-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-slate-600">
             <Icon name="folder" size={12} />
             <span className="truncate">{activeWorkspace?.name ?? "Workspace"}</span>
           </div>
-          <div className="mt-0.5 flex items-center gap-2">
+          <div className="mt-0.5 flex items-center justify-center gap-2">
             <h2 className="truncate text-sm font-semibold tracking-tight text-slate-200">{activeSessionName}</h2>
             {busy && (
               <span
@@ -41,7 +43,7 @@ export function ChatPane() {
             )}
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {conversation.configOptions.map((option) => (
             <label key={option.id} className="flex items-center gap-1.5 text-[10px] font-medium text-slate-500">
               {option.name}
