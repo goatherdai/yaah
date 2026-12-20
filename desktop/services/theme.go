@@ -34,6 +34,9 @@ type ThemeInfo struct {
 	HeadingHex        string `json:"headingHex"`
 	SurroundBgHex     string `json:"surroundBgHex"`
 	ConversationBgHex string `json:"conversationBgHex"`
+	// User is the theme's user-message colour (colors.Theme.User); the desktop
+	// tints the user prompt bubble with it the way the TUI paints user text.
+	User string `json:"user"`
 	// Markdown mirrors the TUI's tviewmd overrides so the transcript's
 	// markdown uses the same themed colours as the terminal.
 	Markdown MarkdownThemeInfo `json:"markdown"`
@@ -81,6 +84,7 @@ func LoadThemeInfo(path string) (ThemeInfo, error) {
 		HeadingHex:        th.Heading,
 		SurroundBgHex:     th.SurroundBg,
 		ConversationBgHex: th.ConversationBg,
+		User:              th.User,
 		Markdown: MarkdownThemeInfo{
 			Headings: th.MDHeading,
 			Link:     th.MDLink,

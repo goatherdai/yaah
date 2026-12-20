@@ -20,6 +20,7 @@ export const fallbackTheme: ThemeInfo = {
   headingHex: "#00ffff",
   surroundBgHex: "#262626",
   conversationBgHex: "#080d18",
+  user: "#0284c7",
   markdown: {
     headings: ["#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff"],
     link: "#00ffff",
@@ -34,6 +35,33 @@ export const fallbackTheme: ThemeInfo = {
 /** The per-tool colour the TUI paints a tool block's label with. */
 export function toolColor(name: string, theme: ThemeInfo): string {
   return theme.toolColors[name.toLowerCase()] ?? theme.mcpTool;
+}
+
+/**
+ * The user prompt bubble follows the theme's user colour. The TUI paints user
+ * text in `user`, but the desktop's bubble is a filled surface: a light user
+ * colour (rose-pine #ebbcba) reads best as a tinted bubble with that colour as
+ * text, while a dark/saturated one (the default #ff00ff, the pre-theme sky
+ * #0284c7) keeps the filled bubble with white text.
+ */
+export function userBubbleColors(user: string): { backgroundColor: string; color: string } {
+  const rgb = hexToRgb(user);
+  if (!rgb || relativeLuminance(rgb) > 0.5) {
+    return { backgroundColor: rgba(rgb ?? [2, 132, 199], 0.16), color: user || "#38bdf8" };
+  }
+  return { backgroundColor: user, color: "#ffffff" };
+}
+
+function rgba(rgb: [number, number, number], alpha: number): string {
+  return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
+}
+
+function relativeLuminance([r, g, b]: [number, number, number]): number {
+  const f = (v: number) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
 }
 
 function hexToRgb(hex: string): [number, number, number] | null {

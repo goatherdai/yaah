@@ -3,7 +3,7 @@ import type { ConversationItem } from "../lib/conversation/reducer";
 import { thinkingModeAtLevel, toolStartExpandedAtLevel, type ZoomLevel } from "../lib/transcript-zoom";
 import { thinkingActive, thinkingExpandedAtLevel, thinkingToggleLabel } from "../lib/transcript-activity";
 import { toolIconFor, toolNameOf } from "../lib/tool-icons";
-import { toolColor } from "../lib/theme";
+import { toolColor, userBubbleColors } from "../lib/theme";
 import { useThemeInfo } from "../state/theme";
 import { DiffView } from "./DiffView";
 import { Markdown } from "./Markdown";
@@ -222,13 +222,19 @@ export const TranscriptItem = memo(function TranscriptItem({
   isLast?: boolean;
 }) {
   const thinking = thinkingModeAtLevel(level);
+  const theme = useThemeInfo();
   switch (item.kind) {
-    case "user":
+    case "user": {
+      const bubble = userBubbleColors(theme.user);
       return (
-        <div className="ml-auto max-w-[82%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-sky-600 px-4 py-2.5 text-[13px] leading-6 text-white shadow-sm shadow-sky-950/30">
+        <div
+          className="ml-auto max-w-[82%] whitespace-pre-wrap rounded-2xl rounded-br-md px-4 py-2.5 text-[13px] leading-6 shadow-sm shadow-black/20"
+          style={{ backgroundColor: bubble.backgroundColor, color: bubble.color }}
+        >
           {item.text}
         </div>
       );
+    }
     case "assistant":
       return (
         <div className="max-w-full rounded-xl border border-slate-800/80 bg-conversation-surface/65 px-4 py-3 text-[13px] leading-6 text-slate-200 shadow-sm">

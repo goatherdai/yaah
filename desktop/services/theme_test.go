@@ -51,6 +51,7 @@ func TestLoadThemeInfoResolvesConfiguredTheme(t *testing.T) {
 		"heading: \"#c4a7e7\"\n"+
 			"surround_bg: \"#1f1d2e\"\n"+
 			"conversation_bg: \"#191724\"\n"+
+			"user: \"#ebbcba\"\n"+
 			"md_heading:\n"+
 			"  - \"#ebbcba\"\n  - \"#f6c177\"\n  - \"#f6c177\"\n  - \"#31748f\"\n  - \"#9ccfd8\"\n  - \"#c4a7e7\"\n"+
 			"md_link: \"#9ccfd8\"\n"+
@@ -102,5 +103,8 @@ func TestLoadThemeInfoResolvesConfiguredTheme(t *testing.T) {
 	}
 	if info.MCPTool != "#c4a7e7" {
 		t.Errorf("MCPTool = %q, want #c4a7e7", info.MCPTool)
+	}
+	if info.User != "#ebbcba" {
+		t.Errorf("User = %q, want #ebbcba", info.User)
 	}
 }

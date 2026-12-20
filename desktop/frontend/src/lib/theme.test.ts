@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ThemeInfo } from "../types/theme";
-import { themeCssVars, toolColor } from "./theme";
+import { themeCssVars, toolColor, userBubbleColors } from "./theme";
 
 const rosePine: ThemeInfo = {
   name: "rose-pine",
@@ -10,6 +10,7 @@ const rosePine: ThemeInfo = {
   headingHex: "#c4a7e7",
   surroundBgHex: "#1f1d2e",
   conversationBgHex: "#191724",
+  user: "#ebbcba",
   markdown: {
     headings: ["#ebbcba", "#f6c177", "#f6c177", "#31748f", "#9ccfd8", "#c4a7e7"],
     link: "#9ccfd8",
@@ -59,5 +60,15 @@ describe("themeCssVars", () => {
     expect(toolColor("bash", rosePine)).toBe("#31748f");
     expect(toolColor("READ", rosePine)).toBe("#9ccfd8");
     expect(toolColor("some_server_tool", rosePine)).toBe("#c4a7e7");
+  });
+
+  it("styles the user bubble from the theme's user colour", () => {
+    // Light user colours (rose-pine) become a tinted bubble with that colour
+    // as text; dark/saturated ones keep a filled bubble with white text.
+    const light = userBubbleColors("#ebbcba");
+    expect(light.color).toBe("#ebbcba");
+    expect(light.backgroundColor).toMatch(/rgba\(/);
+    expect(userBubbleColors("#ff00ff")).toEqual({ backgroundColor: "#ff00ff", color: "#ffffff" });
+    expect(userBubbleColors("#0284c7")).toEqual({ backgroundColor: "#0284c7", color: "#ffffff" });
   });
 });
