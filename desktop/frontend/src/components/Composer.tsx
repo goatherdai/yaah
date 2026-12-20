@@ -219,6 +219,11 @@ interface ComposerPromptBarProps {
   onConfigChange: (configId: string, value: string) => void;
 }
 
+// The model catalog advertises each choice as "<model> (<provider>)"; the
+// pill shows only the model so the row stays compact — the provider stays
+// visible in the picker's group headings and item labels.
+const modelDisplayName = (choice?: { name?: string }) => (choice?.name ?? "").replace(/\s*\([^()]*\)\s*$/, "").trim();
+
 // The prompt's bottom row: session pills left, send group pinned right, one
 // row at normal widths. Props rather than contexts so the row's busy/idle
 // button behaviour is testable without the workbench provider.
@@ -237,10 +242,10 @@ export function ComposerPromptBar({ options, action, onPrimary, onStop, onConfig
                 key={option.id}
                 option={option}
                 onValueChange={(value) => onConfigChange(option.id, value)}
-                triggerClassName="mx-0 h-5 gap-1 px-1.5 text-[10px] font-medium text-slate-400"
+                triggerClassName="mx-0 h-5 gap-1 px-1.5 text-[9px] font-medium text-slate-400"
               >
                 <span className="text-slate-600">{option.name}</span>{" "}
-                <span>{current?.name ?? option.currentValue ?? "—"}</span>
+                <span>{modelDisplayName(current) || option.currentValue || "—"}</span>
               </ModelSelect>
             );
           }
@@ -254,7 +259,7 @@ export function ComposerPromptBar({ options, action, onPrimary, onStop, onConfig
               <Select.Trigger
                 variant="ghost"
                 color="gray"
-                className="mx-0 h-5 gap-1 px-1.5 text-[10px] font-medium text-slate-400"
+                className="mx-0 h-5 gap-1 px-1.5 text-[9px] font-medium text-slate-400"
                 aria-label={option.name}
                 placeholder="Not set"
               >

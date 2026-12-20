@@ -115,6 +115,24 @@ describe("Composer", () => {
     expect(row?.contains(screen.getByRole("combobox", { name: "Mode" }))).toBe(true);
   });
 
+  it("shows the model name without its provider suffix in the selector", () => {
+    harness.state.configOptions = [
+      {
+        id: "model",
+        name: "Model",
+        type: "select",
+        currentValue: "deepseek/deepseek-flash",
+        options: [{ value: "deepseek/deepseek-flash", name: "deepseek-flash (DeepSeeK)" }],
+      },
+    ];
+    renderComposer();
+
+    const pill = screen.getByRole("button", { name: "Model" });
+    expect(pill.textContent).toContain("deepseek-flash");
+    expect(pill.textContent).not.toContain("DeepSeeK");
+    expect(pill.textContent).not.toContain("(");
+  });
+
   it("flips the primary button from Stop to Send as the draft fills while busy", () => {
     harness.state.busy = true;
     renderComposer();
