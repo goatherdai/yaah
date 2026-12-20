@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import type { ConversationItem } from "../lib/conversation/reducer";
+import { thinkingModeAtLevel, toolStartExpandedAtLevel, type ZoomLevel } from "../lib/transcript-zoom";
 import { DiffView } from "./DiffView";
 import { Markdown } from "./Markdown";
 import { Icon } from "./Icon";
@@ -39,8 +40,14 @@ function ToolContentBlock({ block }: { block: unknown }) {
   );
 }
 
-const ToolCard = memo(function ToolCard({ item }: { item: Extract<ConversationItem, { kind: "tool" }> }) {
-  const [open, setOpen] = useState(() => hasDiffContent(item.content));
+const ToolCard = memo(function ToolCard({
+  item,
+  startExpanded,
+}: {
+  item: Extract<ConversationItem, { kind: "tool" }>;
+  startExpanded: boolean;
+}) {
+  const [open, setOpen] = useState(() => startExpanded || hasDiffContent(item.content));
   const autoOpened = useRef(false);
   useEffect(() => {
     if (!autoOpened.current && hasDiffContent(item.content)) {
@@ -107,7 +114,14 @@ const ToolCard = memo(function ToolCard({ item }: { item: Extract<ConversationIt
  * items referentially stable, so streaming a chunk only re-renders the row that
  * changed instead of re-parsing every markdown block in the conversation.
  */
-export const TranscriptItem = memo(function TranscriptItem({ item }: { item: ConversationItem }) {
+export const TranscriptItem = memo(function TranscriptItem({
+  item,
+  level,
+}: {
+  item: ConversationItem;
+  level: ZoomLevel;
+}) {
+  const thinking = thinkingModeAtLevel(level);
   switch (item.kind) {
     case "user":
       return (
@@ -124,12 +138,25 @@ export const TranscriptItem = memo(function TranscriptItem({ item }: { item: Con
             </span>
             yaah
           </div>
-          {item.thinking && <div className="mb-2 text-xs italic leading-5 text-slate-500">{item.thinking}</div>}
+          {item.thinking && thinking === "full" && (
+            <div className="mb-2 text-xs italic leading-5 text-slate-500">{item.thinking}</div>
+          )}
+          {item.thinking && thinking === "stub" && (
+            <div
+              className="mb-2 truncate text-xs italic leading-5 text-slate-600"
+              title="Zoom to Detail to read the reasoning"
+            >
+              Thinking… ({item.thinking.split(/\n/).length} lines)
+            </div>
+          )}
           {item.text && <Markdown text={item.text} />}
         </div>
       );
     case "tool":
-      return <ToolCard item={item} />;
+      // The level-suffixed key repaints a card on a zoom step: the ladder
+      // sets the opened default, while a click still overrides it within a
+      // level (the TUI's unfold-at-any-rung rule).
+      return <ToolCard key={`${item.id}:L${level}`} item={item} startExpanded={toolStartExpandedAtLevel(level)} />;
     case "compaction":
       return (
         <div className="rounded-xl border border-slate-800/80 bg-slate-900/45 px-3.5 py-3 text-xs leading-6 text-slate-300 shadow-sm">

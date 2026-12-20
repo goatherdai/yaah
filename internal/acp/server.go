@@ -117,6 +117,12 @@ type Session interface {
 	// SetApprovalMode switches the approval axis; an invalid value is
 	// refused with an error.
 	SetApprovalMode(mode string) error
+	// ReasoningEffort reports the session's reasoning-effort selection
+	// (""/low/medium/high); empty means the provider default.
+	ReasoningEffort() string
+	// SetReasoningEffort switches the reasoning-effort axis; an invalid
+	// value is refused with an error.
+	SetReasoningEffort(effort string) error
 	// PersonaName reports the persona the session runs as. session/new
 	// and session/load report it in _meta so a client can show which
 	// persona the session actually is.

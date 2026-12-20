@@ -157,6 +157,39 @@ func TestLowerRequest_samplingPassthrough(t *testing.T) {
 	}
 }
 
+func TestLowerRequest_reasoningEffortPassthrough(t *testing.T) {
+	wire, lerr := lowerRequest(types.ChatRequest{
+		Model:           "m",
+		Messages:        []types.Message{{Role: "user", Content: "hi"}},
+		ReasoningEffort: "high",
+	}, lowerOptions{})
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
+	if wire.ReasoningEffort != "high" {
+		t.Errorf("wire reasoning effort = %q, want high", wire.ReasoningEffort)
+	}
+	data, err := json.Marshal(wire)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if !strings.Contains(string(data), `"reasoning_effort":"high"`) {
+		t.Errorf("missing reasoning_effort in wire body: %s", data)
+	}
+
+	// The empty default stays off the wire: the provider picks.
+	plain, err := json.Marshal(mustLowerRequest(t, types.ChatRequest{
+		Model:    "m",
+		Messages: []types.Message{{Role: "user", Content: "hi"}},
+	}, lowerOptions{}))
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if strings.Contains(string(plain), "reasoning_effort") {
+		t.Errorf("unset reasoning effort emitted the field: %s", plain)
+	}
+}
+
 func TestLowerRequest_ThinkingMode(t *testing.T) {
 	req := types.ChatRequest{
 		Model: "deepseek-r1",

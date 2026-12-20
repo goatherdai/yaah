@@ -1,5 +1,4 @@
-import { Button, Dialog, Select } from "@radix-ui/themes";
-import type { ACPConfigOption } from "../types/acp";
+import { Button, Dialog } from "@radix-ui/themes";
 import type { MCPServerInfo, ProviderCredentialInfo } from "../types/settings";
 import type { WorkspaceInfo } from "../types/workspace";
 import { ProviderCredentials } from "./ProviderCredentials";
@@ -16,8 +15,6 @@ export interface SettingsPanelProps {
   open: boolean;
   workspaces: WorkspaceInfo[];
   activeWorkspace: WorkspaceInfo | null;
-  hasSession: boolean;
-  configOptions: ACPConfigOption[];
   mcpServers: MCPServerInfo[];
   mcpError: string;
   providerCredentials: ProviderCredentialInfo[];
@@ -25,7 +22,6 @@ export interface SettingsPanelProps {
   credentialsBusy: boolean;
   onSaveProviderCredential: (provider: string, secret: string) => Promise<number>;
   onDeleteProviderCredential: (provider: string) => Promise<number>;
-  onConfigChange: (configId: string, value: string) => void;
   onClose: () => void;
 }
 
@@ -33,8 +29,6 @@ export function SettingsPanel({
   open,
   workspaces,
   activeWorkspace,
-  hasSession,
-  configOptions,
   mcpServers,
   mcpError,
   providerCredentials,
@@ -42,7 +36,6 @@ export function SettingsPanel({
   credentialsBusy,
   onSaveProviderCredential,
   onDeleteProviderCredential,
-  onConfigChange,
   onClose,
 }: SettingsPanelProps) {
   return (
@@ -66,37 +59,6 @@ export function SettingsPanel({
             onSave={onSaveProviderCredential}
             onDelete={onDeleteProviderCredential}
           />
-
-          <section>
-            <h3 className="section-label mb-2.5">Session</h3>
-            {!hasSession ? (
-              <p className="text-slate-500">No active session.</p>
-            ) : configOptions.length === 0 ? (
-              <p className="text-slate-500">This session exposes no configuration options.</p>
-            ) : (
-              <div className="flex flex-wrap gap-3">
-                {configOptions.map((option) => (
-                  <label key={option.id} className="flex items-center gap-2 text-slate-300">
-                    <span>{option.name}</span>
-                    <Select.Root
-                      size="1"
-                      value={option.currentValue ?? ""}
-                      onValueChange={(value) => onConfigChange(option.id, value)}
-                    >
-                      <Select.Trigger variant="surface" aria-label={option.name} placeholder="Not set" />
-                      <Select.Content position="popper">
-                        {(option.options ?? []).map((choice) => (
-                          <Select.Item key={choice.value} value={choice.value}>
-                            {choice.name}
-                          </Select.Item>
-                        ))}
-                      </Select.Content>
-                    </Select.Root>
-                  </label>
-                ))}
-              </div>
-            )}
-          </section>
 
           <section>
             <h3 className="section-label mb-2.5">Workspaces</h3>

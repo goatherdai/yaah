@@ -107,6 +107,31 @@ func buildModelConfigOptions(catalog []ModelOption, provider, model string) []Se
 	}}
 }
 
+// buildReasoningConfigOptions renders the reasoning-effort selector: how
+// much thinking a request buys. The wire vocabulary is the OpenAI-compatible
+// reasoning_effort field; "" (the default) leaves the field off so the
+// provider picks. The session validates on switch, so the advertised set
+// and the accepted values cannot drift.
+func buildReasoningConfigOptions(current string) SessionConfigOption {
+	if current != "low" && current != "medium" && current != "high" {
+		current = ""
+	}
+	return SessionConfigOption{
+		ID:           ConfigOptionReasoningID,
+		Name:         "Reasoning",
+		Description:  "Thinking depth for reasoning-capable models",
+		Category:     ConfigOptionCategoryReasoning,
+		Type:         ConfigOptionTypeSelect,
+		CurrentValue: current,
+		Options: []SessionConfigSelectOption{
+			{Value: "", Name: "Default", Description: "The provider's default."},
+			{Value: "low", Name: "Low", Description: "Fast, minimal thinking."},
+			{Value: "medium", Name: "Medium", Description: "Balanced thinking."},
+			{Value: "high", Name: "High", Description: "Deep thinking."},
+		},
+	}
+}
+
 // sessionModeState renders the spec's modes block for one session: the
 // mode its mode axis currently derives to, plus the fixed mode
 // vocabulary. The mode config option stays the generic picker; this
@@ -217,11 +242,12 @@ func buildApprovalConfigOptions(current string) SessionConfigOption {
 
 // buildSessionConfigOptions returns the full selector set in priority
 // order: the agent, mode and approval axes (the three session axes of
-// decouple-persona-mode-approval), then the model picker when a catalog
-// is wired. The axis values come from the session's current state, so
-// every advertisement — session/new, session/load, and the echoes a
-// set_config_option reply recomputes — agrees by construction.
-func buildSessionConfigOptions(catalog []ModelOption, provider, model, personaName string, readOnly bool, approval string) []SessionConfigOption {
+// decouple-persona-mode-approval), the reasoning-effort selector, then the
+// model picker when a catalog is wired. The axis values come from the
+// session's current state, so every advertisement — session/new,
+// session/load, and the echoes a set_config_option reply recomputes —
+// agrees by construction.
+func buildSessionConfigOptions(catalog []ModelOption, provider, model, personaName string, readOnly bool, approval, reasoning string) []SessionConfigOption {
 	mode := SessionModeBuild
 	if readOnly {
 		mode = SessionModePlan
@@ -230,6 +256,7 @@ func buildSessionConfigOptions(catalog []ModelOption, provider, model, personaNa
 		buildAgentConfigOptions(subagent.Personas(), personaName),
 		buildModeConfigOptions(mode),
 		buildApprovalConfigOptions(approval),
+		buildReasoningConfigOptions(reasoning),
 	}
 	out = append(out, buildModelConfigOptions(catalog, provider, model)...)
 	return out

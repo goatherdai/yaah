@@ -1,5 +1,6 @@
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ConversationItem } from "../lib/conversation/reducer";
+import { itemVisibleAtLevel, type ZoomLevel } from "../lib/transcript-zoom";
 import { TRANSCRIPT_WINDOW, nextWindow, windowItems } from "../lib/transcript-window";
 import { useStickToBottom } from "../hooks/use-stick-to-bottom";
 import { Icon } from "./Icon";
@@ -10,6 +11,7 @@ interface TranscriptProps {
   sessionId: string | null;
   error: string | null;
   stopReason: string | null;
+  zoomLevel: ZoomLevel;
 }
 
 function StopNote({ stopReason }: { stopReason: string | null }) {
@@ -26,10 +28,20 @@ function StopNote({ stopReason }: { stopReason: string | null }) {
  * that pulls older ones in lives above the scroll area on purpose: anywhere
  * inside it would scroll the reader's position away when focused.
  */
-export const Transcript = memo(function Transcript({ items, sessionId, error, stopReason }: TranscriptProps) {
+export const Transcript = memo(function Transcript({
+  items,
+  sessionId,
+  error,
+  stopReason,
+  zoomLevel,
+}: TranscriptProps) {
+  // The zoom ladder gates rendering only: hidden rows stay in the reducer,
+  // so a level change is an instant repaint with nothing re-fetched. Filter
+  // before windowing so "show earlier" counts only what the rung paints.
+  const levelItems = useMemo(() => items.filter((item) => itemVisibleAtLevel(item, zoomLevel)), [items, zoomLevel]);
   const { ref, element: scroller } = useStickToBottom<HTMLDivElement>(items);
   const [visible, setVisible] = useState(TRANSCRIPT_WINDOW);
-  const { shown, hidden } = windowItems(items, visible);
+  const { shown, hidden } = windowItems(levelItems, visible);
   const scrollAnchor = useRef<{ fromBottom: number; viewportTop: number } | null>(null);
 
   const showEarlier = () => {
@@ -110,7 +122,7 @@ export const Transcript = memo(function Transcript({ items, sessionId, error, st
           className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-6 py-6 max-[1100px]:px-4"
         >
           {shown.map((item) => (
-            <TranscriptItem key={item.id} item={item} />
+            <TranscriptItem key={item.id} item={item} level={zoomLevel} />
           ))}
           {error && (
             <p

@@ -5,18 +5,18 @@ import type { ACPAvailableCommand } from "../types/acp";
 export const BUILTIN_COMMANDS: ACPAvailableCommand[] = [
   { name: "compact", description: "Compact the session's conversation context" },
   { name: "steer", description: "Redirect the running turn", input: { hint: "steering guidance" } },
-  {
-    name: "followup",
-    description: "Queue a follow-up prompt for after the running turn",
-    input: { hint: "prompt to run next" },
-  },
-  { name: "model", description: "Show or switch the model", input: { hint: "<provider>/<model>" } },
-  { name: "agent", description: "Show or switch the agent persona", input: { hint: "persona name" } },
-  { name: "mode", description: "Show or switch the mode (build or plan)", input: { hint: "build or plan" } },
-  { name: "roles", description: "Reload the role registry" },
 ];
 
-const RESERVED_COMMANDS = new Set([...BUILTIN_COMMANDS.map((command) => command.name), "stop"]);
+// Typed aliases the desktop does not offer in the typeahead. The picker
+// commands (model/agent/mode) are covered by the composer's session pills;
+// followup only matters mid-turn, where Send is disabled — plain prompts
+// already run immediately when idle; workflow needs subcommand syntax
+// ("list" / "run <name>") that a one-line hint cannot teach. All stay
+// valid when typed, and a server-advertised command with one of these
+// names is kept out of the palette too.
+export const HIDDEN_COMMANDS = new Set(["model", "agent", "mode", "roles", "followup", "workflow"]);
+
+const RESERVED_COMMANDS = new Set([...BUILTIN_COMMANDS.map((command) => command.name), ...HIDDEN_COMMANDS, "stop"]);
 
 export interface ColonCommand {
   name: string;
@@ -27,7 +27,7 @@ export function commandCatalog(advertised: ACPAvailableCommand[]): ACPAvailableC
   const commands = [...BUILTIN_COMMANDS];
   const names = new Set(RESERVED_COMMANDS);
   for (const command of advertised) {
-    if (!command.name || names.has(command.name)) continue;
+    if (!command.name || names.has(command.name) || HIDDEN_COMMANDS.has(command.name)) continue;
     names.add(command.name);
     commands.push(command);
   }
@@ -73,8 +73,6 @@ export function completeCommands(text: string, commands: ACPAvailableCommand[]):
 
 export function commandInsertion(command: ACPAvailableCommand): string {
   const argumentPending =
-    requiresCommandArgument(command.name) ||
-    command.name === "model" ||
-    (!isBuiltInCommand(command.name) && Boolean(command.input?.hint));
+    requiresCommandArgument(command.name) || (!isBuiltInCommand(command.name) && Boolean(command.input?.hint));
   return `:${command.name}${argumentPending ? " " : ""}`;
 }

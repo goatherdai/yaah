@@ -55,6 +55,9 @@ type fakeSession struct {
 	// config-option tests can assert the switch reached the session.
 	readOnly     bool
 	approvalMode string
+	// reasoningEffort tracks the reasoning-effort axis, so
+	// config-option tests can assert the switch reached the session.
+	reasoningEffort string
 	// budgetExhausted is what TurnBudgetExhausted reports; stop-reason
 	// tests set it to simulate a soft tool-turn cap ending the turn.
 	budgetExhausted bool
@@ -259,6 +262,24 @@ func (f *fakeSession) ApprovalMode() string {
 		return "ask"
 	}
 	return f.approvalMode
+}
+
+func (f *fakeSession) ReasoningEffort() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.reasoningEffort
+}
+
+func (f *fakeSession) SetReasoningEffort(effort string) error {
+	switch effort {
+	case "", "low", "medium", "high":
+	default:
+		return fmt.Errorf("invalid reasoning effort %q (must be low, medium, or high)", effort)
+	}
+	f.mu.Lock()
+	f.reasoningEffort = effort
+	f.mu.Unlock()
+	return nil
 }
 
 func (f *fakeSession) SetApprovalMode(mode string) error {
@@ -801,10 +822,10 @@ func TestServer_modelPickerAdvertisedOnSessionNewAndLoad(t *testing.T) {
 		if err := json.Unmarshal(msg.Result, &result); err != nil {
 			t.Fatal(err)
 		}
-		if len(result.ConfigOptions) != 3 {
-			t.Errorf("configOptions = %+v, want the three axis selectors (agent, mode, approval)", result.ConfigOptions)
+		if len(result.ConfigOptions) != 4 {
+			t.Errorf("configOptions = %+v, want the four axis selectors (agent, mode, approval, reasoning)", result.ConfigOptions)
 		}
-		for _, id := range []string{ConfigOptionAgentID, ConfigOptionModeID, ConfigOptionApprovalID} {
+		for _, id := range []string{ConfigOptionAgentID, ConfigOptionModeID, ConfigOptionApprovalID, ConfigOptionReasoningID} {
 			found := false
 			for _, opt := range result.ConfigOptions {
 				if opt.ID == id {
@@ -846,6 +867,81 @@ func TestServer_setConfigOptionSwitchesModel(t *testing.T) {
 	}
 	if got := sess.ProviderName(); got != "deepseek" {
 		t.Errorf("session provider = %q, want deepseek", got)
+	}
+}
+
+// TestServer_setConfigOptionSwitchesReasoning pins the reasoning-effort
+// round trip: the session advertises the ladder (Default/Low/Medium/High),
+// a client echoing back an advertised value switches the axis, and an
+// unknown value is refused without touching the session.
+func TestServer_setConfigOptionSwitchesReasoning(t *testing.T) {
+	sess := &fakeSession{id: "sess-r1", provider: "openai", model: "gpt-5"}
+	h := newACPHarness(t, sess)
+	initialize(t, h)
+
+	// session/new advertises the ladder with the empty default current.
+	cwd, _ := json.Marshal(h.cwd)
+	if err := h.send("session/new", 2, fmt.Sprintf(`{"cwd":%s,"mcpServers":[]}`, cwd)); err != nil {
+		t.Fatal(err)
+	}
+	msg := h.recv(t)
+	var newResult SessionNewResult
+	if err := json.Unmarshal(msg.Result, &newResult); err != nil {
+		t.Fatalf("session/new result: %v", err)
+	}
+	if newResult.SessionID != "sess-r1" {
+		t.Fatalf("session/new returned %q, want sess-r1", newResult.SessionID)
+	}
+	var picker *SessionConfigOption
+	for i := range newResult.ConfigOptions {
+		if newResult.ConfigOptions[i].ID == ConfigOptionReasoningID {
+			picker = &newResult.ConfigOptions[i]
+		}
+	}
+	if picker == nil {
+		t.Fatalf("configOptions = %+v, want a reasoning selector", newResult.ConfigOptions)
+	}
+	if picker.CurrentValue != "" || len(picker.Options) != 4 {
+		t.Errorf("reasoning selector = %+v, want the default current and four options", picker)
+	}
+
+	setReasoning := func(value string) jsonrpc.Message {
+		t.Helper()
+		if err := h.send("session/set_config_option", 3, fmt.Sprintf(`{"sessionId":"sess-r1","configId":"reasoning","value":%q}`, value)); err != nil {
+			t.Fatal(err)
+		}
+		// A successful switch pushes the recomputed selector set before
+		// the response (the same order as the approval axis).
+		first := h.recv(t)
+		if first.Error == nil && len(first.Result) == 0 {
+			return h.recv(t)
+		}
+		return first
+	}
+
+	msg = setReasoning("high")
+	if msg.Error != nil {
+		t.Fatalf("set_config_option error: %+v", msg.Error)
+	}
+	var result SetConfigOptionResult
+	if err := json.Unmarshal(msg.Result, &result); err != nil {
+		t.Fatalf("set_config_option result: %v", err)
+	}
+	if got := sess.ReasoningEffort(); got != "high" {
+		t.Errorf("session reasoning effort = %q, want high", got)
+	}
+	for _, opt := range result.ConfigOptions {
+		if opt.ID == ConfigOptionReasoningID && opt.CurrentValue != "high" {
+			t.Errorf("echo reasoning selector = %+v, want current high", opt)
+		}
+	}
+
+	// An unknown value is refused and leaves the axis untouched.
+	if msg := setReasoning("extreme"); msg.Error == nil {
+		t.Errorf("set_config_option accepted an unknown reasoning value")
+	}
+	if got := sess.ReasoningEffort(); got != "high" {
+		t.Errorf("session reasoning effort after refusal = %q, want high", got)
 	}
 }
 

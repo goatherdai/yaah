@@ -37,6 +37,7 @@ import type { MCPServerInfo, ProviderCredentialInfo } from "../types/settings";
 import type { ConversationState } from "../lib/conversation/reducer";
 import { conversationFor, initialWorkbenchSessions, workbenchSessionsReducer } from "../lib/workbench-sessions";
 import { commandUsage, isBuiltInCommand, parseColonCommand, requiresCommandArgument } from "../lib/commands";
+import { errorText } from "../lib/errors";
 import {
   clearSessionMeta,
   loadSessionMeta,
@@ -55,6 +56,14 @@ import {
   type PanelLayout,
   type PanelLayoutMap,
 } from "../lib/panel-layout";
+import { loadZoomLevel, saveZoomLevel, stepZoomLevel, type ZoomLevel } from "../lib/transcript-zoom";
+import {
+  clampSidebarWidth,
+  loadSidebarOpen,
+  loadSidebarWidth,
+  saveSidebarOpen,
+  saveSidebarWidth,
+} from "../lib/sidebar-layout";
 import { useWorkspaceStreams } from "./use-workspace-streams";
 
 export interface SessionFlags {
@@ -89,6 +98,9 @@ interface WorkbenchValue {
   panelScope: string;
   panelLayout: PanelLayout;
   overlays: Overlays;
+  zoomLevel: ZoomLevel;
+  sidebarOpen: boolean;
+  sidebarWidth: number;
 }
 
 interface ConversationValue {
@@ -118,6 +130,10 @@ interface ActionsValue {
   setPanelWidth: (width: number) => void;
   openSettings: () => void;
   closeSettings: () => void;
+  setZoom: (level: ZoomLevel) => void;
+  stepZoom: (direction: 1 | -1) => void;
+  toggleSidebar: () => void;
+  setSidebarWidth: (width: number) => void;
   dismissError: () => void;
 }
 
@@ -172,6 +188,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionMeta, setSessionMeta] = useState<SessionMetaMap>(() => loadSessionMeta());
   const [panelLayouts, setPanelLayouts] = useState<PanelLayoutMap>(() => loadPanelLayouts());
+  const [zoomLevel, setZoomLevel] = useState<ZoomLevel>(() => loadZoomLevel());
+  const [sidebarOpen, setSidebarOpen] = useState(() => loadSidebarOpen());
+  const [sidebarWidth, setSidebarWidthState] = useState(() => loadSidebarWidth());
   const [mcpServers, setMcpServers] = useState<MCPServerInfo[]>([]);
   const [mcpError, setMcpError] = useState("");
   const [providerCredentials, setProviderCredentials] = useState<ProviderCredentialInfo[]>([]);
@@ -247,6 +266,22 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     savePanelLayouts(panelLayouts);
   }, [panelLayouts]);
+
+  // The transcript zoom level is a display preference shared across
+  // workspaces and sessions (unlike panel layout, which is scoped).
+  useEffect(() => {
+    saveZoomLevel(zoomLevel);
+  }, [zoomLevel]);
+
+  // The sessions sidebar collapse is a display preference shared across
+  // workspaces and sessions (unlike panel layout, which is scoped).
+  useEffect(() => {
+    saveSidebarOpen(sidebarOpen);
+  }, [sidebarOpen]);
+
+  useEffect(() => {
+    saveSidebarWidth(sidebarWidth);
+  }, [sidebarWidth]);
 
   // Return focus to whatever opened the overlay once the last one closes.
   // Captured at open time (before React commits) because by the time an effect
@@ -438,8 +473,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       const result = await SessionPrompt(workspace.id, sessionId, trimmed);
       dispatch({ type: "turn_complete", sessionId, stopReason: result.stopReason });
     } catch (e) {
-      setError(String(e));
-      dispatch({ type: "turn_error", sessionId, message: String(e) });
+      const message = errorText(e);
+      setError(message);
+      dispatch({ type: "turn_error", sessionId, message });
     }
   }, []);
 
@@ -461,7 +497,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       await SessionPrompt(workspace.id, sessionId, text);
       return true;
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
       return false;
     }
   }, []);
@@ -519,7 +555,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       const options: ACPConfigOption[] = await SetConfigOption(workspace.id, sessionId, configId, value);
       if (options) dispatch({ type: "config_options", sessionId, options });
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     }
   }, []);
 
@@ -545,6 +581,16 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   }, [panelLayout.activePanel, updatePanelLayout]);
 
   const setPanelWidth = useCallback((width: number) => updatePanelLayout({ width }), [updatePanelLayout]);
+
+  const setZoom = useCallback((level: ZoomLevel) => setZoomLevel(level), []);
+
+  const stepZoom = useCallback((direction: 1 | -1) => {
+    setZoomLevel((level) => stepZoomLevel(level, direction));
+  }, []);
+
+  const toggleSidebar = useCallback(() => setSidebarOpen((open) => !open), []);
+
+  const setSidebarWidth = useCallback((width: number) => setSidebarWidthState(clampSidebarWidth(width)), []);
 
   const actions = useMemo<ActionsValue>(
     () => ({
@@ -572,6 +618,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         setOverlays((prev) => ({ ...prev, settings: true }));
       },
       closeSettings: () => setOverlays((prev) => ({ ...prev, settings: false })),
+      setZoom,
+      stepZoom,
+      toggleSidebar,
+      setSidebarWidth,
       dismissError: () => setError(""),
     }),
     [
@@ -594,6 +644,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       openPanel,
       togglePanel,
       setPanelWidth,
+      setZoom,
+      stepZoom,
+      toggleSidebar,
+      setSidebarWidth,
     ],
   );
 
@@ -616,6 +670,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       panelScope,
       panelLayout,
       overlays,
+      zoomLevel,
+      sidebarOpen,
+      sidebarWidth,
     }),
     [
       workspaces,
@@ -635,6 +692,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       panelScope,
       panelLayout,
       overlays,
+      zoomLevel,
+      sidebarOpen,
+      sidebarWidth,
     ],
   );
 

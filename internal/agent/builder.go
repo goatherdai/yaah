@@ -102,6 +102,10 @@ type LoopBuilder struct {
 	// WithSampling. nil means the file did not set them.
 	Temperature *float64
 	TopP        *float64
+	// ReasoningEffort is the session's reasoning-effort selection
+	// (""/low/medium/high), passed to every request via
+	// WithReasoningEffort. Empty means the provider default.
+	ReasoningEffort string
 }
 
 // LoopBuildOptions holds caller-specific overrides applied on top of the
@@ -168,6 +172,9 @@ func (b *LoopBuilder) Build(opts LoopBuildOptions) *Loop {
 	}
 	if b.Temperature != nil || b.TopP != nil {
 		optsList = append(optsList, WithSampling(b.Temperature, b.TopP))
+	}
+	if b.ReasoningEffort != "" {
+		optsList = append(optsList, WithReasoningEffort(b.ReasoningEffort))
 	}
 	if b.MCPApproval != "" {
 		optsList = append(optsList, WithMCPApproval(b.MCPApproval, b.MCPToolNames))

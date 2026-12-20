@@ -268,6 +268,19 @@ func (s *Server) applyConfigOption(
 		s.logf("session %s: approval set to %s", st.id, value)
 		pushUpdate()
 		return echo(), 0, ""
+	case ConfigOptionReasoningID:
+		// The reasoning-effort axis: how much thinking a request buys.
+		// Validate against the advertised options so an unknown value
+		// never lands; the session refuses what it cannot honor.
+		if !configOptionHasValue(sessionConfigOptions(catalog, st.sess), ConfigOptionReasoningID, value) {
+			return SetConfigOptionResult{}, jsonrpc.CodeInvalidParams, fmt.Sprintf("unknown value %q for configId %q", value, configID)
+		}
+		if err := st.sess.SetReasoningEffort(value); err != nil {
+			return SetConfigOptionResult{}, jsonrpc.CodeInvalidParams, err.Error()
+		}
+		s.logf("session %s: reasoning effort set to %q", st.id, value)
+		pushUpdate()
+		return echo(), 0, ""
 	case ConfigOptionModelID:
 		// Validate against the options the session advertises right now,
 		// not against the raw catalog: the picker also lists a current model
@@ -289,7 +302,7 @@ func (s *Server) applyConfigOption(
 		s.logf("session %s: model set to %s/%s", st.id, provider, model)
 		return echo(), 0, ""
 	default:
-		return SetConfigOptionResult{}, jsonrpc.CodeInvalidParams, fmt.Sprintf("unsupported configId %q (supported: %s, %s, %s, %s)", configID, ConfigOptionAgentID, ConfigOptionModeID, ConfigOptionApprovalID, ConfigOptionModelID)
+		return SetConfigOptionResult{}, jsonrpc.CodeInvalidParams, fmt.Sprintf("unsupported configId %q (supported: %s, %s, %s, %s, %s)", configID, ConfigOptionAgentID, ConfigOptionModeID, ConfigOptionApprovalID, ConfigOptionReasoningID, ConfigOptionModelID)
 	}
 }
 

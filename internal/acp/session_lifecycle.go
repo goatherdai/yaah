@@ -679,7 +679,7 @@ func (s *Server) loadConfigOptions(ctx context.Context, st *sessionState) []Sess
 // set: every axis value comes from the session's current state, so the
 // initial advertisement and every recomputed echo agree by construction.
 func sessionConfigOptions(catalog []ModelOption, sess Session) []SessionConfigOption {
-	return buildSessionConfigOptions(catalog, sess.ProviderName(), sess.ModelName(), sess.PersonaName(), sess.IsReadOnly(), sess.ApprovalMode())
+	return buildSessionConfigOptions(catalog, sess.ProviderName(), sess.ModelName(), sess.PersonaName(), sess.IsReadOnly(), sess.ApprovalMode(), sess.ReasoningEffort())
 }
 
 // sessionMetaOf renders the `_meta` block for a session/new or

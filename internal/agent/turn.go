@@ -44,6 +44,10 @@ func (l *Loop) buildTurnRequest(ctx context.Context, iter int, messages []types.
 		// omits the fields on the wire.
 		Temperature: l.Config.Temperature,
 		TopP:        l.Config.TopP,
+
+		// The session's reasoning-effort selection; empty omits the
+		// field (the provider's default).
+		ReasoningEffort: l.Config.ReasoningEffort,
 	}
 
 	if limit := l.toolTurnCap(); limit > 0 {

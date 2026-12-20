@@ -43,7 +43,7 @@ async function openTool(page: Page, label: string) {
 
 test("streams assistant text and tool cards, then answers permission and elicitation", async ({ page }) => {
   await loadWithMock(page);
-  await page.getByRole("button", { name: "Add workspace…" }).click();
+  await page.getByRole("button", { name: "Add workspace" }).click();
   await expect(page.getByRole("button", { name: "New session" })).toBeVisible();
   const openCall = await page.evaluate(() =>
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.OpenWorkspace"),
@@ -176,6 +176,29 @@ test("loads a saved session, replays history, and switches config options", asyn
           { value: "plan", name: "Read-only" },
         ],
       },
+      {
+        id: "reasoning",
+        name: "Reasoning",
+        type: "select",
+        currentValue: "",
+        options: [
+          { value: "", name: "Default" },
+          { value: "low", name: "Low" },
+          { value: "medium", name: "Medium" },
+          { value: "high", name: "High" },
+        ],
+      },
+      {
+        id: "model",
+        name: "Model",
+        type: "select",
+        currentValue: "mistral/mistral-large-latest",
+        options: [
+          { value: "mistral/mistral-large-latest", name: "Mistral Large" },
+          { value: "mistral/mistral-small-latest", name: "Mistral Small" },
+          { value: "openrouter/anthropic/claude-3.5-sonnet", name: "Claude 3.5 Sonnet" },
+        ],
+      },
     ],
   });
   await page.getByRole("button", { name: "Old chat", exact: true }).click();
@@ -196,12 +219,41 @@ test("loads a saved session, replays history, and switches config options", asyn
   await expect(page.getByText("earlier question")).toBeVisible();
   await expect(page.getByText("earlier answer")).toBeVisible();
 
-  await page.getByRole("combobox", { name: "Mode" }).click();
+  await page.getByRole("combobox", { name: "Mode", exact: true }).click();
   await page.getByRole("option", { name: "Read-only" }).click();
   const configCall = await page.evaluate(() =>
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SetConfigOption"),
   );
   expect(configCall?.args).toEqual(["ws-old", "sess-old", "mode", "plan"]);
+
+  // The model picker is a popover with collapsible provider groups: the
+  // models indent under their provider heading, a heading collapses its
+  // group, and picking a model still sends the full wire value.
+  await page.getByRole("button", { name: "Model", exact: true }).click();
+  const picker = page.getByRole("dialog");
+  await expect(picker.getByRole("button", { name: /^mistral \d+$/ })).toBeVisible();
+  await expect(picker.getByRole("button", { name: /^openrouter \d+$/ })).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Mistral Large" })).toBeVisible();
+  await picker.getByRole("button", { name: /^openrouter \d+$/ }).click();
+  await expect(picker.getByRole("button", { name: "Claude 3.5 Sonnet" })).toHaveCount(0);
+  await picker.getByRole("button", { name: /^openrouter \d+$/ }).click();
+  await picker.getByRole("button", { name: "Claude 3.5 Sonnet" }).click();
+  const modelCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SetConfigOption" && c.args[2] === "model"),
+  );
+  expect(modelCall?.args).toEqual(["ws-old", "sess-old", "model", "openrouter/anthropic/claude-3.5-sonnet"]);
+
+  // The reasoning axis rides the same generic pill surface: the empty
+  // default renders as "Default" and a pick sends the wire value.
+  await expect(page.getByRole("combobox", { name: "Reasoning" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Reasoning" }).click();
+  await page.getByRole("option", { name: "High" }).click();
+  const reasoningCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find(
+      (c) => c.method === "main.DesktopBridge.SetConfigOption" && c.args[2] === "reasoning",
+    ),
+  );
+  expect(reasoningCall?.args).toEqual(["ws-old", "sess-old", "reasoning", "high"]);
 
   await page.getByLabel("search sessions").fill("zzz");
   await expect(page.getByRole("button", { name: "Old chat", exact: true })).toHaveCount(0);
@@ -453,6 +505,28 @@ test("colon typeahead completes commands and skills", async ({ page }) => {
       ),
     )
     .toBe(true);
+
+  // Enter on a highlighted suggestion runs it even from a bare ":" —
+  // previously the raw ":" was sent to the model as an ordinary prompt.
+  await prompt.fill(":");
+  await prompt.press("Enter");
+  await expect(prompt).toHaveValue("");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.__yaahTest!.calls.some(
+          (call) => call.method === "main.DesktopBridge.SessionPrompt" && call.args[2] === ":compact",
+        ),
+      ),
+    )
+    .toBe(true);
+
+  // Keyboard selection of a skill inserts its argument-pending skeleton.
+  await prompt.fill(":");
+  await prompt.press("ArrowDown"); // steer
+  await prompt.press("ArrowDown"); // skill-one
+  await prompt.press("Enter");
+  await expect(prompt).toHaveValue(":skill-one ");
 });
 
 test("unknown colon commands stay editable and Escape dismisses typeahead", async ({ page }) => {
@@ -475,7 +549,9 @@ test("unknown colon commands stay editable and Escape dismisses typeahead", asyn
   await expect(prompt).toHaveValue(":nosuch");
 });
 
-test("settings panel shows session config, workspaces, MCP servers and shortcuts", async ({ page }) => {
+test("settings panel shows workspaces, MCP servers and shortcuts — session selectors stay in the composer", async ({
+  page,
+}) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
     sessions: [{ sessionId: "sess-a", title: "Chat A" }],
@@ -505,21 +581,17 @@ test("settings panel shows session config, workspaces, MCP servers and shortcuts
   await expect(dialog.getByText("npx -y server")).toBeVisible();
   await expect(dialog.getByText("http://localhost:3333/mcp")).toBeVisible();
   await expect(dialog.getByText("Show command typeahead")).toBeVisible();
+  // Session config selectors live in the composer pills, not the modal.
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
+  await page.getByLabel("Close settings").click();
+  await expect(dialog).toHaveCount(0);
 
-  await dialog.getByRole("combobox", { name: "Mode" }).click();
-  await page.getByRole("option", { name: "Read-only" }).click();
-  const configCall = await page.evaluate(() =>
-    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SetConfigOption"),
-  );
-  expect(configCall?.args).toEqual(["ws-old", "sess-a", "mode", "plan"]);
+  await expect(page.getByRole("combobox", { name: "Mode", exact: true })).toBeVisible();
 
   const mcpCall = await page.evaluate(() =>
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListMCPServers"),
   );
   expect(mcpCall).toBeTruthy();
-
-  await page.getByLabel("Close settings").click();
-  await expect(dialog).toHaveCount(0);
 });
 
 test("stores provider keys in the system vault and reloads the active session", async ({ page }) => {
@@ -826,4 +898,83 @@ test("windows a long transcript and keeps the reader's place when expanding", as
   expect(Math.abs(((await topItem.boundingBox())?.y ?? 0) - (parked?.y ?? 0))).toBeLessThan(4);
 
   await expect(page.getByText("message 0", { exact: true })).toHaveCount(1);
+});
+
+test("transcript zoom ladder gates rows and shortcuts step the level", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-z", name: "zoom", path: "/mock/zoom" }],
+    sessions: [{ sessionId: "sess-z", title: "Chat Z" }],
+  });
+  await page.getByTitle("Chat Z").click();
+
+  await page.evaluate(() => {
+    const api = window.__yaahTest!;
+    const base = { type: "session_update", workspaceId: "ws-z", sessionId: "sess-z" };
+    api.emit("yaah:stream:ws-z", {
+      ...base,
+      update: { sessionUpdate: "user_message_chunk", content: { type: "text", text: "run the checks" } },
+    });
+    api.emit("yaah:stream:ws-z", {
+      ...base,
+      update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "weighing options" } },
+    });
+    api.emit("yaah:stream:ws-z", {
+      ...base,
+      update: {
+        sessionUpdate: "tool_call",
+        toolCallId: "tz1",
+        title: "bash: go test",
+        kind: "execute",
+        status: "in_progress",
+      },
+    });
+    api.emit("yaah:stream:ws-z", {
+      ...base,
+      update: {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "tz1",
+        status: "completed",
+        content: [{ type: "content", content: { type: "text", text: "all tests green" } }],
+        locations: [],
+      },
+    });
+    api.emit("yaah:stream:ws-z", {
+      ...base,
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "checks pass" } },
+    });
+  });
+
+  // Default rung (1: Summary): prompts and model text, one-line tool row,
+  // thinking as a stub — never the reasoning body.
+  await expect(page.getByText("run the checks")).toBeVisible();
+  await expect(page.getByText("checks pass")).toBeVisible();
+  await expect(page.getByRole("button", { name: /bash: go test/ })).toBeVisible();
+  await expect(page.getByText("all tests green")).toHaveCount(0);
+  await expect(page.getByText(/Thinking…/)).toBeVisible();
+  await expect(page.getByText("weighing options")).toHaveCount(0);
+
+  // Output rung (0): only prompts and model text remain.
+  await page.keyboard.press("Control+Shift+Minus");
+  await expect(page.getByRole("button", { name: /bash: go test/ })).toHaveCount(0);
+  await expect(page.getByText(/Thinking…/)).toHaveCount(0);
+  await expect(page.getByText("run the checks")).toBeVisible();
+
+  // Full rung (3): tool cards open with their content and the reasoning
+  // body paints. The header select tracks the level.
+  await page.keyboard.press("Control+Shift+Equal");
+  await page.keyboard.press("Control+Shift+Equal");
+  await page.keyboard.press("Control+Shift+Equal");
+  await expect(page.getByText("all tests green")).toBeVisible();
+  await expect(page.getByText("weighing options")).toBeVisible();
+  await expect(page.getByLabel("Transcript zoom")).toContainText("3: Full");
+
+  // Detail (2) still paints reasoning but collapses the tool card again.
+  await page.keyboard.press("Control+Shift+Minus");
+  await expect(page.getByText("weighing options")).toBeVisible();
+  await expect(page.getByText("all tests green")).toHaveCount(0);
+
+  // Reset lands on the default rung.
+  await page.keyboard.press("Control+Shift+0");
+  await expect(page.getByLabel("Transcript zoom")).toContainText("1: Summary");
+  await expect(page.getByText(/Thinking…/)).toBeVisible();
 });

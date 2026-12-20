@@ -261,11 +261,23 @@ function appendNotice(state: ConversationState, text: string): ConversationState
   };
 }
 
+// The harness's in-band notices ride agent_message_chunk as one complete
+// bracketed line (persona and mode markers, watch digests). A chunk that is
+// exactly that shape is a transcript line of its own, not model prose:
+// appending it to the streaming assistant text would glue consecutive
+// notices onto one line.
+function bracketedNotice(text: string): string | null {
+  const match = /^\[([^[\]\n]*)\]$/.exec(text);
+  return match ? match[1].trim() : null;
+}
+
 function applyUpdate(state: ConversationState, update: ACPSessionUpdate | ACPUnknownSessionUpdate): ConversationState {
   switch (update.sessionUpdate) {
     case "agent_message_chunk": {
-      const next = upsertAssistant(state);
       const text = textOf((update as { content?: ACPContentBlock }).content);
+      const notice = bracketedNotice(text);
+      if (notice) return appendNotice(state, notice);
+      const next = upsertAssistant(state);
       return patchAssistant(next.state, next.id, (item) => ({ ...item, text: item.text + text }));
     }
     case "agent_thought_chunk": {

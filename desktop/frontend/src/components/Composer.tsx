@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { TextArea, Button } from "@radix-ui/themes";
+import { TextArea, Button, Select } from "@radix-ui/themes";
 import {
   commandCatalog,
   commandInsertion,
@@ -8,11 +8,13 @@ import {
   parseColonCommand,
 } from "../lib/commands";
 import { useActions, useConversation, useDraft } from "../state/workbench";
+import { ConfigOptionItems } from "./ConfigOptionItems";
 import { Icon } from "./Icon";
+import { ModelSelect } from "./ModelSelect";
 
 export function Composer() {
   const { conversation, busy } = useConversation();
-  const { send, cancel, runCommand } = useActions();
+  const { send, cancel, runCommand, changeConfig } = useActions();
   const { draft, setDraft } = useDraft();
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -133,9 +135,13 @@ export function Composer() {
               }
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
-                const body = draft.startsWith(":") ? draft.slice(1) : "";
+                // Enter accepts the highlighted suggestion — with a bare
+                // ":" too, which otherwise would be sent as an ordinary
+                // prompt. No-arg commands run immediately; argument-pending
+                // insertions stay for their arguments.
                 const selected = suggestions[activeIndex];
-                if (body && selected && selected.name.toLowerCase() !== body.toLowerCase()) {
+                const body = draft.startsWith(":") ? draft.slice(1).trim() : "";
+                if (selected && selected.name.toLowerCase() !== body.toLowerCase()) {
                   const insertion = acceptSuggestion(activeIndex);
                   if (!insertion.endsWith(" ")) submit(insertion);
                   return;
@@ -145,22 +151,66 @@ export function Composer() {
             }}
             disabled={!conversation.sessionId}
           />
-          <div className="flex items-center justify-between gap-3 px-2.5 pb-2.5 pt-1">
-            <span className="pl-1 text-[9px] text-slate-600">
-              {busy
-                ? "Yaah is working… · :steer or :followup"
-                : "Enter to send · Shift+Enter for a new line · : for commands"}
-            </span>
-            {busy ? (
-              <Button size="1" variant="soft" color="gray" onClick={() => void cancel()}>
-                Stop
-              </Button>
-            ) : (
-              <Button size="1" onClick={() => submit()} disabled={!conversation.sessionId || !draft.trim()}>
-                <Icon name="send" size={12} />
-                Send
-              </Button>
-            )}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2.5 pb-2.5 pt-1">
+            {/* Session controls live inside the prompt widget (Zed-style
+                pills) instead of crowding the banner's centered title. */}
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              {conversation.configOptions.map((option) => {
+                const current = (option.options ?? []).find((choice) => choice.value === option.currentValue);
+                if (option.id === "model") {
+                  return (
+                    <ModelSelect
+                      key={option.id}
+                      option={option}
+                      onValueChange={(value) => void changeConfig(option.id, value)}
+                      triggerClassName="h-5 gap-1 px-1.5 text-[10px] font-medium text-slate-400"
+                    >
+                      <span className="text-slate-600">{option.name}</span>{" "}
+                      <span>{current?.name ?? option.currentValue ?? "—"}</span>
+                    </ModelSelect>
+                  );
+                }
+                return (
+                  <Select.Root
+                    key={option.id}
+                    size="1"
+                    value={option.currentValue ?? ""}
+                    onValueChange={(value) => void changeConfig(option.id, value)}
+                  >
+                    <Select.Trigger
+                      variant="ghost"
+                      color="gray"
+                      className="h-5 gap-1 px-1.5 text-[10px] font-medium text-slate-400"
+                      aria-label={option.name}
+                      placeholder="Not set"
+                    >
+                      <span className="text-slate-600">{option.name}</span>{" "}
+                      <span>{current?.name ?? option.currentValue ?? "—"}</span>
+                    </Select.Trigger>
+                    <Select.Content position="popper">
+                      <ConfigOptionItems option={option} />
+                    </Select.Content>
+                  </Select.Root>
+                );
+              })}
+            </div>
+            <div className="ml-auto flex items-center gap-3">
+              <span className="text-[11px] text-slate-500">
+                {busy
+                  ? "Yaah is working… · :steer or :followup"
+                  : "Enter to send · Shift+Enter for a new line · : for commands"}
+              </span>
+              {busy ? (
+                <Button size="1" variant="soft" color="gray" onClick={() => void cancel()}>
+                  Stop
+                </Button>
+              ) : (
+                <Button size="1" onClick={() => submit()} disabled={!conversation.sessionId || !draft.trim()}>
+                  <Icon name="send" size={12} />
+                  Send
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </div>
