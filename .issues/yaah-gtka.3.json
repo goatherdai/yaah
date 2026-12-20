@@ -8,7 +8,7 @@
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-12-06T01:14:23.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-12-20T17:33:08.347263000Z",
+  "updated_at": "2026-12-20T17:43:48.085772000Z",
   "closed_at": "2026-12-16T17:03:21.262034000Z",
   "close_reason": "Split ACP handshake/session-new wire types into internal/acp/wire and aliased them from internal/acp; desktop now imports only the slim package. Desktop go.sum shrank from 463 to 31 lines. Fixed the fake-sidecar hang test (empty select tripped Go's deadlock detector once the engine graph was no longer linked).",
   "dependencies": [
@@ -25,6 +25,12 @@
       "author": "greg",
       "text": "Still deferred (2026-12-19). desktop/go.sum is 102 lines now, not the 446 the spike cited; the shell imports the internal/acp wire types directly and the cost has not forced the split. Revisit only if the engine graph creeps back into desktop/go.sum.",
       "created_at": "2026-12-20T17:33:08.347262000Z"
+    },
+    {
+      "id": "8e6616c8-2fd5-4f11-87ef-f61d9fd0bd72",
+      "author": "greg",
+      "text": "Correction to my note above: this is done, not deferred. The split shipped (desktop/services imports only internal/acp/wire, four imports, no direct internal/acp); desktop/go.sum is 102 lines today because of later Wails/frontend-side dependencies, not the engine graph.",
+      "created_at": "2026-12-20T17:43:48.085772000Z"
     }
   ]
 }
