@@ -2,12 +2,14 @@
   "id": "yaah-jnz2",
   "title": "acp: replay parity — DisplayHistory + archived/compacted rows on session/load",
   "description": "Consolidated plan Phase 4 (finding ACP-06). session/load replays st.sess.History() while the TUI shows DisplayHistory(); compaction cards and archived (pre-rollover) scrollback are not replayed. Define the wire shape for archived/compacted rows (likely agent/user_message_chunk replay plus a compaction summary chunk when the capability is advertised).",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 2,
   "issue_type": "task",
   "assignee": "greg",
   "created_at": "2026-12-20T00:10:51.681421000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-20T01:26:57.412834000Z",
-  "started_at": "2026-12-20T01:26:57.412834000Z"
+  "updated_at": "2026-12-20T01:38:32.111161000Z",
+  "started_at": "2026-12-20T01:26:57.412834000Z",
+  "closed_at": "2026-12-20T01:38:32.111161000Z",
+  "close_reason": "Phase 4 replay parity landed (ACP-06). session/load now replays DisplayHistory() — the archived pre-compaction rows plus the live conversation, the same projection the TUI resumes with — instead of the post-rollover tail. Compaction carrier system rows replay in place: with session.compaction a completed compaction_update card (fresh session-scoped cmp-N id, the summary as content), without it an ordinary agent message chunk; trim-fallback markers carry their own explanation. Persisted wake digests replay as one bracketed agent line ([<fired predicates>]) matching the live rendering, no longer as a user message the user never typed. Session interface gained DisplayHistory(); pinned by TestServer_replayProjectsDisplayHistory / replayCompactionCardWithoutCapability / replayCompactionCardShape; verified end-to-end against a real persisted session in ~/.yaah/state.db (load replays archived + live rows, no store errors). TCK CONFORMANT 64/10."
 }
