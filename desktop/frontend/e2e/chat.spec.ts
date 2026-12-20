@@ -419,6 +419,62 @@ test("omits command and workflow buttons from the sidebar", async ({ page }) => 
   expect(workflowCall).toBeUndefined();
 });
 
+test("header shows the zoom select and a context ring, not the session title", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-h", name: "headroom", path: "/mock/headroom" }],
+    sessions: [{ sessionId: "sess-h", title: "Header chat" }],
+  });
+  await page.getByTitle("Header chat").click();
+
+  // The sidebar has its own <header>; the chat banner is ChatPane's own.
+  const header = page.locator("main > header");
+  await expect(header.getByLabel("Transcript zoom")).toBeVisible();
+  // The title block is gone: the session name lives only in the sidebar row.
+  await expect(header.getByText("Header chat")).toHaveCount(0);
+  await expect(header.getByText("headroom")).toHaveCount(0);
+
+  // No usage reported yet: an indeterminate ring with no percentage.
+  const ring = page.getByTestId("context-ring");
+  await expect(ring).toBeVisible();
+  await expect(ring).toHaveAttribute("aria-label", "Context usage not reported");
+  await expect(ring).not.toContainText("%");
+
+  // A usage_update paints the percentage and bands it by severity.
+  const emitUsage = (used: number, size: number) =>
+    page.evaluate(
+      ([usedCount, windowSize]) => {
+        window.__yaahTest!.emit("yaah:stream:ws-h", {
+          type: "session_update",
+          workspaceId: "ws-h",
+          sessionId: "sess-h",
+          update: { sessionUpdate: "usage_update", used: usedCount, size: windowSize },
+        });
+      },
+      [used, size] as const,
+    );
+
+  await emitUsage(84_000, 200_000);
+  await expect(ring).toHaveAttribute("aria-label", "Context used: 42%");
+  await expect(ring).toHaveAttribute("data-severity", "normal");
+  await expect(ring).toContainText("42%");
+  // The detail rides the tooltip body, which only exists while hovered.
+  await ring.hover();
+  await expect(page.getByRole("tooltip")).toContainText("Context 42% · 84k / 200k");
+
+  await emitUsage(150_000, 200_000);
+  await expect(ring).toHaveAttribute("data-severity", "warning");
+  await expect(ring).toContainText("75%");
+
+  await emitUsage(190_000, 200_000);
+  await expect(ring).toHaveAttribute("data-severity", "critical");
+  await expect(ring).toContainText("95%");
+
+  // A window with no known size falls back to the indeterminate ring.
+  await emitUsage(190_000, 0);
+  await expect(ring).toHaveAttribute("aria-label", "Context usage not reported");
+  await expect(ring).not.toContainText("%");
+});
+
 test("colon typeahead completes commands and skills", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],

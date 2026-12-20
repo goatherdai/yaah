@@ -2,11 +2,12 @@ import { IconButton, Select, Tooltip } from "@radix-ui/themes";
 import { ZOOM_LEVELS, zoomLevelName, type ZoomLevel } from "../lib/transcript-zoom";
 import { useActions, useConversation, useWorkbench } from "../state/workbench";
 import { Composer } from "./Composer";
+import { ContextRing } from "./ContextRing";
 import { Icon } from "./Icon";
 import { Transcript } from "./Transcript";
 
 export function ChatPane() {
-  const { activeWorkspace, activeSessionName, error, panelLayout, sidebarOpen, zoomLevel } = useWorkbench();
+  const { error, panelLayout, sidebarOpen, zoomLevel } = useWorkbench();
   const { conversation, busy } = useConversation();
   const { togglePanel, toggleSidebar, dismissError, setZoom } = useActions();
   const activePanel = panelLayout.activePanel;
@@ -26,24 +27,12 @@ export function ChatPane() {
             <Icon name={sidebarOpen ? "chevron-left" : "menu"} size={17} />
           </IconButton>
         </Tooltip>
-        {/* The title block is pinned to the banner's geometric center,
-            independent of how wide either side's controls are. */}
-        <div className="pointer-events-none absolute left-1/2 top-1/2 w-max max-w-[50%] -translate-x-1/2 -translate-y-1/2">
-          <div className="flex items-center justify-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-slate-600">
-            <Icon name="folder" size={12} />
-            <span className="truncate">{activeWorkspace?.name ?? "Workspace"}</span>
-          </div>
-          <div className="mt-0.5 flex items-center justify-center gap-2">
-            <h2 className="truncate text-sm font-semibold tracking-tight text-slate-200">{activeSessionName}</h2>
-            {busy && (
-              <span
-                className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-sky-400"
-                aria-label="Turn in progress"
-              />
-            )}
-          </div>
-        </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        {/* The banner's center holds the zoom select alone: the session title
+            lives in the sidebar, and the absolutely-positioned title block
+            that used to sit here overlapped the controls on either side.
+            Keeping it in flow (rather than absolute) means it folds onto its
+            own row with everything else when the banner wraps. */}
+        <div className="flex flex-1 justify-center">
           <Tooltip content="Transcript detail — Cmd/Ctrl+Shift+Plus and Minus zoom, Cmd/Ctrl+Shift+0 resets">
             <label className="flex items-center gap-1.5 text-[10px] font-medium text-slate-500">
               Zoom
@@ -63,12 +52,15 @@ export function ChatPane() {
               </Select.Root>
             </label>
           </Tooltip>
-          {conversation.usage?.used !== undefined && (
-            <span className="rounded-full bg-slate-800/70 px-2.5 py-1 text-[10px] tabular-nums text-slate-500">
-              Context {conversation.usage.used}
-              {conversation.usage.size ? ` / ${conversation.usage.size}` : ""}
-            </span>
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {busy && (
+            <span
+              className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-sky-400"
+              aria-label="Turn in progress"
+            />
           )}
+          <ContextRing usage={conversation.usage} />
           <Tooltip content={activePanel ? "Close workspace tools" : "Open session info and workspace tools"}>
             <IconButton
               size="2"
