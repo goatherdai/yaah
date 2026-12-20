@@ -8,7 +8,7 @@
   "assignee": "greg",
   "created_at": "2026-11-11T02:22:43.000000000Z",
   "created_by": "buchenberg",
-  "updated_at": "2026-12-20T17:36:36.250945000Z",
+  "updated_at": "2026-12-20T17:43:48.143616000Z",
   "started_at": "2026-12-20T01:46:51.162661000Z",
   "closed_at": "2026-12-20T02:01:32.526328000Z",
   "close_reason": "Done across Phases 2-5 on branch acp-consolidation. logout + terminal-typed auth method landed earlier (Phase 2, commit 94964d18); embeddedContext promoted (Phase 3); mcpCapabilities.http landed with client-declared http MCP refs mapped to mcp.Manifest and SSE honestly unadvertised (Phase 5, commit 75ccd992). TCK CONFORMANT; stdio smoke verified http ref acceptance and rejection of bad URLs. Remaining yaah-1211 scope items are all closed by these commits.",
@@ -27,6 +27,12 @@
       "author": "greg",
       "text": "Status 2026-12-20: logout is wired (server.go:230) and a type:terminal auth method is advertised (auth.go:58). Promoting embeddedContext and mcpCapabilities is unverified — session_lifecycle.go:120 still notes HTTP/SSE would need mcpCapabilities. Still open for that part.",
       "created_at": "2026-12-20T17:36:36.250945000Z"
+    },
+    {
+      "id": "fa0bf9e3-b3c8-4cfc-8173-60df99031fa7",
+      "author": "greg",
+      "text": "Correction to my note above: verified on main — logout (server.go:752), embeddedContext promoted (session_lifecycle.go:784) and mcpCapabilities.http (:788) are all there. Correctly closed.",
+      "created_at": "2026-12-20T17:43:48.143616000Z"
     }
   ],
   "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Multiple small capability gaps: (1) no logout method / agentCapabilities.auth.logout though yaah has yaah login/logout (OAuth device flow); (2) no type:'terminal' auth method (clientCapabilities.auth.terminal - Zed does this for Gemini via spawn-*-cli), which would give Zed real login UX instead of the current name-check-only authenticate (auth.go:46-56 validates the declared id, never credentials - keep that contract, but a terminal method can launch yaah login); (3) promptCapabilities.embeddedContext unpromoted though renderPrompt already handles resource blocks as embedded text (server.go:1408-1447) - image/audio stay honestly false; (4) mcpCapabilities.http/.sse unpromoted (session/new mcpServers forwards stdio only). Keep the static auth catalog config-independent (registry probes on cold HOME, auth.go:1-16). Acceptance: Zed can trigger yaah login from the auth picker; embedded resource blocks are accepted in prompts; HTTP/SSE MCP manifests are either supported or still silently stdio-only per docs.","design":"","labels":null,"status":"open","title":"ACP: auth.logout + terminal-typed auth bridging yaah login; promote embeddedContext and mcpCapabilities"},"hash":"sha256:9e85dac20e7c3ead3f4a1d5b9af7f1d83c9eac9eeb0a5691e017775b11646bb5","number":922,"provider":"github","pushed_at":"2026-12-08T04:20:48Z","repo":"goatherdai/yaah"}}
