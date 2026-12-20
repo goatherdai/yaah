@@ -1,0 +1,19 @@
+{
+  "id": "yaah-gm9n",
+  "title": "Desktop composer: selectors row, hint placeholder, send-to-followup queue",
+  "description": "From Greg's 2026-12-20 list (.scratch/desktop-improvements.md), Prompt component.\n\n- Move the session selectors to the bottom row of the prompt alongside the send button: send button always floats right, selector group floats left.\n- Replace the dim \"Ask yaah anything...\" placeholder with the hint text \"Enter to send · Shift+Enter for a new line · : for commands\".\n- After a prompt is sent, the button says stop as it does now; however, when the user types more text into the prompt the button changes back to Send. Clicking Send then queues the message into the :followup queue (as most ACP clients do), eliminating the need for the :followup command.\n\nFiles: components/Composer.tsx, lib/composer.ts, lib/commands.ts, state/workbench.tsx (+ tests).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-20T18:17:18.516932000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-20T18:17:18.516932000Z",
+  "dependencies": [
+    {
+      "created_at": "2026-12-20T18:17:18.516932000Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-sfbg",
+      "type": "parent"
+    }
+  ]
+}
