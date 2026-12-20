@@ -1,12 +1,14 @@
 {
   "id": "yaah-a1u1",
   "title": "acp: control-plane translation - usage split _meta, continue via elicitation, session/mcp (plan Phase 3)",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 2,
   "issue_type": "task",
   "assignee": "greg",
   "created_at": "2026-12-20T01:05:33.757987000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-20T01:05:49.608349000Z",
-  "started_at": "2026-12-20T01:05:49.608349000Z"
+  "updated_at": "2026-12-20T01:19:59.597216000Z",
+  "started_at": "2026-12-20T01:05:49.608349000Z",
+  "closed_at": "2026-12-20T01:19:59.597216000Z",
+  "close_reason": "Phase 3 control-plane translation landed (plan Phase 3, ACP-17/19/20). ACP-17: control.UsageInfo now emits usage_update with _meta {agent,sub} token splits, used/size restating the last ContextInfo occupancy (internal/acp/ctrl.go, toolcontent.go usageSplitMeta). ACP-19: control.Continue routes through elicitation/create ('Continue'/'Stop' form, TUI wording) when the client advertises elicitation.form — only an explicit Continue continues; decline/cancel/timeout stop; notice+AutoContinue stays the documented fallback (elicitation.go elicitContinue). ACP-20: session/mcp yaah extension over MCPInfos() — {servers:[name,transport,command,url,connected,toolCount,error]}, unknown session -32002, advertised in _meta.yaah.extensions (mcp_status.go). Tests: ctrl_translation_test.go (usage split, continue accept/decline/fallback, workflow translation, session/mcp). Gates: build/vet/gofmt/staticcheck clean, internal/acp+cmd/yaah green incl -race -count=2, TCK CONFORMANT 64 passed/10 skipped."
 }
