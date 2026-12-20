@@ -84,6 +84,22 @@ func capsSupportsCompaction(caps *ClientCaps) bool {
 	return caps != nil && caps.Session != nil && bool(caps.Session.Compaction)
 }
 
+// capsSupportsNotices reports whether the client advertised the
+// session.notices capability ({} or true): the live, fire-and-forget
+// `notice` session update (RFD). Without it the prose notices keep their
+// agent_message_chunk fallback.
+func capsSupportsNotices(caps *ClientCaps) bool {
+	return caps != nil && caps.Session != nil && bool(caps.Session.Notices)
+}
+
+// capsSupportsPlanUpdates reports whether the client advertised the plan
+// capability: the ID-addressed plan_update/plan_removed session updates
+// (unstable). Without it the v1 `plan` full-replace update keeps covering
+// the todo list.
+func capsSupportsPlanUpdates(caps *ClientCaps) bool {
+	return caps != nil && bool(caps.Plan)
+}
+
 // SessionNewResult is the result of session/new. configOptions carries the
 // session's configuration selectors: the mode selector is always present; the
 // model selector is added when a model catalog is wired.
@@ -328,6 +344,10 @@ type ContentBlock struct {
 	URI      string          `json:"uri,omitempty"`      // resource_link
 	Name     string          `json:"name,omitempty"`     // resource_link
 	Resource *ResourceBundle `json:"resource,omitempty"` // embedded resource
+	// Data and MimeType carry the base64 payload of image and audio
+	// blocks (both required by the schema when the block is present).
+	Data     string          `json:"data,omitempty"`
+	MimeType string          `json:"mimeType,omitempty"`
 	Raw      json.RawMessage `json:"-"`
 }
 
@@ -443,6 +463,12 @@ const (
 
 	UpdateCompaction             = "compaction_update"
 	UpdateCompactionSummaryChunk = "compaction_summary_chunk"
+
+	// Newer (unstable) variants, each gated on a client capability:
+	// notice on session.notices, plan_update/plan_removed on plan.
+	UpdateNotice      = "notice"
+	UpdatePlanUpdate  = "plan_update"
+	UpdatePlanRemoved = "plan_removed"
 )
 
 // Tool call statuses.
@@ -638,6 +664,53 @@ type SessionInfoUpdate struct {
 	SessionUpdate string `json:"sessionUpdate"`
 	Title         string `json:"title,omitempty"`
 	UpdatedAt     string `json:"updatedAt,omitempty"`
+}
+
+// NoticeUpdate is the live, fire-and-forget notice (RFD, gated on the
+// client's session.notices capability). Notices are not session history:
+// they never replay, and the agent must not rely on them being seen. The
+// plain-message fallback covers clients without the capability.
+type NoticeUpdate struct {
+	SessionUpdate string `json:"sessionUpdate"`
+	Severity      string `json:"severity"`
+	Title         string `json:"title"`
+	Description   string `json:"description,omitempty"`
+}
+
+// Notice severities (schema NoticeSeverity).
+const (
+	NoticeInfo    = "info"
+	NoticeWarning = "warning"
+	NoticeError   = "error"
+)
+
+// todoPlanID is the stable planId of the session's single todo list.
+// yaah carries one plan per session, so a fixed id keeps plan_update
+// upserts and plan_removed correlated for clients.
+const todoPlanID = "todo"
+
+// PlanItemsUpdate is the ID-addressed plan upsert (unstable, gated on
+// the client's plan capability): one items-typed plan content carrying
+// the full entry list, which the client replaces wholesale.
+type PlanItemsUpdate struct {
+	SessionUpdate string       `json:"sessionUpdate"`
+	Plan          PlanItemsBag `json:"plan"`
+}
+
+// PlanItemsBag is the `plan` member of a plan_update: the content
+// discriminator plus the items payload.
+type PlanItemsBag struct {
+	Type    string      `json:"type"`
+	PlanID  string      `json:"planId"`
+	Entries []PlanEntry `json:"entries"`
+}
+
+// PlanRemovedUpdate removes the session's plan by id (unstable, gated on
+// the client's plan capability). Clients ignore a removal for an
+// unknown id.
+type PlanRemovedUpdate struct {
+	SessionUpdate string `json:"sessionUpdate"`
+	PlanID        string `json:"planId"`
 }
 
 // updateEnvelope is the session/update notification params shape.

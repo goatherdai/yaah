@@ -133,7 +133,11 @@ func (c *OpenAIClient) OutputTokenCeiling(req types.ChatRequest) int {
 // Send posts a ChatRequest to the provider and returns the parsed ChatResponse.
 func (c *OpenAIClient) Send(ctx context.Context, req types.ChatRequest) (*types.ChatResponse, error) {
 	c.applyDefaultMaxTokens(&req)
-	body, err := json.Marshal(lowerRequest(req, c.lowerOptions(req.Model)))
+	wireReq, err := lowerRequest(req, c.lowerOptions(req.Model))
+	if err != nil {
+		return nil, err
+	}
+	body, err := json.Marshal(wireReq)
 	if err != nil {
 		return nil, fmt.Errorf("marshal request: %w", err)
 	}

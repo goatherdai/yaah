@@ -1066,6 +1066,12 @@ func (s *agentSession) LastFinishReason() string {
 // reach; only its caller's cancel can stop it before it starts
 // (yaah-l2z1).
 func (s *agentSession) RunPrompt(ctx context.Context, prompt string) (string, bool, error) {
+	return s.RunPromptWithParts(ctx, prompt, nil)
+}
+
+// RunPromptWithParts runs one turn whose user message carries multimodal
+// parts (ACP image/audio prompt blocks). prompt stays the transcript text.
+func (s *agentSession) RunPromptWithParts(ctx context.Context, prompt string, parts []types.ContentPart) (string, bool, error) {
 	var (
 		response string
 		streamed bool
@@ -1077,7 +1083,7 @@ func (s *agentSession) RunPrompt(ctx context.Context, prompt string) (string, bo
 	// and both runs would write the same message indices. Queuing here makes
 	// any stray concurrent submit start from the committed transcript.
 	s.serialize(func() {
-		response, streamed, err = s.runPromptLocked(ctx, prompt)
+		response, streamed, err = s.runPromptLocked(ctx, prompt, parts)
 	})
 	return response, streamed, err
 }
@@ -1105,10 +1111,10 @@ func (s *agentSession) beginRun(ctx context.Context) (context.Context, func()) {
 }
 
 // runPromptLocked runs one turn. The caller must hold the run gate (runMu).
-func (s *agentSession) runPromptLocked(ctx context.Context, prompt string) (string, bool, error) {
+func (s *agentSession) runPromptLocked(ctx context.Context, prompt string, parts []types.ContentPart) (string, bool, error) {
 	runCtx, release := s.beginRun(ctx)
 	defer release()
-	return s.runPrompt(runCtx, prompt)
+	return s.runPrompt(runCtx, prompt, parts)
 }
 
 // Start completes session construction after the driver has installed its
@@ -1181,7 +1187,7 @@ func (s *agentSession) StartWakeTurn(text string) bool {
 	go func() {
 		defer s.runMu.Unlock()
 		defer release()
-		_, _, _ = s.runPrompt(runCtx, text)
+		_, _, _ = s.runPrompt(runCtx, text, nil)
 	}()
 	return true
 }

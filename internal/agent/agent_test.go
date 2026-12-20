@@ -1984,3 +1984,53 @@ func TestLoop_FoldCompletionDetailsAcrossUsagePaths(t *testing.T) {
 		})
 	}
 }
+
+// TestLoop_RunWithParts pins the multimodal turn path: RunWithParts
+// appends a user row whose Parts carry the media (the provider request
+// sees them) while the transcript text keeps the placeholder projection.
+func TestLoop_RunWithParts(t *testing.T) {
+	fp := &fakeProvider{
+		responses: []*types.ChatResponse{{
+			Choices: []types.Choice{{
+				Message:      types.Message{Role: "assistant", Content: "A one-pixel image."},
+				FinishReason: "stop",
+			}},
+		}},
+	}
+	reg := tools.NewRegistry()
+	loop := &Loop{Config: LoopConfig{SystemPrompt: "You are helpful.",
+		MaxLoopCycles: 10}, Provider: fp,
+		Registry: reg,
+	}
+
+	parts := []types.ContentPart{
+		{Type: "text", Text: "describe this"},
+		{Type: "image", Data: "AAAA", MimeType: "image/png"},
+	}
+	resp, err := loop.RunWithParts(context.Background(), "describe this\n[image: image/png]", parts)
+	if err != nil {
+		t.Fatalf("RunWithParts() error: %v", err)
+	}
+	if resp != "A one-pixel image." {
+		t.Errorf("response = %q", resp)
+	}
+	if len(fp.requests) != 1 {
+		t.Fatalf("expected 1 request, got %d", len(fp.requests))
+	}
+	msgs := fp.requests[0].Messages
+	var user *types.Message
+	for i := range msgs {
+		if msgs[i].Role == "user" {
+			user = &msgs[i]
+		}
+	}
+	if user == nil {
+		t.Fatal("no user message in the provider request")
+	}
+	if len(user.Parts) != 2 || user.Parts[1].Type != "image" || user.Parts[1].Data != "AAAA" {
+		t.Errorf("user parts = %+v", user.Parts)
+	}
+	if user.Content != "describe this\n[image: image/png]" {
+		t.Errorf("user transcript text = %q", user.Content)
+	}
+}

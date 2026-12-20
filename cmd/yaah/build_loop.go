@@ -31,7 +31,9 @@ func (s *agentSession) openTodoCount() int {
 
 // runPrompt executes a single agent prompt with the session's shared
 // infrastructure. The caller must set a view via SetView before calling.
-func (s *agentSession) runPrompt(ctx context.Context, prompt string) (string, bool, error) {
+// parts (multimodal prompt members) attach to the user row; nil is the
+// ordinary text-only turn.
+func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []types.ContentPart) (string, bool, error) {
 	compactProvider, compactModel, fallbackProvider, fallbackModel, fallbackProviderName := s.auxProviders()
 
 	s.mu.RLock()
@@ -97,7 +99,13 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string) (string, bo
 		}
 	}
 
-	response, err := loop.Run(ctx, prompt)
+	var response string
+	var err error
+	if len(parts) > 0 {
+		response, err = loop.RunWithParts(ctx, prompt, parts)
+	} else {
+		response, err = loop.Run(ctx, prompt)
+	}
 
 	// s.messages / s.msgIdx are read concurrently (History under
 	// s.mu.RLock); guard the post-run swap the same way the usage

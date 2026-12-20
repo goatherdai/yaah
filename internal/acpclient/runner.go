@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -222,6 +223,13 @@ func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentPar
 	init, err := conn.conn.Initialize(ctx, acp.InitializeRequest{
 		ProtocolVersion: acp.ProtocolVersionNumber,
 		ClientInfo:      &acp.Implementation{Name: "yaah-acpclient", Version: "0"},
+		// The plan capability is advertised because the collector
+		// harvests plan_update/plan_removed into the run facts; fs,
+		// terminal, and elicitation stay unadvertised (their handlers
+		// answer method-not-found).
+		ClientCapabilities: acp.ClientCapabilities{
+			Plan: &acp.PlanCapabilities{},
+		},
 	})
 	if err != nil {
 		classifyCtxStop(ctx, err)
@@ -292,13 +300,33 @@ func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentPar
 		return "", stageErr("session/prompt", err, conn.stderr)
 	}
 
-	text, chunks, calls, permissions, updates, usage, denials, permissionKinds := collector.result()
-	jobs.AddSubAgentUsage(ctx, tokensFromUsage(usage))
-	jobs.CaptureSubAgentDenials(ctx, denials)
-	jobs.CaptureSubAgentTranscript(ctx, []types.Message{
-		{Role: "user", Content: turnPrompt},
-		{Role: "assistant", Content: text},
-	})
+	h := collector.result()
+	jobs.AddSubAgentUsage(ctx, tokensFromUsage(h.usage))
+	jobs.CaptureSubAgentDenials(ctx, h.denials)
+	// The transcript capture is the auditable projection of the external
+	// run (yaah-qmvi): the prompt, one tool row per observed call with
+	// its content, and the final answer with the streamed thinking — so
+	// a dispatch can be reviewed from yaah instead of the agent's own
+	// log directory.
+	transcript := []types.Message{{Role: "user", Content: turnPrompt}}
+	for _, f := range h.toolFacts {
+		content := f.content.String()
+		if content == "" {
+			content = "(no content)"
+		}
+		transcript = append(transcript, types.Message{
+			Role:       "tool",
+			ToolCallID: f.id,
+			Name:       f.title,
+			Content:    content,
+		})
+	}
+	assistant := types.Message{Role: "assistant", Content: h.text}
+	if h.thinking != "" {
+		assistant.ReasoningContent = h.thinking
+	}
+	transcript = append(transcript, assistant)
+	jobs.CaptureSubAgentTranscript(ctx, transcript)
 	stop := jobs.SubAgentStop{FinishReason: string(resp.StopReason)}
 	switch string(resp.StopReason) {
 	case "cancelled":
@@ -313,23 +341,101 @@ func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentPar
 			attribute.String("acp.agent", r.Manifest.Name),
 			attribute.String("acp.session_id", string(session.SessionId)),
 			attribute.String("acp.stop_reason", string(resp.StopReason)),
-			attribute.Int("acp.updates", updates),
-			attribute.Int("acp.message_chunks", chunks),
-			attribute.Int("acp.tool_calls", calls),
-			attribute.Int("acp.permission_requests", permissions),
-			attribute.Int("acp.denials", len(denials)),
-			attribute.StringSlice("acp.permission_kinds", permissionKinds),
+			attribute.Int("acp.updates", h.updates),
+			attribute.Int("acp.message_chunks", h.messageChunks),
+			attribute.Int("acp.tool_calls", h.toolCalls),
+			attribute.Int("acp.permission_requests", h.permissions),
+			attribute.Int("acp.denials", len(h.denials)),
+			attribute.StringSlice("acp.permission_kinds", h.permissionKinds),
 		}
-		if cost, ok := usage.Meta["cost"]; ok {
+		if cost, ok := h.usage.Meta["cost"]; ok {
 			attrs = append(attrs, attribute.String("acp.cost", string(cost)))
 		}
 		span.SetAttributes(attrs...)
 	}
 
+	text := h.text
 	if params.OutputLimit > 0 && len(text) > params.OutputLimit {
 		text = truncateUTF8Bytes(text, params.OutputLimit) + "\n...[truncated by acpclient]..."
 	}
+	// The run facts ride after the answer so the dispatching agent can
+	// judge the external run (yaah-qmvi): which tools ran and how they
+	// ended, what was asked and denied, the token/cost bill, the stop
+	// reason, and the child session id for follow-up.
+	if facts := runFacts(h, string(session.SessionId), string(resp.StopReason)); facts != "" {
+		text += "\n\n" + facts
+	}
 	return text, nil
+}
+
+// factsToolLines caps the per-tool rows in the facts appendix; the count
+// above them always reports the true total.
+const factsToolLines = 20
+
+// runFacts renders the collected run facts as a compact appendix. Empty
+// when the run produced nothing worth reporting beyond the answer.
+func runFacts(h harvest, sessionID, stopReason string) string {
+	var lines []string
+	if stopReason != "" {
+		lines = append(lines, "stop reason: "+stopReason)
+	}
+	if sessionID != "" {
+		lines = append(lines, "child session: "+sessionID)
+	}
+	if len(h.toolFacts) > 0 {
+		header := fmt.Sprintf("%d tool calls", len(h.toolFacts))
+		shown := h.toolFacts
+		if len(shown) > factsToolLines {
+			header += fmt.Sprintf(", showing first %d", factsToolLines)
+			shown = shown[:factsToolLines]
+		}
+		lines = append(lines, header+":")
+		for i, f := range shown {
+			name := f.title
+			if name == "" {
+				name = f.kind
+			}
+			if name == "" {
+				name = f.id
+			}
+			status := f.status
+			if status == "" {
+				status = "unknown"
+			}
+			lines = append(lines, fmt.Sprintf("  T%d %s — %s", i+1, name, status))
+		}
+	}
+	if h.permissions > 0 {
+		line := fmt.Sprintf("%d permission request(s)", h.permissions)
+		if len(h.permissionKinds) > 0 {
+			line += " (kinds: " + strings.Join(h.permissionKinds, ", ") + ")"
+		}
+		if len(h.denials) > 0 {
+			line += fmt.Sprintf("; %d denied", len(h.denials))
+			for _, d := range h.denials {
+				line += "\n  denied " + d.Tool + ": " + d.Reason
+			}
+		}
+		lines = append(lines, line)
+	}
+	if usage := tokensFromUsage(h.usage); usage.TotalTokens > 0 {
+		line := fmt.Sprintf("usage: %d prompt + %d completion tokens (total %d)",
+			usage.PromptTokens, usage.CompletionTokens, usage.TotalTokens)
+		if cost, ok := h.usage.Meta["cost"]; ok {
+			line += "; cost " + string(cost)
+		}
+		lines = append(lines, line)
+	}
+	if len(h.planLines) > 0 {
+		lines = append(lines, fmt.Sprintf("plan (%d entries):", len(h.planLines)))
+		for _, entry := range h.planLines {
+			lines = append(lines, "  "+entry)
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "Run facts (ACP):\n" + strings.Join(lines, "\n")
 }
 
 // truncateUTF8Bytes mirrors the in-process runner's safeTruncateBytes so a

@@ -749,8 +749,15 @@ func (s *Server) capabilities() AgentCaps {
 		wc = &WorkflowCaps{List: &WorkflowListCaps{}}
 	}
 	caps := AgentCaps{
-		LoadSession:        true,
-		PromptCapabilities: &PromptCaps{EmbeddedContext: true},
+		LoadSession: true,
+		// The server accepts image and audio prompt blocks and lowers
+		// them onto the providers' multimodal content parts (the
+		// OpenAI-compatible image_url/input_audio shapes; Anthropic
+		// images — the Messages API has no audio input, so an audio
+		// prompt on that path fails with a clear error). A model
+		// without the modality may still refuse; the capability
+		// promises delivery, not comprehension.
+		PromptCapabilities: &PromptCaps{Image: true, Audio: true, EmbeddedContext: true},
 		// The HTTP MCP client transport exists (internal/mcp), so
 		// client-declared http servers are accepted and advertised;
 		// SSE-as-client is not implemented and stays unadvertised.

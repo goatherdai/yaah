@@ -1,5 +1,7 @@
 package providers
 
+import "fmt"
+
 import "github.com/goatherdai/yaah/internal/types"
 
 // wireToolCall is the provider-facing tool call shape. It omits the Index
@@ -14,8 +16,9 @@ type wireToolCall struct {
 // wireMessage is the provider-facing JSON shape for a single message. It
 // differs from types.Message in three ways:
 //
-//  1. Content is *string: assistant messages with only tool_calls serialize
-//     as "content": null (OpenAI spec requires null, not "").
+//  1. Content is any: a *string for text rows (assistant messages with only
+//     tool_calls serialize as "content": null, the OpenAI requirement), or
+//     a []wireContentPart array for user rows carrying multimodal parts.
 //  2. ReasoningContent is *string: for thinking-mode providers it is always
 //     present on assistant messages (even when empty); for non-thinking
 //     providers it is omitted entirely.
@@ -26,13 +29,35 @@ type wireToolCall struct {
 // Provider quirks belong here, not on types.Message.
 type wireMessage struct {
 	Role             string              `json:"role"`
-	Content          *string             `json:"content"`
+	Content          any                 `json:"content"`
 	Refusal          string              `json:"refusal,omitempty"`
 	ReasoningContent *string             `json:"reasoning_content,omitempty"`
 	ToolCalls        []wireToolCall      `json:"tool_calls,omitempty"`
 	ToolCallID       string              `json:"tool_call_id,omitempty"`
 	Name             string              `json:"name,omitempty"`
 	CacheControl     *types.CacheControl `json:"cache_control,omitempty"`
+}
+
+// wireContentPart is one member of a user message's multimodal content
+// array (the OpenAI Chat content-parts shape).
+type wireContentPart struct {
+	Type       string          `json:"type"`
+	Text       string          `json:"text,omitempty"`
+	ImageURL   *wireImageURL   `json:"image_url,omitempty"`
+	InputAudio *wireInputAudio `json:"input_audio,omitempty"`
+}
+
+// wireImageURL references an image either as a data URI (inline base64)
+// or as a remote URL.
+type wireImageURL struct {
+	URL string `json:"url"`
+}
+
+// wireInputAudio is the OpenAI audio input part: raw base64 plus a coarse
+// format tag ("wav", "mp3").
+type wireInputAudio struct {
+	Data   string `json:"data"`
+	Format string `json:"format"`
 }
 
 // wireRequest is the provider-facing request body. It mirrors
@@ -81,7 +106,7 @@ type lowerOptions struct {
 // opts.AllowPromotion gates the history-based promotion below. Config is the
 // source of truth: when a per-model `thinking:` is declared, an explicit false
 // must NOT be overridden just because history happens to carry reasoning.
-func lowerMessages(msgs []types.Message, opts lowerOptions) []wireMessage {
+func lowerMessages(msgs []types.Message, opts lowerOptions) ([]wireMessage, error) {
 	msgs = dedupeToolResults(msgs)
 	if opts.CopilotMode {
 		msgs = mergeSystemMessages(msgs)
@@ -109,9 +134,13 @@ func lowerMessages(msgs []types.Message, opts lowerOptions) []wireMessage {
 	}
 	out := make([]wireMessage, len(msgs))
 	for i, m := range msgs {
-		out[i] = lowerMessage(m, opts)
+		w, err := lowerMessage(m, opts)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = w
 	}
-	return out
+	return out, nil
 }
 
 // dedupeToolResults drops a tool message whose tool_call_id was already
@@ -164,7 +193,7 @@ func mergeSystemMessages(msgs []types.Message) []types.Message {
 	return out
 }
 
-func lowerMessage(m types.Message, opts lowerOptions) wireMessage {
+func lowerMessage(m types.Message, opts lowerOptions) (wireMessage, error) {
 	w := wireMessage{
 		Role:       m.Role,
 		Refusal:    m.Refusal,
@@ -199,11 +228,77 @@ func lowerMessage(m types.Message, opts lowerOptions) wireMessage {
 		}
 
 	default:
+		// A user row with multimodal parts lowers to the content-parts
+		// array; Content is the transcript projection and is not sent
+		// (the parts carry the real text member). Every other row keeps
+		// plain string content.
+		if m.Role == "user" && len(m.Parts) > 0 {
+			parts, err := lowerContentParts(m.Parts)
+			if err != nil {
+				return wireMessage{}, err
+			}
+			w.Content = parts
+			return w, nil
+		}
 		c := m.Content
 		w.Content = &c
 	}
 
-	return w
+	return w, nil
+}
+
+// lowerContentParts converts provider-agnostic parts into the OpenAI
+// Chat content-parts array. Text parts pass through; images lower to
+// image_url (data URI for inline base64, or the remote URL); audio
+// lowers to input_audio with the coarse format tag OpenAI expects.
+func lowerContentParts(parts []types.ContentPart) ([]wireContentPart, error) {
+	out := make([]wireContentPart, 0, len(parts))
+	for _, p := range parts {
+		switch p.Type {
+		case "text":
+			out = append(out, wireContentPart{Type: "text", Text: p.Text})
+		case "image":
+			switch {
+			case p.Data != "":
+				mime := p.MimeType
+				if mime == "" {
+					mime = "image/png"
+				}
+				out = append(out, wireContentPart{Type: "image_url",
+					ImageURL: &wireImageURL{URL: "data:" + mime + ";base64," + p.Data}})
+			case p.URL != "":
+				out = append(out, wireContentPart{Type: "image_url", ImageURL: &wireImageURL{URL: p.URL}})
+			default:
+				return nil, fmt.Errorf("image content part carries neither data nor url")
+			}
+		case "audio":
+			if p.Data == "" {
+				return nil, fmt.Errorf("audio content part carries no data")
+			}
+			format, err := audioFormat(p.MimeType)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, wireContentPart{Type: "input_audio",
+				InputAudio: &wireInputAudio{Data: p.Data, Format: format}})
+		default:
+			return nil, fmt.Errorf("unsupported content part type %q", p.Type)
+		}
+	}
+	return out, nil
+}
+
+// audioFormat maps a MIME type onto the coarse format tag the OpenAI
+// input_audio part accepts.
+func audioFormat(mimeType string) (string, error) {
+	switch mimeType {
+	case "audio/wav", "audio/x-wav", "audio/wave":
+		return "wav", nil
+	case "audio/mpeg", "audio/mp3":
+		return "mp3", nil
+	default:
+		return "", fmt.Errorf("unsupported audio MIME type %q (wav and mp3 are accepted)", mimeType)
+	}
 }
 
 // lowerToolCalls strips the stream-assembly Index field from tool calls.
@@ -224,7 +319,7 @@ func lowerToolCalls(calls []types.ToolCall) []wireToolCall {
 
 // lowerRequest converts a types.ChatRequest into the wire-format request body,
 // applying message lowering with the client's resolved options.
-func lowerRequest(req types.ChatRequest, opts lowerOptions) wireRequest {
+func lowerRequest(req types.ChatRequest, opts lowerOptions) (wireRequest, error) {
 	if req.SuppressReasoning {
 		// The provider rejected reasoning_content for this model. Dropping
 		// thinkingMode clears the history fields, and AllowPromotion stays
@@ -233,9 +328,13 @@ func lowerRequest(req types.ChatRequest, opts lowerOptions) wireRequest {
 		opts.ThinkingMode = false
 		opts.AllowPromotion = false
 	}
+	messages, err := lowerMessages(req.Messages, opts)
+	if err != nil {
+		return wireRequest{}, err
+	}
 	return wireRequest{
 		Model:           req.Model,
-		Messages:        lowerMessages(req.Messages, opts),
+		Messages:        messages,
 		Tools:           req.Tools,
 		ToolChoice:      req.ToolChoice,
 		Temperature:     req.Temperature,
@@ -245,5 +344,5 @@ func lowerRequest(req types.ChatRequest, opts lowerOptions) wireRequest {
 		StreamOptions:   req.StreamOptions,
 		ResponseFormat:  req.ResponseFormat,
 		ReasoningEffort: req.ReasoningEffort,
-	}
+	}, nil
 }

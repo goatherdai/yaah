@@ -34,6 +34,9 @@ type fakeAgent struct {
 	cachedPrompt       int
 	totalTokens        int
 	alwaysFirst        bool
+	// extraUpdates streams before the standard usage/reply updates, so
+	// harvest tests can feed tool calls, thoughts, and plans.
+	extraUpdates []acp.SessionUpdate
 }
 
 func permissionOptions(alwaysFirst bool) []acp.PermissionOption {
@@ -131,10 +134,11 @@ func (a *fakeAgent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.Prompt
 	if err != nil {
 		return acp.PromptResponse{}, err
 	}
-	updates := []acp.SessionUpdate{
-		{UsageUpdate: &acp.SessionUsageUpdate{Meta: meta, Size: 1000, Used: 13}},
+	updates := append([]acp.SessionUpdate(nil), a.extraUpdates...)
+	updates = append(updates,
+		acp.SessionUpdate{UsageUpdate: &acp.SessionUsageUpdate{Meta: meta, Size: 1000, Used: 13}},
 		acp.UpdateAgentMessageText(a.reply),
-	}
+	)
 	for _, u := range updates {
 		if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: u}); err != nil {
 			return acp.PromptResponse{}, err
@@ -220,7 +224,7 @@ func TestRunnerRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if got != "PONG" {
+	if !strings.HasPrefix(got, "PONG") {
 		t.Fatalf("text = %q, want PONG", got)
 	}
 	if !started || model != "fake" {
@@ -268,7 +272,7 @@ func TestRunnerPermissionAutoAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if got != "allowed" {
+	if !strings.HasPrefix(got, "allowed") {
 		t.Fatalf("text = %q", got)
 	}
 	if !agent.permissionGranted {
@@ -316,7 +320,7 @@ func TestRunnerPermissionDenyPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if got != "denied" {
+	if !strings.HasPrefix(got, "denied") {
 		t.Fatalf("text = %q", got)
 	}
 	if agent.permissionSelected != "reject" {
@@ -343,8 +347,15 @@ func TestRunnerPermissionDeniedByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if got != "denied" {
+	if !strings.HasPrefix(got, "denied") {
 		t.Fatalf("text = %q", got)
+	}
+	// The run-facts appendix (yaah-qmvi) now rides after the answer:
+	// the denial, its kinds, the usage bill, and the child session.
+	if !strings.Contains(got, "Run facts (ACP):") ||
+		!strings.Contains(got, "denied acp-tool: acpclient permission policy is deny") ||
+		!strings.Contains(got, "child session: sess-fake") {
+		t.Fatalf("run facts missing from result: %q", got)
 	}
 	if agent.permissionSelected != "reject" {
 		t.Fatalf("selected = %q, want reject (deny is the default)", agent.permissionSelected)
@@ -591,5 +602,74 @@ func TestRunnerSetupDeadlineClassifiesTimeout(t *testing.T) {
 	}
 	if stop.HaltedBySupervisor || stop.FinishReason != "timeout" {
 		t.Fatalf("stop = %+v, want timeout without supervisor halt", stop)
+	}
+}
+
+// TestRunnerRunFactsHarvest pins the yaah-qmvi client-lane harvest: tool
+// calls (with patched status and content), thoughts, and the plan reach
+// both the run-facts appendix and the auditable transcript capture, and
+// the child session id names the external run.
+func TestRunnerRunFactsHarvest(t *testing.T) {
+	agent := &fakeAgent{reply: "done"}
+	agent.extraUpdates = []acp.SessionUpdate{
+		{AgentThoughtChunk: &acp.SessionUpdateAgentThoughtChunk{Content: acp.TextBlock("weighing options")}},
+		{ToolCall: &acp.SessionUpdateToolCall{
+			ToolCallId: acp.ToolCallId("t1"),
+			Title:      "bash — run tests",
+			Kind:       acp.ToolKind("execute"),
+			Status:     acp.ToolCallStatus("in_progress"),
+		}},
+		{ToolCallUpdate: &acp.SessionToolCallUpdate{
+			ToolCallId: acp.ToolCallId("t1"),
+			Status:     acp.PatchSet(acp.ToolCallStatus("completed")),
+			Content: acp.PatchSet([]acp.ToolCallContent{{
+				Content: &acp.ToolCallContentContent{
+					Content: acp.TextBlock("ok"),
+					Type:    "content",
+				},
+			}}),
+		}},
+		{Plan: &acp.SessionUpdatePlan{SessionUpdate: "plan", Entries: []acp.PlanEntry{
+			{Content: "write tests", Priority: acp.PlanEntryPriority("high"), Status: acp.PlanEntryStatus("in_progress")},
+		}}},
+	}
+	r := New(Manifest{Name: "fake", Command: "fake"})
+	r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
+		return wire(t, agent, c), nil
+	}
+	var transcript []types.Message
+	ctx := jobs.WithSubAgentTranscript(context.Background(), &transcript)
+	got, err := r.Run(ctx, "go", jobs.SubAgentParams{})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	for _, want := range []string{
+		"Run facts (ACP):",
+		"stop reason: end_turn",
+		"child session: sess-fake",
+		"T1 bash — run tests — completed",
+		"usage: 10 prompt + 3 completion tokens (total 13)",
+		"plan (1 entries):",
+		"write tests [in_progress]",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("result missing %q:\n%s", want, got)
+		}
+	}
+	// The transcript capture is the audit projection: prompt, the tool row
+	// with its content, and the assistant row with thinking and answer.
+	if len(transcript) != 3 {
+		t.Fatalf("transcript rows = %d, want 3: %+v", len(transcript), transcript)
+	}
+	if transcript[0].Role != "user" || transcript[0].Content != "go" {
+		t.Errorf("user row = %+v", transcript[0])
+	}
+	if transcript[1].Role != "tool" || transcript[1].ToolCallID != "t1" ||
+		transcript[1].Name != "bash — run tests" || transcript[1].Content != "ok" {
+		t.Errorf("tool row = %+v", transcript[1])
+	}
+	if transcript[2].Role != "assistant" || transcript[2].Content != "done" ||
+		transcript[2].ReasoningContent != "weighing options" {
+		t.Errorf("assistant row = %+v", transcript[2])
 	}
 }

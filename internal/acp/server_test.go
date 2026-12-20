@@ -25,11 +25,12 @@ import (
 
 // fakeSession is a controllable Session for server tests.
 type fakeSession struct {
-	mu      sync.Mutex
-	prompt  func(ctx context.Context, prompt string) (string, bool, error)
-	view    agent.View
-	ctrl    chan<- control.Msg
-	approve func(ctx context.Context, callID, name, args string) bool
+	mu          sync.Mutex
+	prompt      func(ctx context.Context, prompt string) (string, bool, error)
+	promptParts func(ctx context.Context, prompt string, parts []types.ContentPart) (string, bool, error)
+	view        agent.View
+	ctrl        chan<- control.Msg
+	approve     func(ctx context.Context, callID, name, args string) bool
 	// wake is the idle-wake requester installed by the server.
 	wake   func(string) bool
 	closed int
@@ -142,6 +143,15 @@ func (f *fakeSession) RunPrompt(ctx context.Context, prompt string) (string, boo
 		return "ok", false, nil
 	}
 	return f.prompt(ctx, prompt)
+}
+
+// promptParts, when set, is what RunPromptWithParts answers; the default
+// delegates to the plain prompt surface so text-only tests are unaffected.
+func (f *fakeSession) RunPromptWithParts(ctx context.Context, prompt string, parts []types.ContentPart) (string, bool, error) {
+	if f.promptParts == nil {
+		return f.RunPrompt(ctx, prompt)
+	}
+	return f.promptParts(ctx, prompt, parts)
 }
 func (f *fakeSession) SetView(v agent.View) {
 	f.mu.Lock()
@@ -1981,22 +1991,99 @@ func TestServer_sessionCloseOnEOF(t *testing.T) {
 	t.Fatal("session was never closed after stdin EOF")
 }
 
-func TestServer_multimodalPromptBlocksRejected(t *testing.T) {
-	for _, blockType := range []string{"image", "audio"} {
-		t.Run(blockType, func(t *testing.T) {
+// TestServer_multimodalPromptBlocksDelivered pins the Phase 7 multimodal
+// surface: image and audio prompt blocks reach the session's parts seam
+// (never dropped to a placeholder), the text member carries the real
+// instruction, and the transcript text carries the placeholder marker.
+func TestServer_multimodalPromptBlocksDelivered(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		block string
+		check func(t *testing.T, prompt string, parts []types.ContentPart)
+	}{
+		{
+			name:  "image",
+			block: `{"type":"image","data":"AAAA","mimeType":"image/png"}`,
+			check: func(t *testing.T, prompt string, parts []types.ContentPart) {
+				if len(parts) != 2 || parts[0].Type != "text" || parts[1].Type != "image" {
+					t.Fatalf("parts = %+v, want text+image", parts)
+				}
+				if parts[1].Data != "AAAA" || parts[1].MimeType != "image/png" {
+					t.Errorf("image part = %+v", parts[1])
+				}
+				if parts[0].Text != "describe this" {
+					t.Errorf("text member = %q", parts[0].Text)
+				}
+				if !strings.Contains(prompt, "[image: image/png]") {
+					t.Errorf("transcript text %q lacks the placeholder marker", prompt)
+				}
+			},
+		},
+		{
+			name:  "audio",
+			block: `{"type":"audio","data":"AAAA","mimeType":"audio/wav"}`,
+			check: func(t *testing.T, prompt string, parts []types.ContentPart) {
+				if len(parts) != 2 || parts[1].Type != "audio" || parts[1].Data != "AAAA" || parts[1].MimeType != "audio/wav" {
+					t.Fatalf("parts = %+v, want text+audio payload", parts)
+				}
+				if !strings.Contains(prompt, "[audio: audio/wav]") {
+					t.Errorf("transcript text %q lacks the placeholder marker", prompt)
+				}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotPrompt string
+			var gotParts []types.ContentPart
+			sess := &fakeSession{id: "sess-test"}
+			sess.promptParts = func(_ context.Context, prompt string, parts []types.ContentPart) (string, bool, error) {
+				gotPrompt = prompt
+				gotParts = parts
+				return "ok", false, nil
+			}
+			h := newACPHarness(t, sess)
+			initialize(t, h)
+			sid := newSession(t, h)
+			params := fmt.Sprintf(`{"sessionId":%q,"prompt":[{"type":"text","text":"describe this"},%s]}`, sid, tc.block)
+			if err := h.send("session/prompt", 6, params); err != nil {
+				t.Fatal(err)
+			}
+			msg := h.recv(t)
+			if msg.Error != nil {
+				t.Fatalf("%s prompt rejected: %+v", tc.name, msg.Error)
+			}
+			tc.check(t, gotPrompt, gotParts)
+		})
+	}
+}
+
+// TestServer_multimodalPromptBlocksValidated pins the honesty rule: a
+// media block missing its payload is refused as invalid params instead
+// of being silently dropped to a placeholder.
+func TestServer_multimodalPromptBlocksValidated(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		block string
+		want  string
+	}{
+		{"image without data or uri", `{"type":"image","mimeType":"image/png"}`, "neither data nor uri"},
+		{"audio without data", `{"type":"audio","mimeType":"audio/wav"}`, "no data"},
+		{"audio without mimeType", `{"type":"audio","data":"AAAA"}`, "no mimeType"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			h := newACPHarness(t, &fakeSession{id: "sess-test"})
 			initialize(t, h)
 			sid := newSession(t, h)
-			params := fmt.Sprintf(`{"sessionId":%q,"prompt":[{"type":%q,"data":"AAAA","mimeType":"application/octet-stream"}]}`, sid, blockType)
+			params := fmt.Sprintf(`{"sessionId":%q,"prompt":[{"type":"text","text":"hi"},%s]}`, sid, tc.block)
 			if err := h.send("session/prompt", 6, params); err != nil {
 				t.Fatal(err)
 			}
 			msg := h.recv(t)
 			if msg.Error == nil || msg.Error.Code != jsonrpc.CodeInvalidParams {
-				t.Fatalf("%s prompt response = %+v, want invalid params", blockType, msg)
+				t.Fatalf("prompt response = %+v, want invalid params", msg)
 			}
-			if !strings.Contains(msg.Error.Message, blockType) {
-				t.Errorf("error %q does not name %s", msg.Error.Message, blockType)
+			if !strings.Contains(msg.Error.Message, tc.want) {
+				t.Errorf("error %q does not say %q", msg.Error.Message, tc.want)
 			}
 		})
 	}
@@ -2853,6 +2940,9 @@ func TestServer_logoutAndTerminalAuth(t *testing.T) {
 	}
 	if init.AgentCapabilities.PromptCapabilities == nil || !init.AgentCapabilities.PromptCapabilities.EmbeddedContext {
 		t.Fatalf("embeddedContext not advertised: %+v", init.AgentCapabilities.PromptCapabilities)
+	}
+	if init.AgentCapabilities.PromptCapabilities == nil || !init.AgentCapabilities.PromptCapabilities.Image || !init.AgentCapabilities.PromptCapabilities.Audio {
+		t.Fatalf("image/audio prompt capabilities not advertised: %+v", init.AgentCapabilities.PromptCapabilities)
 	}
 	if err := h.send("logout", 2, `{}`); err != nil {
 		t.Fatal(err)

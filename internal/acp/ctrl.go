@@ -149,6 +149,28 @@ func forwardOne(msg control.Msg, st *sessionState, send updateSender, s *Server,
 	case *control.CompactionSummary:
 		s.forwardManualSummary(st, send, m)
 	case *control.Todos:
+		// A client advertising the plan capability gets the ID-addressed
+		// plan_update/plan_removed pair (unstable); every other client
+		// keeps the v1 `plan` full-replace, which never announces a
+		// cleared list.
+		if capsSupportsPlanUpdates(s.clientCaps) {
+			if len(m.Items) > 0 {
+				send(st.id, PlanItemsUpdate{
+					SessionUpdate: UpdatePlanUpdate,
+					Plan: PlanItemsBag{
+						Type:    "items",
+						PlanID:  todoPlanID,
+						Entries: planEntries(m.Items),
+					},
+				})
+			} else {
+				send(st.id, PlanRemovedUpdate{
+					SessionUpdate: UpdatePlanRemoved,
+					PlanID:        todoPlanID,
+				})
+			}
+			break
+		}
 		if len(m.Items) > 0 {
 			send(st.id, PlanUpdate{
 				SessionUpdate: UpdatePlan,
@@ -159,14 +181,23 @@ func forwardOne(msg control.Msg, st *sessionState, send updateSender, s *Server,
 		// Max-iteration ask (ACP-19): a client that advertises
 		// elicitation gets the native continue dialog, answered
 		// asynchronously; every other client keeps the documented
-		// fallback — the notice chunk plus AutoContinue.
+		// fallback — the notice (or notice chunk) plus AutoContinue.
 		if s.elicitContinue(st, m) {
 			return true
 		}
-		send(st.id, ChunkUpdate{
-			SessionUpdate: UpdateAgentMessageChunk,
-			Content:       textContent(text("Max iterations (%d) reached — continuing.", m.MaxIter)),
-		})
+		if capsSupportsNotices(s.clientCaps) {
+			send(st.id, NoticeUpdate{
+				SessionUpdate: UpdateNotice,
+				Severity:      NoticeWarning,
+				Title:         text("Max iterations (%d) reached", m.MaxIter),
+				Description:   "Continuing automatically.",
+			})
+		} else {
+			send(st.id, ChunkUpdate{
+				SessionUpdate: UpdateAgentMessageChunk,
+				Content:       textContent(text("Max iterations (%d) reached — continuing.", m.MaxIter)),
+			})
+		}
 		if s.AutoContinue && m.AnswerCh != nil {
 			select {
 			case m.AnswerCh <- true:
@@ -236,6 +267,17 @@ func (s *Server) openManualCompaction(st *sessionState, send updateSender) {
 	}
 	s.mu.Unlock()
 	if id == "" {
+		// No compaction card: a notices-capable client gets the busy
+		// marker as a live notice; the fallback chunk stays for
+		// everyone else.
+		if capsSupportsNotices(s.clientCaps) {
+			send(st.id, NoticeUpdate{
+				SessionUpdate: UpdateNotice,
+				Severity:      NoticeInfo,
+				Title:         control.CompactingNotice,
+			})
+			return
+		}
 		send(st.id, ChunkUpdate{
 			SessionUpdate: UpdateAgentMessageChunk,
 			Content:       textContent("[" + control.CompactingNotice + "]"),

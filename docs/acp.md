@@ -16,7 +16,16 @@ deliberately out of scope (Tier 3).
   this server implementation is unchanged. Permission requests from the
   external agent are denied by default; an interactive session in `ask`
   mode surfaces them to the user through the approval prompt instead
-  (`auto_approve: true` per agent is the non-interactive opt-in). See
+  (`auto_approve: true` per agent is the non-interactive opt-in). The
+  client advertises the `plan` capability (plan updates are harvested
+  into the result) and attaches a **Run facts** appendix to every
+  delegate result: stop reason, child session id, the observed tool
+  calls with statuses, permission requests and denials, the token/cost
+  bill, and the last plan — with the full transcript (tool rows with
+  content, streamed thinking) captured for audit, so a dispatch can be
+  reviewed from yaah instead of the external agent's own logs
+  (yaah-qmvi). `subagent_update` and `session_message` are deliberately
+  unadopted: yaah flattens sub-agents into `tool_call` rows. See
   [workflows.md](./workflows.md#node-kinds).
 
 ## Overview
@@ -655,11 +664,31 @@ Or the generic stdio client loop (any language; one JSON object per line):
   config-declared set for that session, and their tools join the session's
   tool registry. SSE-as-client is not advertised.
 - **Context/content blocks** — text, embedded resources, and resource links
-  are accepted on prompts; image and audio blocks are rejected with
-  invalid params because yaah's provider message model has no multimodal
-  content parts. Unrecognized block types are preserved as inline
+  are accepted on prompts. **Image and audio blocks are accepted and
+  advertised** (`promptCapabilities.image` / `promptCapabilities.audio`):
+  they lower onto the providers' multimodal content parts — the
+  OpenAI-compatible `image_url` (data URI or remote URL) and `input_audio`
+  (wav/mp3) shapes, and Anthropic base64/URL image blocks. The Anthropic
+  Messages API has no audio input, so an audio prompt on that path fails
+  with a clear error rather than dropping the media. A media block missing
+  its base64 payload (or an audio block without a MIME type) is refused
+  with invalid params; the transcript text records a `[image: …]` /
+  `[audio: …]` placeholder while the model receives the real payload.
+  Unrecognized block types are preserved as inline
   `[unsupported content block: …]` text for forward compatibility. Outbound
   tool-call content is text plus `diff` blocks for `write`/`edit` tool calls.
+- **`notice` (unstable)** — when the client advertises
+  `clientCapabilities.session.notices`, fire-and-forget prose (the
+  max-iterations continue marker, the compaction busy marker when the
+  compaction capability is absent) rides the `notice` session update
+  instead of an agent message chunk. Without the capability the
+  documented chunk fallback stands. Transcript-history markers (persona
+  and mode lines) stay in-band: notices are live events, not history.
+- **`plan_update` / `plan_removed` (unstable)** — when the client
+  advertises `clientCapabilities.plan`, the todo list streams as the
+  ID-addressed pair (a stable `todo` planId; a cleared list sends
+  `plan_removed`). Without the capability the v1 `plan` full-replace
+  update stands, which is silent when the list clears.
 - **`fs/` and `terminal/` client capabilities** — when the client advertises
   `clientCapabilities.fs.readTextFile` / `writeTextFile`, text reads and
   writes go through the client, so open unsaved editor buffers are visible.

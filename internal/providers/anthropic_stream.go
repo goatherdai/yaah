@@ -28,6 +28,13 @@ func (c *AnthropicClient) SendStream(ctx context.Context, req types.ChatRequest)
 	chunks := make(chan StreamChunk, 64)
 	errs := make(chan error, 1)
 
+	if err := anthropicPartsError(req.Messages); err != nil {
+		errs <- err
+		close(chunks)
+		close(errs)
+		return chunks, errs
+	}
+
 	go func() {
 		defer close(chunks)
 		defer close(errs)

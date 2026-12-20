@@ -24,11 +24,16 @@ type ClientCaps struct {
 	Session     *ClientSessionCaps `json:"session,omitempty"`
 	Elicitation *ElicitationCaps   `json:"elicitation,omitempty"`
 	Auth        *ClientAuthCaps    `json:"auth,omitempty"`
+	// Plan advertises the ID-addressed plan_update/plan_removed session
+	// updates (unstable).
+	Plan FlexCap `json:"plan,omitempty"`
 }
 
 // ClientSessionCaps mirrors the client's session capabilities object.
 type ClientSessionCaps struct {
 	Compaction FlexCap `json:"compaction,omitempty"`
+	// Notices advertises the live `notice` session update (RFD).
+	Notices FlexCap `json:"notices,omitempty"`
 }
 
 // ElicitationCaps is the client's elicitation capability set.
