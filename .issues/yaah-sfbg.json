@@ -1,12 +1,14 @@
 {
   "id": "yaah-sfbg",
   "title": "Desktop improvements - transcript, composer, header polish (Dec 2026 list)",
-  "status": "open",
+  "status": "closed",
   "priority": 2,
   "issue_type": "task",
   "created_at": "2026-12-20T17:59:16.673733000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-20T18:21:43.004395000Z",
+  "updated_at": "2026-12-20T18:21:43.065258000Z",
+  "closed_at": "2026-12-20T18:21:43.065258000Z",
+  "close_reason": "Closed",
   "comments": [
     {
       "id": "ef765894-eaf5-46db-8b23-5e4d2973f411",
