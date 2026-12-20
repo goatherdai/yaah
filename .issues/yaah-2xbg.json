@@ -8,9 +8,9 @@
   "issue_type": "story",
   "created_at": "2026-12-16T16:17:59.131889000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-16T19:14:47.417945000Z",
-  "closed_at": "2026-12-16T19:14:47.417945000Z",
-  "close_reason": "Phase 2 complete across PR #1097: persisted workspace registry + sidebar selector (add via folder picker, remove, per-workspace sidecars), session search/pin/archive/rename/delete with persisted metadata, per-session background state with unread/running/attention indicators, rich diff + tool content rendering (core ACP replay now includes persisted tool results), command palette for skills/workflows, and settings panel (session config, workspaces, MCP servers from config.yaml, shortcuts).",
+  "updated_at": "2026-12-20T17:33:07.989093000Z",
+  "closed_at": "2026-12-20T17:33:07.989093000Z",
+  "close_reason": "Shipped in #1097, #1105, #1114, #1118: workspace registry with lazy per-workspace sidecars (services/workspace.go), WorkspaceSidebar with pin/archive/unread/needs-attention and search (SessionRow.tsx), per-session conversations so switching mid-turn loses no events, colon-command typeahead over available_commands_update + workflow/list, model/agent/mode/approval/reasoning composer pills, grouped model picker, settings modal (credentials, workspaces, MCP servers, shortcuts). Not built: session drag-reorder and a keybinding editor (noted on yaah-xtfe); notification settings belong to Phase 4.",
   "dependencies": [
     {
       "created_at": "2026-12-16T16:17:59.131889000Z",
