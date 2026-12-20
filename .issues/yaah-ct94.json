@@ -1,0 +1,11 @@
+{
+  "id": "yaah-ct94",
+  "title": "acpclient: reuse the child ACP process/session across Runs",
+  "description": "Follow-on from ACP Phase 7 (yaah-cdm8, finding ACP-30). The client lane spawns one child process and creates one session per Run: a multi-step workflow that delegates N times pays N process startups and N initialize handshakes, and loses the external agent's warm session context between steps. Phase 7 landed the harvest/result enrichment; process/session reuse (lifecycle management across Run calls, cancellation semantics for a pooled child, crash recovery) is the remaining architecture work.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-20T02:54:34.163577000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-20T02:54:34.163577000Z"
+}
