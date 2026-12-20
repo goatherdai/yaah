@@ -2,10 +2,12 @@
   "id": "yaah-jnz2",
   "title": "acp: replay parity — DisplayHistory + archived/compacted rows on session/load",
   "description": "Consolidated plan Phase 4 (finding ACP-06). session/load replays st.sess.History() while the TUI shows DisplayHistory(); compaction cards and archived (pre-rollover) scrollback are not replayed. Define the wire shape for archived/compacted rows (likely agent/user_message_chunk replay plus a compaction summary chunk when the capability is advertised).",
-  "status": "open",
+  "status": "in_progress",
   "priority": 2,
   "issue_type": "task",
+  "assignee": "greg",
   "created_at": "2026-12-20T00:10:51.681421000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-20T00:10:51.681421000Z"
+  "updated_at": "2026-12-20T01:26:57.412834000Z",
+  "started_at": "2026-12-20T01:26:57.412834000Z"
 }
