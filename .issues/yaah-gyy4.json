@@ -1,0 +1,11 @@
+{
+  "id": "yaah-gyy4",
+  "title": "Desktop transcript: thinking blocks, active spinners, per-tool icons, reader-controlled scroll",
+  "description": "From Greg's 2026-12-20 list (.scratch/desktop-improvements.md), Conversation component.\n\n- Thinking blocks never say \"complete\" the way tool rows do and are not expandable: add a completion indicator mirroring the tool rows, and make each thinking block expandable/collapsible on click regardless of zoom level (zoom 1 defaults collapsed to the stub, 2+ defaults expanded; zoom 0 still hides).\n- Every active item (assistant streaming, tool running, thinking streaming) shows an activity indicator while active, as the TUI does.\n- Different tools get different icons, as in the TUI.\n- Reasoning/thinking text renders from markdown.\n- Under heavy activity (zoomed in, reasoning streaming) the scroll is pinned to the bottom and the reader cannot take control: auto-scroll only while at the bottom, reader scroll takes over immediately, offer a jump-to-latest affordance when detached, re-stick on return.\n\nFiles: components/Transcript.tsx, TranscriptItem.tsx, hooks/use-stick-to-bottom.ts, Icon.tsx, Markdown.tsx; new pure module for tool icons.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-20T17:55:41.975874000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-20T17:55:41.975874000Z"
+}
