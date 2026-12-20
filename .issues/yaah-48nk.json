@@ -8,9 +8,9 @@
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-11-23T06:07:08.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-12-20T01:38:32.236277000Z",
-  "closed_at": "2026-12-20T01:38:32.236277000Z",
-  "close_reason": "Workflows are now in the ACP command palette: /workflow (list | run <name>) is a reserved built-in command (internal/acp/builtin_commands.go) advertised in available_commands_update for every session carrying the workflow launch seam, which the yaah acp serve session does. /workflow list renders the discovered specs as one readable chunk (name  path rows, shared wording with the ctrl translation); /workflow run resolves, guards (mode floor: read-only/plan sessions refuse; read guard; process-wide single-flight gate), and starts the run asynchronously over the shared driver (cmd/yaah/workflow_launch.go) factored out of the TUI launcher — progress as yaah/workflow_progress, report as an agent chunk. Pinned by TestServer_workflowListCommand/RunCommand/CommandUsage/CommandUnsupported; smoke-verified on the real binary (palette lists workflow; /workflow list discovers the repo's seven specs).",
+  "updated_at": "2026-12-20T17:36:35.431481000Z",
+  "closed_at": "2026-12-20T17:36:35.431481000Z",
+  "close_reason": "Shipped: workflow/list (protocol.go:236 WorkflowListResult, workflow.go/workflow_commands.go) feeds client palettes; the desktop palette lists workflows (#1114).",
   "external_ref": "https://github.com/goatherdai/yaah/issues/1014",
   "labels": ["area-acp","area-tui","discovery","workflow"],
   "dependencies": [
