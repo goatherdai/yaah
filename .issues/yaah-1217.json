@@ -7,9 +7,9 @@
   "issue_type": "feature",
   "created_at": "2026-11-11T02:22:46.000000000Z",
   "created_by": "buchenberg",
-  "updated_at": "2026-12-20T03:03:03.605551000Z",
-  "closed_at": "2026-12-20T03:03:03.605551000Z",
-  "close_reason": "Landed in commit 3137e1a0 (ACP Phase 7, yaah-cdm8). session/prompt accepts image and audio content blocks: ACP blocks decode into provider-agnostic ContentParts on the user message (types.Message.Parts, persisted), the OpenAI-compatible lowering emits image_url (data URI or remote URL) and input_audio (wav/mp3), the Anthropic lowering emits base64/URL image blocks and refuses audio with a clear error (Messages API has no audio input). Unsupported shapes are rejected with invalid params instead of a placeholder substitution; the transcript records [image]/[audio] markers while the model receives the payload. promptCapabilities.image/audio advertised; TCK ACP-PROMPTCAP-001/002 PASS (CONFORMANT 68/4).",
+  "updated_at": "2026-12-20T17:36:35.177455000Z",
+  "closed_at": "2026-12-20T17:36:35.177455000Z",
+  "close_reason": "Shipped in #1116 (ACP-24): image and audio prompt blocks (prompt.go:605).",
   "external_ref": "https://github.com/goatherdai/yaah/issues/928",
   "labels": ["acp"],
   "dependencies": [
