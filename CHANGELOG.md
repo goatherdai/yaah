@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.283.0](https://github.com/goatherdai/yaah/compare/v0.282.0...v0.283.0) (2026-12-20)
+
+
+### Features
+
+* **desktop:** colon command typeahead and app icons ([#1114](https://github.com/goatherdai/yaah/issues/1114)) ([3eb0530](https://github.com/goatherdai/yaah/commit/3eb05308ce9eca061dfd586ff78538b06dd26ac4))
+
 ## [0.282.0](https://github.com/goatherdai/yaah/compare/v0.281.0...v0.282.0) (2026-12-18)
 
 
