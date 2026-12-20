@@ -2,10 +2,12 @@
   "id": "yaah-cdm8",
   "title": "ACP Phase 7: multimodal prompts, gated newer variants, client-lane harvest",
   "description": "Umbrella for the final phase of .scratch/acp-consolidated-plan.md.\n\n- ACP-24 (yaah-1217): image and audio content blocks in session/prompt — provider-agnostic parts in types.Message, OpenAI-compatible lowering (image_url / input_audio), Anthropic image blocks (no audio input: clear error), capability advertisement promptCapabilities.image/audio. Flips TCK ACP-PROMPTCAP-001/002 from skipped.\n- ACP-29: notice (gated on clientCapabilities.session.notices; agent_message_chunk fallback stays) and plan_update/plan_removed (gated on clientCapabilities.plan; single todo-list planId, plan_removed on clear). subagent_update/session_message stay unadopted: yaah deliberately flattens sub-agents into tool_call rows; documented divergence.\n- ACP-30 (yaah-qmvi): acpclient collector harvests thoughts, tool content, plans/diffs, stop reason into the delegate result; clientCapabilities advertisement; session reuse where cheap.\n\nVerification: gates + TCK (expect 70/4 if PROMPTCAP-001/002 flip) + smoke.",
-  "status": "open",
+  "status": "in_progress",
   "priority": 2,
   "issue_type": "task",
+  "assignee": "greg",
   "created_at": "2026-12-20T02:45:01.739784000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-20T02:45:01.739784000Z"
+  "updated_at": "2026-12-20T02:45:03.499633000Z",
+  "started_at": "2026-12-20T02:45:03.499633000Z"
 }
