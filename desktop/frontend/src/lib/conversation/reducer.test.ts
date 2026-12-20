@@ -124,7 +124,20 @@ describe("conversationReducer", () => {
   it("stores usage, plans and config options", () => {
     let state = conversationReducer(initialConversationState, {
       type: "session_update",
-      update: { sessionUpdate: "usage_update", used: 10, size: 100 },
+      update: {
+        sessionUpdate: "usage_update",
+        used: 10,
+        size: 100,
+        _meta: {
+          agent: { promptTokens: 8, completionTokens: 2, totalTokens: 10 },
+          sub: { promptTokens: 400, completionTokens: 50, cachedPromptTokens: 120, totalTokens: 450 },
+        },
+      },
+    });
+    // A context-only usage_update must not erase the split already received.
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "usage_update", used: 20, size: 100 },
     });
     state = conversationReducer(state, {
       type: "session_update",
@@ -145,7 +158,12 @@ describe("conversationReducer", () => {
         ],
       },
     });
-    expect(state.usage).toEqual({ used: 10, size: 100 });
+    expect(state.usage).toEqual({
+      used: 20,
+      size: 100,
+      agent: { promptTokens: 8, completionTokens: 2, totalTokens: 10 },
+      sub: { promptTokens: 400, completionTokens: 50, cachedPromptTokens: 120, totalTokens: 450 },
+    });
     expect(state.items.some((item) => item.kind === "plan")).toBe(true);
     expect(state.configOptions[0]?.currentValue).toBe("build");
   });

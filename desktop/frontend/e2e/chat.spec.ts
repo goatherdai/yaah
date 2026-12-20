@@ -1243,3 +1243,40 @@ test("the prompt surface stays flat while no session is open", async ({ page }) 
   expect(surface.image).toBe("none");
   expect(surface.color).toBe("rgba(0, 0, 0, 0)");
 });
+
+test("info pane shows agent and sub-agent token usage from usage_update meta", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-u", name: "usage", path: "/mock/usage" }],
+    sessions: [{ sessionId: "sess-u", title: "Usage chat" }],
+  });
+  await page.getByTitle("Usage chat").click();
+  await openTool(page, "Info");
+
+  await page.evaluate(() => {
+    window.__yaahTest!.emit("yaah:stream:ws-u", {
+      type: "session_update",
+      workspaceId: "ws-u",
+      sessionId: "sess-u",
+      update: {
+        sessionUpdate: "usage_update",
+        used: 2000,
+        size: 8000,
+        _meta: {
+          agent: { promptTokens: 1500, completionTokens: 400, totalTokens: 1900 },
+          sub: { promptTokens: 9000, completionTokens: 1200, cachedPromptTokens: 500, totalTokens: 10200 },
+        },
+      },
+    });
+  });
+
+  const panel = page.getByTestId("info-panel");
+  await expect(panel.getByText("Usage", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Subagents Usage", { exact: true })).toBeVisible();
+  await expect(panel.getByText("1,500", { exact: true })).toBeVisible();
+  await expect(panel.getByText("400", { exact: true })).toBeVisible();
+  await expect(panel.getByText("1,900", { exact: true })).toBeVisible();
+  await expect(panel.getByText("9,000", { exact: true })).toBeVisible();
+  await expect(panel.getByText("1,200", { exact: true })).toBeVisible();
+  await expect(panel.getByText("10,200", { exact: true })).toBeVisible();
+  await expect(panel.getByText("500", { exact: true })).toBeVisible();
+});

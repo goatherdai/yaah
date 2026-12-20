@@ -1,6 +1,6 @@
 import { Badge } from "@radix-ui/themes";
 import type { ReactNode } from "react";
-import type { ACPConfigOption } from "../types/acp";
+import type { ACPConfigOption, UsageCounts } from "../types/acp";
 import type { MCPServerInfo } from "../types/settings";
 import type { WorkspaceInfo } from "../types/workspace";
 import { Icon, type IconName } from "./Icon";
@@ -10,7 +10,7 @@ interface InfoPanelProps {
   sessionName: string;
   busy: boolean;
   configOptions: ACPConfigOption[];
-  usage: { used?: number; size?: number } | null;
+  usage: { used?: number; size?: number; agent?: UsageCounts; sub?: UsageCounts } | null;
   mcpServers: MCPServerInfo[];
   mcpError: string;
 }
@@ -33,6 +33,30 @@ function InfoRow({ label, children, mono = false }: { label: string; children: R
       <span className="text-slate-500">{label}</span>
       <span className={`min-w-0 break-words text-slate-300 ${mono ? "font-mono text-[10px]" : ""}`}>{children}</span>
     </div>
+  );
+}
+
+// The Total the TUI reports: the provider total when present, prompt +
+// completion otherwise, so a provider that omits total_tokens does not show
+// "Total: 0" beside non-zero prompt/completion rows.
+function usageTotal(counts: UsageCounts): number | undefined {
+  if (counts.totalTokens) return counts.totalTokens;
+  if (counts.promptTokens || counts.completionTokens) {
+    return (counts.promptTokens ?? 0) + (counts.completionTokens ?? 0);
+  }
+  return undefined;
+}
+
+function UsageRows({ counts }: { counts: UsageCounts }) {
+  return (
+    <>
+      <InfoRow label="Prompt">{counts.promptTokens?.toLocaleString() ?? "0"}</InfoRow>
+      <InfoRow label="Completion">{counts.completionTokens?.toLocaleString() ?? "0"}</InfoRow>
+      <InfoRow label="Total">{usageTotal(counts)?.toLocaleString() ?? "0"}</InfoRow>
+      {counts.cachedPromptTokens !== undefined && counts.cachedPromptTokens > 0 && (
+        <InfoRow label="Cached">{counts.cachedPromptTokens.toLocaleString()}</InfoRow>
+      )}
+    </>
   );
 }
 
@@ -79,6 +103,18 @@ export function InfoPanel({
         <InfoRow label="Used">{usage?.used?.toLocaleString() ?? "No usage reported"}</InfoRow>
         {usage?.size !== undefined && <InfoRow label="Window">{usage.size.toLocaleString()}</InfoRow>}
       </InfoSection>
+
+      {usage?.agent && (usage.agent.promptTokens || usage.agent.completionTokens) ? (
+        <InfoSection title="Usage" icon="calculator">
+          <UsageRows counts={usage.agent} />
+        </InfoSection>
+      ) : null}
+
+      {usage?.sub && (usage.sub.promptTokens || usage.sub.completionTokens) ? (
+        <InfoSection title="Subagents Usage" icon="users">
+          <UsageRows counts={usage.sub} />
+        </InfoSection>
+      ) : null}
 
       <InfoSection title="MCP" icon="command">
         {mcpError ? (
