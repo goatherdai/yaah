@@ -481,6 +481,28 @@ test("colon typeahead completes commands and skills", async ({ page }) => {
       ),
     )
     .toBe(true);
+
+  // Enter on a highlighted suggestion runs it even from a bare ":" —
+  // previously the raw ":" was sent to the model as an ordinary prompt.
+  await prompt.fill(":");
+  await prompt.press("Enter");
+  await expect(prompt).toHaveValue("");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.__yaahTest!.calls.some(
+          (call) => call.method === "main.DesktopBridge.SessionPrompt" && call.args[2] === ":compact",
+        ),
+      ),
+    )
+    .toBe(true);
+
+  // Keyboard selection of a skill inserts its argument-pending skeleton.
+  await prompt.fill(":");
+  await prompt.press("ArrowDown"); // steer
+  await prompt.press("ArrowDown"); // skill-one
+  await prompt.press("Enter");
+  await expect(prompt).toHaveValue(":skill-one ");
 });
 
 test("unknown colon commands stay editable and Escape dismisses typeahead", async ({ page }) => {

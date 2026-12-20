@@ -135,9 +135,13 @@ export function Composer() {
               }
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
-                const body = draft.startsWith(":") ? draft.slice(1) : "";
+                // Enter accepts the highlighted suggestion — with a bare
+                // ":" too, which otherwise would be sent as an ordinary
+                // prompt. No-arg commands run immediately; argument-pending
+                // insertions stay for their arguments.
                 const selected = suggestions[activeIndex];
-                if (body && selected && selected.name.toLowerCase() !== body.toLowerCase()) {
+                const body = draft.startsWith(":") ? draft.slice(1).trim() : "";
+                if (selected && selected.name.toLowerCase() !== body.toLowerCase()) {
                   const insertion = acceptSuggestion(activeIndex);
                   if (!insertion.endsWith(" ")) submit(insertion);
                   return;

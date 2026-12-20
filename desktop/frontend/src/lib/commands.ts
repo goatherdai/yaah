@@ -5,19 +5,15 @@ import type { ACPAvailableCommand } from "../types/acp";
 export const BUILTIN_COMMANDS: ACPAvailableCommand[] = [
   { name: "compact", description: "Compact the session's conversation context" },
   { name: "steer", description: "Redirect the running turn", input: { hint: "steering guidance" } },
-  {
-    name: "followup",
-    description: "Queue a follow-up prompt for after the running turn",
-    input: { hint: "prompt to run next" },
-  },
 ];
 
-// Typed aliases the desktop does not offer in the typeahead because the
-// composer's session controls already cover them (model/agent/mode pickers,
-// the role registry reloading behind the agent picker). They stay valid
-// when typed — the server still executes them — and a server-advertised
-// command with one of these names is kept out of the palette too.
-export const HIDDEN_COMMANDS = new Set(["model", "agent", "mode", "roles"]);
+// Typed aliases the desktop does not offer in the typeahead. The picker
+// commands (model/agent/mode) are covered by the composer's session pills;
+// followup only matters mid-turn, where Send is disabled — plain prompts
+// already run immediately when idle. All stay valid when typed, and a
+// server-advertised command with one of these names is kept out of the
+// palette too.
+export const HIDDEN_COMMANDS = new Set(["model", "agent", "mode", "roles", "followup"]);
 
 const RESERVED_COMMANDS = new Set([...BUILTIN_COMMANDS.map((command) => command.name), ...HIDDEN_COMMANDS, "stop"]);
 

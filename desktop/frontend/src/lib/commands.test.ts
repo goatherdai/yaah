@@ -15,31 +15,31 @@ const skills = [
 
 describe("desktop colon commands", () => {
   it("offers built-ins and skills for a bare colon, but never stop", () => {
-    const catalog = commandCatalog([...BUILTIN_COMMANDS, { name: "stop" }, ...skills]);
-    const suggestions = completeCommands(":", catalog);
-    expect(suggestions.map((command) => command.name)).toEqual([
-      "compact",
-      "steer",
-      "followup",
-      "skill-one",
-      "plain-skill",
+    const catalog = commandCatalog([
+      ...BUILTIN_COMMANDS,
+      { name: "stop" },
+      { name: "followup", description: "Queue a follow-up prompt" },
+      ...skills,
     ]);
+    const suggestions = completeCommands(":", catalog);
+    expect(suggestions.map((command) => command.name)).toEqual(["compact", "steer", "skill-one", "plain-skill"]);
   });
 
-  it("keeps picker-covered commands out of the palette, even when advertised", () => {
+  it("keeps picker-covered and mid-turn commands out of the palette, even when advertised", () => {
     const advertised = [
       { name: "model", description: "Show or switch the model" },
       { name: "agent", description: "Show or switch the agent persona" },
       { name: "mode", description: "Show or switch the mode" },
       { name: "roles", description: "Reload the role registry" },
+      { name: "followup", description: "Queue a follow-up prompt" },
       { name: "workflow", description: "List runnable workflows" },
     ];
     const catalog = commandCatalog(advertised);
-    expect(catalog.map((command) => command.name)).toEqual(["compact", "steer", "followup", "workflow"]);
+    expect(catalog.map((command) => command.name)).toEqual(["compact", "steer", "workflow"]);
     // Hidden from the palette is not dead: typed input still reaches the
     // server's typed aliases.
     expect(isBuiltInCommand("model")).toBe(true);
-    expect(isBuiltInCommand("roles")).toBe(true);
+    expect(isBuiltInCommand("followup")).toBe(true);
   });
 
   it("puts an exact match before longer names and hides suggestions in arguments", () => {
