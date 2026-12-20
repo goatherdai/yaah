@@ -176,6 +176,17 @@ test("loads a saved session, replays history, and switches config options", asyn
           { value: "plan", name: "Read-only" },
         ],
       },
+      {
+        id: "model",
+        name: "Model",
+        type: "select",
+        currentValue: "mistral/mistral-large-latest",
+        options: [
+          { value: "mistral/mistral-large-latest", name: "Mistral Large" },
+          { value: "mistral/mistral-small-latest", name: "Mistral Small" },
+          { value: "openrouter/anthropic/claude-3.5-sonnet", name: "Claude 3.5 Sonnet" },
+        ],
+      },
     ],
   });
   await page.getByRole("button", { name: "Old chat", exact: true }).click();
@@ -196,12 +207,23 @@ test("loads a saved session, replays history, and switches config options", asyn
   await expect(page.getByText("earlier question")).toBeVisible();
   await expect(page.getByText("earlier answer")).toBeVisible();
 
-  await page.getByRole("combobox", { name: "Mode" }).click();
+  await page.getByRole("combobox", { name: "Mode", exact: true }).click();
   await page.getByRole("option", { name: "Read-only" }).click();
   const configCall = await page.evaluate(() =>
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SetConfigOption"),
   );
   expect(configCall?.args).toEqual(["ws-old", "sess-old", "mode", "plan"]);
+
+  // The model picker groups its choices under provider headings; picking
+  // one still sends the full "<provider>/<model>" wire value.
+  await page.getByRole("combobox", { name: "Model" }).click();
+  await expect(page.getByRole("group", { name: "mistral" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "openrouter" })).toBeVisible();
+  await page.getByRole("option", { name: "Claude 3.5 Sonnet" }).click();
+  const modelCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SetConfigOption" && c.args[2] === "model"),
+  );
+  expect(modelCall?.args).toEqual(["ws-old", "sess-old", "model", "openrouter/anthropic/claude-3.5-sonnet"]);
 
   await page.getByLabel("search sessions").fill("zzz");
   await expect(page.getByRole("button", { name: "Old chat", exact: true })).toHaveCount(0);

@@ -2,6 +2,7 @@ import { Button, Dialog, Select } from "@radix-ui/themes";
 import type { ACPConfigOption } from "../types/acp";
 import type { MCPServerInfo, ProviderCredentialInfo } from "../types/settings";
 import type { WorkspaceInfo } from "../types/workspace";
+import { ConfigOptionItems } from "./ConfigOptionItems";
 import { ProviderCredentials } from "./ProviderCredentials";
 
 const SHORTCUTS = [
@@ -85,11 +86,7 @@ export function SettingsPanel({
                     >
                       <Select.Trigger variant="surface" aria-label={option.name} placeholder="Not set" />
                       <Select.Content position="popper">
-                        {(option.options ?? []).map((choice) => (
-                          <Select.Item key={choice.value} value={choice.value}>
-                            {choice.name}
-                          </Select.Item>
-                        ))}
+                        <ConfigOptionItems option={option} />
                       </Select.Content>
                     </Select.Root>
                   </label>

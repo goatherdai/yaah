@@ -151,18 +151,12 @@ function installDefaultHandlers(seed: SeedOptions) {
   methods.set("main.DesktopBridge.SessionCompact", async () => undefined);
   methods.set("main.DesktopBridge.SessionSteer", async () => undefined);
   methods.set("main.DesktopBridge.SessionFollowUp", async () => undefined);
-  methods.set("main.DesktopBridge.SetConfigOption", async (_w, _s, _c, value) => [
-    {
-      id: "mode",
-      name: "Mode",
-      type: "select",
-      currentValue: value,
-      options: [
-        { value: "build", name: "Full" },
-        { value: "plan", name: "Read-only" },
-      ],
-    },
-  ]);
+  methods.set("main.DesktopBridge.SetConfigOption", async (_w, _s, configId, value) =>
+    (seed.configOptions ?? []).map((option) => {
+      const typed = option as { id?: string; currentValue?: string };
+      return typed.id === configId ? { ...typed, currentValue: value } : option;
+    }),
+  );
   methods.set("main.DesktopBridge.RespondPermission", async () => undefined);
   methods.set("main.DesktopBridge.RespondElicitation", async () => undefined);
 }

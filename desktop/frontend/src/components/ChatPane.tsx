@@ -2,6 +2,7 @@ import { IconButton, Select, Tooltip } from "@radix-ui/themes";
 import { ZOOM_LEVELS, zoomLevelName, type ZoomLevel } from "../lib/transcript-zoom";
 import { useActions, useConversation, useWorkbench } from "../state/workbench";
 import { Composer } from "./Composer";
+import { ConfigOptionItems } from "./ConfigOptionItems";
 import { Icon } from "./Icon";
 import { Transcript } from "./Transcript";
 
@@ -54,11 +55,7 @@ export function ChatPane() {
               >
                 <Select.Trigger variant="surface" aria-label={option.name} placeholder="Not set" />
                 <Select.Content position="popper">
-                  {(option.options ?? []).map((choice) => (
-                    <Select.Item key={choice.value} value={choice.value}>
-                      {choice.name}
-                    </Select.Item>
-                  ))}
+                  <ConfigOptionItems option={option} />
                 </Select.Content>
               </Select.Root>
             </label>
