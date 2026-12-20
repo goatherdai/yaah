@@ -56,6 +56,7 @@ import {
   type PanelLayoutMap,
 } from "../lib/panel-layout";
 import { loadZoomLevel, saveZoomLevel, stepZoomLevel, type ZoomLevel } from "../lib/transcript-zoom";
+import { loadSidebarOpen, saveSidebarOpen } from "../lib/sidebar-layout";
 import { useWorkspaceStreams } from "./use-workspace-streams";
 
 export interface SessionFlags {
@@ -91,6 +92,7 @@ interface WorkbenchValue {
   panelLayout: PanelLayout;
   overlays: Overlays;
   zoomLevel: ZoomLevel;
+  sidebarOpen: boolean;
 }
 
 interface ConversationValue {
@@ -122,6 +124,7 @@ interface ActionsValue {
   closeSettings: () => void;
   setZoom: (level: ZoomLevel) => void;
   stepZoom: (direction: 1 | -1) => void;
+  toggleSidebar: () => void;
   dismissError: () => void;
 }
 
@@ -177,6 +180,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [sessionMeta, setSessionMeta] = useState<SessionMetaMap>(() => loadSessionMeta());
   const [panelLayouts, setPanelLayouts] = useState<PanelLayoutMap>(() => loadPanelLayouts());
   const [zoomLevel, setZoomLevel] = useState<ZoomLevel>(() => loadZoomLevel());
+  const [sidebarOpen, setSidebarOpen] = useState(() => loadSidebarOpen());
   const [mcpServers, setMcpServers] = useState<MCPServerInfo[]>([]);
   const [mcpError, setMcpError] = useState("");
   const [providerCredentials, setProviderCredentials] = useState<ProviderCredentialInfo[]>([]);
@@ -258,6 +262,12 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     saveZoomLevel(zoomLevel);
   }, [zoomLevel]);
+
+  // The sessions sidebar collapse is a display preference shared across
+  // workspaces and sessions (unlike panel layout, which is scoped).
+  useEffect(() => {
+    saveSidebarOpen(sidebarOpen);
+  }, [sidebarOpen]);
 
   // Return focus to whatever opened the overlay once the last one closes.
   // Captured at open time (before React commits) because by the time an effect
@@ -563,6 +573,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setZoomLevel((level) => stepZoomLevel(level, direction));
   }, []);
 
+  const toggleSidebar = useCallback(() => setSidebarOpen((open) => !open), []);
+
   const actions = useMemo<ActionsValue>(
     () => ({
       activateWorkspace,
@@ -591,6 +603,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       closeSettings: () => setOverlays((prev) => ({ ...prev, settings: false })),
       setZoom,
       stepZoom,
+      toggleSidebar,
       dismissError: () => setError(""),
     }),
     [
@@ -615,6 +628,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setPanelWidth,
       setZoom,
       stepZoom,
+      toggleSidebar,
     ],
   );
 
@@ -638,6 +652,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       panelLayout,
       overlays,
       zoomLevel,
+      sidebarOpen,
     }),
     [
       workspaces,
@@ -658,6 +673,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       panelLayout,
       overlays,
       zoomLevel,
+      sidebarOpen,
     ],
   );
 

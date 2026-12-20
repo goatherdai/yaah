@@ -6,14 +6,26 @@ import { Icon } from "./Icon";
 import { Transcript } from "./Transcript";
 
 export function ChatPane() {
-  const { activeWorkspace, activeSessionName, error, panelLayout, zoomLevel } = useWorkbench();
+  const { activeWorkspace, activeSessionName, error, panelLayout, sidebarOpen, zoomLevel } = useWorkbench();
   const { conversation, busy } = useConversation();
-  const { changeConfig, togglePanel, dismissError, setZoom } = useActions();
+  const { changeConfig, togglePanel, toggleSidebar, dismissError, setZoom } = useActions();
   const activePanel = panelLayout.activePanel;
 
   return (
     <main className="order-2 flex min-w-0 flex-1 flex-col bg-canvas">
       <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-800/80 bg-surface/65 px-5 py-2.5">
+        <Tooltip content={sidebarOpen ? "Hide sessions sidebar" : "Show sessions sidebar"}>
+          <IconButton
+            size="2"
+            variant="soft"
+            color="gray"
+            aria-label={sidebarOpen ? "Hide sessions sidebar" : "Show sessions sidebar"}
+            aria-expanded={sidebarOpen}
+            onClick={toggleSidebar}
+          >
+            <Icon name={sidebarOpen ? "chevron-right" : "menu"} size={17} />
+          </IconButton>
+        </Tooltip>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-slate-600">
             <Icon name="folder" size={12} />

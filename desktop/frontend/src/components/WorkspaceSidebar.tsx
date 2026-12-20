@@ -15,6 +15,7 @@ export function WorkspaceSidebar() {
     unread,
     sessionFlags,
     activeSessionId,
+    sidebarOpen,
   } = useWorkbench();
   const { activateWorkspace, addWorkspace, removeWorkspace, newSession, openSettings } = useActions();
   const [query, setQuery] = useState("");
@@ -24,6 +25,10 @@ export function WorkspaceSidebar() {
   useEffect(() => setQuery(""), [activeWorkspaceId]);
 
   const grouped = useMemo(() => groupSessions(sessions, sessionMeta, query), [sessions, sessionMeta, query]);
+
+  // Collapsed renders nothing at all: the toggle lives in the chat header,
+  // the same way the right-hand tool pane collapses behind its own toggle.
+  if (!sidebarOpen) return null;
 
   const renderRow = (session: (typeof sessions)[number]) => {
     const meta = sessionMeta[session.sessionId] ?? {};
