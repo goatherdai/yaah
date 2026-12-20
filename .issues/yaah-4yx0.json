@@ -2,12 +2,14 @@
   "id": "yaah-4yx0",
   "title": "ACP Phase 6: desktop consumes the new ACP surface",
   "description": "Umbrella for the desktop-consumer findings from .scratch/acp-consolidated-plan.md (findings ACP-31..35, plan section 4 Phase 6).\n\nScope:\n- ACP-31: render compaction_update / compaction_summary_chunk (desktop advertises session.compaction but the reducer drops the cards).\n- ACP-32: apply session_info_update so live title changes reach the sidebar/header.\n- ACP-33: stop advertising auth.terminal until an Authenticate/Logout/AuthStatus bridge + login UI exists (follow-on issue filed; desktop's OS-vault provider-credentials panel covers key management meanwhile).\n- ACP-34: consume yaah/wake in the frontend (Go bridge currently drops the event for lacking a routed sessionId; frontend has no handler).\n- ACP-35: surface unknown session updates visibly in dev builds.\n\nVerification: go vet/staticcheck/gofmt, go test ./internal/acp ./cmd/yaah ./desktop/..., vitest run, TCK CONFORMANT 68/6.",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 2,
   "issue_type": "task",
   "assignee": "greg",
   "created_at": "2026-12-20T02:29:58.902805000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-20T02:30:01.104406000Z",
-  "started_at": "2026-12-20T02:30:01.104406000Z"
+  "updated_at": "2026-12-20T02:39:49.540113000Z",
+  "started_at": "2026-12-20T02:30:01.104406000Z",
+  "closed_at": "2026-12-20T02:39:49.540113000Z",
+  "close_reason": "Landed in commit 3c751f9b (branch acp-consolidation). ACP-31: compaction_update/compaction_summary_chunk render as a CompactionItem card (upsert by compactionId, patch-by-omission, receive-order summary chunks, first-seen chunk creates in-progress card). ACP-32: session_info_update stored in ConversationState and synced into the sessions list (signature-keyed effect), so the sidebar/header show live titles. ACP-33: auth.terminal unadvertised until the bridge+login UI exists (follow-on yaah-6l77). ACP-34: yaah/wake routed to its session in NormalizeNotification and rendered as a transcript notice. ACP-35: unknown session-update variants surface as notices in dev builds (setSurfaceUnknownUpdates seam for tests), dropped in production. Gates: desktop go vet/build + windows cross-vet clean, tsc + vite build, ESLint/Prettier clean, vitest 80 passed, Playwright e2e 20 passed, TCK CONFORMANT 68 passed / 6 skipped."
 }
