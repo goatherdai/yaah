@@ -8,9 +8,9 @@
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-12-06T01:14:25.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-12-16T16:57:14.503161000Z",
-  "closed_at": "2026-12-16T16:57:14.503161000Z",
-  "close_reason": "Promoted ADR-001 to docs/adr/0001-desktop-application.md with the replace-directive module model, corrected repo URLs, module-path requirement, pending updater decision, optional go.work, and pinned CI gates.",
+  "updated_at": "2026-12-20T17:33:07.372976000Z",
+  "closed_at": "2026-12-20T17:33:07.372976000Z",
+  "close_reason": "Done 2026-12-16: docs/adr/0001-desktop-application.md is tracked and carries all five amendments — replace-directive module model with go.work as an optional dev convenience, module path github.com/goatherdai/yaah/desktop for the internal-package rule, placeholder URLs fixed to github.com/goatherdai/yaah, Wails built-in updater recorded as pending yaah-gtka.4, CI gates documented.",
   "dependencies": [
     {
       "created_at": "2026-12-06T01:14:25.000000000Z",
