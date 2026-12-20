@@ -217,6 +217,33 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     dispatch,
   );
 
+  // Live session titles (session_info_update) patch the sessions list so
+  // the sidebar and the active header reflect a title set mid-session —
+  // e.g. by another ACP client calling session/set_title. Keyed on a
+  // signature like sessionFlags so streamed chunks do not churn the list.
+  const titleSignature = Object.entries(sessionsState.conversations)
+    .filter(([, state]) => state.sessionTitle !== undefined)
+    .map(([id, state]) => `${id}:${state.sessionTitle}:${state.sessionUpdatedAt ?? ""}`)
+    .join("|");
+  useEffect(() => {
+    const conversations = latest.current.sessionsState.conversations;
+    setSessions((prev) => {
+      let next = prev;
+      for (const [id, conversation] of Object.entries(conversations)) {
+        if (!conversation.sessionTitle) continue;
+        const index = prev.findIndex((session) => session.sessionId === id);
+        if (index < 0 || prev[index].title === conversation.sessionTitle) continue;
+        if (next === prev) next = [...prev];
+        next[index] = {
+          ...next[index],
+          title: conversation.sessionTitle,
+          updatedAt: conversation.sessionUpdatedAt ?? next[index].updatedAt,
+        };
+      }
+      return next;
+    });
+  }, [titleSignature]);
+
   useEffect(() => {
     savePanelLayouts(panelLayouts);
   }, [panelLayouts]);

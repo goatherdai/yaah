@@ -100,6 +100,15 @@ export type ACPSessionUpdate =
   | { sessionUpdate: "usage_update"; used?: number; size?: number; _meta?: Record<string, unknown> }
   | { sessionUpdate: "available_commands_update"; availableCommands?: ACPAvailableCommand[] }
   | { sessionUpdate: "config_option_update"; configOptions?: ACPConfigOption[] }
+  | {
+      sessionUpdate: "compaction_update";
+      compactionId: string;
+      status: string;
+      error?: string;
+      summary?: ACPContentBlock[];
+      _meta?: Record<string, unknown>;
+    }
+  | { sessionUpdate: "compaction_summary_chunk"; compactionId: string; content: ACPContentBlock }
   | { sessionUpdate: "session_info_update"; title?: string; updatedAt?: string };
 
 // Unknown/future variants stay separate so narrowing on a known

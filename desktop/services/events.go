@@ -42,6 +42,16 @@ func NormalizeNotification(workspaceID string, msg jsonrpc.Message) UIEvent {
 		}
 	case "yaah/wake":
 		ev.Type = "wake"
+		// The wake notification's params are the session id plus the
+		// digest prompt. The stream layer drops events without a
+		// routed session, so without this the firing is invisible.
+		var params struct {
+			SessionID string `json:"sessionId"`
+			Prompt    string `json:"prompt"`
+		}
+		if json.Unmarshal(msg.Params, &params) == nil {
+			ev.SessionID = params.SessionID
+		}
 	default:
 		ev.Type = "notification"
 	}

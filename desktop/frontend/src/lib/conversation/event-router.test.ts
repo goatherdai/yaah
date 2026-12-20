@@ -15,6 +15,28 @@ describe("applyUIEvent", () => {
     expect(state.items[0]).toMatchObject({ kind: "assistant", text: "hi" });
   });
 
+  it("renders wake notifications as visible notices", () => {
+    const state = applyUIEvent(initialConversationState, {
+      type: "wake",
+      sessionId: "s1",
+      params: { sessionId: "s1", prompt: "[WATCH] - tests-pass (ci green) every 60s" },
+    });
+    expect(state.items).toHaveLength(1);
+    expect(state.items[0]).toMatchObject({
+      kind: "notice",
+      text: "Watch fired while idle: - tests-pass (ci green) every 60s",
+    });
+  });
+
+  it("drops wake notifications without a digest", () => {
+    const state = applyUIEvent(initialConversationState, {
+      type: "wake",
+      sessionId: "s1",
+      params: {},
+    });
+    expect(state).toEqual(initialConversationState);
+  });
+
   it("captures permission requests for the active session only", () => {
     const active = { ...initialConversationState, sessionId: "s1" };
     const other = applyUIEvent(active, {

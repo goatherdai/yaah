@@ -1,7 +1,20 @@
-import { describe, expect, it } from "vitest";
-import { conversationReducer, initialConversationState } from "./reducer";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  conversationReducer,
+  initialConversationState,
+  setSurfaceUnknownUpdates,
+  type CompactionItem,
+} from "./reducer";
 
 const textBlock = (text: string) => ({ type: "text" as const, text });
+
+const compactionOf = (state: ReturnType<typeof conversationReducer>): CompactionItem[] =>
+  state.items.filter((item): item is CompactionItem => item.kind === "compaction");
+
+// The dev-build visibility default is on in tests; restore per test.
+afterEach(() => {
+  setSurfaceUnknownUpdates(true);
+});
 
 describe("conversationReducer", () => {
   it("streams assistant text chunks into one message and completes the turn", () => {
@@ -115,12 +128,93 @@ describe("conversationReducer", () => {
     expect(state.items.map((item) => item.kind)).toEqual(["user", "assistant"]);
   });
 
-  it("ignores unknown update variants without throwing", () => {
+  it("ignores unknown update variants in production without throwing", () => {
+    setSurfaceUnknownUpdates(false);
     const state = conversationReducer(initialConversationState, {
       type: "session_update",
       update: { sessionUpdate: "future_variant", payload: 1 },
     });
     expect(state).toEqual(initialConversationState);
+  });
+
+  it("surfaces unknown update variants as notices in dev builds", () => {
+    const state = conversationReducer(initialConversationState, {
+      type: "session_update",
+      update: { sessionUpdate: "future_variant", payload: 1 },
+    });
+    expect(state.items).toHaveLength(1);
+    expect(state.items[0]).toMatchObject({
+      kind: "notice",
+      text: "unhandled session update: future_variant",
+    });
+  });
+
+  it("upserts compaction cards by compactionId and closes the streaming segment", () => {
+    let state = conversationReducer(initialConversationState, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_message_chunk", content: textBlock("before") },
+    });
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: {
+        sessionUpdate: "compaction_update",
+        compactionId: "c1",
+        status: "in_progress",
+        summary: [textBlock("Compacting…")],
+        _meta: { beforeTokens: 1000 },
+      },
+    });
+    expect(compactionOf(state)).toHaveLength(1);
+    expect(state.streamingAssistantId).toBeNull();
+
+    // A second assistant segment opens after the card, and the completed
+    // update patches the same card instead of adding one.
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_message_chunk", content: textBlock("after") },
+    });
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "compaction_update", compactionId: "c1", status: "completed" },
+    });
+    expect(compactionOf(state)).toHaveLength(1);
+    expect(compactionOf(state)[0]).toMatchObject({ status: "completed", summary: ["Compacting…"] });
+    expect(state.items.map((item) => item.kind)).toEqual(["assistant", "compaction", "assistant"]);
+  });
+
+  it("appends compaction summary chunks in receive order and creates unseen cards", () => {
+    let state = conversationReducer(initialConversationState, {
+      type: "session_update",
+      update: { sessionUpdate: "compaction_summary_chunk", compactionId: "c2", content: textBlock("kept: the plan") },
+    });
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "compaction_summary_chunk", compactionId: "c2", content: textBlock(" and the diff") },
+    });
+    expect(compactionOf(state)).toHaveLength(1);
+    expect(compactionOf(state)[0]).toMatchObject({
+      status: "in_progress",
+      summary: ["kept: the plan", " and the diff"],
+    });
+  });
+
+  it("applies session_info_update to the live session title", () => {
+    const state = conversationReducer(initialConversationState, {
+      type: "session_update",
+      update: { sessionUpdate: "session_info_update", title: "Fix the flaky test", updatedAt: "2026-12-19T19:00:00Z" },
+    });
+    expect(state.sessionTitle).toBe("Fix the flaky test");
+    expect(state.sessionUpdatedAt).toBe("2026-12-19T19:00:00Z");
+    expect(state.items).toHaveLength(0);
+  });
+
+  it("appends notice items without disturbing the streaming segment content", () => {
+    const state = conversationReducer(initialConversationState, {
+      type: "notice",
+      text: "Watch fired while idle: tests pass",
+    });
+    expect(state.items).toMatchObject([{ kind: "notice", text: "Watch fired while idle: tests pass" }]);
+    expect(state.streamingAssistantId).toBeNull();
   });
 
   it("clears session state on reset", () => {

@@ -36,6 +36,15 @@ export function applyUIEvent(state: ConversationState, event: ACPUIEvent): Conve
         },
       });
     }
+    case "wake": {
+      // An idle watch fired. The digest is queued as the next prompt's
+      // follow-up, but without a transcript line the firing stays
+      // invisible until the user happens to prompt again.
+      const params = (event.params ?? {}) as { prompt?: string };
+      const text = params.prompt?.replace(/^\[WATCH\]\s*/, "");
+      if (!text) return state;
+      return conversationReducer(state, { type: "notice", text: `Watch fired while idle: ${text}` });
+    }
     default:
       return state;
   }

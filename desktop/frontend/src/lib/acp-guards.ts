@@ -32,6 +32,8 @@ const KNOWN_SESSION_UPDATES = new Set([
   "usage_update",
   "available_commands_update",
   "config_option_update",
+  "compaction_update",
+  "compaction_summary_chunk",
   "session_info_update",
 ]);
 
