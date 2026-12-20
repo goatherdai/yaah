@@ -876,6 +876,7 @@ test("follows new output only while the reader is at the bottom", async ({ page 
   const scrollTop = () => transcript.evaluate((el) => el.scrollTop);
 
   await expect.poll(distanceFromBottom).toBeLessThan(5);
+  await expect(page.getByLabel("Jump to latest")).toHaveCount(0);
 
   // A real reader scroll (wheel) stops the follow.
   await transcript.hover();
@@ -886,6 +887,16 @@ test("follows new output only while the reader is at the bottom", async ({ page 
   await streamChunk("a new chunk while the reader is scrolled up\n\n");
   await expect.poll(scrollTop).toBe(parked);
   expect(await distanceFromBottom()).toBeGreaterThan(100);
+
+  // Detached, the reader is offered the way back; taking it re-sticks and
+  // the next chunk follows again.
+  const jump = page.getByLabel("Jump to latest");
+  await expect(jump).toBeVisible();
+  await jump.click();
+  await expect.poll(distanceFromBottom).toBeLessThan(5);
+  await expect(jump).toHaveCount(0);
+  await streamChunk("a chunk after the reader rejoined\n\n");
+  await expect.poll(distanceFromBottom).toBeLessThan(5);
 });
 
 test("dialogs trap focus and return it to the trigger on close", async ({ page }) => {
@@ -1006,13 +1017,13 @@ test("transcript zoom ladder gates rows and shortcuts step the level", async ({ 
   await expect(page.getByText("checks pass")).toBeVisible();
   await expect(page.getByRole("button", { name: /bash: go test/ })).toBeVisible();
   await expect(page.getByText("all tests green")).toHaveCount(0);
-  await expect(page.getByText(/Thinking…/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Expand thinking" })).toBeVisible();
   await expect(page.getByText("weighing options")).toHaveCount(0);
 
   // Output rung (0): only prompts and model text remain.
   await page.keyboard.press("Control+Shift+Minus");
   await expect(page.getByRole("button", { name: /bash: go test/ })).toHaveCount(0);
-  await expect(page.getByText(/Thinking…/)).toHaveCount(0);
+  await expect(page.getByTestId("thinking-block")).toHaveCount(0);
   await expect(page.getByText("run the checks")).toBeVisible();
 
   // Full rung (3): tool cards open with their content and the reasoning
@@ -1032,5 +1043,41 @@ test("transcript zoom ladder gates rows and shortcuts step the level", async ({ 
   // Reset lands on the default rung.
   await page.keyboard.press("Control+Shift+0");
   await expect(page.getByLabel("Transcript zoom")).toContainText("1: Summary");
-  await expect(page.getByText(/Thinking…/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Expand thinking" })).toBeVisible();
+  await expect(page.getByText("weighing options")).toHaveCount(0);
+});
+
+test("a thinking block toggles its body independent of the zoom level", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-t", name: "think", path: "/mock/think" }],
+    sessions: [{ sessionId: "sess-t", title: "Chat T" }],
+  });
+  await page.getByTitle("Chat T").click();
+
+  await page.evaluate(() => {
+    const api = window.__yaahTest!;
+    const base = { type: "session_update", workspaceId: "ws-t", sessionId: "sess-t" };
+    api.emit("yaah:stream:ws-t", {
+      ...base,
+      update: { sessionUpdate: "user_message_chunk", content: { type: "text", text: "why is it failing" } },
+    });
+    api.emit("yaah:stream:ws-t", {
+      ...base,
+      update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "the fixture env leaks" } },
+    });
+    api.emit("yaah:stream:ws-t", {
+      ...base,
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "env leakage" } },
+    });
+  });
+
+  // Summary (1) shows the stub; a click on its header paints the body even
+  // though the rung alone would not, and clicking again collapses it.
+  await expect(page.getByRole("button", { name: "Expand thinking" })).toBeVisible();
+  await expect(page.getByText("the fixture env leaks")).toHaveCount(0);
+  await page.getByRole("button", { name: "Expand thinking" }).click();
+  await expect(page.getByText("the fixture env leaks")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Collapse thinking" })).toBeVisible();
+  await page.getByRole("button", { name: "Collapse thinking" }).click();
+  await expect(page.getByText("the fixture env leaks")).toHaveCount(0);
 });

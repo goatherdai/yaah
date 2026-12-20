@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ConversationItem } from "../lib/conversation/reducer";
+import { toolIconFor } from "../lib/tool-icons";
 import { TranscriptItem } from "./TranscriptItem";
 
 afterEach(cleanup);
@@ -78,21 +79,142 @@ describe("TranscriptItem", () => {
     expect(screen.getByText("/repo/a.ts")).toBeTruthy();
   });
 
-  it("gates thinking by zoom level: hidden, stub, full", () => {
+  it("hides thinking entirely at Output", () => {
+    const item: ConversationItem = { kind: "assistant", id: "a2", text: "answer", thinking: "line one." };
+    render(<TranscriptItem item={item} level={0} />);
+    expect(screen.queryByText(/line one/)).toBeNull();
+    expect(screen.queryByTestId("thinking-block")).toBeNull();
+  });
+
+  it("defaults the thinking block collapsed to a stub at Summary", () => {
     const thinking = "line one." + String.fromCharCode(10) + "line two.";
-    const item: ConversationItem = { kind: "assistant", id: "a2", text: "answer", thinking };
-    const { unmount } = render(<TranscriptItem item={item} level={0} />);
+    render(<TranscriptItem item={{ kind: "assistant", id: "a2", text: "answer", thinking }} level={1} />);
+    // The header says thinking happened, and how long it was, without painting it.
+    expect(screen.getByText("Thinking")).toBeTruthy();
+    expect(screen.getByText(/2 lines/)).toBeTruthy();
     expect(screen.queryByText(/line one/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Expand thinking" }).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("defaults the thinking block expanded at Detail and Full", () => {
+    const thinking = "line one." + String.fromCharCode(10) + "line two.";
+    for (const level of [2, 3] as const) {
+      const { unmount } = render(
+        <TranscriptItem item={{ kind: "assistant", id: "a2", text: "answer", thinking }} level={level} />,
+      );
+      expect(screen.getByText(/line one/)).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Collapse thinking" }).getAttribute("aria-expanded")).toBe("true");
+      unmount();
+    }
+  });
+
+  it("expands a Summary stub on click, independent of the zoom level", () => {
+    const thinking = "line one." + String.fromCharCode(10) + "line two.";
+    render(<TranscriptItem item={{ kind: "assistant", id: "a2", text: "answer", thinking }} level={1} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand thinking" }));
+    // The full body paints even at Summary: the rung sets the default, not a ceiling.
+    expect(screen.getByText(/line one/)).toBeTruthy();
+    expect(screen.getByTestId("thinking-body")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse thinking" }));
+    expect(screen.queryByText(/line one/)).toBeNull();
+  });
+
+  it("keeps an expanded block open while new chunks re-render the row", () => {
+    const item = (thinking: string): ConversationItem => ({ kind: "assistant", id: "a2", text: "", thinking });
+    const { rerender } = render(<TranscriptItem item={item("first thought")} level={1} />);
+    fireEvent.click(screen.getByRole("button", { name: "Expand thinking" }));
+
+    // A streamed chunk is a new item object with the same id: the toggle must survive it.
+    rerender(<TranscriptItem item={item("first thought and more")} level={1} />);
+    expect(screen.getByText(/first thought and more/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Collapse thinking" })).toBeTruthy();
+  });
+
+  it("badges a thinking block as live while it streams and completed once sealed", () => {
+    const thinking = "weighing options";
+    const item: ConversationItem = { kind: "assistant", id: "a2", text: "", thinking };
+    const { unmount } = render(<TranscriptItem item={item} level={2} streaming isLast />);
+    const live = screen.getByTestId("thinking-block");
+    expect(within(live).getByText("thinking")).toBeTruthy();
+    expect(within(live).getByTestId("activity-spinner")).toBeTruthy();
     unmount();
 
-    render(<TranscriptItem item={item} level={1} />);
-    // The stub says thinking happened without painting it.
-    expect(screen.getByText(/Thinking.*2 lines/)).toBeTruthy();
-    expect(screen.queryByText(/line one/)).toBeNull();
-    unmount();
+    // Sealed: the turn ended (or prose landed), so the badge mirrors a completed tool row.
+    render(<TranscriptItem item={item} level={2} streaming={false} isLast />);
+    const sealed = screen.getByTestId("thinking-block");
+    expect(within(sealed).getByText("completed")).toBeTruthy();
+    expect(within(sealed).queryByTestId("activity-spinner")).toBeNull();
+  });
 
+  it("renders the reasoning body as markdown", () => {
+    const item: ConversationItem = { kind: "assistant", id: "a2", text: "answer", thinking: "**careful** plan" };
     render(<TranscriptItem item={item} level={2} />);
-    expect(screen.getByText((_, element) => element?.textContent === thinking)).toBeTruthy();
+    expect(screen.getByText("careful").tagName).toBe("STRONG");
+  });
+
+  it("shows the assistant activity spinner only while streaming on the last row", () => {
+    const item: ConversationItem = { kind: "assistant", id: "a2", text: "partial", thinking: "" };
+    const { unmount } = render(<TranscriptItem item={item} level={1} streaming isLast />);
+    expect(screen.getByLabelText("Responding")).toBeTruthy();
+    unmount();
+
+    // A finished turn, or a row that is no longer the tail, is quiet.
+    const { unmount: unmountIdle } = render(<TranscriptItem item={item} level={1} streaming={false} isLast />);
+    expect(screen.queryByLabelText("Responding")).toBeNull();
+    unmountIdle();
+
+    render(<TranscriptItem item={item} level={1} streaming isLast={false} />);
+    expect(screen.queryByLabelText("Responding")).toBeNull();
+  });
+
+  it("shows a spinner on a running tool row and none once it completes", () => {
+    const running: ConversationItem = {
+      kind: "tool",
+      id: "t9",
+      toolCallId: "tc9",
+      title: "bash: go test",
+      status: "in_progress",
+      content: [],
+      locations: [],
+    };
+    const { unmount } = render(<TranscriptItem item={running} level={1} />);
+    expect(screen.getByTestId("activity-spinner")).toBeTruthy();
+    unmount();
+
+    render(<TranscriptItem item={{ ...running, status: "completed" }} level={1} />);
+    expect(screen.queryByTestId("activity-spinner")).toBeNull();
+  });
+
+  it("gives different tools different icons", () => {
+    const row = (title: string): ConversationItem => ({
+      kind: "tool",
+      id: "t1",
+      toolCallId: "tc1",
+      title,
+      status: "completed",
+      content: [],
+      locations: [],
+    });
+    const iconClass = (title: string) => {
+      const { container, unmount } = render(<TranscriptItem item={row(title)} level={1} />);
+      const svg = container.querySelector("svg");
+      const cls = svg?.getAttribute("class") ?? "";
+      unmount();
+      return cls;
+    };
+
+    // The row's glyph is the lucide component the mapping chooses: lucide
+    // stamps the component's own name into the class list, so two tools must
+    // not paint the same glyph.
+    expect(toolIconFor(row("bash: ls"))).toBe("terminal");
+    expect(toolIconFor(row("read /repo/a.ts"))).toBe("file-search");
+    const bashClass = iconClass("bash: ls");
+    const readClass = iconClass("read /repo/a.ts");
+    expect(readClass).not.toBe(bashClass);
+    expect(bashClass).toContain("lucide-square-terminal");
+    expect(readClass).toContain("lucide-file-search");
   });
 
   it("opens tool cards by default at the Full rung and collapses them below", () => {

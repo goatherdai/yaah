@@ -95,6 +95,7 @@ export function ChatPane() {
         error={conversation.error}
         stopReason={conversation.stopReason}
         zoomLevel={zoomLevel}
+        streaming={busy}
       />
       <Composer />
     </main>

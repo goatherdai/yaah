@@ -1,7 +1,9 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { IconButton, Tooltip } from "@radix-ui/themes";
 import type { ConversationItem } from "../lib/conversation/reducer";
 import { itemVisibleAtLevel, type ZoomLevel } from "../lib/transcript-zoom";
 import { TRANSCRIPT_WINDOW, nextWindow, windowItems } from "../lib/transcript-window";
+import { transcriptSignature } from "../lib/stick-to-bottom";
 import { useStickToBottom } from "../hooks/use-stick-to-bottom";
 import { Icon } from "./Icon";
 import { TranscriptItem } from "./TranscriptItem";
@@ -12,6 +14,8 @@ interface TranscriptProps {
   error: string | null;
   stopReason: string | null;
   zoomLevel: ZoomLevel;
+  /** The turn is running: the newest assistant row may still be growing. */
+  streaming?: boolean;
 }
 
 function StopNote({ stopReason }: { stopReason: string | null }) {
@@ -24,9 +28,11 @@ function StopNote({ stopReason }: { stopReason: string | null }) {
  * does not re-render the transcript; only a new items array (a streamed chunk)
  * does.
  *
- * Long sessions are windowed to the newest TRANSCRIPT_WINDOW items. The control
- * that pulls older ones in lives above the scroll area on purpose: anywhere
- * inside it would scroll the reader's position away when focused.
+ * Long sessions are windowed to the newest TRANSCRIPT_WINDOW items. The controls
+ * that pull older ones in and that jump back to the streaming end live above
+ * and below the scroll area on purpose: anywhere inside it they would scroll
+ * the reader's position away, and the jump control must stay reachable while
+ * the reader is parked mid-history.
  */
 export const Transcript = memo(function Transcript({
   items,
@@ -34,12 +40,17 @@ export const Transcript = memo(function Transcript({
   error,
   stopReason,
   zoomLevel,
+  streaming = false,
 }: TranscriptProps) {
   // The zoom ladder gates rendering only: hidden rows stay in the reducer,
   // so a level change is an instant repaint with nothing re-fetched. Filter
   // before windowing so "show earlier" counts only what the rung paints.
   const levelItems = useMemo(() => items.filter((item) => itemVisibleAtLevel(item, zoomLevel)), [items, zoomLevel]);
-  const { ref, element: scroller } = useStickToBottom<HTMLDivElement>(items);
+  // The hook follows the rendered output, not the items array identity: a
+  // usage or config update replaces the conversation state without adding a
+  // line, and that must not scroll the reader.
+  const signature = useMemo(() => transcriptSignature(levelItems), [levelItems]);
+  const { ref, element: scroller, follow, following } = useStickToBottom<HTMLDivElement>(signature);
   const [visible, setVisible] = useState(TRANSCRIPT_WINDOW);
   const { shown, hidden } = windowItems(levelItems, visible);
   const scrollAnchor = useRef<{ fromBottom: number; viewportTop: number } | null>(null);
@@ -97,6 +108,8 @@ export const Transcript = memo(function Transcript({
     );
   }
 
+  const lastId = shown.length > 0 ? shown[shown.length - 1].id : null;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {hidden > 0 && (
@@ -122,7 +135,13 @@ export const Transcript = memo(function Transcript({
           className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-6 py-6 max-[1100px]:px-4"
         >
           {shown.map((item) => (
-            <TranscriptItem key={item.id} item={item} level={zoomLevel} />
+            <TranscriptItem
+              key={item.id}
+              item={item}
+              level={zoomLevel}
+              streaming={streaming}
+              isLast={item.id === lastId}
+            />
           ))}
           {error && (
             <p
@@ -135,6 +154,23 @@ export const Transcript = memo(function Transcript({
           <StopNote stopReason={stopReason} />
         </div>
       </div>
+      {!following && (
+        <div className="flex shrink-0 justify-center border-t border-slate-800/60 bg-surface/60 px-4 py-1.5">
+          <Tooltip content="New output is arriving below; follow it again">
+            <IconButton
+              size="1"
+              variant="soft"
+              color="gray"
+              aria-label="Jump to latest"
+              onClick={follow}
+              className="rounded-full"
+            >
+              <Icon name="chevron-down" size={13} />
+              <span className="text-[10px] uppercase tracking-[0.14em] text-slate-500">Jump to latest</span>
+            </IconButton>
+          </Tooltip>
+        </div>
+      )}
     </div>
   );
 });
