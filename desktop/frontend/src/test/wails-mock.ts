@@ -78,6 +78,13 @@ function installDefaultHandlers(seed: SeedOptions) {
     headingHex: "#00ffff",
     surroundBgHex: "#262626",
     conversationBgHex: "#080d18",
+    markdown: {
+      headings: ["#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff"],
+      link: "#00ffff",
+      codeFg: "#cc99ff",
+      quoteFg: "#9988bb",
+      hr: "#888888",
+    },
   }));
   methods.set("main.DesktopBridge.AddWorkspace", async (dir) => {
     const ws = { id: "ws-1", name: "workspace", path: String(dir) };

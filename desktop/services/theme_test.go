@@ -47,7 +47,17 @@ func TestLoadThemeInfoResolvesConfiguredTheme(t *testing.T) {
 	if err := os.MkdirAll(themes, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(themes, "rose-pine.yml"), []byte("heading: \"#c4a7e7\"\nsurround_bg: \"#1f1d2e\"\nconversation_bg: \"#191724\"\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(themes, "rose-pine.yml"), []byte(
+		"heading: \"#c4a7e7\"\n"+
+			"surround_bg: \"#1f1d2e\"\n"+
+			"conversation_bg: \"#191724\"\n"+
+			"md_heading:\n"+
+			"  - \"#ebbcba\"\n  - \"#f6c177\"\n  - \"#f6c177\"\n  - \"#31748f\"\n  - \"#9ccfd8\"\n  - \"#c4a7e7\"\n"+
+			"md_link: \"#9ccfd8\"\n"+
+			"md_code_fg: \"#31748f\"\n"+
+			"md_quote_fg: \"#908caa\"\n"+
+			"md_hr: \"#6e6a86\"\n",
+	), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cfg := filepath.Join(home, "config.yaml")
@@ -74,5 +84,14 @@ func TestLoadThemeInfoResolvesConfiguredTheme(t *testing.T) {
 	}
 	if info.ConversationBgHex != "#191724" {
 		t.Errorf("ConversationBgHex = %q, want #191724", info.ConversationBgHex)
+	}
+	if info.Markdown.Link != "#9ccfd8" {
+		t.Errorf("Markdown.Link = %q, want #9ccfd8", info.Markdown.Link)
+	}
+	if info.Markdown.CodeFg != "#31748f" {
+		t.Errorf("Markdown.CodeFg = %q, want #31748f", info.Markdown.CodeFg)
+	}
+	if info.Markdown.Headings[0] != "#ebbcba" || info.Markdown.Headings[5] != "#c4a7e7" {
+		t.Errorf("Markdown.Headings = %v, want rose/gold/…/iris", info.Markdown.Headings)
 	}
 }

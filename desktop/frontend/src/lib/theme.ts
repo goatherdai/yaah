@@ -30,11 +30,22 @@ export function themeCssVars(theme: ThemeInfo): Record<string, string> {
   // Surface and panel sit above the canvas: lighter in dark themes, darker in
   // light ones, so the layering direction survives an appearance flip.
   const target = theme.appearance === "light" ? "#000000" : "#ffffff";
+  const md = theme.markdown;
   return {
     "--color-canvas": surround,
     "--color-conversation": conversation,
     "--color-surface": mixHex(surround, target, 0.05),
     "--color-panel": mixHex(surround, target, 0.1),
+    "--md-heading-1": md.headings[0],
+    "--md-heading-2": md.headings[1],
+    "--md-heading-3": md.headings[2],
+    "--md-heading-4": md.headings[3],
+    "--md-heading-5": md.headings[4],
+    "--md-heading-6": md.headings[5],
+    "--md-link": md.link,
+    "--md-code-fg": md.codeFg,
+    "--md-quote-fg": md.quoteFg,
+    "--md-hr": md.hr,
   };
 }
 

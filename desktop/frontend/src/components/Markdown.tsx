@@ -15,7 +15,11 @@ const EXTERNAL_LINK = /^https?:\/\//i;
 export function Markdown({ text, compact = false }: { text: string; compact?: boolean }) {
   return (
     <div
-      className={compact ? "markdown-body text-xs leading-5 text-slate-500" : "markdown-body text-sm text-slate-200"}
+      className={
+        compact
+          ? "markdown-body text-xs leading-5 text-slate-500"
+          : "markdown-body markdown-themed text-sm text-slate-200"
+      }
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}

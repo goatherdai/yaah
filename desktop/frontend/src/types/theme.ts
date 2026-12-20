@@ -31,6 +31,14 @@ export type RadixAccent =
 
 export type RadixGray = "auto" | "gray" | "mauve" | "slate" | "sage" | "olive" | "sand";
 
+export interface MarkdownTheme {
+  headings: [string, string, string, string, string, string];
+  link: string;
+  codeFg: string;
+  quoteFg: string;
+  hr: string;
+}
+
 export interface ThemeInfo {
   name: string;
   appearance: "dark" | "light";
@@ -39,4 +47,5 @@ export interface ThemeInfo {
   headingHex: string;
   surroundBgHex: string;
   conversationBgHex: string;
+  markdown: MarkdownTheme;
 }

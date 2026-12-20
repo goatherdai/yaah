@@ -34,6 +34,19 @@ type ThemeInfo struct {
 	HeadingHex        string `json:"headingHex"`
 	SurroundBgHex     string `json:"surroundBgHex"`
 	ConversationBgHex string `json:"conversationBgHex"`
+	// Markdown mirrors the TUI's tviewmd overrides so the transcript's
+	// markdown uses the same themed colours as the terminal.
+	Markdown MarkdownThemeInfo `json:"markdown"`
+}
+
+// MarkdownThemeInfo is the renderer subset of colors.Theme's markdown
+// overrides (md_heading, md_link, md_code_fg, md_quote_fg, md_hr).
+type MarkdownThemeInfo struct {
+	Headings [6]string `json:"headings"`
+	Link     string    `json:"link"`
+	CodeFg   string    `json:"codeFg"`
+	QuoteFg  string    `json:"quoteFg"`
+	Hr       string    `json:"hr"`
 }
 
 var hexRe = regexp.MustCompile(`^#([0-9a-fA-F]{6})$`)
@@ -63,6 +76,13 @@ func LoadThemeInfo(path string) (ThemeInfo, error) {
 		HeadingHex:        th.Heading,
 		SurroundBgHex:     th.SurroundBg,
 		ConversationBgHex: th.ConversationBg,
+		Markdown: MarkdownThemeInfo{
+			Headings: th.MDHeading,
+			Link:     th.MDLink,
+			CodeFg:   th.MDCodeFG,
+			QuoteFg:  th.MDQuoteFG,
+			Hr:       th.MDHr,
+		},
 	}, nil
 }
 

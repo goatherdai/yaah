@@ -10,6 +10,13 @@ const rosePine: ThemeInfo = {
   headingHex: "#c4a7e7",
   surroundBgHex: "#1f1d2e",
   conversationBgHex: "#191724",
+  markdown: {
+    headings: ["#ebbcba", "#f6c177", "#f6c177", "#31748f", "#9ccfd8", "#c4a7e7"],
+    link: "#9ccfd8",
+    codeFg: "#31748f",
+    quoteFg: "#908caa",
+    hr: "#6e6a86",
+  },
 };
 
 describe("themeCssVars", () => {
@@ -31,5 +38,15 @@ describe("themeCssVars", () => {
   it("derives the conversation background from the surround when unset", () => {
     const vars = themeCssVars({ ...rosePine, conversationBgHex: "" });
     expect(vars["--color-conversation"]).toBe("#1f1d2e");
+  });
+
+  it("publishes the markdown colours for the themed answer register", () => {
+    const vars = themeCssVars(rosePine);
+    expect(vars["--md-heading-1"]).toBe("#ebbcba");
+    expect(vars["--md-heading-6"]).toBe("#c4a7e7");
+    expect(vars["--md-link"]).toBe("#9ccfd8");
+    expect(vars["--md-code-fg"]).toBe("#31748f");
+    expect(vars["--md-quote-fg"]).toBe("#908caa");
+    expect(vars["--md-hr"]).toBe("#6e6a86");
   });
 });

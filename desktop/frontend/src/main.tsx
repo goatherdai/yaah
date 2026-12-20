@@ -16,6 +16,13 @@ const fallbackTheme: ThemeInfo = {
   headingHex: "#00ffff",
   surroundBgHex: "#262626",
   conversationBgHex: "#080d18",
+  markdown: {
+    headings: ["#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff"],
+    link: "#00ffff",
+    codeFg: "#cc99ff",
+    quoteFg: "#9988bb",
+    hr: "#888888",
+  },
 };
 
 function Root() {

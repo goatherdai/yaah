@@ -175,6 +175,44 @@ button:disabled {
   color: #7dd3fc;
   text-decoration: underline;
 }
+/* Answer markdown (the non-compact register) takes the theme's tviewmd
+   colours; the compact reasoning register stays muted plain text. */
+.markdown-themed h1 {
+  color: var(--md-heading-1);
+}
+.markdown-themed h2 {
+  color: var(--md-heading-2);
+}
+.markdown-themed h3 {
+  color: var(--md-heading-3);
+}
+.markdown-themed h4 {
+  color: var(--md-heading-4);
+}
+.markdown-themed h5 {
+  color: var(--md-heading-5);
+}
+.markdown-themed h6 {
+  color: var(--md-heading-6);
+}
+.markdown-themed a {
+  color: var(--md-link, #7dd3fc);
+}
+.markdown-themed code {
+  color: var(--md-code-fg);
+}
+.markdown-themed pre {
+  color: var(--md-code-fg);
+}
+.markdown-themed blockquote {
+  color: var(--md-quote-fg, #94a3b8);
+  border-left-color: color-mix(in srgb, var(--md-quote-fg, #94a3b8) 40%, transparent);
+}
+.markdown-themed hr {
+  border: none;
+  border-top: 1px solid var(--md-hr, #334155);
+  margin: 0.75rem 0;
+}
 .markdown-body code {
   font-family: var(--font-mono);
   font-size: 0.8rem;
