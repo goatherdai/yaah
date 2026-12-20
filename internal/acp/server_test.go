@@ -77,6 +77,17 @@ type fakeSession struct {
 	compactBlock chan struct{}
 	// reloads counts ReloadRoles calls (the /roles command).
 	reloads int
+	// displayHistory is what DisplayHistory reports for replay tests
+	// (the archived-rows projection); nil falls back to history.
+	displayHistory []types.Message
+	// workflowSpecs / workflowErr back WorkflowSpecs; launches records
+	// LaunchWorkflow's specs, launchErr its refusal, launchResolved the
+	// path a started run reports.
+	workflowSpecs  []control.WorkflowListEntry
+	workflowErr    error
+	launches       []string
+	launchErr      error
+	launchResolved string
 }
 
 func (f *fakeSession) Compact() bool {
@@ -281,6 +292,41 @@ func (f *fakeSession) History() []types.Message {
 	out := make([]types.Message, len(f.history))
 	copy(out, f.history)
 	return out
+}
+
+// DisplayHistory reports the archived-plus-live transcript replay
+// streams: displayHistory when a test sets it (the archived-rows
+// projection), else the same rows History carries.
+func (f *fakeSession) DisplayHistory() []types.Message {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	src := f.displayHistory
+	if src == nil {
+		src = f.history
+	}
+	out := make([]types.Message, len(src))
+	copy(out, src)
+	return out
+}
+
+// WorkflowSpecs is the /workflow list seam; LaunchWorkflow is /workflow
+// run's: launches records the specs asked to run, launchErr is the
+// refusal to answer with, launchResolved is the path a started run
+// reports.
+func (f *fakeSession) WorkflowSpecs() ([]control.WorkflowListEntry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.workflowSpecs, f.workflowErr
+}
+
+func (f *fakeSession) LaunchWorkflow(spec string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.launches = append(f.launches, spec)
+	if f.launchErr != nil {
+		return "", f.launchErr
+	}
+	return f.launchResolved, nil
 }
 
 // currentView returns the view the server installed, under lock.
@@ -2743,7 +2789,7 @@ func TestServer_availableCommandsAndSkillPrompt(t *testing.T) {
 	if params.Update.SessionUpdate != UpdateAvailableCommands {
 		t.Fatalf("commands update = %+v", params.Update)
 	}
-	advertised := builtinCommandsFor()
+	advertised := builtinCommandsFor(sess)
 	if len(params.Update.AvailableCommands) != len(advertised)+1 {
 		t.Fatalf("commands update = %+v", params.Update)
 	}

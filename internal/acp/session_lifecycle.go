@@ -19,6 +19,7 @@ import (
 	"github.com/goatherdai/yaah/internal/jsonrpc"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
+	"github.com/goatherdai/yaah/internal/wake"
 	"github.com/goatherdai/yaah/internal/worldinfo"
 )
 
@@ -211,7 +212,7 @@ func (s *Server) refreshAvailableCommands(st *sessionState, sendUpdate updateSen
 	if s.AvailableCommands == nil || st == nil || sendUpdate == nil {
 		return
 	}
-	commands := builtinCommandsFor()
+	commands := builtinCommandsFor(st.sess)
 	for _, command := range s.AvailableCommands(st.cwd) {
 		if builtinCommandNames[command.Name] {
 			continue
@@ -280,16 +281,26 @@ func (s *Server) handleSessionNew(ctx context.Context, msg jsonrpc.Message, send
 
 // replayable folds one persisted conversation message into the ACP
 // update variant it replays as, with the text to stream. Empty text
-// means "do not replay": system rows (compaction summaries,
-// post-interrupt continuations) and tool-result rows are replayed
-// through their tool call instead (see replayConversation); user rows
-// carrying agent-internal guidance (the markers above) never reached
-// the client as stream content either; assistant rows that carry no
-// real text are the tool-call-only records above.
+// means "do not replay": system rows are replayed as compaction cards
+// (see replayConversation), tool-result rows are replayed through their
+// tool call instead; user rows carrying agent-internal guidance (the
+// markers above) never reached the client as stream content either;
+// assistant rows that carry no real text are the tool-call-only records
+// above.
 func replayable(m types.Message) (updateKind, text string) {
 	switch m.Role {
 	case "user":
 		if m.Content == "" || agentcontext.IsInternalUserContent(m.Content) {
+			return "", ""
+		}
+		// A wake digest was persisted as a user row when the watch
+		// fired; it was injected by yaah, not typed by the user, so it
+		// must not replay as the user's message. The live path renders
+		// a wake as one bracketed agent line; replay matches it.
+		if wake.IsWakeDigest(m.Content) {
+			if summary := wake.SummaryFromDigest(m.Content); summary != "" {
+				return UpdateAgentMessageChunk, "[" + summary + "]"
+			}
 			return "", ""
 		}
 		return UpdateUserMessageChunk, m.Content
@@ -306,13 +317,34 @@ func replayable(m types.Message) (updateKind, text string) {
 	}
 }
 
+// compactionCardText extracts the replayable body of a compaction carrier
+// system row: the anchored continuation notice carries the summary, and
+// the trim fallback's marker carries its own explanation (the same rows
+// the TUI projects as compaction cards, yaah-i19k). ok reports whether
+// the row is a compaction record at all; every other system row stays
+// skipped — a live run never streamed it.
+func compactionCardText(m types.Message) (string, bool) {
+	if m.Role != "system" {
+		return "", false
+	}
+	if summary, ok := agentcontext.SummaryFromContinuation(m.Content); ok {
+		return summary, true
+	}
+	if strings.HasPrefix(m.Content, agentcontext.FallbackMarkerPrefix) {
+		return m.Content, true
+	}
+	return "", false
+}
+
 // replayConversation streams one session's history to the client as
 // session/update notifications. ACP requires the entire conversation
-// before the session/load response; text is replayed as message chunks
-// and tool activity as tool_call / tool_call_update pairs, including the
-// persisted tool result (content, status, and diffs for edit tools).
+// before the session/load response; text is replayed as message chunks,
+// tool activity as tool_call / tool_call_update pairs (including the
+// persisted tool result: content, status, and diffs for edit tools), and
+// archived rows plus compaction cards from DisplayHistory — the same
+// transcript the TUI resumes with, not just the post-rollover tail.
 func (s *Server) replayConversation(st *sessionState, sendUpdate updateSender) {
-	history := st.sess.History()
+	history := st.sess.DisplayHistory()
 	toolResults := make(map[string]types.Message)
 	for _, m := range history {
 		if m.Role == "tool" && m.ToolCallID != "" {
@@ -321,6 +353,11 @@ func (s *Server) replayConversation(st *sessionState, sendUpdate updateSender) {
 	}
 	replayed := 0
 	for _, m := range history {
+		if body, isCard := compactionCardText(m); isCard {
+			s.sendReplayCompactionCard(st, sendUpdate, body)
+			replayed++
+			continue
+		}
 		updateKind, text := replayable(m)
 		if text != "" {
 			sendUpdate(st.id, ChunkUpdate{
@@ -365,6 +402,34 @@ func (s *Server) replayConversation(st *sessionState, sendUpdate updateSender) {
 		}
 	}
 	s.logf("session/load: %s replayed %d update(s)", st.id, replayed)
+}
+
+// sendReplayCompactionCard replays one archived compaction record. With
+// the session.compaction capability it is a completed compaction_update
+// card (a fresh id from the session's counter — the same cmp-<n>
+// namespace the live path uses) whose content is the summary; without
+// it, the summary streams as an ordinary agent message chunk, the
+// spec's fallback rule.
+func (s *Server) sendReplayCompactionCard(st *sessionState, sendUpdate updateSender, body string) {
+	s.mu.Lock()
+	id := ""
+	if capsSupportsCompaction(s.clientCaps) {
+		id = "cmp-" + strconv.FormatInt(st.compactionSeq.Add(1), 10)
+	}
+	s.mu.Unlock()
+	if id == "" {
+		sendUpdate(st.id, ChunkUpdate{
+			SessionUpdate: UpdateAgentMessageChunk,
+			Content:       textContent(body),
+		})
+		return
+	}
+	sendUpdate(st.id, CompactionUpdate{
+		SessionUpdate: UpdateCompaction,
+		CompactionID:  id,
+		Status:        CompactionCompleted,
+		Summary:       []ContentBlock{textContent(body)},
+	})
 }
 
 // replayToolStatus projects a persisted tool result row's outcome onto

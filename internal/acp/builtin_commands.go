@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/jsonrpc"
 )
 
@@ -68,6 +69,11 @@ var builtinCommands = []builtinCommand{
 		name:        "roles",
 		description: "Reload the role registry",
 	},
+	{
+		name:        "workflow",
+		description: "List runnable workflows, or start one (list | run <name>)",
+		input:       &AvailableCommandInput{Hint: "list | run <name>"},
+	},
 }
 
 // builtinCommandNames is the reserved-name set used to keep skills from
@@ -80,11 +86,15 @@ var builtinCommandNames = func() map[string]bool {
 	return out
 }()
 
-// builtinCommandsFor renders the reserved catalog for the palette.
-func builtinCommandsFor() []AvailableCommand {
+// builtinCommandsFor renders the reserved catalog for the palette. The
+// /workflow command is advertised only when the session carries the
+// workflowLauncher seam, so the palette never promises an operation the
+// session cannot execute.
+func builtinCommandsFor(sess Session) []AvailableCommand {
+	_, canWorkflow := sess.(workflowLauncher)
 	out := make([]AvailableCommand, 0, len(builtinCommands))
 	for _, c := range builtinCommands {
-		if c.hidden {
+		if c.hidden || (c.name == workflowCommandName && !canWorkflow) {
 			continue
 		}
 		out = append(out, AvailableCommand{
@@ -119,6 +129,22 @@ func splitCommandPrompt(prompt string) (name, args string, ok bool) {
 // cmd/yaah satisfies it.
 type roleReloader interface {
 	ReloadRoles()
+}
+
+// workflowCommandName is the reserved name of the workflow command pair.
+const workflowCommandName = "workflow"
+
+// workflowLauncher is the optional session capability behind /workflow
+// (ACP-16): discovery of the runnable documents and the guarded
+// asynchronous launch of one run — the shared driver in cmd/yaah
+// (workflow_launch.go) that the TUI's :workflow pair also drives, so
+// resolution, the mode floor, and the single-flight gate behave
+// identically on both surfaces. Progress and the run report reach the
+// control channel, so they translate through the Phase 3 paths
+// (yaah/workflow_progress notification, readable report chunk).
+type workflowLauncher interface {
+	WorkflowSpecs() ([]control.WorkflowListEntry, error)
+	LaunchWorkflow(spec string) (string, error)
 }
 
 // routeBuiltinCommand executes a built-in command arriving as a
@@ -221,6 +247,48 @@ func (s *Server) routeBuiltinCommand(
 		}
 		reloader.ReloadRoles()
 		respOK(msg.ID, PromptResult{StopReason: StopEndTurn})
+	case workflowCommandName:
+		// Deterministic, model-free workflow operations over the shared
+		// driver: list renders the discovered specs as one readable
+		// chunk before the response, run starts the run asynchronously
+		// (progress and the report arrive as session/update, so the
+		// response returns as soon as the run is armed).
+		launcher, supported := st.sess.(workflowLauncher)
+		if !supported {
+			respErr(msg.ID, jsonrpc.CodeMethodNotFound, "workflow commands are not supported by this session")
+			return true, ""
+		}
+		sub, rest, _ := strings.Cut(args, " ")
+		switch sub {
+		case "list":
+			specs, err := launcher.WorkflowSpecs()
+			if err != nil {
+				respErr(msg.ID, jsonrpc.CodeInternal, "workflow list: "+err.Error())
+				return true, ""
+			}
+			sendUpdate(st.id, ChunkUpdate{
+				SessionUpdate: UpdateAgentMessageChunk,
+				Content:       textContent(workflowListText(specs)),
+			})
+			respOK(msg.ID, PromptResult{StopReason: StopEndTurn})
+		case "run":
+			if rest == "" {
+				respErr(msg.ID, jsonrpc.CodeInvalidParams, "workflow name or path is required: /workflow run <name>")
+				return true, ""
+			}
+			resolved, err := launcher.LaunchWorkflow(rest)
+			if err != nil {
+				respErr(msg.ID, jsonrpc.CodeInvalidParams, err.Error())
+				return true, ""
+			}
+			sendUpdate(st.id, ChunkUpdate{
+				SessionUpdate: UpdateAgentMessageChunk,
+				Content:       textContent(text("workflow run started: %s", resolved)),
+			})
+			respOK(msg.ID, PromptResult{StopReason: StopEndTurn})
+		default:
+			respErr(msg.ID, jsonrpc.CodeInvalidParams, "usage: /workflow list | /workflow run <name>")
+		}
 	default:
 		// builtinCommandNames admitted a name with no case: unreachable
 		// unless the table and this switch drift. Refuse rather than

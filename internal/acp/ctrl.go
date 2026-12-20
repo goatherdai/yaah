@@ -199,21 +199,9 @@ func forwardOne(msg control.Msg, st *sessionState, send updateSender, s *Server,
 	case *control.WorkflowList:
 		// The discovered-spec listing as one readable chunk, the same
 		// "name  path" rows the TUI renders.
-		var b strings.Builder
-		if len(m.Specs) == 0 {
-			b.WriteString("no workflow specs found")
-		}
-		for i, spec := range m.Specs {
-			if i > 0 {
-				b.WriteString("\n")
-			}
-			b.WriteString(spec.Name)
-			b.WriteString("  ")
-			b.WriteString(spec.Path)
-		}
 		send(st.id, ChunkUpdate{
 			SessionUpdate: UpdateAgentMessageChunk,
-			Content:       textContent(b.String()),
+			Content:       textContent(workflowListText(m.Specs)),
 		})
 	case *control.Done:
 		// Session closing. The queue is producerless past this point;
@@ -343,6 +331,26 @@ func (s *Server) recordManualCompactionNote(st *sessionState, note string) {
 	if st.manualCompact != nil {
 		st.manualCompact.lastNote = note
 	}
+}
+
+// workflowListText renders the discovered workflow specs as the
+// readable listing every surface shows: one "name  path" row per spec,
+// the TUI's dim-row shape. Shared by the ctrl translation and the
+// /workflow list command so the wording cannot drift.
+func workflowListText(specs []control.WorkflowListEntry) string {
+	if len(specs) == 0 {
+		return "no workflow specs found"
+	}
+	var b strings.Builder
+	for i, spec := range specs {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(spec.Name)
+		b.WriteString("  ")
+		b.WriteString(spec.Path)
+	}
+	return b.String()
 }
 
 // planEntries maps todo items onto ACP plan entries. todo statuses

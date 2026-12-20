@@ -89,9 +89,14 @@ type Session interface {
 	// it as the ACP session id, so a later session/load in a fresh
 	// process names the same conversation.
 	AgentSessionID() string
-	// History returns the session's conversation state for replay on
-	// session/load (the conversation the restored loop carries).
+	// History returns the session's conversation state (the
+	// conversation the restored loop carries).
 	History() []types.Message
+	// DisplayHistory returns the session's conversation for replay on
+	// session/load: the archived pre-compaction rows the store kept
+	// plus the live conversation — the same projection the TUI resumes
+	// with, so every consumer renders the same transcript.
+	DisplayHistory() []types.Message
 	// SetModel switches the provider and model subsequent turns use.
 	// An in-flight turn finishes on the model it started with. The bool
 	// reports whether the switch landed; a provider the session cannot

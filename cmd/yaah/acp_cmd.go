@@ -86,9 +86,9 @@ Implemented:
 
 Built-in slash commands (sent as session/prompt, executed server-side,
 never reaching the model): /compact /stop /steer /followup /model
-/agent /mode /roles. They route to the same operations as the JSON-RPC
-methods above; discovered skills are also advertised as commands and
-translate into skill loads.
+/agent /mode /roles /workflow. They route to the same operations as the
+JSON-RPC methods above; discovered skills are also advertised as
+commands and translate into skill loads.
 
 Several conversations may coexist in one process; the persisted session
 store (~/.yaah state.db) is shared, so list/resume/close/delete operate

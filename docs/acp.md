@@ -191,12 +191,18 @@ call. A separate approval gate on `workflow_run` is not shipped yet (see
 [workflows.md](./workflows.md#in-session-surfaces)). `workflow/list` only
 names what is available; it never opens or executes a document.
 
-**Palette caveat.** `available_commands_update` carries the built-in
-commands and discovered skills only (`internal/acp` merges the reserved
-catalog with the skills the factory discovers), so a workflow spec never
-appears as a slash command. A client that wants a workflow picker reads
-`workflow/list` and then asks the agent to run the chosen name through
-`workflow_run`.
+**The `/workflow` command pair.** `available_commands_update` carries the
+built-in commands and discovered skills; workflow specs are named and
+started through `/workflow` (list and run), the ACP counterpart of the
+TUI's `:workflow` pair. Both drive the same shared launcher
+(`cmd/yaah/workflow_launch.go`), so resolution against the session's
+working directory, the read guard, and the process-wide single-flight
+gate behave identically on every surface. `/workflow run` is refused in
+a read-only (plan) session — the `workflow_run` tool is withheld from
+the belt there, and the command must not be a bypass around that floor —
+and while another run holds the slot. A started run reports through the
+control stream: each transition as a `yaah/workflow_progress`
+notification and the final report as one agent message chunk.
 
 **Live progress: the `yaah/workflow_progress` notification.** While a
 workflow runs inside the session, each node/run transition is emitted as
@@ -249,6 +255,8 @@ model:
 | `/followup <text>` | `session/followup` while a turn runs; an ordinary prompt while idle | the argument becomes the prompt text |
 | `/model [value]`, `/agent [value]`, `/mode [value]` | `session/set_config_option` | bare form re-emits `config_option_update` (the picker refresh) without switching |
 | `/roles` | reload the role registry | reports in-band through the session's control stream |
+| `/workflow list` | discover the session's runnable workflow documents | one readable chunk (`name  path` rows) before the response |
+| `/workflow run <name>` | start a workflow run asynchronously | the response confirms the resolved path; progress arrives as `yaah/workflow_progress` and the report as an agent message chunk; refused in read-only (plan) sessions and while another run holds the process-wide slot |
 
 A command's response keeps the `session/prompt` result schema
 (`stopReason: end_turn`), and errors carry the underlying operation's own
@@ -260,10 +268,12 @@ A selected **skill** command is translated into an explicit `skill` tool
 load instruction before the model turn starts. Unknown slash or colon text
 passes through unchanged.
 
-The catalog is **built-ins and skills**: discovered workflow specs are
-never advertised as slash commands, so a workflow picker composes
-`workflow/list` with a prompt instead (see
-[Workflows](#workflows-yaah-extension)).
+The catalog is **built-ins and skills**; `/workflow` is advertised only
+when the session carries the workflow launch seam (every `yaah acp serve`
+session does). Discovered workflow specs are not themselves commands —
+they are named and started through `/workflow`, which composes
+`workflow/list`'s discovery with the TUI's `:workflow` execution path
+(see [Workflows](#workflows-yaah-extension)).
 
 ## Authentication
 
@@ -334,14 +344,23 @@ Load flow (`internal/acp/server.go` `handleSessionLoad`):
    other frontends (REPL, TUI) are resumable too; they are yaah's own
    sessions in the same store.
 3. Before responding, the agent **streams the conversation back** as
-   `session/update` notifications: each persisted user message replays as
+   `session/update` notifications — the same transcript the TUI resumes
+   with (`DisplayHistory()`, not just the post-compaction tail): the
+   archived pre-compaction rows the store kept replay first, then the
+   live conversation. Each persisted user message replays as
    `user_message_chunk`, each persisted assistant text as
    `agent_message_chunk`, and each persisted tool call as a `tool_call`
    (with its provider `toolCallId`, kind, and raw input) paired with a
    `tool_call_update` carrying its persisted result content and status
-   (plus diff content for `write`/`edit` calls). Conversation internals
-   are skipped: system rows (compaction summaries and post-interrupt
-   continuations), the assistant tool-call-only rows whose text is the
+   (plus diff content for `write`/`edit` calls). Compaction records
+   replay in place: with the `session.compaction` capability each is a
+   completed `compaction_update` card (a fresh session-scoped id, the
+   summary as its content); without it the summary streams as an
+   ordinary agent message chunk. A persisted wake digest replays as one
+   bracketed agent line (`[<fired predicates>]`), matching the live
+   wake rendering — it was injected by yaah, not typed by the user.
+   Conversation internals are skipped: other system rows,
+   the assistant tool-call-only rows whose text is the
    synthetic `[tool:…]` summary, and user-role rows that carry
    agent-internal guidance rather than user input (`[STEER] `
    steering/loop-detection nudges, `SUPERVISOR: ` checkpoint-recovery
