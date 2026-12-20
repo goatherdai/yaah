@@ -34,10 +34,15 @@ const ProtocolVersion = wire.ProtocolVersion
 // invalid cursor rather than silently restart the list.
 var ErrInvalidCursor = errors.New("invalid cursor")
 
-// ErrNoSession is the sentinel the DeleteSession callback returns for an
-// unknown session id. session/delete succeeds silently for those
+// ErrNoSession is the sentinel the DeleteSession callback returns for
+// an unknown session id, and the one the SessionFactory returns
+// (wrapped) when a resume names a persisted conversation the store
+// never issued. session/delete succeeds silently for the former
 // (deleting an already-deleted or never-created session is a no-op);
-// every other error is a real store failure and is reported.
+// session/load and session/resume map the latter to the spec's
+// resource-not-found code with a clean message, never the raw store
+// error text. Every other error is a real store failure and is
+// reported.
 var ErrNoSession = errors.New("unknown session")
 
 // defaultPermissionTimeout bounds how long a session/request_permission
@@ -59,8 +64,20 @@ type Session interface {
 	// out rather than the model choosing to finish. session/prompt maps
 	// it to stopReason max_turn_requests.
 	TurnBudgetExhausted() bool
+	// LastFinishReason reports the provider's canonical finish reason
+	// for the last Run ("stop", "length", ...). session/prompt maps
+	// "length" to stopReason max_tokens so a truncated turn is not
+	// reported as a normal end.
+	LastFinishReason() string
 	SetView(agent.View)
 	SetCtrlCh(chan<- control.Msg)
+	// Start completes session construction after the server installed
+	// the session-lifetime view and control channel: it rehydrates
+	// background jobs and re-arms persisted watches, so those
+	// notifications must find the surfaces already installed. The
+	// server calls it once, last, in buildSession (the factory must
+	// not).
+	Start()
 	// SetWakeTurnRequester installs the ACP wake policy. The server's
 	// requester sends the yaah/wake extension notification and returns
 	// false, so the digest remains queued for the next session/prompt as
@@ -249,6 +266,34 @@ type sessionState struct {
 	// later execution update reuses the same toolCallId.
 	view *ViewWithWrite
 
+	// baseCtrl / baseView are the session-lifetime control channel and
+	// event view, installed when the session is built (see
+	// installSessionSurfaces) and restored after every prompt turn.
+	// Idle-time producers (manual compaction, role reload) and
+	// between-run events report through them; baseCancel stops the
+	// forwarder at teardown.
+	baseCtrl   chan control.Msg
+	baseView   *ViewWithWrite
+	baseCancel context.CancelFunc
+
+	// compact tracks the in-flight manual compaction, if any (ACP-09):
+	// session/compact and /compact start the pass asynchronously, and
+	// teardown joins it bounded.
+	compact *runningCompaction
+
+	// manualCompact is the ctrl translator's state for the open
+	// manual-compaction card, so the card closes with an honest
+	// outcome (ACP-10). Guarded by the server lock.
+	manualCompact *manualCompaction
+
+	// lastUsed/lastSize are the last context-occupancy facts the ctrl
+	// translator saw (control.ContextInfo), so a usage_update emitted
+	// for its _meta extension alone (control.UsageInfo, ACP-17) still
+	// restates honest used/size values instead of zeros. Guarded by
+	// the server lock.
+	lastUsed int
+	lastSize int
+
 	// prunCtx is the context of the prompt currently running in this
 	// session (nil outside a turn). Server-initiated requests that must
 	// abandon with the turn — elicitation for question prompts — join
@@ -279,6 +324,26 @@ type sessionState struct {
 type runningPrompt struct {
 	cancel context.CancelFunc
 	done   chan struct{}
+}
+
+// runningCompaction tracks the in-flight manual compaction. There is no
+// cancel: the engine bounds the pass by its own timeout, so teardown
+// only joins done, bounded like a prompt run.
+type runningCompaction struct {
+	done chan struct{}
+}
+
+// manualCompaction is the ctrl translator's state for one manual
+// compaction pass: the ACP compaction id of the open card, the summary
+// if the pass produced one, and the last status note seen while the
+// card was open — the no-op and skipped paths report by plain status,
+// and the card must close with what actually happened.
+type manualCompaction struct {
+	id         string
+	summary    string
+	method     string
+	lastNote   string
+	summarized bool
 }
 
 // NewServer creates an ACP server. build constructs one underlying
@@ -448,14 +513,24 @@ const stopRunJoinTimeout = 2 * time.Second
 
 // stopRun cancels every in-flight prompt and joins its goroutine, so
 // shutdown never tears a session down while its run is still
-// unwinding — RunPrompt persists state that close() destroys. Each
-// join is bounded: a wedged stdout write must not hang shutdown.
+// unwinding — RunPrompt persists state that close() destroys. Manual
+// compactions have no cancel and are only joined; the session-lifetime
+// control forwarders are cancelled. Each join is bounded: a wedged
+// stdout write must not hang shutdown.
 func (s *Server) stopRun() {
 	s.mu.Lock()
 	runs := make([]*runningPrompt, 0, len(s.sessions))
+	compactions := make([]*runningCompaction, 0, len(s.sessions))
+	baseCancels := make([]context.CancelFunc, 0, len(s.sessions))
 	for _, st := range s.sessions {
 		if st.run != nil {
 			runs = append(runs, st.run)
+		}
+		if st.compact != nil {
+			compactions = append(compactions, st.compact)
+		}
+		if st.baseCancel != nil {
+			baseCancels = append(baseCancels, st.baseCancel)
 		}
 	}
 	s.mu.Unlock()
@@ -469,6 +544,12 @@ func (s *Server) stopRun() {
 		// fires before the first join waits, so one wedged run cannot
 		// delay another run's cancellation.
 		joinwait.JoinBounded(nil, r.done, stopRunJoinTimeout, s.logf)
+	}
+	for _, c := range compactions {
+		joinwait.JoinBounded(nil, c.done, stopRunJoinTimeout, s.logf)
+	}
+	for _, cancel := range baseCancels {
+		cancel()
 	}
 }
 
@@ -646,6 +727,9 @@ func (s *Server) dispatch(
 		case "session/set_config_option":
 			s.handleSetConfigOption(dispatchCtx, msg, sendUpdate, respOK, respErr)
 
+		case "session/options":
+			s.handleSessionOptions(dispatchCtx, msg, respOK, respErr)
+
 		case "workflow/list":
 			s.handleWorkflowList(msg, respOK, respErr)
 
@@ -657,6 +741,9 @@ func (s *Server) dispatch(
 
 		case "session/followup":
 			s.handleSessionFollowup(msg, respOK, respErr)
+
+		case "session/mcp":
+			s.handleSessionMCP(msg, respOK, respErr)
 
 		default:
 			respErr(msg.ID, jsonrpc.CodeMethodNotFound, "method not found: "+msg.Method)

@@ -15,7 +15,6 @@ import {
   DeleteProviderCredential,
   ListMCPServers,
   ListProviderCredentials,
-  ListWorkflows,
   ListWorkspaces,
   OpenWorkspace,
   PickWorkspaceDirectory,
@@ -23,23 +22,21 @@ import {
   RespondElicitation,
   RespondPermission,
   SessionCancel,
-  SessionCompact,
   SessionDelete,
-  SessionFollowUp,
   SessionList,
   SessionLoad,
   SessionNew,
   SessionPrompt,
-  SessionSteer,
   SetConfigOption,
   SetProviderCredential,
 } from "../../bindings/desktopbridge";
-import type { ACPAvailableCommand, ACPConfigOption, ACPWorkflowInfo } from "../types/acp";
+import type { ACPConfigOption } from "../types/acp";
 import type { SessionSummary } from "../types/session";
 import type { WorkspaceInfo } from "../types/workspace";
 import type { MCPServerInfo, ProviderCredentialInfo } from "../types/settings";
 import type { ConversationState } from "../lib/conversation/reducer";
 import { conversationFor, initialWorkbenchSessions, workbenchSessionsReducer } from "../lib/workbench-sessions";
+import { commandUsage, isBuiltInCommand, parseColonCommand, requiresCommandArgument } from "../lib/commands";
 import {
   clearSessionMeta,
   loadSessionMeta,
@@ -60,18 +57,13 @@ import {
 } from "../lib/panel-layout";
 import { useWorkspaceStreams } from "./use-workspace-streams";
 
-export type TextPromptMode = "steer" | "followup";
-
 export interface SessionFlags {
   running: boolean;
   attention: boolean;
 }
 
 export interface Overlays {
-  palette: boolean;
-  workflows: boolean;
   settings: boolean;
-  textPrompt: TextPromptMode | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -89,7 +81,6 @@ interface WorkbenchValue {
   sessionFlags: Record<string, SessionFlags>;
   activeSessionId: string | null;
   activeSessionName: string;
-  workflows: ACPWorkflowInfo[];
   mcpServers: MCPServerInfo[];
   mcpError: string;
   providerCredentials: ProviderCredentialInfo[];
@@ -113,6 +104,7 @@ interface ActionsValue {
   openSession: (sessionId: string) => Promise<void>;
   deleteSession: (sessionId: string) => Promise<void>;
   send: (text: string) => Promise<void>;
+  runCommand: (text: string) => Promise<boolean>;
   cancel: () => Promise<void>;
   choosePermission: (optionId: string) => Promise<void>;
   answerElicitation: (answer: string) => Promise<void>;
@@ -120,23 +112,12 @@ interface ActionsValue {
   changeConfig: (configId: string, value: string) => Promise<void>;
   saveProviderCredential: (provider: string, secret: string) => Promise<number>;
   deleteProviderCredential: (provider: string) => Promise<number>;
-  compactContext: () => Promise<void>;
-  submitTextPrompt: (mode: TextPromptMode, text: string) => Promise<void>;
   applySessionMeta: (sessionId: string, patch: Partial<SessionMeta>) => void;
   openPanel: (panel: PanelId) => void;
   togglePanel: () => void;
   setPanelWidth: (width: number) => void;
-  openPalette: () => void;
-  closePalette: () => void;
-  openWorkflowPicker: () => void;
-  closeWorkflowPicker: () => void;
   openSettings: () => void;
   closeSettings: () => void;
-  openTextPrompt: (mode: TextPromptMode) => void;
-  closeTextPrompt: () => void;
-  insertDraft: (text: string) => void;
-  selectSkill: (command: ACPAvailableCommand) => void;
-  selectWorkflow: (workflow: ACPWorkflowInfo) => void;
   dismissError: () => void;
 }
 
@@ -174,7 +155,7 @@ export function useDraft(): DraftValue {
 
 // ---------------------------------------------------------------------------
 
-const CLOSED_OVERLAYS: Overlays = { palette: false, workflows: false, settings: false, textPrompt: null };
+const CLOSED_OVERLAYS: Overlays = { settings: false };
 
 function buildSessionFlags(conversations: Record<string, ConversationState>): Record<string, SessionFlags> {
   const flags: Record<string, SessionFlags> = {};
@@ -190,7 +171,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionMeta, setSessionMeta] = useState<SessionMetaMap>(() => loadSessionMeta());
-  const [workflows, setWorkflows] = useState<ACPWorkflowInfo[]>([]);
   const [panelLayouts, setPanelLayouts] = useState<PanelLayoutMap>(() => loadPanelLayouts());
   const [mcpServers, setMcpServers] = useState<MCPServerInfo[]>([]);
   const [mcpError, setMcpError] = useState("");
@@ -201,7 +181,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [draft, setDraft] = useState("");
   const overlayTrigger = useRef<HTMLElement | null>(null);
   const invalidatedSessions = useRef(new Set<string>());
-  const overlayOpen = Boolean(overlays.palette || overlays.workflows || overlays.settings || overlays.textPrompt);
+  const overlayOpen = overlays.settings;
 
   const activeWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? null;
   const panelScope = activeWorkspaceId ?? "";
@@ -322,16 +302,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "activate", sessionId: null });
     try {
       await OpenWorkspace(workspace.id, workspace.path);
-      const [result, workflowResult] = await Promise.all([
-        SessionList(workspace.id, workspace.path, ""),
-        ListWorkflows(workspace.id, workspace.path).catch(() => ({ workflows: [] })),
-      ]);
+      const result = await SessionList(workspace.id, workspace.path, "");
       setSessions(result.sessions ?? []);
-      setWorkflows(workflowResult.workflows ?? []);
     } catch (e) {
       setError(String(e));
       setSessions([]);
-      setWorkflows([]);
     }
   }, []);
 
@@ -441,6 +416,29 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const runCommand = useCallback(async (text: string) => {
+    const { activeWorkspace: workspace } = latest.current;
+    const sessionId = latest.current.sessionsState.activeSessionId;
+    const command = parseColonCommand(text);
+    if (!sessionId || !workspace || !command) return false;
+    if (!isBuiltInCommand(command.name)) {
+      setError(`unknown command :${command.name}`);
+      return false;
+    }
+    if (requiresCommandArgument(command.name) && !command.args) {
+      setError(`usage: ${commandUsage(command.name)}`);
+      return false;
+    }
+    setError("");
+    try {
+      await SessionPrompt(workspace.id, sessionId, text);
+      return true;
+    } catch (e) {
+      setError(String(e));
+      return false;
+    }
+  }, []);
+
   const cancel = useCallback(async () => {
     const { activeWorkspace: workspace } = latest.current;
     const sessionId = latest.current.sessionsState.activeSessionId;
@@ -498,30 +496,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const compactContext = useCallback(async () => {
-    const { activeWorkspace: workspace } = latest.current;
-    const sessionId = latest.current.sessionsState.activeSessionId;
-    if (!workspace || !sessionId) return;
-    try {
-      await SessionCompact(workspace.id, sessionId);
-    } catch (e) {
-      setError(String(e));
-    }
-  }, []);
-
-  const submitTextPrompt = useCallback(async (mode: TextPromptMode, text: string) => {
-    const { activeWorkspace: workspace } = latest.current;
-    const sessionId = latest.current.sessionsState.activeSessionId;
-    setOverlays((prev) => ({ ...prev, textPrompt: null }));
-    if (!workspace || !sessionId) return;
-    try {
-      if (mode === "steer") await SessionSteer(workspace.id, sessionId, text);
-      else await SessionFollowUp(workspace.id, sessionId, text);
-    } catch (e) {
-      setError(String(e));
-    }
-  }, []);
-
   const applySessionMeta = useCallback((sessionId: string, patch: Partial<SessionMeta>) => {
     setSessionMeta((prev) => {
       const next = updateSessionMeta(prev, sessionId, patch);
@@ -545,18 +519,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
 
   const setPanelWidth = useCallback((width: number) => updatePanelLayout({ width }), [updatePanelLayout]);
 
-  const insertDraft = useCallback((text: string) => setDraft(text), []);
-
-  const selectSkill = useCallback((command: ACPAvailableCommand) => {
-    setDraft(`/${command.name}${command.input?.hint ? " " : ""}`);
-    setOverlays((prev) => ({ ...prev, palette: false }));
-  }, []);
-
-  const selectWorkflow = useCallback((workflow: ACPWorkflowInfo) => {
-    setDraft(`Run the workflow "${workflow.name}".`);
-    setOverlays(CLOSED_OVERLAYS);
-  }, []);
-
   const actions = useMemo<ActionsValue>(
     () => ({
       activateWorkspace,
@@ -566,6 +528,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       openSession,
       deleteSession,
       send,
+      runCommand,
       cancel,
       choosePermission,
       answerElicitation,
@@ -573,35 +536,15 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       changeConfig,
       saveProviderCredential,
       deleteProviderCredential,
-      compactContext,
-      submitTextPrompt,
       applySessionMeta,
       openPanel,
       togglePanel,
       setPanelWidth,
-      openPalette: () => {
-        rememberOverlayTrigger();
-        setOverlays((prev) => ({ ...prev, palette: true }));
-      },
-      closePalette: () => setOverlays((prev) => ({ ...prev, palette: false })),
-      openWorkflowPicker: () => {
-        rememberOverlayTrigger();
-        setOverlays((prev) => ({ ...prev, palette: false, workflows: true }));
-      },
-      closeWorkflowPicker: () => setOverlays((prev) => ({ ...prev, workflows: false })),
       openSettings: () => {
         rememberOverlayTrigger();
         setOverlays((prev) => ({ ...prev, settings: true }));
       },
       closeSettings: () => setOverlays((prev) => ({ ...prev, settings: false })),
-      openTextPrompt: (mode: TextPromptMode) => {
-        rememberOverlayTrigger();
-        setOverlays((prev) => ({ ...prev, palette: false, textPrompt: mode }));
-      },
-      closeTextPrompt: () => setOverlays((prev) => ({ ...prev, textPrompt: null })),
-      insertDraft,
-      selectSkill,
-      selectWorkflow,
       dismissError: () => setError(""),
     }),
     [
@@ -612,6 +555,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       openSession,
       deleteSession,
       send,
+      runCommand,
       cancel,
       choosePermission,
       answerElicitation,
@@ -619,15 +563,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       changeConfig,
       saveProviderCredential,
       deleteProviderCredential,
-      compactContext,
-      submitTextPrompt,
       applySessionMeta,
       openPanel,
       togglePanel,
       setPanelWidth,
-      insertDraft,
-      selectSkill,
-      selectWorkflow,
     ],
   );
 
@@ -642,7 +581,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       sessionFlags,
       activeSessionId,
       activeSessionName,
-      workflows,
       mcpServers,
       mcpError,
       providerCredentials,
@@ -662,7 +600,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       sessionFlags,
       activeSessionId,
       activeSessionName,
-      workflows,
       mcpServers,
       mcpError,
       providerCredentials,

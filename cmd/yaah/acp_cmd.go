@@ -63,16 +63,32 @@ Implemented:
   session/prompt              Run a turn; responds with a stopReason
   session/cancel              Cancel the in-flight turn (notification)
   session/set_mode            Switch Plan/Build mode (backed by personas);
-                              plan withholds mutating
-                              tools and emits config_option_update
+                              plan withholds mutating tools and emits
+                              current_mode_update + config_option_update
   session/set_agent           Switch the session's persona; validates against
                               the persona registry and answers the effective
                               persona
+  session/options             Preview the configOptions and modes a session
+                              would start with, without creating one
   session/update              Streaming updates: message/thought chunks,
-                              tool calls, plans, usage, compaction
+                              tool calls, plans, usage, compaction, mode
+                              changes
   session/request_permission  Tool approvals delegated to the client
   session/set_config_option   Change a config option (mode/model picker) mid-session
+  session/compact             Start context compaction asynchronously; updates
+                              stream as session/update, overlaps are rejected
+                              busy
+  session/steer / followup     Inject guidance into, or queue a follow-up for,
+                              the running turn
+  session/mcp                  The session's MCP server status (name,
+                              transport, connection state, tool count)
   notifications/initialized   Client readiness announcement (accepted; no-op)
+
+Built-in slash commands (sent as session/prompt, executed server-side,
+never reaching the model): /compact /stop /steer /followup /model
+/agent /mode /roles. They route to the same operations as the JSON-RPC
+methods above; discovered skills are also advertised as commands and
+translate into skill loads.
 
 Several conversations may coexist in one process; the persisted session
 store (~/.yaah state.db) is shared, so list/resume/close/delete operate
@@ -124,12 +140,24 @@ func newACPAgentSession(build acp.BuildOptions) (acp.Session, error) {
 	opts.MCPManifests = mcpManifestsFromACP(build.MCPServers)
 	sess, err := newAgentSessionWithOptions(opts, false, false)
 	if err != nil {
+		// An id the store never issued (or one with no persisted
+		// messages) is the ACP unknown-session sentinel, so
+		// session/load and session/resume answer with the spec's
+		// resource-not-found code and a clean message instead of the
+		// raw store error text.
+		if errors.Is(err, memory.ErrSessionNotFound) {
+			return nil, fmt.Errorf("%w: %w", acp.ErrNoSession, err)
+		}
 		return nil, fmt.Errorf("session: %w", err)
 	}
 	// ACP has no client-initiated prompt for a harness wake, so no idle
 	// requester is installed: rehydration arms durable watches and any fire
 	// queues as a follow-up for the next session/prompt.
-	sess.Start()
+	//
+	// Start() is deliberately NOT called here: the ACP server calls it
+	// after installing the session-lifetime view, control channel and
+	// wake handler, so the startup notifications those rehydrations
+	// produce find their surfaces already in place.
 	return sess, nil
 }
 

@@ -54,6 +54,9 @@ type fakeSession struct {
 	// budgetExhausted is what TurnBudgetExhausted reports; stop-reason
 	// tests set it to simulate a soft tool-turn cap ending the turn.
 	budgetExhausted bool
+	// finishReason is what LastFinishReason reports; stop-reason tests
+	// set it to "length" to simulate a token-budget-truncated turn.
+	finishReason string
 	// reg, when set, is what ToolReg returns; question-tool and
 	// elicitation tests register a question tool there.
 	reg *tools.Registry
@@ -64,13 +67,34 @@ type fakeSession struct {
 	compacted bool
 	steers    []string
 	followups []string
+	// calls records the surface-installation order (ctrl, view, start)
+	// so build-ordering tests can pin that Start ran last.
+	calls []string
+	// compactBlock, when non-nil, is closed by the fake's Compact to
+	// unblock it: tests that need a compaction to stay in flight close
+	// it themselves. Compact otherwise blocks until released, proving
+	// the server's compaction path does not block dispatch.
+	compactBlock chan struct{}
+	// reloads counts ReloadRoles calls (the /roles command).
+	reloads int
 }
 
 func (f *fakeSession) Compact() bool {
 	f.mu.Lock()
 	f.compacted = true
+	block := f.compactBlock
 	f.mu.Unlock()
+	if block != nil {
+		<-block
+	}
 	return true
+}
+
+// ReloadRoles records the /roles command reaching the session.
+func (f *fakeSession) ReloadRoles() {
+	f.mu.Lock()
+	f.reloads++
+	f.mu.Unlock()
 }
 
 func (f *fakeSession) Steer(text string) bool {
@@ -93,14 +117,31 @@ func (f *fakeSession) TurnBudgetExhausted() bool {
 	return f.budgetExhausted
 }
 
+func (f *fakeSession) LastFinishReason() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.finishReason
+}
+
 func (f *fakeSession) RunPrompt(ctx context.Context, prompt string) (string, bool, error) {
 	if f.prompt == nil {
 		return "ok", false, nil
 	}
 	return f.prompt(ctx, prompt)
 }
-func (f *fakeSession) SetView(v agent.View)           { f.mu.Lock(); f.view = v; f.mu.Unlock() }
-func (f *fakeSession) SetCtrlCh(c chan<- control.Msg) { f.mu.Lock(); f.ctrl = c; f.mu.Unlock() }
+func (f *fakeSession) SetView(v agent.View) {
+	f.mu.Lock()
+	f.view = v
+	f.calls = append(f.calls, "view")
+	f.mu.Unlock()
+}
+func (f *fakeSession) SetCtrlCh(c chan<- control.Msg) {
+	f.mu.Lock()
+	f.ctrl = c
+	f.calls = append(f.calls, "ctrl")
+	f.mu.Unlock()
+}
+func (f *fakeSession) Start() { f.mu.Lock(); f.calls = append(f.calls, "start"); f.mu.Unlock() }
 func (f *fakeSession) SetWakeTurnRequester(fn func(string) bool) {
 	f.mu.Lock()
 	f.wake = fn
@@ -404,6 +445,7 @@ func initialize(t *testing.T, h *acpHarness) {
 		`"session/compact"`,
 		`"session/steer"`,
 		`"session/followup"`,
+		`"session/mcp"`,
 	} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("initialize result missing %s: %s", want, raw)
@@ -1103,8 +1145,8 @@ func TestServer_sessionPromptUnknownSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	msg := h.recv(t)
-	if msg.Error == nil || msg.Error.Code != jsonrpc.CodeInvalidParams {
-		t.Fatalf("response = %+v, want %d unknown session", msg, jsonrpc.CodeInvalidParams)
+	if msg.Error == nil || msg.Error.Code != codeResourceNotFound {
+		t.Fatalf("response = %+v, want %d unknown session", msg, codeResourceNotFound)
 	}
 }
 
@@ -1164,6 +1206,19 @@ func TestServer_modeConfigAndSetMode(t *testing.T) {
 
 	if err := h.send("session/set_mode", 4, fmt.Sprintf(`{"sessionId":%q,"modeId":"plan"}`, created.SessionID)); err != nil {
 		t.Fatal(err)
+	}
+	modeUpdate := h.recv(t)
+	if modeUpdate.Method != "session/update" || !strings.Contains(string(modeUpdate.Params), "current_mode_update") {
+		t.Fatalf("set_mode current mode update = %+v", modeUpdate)
+	}
+	var modeEnvelope struct {
+		Update CurrentModeUpdate `json:"update"`
+	}
+	if err := json.Unmarshal(modeUpdate.Params, &modeEnvelope); err != nil {
+		t.Fatalf("current_mode_update params: %v", err)
+	}
+	if modeEnvelope.Update.CurrentModeID != SessionModePlan {
+		t.Fatalf("current_mode_update currentModeId = %q, want plan", modeEnvelope.Update.CurrentModeID)
 	}
 	option := h.recv(t)
 	if option.Method != "session/update" || !strings.Contains(string(option.Params), "config_option_update") {
@@ -1240,9 +1295,14 @@ func TestServer_setAgentSwitchesAddressedSession(t *testing.T) {
 		t.Fatalf("session persona/mode = %q/%q, want plan/build", sess.PersonaName(), sess.Mode())
 	}
 
-	// The mode axis is set through session/set_mode, independently.
+	// The mode axis is set through session/set_mode, independently. The
+	// current_mode_update lands first, then the config_option_update.
 	if err := h.send("session/set_mode", 6, fmt.Sprintf(`{"sessionId":%q,"modeId":"plan"}`, sid)); err != nil {
 		t.Fatal(err)
+	}
+	modeUpdate := h.recv(t)
+	if modeUpdate.Method != "session/update" || !strings.Contains(string(modeUpdate.Params), "current_mode_update") {
+		t.Fatalf("expected current_mode_update on a mode switch, got %+v", modeUpdate)
 	}
 	option = h.recv(t)
 	if option.Method != "session/update" || !strings.Contains(string(option.Params), "config_option_update") {
@@ -1380,6 +1440,50 @@ func TestServer_promptStopReasonMaxTurnRequests(t *testing.T) {
 	}
 }
 
+// TestServer_promptStopReasonMaxTokens pins the length-truncation
+// mapping: a turn whose provider finish reason was "length" (the
+// output-token budget cut the response) answers max_tokens, not
+// end_turn, so a client can offer a retry with a higher budget. Any
+// other finish reason keeps the ordinary end_turn answer.
+func TestServer_promptStopReasonMaxTokens(t *testing.T) {
+	tests := []struct {
+		name     string
+		finish   string
+		wantStop string
+	}{
+		{"length maps to max_tokens", "length", StopMaxTokens},
+		{"stop stays end_turn", "stop", StopEndTurn},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			sess := &fakeSession{
+				id:           "sess-test",
+				finishReason: tc.finish,
+				prompt: func(ctx context.Context, prompt string) (string, bool, error) {
+					return "cut off mid-senten", false, nil
+				},
+			}
+			h := newACPHarness(t, sess)
+			initialize(t, h)
+			sid := newSession(t, h)
+			if err := h.send("session/prompt", 3, fmt.Sprintf(`{"sessionId":%q,"prompt":[{"type":"text","text":"write a novel"}]}`, sid)); err != nil {
+				t.Fatal(err)
+			}
+			msg := h.recv(t)
+			if msg.Error != nil {
+				t.Fatalf("prompt produced an RPC error, want stopReason %s: %+v", tc.wantStop, msg.Error)
+			}
+			var result PromptResult
+			if err := json.Unmarshal(msg.Result, &result); err != nil {
+				t.Fatalf("prompt result: %v (raw=%s)", err, msg.Result)
+			}
+			if result.StopReason != tc.wantStop {
+				t.Fatalf("stopReason = %q, want %q", result.StopReason, tc.wantStop)
+			}
+		})
+	}
+}
+
 // TestServer_promptRespondsCancelled covers cancel-while-running: the
 // client sends session/cancel mid-turn and the held-open request
 // answers cancelled (not an RPC error).
@@ -1445,6 +1549,10 @@ func TestServer_promptRelatedSetModeResponsive(t *testing.T) {
 	// open; the update notification precedes the response.
 	if err := h.send("session/set_mode", 4, fmt.Sprintf(`{"sessionId":%q,"modeId":"plan"}`, sid)); err != nil {
 		t.Fatal(err)
+	}
+	modeUpdate := h.recv(t)
+	if modeUpdate.Method != "session/update" || !strings.Contains(string(modeUpdate.Params), "current_mode_update") {
+		t.Fatalf("expected current_mode_update while prompt in flight, got %+v", modeUpdate)
 	}
 	option := h.recv(t)
 	if option.Method != "session/update" || !strings.Contains(string(option.Params), "config_option_update") {
@@ -2603,10 +2711,13 @@ func TestServer_availableCommandsAndSkillPrompt(t *testing.T) {
 	}
 	h := newACPHarness(t, sess)
 	h.server.AvailableCommands = func(cwd string) []AvailableCommand {
-		return []AvailableCommand{{
-			Name: "tdd", Description: "test-driven development",
-			Input: &AvailableCommandInput{Hint: "what to build"},
-		}}
+		return []AvailableCommand{
+			{Name: "tdd", Description: "test-driven development",
+				Input: &AvailableCommandInput{Hint: "what to build"}},
+			// A skill named like a built-in must be skipped, not
+			// shadow the reserved command.
+			{Name: "compact", Description: "skill that must lose the name"},
+		}
 	}
 	initialize(t, h)
 	cwd, _ := json.Marshal(h.cwd)
@@ -2627,8 +2738,26 @@ func TestServer_availableCommandsAndSkillPrompt(t *testing.T) {
 	if err := json.Unmarshal(update.Params, &params); err != nil {
 		t.Fatal(err)
 	}
-	if params.Update.SessionUpdate != UpdateAvailableCommands || len(params.Update.AvailableCommands) != 1 || params.Update.AvailableCommands[0].Name != "tdd" {
+	// Built-ins come first, in catalog order; skills follow; a skill
+	// named like a built-in is dropped.
+	if params.Update.SessionUpdate != UpdateAvailableCommands {
 		t.Fatalf("commands update = %+v", params.Update)
+	}
+	advertised := builtinCommandsFor()
+	if len(params.Update.AvailableCommands) != len(advertised)+1 {
+		t.Fatalf("commands update = %+v", params.Update)
+	}
+	for i, b := range advertised {
+		if got := params.Update.AvailableCommands[i]; got.Name != b.Name || got.Description != b.Description {
+			t.Errorf("built-in[%d] = %+v, want %q", i, got, b.Name)
+		}
+		if b.Name == "stop" {
+			t.Error("stop must stay behind the client's Stop button, not its typeahead")
+		}
+	}
+	last := params.Update.AvailableCommands[len(params.Update.AvailableCommands)-1]
+	if last.Name != "tdd" || last.Description != "test-driven development" {
+		t.Errorf("skill entry = %+v, want the tdd skill", last)
 	}
 	if err := h.send("session/prompt", 3, fmt.Sprintf(`{"sessionId":%q,"prompt":[{"type":"text","text":"/tdd build a parser"}]}`, created.SessionID)); err != nil {
 		t.Fatal(err)
@@ -2707,6 +2836,11 @@ func TestServer_setConfigOptionSwitchesMode(t *testing.T) {
 	}
 	if err := h.send("session/set_config_option", 2, `{"sessionId":"sess-mode-cfg","configId":"mode","value":"plan"}`); err != nil {
 		t.Fatal(err)
+	}
+	// The mode move emits current_mode_update first (the mode surface),
+	// then the config_option_update (the picker surface).
+	if update := h.recv(t); !strings.Contains(string(update.Params), "current_mode_update") {
+		t.Fatalf("current mode update = %+v", update)
 	}
 	if update := h.recv(t); !strings.Contains(string(update.Params), "config_option_update") {
 		t.Fatalf("config update = %+v", update)

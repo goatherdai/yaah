@@ -198,6 +198,10 @@ func renderCompactOutcome(w io.Writer, res agent.CompactionResult) {
 	}
 }
 
+// ReloadRoles is the exported seam the ACP /roles command drives; the
+// REPL and TUI call reloadRoles directly.
+func (s *agentSession) ReloadRoles() { s.reloadRoles() }
+
 // reloadRoles hot-reloads the role registry from the session's role
 // search paths (REPL /roles and /reload-roles). Dispatch surfaces read
 // the live registry, so new sub-agent dispatches pick up the changes

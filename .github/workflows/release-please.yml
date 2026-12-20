@@ -235,6 +235,11 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: stage desktop icons
+        run: |
+          cp desktop/assets/yaah.icns dist/yaah-desktop.icns
+          cp desktop/assets/yaah.ico dist/yaah-desktop.ico
+
       - name: generate checksums
         run: |
           cd dist

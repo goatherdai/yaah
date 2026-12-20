@@ -107,9 +107,25 @@ func buildModelConfigOptions(catalog []ModelOption, provider, model string) []Se
 	}}
 }
 
+// sessionModeState renders the spec's modes block for one session: the
+// mode its mode axis currently derives to, plus the fixed mode
+// vocabulary. The mode config option stays the generic picker; this
+// block is what mode-aware clients (Zed's Plan/Build pill) key off.
+func sessionModeState(sess Session) *SessionModeState {
+	mode := sess.Mode()
+	if !validSessionMode(mode) {
+		mode = SessionModeBuild
+	}
+	return &SessionModeState{
+		CurrentModeID:  mode,
+		AvailableModes: availableSessionModes(),
+	}
+}
+
 // buildModeConfigOptions renders the mode-axis selector (read-only vs
-// full; wire ids build/plan). This is the only mode advertisement: yaah
-// does not emit the legacy session-modes field.
+// full; wire ids build/plan). It complements the spec's modes block
+// (sessionModeState): clients that do not know SessionModeState still
+// get a plain select picker.
 func buildModeConfigOptions(mode string) SessionConfigOption {
 	if !validSessionMode(mode) {
 		mode = SessionModeBuild

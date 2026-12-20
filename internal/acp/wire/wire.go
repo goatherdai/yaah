@@ -108,16 +108,21 @@ type LogoutCaps struct{}
 
 // SessionCaps are the optional session-method capabilities.
 type SessionCaps struct {
-	List   *SessionListCaps   `json:"list,omitempty"`
-	Resume *SessionResumeCaps `json:"resume,omitempty"`
-	Close  *SessionCloseCaps  `json:"close,omitempty"`
-	Delete *SessionDeleteCaps `json:"delete,omitempty"`
+	List    *SessionListCaps    `json:"list,omitempty"`
+	Resume  *SessionResumeCaps  `json:"resume,omitempty"`
+	Close   *SessionCloseCaps   `json:"close,omitempty"`
+	Delete  *SessionDeleteCaps  `json:"delete,omitempty"`
+	Options *SessionOptionsCaps `json:"options,omitempty"`
 }
 
 type SessionListCaps struct{}
 type SessionResumeCaps struct{}
 type SessionCloseCaps struct{}
 type SessionDeleteCaps struct{}
+
+// SessionOptionsCaps is the empty capability object advertising
+// session/options (pre-session config preview).
+type SessionOptionsCaps struct{}
 
 // WorkflowCaps advertise the read-only workflow/list surface.
 type WorkflowCaps struct {

@@ -10,6 +10,7 @@ through per-workspace `yaah acp serve` sidecars managed by
 ```
 desktop/
 ├── main.go              # Wails app: window, service binding, event sink
+├── assets/              # App icon source (SVG) and embedded PNG/ICNS/ICO assets
 ├── services/            # Sidecar lifecycle (no Wails imports; uses yaah internal ACP/JSON-RPC)
 │   ├── workspace.go      # WorkspaceService: spawn, handshake, calls, stop
 │   └── resolve.go        # yaah binary discovery (YAAH_BIN / PATH / beside app)

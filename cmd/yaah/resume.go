@@ -98,7 +98,10 @@ func restoreSession(db sessionRestoreStore, resumeSessionID, systemPrompt string
 		return restoredSession{}, fmt.Errorf("cannot resume session %s: %w", resumeSessionID, err)
 	}
 	if len(dbMsgs) == 0 {
-		return restoredSession{}, fmt.Errorf("session %s not found or has no messages", resumeSessionID)
+		// Wrapped with the store's not-found sentinel: a session row
+		// with no messages cannot be resumed, so protocol surfaces
+		// (ACP session/load) classify it exactly like an unknown id.
+		return restoredSession{}, fmt.Errorf("cannot resume session %s: no persisted messages: %w", resumeSessionID, memory.ErrSessionNotFound)
 	}
 	messages := make([]types.Message, 0, len(dbMsgs)+1)
 	if session.SystemPrompt != "" {

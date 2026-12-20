@@ -14,7 +14,10 @@
 #   AGENT_BIN=/path/to/other-yaah scripts/acp-tck.sh
 #
 # Environment:
-#   AGENT_BIN           agent command to drive (default: ./yaah, auto-built)
+#   AGENT_BIN           agent command to drive (default: build from HEAD
+#                       into .scratch/yaah-tck; must resolve to an absolute
+#                       path because the TCK runs the agent with a
+#                       different working directory)
 #   ACP_TCK_AGENT_CWD   scratch working dir handed to the agent process
 #                       (default: /tmp/yaah-acp-tck-wd; reused across runs,
 #                       sessions are wiped between tests by the TCK itself)
@@ -43,22 +46,27 @@ fi
 git -C "$tck_dir" fetch --quiet origin
 git -C "$tck_dir" checkout --quiet --force "$tck_ref"
 
-# Resolve the agent command. An explicit AGENT_BIN is used verbatim when
-# it looks like a path; a bare name is resolved from PATH first (so
-# AGENT_BIN=yaah-dev works without being in the repo root) and falls back
-# to repo-root-relative.
+# Resolve the agent command. The TCK launches the agent with a different
+# working directory (agent-cwd), so the command must be absolute: an
+# explicit AGENT_BIN is used verbatim when it is already a path; a bare
+# name is resolved from PATH (so AGENT_BIN=yaah-dev works without being
+# in the repo root) and falls back to repo-root-relative, made absolute
+# either way. With no AGENT_BIN at all, a fresh binary is built from HEAD
+# into .scratch (never the repo-root ./yaah, which can be stale).
+tck_bin=$root/.scratch/yaah-tck
 case $agent_bin in
 /*) agent_cmd=$agent_bin ;;
 *)
 	if base=$(command -v -- "$agent_bin" 2>/dev/null); then
-		agent_cmd=$base
+		agent_cmd=$(cd -- "$(dirname -- "$base")" && pwd)/$(basename -- "$base")
 	else
 		agent_cmd=$root/$agent_bin
 	fi
 	;;
 esac
-if [[ -z ${AGENT_BIN:-} && ! -x $agent_cmd ]]; then
-	go build -trimpath -ldflags '-s -w' -o yaah .
+if [[ -z ${AGENT_BIN:-} ]]; then
+	go build -trimpath -ldflags '-s -w' -o "$tck_bin" .
+	agent_cmd=$tck_bin
 fi
 
 # Enter the TCK project: uv resolves the acp-tck entry point from the
