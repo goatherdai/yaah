@@ -39,33 +39,39 @@ export function ChatPane() {
             Keeping it in flow (rather than absolute) means it folds onto its
             own row with everything else when the banner wraps. */}
         <div className="flex flex-1 justify-center">
-          <Tooltip
-            content="Transcript detail — Cmd/Ctrl+Shift+Plus and Minus zoom, Cmd/Ctrl+Shift+0 resets"
-            open={zoomHintOpen && !zoomMenuOpen}
-            onOpenChange={(next) => setZoomHintOpen(next && !zoomMenuOpen)}
+          <Select.Root
+            size="1"
+            value={String(zoomLevel)}
+            onValueChange={(value) => setZoom(Number(value) as ZoomLevel)}
+            onOpenChange={(open) => {
+              setZoomMenuOpen(open);
+              if (open) setZoomHintOpen(false);
+            }}
           >
-            <label className="flex items-center gap-1.5 text-[10px] font-medium text-slate-500">
-              Zoom
-              <Select.Root
-                size="1"
-                value={String(zoomLevel)}
-                onValueChange={(value) => setZoom(Number(value) as ZoomLevel)}
-                onOpenChange={(open) => {
-                  setZoomMenuOpen(open);
-                  if (open) setZoomHintOpen(false);
-                }}
+            <Tooltip
+              content="Transcript detail — Cmd/Ctrl+Shift+Plus and Minus zoom, Cmd/Ctrl+Shift+0 resets"
+              open={zoomHintOpen && !zoomMenuOpen}
+              onOpenChange={(next) => setZoomHintOpen(next && !zoomMenuOpen)}
+            >
+              <Select.Trigger
+                variant="ghost"
+                aria-label="Transcript zoom"
+                className="mx-0 h-5 gap-1 px-1.5 text-[10px] font-medium text-slate-400"
               >
-                <Select.Trigger variant="surface" aria-label="Transcript zoom" />
-                <Select.Content position="popper">
-                  {ZOOM_LEVELS.map((level) => (
-                    <Select.Item key={level} value={String(level)}>
-                      {level}: {zoomLevelName(level)}
-                    </Select.Item>
-                  ))}
-                </Select.Content>
-              </Select.Root>
-            </label>
-          </Tooltip>
+                <span className="text-slate-600">Zoom</span>{" "}
+                <span>
+                  {zoomLevel}: {zoomLevelName(zoomLevel)}
+                </span>
+              </Select.Trigger>
+            </Tooltip>
+            <Select.Content position="popper">
+              {ZOOM_LEVELS.map((level) => (
+                <Select.Item key={level} value={String(level)}>
+                  {level}: {zoomLevelName(level)}
+                </Select.Item>
+              ))}
+            </Select.Content>
+          </Select.Root>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           {busy && (
