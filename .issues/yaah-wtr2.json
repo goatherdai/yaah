@@ -1,0 +1,23 @@
+{
+  "assignee": "greg",
+  "close_reason": "Fixed and committed (641620a4): parts persisted end-to-end with fingerprint coverage; copilot system merge leads as a text part on parts rows; additionalDirectories unadvertised+rejected under --workspace; wake summary through the requester seam into WakeNotification and the desktop; facts bounded and OutputLimit caps the composed result; collector snapshots facts by value; docs/duplicate-assignment/base-view-notices fixed. Follow-on for /workflow vs session/close is bleat-soae.",
+  "closed_at": "2026-12-20T03:35:03.836952000Z",
+  "comments": [
+    {
+      "author": "greg",
+      "created_at": "2026-12-20T03:35:03.765296000Z",
+      "id": "ba804a13-2269-455d-8d95-40663537c80d",
+      "text": "All findings fixed in commit 641620a4 (branch acp-consolidation). Gates: gofmt/vet/staticcheck clean; full go test ./... green except the pre-existing TestBootstrap_RejectsTrackedDeniedFile (known: user global gitignore ignores .env); -race green on acp/acpclient/memory/providers/agent/cmd-yaah; desktop vitest event-router 6/6 + prettier/eslint clean. TCK: full suite 69 passed / 4 skipped with one latency flake (ACP-CLIENTCAP-005, real-model turn over the 90s harness timeout after the burst of suite calls; CLIENTCAP-004 with the identical prompt passed seconds earlier); the flaked test passes standalone on both this build (32s) and pre-change HEAD (21s), and the CAPABILITY section is fully green including PROMPTCAP-001/002 and ADDDIRS-001. New tests: TestDB_MessagePartsRoundtrip, TestRestoreMessage_decodesParts, TestMergeSystemMessages_PartsRow, TestServer_confinedWorkspaceGatesAdditionalDirectories, TestRunnerRunOutputLimitCapsFacts, wake summary asserts, event-router summary/fallback cases."
+    }
+  ],
+  "created_at": "2026-12-20T03:18:44.268253000Z",
+  "created_by": "greg",
+  "description": "Fix the findings from the user review of acp-consolidation (4 commits on 3eb05308). High: (1) multimodal Parts not persisted end-to-end - add parts column + repo + projectRow/restoreMessage + messageID fingerprint; (2) Copilot mergeSystemMessages drops system text when the first user row has Parts - prepend leading text part; (3) additionalDirectories advertised but a no-op under --workspace confinement - gate the advertisement on confinement and reject the param when confined. Medium: (4) desktop wake notice renders the full model digest - carry digestSummary through the requester seam into WakeNotification and prefer it in the UI; (5) run facts appendix bypasses OutputLimit - cap the composed result; (6) collector.result leaks live toolCallFact pointers - snapshot by value under the lock. Low: stale docs/acp.md compaction-replay paragraph, duplicate sc.Options assignment, EnableNotices on the between-run base view; follow-on issue for /workflow outliving session/close; factual replies for ParseTraceParent leniency and set_title session_info_update.",
+  "id": "yaah-wtr2",
+  "issue_type": "task",
+  "priority": 2,
+  "started_at": "2026-12-20T03:18:45.898199000Z",
+  "status": "closed",
+  "title": "Review fixes: acp-consolidation round 1 (persistence, copilot parts, additionalDirectories, wake summary, facts cap, collector snapshot)",
+  "updated_at": "2026-12-20T03:35:03.836952000Z"
+}

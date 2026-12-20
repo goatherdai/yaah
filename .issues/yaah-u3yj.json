@@ -1,0 +1,12 @@
+{
+  "close_reason": "Reasoning-effort axis shipped: ACP configOption (/low/medium/high), LoopConfig threading to the wire, desktop pill rendering via the generic config surface. TCK 70 passed / 4 skipped.",
+  "closed_at": "2026-12-20T05:06:02.429624000Z",
+  "created_at": "2026-12-20T04:50:39.761979000Z",
+  "created_by": "greg",
+  "id": "yaah-u3yj",
+  "issue_type": "task",
+  "priority": 2,
+  "status": "closed",
+  "title": "ACP reasoning-effort config option (session axis)",
+  "updated_at": "2026-12-20T05:06:02.429624000Z"
+}

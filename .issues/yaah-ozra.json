@@ -1,0 +1,15 @@
+{
+  "assignee": "greg",
+  "close_reason": "Implemented on acp-consolidation: src/lib/transcript-zoom.ts (ladder model + persistence + visibility/gating predicates), workbench state + setZoom/stepZoom actions, Transcript level filter before windowing, TranscriptItem thinking hidden/stub/full gating and tool cards opened at Full (level-suffixed key repaints on zoom), ChatPane header Zoom select, Shell Cmd/Ctrl+Shift+Plus/Minus/0 shortcuts. Gates: tsc clean, vitest 89/89 (incl. new transcript-zoom + gating tests), eslint/prettier clean, playwright 21/21 (incl. new zoom e2e).",
+  "closed_at": "2026-12-20T03:47:41.239818000Z",
+  "created_at": "2026-12-20T03:47:41.132777000Z",
+  "created_by": "greg",
+  "description": "Give the desktop the TUI's 0-3 transcript zoom ladder as a pure client-side rendering gate: 0 Output (prompts + model text), 1 Summary (one-line tool rows, thinking stub; default), 2 Detail (+ thinking bodies), 3 Full (+ tool cards opened). Zoom select in the chat header, Cmd/Ctrl+Shift+Plus/Minus/0 shortcuts, persisted in localStorage (yaah-transcript-zoom-v1). No protocol changes: hidden rows stay in the reducer, so zooming is instantly reversible.",
+  "id": "yaah-ozra",
+  "issue_type": "task",
+  "priority": 2,
+  "started_at": "2026-12-20T03:47:41.193161000Z",
+  "status": "closed",
+  "title": "Desktop transcript zoom ladder (TUI parity)",
+  "updated_at": "2026-12-20T03:47:41.239818000Z"
+}

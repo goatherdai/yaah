@@ -1,0 +1,11 @@
+{
+  "created_at": "2026-12-20T03:18:45.954455000Z",
+  "created_by": "greg",
+  "description": "Review finding on acp-consolidation: LaunchWorkflow starts a goroutine not tied to the session lifetime; a client closing the session during a long run leaves the run executing and holding the process-wide single-flight gate. Decide whether session teardown should cancel in-flight runs, refuse close while a run is active, or document the divergence. Do not expand the ACP consolidation PR with this policy change.",
+  "id": "yaah-soae",
+  "issue_type": "task",
+  "priority": 2,
+  "status": "open",
+  "title": "Follow-on: decide /workflow run lifetime vs session/close",
+  "updated_at": "2026-12-20T03:18:45.954455000Z"
+}
