@@ -8,7 +8,7 @@
   "assignee": "greg",
   "created_at": "2026-12-20T17:55:41.975874000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-20T18:21:42.860583000Z",
+  "updated_at": "2026-12-20T18:29:15.049182000Z",
   "started_at": "2026-12-20T17:55:42.397306000Z",
   "closed_at": "2026-12-20T18:21:42.860583000Z",
   "close_reason": "Closed",
@@ -26,6 +26,12 @@
       "author": "greg",
       "text": "Landed in 5b8b2acd (on top of the header commit; three-way merge of ChatPane/chat.spec clean). lucide Masks -> VenetianMask; icon test rewritten to assert distinct icons. Verified: 154 unit + 23 e2e.",
       "created_at": "2026-12-20T18:21:42.734243000Z"
+    },
+    {
+      "id": "104ae163-3047-4d9d-a404-ca8d0d7fe495",
+      "author": "greg",
+      "text": "Review: jump-to-latest is now just a down chevron icon button (no text label). Commit f5dad29.",
+      "created_at": "2026-12-20T18:29:15.049182000Z"
     }
   ]
 }
