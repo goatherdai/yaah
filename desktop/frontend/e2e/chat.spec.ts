@@ -147,6 +147,43 @@ test("streams assistant text and tool cards, then answers permission and elicita
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
 });
 
+test("opens a conversation link in the system browser", async ({ page }) => {
+  await loadWithMock(page);
+  await page.getByRole("button", { name: "Add workspace" }).click();
+  await expect(page.getByRole("button", { name: "New session" })).toBeVisible();
+  await page.getByRole("button", { name: "New session" }).click();
+  await expect(page.locator("textarea")).toBeEnabled();
+
+  await page.locator("textarea").fill("link please");
+  await page.locator("textarea").press("Enter");
+
+  await page.evaluate(() => {
+    const api = window.__yaahTest!;
+    const base = { type: "session_update", workspaceId: "ws-1", sessionId: "sess-new" };
+    api.emit("yaah:stream:ws-1", {
+      ...base,
+      update: {
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "see [the docs](https://example.com/docs)" },
+      },
+    });
+  });
+
+  await expect(page.getByRole("link", { name: "the docs" })).toBeVisible();
+  await page.getByRole("link", { name: "the docs" }).click();
+
+  const openCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.OpenExternalURL"),
+  );
+  expect(openCall?.args).toEqual(["https://example.com/docs"]);
+
+  await page.evaluate(() => {
+    for (const resolve of (window as any).__promptResolvers as Array<(v: unknown) => void>) {
+      resolve({ stopReason: "end_turn" });
+    }
+  });
+});
+
 test("aligns the send action with the composer's right edge", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
