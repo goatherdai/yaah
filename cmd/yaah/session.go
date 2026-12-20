@@ -186,6 +186,14 @@ type agentSession struct {
 	// re-resolving the snapshot inputs; the ACP approval config option
 	// writes it mid-session. Guarded by mu.
 	approvalMode string
+	// reasoningEffort is the session's reasoning-effort selection
+	// ("" / "low" / "medium" / "high"): the reasoning_effort knob the
+	// OpenAI-compatible lowering emits on every request. Empty leaves
+	// the field off the wire (the provider's default). The ACP reasoning
+	// config option writes it mid-session; effective at the next loop
+	// build. Not persisted: a resumed session re-advertises the default.
+	// Guarded by mu.
+	reasoningEffort string
 	// clientSystemPrompt is the client-supplied system prompt fragment
 	// (ACP session/new/load/resume systemPrompt, append mode): a
 	// labeled section appended to the mode directive at every loop

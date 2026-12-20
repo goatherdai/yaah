@@ -61,7 +61,7 @@ sub-agents, and prompts all resolve against it.
 | `authenticate` | supported | validates the named auth method and answers `{}`; no credential check, no network call |
 | `auth/status` | supported | read-only credential posture (`{state: "authenticated"|"unauthenticated", accounts: [{label, active}]}`): authenticated when the default provider resolves a usable credential; accounts list every usable provider, the default marked active. Never changes state, never errors `-32000`; advertised only when wired (`agentCapabilities.auth.status`) |
 | `logout` | supported | removes all stored OAuth provider tokens; advertised only when wired (`agentCapabilities.auth.logout`) |
-| `session/new` | supported | requires the client's absolute cwd; every call creates a distinct session; accepts `additionalDirectories` (extra absolute workspace roots) and `systemPrompt` (append mode); advertises `configOptions` (the agent, mode and approval selectors, plus model when a catalog is wired) and `modes` (the spec's `SessionModeState`) |
+| `session/new` | supported | requires the client's absolute cwd; every call creates a distinct session; accepts `additionalDirectories` (extra absolute workspace roots) and `systemPrompt` (append mode); advertises `configOptions` (the agent, mode, approval and reasoning selectors, plus model when a catalog is wired) and `modes` (the spec's `SessionModeState`) |
 | `session/load` | supported | resume + replay; re-advertises `configOptions` and `modes` like `session/new`; accepts `additionalDirectories` and `systemPrompt` like `session/new`; see below |
 | `session/resume` | supported | re-attach to a persisted session without replaying history; accepts `additionalDirectories` and `systemPrompt` like `session/new` |
 | `session/list` | supported | persisted sessions as `SessionInfo` pages (cwd filter, opaque cursor) |
@@ -72,7 +72,7 @@ sub-agents, and prompts all resolve against it.
 | `session/cancel` | supported | notification; cancels the in-flight turn |
 | `session/set_mode` | supported | sets the mode axis: `plan` makes the session read-only, `build` full access; the persona is untouched (see [agents.md](./agents.md)); unknown ids are invalid params and the change is pushed as `current_mode_update` + `config_option_update` |
 | `session/set_agent` | supported | switches the ADDRESSED session's persona: validates against the persona registry (a miss is invalid params) and answers the session's effective persona plus its read-only posture; effective at the next loop build |
-| `session/set_config_option` | supported | the three session axes — `configId: "agent"` (persona), `"mode"` (read-only/full), `"approval"` (`allow`/`ask`/`deny`) — and the model picker (`configId: "model"`); validates the value, applies it to subsequent turns, emits `config_option_update` (plus `current_mode_update` when the mode axis moved), and echoes the recomputed `configOptions` set. A model pick persists with the session row, so a resume re-routes to it (parity W4); a persona switch supersedes the pick with the persona file's routing, after which a new pick can be made |
+| `session/set_config_option` | supported | the four session axes — `configId: "agent"` (persona), `"mode"` (read-only/full), `"approval"` (`allow`/`ask`/`deny`), `"reasoning"` (`""`/`low`/`medium`/`high`, the provider default when empty) — and the model picker (`configId: "model"`); validates the value, applies it to subsequent turns, emits `config_option_update` (plus `current_mode_update` when the mode axis moved), and echoes the recomputed `configOptions` set. A model pick persists with the session row, so a resume re-routes to it (parity W4); a persona switch supersedes the pick with the persona file's routing, after which a new pick can be made |
 | `session/options` | supported | pre-session preview (`sessionCapabilities.options`): the `configOptions` and `modes` a session would start with for a cwd, without creating one; with `sessionId`, what restoring that persisted session would yield. `additionalDirectories` are not supported yet and are rejected |
 | `session/update` | supported | variants below |
 | `session/request_permission` | supported | tool approvals delegated to the client; all four option kinds (`allow_once`/`allow_always`/`reject_once`/`reject_always`) are offered, and an always-decision is remembered for the rest of the session — an `allow_always` also persists project-scoped for later sessions, except for credential-shaped targets (see [Approvals and questions](#approvals-and-questions)) |
@@ -319,12 +319,13 @@ ids, and prompts on different sessions may run concurrently. A missing or
 relative cwd is rejected with invalid params (`-32602`); a second prompt on
 a session whose turn is still in flight is rejected busy (`-32003`),
 as is a `session/load` for a live id while its prompt runs — both retry
-after the turn ends. The session has three axes — agent, mode, approval
-(see [agents.md](./agents.md)): a fresh session resolves
+after the turn ends. The session has four axes — agent, mode, approval,
+reasoning (see [agents.md](./agents.md)): a fresh session resolves
 `agents.default.agent` (default persona `build`), `agents.default.mode`
-(default `full`), and `agents.default.approval` (default `ask`). All
-three are advertised as `configOptions` (`id: "agent"`, `"mode"`,
-`"approval"`, plus the model picker when a catalog is wired); the mode
+(default `full`), and `agents.default.approval` (default `ask`); the
+reasoning axis starts at the provider default. All four are advertised
+as `configOptions` (`id: "agent"`, `"mode"`, `"approval"`,
+`"reasoning"`, plus the model picker when a catalog is wired); the mode
 selector keeps the spec's `build`/`plan` wire values (display names
 "Full"/"Read-only"). The spec's `modes` block (`SessionModeState`) is
 emitted alongside them on `session/new`, `session/load`, `session/resume`,

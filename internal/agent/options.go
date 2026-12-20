@@ -107,6 +107,15 @@ func WithSampling(temperature, topP *float64) Option {
 	}
 }
 
+// WithReasoningEffort sets the session's reasoning-effort selection
+// (""/low/medium/high), lowered onto the wire as reasoning_effort. Empty
+// leaves the field off (the provider's default).
+func WithReasoningEffort(effort string) Option {
+	return func(l *Loop) {
+		l.Config.ReasoningEffort = effort
+	}
+}
+
 // WithMCPApproval sets the approval policy for MCP-served tools and
 // the set of names they registered under.
 func WithMCPApproval(mode string, names map[string]bool) Option {

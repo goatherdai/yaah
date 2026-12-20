@@ -177,6 +177,18 @@ test("loads a saved session, replays history, and switches config options", asyn
         ],
       },
       {
+        id: "reasoning",
+        name: "Reasoning",
+        type: "select",
+        currentValue: "",
+        options: [
+          { value: "", name: "Default" },
+          { value: "low", name: "Low" },
+          { value: "medium", name: "Medium" },
+          { value: "high", name: "High" },
+        ],
+      },
+      {
         id: "model",
         name: "Model",
         type: "select",
@@ -230,6 +242,18 @@ test("loads a saved session, replays history, and switches config options", asyn
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SetConfigOption" && c.args[2] === "model"),
   );
   expect(modelCall?.args).toEqual(["ws-old", "sess-old", "model", "openrouter/anthropic/claude-3.5-sonnet"]);
+
+  // The reasoning axis rides the same generic pill surface: the empty
+  // default renders as "Default" and a pick sends the wire value.
+  await expect(page.getByRole("combobox", { name: "Reasoning" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Reasoning" }).click();
+  await page.getByRole("option", { name: "High" }).click();
+  const reasoningCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find(
+      (c) => c.method === "main.DesktopBridge.SetConfigOption" && c.args[2] === "reasoning",
+    ),
+  );
+  expect(reasoningCall?.args).toEqual(["ws-old", "sess-old", "reasoning", "high"]);
 
   await page.getByLabel("search sessions").fill("zzz");
   await expect(page.getByRole("button", { name: "Old chat", exact: true })).toHaveCount(0);

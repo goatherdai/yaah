@@ -308,6 +308,7 @@ func (s *agentSession) loopBuilder(
 		// on both means no WithSampling and the request stays as it was.
 		Temperature:                persona.Temperature,
 		TopP:                       persona.TopP,
+		ReasoningEffort:            s.ReasoningEffort(),
 		ConsolidateFn:              s.consolidateFn(),
 		Provider:                   prov,
 		Registry:                   s.toolReg,

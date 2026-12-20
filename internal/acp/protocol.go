@@ -939,4 +939,12 @@ const (
 	// dangerous tool calls meet. Not a spec category.
 	ConfigOptionCategoryApproval = "approval"
 	ConfigOptionApprovalID       = "approval"
+
+	// ConfigOptionCategoryReasoning and ConfigOptionReasoningID are
+	// yaah's extension for the reasoning-effort axis: how much thinking a
+	// request buys (""/low/medium/high), lowered onto the wire as
+	// reasoning_effort on OpenAI-compatible providers. Not a spec
+	// category.
+	ConfigOptionCategoryReasoning = "reasoning"
+	ConfigOptionReasoningID       = "reasoning"
 )

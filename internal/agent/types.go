@@ -212,6 +212,12 @@ type LoopConfig struct {
 	// sent as 0.
 	Temperature *float64
 	TopP        *float64
+	// ReasoningEffort is the session's reasoning-effort selection
+	// (""/low/medium/high): lowered onto the OpenAI-compatible wire as
+	// reasoning_effort. Empty leaves the field off (the provider's
+	// default); the native Anthropic path has no equivalent mapping and
+	// ignores it.
+	ReasoningEffort string
 	// ProviderName is the configured provider label (e.g. "zai") for
 	// this loop. Used only for error attribution; empty means unknown.
 	ProviderName string
