@@ -24,7 +24,7 @@ export function ChatPane() {
             aria-expanded={sidebarOpen}
             onClick={toggleSidebar}
           >
-            <Icon name={sidebarOpen ? "chevron-right" : "menu"} size={17} />
+            <Icon name={sidebarOpen ? "chevron-left" : "menu"} size={17} />
           </IconButton>
         </Tooltip>
         {/* The title block is pinned to the banner's geometric center,
@@ -88,14 +88,14 @@ export function ChatPane() {
           <Tooltip content={activePanel ? "Close workspace tools" : "Open session info and workspace tools"}>
             <IconButton
               size="2"
-              variant={activePanel ? "solid" : "soft"}
-              color={activePanel ? "sky" : "gray"}
+              variant="soft"
+              color="gray"
               className="ml-1"
               aria-label={activePanel ? "Close info pane" : "Open info pane"}
               aria-expanded={Boolean(activePanel)}
               onClick={togglePanel}
             >
-              <Icon name={activePanel ? "close" : "menu"} size={17} />
+              <Icon name={activePanel ? "chevron-right" : "menu"} size={17} />
             </IconButton>
           </Tooltip>
         </div>
