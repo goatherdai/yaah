@@ -2,13 +2,15 @@
   "id": "yaah-ppto",
   "title": "docs(acp): document workflow/list capability and client picker behavior",
   "description": "## Problem\n\n`docs/acp.md` has **zero** mentions of workflows (verified: `grep -c -i workflow docs/acp.md` = 0). The workflow ACP surface shipped in commit 9a3bb4b3 (PR #357): `workflowCapabilities.list` on `initialize`, the `workflow/list` JSON-RPC method (`{name, path}[]` from the default spec search dirs), and the deliberate absence of a run method (execution is via the permissioned `workflow_run` tool). Neither client authors nor users can discover this from the docs.\n\n## Scope\n\n- Document the `workflowCapabilities.list` initialize field and the `workflow/list` request/response shape, including the optional `cwd` param and its canonicalization.\n- State explicitly that ACP is read-only for workflows by design; execution requires the `workflow_run` tool and its approval/permission gate.\n- Explain that the picker UI is client-rendered — yaah supplies discovery data, the client renders it (contrast with the TUI's built-in `:workflow run` picker).\n- Note the default search order: `--workflow-dir` (repeatable), `./workflows`, `~/.yaah/workflows`.\n\n## Acceptance\n\n- `docs/acp.md` covers all of the above with an example `workflow/list` request/response.\n- A doc-parity or link check (`go test ./...`) stays green.\n",
-  "status": "open",
+  "status": "closed",
   "priority": 3,
   "issue_type": "task",
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-11-23T06:07:10.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-11-23T06:07:10.000000000Z",
+  "updated_at": "2026-12-20T01:38:35.337288000Z",
+  "closed_at": "2026-12-20T01:38:35.337288000Z",
+  "close_reason": "docs/acp.md documents the full workflow surface: the Workflows (yaah extension) section covers workflowCapabilities.list, the workflow/list method and its picker contract (cwd canonicalization, never-null pages, discovery order), and now the /workflow command pair (list | run <name>) with its guards (mode floor, single-flight) and progress reporting (yaah/workflow_progress notifications, report chunk); the Command palette table carries both rows and the catalog rule (workflows named through /workflow, specs are not themselves commands). docs/workflows.md In-session surfaces covers the same for the TUI/ACP parity.",
   "labels": ["area-acp","area-docs","workflow"],
   "dependencies": [
     {
