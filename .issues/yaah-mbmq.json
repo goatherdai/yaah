@@ -2,12 +2,14 @@
   "id": "yaah-mbmq",
   "title": "acp: TCK script resolves AGENT_BIN to an absolute path",
   "description": "Consolidated plan Phase 1 item 6 (finding ACP-07). scripts/acp-tck.sh defaults AGENT_BIN to relative ./yaah but launches the agent with cwd=/tmp/yaah-acp-tck-wd, so the default invocation fails; the repo-root binary can also be stale. Resolve to an absolute path and build from HEAD by default.",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 2,
   "issue_type": "task",
   "assignee": "greg",
   "created_at": "2026-12-20T00:10:51.896302000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-20T00:10:55.420096000Z",
-  "started_at": "2026-12-20T00:10:55.420096000Z"
+  "updated_at": "2026-12-20T00:23:35.441725000Z",
+  "started_at": "2026-12-20T00:10:55.420096000Z",
+  "closed_at": "2026-12-20T00:23:35.441725000Z",
+  "close_reason": "Fixed in the ACP consolidation Phase 1 working tree: scripts/acp-tck.sh resolves AGENT_BIN to an absolute path (PATH lookup made absolute for bare names, repo-root fallback), and with no AGENT_BIN it builds a fresh binary from the working tree into .scratch/yaah-tck instead of reusing a possibly-stale repo-root ./yaah. Verified with a full TCK run driven by the script itself."
 }
