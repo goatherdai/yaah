@@ -827,3 +827,82 @@ test("windows a long transcript and keeps the reader's place when expanding", as
 
   await expect(page.getByText("message 0", { exact: true })).toHaveCount(1);
 });
+
+test("transcript zoom ladder gates rows and shortcuts step the level", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-z", name: "zoom", path: "/mock/zoom" }],
+    sessions: [{ sessionId: "sess-z", title: "Chat Z" }],
+  });
+  await page.getByTitle("Chat Z").click();
+
+  await page.evaluate(() => {
+    const api = window.__yaahTest!;
+    const base = { type: "session_update", workspaceId: "ws-z", sessionId: "sess-z" };
+    api.emit("yaah:stream:ws-z", {
+      ...base,
+      update: { sessionUpdate: "user_message_chunk", content: { type: "text", text: "run the checks" } },
+    });
+    api.emit("yaah:stream:ws-z", {
+      ...base,
+      update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "weighing options" } },
+    });
+    api.emit("yaah:stream:ws-z", {
+      ...base,
+      update: {
+        sessionUpdate: "tool_call",
+        toolCallId: "tz1",
+        title: "bash: go test",
+        kind: "execute",
+        status: "in_progress",
+      },
+    });
+    api.emit("yaah:stream:ws-z", {
+      ...base,
+      update: {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "tz1",
+        status: "completed",
+        content: [{ type: "content", content: { type: "text", text: "all tests green" } }],
+        locations: [],
+      },
+    });
+    api.emit("yaah:stream:ws-z", {
+      ...base,
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "checks pass" } },
+    });
+  });
+
+  // Default rung (1: Summary): prompts and model text, one-line tool row,
+  // thinking as a stub — never the reasoning body.
+  await expect(page.getByText("run the checks")).toBeVisible();
+  await expect(page.getByText("checks pass")).toBeVisible();
+  await expect(page.getByRole("button", { name: /bash: go test/ })).toBeVisible();
+  await expect(page.getByText("all tests green")).toHaveCount(0);
+  await expect(page.getByText(/Thinking…/)).toBeVisible();
+  await expect(page.getByText("weighing options")).toHaveCount(0);
+
+  // Output rung (0): only prompts and model text remain.
+  await page.keyboard.press("Control+Shift+Minus");
+  await expect(page.getByRole("button", { name: /bash: go test/ })).toHaveCount(0);
+  await expect(page.getByText(/Thinking…/)).toHaveCount(0);
+  await expect(page.getByText("run the checks")).toBeVisible();
+
+  // Full rung (3): tool cards open with their content and the reasoning
+  // body paints. The header select tracks the level.
+  await page.keyboard.press("Control+Shift+Equal");
+  await page.keyboard.press("Control+Shift+Equal");
+  await page.keyboard.press("Control+Shift+Equal");
+  await expect(page.getByText("all tests green")).toBeVisible();
+  await expect(page.getByText("weighing options")).toBeVisible();
+  await expect(page.getByLabel("Transcript zoom")).toContainText("3: Full");
+
+  // Detail (2) still paints reasoning but collapses the tool card again.
+  await page.keyboard.press("Control+Shift+Minus");
+  await expect(page.getByText("weighing options")).toBeVisible();
+  await expect(page.getByText("all tests green")).toHaveCount(0);
+
+  // Reset lands on the default rung.
+  await page.keyboard.press("Control+Shift+0");
+  await expect(page.getByLabel("Transcript zoom")).toContainText("1: Summary");
+  await expect(page.getByText(/Thinking…/)).toBeVisible();
+});

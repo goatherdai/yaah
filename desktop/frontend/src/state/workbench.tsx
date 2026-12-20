@@ -55,6 +55,7 @@ import {
   type PanelLayout,
   type PanelLayoutMap,
 } from "../lib/panel-layout";
+import { loadZoomLevel, saveZoomLevel, stepZoomLevel, type ZoomLevel } from "../lib/transcript-zoom";
 import { useWorkspaceStreams } from "./use-workspace-streams";
 
 export interface SessionFlags {
@@ -89,6 +90,7 @@ interface WorkbenchValue {
   panelScope: string;
   panelLayout: PanelLayout;
   overlays: Overlays;
+  zoomLevel: ZoomLevel;
 }
 
 interface ConversationValue {
@@ -118,6 +120,8 @@ interface ActionsValue {
   setPanelWidth: (width: number) => void;
   openSettings: () => void;
   closeSettings: () => void;
+  setZoom: (level: ZoomLevel) => void;
+  stepZoom: (direction: 1 | -1) => void;
   dismissError: () => void;
 }
 
@@ -172,6 +176,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionMeta, setSessionMeta] = useState<SessionMetaMap>(() => loadSessionMeta());
   const [panelLayouts, setPanelLayouts] = useState<PanelLayoutMap>(() => loadPanelLayouts());
+  const [zoomLevel, setZoomLevel] = useState<ZoomLevel>(() => loadZoomLevel());
   const [mcpServers, setMcpServers] = useState<MCPServerInfo[]>([]);
   const [mcpError, setMcpError] = useState("");
   const [providerCredentials, setProviderCredentials] = useState<ProviderCredentialInfo[]>([]);
@@ -247,6 +252,12 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     savePanelLayouts(panelLayouts);
   }, [panelLayouts]);
+
+  // The transcript zoom level is a display preference shared across
+  // workspaces and sessions (unlike panel layout, which is scoped).
+  useEffect(() => {
+    saveZoomLevel(zoomLevel);
+  }, [zoomLevel]);
 
   // Return focus to whatever opened the overlay once the last one closes.
   // Captured at open time (before React commits) because by the time an effect
@@ -546,6 +557,12 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
 
   const setPanelWidth = useCallback((width: number) => updatePanelLayout({ width }), [updatePanelLayout]);
 
+  const setZoom = useCallback((level: ZoomLevel) => setZoomLevel(level), []);
+
+  const stepZoom = useCallback((direction: 1 | -1) => {
+    setZoomLevel((level) => stepZoomLevel(level, direction));
+  }, []);
+
   const actions = useMemo<ActionsValue>(
     () => ({
       activateWorkspace,
@@ -572,6 +589,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         setOverlays((prev) => ({ ...prev, settings: true }));
       },
       closeSettings: () => setOverlays((prev) => ({ ...prev, settings: false })),
+      setZoom,
+      stepZoom,
       dismissError: () => setError(""),
     }),
     [
@@ -594,6 +613,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       openPanel,
       togglePanel,
       setPanelWidth,
+      setZoom,
+      stepZoom,
     ],
   );
 
@@ -616,6 +637,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       panelScope,
       panelLayout,
       overlays,
+      zoomLevel,
     }),
     [
       workspaces,
@@ -635,6 +657,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       panelScope,
       panelLayout,
       overlays,
+      zoomLevel,
     ],
   );
 

@@ -1,13 +1,14 @@
 import { IconButton, Select, Tooltip } from "@radix-ui/themes";
+import { ZOOM_LEVELS, zoomLevelName, type ZoomLevel } from "../lib/transcript-zoom";
 import { useActions, useConversation, useWorkbench } from "../state/workbench";
 import { Composer } from "./Composer";
 import { Icon } from "./Icon";
 import { Transcript } from "./Transcript";
 
 export function ChatPane() {
-  const { activeWorkspace, activeSessionName, error, panelLayout } = useWorkbench();
+  const { activeWorkspace, activeSessionName, error, panelLayout, zoomLevel } = useWorkbench();
   const { conversation, busy } = useConversation();
-  const { changeConfig, togglePanel, dismissError } = useActions();
+  const { changeConfig, togglePanel, dismissError, setZoom } = useActions();
   const activePanel = panelLayout.activePanel;
 
   return (
@@ -48,6 +49,25 @@ export function ChatPane() {
               </Select.Root>
             </label>
           ))}
+          <Tooltip content="Transcript detail — Cmd/Ctrl+Shift+Plus and Minus zoom, Cmd/Ctrl+Shift+0 resets">
+            <label className="flex items-center gap-1.5 text-[10px] font-medium text-slate-500">
+              Zoom
+              <Select.Root
+                size="1"
+                value={String(zoomLevel)}
+                onValueChange={(value) => setZoom(Number(value) as ZoomLevel)}
+              >
+                <Select.Trigger variant="surface" aria-label="Transcript zoom" />
+                <Select.Content position="popper">
+                  {ZOOM_LEVELS.map((level) => (
+                    <Select.Item key={level} value={String(level)}>
+                      {level}: {zoomLevelName(level)}
+                    </Select.Item>
+                  ))}
+                </Select.Content>
+              </Select.Root>
+            </label>
+          </Tooltip>
           {conversation.usage?.used !== undefined && (
             <span className="rounded-full bg-slate-800/70 px-2.5 py-1 text-[10px] tabular-nums text-slate-500">
               Context {conversation.usage.used}
@@ -87,6 +107,7 @@ export function ChatPane() {
         sessionId={conversation.sessionId}
         error={conversation.error}
         stopReason={conversation.stopReason}
+        zoomLevel={zoomLevel}
       />
       <Composer />
     </main>

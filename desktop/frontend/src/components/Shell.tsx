@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { elicitationOptions } from "../lib/elicitation";
+import { DEFAULT_ZOOM_LEVEL } from "../lib/transcript-zoom";
 import { useActions, useConversation, useWorkbench } from "../state/workbench";
 import { ChatPane } from "./ChatPane";
 import { ElicitationDialog } from "./ElicitationDialog";
@@ -29,6 +30,21 @@ export function Shell() {
         event.preventDefault();
         if (overlays.settings) actions.closeSettings();
         else actions.openSettings();
+        return;
+      }
+      // Transcript zoom, mirroring the TUI's ctrl+g/ctrl+n stepping. The
+      // Shift variants stay clear of the browser's own Cmd+/- zoom.
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey) {
+        if (event.key === "=" || event.key === "+") {
+          event.preventDefault();
+          actions.stepZoom(1);
+        } else if (event.key === "-" || event.key === "_") {
+          event.preventDefault();
+          actions.stepZoom(-1);
+        } else if (event.key === "0" || event.key === ")") {
+          event.preventDefault();
+          actions.setZoom(DEFAULT_ZOOM_LEVEL);
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
