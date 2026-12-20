@@ -17,6 +17,56 @@ afterEach(() => {
 });
 
 describe("conversationReducer", () => {
+  it("renders bracketed harness notices as standalone lines, not streamed prose", () => {
+    let state = conversationReducer(initialConversationState, {
+      type: "session_update",
+      update: {
+        sessionUpdate: "agent_message_chunk",
+        content: textBlock("[Session persona: architect — full access — the full toolset is available.]"),
+      },
+    });
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: {
+        sessionUpdate: "agent_message_chunk",
+        content: textBlock("[Session persona: build — full access — the full toolset is available.]"),
+      },
+    });
+
+    // Each notice is its own item: consecutive persona switches must not
+    // glue onto one line, and the brackets are display chrome, not content.
+    expect(state.items).toHaveLength(2);
+    expect(state.items[0]).toMatchObject({
+      kind: "notice",
+      text: "Session persona: architect — full access — the full toolset is available.",
+    });
+    expect(state.items[1]).toMatchObject({
+      kind: "notice",
+      text: "Session persona: build — full access — the full toolset is available.",
+    });
+
+    // Model prose still streams into an assistant message afterwards.
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_message_chunk", content: textBlock("ready") },
+    });
+    expect(state.items).toHaveLength(3);
+    expect(state.items[2]).toMatchObject({ kind: "assistant", text: "ready" });
+  });
+
+  it("keeps partial brackets as prose — only a whole-chunk bracketed line is a notice", () => {
+    let state = conversationReducer(initialConversationState, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_message_chunk", content: textBlock("[see notes] about that") },
+    });
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_message_chunk", content: textBlock("and [more") },
+    });
+    expect(state.items).toHaveLength(1);
+    expect(state.items[0]).toMatchObject({ kind: "assistant", text: "[see notes] about thatand [more" });
+  });
+
   it("streams assistant text chunks into one message and completes the turn", () => {
     let state = conversationReducer(initialConversationState, {
       type: "user_prompt",
