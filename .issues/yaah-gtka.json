@@ -9,7 +9,7 @@
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-12-05T23:33:12.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-12-20T17:33:08.467278000Z",
+  "updated_at": "2026-12-20T17:43:48.201248000Z",
   "comments": [
     {
       "id": "fd3328c4-d590-4070-b25b-a6d0d816f803",
@@ -22,6 +22,12 @@
       "author": "greg",
       "text": "Status 2026-12-19 (0.285.0, 5a55399a): Phases 0-3 shipped — #679/#1089 (P0), #1092/#1094 (P1), #1097/#1105/#1114/#1118 (P2), #1099/#1101/#1103 (P3); children yaah-cwd3, ddkc, h50d, 2xbg, 8ukb and the ADR amendment gtka.5 are closed. Beyond the plan: provider keys in the OS credential vault (#1112), app icons (#1114), reasoning-effort configOption axis (#1118), bare desktop binaries on releases plus installer-assembled yaah.app (#1107). Remaining: Phase 4 yaah-xtfe (onboarding, notifications, updater, signing, DMG/MSI/deb, a11y, docs) gated on yaah-gtka.4; yaah-gtka.6 (desktop-job staticcheck pin); yaah-gtka.3 deferred. Local plan: .scratch/desktop-plan.md (untracked).",
       "created_at": "2026-12-20T17:33:08.467277000Z"
+    },
+    {
+      "id": "3a196f72-33ba-4808-a15c-529f590105ce",
+      "author": "greg",
+      "text": "Correction to the status above: yaah-gtka.3 shipped on 2026-12-16 (slim internal/acp/wire package; desktop imports only that), and yaah-gtka.6 is reopened because the desktop CI step was never pinned. Remaining for the epic: Phase 4 yaah-xtfe (gated on yaah-gtka.4) and yaah-gtka.6.",
+      "created_at": "2026-12-20T17:43:48.201248000Z"
     }
   ]
 }
