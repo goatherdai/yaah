@@ -101,7 +101,7 @@ export function Composer() {
             id="command-suggestions"
             role="listbox"
             aria-label="Command suggestions"
-            className="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-72 overflow-y-auto rounded-xl border border-slate-700/90 bg-slate-900/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur"
+            className="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-72 overflow-y-auto rounded-xl border border-slate-700/90 bg-conversation-surface/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur"
           >
             {suggestions.map((command, index) => (
               <button
@@ -130,7 +130,7 @@ export function Composer() {
         )}
         <div
           data-testid="composer"
-          className="relative w-full overflow-hidden rounded-xl border border-slate-700/80 bg-slate-900/75 shadow-lg shadow-black/10 transition-colors focus-within:border-sky-500/70 focus-within:ring-2 focus-within:ring-sky-500/10"
+          className="relative w-full overflow-hidden rounded-xl border border-slate-700/80 bg-conversation-surface/75 shadow-lg shadow-black/10 transition-colors focus-within:border-sky-500/70 focus-within:ring-2 focus-within:ring-sky-500/10"
         >
           {/* Context usage sits in the prompt's top-right corner; the
               textarea's right padding keeps typed text clear of it. */}

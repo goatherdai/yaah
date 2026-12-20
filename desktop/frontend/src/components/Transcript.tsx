@@ -98,7 +98,7 @@ export const Transcript = memo(function Transcript({
               : "Open a workspace and start a session to begin a conversation."}
           </p>
           {sessionId && (
-            <div className="mt-6 flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/50 px-3 py-1.5 text-[10px] text-slate-600">
+            <div className="mt-6 flex items-center gap-2 rounded-full border border-slate-800 bg-conversation-surface/50 px-3 py-1.5 text-[10px] text-slate-600">
               <Icon name="command" size={12} />
               Type : for commands and skills
             </div>
@@ -117,7 +117,7 @@ export const Transcript = memo(function Transcript({
           <button
             type="button"
             onClick={showEarlier}
-            className="rounded-full border border-slate-800 bg-slate-900/60 px-3 py-1 text-[10px] uppercase tracking-[0.14em] text-slate-500 transition-colors hover:border-slate-700 hover:text-slate-300"
+            className="rounded-full border border-slate-800 bg-conversation-surface/60 px-3 py-1 text-[10px] uppercase tracking-[0.14em] text-slate-500 transition-colors hover:border-slate-700 hover:text-slate-300"
           >
             Show earlier messages ({hidden} hidden)
           </button>

@@ -63,6 +63,8 @@ export function themeCssVars(theme: ThemeInfo): Record<string, string> {
     "--color-conversation": conversation,
     "--color-surface": mixHex(surround, target, 0.05),
     "--color-panel": mixHex(surround, target, 0.1),
+    "--color-conversation-surface": mixHex(conversation, target, 0.06),
+    "--color-conversation-inset": mixHex(conversation, "#000000", 0.35),
     "--md-heading-1": md.headings[0],
     "--md-heading-2": md.headings[1],
     "--md-heading-3": md.headings[2],

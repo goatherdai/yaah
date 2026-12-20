@@ -31,14 +31,14 @@ function ToolContentBlock({ block }: { block: unknown }) {
     const inner = block.content;
     if (isRecord(inner) && inner.type === "text" && typeof inner.text === "string") {
       return (
-        <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-2 font-mono text-[11px] text-slate-400">
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-conversation-inset p-2 font-mono text-[11px] text-slate-400">
           {inner.text}
         </pre>
       );
     }
   }
   return (
-    <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-2 font-mono text-[11px] text-slate-400">
+    <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-conversation-inset p-2 font-mono text-[11px] text-slate-400">
       {JSON.stringify(block, null, 2)}
     </pre>
   );
@@ -82,7 +82,7 @@ const ToolCard = memo(function ToolCard({
     (loc): loc is { path: string; line?: number } => isRecord(loc) && typeof loc.path === "string",
   );
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-800/90 bg-slate-900/55 text-sm shadow-sm">
+    <div className="overflow-hidden rounded-xl border border-slate-800/90 bg-conversation-surface/55 text-sm shadow-sm">
       <button
         className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-slate-800/40"
         onClick={() => setOpen((v) => !v)}
@@ -122,7 +122,7 @@ const ToolCard = memo(function ToolCard({
             <>
               <div>
                 <div className="mb-1 text-[10px] uppercase tracking-wide text-slate-500">Input</div>
-                <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-2 font-mono text-[11px] text-slate-400">
+                <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-conversation-inset p-2 font-mono text-[11px] text-slate-400">
                   {JSON.stringify(item.rawInput, null, 2)}
                 </pre>
               </div>
@@ -166,7 +166,7 @@ const ThinkingBlock = memo(function ThinkingBlock({
   return (
     <div
       data-testid="thinking-block"
-      className="mb-2 overflow-hidden rounded-lg border border-slate-800/70 bg-slate-950/40"
+      className="mb-2 overflow-hidden rounded-lg border border-slate-800/70 bg-conversation-inset/40"
     >
       <button
         type="button"
@@ -231,7 +231,7 @@ export const TranscriptItem = memo(function TranscriptItem({
       );
     case "assistant":
       return (
-        <div className="max-w-full rounded-xl border border-slate-800/80 bg-slate-900/65 px-4 py-3 text-[13px] leading-6 text-slate-200 shadow-sm">
+        <div className="max-w-full rounded-xl border border-slate-800/80 bg-conversation-surface/65 px-4 py-3 text-[13px] leading-6 text-slate-200 shadow-sm">
           <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
             <span className="flex h-5 w-5 items-center justify-center rounded-md bg-sky-500/10 text-sky-400">
               <Icon name="sparkles" size={13} />
@@ -258,7 +258,7 @@ export const TranscriptItem = memo(function TranscriptItem({
       return <ToolCard key={`${item.id}:L${level}`} item={item} startExpanded={toolStartExpandedAtLevel(level)} />;
     case "compaction":
       return (
-        <div className="rounded-xl border border-slate-800/80 bg-slate-900/45 px-3.5 py-3 text-xs leading-6 text-slate-300 shadow-sm">
+        <div className="rounded-xl border border-slate-800/80 bg-conversation-surface/45 px-3.5 py-3 text-xs leading-6 text-slate-300 shadow-sm">
           <div className="mb-1.5 flex items-center justify-between gap-3">
             <span className="flex min-w-0 items-center gap-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
               <Icon name="sparkles" size={13} className="shrink-0 text-slate-500" />
@@ -293,7 +293,7 @@ export const TranscriptItem = memo(function TranscriptItem({
       return <p className="max-w-[82%] text-[11px] leading-5 text-slate-500">{item.text}</p>;
     case "plan":
       return (
-        <div className="rounded-xl border border-slate-800/80 bg-slate-900/45 p-3.5 text-xs leading-6 text-slate-300">
+        <div className="rounded-xl border border-slate-800/80 bg-conversation-surface/45 p-3.5 text-xs leading-6 text-slate-300">
           <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Plan</div>
           {item.entries.map((entry, i) => (
             <div key={i}>

@@ -29,6 +29,9 @@ describe("themeCssVars", () => {
     // Surface and panel are lighter than the surround in a dark theme.
     expect(vars["--color-surface"]).not.toBe("#1f1d2e");
     expect(vars["--color-panel"]).not.toBe("#1f1d2e");
+    // Cards sit above the conversation; insets (code) sit below it.
+    expect(vars["--color-conversation-surface"]).not.toBe(vars["--color-conversation"]);
+    expect(vars["--color-conversation-inset"]).not.toBe(vars["--color-conversation"]);
   });
 
   it("falls back to the default canvas when the surround colour is empty", () => {
