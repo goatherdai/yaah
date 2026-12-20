@@ -305,17 +305,16 @@ func (s *Server) sendConfigOptionUpdate(ctx context.Context, st *sessionState, s
 	})
 }
 
-// translateCommandPrompt turns a palette selection into a normal prompt. The
+// translateCommandPrompt turns a command selection into a normal prompt. The
 // advertised commands are skills; the skill tool is the executor, so the model
-// receives an explicit load instruction instead of an opaque slash token.
+// receives an explicit load instruction instead of an opaque command token.
 func translateCommandPrompt(st *sessionState, prompt string) string {
-	if st == nil || !strings.HasPrefix(prompt, "/") {
+	if st == nil {
 		return prompt
 	}
-	trimmed := strings.TrimPrefix(prompt, "/")
-	name, args := trimmed, ""
-	if i := strings.IndexAny(trimmed, " \t\r\n"); i >= 0 {
-		name, args = trimmed[:i], trimmed[i:]
+	name, args, ok := splitCommandPrompt(prompt)
+	if !ok {
+		return prompt
 	}
 	for _, command := range st.commands {
 		if command.Name != name {
@@ -364,8 +363,8 @@ func (s *Server) handlePrompt(
 		return
 	}
 
-	// Built-in slash commands are routed before the single-flight
-	// rejection: stop, steer and follow-up address the running turn, so
+	// Built-in commands are routed before the single-flight
+	// check: stop, steer and follow-up address the running turn, so
 	// they must not be refused as busy. A routed command answers here
 	// and never reaches RunPrompt; a follow-up while idle falls through
 	// as an ordinary prompt (TUI parity).

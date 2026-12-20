@@ -128,8 +128,8 @@ func TestServer_builtinSteerAndFollowup(t *testing.T) {
 	initialize(t, h)
 	sid := newSession(t, h)
 
-	// Steer while idle: refused with the busy code, not a prompt.
-	id, params := promptRequest(sid, "/steer focus on tests", 3)
+	// Colon aliases mirror the TUI and use the same server-side routing.
+	id, params := promptRequest(sid, ":steer focus on tests", 3)
 	if err := h.send("session/prompt", id, params); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestServer_builtinSteerAndFollowup(t *testing.T) {
 	}
 
 	// Bare follow-up with no text: invalid params.
-	id, params = promptRequest(sid, "/followup", 4)
+	id, params = promptRequest(sid, ":followup", 4)
 	if err := h.send("session/prompt", id, params); err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestServer_builtinSteerAndFollowup(t *testing.T) {
 	}
 
 	// Follow-up while idle: an ordinary prompt with the argument text.
-	id, params = promptRequest(sid, "/followup and then some", 5)
+	id, params = promptRequest(sid, ":followup and then some", 5)
 	if err := h.send("session/prompt", id, params); err != nil {
 		t.Fatal(err)
 	}

@@ -87,7 +87,7 @@ describe("conversationReducer", () => {
     expect(state.configOptions[0]?.currentValue).toBe("build");
   });
 
-  it("stores the advertised command palette entries", () => {
+  it("stores advertised command typeahead entries", () => {
     const state = conversationReducer(initialConversationState, {
       type: "session_update",
       update: {

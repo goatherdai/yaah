@@ -1,9 +1,9 @@
 package acp
 
-// builtin_commands.go owns the server-side built-in slash-command catalog
-// and its prompt routing. Built-ins are defined here — not in the TUI's
+// builtin_commands.go owns the server-side built-in command catalog and its
+// prompt routing. Built-ins are defined here — not in the TUI's
 // tview-dependent command package — so every ACP client gets the same
-// palette, and the JSON-RPC methods (session/compact, session/cancel,
+// typeahead entries, and the JSON-RPC methods (session/compact, session/cancel,
 // session/steer, session/followup, session/set_config_option) stay the
 // canonical API: the commands are typed aliases over the same operations.
 
@@ -22,6 +22,7 @@ type builtinCommand struct {
 	name        string
 	description string
 	input       *AvailableCommandInput
+	hidden      bool // executable compatibility alias, omitted from client typeaheads
 }
 
 // builtinCommands is the reserved catalog, in advertisement order. A
@@ -36,6 +37,7 @@ var builtinCommands = []builtinCommand{
 	{
 		name:        "stop",
 		description: "Cancel the in-flight turn",
+		hidden:      true, // clients expose session/cancel through their Stop button
 	},
 	{
 		name:        "steer",
@@ -82,6 +84,9 @@ var builtinCommandNames = func() map[string]bool {
 func builtinCommandsFor() []AvailableCommand {
 	out := make([]AvailableCommand, 0, len(builtinCommands))
 	for _, c := range builtinCommands {
+		if c.hidden {
+			continue
+		}
 		out = append(out, AvailableCommand{
 			Name:        c.name,
 			Description: c.description,
@@ -91,14 +96,14 @@ func builtinCommandsFor() []AvailableCommand {
 	return out
 }
 
-// splitSlashCommand splits a prompt into its slash-command name and the
-// remaining argument text. ok reports whether the prompt is a slash
-// command at all (leading "/", non-empty name).
-func splitSlashCommand(prompt string) (name, args string, ok bool) {
-	if !strings.HasPrefix(prompt, "/") {
+// splitCommandPrompt splits a prompt into its command name and remaining
+// argument text. Both the ACP-standard /name spelling and the TUI-style :name
+// alias are accepted; ok requires a non-empty name.
+func splitCommandPrompt(prompt string) (name, args string, ok bool) {
+	if len(prompt) < 2 || (prompt[0] != '/' && prompt[0] != ':') {
 		return "", "", false
 	}
-	trimmed := strings.TrimPrefix(prompt, "/")
+	trimmed := prompt[1:]
 	name, args = trimmed, ""
 	if i := strings.IndexAny(trimmed, " \t\r\n"); i >= 0 {
 		name, args = trimmed[:i], strings.TrimSpace(trimmed[i:])
@@ -116,7 +121,7 @@ type roleReloader interface {
 	ReloadRoles()
 }
 
-// routeBuiltinCommand executes a built-in slash command arriving as a
+// routeBuiltinCommand executes a built-in command arriving as a
 // session/prompt. It runs BEFORE the single-flight rejection so
 // turn-targeting commands (stop, steer, followup) are not refused as
 // busy. handled reports whether the prompt was consumed as a command;
@@ -132,7 +137,7 @@ func (s *Server) routeBuiltinCommand(
 	respOK func(id json.RawMessage, result any),
 	respErr func(id json.RawMessage, code int, message string),
 ) (handled bool, runPrompt string) {
-	name, args, isCommand := splitSlashCommand(prompt)
+	name, args, isCommand := splitCommandPrompt(prompt)
 	if !isCommand || !builtinCommandNames[name] {
 		return false, prompt
 	}

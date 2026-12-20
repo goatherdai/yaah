@@ -273,7 +273,7 @@ type capturedUpdate struct {
 
 func TestTranslateCommandPromptDelimiters(t *testing.T) {
 	st := &sessionState{commands: []AvailableCommand{{Name: "demo"}}}
-	for _, prompt := range []string{"/demo\tbuild it", "/demo\nbuild it", "/demo build it"} {
+	for _, prompt := range []string{"/demo\tbuild it", ":demo\nbuild it", ":demo build it"} {
 		got := translateCommandPrompt(st, prompt)
 		if !strings.Contains(got, "skill tool") || !strings.Contains(got, "build it") {
 			t.Errorf("translate(%q) = %q", prompt, got)

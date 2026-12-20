@@ -77,7 +77,7 @@ export const Transcript = memo(function Transcript({ items, sessionId, error, st
           {sessionId && (
             <div className="mt-6 flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/50 px-3 py-1.5 text-[10px] text-slate-600">
               <Icon name="command" size={12} />
-              Explore commands and skills with ⌘K
+              Type : for commands and skills
             </div>
           )}
         </div>

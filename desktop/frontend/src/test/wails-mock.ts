@@ -139,7 +139,10 @@ function installDefaultHandlers(seed: SeedOptions) {
   methods.set("main.DesktopBridge.SessionLoad", async () => ({
     configOptions: seed.configOptions ?? [],
   }));
-  methods.set("main.DesktopBridge.SessionPrompt", () => {
+  methods.set("main.DesktopBridge.SessionPrompt", (_workspace, _session, text) => {
+    if (/^:(compact|stop|steer|followup|model|agent|mode|roles)(\s|$)/.test(String(text))) {
+      return Promise.resolve({ stopReason: "end_turn" });
+    }
     return new Promise((resolve) => {
       (window as unknown as { __promptResolvers: Array<(v: unknown) => void> }).__promptResolvers.push(resolve);
     });

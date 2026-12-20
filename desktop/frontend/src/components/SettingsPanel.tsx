@@ -5,7 +5,7 @@ import type { WorkspaceInfo } from "../types/workspace";
 import { ProviderCredentials } from "./ProviderCredentials";
 
 const SHORTCUTS = [
-  { keys: "⌘K / Ctrl+K", action: "Open command palette" },
+  { keys: ":", action: "Show command typeahead" },
   { keys: "⌘, / Ctrl+,", action: "Open settings" },
   { keys: "Enter", action: "Send prompt" },
   { keys: "Shift+Enter", action: "New line" },

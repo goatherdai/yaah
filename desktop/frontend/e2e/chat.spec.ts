@@ -350,11 +350,27 @@ test("renders replayed tool output and falls back to raw input", async ({ page }
   await expect(page.getByText("/tmp/x")).toBeVisible();
 });
 
-test("command palette lists app commands and skills and runs compact/steer", async ({ page }) => {
+test("omits command and workflow buttons from the sidebar", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
     sessions: [{ sessionId: "sess-a", title: "Chat A" }],
-    workflows: [{ name: "review", path: "/mock/workflows/review.yaml" }],
+  });
+
+  await expect(page.getByRole("button", { name: "New session" })).toBeVisible();
+  await expect(page.getByLabel("Open command palette")).toHaveCount(0);
+  await expect(page.getByLabel("Open workflows")).toHaveCount(0);
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("dialog", { name: "Command palette" })).toHaveCount(0);
+  const workflowCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((call) => call.method === "main.DesktopBridge.ListWorkflows"),
+  );
+  expect(workflowCall).toBeUndefined();
+});
+
+test("colon typeahead completes commands and skills", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
   });
   await page.getByTitle("Chat A").click();
   await page.evaluate(() => {
@@ -369,67 +385,94 @@ test("command palette lists app commands and skills and runs compact/steer", asy
     });
   });
 
-  await page.getByLabel("Open command palette").click();
-  const palette = page.getByRole("dialog", { name: "Command palette" });
-  await expect(page.getByLabel("palette search")).toBeVisible();
-  await expect(palette.getByRole("option", { name: "New session" })).toBeVisible();
-  await expect(palette.getByRole("option", { name: /Compact context/ })).toBeVisible();
-  await expect(page.getByText("/skill-one")).toBeVisible();
-  await expect(palette.getByText("Workflows")).toHaveCount(0);
+  const prompt = page.getByLabel("Prompt");
+  await prompt.fill("hello");
+  await prompt.press("Enter");
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
 
-  await page.getByLabel("palette search").fill("skill");
-  await page.getByRole("option", { name: /skill-one/ }).click();
-  await expect(page.locator("textarea")).toHaveValue("/skill-one ");
+  await prompt.fill(":");
+  const suggestions = page.getByRole("listbox", { name: "Command suggestions" });
+  await expect(suggestions).toBeVisible();
+  await expect(page.getByRole("option", { name: /^:compact/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^:skill-one/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^:stop/ })).toHaveCount(0);
+  await prompt.press("ArrowDown");
+  await expect(page.getByRole("option", { name: /^:steer/ })).toHaveAttribute("aria-selected", "true");
 
-  await page.getByLabel("Open command palette").click();
-  await page.getByLabel("palette search").fill("compact");
-  await palette.getByRole("option", { name: /Compact context/ }).click();
-  const compactCall = await page.evaluate(() =>
-    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SessionCompact"),
-  );
-  expect(compactCall?.args).toEqual(["ws-old", "sess-a"]);
-
-  await page.locator("textarea").fill("hello");
-  await page.locator("textarea").press("Enter");
-  await page.getByLabel("Open command palette").click();
-  await page.getByLabel("palette search").fill("steer");
-  await palette.getByRole("option", { name: /Steer current turn/ }).click();
-  const steerDialog = page.getByRole("dialog", { name: "Steer current turn" });
-  await steerDialog.getByLabel("prompt text").fill("focus on tests");
-  await steerDialog.getByRole("button", { name: "Submit" }).click();
-  const steerCall = await page.evaluate(() =>
-    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SessionSteer"),
-  );
-  expect(steerCall?.args).toEqual(["ws-old", "sess-a", "focus on tests"]);
+  await prompt.fill(":st");
+  await prompt.press("Enter");
+  await expect(prompt).toHaveValue(":steer ");
+  await expect(suggestions).toHaveCount(0);
+  await prompt.pressSequentially("focus on tests");
+  await prompt.press("Enter");
+  await expect(prompt).toHaveValue("");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.__yaahTest!.calls.some(
+          (call) => call.method === "main.DesktopBridge.SessionPrompt" && call.args[2] === ":steer focus on tests",
+        ),
+      ),
+    )
+    .toBe(true);
+  // A steer response does not complete the original turn.
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
 
   await page.evaluate(() => {
     for (const resolve of (window as any).__promptResolvers as Array<(v: unknown) => void>) {
       resolve({ stopReason: "end_turn" });
     }
   });
-  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeVisible();
+
+  await prompt.fill(":comp");
+  await prompt.press("Enter");
+  await expect(prompt).toHaveValue("");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.__yaahTest!.calls.some(
+          (call) => call.method === "main.DesktopBridge.SessionPrompt" && call.args[2] === ":compact",
+        ),
+      ),
+    )
+    .toBe(true);
+
+  await prompt.fill(":skill");
+  await prompt.press("Enter");
+  await expect(prompt).toHaveValue(":skill-one ");
+  await prompt.pressSequentially("write tests");
+  await prompt.press("Enter");
+  await expect(prompt).toHaveValue("");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.__yaahTest!.calls.some(
+          (call) => call.method === "main.DesktopBridge.SessionPrompt" && call.args[2] === ":skill-one write tests",
+        ),
+      ),
+    )
+    .toBe(true);
 });
 
-test("workflow picker lists workflows and inserts a run prompt", async ({ page }) => {
+test("unknown colon commands stay editable and Escape dismisses typeahead", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
     sessions: [{ sessionId: "sess-a", title: "Chat A" }],
-    workflows: [{ name: "review", path: "/mock/workflows/review.yaml" }],
   });
   await page.getByTitle("Chat A").click();
-  const workflowCall = await page.evaluate(() =>
-    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.ListWorkflows"),
-  );
-  expect(workflowCall?.args).toEqual(["ws-old", "/mock/old"]);
+  const prompt = page.getByLabel("Prompt");
 
-  await page.getByLabel("Open workflows").click();
-  const dialog = page.getByRole("dialog", { name: "Workflows" });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("review", { exact: true })).toBeVisible();
-  await dialog.getByLabel("workflow search").fill("rev");
-  await dialog.getByRole("option", { name: /review/ }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(page.locator("textarea")).toHaveValue('Run the workflow "review".');
+  await prompt.fill(":");
+  await expect(page.getByRole("listbox", { name: "Command suggestions" })).toBeVisible();
+  await prompt.press("Escape");
+  await expect(page.getByRole("listbox", { name: "Command suggestions" })).toHaveCount(0);
+  await expect(prompt).toHaveValue(":");
+
+  await prompt.fill(":nosuch");
+  await prompt.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("unknown command :nosuch");
+  await expect(prompt).toHaveValue(":nosuch");
 });
 
 test("settings panel shows session config, workspaces, MCP servers and shortcuts", async ({ page }) => {
@@ -461,7 +504,7 @@ test("settings panel shows session config, workspaces, MCP servers and shortcuts
   await expect(dialog.getByText("filesystem")).toBeVisible();
   await expect(dialog.getByText("npx -y server")).toBeVisible();
   await expect(dialog.getByText("http://localhost:3333/mcp")).toBeVisible();
-  await expect(dialog.getByText("Open command palette")).toBeVisible();
+  await expect(dialog.getByText("Show command typeahead")).toBeVisible();
 
   await dialog.getByRole("combobox", { name: "Mode" }).click();
   await page.getByRole("option", { name: "Read-only" }).click();
@@ -734,28 +777,6 @@ test("dialogs trap focus and return it to the trigger on close", async ({ page }
   await expect(dialog).toHaveCount(0);
   const focusedAfterClose = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
   expect(focusedAfterClose).toBe("Open settings");
-});
-
-test("command palette runs the highlighted option from the keyboard", async ({ page }) => {
-  await loadWithMock(page, {
-    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
-    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
-  });
-  await page.getByTitle("Chat A").click();
-  await page.getByLabel("Open command palette").click();
-
-  const search = page.getByLabel("palette search");
-  await expect(page.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
-
-  await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("ArrowUp");
-  await expect(page.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
-
-  // Enter runs the highlighted entry: "Open settings" is the only match.
-  await search.fill("Open settings");
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
 });
 
 test("windows a long transcript and keeps the reader's place when expanding", async ({ page }) => {

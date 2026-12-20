@@ -24,7 +24,6 @@ import {
   Sparkles,
   SquarePen,
   SquareTerminal,
-  Workflow,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -54,8 +53,7 @@ export type IconName =
   | "shield"
   | "sparkles"
   | "terminal"
-  | "trace"
-  | "workflow";
+  | "trace";
 
 const icons: Record<IconName, LucideIcon> = {
   archive: Archive,
@@ -83,7 +81,6 @@ const icons: Record<IconName, LucideIcon> = {
   sparkles: Sparkles,
   terminal: SquareTerminal,
   trace: Activity,
-  workflow: Workflow,
 };
 
 interface IconProps extends Omit<SVGProps<SVGSVGElement>, "name"> {

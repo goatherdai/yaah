@@ -231,15 +231,20 @@ reserved built-in commands first, then the skills discovered for the session
 cwd (project `.agents/skills`, `~/.yaah/skills`, and `~/.agents/skills`).
 Each command carries its name, a description, and where it takes one an
 argument hint. A skill named like a built-in is skipped — the reserved
-names cannot be shadowed.
+names cannot be shadowed. `stop` is deliberately not advertised: interactive
+clients already expose `session/cancel` through the Stop button beside the
+composer, although the server retains `/stop` and `:stop` as compatibility
+aliases.
 
 ACP sends a selected command back as ordinary prompt text (`/name args`).
-Built-in commands are executed by the server, never reaching the model:
+The TUI-style `:name args` spelling is accepted as an alias for every built-in
+and skill. Built-in commands are executed by the server, never reaching the
+model:
 
 | Command | Operation | Notes |
 |---|---|---|
 | `/compact` | `session/compact` | asynchronous start; the response is the prompt result (`stopReason: end_turn`) |
-| `/stop` | `session/cancel` | idempotent; succeeds with nothing in flight |
+| `/stop` | `session/cancel` | hidden from `available_commands_update`; idempotent compatibility alias |
 | `/steer <text>` | `session/steer` | refused busy while idle (TUI parity) |
 | `/followup <text>` | `session/followup` while a turn runs; an ordinary prompt while idle | the argument becomes the prompt text |
 | `/model [value]`, `/agent [value]`, `/mode [value]` | `session/set_config_option` | bare form re-emits `config_option_update` (the picker refresh) without switching |
@@ -252,8 +257,8 @@ lacks the capability). The JSON-RPC methods remain the canonical client
 API.
 
 A selected **skill** command is translated into an explicit `skill` tool
-load instruction before the model turn starts. Unknown slash text passes
-through unchanged.
+load instruction before the model turn starts. Unknown slash or colon text
+passes through unchanged.
 
 The catalog is **built-ins and skills**: discovered workflow specs are
 never advertised as slash commands, so a workflow picker composes

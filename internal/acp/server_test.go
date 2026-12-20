@@ -2743,12 +2743,16 @@ func TestServer_availableCommandsAndSkillPrompt(t *testing.T) {
 	if params.Update.SessionUpdate != UpdateAvailableCommands {
 		t.Fatalf("commands update = %+v", params.Update)
 	}
-	if len(params.Update.AvailableCommands) != len(builtinCommands)+1 {
+	advertised := builtinCommandsFor()
+	if len(params.Update.AvailableCommands) != len(advertised)+1 {
 		t.Fatalf("commands update = %+v", params.Update)
 	}
-	for i, b := range builtinCommands {
-		if got := params.Update.AvailableCommands[i]; got.Name != b.name || got.Description != b.description {
-			t.Errorf("built-in[%d] = %+v, want %q", i, got, b.name)
+	for i, b := range advertised {
+		if got := params.Update.AvailableCommands[i]; got.Name != b.Name || got.Description != b.Description {
+			t.Errorf("built-in[%d] = %+v, want %q", i, got, b.Name)
+		}
+		if b.Name == "stop" {
+			t.Error("stop must stay behind the client's Stop button, not its typeahead")
 		}
 	}
 	last := params.Update.AvailableCommands[len(params.Update.AvailableCommands)-1]

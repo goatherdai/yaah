@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
+	"unicode"
 
 	"github.com/goatherdai/yaah/internal/acp/wire"
 	"github.com/goatherdai/yaah/internal/jsonrpc"
@@ -18,6 +20,35 @@ type ACPClient struct {
 }
 
 func NewACPClient(svc *WorkspaceService) *ACPClient { return &ACPClient{svc: svc} }
+
+// normalizeCommandPrompt lets a desktop running against an older yaah sidecar
+// use TUI-style colon commands. Newer servers accept ':' directly, while older
+// ones already route the ACP-standard slash spelling. Punctuation such as ":)"
+// remains ordinary prompt text.
+func normalizeCommandPrompt(prompt string) string {
+	if !strings.HasPrefix(prompt, ":") {
+		return prompt
+	}
+	body := strings.TrimPrefix(prompt, ":")
+	name := body
+	if i := strings.IndexAny(name, " \t\r\n"); i >= 0 {
+		name = name[:i]
+	}
+	letter := false
+	for _, r := range name {
+		switch {
+		case unicode.IsLetter(r):
+			letter = true
+		case unicode.IsDigit(r), r == '-', r == '_':
+		default:
+			return prompt
+		}
+	}
+	if !letter {
+		return prompt
+	}
+	return "/" + body
+}
 
 type ConfigSelectOption struct {
 	Value       string `json:"value"`
@@ -181,7 +212,7 @@ func (c *ACPClient) SessionPrompt(ctx context.Context, workspaceID, sessionID, t
 	params.Prompt = append(params.Prompt, struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
-	}{Type: "text", Text: text})
+	}{Type: "text", Text: normalizeCommandPrompt(text)})
 	err := c.call(ctx, workspaceID, "session/prompt", params, &out)
 	return out, err
 }

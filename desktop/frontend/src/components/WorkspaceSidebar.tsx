@@ -16,15 +16,7 @@ export function WorkspaceSidebar() {
     sessionFlags,
     activeSessionId,
   } = useWorkbench();
-  const {
-    activateWorkspace,
-    addWorkspace,
-    removeWorkspace,
-    newSession,
-    openPalette,
-    openWorkflowPicker,
-    openSettings,
-  } = useActions();
+  const { activateWorkspace, addWorkspace, removeWorkspace, newSession, openSettings } = useActions();
   const [query, setQuery] = useState("");
 
   // A workspace switch starts a fresh session search, as it did when the query
@@ -116,23 +108,6 @@ export function WorkspaceSidebar() {
               <Icon name="plus" size={14} />
               New session
             </Button>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <Button
-                size="1"
-                variant="soft"
-                color="gray"
-                onClick={openPalette}
-                aria-label="Open command palette"
-                title="Command palette (⌘K)"
-              >
-                <Icon name="command" size={13} />
-                Commands
-              </Button>
-              <Button size="1" variant="soft" color="gray" onClick={openWorkflowPicker} aria-label="Open workflows">
-                <Icon name="workflow" size={13} />
-                Workflows
-              </Button>
-            </div>
           </div>
 
           <div className="shrink-0 px-3 pb-2">

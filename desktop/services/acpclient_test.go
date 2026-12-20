@@ -49,6 +49,29 @@ func TestHandshakeAdvertisesCapabilities(t *testing.T) {
 	}
 }
 
+func TestNormalizeCommandPrompt(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		prompt string
+		want   string
+	}{
+		{name: "compact", prompt: ":compact", want: "/compact"},
+		{name: "steer arguments", prompt: ":steer focus on tests", want: "/steer focus on tests"},
+		{name: "skill", prompt: ":skill-one build it", want: "/skill-one build it"},
+		{name: "slash unchanged", prompt: "/compact", want: "/compact"},
+		{name: "prose unchanged", prompt: "time: now", want: "time: now"},
+		{name: "emoticon unchanged", prompt: ":)", want: ":)"},
+		{name: "numeric unchanged", prompt: ":3", want: ":3"},
+		{name: "bare colon unchanged", prompt: ":", want: ":"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := normalizeCommandPrompt(tc.prompt); got != tc.want {
+				t.Fatalf("normalizeCommandPrompt(%q) = %q, want %q", tc.prompt, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestACPClientTypedCalls(t *testing.T) {
 	t.Setenv("GO_WANT_SIDECAR_HELPER", "1")
 	svc := NewWorkspaceService(nil)
