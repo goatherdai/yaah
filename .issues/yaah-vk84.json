@@ -2,12 +2,14 @@
   "id": "yaah-vk84",
   "title": "acp: session/options method (pre-session config preview)",
   "description": "Consolidated plan Phase 1 item 3 (finding ACP-22). Implement session/options (sessionCapabilities.options, RFD session-options, stable since v1.26.0): params {cwd, additionalDirectories?, sessionId?}, result {configOptions, modes} — what session/new or session/load would advertise, without creating a session. Live sessionId returns that session's options; unknown sessionId returns -32002; non-empty additionalDirectories rejected until Phase 5 (ACP-26).",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 2,
   "issue_type": "task",
   "assignee": "greg",
   "created_at": "2026-12-20T00:10:51.562096000Z",
   "created_by": "greg",
-  "updated_at": "2026-12-20T00:10:55.298620000Z",
-  "started_at": "2026-12-20T00:10:55.298620000Z"
+  "updated_at": "2026-12-20T00:23:35.551531000Z",
+  "started_at": "2026-12-20T00:10:55.298620000Z",
+  "closed_at": "2026-12-20T00:23:35.551531000Z",
+  "close_reason": "Implemented in the ACP consolidation Phase 1 working tree: session/options advertised via sessionCapabilities.options; params {cwd, additionalDirectories?, sessionId?}; result carries configOptions + modes. A live sessionId answers from current state without a build; a fresh or persisted preview builds the underlying session, reads its selector state, tears it down (deleting the row a fresh build persisted, when the delete callback is wired); unknown ids answer -32002 resource-not-found with a clean message; additionalDirectories are rejected until Phase 5 wires them. Tests: TestServer_sessionOptions."
 }
