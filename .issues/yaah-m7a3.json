@@ -10,7 +10,7 @@
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-11-30T21:57:08.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-12-20T01:05:33.626310000Z",
+  "updated_at": "2026-12-20T01:20:01.655559000Z",
   "started_at": "2026-12-20T01:05:33.626310000Z",
   "labels": ["acp","observability","web","workflow"],
   "dependencies": [
@@ -25,6 +25,14 @@
       "created_by": "Gregory Buchenberger",
       "depends_on_id": "yaah-waxn",
       "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "c0ad3fa4-a2fd-4451-be1c-c7d78b148cb2",
+      "author": "greg",
+      "text": "ACP half landed (plan Phase 3, ACP-18): control.WorkflowProgress now emits the yaah/workflow_progress id-less notification (session-scoped, same vocabulary as the TUI pane — nodePath/state/attempt/reason/runStatus; a standalone method rather than a session/update variant because the v1 update union is closed), and WorkflowRunReport/WorkflowList render as readable agent_message_chunks (verdict line + markdown report; 'name  path' rows). internal/acp/ctrl.go + workflow_notify.go, pinned by TestCtrlWorkflowTranslation. Web SSE half remains open: cmd/yaah/web_view.go still has no WorkflowProgress/WorkflowRunReport case — that surface is outside the ACP consolidation plan's scope; keeping this issue open for it.",
+      "created_at": "2026-12-20T01:20:01.655559000Z"
     }
   ]
 }
