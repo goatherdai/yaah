@@ -2,14 +2,13 @@ import { IconButton, Select, Tooltip } from "@radix-ui/themes";
 import { ZOOM_LEVELS, zoomLevelName, type ZoomLevel } from "../lib/transcript-zoom";
 import { useActions, useConversation, useWorkbench } from "../state/workbench";
 import { Composer } from "./Composer";
-import { ConfigOptionItems } from "./ConfigOptionItems";
 import { Icon } from "./Icon";
 import { Transcript } from "./Transcript";
 
 export function ChatPane() {
   const { activeWorkspace, activeSessionName, error, panelLayout, sidebarOpen, zoomLevel } = useWorkbench();
   const { conversation, busy } = useConversation();
-  const { changeConfig, togglePanel, toggleSidebar, dismissError, setZoom } = useActions();
+  const { togglePanel, toggleSidebar, dismissError, setZoom } = useActions();
   const activePanel = panelLayout.activePanel;
 
   return (
@@ -45,21 +44,6 @@ export function ChatPane() {
           </div>
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {conversation.configOptions.map((option) => (
-            <label key={option.id} className="flex items-center gap-1.5 text-[10px] font-medium text-slate-500">
-              {option.name}
-              <Select.Root
-                size="1"
-                value={option.currentValue ?? ""}
-                onValueChange={(value) => void changeConfig(option.id, value)}
-              >
-                <Select.Trigger variant="surface" aria-label={option.name} placeholder="Not set" />
-                <Select.Content position="popper">
-                  <ConfigOptionItems option={option} />
-                </Select.Content>
-              </Select.Root>
-            </label>
-          ))}
           <Tooltip content="Transcript detail — Cmd/Ctrl+Shift+Plus and Minus zoom, Cmd/Ctrl+Shift+0 resets">
             <label className="flex items-center gap-1.5 text-[10px] font-medium text-slate-500">
               Zoom
