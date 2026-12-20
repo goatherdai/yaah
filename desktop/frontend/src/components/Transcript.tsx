@@ -158,15 +158,14 @@ export const Transcript = memo(function Transcript({
         <div className="flex shrink-0 justify-center border-t border-slate-800/60 bg-surface/60 px-4 py-1.5">
           <Tooltip content="New output is arriving below; follow it again">
             <IconButton
-              size="1"
+              size="2"
               variant="soft"
               color="gray"
               aria-label="Jump to latest"
               onClick={follow}
               className="rounded-full"
             >
-              <Icon name="chevron-down" size={13} />
-              <span className="text-[10px] uppercase tracking-[0.14em] text-slate-500">Jump to latest</span>
+              <Icon name="chevron-down" size={16} />
             </IconButton>
           </Tooltip>
         </div>
