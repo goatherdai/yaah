@@ -1173,3 +1173,40 @@ test("the zoom hint closes when the zoom select opens, so a level can be picked"
   await page.getByRole("option", { name: "1: Summary" }).click();
   await expect(trigger).toContainText("1: Summary");
 });
+
+test("session selector pills keep visible space between them", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-s", name: "spacing", path: "/mock/spacing" }],
+    sessions: [{ sessionId: "sess-s", title: "Spacing chat" }],
+    configOptions: [
+      { id: "model", name: "Model", type: "select", currentValue: "a", options: [{ value: "a", name: "Model A" }] },
+      { id: "mode", name: "Mode", type: "select", currentValue: "build", options: [{ value: "build", name: "Full" }] },
+      {
+        id: "effort",
+        name: "Effort",
+        type: "select",
+        currentValue: "high",
+        options: [{ value: "high", name: "High" }],
+      },
+    ],
+  });
+  await page.getByTitle("Spacing chat").click();
+
+  const pills = [
+    page.getByRole("button", { name: "Model" }),
+    page.getByRole("combobox", { name: "Mode", exact: true }),
+    page.getByRole("combobox", { name: "Effort", exact: true }),
+  ];
+  const boxes = [];
+  for (const pill of pills) {
+    await expect(pill).toBeVisible();
+    const box = await pill.boundingBox();
+    expect(box).not.toBeNull();
+    boxes.push(box!);
+  }
+  // Radix ghost buttons carry -8px side margins; each pair must still show a
+  // real gap rather than overlap.
+  for (let i = 1; i < boxes.length; i++) {
+    expect(boxes[i].x - (boxes[i - 1].x + boxes[i - 1].width)).toBeGreaterThanOrEqual(4);
+  }
+});

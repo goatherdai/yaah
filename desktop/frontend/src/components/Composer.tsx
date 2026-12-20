@@ -228,7 +228,7 @@ export function ComposerPromptBar({ options, action, onPrimary, onStop, onConfig
       {/* Session controls live inside the prompt widget (Zed-style pills)
           instead of crowding the banner's centered title. They share the row
           with the send group and wrap only when the pills cannot fit. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         {options.map((option) => {
           const current = (option.options ?? []).find((choice) => choice.value === option.currentValue);
           if (option.id === "model") {
@@ -237,7 +237,7 @@ export function ComposerPromptBar({ options, action, onPrimary, onStop, onConfig
                 key={option.id}
                 option={option}
                 onValueChange={(value) => onConfigChange(option.id, value)}
-                triggerClassName="h-5 gap-1 px-1.5 text-[10px] font-medium text-slate-400"
+                triggerClassName="mx-0 h-5 gap-1 px-1.5 text-[10px] font-medium text-slate-400"
               >
                 <span className="text-slate-600">{option.name}</span>{" "}
                 <span>{current?.name ?? option.currentValue ?? "—"}</span>
@@ -254,7 +254,7 @@ export function ComposerPromptBar({ options, action, onPrimary, onStop, onConfig
               <Select.Trigger
                 variant="ghost"
                 color="gray"
-                className="h-5 gap-1 px-1.5 text-[10px] font-medium text-slate-400"
+                className="mx-0 h-5 gap-1 px-1.5 text-[10px] font-medium text-slate-400"
                 aria-label={option.name}
                 placeholder="Not set"
               >
