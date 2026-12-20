@@ -9,13 +9,19 @@
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-12-05T23:33:12.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-12-16T16:18:07.438261000Z",
+  "updated_at": "2026-12-20T17:33:08.467278000Z",
   "comments": [
     {
       "id": "fd3328c4-d590-4070-b25b-a6d0d816f803",
       "author": "greg",
       "text": "Development plan saved locally at .scratch/desktop-plan.md (gitignored, not a tracked doc). New children: yaah-cwd3 (Phase 0 toolchain/frontend), yaah-ddkc (Phase 1a typed ACP client + typed events), yaah-h50d (Phase 1b conversation UI), yaah-2xbg (Phase 2 workspaces/sessions/navigation), yaah-8ukb (Phase 3 tool panels), yaah-xtfe (Phase 4 productization). Existing .3 wire-type split, .5 ADR amendment, .6 staticcheck pin and .4 updater spike are folded into the phase plan rather than duplicated.",
       "created_at": "2026-12-16T16:18:07.438261000Z"
+    },
+    {
+      "id": "0ca20511-6e2b-4431-b8ea-ea5a0191c576",
+      "author": "greg",
+      "text": "Status 2026-12-19 (0.285.0, 5a55399a): Phases 0-3 shipped — #679/#1089 (P0), #1092/#1094 (P1), #1097/#1105/#1114/#1118 (P2), #1099/#1101/#1103 (P3); children yaah-cwd3, ddkc, h50d, 2xbg, 8ukb and the ADR amendment gtka.5 are closed. Beyond the plan: provider keys in the OS credential vault (#1112), app icons (#1114), reasoning-effort configOption axis (#1118), bare desktop binaries on releases plus installer-assembled yaah.app (#1107). Remaining: Phase 4 yaah-xtfe (onboarding, notifications, updater, signing, DMG/MSI/deb, a11y, docs) gated on yaah-gtka.4; yaah-gtka.6 (desktop-job staticcheck pin); yaah-gtka.3 deferred. Local plan: .scratch/desktop-plan.md (untracked).",
+      "created_at": "2026-12-20T17:33:08.467277000Z"
     }
   ]
 }
