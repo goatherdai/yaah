@@ -1226,3 +1226,20 @@ test("info pane tab labels keep space from their icons", async ({ page }) => {
   );
   expect(gap).toBeGreaterThanOrEqual(3);
 });
+
+test("the prompt surface stays flat while no session is open", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-n", name: "no-session", path: "/mock/ns" }],
+    sessions: [],
+  });
+  await page.getByRole("button", { name: "no-session", exact: true }).click();
+
+  const prompt = page.getByLabel("Prompt");
+  await expect(prompt).toBeDisabled();
+  const surface = await prompt.evaluate((el) => {
+    const cs = getComputedStyle(el.closest(".rt-TextAreaRoot")!);
+    return { image: cs.backgroundImage, color: cs.backgroundColor };
+  });
+  expect(surface.image).toBe("none");
+  expect(surface.color).toBe("rgba(0, 0, 0, 0)");
+});
