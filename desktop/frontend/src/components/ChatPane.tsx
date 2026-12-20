@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { IconButton, Select, Tooltip } from "@radix-ui/themes";
 import { ZOOM_LEVELS, zoomLevelName, type ZoomLevel } from "../lib/transcript-zoom";
 import { useActions, useConversation, useWorkbench } from "../state/workbench";
@@ -10,6 +11,12 @@ export function ChatPane() {
   const { conversation, busy } = useConversation();
   const { togglePanel, toggleSidebar, dismissError, setZoom } = useActions();
   const activePanel = panelLayout.activePanel;
+  // The zoom hint is a tooltip on the select's own wrapper; left uncontrolled
+  // it stays painted over the menu when the select opens and swallows clicks
+  // on the first option. Driving both from one state keeps the hint shut while
+  // the menu is up.
+  const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
+  const [zoomHintOpen, setZoomHintOpen] = useState(false);
 
   return (
     <main className="order-2 flex min-w-0 flex-1 flex-col bg-canvas">
@@ -32,13 +39,21 @@ export function ChatPane() {
             Keeping it in flow (rather than absolute) means it folds onto its
             own row with everything else when the banner wraps. */}
         <div className="flex flex-1 justify-center">
-          <Tooltip content="Transcript detail — Cmd/Ctrl+Shift+Plus and Minus zoom, Cmd/Ctrl+Shift+0 resets">
+          <Tooltip
+            content="Transcript detail — Cmd/Ctrl+Shift+Plus and Minus zoom, Cmd/Ctrl+Shift+0 resets"
+            open={zoomHintOpen && !zoomMenuOpen}
+            onOpenChange={(next) => setZoomHintOpen(next && !zoomMenuOpen)}
+          >
             <label className="flex items-center gap-1.5 text-[10px] font-medium text-slate-500">
               Zoom
               <Select.Root
                 size="1"
                 value={String(zoomLevel)}
                 onValueChange={(value) => setZoom(Number(value) as ZoomLevel)}
+                onOpenChange={(open) => {
+                  setZoomMenuOpen(open);
+                  if (open) setZoomHintOpen(false);
+                }}
               >
                 <Select.Trigger variant="surface" aria-label="Transcript zoom" />
                 <Select.Content position="popper">

@@ -1144,3 +1144,32 @@ test("a thinking block toggles its body independent of the zoom level", async ({
   await page.getByRole("button", { name: "Collapse thinking" }).click();
   await expect(page.getByText("the fixture env leaks")).toHaveCount(0);
 });
+
+test("the zoom hint closes when the zoom select opens, so a level can be picked", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-z", name: "zoom", path: "/mock/zoom" }],
+    sessions: [{ sessionId: "sess-z", title: "Zoom chat" }],
+  });
+  await page.getByTitle("Zoom chat").click();
+
+  const trigger = page.getByLabel("Transcript zoom");
+  await trigger.hover();
+  const hint = page.getByRole("tooltip");
+  await expect(hint).toBeVisible();
+  await expect(hint).toContainText("Transcript detail");
+
+  // Opening the menu takes the hint down: it used to float over the menu and
+  // swallow the click on the first option.
+  await trigger.click();
+  await expect(page.getByRole("option", { name: "0: Output" })).toBeVisible();
+  await expect(hint).toHaveCount(0);
+  await page.getByRole("option", { name: "0: Output" }).click();
+  await expect(trigger).toContainText("0: Output");
+
+  // Reopening still works and the hint does not come back over the menu.
+  await trigger.hover();
+  await trigger.click();
+  await expect(hint).toHaveCount(0);
+  await page.getByRole("option", { name: "1: Summary" }).click();
+  await expect(trigger).toContainText("1: Summary");
+});
