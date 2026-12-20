@@ -1210,3 +1210,19 @@ test("session selector pills keep visible space between them", async ({ page }) 
     expect(boxes[i].x - (boxes[i - 1].x + boxes[i - 1].width)).toBeGreaterThanOrEqual(4);
   }
 });
+
+test("info pane tab labels keep space from their icons", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-i", name: "icons", path: "/mock/icons" }],
+    sessions: [{ sessionId: "sess-i", title: "Icons chat" }],
+  });
+  await page.getByTitle("Icons chat").click();
+
+  await openTool(page, "Info");
+  const tab = page.getByRole("tab", { name: "Info view" });
+  await expect(tab).toBeVisible();
+  const gap = await tab.evaluate(
+    (el) => parseFloat(getComputedStyle(el.querySelector(".rt-TabsTriggerInner")!).gap) || 0,
+  );
+  expect(gap).toBeGreaterThanOrEqual(3);
+});
