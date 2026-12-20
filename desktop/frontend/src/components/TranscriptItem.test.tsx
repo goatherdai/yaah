@@ -2,7 +2,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ConversationItem } from "../lib/conversation/reducer";
+import { fallbackTheme } from "../lib/theme";
 import { toolIconFor } from "../lib/tool-icons";
+import { ThemeProvider } from "../state/theme";
 import { TranscriptItem } from "./TranscriptItem";
 
 afterEach(cleanup);
@@ -215,6 +217,26 @@ describe("TranscriptItem", () => {
     expect(readClass).not.toBe(bashClass);
     expect(bashClass).toContain("lucide-square-terminal");
     expect(readClass).toContain("lucide-file-search");
+  });
+
+  it("colors a tool icon from the theme's tool_colors", () => {
+    const theme = { ...fallbackTheme, toolColors: { bash: "#31748f" } };
+    const item: ConversationItem = {
+      kind: "tool",
+      id: "t1",
+      toolCallId: "tc1",
+      title: "bash: go test",
+      status: "completed",
+      content: [],
+      locations: [],
+    };
+    const { container } = render(
+      <ThemeProvider theme={theme}>
+        <TranscriptItem item={item} level={1} />
+      </ThemeProvider>,
+    );
+    const color = container.querySelector("svg")?.style.color ?? "";
+    expect(color).toMatch(/31748f|49, 116, 143/i);
   });
 
   it("opens tool cards by default at the Full rung and collapses them below", () => {

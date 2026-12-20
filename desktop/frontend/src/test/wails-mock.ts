@@ -85,6 +85,8 @@ function installDefaultHandlers(seed: SeedOptions) {
       quoteFg: "#9988bb",
       hr: "#888888",
     },
+    toolColors: {},
+    mcpTool: "#64748b",
   }));
   methods.set("main.DesktopBridge.AddWorkspace", async (dir) => {
     const ws = { id: "ws-1", name: "workspace", path: String(dir) };

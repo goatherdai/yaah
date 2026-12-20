@@ -56,7 +56,10 @@ func TestLoadThemeInfoResolvesConfiguredTheme(t *testing.T) {
 			"md_link: \"#9ccfd8\"\n"+
 			"md_code_fg: \"#31748f\"\n"+
 			"md_quote_fg: \"#908caa\"\n"+
-			"md_hr: \"#6e6a86\"\n",
+			"md_hr: \"#6e6a86\"\n"+
+			"mcp_tool: \"#c4a7e7\"\n"+
+			"tool_colors:\n"+
+			"  bash: \"#31748f\"\n",
 	), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -93,5 +96,11 @@ func TestLoadThemeInfoResolvesConfiguredTheme(t *testing.T) {
 	}
 	if info.Markdown.Headings[0] != "#ebbcba" || info.Markdown.Headings[5] != "#c4a7e7" {
 		t.Errorf("Markdown.Headings = %v, want rose/gold/…/iris", info.Markdown.Headings)
+	}
+	if info.ToolColors["bash"] != "#31748f" {
+		t.Errorf("ToolColors[bash] = %q, want #31748f", info.ToolColors["bash"])
+	}
+	if info.MCPTool != "#c4a7e7" {
+		t.Errorf("MCPTool = %q, want #c4a7e7", info.MCPTool)
 	}
 }

@@ -2,7 +2,9 @@ import { memo, useEffect, useRef, useState } from "react";
 import type { ConversationItem } from "../lib/conversation/reducer";
 import { thinkingModeAtLevel, toolStartExpandedAtLevel, type ZoomLevel } from "../lib/transcript-zoom";
 import { thinkingActive, thinkingExpandedAtLevel, thinkingToggleLabel } from "../lib/transcript-activity";
-import { toolIconFor } from "../lib/tool-icons";
+import { toolIconFor, toolNameOf } from "../lib/tool-icons";
+import { toolColor } from "../lib/theme";
+import { useThemeInfo } from "../state/theme";
 import { DiffView } from "./DiffView";
 import { Markdown } from "./Markdown";
 import { Icon } from "./Icon";
@@ -68,6 +70,8 @@ const ToolCard = memo(function ToolCard({
 }) {
   const [open, setOpen] = useState(() => startExpanded || hasDiffContent(item.content));
   const autoOpened = useRef(false);
+  const theme = useThemeInfo();
+  const iconColor = toolColor(toolNameOf(item.title), theme);
   useEffect(() => {
     if (!autoOpened.current && hasDiffContent(item.content)) {
       autoOpened.current = true;
@@ -84,7 +88,7 @@ const ToolCard = memo(function ToolCard({
         onClick={() => setOpen((v) => !v)}
       >
         <span className="flex min-w-0 items-center gap-2.5">
-          <Icon name={toolIconFor(item)} size={15} className="shrink-0 text-slate-500" />
+          <Icon name={toolIconFor(item)} size={15} className="shrink-0" style={{ color: iconColor }} />
           <span className="truncate font-mono text-xs text-slate-200">{item.title}</span>
         </span>
         <span className="flex shrink-0 items-center gap-2">

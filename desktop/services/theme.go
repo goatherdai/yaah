@@ -37,6 +37,11 @@ type ThemeInfo struct {
 	// Markdown mirrors the TUI's tviewmd overrides so the transcript's
 	// markdown uses the same themed colours as the terminal.
 	Markdown MarkdownThemeInfo `json:"markdown"`
+	// ToolColors is the per-tool palette (tool name → hex) the TUI paints a
+	// tool block's label with; MCPTool is the fallback for an MCP-served name
+	// that has no entry (mirrors colors.Theme.ToolHex).
+	ToolColors map[string]string `json:"toolColors"`
+	MCPTool    string            `json:"mcpTool"`
 }
 
 // MarkdownThemeInfo is the renderer subset of colors.Theme's markdown
@@ -83,6 +88,8 @@ func LoadThemeInfo(path string) (ThemeInfo, error) {
 			QuoteFg:  th.MDQuoteFG,
 			Hr:       th.MDHr,
 		},
+		ToolColors: th.ToolColors,
+		MCPTool:    th.MCPTool,
 	}, nil
 }
 

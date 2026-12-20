@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ThemeInfo } from "../types/theme";
-import { themeCssVars } from "./theme";
+import { themeCssVars, toolColor } from "./theme";
 
 const rosePine: ThemeInfo = {
   name: "rose-pine",
@@ -17,6 +17,8 @@ const rosePine: ThemeInfo = {
     quoteFg: "#908caa",
     hr: "#6e6a86",
   },
+  toolColors: { bash: "#31748f", read: "#9ccfd8" },
+  mcpTool: "#c4a7e7",
 };
 
 describe("themeCssVars", () => {
@@ -48,5 +50,11 @@ describe("themeCssVars", () => {
     expect(vars["--md-code-fg"]).toBe("#31748f");
     expect(vars["--md-quote-fg"]).toBe("#908caa");
     expect(vars["--md-hr"]).toBe("#6e6a86");
+  });
+
+  it("resolves a tool's colour with the MCP fallback", () => {
+    expect(toolColor("bash", rosePine)).toBe("#31748f");
+    expect(toolColor("READ", rosePine)).toBe("#9ccfd8");
+    expect(toolColor("some_server_tool", rosePine)).toBe("#c4a7e7");
   });
 });

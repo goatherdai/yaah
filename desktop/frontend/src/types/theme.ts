@@ -48,4 +48,6 @@ export interface ThemeInfo {
   surroundBgHex: string;
   conversationBgHex: string;
   markdown: MarkdownTheme;
+  toolColors: Record<string, string>;
+  mcpTool: string;
 }

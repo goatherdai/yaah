@@ -9,6 +9,33 @@ import type { ThemeInfo } from "../types/theme";
 
 const FALLBACK_SURROUND = "#080d18";
 
+// The look used before the bridge resolves, or when it cannot: the desktop's
+// original dark palette. Tool colours stay muted grey here (empty map + slate
+// fallback), matching the pre-theme render.
+export const fallbackTheme: ThemeInfo = {
+  name: "default",
+  appearance: "dark",
+  accent: "sky",
+  gray: "slate",
+  headingHex: "#00ffff",
+  surroundBgHex: "#262626",
+  conversationBgHex: "#080d18",
+  markdown: {
+    headings: ["#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff"],
+    link: "#00ffff",
+    codeFg: "#cc99ff",
+    quoteFg: "#9988bb",
+    hr: "#888888",
+  },
+  toolColors: {},
+  mcpTool: "#64748b",
+};
+
+/** The per-tool colour the TUI paints a tool block's label with. */
+export function toolColor(name: string, theme: ThemeInfo): string {
+  return theme.toolColors[name.toLowerCase()] ?? theme.mcpTool;
+}
+
 function hexToRgb(hex: string): [number, number, number] | null {
   const match = /^#([0-9a-fA-F]{6})$/.exec(hex);
   if (!match) return null;
