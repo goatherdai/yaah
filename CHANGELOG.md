@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.284.0](https://github.com/goatherdai/yaah/compare/v0.283.0...v0.284.0) (2026-12-20)
+
+
+### Features
+
+* **acp:** consolidate the ACP v1 surface — phases 4-7 + review fixes ([#1116](https://github.com/goatherdai/yaah/issues/1116)) ([a273c2f](https://github.com/goatherdai/yaah/commit/a273c2f569e145d2e94109dbd256becbd88a8764))
+
 ## [0.283.0](https://github.com/goatherdai/yaah/compare/v0.282.0...v0.283.0) (2026-12-20)
 
 
