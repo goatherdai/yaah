@@ -3,6 +3,7 @@ import type { ACPConfigOption } from "../types/acp";
 import type { MCPServerInfo, ProviderCredentialInfo } from "../types/settings";
 import type { WorkspaceInfo } from "../types/workspace";
 import { ConfigOptionItems } from "./ConfigOptionItems";
+import { ModelSelect } from "./ModelSelect";
 import { ProviderCredentials } from "./ProviderCredentials";
 
 const SHORTCUTS = [
@@ -76,21 +77,30 @@ export function SettingsPanel({
               <p className="text-slate-500">This session exposes no configuration options.</p>
             ) : (
               <div className="flex flex-wrap gap-3">
-                {configOptions.map((option) => (
-                  <label key={option.id} className="flex items-center gap-2 text-slate-300">
-                    <span>{option.name}</span>
-                    <Select.Root
-                      size="1"
-                      value={option.currentValue ?? ""}
+                {configOptions.map((option) =>
+                  option.id === "model" ? (
+                    <ModelSelect
+                      key={option.id}
+                      option={option}
                       onValueChange={(value) => onConfigChange(option.id, value)}
-                    >
-                      <Select.Trigger variant="surface" aria-label={option.name} placeholder="Not set" />
-                      <Select.Content position="popper">
-                        <ConfigOptionItems option={option} />
-                      </Select.Content>
-                    </Select.Root>
-                  </label>
-                ))}
+                      triggerVariant="surface"
+                    />
+                  ) : (
+                    <label key={option.id} className="flex items-center gap-2 text-slate-300">
+                      <span>{option.name}</span>
+                      <Select.Root
+                        size="1"
+                        value={option.currentValue ?? ""}
+                        onValueChange={(value) => onConfigChange(option.id, value)}
+                      >
+                        <Select.Trigger variant="surface" aria-label={option.name} placeholder="Not set" />
+                        <Select.Content position="popper">
+                          <ConfigOptionItems option={option} />
+                        </Select.Content>
+                      </Select.Root>
+                    </label>
+                  ),
+                )}
               </div>
             )}
           </section>

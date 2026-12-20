@@ -10,6 +10,7 @@ import {
 import { useActions, useConversation, useDraft } from "../state/workbench";
 import { ConfigOptionItems } from "./ConfigOptionItems";
 import { Icon } from "./Icon";
+import { ModelSelect } from "./ModelSelect";
 
 export function Composer() {
   const { conversation, busy } = useConversation();
@@ -152,6 +153,19 @@ export function Composer() {
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               {conversation.configOptions.map((option) => {
                 const current = (option.options ?? []).find((choice) => choice.value === option.currentValue);
+                if (option.id === "model") {
+                  return (
+                    <ModelSelect
+                      key={option.id}
+                      option={option}
+                      onValueChange={(value) => void changeConfig(option.id, value)}
+                      triggerClassName="h-5 gap-1 px-1.5 text-[10px] font-medium text-slate-400"
+                    >
+                      <span className="text-slate-600">{option.name}</span>{" "}
+                      <span>{current?.name ?? option.currentValue ?? "—"}</span>
+                    </ModelSelect>
+                  );
+                }
                 return (
                   <Select.Root
                     key={option.id}

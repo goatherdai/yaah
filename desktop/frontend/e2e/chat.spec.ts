@@ -214,12 +214,18 @@ test("loads a saved session, replays history, and switches config options", asyn
   );
   expect(configCall?.args).toEqual(["ws-old", "sess-old", "mode", "plan"]);
 
-  // The model picker groups its choices under provider headings; picking
-  // one still sends the full "<provider>/<model>" wire value.
-  await page.getByRole("combobox", { name: "Model" }).click();
-  await expect(page.getByRole("group", { name: "mistral" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "openrouter" })).toBeVisible();
-  await page.getByRole("option", { name: "Claude 3.5 Sonnet" }).click();
+  // The model picker is a popover with collapsible provider groups: the
+  // models indent under their provider heading, a heading collapses its
+  // group, and picking a model still sends the full wire value.
+  await page.getByRole("button", { name: "Model", exact: true }).click();
+  const picker = page.getByRole("dialog");
+  await expect(picker.getByRole("button", { name: /^mistral \d+$/ })).toBeVisible();
+  await expect(picker.getByRole("button", { name: /^openrouter \d+$/ })).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Mistral Large" })).toBeVisible();
+  await picker.getByRole("button", { name: /^openrouter \d+$/ }).click();
+  await expect(picker.getByRole("button", { name: "Claude 3.5 Sonnet" })).toHaveCount(0);
+  await picker.getByRole("button", { name: /^openrouter \d+$/ }).click();
+  await picker.getByRole("button", { name: "Claude 3.5 Sonnet" }).click();
   const modelCall = await page.evaluate(() =>
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SetConfigOption" && c.args[2] === "model"),
   );

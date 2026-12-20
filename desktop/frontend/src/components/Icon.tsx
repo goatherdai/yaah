@@ -2,6 +2,8 @@ import type { SVGProps } from "react";
 import {
   Activity,
   Archive,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Command,
@@ -31,6 +33,8 @@ import {
 export type IconName =
   | "archive"
   | "branch"
+  | "check"
+  | "chevron-down"
   | "chevron-left"
   | "chevron-right"
   | "close"
@@ -60,6 +64,8 @@ const icons: Record<IconName, LucideIcon> = {
   branch: GitBranch,
   "chevron-left": ChevronLeft,
   "chevron-right": ChevronRight,
+  "chevron-down": ChevronDown,
+  check: Check,
   close: X,
   command: Command,
   edit: SquarePen,
