@@ -1,0 +1,11 @@
+{
+  "id": "yaah-iflw",
+  "title": "Sub-agent worktree HOME is redirected (.yaah-scratch/home), hiding the Playwright browser cache",
+  "description": "Found running desktop/frontend e2e via tester/developer sub-agents (Dec 2026).\n\nSub-agent shells get HOME=<worktree>/.yaah-scratch/home, so Playwright resolves browsers to <worktree>/.yaah-scratch/home/Library/Caches/ms-playwright, which is empty. All 22 e2e specs fail in 0ms with \"Executable doesn't exist at .../chromium_headless_shell-1259/chrome-headless-shell\" before any page loads.\n\nAttempted workaround: prefix the command with PLAYWRIGHT_BROWSERS_PATH=/Users/greg/Library/Caches/ms-playwright — refused by the shell guard (role_shell_allowlist matches the literal command; a leading VAR=value makes it unmatchable unless that whole literal is allowlisted).\n\nOptions: (a) bootstrap symlinks the host ms-playwright cache into the redirected HOME's Library/Caches; (b) the guard strips leading VAR=value assignments before matching allowlist entries; (c) allowlist entries can declare env. Workaround today: orchestrator runs e2e in its own tree.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-20T18:21:46.712795000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-20T18:21:46.712795000Z"
+}
