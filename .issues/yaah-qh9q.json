@@ -1,11 +1,11 @@
 {
   "id": "yaah-qh9q",
   "title": "Remove the MCP tool-serving service",
-  "description": "ACP has replaced yaah's agent-facing MCP service. Remove , the deprecated  alias, the stdio/HTTP MCP tool server, and their user/developer documentation and tests. Retain the MCP client and external MCP server wiring used by ACP session ; this is a server-only removal. Direct MCP tool calls could bypass agent-loop approvals, so the serving surface should not remain as a second execution path. Work is isolated on  from origin/main; the provider circuit-breaker and command-gate WIP remain parked in the agent-hardening worktree.",
+  "description": "ACP has replaced yaah agent-facing MCP service. Remove yaah mcp serve, the deprecated yaah serve alias, the stdio/HTTP MCP tool server, and their user/developer documentation and tests. Retain the MCP client and external MCP server wiring used by ACP session mcpServers; this is a server-only removal. Direct MCP tool calls could bypass agent-loop approvals, so the serving surface should not remain as a second execution path. Work is isolated on vibe/remove-mcp-service from origin/main; the provider circuit-breaker and command-gate WIP remain parked in the agent-hardening worktree.",
   "status": "open",
   "priority": 2,
   "issue_type": "task",
   "created_at": "2026-12-21T21:07:21.315700676Z",
   "created_by": "greg",
-  "updated_at": "2026-12-21T21:07:21.315700676Z"
+  "updated_at": "2026-12-21T21:07:28.610172557Z"
 }
