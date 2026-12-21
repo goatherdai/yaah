@@ -613,6 +613,49 @@ providers:
 	}
 }
 
+// TestResolve_preservesMaxInflight pins the same wiring gap as
+// TestResolve_preservesSupportsCacheControl for the in-flight cap:
+// Resolve builds a fresh Provider, so a field it forgets is silently zero
+// at the client and the cap never applies.
+func TestResolve_preservesMaxInflight(t *testing.T) {
+	if got := Resolve(Provider{APIKey: "k"}).MaxInflight; got != 0 {
+		t.Errorf("max_inflight must default to 0 (uncapped), got %d", got)
+	}
+	if got := Resolve(Provider{MaxInflight: 4, APIKey: "k"}).MaxInflight; got != 4 {
+		t.Errorf("Resolve dropped max_inflight: got %d, want 4", got)
+	}
+}
+
+// TestLoad_maxInflightParses pins the YAML key itself: a wrong tag would
+// leave every provider uncapped and the 429 fan-out unfixed.
+func TestLoad_maxInflightParses(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("YAAH_HOME", tmp)
+	content := `
+providers:
+  open:
+    base_url: https://example.com
+    api_key: k
+  capped:
+    base_url: https://example.com
+    api_key: k
+    max_inflight: 4
+`
+	if err := os.WriteFile(filepath.Join(tmp, "config.yaml"), []byte(content), 0o644); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if got := cfg.Providers["open"].MaxInflight; got != 0 {
+		t.Errorf("omitting max_inflight must leave the provider uncapped, got %d", got)
+	}
+	if got := cfg.Providers["capped"].MaxInflight; got != 4 {
+		t.Errorf("max_inflight: 4 did not reach the provider, got %d", got)
+	}
+}
+
 // TestLoad_compactionModelParses pins the yaah-v378.4 rename: the key lives
 // under agents.default and must land in Defaults.CompactionModel.
 func TestLoad_compactionModelParses(t *testing.T) {

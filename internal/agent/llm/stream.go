@@ -43,15 +43,14 @@ func (c *Client) runStream(ctx context.Context, sp StreamProvider, req types.Cha
 	}
 
 	start := time.Now()
-	chunks, errs := sp.SendStream(ctx, req)
-
-	// Beat while waiting for the first chunk: nothing drives the
-	// chunk-based heartbeat yet, so a slow provider queue or model load
-	// would starve the stuck-child watchdog (yaah-1ep). Stopped once the
-	// first chunk arrives — from there, per-chunk liveness takes over so
-	// a genuinely stalled stream is still detectable.
+	// Beat while waiting for the first chunk — including any wait for an
+	// in-flight slot inside SendStream (provider max_inflight): a queued
+	// request is as silent as a slow time-to-first-token, and the stuck-child
+	// watchdog must not cancel a healthy queued sub-agent (yaah-1ep).
 	stopWaitHB := c.startWaitHeartbeat(ctx)
 	defer stopWaitHB()
+
+	chunks, errs := sp.SendStream(ctx, req)
 
 	var content strings.Builder
 	var reasoning strings.Builder

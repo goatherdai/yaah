@@ -3,7 +3,10 @@
 // taxonomy mirroring hermes-agent's error_classifier.py.
 package errorclassify
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // ErrorReason identifies the category of a provider failure.
 type ErrorReason int
@@ -101,6 +104,12 @@ type ClassifiedError struct {
 	ShouldStripReasoning     bool // strip ReasoningContent from all assistant messages and retry
 	ShouldDropResponseFormat bool // provider rejects response_format — drop it and retry
 	ShouldAbort              bool // surface error to user immediately (no fallback)
+
+	// RetryAfter is the provider's own requested wait, parsed from the
+	// Retry-After response header when the error carries one. The retry
+	// ladder waits at least this long before replaying a rate-limited
+	// request (yaah-mwfn.4). Zero means the provider said nothing.
+	RetryAfter time.Duration
 
 	Message string // human-readable classification summary (for logs)
 }

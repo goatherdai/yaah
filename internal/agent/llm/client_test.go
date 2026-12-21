@@ -513,3 +513,71 @@ func TestCall_swapWithoutTrimmableHistoryKeepsTheSwapDiagnosis(t *testing.T) {
 		t.Fatalf("config advice must not be given after a swap, got: %s", err.Error())
 	}
 }
+
+// retryAfterStatusError is a provider error carrying an HTTP status and a
+// raw Retry-After header value, exercising the ladder's Retry-After honor
+// without importing providers.
+type retryAfterStatusError struct {
+	status int
+	header string
+}
+
+func (e *retryAfterStatusError) Error() string            { return "rate limit exceeded" }
+func (e *retryAfterStatusError) HTTPStatus() int          { return e.status }
+func (e *retryAfterStatusError) ProviderCode() string     { return "" }
+func (e *retryAfterStatusError) RetryAfterHeader() string { return e.header }
+
+// retryAfterProvider fails every call with a 429 carrying the given
+// Retry-After header value.
+type retryAfterProvider struct {
+	calls  int
+	header string
+}
+
+func (p *retryAfterProvider) Send(ctx context.Context, req types.ChatRequest) (*types.ChatResponse, error) {
+	p.calls++
+	return nil, &retryAfterStatusError{status: 429, header: p.header}
+}
+
+// TestCall_honorsRetryAfter pins yaah-mwfn.4: when a rate-limited attempt
+// carries a Retry-After header, the ladder waits at least that long
+// instead of the (shorter) exponential step; without a header the
+// exponential step is unchanged.
+func TestCall_honorsRetryAfter(t *testing.T) {
+	run := func(t *testing.T, header string) (time.Duration, int) {
+		t.Helper()
+		p := &retryAfterProvider{header: header}
+		c := &Client{
+			Provider:     p,
+			Model:        "test-model",
+			MaxRetries:   1,
+			RetryBackoff: time.Millisecond,
+		}
+		start := time.Now()
+		_, err := c.Call(context.Background(), types.ChatRequest{Model: "test-model"})
+		elapsed := time.Since(start)
+		if err == nil {
+			t.Fatal("expected the rate-limit error to surface after retries")
+		}
+		return elapsed, p.calls
+	}
+
+	t.Run("provider wait honored over the exponential step", func(t *testing.T) {
+		elapsed, calls := run(t, "1")
+		if calls != 2 {
+			t.Fatalf("calls = %d, want 2 (initial + one retry)", calls)
+		}
+		if elapsed < 900*time.Millisecond {
+			t.Fatalf("elapsed = %v, want >= ~1s: the Retry-After wait was not honored", elapsed)
+		}
+	})
+	t.Run("no header keeps the exponential step", func(t *testing.T) {
+		elapsed, calls := run(t, "")
+		if calls != 2 {
+			t.Fatalf("calls = %d, want 2", calls)
+		}
+		if elapsed > 500*time.Millisecond {
+			t.Fatalf("elapsed = %v, want well under 1s without a Retry-After header", elapsed)
+		}
+	})
+}

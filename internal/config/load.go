@@ -47,6 +47,13 @@ type Provider struct {
 	// this field raises that starting point for reasoning-heavy models.
 	MaxTokens int `yaml:"max_tokens,omitempty"`
 
+	// MaxInflight caps concurrent in-flight chat requests per credential
+	// (base_url + api_key) across every client instance in the process, so
+	// a sub-agent fan-out on one key stays under the provider's concurrency
+	// limit (ZAI answers 429 [1302] when it is exceeded). Zero (the
+	// default) leaves requests uncapped — the historical behavior.
+	MaxInflight int `yaml:"max_inflight,omitempty"`
+
 	// OAuth fields (used when auth: oauth).
 	OAuthClientID string `yaml:"oauth_client_id,omitempty"`
 	OAuthScope    string `yaml:"oauth_scope,omitempty"`
@@ -792,6 +799,7 @@ func Resolve(p Provider) Provider {
 		TimeoutSeconds:  p.TimeoutSeconds,
 		Headers:         p.Headers,
 		MaxTokens:       p.MaxTokens,
+		MaxInflight:     p.MaxInflight,
 		ReasoningReplay: p.ReasoningReplay,
 
 		SupportsCacheControl: p.SupportsCacheControl,

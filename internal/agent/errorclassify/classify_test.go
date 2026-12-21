@@ -3,8 +3,10 @@ package errorclassify
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestClassify(t *testing.T) {
@@ -40,10 +42,10 @@ func TestClassify(t *testing.T) {
 			want: ReasonBilling, wantHint: "rotate",
 		},
 		{
-			name: "billing — quota exceeded (status 429 → rate_limit)",
+			name: "quota exhausted — 429 with explicit markers fails fast (yaah-mwfn.4; reverses the 57b0a53e pin by owner decision)",
 			err:  errors.New("You have exceeded your current quota"),
 			meta: ErrorMeta{StatusCode: 429},
-			want: ReasonRateLimit, wantHint: "rotate",
+			want: ReasonBilling, wantHint: "rotate",
 		},
 		{
 			name: "rate limit — 429",
@@ -610,6 +612,100 @@ func TestClassify_unsupportedFieldPhrasings(t *testing.T) {
 			c := Classify(errors.New(msg), ErrorMeta{StatusCode: 400, NumMessages: 2})
 			if !c.ShouldStripReasoning {
 				t.Errorf("ShouldStripReasoning = false for %q (reason=%v)", msg, c.Reason)
+			}
+		})
+	}
+}
+
+// retryAfterError is a structured provider error carrying an HTTP status
+// and a raw Retry-After header value, exercising errorclassify's
+// consumer-side interfaces without importing providers.
+type retryAfterError struct {
+	status int
+	header string
+	msg    string
+}
+
+func (e *retryAfterError) Error() string            { return e.msg }
+func (e *retryAfterError) HTTPStatus() int          { return e.status }
+func (e *retryAfterError) ProviderCode() string     { return "" }
+func (e *retryAfterError) RetryAfterHeader() string { return e.header }
+
+// TestClassify_retryAfter pins yaah-mwfn.4: a rate-limit classification
+// honors the provider's own Retry-After wait (delta-seconds or HTTP-date,
+// clamped to maxRetryAfterWait), and no other classification does.
+func TestClassify_retryAfter(t *testing.T) {
+	now := time.Now()
+	tests := []struct {
+		name        string
+		err         error
+		meta        ErrorMeta
+		wantReason  ErrorReason
+		wantRA      time.Duration
+		raTolerance time.Duration
+	}{
+		{"delta-seconds honored", &retryAfterError{status: 429, header: "30", msg: "rate limit"}, ErrorMeta{}, ReasonRateLimit, 30 * time.Second, 0},
+		{"http-date honored", &retryAfterError{status: 429, header: now.Add(20 * time.Second).UTC().Format(http.TimeFormat), msg: "rate limit"}, ErrorMeta{}, ReasonRateLimit, 20 * time.Second, 5 * time.Second},
+		{"clamped to the cap", &retryAfterError{status: 429, header: "3600", msg: "rate limit"}, ErrorMeta{}, ReasonRateLimit, maxRetryAfterWait, 0},
+		{"negative ignored", &retryAfterError{status: 429, header: "-5", msg: "rate limit"}, ErrorMeta{}, ReasonRateLimit, 0, 0},
+		{"unparseable ignored", &retryAfterError{status: 429, header: "soon", msg: "rate limit"}, ErrorMeta{}, ReasonRateLimit, 0, 0},
+		{"absent header", &retryAfterError{status: 429, msg: "rate limit"}, ErrorMeta{}, ReasonRateLimit, 0, 0},
+		{"non-rate-limit reason ignores the header", &retryAfterError{status: 401, header: "30", msg: "unauthorized"}, ErrorMeta{}, ReasonAuth, 0, 0},
+		{"wrapped error still parsed", fmt.Errorf("call failed: %w", &retryAfterError{status: 429, header: "10", msg: "rate limit"}), ErrorMeta{}, ReasonRateLimit, 10 * time.Second, 0},
+		{"plain error without the interface", errors.New("rate limit exceeded"), ErrorMeta{StatusCode: 429}, ReasonRateLimit, 0, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := Classify(tt.err, tt.meta)
+			if c.Reason != tt.wantReason {
+				t.Errorf("Reason = %v, want %v", c.Reason, tt.wantReason)
+			}
+			if tt.raTolerance == 0 {
+				if c.RetryAfter != tt.wantRA {
+					t.Errorf("RetryAfter = %v, want %v", c.RetryAfter, tt.wantRA)
+				}
+			} else if d := c.RetryAfter - tt.wantRA; d < -tt.raTolerance || d > tt.raTolerance {
+				t.Errorf("RetryAfter = %v, want %v +/- %v", c.RetryAfter, tt.wantRA, tt.raTolerance)
+			}
+		})
+	}
+}
+
+// TestClassify_quotaExhausted429FailFast pins yaah-mwfn.4 (owner decision
+// reversing the 57b0a53e pin): a 429 whose body carries explicit
+// balance/billing/credit exhaustion markers and no transient phrasing is
+// NOT retried — replaying the identical request against an exhausted key
+// only burns wall clock and quota, the same fail-fast philosophy 401/403
+// follow (yaah-gkll.1). Transient phrasing explicitly excludes
+// exhaustion, and a bare 429 or Google-style "quota exceeded" with no
+// explicit markers stays a rate limit.
+func TestClassify_quotaExhausted429FailFast(t *testing.T) {
+	tests := []struct {
+		name       string
+		msg        string
+		wantReason ErrorReason
+		wantRetry  bool
+	}{
+		{"insufficient balance", "Insufficient balance, please top up", ReasonBilling, false},
+		{"exceeded current quota", "You have exceeded your current quota", ReasonBilling, false},
+		{"payment required text", "payment required: add a payment method", ReasonBilling, false},
+		{"transient phrasing excludes exhaustion", "You have exceeded your current quota, please retry after 60s", ReasonRateLimit, true},
+		{"rpm window is transient", "Rate limit reached for requests per minute (RPM)", ReasonRateLimit, true},
+		{"concurrency window is transient", "too many concurrent requests", ReasonRateLimit, true},
+		{"google-style quota exceeded stays rate limit", "quota exceeded", ReasonRateLimit, true},
+		{"bare 429 stays rate limit", "too many requests", ReasonRateLimit, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := Classify(errors.New(tt.msg), ErrorMeta{StatusCode: 429})
+			if c.Reason != tt.wantReason {
+				t.Errorf("Reason = %v, want %v", c.Reason, tt.wantReason)
+			}
+			if c.Retryable != tt.wantRetry {
+				t.Errorf("Retryable = %v, want %v", c.Retryable, tt.wantRetry)
+			}
+			if !c.ShouldRotateCred {
+				t.Error("rotation must stay armed for the one recovery that can work")
 			}
 		})
 	}

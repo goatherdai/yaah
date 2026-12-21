@@ -49,6 +49,18 @@ type OpenAIClient struct {
 	// capability is opt-in per provider (config `supports_cache_control`)
 	// rather than implied by agents.default.prompt_caching.
 	SupportsCacheControl bool
+
+	// MaxInflight caps concurrent in-flight requests per credential (base
+	// URL + API key) across every client instance in the process, so a
+	// sub-agent fan-out on one key cannot exceed the provider's
+	// concurrency limit (ZAI 429 [1302]). Zero (the default) leaves
+	// requests uncapped — the historical behavior. Set from config
+	// `max_inflight` in newOpenAICompatProvider.
+	MaxInflight int
+
+	// Inflight is the registry the cap is enforced against; nil uses the
+	// process-wide default. Tests inject an isolated registry.
+	Inflight *InflightRegistry
 }
 
 // NewOpenAIClient creates a new client targeting baseURL (e.g. "https://api.openai.com").
@@ -132,6 +144,12 @@ func (c *OpenAIClient) OutputTokenCeiling(req types.ChatRequest) int {
 
 // Send posts a ChatRequest to the provider and returns the parsed ChatResponse.
 func (c *OpenAIClient) Send(ctx context.Context, req types.ChatRequest) (*types.ChatResponse, error) {
+	release, err := acquireInflight(ctx, c.Inflight, c.baseURL, c.apiKey, c.MaxInflight)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
 	c.applyDefaultMaxTokens(&req)
 	wireReq, err := lowerRequest(req, c.lowerOptions(req.Model))
 	if err != nil {
@@ -172,6 +190,7 @@ func (c *OpenAIClient) Send(ctx context.Context, req types.ChatRequest) (*types.
 			roles = append(roles, m.Role)
 		}
 		return nil, newAPIError(resp.StatusCode, respBody).
+			withRetryAfter(resp.Header).
 			withRequestDetail(len(req.Messages), strings.Join(roles, ","), req.Model)
 	}
 

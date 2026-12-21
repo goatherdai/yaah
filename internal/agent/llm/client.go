@@ -523,6 +523,13 @@ func (c *Client) Call(ctx context.Context, req types.ChatRequest) (CallResult, e
 				backoff = time.Second
 			}
 			backoff *= time.Duration(1 << attempt)
+			// Honor the provider's Retry-After when it asks for longer
+			// than the exponential step: a per-minute rate window cannot
+			// be waited out with a one-second step, and replaying inside
+			// the window only burns quota (yaah-mwfn.4).
+			if classified.RetryAfter > backoff {
+				backoff = classified.RetryAfter
+			}
 			stopHB := c.startWaitHeartbeat(ctx)
 			select {
 			case <-time.After(backoff):
