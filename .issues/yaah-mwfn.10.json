@@ -1,0 +1,20 @@
+{
+  "id": "yaah-mwfn.10",
+  "title": "hardening P4: sub-agent hand-back contract + secret redaction at the report boundary",
+  "description": "Design notes section 6. Sub-agent envelopes carry stop_reason and recovery.recommended but no dead-ends / next-step fields.\n\nAdd a code-owned hand-back section to the worker role contract (what was tried and ruled out, the next step, the files changed) - code-owned so a prompt override cannot remove it. Run a secret-redaction battery (PEM private keys, auth headers, bearer/basic tokens, JWTs, known key prefixes; command-aware --password / -u / --cookie masking only when the governing command is curl/wget/http/xh) at the hand-back boundary, before the report is retained or paged. Directly improves continue/fork re-runs and the orchestrator's own decisions.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "created_at": "2026-12-21T17:26:14.786696779Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-21T17:26:14.786696779Z",
+  "labels": ["hardening"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-21T17:26:14.786696779Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-mwfn",
+      "type": "parent"
+    }
+  ]
+}
