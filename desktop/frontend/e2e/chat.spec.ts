@@ -221,6 +221,40 @@ test("aligns the send action with the composer's right edge", async ({ page }) =
   expect(rightInset).toBeLessThan(14);
 });
 
+test("activity indicator stays aligned with the composer as side panes toggle", async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  await page.addInitScript(() => {
+    localStorage.setItem("yaah-panel-layout-v3", JSON.stringify({ "ws-old": { activePanel: "info", width: 400 } }));
+  });
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+  });
+  await page.getByTitle("Chat A").click();
+  await page.getByLabel("Prompt").fill("hello");
+  await page.getByLabel("Prompt").press("Enter");
+  await expect(page.getByTestId("agent-activity-label")).toBeVisible();
+
+  const expectAligned = async (state: string) => {
+    const composer = await page.getByTestId("composer").boundingBox();
+    const activity = await page.getByTestId("agent-activity-content").boundingBox();
+    expect(composer, state).not.toBeNull();
+    expect(activity, state).not.toBeNull();
+    expect(activity!.x, `${state}: activity column x`).toBeCloseTo(composer!.x, 0);
+    expect(activity!.width, `${state}: activity column width`).toBeCloseTo(composer!.width, 0);
+  };
+
+  await expectAligned("both panes open");
+  await page.getByLabel("Close info pane").click();
+  await expectAligned("right pane closed");
+  await page.getByLabel("Hide sessions sidebar").click();
+  await expectAligned("both panes closed");
+  await page.getByLabel("Show sessions sidebar").click();
+  await page.getByLabel("Open info pane").click();
+  await page.getByLabel("Hide sessions sidebar").click();
+  await expectAligned("left pane closed");
+});
+
 test("loads a saved session, replays history, and switches config options", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],

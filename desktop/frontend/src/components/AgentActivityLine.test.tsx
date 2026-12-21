@@ -31,5 +31,7 @@ describe("AgentActivityLine", () => {
     render(<AgentActivityLine />);
     expect(screen.getByRole("status").textContent).toBe("Thinking…");
     expect(screen.getByTestId("agent-activity").textContent).toBe("Thinking…");
+    expect(screen.getByTestId("agent-activity-content").className).toContain("max-w-4xl");
+    expect(screen.getByTestId("agent-activity-content").className).toContain("mx-auto");
   });
 });
