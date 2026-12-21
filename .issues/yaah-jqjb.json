@@ -1,0 +1,11 @@
+{
+  "id": "yaah-jqjb",
+  "title": "persistence cursor drift re-persists assistant turns and duplicates tool_use ids",
+  "description": "SessionPersister tracks msgIdx as a DB row cursor, but loop.go's end-of-iteration catch-up loop indexes the in-memory messages slice with it: `for i := l.Persister.MsgIdx(); i < len(messages); i++ { Persist(messages[i]) }`. Any in-memory message that has no persisted row at the matching position leaves msgIdx behind len(messages): middleware-injected steers/followups/loopdetect/evidence-guard messages appended to step.Messages, resume-injected notices (restoreSession's continuation notice and 'Previous execution was interrupted' system message), or a skipped duplicate tool result (HasToolResult guard does not advance the cursor). The catch-up loop then re-persists already-stored messages at fresh indices. Tool results are hidden by the HasToolResult guard, but assistant messages have no duplicate guard, so assistant tool-call turns get written twice (e.g. sess-1797888346888141000 idx 286/288 and 291/293; sess-1797564017587735000 idx 68/71, 72/74, 75/77, 87/89, 109/111). Each duplicate row shifts DB/in-memory alignment by one, so the drift cancels after N duplicates. Those duplicate assistant rows with unanswered duplicate tool_use ids are what brick Anthropic-wire replay; the replay-side repair is being fixed separately in PR (repairOrphans). Fix direction: persist appended messages by identity/seen-set (or persist middleware/resume injections where they are appended) so a slice index is never used as a DB cursor; add a regression test with an unpersisted injected message + tool turn asserting no duplicate assistant row.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-21T23:57:54.680437000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-21T23:57:54.680437000Z"
+}
