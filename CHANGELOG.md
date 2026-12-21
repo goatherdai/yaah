@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.288.0](https://github.com/goatherdai/yaah/compare/v0.287.0...v0.288.0) (2026-12-21)
+
+
+### Features
+
+* **desktop:** add activity line and multipage settings ([#1127](https://github.com/goatherdai/yaah/issues/1127)) ([24703cc](https://github.com/goatherdai/yaah/commit/24703cc6bf066f67b34ab20a97afd5afd3f171f9))
+
 ## [0.287.0](https://github.com/goatherdai/yaah/compare/v0.286.0...v0.287.0) (2026-12-21)
 
 
