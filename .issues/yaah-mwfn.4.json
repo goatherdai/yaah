@@ -8,7 +8,7 @@
   "assignee": "greg",
   "created_at": "2026-12-21T17:26:14.153303575Z",
   "created_by": "greg",
-  "updated_at": "2026-12-21T18:34:23.208392902Z",
+  "updated_at": "2026-12-21T18:44:14.918275356Z",
   "started_at": "2026-12-21T18:34:23.208392902Z",
   "labels": ["hardening","provider"],
   "dependencies": [
@@ -17,6 +17,14 @@
       "created_by": "greg",
       "depends_on_id": "yaah-mwfn",
       "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "349d9362-b643-4eb4-b183-f57dd93e0ef6",
+      "author": "greg",
+      "text": "Implemented on vibe/agent-hardening (same worktree as .3); code uncommitted pending review. Both halves done, owner decision recorded below.\n\nHALF 1 — Retry-After honoring (additive, no behavior reversal):\n- providers.APIError gains RetryAfter (raw header) + withRetryAfter chain; captured at both OpenAI-compatible call sites (providers.go Send, stream.go SendStream) and in anthropicAPIError from the SDK's raw Response — so ZAI's Anthropic-compatible 429s carry it too.\n- errorclassify parses it via a consumer-side retryAfterer interface (mirroring statusCoder): delta-seconds or HTTP-date, clamped to maxRetryAfterWait = 60s (long enough for per-minute windows, bounded so an absurd header cannot stall a run). webfetch keeps its own tighter bound — same header, different policy, noted in code.\n- ClassifiedError.RetryAfter; llm.Client.Call waits max(exponential backoff, RetryAfter) before replaying a rate-limited request. No header → zero behavior change.\n\nHALF 2 — quota-exhausted vs transient discrimination on 429 (OWNER DECISION, reversing the 57b0a53e pin):\n- Rule: 429 + explicit balance/billing/credit markers (existing billingPatterns) + NO transient phrasing (hasTransientSignal / rateLimitPatterns) → ReasonBilling, ShouldRotateCred, Retryable=false, message \"quota exhausted (429) — rotate now, no retry\". Transient phrasing (rpm/tpm, \"rate limit\", \"too many requests\", concurrency windows) explicitly excludes exhaustion; bare 429 and Google-style \"quota exhausted\" with no explicit markers stay rate-limit. Reuses the existing pattern catalogs; no new enum value.\n- Ladder effect: with a fallback → immediate swap, no backoff; without → surfaces immediately instead of backoff-retrying a doomed key (same fail-fast philosophy as 401/403 in yaah-gkll.1).\n- The pinned table entry \"billing — quota exceeded (status 429 → rate_limit)\" was updated to the new expectation with the reversal documented in its name; TestClassify_priority survives unchanged (its message carries transient phrasing, so the exclusion keeps it rate_limit). New TestClassify_quotaExhausted429FailFast pins 8 cases (3 exhaustion, 5 transient/bare).\n\nVerification: 14 new tests across errorclassify/providers/llm (Retry-After parsing table incl. clamp/HTTP-date/wrapped/non-rate-limit; header capture on both provider paths incl. SDK-response case; ladder elapsed-time test with control; discrimination table). gofmt, go vet, staticcheck v0.8.2 clean; full go test ./... exit 0 (105 packages, no FAIL).\n\nLeft in_progress pending commit, same as .3 — closing this unblocks .5 (circuit breaker).",
+      "created_at": "2026-12-21T18:44:14.918275210Z"
     }
   ]
 }
