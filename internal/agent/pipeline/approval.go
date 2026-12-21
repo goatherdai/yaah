@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -120,8 +121,22 @@ func (m *ApprovalMiddleware) PostModel(ctx context.Context, msg *types.Message, 
 			return stripDecision{reason: "error: " + decision.StripReason(name)}
 		case GateAsk:
 			// Ask is the only verdict the prompt can change: a rule, a posture,
-			// or the MCP policy asked, and the answer decides.
-			if m.approve != nil && m.approve(ctx, tc.ID, name, args) {
+			// the MCP policy, or an uncertain command asked, and the answer
+			// decides. Human-only asks carry that fact through the existing
+			// callback context so ACP can disable every persistent/auto allow.
+			askCtx := ctx
+			if decision.HumanOnly {
+				askCtx = toolcontract.WithHumanOnly(askCtx, true)
+			}
+			// ConsentArgs is display-only: restart approvals must show the
+			// stored command, while the grant below still records tc's
+			// original raw arguments for exact replay protection.
+			approveArgs := args
+			if decision.HumanOnly && decision.ConsentArgs != "" {
+				approveArgs = decision.ConsentArgs
+			}
+			if m.approve != nil && m.approve(askCtx, tc.ID, name, approveArgs) {
+				step.recordApproved(tc)
 				return stripDecision{keep: true}
 			}
 			return stripDecision{reason: fmt.Sprintf("error: tool %q was denied by user", name)}

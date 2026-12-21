@@ -54,12 +54,15 @@ func TestSchemaCoversFrontmatter(t *testing.T) {
 }
 
 // TestSchemaPermissionsVocabulary pins that the schema's effect enum is
-// exactly the permissions package's vocabulary (allow, deny, ask):
+// exactly the permissions package's vocabulary (allow, allow_prefix, deny, ask):
 // the schema describing a rule language the engine rejects is the same
 // drift this file exists to prevent, one level down.
 func TestSchemaPermissionsVocabulary(t *testing.T) {
 	var doc struct {
 		Defs struct {
+			BareEffect struct {
+				Enum []string `json:"enum"`
+			} `json:"bareEffect"`
 			Effect struct {
 				Enum []string `json:"enum"`
 			} `json:"effect"`
@@ -70,13 +73,20 @@ func TestSchemaPermissionsVocabulary(t *testing.T) {
 	}
 	got := append([]string(nil), doc.Defs.Effect.Enum...)
 	sort.Strings(got)
-	// Derived from the permissions package rather than hand-listed: a
-	// fourth effect added there must reach this schema, not silently leave
-	// it describing a rule language the engine no longer accepts.
-	want := []string{string(permissions.Allow), string(permissions.Ask), string(permissions.Deny)}
+	// Derived from the permissions package rather than hand-listed: another
+	// effect added there must reach this schema, not silently leave it
+	// describing a rule language the engine no longer accepts.
+	want := []string{string(permissions.Allow), string(permissions.AllowPrefix), string(permissions.Ask), string(permissions.Deny)}
 	sort.Strings(want)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("SchemaJSON effect enum = %v, want %v", got, want)
+	}
+	gotBare := append([]string(nil), doc.Defs.BareEffect.Enum...)
+	sort.Strings(gotBare)
+	wantBare := []string{string(permissions.Allow), string(permissions.Ask), string(permissions.Deny)}
+	sort.Strings(wantBare)
+	if !reflect.DeepEqual(gotBare, wantBare) {
+		t.Errorf("SchemaJSON bare effect enum = %v, want %v", gotBare, wantBare)
 	}
 }
 

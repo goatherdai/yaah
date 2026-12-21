@@ -12,6 +12,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/observability"
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -191,6 +192,9 @@ func (l *Loop) executeToolPhase(turnCtx context.Context, iter int, msg types.Mes
 	}
 	(*step).SynthesizedResults = nil
 
+	// Approval evidence is consumed once, with this batch. Each call goroutine
+	// receives only the grant matching its raw id, name, and arguments.
+	turnCtx = toolcontract.WithCallGrants(turnCtx, (*step).TakeApprovedCalls())
 	toolResults := l.executeAndCollect(turnCtx, calls, messages)
 	(*step).Messages = *messages
 

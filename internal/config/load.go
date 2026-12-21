@@ -180,8 +180,9 @@ type Defaults struct {
 	Tools []string `yaml:"tools"`
 
 	// Permissions is the global permission ruleset (parity W5): ordered
-	// per-tool allow/deny/ask rules over a resource glob, evaluated
-	// last-match-wins. It applies to every agent; a session persona's
+	// per-tool allow/allow_prefix/deny/ask rules, evaluated last-match-wins.
+	// Resources are globs except for bash allow_prefix literal command
+	// prefixes. It applies to every agent; a session persona's
 	// own rules are appended after it, so the persona wins on overlap.
 	// Parsed by the permissions package — an unknown effect fails the
 	// config load (config-level floors are hard-validated, unlike role

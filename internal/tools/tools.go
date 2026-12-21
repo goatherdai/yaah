@@ -167,6 +167,12 @@ type Tool = toolcontract.Tool
 // implement this interface.
 type DangerClassifier = toolcontract.DangerClassifier
 
+// CommandAssessor is the optional shell-command assessment contract shared
+// with authorization. CommandAssessment is its neutral verdict type.
+type CommandAssessor = toolcontract.CommandAssessor
+type CommandAssessment = toolcontract.CommandAssessment
+type CommandAssessmentProvider = toolcontract.CommandAssessmentProvider
+
 // --- Tool Registry ---
 
 // Registry holds all available tools and dispatches by name.

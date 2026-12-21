@@ -1,9 +1,13 @@
 package tools
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/goatherdai/yaah/internal/commandgate"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 )
 
 // The dangerous-command gate shared by the shell-running tools: `bash`, and
@@ -17,25 +21,31 @@ import (
 // and a substring scan cannot tell a verb from its data. That refused read-only
 // work for the vocabulary inside a quoted argument — `grep -rn 'halt'` and
 // `git commit -m "... halt ..."` — which pushed callers into writing the text to
-// a file and passing it by reference (bead yaah-0lx8). So the gate now
-// classifies the line first: it splits it into the segments of a pipeline or
-// chain, takes each segment's executing verb, and asks whether that invocation
-// only reads. A read-only invocation's arguments are data and are not scanned;
-// every other segment is scanned exactly as before.
+// a file and passing it by reference (bead yaah-0lx8). The structural classifier
+// below therefore splits a line into pipeline/chain segments, takes each
+// segment's executing verb, and exempts only an invocation it positively
+// recognizes as read-only. A read-only invocation's arguments are data and are
+// not scanned; every other segment is scanned exactly as before.
 //
-// The classifier is deliberately one-sided. It exempts only an invocation it
-// positively recognizes as read-only, and anything it cannot account for —
-// command substitution, process substitution, backticks, an unterminated quote,
-// a leading `(`, a verb it does not know — falls back to scanning the whole
-// line, which is precisely the previous behaviour. A classification failure can
-// therefore only keep a denial, never create an escape from one.
+// The combined assessment adds commandgate.Analyze, a real Bash AST walk. It
+// returns Allow, Ask, or Deny: certain structural rules and AST matches deny,
+// uncertainty asks with a HumanOnly stamp, and a raw-fallback false positive is
+// dropped only when the AST is confident and match-free AND every literal call
+// positively reclassifies as data-only under the legacy rules. In particular,
+// grouping cannot turn an argument-executing verb such as ssh or docker exec
+// into an allow merely because its dangerous argument is quoted. The legacy
+// classifier remains deliberately one-sided — anything it cannot account for
+// falls back to scanning the whole line — so its established refusals and
+// diagnostics remain available to the compatibility wrapper and the combined
+// decision.
 //
 // Three rules keep the exemption honest, each added after review found an escape
 // through it (yaah-0lx8 review round 1). An exemption covers ONE segment, so a
 // segment whose verb is an interpreter or a wrapper withdraws every other
 // segment's exemption and the raw whole line is scanned instead: `echo 'rm -rf
 // /' | sh` runs the echo's argument as a command. An interpreter fed by a pipe
-// with no script of its own (`cat notes.txt | bash`) is refused outright,
+// with no script of its own (`cat notes.txt | bash`) is refused by the
+// compatibility path and asks for a human decision in the combined assessment,
 // because its input IS the program and nothing in the line can show otherwise.
 // A read-only verb counts as read-only only while its own flags keep it so —
 // sort's --compress-program and -o, tree's -o, git's -c and --output, sed's
@@ -45,37 +55,35 @@ import (
 // write a disk with no shell redirect for checkRedirects to see), which is also
 // the rule that covers a line the tokenizer cannot classify at all.
 //
-// Known residual (deliberately out of scope here): a here-document body is not
-// modelled, so prose inside `cat > f <<'EOF' ... EOF` is still scanned as a
-// command line. Supporting it means proving the consuming verb is inert before
-// skipping the body (`sh <<EOF` must stay scanned), which is more parser than
-// this gate needs; it is status quo, not a regression.
+// Here-document bodies are not walked as shell commands. The legacy tokenizer
+// can still scan their prose in the compatibility path; the combined AST can
+// clear an inert literal consumer when the rest of the line is confident, while
+// an interpreter or script source that would consume the body degrades to Ask.
 
-// dangerousPatterns is a coarse deny-list of obviously destructive shell
-// patterns. Patterns are matched case-insensitively as substrings, so every
-// entry must be written in lower case (a mixed-case entry can never fire —
-// see TestDangerousPatternsAreLowercase).
-var dangerousPatterns = []string{
-	"rm -rf /", "rm -rf ~", "rm -rf .",
-	"shutdown", "reboot", "halt",
-	"mkfs", "mkswap",
-	"dd if=", ":(){ :|:& };:",
-	"chmod 777 /", "chmod -r 777 /", "chown -r",
-	"remove-item -recurse -force c:\\",
-	"format-volume", "stop-computer", "restart-computer",
-	"clear-disk", "initialize-disk",
-}
+// dangerousPatterns is the shared coarse deny-list. The AST analyzer owns the
+// list so command-position matching and the legacy structural scanner cannot
+// drift; scanners that still compare substrings require lower-case entries.
+var dangerousPatterns = commandgate.DenyPatterns()
 
 // powerVerbs are the deny-list entries that name a POWERED-DOWN system, not a
 // destructive pattern: "shutdown", "reboot", "halt". In a classified segment
-// they are anchored to command position (see powerVerbAtCommandPosition)
-// because as substrings they refused harmless prose — a go test -run selector
+// they are anchored to command position by the legacy direct/systemctl check
+// and the AST's normalized wrapper walk because as substrings they refused
+// harmless prose — a go test -run selector
 // or an issue title quoting the verb (yaah-186x). The whole-line callers keep
 // the substring form: the fail-closed fallback for an unclassifiable line, the
 // PowerShell scan, and the interpreter scan for code verbs (sh -c, xargs, env)
 // still match them anywhere, so `sh -c "shutdown"` and `xargs shutdown` stay
 // refused.
-var powerVerbs = map[string]bool{"shutdown": true, "reboot": true, "halt": true}
+var powerVerbs = func() map[string]bool {
+	out := make(map[string]bool)
+	for _, pattern := range dangerousPatterns {
+		if commandgate.PowerVerb(pattern) {
+			out[pattern] = true
+		}
+	}
+	return out
+}()
 
 // segmentDenyPatterns is the deny list a classified segment scans, minus the
 // power verbs: those are checked at command position instead of as substrings,
@@ -129,57 +137,40 @@ func scanDenyList(text string, patterns []string) (string, bool) {
 	return "", false
 }
 
-// wrapperVerbs invoke another command as an argument, so a power verb among
-// their positional words is a command position, not prose. Interpreter-style
-// wrappers (env, xargs, eval, exec) are code verbs and keep the whole-line
-// scan; these are the plain ones.
+// wrapperVerbs are frames whose arguments contain another command. The AST
+// analyzer strips each wrapper's flags and recurses into that command; the
+// legacy scanner must not guess command positions from positional indexes
+// because wrapper flag arities differ and wrapped arguments are often data.
 var wrapperVerbs = map[string]bool{
 	"sudo": true, "doas": true, "nohup": true, "timeout": true,
 	"setsid": true, "nice": true, "stdbuf": true, "su": true,
 }
 
-// powerVerbAtCommandPosition reports the power verb a segment's command
-// position carries: the executing verb itself, the action word of a systemctl
-// invocation (systemctl --no-wall reboot), or an exact positional word of a
-// wrapper (sudo shutdown, nohup shutdown, timeout 10 reboot, sudo systemctl
-// halt). Those are the only positions where the verb actually executes;
-// anywhere else — a go test -run selector, an issue title quoted in a create
-// command, a file named shutdown.log — it is prose and must not refuse the
-// line (yaah-186x). Words are compared whole, so "shutdown.log" and
-// "TestRunShutdown" are not the verb; the substring form survives only in the
-// whole-line scans (unclassifiable fallback, PowerShell, interpreter
-// arguments), which run before this anchored check.
+// powerVerbAtCommandPosition reports the direct executing verb or a systemctl
+// action (systemctl --no-wall reboot). Wrapper command positions come from the
+// normalized AST commands instead. This legacy check does not claim that every
+// other position is inert: argument-executing programs such as ssh and docker
+// exec are handled by assessPowerArguments, while known data invocations keep
+// their prose exemption (yaah-186x). Words are compared whole, so shutdown.log
+// and TestRunShutdown are not the verb; the substring form survives only in the
+// whole-line compatibility scans (PowerShell and interpreter arguments).
 func powerVerbAtCommandPosition(verb string, args []string) (string, bool) {
 	lower := strings.ToLower(verb)
 	if powerVerbs[lower] {
 		return lower, true
 	}
-	words := make([]string, 0, len(args))
+	if lower != "systemctl" {
+		return "", false
+	}
 	for _, arg := range args {
 		word := strings.ToLower(arg)
 		if strings.HasPrefix(word, "-") || isEnvAssignment(word) {
 			continue
 		}
-		words = append(words, word)
-	}
-	switch {
-	case lower == "systemctl":
-		if len(words) > 0 && powerVerbs[words[0]] {
-			return words[0], true
+		if powerVerbs[word] {
+			return word, true
 		}
-	case wrapperVerbs[lower]:
-		// The command a wrapper runs is its first or second positional word —
-		// second, because timeout takes a duration first. A verb any deeper
-		// is the wrapped command's own argument (timeout 5 grep reboot: the
-		// verb is grep's pattern, not the command).
-		for i := 0; i < len(words) && i < 2; i++ {
-			if powerVerbs[words[i]] {
-				return words[i], true
-			}
-			if words[i] == "systemctl" && i+1 < len(words) && powerVerbs[words[i+1]] {
-				return words[i+1], true
-			}
-		}
+		break // only the action word is a command position
 	}
 	return "", false
 }
@@ -194,66 +185,203 @@ func isDangerous(cmd string) bool {
 }
 
 // shellDenial explains a refusal: which pattern or structural rule fired, on
-// which verb, in which segment. Naming them is the difference between a refusal
-// the caller can act on and a wall.
-type shellDenial struct {
-	Pattern string // deny-list pattern that matched, when one did
-	Rule    string // structural rule that fired, when one did
-	Verb    string // executing verb of the offending segment
-	Segment string // offending segment, clipped for display
-}
-
-// String renders the denial for an error message.
-func (d shellDenial) String() string {
-	var b strings.Builder
-	if d.Pattern != "" {
-		fmt.Fprintf(&b, "pattern %q", d.Pattern)
-	}
-	if d.Rule != "" {
-		if b.Len() > 0 {
-			b.WriteString(", ")
-		}
-		b.WriteString(d.Rule)
-	}
-	if b.Len() == 0 {
-		b.WriteString("deny-list match")
-	}
-	if d.Verb != "" {
-		fmt.Fprintf(&b, " on verb %q", d.Verb)
-	}
-	if d.Segment != "" {
-		fmt.Fprintf(&b, " in segment %q", d.Segment)
-	}
-	return b.String()
-}
+// which verb, in which segment. The neutral alias lets the tool and agent
+// authorization layers share both the diagnostic and the tri-state assessment.
+type shellDenial = commandgate.Denial
 
 // clipSegment bounds a segment for display in a refusal.
 func clipSegment(seg string) string {
 	return truncateCmd(strings.TrimSpace(seg), 80)
 }
 
-// denyShellCommand is the gate: it reports whether the shell line must be
-// refused, and why. Both shell-running tools go through it.
-func denyShellCommand(cmd string) (shellDenial, bool) {
+// legacyDenyShellCommand preserves the established structural classifier and
+// its diagnostics. The third result reports whether its hand-rolled segmenter
+// classified the line; the AST assessment uses that bit only to distinguish a
+// classified refusal from the old raw fallback.
+func legacyDenyShellCommand(cmd string) (shellDenial, bool, bool) {
 	segs, ok := splitShellSegments(cmd)
 	if !ok {
 		// Unclassifiable line: fail closed with the old substring scan, plus the
 		// device rule, which grouping would otherwise hide — `{ echo hi >
 		// /dev/sda; }` tokenizes as nothing at all.
 		if pattern, bad := scanDenyPatterns(cmd); bad {
+			return shellDenial{Pattern: pattern}, true, false
+		}
+		if device, bad := unsafeDeviceInLine(cmd); bad {
+			return shellDenial{Rule: fmt.Sprintf("device path %q", device)}, true, false
+		}
+		return shellDenial{}, false, false
+	}
+	if denial, bad := checkCodeVerbs(cmd, segs); bad {
+		return denial, true, true
+	}
+	for _, seg := range segs {
+		if denial, bad := classifySegment(seg); bad {
+			return denial, true, true
+		}
+	}
+	return shellDenial{}, false, true
+}
+
+// assessShellCommand folds the AST analysis and the established structural
+// classifier into one decision. Every certain structural, AST, legacy, and
+// raw-fallback deny is evaluated before any ask. Raw-fallback refusals clear
+// only through positive data-only reclassification; power-shaped arguments use
+// the shared direct/wrapper-recursed assessor so grouping cannot change their
+// verdict and unknown executors cannot silently inherit a prose exemption.
+func assessShellCommand(cmd string) commandgate.Assessment {
+	analysis := commandgate.Analyze(cmd)
+	legacy, refused, segmented := legacyDenyShellCommand(cmd)
+	pipedInterpreter := refused && strings.HasPrefix(legacy.Rule, "data piped into interpreter")
+
+	// Every certain deny is evaluated before any ask. An ambiguous power verb
+	// in an early command must not hide a destructive pattern in a later one.
+	if refused && legacy.Rule != "" && !pipedInterpreter {
+		return commandgate.Assessment{Verdict: commandgate.Deny, Denial: legacy, HumanOnly: true}
+	}
+	if match, ok := analysis.PreferredMatch(); ok {
+		return commandgate.Assessment{Verdict: commandgate.Deny, Denial: match, HumanOnly: true}
+	}
+	if refused && segmented && !pipedInterpreter {
+		return commandgate.Assessment{Verdict: commandgate.Deny, Denial: legacy, HumanOnly: true}
+	}
+
+	fallback := commandgate.Assessment{Verdict: commandgate.Allow}
+	if refused && !segmented {
+		fallback = assessRawFallback(cmd, legacy)
+		if fallback.Verdict == commandgate.Deny {
+			return fallback
+		}
+	}
+	powerAsk := assessPowerArguments(analysis)
+
+	switch {
+	case pipedInterpreter:
+		return commandgate.Assessment{Verdict: commandgate.Ask, Denial: legacy, HumanOnly: true}
+	case len(analysis.Uncertain) > 0:
+		return commandgate.Assessment{Verdict: commandgate.Ask, Denial: analysis.Uncertain[0], HumanOnly: true}
+	case fallback.Verdict == commandgate.Ask:
+		return fallback
+	case powerAsk != nil:
+		return *powerAsk
+	default:
+		return commandgate.Assessment{Verdict: commandgate.Allow}
+	}
+}
+
+// assessRawFallback reclassifies a legacy raw-fallback refusal call by call.
+// LiteralCallSources preserves quoting and rejects substitutions, redirects,
+// and assignments, so this second classification cannot flatten data into
+// executable syntax. Positive data-only calls clear non-power refusals;
+// certain argument-carried patterns deny; an unclassifiable call asks. Power
+// verbs are deferred to assessPowerArguments, which owns their data/execution
+// semantics across direct and wrapped forms. A certain deny in any call wins
+// over uncertainty in another.
+func assessRawFallback(cmd string, legacy commandgate.Denial) commandgate.Assessment {
+	sources, ok := commandgate.LiteralCallSources(cmd)
+	if !ok {
+		return commandgate.Assessment{Verdict: commandgate.Ask, Denial: legacy, HumanOnly: true}
+	}
+	var uncertain *commandgate.Assessment
+	for _, source := range sources {
+		assessment := assessLiteralSource(source)
+		switch assessment.Verdict {
+		case commandgate.Deny:
+			return assessment
+		case commandgate.Ask:
+			if uncertain == nil {
+				assessmentCopy := assessment
+				uncertain = &assessmentCopy
+			}
+		}
+	}
+	if uncertain != nil {
+		return *uncertain
+	}
+	return commandgate.Assessment{Verdict: commandgate.Allow}
+}
+
+func assessLiteralSource(source string) commandgate.Assessment {
+	legacy, refused, segmented := legacyDenyShellCommand(source)
+	if refused {
+		verdict := commandgate.Ask
+		if segmented {
+			verdict = commandgate.Deny
+		}
+		return commandgate.Assessment{Verdict: verdict, Denial: legacy, HumanOnly: true}
+	}
+	if !segmented {
+		return commandgate.Assessment{Verdict: commandgate.Ask, Denial: commandgate.Denial{Rule: "literal call is not structurally classifiable", Segment: clipSegment(source)}, HumanOnly: true}
+	}
+	segs, ok := splitShellSegments(source)
+	if !ok {
+		return commandgate.Assessment{Verdict: commandgate.Ask, Denial: commandgate.Denial{Rule: "literal call is not structurally classifiable", Segment: clipSegment(source)}, HumanOnly: true}
+	}
+	for _, seg := range segs {
+		pattern, bad := scanDenyPatterns(seg.raw)
+		if !bad {
+			continue
+		}
+		// Power-argument semantics are assessed once, across direct and
+		// wrapper-recursed AST commands, by assessPowerArguments.
+		if commandgate.PowerVerb(pattern) {
+			continue
+		}
+		verbIdx := segmentVerb(seg.toks)
+		if verbIdx < 0 {
+			return commandgate.Assessment{Verdict: commandgate.Deny, Denial: commandgate.Denial{Pattern: pattern, Segment: clipSegment(seg.raw)}, HumanOnly: true}
+		}
+		verb := seg.toks[verbIdx].text
+		args := wordTexts(seg.toks[verbIdx+1:])
+		if classify, known := readOnlyInvocations[verb]; known && classify(args) {
+			continue
+		}
+		// Message values are the other established data exemption. Redact
+		// them before checking the raw pattern so `git commit -m "halt"`
+		// remains inert without extending that exemption to unknown verbs.
+		redacted := redactMessageArgs(seg, verb, seg.toks[verbIdx+1:])
+		if _, bad := scanDenyPatterns(redacted); !bad {
+			continue
+		}
+		denial := commandgate.Denial{Pattern: pattern, Verb: verb, Segment: clipSegment(seg.raw)}
+		denial.Rule = "deny pattern in an argument that may execute"
+		return commandgate.Assessment{Verdict: commandgate.Deny, Denial: denial, HumanOnly: true}
+	}
+	return commandgate.Assessment{Verdict: commandgate.Allow}
+}
+
+// shellCommandGrantPresent reports whether this exact raw tool call carries
+// the human approval dispatch normalized for it. Tool execution calls this
+// only for an uncertain command; a certain deny never becomes approvable.
+func shellCommandGrantPresent(ctx context.Context, toolName, args string) bool {
+	return toolcontract.ApprovedCallMatches(ctx, toolcontract.ToolCallIDFromContext(ctx), toolName, args)
+}
+
+// commandArgumentAsk fails closed when a command-running call's payload cannot
+// be decoded well enough to know what would execute.
+func commandArgumentAsk(rule string) commandgate.Assessment {
+	return commandgate.Assessment{Verdict: commandgate.Ask, Denial: commandgate.Denial{Rule: rule}, HumanOnly: true}
+}
+
+// denyShellCommand is the compatibility entry point for the original
+// refuse-only callers and regression tables. New execution and authorization
+// paths consume assessShellCommand directly so they can distinguish Ask from
+// Allow. For an ask, the compatibility wrapper preserves the old raw-scan
+// outcome instead of pretending the tri-state result did not exist.
+func denyShellCommand(cmd string) (shellDenial, bool) {
+	assessment := assessShellCommand(cmd)
+	if assessment.Verdict == commandgate.Deny {
+		return assessment.Denial, true
+	}
+	if assessment.Verdict == commandgate.Ask {
+		if strings.HasPrefix(assessment.Denial.Rule, "data piped into interpreter") {
+			return assessment.Denial, true
+		}
+		if pattern, bad := scanDenyPatterns(cmd); bad {
 			return shellDenial{Pattern: pattern}, true
 		}
 		if device, bad := unsafeDeviceInLine(cmd); bad {
 			return shellDenial{Rule: fmt.Sprintf("device path %q", device)}, true
-		}
-		return shellDenial{}, false
-	}
-	if denial, bad := checkCodeVerbs(cmd, segs); bad {
-		return denial, true
-	}
-	for _, seg := range segs {
-		if denial, bad := classifySegment(seg); bad {
-			return denial, true
 		}
 	}
 	return shellDenial{}, false
@@ -619,9 +747,10 @@ func classifySegment(seg shellSegment) (shellDenial, bool) {
 		// never commands, so the deny-list does not apply to them.
 		return shellDenial{}, false
 	}
-	// Power verbs are refused at command position only: the verb itself, the
-	// command a privilege wrapper invokes, or a systemctl action. A power verb
-	// in any other position is prose, not an execution (yaah-186x).
+	// The legacy classifier refuses power verbs at direct command position or
+	// as a systemctl action. Normalized wrapper commands are checked by the AST;
+	// any other position is not an execution for this legacy check, and the
+	// shared power-argument assessment separately decides whether it may execute.
 	if v, bad := powerVerbAtCommandPosition(verb, args); bad {
 		return shellDenial{Pattern: v, Verb: verb, Segment: clipSegment(seg.raw)}, true
 	}
@@ -905,29 +1034,10 @@ func forcePushToProtectedRef(verb string, args []string) (string, bool) {
 	return "", false
 }
 
-// gitGlobalValueFlags are the git options that consume the next argument, so the
-// subcommand scan skips over their value instead of reading it as the
-// subcommand.
-var gitGlobalValueFlags = map[string]bool{
-	"-C": true, "-c": true, "--git-dir": true, "--work-tree": true,
-	"--namespace": true, "--exec-path": true,
-}
-
-// gitSubcommand returns a git invocation's subcommand and the arguments after
-// it.
+// gitSubcommand delegates to the shared commandgate scan so legacy
+// classification and AST code-flag analysis identify the same subcommand.
 func gitSubcommand(args []string) (string, []string, bool) {
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if gitGlobalValueFlags[arg] {
-			i++
-			continue
-		}
-		if strings.HasPrefix(arg, "-") {
-			continue
-		}
-		return arg, args[i+1:], true
-	}
-	return "", nil, false
+	return commandgate.GitSubcommand(args)
 }
 
 // gitBranchListFlags are the branch options that mutate rather than list.
@@ -967,7 +1077,8 @@ var gitRiskySubFlags = map[string]bool{
 
 // gitReadOnly reports whether a git invocation only reads. Mutating subcommands
 // fall through to false and are scanned; their message arguments are blanked
-// separately (messageArgs).
+// separately (messageArgs). Fetch is deliberately not positive data-only:
+// remote-ext repository arguments and --upload-pack can select a program.
 func gitReadOnly(args []string) bool {
 	sub, rest, ok := gitSubcommand(args)
 	if !ok {
@@ -989,7 +1100,7 @@ func gitReadOnly(args []string) bool {
 	case "status", "diff", "log", "show", "rev-parse", "rev-list", "ls-files",
 		"ls-tree", "describe", "blame", "annotate", "shortlog", "show-ref",
 		"cat-file", "name-rev", "grep", "reflog", "whatchanged", "help",
-		"version", "fetch", "check-ignore", "check-attr", "count-objects",
+		"version", "check-ignore", "check-attr", "count-objects",
 		"verify-commit", "verify-tag", "merge-base", "for-each-ref":
 		return true
 	case "branch":
@@ -1008,49 +1119,120 @@ func gitReadOnly(args []string) bool {
 	return false
 }
 
-// sedReadOnly reports whether sed only prints. `sed -i` edits in place, a script
-// that writes a file (`w`, `W`), runs a command (`e`) or reads a file into the
-// pattern space (`r`, `R`) does the same work a program would, and a script held
-// in a file this gate does not read cannot be cleared at all — every one of them
-// stays gated, so the whole invocation is scanned like any other segment.
-func sedReadOnly(args []string) bool {
+// literalSedScripts extracts the literal scripts from a sed invocation. It
+// consumes option values in the same pass that finds positional scripts, so a
+// line-width value cannot be mistaken for the script. Script files and unknown
+// options fail closed; in-place editing is accepted only when the caller says
+// it does not change the property being classified.
+func literalSedScripts(args []string, allowInPlace bool) ([]string, bool) {
 	var scripts []string
 	explicit := false
+	parseOptions := true
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
-		switch {
-		case arg == "--in-place" || strings.HasPrefix(arg, "--in-place="):
-			return false
-		case len(arg) > 1 && arg[0] == '-' && arg[1] != '-' && strings.ContainsRune(arg, 'i'):
-			return false
-		case strings.HasPrefix(arg, "-f") || strings.HasPrefix(arg, "--file"):
-			// The script lives in a file: an unread script is not a read.
-			return false
-		case arg == "-e" || arg == "--expression":
-			if i+1 < len(args) {
-				scripts = append(scripts, args[i+1])
+		if !parseOptions {
+			if !explicit {
+				scripts = append(scripts, arg)
 				explicit = true
-				i++
 			}
-		case strings.HasPrefix(arg, "--expression="):
-			scripts = append(scripts, strings.TrimPrefix(arg, "--expression="))
+			continue
+		}
+		if arg == "--" {
+			parseOptions = false
+			continue
+		}
+		if strings.HasPrefix(arg, "--") {
+			switch {
+			case arg == "--in-place" || strings.HasPrefix(arg, "--in-place="):
+				if !allowInPlace {
+					return nil, false
+				}
+			case arg == "--file" || strings.HasPrefix(arg, "--file="):
+				return nil, false
+			case arg == "--expression":
+				if i+1 >= len(args) {
+					return nil, false
+				}
+				i++
+				scripts = append(scripts, args[i])
+				explicit = true
+			case strings.HasPrefix(arg, "--expression="):
+				scripts = append(scripts, strings.TrimPrefix(arg, "--expression="))
+				explicit = true
+			case arg == "--line-length":
+				if i+1 >= len(args) {
+					return nil, false
+				}
+				i++
+			case strings.HasPrefix(arg, "--line-length="):
+				// The attached width is not a script.
+			case arg == "--quiet" || arg == "--silent" || arg == "--debug" ||
+				arg == "--follow-symlinks" || arg == "--posix" ||
+				arg == "--regexp-extended" || arg == "--separate" ||
+				arg == "--sandbox" || arg == "--unbuffered" ||
+				arg == "--null-data" || arg == "--help" || arg == "--version":
+				// These options take no separate value.
+			default:
+				return nil, false
+			}
+			continue
+		}
+		if len(arg) > 1 && arg[0] == '-' {
+		shortOptions:
+			for j := 1; j < len(arg); j++ {
+				switch arg[j] {
+				case 'n', 'E', 'r', 's', 'u', 'z':
+					continue
+				case 'i':
+					if !allowInPlace {
+						return nil, false
+					}
+					// Any remainder is the optional attached backup suffix.
+					break shortOptions
+				case 'e':
+					script := arg[j+1:]
+					if script == "" {
+						i++
+						if i >= len(args) {
+							return nil, false
+						}
+						script = args[i]
+					}
+					scripts = append(scripts, script)
+					explicit = true
+					break shortOptions
+				case 'f':
+					return nil, false
+				case 'l':
+					if j+1 == len(arg) {
+						i++
+						if i >= len(args) {
+							return nil, false
+						}
+					}
+					// Any remainder is the attached width.
+					break shortOptions
+				default:
+					return nil, false
+				}
+			}
+			continue
+		}
+		if !explicit {
+			scripts = append(scripts, arg)
 			explicit = true
-		case strings.HasPrefix(arg, "-e") && len(arg) > 2:
-			scripts = append(scripts, arg[2:])
-			explicit = true
-		case arg == "-l" || arg == "--line-length":
-			i++ // its value is a width, not a script
 		}
 	}
-	if !explicit {
-		// Without -e the first positional argument is the script.
-		for _, arg := range args {
-			if strings.HasPrefix(arg, "-") && arg != "-" {
-				continue
-			}
-			scripts = append(scripts, arg)
-			break
-		}
+	return scripts, true
+}
+
+// sedReadOnly reports whether sed only prints. In-place editing, script files,
+// unknown options, and scripts that write a file, read one into the pattern
+// space, or run a command stay gated.
+func sedReadOnly(args []string) bool {
+	scripts, ok := literalSedScripts(args, false)
+	if !ok {
+		return false
 	}
 	for _, script := range scripts {
 		if sedScriptRunsCode(script) {

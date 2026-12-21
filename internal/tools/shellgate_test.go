@@ -304,14 +304,14 @@ func TestDenyShellCommand_ReviewRoundOneEscapes(t *testing.T) {
 	}
 }
 
-// TestDenyShellCommand_PowerVerbProseIsAllowed pins yaah-186x: the power verbs
-// (shutdown, reboot, halt) refuse only at command position — the verb itself, a
-// systemctl action, or an exact positional word of a wrapper. As substrings of
-// an ordinary command's arguments they are prose, and prose must not block a
-// legitimate call: a go test -run selector containing the verb, an issue title
-// quoting it in a create command, a sed script replacing the word, a file
-// named after it. The substring form survives in the whole-line scans only
-// (unclassifiable fallback, PowerShell, interpreter arguments), which
+// TestDenyShellCommand_PowerVerbProseIsAllowed pins the known-data side of
+// yaah-186x: power verbs in test selectors, issue titles, sed replacement
+// scripts, filenames, and a wrapped read-only command's arguments are data and
+// must not block a legitimate call. Direct, systemctl, and normalized wrapped
+// command positions still refuse; unknown argument executors use the tri-state
+// assessment instead of inheriting this table's exemption. The substring form
+// survives in whole-line compatibility scans (unclassifiable fallback,
+// PowerShell, interpreter arguments), which
 // TestDenyShellCommand_UnclassifiableFailsClosed and the interpreter rows of
 // the refusal table still pin.
 func TestDenyShellCommand_PowerVerbProseIsAllowed(t *testing.T) {

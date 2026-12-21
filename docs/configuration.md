@@ -585,14 +585,51 @@ agents:
       webfetch: deny
 ```
 
-Each key is a tool name; its value is either a bare effect (every call of
-that tool) or a map of glob → effect. Rules keep their source order and the
-**last matching rule wins**, so put specific rules after catch-alls. Globs
-match the resource the call acts on: the **command string** for `bash`/
-`powershell`, the **target path or URL** for everything else (`filePath`,
-`path`, `to`, or `url` — whichever the tool carries), tool-name-only when
-the call has no target. `*` and `**` cross directory separators; regex
-metacharacters are literal.
+Each key is a tool name; its value is either a bare `allow`/`deny`/`ask`
+effect (every call of that tool) or a map of resource → effect. Rules keep
+their source order and the **last matching rule wins**, so put specific rules
+after catch-alls. Resources are globs except for the bash-only `allow_prefix`
+effect described below. Globs match the resource the call acts on: the
+**command string** for `bash`/`powershell`, the **target path or URL** for
+everything else (`filePath`, `path`, `to`, or `url` — whichever the tool
+carries), tool-name-only when the call has no target. `*` and `**` cross
+directory separators; regex metacharacters are literal.
+
+For a strict Bash allowlist, use `allow_prefix` on resource entries and put the
+catch-all deny first:
+
+```yaml
+agents:
+  default:
+    permissions:
+      bash:
+        "*": deny
+        "git status": allow_prefix
+        "git diff*": allow_prefix
+        "'git' 'log'": allow_prefix
+```
+
+`allow_prefix` parses both the resource and call as Bash and returns an ordinary
+`allow` only when the complete call is one literal simple command with the
+exact prefix words. An unqualified verb prefix matches the call verb's basename
+(`git` also matches `/usr/bin/git`); a prefix containing a slash pins the exact
+command path (`/usr/bin/git` does not match a PATH-resolved `git`). Chains,
+pipelines, redirections, background/negated statements, assignments,
+substitutions, compound commands, interpreters, and known wrappers do not match,
+so they cannot inherit the allow and the earlier catch-all still denies them.
+Quoted words and escaped spaces are parsed as shell words, not split on whitespace.
+One unescaped trailing `*` is accepted and removed as a compatibility marker;
+it is not a partial-word glob (`git stat*` does not mean `git status`). Other
+glob syntax has no special meaning. Existing `allow` resources remain raw
+string globs and are unchanged.
+
+The effect requires a non-empty resource and is valid only for `bash`; bare
+`bash: allow_prefix` and `allow_prefix` on any other tool fail loading. It does
+not pre-approve a dangerous call, override read-only mode, or clear a
+command-gate uncertainty ask. `background_process` start/restart is not covered
+by this ruleset effect because restart's stored command lives in the process
+manager; those calls retain their independent command-gate checks. See
+[command-gate.md](./command-gate.md#strict-allow_prefix-configuration).
 
 > **Renamed tool — update your permission and tool lists.** The single-scope
 > control tool was renamed from `supervisor` to `scope_ops`; permission
@@ -616,10 +653,11 @@ Things the rules deliberately do **not** do:
 - `allow` does **not** pre-approve a dangerous call. It only overrides an
   earlier rule of the same ruleset; a dangerous call still goes through the
   `approval` posture, and in `read-only` mode it stays withheld.
-- `bash` deny rules are prefix globs on the **raw command string** —
-  advisory, not a security boundary. `"git push*": deny` does not catch
-  `git -C . push` or a quoted/variable-obfuscated command; use the mode
-  axis or the tool belt when you need a hard boundary.
+- Ordinary `bash` `allow`/`deny` rules are globs on the **raw command
+  string** — advisory, not a security boundary. `"git push*": deny` does not
+  catch `git -C . push` or a quoted/variable-obfuscated command. `allow_prefix`
+  is deliberately stricter about execution shape, but it still does not replace
+  the mode axis, tool belt, containment, or command-gate deny/ask checks.
 - `ask` routes through the approval prompt of the running surface (REPL,
   TUI, web, ACP). If the `approval` middleware is disabled, an `ask` rule
   degrades to allow; `deny` rules are enforced regardless. A **sub-agent
@@ -631,8 +669,9 @@ Things the rules deliberately do **not** do:
   value; primary-only roles are exempt, since a persona's session has a
   prompt).
 
-An unknown effect (`allo` instead of `allow`) fails the config load or the
-role file's parse — a typo never silently widens or narrows.
+An unknown effect (`allo` instead of `allow`) or an invalid `allow_prefix`
+scope (a non-bash tool, or a missing resource prefix) fails the config load or
+the role file's parse — a typo never silently widens or narrows.
 
 **Sub-agents (delegate inheritance).** A `deny` rule on a file-mutating
 tool (`write`, `edit`, `append`, `delete`, `patch`, `move`/`move_tree`,
@@ -677,6 +716,18 @@ re-asking. The consult is a rule like any other — a config `deny` or
 `allow` naming the same tool and resource still wins, and the consult is
 only read in the ask branch, so it can never override a `deny`. A config
 `ask`, by contrast, is exactly what a saved row is there to lift.
+
+Human-only command-gate asks and every background-process restart ask never
+consult these saved rows. An uncertain shell command asks even under
+`approval: allow`, and ACP offers only once-only choices for it; an always
+answer is neither remembered nor persisted. The prompt shows the full raw
+arguments. Every restart ask, including one with a clean stored command, shows
+that command in a display-only `stored_command` field while any exact-call
+grant remains bound to the original raw restart call. A clean restart does not
+itself add an ask under `approval: allow`. Unknown argument-executing forms
+such as `ssh buildhost shutdown` also ask rather than silently inheriting a
+prose exemption. See
+[command-gate.md](./command-gate.md#exact-human-only-approval).
 
 Credential-shaped targets are carved out on both sides: a persisted
 "always" never lifts an ask for a dotenv family file (`.env`,

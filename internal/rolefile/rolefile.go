@@ -96,8 +96,9 @@ type Frontmatter struct {
 	Model    string `yaml:"model,omitempty"`
 
 	// Permissions is the role's permission ruleset (parity W5): ordered
-	// per-tool allow/deny/ask rules over a resource glob, evaluated
-	// last-match-wins. The deny rules refine within the role's tool belt
+	// per-tool allow/allow_prefix/deny/ask rules, evaluated last-match-wins.
+	// Resources are globs except for bash allow_prefix literal command
+	// prefixes. The deny rules refine within the role's tool belt
 	// (they can never re-enable a tool the belt or the mode axis withholds);
 	// ask rules route through the session's approval pipeline. Parsed and
 	// validated by the permissions package; an unknown effect fails the

@@ -167,8 +167,9 @@ interpreters (`awk system()`, `python -c`, `node -e`) are not matched.
 
 **Design for yaah** — introduce `mvdan.cc/sh` (pure Go, permissive license) as
 a dependency and re-implement the deny-list as: parse → allow the exact-simple-
-command rule for future allow-listing; for the existing deny-list, walk every
-simple command rather than substring-scanning the raw line. Crucially, evaluate
+command rule for allow-listing (implemented as the bash `allow_prefix`
+permission effect); for the existing deny-list, walk every simple command
+rather than substring-scanning the raw line. Crucially, evaluate
 deny *patterns* against the token stream in *command position*, not against
 arbitrary argument text (a deny word appearing as a `grep` argument or a
 filename must not trip the rule). Add the "uncertain → ask, never allow" rule

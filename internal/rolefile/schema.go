@@ -131,10 +131,10 @@ const SchemaJSON = `{
     },
     "permissions": {
       "type": "object",
-      "description": "The role's permission ruleset: tool name to either a bare effect (every call of that tool) or a mapping of resource glob to effect. Rules keep source order and the last matching rule wins; deny refines within the tool belt (never re-enables a withheld tool), ask routes through the session's approval pipeline (and a headless dispatch denies it). JSON objects do not preserve mapping order — which is policy here — so validate order outside JSON tooling.",
+      "description": "The role's permission ruleset: tool name to either a bare allow/deny/ask effect (every call of that tool) or a mapping of resource to effect. Resources are globs except for bash allow_prefix, which takes a literal shell-word command prefix and matches only one simple command. Rules keep source order and the last matching rule wins; deny refines within the tool belt (never re-enables a withheld tool), ask routes through the session's approval pipeline (and a headless dispatch denies it). JSON objects do not preserve mapping order — which is policy here — so validate order outside JSON tooling.",
       "additionalProperties": {
         "oneOf": [
-          { "$ref": "#/$defs/effect" },
+          { "$ref": "#/$defs/bareEffect" },
           {
             "type": "object",
             "additionalProperties": { "$ref": "#/$defs/effect" }
@@ -161,10 +161,15 @@ const SchemaJSON = `{
     }
   },
   "$defs": {
-    "effect": {
+    "bareEffect": {
       "type": "string",
       "enum": ["allow", "deny", "ask"],
-      "description": "What a matching rule does to a tool call: allow proceeds (still subject to the mode-axis floor), deny strips the call, ask routes through the approval pipeline."
+      "description": "A tool-wide effect. allow_prefix requires a resource prefix and therefore is not valid in this bare form."
+    },
+    "effect": {
+      "type": "string",
+      "enum": ["allow", "allow_prefix", "deny", "ask"],
+      "description": "What a matching rule does to a tool call: allow proceeds (still subject to the mode-axis floor), allow_prefix is a bash-only literal command-prefix allow for one simple command, deny strips the call, ask routes through the approval pipeline."
     }
   }
 }

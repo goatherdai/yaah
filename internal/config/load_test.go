@@ -785,7 +785,7 @@ agents:
   default:
     permissions:
       edit: { "*": deny, "*.md": allow }
-      bash: { "git push*": ask }
+      bash: { "git push*": ask, "git diff": allow_prefix }
       webfetch: deny
 `
 	if err := os.WriteFile(filepath.Join(tmp, "config.yaml"), []byte(configContent), 0o644); err != nil {
@@ -796,14 +796,17 @@ agents:
 		t.Fatalf("Load() error: %v", err)
 	}
 	rules := cfg.Agent.Default.Permissions
-	if len(rules) != 4 {
-		t.Fatalf("parsed %d rules, want 4: %+v", len(rules), rules)
+	if len(rules) != 5 {
+		t.Fatalf("parsed %d rules, want 5: %+v", len(rules), rules)
 	}
 	if rules[0].Tool != "edit" || rules[0].Resource != "*" || rules[0].Effect != "deny" {
 		t.Errorf("rule 0 = %+v, want the * deny in source order", rules[0])
 	}
-	if rules[3].Tool != "webfetch" || rules[3].Effect != "deny" {
-		t.Errorf("rule 3 = %+v, want the bare webfetch deny", rules[3])
+	if rules[3].Tool != "bash" || rules[3].Resource != "git diff" || rules[3].Effect != "allow_prefix" {
+		t.Errorf("rule 3 = %+v, want the bash allow_prefix rule", rules[3])
+	}
+	if rules[4].Tool != "webfetch" || rules[4].Effect != "deny" {
+		t.Errorf("rule 4 = %+v, want the bare webfetch deny", rules[4])
 	}
 
 	t.Run("unknown effect fails the load", func(t *testing.T) {
@@ -815,6 +818,18 @@ agents:
 		}
 		if _, err := Load(); err == nil {
 			t.Error("unknown effect must fail the config load")
+		}
+	})
+
+	t.Run("allow_prefix outside bash fails the load", func(t *testing.T) {
+		bad := t.TempDir()
+		t.Setenv("YAAH_HOME", bad)
+		if err := os.WriteFile(filepath.Join(bad, "config.yaml"),
+			[]byte("agents:\n  default:\n    permissions:\n      edit: { \"*\": allow_prefix }\n"), 0o644); err != nil {
+			t.Fatalf("WriteFile: %v", err)
+		}
+		if _, err := Load(); err == nil {
+			t.Error("allow_prefix outside bash must fail the config load")
 		}
 	})
 }

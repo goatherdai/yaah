@@ -72,6 +72,16 @@ func (l *Loop) newDispatch(idx int, call types.ToolCall) *toolDispatch {
 	return d
 }
 
+// executionCallID returns the provider id, or the same dispatch fallback used
+// for the tool-execution context. Approval grants are normalized to this id
+// before the call goroutine starts.
+func (d *toolDispatch) executionCallID() string {
+	if d.call.ID != "" {
+		return d.call.ID
+	}
+	return fmt.Sprintf("t%d", d.toolID)
+}
+
 // run executes the call end-to-end and delivers the result on results.
 func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 	l := d.loop
@@ -128,7 +138,9 @@ func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 	// asks the same questions on the orchestrator, but it is absent from
 	// sub-agent loops, so dispatch stays the enforcement point for every
 	// terminal verdict.
-	allowed, refusal := l.admitTool(d.call.Function.Name, d.call.Function.Arguments)
+	callID := d.executionCallID()
+	granted := toolcontract.ApprovedCallMatches(ctx, callID, d.call.Function.Name, d.call.Function.Arguments)
+	allowed, refusal := l.admitToolGrant(d.call.Function.Name, d.call.Function.Arguments, granted)
 
 	runCtx := ctx
 	// Delegate inheritance (parity W5.7): foreground and background
@@ -156,10 +168,6 @@ func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 		}
 	}
 
-	callID := d.call.ID
-	if callID == "" {
-		callID = fmt.Sprintf("t%d", d.toolID)
-	}
 	runCtx = toolcontract.WithToolCallID(runCtx, callID)
 
 	if allowed && d.isDelegate && !d.isBackground {
