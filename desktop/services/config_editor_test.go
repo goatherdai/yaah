@@ -1896,6 +1896,77 @@ func TestConfigEditorPermissionsRoundtrip(t *testing.T) {
 	})
 }
 
+func TestConfigEditorAllowPrefixRoundtrip(t *testing.T) {
+	fixture := `providers:
+  deepseek:
+    name: DeepSeek
+    api: openai
+    base_url: https://api.deepseek.com/v1
+    api_key: provider-secret-key
+    max_inflight: 4
+agents:
+  default:
+    provider: deepseek
+    model: deepseek-v4-pro
+    permissions:
+      bash:
+        git diff: allow_prefix
+        git push*: ask
+`
+	dir := t.TempDir()
+	path, _ := writeConfigEditorFixtureWith(t, dir, fixture)
+	state, err := LoadConfigEditor(path)
+	if err != nil {
+		t.Fatalf("LoadConfigEditor: %v", err)
+	}
+	wantInitial := []ConfigEditorPermissionRule{
+		{Tool: "bash", Resource: "git diff", Effect: "allow_prefix"},
+		{Tool: "bash", Resource: "git push*", Effect: "ask"},
+	}
+	if !reflect.DeepEqual(state.Permissions, wantInitial) {
+		t.Fatalf("Permissions = %+v, want %+v", state.Permissions, wantInitial)
+	}
+
+	input := editorInputFromState(state)
+	input.Permissions[0].Resource = "git status"
+	if _, err := SaveConfigEditor(path, input); err != nil {
+		t.Fatalf("SaveConfigEditor allow_prefix: %v", err)
+	}
+	written, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read config: %v", err)
+	}
+	text := string(written)
+	for _, want := range []string{"git status: allow_prefix", "max_inflight: 4", "api_key: provider-secret-key"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("written config missing %q:\n%s", want, text)
+		}
+	}
+
+	reloaded, err := LoadConfigEditor(path)
+	if err != nil {
+		t.Fatalf("reload after allow_prefix save: %v", err)
+	}
+	wantUpdated := []ConfigEditorPermissionRule{
+		{Tool: "bash", Resource: "git status", Effect: "allow_prefix"},
+		{Tool: "bash", Resource: "git push*", Effect: "ask"},
+	}
+	if !reflect.DeepEqual(reloaded.Permissions, wantUpdated) {
+		t.Errorf("Permissions = %+v, want %+v", reloaded.Permissions, wantUpdated)
+	}
+	cfg, err := config.LoadFromBytes(written)
+	if err != nil {
+		t.Fatalf("LoadFromBytes written: %v", err)
+	}
+	rules := cfg.Agent.Default.Permissions
+	if effect, ok := rules.Match("bash", "git status --short"); !ok || effect != "allow" {
+		t.Errorf("bash git status --short = %v/%v, want allow", effect, ok)
+	}
+	if effect, ok := rules.Match("bash", "git status --short && shutdown"); ok {
+		t.Errorf("bash chained command matched %v, want no allow_prefix match", effect)
+	}
+}
+
 func TestConfigEditorSaveRejectsInvalidPermissions(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -1916,6 +1987,16 @@ func TestConfigEditorSaveRejectsInvalidPermissions(t *testing.T) {
 			name:    "empty effect",
 			rules:   []ConfigEditorPermissionRule{{Tool: "bash"}},
 			wantErr: "effect",
+		},
+		{
+			name:    "allow_prefix on another tool",
+			rules:   []ConfigEditorPermissionRule{{Tool: "edit", Resource: "*.md", Effect: "allow_prefix"}},
+			wantErr: "only for bash",
+		},
+		{
+			name:    "allow_prefix without a resource",
+			rules:   []ConfigEditorPermissionRule{{Tool: "bash", Effect: "allow_prefix"}},
+			wantErr: "resource is required",
 		},
 		{
 			name:    "empty tool",

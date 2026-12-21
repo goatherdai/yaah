@@ -62,11 +62,11 @@ export interface ConfigEditorProvider {
   models: ConfigEditorProviderModel[];
 }
 
-export type ConfigEditorPermissionEffect = "allow" | "deny" | "ask";
+export type ConfigEditorPermissionEffect = "allow" | "allow_prefix" | "deny" | "ask";
 
 export interface ConfigEditorPermission {
   tool: string;
-  /** Empty/omitted matches every invocation of the tool. */
+  /** Empty/omitted matches every invocation except for allow_prefix, which requires a bash command prefix. */
   resource?: string;
   effect: ConfigEditorPermissionEffect;
 }

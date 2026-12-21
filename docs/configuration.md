@@ -372,7 +372,7 @@ rather than retrying a request that cannot succeed.
 | `context_window` | 1048576 | Caps the model's resolved window. `0` = use the model's known window, not "disabled" |
 | `approval` | `ask` | `allow`, `ask`, or `deny` |
 | `mcp_approval` | `ask` | `allow`, `ask`, or `deny` for MCP-served tools |
-| `permissions` | — | Permission ruleset applied to every agent: ordered per-tool `allow`/`deny`/`ask` rules over a glob, evaluated last-match-wins. See [Permission rulesets](#permission-rulesets) |
+| `permissions` | — | Permission ruleset applied to every agent: ordered per-tool `allow`/`allow_prefix`/`deny`/`ask` rules, evaluated last-match-wins. Resources are globs except for bash `allow_prefix` literal command prefixes. See [Permission rulesets](#permission-rulesets) |
 | `mode` | `full` | The session mode axis default: `full` allows mutation, `read-only` withholds the mutating tools (the inspection set only). Independent of the persona — any agent can run in either mode — and switchable mid-session over ACP |
 | `tools` | curated orchestrator default | The main session's tool belt. Explicit list is narrow-only (intersected with the registry; refused entries are warned and skipped). Empty/omitted = curated general-purpose belt; `["*"]` or `["all"]` = full registry surface. The curated default carries the working core plus the spine directly, and the `toolbelt` loader for the rest: the file cluster and two rarely-used families are folded to mountable stubs (see [the lazy toolbelt](#the-lazy-toolbelt-toolbelt) below). Withheld outright by the curated default, mountable as the `file_ops` family, and also carried by the developer role (so `delegate` reaches them too): `append`, `bulk_files`, `checksum`, `copy`, `copy_tree`, `find`, `mkdir`, `move`, `move_tree`, `rmdir`, `tail`. Folded by the curated default, mountable as the `analysis` family (`calculate`, `json_query`, `file_info`, `diff`, `bisect`) and the `net` family (`http`, `webfetch`): name them in this list to keep them always on. See `cmd/yaah/orchestrator_belt.go`. The workflow pair `workflow_run` / `workflow_list` is a curated default-belt member like the spine — always on, so an in-session list-then-run needs no configuration (each is an acknowledged floor cost of roughly 780 tokens per call). Gated feature lanes (`proposal` settlement, the `memory_*` cluster, the Go quintet `go_test`/`go_mod`/`go_outline`/`go_refactor`/`staticcheck`, `apply_out`, the wake pair `wait_for`/`watch`) are belt-admitted and register when their own gate opens — a session that opens the lane keeps its tools; `wait_for`/`watch` register only in interactive sessions (REPL, TUI, ACP, web) and never reach a one-shot/headless floor. MCP-served tools are admitted at registration: a configured `mcp_servers` entry is itself the opt-in |
 | `workspace_ask` | `false` | With `--workspace`: prompt before denying out-of-bounds access |
@@ -654,6 +654,10 @@ command-gate uncertainty ask. `background_process` start/restart is not covered
 by this ruleset effect because restart's stored command lives in the process
 manager; those calls retain their independent command-gate checks. See
 [command-gate.md](./command-gate.md#strict-allow_prefix-configuration).
+
+Desktop **Settings → Permissions** supports the same effect and enforces the
+same bash-only, non-empty-prefix scope in both the frontend and the config
+service before saving.
 
 > **Renamed tool — update your permission and tool lists.** The single-scope
 > control tool was renamed from `supervisor` to `scope_ops`; permission

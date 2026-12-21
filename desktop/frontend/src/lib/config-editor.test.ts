@@ -133,6 +133,21 @@ describe("config editor form state", () => {
     });
   });
 
+  it("round-trips bash allow_prefix without normalizing it", () => {
+    const prefixSnapshot: ConfigEditorSnapshot = {
+      ...snapshot,
+      permissions: [{ tool: "bash", resource: "git diff", effect: "allow_prefix" }],
+    };
+    const form = formFromSnapshot(prefixSnapshot);
+    expect(form.permissions).toEqual([
+      { key: "permission-0", tool: "bash", resource: "git diff", effect: "allow_prefix" },
+    ]);
+    expect(isConfigFormDirty(form, baselineFromSnapshot(prefixSnapshot))).toBe(false);
+    expect(buildConfigEditorInput(form, "digest-1").permissions).toEqual([
+      { tool: "bash", resource: "git diff", effect: "allow_prefix" },
+    ]);
+  });
+
   it("tolerates a snapshot without providers, permissions or mcp_servers", () => {
     const legacy = {
       path: snapshot.path,
@@ -478,7 +493,21 @@ describe("config editor validation and serialization", () => {
 
     const badEffect = validForm();
     badEffect.permissions[0].effect = "maybe" as PermissionDraft["effect"];
-    expect(validateConfigForm(badEffect)).toBe("Permission rule 1 effect must be allow, deny, or ask.");
+    expect(validateConfigForm(badEffect)).toBe("Permission rule 1 effect must be allow, allow_prefix, deny, or ask.");
+  });
+
+  it("validates bash allow_prefix scope and resource", () => {
+    const valid = validForm();
+    valid.permissions[0] = { key: "permission-0", tool: "bash", resource: "git diff", effect: "allow_prefix" };
+    expect(validateConfigForm(valid)).toBeNull();
+
+    const wrongTool = validForm();
+    wrongTool.permissions[0] = { key: "permission-0", tool: "edit", resource: "*.md", effect: "allow_prefix" };
+    expect(validateConfigForm(wrongTool)).toBe("Permission rule 1 allow_prefix is supported only for bash.");
+
+    const missingPrefix = validForm();
+    missingPrefix.permissions[0] = { key: "permission-0", tool: "bash", resource: " ", effect: "allow_prefix" };
+    expect(validateConfigForm(missingPrefix)).toBe("Permission rule 1 needs a command prefix for allow_prefix.");
   });
 
   it("builds the save input with trimmed defaults, parsed numbers, providers and permissions", () => {
