@@ -33,23 +33,20 @@ var agentFlagNames = []string{
 // listed here rejects them.
 //
 // Keep this in sync with the callers of sessionOptionsFromFlags
-// (root_cmd.go, doctor.go, serve.go, acp_cmd.go via wiring.go, web.go, tui.go):
+// (root_cmd.go, doctor.go, acp_cmd.go via wiring.go, web.go, tui.go):
 // a missing entry turns a previously working flag into an error.
 var agentCommandPaths = map[string]bool{
 	"yaah":           true, // bare REPL and one-shot prompts
 	"yaah doctor":    true, // reads DirectiveOverrides to check directive state
 	"yaah tui":       true,
 	"yaah web":       true,
-	"yaah serve":     true, // deprecated alias
-	"yaah mcp serve": true,
 	"yaah acp-serve": true, // deprecated alias
 	"yaah acp serve": true,
 }
 
-// resolveListenAddr merges the --listen flag with its deprecated alias
-// (--http on serve, --addr on web). Before this, the same concept had a
-// different name on each server, so there was no shared vocabulary to
-// document once.
+// resolveListenAddr merges the --listen flag with a deprecated alias
+// (--addr on web). Before this, the same concept had a different name on
+// each server, so there was no shared vocabulary to document once.
 //
 // Supplying both is an error rather than a silent precedence rule: guessing
 // which address the user meant is exactly the kind of silence this file's
@@ -96,7 +93,7 @@ func normalizeWorkUnitFlag(cmd *cobra.Command) {
 }
 
 // commandPath walks up from cmd to the root and returns the space-joined
-// command names, e.g. "yaah mcp serve".
+// command names, e.g. "yaah acp serve".
 func commandPath(cmd *cobra.Command) string {
 	var names []string
 	for c := cmd; c != nil; c = c.Parent() {

@@ -5,17 +5,13 @@
 // state (finding B1).
 package yaah
 
-import (
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-
-	"github.com/goatherdai/yaah/internal/mcp"
-)
+import "github.com/goatherdai/yaah/internal/mcp"
 
 // workUnitAutoName is the --work-unit NoOptDefVal sentinel: a bare flag
 // requests an auto-generated work-unit name rather than an empty string.
 const workUnitAutoName = "auto"
 
-// SessionOptions carries everything the CLI flags (and serve mode)
+// SessionOptions carries everything the CLI flags and embedding callers
 // contribute to agent session construction.
 type SessionOptions struct {
 	// ApprovalOverride is --approval: "allow", "ask", or "deny"; empty
@@ -62,14 +58,6 @@ type SessionOptions struct {
 	// this session's subagents. Empty means no work unit was requested;
 	// workUnitAutoName means generate a name.
 	WorkUnitName string
-
-	// OtelProcessors are extra span processors injected by serve mode
-	// (the in-memory BufferingSpanProcessor). Empty for normal runs.
-	OtelProcessors []sdktrace.SpanProcessor
-
-	// OtelInMemoryOnly keeps tracing local (no OTLP endpoint, no
-	// metrics) — set by serve mode.
-	OtelInMemoryOnly bool
 
 	// OneShot marks a non-interactive one-shot run (`yaah "prompt"`).
 	// The session's prompt gains a non-interactivity notice and the

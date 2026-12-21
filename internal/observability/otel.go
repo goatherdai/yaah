@@ -31,11 +31,9 @@ type Config struct {
 	Metrics        bool
 
 	// ExtraProcessors are additional span processors attached to the
-	// TracerProvider alongside the OTLP batcher. Used by serve mode to
-	// capture spans in-memory (BufferingSpanProcessor) for programmatic
-	// trace querying without an external backend. When Endpoint is empty,
-	// the OTLP exporter is skipped entirely and only these processors
-	// receive spans.
+	// TracerProvider alongside the OTLP batcher. They support in-memory
+	// capture and other custom sinks. When Endpoint is empty, the OTLP
+	// exporter is skipped entirely and only these processors receive spans.
 	ExtraProcessors []sdktrace.SpanProcessor
 }
 
@@ -83,9 +81,8 @@ func Setup(ctx context.Context, cfg Config) (shutdown func(context.Context) erro
 			sdktrace.WithResource(res),
 		}
 
-		// Only create the OTLP exporter when an endpoint is configured.
-		// Serve mode leaves Endpoint empty so spans flow solely to the
-		// in-memory ExtraProcessors without a network dependency.
+		// Only create the OTLP exporter when an endpoint is configured;
+		// an empty endpoint leaves spans to the ExtraProcessors alone.
 		if cfg.Endpoint != "" {
 			exp, err := otlptracehttp.New(ctx,
 				otlptracehttp.WithEndpoint(cfg.Endpoint),

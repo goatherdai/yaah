@@ -1286,36 +1286,32 @@ fidelity, and retention contract.
 Files: `internal/runs/runs.go`, `internal/runs/state.go`
 
 > **Status: design skeleton, not a live component.** `internal/runs` has no
-> consumers today — neither the MCP serve surface nor an A2A adapter reads it —
+> consumers today — no A2A adapter reads it yet —
 > and its persistence is deliberately unimplemented. The invariants below are
-> the contract those planned adapters are reviewed against; the package's own
+> the contract planned adapter work is reviewed against; the package's own
 > doc comments are future tense.
 
 A run is a unit of work a caller starts and can poll until it settles: the
-shared shape intended for yaah's task-style surfaces. The planned MCP serve
-concurrency work (yaah-okj0 Phase A) and A2A adapter (Phase B) would project
-onto it, so the record is deliberately protocol-neutral (yaah-okj0.1). Four
-constraints keep the two protocols honest; review Phase A and Phase B work
-against them:
+shared shape intended for yaah's task-style surfaces. The planned A2A
+adapter would project onto it, so the record is deliberately protocol-neutral
+(yaah-okj0.1). The four constraints below are the contract adapter work is
+reviewed against:
 
 1. **No protocol types in the record.** Nothing in `internal/runs` knows
-   about MCP progress tokens, JSON-RPC ids, A2A task objects, or artifact
-   parts. Adapters encode a `Run` into their own wire shape at the edge; the
-   record never stores a protocol spelling, so the two protocols cannot
-   disagree about what a run is.
-2. **`State` is THE enum.** MCP `tasks/get` and A2A `tasks/get` both read it
-   and translate at the edge; neither keeps a second copy of lifecycle state.
-   The six values are `queued`, `working`, `input_required`, `completed`,
-   `failed`, and `cancelled`; `input_required` is a live state, not a
-   terminal one.
-3. **Pending keys are stable for the run's lifetime.** Both protocols dedupe
-   input requests across polls (MCP `inputRequests`, A2A input-required); a
-   re-minted key would read as a second question, so `Pending.Key` is minted
-   once and answered by the same key.
+   about JSON-RPC ids, A2A task objects, or artifact parts. Adapters encode a
+   `Run` into their own wire shape at the edge; the record never stores a
+   protocol spelling, so adapters cannot disagree about what a run is.
+2. **`State` is THE enum.** Task-style adapters read it and translate at the
+   edge; none keeps a second copy of lifecycle state. The six values are
+   `queued`, `working`, `input_required`, `completed`, `failed`, and
+   `cancelled`; `input_required` is a live state, not a terminal one.
+3. **Pending keys are stable for the run's lifetime.** Adapters dedupe input
+   requests across polls; a re-minted key would read as a second question, so
+   `Pending.Key` is minted once and answered by the same key.
 4. **The record persists in the memory DB (`internal/memory`), next to
    sessions — not in a process map.** A run that was live when the process
    died is reported failed/interrupted, never working. (Constraint only;
-   persistence lands with Phase A.)
+   persistence lands with the adapter that needs it.)
 
 The zero value is a queued, live run: `StateQueued` is the iota zero, so a
 record that was minted but never started reads as live, and `Terminal()` is
@@ -1379,7 +1375,7 @@ built lazily and recreated when the embedding width changes (a model swap).
 - **messages**: `AddMessage` fires `embedMessageAsync` in a background
   goroutine (user and assistant messages only; tool results are skipped).
   The agent loop never blocks on embedding — the DB stays open for the
-  life of the serve process, so goroutines complete naturally.
+  life of the yaah process, so goroutines complete naturally.
 
 ### 4. Search (`SearchMemoryVector` / `SearchMessagesVector`)
 
@@ -1619,7 +1615,6 @@ The agent loop creates the broker and `BrokerView` internally in `applyDefaults`
 | REPL | `terminalView` | `cmd/yaah/view_terminal.go` |
 | Web | `sseView` | `cmd/yaah/web_view.go` |
 | Sub-agents | `agent.NoopView` | `internal/agent/runner/runner.go` |
-| MCP serve | `agent.NoopView` | `cmd/yaah/serve.go` |
 | ACP serve | `acp.View` + `acp.ViewWithWrite` | `internal/acp/view.go` |
 
 Control-plane messages (todos, questions, approvals, model lists) use `control.Msg` (`internal/control`) — a separate channel from the broker events.
@@ -1650,11 +1645,11 @@ yaah emits traces via OTLP HTTP to any OpenTelemetry-compatible backend. Tracing
 
 `observability.Setup(ctx, cfg)` in `internal/observability/otel.go` creates a `TracerProvider` (and optionally a `MeterProvider`) configured for the OTLP endpoint. It returns a `shutdown` function that `cmd/yaah/wiring.go` defers. The loop gates spans on `Loop.Config.OtelEnabled`.
 
-`Config.ExtraProcessors` allows injecting additional `sdktrace.SpanProcessor` instances alongside the OTLP batcher. Serve mode (`cmd/yaah/serve.go`) uses this to attach an in-memory `BufferingSpanProcessor` so traces can be queried via the `traces` MCP tool without an external backend. When `Endpoint` is empty, the OTLP exporter is skipped entirely and only the extra processors receive spans.
+`Config.ExtraProcessors` allows injecting additional `sdktrace.SpanProcessor` instances alongside the OTLP batcher. When `Endpoint` is empty, the OTLP exporter is skipped entirely and only the extra processors receive spans.
 
 ### In-memory span buffer
 
-`BufferingSpanProcessor` in `internal/observability/buffer.go` collects completed spans in a ring buffer (capped at 10,000 spans). It supports flat queries (`Traces()`), hierarchical tree rendering (`TraceTree(traceID)`), and reset between runs. The `yaah mcp serve` MCP server exposes this via the `traces` tool.
+`BufferingSpanProcessor` in `internal/observability/buffer.go` collects completed spans in a ring buffer (capped at 10,000 spans). It supports flat queries (`Traces()`), hierarchical tree rendering (`TraceTree(traceID)`), and reset between runs. No production surface attaches it today — only tests exercise it.
 
 ### Span hierarchy
 

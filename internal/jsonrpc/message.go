@@ -1,11 +1,10 @@
-// Package jsonrpc carries the JSON-RPC 2.0 wire layer shared by yaah's two
-// RPC surfaces: the MCP client and server (internal/mcp) and the ACP server
-// (internal/acp). It is a leaf package — stdlib imports only — owning the
-// wire types, the reserved error codes, and the stdio framings
-// (Content-Length and newline-delimited, plus the reader that auto-detects
-// between them). Protocol semantics stay in their packages: MCP's
-// initialize handshake and tools/* methods in internal/mcp, ACP's session
-// lifecycle and method dispatch in internal/acp.
+// Package jsonrpc carries the JSON-RPC 2.0 wire layer shared by yaah's MCP
+// client, ACP server, and desktop bridge. It is a leaf package — stdlib
+// imports only — owning the wire types, the reserved error codes, and the
+// stdio framings (Content-Length and newline-delimited, plus the reader that
+// auto-detects between them). Protocol semantics stay in their packages:
+// the MCP client's initialize handshake and tools/* methods in internal/mcp,
+// and ACP's session lifecycle and method dispatch in internal/acp.
 package jsonrpc
 
 import "encoding/json"

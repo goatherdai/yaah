@@ -91,7 +91,7 @@ type sessionConfig struct {
 func loadConfig(opts SessionOptions, skipOtel bool) (*sessionConfig, error) {
 	// The bare --resume sentinel resolves only on interactive surfaces
 	// (REPL, TUI, one-shot) which run maybeResolveResumePicker first.
-	// Non-interactive readers (serve, web, ACP) must name a session.
+	// Non-interactive readers (web, ACP) must name a session.
 	if opts.ResumeSessionID == resumePickerSentinel {
 		return nil, fmt.Errorf("--resume without a value opens the interactive picker, which is not available in this mode; pass --resume=<session-id>")
 	}
@@ -116,7 +116,7 @@ func loadConfig(opts SessionOptions, skipOtel bool) (*sessionConfig, error) {
 	}
 
 	// --- OpenTelemetry ---------------------------------------------------
-	otelShutdown, otelActive, err := initOtel(cfg, opts, skipOtel)
+	otelShutdown, otelActive, err := initOtel(cfg, skipOtel)
 	if err != nil {
 		return nil, err
 	}
@@ -1954,10 +1954,10 @@ func wireBackgroundJobs(st *loopInfraStage, tr *toolRegistryStage) {
 // gate is the memory-tool seams' pattern: refused-by-shape tools are
 // named on the belt (an allowlist naming one is not a typo) and
 // recorded in omittedTools (the prompt delta says "couldn't", not
-// "didn't"). Interactive sessions — REPL, TUI, ACP, serve — keep full
-// function: serve has no idle turn of its own, but its Start re-arms
-// durable watches and delivers fires as follow-ups on the next
-// prompt, so a wake there is serviceable.
+// "didn't"). Long-lived sessions — REPL, TUI, web, ACP — keep full
+// function: ACP has no idle turn of its own, but its Start re-arms durable
+// watches and delivers fires as follow-ups and client notifications, so a
+// wake there is serviceable.
 func registerWakeTools(st *loopInfraStage, tr *toolRegistryStage, oneShot bool) {
 	if oneShot {
 		tr.belt.Know("wait_for", "watch")

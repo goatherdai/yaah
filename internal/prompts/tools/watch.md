@@ -29,8 +29,8 @@ where you left off.
 
 Interactive sessions (TUI, REPL, web) start a turn when the wake arrives
 unless `agents.default.idle_wake_turns` is false, in which case they queue
-the digest for the next turn. Headless surfaces (MCP serve, ACP) always
-queue, because they have no client-initiated prompt to run.
+the digest for the next turn. ACP always queues the digest and also emits
+its client notification.
 
 Watches persist in the session database. On `--resume` they are re-armed with
 their original armed time; one that fired while the session was down is

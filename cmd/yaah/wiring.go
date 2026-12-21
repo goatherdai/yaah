@@ -149,7 +149,7 @@ func canonicalStoredCwd(cwd string) string {
 }
 
 // newAgentSessionWithOptions creates an agent session. All CLI-flag and
-// serve-mode inputs arrive via opts — no hidden package state. When
+// embedding inputs arrive via opts — no hidden package state. When
 // skipMCP is true, MCP server subprocesses are not started (they consume
 // CPU and make tview input sluggish on Windows). When skipOtel is true,
 // OTel exporters are not initialised.
@@ -169,7 +169,7 @@ func newAgentSessionWithOptions(opts SessionOptions, skipMCP, skipOtel bool) (*a
 	// Startup ownership: every resource the stages below create is ours until
 	// the returned session takes it over. Any error return must close what was
 	// opened — a failed startup that leaves OTel exporters, MCP subprocesses,
-	// or a SQLite handle alive accumulates across retries in serve mode.
+	// or a SQLite handle alive accumulates across startup retries.
 	// sessionHandedOff flips only on the success path; the closer below runs
 	// on every other return.
 	//

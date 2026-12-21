@@ -27,9 +27,8 @@ import (
 // is 'yaah acp serve'.
 var acpServeCmd = newACPServeCmd("acp-serve", true)
 
-// acpCmd groups the ACP surface. Today it holds only 'serve', but naming it
-// after the protocol keeps the spelling consistent with 'yaah mcp serve'
-// instead of putting a verb inside the server name.
+// acpCmd groups the ACP surface. Today it holds only 'serve', keeping the
+// protocol name explicit instead of putting a verb inside the server name.
 var acpCmd = &cobra.Command{
 	Use:   "acp",
 	Short: "Agent Client Protocol (ACP) integration",

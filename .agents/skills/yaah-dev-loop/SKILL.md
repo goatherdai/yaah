@@ -1,7 +1,7 @@
 ---
 name: yaah-dev-loop
-description: Build, run, and iterate on yaah's server modes (MCP, ACP) from inside a Kilo session or via stdio JSON-RPC. Use when developing yaah itself (internal/mcp, cmd/yaah/serve, cmd/yaah/acp_cmd.go, prompt/tools) and you want to exercise the change through a live connection without restarting the host agent.
-version: 1.0.0
+description: Build, run, and iterate on yaah's ACP server (`yaah acp serve`) over stdio JSON-RPC. Use when developing yaah itself (internal/acp, cmd/yaah/acp_cmd.go, the agent loop, tools) and you want to exercise the change through a live ACP connection. yaah's MCP support is client-only; ACP is the agent-facing server surface.
+version: 1.1.0
 author: local
 license: MIT
 platforms: [windows, linux, macos]
@@ -10,18 +10,25 @@ prerequisites:
   env_vars: [DEEPSEEK_API_KEY or another provider key yaah is configured to use]
 metadata:
   hermes:
-    tags: [yaah, mcp, dev-loop, hot-reload, http, sse, otel]
+    tags: [yaah, acp, dev-loop, hot-reload, stdio, json-rpc, otel]
 ---
 
-# yaah Dev Loop (MCP hot-reload via HTTP+SSE)
+# yaah Dev Loop (ACP over stdio JSON-RPC)
 
-The dev loop: **edit yaah source → `go build` → restart `yaah mcp serve --listen` → call
-MCP tools from Kilo → inspect OpenTelemetry spans**. Kilo itself does **not**
-restart — the running yaah process is just swapped underneath it.
+The dev loop: **edit yaah source → `go build` → drive a fresh `yaah acp serve`
+process over stdio JSON-RPC → inspect the `session/update` stream and the
+durable trace**. The host agent does **not** restart — each drive spawns a new
+yaah process, so the new binary is picked up automatically.
 
 This is a port of Karpathy's [autoresearch](https://github.com/karpathy/autoresearch)
-philosophy to MCP server development: one process to modify, one fixed restart
-ritual, one comparable signal (the next MCP tool call returns the new behavior).
+philosophy to ACP server development: one process to modify, one fixed restart
+ritual, one comparable signal (the next `session/prompt` returns the new
+behavior).
+
+Protocol reference: `docs/acp.md` (method table, session lifecycle, client
+setup). MCP support in yaah is client-only — `mcpServers` on `session/new`
+and the `session/mcp` status extension are the client side and remain fully
+supported; there is no MCP server mode to develop against.
 
 ---
 
@@ -30,66 +37,33 @@ ritual, one comparable signal (the next MCP tool call returns the new behavior).
 | Requirement | Why |
 |---|---|
 | Go 1.26.3+ | `go.mod` requires Go 1.26.3 |
-| Kilo with `mcp__yaah__*` tools loaded | otherwise there is nothing to call |
-| Port `127.0.0.1:7333` free | the MCP server bind address (configurable) |
-| `~/.yaah/config.yaml` with a working provider | needed for the `prompt` tool to actually call an LLM |
+| `~/.yaah/config.yaml` with a working provider | needed for `session/prompt` to actually call an LLM |
+| An ACP client or a stdio driver | Zed / a VS Code ACP extension, or the printf pipelines below |
 | `git` | for diffing what you changed |
 
-The dev loop itself does **not** require an external OTel collector — yaah's
-`serve` mode installs an in-memory `BufferingSpanProcessor` so `yaah_traces`
-works standalone.
+The dev loop needs no external OTel collector: judge behavior from the
+`session/update` stream and the durable trace (`yaah goatherd-trace`), and
+enable `observability.otel.enabled` only when you want span export.
 
 ---
 
 ## One-time setup (per machine)
 
-### 1. Build yaah and put it on PATH
+### 1. Build yaah
 
 ```bash
-go build -trimpath -ldflags '-s -w' -o yaah.exe .
-go install ./...   # optional, populates $GOBIN
+go build -trimpath -ldflags '-s -w' -o yaah .
 ```
 
-Both `C:\Code\Personal\agentic\yaah\yaah.exe` (repo) and `C:\Users\gbuch\go\bin\yaah.exe`
-(`go install` target) must point at the **same** binary. Kilo may resolve either
-depending on which config it loads — keep them in sync or remove the stale copy.
+If you also `go install ./...`, keep the PATH copy in sync with the repo
+build — a stale binary is the most common source of confusion (see
+Troubleshooting). Simplest: always drive `./yaah` from the repo root.
 
-### 2. Configure Kilo to talk to yaah over HTTP
+### 2. Pick a driver
 
-In `~/.config/kilo/kilo.json` (global) or `kilo.json` at the repo root:
-
-```json
-{
-  "mcp": {
-    "yaah": {
-      "type": "remote",
-      "url": "http://127.0.0.1:7333/mcp"
-    }
-  }
-}
-```
-
-Then **fully restart Kilo** (`Ctrl+C` then `kilo`). Kilo spawns MCP clients once
-at process start; config changes are not picked up by a new session alone.
-
-### 3. Start the dev-loop server
-
-Pick one port — `7333` is the convention. Run from the repo root:
-
-```bash
-yaah mcp serve --listen 127.0.0.1:7333
-```
-
-You should see:
-
-```
-yaah serve: starting MCP tool server (HTTP at 127.0.0.1:7333/mcp)...
-  provider: <your-provider>/<model>
-  session: sess-...
-```
-
-Keep this process running in a dedicated terminal. It survives Kilo restarts but
-**not** a machine reboot — relaunch it after reboots.
+- An ACP client (Zed, VS Code ACP extension) configured to spawn
+  `yaah acp serve`; or
+- The stdio JSON-RPC pipelines below — no client setup needed.
 
 ---
 
@@ -98,29 +72,42 @@ Keep this process running in a dedicated terminal. It survives Kilo restarts but
 ```bash
 # 1. Edit source (anywhere under cmd/, internal/, main.go)
 # 2. Rebuild
-go build -o yaah.exe .                                # ~3 s cold, <1 s warm
+go build -o yaah .                                # ~3 s cold, <1 s warm
 
-# 3. Swap the running process (Windows PowerShell)
-Get-Process yaah | Stop-Process -Force
-yaah.exe mcp serve --listen 127.0.0.1:7333 &                 # background
-
-# (Linux/macOS)
-pkill -f 'yaah mcp serve --listen' && ./yaah mcp serve --listen 127.0.0.1:7333 &
+# 3. Drive a fresh process (Linux/macOS)
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":true,"writeTextFile":true}},"clientInfo":{"name":"devloop","version":"1"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+  "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"session/new\",\"params\":{\"cwd\":\"$PWD\",\"mcpServers\":[]}}" \
+  | timeout 5 ./yaah acp serve 2>/dev/null
 ```
 
-Total swap time: **~1 s** (kill + relaunch). Kilo's MCP client sees the new
-binary on the next tool call. No Kilo restart.
+Every drive is a fresh process, so each iteration tests the new binary —
+there is no long-lived server to swap. If you drive through an ACP client
+that spawns the binary itself, end the session and start a new one after
+each build. Kill orphaned processes from earlier iterations:
+`pkill -f 'yaah acp serve'` (Linux/macOS) or
+`Get-Process yaah | Stop-Process -Force` (Windows PowerShell).
 
-### What to call
+### The drive sequence
 
-| Tool | Purpose | Latency |
-|---|---|---|
-| `mcp__yaah__status` | Cheap smoke test — `pid` field confirms you got the new binary | <100 ms |
-| `mcp__yaah__prompt` | Multi-turn agent run; first call also lazily builds the session | 5–30 s |
-| `mcp__yaah__traces` | Query the in-memory OTel ring buffer; supports `trace_id` + `tree: true` | <50 ms |
+1. `initialize` — `protocolVersion: 1`; the result's `agentInfo.version`
+   confirms which binary answered.
+2. `notifications/initialized`.
+3. `session/new` — requires the client's absolute `cwd`; `mcpServers`
+   declares client-side MCP servers (`[]` for none).
+4. `session/prompt` — stays open until the turn ends and answers with a
+   `stopReason`; tool approvals arrive as `session/request_permission`
+   requests the driver must answer.
+5. Read the `session/update` stream — agent message chunks, tool calls,
+   compaction cards — plus the yaah extensions (`session/compact`,
+   `session/steer`, `session/followup`, `session/mcp`).
 
-Always start with `status`. If the `pid` field matches your new build, the
-swap succeeded. Only then burn tokens on `prompt`.
+Expected `initialize` result (abridged):
+
+```json
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"sessionCapabilities":{"list":{},"resume":{},"close":{},"delete":{}}},"agentInfo":{"name":"yaah","version":"..."},"authMethods":[{"id":"openai-api-key","name":"OpenAI API key"},{"id":"anthropic-api-key","name":"Anthropic API key"},{"id":"providers-config","name":"Provider config file"}]}}
+```
 
 ### The autoresearch discipline
 
@@ -128,14 +115,14 @@ Karpathy's pattern: **agent edits, agent runs, agent judges, human reviews the
 log.** Apply it here:
 
 - Make **one** observable change per iteration.
-- Use `status` to confirm the change is live (don't just trust `go build`).
-- Use `traces` with `tree: true` to read the span hierarchy before judging
-  behavior — what's the slowest tool, which turn blew up, did `prune` actually
-  reclaim tokens?
-- Use `prompt` for end-to-end checks, not micro-benchmarks.
-- Do **not** trust the model. The `prune` middleware has been observed running
-  with `candidates=0, marked=0` for every span — always check the trace data,
-  not the model's narrative.
+- Confirm the swap via the `initialize` result's `agentInfo.version` — don't
+  just trust `go build`.
+- Judge behavior from the `session/update` stream and the durable trace
+  (`yaah goatherd-trace show <session>`), not from the model's narrative.
+- Use `session/prompt` for end-to-end checks, not micro-benchmarks.
+- Do **not** trust the model. Middleware has been observed claiming to run
+  when the trace shows it did not — always check the trace data, not the
+  model's self-report.
 
 ---
 
@@ -144,10 +131,10 @@ log.** Apply it here:
 | | autoresearch | yaah-dev-loop |
 |---|---|---|
 | What the agent edits | one Python file | any yaah `.go` file |
-| Time budget per experiment | fixed 5 min wall clock | swap time ≈ 1 s, `prompt` runs are unbounded |
-| Primary metric | `val_bpb` (lower is better) | `mcp__yaah__status.pid` change + `traces` shape |
-| Storage | results table, no DB | in-memory OTel ring (~1k spans) |
-| Human review | wake up to a log | inspect spans after each `prompt` call |
+| Time budget per experiment | fixed 5 min wall clock | drive startup ≈ 1 s, `session/prompt` runs are unbounded |
+| Primary metric | `val_bpb` (lower is better) | `agentInfo.version` change + `session/update` shape |
+| Storage | results table, no DB | SQLite `state.db` + `trace.db` |
+| Human review | wake up to a log | inspect the update stream and trace after each drive |
 | Iteration rate | ~12/hour | ~60/hour (most of the time is LLM, not build) |
 
 The **philosophy is identical**: minimize the cost of one experiment so you can
@@ -157,119 +144,58 @@ do many, and keep the experiment self-contained so results are comparable.
 
 ## Troubleshooting
 
-### `mcp__yaah__*` tools missing from Kilo
+### The drive returns nothing, or the process exits immediately
 
-Most common cause: Kilo started before the server, or Kilo cached a previous
-connection failure (e.g. from before HTTP+SSE support existed).
+Check that every request line is valid newline-delimited JSON-RPC and that
+`initialize` comes first. Run `yaah doctor` from the repo to surface config
+problems. Confirm the binary is the one you just built: `./yaah version`
+should report your checkout's commit hash.
 
-1. Verify the server is up: `curl http://127.0.0.1:7333/health` → `{"name":"yaah","status":"ok"}`.
-2. If yes, fully restart Kilo (`Ctrl+C` + `kilo`). New sessions alone do not
-   re-spawn MCP clients.
+### Stale binary on PATH
 
-### Kilo logs `SSE error: Non-200 status code (405)`
+The binary on `PATH` may predate your checkout (an older `go install`
+target). Either keep the repo build and the PATH copy in sync (copy after
+every `go build`), or always drive `./yaah` from the repo root explicitly
+(recommended — the whole point of this skill).
 
-Kilo's MCP client opens `GET /mcp` to open an SSE stream. The server must
-return `200 text/event-stream`. If you see 405, you are running a yaah binary
-that was built before `internal/mcp/http_server.go` supported the legacy
-HTTP+SSE transport. Rebuild:
+### Orphaned `yaah acp serve` processes
 
-```bash
-go build -o yaah.exe .
-Get-Process yaah | Stop-Process -Force
-yaah.exe mcp serve --listen 127.0.0.1:7333
-```
-
-Verify with:
+Previous drives can leave processes holding the SQLite DB. Verify only the
+processes you expect are running:
 
 ```bash
-curl -i -H 'Accept: text/event-stream' http://127.0.0.1:7333/mcp
-# expect: HTTP/1.1 200 OK + Content-Type: text/event-stream
+pgrep -af 'yaah acp serve'                            # Linux/macOS
+Get-Process yaah | Format-Table Id, StartTime         # Windows PowerShell
 ```
 
-### Kilo logs `Operation timed out after 30000ms`
+Kill the rest before the next drive.
 
-yaah responded but the response was missing `id`. JSON-RPC requires the
-response to echo the request id even when it's `0`. Some MCP clients send
-`initialize` with `id: 0`. The id lives in `internal/jsonrpc/message.go`:
-`Message.ID` is a `json.RawMessage` echoed verbatim, so a numeric id (0
-included) is non-empty raw bytes and the `omitempty` tag cannot drop it. If
-a client still hangs, check that the server copies `msg.ID` into the
-response verbatim (`internal/mcp/server.go`) rather than re-marshaling it.
-Rebuild after any change there.
+### `session/prompt` returns `session init: ...`
 
-### Old binary lacks the server command
+The first prompt in a session is slow (5–10 s) because it builds the agent
+session: loads config, opens the SQLite DB, discovers MCP servers (client
+side), indexes skills. If it then errors, run `yaah doctor` from the repo to
+surface config problems.
 
-The binary on `PATH` may predate `yaah mcp serve` (or the deprecated `yaah serve` alias). Check both:
+### A client hangs waiting for a response
 
-```bash
-Get-Item C:\Code\Personal\agentic\yaah\yaah.exe      # repo build
-Get-Item C:\Users\gbuch\go\bin\yaah.exe               # go install target
-```
-
-The `go install` target is the one Kilo's `local` MCP config uses if it resolves
-through PATH. Either keep both in sync (`Copy-Item` after every `go build`),
-or switch the Kilo config to a `remote` URL pointing at the server you run
-yourself (recommended — the whole point of this skill).
-
-### Stale binary at `C:\Users\gbuch\go\bin\yaah.exe`
-
-Older Kilo sessions and orphaned `yaah mcp serve` processes can leave a binary on
-disk that lacks the `mcp serve` command. Symptoms: command not found, immediate exit, Kilo
-30 s timeout. Fix:
-
-```bash
-Get-Process yaah -ErrorAction SilentlyContinue | Stop-Process -Force
-Copy-Item -Force C:\Code\Personal\agentic\yaah\yaah.exe C:\Users\gbuch\go\bin\yaah.exe
-yaah --version   # confirm commit hash matches your checkout
-```
-
-### Server keeps an old `pid` in `status`
-
-You swapped but Kilo is still talking to a child process, or you forgot to
-kill the previous `yaah mcp serve`. Verify only one `yaah.exe` is running:
-
-```bash
-Get-Process yaah | Format-Table Id, StartTime
-```
-
-Should show **exactly one** row. If more than one, kill the older ones.
-
-### `prompt` tool returns `session init: ...`
-
-The first `prompt` call after a swap is slow (5–10 s) because it lazily builds
-the agent session: loads config, opens the SQLite DB, discovers MCP servers,
-indexes skills. If it then errors, run `yaah doctor` from the repo to surface
-config problems.
-
-### `traces` returns empty
-
-Either no `prompt` has run in this session yet, or the in-memory ring has been
-flushed (process restart with no new calls). Run a `prompt` first, then query
-traces within the same process lifetime. The ring holds the last ~1k spans
-across all sessions hosted by one `yaah mcp serve` process.
+JSON-RPC requires the response to echo the request `id` even when it is `0`.
+The id lives in `internal/jsonrpc/message.go`: `Message.ID` is a
+`json.RawMessage` echoed verbatim, so a numeric id (0 included) is non-empty
+raw bytes and the `omitempty` tag cannot drop it. If a client still hangs,
+check that the server (`internal/acp`, built on `internal/jsonrpc`) copies
+`msg.ID` into the response verbatim rather than re-marshaling it. Rebuild
+after any change there.
 
 ### Tests fail after edit but `go build` is clean
 
-`go build` does not run tests. The MCP HTTP+SSE layer has tests in
-`internal/mcp/http_server_test.go` — run them:
+`go build` does not run tests. Run them:
 
 ```bash
-go test ./internal/mcp/... -run TestHTTP -v
 go test ./...
 ```
 
 CI parity is `gofmt -l . && go vet ./... && go run honnef.co/go/tools/cmd/staticcheck@latest ./... && go test -shuffle=on ./...`.
-
-### Port 7333 already in use
-
-Either another yaah is running, or something else owns the port. Pick a new
-port and update both the server flag and `kilo.json`:
-
-```bash
-yaah mcp serve --listen 127.0.0.1:7334
-# then edit kilo.json: "url": "http://127.0.0.1:7334/mcp"
-# restart Kilo once
-```
 
 ---
 
@@ -278,59 +204,16 @@ yaah mcp serve --listen 127.0.0.1:7334
 Save as `scripts/dev-loop-smoke.ps1` and run from the repo root:
 
 ```powershell
-# Build, start, exercise the three tools, kill, report
+# Build, drive initialize over stdio, check the handshake, report
 $ErrorActionPreference = 'Stop'
 go build -o yaah.exe . | Out-Null
-$port = 7333
-$proc = Start-Process .\yaah.exe -ArgumentList "mcp serve --listen 127.0.0.1:$port" `
-    -RedirectStandardOutput nul -RedirectStandardError nul -PassThru -NoNewWindow
-try {
-    Start-Sleep -Seconds 1
-    $health = (Invoke-WebRequest "http://127.0.0.1:$port/health" -UseBasicParsing).Content
-    $init   = (Invoke-WebRequest "http://127.0.0.1:$port/mcp" -Method Post `
-        -ContentType "application/json" `
-        -Body '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}' `
-        -UseBasicParsing).Content
-    if ($init -match '"protocolVersion"') {
-        Write-Host "[ok] health + initialize handshake work" -ForegroundColor Green
-    } else {
-        Write-Host "[FAIL] initialize response missing protocolVersion" -ForegroundColor Red
-    }
-} finally {
-    Stop-Process $proc -Force -ErrorAction SilentlyContinue
+$init = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":true,"writeTextFile":true}},"clientInfo":{"name":"smoke","version":"1"}}}'
+$output = $init | & .\yaah.exe acp serve 2>$null
+if ($output -match '"protocolVersion"') {
+    Write-Host "[ok] ACP initialize handshake works" -ForegroundColor Green
+} else {
+    Write-Host "[FAIL] initialize response missing protocolVersion" -ForegroundColor Red
 }
 ```
 
 If green, the dev loop is ready.
-
-### ACP dev loop variant
-
-`yaah acp serve` runs over stdio with newline-delimited JSON-RPC 2.0 and
-speaks Agent Client Protocol v1 (agentclientprotocol.com). The swap cycle
-is the same (build → kill → restart) but you drive it from an ACP client
-(e.g. the Zed editor or a VS Code ACP client extension):
-
-```bash
-go build -o yaah . && pkill -f 'yaah acp serve' 2>/dev/null
-yaah acp serve &
-```
-
-Test the ACP initialize handshake by piping a JSON-RPC request:
-
-```bash
-printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":true,"writeTextFile":true}},"clientInfo":{"name":"test","version":"1"}}}\n' | timeout 2 yaah acp serve 2>/dev/null
-```
-
-Expected output:
-```json
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"sessionCapabilities":{"list":{},"resume":{},"close":{},"delete":{}}},"agentInfo":{"name":"yaah","version":"..."},"authMethods":[{"id":"openai-api-key","name":"OpenAI API key"},{"id":"anthropic-api-key","name":"Anthropic API key"},{"id":"providers-config","name":"Provider config file"}]}}
-```
-
-A full turn drive (session/new honors the client cwd; session/prompt
-stays open until the turn ends and answers with a stopReason; tool
-approvals arrive as session/request_permission requests the client must
-answer):
-
-```bash
-printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientInfo":{"name":"test"}}}\n{"jsonrpc":"2.0","method":"notifications/initialized"}\n{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"'$PWD'","mcpServers":[]}}\n' | timeout 5 yaah acp serve 2>/dev/null
-```

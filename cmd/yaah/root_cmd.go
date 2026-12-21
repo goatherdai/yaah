@@ -19,8 +19,8 @@ var rootCmd = &cobra.Command{
 	Short: "Yet Another Agent Harness — a vendor-free, open-source AI agent CLI",
 	Long: `yaah is a vendor-free, open-source AI agent harness that follows
 the emerging cross-tool standards (~/.agents/, SKILL.md, AGENTS.md,
-MCP over stdio JSON-RPC). One static Go binary, minimal config at
-~/.yaah/, no required accounts, no telemetry.
+external MCP tools, and ACP over stdio JSON-RPC). One static Go binary,
+minimal config at ~/.yaah/, no required accounts, no telemetry.
 
 Start an interactive REPL:
   yaah
