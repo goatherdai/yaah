@@ -1,0 +1,20 @@
+{
+  "id": "yaah-mwfn.1",
+  "title": "hardening P0: CI hygiene batch - pin desktop staticcheck, job timeouts, cancel-in-progress, govulncheck, SHA-pinned actions, latest-Go canary",
+  "description": "From design notes section 8.2. Verified: .github/workflows/ci.yml:130 desktop job runs staticcheck@latest while the test job pins v0.8.2 (line 47).\n\nItems: pin the desktop staticcheck (check yaah-gtka.6 first - a 2026-12-16 gtka comment says it was folded into the phase plan; do not duplicate), timeout-minutes on jobs, concurrency: cancel-in-progress per workflow, govulncheck alongside vet/staticcheck, SHA-pin actions (currently tag-pinned checkout@v4 / setup-go@v5), advisory latest-Go canary with continue-on-error. Small diff. CI failures are critical path per AGENTS.md.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-21T17:26:13.823621500Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-21T17:26:13.823621500Z",
+  "labels": ["hardening","ci"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-21T17:26:13.823621500Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-mwfn",
+      "type": "parent"
+    }
+  ]
+}
