@@ -1,0 +1,11 @@
+{
+  "id": "yaah-idna",
+  "title": "Provider breaker: a panic inside a forced attempt permanently wedges the cohort counter",
+  "description": "From the provider-health re-review of the cohort fix (20d105d5): a permit holder that dies without recording — only reachable via a panic inside the attempt, since llm.Client.Call has no recover and sub-agent dispatch converts panics at the agent_dispatch.go tool-layer recover — leaks forced>0 forever, blocking half-open probes for the process lifetime. Pre-existing class: the old probe design had the identical wedge with s.probe stuck true; documented contract is 'Permit is one admitted attempt'; not a regression from the cohort fix. Possible follow-on: a recover in the attempt path or a lease/timeout on cohort membership.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-21T23:44:03.411798002Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-21T23:44:03.411798002Z"
+}
