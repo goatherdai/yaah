@@ -256,6 +256,8 @@ test("loads a saved session, replays history, and switches config options", asyn
   await expect(page.getByText("earlier question")).toBeVisible();
   await expect(page.getByText("earlier answer")).toBeVisible();
 
+  // Session selectors live in the info pane's agent card now; open it first.
+  await openTool(page, "Info");
   await page.getByRole("combobox", { name: "Mode", exact: true }).click();
   await page.getByRole("option", { name: "Read-only" }).click();
   const configCall = await page.evaluate(() =>
@@ -705,7 +707,7 @@ test("unknown colon commands stay editable and Escape dismisses typeahead", asyn
   await expect(prompt).toHaveValue(":nosuch");
 });
 
-test("settings panel shows workspaces, MCP servers and shortcuts — session selectors stay in the composer", async ({
+test("settings panel shows workspaces, MCP servers and shortcuts — session selectors stay out of the modal", async ({
   page,
 }) => {
   await loadWithMock(page, {
@@ -737,11 +739,14 @@ test("settings panel shows workspaces, MCP servers and shortcuts — session sel
   await expect(dialog.getByText("npx -y server")).toBeVisible();
   await expect(dialog.getByText("http://localhost:3333/mcp")).toBeVisible();
   await expect(dialog.getByText("Show command typeahead")).toBeVisible();
-  // Session config selectors live in the composer pills, not the modal.
+  // Session config selectors live in the info pane, not the modal.
   await expect(dialog.getByRole("combobox")).toHaveCount(0);
   await page.getByLabel("Close settings").click();
   await expect(dialog).toHaveCount(0);
 
+  // They are not in the composer either: the info pane's agent card owns them.
+  await expect(page.getByRole("combobox", { name: "Mode", exact: true })).toHaveCount(0);
+  await page.getByLabel("Open info pane").click();
   await expect(page.getByRole("combobox", { name: "Mode", exact: true })).toBeVisible();
 
   const mcpCall = await page.evaluate(() =>
@@ -1209,43 +1214,6 @@ test("the zoom hint closes when the zoom select opens, so a level can be picked"
   await expect(hint).toHaveCount(0);
   await page.getByRole("option", { name: "1: Summary" }).click();
   await expect(trigger).toContainText("1: Summary");
-});
-
-test("session selector pills keep visible space between them", async ({ page }) => {
-  await loadWithMock(page, {
-    workspaces: [{ id: "ws-s", name: "spacing", path: "/mock/spacing" }],
-    sessions: [{ sessionId: "sess-s", title: "Spacing chat" }],
-    configOptions: [
-      { id: "model", name: "Model", type: "select", currentValue: "a", options: [{ value: "a", name: "Model A" }] },
-      { id: "mode", name: "Mode", type: "select", currentValue: "build", options: [{ value: "build", name: "Full" }] },
-      {
-        id: "effort",
-        name: "Effort",
-        type: "select",
-        currentValue: "high",
-        options: [{ value: "high", name: "High" }],
-      },
-    ],
-  });
-  await page.getByTitle("Spacing chat").click();
-
-  const pills = [
-    page.getByRole("button", { name: "Model" }),
-    page.getByRole("combobox", { name: "Mode", exact: true }),
-    page.getByRole("combobox", { name: "Effort", exact: true }),
-  ];
-  const boxes = [];
-  for (const pill of pills) {
-    await expect(pill).toBeVisible();
-    const box = await pill.boundingBox();
-    expect(box).not.toBeNull();
-    boxes.push(box!);
-  }
-  // Radix ghost buttons carry -8px side margins; each pair must still show a
-  // real gap rather than overlap.
-  for (let i = 1; i < boxes.length; i++) {
-    expect(boxes[i].x - (boxes[i - 1].x + boxes[i - 1].width)).toBeGreaterThanOrEqual(4);
-  }
 });
 
 test("info pane tab labels keep space from their icons", async ({ page }) => {

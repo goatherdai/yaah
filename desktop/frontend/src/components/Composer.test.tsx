@@ -88,49 +88,15 @@ describe("Composer", () => {
     expect(promptBox().getAttribute("placeholder")).toBe(NO_SESSION_PLACEHOLDER);
   });
 
-  it("keeps the session pills and the send group on one row, send pinned right", () => {
-    harness.state.configOptions = [
-      {
-        id: "model",
-        name: "Model",
-        type: "select",
-        currentValue: "mistral/mistral-large-latest",
-        options: [{ value: "mistral/mistral-large-latest", name: "Mistral Large" }],
-      },
-      {
-        id: "mode",
-        name: "Mode",
-        type: "select",
-        currentValue: "build",
-        options: [{ value: "build", name: "Full" }],
-      },
-    ];
+  it("pins the send group right and keeps the session selectors out of the prompt", () => {
     renderComposer();
 
     const sendGroup = screen.getByRole("button", { name: "Send" }).parentElement;
-    // The send group floats right and shares one flex row with the selectors.
-    expect(sendGroup?.className).toContain("ml-auto");
-    const row = sendGroup?.parentElement;
-    expect(row?.contains(screen.getByRole("button", { name: "Model" }))).toBe(true);
-    expect(row?.contains(screen.getByRole("combobox", { name: "Mode" }))).toBe(true);
-  });
-
-  it("shows the model name without its provider suffix in the selector", () => {
-    harness.state.configOptions = [
-      {
-        id: "model",
-        name: "Model",
-        type: "select",
-        currentValue: "deepseek/deepseek-flash",
-        options: [{ value: "deepseek/deepseek-flash", name: "deepseek-flash (DeepSeeK)" }],
-      },
-    ];
-    renderComposer();
-
-    const pill = screen.getByRole("button", { name: "Model" });
-    expect(pill.textContent).toContain("deepseek-flash");
-    expect(pill.textContent).not.toContain("DeepSeeK");
-    expect(pill.textContent).not.toContain("(");
+    // The session selectors moved to the info pane, so the prompt bar holds
+    // only the send group and pins it to the right edge.
+    expect(sendGroup?.parentElement?.className).toContain("justify-end");
+    expect(screen.queryByRole("button", { name: "Model" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Mode" })).toBeNull();
   });
 
   it("flips the primary button from Stop to Send as the draft fills while busy", () => {
