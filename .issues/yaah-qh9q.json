@@ -8,7 +8,7 @@
   "assignee": "greg",
   "created_at": "2026-12-21T21:07:21.315700676Z",
   "created_by": "greg",
-  "updated_at": "2026-12-21T21:07:28.788641711Z",
+  "updated_at": "2026-12-21T21:08:54.587005063Z",
   "started_at": "2026-12-21T21:07:28.682189520Z",
   "dependencies": [
     {
@@ -16,6 +16,14 @@
       "created_by": "greg",
       "depends_on_id": "yaah-890",
       "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "011c9db0-a954-445c-aa48-6c273df599d5",
+      "author": "greg",
+      "text": "Plan: delete cmd/yaah/serve.go, serve_tools.go and their tests; delete internal/mcp/server.go, http_server.go and server tests; remove serve paths from flag_scope and CLI audits. Keep internal/mcp client.go, http.go (client), rpc.go and tools.go because ACP session mcpServers, config mcp list/add/remove, remote-tool approval and status all use them. Replace removed command behavior with explicit migration errors so top-level yaah serve cannot fall through to the root one-shot prompt. Update TUI migration hints to ACP. Baseline go test ./cmd/yaah ./internal/mcp ./internal/acp is green at a50b0416.",
+      "created_at": "2026-12-21T21:08:54.587004900Z"
     }
   ]
 }
