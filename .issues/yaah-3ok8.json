@@ -1,0 +1,11 @@
+{
+  "id": "yaah-3ok8",
+  "title": "hardening follow-on: cover direct compaction sends in provider health",
+  "description": "yaah-mwfn.5 keeps the single health writer at the classified llm retry ladder. internal/agent/context_manager.go:508, :998, and :1104 call compactProvider.Send directly, so compaction traffic neither reads nor records breaker state; a tripped credential can still receive summarization requests. Design a shared one-shot/classified call or provider-layer admission seam that covers these sends without double-counting llm.Client attempts, preserves compaction fallback/trim behavior, and pins the no-duplicate-transition invariant with tests. Related to yaah-mwfn.5; not a blocker for the ladder-scoped breaker.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-21T19:09:03.085861774Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-21T19:09:03.085861774Z"
+}
