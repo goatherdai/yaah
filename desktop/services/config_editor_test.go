@@ -94,6 +94,7 @@ func editorInputFromState(state ConfigEditorState) ConfigEditorInput {
 	return ConfigEditorInput{
 		ExpectedDigest: state.Digest,
 		Defaults:       state.Defaults,
+		SubAgent:       &state.SubAgent,
 		Theme:          state.Theme,
 		Providers:      copyEditorProviders(state.Providers),
 		Permissions:    copyEditorPermissions(state.Permissions),
@@ -623,6 +624,144 @@ func TestConfigEditorSaveRefusesSecretBearingServerReplacement(t *testing.T) {
 	}
 	if _, err := SaveConfigEditor(path, input); err == nil || !strings.Contains(err.Error(), "remove it in one save") {
 		t.Fatalf("SaveConfigEditor error = %v, want secret-bearing replacement refusal", err)
+	}
+	assertEditorConfigUntouched(t, path, original, dir)
+}
+
+func TestConfigEditorSubAgentRoutingRoundtrip(t *testing.T) {
+	dir := t.TempDir()
+	path, _ := writeConfigEditorFixtureWith(t, dir, `providers:
+  main:
+    api_key: main-secret
+    models: [main-model]
+  alternate:
+    api_key: alternate-secret
+    models: [alt-model]
+agents:
+  default:
+    provider: main
+    model: main-model
+  subagent:
+    provider: main # routing provider comment
+    model: main-model
+    max_concurrency: 4
+    roles:
+      reviewer:
+        provider: alternate
+        model: alt-model
+        unknown_role_field: keep-role
+    unknown_subagent_field: keep-subagent
+`)
+	state, err := LoadConfigEditor(path)
+	if err != nil {
+		t.Fatalf("LoadConfigEditor: %v", err)
+	}
+	if state.SubAgent.Provider != "main" || state.SubAgent.Model != "main-model" {
+		t.Fatalf("SubAgent = %+v, want main/main-model", state.SubAgent)
+	}
+
+	input := editorInputFromState(state)
+	if input.SubAgent == nil {
+		t.Fatal("editor input omitted subagent routing")
+	}
+	input.SubAgent.Provider = "alternate"
+	input.SubAgent.Model = "alt-model"
+	if _, err := SaveConfigEditor(path, input); err != nil {
+		t.Fatalf("SaveConfigEditor routing: %v", err)
+	}
+	written, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read config: %v", err)
+	}
+	text := string(written)
+	for _, want := range []string{
+		"# routing provider comment",
+		"provider: alternate",
+		"model: alt-model",
+		"max_concurrency: 4",
+		"unknown_role_field: keep-role",
+		"unknown_subagent_field: keep-subagent",
+		"main-secret",
+		"alternate-secret",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("routing save lost %q:\n%s", want, text)
+		}
+	}
+	cfg, err := config.LoadFromBytes(written)
+	if err != nil {
+		t.Fatalf("LoadFromBytes written: %v", err)
+	}
+	if cfg.Agent.SubAgent.Provider != "alternate" || cfg.Agent.SubAgent.Model != "alt-model" || cfg.Agent.SubAgent.MaxConcurrency != 4 {
+		t.Errorf("written subagent = %+v", cfg.Agent.SubAgent)
+	}
+	reviewer := cfg.Agent.SubAgent.Roles["reviewer"]
+	if reviewer.Provider != "alternate" || reviewer.Model != "alt-model" {
+		t.Errorf("role routing was not preserved: %+v", reviewer)
+	}
+
+	// Older clients that do not know about the subagent field must not clear
+	// existing routing when they save an unrelated setting.
+	reloaded, err := LoadConfigEditor(path)
+	if err != nil {
+		t.Fatalf("reload routing: %v", err)
+	}
+	legacy := editorInputFromState(reloaded)
+	legacy.SubAgent = nil
+	legacy.Theme = "dark"
+	if _, err := SaveConfigEditor(path, legacy); err != nil {
+		t.Fatalf("SaveConfigEditor legacy client: %v", err)
+	}
+	afterLegacy, err := LoadConfigEditor(path)
+	if err != nil {
+		t.Fatalf("reload legacy save: %v", err)
+	}
+	if afterLegacy.SubAgent.Provider != "alternate" || afterLegacy.SubAgent.Model != "alt-model" {
+		t.Errorf("legacy save changed routing: %+v", afterLegacy.SubAgent)
+	}
+
+	// Clearing both controls restores inheritance by removing only those keys.
+	clear := editorInputFromState(afterLegacy)
+	clear.SubAgent.Provider = ""
+	clear.SubAgent.Model = ""
+	if _, err := SaveConfigEditor(path, clear); err != nil {
+		t.Fatalf("SaveConfigEditor clear routing: %v", err)
+	}
+	written, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read cleared config: %v", err)
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(written, &doc); err != nil {
+		t.Fatalf("parse cleared config: %v", err)
+	}
+	subagent := editorFindValue(editorFindValue(doc.Content[0], "agents"), "subagent")
+	if editorFindValue(subagent, "provider") != nil || editorFindValue(subagent, "model") != nil {
+		t.Errorf("cleared routing keys remain:\n%s", written)
+	}
+	if editorFindValue(subagent, "max_concurrency") == nil || editorFindValue(subagent, "roles") == nil || editorFindValue(subagent, "unknown_subagent_field") == nil {
+		t.Errorf("clearing routing removed unrelated subagent settings:\n%s", written)
+	}
+	cleared, err := LoadConfigEditor(path)
+	if err != nil {
+		t.Fatalf("reload cleared routing: %v", err)
+	}
+	if cleared.SubAgent.Provider != "" || cleared.SubAgent.Model != "" {
+		t.Errorf("cleared SubAgent = %+v, want inheritance", cleared.SubAgent)
+	}
+}
+
+func TestConfigEditorSaveRejectsUnknownSubAgentProvider(t *testing.T) {
+	dir := t.TempDir()
+	path, original := writeConfigEditorFixture(t, dir)
+	state, err := LoadConfigEditor(path)
+	if err != nil {
+		t.Fatalf("LoadConfigEditor: %v", err)
+	}
+	input := editorInputFromState(state)
+	input.SubAgent = &ConfigEditorSubAgent{Provider: "missing-provider", Model: "some-model"}
+	if _, err := SaveConfigEditor(path, input); err == nil || !strings.Contains(err.Error(), "agents.subagent.provider") {
+		t.Fatalf("SaveConfigEditor error = %v, want unknown subagent provider refusal", err)
 	}
 	assertEditorConfigUntouched(t, path, original, dir)
 }

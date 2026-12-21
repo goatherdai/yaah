@@ -43,6 +43,10 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
     changeForm((current) => ({ ...current, defaults: { ...current.defaults, [field]: value } }));
   };
 
+  const updateSubAgent = (field: "provider" | "model", value: string) => {
+    changeForm((current) => ({ ...current, subagent: { ...current.subagent, [field]: value } }));
+  };
+
   const updateServer = (
     key: string,
     patch: Partial<Omit<NonNullable<ConfigEditorForm["mcpServers"][number]>, "key">>,
@@ -115,7 +119,7 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
           Agent
         </h3>
         <p className="mb-3 leading-relaxed text-fg-faint">
-          Loop limits, approvals, and the model used to compact long conversations.
+          Loop limits, approvals, compaction, and optional provider/model routing for dispatched sub-agents.
         </p>
         <div className="rounded-lg border border-slate-800/80 bg-panel/60 p-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -145,6 +149,37 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
                 />
               </Field>
             ))}
+          </div>
+        </div>
+        <div className="mt-3 rounded-lg border border-slate-800/80 bg-panel/60 p-3">
+          <h4 className="mb-1 text-xs font-medium text-fg">Sub-agents</h4>
+          <p className="mb-3 leading-relaxed text-fg-faint">
+            Leave either field blank to inherit the main session&apos;s provider or model. Per-role overrides are
+            preserved.
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Sub-agent provider" hint="Blank = inherit main provider.">
+              <TextField.Root
+                size="1"
+                aria-label="Sub-agent provider"
+                placeholder="Blank = inherit"
+                value={form.subagent.provider}
+                disabled={disabled}
+                spellCheck={false}
+                onChange={(event) => updateSubAgent("provider", event.target.value)}
+              />
+            </Field>
+            <Field label="Sub-agent model" hint="Blank = inherit main model.">
+              <TextField.Root
+                size="1"
+                aria-label="Sub-agent model"
+                placeholder="Blank = inherit"
+                value={form.subagent.model}
+                disabled={disabled}
+                spellCheck={false}
+                onChange={(event) => updateSubAgent("model", event.target.value)}
+              />
+            </Field>
           </div>
         </div>
       </section>

@@ -34,6 +34,13 @@ export interface ConfigEditorDefaults {
   context_window: number;
 }
 
+export interface ConfigEditorSubAgent {
+  /** Blank inherits the orchestrator's provider. */
+  provider: string;
+  /** Blank inherits the orchestrator's model. */
+  model: string;
+}
+
 export interface ConfigEditorProviderModel {
   name: string;
   /** Omitted = let the registry decide; true/false overrides detection. */
@@ -77,6 +84,7 @@ export interface ConfigEditorSnapshot {
   path: string;
   digest: string;
   defaults: ConfigEditorDefaults;
+  subagent: ConfigEditorSubAgent;
   theme: string;
   providers: ConfigEditorProvider[];
   mcp_servers: ConfigEditorMCPServer[];
@@ -86,6 +94,8 @@ export interface ConfigEditorSnapshot {
 export interface ConfigEditorInput {
   expected_digest: string;
   defaults: ConfigEditorDefaults;
+  /** Optional for compatibility with older clients; the current UI always sends it. */
+  subagent?: ConfigEditorSubAgent;
   theme: string;
   providers: ConfigEditorProvider[];
   mcp_servers: ConfigEditorMCPServer[];

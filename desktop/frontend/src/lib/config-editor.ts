@@ -7,6 +7,7 @@ import type {
   ConfigEditorProvider,
   ConfigEditorProviderModel,
   ConfigEditorSnapshot,
+  ConfigEditorSubAgent,
 } from "../types/settings";
 
 // Pure form state, validation, and serialization for the guided config
@@ -78,6 +79,7 @@ export interface ConfigEditorDefaultsDraft {
 
 export interface ConfigEditorForm {
   defaults: ConfigEditorDefaultsDraft;
+  subagent: ConfigEditorSubAgent;
   theme: string;
   providers: ProviderDraft[];
   mcpServers: MCPDraft[];
@@ -99,6 +101,7 @@ export interface ConfigEditorDefaultsBaseline {
 
 export interface ConfigEditorBaseline {
   defaults: ConfigEditorDefaultsBaseline;
+  subagent: ConfigEditorSubAgent;
   theme: string;
   providers: ConfigEditorProvider[];
   mcpServers: ConfigEditorMCPServer[];
@@ -343,6 +346,10 @@ export function formFromSnapshot(snapshot: ConfigEditorSnapshot): ConfigEditorFo
       maxTurns: numberText(defaults.max_turns),
       contextWindow: numberText(defaults.context_window),
     },
+    subagent: {
+      provider: text(snapshot.subagent?.provider),
+      model: text(snapshot.subagent?.model),
+    },
     theme: text(snapshot.theme),
     providers: (snapshot.providers ?? []).map((provider, index) => providerToDraft(provider, `provider-${index}`)),
     mcpServers: (snapshot.mcp_servers ?? []).map((server, index) => serverToDraft(server, `server-${index}`)),
@@ -364,6 +371,10 @@ export function baselineFromSnapshot(snapshot: ConfigEditorSnapshot): ConfigEdit
       maxIterations: numberValue(defaults.max_iterations),
       maxTurns: numberValue(defaults.max_turns),
       contextWindow: numberValue(defaults.context_window),
+    },
+    subagent: {
+      provider: text(snapshot.subagent?.provider),
+      model: text(snapshot.subagent?.model),
     },
     theme: text(snapshot.theme),
     providers: (snapshot.providers ?? []).map(normalizeProvider),
@@ -527,6 +538,11 @@ export function validateConfigForm(form: ConfigEditorForm): string | null {
     }
   }
 
+  const subAgentProvider = form.subagent.provider.trim();
+  if (subAgentProvider && !providerNames.has(subAgentProvider)) {
+    return `Sub-agent provider "${subAgentProvider}" is not configured on the Providers page.`;
+  }
+
   const names = new Set<string>();
   for (let index = 0; index < form.mcpServers.length; index += 1) {
     const server = form.mcpServers[index];
@@ -593,6 +609,10 @@ export function buildConfigEditorInput(form: ConfigEditorForm, expectedDigest: s
   return {
     expected_digest: expectedDigest,
     defaults,
+    subagent: {
+      provider: form.subagent.provider.trim(),
+      model: form.subagent.model.trim(),
+    },
     theme: form.theme.trim(),
     providers: form.providers.map(providerFromDraft),
     mcp_servers: form.mcpServers.map(mcpServerFromDraft),
@@ -687,6 +707,10 @@ function formSignature(form: ConfigEditorForm): string {
       numericSignature(form.defaults.maxTurns),
       numericSignature(form.defaults.contextWindow),
     ],
+    subagent: {
+      provider: form.subagent.provider.trim(),
+      model: form.subagent.model.trim(),
+    },
     theme: form.theme.trim(),
     providers: form.providers.map(providerFormSignature),
     mcpServers: form.mcpServers.map(mcpServerFromDraft),
@@ -708,6 +732,10 @@ function baselineSignature(baseline: ConfigEditorBaseline): string {
       String(baseline.defaults.maxTurns),
       String(baseline.defaults.contextWindow),
     ],
+    subagent: {
+      provider: baseline.subagent.provider.trim(),
+      model: baseline.subagent.model.trim(),
+    },
     theme: baseline.theme.trim(),
     providers: baseline.providers.map(providerBaselineSignature),
     mcpServers: baseline.mcpServers,

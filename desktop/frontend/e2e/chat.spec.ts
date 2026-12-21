@@ -25,6 +25,7 @@ interface MockOptions {
     path?: string;
     digest?: string;
     defaults?: Partial<ConfigEditorDefaults>;
+    subagent?: { provider: string; model: string };
     theme?: string;
     providers?: ConfigEditorProvider[];
     mcp_servers?: ConfigEditorMCPServer[];
@@ -883,6 +884,7 @@ test("loads, edits, and saves the configuration editor", async ({ page }) => {
         max_turns: 0,
         context_window: 128000,
       },
+      subagent: { provider: "", model: "" },
       theme: "dark",
       providers: [{ name: "openai", models: [{ name: "gpt-4o" }, { name: "gpt-4o-mini" }] }],
       mcp_servers: [{ name: "filesystem", transport: "stdio", command: "npx", args: ["-y", "server"] }],
@@ -938,6 +940,7 @@ test("loads, edits, and saves the configuration editor", async ({ page }) => {
         max_turns: 0,
         context_window: 128000,
       },
+      subagent: { provider: "", model: "" },
       theme: "dark",
       providers: [{ name: "openai", models: [{ name: "gpt-4o" }, { name: "gpt-4o-mini" }] }],
       mcp_servers: [
@@ -965,6 +968,57 @@ test("loads, edits, and saves the configuration editor", async ({ page }) => {
   await dialog.getByRole("button", { name: "MCP Servers", exact: true }).click();
   await expect(dialog.getByLabel("MCP server 2 url")).toHaveValue("http://localhost:3333/mcp");
   await expect(save).toBeDisabled();
+});
+
+test("sets and clears sub-agent provider and model routing", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+    configEditor: {
+      providers: [
+        { name: "openai", models: [{ name: "gpt-4o" }] },
+        { name: "mistral", models: [{ name: "mistral-large-latest" }] },
+      ],
+      subagent: { provider: "openai", model: "gpt-4o" },
+    },
+  });
+  await page.getByTitle("Chat A").click();
+  await page.getByLabel("Open settings").click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("button", { name: "Agent", exact: true }).click();
+  await expect(dialog.getByLabel("Sub-agent provider")).toHaveValue("openai");
+  await expect(dialog.getByLabel("Sub-agent model")).toHaveValue("gpt-4o");
+  await expect(dialog.getByText("Unsaved changes")).toHaveCount(0);
+
+  await dialog.getByLabel("Sub-agent provider").fill("mistral");
+  await dialog.getByLabel("Sub-agent model").fill("mistral-large-latest");
+  await expect(dialog.getByText("Unsaved changes")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save configuration" }).click();
+  await expect(dialog.getByTestId("config-save-status")).toContainText("Configuration saved.");
+  let saveCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.findLast((c) => c.method === "main.DesktopBridge.SaveConfigEditor"),
+  );
+  expect(saveCall?.args[0]).toMatchObject({
+    subagent: { provider: "mistral", model: "mistral-large-latest" },
+  });
+
+  await dialog.getByLabel("Sub-agent provider").fill("");
+  await dialog.getByLabel("Sub-agent model").fill("");
+  await dialog.getByRole("button", { name: "Save configuration" }).click();
+  await expect(dialog.getByTestId("config-save-status")).toContainText("Configuration saved.");
+  saveCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.findLast((c) => c.method === "main.DesktopBridge.SaveConfigEditor"),
+  );
+  expect(saveCall?.args[0]).toMatchObject({ subagent: { provider: "", model: "" } });
+  await expect(dialog.getByLabel("Sub-agent provider")).toHaveValue("");
+  await expect(dialog.getByLabel("Sub-agent model")).toHaveValue("");
+  await expect(dialog.getByRole("button", { name: "Save configuration" })).toBeDisabled();
+
+  await dialog.getByLabel("Sub-agent provider").fill("unknown");
+  await dialog.getByRole("button", { name: "Save configuration" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    'Sub-agent provider "unknown" is not configured on the Providers page.',
+  );
 });
 
 test("surfaces configuration validation and save errors and keeps edits", async ({ page }) => {

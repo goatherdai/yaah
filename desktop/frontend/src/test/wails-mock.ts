@@ -18,6 +18,7 @@ interface ConfigEditorSeed {
   path?: string;
   digest?: string;
   defaults?: Partial<ConfigEditorDefaults>;
+  subagent?: ConfigEditorSnapshot["subagent"];
   theme?: string;
   providers?: ConfigEditorProvider[];
   mcp_servers?: ConfigEditorMCPServer[];
@@ -112,6 +113,7 @@ function installDefaultHandlers(seed: SeedOptions) {
       context_window: 128000,
       ...(seed.configEditor?.defaults ?? {}),
     },
+    subagent: seed.configEditor?.subagent ?? { provider: "", model: "" },
     theme: seed.configEditor?.theme ?? "dark",
     providers: seed.configEditor?.providers ?? [
       {
@@ -187,6 +189,7 @@ function installDefaultHandlers(seed: SeedOptions) {
       path: previous.path,
       digest,
       defaults: typed.defaults,
+      subagent: typed.subagent ?? previous.subagent,
       theme: typed.theme,
       providers: (typed.providers ?? previous.providers).map((provider) => ({
         ...provider,

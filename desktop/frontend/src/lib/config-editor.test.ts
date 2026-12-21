@@ -40,6 +40,7 @@ const snapshot: ConfigEditorSnapshot = {
     max_turns: 0,
     context_window: 128000,
   },
+  subagent: { provider: "openai", model: "gpt-4o-mini" },
   theme: "dark",
   providers: [
     {
@@ -68,6 +69,7 @@ const snapshot: ConfigEditorSnapshot = {
 function cloneForm(form: ConfigEditorForm): ConfigEditorForm {
   return {
     defaults: { ...form.defaults },
+    subagent: { ...form.subagent },
     theme: form.theme,
     providers: form.providers.map((provider) => ({
       ...provider,
@@ -93,6 +95,7 @@ describe("config editor form state", () => {
       maxTurns: "0",
       contextWindow: "128000",
     });
+    expect(form.subagent).toEqual({ provider: "openai", model: "gpt-4o-mini" });
     expect(form.theme).toBe("dark");
     expect(form.providers).toEqual([
       {
@@ -139,6 +142,8 @@ describe("config editor form state", () => {
     } as unknown as ConfigEditorSnapshot;
     const form = formFromSnapshot(legacy);
     expect(form.defaults.model).toBe("gpt-4o");
+    expect(form.subagent).toEqual({ provider: "", model: "" });
+    expect(isConfigFormDirty(form, baselineFromSnapshot(legacy))).toBe(false);
     expect(form.providers).toEqual([]);
     expect(form.mcpServers).toEqual([]);
     expect(form.permissions).toEqual([]);
@@ -174,6 +179,13 @@ describe("config editor form state", () => {
     const baseline = baselineFromSnapshot(snapshot);
     const form = formFromSnapshot(snapshot);
     expect(isConfigFormDirty(form, baseline)).toBe(false);
+
+    const subAgentTrimmed = cloneForm(form);
+    subAgentTrimmed.subagent.provider = " openai ";
+    expect(isConfigFormDirty(subAgentTrimmed, baseline)).toBe(false);
+    const subAgentChanged = cloneForm(form);
+    subAgentChanged.subagent.model = "o1";
+    expect(isConfigFormDirty(subAgentChanged, baseline)).toBe(true);
 
     const trimmed = { ...form, defaults: { ...form.defaults, model: " gpt-4o " } };
     expect(isConfigFormDirty(trimmed, baseline)).toBe(false);
@@ -303,6 +315,7 @@ function validForm(): ConfigEditorForm {
       maxTurns: "0",
       contextWindow: "128000",
     },
+    subagent: { provider: " openai ", model: " gpt-4o-mini " },
     theme: " dark ",
     providers: [
       {
@@ -386,6 +399,16 @@ describe("config editor validation and serialization", () => {
       form.defaults[field] = "-1";
       expect(validateConfigForm(form)).toBe(message);
     }
+  });
+
+  it("validates the sub-agent provider against configured providers", () => {
+    const form = validForm();
+    form.subagent.provider = "missing";
+    expect(validateConfigForm(form)).toBe('Sub-agent provider "missing" is not configured on the Providers page.');
+    form.subagent.provider = " openai ";
+    expect(validateConfigForm(form)).toBeNull();
+    form.subagent.provider = "";
+    expect(validateConfigForm(form)).toBeNull();
   });
 
   it("validates provider names, models and safe scalar fields", () => {
@@ -474,6 +497,7 @@ describe("config editor validation and serialization", () => {
         max_turns: 0,
         context_window: 128000,
       },
+      subagent: { provider: "openai", model: "gpt-4o-mini" },
       theme: "dark",
       providers: [
         {

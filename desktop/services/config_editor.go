@@ -44,6 +44,14 @@ type ConfigEditorDefaults struct {
 	WorkspaceDenyPatterns []string `json:"workspace_deny_patterns"`
 }
 
+// ConfigEditorSubAgent is the editable provider/model routing for sub-agents.
+// Empty values inherit the orchestrator's provider or model. A nil pointer in
+// ConfigEditorInput leaves the existing routing untouched for older clients.
+type ConfigEditorSubAgent struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+}
+
 // ConfigEditorMCPServer is the display-safe, editable view of one MCP server.
 // Env and headers are deliberately absent so their values are not sent to
 // the renderer. Command, args and URL remain editable and can themselves
@@ -95,6 +103,7 @@ type ConfigEditorState struct {
 	Path        string                       `json:"path"`
 	Digest      string                       `json:"digest"`
 	Defaults    ConfigEditorDefaults         `json:"defaults"`
+	SubAgent    ConfigEditorSubAgent         `json:"subagent"`
 	Theme       string                       `json:"theme"`
 	Providers   []ConfigEditorProvider       `json:"providers"`
 	Permissions []ConfigEditorPermissionRule `json:"permissions"`
@@ -113,6 +122,7 @@ type ConfigEditorState struct {
 type ConfigEditorInput struct {
 	ExpectedDigest string                       `json:"expected_digest"`
 	Defaults       ConfigEditorDefaults         `json:"defaults"`
+	SubAgent       *ConfigEditorSubAgent        `json:"subagent,omitempty"`
 	Theme          string                       `json:"theme"`
 	Providers      []ConfigEditorProvider       `json:"providers"`
 	Permissions    []ConfigEditorPermissionRule `json:"permissions"`
@@ -152,9 +162,13 @@ func LoadConfigEditor(path string) (ConfigEditorState, error) {
 		digest = configEditorDigest(data)
 	}
 	return ConfigEditorState{
-		Path:        resolved,
-		Digest:      digest,
-		Defaults:    editorDefaultsFromConfig(cfg.Agent.Default),
+		Path:     resolved,
+		Digest:   digest,
+		Defaults: editorDefaultsFromConfig(cfg.Agent.Default),
+		SubAgent: ConfigEditorSubAgent{
+			Provider: cfg.Agent.SubAgent.Provider,
+			Model:    cfg.Agent.SubAgent.Model,
+		},
 		Theme:       cfg.Theme,
 		Providers:   editorDisplayProviders(cfg.Providers),
 		Permissions: editorDisplayPermissions(cfg.Agent.Default.Permissions),
@@ -207,6 +221,9 @@ func SaveConfigEditor(path string, input ConfigEditorInput) (ConfigEditorSaveRes
 		return ConfigEditorSaveResult{}, fmt.Errorf("load config defaults: %w", err)
 	}
 	if err := applyEditorDefaults(root, input.Defaults, editorDefaultsFromConfig(baselineCfg.Agent.Default), input.Permissions); err != nil {
+		return ConfigEditorSaveResult{}, err
+	}
+	if err := applyEditorSubAgent(root, input.SubAgent); err != nil {
 		return ConfigEditorSaveResult{}, err
 	}
 	applyEditorTheme(root, input.Theme)
@@ -448,6 +465,11 @@ func validateConfigEditorInput(input ConfigEditorInput, currentProviders map[str
 			return fmt.Errorf("agents.default.provider %q is not defined in providers", input.Defaults.Provider)
 		}
 	}
+	if input.SubAgent != nil && input.SubAgent.Provider != "" {
+		if _, ok := candidateProviders[input.SubAgent.Provider]; !ok {
+			return fmt.Errorf("agents.subagent.provider %q is not defined in providers", input.SubAgent.Provider)
+		}
+	}
 	if input.Defaults.MaxTurns < 0 {
 		return fmt.Errorf("agents.default.max_turns must not be negative")
 	}
@@ -553,6 +575,54 @@ func readConfigEditorNode(data []byte) (*yaml.Node, error) {
 		}
 	}
 	return &doc, nil
+}
+
+// applyEditorSubAgent updates only provider and model beneath agents.subagent.
+// Concurrency, timeouts, roles, containment, unknown keys and comments are
+// preserved. Nil is the legacy-client compatibility path and changes nothing.
+func applyEditorSubAgent(root *yaml.Node, desired *ConfigEditorSubAgent) error {
+	if desired == nil {
+		return nil
+	}
+	agentsVal := editorFindValue(root, "agents")
+	if agentsVal != nil && !isEditorNull(agentsVal) && agentsVal.Kind != yaml.MappingNode {
+		return fmt.Errorf("config key `agents` is not a mapping")
+	}
+	subAgentVal := editorFindValue(agentsVal, "subagent")
+	if subAgentVal != nil && !isEditorNull(subAgentVal) && subAgentVal.Kind != yaml.MappingNode {
+		return fmt.Errorf("config key `agents.subagent` is not a mapping")
+	}
+	existingProvider := editorFindValue(subAgentVal, "provider")
+	existingModel := editorFindValue(subAgentVal, "model")
+	if existingProvider == nil && existingModel == nil && desired.Provider == "" && desired.Model == "" {
+		return nil
+	}
+
+	agentsMap := agentsVal
+	if agentsMap == nil || isEditorNull(agentsMap) {
+		if agentsMap == nil {
+			agentsMap = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+			root.Content = append(root.Content,
+				&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "agents"},
+				agentsMap,
+			)
+		} else {
+			toEditorMapping(agentsMap)
+		}
+	}
+	subAgentMap := editorFindValue(agentsMap, "subagent")
+	if subAgentMap == nil {
+		subAgentMap = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		agentsMap.Content = append(agentsMap.Content,
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "subagent"},
+			subAgentMap,
+		)
+	} else if isEditorNull(subAgentMap) {
+		toEditorMapping(subAgentMap)
+	}
+	editorSetOptionalString(subAgentMap, "provider", desired.Provider)
+	editorSetOptionalString(subAgentMap, "model", desired.Model)
+	return nil
 }
 
 type editorStringField struct {
