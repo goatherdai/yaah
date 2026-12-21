@@ -8,7 +8,7 @@
   "assignee": "greg",
   "created_at": "2026-12-21T17:26:14.555171315Z",
   "created_by": "greg",
-  "updated_at": "2026-12-21T21:00:39.034431664Z",
+  "updated_at": "2026-12-21T23:44:05.861966471Z",
   "started_at": "2026-12-21T21:00:39.034431664Z",
   "labels": ["hardening","security"],
   "dependencies": [
@@ -23,6 +23,14 @@
       "created_by": "greg",
       "depends_on_id": "yaah-871",
       "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "df6f73f4-b5b7-48c9-905b-4bbfbd4dc637",
+      "author": "greg",
+      "text": "Implemented in 001570e4 (feat(agent): harden shell command gating) with desktop Settings support and docs in 480ba347. Word-based blocking replaced by structural parsing via mvdan.cc/sh/v3: the gate now evaluates the parsed effect surface (executables, pipes, redirections, control operators) instead of matching words, with strict allow_prefix permission rules for bash (literal command prefixes, bash-only, non-empty). Docs audited: docs/configuration.md, docs/command-gate.md, desktop/README.md all cover the new surface. Review: command-gate-review-3, three rounds, final verdict NO FINDINGS. Verification: root go test ./... -count=1, go vet, staticcheck, focused race matrix (commandgate/toolcontract/permissions/tools/agent/pipeline/llm/acp/config/rolefile), desktop GTK3 suite plus Windows cross-compile, frontend unit tests and Playwright.",
+      "created_at": "2026-12-21T23:44:05.861966307Z"
     }
   ]
 }
