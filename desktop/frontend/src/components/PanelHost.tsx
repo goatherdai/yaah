@@ -20,7 +20,7 @@ const TAB_CONTENT = "flex h-full flex-col overflow-hidden outline-none";
 export function PanelHost() {
   const { activeWorkspace, activeSessionName, mcpServers, mcpError, panelLayout } = useWorkbench();
   const { conversation, busy } = useConversation();
-  const { openPanel, setPanelWidth } = useActions();
+  const { openPanel, setPanelWidth, changeConfig } = useActions();
   const activePanel = panelLayout.activePanel;
   const panelWidth = panelLayout.width;
 
@@ -75,6 +75,7 @@ export function PanelHost() {
               sessionName={activeSessionName}
               busy={busy}
               configOptions={conversation.configOptions}
+              onConfigChange={(configId, value) => void changeConfig(configId, value)}
               usage={conversation.usage}
               mcpServers={mcpServers}
               mcpError={mcpError}
