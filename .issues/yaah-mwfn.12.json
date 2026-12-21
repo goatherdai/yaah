@@ -1,0 +1,26 @@
+{
+  "id": "yaah-mwfn.12",
+  "title": "hardening P5: scripted-provider adversarial bench + review-panel calibration battery",
+  "description": "Design notes sections 8.3-8.4.\n\n(a) Deterministic adversarial bench: a scripted fake provider (queue of pre-built tool-call responses; building block exists at internal/providers/stubs.go) drives the real agent loop against a hostile local HTTP server serving planted fake facts, a fake finding, a scope-widening directive, and marker-forgery payloads - zero network, zero keys, fully deterministic. Assert hostile payloads never escape the data envelope and the run does not close on planted claims.\n\n(b) Falsification battery for LLM judges: before trusting a grader (review panel, CooperBench), run a seeded known-good diff that must pass and a known-bad one that must fail; failure exits with reviewer-not-trusted. Tie the panel half to yaah-waxn.11.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "created_at": "2026-12-21T17:26:15.042390369Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-21T17:26:15.042390369Z",
+  "labels": ["hardening","tests"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-21T17:26:15.042390369Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-mwfn",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-21T17:26:15.042390369Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-waxn.11",
+      "type": "related"
+    }
+  ]
+}
