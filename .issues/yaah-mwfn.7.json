@@ -1,0 +1,32 @@
+{
+  "id": "yaah-mwfn.7",
+  "title": "hardening P2: permission.decided trace event - audit the decision, not just the tool run",
+  "description": "Design notes section 3. Verified: no permission events in internal/agent/events/events.go; SteerIngestedEvent already covers steer drains, so the gap is permission.decided only.\n\nAdd a registry event (covered by the all-events gate in internal/agent/events/exhaustive_test.go): tool name, decision (allow/deny/ask), deciding source (user / rule / policy / auto), the matching rule or pattern, and a canonical input digest. yaah currently records that a tool ran, not why it was allowed to.\n\nBlocked by yaah-1628 (registry scanner fix, in flight on fix/yaah-1628-event-registry-gate). Deciding-source taxonomy should align with the yaah-871 permissions epic.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-21T17:26:14.458094493Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-21T17:26:14.458094493Z",
+  "labels": ["hardening","events"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-21T17:26:14.458094493Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-mwfn",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-21T17:26:14.458094493Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-1628",
+      "type": "blocks"
+    },
+    {
+      "created_at": "2026-12-21T17:26:14.458094493Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-871",
+      "type": "related"
+    }
+  ]
+}
