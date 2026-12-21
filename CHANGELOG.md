@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.286.0](https://github.com/goatherdai/yaah/compare/v0.285.0...v0.286.0) (2026-12-21)
+
+
+### Features
+
+* **desktop:** theme-aware surfaces, selector polish, and UI fixes ([#1120](https://github.com/goatherdai/yaah/issues/1120)) ([fa5a891](https://github.com/goatherdai/yaah/commit/fa5a8915ffcfc853431c53c061aefab854d79b83))
+
 ## [0.285.0](https://github.com/goatherdai/yaah/compare/v0.284.0...v0.285.0) (2026-12-20)
 
 
