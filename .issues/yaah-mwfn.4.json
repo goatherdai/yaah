@@ -2,14 +2,16 @@
   "id": "yaah-mwfn.4",
   "title": "hardening P1b: quota-exhausted vs transient rate-limit discrimination + Retry-After at the classify layer",
   "description": "Design notes section 1.3. internal/agent/errorclassify/classify.go has ReasonBilling / ReasonRateLimit but no body-text discrimination.\n\nAdd body inspection at the classified-retry layer: explicit balance/billing/credit exhaustion -> rotate credential now, no backoff (fail through to failover immediately, keeping the body for the audit trail); transient rate-limit phrasing (rpm/tpm, rate limit, too many requests) -> back off and honor Retry-After. Reuse parseRetryAfter (internal/tools/webfetch.go:225) - the LLM path currently parses Retry-After nowhere. Pin with a test: an explicit-quota 429 is not retried.",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 1,
   "issue_type": "task",
   "assignee": "greg",
   "created_at": "2026-12-21T17:26:14.153303575Z",
   "created_by": "greg",
-  "updated_at": "2026-12-21T18:44:14.918275356Z",
+  "updated_at": "2026-12-21T18:46:16.973659668Z",
   "started_at": "2026-12-21T18:34:23.208392902Z",
+  "closed_at": "2026-12-21T18:46:16.973659668Z",
+  "close_reason": "Implemented in 79c3b6ab: Retry-After capture/parsing and backoff honoring on both provider paths, plus explicit quota-exhaustion 429 fail-fast classification with the pinned reversal documented. Formatting, vet, staticcheck, and full tests verified.",
   "labels": ["hardening","provider"],
   "dependencies": [
     {
