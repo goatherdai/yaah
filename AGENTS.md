@@ -89,6 +89,7 @@ yaah/
 │   ├── plans/                   # PLAN.md discovery/parsing
 │   ├── process/                 # background process manager
 │   ├── prompts/                 # identity, roles, tool docs, prompt assembly
+│   ├── providerhealth/          # per-credential circuit breaker + persisted cooldowns
 │   ├── providers/               # OpenAI-compatible + Anthropic clients
 │   ├── pubsub/                  # typed event broker
 │   ├── repl/                    # REPL history, slash commands, colors

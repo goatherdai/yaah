@@ -297,6 +297,26 @@ OAuth providers are authenticated once with `yaah login <provider>`; the
 stored token is used instead of `api_key`. See `yaah login --help` for the
 provider-specific defaults.
 
+### Provider circuit breaker
+
+Classified LLM calls share a per-credential circuit breaker across main loops,
+sub-agents, and fallback clients. Three consecutive transient failures (rate
+limits, 5xx, or classified network timeouts) open it; authentication, billing,
+quota exhaustion, and HTTP 401/402/403/404 open it immediately. Content-policy
+refusals fail over for the current call when a fallback exists but do not
+change health. Cooldowns are 1 minute, 5 minutes, then 30 minutes (repeating),
+with one half-open probe after each window. If every alternative is open, one
+attempt still runs rather than stalling the engine.
+
+Open windows are persisted atomically in `~/.yaah/provider-health.json` (or
+`$YAAH_HOME/provider-health.json`) as digests, timestamps, and trip counts only;
+raw API keys are never written. Only unexpired windows are restored. Stop yaah
+and remove that file to reset all breaker state.
+
+The breaker currently surrounds the classified LLM retry ladder. Direct
+compaction summarization sends are a tracked follow-on (`yaah-3ok8`) and do not
+yet read or write this health state.
+
 ### Thinking mode
 
 Some models run in a *thinking* mode where the provider requires the model's

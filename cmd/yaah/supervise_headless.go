@@ -153,6 +153,7 @@ func resolveHeadlessPolicyModel(cfg *config.Config) (agent.Provider, string, err
 func headlessCompletion(provider agent.Provider, model string) supervision.CompletionFunc {
 	client := &llm.Client{
 		Provider: provider,
+		Breaker:  providerBreaker(),
 		Model:    model,
 		// One retry: a tick is not worth a retry ladder, and the next tick is a
 		// fresh call against a fresh snapshot.

@@ -8,6 +8,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/permissions"
+	"github.com/goatherdai/yaah/internal/providerhealth"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -16,6 +17,9 @@ import (
 // sub-agent spawning, quality gates, and hooks — they are ephemeral
 // workers with a fixed turn budget.
 type SubAgentConfig struct {
+	// Breaker is the session-shared provider-health registry. Nil disables
+	// health accounting for directly-built sub-agent loops and tests.
+	Breaker *providerhealth.Registry
 	// ProviderName labels the sub-agent's serving provider in error
 	// envelopes. Empty means unknown; callers resolve it at dispatch.
 	ProviderName  string
@@ -209,6 +213,7 @@ func NewSubAgentLoop(provider Provider, registry ToolRegistry, model, systemProm
 
 	l := &Loop{
 		Provider: provider,
+		Breaker:  cfg.Breaker,
 		Registry: normalizeRegistry(registry),
 		// The loop's view: NoopView, unless the dispatch attached an event
 		// observer — then a forwarder that hands each event to the

@@ -80,6 +80,12 @@ func NewOpenAIClient(baseURL, apiKey string, timeoutSeconds int) *OpenAIClient {
 	}
 }
 
+// CredentialKey returns the safe fingerprint used by process-wide provider
+// health and in-flight accounting. It never returns the raw API key.
+func (c *OpenAIClient) CredentialKey() string {
+	return inflightKey(c.baseURL, c.apiKey)
+}
+
 // resolveThinkingMode determines whether reasoning_content should always be
 // serialized on assistant messages. Resolution order:
 //  1. Per-model config override (ThinkingOverrides map)

@@ -62,6 +62,7 @@ yaah/
 │   ├── prompts/                # embedded identity, roles, tool docs
 │   ├── permissionplan/         # monitor-assignment compiler unifying jail + settlement authority
 │   ├── permissions/            # ordered rulesets: globs + strict bash allow_prefix
+│   ├── providerhealth/         # per-credential circuit breaker + persisted cooldowns
 │   ├── providers/              # OpenAI-compatible + Anthropic clients
 │   ├── pubsub/                 # typed event broker
 │   ├── repl/                   # REPL history and slash commands
@@ -173,6 +174,14 @@ exact-grant contract.
 The OpenAI-compatible and Anthropic clients share the `types.ChatRequest` /
 `ChatResponse` contract. Provider-specific wire translation, streaming, and
 error conversion stay in the provider package.
+
+### Provider health (`internal/providerhealth`)
+
+The circuit breaker is a leaf package shared by the LLM retry ladder and
+provider credential fingerprints. The classified retry ladder is the only
+health writer. Open transitions, cooldown re-arms, and recovery clear the
+breaker through atomic write-through snapshots under `~/.yaah/`; only digests,
+timestamps, and trip counts are persisted, never raw credentials.
 
 ## Tooling
 

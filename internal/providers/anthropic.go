@@ -266,6 +266,12 @@ func NewAnthropicClient(baseURL, apiKey string, timeoutSeconds int) *AnthropicCl
 	}
 }
 
+// CredentialKey returns the safe fingerprint used by process-wide provider
+// health and in-flight accounting. It never returns the raw API key.
+func (c *AnthropicClient) CredentialKey() string {
+	return inflightKey(c.baseURL, c.apiKey)
+}
+
 // anthropicRequestTimeout maps yaah's HTTP timeout to an explicit SDK
 // request timeout. A non-positive configured timeout means "no timeout";
 // the SDK treats an unset (zero) RequestTimeout as "apply the default

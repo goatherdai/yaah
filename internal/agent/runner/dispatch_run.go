@@ -85,6 +85,7 @@ func (d *dispatchRun) runOnce(ctx context.Context, prompt string) (string, error
 	}
 	subLoop := agent.NewSubAgentLoop(d.route.provider, d.subReg, d.route.model, d.sysPrompt, agent.SubAgentConfig{
 		Permissions:            d.rolePermissions,
+		Breaker:                d.opts.breaker,
 		ProviderName:           d.route.providerName,
 		Temperature:            d.profile.Temperature,
 		TopP:                   d.profile.TopP,

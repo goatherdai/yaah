@@ -1694,6 +1694,7 @@ func buildDelegateTool(st *loopInfraStage, cfg *config.Config, lc *sessionConfig
 	st.taskTool = runner.NewDelegateTool(runner.DelegateToolOpts{
 		Provider:         lc.provider,
 		ProviderName:     lc.providerName,
+		Breaker:          providerBreaker(),
 		SystemPrompt:     buildSubAgentBasePrompt(ws.cwd, tr.db),
 		ModelName:        lc.modelName,
 		DB:               tr.db,

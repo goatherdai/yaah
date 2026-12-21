@@ -17,6 +17,7 @@ import (
 	"github.com/goatherdai/yaah/internal/coop"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/permissions"
+	"github.com/goatherdai/yaah/internal/providerhealth"
 	"github.com/goatherdai/yaah/internal/tools"
 )
 
@@ -28,6 +29,7 @@ type taskRunnerOpts struct {
 	// providerName labels the planner's provider in sub-agent error
 	// envelopes when no explicit sub-agent provider is configured.
 	providerName  string
+	breaker       *providerhealth.Registry
 	systemPrompt  string
 	modelName     string
 	db            *memory.DB

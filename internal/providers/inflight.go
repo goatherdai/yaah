@@ -2,11 +2,11 @@ package providers
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/goatherdai/yaah/internal/providerhealth"
 )
 
 // InflightRegistry caps concurrent in-flight chat requests per credential.
@@ -37,9 +37,10 @@ var defaultInflight = NewInflightRegistry()
 
 // inflightKey fingerprints the credential a client authenticates with. Only
 // the digest is ever stored or logged; the raw key never leaves the client.
+// The fingerprint has one owner so the in-flight limiter and circuit breaker
+// aggregate exactly the same credential identity.
 func inflightKey(baseURL, apiKey string) string {
-	sum := sha256.Sum256([]byte(baseURL + "\x00" + apiKey))
-	return hex.EncodeToString(sum[:])
+	return providerhealth.Fingerprint(baseURL, apiKey)
 }
 
 // acquire takes one in-flight slot for key, blocking while the limit is
