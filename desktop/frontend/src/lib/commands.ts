@@ -9,11 +9,11 @@ export const BUILTIN_COMMANDS: ACPAvailableCommand[] = [
 
 // Typed aliases the desktop does not offer in the typeahead. The picker
 // commands (model/agent/mode) are covered by the composer's session pills;
-// followup only matters mid-turn, where Send is disabled — plain prompts
-// already run immediately when idle; workflow needs subcommand syntax
-// ("list" / "run <name>") that a one-line hint cannot teach. All stay
-// valid when typed, and a server-advertised command with one of these
-// names is kept out of the palette too.
+// followup is covered by Send itself, which queues a typed draft as a
+// follow-up while a turn runs; workflow needs subcommand syntax ("list" /
+// "run <name>") that a one-line hint cannot teach. All stay valid when typed,
+// and a server-advertised command with one of these names is kept out of the
+// palette too.
 export const HIDDEN_COMMANDS = new Set(["model", "agent", "mode", "roles", "followup", "workflow"]);
 
 const RESERVED_COMMANDS = new Set([...BUILTIN_COMMANDS.map((command) => command.name), ...HIDDEN_COMMANDS, "stop"]);

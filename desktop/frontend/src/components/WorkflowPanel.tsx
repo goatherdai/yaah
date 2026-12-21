@@ -34,22 +34,22 @@ export function WorkflowPanel({ workflows }: { workflows: ACPWorkflowInfo[] }) {
       <div className="panel-header">
         <span className="panel-title">Workflow graph</span>
       </div>
-      {error && <p className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-rose-300">{error}</p>}
+      {error && <p className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-status-danger">{error}</p>}
 
       <div className="max-h-40 overflow-y-auto border-b border-slate-800 p-1">
         {workflows.length === 0 ? (
-          <p className="px-2 py-1 text-slate-600">No workflows discovered.</p>
+          <p className="px-2 py-1 text-fg-faint">No workflows discovered.</p>
         ) : (
           workflows.map((workflow) => (
             <button
               key={workflow.name}
               title={workflow.path}
               className={`block w-full truncate rounded px-2 py-1.5 text-left ${
-                selectedPath === workflow.path ? "bg-slate-800 text-slate-100" : "text-slate-400 hover:bg-slate-900"
+                selectedPath === workflow.path ? "bg-selection text-surround-fg" : "text-fg-muted hover:bg-selection"
               }`}
               onClick={() => void open(workflow)}
             >
-              <span className="font-mono text-emerald-300">{workflow.name}</span>
+              <span className="font-mono text-status-success">{workflow.name}</span>
             </button>
           ))
         )}
@@ -58,7 +58,7 @@ export function WorkflowPanel({ workflows }: { workflows: ACPWorkflowInfo[] }) {
       <div className="min-h-0 flex-1 overflow-auto p-2">
         {graph && layout ? (
           <>
-            <div className="mb-1 text-[10px] uppercase tracking-wide text-slate-500">{graph.name}</div>
+            <div className="mb-1 text-[10px] uppercase tracking-wide text-fg-faint">{graph.name}</div>
             <svg width={layout.width} height={layout.height} className="block" data-testid="workflow-dag">
               <defs>
                 <marker id="wf-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
@@ -98,7 +98,7 @@ export function WorkflowPanel({ workflows }: { workflows: ACPWorkflowInfo[] }) {
             </svg>
           </>
         ) : (
-          <p className="text-slate-600">Select a workflow to view its DAG.</p>
+          <p className="text-fg-faint">Select a workflow to view its DAG.</p>
         )}
       </div>
     </div>

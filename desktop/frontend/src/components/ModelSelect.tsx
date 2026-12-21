@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { Button, Popover } from "@radix-ui/themes";
+import { Button, Popover, Theme } from "@radix-ui/themes";
 import { groupModelChoices } from "../lib/model-groups";
+import { useThemeInfo } from "../state/theme";
 import type { ACPConfigOption } from "../types/acp";
 import { Icon } from "./Icon";
 
@@ -31,6 +32,7 @@ export function ModelSelect({
   const choices = option.options ?? [];
   const groups = groupModelChoices(choices);
   const current = choices.find((choice) => choice.value === option.currentValue);
+  const theme = useThemeInfo();
 
   const toggleGroup = (provider: string) =>
     setCollapsed((prev) => {
@@ -57,49 +59,56 @@ export function ModelSelect({
           aria-label={option.name}
         >
           {children ?? current?.name ?? option.currentValue ?? "Not set"}
+          <Icon name="chevron-down" size={12} className="shrink-0 text-fg-faint" />
         </Button>
       </Popover.Trigger>
-      <Popover.Content align="start" width="240px" className="max-h-[70vh] overflow-y-auto overscroll-contain p-1.5">
-        {groups.map((group) => {
-          const isCollapsed = collapsed.has(group.provider);
-          return (
-            <div key={group.provider}>
-              <button
-                type="button"
-                aria-expanded={!isCollapsed}
-                className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 transition-colors hover:bg-slate-800/70 hover:text-slate-400"
-                onClick={() => toggleGroup(group.provider)}
-              >
-                <Icon
-                  name={isCollapsed ? "chevron-right" : "chevron-down"}
-                  size={13}
-                  className="shrink-0 text-slate-500"
-                />
-                <span className="min-w-0 flex-1 truncate">{group.provider}</span>
-                <span className="tabular-nums normal-case tracking-normal text-slate-600">{group.choices.length}</span>
-              </button>
-              {!isCollapsed &&
-                group.choices.map((choice) => {
-                  const selected = choice.value === option.currentValue;
-                  return (
-                    <button
-                      type="button"
-                      aria-label={choice.name}
-                      className={`ml-4 flex w-[calc(100%-1rem)] items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
-                        selected
-                          ? "bg-sky-500/15 text-slate-100"
-                          : "text-slate-400 hover:bg-slate-800/80 hover:text-slate-200"
-                      }`}
-                      onClick={() => pick(choice.value)}
-                    >
-                      <span className="min-w-0 flex-1 truncate">{choice.name}</span>
-                      {selected && <Icon name="check" size={12} className="shrink-0 text-sky-400" />}
-                    </button>
-                  );
-                })}
-            </div>
-          );
-        })}
+      <Popover.Content align="start" width="240px" className="max-h-[70vh] overflow-y-auto overscroll-contain p-1">
+        <Theme
+          appearance={theme.appearance}
+          accentColor={theme.accent}
+          grayColor={theme.gray}
+          radius="medium"
+          scaling="100%"
+        >
+          {groups.map((group) => {
+            const isCollapsed = collapsed.has(group.provider);
+            return (
+              <div key={group.provider}>
+                <button
+                  type="button"
+                  aria-expanded={!isCollapsed}
+                  className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint transition-colors hover:bg-selection hover:text-fg-muted"
+                  onClick={() => toggleGroup(group.provider)}
+                >
+                  <Icon
+                    name={isCollapsed ? "chevron-right" : "chevron-down"}
+                    size={13}
+                    className="shrink-0 text-fg-faint"
+                  />
+                  <span className="min-w-0 flex-1 truncate">{group.provider}</span>
+                  <span className="tabular-nums normal-case tracking-normal text-fg-faint">{group.choices.length}</span>
+                </button>
+                {!isCollapsed &&
+                  group.choices.map((choice) => {
+                    const selected = choice.value === option.currentValue;
+                    return (
+                      <button
+                        type="button"
+                        aria-label={choice.name}
+                        className="ml-4 flex h-6 w-[calc(100%-1rem)] items-center rounded-[var(--radius-1)] pr-3 text-left text-[var(--font-size-1)] leading-[var(--line-height-1)] tracking-[var(--letter-spacing-1)] text-[var(--gray-12)] transition-colors hover:bg-[var(--accent-9)] hover:text-[var(--accent-contrast)]"
+                        onClick={() => pick(choice.value)}
+                      >
+                        <span className="flex w-5 shrink-0 items-center justify-center">
+                          {selected && <Icon name="check" size={12} />}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">{choice.name}</span>
+                      </button>
+                    );
+                  })}
+              </div>
+            );
+          })}
+        </Theme>
       </Popover.Content>
     </Popover.Root>
   );

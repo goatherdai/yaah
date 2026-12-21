@@ -70,6 +70,29 @@ function installDefaultHandlers(seed: SeedOptions) {
   let providerCredentials = [...(seed.providerCredentials ?? [])];
   (window as unknown as { __promptResolvers: unknown[] }).__promptResolvers = [];
   methods.set("main.DesktopBridge.ListWorkspaces", async () => workspaces);
+  methods.set("main.DesktopBridge.GetTheme", async () => ({
+    name: "default",
+    appearance: "dark",
+    accent: "sky",
+    gray: "slate",
+    headingHex: "#00ffff",
+    surroundBgHex: "#262626",
+    conversationBgHex: "#080d18",
+    markdown: {
+      headings: ["#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff"],
+      link: "#00ffff",
+      codeFg: "#cc99ff",
+      quoteFg: "#9988bb",
+      hr: "#888888",
+    },
+    toolColors: {},
+    mcpTool: "#64748b",
+    conversationFgHex: "#e2e8f0",
+    surroundFgHex: "#e2e8f0",
+    secondaryHex: "#94a3b8",
+    dimHex: "#64748b",
+    user: "#0284c7",
+  }));
   methods.set("main.DesktopBridge.AddWorkspace", async (dir) => {
     const ws = { id: "ws-1", name: "workspace", path: String(dir) };
     workspaces = [...workspaces.filter((w) => w.id !== ws.id), ws];

@@ -64,6 +64,22 @@ export interface ACPPlanEntry {
   status?: string;
 }
 
+// One side of the session-cumulative token usage split the server folds into
+// a usage_update _meta bag (control.UsageInfo, ACP-17).
+export interface UsageCounts {
+  promptTokens?: number;
+  completionTokens?: number;
+  cachedPromptTokens?: number;
+  totalTokens?: number;
+}
+
+// The split between the orchestrator's own spend and the sub-agent share
+// (already included in the session totals).
+export interface UsageSplitMeta {
+  agent?: UsageCounts;
+  sub?: UsageCounts;
+}
+
 export interface ACPToolContent {
   type: string;
   [key: string]: unknown;
@@ -97,7 +113,7 @@ export type ACPSessionUpdate =
       rawInput?: unknown;
     }
   | { sessionUpdate: "plan"; entries?: ACPPlanEntry[] }
-  | { sessionUpdate: "usage_update"; used?: number; size?: number; _meta?: Record<string, unknown> }
+  | { sessionUpdate: "usage_update"; used?: number; size?: number; _meta?: UsageSplitMeta }
   | { sessionUpdate: "available_commands_update"; availableCommands?: ACPAvailableCommand[] }
   | { sessionUpdate: "config_option_update"; configOptions?: ACPConfigOption[] }
   | {

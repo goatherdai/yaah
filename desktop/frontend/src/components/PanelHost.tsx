@@ -20,7 +20,7 @@ const TAB_CONTENT = "flex h-full flex-col overflow-hidden outline-none";
 export function PanelHost() {
   const { activeWorkspace, activeSessionName, mcpServers, mcpError, panelLayout } = useWorkbench();
   const { conversation, busy } = useConversation();
-  const { openPanel, setPanelWidth } = useActions();
+  const { openPanel, setPanelWidth, changeConfig } = useActions();
   const activePanel = panelLayout.activePanel;
   const panelWidth = panelLayout.width;
 
@@ -75,6 +75,7 @@ export function PanelHost() {
               sessionName={activeSessionName}
               busy={busy}
               configOptions={conversation.configOptions}
+              onConfigChange={(configId, value) => void changeConfig(configId, value)}
               usage={conversation.usage}
               mcpServers={mcpServers}
               mcpError={mcpError}
@@ -86,13 +87,13 @@ export function PanelHost() {
                 <BrowserPanel />
               </Tabs.Content>
               <Tabs.Content value="terminal" className={TAB_CONTENT}>
-                <Suspense fallback={<p className="p-4 text-xs text-slate-500">Loading terminal…</p>}>
+                <Suspense fallback={<p className="p-4 text-xs text-fg-faint">Loading terminal…</p>}>
                   <TerminalPanel cwd={activeWorkspace.path} />
                 </Suspense>
               </Tabs.Content>
             </>
           ) : (
-            activePanel !== "info" && <p className="p-4 text-xs text-slate-500">Open a workspace to use tools.</p>
+            activePanel !== "info" && <p className="p-4 text-xs text-fg-faint">Open a workspace to use tools.</p>
           )}
         </div>
       </Tabs.Root>
