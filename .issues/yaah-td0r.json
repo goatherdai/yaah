@@ -1,0 +1,11 @@
+{
+  "id": "yaah-td0r",
+  "title": "Replan the A2A adapter after MCP serve removal",
+  "description": "The MCP tool-serving service and its Phase A seams were removed by yaah-qh9q because ACP is now the agent-facing server. The old A2A Phase B plan referenced the deleted internal/mcp/http_server.go listener/auth stack and Phase A session/event/run work. Decide whether A2A remains desired, then design its listener, auth, session/event delivery, approval mapping, and run lifecycle independently. internal/runs remains only as a dormant protocol-neutral skeleton; it has no consumers or persistence.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-21T21:14:54.278938075Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-21T21:14:54.278938075Z"
+}
