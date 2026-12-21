@@ -1,4 +1,12 @@
-import type { ProviderCredentialInfo } from "../types/settings";
+import type {
+  ConfigEditorDefaults,
+  ConfigEditorInput,
+  ConfigEditorMCPServer,
+  ConfigEditorPermission,
+  ConfigEditorSnapshot,
+  ConfigEditorProvider,
+  ProviderCredentialInfo,
+} from "../types/settings";
 
 // Browser test double for @wailsio/runtime, aliased in Vite's test mode.
 // E2E tests seed window.__yaahSeed before page load; the mock installs the
@@ -6,13 +14,31 @@ import type { ProviderCredentialInfo } from "../types/settings";
 type EventHandler = (event: { data: unknown }) => void;
 type MethodHandler = (...args: unknown[]) => unknown;
 
+interface ConfigEditorSeed {
+  path?: string;
+  digest?: string;
+  defaults?: Partial<ConfigEditorDefaults>;
+  theme?: string;
+  providers?: ConfigEditorProvider[];
+  mcp_servers?: ConfigEditorMCPServer[];
+  permissions?: ConfigEditorPermission[];
+}
+
 interface SeedOptions {
   sessions?: Array<{ sessionId: string; title?: string }>;
   configOptions?: unknown[];
   workspaces?: Array<{ id: string; name: string; path: string }>;
   workflows?: Array<{ name: string; path: string }>;
-  mcpServers?: Array<{ name: string; transport: string; command?: string; args?: string[]; url?: string }>;
+  mcpServers?: Array<{
+    name: string;
+    transport: string;
+    command?: string;
+    args?: string[];
+    url?: string;
+    framing?: string;
+  }>;
   providerCredentials?: ProviderCredentialInfo[];
+  configEditor?: ConfigEditorSeed;
   gitStatus?: unknown;
   gitDiff?: string;
   gitLog?: unknown[];
@@ -68,6 +94,38 @@ function installDefaultHandlers(seed: SeedOptions) {
   let workspaces = [...(seed.workspaces ?? [])];
   let sessions = [...(seed.sessions ?? [])];
   let providerCredentials = [...(seed.providerCredentials ?? [])];
+  let mcpServers: ConfigEditorMCPServer[] = (seed.mcpServers ?? []).map((server) => ({ ...server }));
+  let configEditorDigestCounter = 0;
+  let configEditorSnapshot: ConfigEditorSnapshot = {
+    path: seed.configEditor?.path ?? "/mock/.yaah/config.yaml",
+    digest: seed.configEditor?.digest ?? "config-digest-1",
+    defaults: {
+      provider: "openai",
+      model: "gpt-4o",
+      agent: "build",
+      compaction_model: "openai/gpt-4o-mini",
+      approval: "ask",
+      mcp_approval: "ask",
+      mode: "full",
+      max_iterations: 50,
+      max_turns: 0,
+      context_window: 128000,
+      ...(seed.configEditor?.defaults ?? {}),
+    },
+    theme: seed.configEditor?.theme ?? "dark",
+    providers: seed.configEditor?.providers ?? [
+      {
+        name: "openai",
+        display_name: "OpenAI",
+        api: "openai",
+        base_url: "https://api.openai.com/v1",
+        models: [{ name: "gpt-4o" }, { name: "gpt-4o-mini" }],
+      },
+      { name: "mistral", models: [{ name: "mistral-large-latest" }] },
+    ],
+    mcp_servers: seed.configEditor?.mcp_servers ?? mcpServers,
+    permissions: seed.configEditor?.permissions ?? [],
+  };
   (window as unknown as { __promptResolvers: unknown[] }).__promptResolvers = [];
   methods.set("main.DesktopBridge.ListWorkspaces", async () => workspaces);
   methods.set("main.DesktopBridge.GetTheme", async () => ({
@@ -104,7 +162,7 @@ function installDefaultHandlers(seed: SeedOptions) {
   methods.set("main.DesktopBridge.OpenWorkspace", async () => undefined);
   methods.set("main.DesktopBridge.PickWorkspaceDirectory", async () => seed.pickDir ?? "/mock/workspace");
   methods.set("main.DesktopBridge.ListWorkflows", async () => ({ workflows: seed.workflows ?? [] }));
-  methods.set("main.DesktopBridge.ListMCPServers", async () => seed.mcpServers ?? []);
+  methods.set("main.DesktopBridge.ListMCPServers", async () => mcpServers);
   methods.set("main.DesktopBridge.ListProviderCredentials", async () => providerCredentials);
   methods.set("main.DesktopBridge.SetProviderCredential", async (provider) => {
     providerCredentials = providerCredentials.map((candidate) =>
@@ -117,6 +175,33 @@ function installDefaultHandlers(seed: SeedOptions) {
       candidate.name === provider ? { ...candidate, source: "missing" as const, configured: false } : candidate,
     );
     return workspaces.length > 0 ? 1 : 0;
+  });
+  methods.set("main.DesktopBridge.GetConfigEditor", async () => configEditorSnapshot);
+  methods.set("main.DesktopBridge.SaveConfigEditor", async (input) => {
+    const typed = input as ConfigEditorInput;
+    configEditorDigestCounter += 1;
+    const previous = configEditorSnapshot;
+    mcpServers = typed.mcp_servers.map((server) => ({ ...server }));
+    const digest = `${previous.digest}-saved-${configEditorDigestCounter}`;
+    configEditorSnapshot = {
+      path: previous.path,
+      digest,
+      defaults: typed.defaults,
+      theme: typed.theme,
+      providers: (typed.providers ?? previous.providers).map((provider) => ({
+        ...provider,
+        models: (provider.models ?? []).map((model) => ({ ...model })),
+      })),
+      mcp_servers: mcpServers,
+      permissions: (typed.permissions ?? []).map((rule) => ({ ...rule })),
+    };
+    return {
+      path: previous.path,
+      backup_path: `${previous.path}.bak-1`,
+      digest,
+      restarted: workspaces.length > 0 ? 1 : 0,
+      snapshot: configEditorSnapshot,
+    };
   });
   methods.set("main.DesktopBridge.OpenExternalURL", async () => undefined);
   methods.set("main.DesktopBridge.ListStoredSessions", async () => seed.storedSessions ?? []);

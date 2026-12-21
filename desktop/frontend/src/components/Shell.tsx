@@ -10,16 +10,8 @@ import { SettingsPanel } from "./SettingsPanel";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 
 export function Shell() {
-  const {
-    workspaces,
-    activeWorkspace,
-    mcpServers,
-    mcpError,
-    providerCredentials,
-    providerCredentialError,
-    sessionFlags,
-    overlays,
-  } = useWorkbench();
+  const { workspaces, activeWorkspace, providerCredentials, providerCredentialError, sessionFlags, overlays } =
+    useWorkbench();
   const { conversation } = useConversation();
   const actions = useActions();
 
@@ -75,13 +67,12 @@ export function Shell() {
         open={overlays.settings}
         workspaces={workspaces}
         activeWorkspace={activeWorkspace}
-        mcpServers={mcpServers}
-        mcpError={mcpError}
         providerCredentials={providerCredentials}
         providerCredentialError={providerCredentialError}
         credentialsBusy={Object.values(sessionFlags).some((flags) => flags.running)}
         onSaveProviderCredential={actions.saveProviderCredential}
         onDeleteProviderCredential={actions.deleteProviderCredential}
+        onSaveConfigEditor={actions.saveConfigEditor}
         onClose={actions.closeSettings}
       />
     </div>
