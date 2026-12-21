@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -101,7 +102,28 @@ func TestLoadFromBytesRejectsInvalidValues(t *testing.T) {
 }
 
 func TestWriteConfigNodeAtomicExported(t *testing.T) {
+	t.Run("writes config contents", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		doc, err := readConfigNode(path)
+		if err != nil {
+			t.Fatalf("readConfigNode: %v", err)
+		}
+		if err := WriteConfigNodeAtomic(path, doc); err != nil {
+			t.Fatalf("WriteConfigNodeAtomic: %v", err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read config: %v", err)
+		}
+		if len(data) == 0 {
+			t.Fatal("WriteConfigNodeAtomic wrote an empty config")
+		}
+	})
+
 	t.Run("preserves file mode", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("windows has no unix permission bits: chmod only toggles the read-only flag")
+		}
 		dir := t.TempDir()
 		path := filepath.Join(dir, "config.yaml")
 		if err := os.WriteFile(path, []byte("theme: light\n"), 0o600); err != nil {
