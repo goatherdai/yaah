@@ -1,0 +1,20 @@
+{
+  "id": "yaah-mwfn.2",
+  "title": "hardening P0: verify-only checks - loopdetect error counting and Landlock ABI-3 TRUNCATE",
+  "description": "Two five-minute verifications from the design notes; file follow-ups only if a hole is found.\n\n(a) internal/agent/pipeline/loopdetect.go PostTool hashes name+args+result, so identical error results do repeat-hash - confirm with a test whether the source #894 hole (guard counted only successes) exists in yaah, and whether a loop halt should be pause + operator hand-off instead of a hard stop (section 5.2).\n\n(b) goatherd-runtime/sandbox/landlock: on kernels 6.2+ (ABI 3) a writable-directory rule may also need TRUNCATE or every overwrite fails with EINVAL (section 9.2).",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "created_at": "2026-12-21T17:26:13.940484089Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-21T17:26:13.940484089Z",
+  "labels": ["hardening"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-21T17:26:13.940484089Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-mwfn",
+      "type": "parent"
+    }
+  ]
+}
