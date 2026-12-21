@@ -2,14 +2,16 @@
   "id": "yaah-mwfn.8",
   "title": "hardening P3: mvdan.cc/sh command gate - real shell AST, allow-listing, fail-safe uncertainty",
   "description": "Design notes section 2. Correction: the prose false-positive premise is stale - shellgate.go already classifies pipeline segments by verb (yaah-0lx8 fix), so read-only args are not scanned. The remaining gap vs the notes: hand-rolled tokenizer (not a real AST), deny-only (no allow-listing), no uncertainty->ask degradation, no HumanOnly stamp.\n\nPlan: introduce mvdan.cc/sh (pure Go, permissive license); walk every simple command for deny patterns in command position (strip wrappers, recurse into eval / sh -c / env -S, depth cap); uncertain parse -> ask, never silently allow; stamp human-only on asks a deny rule matches or may match (any future auto-approve posture must respect this); exact-single-simple-command allow rule for future allow-listing (pipelines, redirections, substitutions, wrappers rejected by the parse).\n\nCoordinate with yaah-871 (read-only bash allowlist is a listed parity target there) - likely re-parent under that epic.",
-  "status": "in_progress",
+  "status": "closed",
   "priority": 2,
   "issue_type": "task",
   "assignee": "greg",
   "created_at": "2026-12-21T17:26:14.555171315Z",
   "created_by": "greg",
-  "updated_at": "2026-12-21T23:44:05.861966471Z",
+  "updated_at": "2026-12-21T23:44:05.893351003Z",
   "started_at": "2026-12-21T21:00:39.034431664Z",
+  "closed_at": "2026-12-21T23:44:05.893351003Z",
+  "close_reason": "Shipped in 001570e4 + 480ba347: structural command gate replaces word-based blocking, strict allow_prefix rules with desktop Settings support; independent review NO FINDINGS; full verification green.",
   "labels": ["hardening","security"],
   "dependencies": [
     {
