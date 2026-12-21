@@ -1,0 +1,11 @@
+{
+  "id": "yaah-q970",
+  "title": "Persist provider-reported context window with the session model pick",
+  "description": "Follow-up to the ACP compaction-cycle fix (2026-12-21).\n\nContext: model discovery now parses `max_context_length` / `context_length` from provider /models responses and threads the reported window through modelSnapshot -> ACP ModelOption -> Session.SetModel -> ResolveWindowWithReported, so a stale pinned-catalog family guess no longer shrinks modern models (mistral-5-flash was resolving to 32K and compacting every 2-3 turns in Zed).\n\nGap: the reported window is held only in agentSession.modelContextWindow (memory). On resume, applyStoredModelPick restores the persisted provider/model from the sessions row but has no window column, so session/load loses the hint and falls back to the hand table / pinned catalog. The hand-maintained modelWindows entries cover mistral-5-* and other known IDs, so those are safe, but a model known only through live discovery that reports a window loses it on resume.\n\nWork: persist the reported window alongside the model pick (sessions row column + additive migration), carry it through SetSessionModel/SessionModel/storedSessionModel/applyStoredModelPick, and test that a resumed session resolves the same window it had before restart. Keep the config cap authoritative over both stored and reported values.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-21T21:01:21.076902000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-21T21:01:21.076902000Z"
+}
