@@ -1,7 +1,12 @@
+import { useEffect, useState } from "react";
 import { Button, Dialog } from "@radix-ui/themes";
-import type { MCPServerInfo, ProviderCredentialInfo } from "../types/settings";
+import { useConfigEditor } from "../hooks/use-config-editor";
+import type { SettingsPage } from "../lib/config-editor";
+import type { ConfigEditorInput, ConfigEditorSaveResult, ProviderCredentialInfo } from "../types/settings";
 import type { WorkspaceInfo } from "../types/workspace";
-import { ProviderCredentials } from "./ProviderCredentials";
+import { ConfigEditor } from "./ConfigEditor";
+import { SettingsPermissionsPage } from "./SettingsPermissionsPage";
+import { SettingsProvidersPage } from "./SettingsProvidersPage";
 
 const SHORTCUTS = [
   { keys: ":", action: "Show command typeahead" },
@@ -11,17 +16,26 @@ const SHORTCUTS = [
   { keys: "Esc", action: "Close dialogs" },
 ];
 
+const NAV_ITEMS: Array<{ page: SettingsPage; label: string }> = [
+  { page: "general", label: "General" },
+  { page: "agent", label: "Agent" },
+  { page: "providers", label: "Providers" },
+  { page: "mcp-servers", label: "MCP Servers" },
+  { page: "permissions", label: "Permissions" },
+  { page: "workspaces", label: "Workspaces" },
+  { page: "shortcuts", label: "Shortcuts" },
+];
+
 export interface SettingsPanelProps {
   open: boolean;
   workspaces: WorkspaceInfo[];
   activeWorkspace: WorkspaceInfo | null;
-  mcpServers: MCPServerInfo[];
-  mcpError: string;
   providerCredentials: ProviderCredentialInfo[];
   providerCredentialError: string;
   credentialsBusy: boolean;
   onSaveProviderCredential: (provider: string, secret: string) => Promise<number>;
   onDeleteProviderCredential: (provider: string) => Promise<number>;
+  onSaveConfigEditor: (input: ConfigEditorInput) => Promise<ConfigEditorSaveResult>;
   onClose: () => void;
 }
 
@@ -29,97 +43,226 @@ export function SettingsPanel({
   open,
   workspaces,
   activeWorkspace,
-  mcpServers,
-  mcpError,
   providerCredentials,
   providerCredentialError,
   credentialsBusy,
   onSaveProviderCredential,
   onDeleteProviderCredential,
+  onSaveConfigEditor,
   onClose,
 }: SettingsPanelProps) {
-  return (
-    <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
-      <Dialog.Content maxWidth="672px" aria-describedby={undefined} className="p-0">
-        <div className="flex items-center justify-between border-b border-slate-800/80 bg-surface/65 px-5 py-4">
-          <Dialog.Title className="text-sm font-semibold text-surround-fg">Settings</Dialog.Title>
-          <Dialog.Close>
-            <Button size="1" variant="soft" color="gray" aria-label="Close settings">
-              Close
-            </Button>
-          </Dialog.Close>
-        </div>
+  const [page, setPage] = useState<SettingsPage>("general");
+  const editor = useConfigEditor(open, onSaveConfigEditor);
 
-        <div className="max-h-[70vh] space-y-6 overflow-y-auto p-5 text-xs">
-          <ProviderCredentials
-            active={open}
-            providers={providerCredentials}
-            error={providerCredentialError}
-            busy={credentialsBusy}
-            onSave={onSaveProviderCredential}
-            onDelete={onDeleteProviderCredential}
-          />
+  useEffect(() => {
+    if (!open) setPage("general");
+  }, [open]);
 
-          <section>
-            <h3 className="section-label mb-2.5">Workspaces</h3>
-            {workspaces.length === 0 ? (
-              <p className="text-fg-faint">No workspaces registered.</p>
-            ) : (
-              <ul className="space-y-1 rounded-lg border border-slate-800/80 bg-panel/60 p-2">
-                {workspaces.map((ws) => (
-                  <li key={ws.id} className="flex items-baseline gap-2">
-                    <span className="font-medium text-surround-fg">{ws.name}</span>
-                    {ws.id === activeWorkspace?.id && (
-                      <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-status-info">active</span>
-                    )}
-                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-fg-faint" title={ws.path}>
-                      {ws.path}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+  const disabled = editor.saving || editor.loading;
 
-          <section>
-            <h3 className="section-label mb-2.5">MCP servers</h3>
-            {mcpError ? (
-              <p className="text-status-danger">{mcpError}</p>
-            ) : mcpServers.length === 0 ? (
-              <p className="text-fg-faint">No MCP servers configured in ~/.yaah/config.yaml.</p>
-            ) : (
-              <ul className="space-y-2">
-                {mcpServers.map((server) => (
-                  <li key={server.name} className="rounded-lg border border-slate-800/80 bg-panel/60 p-3">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-surround-fg">{server.name}</span>
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
-                        {server.transport || "unknown"}
-                      </span>
-                    </div>
-                    <div className="mt-1 truncate font-mono text-[11px] text-fg-faint">
-                      {server.command ? [server.command, ...(server.args ?? [])].join(" ") : (server.url ?? "")}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section>
-            <h3 className="section-label mb-2.5">Keyboard shortcuts</h3>
-            <ul className="space-y-1">
-              {SHORTCUTS.map((shortcut) => (
-                <li key={shortcut.keys} className="flex items-center justify-between gap-4">
-                  <span className="text-fg-muted">{shortcut.action}</span>
-                  <kbd className="rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
-                    {shortcut.keys}
-                  </kbd>
+  const renderPage = () => {
+    if (page === "workspaces") {
+      return (
+        <section aria-labelledby="settings-workspaces-heading">
+          <h3 id="settings-workspaces-heading" className="section-label mb-2.5">
+            Workspaces
+          </h3>
+          {workspaces.length === 0 ? (
+            <p className="text-fg-faint">No workspaces registered.</p>
+          ) : (
+            <ul className="space-y-1 rounded-lg border border-slate-800/80 bg-panel/60 p-2">
+              {workspaces.map((ws) => (
+                <li key={ws.id} className="flex items-baseline gap-2">
+                  <span className="font-medium text-surround-fg">{ws.name}</span>
+                  {ws.id === activeWorkspace?.id && (
+                    <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-status-info">active</span>
+                  )}
+                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-fg-faint" title={ws.path}>
+                    {ws.path}
+                  </span>
                 </li>
               ))}
             </ul>
-          </section>
-        </div>
+          )}
+        </section>
+      );
+    }
+
+    if (page === "shortcuts") {
+      return (
+        <section aria-labelledby="settings-shortcuts-heading">
+          <h3 id="settings-shortcuts-heading" className="section-label mb-2.5">
+            Keyboard shortcuts
+          </h3>
+          <ul className="space-y-1">
+            {SHORTCUTS.map((shortcut) => (
+              <li key={shortcut.keys} className="flex items-center justify-between gap-4">
+                <span className="text-fg-muted">{shortcut.action}</span>
+                <kbd className="rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                  {shortcut.keys}
+                </kbd>
+              </li>
+            ))}
+          </ul>
+        </section>
+      );
+    }
+
+    if (!editor.form) {
+      return (
+        <p className="text-fg-faint">{editor.loading ? "Loading configuration…" : "Configuration is unavailable."}</p>
+      );
+    }
+
+    if (page === "general" || page === "agent" || page === "mcp-servers") {
+      return <ConfigEditor page={page} form={editor.form} disabled={disabled} changeForm={editor.changeForm} />;
+    }
+
+    if (page === "providers") {
+      return (
+        <SettingsProvidersPage
+          active={open}
+          disabled={disabled}
+          form={editor.form}
+          changeForm={editor.changeForm}
+          providerCredentials={providerCredentials}
+          providerCredentialError={providerCredentialError}
+          credentialsBusy={credentialsBusy}
+          onSaveProviderCredential={onSaveProviderCredential}
+          onDeleteProviderCredential={onDeleteProviderCredential}
+        />
+      );
+    }
+
+    return <SettingsPermissionsPage disabled={disabled} form={editor.form} changeForm={editor.changeForm} />;
+  };
+
+  const configPath = editor.snapshot?.path ?? (editor.loading ? "Loading configuration…" : "Unavailable");
+  const requestClose = () => {
+    if (editor.dirty && !window.confirm("Close Settings and discard your unsaved configuration changes?")) return;
+    onClose();
+  };
+
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) requestClose();
+      }}
+    >
+      <Dialog.Content maxWidth="1080px" aria-describedby={undefined} className="w-[min(1080px,94vw)] p-0">
+        <form
+          className="flex max-h-[84vh] flex-col"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            void editor.save();
+          }}
+        >
+          <header className="shrink-0 border-b border-slate-800/80 bg-surface/65 px-5 py-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <Dialog.Title className="text-sm font-semibold text-surround-fg">Settings</Dialog.Title>
+                <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-fg-faint">
+                  <span className="shrink-0">Config:</span>
+                  <code
+                    data-testid="config-path"
+                    className="truncate font-mono text-[11px] text-fg-muted"
+                    title={editor.snapshot?.path}
+                  >
+                    {configPath}
+                  </code>
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {editor.dirty && !editor.saving && (
+                  <span className="text-[10px] text-status-warning">Unsaved changes</span>
+                )}
+                <Button
+                  size="1"
+                  type="button"
+                  variant="soft"
+                  color="gray"
+                  disabled={disabled}
+                  onClick={editor.reloadFromDisk}
+                >
+                  Reload from disk
+                </Button>
+                <Button size="1" type="submit" disabled={!editor.canSave} aria-label="Save configuration">
+                  {editor.saving ? "Saving…" : "Save configuration"}
+                </Button>
+                <Button
+                  size="1"
+                  type="button"
+                  variant="soft"
+                  color="gray"
+                  aria-label="Close settings"
+                  onClick={requestClose}
+                >
+                  Close
+                </Button>
+              </div>
+            </div>
+          </header>
+
+          {(editor.error || editor.notice) && (
+            <div className="shrink-0 space-y-1 border-b border-slate-800/80 bg-surface/40 px-5 py-2 text-[11px]">
+              {editor.error && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-2 break-words text-status-danger"
+                >
+                  <span>{editor.error}</span>
+                  {!editor.snapshot && !editor.loading && (
+                    <Button size="1" type="button" variant="soft" color="gray" onClick={() => void editor.reload()}>
+                      Retry
+                    </Button>
+                  )}
+                </div>
+              )}
+              {editor.notice && (
+                <p role="status" data-testid="config-save-status" className="break-words text-status-success">
+                  {editor.notice}
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="flex min-h-0 flex-1">
+            <nav aria-label="Settings sections" className="w-44 shrink-0 border-r border-slate-800/80 p-3">
+              <div className="space-y-1">
+                {NAV_ITEMS.map((item) => (
+                  <button
+                    key={item.page}
+                    type="button"
+                    aria-current={page === item.page ? "page" : undefined}
+                    onClick={() => setPage(item.page)}
+                    className={`w-full rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
+                      page === item.page
+                        ? "bg-sky-500/15 text-status-info"
+                        : "text-fg-muted hover:bg-conversation-inset hover:text-surround-fg"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-3 border-t border-slate-800/80 pt-3">
+                <button
+                  type="button"
+                  disabled
+                  aria-label="Advanced (coming later)"
+                  title="Advanced settings are coming later."
+                  className="flex w-full cursor-default flex-col items-start gap-0.5 rounded-md px-2.5 py-1.5 text-left text-xs text-fg-faint opacity-70"
+                >
+                  <span>Advanced</span>
+                  <span className="text-[10px]">Coming later</span>
+                </button>
+              </div>
+            </nav>
+            <div className="min-h-0 flex-1 overflow-y-auto p-5 text-xs">{renderPage()}</div>
+          </div>
+        </form>
       </Dialog.Content>
     </Dialog.Root>
   );

@@ -39,6 +39,7 @@ type DesktopBridge struct {
 	terms        *services.TerminalService
 	credentials  *services.ProviderCredentialService
 	credentialMu sync.RWMutex
+	configMu     sync.Mutex
 	window       application.Window
 	ctx          context.Context
 }
@@ -372,6 +373,69 @@ func (b *DesktopBridge) ListProviderCredentials() ([]services.ProviderCredential
 		return nil, errNotStarted
 	}
 	return b.credentials.List()
+}
+
+// ConfigEditorBridgeResult is the save response plus the post-restart state
+// the renderer needs to refresh its form without a second read race.
+type ConfigEditorBridgeResult struct {
+	Path       string                      `json:"path"`
+	BackupPath string                      `json:"backup_path"`
+	Digest     string                      `json:"digest"`
+	Restarted  int                         `json:"restarted"`
+	Snapshot   *services.ConfigEditorState `json:"snapshot,omitempty"`
+	Warning    string                      `json:"warning,omitempty"`
+}
+
+// GetConfigEditor returns the secret-free, guided-editable config snapshot.
+func (b *DesktopBridge) GetConfigEditor() (services.ConfigEditorState, error) {
+	if b.ctx == nil {
+		return services.ConfigEditorState{}, errNotStarted
+	}
+	b.configMu.Lock()
+	defer b.configMu.Unlock()
+	path, err := services.YaahConfigPath()
+	if err != nil {
+		return services.ConfigEditorState{}, err
+	}
+	return services.LoadConfigEditor(path)
+}
+
+// SaveConfigEditor validates and atomically saves guided config changes, then
+// restarts running workspaces so their sidecars pick up the new configuration.
+func (b *DesktopBridge) SaveConfigEditor(input services.ConfigEditorInput) (ConfigEditorBridgeResult, error) {
+	if b.ctx == nil {
+		return ConfigEditorBridgeResult{}, errNotStarted
+	}
+	b.configMu.Lock()
+	defer b.configMu.Unlock()
+	path, err := services.YaahConfigPath()
+	if err != nil {
+		return ConfigEditorBridgeResult{}, err
+	}
+	result, err := services.SaveConfigEditor(path, input)
+	if err != nil {
+		return ConfigEditorBridgeResult{}, err
+	}
+	restarted, restartErr := b.restartRunningWorkspaces()
+	snapshot, loadErr := services.LoadConfigEditor(path)
+	out := ConfigEditorBridgeResult{
+		Path: result.Path, BackupPath: result.BackupPath, Digest: result.Digest,
+		Restarted: restarted,
+	}
+	// The config is already committed at this point. Return its fresh snapshot
+	// even when a follow-up fails so the renderer never retries with a stale
+	// digest; the warning tells the user what still needs attention.
+	if loadErr != nil {
+		// Keep the committed identity at the top level even when the snapshot
+		// cannot be read; the renderer retains its form and offers Reload from disk.
+		out.Warning = fmt.Sprintf("Config saved, but reload failed: %v. Reload from disk before editing again.", loadErr)
+		return out, nil
+	}
+	out.Snapshot = &snapshot
+	if restartErr != nil {
+		out.Warning = fmt.Sprintf("Config saved, but workspace restart failed: %v", restartErr)
+	}
+	return out, nil
 }
 
 func restartRunningWorkspaces(

@@ -113,6 +113,7 @@ describe("conversationReducer", () => {
         sessionUpdate: "tool_call",
         toolCallId: "tc-1",
         title: "bash",
+        name: "bash",
         kind: "execute",
         status: "pending",
         rawInput: { cmd: "ls" },
@@ -133,6 +134,7 @@ describe("conversationReducer", () => {
       toolCallId: "tc-1",
       status: "completed",
       title: "bash",
+      name: "bash",
       rawInput: { cmd: "ls" },
     });
     expect(tools[0]?.kind === "tool" && tools[0].content).toHaveLength(1);

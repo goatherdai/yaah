@@ -7,7 +7,13 @@
 import { Call } from "@wailsio/runtime";
 import type { ACPConfigOption, ACPWorkflowListResult } from "../src/types/acp";
 import type { WorkflowGraph } from "../src/lib/workflow-graph";
-import type { MCPServerInfo, ProviderCredentialInfo } from "../src/types/settings";
+import type {
+  ConfigEditorInput,
+  ConfigEditorSaveResult,
+  ConfigEditorSnapshot,
+  MCPServerInfo,
+  ProviderCredentialInfo,
+} from "../src/types/settings";
 import type {
   FileContent,
   FileList,
@@ -188,6 +194,14 @@ export function SetProviderCredential(provider: string, secret: string): Promise
 
 export function DeleteProviderCredential(provider: string): Promise<number> {
   return Call.ByName("main.DesktopBridge.DeleteProviderCredential", provider);
+}
+
+export function GetConfigEditor(): Promise<ConfigEditorSnapshot> {
+  return Call.ByName("main.DesktopBridge.GetConfigEditor");
+}
+
+export function SaveConfigEditor(input: ConfigEditorInput): Promise<ConfigEditorSaveResult> {
+  return Call.ByName("main.DesktopBridge.SaveConfigEditor", input);
 }
 
 export function ListWorkflows(workspaceID: string, cwd: string): Promise<ACPWorkflowListResult> {

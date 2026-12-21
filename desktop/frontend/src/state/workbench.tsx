@@ -21,6 +21,7 @@ import {
   RemoveWorkspace,
   RespondElicitation,
   RespondPermission,
+  SaveConfigEditor,
   SessionCancel,
   SessionDelete,
   SessionFollowUp,
@@ -34,7 +35,12 @@ import {
 import type { ACPConfigOption } from "../types/acp";
 import type { SessionSummary } from "../types/session";
 import type { WorkspaceInfo } from "../types/workspace";
-import type { MCPServerInfo, ProviderCredentialInfo } from "../types/settings";
+import type {
+  ConfigEditorInput,
+  ConfigEditorSaveResult,
+  MCPServerInfo,
+  ProviderCredentialInfo,
+} from "../types/settings";
 import type { ConversationState } from "../lib/conversation/reducer";
 import { conversationFor, initialWorkbenchSessions, workbenchSessionsReducer } from "../lib/workbench-sessions";
 import { commandUsage, isBuiltInCommand, parseColonCommand, requiresCommandArgument } from "../lib/commands";
@@ -128,6 +134,7 @@ interface ActionsValue {
   changeConfig: (configId: string, value: string) => Promise<void>;
   saveProviderCredential: (provider: string, secret: string) => Promise<number>;
   deleteProviderCredential: (provider: string) => Promise<number>;
+  saveConfigEditor: (input: ConfigEditorInput) => Promise<ConfigEditorSaveResult>;
   applySessionMeta: (sessionId: string, patch: Partial<SessionMeta>) => void;
   openPanel: (panel: PanelId) => void;
   togglePanel: () => void;
@@ -365,13 +372,12 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     };
   }, [overlays.settings, panelLayout.activePanel]);
 
-  const mutateProviderCredential = useCallback(async (mutation: () => Promise<number>) => {
-    const restarted = await mutation();
+  // Credential and config changes restart the sidecar, so every live session
+  // is detached once and the active one is attached again with fresh options.
+  const invalidateActiveSessions = useCallback(async () => {
     for (const sessionId of Object.keys(latest.current.sessionsState.conversations)) {
       invalidatedSessions.current.add(sessionId);
     }
-    const providers = await ListProviderCredentials();
-    setProviderCredentials(providers ?? []);
     const workspace = latest.current.activeWorkspace;
     const sessionId = latest.current.sessionsState.activeSessionId;
     if (workspace && sessionId && invalidatedSessions.current.has(sessionId)) {
@@ -382,8 +388,18 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         dispatch({ type: "config_options", sessionId, options: result.configOptions });
       }
     }
-    return restarted;
   }, []);
+
+  const mutateProviderCredential = useCallback(
+    async (mutation: () => Promise<number>) => {
+      const restarted = await mutation();
+      await invalidateActiveSessions();
+      const providers = await ListProviderCredentials();
+      setProviderCredentials(providers ?? []);
+      return restarted;
+    },
+    [invalidateActiveSessions],
+  );
 
   const saveProviderCredential = useCallback(
     (provider: string, secret: string) => mutateProviderCredential(() => SetProviderCredential(provider, secret)),
@@ -393,6 +409,37 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const deleteProviderCredential = useCallback(
     (provider: string) => mutateProviderCredential(() => DeleteProviderCredential(provider)),
     [mutateProviderCredential],
+  );
+
+  const saveConfigEditor = useCallback(
+    async (input: ConfigEditorInput) => {
+      // The bridge has already committed the file when it returns. Always
+      // deliver that fresh snapshot, even if a follow-up refresh fails, so the
+      // editor never retries with the pre-save digest.
+      const result = await SaveConfigEditor(input);
+      const warnings = [result.warning].filter(Boolean) as string[];
+      try {
+        const servers = await ListMCPServers();
+        setMcpServers(servers ?? []);
+        setMcpError("");
+      } catch (cause) {
+        warnings.push(`Config saved, but the MCP list could not be refreshed: ${errorText(cause)}`);
+      }
+      try {
+        const providers = await ListProviderCredentials();
+        setProviderCredentials(providers ?? []);
+        setProviderCredentialError("");
+      } catch (cause) {
+        warnings.push(`Config saved, but provider credentials could not be refreshed: ${errorText(cause)}`);
+      }
+      try {
+        await invalidateActiveSessions();
+      } catch (cause) {
+        warnings.push(`Config saved, but the active session could not be reloaded: ${errorText(cause)}`);
+      }
+      return { ...result, warning: warnings.join(" ") || undefined };
+    },
+    [invalidateActiveSessions],
   );
 
   const refreshSessions = useCallback(async (workspace: WorkspaceInfo) => {
@@ -677,6 +724,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       changeConfig,
       saveProviderCredential,
       deleteProviderCredential,
+      saveConfigEditor,
       applySessionMeta,
       openPanel,
       togglePanel,
@@ -709,6 +757,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       changeConfig,
       saveProviderCredential,
       deleteProviderCredential,
+      saveConfigEditor,
       applySessionMeta,
       openPanel,
       togglePanel,

@@ -813,21 +813,25 @@ func Load() (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			// defaultConfig already carries the workspace defaults; the
-			// normalize step is idempotent, so run it for uniformity with
-			// the parsed path.
-			cfg := defaultConfig()
-			normalizeWorkspace(&cfg.Workspace)
-			normalizeWorkUnits(&cfg.Agent.Default.WorkUnits)
-			cfg.UI.Zoom = ClampUIZoom(cfg.UI.Zoom)
-			return cfg, nil
+			return decodeConfig(nil, true)
 		}
 		return nil, fmt.Errorf("cannot read config %s: %w", path, err)
 	}
+	cfg, err := decodeConfig(data, true)
+	if err != nil {
+		return nil, fmt.Errorf("cannot parse config %s: %w", path, err)
+	}
+	return cfg, nil
+}
 
+// decodeConfig decodes data over the shipped defaults and applies the shared
+// validation and normalization pipeline. warnings controls advisory
+// unknown/legacy-key notices; validation is identical in both modes so an
+// editor candidate cannot drift from startup behavior. It performs no I/O.
+func decodeConfig(data []byte, warnings bool) (*Config, error) {
 	cfg := defaultConfig()
 	if err := yaml.Unmarshal(data, cfg); err != nil {
-		return nil, fmt.Errorf("cannot parse config %s: %w", path, err)
+		return nil, err
 	}
 
 	// The agents.default budget keys were just flattened: the decode
@@ -837,33 +841,37 @@ func Load() (*Config, error) {
 	// the config.
 	cfg.ExplicitDefaultBudget = captureExplicitDefaultBudget(data)
 
-	// The `tui:` stanza was removed with the bubbletea TUI (2026-08-21);
-	// warn once so upgraded configs know the key is dead.
-	var rawKeys map[string]yaml.Node
-	if err := yaml.Unmarshal(data, &rawKeys); err == nil {
-		if _, ok := rawKeys["tui"]; ok {
-			fmt.Fprintf(os.Stderr, "warning: config key `tui:` is no longer used; adjust transcript detail inside the TUI with :zoom\n")
+	if warnings {
+		// The `tui:` stanza was removed with the bubbletea TUI (2026-08-21);
+		// warn once so upgraded configs know the key is dead.
+		var rawKeys map[string]yaml.Node
+		if err := yaml.Unmarshal(data, &rawKeys); err == nil {
+			if _, ok := rawKeys["tui"]; ok {
+				fmt.Fprintf(os.Stderr, "warning: config key `tui:` is no longer used; adjust transcript detail inside the TUI with :zoom\n")
+			}
 		}
+		warnUnknownConfigKeys(data)
+		warnRetiredPermissionRules(cfg.Agent.Default.Permissions)
 	}
-	warnUnknownConfigKeys(data)
-	warnRetiredPermissionRules(cfg.Agent.Default.Permissions)
 
 	if cfg.Hooks.Dir != "" {
 		cfg.Hooks.Dir = expandHomeDir(cfg.Hooks.Dir)
 	}
 
-	// `small_model` was renamed to `compaction_model` (yaah-v378.4);
-	// warn so an upgraded config knows the old key is ignored and
-	// context compaction fell back to the main model.
-	var legacySmallModel struct {
-		Agents struct {
-			Default struct {
-				SmallModel *string `yaml:"small_model"`
-			} `yaml:"default"`
-		} `yaml:"agents"`
-	}
-	if err := yaml.Unmarshal(data, &legacySmallModel); err == nil && legacySmallModel.Agents.Default.SmallModel != nil {
-		fmt.Fprintf(os.Stderr, "warning: config key `agents.default.small_model` was renamed to `compaction_model`; the old key is ignored — compaction uses the default compaction_model unless you set `compaction_model` explicitly\n")
+	if warnings {
+		// `small_model` was renamed to `compaction_model` (yaah-v378.4);
+		// warn so an upgraded config knows the old key is ignored and
+		// context compaction fell back to the main model.
+		var legacySmallModel struct {
+			Agents struct {
+				Default struct {
+					SmallModel *string `yaml:"small_model"`
+				} `yaml:"default"`
+			} `yaml:"agents"`
+		}
+		if err := yaml.Unmarshal(data, &legacySmallModel); err == nil && legacySmallModel.Agents.Default.SmallModel != nil {
+			fmt.Fprintf(os.Stderr, "warning: config key `agents.default.small_model` was renamed to `compaction_model`; the old key is ignored — compaction uses the default compaction_model unless you set `compaction_model` explicitly\n")
+		}
 	}
 
 	// The intent-loop knobs must be coherent: both non-negative (0 =
