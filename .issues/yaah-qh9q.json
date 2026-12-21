@@ -8,7 +8,7 @@
   "assignee": "greg",
   "created_at": "2026-12-21T21:07:21.315700676Z",
   "created_by": "greg",
-  "updated_at": "2026-12-21T21:31:51.801146700Z",
+  "updated_at": "2026-12-21T21:38:53.359749536Z",
   "started_at": "2026-12-21T21:07:28.682189520Z",
   "dependencies": [
     {
@@ -36,6 +36,12 @@
       "author": "greg",
       "text": "Implementation committed as 8b210ffaa5f470a903c27702bdf113ec2bf812fb, pushed on vibe/remove-mcp-service, and opened as PR https://github.com/goatherdai/yaah/pull/1126 against main.",
       "created_at": "2026-12-21T21:31:51.801146534Z"
+    },
+    {
+      "id": "3fb9964c-596d-46f7-8083-60140a254261",
+      "author": "greg",
+      "text": "Full documentation audit completed across all 215 tracked Markdown files and 4 docs JSON schemas, with direct pattern/paragraph scans and an independent read-only audit. Nine current-facing files were corrected in eb52b12b65bf391ddda868aa794d4639d5a5aa1c: benchmark transport, client-only architecture/parity wording, ACP-only predicate wording, active plan code references, tool-schema wording, and removal of the dev-loop hot-reload tag. External MCP client documentation and explicitly historical records were intentionally retained. Post-edit scans are clean; git diff --check, focused parity/skills/cmd tests, and go test ./... pass. Pushed to PR https://github.com/goatherdai/yaah/pull/1126.",
+      "created_at": "2026-12-21T21:38:53.359749460Z"
     }
   ]
 }
