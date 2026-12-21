@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { TextArea, Button, Select } from "@radix-ui/themes";
+import { TextArea, Button, IconButton, Select } from "@radix-ui/themes";
 import {
   commandCatalog,
   commandInsertion,
@@ -7,22 +7,30 @@ import {
   isBuiltInCommand,
   parseColonCommand,
 } from "../lib/commands";
-import { useActions, useConversation, useDraft } from "../state/workbench";
+import { promptPlaceholder, sendAction, type SendAction } from "../lib/composer";
+import { useActions, useConversation, useDraft, useWorkbench } from "../state/workbench";
+import type { ACPConfigOption } from "../types/acp";
 import { ConfigOptionItems } from "./ConfigOptionItems";
+import { ContextRing } from "./ContextRing";
 import { Icon } from "./Icon";
 import { ModelSelect } from "./ModelSelect";
 
 export function Composer() {
   const { conversation, busy } = useConversation();
-  const { send, cancel, runCommand, changeConfig } = useActions();
+  const { followUp, send, cancel, runCommand, changeConfig } = useActions();
   const { draft, setDraft } = useDraft();
+  const { queued } = useWorkbench();
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState(false);
   const catalog = useMemo(() => commandCatalog(conversation.availableCommands), [conversation.availableCommands]);
   const matches = useMemo(() => completeCommands(draft, catalog), [draft, catalog]);
   const suggestions = dismissed ? [] : matches;
   const activeIndex = Math.min(active, Math.max(0, suggestions.length - 1));
-  const canSend = Boolean(conversation.sessionId) && !busy;
+  const hasSession = Boolean(conversation.sessionId);
+  // Busy no longer disables the composer: a non-empty draft queues as a
+  // follow-up on the running turn, so the primary button's job is derived.
+  const action = sendAction({ hasSession, busy, draft });
+  const queuedCount = conversation.sessionId ? (queued[conversation.sessionId] ?? 0) : 0;
 
   useEffect(() => setActive(0), [matches]);
 
@@ -38,9 +46,18 @@ export function Composer() {
     return insertion;
   };
 
+  // Queue the draft on the running turn. The draft is cleared only once the
+  // server accepts it, so a refused follow-up leaves the text in place for
+  // the error banner to explain.
+  const queue = async (value = draft) => {
+    const text = value.trim();
+    if (!text || !hasSession) return;
+    if (await followUp(text)) setDraft("");
+  };
+
   const submit = (value = draft) => {
     const text = value.trim();
-    if (!text || !conversation.sessionId) return;
+    if (!text || !hasSession) return;
     const parsed = parseColonCommand(text);
     if (parsed) {
       const known = catalog.some((command) => command.name === parsed.name);
@@ -60,9 +77,20 @@ export function Composer() {
       });
       return;
     }
-    if (!canSend) return;
+    // A plain prompt during a turn queues on it rather than being dropped.
+    // Colon commands keep their own routing above (:steer redirects, :compact
+    // runs); only prose becomes the follow-up Send promises.
+    if (busy) {
+      void queue(text);
+      return;
+    }
     setDraft("");
     void send(text);
+  };
+
+  const primary = () => {
+    if (action === "stop") void cancel();
+    else if (action !== "disabled") submit();
   };
 
   return (
@@ -73,7 +101,7 @@ export function Composer() {
             id="command-suggestions"
             role="listbox"
             aria-label="Command suggestions"
-            className="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-72 overflow-y-auto rounded-xl border border-slate-700/90 bg-slate-900/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur"
+            className="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-72 overflow-y-auto rounded-xl border border-slate-700/90 bg-conversation-surface/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur"
           >
             {suggestions.map((command, index) => (
               <button
@@ -83,18 +111,18 @@ export function Composer() {
                 role="option"
                 aria-selected={index === activeIndex}
                 className={`flex w-full items-baseline gap-3 rounded-lg px-3 py-2 text-left text-xs transition-colors ${
-                  index === activeIndex ? "bg-sky-500/15 text-slate-100" : "text-slate-400 hover:bg-slate-800/80"
+                  index === activeIndex ? "bg-sky-500/15 text-conversation-fg" : "text-fg-muted hover:bg-selection/80"
                 }`}
                 onMouseEnter={() => setActive(index)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => acceptSuggestion(index)}
               >
-                <span className={`shrink-0 font-mono ${index === activeIndex ? "text-sky-300" : "text-slate-500"}`}>
+                <span className={`shrink-0 font-mono ${index === activeIndex ? "text-status-info" : "text-fg-faint"}`}>
                   :{command.name}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{command.description}</span>
                 {command.input?.hint && (
-                  <span className="truncate text-[10px] text-slate-600">{command.input.hint}</span>
+                  <span className="truncate text-[10px] text-fg-faint">{command.input.hint}</span>
                 )}
               </button>
             ))}
@@ -102,13 +130,29 @@ export function Composer() {
         )}
         <div
           data-testid="composer"
-          className="w-full overflow-hidden rounded-xl border border-slate-700/80 bg-slate-900/75 shadow-lg shadow-black/10 transition-colors focus-within:border-sky-500/70 focus-within:ring-2 focus-within:ring-sky-500/10"
+          className="relative w-full overflow-hidden rounded-xl border border-slate-700/80 bg-conversation-surface/75 shadow-lg shadow-black/10 transition-colors focus-within:border-sky-500/70 focus-within:ring-2 focus-within:ring-sky-500/10"
         >
+          {/* Context usage sits in the prompt's top-right corner; the
+              textarea's right padding keeps typed text clear of it. */}
+          <div className="absolute right-1.5 top-1.5 z-10">
+            <ContextRing usage={conversation.usage} />
+          </div>
+          {queuedCount > 0 && (
+            <div className="flex px-2.5 pt-2">
+              <span
+                role="status"
+                className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-status-info"
+              >
+                <Icon name="check" size={11} className="shrink-0" />
+                Queued
+              </span>
+            </div>
+          )}
           <TextArea
             size="2"
-            className="min-h-16 resize-none rounded-b-none border-0 bg-transparent shadow-none"
+            className="min-h-16 resize-none rounded-b-none border-0 bg-transparent pr-16 shadow-none"
             rows={2}
-            placeholder={conversation.sessionId ? "Ask yaah anything…" : "Start a session first"}
+            placeholder={promptPlaceholder(hasSession)}
             aria-label="Prompt"
             aria-autocomplete="list"
             aria-expanded={suggestions.length > 0}
@@ -146,73 +190,108 @@ export function Composer() {
                   if (!insertion.endsWith(" ")) submit(insertion);
                   return;
                 }
+                // Enter takes the same routing as the primary button: a
+                // running turn queues, and an empty draft does nothing (Stop
+                // is a control, not an Enter action).
                 submit();
               }
             }}
-            disabled={!conversation.sessionId}
+            disabled={!hasSession}
           />
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2.5 pb-2.5 pt-1">
-            {/* Session controls live inside the prompt widget (Zed-style
-                pills) instead of crowding the banner's centered title. */}
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              {conversation.configOptions.map((option) => {
-                const current = (option.options ?? []).find((choice) => choice.value === option.currentValue);
-                if (option.id === "model") {
-                  return (
-                    <ModelSelect
-                      key={option.id}
-                      option={option}
-                      onValueChange={(value) => void changeConfig(option.id, value)}
-                      triggerClassName="h-5 gap-1 px-1.5 text-[10px] font-medium text-slate-400"
-                    >
-                      <span className="text-slate-600">{option.name}</span>{" "}
-                      <span>{current?.name ?? option.currentValue ?? "—"}</span>
-                    </ModelSelect>
-                  );
-                }
-                return (
-                  <Select.Root
-                    key={option.id}
-                    size="1"
-                    value={option.currentValue ?? ""}
-                    onValueChange={(value) => void changeConfig(option.id, value)}
-                  >
-                    <Select.Trigger
-                      variant="ghost"
-                      color="gray"
-                      className="h-5 gap-1 px-1.5 text-[10px] font-medium text-slate-400"
-                      aria-label={option.name}
-                      placeholder="Not set"
-                    >
-                      <span className="text-slate-600">{option.name}</span>{" "}
-                      <span>{current?.name ?? option.currentValue ?? "—"}</span>
-                    </Select.Trigger>
-                    <Select.Content position="popper">
-                      <ConfigOptionItems option={option} />
-                    </Select.Content>
-                  </Select.Root>
-                );
-              })}
-            </div>
-            <div className="ml-auto flex items-center gap-3">
-              <span className="text-[11px] text-slate-500">
-                {busy
-                  ? "Yaah is working… · :steer or :followup"
-                  : "Enter to send · Shift+Enter for a new line · : for commands"}
-              </span>
-              {busy ? (
-                <Button size="1" variant="soft" color="gray" onClick={() => void cancel()}>
-                  Stop
-                </Button>
-              ) : (
-                <Button size="1" onClick={() => submit()} disabled={!conversation.sessionId || !draft.trim()}>
-                  <Icon name="send" size={12} />
-                  Send
-                </Button>
-              )}
-            </div>
-          </div>
+          <ComposerPromptBar
+            options={conversation.configOptions}
+            action={action}
+            onPrimary={primary}
+            onStop={() => void cancel()}
+            onConfigChange={(configId, value) => void changeConfig(configId, value)}
+          />
         </div>
+      </div>
+    </div>
+  );
+}
+
+interface ComposerPromptBarProps {
+  options: ACPConfigOption[];
+  action: SendAction;
+  onPrimary: () => void;
+  onStop: () => void;
+  onConfigChange: (configId: string, value: string) => void;
+}
+
+// The model catalog advertises each choice as "<model> (<provider>)"; the
+// pill shows only the model so the row stays compact — the provider stays
+// visible in the picker's group headings and item labels.
+const modelDisplayName = (choice?: { name?: string }) => (choice?.name ?? "").replace(/\s*\([^()]*\)\s*$/, "").trim();
+
+// The prompt's bottom row: session pills left, send group pinned right, one
+// row at normal widths. Props rather than contexts so the row's busy/idle
+// button behaviour is testable without the workbench provider.
+export function ComposerPromptBar({ options, action, onPrimary, onStop, onConfigChange }: ComposerPromptBarProps) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2.5 pb-2.5 pt-1">
+      {/* Session controls live inside the prompt widget (Zed-style pills)
+          instead of crowding the banner's centered title. They share the row
+          with the send group and wrap only when the pills cannot fit. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {options.map((option) => {
+          const current = (option.options ?? []).find((choice) => choice.value === option.currentValue);
+          if (option.id === "model") {
+            return (
+              <ModelSelect
+                key={option.id}
+                option={option}
+                onValueChange={(value) => onConfigChange(option.id, value)}
+                triggerClassName="mx-0 h-5 gap-1 px-1.5 text-[9px] font-medium text-fg-muted"
+              >
+                <span className="text-fg-faint">{option.name}</span>{" "}
+                <span>{modelDisplayName(current) || option.currentValue || "—"}</span>
+              </ModelSelect>
+            );
+          }
+          return (
+            <Select.Root
+              key={option.id}
+              size="1"
+              value={option.currentValue ?? ""}
+              onValueChange={(value) => onConfigChange(option.id, value)}
+            >
+              <Select.Trigger
+                variant="ghost"
+                color="gray"
+                className="mx-0 h-5 gap-1 px-1.5 text-[9px] font-medium text-fg-muted"
+                aria-label={option.name}
+                placeholder="Not set"
+              >
+                <span className="text-fg-faint">{option.name}</span>{" "}
+                <span>{current?.name ?? option.currentValue ?? "—"}</span>
+              </Select.Trigger>
+              <Select.Content position="popper">
+                <ConfigOptionItems option={option} />
+              </Select.Content>
+            </Select.Root>
+          );
+        })}
+      </div>
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        {/* Stopping must never require clearing the draft, so a turn with
+            text typed keeps a compact secondary Stop beside the Send that
+            queues that text. */}
+        {action === "queue" && (
+          <IconButton size="1" variant="soft" color="gray" aria-label="Stop turn" onClick={onStop}>
+            <Icon name="close" size={12} />
+          </IconButton>
+        )}
+        <Button
+          size="1"
+          variant={action === "stop" || action === "queue" ? "soft" : "classic"}
+          color={action === "stop" || action === "queue" ? "gray" : undefined}
+          onClick={onPrimary}
+          disabled={action === "disabled"}
+        >
+          <Icon name={action === "stop" ? "close" : "send"} size={12} />
+          {action === "stop" ? "Stop" : "Send"}
+        </Button>
       </div>
     </div>
   );

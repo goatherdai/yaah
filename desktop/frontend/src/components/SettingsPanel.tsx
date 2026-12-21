@@ -41,8 +41,8 @@ export function SettingsPanel({
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Content maxWidth="672px" aria-describedby={undefined} className="p-0">
-        <div className="flex items-center justify-between border-b border-slate-800/80 bg-slate-900/30 px-5 py-4">
-          <Dialog.Title className="text-sm font-semibold text-slate-100">Settings</Dialog.Title>
+        <div className="flex items-center justify-between border-b border-slate-800/80 bg-surface/65 px-5 py-4">
+          <Dialog.Title className="text-sm font-semibold text-surround-fg">Settings</Dialog.Title>
           <Dialog.Close>
             <Button size="1" variant="soft" color="gray" aria-label="Close settings">
               Close
@@ -63,16 +63,16 @@ export function SettingsPanel({
           <section>
             <h3 className="section-label mb-2.5">Workspaces</h3>
             {workspaces.length === 0 ? (
-              <p className="text-slate-500">No workspaces registered.</p>
+              <p className="text-fg-faint">No workspaces registered.</p>
             ) : (
-              <ul className="space-y-1 rounded-lg border border-slate-800/80 bg-slate-950/35 p-2">
+              <ul className="space-y-1 rounded-lg border border-slate-800/80 bg-panel/60 p-2">
                 {workspaces.map((ws) => (
                   <li key={ws.id} className="flex items-baseline gap-2">
-                    <span className="font-medium text-slate-200">{ws.name}</span>
+                    <span className="font-medium text-surround-fg">{ws.name}</span>
                     {ws.id === activeWorkspace?.id && (
-                      <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-300">active</span>
+                      <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-status-info">active</span>
                     )}
-                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-500" title={ws.path}>
+                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-fg-faint" title={ws.path}>
                       {ws.path}
                     </span>
                   </li>
@@ -84,20 +84,20 @@ export function SettingsPanel({
           <section>
             <h3 className="section-label mb-2.5">MCP servers</h3>
             {mcpError ? (
-              <p className="text-rose-300">{mcpError}</p>
+              <p className="text-status-danger">{mcpError}</p>
             ) : mcpServers.length === 0 ? (
-              <p className="text-slate-500">No MCP servers configured in ~/.yaah/config.yaml.</p>
+              <p className="text-fg-faint">No MCP servers configured in ~/.yaah/config.yaml.</p>
             ) : (
               <ul className="space-y-2">
                 {mcpServers.map((server) => (
-                  <li key={server.name} className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-3">
+                  <li key={server.name} className="rounded-lg border border-slate-800/80 bg-panel/60 p-3">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium text-slate-200">{server.name}</span>
+                      <span className="font-medium text-surround-fg">{server.name}</span>
                       <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
                         {server.transport || "unknown"}
                       </span>
                     </div>
-                    <div className="mt-1 truncate font-mono text-[11px] text-slate-500">
+                    <div className="mt-1 truncate font-mono text-[11px] text-fg-faint">
                       {server.command ? [server.command, ...(server.args ?? [])].join(" ") : (server.url ?? "")}
                     </div>
                   </li>
@@ -111,7 +111,7 @@ export function SettingsPanel({
             <ul className="space-y-1">
               {SHORTCUTS.map((shortcut) => (
                 <li key={shortcut.keys} className="flex items-center justify-between gap-4">
-                  <span className="text-slate-400">{shortcut.action}</span>
+                  <span className="text-fg-muted">{shortcut.action}</span>
                   <kbd className="rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
                     {shortcut.keys}
                   </kbd>

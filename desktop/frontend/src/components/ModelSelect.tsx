@@ -67,16 +67,16 @@ export function ModelSelect({
               <button
                 type="button"
                 aria-expanded={!isCollapsed}
-                className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 transition-colors hover:bg-slate-800/70 hover:text-slate-400"
+                className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint transition-colors hover:bg-selection hover:text-fg-muted"
                 onClick={() => toggleGroup(group.provider)}
               >
                 <Icon
                   name={isCollapsed ? "chevron-right" : "chevron-down"}
                   size={13}
-                  className="shrink-0 text-slate-500"
+                  className="shrink-0 text-fg-faint"
                 />
                 <span className="min-w-0 flex-1 truncate">{group.provider}</span>
-                <span className="tabular-nums normal-case tracking-normal text-slate-600">{group.choices.length}</span>
+                <span className="tabular-nums normal-case tracking-normal text-fg-faint">{group.choices.length}</span>
               </button>
               {!isCollapsed &&
                 group.choices.map((choice) => {
@@ -87,13 +87,13 @@ export function ModelSelect({
                       aria-label={choice.name}
                       className={`ml-4 flex w-[calc(100%-1rem)] items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
                         selected
-                          ? "bg-sky-500/15 text-slate-100"
-                          : "text-slate-400 hover:bg-slate-800/80 hover:text-slate-200"
+                          ? "bg-sky-500/15 text-surround-fg"
+                          : "text-fg-muted hover:bg-selection hover:text-surround-fg"
                       }`}
                       onClick={() => pick(choice.value)}
                     >
                       <span className="min-w-0 flex-1 truncate">{choice.name}</span>
-                      {selected && <Icon name="check" size={12} className="shrink-0 text-sky-400" />}
+                      {selected && <Icon name="check" size={12} className="shrink-0 text-status-info" />}
                     </button>
                   );
                 })}

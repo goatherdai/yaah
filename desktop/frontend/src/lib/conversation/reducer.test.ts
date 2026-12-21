@@ -89,6 +89,23 @@ describe("conversationReducer", () => {
     expect(state.streamingAssistantId).toBeNull();
   });
 
+  it("reattaches a late chunk after turn_complete to the trailing assistant message", () => {
+    let state = conversationReducer(initialConversationState, { type: "user_prompt", text: "hi" });
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_message_chunk", content: textBlock("consisten") },
+    });
+    state = conversationReducer(state, { type: "turn_complete", stopReason: "end_turn" });
+    // The RPC that ends the turn can resolve before the last token is
+    // flushed; the straggler must not open a one-char assistant message.
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_message_chunk", content: textBlock("t.") },
+    });
+    expect(state.items).toHaveLength(2);
+    expect(state.items[1]).toMatchObject({ kind: "assistant", text: "consistent." });
+  });
+
   it("tracks tool calls and updates by toolCallId", () => {
     let state = conversationReducer(initialConversationState, {
       type: "session_update",
@@ -124,7 +141,20 @@ describe("conversationReducer", () => {
   it("stores usage, plans and config options", () => {
     let state = conversationReducer(initialConversationState, {
       type: "session_update",
-      update: { sessionUpdate: "usage_update", used: 10, size: 100 },
+      update: {
+        sessionUpdate: "usage_update",
+        used: 10,
+        size: 100,
+        _meta: {
+          agent: { promptTokens: 8, completionTokens: 2, totalTokens: 10 },
+          sub: { promptTokens: 400, completionTokens: 50, cachedPromptTokens: 120, totalTokens: 450 },
+        },
+      },
+    });
+    // A context-only usage_update must not erase the split already received.
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "usage_update", used: 20, size: 100 },
     });
     state = conversationReducer(state, {
       type: "session_update",
@@ -145,7 +175,12 @@ describe("conversationReducer", () => {
         ],
       },
     });
-    expect(state.usage).toEqual({ used: 10, size: 100 });
+    expect(state.usage).toEqual({
+      used: 20,
+      size: 100,
+      agent: { promptTokens: 8, completionTokens: 2, totalTokens: 10 },
+      sub: { promptTokens: 400, completionTokens: 50, cachedPromptTokens: 120, totalTokens: 450 },
+    });
     expect(state.items.some((item) => item.kind === "plan")).toBe(true);
     expect(state.configOptions[0]?.currentValue).toBe("build");
   });

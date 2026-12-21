@@ -50,8 +50,8 @@ export const SessionRow = memo(function SessionRow({
     <div
       className={`group relative flex items-center rounded-lg border text-xs transition-colors ${
         active
-          ? "border-sky-400/20 bg-sky-400/10 text-slate-100"
-          : "border-transparent text-slate-400 hover:bg-slate-800/60 hover:text-slate-300"
+          ? "border-sky-400/20 bg-sky-400/10 text-surround-fg"
+          : "border-transparent text-fg-muted hover:bg-selection hover:text-surround-fg"
       }`}
     >
       {renaming ? (
@@ -96,15 +96,15 @@ export const SessionRow = memo(function SessionRow({
           }`}
         >
           <button
-            className="rounded p-1 text-slate-500 transition-colors hover:bg-slate-700/60 hover:text-amber-300"
+            className="rounded p-1 text-fg-faint transition-colors hover:bg-selection hover:text-status-warning"
             aria-label={pinned ? `Unpin session ${name}` : `Pin session ${name}`}
             title={pinned ? "Unpin" : "Pin"}
             onClick={() => applySessionMeta(session.sessionId, { pinned: !pinned })}
           >
-            <Icon name="pin" size={12} className={pinned ? "fill-current text-amber-300" : ""} />
+            <Icon name="pin" size={12} className={pinned ? "fill-current text-status-warning" : ""} />
           </button>
           <button
-            className="rounded p-1 text-slate-500 transition-colors hover:bg-slate-700/60 hover:text-sky-300"
+            className="rounded p-1 text-fg-faint transition-colors hover:bg-selection hover:text-status-info"
             aria-label={`Rename session ${name}`}
             title="Rename"
             onClick={startRename}
@@ -112,7 +112,7 @@ export const SessionRow = memo(function SessionRow({
             <Icon name="edit" size={12} />
           </button>
           <button
-            className="rounded p-1 text-slate-500 transition-colors hover:bg-slate-700/60 hover:text-slate-200"
+            className="rounded p-1 text-fg-faint transition-colors hover:bg-selection hover:text-surround-fg"
             aria-label={archived ? `Unarchive session ${name}` : `Archive session ${name}`}
             title={archived ? "Unarchive" : "Archive"}
             onClick={() => applySessionMeta(session.sessionId, { archived: !archived })}
@@ -122,7 +122,7 @@ export const SessionRow = memo(function SessionRow({
           <AlertDialog.Root>
             <AlertDialog.Trigger>
               <button
-                className="rounded p-1 text-slate-500 transition-colors hover:bg-rose-500/15 hover:text-rose-300"
+                className="rounded p-1 text-fg-faint transition-colors hover:bg-rose-500/15 hover:text-status-danger"
                 aria-label={`Delete session ${name}`}
                 title="Delete"
               >

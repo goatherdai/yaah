@@ -147,6 +147,43 @@ test("streams assistant text and tool cards, then answers permission and elicita
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
 });
 
+test("opens a conversation link in the system browser", async ({ page }) => {
+  await loadWithMock(page);
+  await page.getByRole("button", { name: "Add workspace" }).click();
+  await expect(page.getByRole("button", { name: "New session" })).toBeVisible();
+  await page.getByRole("button", { name: "New session" }).click();
+  await expect(page.locator("textarea")).toBeEnabled();
+
+  await page.locator("textarea").fill("link please");
+  await page.locator("textarea").press("Enter");
+
+  await page.evaluate(() => {
+    const api = window.__yaahTest!;
+    const base = { type: "session_update", workspaceId: "ws-1", sessionId: "sess-new" };
+    api.emit("yaah:stream:ws-1", {
+      ...base,
+      update: {
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "see [the docs](https://example.com/docs)" },
+      },
+    });
+  });
+
+  await expect(page.getByRole("link", { name: "the docs" })).toBeVisible();
+  await page.getByRole("link", { name: "the docs" }).click();
+
+  const openCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.OpenExternalURL"),
+  );
+  expect(openCall?.args).toEqual(["https://example.com/docs"]);
+
+  await page.evaluate(() => {
+    for (const resolve of (window as any).__promptResolvers as Array<(v: unknown) => void>) {
+      resolve({ stopReason: "end_turn" });
+    }
+  });
+});
+
 test("aligns the send action with the composer's right edge", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
@@ -419,6 +456,72 @@ test("omits command and workflow buttons from the sidebar", async ({ page }) => 
   expect(workflowCall).toBeUndefined();
 });
 
+test("header keeps the zoom select only; the prompt carries the context ring", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-h", name: "headroom", path: "/mock/headroom" }],
+    sessions: [{ sessionId: "sess-h", title: "Header chat" }],
+  });
+  await page.getByTitle("Header chat").click();
+
+  // The sidebar has its own <header>; the chat banner is ChatPane's own.
+  const header = page.locator("main > header");
+  await expect(header.getByLabel("Transcript zoom")).toBeVisible();
+  // The title block is gone: the session name lives only in the sidebar row.
+  await expect(header.getByText("Header chat")).toHaveCount(0);
+  await expect(header.getByText("headroom")).toHaveCount(0);
+  // The ring belongs to the prompt, not the banner.
+  await expect(header.getByTestId("context-ring")).toHaveCount(0);
+
+  // No usage reported yet: an indeterminate ring with no percentage, pinned
+  // to the prompt's top-right corner.
+  const composer = page.getByTestId("composer");
+  const ring = composer.getByTestId("context-ring");
+  await expect(ring).toBeVisible();
+  await expect(ring).toHaveAttribute("aria-label", "Context usage not reported");
+  await expect(ring).not.toContainText("%");
+  const composerBox = await composer.boundingBox();
+  const ringBox = await ring.boundingBox();
+  expect(composerBox).not.toBeNull();
+  expect(ringBox).not.toBeNull();
+  expect(composerBox!.x + composerBox!.width - (ringBox!.x + ringBox!.width)).toBeLessThan(20);
+  expect(ringBox!.y - composerBox!.y).toBeLessThan(20);
+
+  // A usage_update paints the percentage and bands it by severity.
+  const emitUsage = (used: number, size: number) =>
+    page.evaluate(
+      ([usedCount, windowSize]) => {
+        window.__yaahTest!.emit("yaah:stream:ws-h", {
+          type: "session_update",
+          workspaceId: "ws-h",
+          sessionId: "sess-h",
+          update: { sessionUpdate: "usage_update", used: usedCount, size: windowSize },
+        });
+      },
+      [used, size] as const,
+    );
+
+  await emitUsage(84_000, 200_000);
+  await expect(ring).toHaveAttribute("aria-label", "Context used: 42%");
+  await expect(ring).toHaveAttribute("data-severity", "normal");
+  await expect(ring).toContainText("42%");
+  // The detail rides the tooltip body, which only exists while hovered.
+  await ring.hover();
+  await expect(page.getByRole("tooltip")).toContainText("Context 42% · 84k / 200k");
+
+  await emitUsage(150_000, 200_000);
+  await expect(ring).toHaveAttribute("data-severity", "warning");
+  await expect(ring).toContainText("75%");
+
+  await emitUsage(190_000, 200_000);
+  await expect(ring).toHaveAttribute("data-severity", "critical");
+  await expect(ring).toContainText("95%");
+
+  // A window with no known size falls back to the indeterminate ring.
+  await emitUsage(190_000, 0);
+  await expect(ring).toHaveAttribute("aria-label", "Context usage not reported");
+  await expect(ring).not.toContainText("%");
+});
+
 test("colon typeahead completes commands and skills", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
@@ -527,6 +630,59 @@ test("colon typeahead completes commands and skills", async ({ page }) => {
   await prompt.press("ArrowDown"); // skill-one
   await prompt.press("Enter");
   await expect(prompt).toHaveValue(":skill-one ");
+});
+
+test("Send while a turn runs queues a follow-up instead of prompting", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+  });
+  await page.getByTitle("Chat A").click();
+  const prompt = page.getByLabel("Prompt");
+
+  // One bottom row: the hint lives in the placeholder, and a running turn
+  // turns the primary button into Stop.
+  await expect(prompt).toHaveAttribute("placeholder", "Enter to send · Shift+Enter for a new line · : for commands");
+  await prompt.fill("hello");
+  await prompt.press("Enter");
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+
+  // Typing while busy flips the primary button back to Send and keeps a
+  // compact Stop beside it, so stopping never requires clearing the draft.
+  await prompt.fill("also check the docs");
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop turn" })).toBeVisible();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+
+  // The draft queues through session/followup, not a fresh prompt, and the
+  // composer clears itself with a Queued chip.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.__yaahTest!.calls.some(
+          (call) => call.method === "main.DesktopBridge.SessionFollowUp" && call.args[2] === "also check the docs",
+        ),
+      ),
+    )
+    .toBe(true);
+  expect(
+    await page.evaluate(() =>
+      window.__yaahTest!.calls.some(
+        (call) => call.method === "main.DesktopBridge.SessionPrompt" && call.args[2] === "also check the docs",
+      ),
+    ),
+  ).toBe(false);
+  await expect(prompt).toHaveValue("");
+  await expect(page.getByText("Queued")).toBeVisible();
+
+  // Stop stays reachable with a draft typed a second time.
+  await prompt.fill("more");
+  await page.getByRole("button", { name: "Stop turn" }).click();
+  expect(
+    await page.evaluate(() =>
+      window.__yaahTest!.calls.some((call) => call.method === "main.DesktopBridge.SessionCancel"),
+    ),
+  ).toBe(true);
 });
 
 test("unknown colon commands stay editable and Escape dismisses typeahead", async ({ page }) => {
@@ -820,6 +976,7 @@ test("follows new output only while the reader is at the bottom", async ({ page 
   const scrollTop = () => transcript.evaluate((el) => el.scrollTop);
 
   await expect.poll(distanceFromBottom).toBeLessThan(5);
+  await expect(page.getByLabel("Jump to latest")).toHaveCount(0);
 
   // A real reader scroll (wheel) stops the follow.
   await transcript.hover();
@@ -830,6 +987,16 @@ test("follows new output only while the reader is at the bottom", async ({ page 
   await streamChunk("a new chunk while the reader is scrolled up\n\n");
   await expect.poll(scrollTop).toBe(parked);
   expect(await distanceFromBottom()).toBeGreaterThan(100);
+
+  // Detached, the reader is offered the way back; taking it re-sticks and
+  // the next chunk follows again.
+  const jump = page.getByLabel("Jump to latest");
+  await expect(jump).toBeVisible();
+  await jump.click();
+  await expect.poll(distanceFromBottom).toBeLessThan(5);
+  await expect(jump).toHaveCount(0);
+  await streamChunk("a chunk after the reader rejoined\n\n");
+  await expect.poll(distanceFromBottom).toBeLessThan(5);
 });
 
 test("dialogs trap focus and return it to the trigger on close", async ({ page }) => {
@@ -950,13 +1117,13 @@ test("transcript zoom ladder gates rows and shortcuts step the level", async ({ 
   await expect(page.getByText("checks pass")).toBeVisible();
   await expect(page.getByRole("button", { name: /bash: go test/ })).toBeVisible();
   await expect(page.getByText("all tests green")).toHaveCount(0);
-  await expect(page.getByText(/Thinking…/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Expand thinking" })).toBeVisible();
   await expect(page.getByText("weighing options")).toHaveCount(0);
 
   // Output rung (0): only prompts and model text remain.
   await page.keyboard.press("Control+Shift+Minus");
   await expect(page.getByRole("button", { name: /bash: go test/ })).toHaveCount(0);
-  await expect(page.getByText(/Thinking…/)).toHaveCount(0);
+  await expect(page.getByTestId("thinking-block")).toHaveCount(0);
   await expect(page.getByText("run the checks")).toBeVisible();
 
   // Full rung (3): tool cards open with their content and the reasoning
@@ -976,5 +1143,177 @@ test("transcript zoom ladder gates rows and shortcuts step the level", async ({ 
   // Reset lands on the default rung.
   await page.keyboard.press("Control+Shift+0");
   await expect(page.getByLabel("Transcript zoom")).toContainText("1: Summary");
-  await expect(page.getByText(/Thinking…/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Expand thinking" })).toBeVisible();
+  await expect(page.getByText("weighing options")).toHaveCount(0);
+});
+
+test("a thinking block toggles its body independent of the zoom level", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-t", name: "think", path: "/mock/think" }],
+    sessions: [{ sessionId: "sess-t", title: "Chat T" }],
+  });
+  await page.getByTitle("Chat T").click();
+
+  await page.evaluate(() => {
+    const api = window.__yaahTest!;
+    const base = { type: "session_update", workspaceId: "ws-t", sessionId: "sess-t" };
+    api.emit("yaah:stream:ws-t", {
+      ...base,
+      update: { sessionUpdate: "user_message_chunk", content: { type: "text", text: "why is it failing" } },
+    });
+    api.emit("yaah:stream:ws-t", {
+      ...base,
+      update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "the fixture env leaks" } },
+    });
+    api.emit("yaah:stream:ws-t", {
+      ...base,
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "env leakage" } },
+    });
+  });
+
+  // Summary (1) shows the stub; a click on its header paints the body even
+  // though the rung alone would not, and clicking again collapses it.
+  await expect(page.getByRole("button", { name: "Expand thinking" })).toBeVisible();
+  await expect(page.getByText("the fixture env leaks")).toHaveCount(0);
+  await page.getByRole("button", { name: "Expand thinking" }).click();
+  await expect(page.getByText("the fixture env leaks")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Collapse thinking" })).toBeVisible();
+  await page.getByRole("button", { name: "Collapse thinking" }).click();
+  await expect(page.getByText("the fixture env leaks")).toHaveCount(0);
+});
+
+test("the zoom hint closes when the zoom select opens, so a level can be picked", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-z", name: "zoom", path: "/mock/zoom" }],
+    sessions: [{ sessionId: "sess-z", title: "Zoom chat" }],
+  });
+  await page.getByTitle("Zoom chat").click();
+
+  const trigger = page.getByLabel("Transcript zoom");
+  await trigger.hover();
+  const hint = page.getByRole("tooltip");
+  await expect(hint).toBeVisible();
+  await expect(hint).toContainText("Transcript detail");
+
+  // Opening the menu takes the hint down: it used to float over the menu and
+  // swallow the click on the first option.
+  await trigger.click();
+  await expect(page.getByRole("option", { name: "0: Output" })).toBeVisible();
+  await expect(hint).toHaveCount(0);
+  await page.getByRole("option", { name: "0: Output" }).click();
+  await expect(trigger).toContainText("0: Output");
+
+  // Reopening still works and the hint does not come back over the menu.
+  await trigger.hover();
+  await trigger.click();
+  await expect(hint).toHaveCount(0);
+  await page.getByRole("option", { name: "1: Summary" }).click();
+  await expect(trigger).toContainText("1: Summary");
+});
+
+test("session selector pills keep visible space between them", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-s", name: "spacing", path: "/mock/spacing" }],
+    sessions: [{ sessionId: "sess-s", title: "Spacing chat" }],
+    configOptions: [
+      { id: "model", name: "Model", type: "select", currentValue: "a", options: [{ value: "a", name: "Model A" }] },
+      { id: "mode", name: "Mode", type: "select", currentValue: "build", options: [{ value: "build", name: "Full" }] },
+      {
+        id: "effort",
+        name: "Effort",
+        type: "select",
+        currentValue: "high",
+        options: [{ value: "high", name: "High" }],
+      },
+    ],
+  });
+  await page.getByTitle("Spacing chat").click();
+
+  const pills = [
+    page.getByRole("button", { name: "Model" }),
+    page.getByRole("combobox", { name: "Mode", exact: true }),
+    page.getByRole("combobox", { name: "Effort", exact: true }),
+  ];
+  const boxes = [];
+  for (const pill of pills) {
+    await expect(pill).toBeVisible();
+    const box = await pill.boundingBox();
+    expect(box).not.toBeNull();
+    boxes.push(box!);
+  }
+  // Radix ghost buttons carry -8px side margins; each pair must still show a
+  // real gap rather than overlap.
+  for (let i = 1; i < boxes.length; i++) {
+    expect(boxes[i].x - (boxes[i - 1].x + boxes[i - 1].width)).toBeGreaterThanOrEqual(4);
+  }
+});
+
+test("info pane tab labels keep space from their icons", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-i", name: "icons", path: "/mock/icons" }],
+    sessions: [{ sessionId: "sess-i", title: "Icons chat" }],
+  });
+  await page.getByTitle("Icons chat").click();
+
+  await openTool(page, "Info");
+  const tab = page.getByRole("tab", { name: "Info view" });
+  await expect(tab).toBeVisible();
+  const gap = await tab.evaluate(
+    (el) => parseFloat(getComputedStyle(el.querySelector(".rt-TabsTriggerInner")!).gap) || 0,
+  );
+  expect(gap).toBeGreaterThanOrEqual(3);
+});
+
+test("the prompt surface stays flat while no session is open", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-n", name: "no-session", path: "/mock/ns" }],
+    sessions: [],
+  });
+  await page.getByRole("button", { name: "no-session", exact: true }).click();
+
+  const prompt = page.getByLabel("Prompt");
+  await expect(prompt).toBeDisabled();
+  const surface = await prompt.evaluate((el) => {
+    const cs = getComputedStyle(el.closest(".rt-TextAreaRoot")!);
+    return { image: cs.backgroundImage, color: cs.backgroundColor };
+  });
+  expect(surface.image).toBe("none");
+  expect(surface.color).toBe("rgba(0, 0, 0, 0)");
+});
+
+test("info pane shows agent and sub-agent token usage from usage_update meta", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-u", name: "usage", path: "/mock/usage" }],
+    sessions: [{ sessionId: "sess-u", title: "Usage chat" }],
+  });
+  await page.getByTitle("Usage chat").click();
+  await openTool(page, "Info");
+
+  await page.evaluate(() => {
+    window.__yaahTest!.emit("yaah:stream:ws-u", {
+      type: "session_update",
+      workspaceId: "ws-u",
+      sessionId: "sess-u",
+      update: {
+        sessionUpdate: "usage_update",
+        used: 2000,
+        size: 8000,
+        _meta: {
+          agent: { promptTokens: 1500, completionTokens: 400, totalTokens: 1900 },
+          sub: { promptTokens: 9000, completionTokens: 1200, cachedPromptTokens: 500, totalTokens: 10200 },
+        },
+      },
+    });
+  });
+
+  const panel = page.getByTestId("info-panel");
+  await expect(panel.getByText("Usage", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Subagents Usage", { exact: true })).toBeVisible();
+  await expect(panel.getByText("1,500", { exact: true })).toBeVisible();
+  await expect(panel.getByText("400", { exact: true })).toBeVisible();
+  await expect(panel.getByText("1,900", { exact: true })).toBeVisible();
+  await expect(panel.getByText("9,000", { exact: true })).toBeVisible();
+  await expect(panel.getByText("1,200", { exact: true })).toBeVisible();
+  await expect(panel.getByText("10,200", { exact: true })).toBeVisible();
+  await expect(panel.getByText("500", { exact: true })).toBeVisible();
 });

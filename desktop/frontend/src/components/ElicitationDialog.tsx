@@ -19,8 +19,8 @@ export function ElicitationDialog({ message, options, onAnswer, onCancel }: Elic
         onPointerDownOutside={(event) => event.preventDefault()}
       >
         <div className="flex items-center gap-2">
-          <Icon name="sparkles" size={17} className="text-sky-300" />
-          <Dialog.Title className="text-sky-200">Question from yaah</Dialog.Title>
+          <Icon name="sparkles" size={17} className="text-status-info" />
+          <Dialog.Title className="text-status-info">Question from yaah</Dialog.Title>
         </div>
         <Dialog.Description size="2" className="mt-1">
           {message}
@@ -29,7 +29,7 @@ export function ElicitationDialog({ message, options, onAnswer, onCancel }: Elic
           {options.length > 0 ? (
             <div role="radiogroup" aria-label="answer">
               {options.map((option) => (
-                <label key={option} className="flex items-center gap-2 text-sm text-slate-200">
+                <label key={option} className="flex items-center gap-2 text-sm text-surround-fg">
                   <input
                     type="radio"
                     name="elicitation-answer"

@@ -1,0 +1,11 @@
+{
+  "id": "yaah-2969",
+  "title": "Sub-agent worktree bootstrap only covers retained (proposal) worktrees, not report-lane ones",
+  "description": "Found while wiring agent.subagent.roles.developer/tester allowlists (Dec 2026).\n\ninternal/dispatch/retained.go runs WorktreeBootstrap only when creating a retained (proposal-lane) worktree. Report-lane worktrees (tester/reviewer/analyst in worktree world) never run it, so desktop/frontend/node_modules is absent there and tester cannot run vitest/tsc/eslint.\n\nAlso: runWorktreeBootstrap runs sh -c with cmd.Env unset, inheriting the yaah process environment; YAAH_WORKUNIT_BASE (internal/dispatch/workunit.go:573) is only injected for explicit work-unit children, so a bootstrap command that references $YAAH_WORKUNIT_BASE is a silent no-op in a default session. Workaround in ~/.yaah/config.yaml: use the absolute repo path.\n\nSuggested fix: run the bootstrap for report-lane worktrees too, and set YAAH_WORKUNIT_BASE (or a documented BOOTSTRAP_* env) for the bootstrap command.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-20T18:21:46.642818000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-20T18:21:46.642818000Z"
+}

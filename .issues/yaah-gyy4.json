@@ -1,0 +1,43 @@
+{
+  "id": "yaah-gyy4",
+  "title": "Desktop transcript: thinking blocks, active spinners, per-tool icons, reader-controlled scroll",
+  "description": "From Greg's 2026-12-20 list (.scratch/desktop-improvements.md), Conversation component.\n\n- Thinking blocks never say \"complete\" the way tool rows do and are not expandable: add a completion indicator mirroring the tool rows, and make each thinking block expandable/collapsible on click regardless of zoom level (zoom 1 defaults collapsed to the stub, 2+ defaults expanded; zoom 0 still hides).\n- Every active item (assistant streaming, tool running, thinking streaming) shows an activity indicator while active, as the TUI does.\n- Different tools get different icons, as in the TUI.\n- Reasoning/thinking text renders from markdown.\n- Under heavy activity (zoomed in, reasoning streaming) the scroll is pinned to the bottom and the reader cannot take control: auto-scroll only while at the bottom, reader scroll takes over immediately, offer a jump-to-latest affordance when detached, re-stick on return.\n\nFiles: components/Transcript.tsx, TranscriptItem.tsx, hooks/use-stick-to-bottom.ts, Icon.tsx, Markdown.tsx; new pure module for tool icons.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "greg",
+  "created_at": "2026-12-20T17:55:41.975874000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-20T18:55:17.077469000Z",
+  "started_at": "2026-12-20T17:55:42.397306000Z",
+  "closed_at": "2026-12-20T18:21:42.860583000Z",
+  "close_reason": "Closed",
+  "dependencies": [
+    {
+      "created_at": "2026-12-20T17:59:16.855216000Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-sfbg",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "41f54e3b-865d-4e70-8268-0097e5b1f612",
+      "author": "greg",
+      "text": "Landed in 5b8b2acd (on top of the header commit; three-way merge of ChatPane/chat.spec clean). lucide Masks -> VenetianMask; icon test rewritten to assert distinct icons. Verified: 154 unit + 23 e2e.",
+      "created_at": "2026-12-20T18:21:42.734243000Z"
+    },
+    {
+      "id": "104ae163-3047-4d9d-a404-ca8d0d7fe495",
+      "author": "greg",
+      "text": "Review: jump-to-latest is now just a down chevron icon button (no text label). Commit f5dad29.",
+      "created_at": "2026-12-20T18:29:15.049182000Z"
+    },
+    {
+      "id": "3220433b-7974-4772-8fbc-88c7f02bdb3f",
+      "author": "greg",
+      "text": "Bug: assistant output sometimes split, with the last chunk (e.g. '.') rendered as a separate one-char message. session/prompt resolves before the final streamed token flushes, so turn_complete cleared the streaming pointer first. upsertAssistant now reattaches a straggler chunk to a trailing assistant item. Commit b7cef70.",
+      "created_at": "2026-12-20T18:55:17.077469000Z"
+    }
+  ]
+}

@@ -48,7 +48,7 @@ export function BrowserPanel() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden text-xs">
-      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-1.5 border-b border-slate-800/80 bg-slate-900/35 px-2 py-1.5">
+      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-1.5 border-b border-slate-800/80 bg-surface/65 px-2 py-1.5">
         <Button size="1" variant="soft" color="gray" aria-label="Back" disabled={index <= 0} onClick={back}>
           <Icon name="chevron-left" size={14} />
         </Button>
@@ -101,7 +101,7 @@ export function BrowserPanel() {
         </Button>
       </div>
 
-      {error && <p className="border-b border-rose-500/30 bg-rose-500/10 px-2 py-1 text-rose-300">{error}</p>}
+      {error && <p className="border-b border-rose-500/30 bg-rose-500/10 px-2 py-1 text-status-danger">{error}</p>}
 
       <div className="min-h-0 flex-1 bg-slate-950">
         {current ? (
@@ -114,12 +114,12 @@ export function BrowserPanel() {
             referrerPolicy="no-referrer"
           />
         ) : (
-          <div className="flex h-full items-center justify-center p-4 text-center text-slate-600">
+          <div className="flex h-full items-center justify-center p-4 text-center text-fg-faint">
             Enter a URL or search term to preview a page.
           </div>
         )}
       </div>
-      <p className="border-t border-slate-800 px-2 py-1 text-[10px] text-slate-600">
+      <p className="border-t border-slate-800 px-2 py-1 text-[10px] text-fg-faint">
         Some sites block embedding; open in your browser to view.
       </p>
     </div>

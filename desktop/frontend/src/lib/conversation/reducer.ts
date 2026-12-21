@@ -5,6 +5,8 @@ import type {
   ACPPlanEntry,
   ACPSessionUpdate,
   ACPUnknownSessionUpdate,
+  UsageCounts,
+  UsageSplitMeta,
 } from "../../types/acp";
 import type { PermissionOption } from "../../types/session";
 
@@ -91,7 +93,7 @@ export interface ConversationState {
   availableCommands: ACPAvailableCommand[];
   permission: PendingPermission | null;
   elicitation: PendingElicitation | null;
-  usage: { used?: number; size?: number } | null;
+  usage: { used?: number; size?: number; agent?: UsageCounts; sub?: UsageCounts } | null;
   stopReason: string | null;
   error: string | null;
   /** Live session metadata from session_info_update (not replayed on reset). */
@@ -144,6 +146,14 @@ function textOf(content: ACPContentBlock | undefined): string {
 
 function upsertAssistant(state: ConversationState): { state: ConversationState; id: string } {
   if (state.streamingAssistantId) return { state, id: state.streamingAssistantId };
+  // A chunk can arrive after turn_complete cleared the streaming pointer
+  // (the RPC that ends the turn resolves before the last streamed token is
+  // flushed through the frame batcher). When the trailing item is still an
+  // assistant message, keep appending to it rather than opening a new
+  // one-item message for the straggler; a real boundary (user message, tool
+  // card, plan, notice) always leaves a non-assistant item last.
+  const last = state.items[state.items.length - 1];
+  if (last?.kind === "assistant") return { state, id: last.id };
   const id = `asst-${state.nextId}`;
   const item: AssistantItem = { kind: "assistant", id, text: "", thinking: "" };
   return {
@@ -335,8 +345,18 @@ function applyUpdate(state: ConversationState, update: ACPSessionUpdate | ACPUnk
       };
     }
     case "usage_update": {
-      const u = update as { used?: number; size?: number };
-      return { ...state, usage: { used: u.used, size: u.size } };
+      const u = update as { used?: number; size?: number; _meta?: UsageSplitMeta };
+      // The split rides the _meta bag only on updates that carry one; a
+      // context-only usage_update must not erase a split already received.
+      return {
+        ...state,
+        usage: {
+          ...state.usage,
+          used: u.used,
+          size: u.size,
+          ...(u._meta ? { agent: u._meta.agent, sub: u._meta.sub } : {}),
+        },
+      };
     }
     case "config_option_update": {
       const options = (update as { configOptions?: ACPConfigOption[] }).configOptions ?? [];
