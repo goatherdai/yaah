@@ -147,9 +147,7 @@ the model to act immediately can send a short `session/prompt` (for example
 "continue") and the queued digest will be injected between turns. Echoing the
 digest back as a prompt would duplicate it.
 
-`yaah/wake` is the ACP counterpart of the TUI/REPL/web idle turn. MCP serve
-has no client notification channel and keeps the queued-follow-up behaviour
-only.
+`yaah/wake` is the ACP counterpart of the TUI/REPL/web idle turn.
 
 **Between-run events.** The session's event view and control stream live for
 the whole session, not just during a prompt turn: the startup persona

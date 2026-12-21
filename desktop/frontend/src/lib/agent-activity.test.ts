@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import { agentActivity } from "./agent-activity";
+import { conversationReducer, initialConversationState, type ConversationState } from "./conversation/reducer";
+
+const running = (): ConversationState =>
+  conversationReducer(initialConversationState, { type: "user_prompt", text: "do it" });
+
+const update = (state: ConversationState, value: Parameters<typeof conversationReducer>[1]) =>
+  conversationReducer(state, value);
+
+const tool = (id: string, title: string, status = "in_progress") =>
+  ({
+    type: "session_update",
+    update: { sessionUpdate: "tool_call", toolCallId: id, title, status },
+  }) as const;
+
+describe("agentActivity", () => {
+  it("is blank while idle", () => {
+    expect(agentActivity(initialConversationState)).toBeNull();
+  });
+
+  it("starts at Thinking and follows thought then response chunks without exposing their text", () => {
+    let state = running();
+    expect(agentActivity(state)).toEqual({ label: "Thinking…", icon: "hourglass" });
+
+    state = update(state, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "secret plan" } },
+    });
+    expect(agentActivity(state)).toEqual({ label: "Reasoning", icon: "brain" });
+
+    state = update(state, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "streamed answer" } },
+    });
+    expect(agentActivity(state)?.label).toBe("Responding");
+    expect(JSON.stringify(agentActivity(state))).not.toContain("streamed answer");
+    expect(JSON.stringify(agentActivity(state))).not.toContain("secret plan");
+  });
+
+  it("names active tools and counts additional calls", () => {
+    let state = running();
+    state = update(state, tool("one", "bash: go test ./..."));
+    state = update(state, tool("two", "read /tmp/a.go"));
+    state = update(state, tool("three", "grep pattern /tmp"));
+    expect(agentActivity(state)).toEqual({ label: "Running bash, read (+1 more)…", icon: "terminal" });
+
+    state = update(state, {
+      type: "session_update",
+      update: { sessionUpdate: "tool_call_update", toolCallId: "one", status: "completed" },
+    });
+    state = update(state, {
+      type: "session_update",
+      update: { sessionUpdate: "tool_call_update", toolCallId: "two", status: "completed" },
+    });
+    state = update(state, {
+      type: "session_update",
+      update: { sessionUpdate: "tool_call_update", toolCallId: "three", status: "completed" },
+    });
+    expect(agentActivity(state)?.label).toBe("Thinking…");
+  });
+
+  it("labels sub-agents by role and count", () => {
+    let state = running();
+    state = update(state, tool("sa-1", "Sub-agent developer: implement it"));
+    expect(agentActivity(state)).toEqual({ label: "Sub-agent developer", icon: "users" });
+    state = update(state, tool("sa-2", "Sub-agent tester: verify it"));
+    expect(agentActivity(state)?.label).toBe("Sub-agent tester ×2");
+  });
+
+  it("prioritizes approval and input over tool activity", () => {
+    let state = update(running(), tool("one", "bash"));
+    state = conversationReducer(state, {
+      type: "permission_request",
+      request: { requestId: "p1", options: [] },
+    });
+    expect(agentActivity(state)).toEqual({ label: "Awaiting approval…", icon: "shield" });
+
+    state = conversationReducer(state, { type: "permission_clear" });
+    state = conversationReducer(state, {
+      type: "elicitation_request",
+      request: { requestId: "e1", message: "Which file?", schema: {} },
+    });
+    expect(agentActivity(state)).toEqual({ label: "Awaiting input…", icon: "help-circle" });
+  });
+
+  it("shows compaction even for a colon command outside the running-turn state", () => {
+    const state = update(initialConversationState, {
+      type: "session_update",
+      update: { sessionUpdate: "compaction_update", compactionId: "c1", status: "in_progress" },
+    });
+    expect(agentActivity(state)).toEqual({ label: "Compacting…", icon: "shrink" });
+  });
+
+  it("restores the base activity when a tool overlay finishes", () => {
+    let state = update(running(), {
+      type: "session_update",
+      update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "plan" } },
+    });
+    state = update(state, tool("one", "bash"));
+    state = update(state, {
+      type: "session_update",
+      update: { sessionUpdate: "tool_call_update", toolCallId: "one", status: "completed" },
+    });
+    expect(agentActivity(state)?.label).toBe("Reasoning");
+
+    state = update(state, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "answer" } },
+    });
+    state = update(state, tool("two", "read /tmp/a.go"));
+    state = update(state, {
+      type: "session_update",
+      update: { sessionUpdate: "tool_call_update", toolCallId: "two", status: "completed" },
+    });
+    expect(agentActivity(state)?.label).toBe("Responding");
+  });
+
+  it("clears on turn completion and ignores stale rows from earlier turns", () => {
+    let state = update(running(), tool("one", "bash"));
+    state = conversationReducer(state, { type: "turn_complete", stopReason: "end_turn" });
+    expect(agentActivity(state)).toBeNull();
+
+    state = conversationReducer(state, { type: "user_prompt", text: "next task" });
+    expect(agentActivity(state)?.label).toBe("Thinking…");
+  });
+});

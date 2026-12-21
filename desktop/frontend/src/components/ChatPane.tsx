@@ -2,6 +2,7 @@ import { useState } from "react";
 import { IconButton, Select, Tooltip } from "@radix-ui/themes";
 import { ZOOM_LEVELS, zoomLevelName, type ZoomLevel } from "../lib/transcript-zoom";
 import { useActions, useConversation, useWorkbench } from "../state/workbench";
+import { AgentActivityLine } from "./AgentActivityLine";
 import { Composer } from "./Composer";
 import { Icon } from "./Icon";
 import { Transcript } from "./Transcript";
@@ -20,7 +21,10 @@ export function ChatPane() {
 
   return (
     <main className="order-2 flex min-w-0 flex-1 flex-col bg-conversation">
-      <header className="relative flex min-h-16 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-800/80 bg-surface/65 px-5 py-2.5">
+      <header
+        data-testid="chat-header"
+        className="relative flex h-16 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 overflow-hidden border-b border-slate-800/70 bg-surface px-5 py-2.5"
+      >
         <Tooltip content={sidebarOpen ? "Hide sessions sidebar" : "Show sessions sidebar"}>
           <IconButton
             size="2"
@@ -116,6 +120,7 @@ export function ChatPane() {
         zoomLevel={zoomLevel}
         streaming={busy}
       />
+      <AgentActivityLine />
       <Composer />
     </main>
   );

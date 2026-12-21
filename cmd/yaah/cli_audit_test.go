@@ -164,8 +164,8 @@ func TestAgentFlagGuard(t *testing.T) {
 	})
 
 	t.Run("agent command is exempt", func(t *testing.T) {
-		root := tree("mcp", "serve")
-		root.SetArgs([]string{"mcp", "serve", "--workspace", "/tmp"})
+		root := tree("acp", "serve")
+		root.SetArgs([]string{"acp", "serve", "--workspace", "/tmp"})
 		root.SetOut(&bytes.Buffer{})
 		root.SetErr(&bytes.Buffer{})
 		if err := root.Execute(); err != nil {
@@ -174,13 +174,13 @@ func TestAgentFlagGuard(t *testing.T) {
 	})
 }
 
-// TestAgentCommandPathsAreExempt keeps the allowlist honest: the five
-// agent-spawning commands (and both spellings of each server) must stay listed
-// or their flags would be rejected.
+// TestAgentCommandPathsAreExempt keeps the allowlist honest: every
+// agent-spawning command (and both ACP spellings) must stay listed or its
+// flags would be rejected.
 func TestAgentCommandPathsAreExempt(t *testing.T) {
 	for _, path := range []string{
-		"yaah", "yaah doctor", "yaah tui", "yaah web", "yaah serve",
-		"yaah mcp serve", "yaah acp-serve", "yaah acp serve",
+		"yaah", "yaah doctor", "yaah tui", "yaah web",
+		"yaah acp-serve", "yaah acp serve",
 	} {
 		if !agentCommandPaths[path] {
 			t.Errorf("%q missing from agentCommandPaths; its flags would be rejected", path)
@@ -235,15 +235,9 @@ func TestResolveListenAddr(t *testing.T) {
 	})
 }
 
-// TestServeCommandSpellings pins the canonical/deprecated pairing without
-// walking the shared root command.
-func TestServeCommandSpellings(t *testing.T) {
-	if serveCmd.Name() != "serve" || serveCmd.Deprecated == "" {
-		t.Error("top-level 'serve' must be named serve and be marked deprecated")
-	}
-	if mcpServeCmd.Name() != "serve" || mcpServeCmd.Deprecated != "" {
-		t.Error("'mcp serve' must be named serve and must not be deprecated")
-	}
+// TestACPAndWebCommandSpellings pins the remaining canonical/deprecated
+// pairings without walking the shared root command.
+func TestACPAndWebCommandSpellings(t *testing.T) {
 	if acpServeCmd.Name() != "acp-serve" || acpServeCmd.Deprecated == "" {
 		t.Error("top-level 'acp-serve' must keep its name and be marked deprecated")
 	}
@@ -258,15 +252,13 @@ func TestServeCommandSpellings(t *testing.T) {
 		t.Error("'acp serve' must exist and must not be deprecated")
 	}
 
-	// Both servers expose the unified address flag; the legacy spellings stay
-	// present but hidden so existing invocations keep working.
+	// The web server exposes the unified address flag; its legacy spelling
+	// stays present but hidden so existing invocations keep working.
 	for _, tc := range []struct {
 		cmd     *cobra.Command
 		legacy  string
 		primary string
 	}{
-		{serveCmd, "http", "listen"},
-		{mcpServeCmd, "http", "listen"},
 		{webCmd, "addr", "listen"},
 	} {
 		if tc.cmd.Flags().Lookup(tc.primary) == nil {
@@ -277,6 +269,72 @@ func TestServeCommandSpellings(t *testing.T) {
 			t.Errorf("%s: --%s should exist as a hidden deprecated alias", tc.cmd.Name(), tc.legacy)
 		}
 	}
+}
+
+func TestMCPServiceCommandsRemoved(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		cmd    *cobra.Command
+		parent *cobra.Command
+	}{
+		{name: "top-level", cmd: removedServeCmd, parent: rootCmd},
+		{name: "nested", cmd: removedMCPServeCmd, parent: mcpCmd},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.cmd.Parent() != tc.parent {
+				t.Error("migration stub is not registered at the legacy command path")
+			}
+			if !tc.cmd.Hidden || !tc.cmd.DisableFlagParsing {
+				t.Error("removed serve command must be a hidden, flag-parsing-disabled migration stub")
+			}
+			err := tc.cmd.RunE(tc.cmd, []string{"--listen", "127.0.0.1:7333"})
+			if err == nil || !strings.Contains(err.Error(), "yaah acp serve") {
+				t.Fatalf("legacy serve error = %v, want the ACP migration hint", err)
+			}
+		})
+	}
+}
+
+func TestRemovedMCPServeStubCommandDispatch(t *testing.T) {
+	newRoot := func(rootRan *bool) *cobra.Command {
+		root := &cobra.Command{
+			Use:           "yaah",
+			Args:          cobra.ArbitraryArgs,
+			SilenceErrors: true,
+			SilenceUsage:  true,
+			RunE: func(cmd *cobra.Command, args []string) error {
+				*rootRan = true
+				return nil
+			},
+		}
+		root.AddCommand(newRemovedMCPServeCmd("yaah serve"))
+		return root
+	}
+
+	t.Run("legacy flags reach the removal error", func(t *testing.T) {
+		var rootRan bool
+		root := newRoot(&rootRan)
+		root.SetArgs([]string{"serve", "--listen", "127.0.0.1:7333"})
+		err := root.Execute()
+		if err == nil || !strings.Contains(err.Error(), "yaah acp serve") {
+			t.Fatalf("error = %v, want the ACP migration hint", err)
+		}
+		if rootRan {
+			t.Fatal("legacy serve fell through to the root one-shot prompt")
+		}
+	})
+
+	t.Run("explicit separator keeps serve as prompt text", func(t *testing.T) {
+		var rootRan bool
+		root := newRoot(&rootRan)
+		root.SetArgs([]string{"--", "serve"})
+		if err := root.Execute(); err != nil {
+			t.Fatalf("yaah -- serve: %v", err)
+		}
+		if !rootRan {
+			t.Fatal("explicit prompt text was captured by the migration stub")
+		}
+	})
 }
 
 // sessionFixture writes one session with a user turn, a tool exchange and an
@@ -305,8 +363,8 @@ func sessionFixture(t *testing.T) string {
 	for _, m := range []memory.Message{
 		{SessionID: id, Idx: 0, Role: "user", Content: "list the commands"},
 		{SessionID: id, Idx: 1, Role: "assistant", ToolName: "bash", Content: "ls cmd"},
-		{SessionID: id, Idx: 2, Role: "tool", ToolName: "bash", Content: "serve.go\nweb.go"},
-		{SessionID: id, Idx: 3, Role: "assistant", Content: "three servers, three spellings"},
+		{SessionID: id, Idx: 2, Role: "tool", ToolName: "bash", Content: "acp_cmd.go\nweb.go"},
+		{SessionID: id, Idx: 3, Role: "assistant", Content: "ACP and web servers"},
 	} {
 		if err := db.AddMessage(m); err != nil {
 			t.Fatal(err)
@@ -336,7 +394,7 @@ func TestSessionsShowRendersTranscript(t *testing.T) {
 		t.Fatalf("sessions show: %v\n%s", err, buf.String())
 	}
 	out := buf.String()
-	for _, want := range []string{id, "4 msg", "gpt-4o-mini", "tokens: 11 in / 7 out", "list the commands", "three servers"} {
+	for _, want := range []string{id, "4 msg", "gpt-4o-mini", "tokens: 11 in / 7 out", "list the commands", "ACP and web"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)
 		}
@@ -351,10 +409,10 @@ func TestSessionsShowFlags(t *testing.T) {
 	if err := sessionsShowCmd.RunE(cmd, []string{id}); err != nil {
 		t.Fatalf("--no-tools: %v", err)
 	}
-	if strings.Contains(buf.String(), "serve.go") {
+	if strings.Contains(buf.String(), "acp_cmd.go") {
 		t.Errorf("--no-tools should hide tool results:\n%s", buf.String())
 	}
-	if !strings.Contains(buf.String(), "three servers") {
+	if !strings.Contains(buf.String(), "ACP and web") {
 		t.Errorf("--no-tools should keep assistant turns:\n%s", buf.String())
 	}
 
@@ -380,7 +438,7 @@ func TestSessionsShowFlags(t *testing.T) {
 	if err := sessionsShowCmd.RunE(cmd, []string{id}); err != nil {
 		t.Fatalf("--json --no-tools: %v", err)
 	}
-	if strings.Contains(buf.String(), "serve.go") {
+	if strings.Contains(buf.String(), "acp_cmd.go") {
 		t.Errorf("--json must respect --no-tools:\n%s", buf.String())
 	}
 }

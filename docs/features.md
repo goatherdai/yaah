@@ -172,7 +172,7 @@ and one-shot runs): it lists the sessions recorded for the current
 directory — newest first, with titles, ages, and message counts — and a
 bare Enter starts a fresh session instead. The legacy space-separated
 form `yaah --resume <id> "prompt"` keeps working on every surface.
-Non-interactive surfaces (`web`, `serve`) reject the bare form with
+Non-interactive surfaces (the web UI) reject the bare form with
 guidance and need an explicit id instead; ACP ignores `--resume`
 entirely — its sessions are named by the client's `session/new` and
 `session/load` requests.
@@ -236,19 +236,16 @@ MCP tools are registered alongside built-in tools. `agents.default.mcp_approval`
 controls whether they are auto-approved, prompted, or denied. See
 [configuration.md](./configuration.md#mcp-servers).
 
-## MCP and ACP servers
+## ACP server
 
-yaah can also be driven by another agent:
-
-- `yaah mcp serve` exposes an MCP server with `prompt`, `traces`, `status`,
-  `steer`, and `compact` tools over stdio; `--listen` switches to MCP
-  Streamable HTTP (the legacy HTTP+SSE endpoints remain served).
-- `yaah acp serve` exposes yaah as an Agent Client Protocol (ACP) v1
-  agent over stdio (newline-delimited JSON-RPC), compatible with
-  editor clients such as Zed and VS Code ACP extensions. See
-  [acp.md](./acp.md) for the session lifecycle, resume support, and
-  client setup, and [architecture.md](./architecture.md) for the event
-  plumbing.
+yaah can also be driven by another agent: `yaah acp serve` exposes yaah as
+an Agent Client Protocol (ACP) v1 agent over stdio (newline-delimited
+JSON-RPC) — the agent-facing server surface — compatible with editor
+clients such as Zed and VS Code ACP extensions. See
+[acp.md](./acp.md) for the session lifecycle, resume support, and
+client setup, and [architecture.md](./architecture.md) for the event
+plumbing. MCP support is client-only (see [MCP client](#mcp-client));
+yaah does not serve MCP itself.
 
 This is useful for benchmark harnesses, editor integrations, and
 agent-to-agent coordination.
@@ -326,8 +323,7 @@ observability:
     enabled: true
 ```
 
-Token attribution is tracked per turn, and a bounded in-memory span buffer is
-available through the MCP `traces` tool. The default exporter is OTLP/HTTP.
+Token attribution is tracked per turn. The default exporter is OTLP/HTTP.
 See [configuration.md](./configuration.md#observability-reference).
 
 ## Hook events

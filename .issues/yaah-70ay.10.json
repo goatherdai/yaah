@@ -1,7 +1,7 @@
 {
   "id": "yaah-70ay.10",
-  "title": "mcp: one framing auto-detector and tool-cache tail",
-  "description": "Framing auto-detection is implemented twice as the same one-byte lookahead state machine: internal/mcp/client.go:295-331 autoDetectReader and internal/mcp/server.go:272-299 serverDetectReader. The client copy carries a whitespace-beyond-peek-window fix (review B13) that the server copy lacks. Separately, the initialize/fetchTools/stamp ServerName/cache tail is repeated three times at internal/mcp/client.go:333-360, internal/mcp/client.go:171-189 and internal/mcp/http.go:49-65, even though refetchTools already exists. Add NewDetectFramingReader in internal/mcp/framing.go exposing Mode(), and a toolCache.Replace that stamps and swaps under lock.",
+  "title": "mcp client: one tool-cache replace path",
+  "description": "The duplicate server-side framing detector was removed with yaah-qh9q; the stdio client uses internal/jsonrpc.AutoDetectReader. Remaining client-side duplication: the tools/list_changed handler in internal/mcp/client.go, Client.refetchTools, and HTTPClient.Initialize in internal/mcp/http.go each fetch tools, stamp ServerName, and swap the cache under lock. Add one shared tool-cache replace helper used by all three, preserving the notification handler asynchronous behavior and the existing mutex discipline.",
   "acceptance_criteria": "Both transports use one detector; table tests for JSON line, leading whitespace beyond the old peek window, Content-Length framing, empty and whitespace-only streams, malformed headers, and second message using the cached framing; toolCache tests cover stamping, atomic replace, concurrency under -race, and old list retained on fetch error. One PR.",
   "status": "open",
   "priority": 3,
@@ -9,7 +9,7 @@
   "owner": "buchenberg@users.noreply.github.com",
   "created_at": "2026-11-28T18:12:36.000000000Z",
   "created_by": "Gregory Buchenberger",
-  "updated_at": "2026-11-28T18:12:36.000000000Z",
+  "updated_at": "2026-12-21T21:15:12.143506092Z",
   "external_ref": "https://github.com/goatherdai/yaah/issues/1052",
   "labels": ["architecture","dedup","mcp","refactor"],
   "dependencies": [

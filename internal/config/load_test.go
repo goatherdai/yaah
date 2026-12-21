@@ -43,7 +43,7 @@ func TestLoad_invalidThemeNameStillLoads(t *testing.T) {
 	t.Setenv("YAAH_HOME", tmp)
 	// A theme naming a file that does not exist must NOT fail Load: theme
 	// resolution is TUI-only (resolveTUITheme), so a bad theme fails `yaah tui`
-	// and never blocks `yaah run`, `yaah serve`, or any other command.
+	// and never blocks `yaah run`, `yaah acp serve`, or any other command.
 	if err := os.WriteFile(filepath.Join(tmp, "config.yaml"), []byte("theme: does-not-exist\n"), 0o644); err != nil {
 		t.Fatalf("WriteFile() error: %v", err)
 	}

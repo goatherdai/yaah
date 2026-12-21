@@ -13,7 +13,6 @@ yaah/
 │   ├── wiring*.go              # session construction: providers, tools, prompts
 │   ├── build_loop.go           # per-run agent loop builder
 │   ├── session.go              # agentSession plumbing
-│   ├── serve*.go               # MCP server
 │   ├── acp_cmd.go              # ACP server shim
 │   ├── web*.go                 # browser UI + SSE view
 │   ├── tui.go                  # terminal UI entry point
@@ -53,7 +52,7 @@ yaah/
 │   ├── joinwait/               # one cancel-then-bounded-join helper shared by acp and jobs
 │   ├── jsonobject/             # single owner of "read the JSON payload out of model text"
 │   ├── jsonrpc/                 # shared JSON-RPC 2.0 wire types + framing (mcp, acp)
-│   ├── mcp/                    # MCP client + server (stdio + HTTP)
+│   ├── mcp/                    # MCP client (stdio + HTTP)
 │   ├── memory/                 # SQLite sessions, memory, FTS5, embeddings
 │   ├── observability/          # OpenTelemetry tracing + span buffer
 │   ├── parity/                 # Goatherd parity ledger drift guard

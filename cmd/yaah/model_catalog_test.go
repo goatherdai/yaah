@@ -321,3 +321,32 @@ func TestWarmModelListStopsWhenRetrySettles(t *testing.T) {
 		t.Errorf("lists delivered = %d, want 1 — an unchanged snapshot is not re-sent", got)
 	}
 }
+
+// TestACPModelCatalogAdapterContextWindow pins the metadata hand-off from the
+// discovery snapshot to the picker option. Without it a model discovered with
+// a real window would reach the session as an option carrying no hint and a
+// stale pinned-catalog family guess would win again.
+func TestACPModelCatalogAdapterContextWindow(t *testing.T) {
+	catalog := testModelCatalog(func(context.Context) (modelSnapshot, bool) {
+		return modelSnapshot{
+			IDs:           []string{"mistral/mistral-5-flash", "mistral/unknown-model"},
+			ProviderNames: map[string]string{"mistral": "Mistral"},
+			Windows:       map[string]int{"mistral/mistral-5-flash": 1048576},
+		}, true
+	})
+	catalog.Load(context.Background())
+
+	options := (&acpModelCatalog{catalog: catalog}).Options(context.Background())
+	if len(options) != 2 {
+		t.Fatalf("options = %#v, want 2", options)
+	}
+	if options[0].ContextWindow != 1048576 {
+		t.Errorf("reported window = %d, want 1048576", options[0].ContextWindow)
+	}
+	if options[1].ContextWindow != 0 {
+		t.Errorf("unreported window = %d, want 0", options[1].ContextWindow)
+	}
+	if got := catalog.contextWindow("mistral/mistral-5-flash"); got != 1048576 {
+		t.Errorf("contextWindow = %d, want 1048576", got)
+	}
+}

@@ -39,6 +39,16 @@ var modelWindows = map[string]int{
 	"gemini-1.5-pro":   2097152,
 	"gemini-1.5-flash": 1048576,
 
+	// Mistral 5 predates the pinned snapshot. Without a hand entry these IDs
+	// resolve through the "mistral" family representative (32K, dragged down
+	// by mistral-saba) and compaction fires every few turns. Mistral's own
+	// /models endpoint reports 1048576 for both families; keep the -0- aliases
+	// too, since the picker advertises them.
+	"mistral-5-flash":   1048576,
+	"mistral-5-0-flash": 1048576,
+	"mistral-5-nano":    1048576,
+	"mistral-5-0-nano":  1048576,
+
 	"llama-3.1-405b": 131072,
 	"llama-3.1-70b":  131072,
 	"llama-3.1-8b":   131072,
@@ -192,6 +202,11 @@ var thinkingModels = map[string]bool{
 // snapshot rather than silently pinned.
 var nonThinkingModels = map[string]bool{
 	"deepseek-chat": true,
+	// models.dev ORs reasoning across the whole claude-sonnet family, so
+	// modern extended-thinking Sonnets make the family representative claim
+	// reasoning for 3.5 too. 3.5 predates extended thinking; pin it chat-only
+	// the same way deepseek-chat is pinned, without touching 3.7/4.x.
+	"claude-3.5-sonnet": true,
 }
 
 // isPinnedNonThinking reports whether name matches a pinned chat-only family:
@@ -254,13 +269,30 @@ func IsThinkingModel(modelName string) bool {
 //     deliberate conservatism),
 //  3. the pinned models.dev snapshot (exact ID, longest hyphen prefix, then
 //     conservative family guess).
+//
+// A live provider-reported window wins over steps 2 and 3; use
+// ResolveWindowWithReported when the model catalog has one. The config cap
+// remains authoritative over both.
 func ResolveWindow(modelName string, configCap int) int {
-	discovered, ok := modelWindows[modelName]
-	if !ok {
-		discovered, ok = modelWindows[sanitizeModelName(modelName)]
-	}
-	if !ok || discovered <= 0 {
-		discovered, _ = catalog.ContextWindow(modelName)
+	return ResolveWindowWithReported(modelName, configCap, 0)
+}
+
+// ResolveWindowWithReported is ResolveWindow with a context window the
+// provider reported in its /models listing. A positive reported value wins
+// over both the hand table and the pinned snapshot (including its sometimes
+// wildly conservative family representative); the user's config cap still
+// wins over everything, so a caller who narrowed the window keeps their value.
+func ResolveWindowWithReported(modelName string, configCap, reported int) int {
+	discovered := reported
+	if discovered <= 0 {
+		var ok bool
+		discovered, ok = modelWindows[modelName]
+		if !ok {
+			discovered, ok = modelWindows[sanitizeModelName(modelName)]
+		}
+		if !ok || discovered <= 0 {
+			discovered, _ = catalog.ContextWindow(modelName)
+		}
 	}
 	if discovered <= 0 {
 		return configCap

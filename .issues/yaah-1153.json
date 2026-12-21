@@ -1,13 +1,13 @@
 {
   "id": "yaah-1153",
-  "title": "a2a: internal/a2a adapter over the Phase A seams (Phase B1)",
-  "description": "Add an A2A v1.0 surface so a peer agent delegates to yaah as an agent instead of calling it as one tool. This is an adapter over the seams built in Phase A — it must not introduce a new session store, run store, or event tap.\n\nWork:\n\n1. internal/a2a: request handler plus transport wiring on github.com/a2aproject/a2a-go/v2. The SDK is A2A v1.0 compliant, requires go 1.26.0 (repo is on 1.26.3), and offers JSON-RPC, REST, and gRPC bindings. No codegen, per repo convention. 2. Serve /.well-known/agent-card.json and the JSON-RPC endpoint. Reuse the existing --listen address, bearer token gate, and /health from internal/mcp/http_server.go rather than writing a second auth path. 3. Mapping, kept entirely inside this layer: A2A contextId  → Phase A session handle A2A taskId     → Phase A run id task state     → Phase 0 enum (submitted/working/input-required/completed/ failed/canceled) message/stream → the A1 event tap (token/thinking/tool events), encoded as TaskStatusUpdateEvent plus artifacts input-required → A4, when A4 landed tasks/cancel   → run cancel 4. `yaah a2a serve --listen`, mirroring `yaah mcp serve` wiring in cmd/yaah. Sharing one listener between both surfaces is allowed later, not in this bead.\n\nOut of scope: card skill generation from the skill registry and user docs (B2), push notifications, signed agent cards.\n\nAcceptance:\n- the card is served at the well-known path and validates against the A2A card\nshape\n- an a2aclient SendMessage round-trip returns the assistant text\n- SendStreamingMessage yields incremental status updates, then a final artifact\n- cancel propagates to the run and the task ends canceled\n- auth and approval failures map to A2A error codes, not raw Go errors\n- new dependency pinned in go.mod/go.sum; go test ./internal/a2a ./cmd/yaah passes",
+  "title": "a2a: internal/a2a adapter (pending independent replan)",
+  "description": "Blocked by yaah-td0r. The previous Phase B1 plan referenced the deleted Phase A session/event/run seams and internal/mcp/http_server.go. The replan must define transport, listener and auth, session/event delivery, run and approval mapping, and tests independently. internal/runs is only an optional dormant skeleton with no persistence. Do not implement the superseded plan; rewrite it from yaah-td0r output.",
   "status": "open",
   "priority": 3,
   "issue_type": "task",
   "created_at": "2026-11-11T02:22:08.000000000Z",
   "created_by": "buchenberg",
-  "updated_at": "2026-11-18T22:15:26.000000000Z",
+  "updated_at": "2026-12-21T21:18:22.549232593Z",
   "external_ref": "https://github.com/goatherdai/yaah/issues/870",
   "labels": ["a2a","mcp","protocol","serve"],
   "dependencies": [
@@ -16,6 +16,20 @@
       "created_by": "Gregory Buchenberger",
       "depends_on_id": "yaah-890",
       "type": "parent"
+    },
+    {
+      "created_at": "2026-12-21T21:14:54.421732048Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-td0r",
+      "type": "blocks"
+    }
+  ],
+  "comments": [
+    {
+      "id": "614e02b8-e4ac-46db-8444-a43c8f448a27",
+      "author": "greg",
+      "text": "Blocked by yaah-td0r: internal/mcp/http_server.go and the Phase A session/event/run seams no longer exist. Do not implement this description as written; design the adapter and its listener/auth/approval mapping in the replan first.",
+      "created_at": "2026-12-21T21:15:25.821734846Z"
     }
   ],
   "metadata": {"sync":{"base":{"acceptance_criteria":"","assignee":"","description":"Add an A2A v1.0 surface so a peer agent delegates to yaah as an agent instead of calling it as one tool. This is an adapter over the seams built in Phase A — it must not introduce a new session store, run store, or event tap.\n\nWork:\n\n1. internal/a2a: request handler plus transport wiring on github.com/a2aproject/a2a-go/v2. The SDK is A2A v1.0 compliant, requires go 1.26.0 (repo is on 1.26.3), and offers JSON-RPC, REST, and gRPC bindings. No codegen, per repo convention. 2. Serve /.well-known/agent-card.json and the JSON-RPC endpoint. Reuse the existing --listen address, bearer token gate, and /health from internal/mcp/http_server.go rather than writing a second auth path. 3. Mapping, kept entirely inside this layer: A2A contextId  → Phase A session handle A2A taskId     → Phase A run id task state     → Phase 0 enum (submitted/working/input-required/completed/ failed/canceled) message/stream → the A1 event tap (token/thinking/tool events), encoded as TaskStatusUpdateEvent plus artifacts input-required → A4, when A4 landed tasks/cancel   → run cancel 4. `yaah a2a serve --listen`, mirroring `yaah mcp serve` wiring in cmd/yaah. Sharing one listener between both surfaces is allowed later, not in this bead.\n\nOut of scope: card skill generation from the skill registry and user docs (B2), push notifications, signed agent cards.\n\nAcceptance:\n- the card is served at the well-known path and validates against the A2A card\nshape\n- an a2aclient SendMessage round-trip returns the assistant text\n- SendStreamingMessage yields incremental status updates, then a final artifact\n- cancel propagates to the run and the task ends canceled\n- auth and approval failures map to A2A error codes, not raw Go errors\n- new dependency pinned in go.mod/go.sum; go test ./internal/a2a ./cmd/yaah passes","design":"","labels":["a2a","mcp","protocol","serve"],"status":"open","title":"a2a: internal/a2a adapter over the Phase A seams (Phase B1)"},"hash":"sha256:df1a9eeeb55db19bfff54362c4900ea75e91fcf2089273f6ec9f9984f386b920","number":870,"provider":"github","pushed_at":"2026-12-08T04:20:05Z","repo":"goatherdai/yaah"}}

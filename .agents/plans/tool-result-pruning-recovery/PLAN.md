@@ -428,9 +428,10 @@ Each phase lands green independently.
 - Run a real investigation task; after the second tool turn, assert a
   prior result's stub contains a `.txt` path, `read` that path, and confirm
   content round-trips byte-for-byte.
-- Manual smoke via `yaah-dev-loop` (HTTP MCP hot-reload): rebuild, restart
-  on `127.0.0.1:7333`, verify `pid` changed, dispatch a grep-heavy task,
-  inspect `mcp__yaah__traces --tree` for prune span + spill path.
+- Manual smoke via `yaah-dev-loop` (ACP stdio): rebuild, drive a fresh
+  `yaah acp serve`, dispatch a grep-heavy `session/prompt`, then inspect the
+  durable trace with `yaah goatherd-trace show <session>` for the prune span
+  and spill path.
 
 ## 8. Acceptance criteria
 

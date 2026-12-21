@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@radix-ui/themes";
 import type { ProviderCredentialInfo } from "../types/settings";
 
@@ -56,8 +56,7 @@ export function ProviderCredentials({ active, providers, error, busy, onSave, on
     }
   };
 
-  const save = (event: FormEvent, provider: string) => {
-    event.preventDefault();
+  const save = (provider: string) => {
     const secret = drafts[provider] ?? "";
     if (!secret || busy || pending) return;
     void run(provider, "save", () => onSave(provider, secret), "API key saved to the system vault");
@@ -88,14 +87,17 @@ export function ProviderCredentials({ active, providers, error, busy, onSave, on
                 )}
               </div>
               {provider.editable ? (
-                <form
-                  className="mt-2.5 flex flex-wrap items-center gap-2"
-                  onSubmit={(event) => save(event, provider.name)}
-                >
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
                   <input
                     type="password"
                     value={drafts[provider.name] ?? ""}
                     onChange={(event) => setDrafts((current) => ({ ...current, [provider.name]: event.target.value }))}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        save(provider.name);
+                      }
+                    }}
                     disabled={busy || pending !== null}
                     autoComplete="off"
                     spellCheck={false}
@@ -105,9 +107,10 @@ export function ProviderCredentials({ active, providers, error, busy, onSave, on
                   />
                   <Button
                     size="1"
-                    type="submit"
+                    type="button"
                     disabled={busy || pending !== null || !(drafts[provider.name] ?? "")}
                     aria-label={`Save ${provider.name} credential`}
+                    onClick={() => save(provider.name)}
                   >
                     {pending?.provider === provider.name && pending.action === "save" ? "Saving…" : "Save"}
                   </Button>
@@ -131,7 +134,7 @@ export function ProviderCredentials({ active, providers, error, busy, onSave, on
                       {pending?.provider === provider.name && pending.action === "delete" ? "Deleting…" : "Delete"}
                     </Button>
                   )}
-                </form>
+                </div>
               ) : (
                 <p className="mt-1.5 text-[11px] text-fg-faint">
                   {provider.source === "oauth"

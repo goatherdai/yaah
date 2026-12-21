@@ -20,7 +20,7 @@ const TAB_CONTENT = "flex h-full flex-col overflow-hidden outline-none";
 export function PanelHost() {
   const { activeWorkspace, activeSessionName, mcpServers, mcpError, panelLayout } = useWorkbench();
   const { conversation, busy } = useConversation();
-  const { openPanel, setPanelWidth } = useActions();
+  const { openPanel, setPanelWidth, changeConfig } = useActions();
   const activePanel = panelLayout.activePanel;
   const panelWidth = panelLayout.width;
 
@@ -60,7 +60,12 @@ export function PanelHost() {
         className="flex h-full min-w-0 flex-col overflow-hidden"
         style={{ width: `${panelWidth}px` }}
       >
-        <Tabs.List size="1" className="shrink-0 flex-wrap" aria-label="Workspace tool views">
+        <Tabs.List
+          size="1"
+          className="flex h-16 shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-800/70 bg-surface px-3"
+          aria-label="Workspace tool views"
+          data-testid="panel-header"
+        >
           {TOOL_PANELS.map((panel) => (
             <Tabs.Trigger key={panel.id} value={panel.id} className="gap-1.5" aria-label={`${panel.label} view`}>
               <Icon name={panel.icon} size={13} />
@@ -75,6 +80,7 @@ export function PanelHost() {
               sessionName={activeSessionName}
               busy={busy}
               configOptions={conversation.configOptions}
+              onConfigChange={(configId, value) => void changeConfig(configId, value)}
               usage={conversation.usage}
               mcpServers={mcpServers}
               mcpError={mcpError}

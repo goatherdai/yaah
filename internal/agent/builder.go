@@ -13,8 +13,8 @@ import (
 )
 
 // LoopBuilder captures the session-level state needed to construct an
-// agent.Loop, eliminating the option-list duplication between the
-// interactive (runPrompt) and headless (runHeadless) call sites.
+// agent.Loop, eliminating option-list duplication between interactive and
+// headless call sites.
 //
 // Callers set the shared fields, then call Build with any caller-specific
 // overrides (view, approval mode, otel forcing). The returned Loop is

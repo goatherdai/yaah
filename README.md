@@ -9,8 +9,8 @@ structured reports, so the orchestrator reviews a diff before anything reaches
 your working tree.
 
 It speaks any OpenAI-compatible API or the Anthropic Messages API, keeps
-sessions and memory in local SQLite, and speaks MCP as both a client and a
-server. No accounts, telemetry, or hosted service required.
+sessions and memory in local SQLite, and connects to MCP servers as a
+client. No accounts, telemetry, or hosted service required.
 
 ## Why orchestration
 
@@ -284,14 +284,14 @@ yaah "Audit the authentication surface with the security-auditor role."
 Built-in roles cannot be shadowed; custom roles are additive. See
 [custom roles](docs/sub-agents.md#custom-roles) for the full file.
 
-**Drive yaah from another agent.** `yaah mcp serve` exposes yaah as an MCP
-server (`prompt`, `traces`, `status`, `steer`, `compact`) for editor
-integration, automation, and agent-to-agent coordination. `yaah acp serve`
-exposes it as an Agent Client Protocol (ACP) v1 agent over stdio, usable from
-Zed or a VS Code ACP client.
+**Drive yaah from another agent.** `yaah acp serve` exposes yaah as an Agent
+Client Protocol (ACP) v1 agent over stdio — the agent-facing server surface —
+usable from Zed, a VS Code ACP client, or any ACP-capable host for editor
+integration, automation, and agent-to-agent coordination. MCP support is
+client-only: yaah connects to external MCP servers but does not serve MCP
+itself.
 
 ```bash
-yaah mcp serve --listen 127.0.0.1:7333
 yaah acp serve
 ```
 
@@ -384,8 +384,7 @@ yaah -d "always run tests first" "fix X"
 
 yaah tui                          # terminal UI
 yaah web [--listen addr]          # browser UI
-yaah mcp serve [--listen addr]    # MCP tool server
-yaah acp serve                    # ACP server
+yaah acp serve                    # ACP server (agent-facing)
 
 yaah workflow validate|explain|run|resume|list  # declarative orchestration specs
 

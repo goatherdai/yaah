@@ -55,6 +55,12 @@ type modelSnapshot struct {
 	IDs           []string
 	ProviderNames map[string]string
 
+	// Windows holds the context windows providers reported in the same
+	// /models listings that produced IDs, keyed by "provider/model". A
+	// provider that reports none contributes no entry, so window resolution
+	// falls back to the pinned catalog for its models.
+	Windows map[string]int
+
 	// Settled reports that the network phase finished inside the budget. A
 	// surface that pushes this snapshot to a picker uses it to decide whether
 	// another read later could find more models than the ones it is showing.
@@ -227,7 +233,9 @@ func (c *modelCatalog) discover(ctx context.Context) (modelSnapshot, bool) {
 
 	fetchCtx, cancel := context.WithTimeout(ctx, c.budget)
 	defer cancel()
-	for _, id := range providers.FetchAllModels(fetchCtx, c.cfg, makeModelLister) {
+	ids, windows := providers.FetchAllModelInfo(fetchCtx, c.cfg, makeModelLister)
+	snap.Windows = windows
+	for _, id := range ids {
 		if seen[id] {
 			continue
 		}
@@ -277,6 +285,15 @@ func newACPModelCatalog(logf func(format string, args ...any)) acp.ModelCatalog 
 // reads "claude-sonnet-4 (Anthropic)" instead of a bare slug.
 type acpModelCatalog struct{ catalog *modelCatalog }
 
+// contextWindow returns the provider-reported window for a "provider/model"
+// id, or 0 when the discovery snapshot has none for it. It reads the cached
+// snapshot directly: a picker call must not start a fresh discovery round.
+func (c *modelCatalog) contextWindow(id string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.snap.Windows[id]
+}
+
 // Options implements acp.ModelCatalog. It uses Load, not Current, so the first
 // call waits for discovery to settle (bounded by the discovery budget) instead
 // of returning an empty picker after the short request-path wait. The eager
@@ -299,9 +316,10 @@ func (c *acpModelCatalog) Options(ctx context.Context) []acp.ModelOption {
 			label = display
 		}
 		options = append(options, acp.ModelOption{
-			Provider: providerName,
-			Model:    modelName,
-			Name:     modelName + " (" + label + ")",
+			Provider:      providerName,
+			Model:         modelName,
+			Name:          modelName + " (" + label + ")",
+			ContextWindow: snap.Windows[id],
 		})
 	}
 	return options

@@ -1,13 +1,36 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { ProviderCredentialInfo } from "../src/types/settings";
+import type {
+  ConfigEditorDefaults,
+  ConfigEditorMCPServer,
+  ConfigEditorPermission,
+  ConfigEditorProvider,
+  ProviderCredentialInfo,
+} from "../src/types/settings";
 
 interface MockOptions {
   sessions?: Array<{ sessionId: string; title?: string }>;
   configOptions?: unknown[];
   workspaces?: Array<{ id: string; name: string; path: string }>;
   workflows?: Array<{ name: string; path: string }>;
-  mcpServers?: Array<{ name: string; transport: string; command?: string; args?: string[]; url?: string }>;
+  mcpServers?: Array<{
+    name: string;
+    transport: string;
+    command?: string;
+    args?: string[];
+    url?: string;
+    framing?: string;
+  }>;
   providerCredentials?: ProviderCredentialInfo[];
+  configEditor?: {
+    path?: string;
+    digest?: string;
+    defaults?: Partial<ConfigEditorDefaults>;
+    subagent?: { provider: string; model: string };
+    theme?: string;
+    providers?: ConfigEditorProvider[];
+    mcp_servers?: ConfigEditorMCPServer[];
+    permissions?: ConfigEditorPermission[];
+  };
   gitStatus?: unknown;
   gitDiff?: string;
   gitLog?: unknown[];
@@ -198,6 +221,40 @@ test("aligns the send action with the composer's right edge", async ({ page }) =
   expect(rightInset).toBeLessThan(14);
 });
 
+test("activity indicator stays aligned with the composer as side panes toggle", async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  await page.addInitScript(() => {
+    localStorage.setItem("yaah-panel-layout-v3", JSON.stringify({ "ws-old": { activePanel: "info", width: 400 } }));
+  });
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+  });
+  await page.getByTitle("Chat A").click();
+  await page.getByLabel("Prompt").fill("hello");
+  await page.getByLabel("Prompt").press("Enter");
+  await expect(page.getByTestId("agent-activity-label")).toBeVisible();
+
+  const expectAligned = async (state: string) => {
+    const composer = await page.getByTestId("composer").boundingBox();
+    const activity = await page.getByTestId("agent-activity-content").boundingBox();
+    expect(composer, state).not.toBeNull();
+    expect(activity, state).not.toBeNull();
+    expect(activity!.x, `${state}: activity column x`).toBeCloseTo(composer!.x, 0);
+    expect(activity!.width, `${state}: activity column width`).toBeCloseTo(composer!.width, 0);
+  };
+
+  await expectAligned("both panes open");
+  await page.getByLabel("Close info pane").click();
+  await expectAligned("right pane closed");
+  await page.getByLabel("Hide sessions sidebar").click();
+  await expectAligned("both panes closed");
+  await page.getByLabel("Show sessions sidebar").click();
+  await page.getByLabel("Open info pane").click();
+  await page.getByLabel("Hide sessions sidebar").click();
+  await expectAligned("left pane closed");
+});
+
 test("loads a saved session, replays history, and switches config options", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
@@ -256,6 +313,8 @@ test("loads a saved session, replays history, and switches config options", asyn
   await expect(page.getByText("earlier question")).toBeVisible();
   await expect(page.getByText("earlier answer")).toBeVisible();
 
+  // Session selectors live in the info pane's agent card now; open it first.
+  await openTool(page, "Info");
   await page.getByRole("combobox", { name: "Mode", exact: true }).click();
   await page.getByRole("option", { name: "Read-only" }).click();
   const configCall = await page.evaluate(() =>
@@ -522,6 +581,34 @@ test("header keeps the zoom select only; the prompt carries the context ring", a
   await expect(ring).not.toContainText("%");
 });
 
+test("sidebar, chat, and right-panel headers share one aligned row", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-h", name: "headroom", path: "/mock/headroom" }],
+  });
+  await openTool(page, "Info");
+
+  const headers = await Promise.all(
+    ["sidebar-header", "chat-header", "panel-header"].map(async (testId) => {
+      const box = await page.getByTestId(testId).boundingBox();
+      expect(box, testId).not.toBeNull();
+      return box!;
+    }),
+  );
+  for (const box of headers) {
+    expect(box.y).toBe(0);
+    expect(box.height).toBe(64);
+  }
+  expect(headers[1].y).toBe(headers[0].y);
+  expect(headers[2].y).toBe(headers[0].y);
+
+  const borders = await Promise.all(
+    ["sidebar-header", "chat-header", "panel-header"].map((testId) =>
+      page.getByTestId(testId).evaluate((element) => getComputedStyle(element).borderBottomColor),
+    ),
+  );
+  expect(new Set(borders).size).toBe(1);
+});
+
 test("colon typeahead completes commands and skills", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
@@ -705,7 +792,7 @@ test("unknown colon commands stay editable and Escape dismisses typeahead", asyn
   await expect(prompt).toHaveValue(":nosuch");
 });
 
-test("settings panel shows workspaces, MCP servers and shortcuts — session selectors stay in the composer", async ({
+test("settings panel shows workspaces, MCP servers and shortcuts — session selectors stay out of the modal", async ({
   page,
 }) => {
   await loadWithMock(page, {
@@ -732,16 +819,25 @@ test("settings panel shows workspaces, MCP servers and shortcuts — session sel
   await page.getByLabel("Open settings").click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId("config-path")).toHaveText("/mock/.yaah/config.yaml");
+  await dialog.getByRole("button", { name: "MCP Servers", exact: true }).click();
+  await expect(dialog.getByLabel("MCP server 1 name")).toHaveValue("filesystem");
+  await expect(dialog.getByLabel("MCP server 1 command")).toHaveValue("npx");
+  await expect(dialog.getByLabel("MCP server 1 args")).toHaveValue("-y\nserver");
+  await expect(dialog.getByLabel("MCP server 2 name")).toHaveValue("docs");
+  await expect(dialog.getByLabel("MCP server 2 url")).toHaveValue("http://localhost:3333/mcp");
+  await dialog.getByRole("button", { name: "Workspaces", exact: true }).click();
   await expect(dialog.getByText("/mock/old")).toBeVisible();
-  await expect(dialog.getByText("filesystem")).toBeVisible();
-  await expect(dialog.getByText("npx -y server")).toBeVisible();
-  await expect(dialog.getByText("http://localhost:3333/mcp")).toBeVisible();
+  await dialog.getByRole("button", { name: "Shortcuts", exact: true }).click();
   await expect(dialog.getByText("Show command typeahead")).toBeVisible();
-  // Session config selectors live in the composer pills, not the modal.
+  // Session config selectors live in the info pane, not the modal.
   await expect(dialog.getByRole("combobox")).toHaveCount(0);
   await page.getByLabel("Close settings").click();
   await expect(dialog).toHaveCount(0);
 
+  // They are not in the composer either: the info pane's agent card owns them.
+  await expect(page.getByRole("combobox", { name: "Mode", exact: true })).toHaveCount(0);
+  await page.getByLabel("Open info pane").click();
   await expect(page.getByRole("combobox", { name: "Mode", exact: true })).toBeVisible();
 
   const mcpCall = await page.evaluate(() =>
@@ -768,6 +864,7 @@ test("stores provider keys in the system vault and reloads the active session", 
   await page.getByTitle("Chat A").click();
   await page.getByLabel("Open settings").click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("button", { name: "Providers", exact: true }).click();
   await expect(dialog.getByText("openai", { exact: true })).toBeVisible();
   await expect(dialog.getByText("${OPENAI_API_KEY}", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Authenticate with yaah login.")).toBeVisible();
@@ -775,6 +872,7 @@ test("stores provider keys in the system vault and reloads the active session", 
   await dialog.getByLabel("openai API key").fill("discarded-secret");
   await page.getByLabel("Close settings").click();
   await page.getByLabel("Open settings").click();
+  await dialog.getByRole("button", { name: "Providers", exact: true }).click();
   await expect(dialog.getByLabel("openai API key")).toHaveValue("");
   await dialog.getByLabel("openai API key").fill("test-only-secret");
   await dialog.getByRole("button", { name: "Save openai credential" }).click();
@@ -799,6 +897,293 @@ test("stores provider keys in the system vault and reloads the active session", 
     window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.DeleteProviderCredential"),
   );
   expect(deleteCall?.args).toEqual(["openai"]);
+});
+
+test("loads, edits, and saves the configuration editor", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+    configEditor: {
+      path: "/mock/.yaah/config.yaml",
+      digest: "digest-1",
+      defaults: {
+        provider: "openai",
+        model: "gpt-4o",
+        agent: "build",
+        compaction_model: "openai/gpt-4o-mini",
+        approval: "ask",
+        mcp_approval: "ask",
+        mode: "full",
+        max_iterations: 50,
+        max_turns: 0,
+        context_window: 128000,
+      },
+      subagent: { provider: "", model: "" },
+      theme: "dark",
+      providers: [{ name: "openai", models: [{ name: "gpt-4o" }, { name: "gpt-4o-mini" }] }],
+      mcp_servers: [{ name: "filesystem", transport: "stdio", command: "npx", args: ["-y", "server"] }],
+    },
+  });
+  await page.getByTitle("Chat A").click();
+  await page.getByLabel("Open settings").click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  const save = dialog.getByRole("button", { name: "Save configuration" });
+
+  await expect(dialog.getByLabel("Default model")).toHaveValue("gpt-4o");
+  await expect(save).toBeDisabled();
+  await expect(dialog.getByText("Unsaved changes")).toHaveCount(0);
+
+  await dialog.getByLabel("Default model").fill("gpt-4o-mini");
+  await expect(dialog.getByText("Unsaved changes")).toBeVisible();
+  await expect(save).toBeEnabled();
+  await dialog.getByRole("button", { name: "Agent", exact: true }).click();
+  await expect(dialog.getByLabel("Max iterations")).toHaveValue("50");
+  await dialog.getByRole("button", { name: "MCP Servers", exact: true }).click();
+  await expect(dialog.getByLabel("MCP server 1 name")).toHaveValue("filesystem");
+  await expect(dialog.getByLabel("MCP server 1 args")).toHaveValue("-y\nserver");
+  await dialog.getByLabel("MCP server 1 args").fill('-y "my server"');
+  await dialog.getByRole("button", { name: "Add MCP server" }).click();
+  await dialog.getByLabel("MCP server 2 name").fill("docs");
+  await dialog.getByLabel("MCP server 2 transport").fill("http");
+  await dialog.getByLabel("MCP server 2 url").fill("http://localhost:3333/mcp");
+  await dialog.getByRole("button", { name: "Add MCP server" }).click();
+  await expect(dialog.getByLabel("MCP server 3 name")).toBeVisible();
+  await dialog.getByRole("button", { name: "Remove MCP server 3" }).click();
+  await expect(dialog.getByLabel("MCP server 3 name")).toHaveCount(0);
+
+  await save.click();
+  await expect(dialog.getByTestId("config-save-status")).toContainText("/mock/.yaah/config.yaml.bak-1");
+  await expect(dialog.getByTestId("config-save-status")).toContainText("Restarted 1 running workspace");
+  await expect(save).toBeDisabled();
+
+  const saveCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SaveConfigEditor"),
+  );
+  expect(saveCall?.args).toEqual([
+    {
+      expected_digest: "digest-1",
+      defaults: {
+        provider: "openai",
+        model: "gpt-4o-mini",
+        agent: "build",
+        compaction_model: "openai/gpt-4o-mini",
+        approval: "ask",
+        mcp_approval: "ask",
+        mode: "full",
+        max_iterations: 50,
+        max_turns: 0,
+        context_window: 128000,
+      },
+      subagent: { provider: "", model: "" },
+      theme: "dark",
+      providers: [{ name: "openai", models: [{ name: "gpt-4o" }, { name: "gpt-4o-mini" }] }],
+      mcp_servers: [
+        { name: "filesystem", transport: "stdio", command: "npx", args: ["-y", "my server"] },
+        { name: "docs", transport: "http", url: "http://localhost:3333/mcp" },
+      ],
+      permissions: [],
+    },
+  ]);
+  expect(
+    await page.evaluate(
+      () => window.__yaahTest!.calls.filter((c) => c.method === "main.DesktopBridge.SessionLoad").length,
+    ),
+  ).toBe(2);
+  expect(
+    await page.evaluate(
+      () => window.__yaahTest!.calls.filter((c) => c.method === "main.DesktopBridge.ListMCPServers").length,
+    ),
+  ).toBeGreaterThanOrEqual(2);
+
+  // Reopening reads the saved snapshot, so the reloaded form is clean.
+  await page.getByLabel("Close settings").click();
+  await page.getByLabel("Open settings").click();
+  await expect(dialog.getByLabel("Default model")).toHaveValue("gpt-4o-mini");
+  await dialog.getByRole("button", { name: "MCP Servers", exact: true }).click();
+  await expect(dialog.getByLabel("MCP server 2 url")).toHaveValue("http://localhost:3333/mcp");
+  await expect(save).toBeDisabled();
+});
+
+test("sets and clears sub-agent provider and model routing", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+    configEditor: {
+      providers: [
+        { name: "openai", models: [{ name: "gpt-4o" }] },
+        { name: "mistral", models: [{ name: "mistral-large-latest" }] },
+      ],
+      subagent: { provider: "openai", model: "gpt-4o" },
+    },
+  });
+  await page.getByTitle("Chat A").click();
+  await page.getByLabel("Open settings").click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("button", { name: "Agent", exact: true }).click();
+  await expect(dialog.getByLabel("Sub-agent provider")).toHaveValue("openai");
+  await expect(dialog.getByLabel("Sub-agent model")).toHaveValue("gpt-4o");
+  await expect(dialog.getByText("Unsaved changes")).toHaveCount(0);
+
+  await dialog.getByLabel("Sub-agent provider").fill("mistral");
+  await dialog.getByLabel("Sub-agent model").fill("mistral-large-latest");
+  await expect(dialog.getByText("Unsaved changes")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save configuration" }).click();
+  await expect(dialog.getByTestId("config-save-status")).toContainText("Configuration saved.");
+  let saveCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.findLast((c) => c.method === "main.DesktopBridge.SaveConfigEditor"),
+  );
+  expect(saveCall?.args[0]).toMatchObject({
+    subagent: { provider: "mistral", model: "mistral-large-latest" },
+  });
+
+  await dialog.getByLabel("Sub-agent provider").fill("");
+  await dialog.getByLabel("Sub-agent model").fill("");
+  await dialog.getByRole("button", { name: "Save configuration" }).click();
+  await expect(dialog.getByTestId("config-save-status")).toContainText("Configuration saved.");
+  saveCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.findLast((c) => c.method === "main.DesktopBridge.SaveConfigEditor"),
+  );
+  expect(saveCall?.args[0]).toMatchObject({ subagent: { provider: "", model: "" } });
+  await expect(dialog.getByLabel("Sub-agent provider")).toHaveValue("");
+  await expect(dialog.getByLabel("Sub-agent model")).toHaveValue("");
+  await expect(dialog.getByRole("button", { name: "Save configuration" })).toBeDisabled();
+
+  await dialog.getByLabel("Sub-agent provider").fill("unknown");
+  await dialog.getByRole("button", { name: "Save configuration" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    'Sub-agent provider "unknown" is not configured on the Providers page.',
+  );
+});
+
+test("surfaces configuration validation and save errors and keeps edits", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [],
+  });
+  await page.getByLabel("Open settings").click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  const save = dialog.getByRole("button", { name: "Save configuration" });
+  await expect(dialog.getByLabel("Default provider")).toHaveValue("openai");
+
+  await page.evaluate(() => {
+    window.__yaahTest!.on("main.DesktopBridge.SaveConfigEditor", async () => {
+      throw new Error("permission denied writing config.yaml");
+    });
+  });
+
+  await dialog.getByLabel("Default provider").fill("mistral");
+  await save.click();
+  await expect(dialog.getByRole("alert")).toContainText("permission denied writing config.yaml");
+  await expect(dialog.getByLabel("Default provider")).toHaveValue("mistral");
+  await expect(save).toBeEnabled();
+
+  await dialog.getByRole("button", { name: "Agent", exact: true }).click();
+  await dialog.getByLabel("Max iterations").fill("many");
+  await save.click();
+  await expect(dialog.getByRole("alert")).toContainText("Max iterations must be a non-negative whole number.");
+  await expect(dialog.getByLabel("Max iterations")).toHaveValue("many");
+});
+
+test("closing settings confirms before discarding unsaved changes", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+  });
+  await page.getByLabel("Open settings").click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByLabel("Default model").fill("unsaved-model");
+  await expect(dialog.getByText("Unsaved changes")).toBeVisible();
+
+  page.once("dialog", async (confirmation) => {
+    expect(confirmation.message()).toContain("discard your unsaved configuration changes");
+    await confirmation.dismiss();
+  });
+  await page.getByLabel("Close settings").click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Default model")).toHaveValue("unsaved-model");
+
+  page.once("dialog", (confirmation) => confirmation.accept());
+  await page.getByLabel("Close settings").click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByLabel("Open settings").click();
+  await expect(dialog.getByLabel("Default model")).not.toHaveValue("unsaved-model");
+});
+
+test("edits provider model thinking and reorders permission rules with shared save", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+    configEditor: {
+      path: "/mock/.yaah/config.yaml",
+      digest: "digest-1",
+      providers: [
+        {
+          name: "openai",
+          api: "openai",
+          base_url: "https://api.openai.com/v1",
+          models: [{ name: "gpt-4o" }, { name: "gpt-4o-mini", thinking: false }],
+        },
+      ],
+      permissions: [
+        { tool: "bash", resource: "git push*", effect: "ask" },
+        { tool: "bash", resource: "git status*", effect: "allow" },
+        { tool: "edit", resource: "*.md", effect: "allow" },
+        { tool: "webfetch", effect: "deny" },
+      ],
+    },
+  });
+  await page.getByTitle("Chat A").click();
+  await page.getByLabel("Open settings").click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+
+  // Advanced is an explicit disabled placeholder, not a fake page.
+  await expect(dialog.getByRole("button", { name: "Advanced (coming later)" })).toBeDisabled();
+  await expect(dialog.getByText("Coming later")).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Providers", exact: true }).click();
+  await expect(dialog.getByLabel("Provider 1 name")).toBeDisabled();
+  await expect(dialog.getByLabel("Provider 1 name")).toHaveValue("openai");
+  await expect(dialog.getByLabel("Provider 1 model 2 thinking")).toHaveValue("false");
+  await dialog.getByLabel("Provider 1 model 2 thinking").selectOption("true");
+  await dialog.getByRole("button", { name: "Add provider" }).click();
+  await dialog.getByLabel("Provider 2 name").fill("custom");
+  await dialog.getByRole("button", { name: "Add model to provider 2" }).click();
+  await dialog.getByLabel("Provider 2 model 1 name").fill("custom-model");
+  await dialog.getByLabel("Provider 2 model 1 thinking").selectOption("true");
+
+  await dialog.getByRole("button", { name: "Permissions", exact: true }).click();
+  await expect(dialog.getByText(/last matching rule for a tool wins/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Move permission rule 3 up" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Move permission rule 2 up" }).click();
+  await expect(dialog.getByLabel("Permission rule 1 resource glob")).toHaveValue("git status*");
+  await expect(dialog.getByLabel("Permission rule 2 resource glob")).toHaveValue("git push*");
+  await dialog.getByRole("button", { name: "Add permission rule" }).click();
+  await dialog.getByLabel("Permission rule 5 tool").fill("rm");
+  await dialog.getByLabel("Permission rule 5 effect").selectOption("deny");
+
+  await expect(dialog.getByText("Unsaved changes")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save configuration" }).click();
+  await expect(dialog.getByTestId("config-save-status")).toContainText("Configuration saved.");
+
+  const saveCall = await page.evaluate(() =>
+    window.__yaahTest!.calls.find((c) => c.method === "main.DesktopBridge.SaveConfigEditor"),
+  );
+  const input = saveCall?.args[0] as { providers: unknown[]; permissions: unknown[] };
+  expect(input.providers).toEqual([
+    {
+      name: "openai",
+      api: "openai",
+      base_url: "https://api.openai.com/v1",
+      models: [{ name: "gpt-4o" }, { name: "gpt-4o-mini", thinking: true }],
+    },
+    { name: "custom", models: [{ name: "custom-model", thinking: true }] },
+  ]);
+  expect(input.permissions).toEqual([
+    { tool: "bash", resource: "git status*", effect: "allow" },
+    { tool: "bash", resource: "git push*", effect: "ask" },
+    { tool: "edit", resource: "*.md", effect: "allow" },
+    { tool: "webfetch", effect: "deny" },
+    { tool: "rm", effect: "deny" },
+  ]);
 });
 
 test("terminal panel creates a pty, forwards input, and closes it", async ({ page }) => {
@@ -1209,43 +1594,6 @@ test("the zoom hint closes when the zoom select opens, so a level can be picked"
   await expect(hint).toHaveCount(0);
   await page.getByRole("option", { name: "1: Summary" }).click();
   await expect(trigger).toContainText("1: Summary");
-});
-
-test("session selector pills keep visible space between them", async ({ page }) => {
-  await loadWithMock(page, {
-    workspaces: [{ id: "ws-s", name: "spacing", path: "/mock/spacing" }],
-    sessions: [{ sessionId: "sess-s", title: "Spacing chat" }],
-    configOptions: [
-      { id: "model", name: "Model", type: "select", currentValue: "a", options: [{ value: "a", name: "Model A" }] },
-      { id: "mode", name: "Mode", type: "select", currentValue: "build", options: [{ value: "build", name: "Full" }] },
-      {
-        id: "effort",
-        name: "Effort",
-        type: "select",
-        currentValue: "high",
-        options: [{ value: "high", name: "High" }],
-      },
-    ],
-  });
-  await page.getByTitle("Spacing chat").click();
-
-  const pills = [
-    page.getByRole("button", { name: "Model" }),
-    page.getByRole("combobox", { name: "Mode", exact: true }),
-    page.getByRole("combobox", { name: "Effort", exact: true }),
-  ];
-  const boxes = [];
-  for (const pill of pills) {
-    await expect(pill).toBeVisible();
-    const box = await pill.boundingBox();
-    expect(box).not.toBeNull();
-    boxes.push(box!);
-  }
-  // Radix ghost buttons carry -8px side margins; each pair must still show a
-  // real gap rather than overlap.
-  for (let i = 1; i < boxes.length; i++) {
-    expect(boxes[i].x - (boxes[i - 1].x + boxes[i - 1].width)).toBeGreaterThanOrEqual(4);
-  }
 });
 
 test("info pane tab labels keep space from their icons", async ({ page }) => {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { TextArea, Button, IconButton, Select } from "@radix-ui/themes";
+import { TextArea, Button, IconButton } from "@radix-ui/themes";
 import {
   commandCatalog,
   commandInsertion,
@@ -9,15 +9,12 @@ import {
 } from "../lib/commands";
 import { promptPlaceholder, sendAction, type SendAction } from "../lib/composer";
 import { useActions, useConversation, useDraft, useWorkbench } from "../state/workbench";
-import type { ACPConfigOption } from "../types/acp";
-import { ConfigOptionItems } from "./ConfigOptionItems";
 import { ContextRing } from "./ContextRing";
 import { Icon } from "./Icon";
-import { ModelSelect } from "./ModelSelect";
 
 export function Composer() {
   const { conversation, busy } = useConversation();
-  const { followUp, send, cancel, runCommand, changeConfig } = useActions();
+  const { followUp, send, cancel, runCommand } = useActions();
   const { draft, setDraft } = useDraft();
   const { queued } = useWorkbench();
   const [active, setActive] = useState(0);
@@ -198,13 +195,7 @@ export function Composer() {
             }}
             disabled={!hasSession}
           />
-          <ComposerPromptBar
-            options={conversation.configOptions}
-            action={action}
-            onPrimary={primary}
-            onStop={() => void cancel()}
-            onConfigChange={(configId, value) => void changeConfig(configId, value)}
-          />
+          <ComposerPromptBar action={action} onPrimary={primary} onStop={() => void cancel()} />
         </div>
       </div>
     </div>
@@ -212,68 +203,20 @@ export function Composer() {
 }
 
 interface ComposerPromptBarProps {
-  options: ACPConfigOption[];
   action: SendAction;
   onPrimary: () => void;
   onStop: () => void;
-  onConfigChange: (configId: string, value: string) => void;
 }
 
-// The model catalog advertises each choice as "<model> (<provider>)"; the
-// pill shows only the model so the row stays compact — the provider stays
-// visible in the picker's group headings and item labels.
-const modelDisplayName = (choice?: { name?: string }) => (choice?.name ?? "").replace(/\s*\([^()]*\)\s*$/, "").trim();
-
-// The prompt's bottom row: session pills left, send group pinned right, one
-// row at normal widths. Props rather than contexts so the row's busy/idle
-// button behaviour is testable without the workbench provider.
-export function ComposerPromptBar({ options, action, onPrimary, onStop, onConfigChange }: ComposerPromptBarProps) {
+// The prompt's bottom row now holds only the send group, pinned right. The
+// session config selectors moved to the info pane's agent card, where they
+// share a row style with the other session facts instead of crowding the
+// prompt. Props rather than contexts so the row's busy/idle button behaviour
+// is testable without the workbench provider.
+export function ComposerPromptBar({ action, onPrimary, onStop }: ComposerPromptBarProps) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2.5 pb-2.5 pt-1">
-      {/* Session controls live inside the prompt widget (Zed-style pills)
-          instead of crowding the banner's centered title. They share the row
-          with the send group and wrap only when the pills cannot fit. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        {options.map((option) => {
-          const current = (option.options ?? []).find((choice) => choice.value === option.currentValue);
-          if (option.id === "model") {
-            return (
-              <ModelSelect
-                key={option.id}
-                option={option}
-                onValueChange={(value) => onConfigChange(option.id, value)}
-                triggerClassName="mx-0 h-5 gap-1 px-1.5 text-[9px] font-medium text-fg-muted"
-              >
-                <span className="text-fg-faint">{option.name}</span>{" "}
-                <span>{modelDisplayName(current) || option.currentValue || "—"}</span>
-              </ModelSelect>
-            );
-          }
-          return (
-            <Select.Root
-              key={option.id}
-              size="1"
-              value={option.currentValue ?? ""}
-              onValueChange={(value) => onConfigChange(option.id, value)}
-            >
-              <Select.Trigger
-                variant="ghost"
-                color="gray"
-                className="mx-0 h-5 gap-1 px-1.5 text-[9px] font-medium text-fg-muted"
-                aria-label={option.name}
-                placeholder="Not set"
-              >
-                <span className="text-fg-faint">{option.name}</span>{" "}
-                <span>{current?.name ?? option.currentValue ?? "—"}</span>
-              </Select.Trigger>
-              <Select.Content position="popper">
-                <ConfigOptionItems option={option} />
-              </Select.Content>
-            </Select.Root>
-          );
-        })}
-      </div>
-      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+    <div className="flex items-center justify-end px-2.5 pb-2.5 pt-1">
+      <div className="flex shrink-0 items-center gap-1.5">
         {/* Stopping must never require clearing the draft, so a turn with
             text typed keeps a compact secondary Stop beside the Send that
             queues that text. */}

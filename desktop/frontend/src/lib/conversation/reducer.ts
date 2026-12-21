@@ -28,6 +28,8 @@ export interface ToolItem {
   id: string;
   toolCallId: string;
   title: string;
+  /** ACP's stable tool name; unlike title, completion updates may omit it. */
+  name?: string;
   toolKind?: string;
   status: string;
   content: unknown[];
@@ -191,6 +193,7 @@ function upsertTool(
     id,
     toolCallId,
     title: fields.title ?? "tool",
+    name: fields.name,
     toolKind: fields.toolKind,
     status: fields.status ?? "pending",
     content: fields.content ?? [],
@@ -313,6 +316,7 @@ function applyUpdate(state: ConversationState, update: ACPSessionUpdate | ACPUnk
       const u = update as {
         toolCallId?: string;
         title?: string;
+        name?: string;
         kind?: string;
         status?: string;
         content?: unknown[];
@@ -327,6 +331,7 @@ function applyUpdate(state: ConversationState, update: ACPSessionUpdate | ACPUnk
       const base = update.sessionUpdate === "tool_call" ? { ...state, streamingAssistantId: null } : state;
       return upsertTool(base, u.toolCallId, {
         ...(u.title !== undefined ? { title: u.title } : {}),
+        ...(u.name !== undefined ? { name: u.name } : {}),
         ...(u.kind !== undefined ? { toolKind: u.kind } : {}),
         ...(u.status !== undefined ? { status: u.status } : {}),
         ...(u.content !== undefined ? { content: u.content } : {}),

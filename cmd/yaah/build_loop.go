@@ -167,8 +167,8 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 }
 
 // loopBuilder constructs a LoopBuilder populated with the session's shared
-// infrastructure. Both runPrompt (interactive) and runHeadless (serve)
-// use this to avoid duplicating the ~20-field option construction.
+// infrastructure. Prompt and compaction call sites use this to avoid
+// duplicating the ~20-field option construction.
 func (s *agentSession) loopBuilder(
 	prov agent.Provider,
 	modelName string,
@@ -186,10 +186,11 @@ func (s *agentSession) loopBuilder(
 	s.mu.RLock()
 	persona := s.persona
 	readOnly := s.readOnly
+	reportedWindow := s.modelContextWindow
 	s.mu.RUnlock()
 	// The usage hooks are installed on the builder so EVERY loop this
-	// session builds — interactive (runPrompt), serve (runHeadless),
-	// compact — flushes incrementally. usageBeforeRun anchors the
+	// session builds — interactive, ACP, and compact — flushes
+	// incrementally. usageBeforeRun anchors the
 	// per-call hook: it sees the loop's running totals, so the
 	// session-cumulative spend at any moment is before-run + running.
 	s.mu.RLock()
@@ -345,7 +346,7 @@ func (s *agentSession) loopBuilder(
 			MaxToolTurns:             loopBudget.Turns,
 			MaxRetries:               s.cfg.Agent.Default.MaxRetries,
 			RetryBackoffSecs:         s.cfg.Agent.Default.RetryBackoffSecs,
-			ContextWindow:            providers.ResolveWindow(modelName, s.cfg.Agent.Default.ContextWindow),
+			ContextWindow:            providers.ResolveWindowWithReported(modelName, s.cfg.Agent.Default.ContextWindow, reportedWindow),
 			CompactionThreshold:      s.cfg.Agent.Default.CompactionThreshold,
 			RawCompactionThreshold:   s.cfg.Agent.Default.RawCompactionThreshold,
 			CompactMaxMessages:       s.cfg.Agent.Default.CompactMaxMessages,

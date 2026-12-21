@@ -194,3 +194,34 @@ func TestLoopBuilderAgentConfigRoundtrip(t *testing.T) {
 		}
 	}
 }
+
+// TestLoopBuilderUsesReportedContextWindow pins the last hop of the
+// provider-reported window path: a window carried on the session by a model
+// pick reaches LoopConfig, while the config cap still bounds it. Without it a
+// modern model would compact every few turns on a stale catalog family guess.
+func TestLoopBuilderUsesReportedContextWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		configCap  int
+		reported   int
+		wantWindow int
+	}{
+		{"reported window wins over a stale catalog guess", 1048576, 1048576, 1048576},
+		{"config cap still bounds the reported window", 128000, 1048576, 128000},
+		{"no reported window falls back to the hand table", 1048576, 0, 1048576},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &agentSession{
+				cfg: &config.Config{Agent: config.AgentConfig{
+					Default: config.Defaults{ContextWindow: tc.configCap},
+				}},
+				modelContextWindow: tc.reported,
+			}
+			b := s.loopBuilder(nil, "mistral/mistral-5-flash", nil, "", nil, "", "")
+			loop := b.Build(agent.LoopBuildOptions{})
+			if got := loop.Config.ContextWindow; got != tc.wantWindow {
+				t.Errorf("ContextWindow = %d, want %d", got, tc.wantWindow)
+			}
+		})
+	}
+}

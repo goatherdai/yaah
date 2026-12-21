@@ -1,15 +1,18 @@
-import { Badge } from "@radix-ui/themes";
+import { Badge, Select } from "@radix-ui/themes";
 import type { ReactNode } from "react";
 import type { ACPConfigOption, UsageCounts } from "../types/acp";
 import type { MCPServerInfo } from "../types/settings";
 import type { WorkspaceInfo } from "../types/workspace";
+import { ConfigOptionItems } from "./ConfigOptionItems";
 import { Icon, type IconName } from "./Icon";
+import { ModelSelect } from "./ModelSelect";
 
 interface InfoPanelProps {
   workspace: WorkspaceInfo | null;
   sessionName: string;
   busy: boolean;
   configOptions: ACPConfigOption[];
+  onConfigChange: (configId: string, value: string) => void;
   usage: { used?: number; size?: number; agent?: UsageCounts; sub?: UsageCounts } | null;
   mcpServers: MCPServerInfo[];
   mcpError: string;
@@ -32,6 +35,60 @@ function InfoRow({ label, children, mono = false }: { label: string; children: R
     <div className="grid grid-cols-[72px_minmax(0,1fr)] items-baseline gap-3 text-[11px] leading-5">
       <span className="text-fg-faint">{label}</span>
       <span className={`min-w-0 break-words text-surround-fg ${mono ? "font-mono text-[10px]" : ""}`}>{children}</span>
+    </div>
+  );
+}
+
+// The model catalog advertises each choice as "<model> (<provider>)"; the
+// value cell shows only the model so the row stays compact — the provider
+// stays visible in the picker's group headings and item labels.
+const modelDisplayName = (choice?: { name?: string }) => (choice?.name ?? "").replace(/\s*\([^()]*\)\s*$/, "").trim();
+
+// A config option rendered in the same label/value grid as InfoRow, but with
+// the value live and selectable: the model axis uses the provider-grouped
+// ModelSelect, every other axis is a flat Radix Select.
+function ConfigOptionRow({
+  option,
+  onConfigChange,
+}: {
+  option: ACPConfigOption;
+  onConfigChange: (configId: string, value: string) => void;
+}) {
+  const current = (option.options ?? []).find((choice) => choice.value === option.currentValue);
+
+  return (
+    <div className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-3 text-[11px] leading-5">
+      <span className="text-fg-faint">{option.name}</span>
+      <div className="min-w-0">
+        {option.id === "model" ? (
+          <ModelSelect
+            option={option}
+            onValueChange={(value) => onConfigChange(option.id, value)}
+            triggerClassName="mx-0 h-6 gap-1 px-1.5 text-[11px] text-surround-fg"
+          >
+            {modelDisplayName(current) || option.currentValue || "—"}
+          </ModelSelect>
+        ) : (
+          <Select.Root
+            size="1"
+            value={option.currentValue ?? ""}
+            onValueChange={(value) => onConfigChange(option.id, value)}
+          >
+            <Select.Trigger
+              variant="ghost"
+              color="gray"
+              className="mx-0 h-6 gap-1 px-1.5 text-[11px] text-surround-fg"
+              aria-label={option.name}
+              placeholder="Not set"
+            >
+              <span>{current?.name ?? option.currentValue ?? "—"}</span>
+            </Select.Trigger>
+            <Select.Content position="popper">
+              <ConfigOptionItems option={option} />
+            </Select.Content>
+          </Select.Root>
+        )}
+      </div>
     </div>
   );
 }
@@ -65,16 +122,11 @@ export function InfoPanel({
   sessionName,
   busy,
   configOptions,
+  onConfigChange,
   usage,
   mcpServers,
   mcpError,
 }: InfoPanelProps) {
-  const optionValue = (id: string) => {
-    const option = configOptions.find((candidate) => candidate.id === id);
-    const choice = option?.options?.find((candidate) => candidate.value === option.currentValue);
-    return choice?.name ?? option?.currentValue ?? "Not set";
-  };
-
   if (!workspace) {
     return <p className="p-4 text-xs leading-5 text-fg-faint">Open a workspace to inspect its session information.</p>;
   }
@@ -95,8 +147,9 @@ export function InfoPanel({
             {busy ? "Active" : "Idle"}
           </Badge>
         </InfoRow>
-        <InfoRow label="Mode">{optionValue("mode")}</InfoRow>
-        <InfoRow label="Model">{optionValue("model")}</InfoRow>
+        {configOptions.map((option) => (
+          <ConfigOptionRow key={option.id} option={option} onConfigChange={onConfigChange} />
+        ))}
       </InfoSection>
 
       <InfoSection title="Context" icon="trace">

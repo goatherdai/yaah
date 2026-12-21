@@ -97,11 +97,13 @@ type Session interface {
 	// plus the live conversation — the same projection the TUI resumes
 	// with, so every consumer renders the same transcript.
 	DisplayHistory() []types.Message
-	// SetModel switches the provider and model subsequent turns use.
+	// SetModel switches the provider and model subsequent turns use. The
+	// contextWindow is what /models discovery reported for the pick (0 when
+	// it reported none); the session carries it into window resolution.
 	// An in-flight turn finishes on the model it started with. The bool
 	// reports whether the switch landed; a provider the session cannot
 	// construct leaves the routing untouched.
-	SetModel(provider, model string) bool
+	SetModel(provider, model string, contextWindow int) bool
 	// Mode reports the ACP mode vocabulary value ("build" or "plan")
 	// the session's mode axis derives to.
 	Mode() string

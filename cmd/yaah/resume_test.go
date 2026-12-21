@@ -550,7 +550,7 @@ func TestSetModelPersistsPick(t *testing.T) {
 	cfg := &config.Config{Providers: map[string]config.Provider{"zai": {BaseURL: "http://zai.test", APIKey: "k-zai"}}}
 	s := &agentSession{cfg: cfg, db: db, sessionID: id}
 
-	s.SetModel("zai", "GLM-5.3")
+	s.SetModel("zai", "GLM-5.3", 0)
 
 	got, err := db.SessionModel(id)
 	if err != nil || got != "zai/GLM-5.3" {
@@ -590,7 +590,7 @@ func TestSetPersonaReplacesPersistedPick(t *testing.T) {
 	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(nil) })
 
 	s := &agentSession{cfg: cfg, db: db, sessionID: id}
-	s.SetModel("zai", "GLM-5.3")
+	s.SetModel("zai", "GLM-5.3", 0)
 	if got, _ := db.SessionModel(id); got != "zai/GLM-5.3" {
 		t.Fatalf("precondition: stored pick = %q", got)
 	}
@@ -707,7 +707,7 @@ func TestSetModel_UnusableProviderKeepsEverything(t *testing.T) {
 	routeProv, _ := makeProvider("zai", cfg.Providers["zai"])
 	s := &agentSession{cfg: cfg, db: db, sessionID: id, provider: routeProv, providerName: "zai", modelName: "GLM-5"}
 
-	s.SetModel("keyless", "mystery")
+	s.SetModel("keyless", "mystery", 0)
 
 	if provider, model := s.Model(); provider != "zai" || model != "GLM-5" {
 		t.Fatalf("names = %q/%q; the switch must be refused", provider, model)
