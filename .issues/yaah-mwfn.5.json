@@ -1,0 +1,26 @@
+{
+  "id": "yaah-mwfn.5",
+  "title": "hardening P1c: per-provider circuit breaker with 1m/5m/30m cooldown ladder, persisted",
+  "description": "Design notes section 1.1. Per-provider health state keyed by provider id (+ key id for multi-credential providers).\n\nSoft trip: 3 consecutive transient failures (429, 5xx, network error). Hard trip: first 401/402/403/404 or a quota-exhausted classification. Content-policy refusals are neutral (failover for the current call, no health effect). Cooldown ladder 1m/5m/30m (last rung repeats); after cooldown a half-open probe re-admits - success clears the breaker, failure re-arms. Persist opened-at + trip count so a restart does not re-hammer a dead key; restore only un-expired windows. Single writer: the classified retry ladder (errorclassify + client). Ordering never returns fully empty - stalling the engine is worse than one more failed request.\n\nBlocked by .4 (breaker consumes the refined classification).",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "task",
+  "created_at": "2026-12-21T17:26:14.245689831Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-21T17:26:14.245689831Z",
+  "labels": ["hardening","provider"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-21T17:26:14.245689831Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-mwfn",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-21T17:26:14.245689831Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-mwfn.4",
+      "type": "blocks"
+    }
+  ]
+}
