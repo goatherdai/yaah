@@ -77,6 +77,23 @@ func TestResolveWindow(t *testing.T) {
 			t.Errorf("ResolveWindow(gemini-2.5-pro, 0) = %d, want 1048576", got)
 		}
 	})
+
+	// Mistral 5 must not borrow the 32K "mistral" family representative from
+	// the pinned snapshot: that made compaction fire every few turns in ACP
+	// sessions using Zed's default mistral/mistral-5-flash model.
+	for _, model := range []string{
+		"mistral-5-flash", "mistral/mistral-5-flash", "mistral-5-0-flash",
+		"mistral-5-nano", "mistral/mistral-5-nano", "mistral-5-0-nano",
+	} {
+		t.Run("mistral 5 "+model, func(t *testing.T) {
+			if got := ResolveWindow(model, 1048576); got != 1048576 {
+				t.Errorf("ResolveWindow(%q, 1048576) = %d, want 1048576", model, got)
+			}
+			if got := ResolveWindow(model, 0); got != 1048576 {
+				t.Errorf("ResolveWindow(%q, 0) = %d, want 1048576", model, got)
+			}
+		})
+	}
 }
 
 func TestSanitizeModelName(t *testing.T) {
@@ -352,6 +369,33 @@ func TestResolveThinkingMode_configOverridesRegistry(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := c.resolveThinkingMode(tt.model); got != tt.want {
 				t.Errorf("resolveThinkingMode(%q) = %v, want %v", tt.model, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestResolveWindowWithReported pins the precedence that keeps a stale pinned
+// catalog from shrinking a model: a provider-reported window beats the
+// hand table and snapshot family guess, but the config cap still beats both.
+func TestResolveWindowWithReported(t *testing.T) {
+	tests := []struct {
+		name      string
+		model     string
+		configCap int
+		reported  int
+		want      int
+	}{
+		{"reported beats a 32K family guess", "mistral/mistral-5-flash", 1048576, 1048576, 1048576},
+		{"reported beats the hand table", "deepseek-v3", 0, 1048576, 1048576},
+		{"config cap still bounds reported", "mistral/mistral-5-flash", 128000, 1048576, 128000},
+		{"zero reported uses the hand table", "deepseek-v3", 0, 0, 65536},
+		{"zero reported uses the snapshot", "gpt-4o", 0, 0, 128000},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ResolveWindowWithReported(tc.model, tc.configCap, tc.reported); got != tc.want {
+				t.Errorf("ResolveWindowWithReported(%q, %d, %d) = %d, want %d",
+					tc.model, tc.configCap, tc.reported, got, tc.want)
 			}
 		})
 	}

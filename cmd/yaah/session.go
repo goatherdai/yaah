@@ -103,7 +103,8 @@ type Session interface {
 	// SetModel re-points the session's routing; the bool reports whether
 	// the switch landed (a provider that is undefined or unconstructible
 	// leaves the session untouched — SetModel's refuse-and-warn guard).
-	SetModel(providerName, modelName string) bool
+	// contextWindow is the provider-reported window for the pick, or 0.
+	SetModel(providerName, modelName string, contextWindow int) bool
 	ProviderName() string
 	ModelName() string
 	Mode() string
@@ -155,6 +156,12 @@ type agentSession struct {
 	provider     agent.Provider
 	providerName string
 	modelName    string
+	// modelContextWindow is the context window the provider reported for
+	// the current model during /models discovery (0 when it reported none).
+	// It wins over a stale pinned-catalog family guess when the loop builder
+	// resolves the window, while the config cap still wins over it.
+	// Guarded by mu; set on every successful model switch.
+	modelContextWindow int
 	// persona is the session's resolved orchestrator persona (yaah-21uk
 	// D4). Its Body binds into the system prompt (yaah-21uk.6) and its
 	// budget fields bound every loop the session builds (yaah-21uk.8,
@@ -1586,8 +1593,10 @@ func (s *agentSession) promptWorkspaceAccess(path, reason string) bool {
 // client (pure, no I/O) but must not sit on the session mutex. The bool
 // reports whether the switch landed, so interactive surfaces (REPL
 // /model) can confirm or refuse in user-visible words instead of
-// relying on the log line.
-func (s *agentSession) SetModel(providerName, modelName string) bool {
+// relying on the log line. contextWindow is the window /models discovery
+// reported for the pick (0 when none); it is stored for the loop builder
+// and survives until the next switch.
+func (s *agentSession) SetModel(providerName, modelName string, contextWindow int) bool {
 	p, defined := s.cfg.Providers[providerName]
 	var prov agent.Provider
 	if defined {
@@ -1604,6 +1613,7 @@ func (s *agentSession) SetModel(providerName, modelName string) bool {
 	s.provider = prov
 	s.providerName = providerName
 	s.modelName = modelName
+	s.modelContextWindow = contextWindow
 	s.auxResolved = false
 	db, sessionID := s.db, s.sessionID
 	s.mu.Unlock()

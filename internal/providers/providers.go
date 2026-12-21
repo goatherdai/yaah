@@ -185,8 +185,25 @@ func (c *OpenAIClient) Send(ctx context.Context, req types.ChatRequest) (*types.
 	return result, nil
 }
 
-// ListModels fetches the available model IDs from the provider's /v1/models endpoint.
+// ListModels fetches the available model IDs from the provider's /v1/models
+// endpoint. It is the ID-only view of ListModelInfo.
 func (c *OpenAIClient) ListModels(ctx context.Context) ([]string, error) {
+	info, err := c.ListModelInfo(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(info))
+	for _, m := range info {
+		ids = append(ids, m.ID)
+	}
+	return ids, nil
+}
+
+// ListModelInfo fetches the provider's model list, keeping the context window
+// when the endpoint reports one. max_context_length is Mistral's spelling;
+// context_length is the other common shape. Providers that report neither
+// yield a zero window and callers fall back to the pinned catalog.
+func (c *OpenAIClient) ListModelInfo(ctx context.Context) ([]ModelInfo, error) {
 	url := c.baseURL + "/models"
 	httpReq, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
@@ -210,18 +227,25 @@ func (c *OpenAIClient) ListModels(ctx context.Context) ([]string, error) {
 
 	var result struct {
 		Data []struct {
-			ID string `json:"id"`
+			ID            string `json:"id"`
+			MaxContext    int    `json:"max_context_length"`
+			ContextLength int    `json:"context_length"`
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return nil, fmt.Errorf("decode models: %w", err)
 	}
 
-	models := make([]string, 0, len(result.Data))
+	models := make([]ModelInfo, 0, len(result.Data))
 	for _, m := range result.Data {
-		if m.ID != "" {
-			models = append(models, m.ID)
+		if m.ID == "" {
+			continue
 		}
+		window := m.MaxContext
+		if window <= 0 {
+			window = m.ContextLength
+		}
+		models = append(models, ModelInfo{ID: m.ID, ContextWindow: window})
 	}
 	return models, nil
 }

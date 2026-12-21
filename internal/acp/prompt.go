@@ -293,7 +293,17 @@ func (s *Server) applyConfigOption(
 		if !split {
 			return SetConfigOptionResult{}, jsonrpc.CodeInvalidParams, fmt.Sprintf("invalid value %q: want \"<provider>/<model>\"", value)
 		}
-		if !st.sess.SetModel(provider, model) {
+		// A window the provider reported beats a stale catalog family guess.
+		// The picker option carries it from discovery to this pick; re-selecting
+		// a current model discovery no longer lists simply has no hint.
+		contextWindow := 0
+		for _, option := range catalog {
+			if modelValue(option.Provider, option.Model) == value {
+				contextWindow = option.ContextWindow
+				break
+			}
+		}
+		if !st.sess.SetModel(provider, model, contextWindow) {
 			// SetModel refuses-and-warns internally (unusable provider):
 			// surface the refusal, not a confirmation of a switch that
 			// did not land.

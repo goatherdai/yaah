@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/types"
@@ -108,5 +109,37 @@ func TestOpenAISendMarksUsageInclusive(t *testing.T) {
 	}
 	if got := resp.Usage.InclusivePromptTokens(); got != 100 {
 		t.Errorf("InclusivePromptTokens() = %d, want 100", got)
+	}
+}
+
+// TestOpenAIClientListModelInfoContextWindow pins the provider-reported window
+// discovery: the /models response's max_context_length (Mistral's spelling)
+// and context_length (the other common shape) survive alongside the ids, and a
+// model that reports neither keeps a zero window so callers fall back to the
+// pinned catalog.
+func TestOpenAIClientListModelInfoContextWindow(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/models" {
+			t.Errorf("path = %q, want /models", r.URL.Path)
+		}
+		_, _ = io.WriteString(w, `{"data":[
+			{"id":"mistral-5-flash","max_context_length":1048576},
+			{"id":"plain-model"},
+			{"id":"alt-shape","context_length":32768}
+		]}`)
+	}))
+	defer srv.Close()
+
+	info, err := NewOpenAIClient(srv.URL, "k", 30).ListModelInfo(context.Background())
+	if err != nil {
+		t.Fatalf("ListModelInfo error: %v", err)
+	}
+	want := []ModelInfo{
+		{ID: "mistral-5-flash", ContextWindow: 1048576},
+		{ID: "plain-model"},
+		{ID: "alt-shape", ContextWindow: 32768},
+	}
+	if !reflect.DeepEqual(info, want) {
+		t.Errorf("ListModelInfo = %+v, want %+v", info, want)
 	}
 }

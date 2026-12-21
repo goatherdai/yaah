@@ -186,6 +186,7 @@ func (s *agentSession) loopBuilder(
 	s.mu.RLock()
 	persona := s.persona
 	readOnly := s.readOnly
+	reportedWindow := s.modelContextWindow
 	s.mu.RUnlock()
 	// The usage hooks are installed on the builder so EVERY loop this
 	// session builds — interactive (runPrompt), serve (runHeadless),
@@ -344,7 +345,7 @@ func (s *agentSession) loopBuilder(
 			MaxToolTurns:             loopBudget.Turns,
 			MaxRetries:               s.cfg.Agent.Default.MaxRetries,
 			RetryBackoffSecs:         s.cfg.Agent.Default.RetryBackoffSecs,
-			ContextWindow:            providers.ResolveWindow(modelName, s.cfg.Agent.Default.ContextWindow),
+			ContextWindow:            providers.ResolveWindowWithReported(modelName, s.cfg.Agent.Default.ContextWindow, reportedWindow),
 			CompactionThreshold:      s.cfg.Agent.Default.CompactionThreshold,
 			RawCompactionThreshold:   s.cfg.Agent.Default.RawCompactionThreshold,
 			CompactMaxMessages:       s.cfg.Agent.Default.CompactMaxMessages,

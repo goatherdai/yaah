@@ -191,3 +191,58 @@ func TestFetchAllModels_DeadlineDoesNotHang(t *testing.T) {
 		t.Fatalf("got %v, want [fast/m] — the slow provider must be abandoned, the fast one kept", got)
 	}
 }
+
+// infoLister is a ModelLister that also implements ModelInfoLister, so the
+// context window arrives in the same discovery round as the ids.
+type infoLister struct{ info []ModelInfo }
+
+func (l infoLister) ListModels(context.Context) ([]string, error) {
+	ids := make([]string, 0, len(l.info))
+	for _, m := range l.info {
+		ids = append(ids, m.ID)
+	}
+	return ids, nil
+}
+
+func (l infoLister) ListModelInfo(context.Context) ([]ModelInfo, error) { return l.info, nil }
+
+// TestFetchAllModelInfoWindows pins that provider-reported windows are keyed
+// by the same "provider/model" id the picker uses, and that a lister without
+// the richer capability still contributes ids with no window entry.
+func TestFetchAllModelInfoWindows(t *testing.T) {
+	cfg := &config.Config{Providers: map[string]config.Provider{
+		"mistral": {BaseURL: "https://m.example"},
+		"plain":   {BaseURL: "https://p.example"},
+	}}
+	makeLister := func(name string, _ config.Provider) (ModelLister, bool) {
+		if name == "mistral" {
+			return infoLister{info: []ModelInfo{
+				{ID: "mistral-5-flash", ContextWindow: 1048576},
+				{ID: "no-window"},
+			}}, true
+		}
+		return listerFunc(func(context.Context) ([]string, error) {
+			return []string{"plain-model"}, nil
+		}), true
+	}
+
+	ids, windows := FetchAllModelInfo(context.Background(), cfg, makeLister)
+	wantIDs := []string{"mistral/mistral-5-flash", "mistral/no-window", "plain/plain-model"}
+	if len(ids) != len(wantIDs) {
+		t.Fatalf("ids = %v, want %v", ids, wantIDs)
+	}
+	for i, id := range wantIDs {
+		if ids[i] != id {
+			t.Fatalf("ids = %v, want %v", ids, wantIDs)
+		}
+	}
+	if got := windows["mistral/mistral-5-flash"]; got != 1048576 {
+		t.Errorf("window for mistral-5-flash = %d, want 1048576", got)
+	}
+	if _, ok := windows["mistral/no-window"]; ok {
+		t.Error("a model reporting no window must not get a windows entry")
+	}
+	if _, ok := windows["plain/plain-model"]; ok {
+		t.Error("an ID-only lister must not invent a window")
+	}
+}
