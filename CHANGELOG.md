@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.287.0](https://github.com/goatherdai/yaah/compare/v0.286.0...v0.287.0) (2026-12-21)
+
+
+### Features
+
+* remove MCP serving service ([#1126](https://github.com/goatherdai/yaah/issues/1126)) ([560725a](https://github.com/goatherdai/yaah/commit/560725a4e2bc8c3fe1a1907009a9b14d8d2b42b3))
+
+
+### Bug Fixes
+
+* **providers:** use provider-reported context windows to stop compaction thrash ([#1123](https://github.com/goatherdai/yaah/issues/1123)) ([b212a0b](https://github.com/goatherdai/yaah/commit/b212a0bfd8f2728fd8d731214698da54d1949878))
+
 ## [0.286.0](https://github.com/goatherdai/yaah/compare/v0.285.0...v0.286.0) (2026-12-21)
 
 
