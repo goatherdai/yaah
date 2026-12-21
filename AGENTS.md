@@ -335,6 +335,6 @@ When addressing panel or reviewer findings on a PR:
 - Don't add a `web/` or `gateway/` package, or integrations for
   Telegram/Discord/Slack.
 - Don't add a hosted service or a paid-only integration.
-- Don't add Anthropic-specific features outside the provider/MCP surface.
+- Don't add Anthropic-specific features outside the provider/ACP/MCP-client surface.
 - Don't change the license (`MIT OR Apache-2.0`).
 - Don't bump the version in a PR; maintainers cut releases.

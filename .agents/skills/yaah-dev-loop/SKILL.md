@@ -10,7 +10,7 @@ prerequisites:
   env_vars: [DEEPSEEK_API_KEY or another provider key yaah is configured to use]
 metadata:
   hermes:
-    tags: [yaah, acp, dev-loop, hot-reload, stdio, json-rpc, otel]
+    tags: [yaah, acp, dev-loop, stdio, json-rpc, otel]
 ---
 
 # yaah Dev Loop (ACP over stdio JSON-RPC)

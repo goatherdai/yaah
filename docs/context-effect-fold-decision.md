@@ -22,7 +22,7 @@ behind that channel, each exposing domain effects.
 |---|---|---|---|
 | Workspace | `WorkspacePatchCaptured`, `BashCommand`, `DiffPatch` | substrate sandbox + kernel world | **Declined** — already covered |
 | Session | `SessionCreated` / `SessionForked` / `SessionResumed` | `internal/memory` + `internal/sessions` (SQLite) | **Declined** — already covered |
-| MCP | `MCPServerConnected`, `MCPToolCalled` | `internal/mcp` (client + server, stdio/HTTP) | **Declined** — already covered |
+| MCP | `MCPServerConnected`, `MCPToolCalled` | `internal/mcp` (client only, stdio/HTTP) | **Declined** — already covered |
 | Database | `QueryExecuted` (read-only SQL) | — | **Declined** — no generic SQL context |
 | KV store | `KeySet`, `KeyDeleted` | — | **Declined** — no KV abstraction |
 | App store | `AppStoreAPICall` | — | **Declined** — out of scope |
@@ -37,10 +37,11 @@ behind that channel, each exposing domain effects.
   watched/refused/recorded channel Shepherd's effect model provides is not a
   missing capability — the "boundary is the record" guarantee is already met
   where enforcement matters.
-- **The six contexts are plumbing, not semantics.** Workspace, session, and MCP
-  are served by yaah's own surfaces; database/KV/app-store are absent by design
-  or out of scope. Porting the fold would add a second authority/observation
-  surface beside the kernel bus with no new capability behind it.
+- **The six contexts are plumbing, not semantics.** Workspace and session are
+  served by yaah's own surfaces; MCP tools come from external servers through
+  yaah's client; database/KV/app-store are absent by design or out of scope.
+  Porting the fold would add a second authority/observation surface beside the
+  kernel bus with no new capability behind it.
 - **No integration seam pays for itself.** The spike's mandate was to adopt only
   semantics that improve deterministic safety or review quality; none of the
   six contexts did.

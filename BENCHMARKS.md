@@ -31,7 +31,7 @@ page describes how measurements are taken so results stay comparable.
 
 See [`bench/terminal-bench/README.md`](./bench/terminal-bench/README.md) for
 the image build, adapter, and command lines. The harness is separate from the
-`yaah` binary; it drives yaah through the same CLI or MCP surface a user
+`yaah` binary; it drives yaah through the same one-shot CLI surface a user
 would.
 
 Historical results are preserved in git, in the `RESULTS.md` table, and in

@@ -41,9 +41,8 @@ axis (read-only/full) — unrelated to the role-file `mode:` key
    regime into the identity, so there is no "architect, but writable" or
    "build, but read-only".
 3. **Approval is not switchable mid-session.** `ApprovalMode` is resolved once
-   at loop-build time (`build_loop.go:37` / `serve.go:289` →
-   `WithApprovalMode`), unlike persona/mode which re-apply at the next loop
-   build.
+   at loop-build time and passed through `WithApprovalMode`, unlike persona/mode
+   which re-apply at the next loop build.
 
 ## Target model
 
@@ -92,7 +91,8 @@ respectively.
   currently claims the mode seam was "retired").
 - `personaLevel` reads the session `readOnly`, not `persona.ReadOnly`.
 - Loop builder passes `ApprovalMode` from the session field instead of the
-  initial `resolveApproval(cfg, opts)` (`build_loop.go:37`, `serve.go:289`).
+  initial `resolveApproval(cfg, opts)` (`build_loop.go:57`,
+  `wiring_assemble.go:185`).
 
 ### Phase 2 — persona schema change
 - Remove `ReadOnly` from `rolefile.Frontmatter` (it currently marshals

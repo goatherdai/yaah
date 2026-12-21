@@ -179,10 +179,10 @@ the "No matching …" prose string.
   in structured form.
 - Unify `[SUB]` marking across both branches (`is_sub_agent` field).
 
-### Phase 5 — Docs, prompt, MCP schema
+### Phase 5 — Docs, prompt, tool schema
 - Update `internal/prompts/toolinfo/memory_session_search.md` (create if
   absent) with new contract.
-- Update MCP schema in `Schema()` to reflect all new fields with
+- Update the tool schema in `Schema()` to reflect all new fields with
   descriptions.
 - Add examples to `docs/features.md` (memory section).
 - Update `internal/tui/components/toolblock/toolblock.go` rendering for
@@ -204,7 +204,7 @@ the "No matching …" prose string.
 
 Output shape change is breaking for any consumer that string-matched the
 old `[semantic] ...` prefix. Grep the repo for those literals (TUI + REPL
-render paths) and update before shipping Phase 1. MCP callers get a JSON
+render paths) and update before shipping Phase 1. Tool callers get a JSON
 object instead of prose — considered an improvement, called out in
 CHANGELOG.
 
