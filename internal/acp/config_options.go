@@ -19,6 +19,12 @@ type ModelOption struct {
 	Model       string
 	Name        string
 	Description string
+
+	// ContextWindow is the window the provider reported during /models
+	// discovery, or 0 when it reported none. The session carries it into
+	// window resolution so a stale pinned catalog cannot shrink a modern
+	// model down to a compaction-thrashing size.
+	ContextWindow int
 }
 
 // modelValue renders one model as its select value. A missing provider

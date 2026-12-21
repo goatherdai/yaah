@@ -43,9 +43,10 @@ type fakeSession struct {
 	// assert the switch reached the session. refuseModel makes SetModel
 	// report a refused switch (the unusable-provider backstop), so the
 	// surface can be pinned to refuse visibly instead of confirming.
-	provider    string
-	model       string
-	refuseModel bool
+	provider      string
+	model         string
+	contextWindow int
+	refuseModel   bool
 	// persona tracks SetPersona for session-mode/agent tests.
 	persona string
 	// clientSystemPrompt tracks SetClientSystemPrompt for
@@ -301,13 +302,14 @@ func (f *fakeSession) Mode() string {
 	return SessionModeBuild
 }
 
-func (f *fakeSession) SetModel(provider, model string) bool {
+func (f *fakeSession) SetModel(provider, model string, contextWindow int) bool {
 	if f.refuseModel {
 		return false
 	}
 	f.mu.Lock()
 	f.provider = provider
 	f.model = model
+	f.contextWindow = contextWindow
 	f.mu.Unlock()
 	return true
 }
@@ -867,6 +869,36 @@ func TestServer_setConfigOptionSwitchesModel(t *testing.T) {
 	}
 	if got := sess.ProviderName(); got != "deepseek" {
 		t.Errorf("session provider = %q, want deepseek", got)
+	}
+}
+
+// TestServer_setConfigOptionPassesReportedWindow pins the metadata hand-off:
+// a window the provider reported during /models discovery rides the picker
+// option into SetModel, so the session can resolve a modern model's real
+// context instead of a stale catalog family guess.
+func TestServer_setConfigOptionPassesReportedWindow(t *testing.T) {
+	sess := &fakeSession{id: "sess-m5", provider: "openai", model: "gpt-5"}
+	h := newACPHarness(t, sess)
+	h.server.catalog = fakeModelCatalog{options: []ModelOption{
+		{Provider: "openai", Model: "gpt-5"},
+		{Provider: "mistral", Model: "mistral-5-flash", ContextWindow: 1048576},
+	}}
+	initialize(t, h)
+	if id := newSession(t, h); id != "sess-m5" {
+		t.Fatalf("session/new returned %q, want sess-m5", id)
+	}
+	if err := h.send("session/set_config_option", 2, `{"sessionId":"sess-m5","configId":"model","value":"mistral/mistral-5-flash"}`); err != nil {
+		t.Fatal(err)
+	}
+	msg := h.recv(t)
+	if msg.Error != nil {
+		t.Fatalf("set_config_option error: %+v", msg.Error)
+	}
+	if sess.ModelName() != "mistral-5-flash" || sess.ProviderName() != "mistral" {
+		t.Fatalf("routing = %s/%s, want mistral/mistral-5-flash", sess.ProviderName(), sess.ModelName())
+	}
+	if got := sess.contextWindow; got != 1048576 {
+		t.Errorf("session context window = %d, want 1048576", got)
 	}
 }
 

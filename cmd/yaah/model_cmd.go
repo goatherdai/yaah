@@ -42,7 +42,7 @@ func (s *agentSession) switchModel(arg string) (string, bool) {
 	if !defined {
 		return fmt.Sprintf("provider %q is not in the config — the session stays on %s/%s", provider, s.ProviderName(), s.ModelName()), false
 	}
-	if !s.SetModel(provider, model) {
+	if !s.SetModel(provider, model, 0) {
 		return fmt.Sprintf("provider %q is not usable (missing credential or base URL) — the session stays on %s/%s", provider, s.ProviderName(), s.ModelName()), false
 	}
 	return fmt.Sprintf("session model switched: %s/%s — effective on the next run", provider, model), true

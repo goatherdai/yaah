@@ -358,7 +358,7 @@ func runTUI(initialSpec string) error {
 		// A refused switch (provider not defined or unusable) keeps the
 		// session's routing: say so instead of updating the header to
 		// a model the next run will not use.
-		if !sess.SetModel(providerName, modelName) {
+		if !sess.SetModel(providerName, modelName, catalog.contextWindow(model)) {
 			app.SetEphemeral(fmt.Sprintf("cannot switch to %s/%s: provider not usable — keeping %s/%s",
 				providerName, modelName, sess.ProviderName(), sess.ModelName()))
 			return

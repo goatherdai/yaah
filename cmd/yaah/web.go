@@ -588,7 +588,11 @@ func (ws *webServer) handleAction(w http.ResponseWriter, r *http.Request) {
 		// A refused switch (provider not defined or unusable) must not
 		// be confirmed: SetModel keeps the old routing, so the header
 		// keeps showing it too.
-		if !ws.sess.SetModel(req.Provider, req.Model) {
+		modelWindow := 0
+		if ws.catalog != nil {
+			modelWindow = ws.catalog.contextWindow(req.Provider + "/" + req.Model)
+		}
+		if !ws.sess.SetModel(req.Provider, req.Model, modelWindow) {
 			http.Error(w, fmt.Sprintf("cannot switch to %s/%s: provider not usable by this session", req.Provider, req.Model), http.StatusBadRequest)
 			return
 		}
