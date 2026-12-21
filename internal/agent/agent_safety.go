@@ -105,9 +105,9 @@ func (l *Loop) dangerousCall(name, args string) bool {
 // to that instead.
 //
 // Without ApproveFn the fallback reads os.Stdin — but only when stdin
-// is an interactive character device. Headless drivers (MCP serve,
-// ACP, sandboxed sub-agents) abuse stdin as a protocol stream or a
-// closed pipe; scanning it would swallow live protocol bytes as the
+// is an interactive character device. Headless drivers (ACP, sandboxed
+// sub-agents, and other non-interactive runners) use stdin as a protocol
+// stream or a closed pipe; scanning it would swallow live protocol bytes as the
 // y/N answer (review: stdin-steal on protocol streams). Heads-off
 // approval is therefore denied.
 func (l *Loop) approveTool(name, args string) bool {

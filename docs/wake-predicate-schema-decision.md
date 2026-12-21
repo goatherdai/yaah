@@ -77,8 +77,8 @@ Revisit this decision when any of these holds:
   (parse errors per `wait_for`/`watch` call);
 - the predicate set grows enough that a flat source list is hard to discover
   (for example, adding nested/boolean predicates);
-- an MCP or ACP client needs to construct predicates programmatically and
-  asks for a typed shape;
+- an ACP client needs to construct predicates programmatically and asks for
+  a typed shape;
 - a second consumer needs the predicate as data rather than a model-facing
   tool argument.
 

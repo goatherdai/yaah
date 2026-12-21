@@ -41,7 +41,7 @@ type SpanNode struct {
 }
 
 // maxBufferedSpans caps the in-memory span ring buffer to prevent
-// unbounded growth in long-running serve sessions.
+// unbounded growth in long-running processes.
 const maxBufferedSpans = 10000
 
 // BufferingSpanProcessor implements sdktrace.SpanProcessor and collects

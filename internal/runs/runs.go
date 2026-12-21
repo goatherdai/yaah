@@ -1,21 +1,19 @@
 // Package runs defines the protocol-neutral run record behind yaah's
 // task-style surfaces: a unit of work a caller starts and can poll until it
-// settles. It is the shared shape the MCP serve concurrency work (bead
-// yaah-okj0.1, Phase A) and the A2A adapter (Phase B) will both read.
+// settles. It is reserved for task-style adapters such as A2A; no current
+// adapter consumes it.
 //
 // The neutrality is the point, and it is what keeps the two protocols
 // honest:
 //
-//   - No MCP types and no A2A types live here. Nothing in this package knows
-//     about progressToken, JSON-RPC ids, task objects, or artifact parts.
-//     Adapters encode a Run into their own wire shape at the edge; the record
-//     stays neutral.
-//   - State is THE lifecycle enum. Both tasks/get surfaces read it and
-//     neither owns it, so the two can never disagree about whether a run is
-//     live or finished.
-//   - Pending keys are stable for the run's lifetime, because both protocols
-//     dedupe across polls on them: the same open request must come back with
-//     the same key from minting to answer.
+//   - No protocol-specific types live here. Nothing in this package knows
+//     about JSON-RPC ids, task objects, or artifact parts. Adapters encode a
+//     Run into their own wire shape at the edge; the record stays neutral.
+//   - State is THE lifecycle enum. Task-style adapters read it and none owns
+//     it, so they cannot disagree about whether a run is live or finished.
+//   - Pending keys are stable for the run's lifetime, because adapters dedupe
+//     across polls on them: the same open request must come back with the
+//     same key from minting to answer.
 //   - The record belongs in the memory DB (internal/memory) next to sessions,
 //     not in a process map, so a run that was live when the process died is
 //     reported failed/interrupted rather than working forever.
@@ -40,7 +38,7 @@ import (
 type Run struct {
 	// RunID is server-minted, opaque, and stable across a process restart.
 	// Callers treat it as an unparsed token; an adapter maps it to its own id
-	// space (an MCP task id, an A2A task id) without rewriting it.
+	// space (an A2A task id) without rewriting it.
 	RunID string
 
 	// SessionID is the yaah conversation id (a session in the memory DB)
@@ -128,9 +126,9 @@ func (r Run) DuplicatePendingKeys() []string {
 // caller before it can continue.
 type Pending struct {
 	// Key is stable and unique for the run's lifetime. An adapter maps it to
-	// its own request id (an MCP inputRequests key, an A2A input-required
-	// id), and both protocols dedupe across polls on it, so the same open
-	// request must keep the same key from minting to answer. Re-minting a key
+	// its own request id (an A2A input-required id), and adapters dedupe
+	// across polls on it, so the same open request must keep the same key
+	// from minting to answer. Re-minting a key
 	// for the same question reads as a second question.
 	Key string
 

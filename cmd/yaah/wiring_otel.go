@@ -10,14 +10,12 @@ import (
 	"github.com/goatherdai/yaah/internal/observability"
 )
 
-// initOtel initialises OpenTelemetry when configured. Serve mode passes
-// extra processors (an in-memory BufferingSpanProcessor) and the
-// in-memory-only mode via opts so tracing activates without an OTLP
-// endpoint.
-func initOtel(cfg *config.Config, opts SessionOptions, skipOtel bool) (func(context.Context) error, bool, error) {
+// initOtel initialises OpenTelemetry when configured by the config file or
+// YAAH_OTEL_ENABLED.
+func initOtel(cfg *config.Config, skipOtel bool) (func(context.Context) error, bool, error) {
 	noop := func(_ context.Context) error { return nil }
 	enabledByEnv := os.Getenv("YAAH_OTEL_ENABLED") == "true"
-	if skipOtel || (!cfg.Observability.Otel.Enabled && len(opts.OtelProcessors) == 0 && !enabledByEnv) {
+	if skipOtel || (!cfg.Observability.Otel.Enabled && !enabledByEnv) {
 		return noop, false, nil
 	}
 	otelCfg := observability.Config{
@@ -25,25 +23,14 @@ func initOtel(cfg *config.Config, opts SessionOptions, skipOtel bool) (func(cont
 		Endpoint:       cfg.Observability.Otel.Endpoint,
 		ServiceName:    cfg.Observability.Otel.ServiceName,
 		ServiceVersion: version,
-		// Honor the observability.otel.traces knob (review B10c). Serve
-		// mode's in-memory tracing stays forced on regardless.
-		Traces:          cfg.Observability.Otel.Traces || opts.OtelInMemoryOnly,
-		Metrics:         cfg.Observability.Otel.Metrics,
-		ExtraProcessors: opts.OtelProcessors,
+		Traces:         cfg.Observability.Otel.Traces,
+		Metrics:        cfg.Observability.Otel.Metrics,
 	}
-	if opts.OtelInMemoryOnly {
-		otelCfg.Endpoint = ""
-		otelCfg.Metrics = false
-	} else {
-		if otelCfg.Endpoint == "" {
-			otelCfg.Endpoint = "localhost:4318"
-		}
-		if ep := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"); ep != "" {
-			otelCfg.Endpoint = ep
-		}
+	if otelCfg.Endpoint == "" {
+		otelCfg.Endpoint = "localhost:4318"
 	}
-	if enabledByEnv {
-		otelCfg.Enabled = true
+	if ep := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"); ep != "" {
+		otelCfg.Endpoint = ep
 	}
 	if otelCfg.ServiceName == "" {
 		otelCfg.ServiceName = "yaah"

@@ -871,7 +871,7 @@ func endSessionRow(db sessionEnder, id string, endedAt int64, total, sub types.U
 
 // Compact attempts :compact under the session's run gate. It refuses rather
 // than blocking when a prompt run holds the gate, so synchronous frontends
-// (web, MCP serve) never hang behind an in-flight turn. It reports whether
+// (web, ACP) never hang behind an in-flight turn. It reports whether
 // compaction actually started.
 func (s *agentSession) Compact() bool {
 	if !s.runMu.TryLock() {
@@ -885,7 +885,7 @@ func (s *agentSession) Compact() bool {
 
 // serialize runs fn while holding the session's run gate. Every operation
 // that reads a snapshot of the transcript and writes it back — prompt runs
-// (including headless serve prompts) — must go through here: the loop
+// (including headless ACP prompts) — must go through here: the loop
 // builders snapshot s.messages/s.msgIdx at start and swap them back at the
 // end, so interleaved work would each branch from a stale transcript and
 // persist onto the same message indices. Compaction shares the same gate

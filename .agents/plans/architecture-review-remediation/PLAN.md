@@ -12,14 +12,14 @@ work and the ongoing coverage rebalance.
 
 ## 1. Driver bootstrap (Task 7.1)
 
-`cmd/yaah` still has separate `runPrompt` and `runHeadless` paths that each
+`cmd/yaah` still has separate prompt and compaction paths that each
 assemble a loop, and no `cmd/yaah/driver.go`.
 
 - Define a small session driver that owns the shared sequence: snapshot
   session state, build the loop, run, update usage, forward control events.
-- `runPrompt`, `runHeadless`, and serve become thin callers with their own
+- `runPrompt`, compaction, and ACP serve become thin callers with their own
   view/approval policy.
-- Preserve current behavior for REPL, one-shot, TUI, web, ACP, and MCP serve.
+- Preserve current behavior for REPL, one-shot, TUI, web, and ACP.
 
 Acceptance: one bootstrap path; `go test ./...` and the three-platform CI
 matrix pass; a smoke run of each interface still streams and reports usage.

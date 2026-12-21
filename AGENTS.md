@@ -6,7 +6,8 @@
 
 yaah is a vendor-free AI agent harness: one Go static binary, minimal config
 at `~/.yaah/`, skills at `./.agents/` (project, tracked) and `~/.agents/`
-(cross-tool standard, per-machine), and MCP over stdio and HTTP. See
+(cross-tool standard, per-machine), and an MCP client for stdio and HTTP
+servers. The agent-facing server surface is ACP (`yaah acp serve`). See
 [README.md](./README.md) for the user-facing pitch,
 [docs/architecture.md](./docs/architecture.md) for the runtime design, and
 [docs/acp.md](./docs/acp.md) for the ACP v1 server surface and client setup.
@@ -41,7 +42,6 @@ yaah/
 │   ├── build_loop.go            # per-run LoopBuilder + runPrompt
 │   ├── provider_resolve.go      # provider/model/fallback resolution
 │   ├── repl_loop.go             # interactive REPL
-│   ├── serve*.go                # MCP tool server (stdio + HTTP)
 │   ├── acp_cmd.go               # ACP server shim (server in internal/acp)
 │   ├── web*.go                  # browser UI + SSE view
 │   ├── tui.go                   # terminal UI entry point
@@ -79,7 +79,7 @@ yaah/
 │   ├── joinwait/                # one cancel-then-bounded-join helper shared by acp and jobs
 │   ├── jsonobject/              # single owner of "read the JSON payload out of model text"
 │   ├── jsonrpc/                  # shared JSON-RPC 2.0 wire types + framing (mcp, acp)
-│   ├── mcp/                     # MCP client + server (stdio + HTTP)
+│   ├── mcp/                     # MCP client (stdio + HTTP)
 │   ├── memory/                  # SQLite sessions, memory, FTS5, embeddings
 │   ├── observability/           # OpenTelemetry tracing + span buffer
 │   ├── parity/                  # Goatherd parity ledger drift guard
@@ -95,7 +95,7 @@ yaah/
 │   ├── residue/                 # per-repo janitor residue ledger (deleted-session worktree provenance)
 │   ├── retention/               # owner-scoped session eviction + GC sweep ordering
 │   ├── rolefile/                # role frontmatter parsing/validation
-│   ├── runs/                    # protocol-neutral run record (MCP serve, A2A)
+│   ├── runs/                    # protocol-neutral run record (dormant; intended for A2A)
 │   ├── sandboxfake/             # in-memory sandbox test double
 │   ├── sessions/                # engine-level session registry (all views)
 │   ├── skills/                  # SKILL.md discovery/parsing
@@ -156,23 +156,16 @@ go build -trimpath -ldflags '-s -w' -o yaah .
 ditto --norsrc yaah ~/.local/bin/yaah  # macOS: avoids Gatekeeper quarantine
 ```
 
-## Dev loop (MCP hot-reload)
+## Dev loop (ACP over stdio)
 
-Use the HTTP MCP transport so the host agent can connect once and survive
-rebuilds:
-
-```bash
-yaah mcp serve --listen 127.0.0.1:7333
-```
-
-After a code change, rebuild and restart only the server process; the host
-agent reconnects on the next request. Verify the swap via `status`
-(`pid` must change), then inspect behavior with `traces` (`tree: true` on a
-known `trace_id`). One observable change per iteration; trust trace data over
-model self-report. Full workflow: `.agents/skills/yaah-dev-loop/SKILL.md`.
-
-`cmd/yaah/serve_tools.go` registers the same tools for stdio and HTTP via
-`registerServeTools()`.
+Drive a rebuilt binary through `yaah acp serve`, the ACP v1 server over
+stdio (newline-delimited JSON-RPC): edit, `go build`, restart the process,
+then send `initialize` → `session/new` → `session/prompt` and read the
+`session/update` stream. Each drive spawns a fresh process, so every
+iteration picks up the new binary. One observable change per iteration;
+trust trace data over model self-report. Full workflow:
+`.agents/skills/yaah-dev-loop/SKILL.md`; protocol reference:
+[docs/acp.md](./docs/acp.md).
 
 ## Conventions
 
@@ -262,7 +255,6 @@ see `internal/agent/events/events.go`.
 | REPL | `terminalView` | `cmd/yaah/view_terminal.go` |
 | Web | `sseView` | `cmd/yaah/web_view.go` |
 | Sub-agents | `agent.NoopView` | `internal/agent/runner/runner.go` |
-| MCP serve | `agent.NoopView` | `cmd/yaah/serve.go` |
 | ACP serve | `acp.View` + `acp.ViewWithWrite` | `internal/acp/view.go` |
 
 Control-plane messages (todos, questions, approvals, model lists) use
@@ -343,6 +335,6 @@ When addressing panel or reviewer findings on a PR:
 - Don't add a `web/` or `gateway/` package, or integrations for
   Telegram/Discord/Slack.
 - Don't add a hosted service or a paid-only integration.
-- Don't add Anthropic-specific features outside the provider/MCP surface.
+- Don't add Anthropic-specific features outside the provider/ACP/MCP-client surface.
 - Don't change the license (`MIT OR Apache-2.0`).
 - Don't bump the version in a PR; maintainers cut releases.

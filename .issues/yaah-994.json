@@ -2,12 +2,14 @@
   "id": "yaah-994",
   "title": "registerServeTools should take *serveState instead of 8 dismantled params",
   "description": "serve.go:137 passes &st.mu, &st.totalTokens, &st.promptCount, buf, &st.sess, &st.sessErr, st.ensureSession (incl. **agentSession and *error) although serveState (serve.go:99-107) exists to bundle exactly these. Fix: take *serveState. [audit P-F9]",
-  "status": "open",
+  "status": "closed",
   "priority": 2,
   "issue_type": "task",
   "created_at": "2026-11-11T02:17:23.000000000Z",
   "created_by": "buchenberg",
-  "updated_at": "2026-11-18T22:12:03.000000000Z",
+  "updated_at": "2026-12-21T21:14:57.323457014Z",
+  "closed_at": "2026-12-21T21:14:57.323457014Z",
+  "close_reason": "Superseded by yaah-qh9q: ACP replaced the MCP tool-serving service and its Phase A work was removed with it. A2A replanning is tracked separately in yaah-td0r.",
   "labels": ["arch-audit"],
   "dependencies": [
     {

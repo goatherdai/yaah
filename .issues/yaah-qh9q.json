@@ -1,0 +1,47 @@
+{
+  "id": "yaah-qh9q",
+  "title": "Remove the MCP tool-serving service",
+  "description": "ACP has replaced yaah agent-facing MCP service. Remove yaah mcp serve, the deprecated yaah serve alias, the stdio/HTTP MCP tool server, and their user/developer documentation and tests. Retain the MCP client and external MCP server wiring used by ACP session mcpServers; this is a server-only removal. Direct MCP tool calls could bypass agent-loop approvals, so the serving surface should not remain as a second execution path. Work is isolated on vibe/remove-mcp-service from origin/main; the provider circuit-breaker and command-gate WIP remain parked in the agent-hardening worktree.",
+  "status": "in_progress",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "greg",
+  "created_at": "2026-12-21T21:07:21.315700676Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-21T21:38:53.359749536Z",
+  "started_at": "2026-12-21T21:07:28.682189520Z",
+  "dependencies": [
+    {
+      "created_at": "2026-12-21T21:07:28.788641441Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-890",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "011c9db0-a954-445c-aa48-6c273df599d5",
+      "author": "greg",
+      "text": "Plan: delete cmd/yaah/serve.go, serve_tools.go and their tests; delete internal/mcp/server.go, http_server.go and server tests; remove serve paths from flag_scope and CLI audits. Keep internal/mcp client.go, http.go (client), rpc.go and tools.go because ACP session mcpServers, config mcp list/add/remove, remote-tool approval and status all use them. Replace removed command behavior with explicit migration errors so top-level yaah serve cannot fall through to the root one-shot prompt. Update TUI migration hints to ACP. Baseline go test ./cmd/yaah ./internal/mcp ./internal/acp is green at a50b0416.",
+      "created_at": "2026-12-21T21:08:54.587004900Z"
+    },
+    {
+      "id": "16cfd465-ac04-4c87-84ce-c09155611708",
+      "author": "greg",
+      "text": "Implementation is complete in the isolated worktree on vibe/remove-mcp-service; the implementation diff is uncommitted pending user authorization.\n\n- Deleted the stdio/HTTP MCP server, legacy serve commands, five serving tools, and server-only tests/wiring.\n- Retained the MCP client, ACP session/new mcpServers and session/mcp support, external-tool approval/status, and yaah mcp list|add|remove.\n- Added hidden non-serving migration stubs so legacy serve invocations exit 1 with an ACP hint instead of falling through to a one-shot prompt; explicit `yaah -- serve` remains prompt text.\n- Updated current docs, plans, TUI hints, and yaah-dev-loop for ACP-only agent serving.\n\nFinal verification:\n- `gofmt -l .` empty; `git diff --check` clean.\n- `go test ./...`, `go test -shuffle=on ./...`, `go vet ./...`, staticcheck, and `go test -race ./cmd/yaah ./internal/mcp ./internal/acp` all pass.\n- Binary smoke: `mcp serve --listen` and `serve --http` exit 1 with the ACP migration hint; `mcp list` exits 0; `mcp --help` lists only add/list/remove; ACP initialize exits 0 and echoes JSON-RPC id 0.\n- Desktop frontend `npm ci && npm run build` and desktop/services tests passed earlier on this branch.\n- `bleat doctor --json` healthy.\n\nLimitation: desktop root tests remain blocked by missing host gtk4 and webkitgtk-6.0 development packages; no system packages were installed.",
+      "created_at": "2026-12-21T21:31:09.536320780Z"
+    },
+    {
+      "id": "e95c315d-7289-4489-a00f-6b876533005e",
+      "author": "greg",
+      "text": "Implementation committed as 8b210ffaa5f470a903c27702bdf113ec2bf812fb, pushed on vibe/remove-mcp-service, and opened as PR https://github.com/goatherdai/yaah/pull/1126 against main.",
+      "created_at": "2026-12-21T21:31:51.801146534Z"
+    },
+    {
+      "id": "3fb9964c-596d-46f7-8083-60140a254261",
+      "author": "greg",
+      "text": "Full documentation audit completed across all 215 tracked Markdown files and 4 docs JSON schemas, with direct pattern/paragraph scans and an independent read-only audit. Nine current-facing files were corrected in eb52b12b65bf391ddda868aa794d4639d5a5aa1c: benchmark transport, client-only architecture/parity wording, ACP-only predicate wording, active plan code references, tool-schema wording, and removal of the dev-loop hot-reload tag. External MCP client documentation and explicitly historical records were intentionally retained. Post-edit scans are clean; git diff --check, focused parity/skills/cmd tests, and go test ./... pass. Pushed to PR https://github.com/goatherdai/yaah/pull/1126.",
+      "created_at": "2026-12-21T21:38:53.359749460Z"
+    }
+  ]
+}

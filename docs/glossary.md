@@ -363,7 +363,7 @@ which revert rolls back. yaah uses worktrees instead.
   proposals and commits. In the Shepherd paper, the non-LLM host. The
   supervision docs avoid the word: say *root agent* or *host*.
 - **Headless.** (a) Headless supervision mode, where the host calls the
-  policy model. (b) A headless session (MCP serve, ACP), which has no
+  policy model. (b) A headless session (ACP), which has no
   interactive UI. The two are unrelated.
 - **Policy.** (a) The supervision policy. (b) A `select` node's
   `policy: first_success | smallest_diff`, a fixed choice rule with no model.

@@ -2,11 +2,10 @@ package runs
 
 import "fmt"
 
-// State is the lifecycle of a run. It is THE enum: the MCP serve surface
-// (tasks/get) and the A2A adapter both read it, and neither keeps a second
-// copy. Adapters translate State into their own wire spelling at the edge;
-// the record never stores a protocol state, so the two protocols cannot
-// disagree about whether a run is live.
+// State is the lifecycle of a run. It is THE enum: task-style adapters read
+// it and none keeps a second copy. Adapters translate State into their own
+// wire spelling at the edge; the record never stores a protocol state, so
+// adapters cannot disagree about whether a run is live.
 type State int
 
 // Run states. The zero value is StateQueued: a record that was minted but has

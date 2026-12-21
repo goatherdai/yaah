@@ -24,8 +24,9 @@ import (
 )
 
 // Removed with the bubbletea TUI: the TUI session is no longer exposed as
-// an MCP server. The flags remain (hidden) as deprecation stubs so scripts
-// get a migration hint instead of "unknown flag".
+// an MCP server, and the standalone MCP service has since been removed too.
+// The flags remain (hidden) as deprecation stubs so scripts get an ACP
+// migration hint instead of "unknown flag".
 var (
 	tuiMCPDeprecated     bool
 	tuiMCPHTTPDeprecated string
@@ -33,8 +34,8 @@ var (
 
 func init() {
 	rootCmd.AddCommand(tuiCmd)
-	tuiCmd.Flags().BoolVar(&tuiMCPDeprecated, "mcp", false, "removed: use `yaah serve` for MCP over stdio")
-	tuiCmd.Flags().StringVar(&tuiMCPHTTPDeprecated, "mcp-http", "", "removed: use `yaah serve --http <addr>`")
+	tuiCmd.Flags().BoolVar(&tuiMCPDeprecated, "mcp", false, "removed: use `yaah acp serve` for ACP over stdio")
+	tuiCmd.Flags().StringVar(&tuiMCPHTTPDeprecated, "mcp-http", "", "removed: MCP serving is no longer supported; use `yaah acp serve`")
 	_ = tuiCmd.Flags().MarkHidden("mcp")
 	_ = tuiCmd.Flags().MarkHidden("mcp-http")
 
@@ -87,10 +88,10 @@ and its report lands in the conversation.`,
 // subcommands share one answer.
 func refuseDeprecatedTUIFlags() error {
 	if tuiMCPDeprecated {
-		return fmt.Errorf("tui --mcp was removed; use `yaah serve` for MCP over stdio")
+		return fmt.Errorf("tui --mcp was removed; MCP serving is no longer supported; use `yaah acp serve` instead")
 	}
 	if tuiMCPHTTPDeprecated != "" {
-		return fmt.Errorf("tui --mcp-http was removed; use `yaah serve --http %s`", tuiMCPHTTPDeprecated)
+		return fmt.Errorf("tui --mcp-http was removed; MCP serving is no longer supported; use `yaah acp serve` instead")
 	}
 	return nil
 }
