@@ -287,3 +287,127 @@ func TestFingerprint(t *testing.T) {
 		t.Fatal("different endpoints received the same fingerprint")
 	}
 }
+
+func TestRegistryConcurrentForceOutcomes(t *testing.T) {
+	t.Run("success waits for the cohort and a failure keeps it open", func(t *testing.T) {
+		r, _ := newTestRegistry()
+		key := "forced-success-then-failure"
+		recordTestFailure(t, r, key, FailureHard)
+		first := r.Force(key)
+		second := r.Force(key)
+		if !first.Valid() || !second.Valid() {
+			t.Fatal("Force returned an invalid permit for the never-empty path")
+		}
+
+		r.RecordSuccess(first)
+		if state := r.Snapshot(key); !state.Open {
+			t.Fatal("one forced success cleared the breaker while another forced attempt was outstanding")
+		}
+		r.RecordFailure(second, FailureHard)
+		if state := r.Snapshot(key); !state.Open || state.Trips != 2 {
+			t.Fatalf("forced success followed by hard failure: state = %+v, want open trip 2", state)
+		}
+	})
+
+	t.Run("every forced hard failure advances the ladder", func(t *testing.T) {
+		r, _ := newTestRegistry()
+		key := "forced-failure-cohort"
+		recordTestFailure(t, r, key, FailureHard)
+		permits := []Permit{r.Force(key), r.Force(key), r.Force(key)}
+		for _, permit := range permits {
+			if !permit.Valid() {
+				t.Fatal("Force returned an invalid permit for the never-empty path")
+			}
+			r.RecordFailure(permit, FailureHard)
+		}
+		if state := r.Snapshot(key); !state.Open || state.Trips != 4 {
+			t.Fatalf("three forced hard failures: state = %+v, want open trip 4", state)
+		}
+	})
+
+	t.Run("all successful outcomes clear after the final permit", func(t *testing.T) {
+		r, _ := newTestRegistry()
+		key := "forced-success-cohort"
+		recordTestFailure(t, r, key, FailureHard)
+		first := r.Force(key)
+		second := r.Force(key)
+		r.RecordSuccess(first)
+		if state := r.Snapshot(key); !state.Open {
+			t.Fatal("first success cleared the breaker before the cohort completed")
+		}
+		r.RecordSuccess(second)
+		if state := r.Snapshot(key); state.Open || state.Trips != 0 {
+			t.Fatalf("successful forced cohort: state = %+v, want fully cleared", state)
+		}
+	})
+
+	t.Run("neutral outcomes alone do not clear", func(t *testing.T) {
+		r, _ := newTestRegistry()
+		key := "forced-neutral-cohort"
+		recordTestFailure(t, r, key, FailureHard)
+		first := r.Force(key)
+		second := r.Force(key)
+		r.RecordFailure(first, FailureNeutral)
+		r.RecordFailure(second, FailureNeutral)
+		if state := r.Snapshot(key); !state.Open || state.Trips != 1 {
+			t.Fatalf("neutral forced cohort: state = %+v, want open trip 1", state)
+		}
+	})
+}
+
+func TestRegistryForceCohortBlocksHalfOpenProbe(t *testing.T) {
+	r, clock := newTestRegistry()
+	key := "forced-cohort-probe-exclusion"
+	recordTestFailure(t, r, key, FailureHard)
+	first := r.Force(key)
+	clock.Advance(time.Minute)
+	if _, ok := r.Admit(key); ok {
+		t.Fatal("Admit issued a half-open probe while a forced cohort was outstanding")
+	}
+	second := r.Force(key)
+	if !second.Valid() {
+		t.Fatal("Force did not join the active cohort after its cooldown elapsed")
+	}
+	r.RecordSuccess(first)
+	if state := r.Snapshot(key); !state.Open {
+		t.Fatal("first cohort success cleared the breaker before the joined attempt completed")
+	}
+	r.RecordSuccess(second)
+	if state := r.Snapshot(key); state.Open {
+		t.Fatal("completed successful cohort did not clear the breaker")
+	}
+}
+
+func TestRegistryPermitFromBeforeClearStaysStale(t *testing.T) {
+	r, clock := newTestRegistry()
+	key := "generation-after-clear"
+	stale, ok := r.Admit(key)
+	if !ok {
+		t.Fatal("initial Admit denied a closed breaker")
+	}
+	trigger, ok := r.Admit(key)
+	if !ok {
+		t.Fatal("second initial Admit denied a closed breaker")
+	}
+	r.RecordFailure(trigger, FailureHard)
+	clock.Advance(time.Minute)
+	probe, ok := r.Admit(key)
+	if !ok {
+		t.Fatal("half-open probe was denied after cooldown")
+	}
+	r.RecordSuccess(probe)
+	fresh, ok := r.Admit(key)
+	if !ok {
+		t.Fatal("fresh Admit denied a cleared breaker")
+	}
+
+	r.RecordFailure(stale, FailureHard)
+	if state := r.Snapshot(key); state.Open || state.Consecutive != 0 || state.Trips != 0 {
+		t.Fatalf("pre-clear failure affected the fresh state: %+v", state)
+	}
+	r.RecordFailure(fresh, FailureTransient)
+	r.RecordSuccess(stale)
+	if state := r.Snapshot(key); state.Consecutive != 1 {
+		t.Fatalf("pre-clear success erased the fresh streak: %+v, want consecutive 1", state)
+	}
+}

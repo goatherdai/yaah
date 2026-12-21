@@ -306,7 +306,11 @@ quota exhaustion, and HTTP 401/402/403/404 open it immediately. Content-policy
 refusals fail over for the current call when a fallback exists but do not
 change health. Cooldowns are 1 minute, 5 minutes, then 30 minutes (repeating),
 with one half-open probe after each window. If every alternative is open, one
-attempt still runs rather than stalling the engine.
+attempt still runs rather than stalling the engine. Concurrent never-empty
+attempts form a cohort: failures re-arm immediately, and recovery clears only
+after every outstanding attempt reports with at least one success and no
+failure. Neutral outcomes alone do not clear the breaker, and a half-open probe
+never overlaps a forced cohort.
 
 Open windows are persisted atomically in `~/.yaah/provider-health.json` (or
 `$YAAH_HOME/provider-health.json`) as digests, timestamps, and trip counts only;
