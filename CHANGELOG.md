@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.289.0](https://github.com/goatherdai/yaah/compare/v0.288.0...v0.289.0) (2026-12-22)
+
+
+### Features
+
+* provider resilience, persisted circuit breaker, and structural command gating ([#1129](https://github.com/goatherdai/yaah/issues/1129)) ([1a82dfd](https://github.com/goatherdai/yaah/commit/1a82dfd628ae49bae00f89d0f0946ca870f667ae))
+
+
+### Bug Fixes
+
+* **agent:** drop duplicate tool_use turns during orphan repair ([#1130](https://github.com/goatherdai/yaah/issues/1130)) ([abcbcf4](https://github.com/goatherdai/yaah/commit/abcbcf409f653ae1ac84700e6bca679610b7700d))
+
 ## [0.288.0](https://github.com/goatherdai/yaah/compare/v0.287.0...v0.288.0) (2026-12-21)
 
 
