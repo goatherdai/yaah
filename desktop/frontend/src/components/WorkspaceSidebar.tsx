@@ -73,7 +73,7 @@ export function WorkspaceSidebar() {
       <div className="flex h-full min-w-0 flex-1 flex-col">
         <header
           data-testid="sidebar-header"
-          className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-800/70 bg-surface px-4"
+          className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-800/70 bg-pane-header px-4"
         >
           <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-500/10 text-status-info shadow-sm shadow-sky-950/30">
             <Icon name="sparkles" size={20} />

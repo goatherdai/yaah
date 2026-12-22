@@ -105,6 +105,7 @@ export function themeCssVars(theme: ThemeInfo): Record<string, string> {
     "--color-conversation": conversation,
     "--color-surface": mixHex(surround, target, 0.05),
     "--color-panel": mixHex(surround, target, 0.1),
+    "--color-pane-header": mixHex(surround, "#000000", theme.appearance === "light" ? 0.06 : 0.5),
     "--color-conversation-surface": mixHex(conversation, target, 0.06),
     "--color-conversation-inset": mixHex(conversation, "#000000", conversationIsLight ? 0.06 : 0.35),
     "--color-selection": mixHex(surround, theme.appearance === "light" ? "#000000" : "#ffffff", 0.16),

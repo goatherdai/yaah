@@ -8,7 +8,7 @@ import prettier from "eslint-config-prettier";
 // hook ordering/dependencies, stray console output, and accidental `any`.
 export default tseslint.config(
   {
-    ignores: ["dist/**", "node_modules/**", "test-results/**", "playwright-report/**"],
+    ignores: ["dist/**", "node_modules/**", "test-results/**", "playwright-report/**", ".scratch/**"],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
