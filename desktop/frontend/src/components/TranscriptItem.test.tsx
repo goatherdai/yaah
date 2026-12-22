@@ -33,6 +33,28 @@ describe("TranscriptItem", () => {
     expect(screen.getByText(/kept the plan/)).toBeTruthy();
   });
 
+  it("shows compaction status tones that match the tool badge palette", () => {
+    const compaction = (status: string): ConversationItem => ({
+      kind: "compaction",
+      id: "c1",
+      compactionId: "comp-1",
+      status,
+      summary: [],
+    });
+
+    const { unmount } = render(<TranscriptItem item={compaction("completed")} level={1} />);
+    expect(screen.getByText("completed").className).toContain("text-status-success");
+    unmount();
+
+    render(<TranscriptItem item={compaction("failed")} level={1} />);
+    expect(screen.getByText("failed").className).toContain("text-status-danger");
+    unmount();
+
+    render(<TranscriptItem item={compaction("in_progress")} level={1} />);
+    expect(screen.getByText("in_progress").className).toContain("text-fg-muted");
+    expect(screen.getByTestId("activity-spinner")).toBeTruthy();
+  });
+
   it("renders a notice as a plain line", () => {
     render(<TranscriptItem item={{ kind: "notice", id: "n1", text: "Watch fired while idle: ci green" }} level={1} />);
     expect(screen.getByText("Watch fired while idle: ci green")).toBeTruthy();
@@ -47,6 +69,28 @@ describe("TranscriptItem", () => {
     );
     expect(screen.getByText("considering")).toBeTruthy();
     expect(screen.getByText("bold")).toBeTruthy();
+  });
+
+  it("renders thinking as a sibling of the yaah output card, not nested inside it", () => {
+    render(
+      <TranscriptItem item={{ kind: "assistant", id: "a1", text: "answer", thinking: "considering" }} level={2} />,
+    );
+    const card = screen.getByTestId("assistant-card");
+    expect(within(card).queryByTestId("thinking-block")).toBeNull();
+    expect(screen.getByTestId("thinking-block")).toBeTruthy();
+  });
+
+  it("does not render an empty yaah card while only thinking has streamed", () => {
+    render(
+      <TranscriptItem
+        item={{ kind: "assistant", id: "a1", text: "", thinking: "still reasoning" }}
+        level={2}
+        streaming
+        isLast
+      />,
+    );
+    expect(screen.getByTestId("thinking-block")).toBeTruthy();
+    expect(screen.queryByTestId("assistant-card")).toBeNull();
   });
 
   it("keeps a tool card collapsed until its header is clicked", () => {
@@ -67,7 +111,7 @@ describe("TranscriptItem", () => {
     expect(screen.getByText("output line")).toBeTruthy();
   });
 
-  it("opens a tool card that carries a diff", () => {
+  it("keeps a diff tool card collapsed at Summary and opens it on click", () => {
     const item: ConversationItem = {
       kind: "tool",
       id: "t2",
@@ -78,7 +122,25 @@ describe("TranscriptItem", () => {
       locations: [],
     };
     render(<TranscriptItem item={item} level={1} />);
+    expect(screen.queryByText("/repo/a.ts")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /edit/ }));
     expect(screen.getByText("/repo/a.ts")).toBeTruthy();
+  });
+
+  it("hides a tool card's location line until the card is expanded", () => {
+    const item: ConversationItem = {
+      kind: "tool",
+      id: "t3",
+      toolCallId: "tc3",
+      title: "edit",
+      status: "completed",
+      content: [{ type: "diff", path: "/repo/a.ts", oldText: "a", newText: "b" }],
+      locations: [{ path: "/repo/b.ts" }],
+    };
+    render(<TranscriptItem item={item} level={1} />);
+    expect(screen.queryByText("/repo/b.ts")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /edit/ }));
+    expect(screen.getByText("/repo/b.ts")).toBeTruthy();
   });
 
   it("hides thinking entirely at Output", () => {

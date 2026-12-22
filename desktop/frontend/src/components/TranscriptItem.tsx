@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useState, type ReactNode } from "react";
 import type { ConversationItem } from "../lib/conversation/reducer";
 import { thinkingModeAtLevel, toolStartExpandedAtLevel, type ZoomLevel } from "../lib/transcript-zoom";
 import { thinkingActive, thinkingExpandedAtLevel, thinkingToggleLabel } from "../lib/transcript-activity";
@@ -11,10 +11,6 @@ import { Icon } from "./Icon";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
-}
-
-function hasDiffContent(content: unknown[]): boolean {
-  return content.some((block) => isRecord(block) && block.type === "diff" && typeof block.path === "string");
 }
 
 function ToolContentBlock({ block }: { block: unknown }) {
@@ -61,6 +57,101 @@ export function ActivitySpinner({ label = "working" }: { label?: string }) {
   );
 }
 
+// Shared transcript-card primitives. Tool rows, thinking blocks, and
+// compaction cards build on these so a card-surface, header, or badge
+// tweak lands once instead of drifting between three near-copies.
+
+type BadgeTone = "success" | "failure" | "neutral";
+
+const BADGE_TONE_CLASSES: Record<BadgeTone, string> = {
+  success: "bg-emerald-500/10 text-status-success",
+  failure: "bg-rose-500/10 text-status-danger",
+  neutral: "bg-conversation-inset text-fg-muted",
+};
+
+function StatusBadge({ tone, children }: { tone: BadgeTone; children: ReactNode }) {
+  return (
+    <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${BADGE_TONE_CLASSES[tone]}`}>{children}</span>
+  );
+}
+
+// The spinner-plus-status cluster every card header carries on its right.
+function CardStatus({
+  active,
+  label,
+  spinnerLabel,
+  tone,
+}: {
+  active: boolean;
+  label: string;
+  spinnerLabel?: string;
+  tone: BadgeTone;
+}) {
+  return (
+    <span className="flex shrink-0 items-center gap-2">
+      {active && <ActivitySpinner label={spinnerLabel ?? label} />}
+      <StatusBadge tone={tone}>{label}</StatusBadge>
+    </span>
+  );
+}
+
+// The shared collapsible card surface and header. Compaction and assistant
+// cards keep their own (non-collapsible) chrome but reuse StatusBadge /
+// CardStatus below.
+function Card({ children, className = "", testId }: { children: ReactNode; className?: string; testId?: string }) {
+  return (
+    <div
+      data-testid={testId}
+      className={`overflow-hidden rounded-xl border border-slate-800/90 bg-conversation-surface/55 text-sm shadow-sm ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+function CardHeader({
+  icon,
+  label,
+  meta,
+  trailing,
+  expanded,
+  ariaLabel,
+  onToggle,
+}: {
+  icon: ReactNode;
+  label: string;
+  meta?: ReactNode;
+  trailing?: ReactNode;
+  expanded?: boolean;
+  ariaLabel?: string;
+  onToggle?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      aria-label={ariaLabel}
+      onClick={onToggle}
+      className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-selection/40"
+    >
+      <span className="flex min-w-0 items-center gap-2.5">
+        {icon}
+        <span className="truncate font-mono text-xs text-conversation-fg">{label}</span>
+        {meta}
+      </span>
+      <span className="flex shrink-0 items-center gap-2">{trailing}</span>
+    </button>
+  );
+}
+
+function CardBody({ children, className = "", testId }: { children: ReactNode; className?: string; testId?: string }) {
+  return (
+    <div data-testid={testId} className={`border-t border-slate-800/80 p-3 ${className}`}>
+      {children}
+    </div>
+  );
+}
+
 const ToolCard = memo(function ToolCard({
   item,
   startExpanded,
@@ -68,56 +159,41 @@ const ToolCard = memo(function ToolCard({
   item: Extract<ConversationItem, { kind: "tool" }>;
   startExpanded: boolean;
 }) {
-  const [open, setOpen] = useState(() => startExpanded || hasDiffContent(item.content));
-  const autoOpened = useRef(false);
+  const [open, setOpen] = useState(startExpanded);
   const theme = useThemeInfo();
   const iconColor = toolColor(toolNameOf(item.title), theme);
-  useEffect(() => {
-    if (!autoOpened.current && hasDiffContent(item.content)) {
-      autoOpened.current = true;
-      setOpen(true);
-    }
-  }, [item.content]);
   const locations = item.locations.filter(
     (loc): loc is { path: string; line?: number } => isRecord(loc) && typeof loc.path === "string",
   );
+  const running = item.status !== "completed" && item.status !== "failed";
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-800/90 bg-conversation-surface/55 text-sm shadow-sm">
-      <button
-        className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-selection/40"
-        onClick={() => setOpen((v) => !v)}
-      >
-        <span className="flex min-w-0 items-center gap-2.5">
-          <Icon name={toolIconFor(item)} size={15} className="shrink-0" style={{ color: iconColor }} />
-          <span className="truncate font-mono text-xs text-conversation-fg">{item.title}</span>
-        </span>
-        <span className="flex shrink-0 items-center gap-2">
-          {item.status !== "completed" && item.status !== "failed" && (
-            <ActivitySpinner label={`${item.title} running`} />
-          )}
-          <span
-            className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-              item.status === "completed"
-                ? "bg-emerald-500/10 text-status-success"
-                : "bg-conversation-inset text-fg-muted"
-            }`}
-          >
-            {item.status}
-          </span>
-        </span>
-      </button>
-      {locations.length > 0 && (
-        <div className="-mt-1 space-y-0.5 px-3.5 pb-2 pl-10 font-mono text-[10px] text-fg-faint">
-          {locations.map((loc, i) => (
-            <div key={i} className="truncate" title={loc.path}>
-              {loc.path}
-              {loc.line ? `:${loc.line}` : ""}
-            </div>
-          ))}
-        </div>
-      )}
+    <Card>
+      <CardHeader
+        icon={<Icon name={toolIconFor(item)} size={15} className="shrink-0" style={{ color: iconColor }} />}
+        label={item.title}
+        expanded={open}
+        onToggle={() => setOpen((v) => !v)}
+        trailing={
+          <CardStatus
+            active={running}
+            label={item.status}
+            spinnerLabel={`${item.title} running`}
+            tone={item.status === "completed" ? "success" : "neutral"}
+          />
+        }
+      />
       {open && (
-        <div className="space-y-2 border-t border-slate-800/80 p-3">
+        <CardBody className="space-y-2">
+          {locations.length > 0 && (
+            <div className="space-y-0.5 font-mono text-[10px] text-fg-faint">
+              {locations.map((loc, i) => (
+                <div key={i} className="truncate" title={loc.path}>
+                  {loc.path}
+                  {loc.line ? `:${loc.line}` : ""}
+                </div>
+              ))}
+            </div>
+          )}
           {item.content.length > 0 ? (
             item.content.map((block, i) => <ToolContentBlock key={i} block={block} />)
           ) : item.rawInput !== undefined ? (
@@ -133,9 +209,9 @@ const ToolCard = memo(function ToolCard({
           ) : (
             <p className="text-xs text-fg-faint">No output recorded.</p>
           )}
-        </div>
+        </CardBody>
       )}
-    </div>
+    </Card>
   );
 });
 
@@ -166,40 +242,32 @@ const ThinkingBlock = memo(function ThinkingBlock({
   const active = thinkingActive(item, streaming, isLast);
   const lines = item.thinking.split(/\n/).length;
   return (
-    <div
-      data-testid="thinking-block"
-      className="mb-2 overflow-hidden rounded-lg border border-slate-800/70 bg-conversation-inset/40"
-    >
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-label={thinkingToggleLabel(open)}
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left transition-colors hover:bg-selection/30"
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          <Icon name="brain" size={13} className="shrink-0 text-fg-faint" />
-          <span className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint">Thinking</span>
-          {!open && <span className="truncate text-[10px] text-fg-faint">({lines} lines)</span>}
-        </span>
-        <span className="flex shrink-0 items-center gap-2">
-          {active && <ActivitySpinner label="Thinking" />}
-          <span
-            className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-              active ? "bg-conversation-inset text-fg-muted" : "bg-emerald-500/10 text-status-success"
-            }`}
-          >
-            {active ? "thinking" : "completed"}
-          </span>
-          <Icon name={open ? "chevron-down" : "chevron-right"} size={12} className="shrink-0 text-fg-faint" />
-        </span>
-      </button>
+    <Card testId="thinking-block">
+      <CardHeader
+        icon={<Icon name="brain" size={15} className="shrink-0 text-fg-muted" />}
+        label="Thinking"
+        meta={!open ? <span className="truncate text-[10px] text-fg-faint">({lines} lines)</span> : undefined}
+        expanded={open}
+        ariaLabel={thinkingToggleLabel(open)}
+        onToggle={() => setOpen((v) => !v)}
+        trailing={
+          <>
+            <CardStatus
+              active={active}
+              label={active ? "thinking" : "completed"}
+              spinnerLabel="Thinking"
+              tone={active ? "neutral" : "success"}
+            />
+            <Icon name={open ? "chevron-down" : "chevron-right"} size={12} className="shrink-0 text-fg-faint" />
+          </>
+        }
+      />
       {open && (
-        <div className="border-t border-slate-800/70 px-3 py-2" data-testid="thinking-body">
+        <CardBody testId="thinking-body">
           <Markdown text={item.thinking} compact />
-        </div>
+        </CardBody>
       )}
-    </div>
+    </Card>
   );
 });
 
@@ -237,14 +305,7 @@ export const TranscriptItem = memo(function TranscriptItem({
     }
     case "assistant":
       return (
-        <div className="max-w-full rounded-xl border border-slate-800/80 bg-conversation-surface/65 px-4 py-3 text-[13px] leading-6 text-conversation-fg shadow-sm">
-          <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint">
-            <span className="flex h-5 w-5 items-center justify-center rounded-md bg-sky-500/10 text-status-info">
-              <Icon name="sparkles" size={13} />
-            </span>
-            yaah
-            {streaming && isLast && <ActivitySpinner label="Responding" />}
-          </div>
+        <>
           {item.thinking && thinking !== "hidden" && (
             <ThinkingBlock
               key={`${item.id}:L${level}`}
@@ -254,8 +315,22 @@ export const TranscriptItem = memo(function TranscriptItem({
               isLast={isLast}
             />
           )}
-          {item.text && <Markdown text={item.text} />}
-        </div>
+          {item.text && (
+            <div
+              data-testid="assistant-card"
+              className="max-w-full rounded-xl border border-slate-800/80 bg-conversation-surface/65 px-4 py-3 text-[13px] leading-6 text-conversation-fg shadow-sm"
+            >
+              <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint">
+                <span className="flex h-5 w-5 items-center justify-center rounded-md bg-sky-500/10 text-status-info">
+                  <Icon name="sparkles" size={13} />
+                </span>
+                yaah
+                {streaming && isLast && <ActivitySpinner label="Responding" />}
+              </div>
+              <Markdown text={item.text} />
+            </div>
+          )}
+        </>
       );
     case "tool":
       // The level-suffixed key repaints a card on a zoom step: the ladder
@@ -270,20 +345,12 @@ export const TranscriptItem = memo(function TranscriptItem({
               <Icon name="sparkles" size={13} className="shrink-0 text-fg-faint" />
               Context compaction
             </span>
-            <span className="flex shrink-0 items-center gap-2">
-              {item.status !== "completed" && item.status !== "failed" && <ActivitySpinner label="Compacting" />}
-              <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                  item.status === "completed"
-                    ? "bg-emerald-500/10 text-status-success"
-                    : item.status === "failed"
-                      ? "bg-rose-500/10 text-status-danger"
-                      : "bg-conversation-inset text-fg-muted"
-                }`}
-              >
-                {item.status}
-              </span>
-            </span>
+            <CardStatus
+              active={item.status !== "completed" && item.status !== "failed"}
+              label={item.status}
+              spinnerLabel="Compacting"
+              tone={item.status === "completed" ? "success" : item.status === "failed" ? "failure" : "neutral"}
+            />
           </div>
           {item.error && <div className="text-status-danger">{item.error}</div>}
           {item.summary.length > 0 && (
