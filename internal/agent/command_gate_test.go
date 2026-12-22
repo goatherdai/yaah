@@ -61,19 +61,23 @@ func TestAuthorizeCommandGateTriState(t *testing.T) {
 			wantGate: pipeline.GateAsk, wantOrigin: pipeline.OriginDanger,
 		},
 		{
-			name: "uncertain command asks even under allow", mode: "allow", command: "echo $(id)",
+			name: "uncertain command passes under explicit allow", mode: "allow", command: "echo $(id)",
+			wantGate: pipeline.GatePass, wantOrigin: pipeline.OriginNone, wantHumanOnly: true, wantGrant: true,
+		},
+		{
+			name: "uncertain command asks under ask posture", mode: "ask", command: "echo $(id)",
 			wantGate: pipeline.GateAsk, wantOrigin: pipeline.OriginCommandGate, wantHumanOnly: true, wantGrant: true,
 		},
 		{
-			name: "ungrouped power argument asks even under allow", mode: "allow", command: "ssh buildhost shutdown",
-			wantGate: pipeline.GateAsk, wantOrigin: pipeline.OriginCommandGate, wantHumanOnly: true, wantGrant: true,
+			name: "ungrouped power argument passes under explicit allow", mode: "allow", command: "ssh buildhost shutdown",
+			wantGate: pipeline.GatePass, wantOrigin: pipeline.OriginNone, wantHumanOnly: true, wantGrant: true,
 		},
 		{
-			name: "git execution argument asks even under allow", mode: "allow", command: "git bisect run shutdown",
-			wantGate: pipeline.GateAsk, wantOrigin: pipeline.OriginCommandGate, wantHumanOnly: true, wantGrant: true,
+			name: "git execution argument passes under explicit allow", mode: "allow", command: "git bisect run shutdown",
+			wantGate: pipeline.GatePass, wantOrigin: pipeline.OriginNone, wantHumanOnly: true, wantGrant: true,
 		},
 		{
-			name: "strict allow prefix cannot clear command uncertainty", mode: "allow", command: "git status $(id)",
+			name: "strict allow prefix cannot clear command uncertainty under ask", mode: "ask", command: "git status $(id)",
 			rules:      permissions.Rules{{Tool: "bash", Resource: "git status", Effect: permissions.AllowPrefix}},
 			wantGate:   pipeline.GateAsk,
 			wantOrigin: pipeline.OriginCommandGate, wantHumanOnly: true, wantGrant: true,
@@ -152,7 +156,7 @@ func TestAuthorizeCommandGateSkipsSavedAllow(t *testing.T) {
 
 func TestAdmitToolCommandGrant(t *testing.T) {
 	const uncertain = `{"command":"echo $(id)"}`
-	l := newCommandGateTestLoop("allow", false)
+	l := newCommandGateTestLoop("ask", false)
 	if ok, err := l.admitTool("bash", uncertain); ok || err == nil {
 		t.Fatalf("uncertain command dispatched without a grant: (%v, %v)", ok, err)
 	}
@@ -160,9 +164,14 @@ func TestAdmitToolCommandGrant(t *testing.T) {
 		t.Fatalf("exact grant did not admit uncertain command: (%v, %v)", ok, err)
 	}
 
-	sub := newCommandGateTestLoop("allow", true)
+	sub := newCommandGateTestLoop("ask", true)
 	if ok, err := sub.admitToolGrant("bash", uncertain, true); ok || err == nil {
 		t.Fatalf("sub-agent ask dispatched even with a grant: (%v, %v)", ok, err)
+	}
+
+	allowed := newCommandGateTestLoop("allow", false)
+	if ok, err := allowed.admitTool("bash", uncertain); !ok || err != nil {
+		t.Fatalf("explicit allow refused uncertain command at dispatch: (%v, %v)", ok, err)
 	}
 
 	// A certain deny does not become a new auth-layer deny under allow; the

@@ -46,7 +46,8 @@ const (
 	// the call (an allow rule alone cannot produce that pass).
 	OriginDanger
 	// OriginCommandGate is the shell AST assessment: an uncertain command
-	// asks for a human decision even when the ordinary posture would allow it.
+	// asks for a human decision when the effective posture asks (approval
+	// ask/deny, a rules ask, or a non-bash command surface under allow).
 	OriginCommandGate
 )
 

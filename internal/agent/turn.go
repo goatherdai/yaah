@@ -194,7 +194,23 @@ func (l *Loop) executeToolPhase(turnCtx context.Context, iter int, msg types.Mes
 
 	// Approval evidence is consumed once, with this batch. Each call goroutine
 	// receives only the grant matching its raw id, name, and arguments.
-	turnCtx = toolcontract.WithCallGrants(turnCtx, (*step).TakeApprovedCalls())
+	grants := (*step).TakeApprovedCalls()
+	// A GatePass that still carries GrantRequired is an explicit-allow
+	// uncertain command (bash under approval: allow). The tool boundary
+	// requires an exact-call grant for its own re-assessment, so attest the
+	// same raw identity here; GateAsk commands instead reach this point only
+	// after the approval surface recorded their grant.
+	for _, tc := range calls {
+		d := l.Authorize(tc.Function.Name, tc.Function.Arguments)
+		if d.Gate == pipeline.GatePass && d.GrantRequired {
+			grants = append(grants, toolcontract.CallGrant{
+				CallID: tc.ID,
+				Name:   tc.Function.Name,
+				Args:   tc.Function.Arguments,
+			})
+		}
+	}
+	turnCtx = toolcontract.WithCallGrants(turnCtx, grants)
 	toolResults := l.executeAndCollect(turnCtx, calls, messages)
 	(*step).Messages = *messages
 
