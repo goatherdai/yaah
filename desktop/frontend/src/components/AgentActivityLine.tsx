@@ -1,10 +1,16 @@
+import { IconButton, Tooltip } from "@radix-ui/themes";
 import { LoaderCircle } from "lucide-react";
 import { agentActivity } from "../lib/agent-activity";
 import { useConversation } from "../state/workbench";
 import { Icon } from "./Icon";
 
+interface AgentActivityLineProps {
+  following?: boolean;
+  onFollow?: () => void;
+}
+
 /** The TUI's reserved activity row, without its reasoning-text preview. */
-export function AgentActivityLine() {
+export function AgentActivityLine({ following = true, onFollow }: AgentActivityLineProps = {}) {
   const { conversation } = useConversation();
   const activity = agentActivity(conversation);
 
@@ -28,6 +34,20 @@ export function AgentActivityLine() {
               {activity.label}
             </span>
           </>
+        )}
+        {!following && (
+          <Tooltip content="New output is arriving below; follow it again">
+            <IconButton
+              size="1"
+              variant="soft"
+              color="gray"
+              aria-label="Jump to latest"
+              onClick={onFollow}
+              className="ml-auto rounded-full"
+            >
+              <Icon name="chevron-down" size={14} />
+            </IconButton>
+          </Tooltip>
         )}
       </div>
     </div>

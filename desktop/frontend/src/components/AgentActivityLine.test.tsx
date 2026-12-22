@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { Theme } from "@radix-ui/themes";
 import { initialConversationState } from "../lib/conversation/reducer";
 import { AgentActivityLine } from "./AgentActivityLine";
 
@@ -33,5 +34,18 @@ describe("AgentActivityLine", () => {
     expect(screen.getByTestId("agent-activity").textContent).toBe("Thinking…");
     expect(screen.getByTestId("agent-activity-content").className).toContain("max-w-4xl");
     expect(screen.getByTestId("agent-activity-content").className).toContain("mx-auto");
+  });
+
+  it("offers jump-to-latest on the row when the transcript is not following", () => {
+    useConversation.mockReturnValue({ conversation: initialConversationState, busy: false });
+    const onFollow = vi.fn();
+    render(
+      <Theme>
+        <AgentActivityLine following={false} onFollow={onFollow} />
+      </Theme>,
+    );
+    const button = screen.getByRole("button", { name: "Jump to latest" });
+    fireEvent.click(button);
+    expect(onFollow).toHaveBeenCalledTimes(1);
   });
 });

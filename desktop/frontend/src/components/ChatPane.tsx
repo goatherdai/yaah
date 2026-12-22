@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { IconButton, Select, Tooltip } from "@radix-ui/themes";
 import { ZOOM_LEVELS, zoomLevelName, type ZoomLevel } from "../lib/transcript-zoom";
 import { useActions, useConversation, useWorkbench } from "../state/workbench";
@@ -18,6 +18,9 @@ export function ChatPane() {
   // the menu is up.
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const [zoomHintOpen, setZoomHintOpen] = useState(false);
+  const [following, setFollowing] = useState(true);
+  const followRef = useRef<(() => void) | null>(null);
+  const onFollowChange = useCallback((next: boolean) => setFollowing(next), []);
 
   return (
     <main className="order-2 flex min-w-0 flex-1 flex-col bg-conversation">
@@ -113,8 +116,10 @@ export function ChatPane() {
         stopReason={conversation.stopReason}
         zoomLevel={zoomLevel}
         streaming={busy}
+        onFollowChange={onFollowChange}
+        followRef={followRef}
       />
-      <AgentActivityLine />
+      <AgentActivityLine following={following} onFollow={() => followRef.current?.()} />
       <Composer />
     </main>
   );
