@@ -47,7 +47,7 @@ export function PanelHost() {
   if (!activePanel) return null;
 
   return (
-    <aside className="order-3 flex shrink-0 border-l border-slate-800/80 bg-panel" aria-label="Workspace tools">
+    <aside className="order-3 flex shrink-0 border-l border-slate-800/80 bg-app-panel" aria-label="Workspace tools">
       <div
         role="separator"
         aria-label="Resize panel"

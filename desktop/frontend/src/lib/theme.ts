@@ -2,7 +2,7 @@ import type { ThemeInfo } from "../types/theme";
 
 // The desktop's surface tokens mirror the TUI's two-surface model:
 // --color-canvas is the surround (window chrome), --color-conversation is the
-// chat pane, and --color-surface / --color-panel are surround-derived tints
+// chat pane, and --color-app-surface / --color-app-panel are surround-derived tints
 // that keep the subtle layering of the original dark palette. They are
 // applied to :root at startup so Tailwind's bg-* utilities and the body
 // background all resolve to the selected theme's colours.
@@ -103,8 +103,8 @@ export function themeCssVars(theme: ThemeInfo): Record<string, string> {
   return {
     "--color-canvas": surround,
     "--color-conversation": conversation,
-    "--color-surface": mixHex(surround, target, 0.05),
-    "--color-panel": mixHex(surround, target, 0.1),
+    "--color-app-surface": mixHex(surround, target, 0.05),
+    "--color-app-panel": mixHex(surround, target, 0.1),
     "--color-pane-header": mixHex(surround, "#000000", theme.appearance === "light" ? 0.06 : 0.5),
     "--color-conversation-surface": mixHex(conversation, target, 0.06),
     "--color-conversation-inset": mixHex(conversation, "#000000", conversationIsLight ? 0.06 : 0.35),

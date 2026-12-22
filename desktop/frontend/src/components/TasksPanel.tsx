@@ -34,7 +34,7 @@ function priorityMark(priority?: string): string {
 export function TasksPanel({ todos }: { todos: ACPPlanEntry[] }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3" data-testid="tasks-panel">
-      <section className="rounded-xl border border-slate-800/80 bg-panel/50 p-3.5">
+      <section className="rounded-xl border border-slate-800/80 bg-app-panel/50 p-3.5">
         <h3 className="mb-3 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-muted">
           <Icon name="list-checks" size={14} className="text-status-info" />
           Tasks

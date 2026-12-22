@@ -12,8 +12,8 @@
    these tokens bridge the app's own utilities to the same palette. */
 @theme {
   --color-canvas: #080d18;
-  --color-surface: #0b1120;
-  --color-panel: #0d1424;
+  --color-app-surface: #0b1120;
+  --color-app-panel: #0d1424;
   --color-pane-header: #04060d;
   --color-conversation: #080d18;
   --color-conversation-surface: #0f172a;
@@ -122,7 +122,7 @@ button:disabled {
   }
 
   .panel-header {
-    @apply flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-slate-800/80 bg-surface/65 px-3.5 py-2;
+    @apply flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-slate-800/80 bg-app-surface/65 px-3.5 py-2;
   }
 
   .panel-title {
@@ -134,7 +134,7 @@ button:disabled {
   }
 
   .panel-action {
-    @apply rounded-md border border-slate-700/70 bg-panel/60 px-2 py-1 text-[10px] font-medium text-fg-muted transition-colors hover:bg-conversation-inset hover:text-surround-fg disabled:opacity-50;
+    @apply rounded-md border border-slate-700/70 bg-app-panel/60 px-2 py-1 text-[10px] font-medium text-fg-muted transition-colors hover:bg-conversation-inset hover:text-surround-fg disabled:opacity-50;
   }
 
   .panel-input {

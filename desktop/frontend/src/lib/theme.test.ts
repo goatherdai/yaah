@@ -32,8 +32,8 @@ describe("themeCssVars", () => {
     expect(vars["--color-canvas"]).toBe("#1f1d2e");
     expect(vars["--color-conversation"]).toBe("#191724");
     // Surface and panel are lighter than the surround in a dark theme.
-    expect(vars["--color-surface"]).not.toBe("#1f1d2e");
-    expect(vars["--color-panel"]).not.toBe("#1f1d2e");
+    expect(vars["--color-app-surface"]).not.toBe("#1f1d2e");
+    expect(vars["--color-app-panel"]).not.toBe("#1f1d2e");
     // Cards sit above the conversation; insets (code) sit below it.
     expect(vars["--color-conversation-surface"]).not.toBe(vars["--color-conversation"]);
     expect(vars["--color-conversation-inset"]).not.toBe(vars["--color-conversation"]);
@@ -93,7 +93,7 @@ describe("themeCssVars", () => {
     // The inset stays a subtle grey rather than a near-black recess.
     expect(vars["--color-conversation-inset"]).not.toBe(vars["--color-conversation"]);
     // Selection stands apart from the surface in both appearances.
-    expect(vars["--color-selection"]).not.toBe(vars["--color-surface"]);
+    expect(vars["--color-selection"]).not.toBe(vars["--color-app-surface"]);
   });
 
   it("resolves a tool's colour with the MCP fallback", () => {

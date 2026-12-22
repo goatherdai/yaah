@@ -80,7 +80,7 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
         <p className="mb-3 leading-relaxed text-fg-faint">
           Defaults used when a session starts. API keys stay under Provider credentials on the Providers page.
         </p>
-        <div className="rounded-lg border border-slate-800/80 bg-panel/60 p-3">
+        <div className="rounded-lg border border-slate-800/80 bg-app-panel/60 p-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {GENERAL_TEXT_FIELDS.map(({ field, label, placeholder }) => (
               <Field key={field} label={label}>
@@ -134,7 +134,7 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
         <p className="mb-3 leading-relaxed text-fg-faint">
           Loop limits, approvals, compaction, and optional provider/model routing for dispatched sub-agents.
         </p>
-        <div className="rounded-lg border border-slate-800/80 bg-panel/60 p-3">
+        <div className="rounded-lg border border-slate-800/80 bg-app-panel/60 p-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {AGENT_TEXT_FIELDS.map(({ field, label, placeholder }) => (
               <Field key={field} label={label}>
@@ -164,7 +164,7 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
             ))}
           </div>
         </div>
-        <div className="mt-3 rounded-lg border border-slate-800/80 bg-panel/60 p-3">
+        <div className="mt-3 rounded-lg border border-slate-800/80 bg-app-panel/60 p-3">
           <h4 className="mb-1 text-xs font-medium text-fg">Sub-agents</h4>
           <p className="mb-3 leading-relaxed text-fg-faint">
             Leave either field blank to inherit the main session&apos;s provider or model. Per-role overrides are
@@ -247,7 +247,7 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
           {form.mcpServers.map((server, index) => {
             const rowLabel = `MCP server ${index + 1}`;
             return (
-              <li key={server.key} className="rounded-lg border border-slate-800/80 bg-panel/60 p-3">
+              <li key={server.key} className="rounded-lg border border-slate-800/80 bg-app-panel/60 p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="text-[10px] font-medium text-fg-muted">{rowLabel}</span>
                   <Button

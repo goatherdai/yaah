@@ -67,7 +67,7 @@ export function WorkspaceSidebar() {
 
   return (
     <aside
-      className="order-1 flex shrink-0 flex-row border-r border-slate-800/80 bg-panel"
+      className="order-1 flex shrink-0 flex-row border-r border-slate-800/80 bg-app-panel"
       style={{ width: `${sidebarWidth}px` }}
     >
       <div className="flex h-full min-w-0 flex-1 flex-col">

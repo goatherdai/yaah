@@ -91,7 +91,7 @@ export function Composer() {
   };
 
   return (
-    <div className="shrink-0 border-t border-slate-800/80 bg-surface/80 px-4 py-3">
+    <div className="shrink-0 border-t border-slate-800/80 bg-app-surface/80 px-4 py-3">
       <div className="relative mx-auto w-full max-w-4xl">
         {suggestions.length > 0 && (
           <div
