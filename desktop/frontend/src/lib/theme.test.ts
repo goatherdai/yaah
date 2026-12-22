@@ -50,6 +50,11 @@ describe("themeCssVars", () => {
     expect(vars["--color-conversation"]).toBe("#1f1d2e");
   });
 
+  it("tints selection with the theme accent", () => {
+    // rose-pine headingHex #c4a7e7 mixed into surround #1f1d2e at 35%.
+    expect(themeCssVars(rosePine)["--color-selection"]).toBe("#594d6f");
+  });
+
   it("publishes the markdown colours for the themed answer register", () => {
     const vars = themeCssVars(rosePine);
     expect(vars["--md-heading-1"]).toBe("#ebbcba");

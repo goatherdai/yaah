@@ -100,6 +100,10 @@ export function themeCssVars(theme: ThemeInfo): Record<string, string> {
   const lightFg = "#1e293b";
   const lightMuted = "#475569";
   const md = theme.markdown;
+  // Selection is tinted with the theme's heading colour — the same source the
+  // Radix accent scale is picked from — so list selections read as the theme's
+  // primary colour instead of a neutral grey.
+  const accent = hexToRgb(theme.headingHex) ? theme.headingHex : "#8e4ec6";
   return {
     "--color-canvas": surround,
     "--color-conversation": conversation,
@@ -108,7 +112,7 @@ export function themeCssVars(theme: ThemeInfo): Record<string, string> {
     "--color-pane-header": mixHex(surround, "#000000", theme.appearance === "light" ? 0.06 : 0.5),
     "--color-conversation-surface": mixHex(conversation, target, 0.06),
     "--color-conversation-inset": mixHex(conversation, "#000000", conversationIsLight ? 0.06 : 0.35),
-    "--color-selection": mixHex(surround, theme.appearance === "light" ? "#000000" : "#ffffff", 0.16),
+    "--color-selection": mixHex(surround, accent, theme.appearance === "light" ? 0.14 : 0.35),
     "--color-conversation-fg": theme.conversationFgHex || (conversationIsLight ? lightFg : "#e2e8f0"),
     "--color-surround-fg": theme.surroundFgHex || (theme.appearance === "light" ? lightFg : "#e2e8f0"),
     "--color-fg-muted": theme.secondaryHex || (conversationIsLight ? lightMuted : "#94a3b8"),
