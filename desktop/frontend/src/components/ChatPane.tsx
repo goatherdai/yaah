@@ -78,12 +78,6 @@ export function ChatPane() {
           </Select.Root>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {busy && (
-            <span
-              className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-sky-400"
-              aria-label="Turn in progress"
-            />
-          )}
           <Tooltip content={activePanel ? "Close workspace tools" : "Open session info and workspace tools"}>
             <IconButton
               size="2"
