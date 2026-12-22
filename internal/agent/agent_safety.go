@@ -111,15 +111,25 @@ func (l *Loop) dangerousCall(name, args string) bool {
 // y/N answer (review: stdin-steal on protocol streams). Heads-off
 // approval is therefore denied.
 func (l *Loop) approveTool(name, args string) bool {
-	abbr := abbreviateArgs(args, 120)
+	return l.approveToolText(name, abbreviateArgs(args, 120))
+}
+
+// approveToolExact is the human-only command-consent path. It never abbreviates
+// the payload: the caller may add display-only stored state for restart, while
+// the execution grant remains bound to the original raw call.
+func (l *Loop) approveToolExact(name, args string) bool {
+	return l.approveToolText(name, args)
+}
+
+func (l *Loop) approveToolText(name, displayArgs string) bool {
 	if l.ApproveFn != nil {
-		return l.ApproveFn(name, abbr)
+		return l.ApproveFn(name, displayArgs)
 	}
 	if fi, err := os.Stdin.Stat(); err != nil || (fi.Mode()&os.ModeCharDevice) == 0 {
-		fmt.Fprintf(os.Stderr, "\n  ⚠ Denying %s(%s): approval required but stdin is not interactive\n", name, abbr)
+		fmt.Fprintf(os.Stderr, "\n  ⚠ Denying %s(%s): approval required but stdin is not interactive\n", name, displayArgs)
 		return false
 	}
-	fmt.Fprintf(os.Stderr, "\n  ⚠ Approve %s(%s)? [y/N]: ", name, abbr)
+	fmt.Fprintf(os.Stderr, "\n  ⚠ Approve %s(%s)? [y/N]: ", name, displayArgs)
 	os.Stderr.Sync()
 
 	scanner := bufio.NewScanner(os.Stdin)

@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // statusCoder is implemented by structured provider errors (notably
@@ -15,6 +17,13 @@ import (
 type statusCoder interface {
 	HTTPStatus() int
 	ProviderCode() string
+}
+
+// retryAfterer is implemented by structured provider errors that carry
+// the raw Retry-After response header (providers.APIError). Defined
+// consumer-side to keep this package dependency-free, like statusCoder.
+type retryAfterer interface {
+	RetryAfterHeader() string
 }
 
 func statusCodeFrom(err error) int {
@@ -168,6 +177,23 @@ func Classify(err error, meta ErrorMeta) ClassifiedError {
 			c.Message = "billing exhausted (403 variant) — rotate"
 			return c
 		}
+		// A policy refusal is about the request, not the credential's health:
+		// some gateways surface content/provider-policy refusals as 403. These
+		// must stay health-neutral rather than hard-tripping as auth.
+		if matchAny(msg, providerPolicyPatterns) {
+			c.Reason = ReasonProviderPolicyBlocked
+			c.Retryable = false
+			c.ShouldAbort = true
+			c.Message = "provider policy blocked — abort"
+			return c
+		}
+		if matchAny(msg, contentPolicyPatterns) {
+			c.Reason = ReasonContentPolicyBlocked
+			c.Retryable = false
+			c.ShouldAbort = true
+			c.Message = "content policy blocked — do not retry unchanged"
+			return c
+		}
 		// Same fail-fast rationale as 401: access denied for this
 		// credential is not a transient condition.
 		c.Reason = ReasonAuth
@@ -181,17 +207,36 @@ func Classify(err error, meta ErrorMeta) ClassifiedError {
 			c.Reason = ReasonRateLimit
 			c.ShouldRotateCred = true
 			c.Message = "transient usage limit — backoff then rotate"
-			return c
+			return withRetryAfter(c, err)
 		}
 		c.Reason = ReasonBilling
 		c.ShouldRotateCred = true
 		c.Message = "billing exhausted — rotate provider"
 		return c
 	case http.StatusTooManyRequests: // 429
+		// Body inspection (yaah-mwfn.4): a 429 is not one condition.
+		// Explicit balance/billing/credit exhaustion markers mean
+		// replaying this key cannot succeed this window — rotate now, no
+		// backoff, and do not retry (the fail-fast philosophy 401/403
+		// already follow in yaah-gkll.1; the source rewrites such a 429
+		// to 402 for the same effect). Transient rate-limit phrasing
+		// (rpm/tpm, "rate limit", "too many requests", concurrency
+		// windows) explicitly excludes exhaustion, so Google-style
+		// "quota exceeded" that is really a rate limit stays a rate
+		// limit; a bare 429 with neither signal also stays a rate limit.
+		// This reverses the classifier's original 429-always-rate-limit
+		// pin (57b0a53e) by owner decision on yaah-mwfn.4.
+		if matchAny(msg, billingPatterns) && !hasTransientSignal(msg) && !matchAny(msg, rateLimitPatterns) {
+			c.Reason = ReasonBilling
+			c.ShouldRotateCred = true
+			c.Retryable = false
+			c.Message = "quota exhausted (429) — rotate now, no retry"
+			return c
+		}
 		c.Reason = ReasonRateLimit
 		c.ShouldRotateCred = true
 		c.Message = "rate limited — backoff then rotate"
-		return c
+		return withRetryAfter(c, err)
 	case http.StatusRequestEntityTooLarge: // 413
 		c.Reason = ReasonPayloadTooLarge
 		c.ShouldCompress = true
@@ -337,7 +382,7 @@ func Classify(err error, meta ErrorMeta) ClassifiedError {
 		c.Reason = ReasonRateLimit
 		c.ShouldRotateCred = true
 		c.Message = "rate limited — backoff then rotate"
-		return c
+		return withRetryAfter(c, err)
 	}
 	if matchAny(msg, authPatterns) {
 		c.Reason = ReasonAuth
@@ -436,6 +481,60 @@ func hasUsageLimit(msg string) bool {
 // hasTransientSignal returns true if message contains a transient signal.
 func hasTransientSignal(msg string) bool {
 	return matchAny(msg, usageLimitTransientSignals)
+}
+
+// maxRetryAfterWait caps how long the ladder honors a provider's
+// Retry-After: long enough for per-minute rate windows, bounded so an
+// absurd header cannot stall a run for hours. webfetch keeps its own
+// tighter bound for fetch retries — same header, different policy.
+const maxRetryAfterWait = 60 * time.Second
+
+// parseRetryAfter interprets a Retry-After header value as delay-seconds
+// or an HTTP-date, returned as a duration from now clamped to
+// maxRetryAfterWait. ok=false means absent or unparseable.
+func parseRetryAfter(v string, now time.Time) (time.Duration, bool) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return 0, false
+	}
+	if secs, err := strconv.Atoi(v); err == nil {
+		if secs < 0 {
+			return 0, false
+		}
+		// Clamp before multiplying so a huge seconds value cannot
+		// overflow time.Duration and wrap negative.
+		if int64(secs) > int64(maxRetryAfterWait/time.Second) {
+			return maxRetryAfterWait, true
+		}
+		return time.Duration(secs) * time.Second, true
+	}
+	if date, err := http.ParseTime(v); err == nil {
+		if d := date.Sub(now); d > 0 {
+			if d > maxRetryAfterWait {
+				return maxRetryAfterWait, true
+			}
+			return d, true
+		}
+		return 0, true
+	}
+	return 0, false
+}
+
+// withRetryAfter parses the error's Retry-After header, when the error
+// carries one and the classification is a rate limit, into the result so
+// the retry ladder honors the provider's own wait (yaah-mwfn.4).
+func withRetryAfter(c ClassifiedError, err error) ClassifiedError {
+	if c.Reason != ReasonRateLimit {
+		return c
+	}
+	var ra retryAfterer
+	if !errors.As(err, &ra) {
+		return c
+	}
+	if d, ok := parseRetryAfter(ra.RetryAfterHeader(), time.Now()); ok {
+		c.RetryAfter = d
+	}
+	return c
 }
 
 // ── Pattern catalogs (derived from hermes-agent error_classifier.py) ─────

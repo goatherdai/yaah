@@ -275,7 +275,7 @@ export function nextProviderModelKey(models: ProviderModelDraft[]): string {
 // Permission drafts
 
 function isPermissionEffect(value: string): value is ConfigEditorPermissionEffect {
-  return value === "allow" || value === "deny" || value === "ask";
+  return value === "allow" || value === "allow_prefix" || value === "deny" || value === "ask";
 }
 
 function normalizeEffect(value: unknown): ConfigEditorPermissionEffect {
@@ -577,7 +577,11 @@ export function validateConfigForm(form: ConfigEditorForm): string | null {
     const tool = rule.tool.trim();
     if (!tool) return `${label} needs a tool.`;
     if (!isPermissionEffect(rule.effect)) {
-      return `${label} effect must be allow, deny, or ask.`;
+      return `${label} effect must be allow, allow_prefix, deny, or ask.`;
+    }
+    if (rule.effect === "allow_prefix") {
+      if (tool !== "bash") return `${label} allow_prefix is supported only for bash.`;
+      if (!rule.resource.trim()) return `${label} needs a command prefix for allow_prefix.`;
     }
     const key = `${tool}\0${rule.resource.trim()}`;
     if (permissionRules.has(key)) return `${label} duplicates an earlier tool/resource rule.`;

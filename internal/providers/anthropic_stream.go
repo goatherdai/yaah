@@ -35,7 +35,16 @@ func (c *AnthropicClient) SendStream(ctx context.Context, req types.ChatRequest)
 		return chunks, errs
 	}
 
+	release, err := acquireInflight(ctx, c.Inflight, c.baseURL, c.apiKey, c.MaxInflight)
+	if err != nil {
+		errs <- err
+		close(chunks)
+		close(errs)
+		return chunks, errs
+	}
+
 	go func() {
+		defer release()
 		defer close(chunks)
 		defer close(errs)
 

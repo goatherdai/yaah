@@ -7,6 +7,7 @@ package providers
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/textclip"
@@ -28,6 +29,12 @@ type APIError struct {
 	// Detail carries request-context appended after the body (message
 	// counts, roles, model) so diagnostics stay in one place.
 	Detail string
+
+	// RetryAfter is the raw Retry-After response header value, when the
+	// provider sent one (common on 429/503). errorclassify parses it into
+	// ClassifiedError.RetryAfter so the retry ladder can honor the
+	// provider's own wait instead of guessing with exponential backoff.
+	RetryAfter string
 }
 
 // Error renders the same "provider returned NNN: ..." format the code
@@ -51,6 +58,16 @@ func (e *APIError) HTTPStatus() int { return e.StatusCode }
 // ProviderCode returns the machine-readable provider error code
 // (errorclassify's statusCoder interface).
 func (e *APIError) ProviderCode() string { return e.Code }
+
+// RetryAfterHeader returns the raw Retry-After header value
+// (errorclassify's retryAfterer interface).
+func (e *APIError) RetryAfterHeader() string { return e.RetryAfter }
+
+// withRetryAfter captures the Retry-After response header, when present.
+func (e *APIError) withRetryAfter(h http.Header) *APIError {
+	e.RetryAfter = h.Get("Retry-After")
+	return e
+}
 
 // newAPIError builds an *APIError from a non-2xx response body. It
 // extracts the standard {"error": {"code"/"type", "message"}} shape

@@ -138,6 +138,7 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 		Cfg:                   cfg,
 		Provider:              provider,
 		ProviderName:          providerName,
+		Breaker:               providerBreaker(),
 		ModelName:             modelName,
 		SystemPrompt:          buildSubAgentBasePrompt(ws.cwd, db),
 		DB:                    db,

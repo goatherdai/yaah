@@ -9,6 +9,7 @@ import (
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/jsonrpc"
 	"github.com/goatherdai/yaah/internal/permissions"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 )
 
 // clientResponse is the routed outcome of one server-initiated request.
@@ -107,6 +108,7 @@ func (s *Server) requestPermission(
 	// from an unsandboxed external agent, and the reverse grant must
 	// not leak back onto yaah's own tools.
 	external := callID == control.ExternalAgentAskCallID
+	humanOnly := toolcontract.HumanOnlyFromContext(runCtx)
 	s.mu.Lock()
 	st := s.sessions[sessionID]
 	var remembered string
@@ -116,9 +118,11 @@ func (s *Server) requestPermission(
 		// without ever reaching the ask. The carve-out holds here too
 		// (yaah-x6vi.7): a credential-shaped target is never lifted from
 		// the memory.
-		if st.permAllow[name] && !permissions.SensitiveCall(name, args) {
+		if !humanOnly && st.permAllow[name] && !permissions.SensitiveCall(name, args) {
 			remembered = PermAllowAlways
 		} else if st.permDeny[name] {
+			// A remembered denial remains effective for a human-only call;
+			// only the allow side is disabled.
 			remembered = PermRejectAlways
 		}
 	}
@@ -142,12 +146,18 @@ func (s *Server) requestPermission(
 	toolCallID := callID
 	announced := callID != "" && !external
 	options := permissionOptions(name)
-	if external {
+	if external || humanOnly {
 		// No persistent choice is offered for a tool yaah cannot see or
-		// sandbox: the decision menu is allow-once/reject-once only.
+		// sandbox, or for command consent that requires a human or includes
+		// hidden stored state: the menu is allow-once/reject-once only.
 		options = permissionOptionsOnce()
 	}
 	title := permissionTitle(name, args)
+	if humanOnly && args != "" {
+		// The grant covers these exact raw bytes; do not truncate the consent
+		// text and leave an unseen command suffix outside the prompt.
+		title = name + ": " + args
+	}
 	if title == "" {
 		title = name
 	}
@@ -264,6 +274,12 @@ func (s *Server) requestPermission(
 			s.logf("permission: external ask answered allow-always; treated as allow-once (never remembered)")
 			return true
 		}
+		if humanOnly {
+			// Even an unoffered persistent option grants only this request.
+			// Neither session memory nor the project store may retain it.
+			s.logf("permission: human-only ask answered allow-always; treated as allow-once (never remembered or persisted)")
+			return true
+		}
 		// A credential-shaped target downgrades to allow-once
 		// (yaah-x6vi.7, the kilocode protected-path downgrade): neither
 		// the session's tool-keyed memory nor the project store records
@@ -295,12 +311,14 @@ func (s *Server) requestPermission(
 		deny("rejected by user")
 		return false
 	case "reject-always":
-		// An external ask never records a persistent rejection either:
+		// External and human-only asks never record a persistent rejection:
 		// the deny is for the one request, and the next one re-asks.
-		if !external {
+		if !external && !humanOnly {
 			s.rememberPermission(sessionID, name, PermRejectAlways)
+			deny("always rejected for this session")
+			return false
 		}
-		deny("always rejected for this session")
+		deny("rejected by user")
 		return false
 	default:
 		deny("unknown option " + out.Outcome.OptionID)

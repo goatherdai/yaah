@@ -14,6 +14,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/observability"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -171,8 +172,15 @@ func (l *Loop) toPipelineConfig() pipeline.PipelineConfig {
 		FollowUpIngested:  l.publishFollowUpIngested,
 		ApprovalAuthorize: l.Authorize,
 		ApprovalApprove: func(ctx context.Context, callID, name, args string) bool {
+			humanOnly := toolcontract.HumanOnlyFromContext(ctx)
 			if l.ApproveCallFn != nil {
+				if humanOnly {
+					return l.ApproveCallFn(ctx, callID, name, args)
+				}
 				return l.ApproveCallFn(ctx, callID, name, abbreviateArgs(args, 120))
+			}
+			if humanOnly {
+				return l.approveToolExact(name, args)
 			}
 			return l.approveTool(name, args)
 		},

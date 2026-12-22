@@ -88,3 +88,13 @@ func (p *InstrumentedProvider) OutputTokenCeiling(req types.ChatRequest) int {
 	}
 	return 0
 }
+
+// CredentialKey forwards the provider's safe health identity. Without this,
+// enabling OTel would hide the fingerprint and split one credential's breaker
+// state between wrapped and unwrapped clients.
+func (p *InstrumentedProvider) CredentialKey() string {
+	if inner, ok := p.Inner.(interface{ CredentialKey() string }); ok {
+		return inner.CredentialKey()
+	}
+	return ""
+}

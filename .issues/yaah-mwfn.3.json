@@ -1,0 +1,32 @@
+{
+  "id": "yaah-mwfn.3",
+  "title": "hardening P1a: per-provider in-flight semaphore (review-panel 429 fan-out fix)",
+  "description": "Design notes section 1.2 - the direct answer to the review-panel 429 [1302] fan-out (five sub-agents on one zai key). Verified missing: no semaphore / in-flight cap anywhere in internal/agent/llm or internal/providers.\n\nDesign: semaphore keyed by provider id + credential/key id, shared across clients (sub-agents included); acquire before issuing a request, block or queue at the cap with ctx cancellation, release on completion (stream close or error). Cap configurable per role - the review panel can use a lower cap than the main session. Single choke point: every call path funnels through one acquire/release so no path bypasses the accounting.",
+  "status": "closed",
+  "priority": 1,
+  "issue_type": "task",
+  "assignee": "greg",
+  "created_at": "2026-12-21T17:26:14.032426445Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-21T18:46:16.880281781Z",
+  "started_at": "2026-12-21T17:26:15.142923188Z",
+  "closed_at": "2026-12-21T18:46:16.880281781Z",
+  "close_reason": "Implemented in 79c3b6ab: credential-fingerprinted, context-aware in-flight caps across OpenAI-compatible and Anthropic clients, config wiring, stream heartbeat coverage, documentation, and focused/race/full-suite verification.",
+  "labels": ["hardening","provider"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-21T17:26:14.032426445Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-mwfn",
+      "type": "parent"
+    }
+  ],
+  "comments": [
+    {
+      "id": "ddd7858c-035a-428e-ad3d-e8bb042341ad",
+      "author": "greg",
+      "text": "Implemented on vibe/agent-hardening (worktree ~/.vibe/worktrees/yaah-cc33b217b642/agent-hardening); code uncommitted pending review.\n\nDesign decisions (deliberate deviations from the issue text):\n- Enforcement lives in the concrete provider clients (OpenAIClient.Send/SendStream, AnthropicClient.Send/SendStream) — the only choke point covering llm.Client.Call, compaction's direct provider.Send (context_manager.go:508/998/1104), the headless decider, and workflows. Enforcing inside llm.Client.Call would miss compaction traffic.\n- The cap keys on the credential fingerprint (sha256 of base_url + api_key), not the client instance or provider name: yaah mints a fresh client per dispatch, and the provider-side limit (ZAI 429 [1302]) applies to the key. The same key under two provider names aggregates; different keys are independent. The raw key is never logged — only a clamped 12-char digest prefix at debug level when a request actually waited.\n- Default is 0 = uncapped (opt-in via provider config max_inflight): no silent behavior change for existing configs. To fix the review-panel 429, set max_inflight at or under the key's concurrency limit on the shared provider (docs/configuration.md has the zai example).\n- Per-role caps deferred: the panel fan-out is already bounded by agents.subagent.max_concurrency (review_panel.go's own sem); a per-role in-flight override can ride later if needed.\n- A queued request waits on its ctx (cancel returns context.Canceled; the retry ladder's backoff select returns ctx.Err() immediately, so a canceled wait is never replayed). Streams hold the slot until the stream goroutine exits — completion, HTTP error, or ctx cancel.\n- Also moved runStream's wait-heartbeat to start before SendStream (internal/agent/llm/stream.go) so a queued stream wait stays covered by the sub-agent liveness heartbeat — the yaah-1ep silent-wait class the cap would otherwise open.\n\nFiles: internal/providers/inflight.go (new: InflightRegistry, credential fingerprint, ctx-aware acquire, idempotent release); providers.go / stream.go / anthropic.go / anthropic_stream.go (MaxInflight + Inflight fields, acquire/release at the four request entry points); internal/config/load.go (Provider.MaxInflight, yaml max_inflight, Resolve copy); cmd/yaah/provider_resolve.go (wire config into both constructors); docs/configuration.md (table row + zai example).\n\nVerification: 15 new tests — registry unit (uncapped, blocks-at-limit, cancel-while-queued, per-credential isolation, idempotent release); integration through the public Send/SendStream against httptest servers (cap serializes, uncapped control overlaps so the test is not vacuous, same credential aggregates across client instances, different credentials independent, stream slot released on completion / HTTP error / ctx cancel, queued SendStream waits for the slot); Anthropic Send cap; config YAML parse + Resolve preservation. gofmt clean, go vet clean, staticcheck v0.8.2 clean, go test -race clean on the new tests, full go test ./... exit 0 (105 packages, no FAIL). One bug caught by the re-run and fixed: the debug log sliced key[:12], which panicked on short synthetic test keys — now clamped.",
+      "created_at": "2026-12-21T17:43:09.497951665Z"
+    }
+  ]
+}

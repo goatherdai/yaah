@@ -666,7 +666,7 @@ description: edits docs
 tools: [read, edit, bash]
 permissions:
   edit: { "*": deny, "*.md": allow }
-  bash: { "git push*": ask, "git status*": allow }
+  bash: { "git push*": ask, "git status*": allow, "git diff": allow_prefix }
   webfetch: deny
 ---
 body
@@ -675,8 +675,8 @@ body
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	if len(fm.Permissions) != 5 {
-		t.Fatalf("parsed %d rules, want 5: %+v", len(fm.Permissions), fm.Permissions)
+	if len(fm.Permissions) != 6 {
+		t.Fatalf("parsed %d rules, want 6: %+v", len(fm.Permissions), fm.Permissions)
 	}
 	if fm.Permissions[0].Resource != "*" || fm.Permissions[0].Effect != "deny" {
 		t.Fatalf("first rule = %+v, want the * deny (source order)", fm.Permissions[0])
@@ -717,6 +717,13 @@ body
 		bad := "---\nname: bad\npermissions:\n  edit: { \"*.md\": allo }\n---\nbody\n"
 		if _, _, err := Parse(bad); err == nil {
 			t.Error("unknown effect must fail the parse, not default")
+		}
+	})
+
+	t.Run("allow_prefix outside bash fails the parse", func(t *testing.T) {
+		bad := "---\nname: bad\npermissions:\n  edit: { \"*\": allow_prefix }\n---\nbody\n"
+		if _, _, err := Parse(bad); err == nil {
+			t.Error("allow_prefix outside bash must fail the parse")
 		}
 	})
 }

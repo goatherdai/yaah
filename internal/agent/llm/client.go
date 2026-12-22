@@ -11,6 +11,7 @@ import (
 
 	agentctx "github.com/goatherdai/yaah/internal/agent/context"
 	"github.com/goatherdai/yaah/internal/agent/errorclassify"
+	"github.com/goatherdai/yaah/internal/providerhealth"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -18,6 +19,11 @@ import (
 type Client struct {
 	Provider         Provider
 	FallbackProvider Provider
+
+	// Breaker is the shared per-credential health registry. Nil disables
+	// health accounting for directly-constructed clients and tests; the
+	// composition root injects the process-wide registry into production loops.
+	Breaker *providerhealth.Registry
 
 	// swappedFromPrimary records that a fallback swap happened in ANY
 	// earlier Call. Unlike the per-Call swap guard, this persists across
@@ -227,6 +233,30 @@ func (c *Client) Call(ctx context.Context, req types.ChatRequest) (CallResult, e
 	}
 
 	for attempt := 0; attempt <= c.MaxRetries; attempt++ {
+		// Re-evaluate health on every attempt: a fallback swap changes the
+		// credential that will serve this request, and a cooldown may elapse
+		// while an earlier attempt is backing off (yaah-mwfn.5).
+		healthKey := breakerKey(c.Provider, c.ProviderName)
+		healthPermit, healthAllowed := c.admitBreaker(healthKey)
+		if !healthAllowed {
+			if c.FallbackProvider != nil && !providerSwapped {
+				slog.Debug("llm breaker: provider open; swapping to fallback",
+					"provider", c.ProviderName, "fallback", c.FallbackProviderName)
+				c.swapToFallback(&req)
+				providerSwapped = true
+				c.swappedFromPrimary = true
+				attempt--
+				continue
+			}
+			// Never return an empty ordering: with no eligible alternative,
+			// one more attempt is preferable to stalling the engine. Force
+			// supplies a permit unless an active half-open probe already owns
+			// the health decision; that probe must not be overwritten.
+			slog.Debug("llm breaker: no eligible provider; admitting one attempt",
+				"provider", c.ProviderName)
+			healthPermit = c.forceBreaker(healthKey)
+		}
+
 		// Per-attempt liveness ping marks the attempt boundary; the wait
 		// ticker (startWaitHeartbeat) covers the long silent windows
 		// within an attempt (yaah-1ep).
@@ -281,6 +311,22 @@ func (c *Client) Call(ctx context.Context, req types.ChatRequest) (CallResult, e
 		}
 
 		if err == nil {
+			// An HTTP-successful refusal is still neutral health evidence: it
+			// must not reset a transient streak or clear a half-open breaker.
+			// It does fail over for this call when an alternative exists; with
+			// no fallback the historical refusal response is returned unchanged.
+			if result.Message.Refusal != "" {
+				c.recordBreakerNeutral(healthPermit)
+				if c.FallbackProvider != nil && !providerSwapped {
+					c.swapToFallback(&req)
+					providerSwapped = true
+					c.swappedFromPrimary = true
+					attempt--
+					continue
+				}
+			} else {
+				c.recordBreakerSuccess(ctx, healthPermit)
+			}
 			return attach(result), nil
 		}
 
@@ -301,6 +347,10 @@ func (c *Client) Call(ctx context.Context, req types.ChatRequest) (CallResult, e
 		}
 		classified := errorclassify.Classify(err, meta)
 		lastClassified = classified
+		// The classified retry ladder is the single health writer. Record
+		// against the provider that served this attempt, before any fallback
+		// swap changes c.Provider and c.ProviderName.
+		c.recordBreakerFailure(ctx, healthPermit, err, classified)
 
 		// A repeated-token loop is deterministic, not a flake: the same model
 		// handed the same prompt runs the same loop, so an unchanged replay
@@ -408,6 +458,18 @@ func (c *Client) Call(ctx context.Context, req types.ChatRequest) (CallResult, e
 				attempt--
 				continue
 			}
+		}
+
+		// Content-policy refusals fail over for the current call but were
+		// recorded as neutral above: the request, not the provider's health,
+		// caused the refusal (yaah-mwfn.5). With no fallback the existing
+		// ShouldAbort path below still surfaces the refusal diagnosis.
+		if classified.Reason == errorclassify.ReasonContentPolicyBlocked && c.FallbackProvider != nil && !providerSwapped {
+			c.swapToFallback(&req)
+			providerSwapped = true
+			c.swappedFromPrimary = true
+			attempt--
+			continue
 		}
 
 		switch {
@@ -523,6 +585,13 @@ func (c *Client) Call(ctx context.Context, req types.ChatRequest) (CallResult, e
 				backoff = time.Second
 			}
 			backoff *= time.Duration(1 << attempt)
+			// Honor the provider's Retry-After when it asks for longer
+			// than the exponential step: a per-minute rate window cannot
+			// be waited out with a one-second step, and replaying inside
+			// the window only burns quota (yaah-mwfn.4).
+			if classified.RetryAfter > backoff {
+				backoff = classified.RetryAfter
+			}
 			stopHB := c.startWaitHeartbeat(ctx)
 			select {
 			case <-time.After(backoff):

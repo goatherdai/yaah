@@ -8,6 +8,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -22,7 +23,12 @@ func (l *Loop) executeAndCollect(ctx context.Context, calls []types.ToolCall, me
 
 	for i, tc := range calls {
 		d := l.newDispatch(i, tc)
-		go d.run(ctx, execResults)
+		callCtx := ctx
+		if grant, ok := toolcontract.CallGrantFor(ctx, tc.ID, tc.Function.Name, tc.Function.Arguments); ok {
+			grant.CallID = d.executionCallID()
+			callCtx = toolcontract.WithApprovedCall(callCtx, grant)
+		}
+		go d.run(callCtx, execResults)
 	}
 
 	for range len(calls) {

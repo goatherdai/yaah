@@ -17,6 +17,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/memory"
+	"github.com/goatherdai/yaah/internal/providerhealth"
 	"github.com/goatherdai/yaah/internal/tools"
 )
 
@@ -34,7 +35,9 @@ type StandaloneOpts struct {
 	// session resolves from the same configuration. Required.
 	Provider     agent.Provider
 	ProviderName string
-	ModelName    string
+	// Breaker is shared with every dispatch in the standalone runner.
+	Breaker   *providerhealth.Registry
+	ModelName string
 
 	// SystemPrompt is the base prompt every dispatched sub-agent starts
 	// from. The composition root assembles it (the session wiring and the
@@ -106,6 +109,7 @@ func NewStandaloneTaskRunner(opts StandaloneOpts) (tools.TaskRunner, error) {
 	return makeTaskRunner(taskRunnerOpts{
 		provider:              opts.Provider,
 		providerName:          opts.ProviderName,
+		breaker:               opts.Breaker,
 		systemPrompt:          opts.SystemPrompt,
 		modelName:             opts.ModelName,
 		db:                    opts.DB,

@@ -1125,7 +1125,7 @@ test("edits provider model thinking and reorders permission rules with shared sa
       ],
       permissions: [
         { tool: "bash", resource: "git push*", effect: "ask" },
-        { tool: "bash", resource: "git status*", effect: "allow" },
+        { tool: "bash", resource: "git status", effect: "allow_prefix" },
         { tool: "edit", resource: "*.md", effect: "allow" },
         { tool: "webfetch", effect: "deny" },
       ],
@@ -1154,7 +1154,8 @@ test("edits provider model thinking and reorders permission rules with shared sa
   await expect(dialog.getByText(/last matching rule for a tool wins/)).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Move permission rule 3 up" })).toBeDisabled();
   await dialog.getByRole("button", { name: "Move permission rule 2 up" }).click();
-  await expect(dialog.getByLabel("Permission rule 1 resource glob")).toHaveValue("git status*");
+  await expect(dialog.getByLabel("Permission rule 1 resource prefix")).toHaveValue("git status");
+  await expect(dialog.getByLabel("Permission rule 1 effect")).toHaveValue("allow_prefix");
   await expect(dialog.getByLabel("Permission rule 2 resource glob")).toHaveValue("git push*");
   await dialog.getByRole("button", { name: "Add permission rule" }).click();
   await dialog.getByLabel("Permission rule 5 tool").fill("rm");
@@ -1178,7 +1179,7 @@ test("edits provider model thinking and reorders permission rules with shared sa
     { name: "custom", models: [{ name: "custom-model", thinking: true }] },
   ]);
   expect(input.permissions).toEqual([
-    { tool: "bash", resource: "git status*", effect: "allow" },
+    { tool: "bash", resource: "git status", effect: "allow_prefix" },
     { tool: "bash", resource: "git push*", effect: "ask" },
     { tool: "edit", resource: "*.md", effect: "allow" },
     { tool: "webfetch", effect: "deny" },

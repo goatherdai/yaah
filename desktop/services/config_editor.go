@@ -518,8 +518,15 @@ func validateConfigEditorInput(input ConfigEditorInput, currentProviders map[str
 			}
 			switch rule.Effect {
 			case "allow", "deny", "ask":
+			case "allow_prefix":
+				if rule.Tool != "bash" {
+					return fmt.Errorf("permissions[%d].effect allow_prefix is supported only for bash", i)
+				}
+				if strings.TrimSpace(rule.Resource) == "" {
+					return fmt.Errorf("permissions[%d].resource is required for allow_prefix", i)
+				}
 			default:
-				return fmt.Errorf("permissions[%d].effect %q is invalid (must be allow, deny, or ask)", i, rule.Effect)
+				return fmt.Errorf("permissions[%d].effect %q is invalid (must be allow, allow_prefix, deny, or ask)", i, rule.Effect)
 			}
 			key := rule.Tool + "\x00" + rule.Resource
 			if seenRules[key] {

@@ -40,6 +40,7 @@ import (
 	"github.com/goatherdai/yaah/internal/dispatch"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/memory"
+	"github.com/goatherdai/yaah/internal/providerhealth"
 	"github.com/goatherdai/yaah/internal/tools"
 )
 
@@ -47,8 +48,10 @@ import (
 // 20-parameter constructor: new sub-agent knobs no longer grow the
 // signature, and call sites read as keyed literals (finding C3).
 type DelegateToolOpts struct {
-	Provider         agent.Provider
-	ProviderName     string
+	Provider     agent.Provider
+	ProviderName string
+	// Breaker is shared with the parent loop and every sibling dispatch.
+	Breaker          *providerhealth.Registry
 	SystemPrompt     string
 	ModelName        string
 	DB               *memory.DB
@@ -259,6 +262,7 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 	runnerFn := makeTaskRunner(taskRunnerOpts{
 		provider:              opts.Provider,
 		providerName:          opts.ProviderName,
+		breaker:               opts.Breaker,
 		systemPrompt:          opts.SystemPrompt,
 		modelName:             opts.ModelName,
 		db:                    opts.DB,

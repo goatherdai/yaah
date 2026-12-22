@@ -47,6 +47,17 @@ type AnthropicClient struct {
 	// ...), which bill thinking tokens against max_tokens.
 	DefaultMaxTokens int
 
+	// MaxInflight caps concurrent in-flight requests per credential (base
+	// URL + API key) across every client instance in the process, so a
+	// sub-agent fan-out on one key cannot exceed the provider's
+	// concurrency limit. Zero (the default) leaves requests uncapped.
+	// Set from config `max_inflight` in newAnthropicProvider.
+	MaxInflight int
+
+	// Inflight is the registry the cap is enforced against; nil uses the
+	// process-wide default. Tests inject an isolated registry.
+	Inflight *InflightRegistry
+
 	// ReasoningReplay selects how assistant reasoning is replayed:
 	//
 	//   - "auto" (the default) re-sends signed thinking verbatim and
@@ -255,6 +266,12 @@ func NewAnthropicClient(baseURL, apiKey string, timeoutSeconds int) *AnthropicCl
 	}
 }
 
+// CredentialKey returns the safe fingerprint used by process-wide provider
+// health and in-flight accounting. It never returns the raw API key.
+func (c *AnthropicClient) CredentialKey() string {
+	return inflightKey(c.baseURL, c.apiKey)
+}
+
 // anthropicRequestTimeout maps yaah's HTTP timeout to an explicit SDK
 // request timeout. A non-positive configured timeout means "no timeout";
 // the SDK treats an unset (zero) RequestTimeout as "apply the default
@@ -291,6 +308,12 @@ func (c *AnthropicClient) Send(ctx context.Context, req types.ChatRequest) (*typ
 	if err := anthropicPartsError(req.Messages); err != nil {
 		return nil, err
 	}
+	release, err := acquireInflight(ctx, c.Inflight, c.baseURL, c.apiKey, c.MaxInflight)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
 	mode := c.replayMode()
 	msg, err := c.client.Messages.New(ctx, c.lowerWithMode(req, mode), c.requestOpts(ctx)...)
 	if err != nil {
@@ -870,11 +893,18 @@ func anthropicAPIError(err error) error {
 	if status < 400 {
 		status = anthropicErrorStatus(string(aerr.Type()))
 	}
-	return &APIError{
+	apiErr := &APIError{
 		StatusCode: status,
 		Code:       string(aerr.Type()),
 		Message:    anthropicErrorMessage(aerr),
 	}
+	// The SDK keeps the raw response; capture Retry-After so a 429 from
+	// an Anthropic-compatible endpoint (ZAI among them) honors the
+	// provider's own wait like the OpenAI-compatible path does.
+	if aerr.Response != nil {
+		apiErr.RetryAfter = aerr.Response.Header.Get("Retry-After")
+	}
+	return apiErr
 }
 
 // anthropicErrorMessage extracts the human-readable message from an SDK

@@ -7,6 +7,7 @@ import (
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/observability"
 	"github.com/goatherdai/yaah/internal/permissions"
+	"github.com/goatherdai/yaah/internal/providerhealth"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -21,6 +22,9 @@ import (
 type LoopBuilder struct {
 	// Provider is the primary LLM provider.
 	Provider Provider
+	// Breaker is the shared provider-health registry. Nil disables health
+	// accounting for directly-built loops and tests.
+	Breaker *providerhealth.Registry
 	// Registry is the tool registry.
 	Registry ToolRegistry
 	// ToolsLevel narrows the advertised tool set for this run. Zero means
@@ -184,6 +188,7 @@ func (b *LoopBuilder) Build(opts LoopBuildOptions) *Loop {
 	}
 
 	loop := NewLoop(b.Provider, b.Registry, optsList...)
+	loop.Breaker = b.Breaker
 	// Assigned after construction because buildPipeline reads it lazily at
 	// Run: the consolidate nudge's dispatcher is wired by the composition
 	// root, which is outside the option list.

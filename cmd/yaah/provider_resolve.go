@@ -211,6 +211,7 @@ func makeProvider(name string, p config.Provider) (agent.Provider, bool) {
 func newAnthropicProvider(r config.Provider, apiKey string) *providers.AnthropicClient {
 	client := providers.NewAnthropicClient(r.BaseURL, apiKey, r.TimeoutSeconds)
 	client.DefaultMaxTokens = r.MaxTokens
+	client.MaxInflight = r.MaxInflight
 	client.ReasoningReplay = r.ReasoningReplay
 	return client
 }
@@ -224,6 +225,7 @@ func newOpenAICompatProvider(r config.Provider, apiKey string) *providers.OpenAI
 	client := providers.NewOpenAIClient(r.BaseURL, apiKey, r.TimeoutSeconds)
 	client.ExtraHeaders = r.Headers
 	client.DefaultMaxTokens = r.MaxTokens
+	client.MaxInflight = r.MaxInflight
 	client.CopilotMode = isCopilotEndpoint(r)
 	// Copilot is the one OpenAI-compatible endpoint already accepting
 	// cache_control breakpoints in practice, so it keeps emitting them;

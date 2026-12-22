@@ -101,6 +101,14 @@ YAAH_BIN=/path/to/yaah go run -tags gtk3 .
 `ResolveYaahBinary` finds the engine via `YAAH_BIN`, then `PATH`, then a
 binary shipped beside the app.
 
+## Configuration editor
+
+Settings uses the engine's config loader and validation pipeline for saves.
+The Permissions page supports `allow`, `allow_prefix`, `deny`, and `ask` rules;
+`allow_prefix` is bash-only and requires a non-empty literal command prefix for
+one simple command. Saves preserve comments, credentials, unknown fields, and
+non-editable provider settings such as `max_inflight`.
+
 ## Provider credentials
 
 Settings can save and delete API keys for providers whose `config.yaml` entry

@@ -75,7 +75,7 @@ sub-agents, and prompts all resolve against it.
 | `session/set_config_option` | supported | the four session axes — `configId: "agent"` (persona), `"mode"` (read-only/full), `"approval"` (`allow`/`ask`/`deny`), `"reasoning"` (`""`/`low`/`medium`/`high`, the provider default when empty) — and the model picker (`configId: "model"`); validates the value, applies it to subsequent turns, emits `config_option_update` (plus `current_mode_update` when the mode axis moved), and echoes the recomputed `configOptions` set. A model pick persists with the session row, so a resume re-routes to it (parity W4); a persona switch supersedes the pick with the persona file's routing, after which a new pick can be made |
 | `session/options` | supported | pre-session preview (`sessionCapabilities.options`): the `configOptions` and `modes` a session would start with for a cwd, without creating one; with `sessionId`, what restoring that persisted session would yield. `additionalDirectories` are not supported yet and are rejected |
 | `session/update` | supported | variants below |
-| `session/request_permission` | supported | tool approvals delegated to the client; all four option kinds (`allow_once`/`allow_always`/`reject_once`/`reject_always`) are offered, and an always-decision is remembered for the rest of the session — an `allow_always` also persists project-scoped for later sessions, except for credential-shaped targets (see [Approvals and questions](#approvals-and-questions)) |
+| `session/request_permission` | supported | tool approvals delegated to the client. Ordinary in-house calls offer all four option kinds (`allow_once`/`allow_always`/`reject_once`/`reject_always`); always-decisions are remembered for the session and an `allow_always` also persists project-scoped. Credential-shaped, id-less, external-agent, and human-only command-consent asks have the exceptions below — human-only asks are once-only, show full consent details (raw arguments, plus the stored command for restart), and never auto-allow from memory (see [Approvals and questions](#approvals-and-questions)) |
 | `workflow/list` | supported (yaah extension) | discovered workflow documents for a client's picker; advertised only when wired, and read-only by design — running one goes through the `workflow_run` tool (see [Workflows](#workflows-yaah-extension)) |
 | `session/compact` | supported (yaah extension) | starts context compaction (the ACP counterpart of `:compact`) asynchronously — the response reports the start, progress and summary arrive as `session/update`, and dispatch keeps serving while the pass runs; busy error while a turn or another compaction is running |
 | `session/steer` | supported (yaah extension) | injects guidance into the running turn (`{sessionId, text}`); requires an in-flight turn (busy error otherwise) |
@@ -579,7 +579,8 @@ produced the request.
   timeout or a rejection denies the call and, when a row was announced,
   closes it as `failed`. An `allow_always` answer persists the decision
   project-scoped (the canonical workspace root), so a later session in
-  the same workspace does not re-ask. Two exceptions. A call with no
+  the same workspace does not re-ask. The persistent behavior has explicit
+  exceptions. A call with no
   tool-call id is never persisted — there is nothing to key the row to —
   so `allow_always` on one behaves as `allow_once`. And a
   credential-shaped target (dotenv family file, `.envrc`, OpenSSH private
@@ -587,7 +588,18 @@ produced the request.
   [configuration.md](./configuration.md#permission-rulesets)) is never
   persisted and never remembered, so `allow_always` on one behaves as
   `allow_once`, the server logs the downgrade, and the next sensitive
-  call asks again.
+  call asks again. External-agent asks are likewise per-request: their session
+  memory is neither read nor written. A human-only command-consent ask skips a
+  remembered allow, offers only allow-once/reject-once, and never remembers or
+  persists an always answer; a remembered denial still wins. Its permission
+  title carries the full raw arguments rather than the ordinary abbreviation.
+  Every `background_process restart` ask is human-only, even when the stored
+  command is clean; a clean command does not itself add an ask under
+  `approval: allow`. A restart title uses a display-only payload that adds the
+  immutable `stored_command` to the original action/id. When the stored command
+  is uncertain, the exact-call grant required at dispatch still covers the
+  original raw restart arguments, not that display payload. See
+  [command-gate.md](./command-gate.md).
 - **Question-tool prompts** route through `elicitation/create` (form
   mode) when the client advertised the `elicitation.form` capability
   (`internal/acp/elicitation.go`): each question becomes a form whose

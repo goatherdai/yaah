@@ -202,6 +202,7 @@ func (l *Loop) applyDefaults() {
 		l.LLM = &llm.Client{
 			Provider:             l.Provider,
 			FallbackProvider:     l.FallbackProvider,
+			Breaker:              l.Breaker,
 			ProviderName:         l.Config.ProviderName,
 			FallbackProviderName: l.Config.FallbackProviderName,
 			Model:                l.Config.Model,
@@ -244,6 +245,9 @@ func (l *Loop) applyDefaults() {
 	// (yaah-9RCG review), and nil persistence/canonical-history seams leave a
 	// swap trim desynced from the stored transcript (yaah-1109 review).
 	if l.LLM != nil {
+		if l.LLM.Breaker == nil {
+			l.LLM.Breaker = l.Breaker
+		}
 		if l.LLM.SessionIDFn == nil {
 			l.LLM.SessionIDFn = providers.WithSessionID
 		}

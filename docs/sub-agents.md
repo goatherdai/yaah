@@ -125,6 +125,13 @@ unsafe patterns. Report findings with file paths, line numbers, and severity.
 Do NOT modify files.
 ```
 
+Role frontmatter accepts the same ordered `permissions` resource effects as
+`agents.default.permissions`: ordinary `allow`/`deny`/`ask` globs, plus the
+bash-only `allow_prefix` literal-simple-command effect. A bare tool-wide effect
+cannot be `allow_prefix`, and using it on another tool fails the role parse.
+See [configuration.md](./configuration.md#permission-rulesets) for ordering,
+quoted-prefix, and catch-all examples.
+
 `mode:` (optional, default `all`) selects the capability: `subagent`
 is delegate-only, `primary` makes the file an orchestrator persona that is
 excluded from `delegate`, and `all` is both. Persona behavior (prompt body,

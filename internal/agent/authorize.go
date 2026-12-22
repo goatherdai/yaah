@@ -5,6 +5,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/permissions"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 )
 
 // Authorize is the single authorization entry point for a tool call: it
@@ -45,7 +46,11 @@ func (l *Loop) Authorize(name, args string) pipeline.Decision {
 		d.NarrowedBy = origin
 	}
 
-	l.authorizeGate(name, args, &d)
+	assessment, hasAssessment := l.commandAssessment(name, args)
+	d.HumanOnly = hasAssessment && assessment.HumanOnly
+	d.GrantRequired = hasAssessment && assessment.Verdict == toolcontract.CommandAsk
+	d.ConsentArgs = assessment.ConsentArgs
+	l.authorizeGate(name, args, &d, assessment, hasAssessment)
 	return d
 }
 
@@ -107,8 +112,9 @@ func (l *Loop) allowsTool(name string) bool {
 // Provenance follows the operand that decided: a deny/ask equal to the user
 // rule's own effect is the ruleset's, otherwise it is the posture's (the MCP
 // posture for an MCP-origin call, the global approval posture otherwise).
-func (l *Loop) authorizeGate(name, args string, d *pipeline.Decision) {
-	if l.Config.ToolsLevel == ReadOnlyTools && l.dangerousCall(name, args) {
+func (l *Loop) authorizeGate(name, args string, d *pipeline.Decision, assessment toolcontract.CommandAssessment, hasAssessment bool) {
+	isDanger := l.dangerousCall(name, args)
+	if l.Config.ToolsLevel == ReadOnlyTools && isDanger {
 		d.Gate = pipeline.GateWithheld
 		d.Origin = pipeline.OriginModeFloor
 		d.Reason = fmt.Sprintf("%q mutates and the read-only tool level withholds mutating calls", name)
@@ -116,7 +122,6 @@ func (l *Loop) authorizeGate(name, args string, d *pipeline.Decision) {
 	}
 
 	isMCP := l.Config.MCPToolNames[name]
-	isDanger := l.dangerousCall(name, args)
 
 	// The posture the call's class derives. A safe non-MCP call has none, and
 	// "no posture" is Allow: nothing of the configuration's own making gates it.
@@ -126,6 +131,12 @@ func (l *Loop) authorizeGate(name, args string, d *pipeline.Decision) {
 		postureEffect = l.posture().mcpEffect()
 	case isDanger:
 		postureEffect = l.posture().approvalEffect()
+	}
+	// AST uncertainty is a floor of its own: approval: allow and an allow rule
+	// cannot turn an unclassified command into a silent allow. A posture or
+	// ruleset deny remains stricter and terminal.
+	if hasAssessment && assessment.Verdict == toolcontract.CommandAsk {
+		postureEffect = permissions.Stricter(postureEffect, permissions.Ask)
 	}
 
 	// The user's own say. An unmatched call carries no constraint, which is
@@ -156,6 +167,7 @@ func (l *Loop) authorizeGate(name, args string, d *pipeline.Decision) {
 		// with `pattern`), so the carve-out is decided here, where the
 		// arguments are, not on the resource the consult receives.
 		if l.Config.SavedAllow != nil &&
+			!d.HumanOnly &&
 			!permissions.SensitiveCall(name, args) &&
 			l.Config.SavedAllow(name, d.Resource) {
 			d.Gate = pipeline.GatePass
@@ -171,6 +183,11 @@ func (l *Loop) authorizeGate(name, args string, d *pipeline.Decision) {
 		} else {
 			d.Reason = fmt.Sprintf("permission rule: the last matching rule is %q for %q", final, d.Resource)
 		}
+		return
+	}
+	if hasAssessment && assessment.Verdict == toolcontract.CommandAsk && final == permissions.Ask {
+		d.Origin = pipeline.OriginCommandGate
+		d.Reason = fmt.Sprintf("command needs a human decision: %s", assessment.Denial.String())
 		return
 	}
 	if isMCP {
@@ -205,6 +222,14 @@ func (l *Loop) authorizeGate(name, args string, d *pipeline.Decision) {
 // which is why reordering these checks to align them would change what every
 // excluded tool reports for no security gain.
 func (l *Loop) admitTool(name, args string) (bool, error) {
+	return l.admitToolGrant(name, args, false)
+}
+
+// admitToolGrant applies the same decision with the call-scoped approval
+// evidence dispatch carries. Ordinary asks keep their existing orchestrator /
+// sub-agent split; only an uncertain command additionally requires the exact
+// grant before an orchestrator can execute it.
+func (l *Loop) admitToolGrant(name, args string, granted bool) (bool, error) {
 	d := l.Authorize(name, args)
 	if !d.Admitted {
 		return false, fmt.Errorf("tool %q is not available at the current tool level", name)
@@ -214,31 +239,16 @@ func (l *Loop) admitTool(name, args string) (bool, error) {
 	}
 	// Every terminal gate verdict is enforced here, not only in the approval
 	// middleware, because dispatch is the layer that cannot be disabled.
-	//
-	// GateDeny is final whatever produced it: a user rule, the mcp_approval
-	// posture, or the global approval posture being "deny". Leaving the posture
-	// halves to the middleware made `mcp_approval: deny` a no-op in every
-	// sub-agent loop (and in older builds whenever the middleware was
-	// disabled), which is the bug this gate closes. The wording comes from the
-	// decision's origin, so a posture denial never reads as a rule the user
-	// wrote.
-	//
-	// GateAsk is deliberately NOT enforced here for an orchestrator loop —
-	// dispatch has no way to prompt, and an ask that silently denied would
-	// break the contract that asking is the user's choice; it requires the
-	// approval pipeline (on by default). A SUB-AGENT loop is the opposite
-	// case, and the reason is structural rather than a preference: its
-	// pipeline never installs the approval middleware (see
-	// pipeline.subAgentPipelineNames) and nobody is attached to the run, so an
-	// ask has no enforcement point. Passing the call through turned a declared
-	// "ask" boundary into a silent allow — the user's security intent, dropped
-	// without a trace. Deny it instead, with the distinct reason that names the
-	// boundary and the missing prompt.
+	// GateDeny is final whatever produced it, and a sub-agent ask remains
+	// terminal because that loop has no approval bridge even if a context
+	// somehow carries a grant for another call.
 	switch {
 	case d.Gate == pipeline.GateDeny:
 		return false, fmt.Errorf("%s", d.StripReason(name))
 	case d.Gate == pipeline.GateAsk && l.Config.IsSubAgent:
 		return false, fmt.Errorf("%s", pipeline.SubAgentAskReason(name, d.Resource))
+	case d.Gate == pipeline.GateAsk && d.GrantRequired && !granted:
+		return false, fmt.Errorf("tool %q requires human approval for this exact call before dispatch", name)
 	}
 	return true, nil
 }

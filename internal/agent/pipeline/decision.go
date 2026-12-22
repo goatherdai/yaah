@@ -45,6 +45,9 @@ const (
 	// approval posture: "deny" strips, "ask" prompts, and "allow" passes
 	// the call (an allow rule alone cannot produce that pass).
 	OriginDanger
+	// OriginCommandGate is the shell AST assessment: an uncertain command
+	// asks for a human decision even when the ordinary posture would allow it.
+	OriginCommandGate
 )
 
 // String renders the origin in the stable snake_case vocabulary config keys
@@ -64,6 +67,8 @@ func (o RuleOrigin) String() string {
 		return "ruleset"
 	case OriginDanger:
 		return "danger"
+	case OriginCommandGate:
+		return "command_gate"
 	default:
 		return "none"
 	}
@@ -120,6 +125,20 @@ type Decision struct {
 	// can always name which of the two produced it.
 	RuleMatched bool
 	RuleEffect  permissions.Effect
+	// HumanOnly marks a command-gate ask or deny, and any restart ask whose
+	// consent includes stored state absent from the raw call. Saved allows and
+	// ACP auto-approval must not answer it on a human's behalf. A certain deny
+	// keeps the existing posture and tool-level double gate; it does not become
+	// a new authorization-layer deny here.
+	HumanOnly bool
+	// GrantRequired marks an uncertain command whose execution needs evidence
+	// that a human approved this exact call id and raw argument payload.
+	GrantRequired bool
+	// ConsentArgs is an optional display-only approval payload. It can name a
+	// stored command that is absent from the raw call arguments; the approved
+	// grant still records those original raw arguments, never this display
+	// value.
+	ConsentArgs string
 }
 
 // Withheld reports whether the current mode withholds the call outright —

@@ -1,0 +1,11 @@
+{
+  "id": "yaah-bq93",
+  "title": "desktop settings: validate default provider before save",
+  "description": "Independent review of the PR 1127 integration found a pre-existing validation asymmetry in the desktop Settings editor.\n\n- desktop/frontend/src/lib/config-editor.ts validates agents.subagent.provider against the candidate provider list but does not validate agents.default.provider before building the save input.\n- desktop/services/config_editor.go rejects an undefined default provider, so removing the selected provider on the Providers page while General still names it fails only after the user clicks Save; no write occurs, but the edit session is rejected late.\n- internal/config/validate.go checks fallback.provider and subagent.provider but not agents.default.provider. A hand-edited config with an unresolvable default can therefore load in the engine yet be impossible to save from Settings until fixed.\n\nDefine the intended default-provider resolution/validation semantics, align frontend and engine validation, and add regressions for removing the selected default and for a hand-edited unknown default. Preserve any intentional legacy fallback explicitly rather than accidentally rejecting previously loadable configs.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-21T23:41:20.723943099Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-21T23:41:20.723943099Z"
+}

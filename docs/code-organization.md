@@ -36,6 +36,7 @@ yaah/
 │   ├── banner/                 # startup/status banner rendering
 │   ├── conflictapi/            # neutral conflict evidence shared by tools and the engine
 │   ├── compactiontext/         # strings-only compaction wording + body renderer
+│   ├── commandgate/            # shared Bash AST command assessment + allow-prefix matching
 │   ├── config/                 # config load/validate
 │   ├── control/                # control-plane message types
 │   ├── coop/                   # in-process worker-to-worker relay for the coop arm (yaah-cny5)
@@ -59,7 +60,8 @@ yaah/
 │   ├── process/                # background process manager
 │   ├── prompts/                # embedded identity, roles, tool docs
 │   ├── permissionplan/         # monitor-assignment compiler unifying jail + settlement authority
-│   ├── permissions/            # permission rulesets: parse, match, resource domains
+│   ├── permissions/            # ordered rulesets: globs + strict bash allow_prefix
+│   ├── providerhealth/         # per-credential circuit breaker + persisted cooldowns
 │   ├── providers/              # OpenAI-compatible + Anthropic clients
 │   ├── pubsub/                 # typed event broker
 │   ├── repl/                   # REPL history and slash commands
@@ -155,11 +157,30 @@ tools are registered in `leafTools`; runtime-wired tools are registered by
 the composition root. Filesystem tools implement `FilesystemTool`; host-only
 tools are explicitly classified so isolated registries can omit them.
 
+### Command gate (`internal/commandgate`)
+
+The leaf package owns Bash AST assessment, literal call-source extraction for
+the conservative legacy fallback, and strict allow-prefix matching.
+`internal/permissions` wires that matcher to the bash-only `allow_prefix`
+configuration effect while leaving ordinary allow globs unchanged. Tools and
+agent authorization share the verdict through `internal/toolcontract`, so
+execution and approval cannot drift into separate classifiers. See
+[command-gate.md](./command-gate.md) for the tri-state, configuration, and
+exact-grant contract.
+
 ### Providers (`internal/providers`)
 
 The OpenAI-compatible and Anthropic clients share the `types.ChatRequest` /
 `ChatResponse` contract. Provider-specific wire translation, streaming, and
 error conversion stay in the provider package.
+
+### Provider health (`internal/providerhealth`)
+
+The circuit breaker is a leaf package shared by the LLM retry ladder and
+provider credential fingerprints. The classified retry ladder is the only
+health writer. Open transitions, cooldown re-arms, and recovery clear the
+breaker through atomic write-through snapshots under `~/.yaah/`; only digests,
+timestamps, and trip counts are persisted, never raw credentials.
 
 ## Tooling
 

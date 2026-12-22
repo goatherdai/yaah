@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/goatherdai/yaah/internal/commandgate"
 	"github.com/goatherdai/yaah/internal/process"
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 )
 
 // BackgroundProcessTool manages long-running background processes.
@@ -41,6 +43,69 @@ func (t *BackgroundProcessTool) IsDangerous(argsJSON string) bool {
 	}
 }
 
+// AssessCommand classifies the command an action would actually execute. In
+// particular, restart has only a process id in its arguments, so authorization
+// must resolve the stored command through Manager.Get rather than treating the
+// id as a shell line.
+func (t *BackgroundProcessTool) AssessCommand(argsJSON string) toolcontract.CommandAssessment {
+	var params struct {
+		Action  string `json:"action"`
+		Command string `json:"command"`
+		ID      string `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(argsJSON), &params); err != nil {
+		return commandArgumentAsk("invalid background_process arguments: " + err.Error())
+	}
+	switch params.Action {
+	case "list", "status", "logs", "stop":
+		return toolcontract.CommandAssessment{Verdict: commandgate.Allow}
+	case "start":
+		if params.Command == "" {
+			return commandArgumentAsk("background_process start command is required")
+		}
+		return assessShellCommand(params.Command)
+	case "restart":
+		if params.ID == "" || t.Manager == nil {
+			return commandArgumentAsk("background_process restart stored command is unavailable")
+		}
+		info := t.Manager.Get(params.ID)
+		if info == nil {
+			return commandArgumentAsk("background_process restart stored command is unavailable")
+		}
+		assessment := assessShellCommand(info.Command)
+		// The raw restart id does not identify the command a human is being
+		// asked to run. Every restart ask therefore gets full stored-command
+		// consent and skips saved/automatic allows, even when the stored
+		// command itself is confidently classified.
+		assessment.HumanOnly = true
+		assessment.ConsentArgs = restartConsentArgs(argsJSON, info.Command)
+		return assessment
+	default:
+		return commandArgumentAsk("unknown background_process action")
+	}
+}
+
+// restartConsentArgs adds the stored command to the display payload without
+// changing the raw call that the approval grant will cover. RawMessage keeps
+// each original argument value intact; stored_command is overwritten with the
+// manager's immutable value rather than trusting a caller-supplied field.
+func restartConsentArgs(argsJSON, command string) string {
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(argsJSON), &payload); err == nil && payload != nil {
+		encodedCommand, err := json.Marshal(command)
+		if err == nil {
+			payload["stored_command"] = encodedCommand
+			if encoded, err := json.Marshal(payload); err == nil {
+				return string(encoded)
+			}
+		}
+	}
+	// AssessCommand has already decoded the call, so this is only a defensive
+	// display fallback. It still includes both the original payload and the
+	// exact stored command rather than hiding either one.
+	return argsJSON + "\nstored command: " + command
+}
+
 func (t *BackgroundProcessTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
@@ -70,12 +135,16 @@ func (t *BackgroundProcessTool) Execute(ctx context.Context, args string) (strin
 		if params.Command == "" {
 			return "", fmt.Errorf("background_process: command is required for start")
 		}
-		// Same best-effort dangerous-command guard as bash (NOT a security
-		// boundary): one checker, verb-aware, shared by both tools. Approval
-		// gating is the real control; this catches the blatant commands even
-		// under approval: allow.
-		if denial, refused := denyShellCommand(params.Command); refused {
-			return "", fmt.Errorf("background_process: command matches a dangerous pattern (%s); refused (enable approval gating for real protection)", denial)
+		// Same combined gate as bash, enforced again at execution. A certain
+		// deny is terminal; an uncertain command needs this exact call's grant.
+		assessment := assessShellCommand(params.Command)
+		switch assessment.Verdict {
+		case commandgate.Deny:
+			return "", fmt.Errorf("background_process: command matches a dangerous pattern (%s); refused (enable approval gating for real protection)", assessment.Denial)
+		case commandgate.Ask:
+			if !shellCommandGrantPresent(ctx, t.Name(), args) {
+				return "", fmt.Errorf("background_process: command needs human approval for this exact call (%s); refused", assessment.Denial)
+			}
 		}
 		info, err := t.Manager.Start(params.Command, params.Description)
 		if err != nil {
@@ -138,8 +207,14 @@ func (t *BackgroundProcessTool) Execute(ctx context.Context, args string) (strin
 		// Check the stored command BEFORE stopping anything: a refused
 		// restart must leave the running process untouched, and the fresh
 		// approval decision must cover the command that will actually run.
-		if denial, refused := denyShellCommand(info.Command); refused {
-			return "", fmt.Errorf("background_process: stored command matches a dangerous pattern (%s); refused (start a new process with an approved command instead)", denial)
+		assessment := assessShellCommand(info.Command)
+		switch assessment.Verdict {
+		case commandgate.Deny:
+			return "", fmt.Errorf("background_process: stored command matches a dangerous pattern (%s); refused (start a new process with an approved command instead)", assessment.Denial)
+		case commandgate.Ask:
+			if !shellCommandGrantPresent(ctx, t.Name(), args) {
+				return "", fmt.Errorf("background_process: stored command needs human approval for this exact call (%s); refused", assessment.Denial)
+			}
 		}
 		if info.Status() == "running" {
 			if err := t.Manager.Stop(params.ID); err != nil {

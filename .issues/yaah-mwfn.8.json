@@ -1,0 +1,38 @@
+{
+  "id": "yaah-mwfn.8",
+  "title": "hardening P3: mvdan.cc/sh command gate - real shell AST, allow-listing, fail-safe uncertainty",
+  "description": "Design notes section 2. Correction: the prose false-positive premise is stale - shellgate.go already classifies pipeline segments by verb (yaah-0lx8 fix), so read-only args are not scanned. The remaining gap vs the notes: hand-rolled tokenizer (not a real AST), deny-only (no allow-listing), no uncertainty->ask degradation, no HumanOnly stamp.\n\nPlan: introduce mvdan.cc/sh (pure Go, permissive license); walk every simple command for deny patterns in command position (strip wrappers, recurse into eval / sh -c / env -S, depth cap); uncertain parse -> ask, never silently allow; stamp human-only on asks a deny rule matches or may match (any future auto-approve posture must respect this); exact-single-simple-command allow rule for future allow-listing (pipelines, redirections, substitutions, wrappers rejected by the parse).\n\nCoordinate with yaah-871 (read-only bash allowlist is a listed parity target there) - likely re-parent under that epic.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "greg",
+  "created_at": "2026-12-21T17:26:14.555171315Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-21T23:44:05.893351003Z",
+  "started_at": "2026-12-21T21:00:39.034431664Z",
+  "closed_at": "2026-12-21T23:44:05.893351003Z",
+  "close_reason": "Shipped in 001570e4 + 480ba347: structural command gate replaces word-based blocking, strict allow_prefix rules with desktop Settings support; independent review NO FINDINGS; full verification green.",
+  "labels": ["hardening","security"],
+  "dependencies": [
+    {
+      "created_at": "2026-12-21T17:26:14.555171315Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-mwfn",
+      "type": "parent"
+    },
+    {
+      "created_at": "2026-12-21T17:26:14.555171315Z",
+      "created_by": "greg",
+      "depends_on_id": "yaah-871",
+      "type": "related"
+    }
+  ],
+  "comments": [
+    {
+      "id": "df6f73f4-b5b7-48c9-905b-4bbfbd4dc637",
+      "author": "greg",
+      "text": "Implemented in 001570e4 (feat(agent): harden shell command gating) with desktop Settings support and docs in 480ba347. Word-based blocking replaced by structural parsing via mvdan.cc/sh/v3: the gate now evaluates the parsed effect surface (executables, pipes, redirections, control operators) instead of matching words, with strict allow_prefix permission rules for bash (literal command prefixes, bash-only, non-empty). Docs audited: docs/configuration.md, docs/command-gate.md, desktop/README.md all cover the new surface. Review: command-gate-review-3, three rounds, final verdict NO FINDINGS. Verification: root go test ./... -count=1, go vet, staticcheck, focused race matrix (commandgate/toolcontract/permissions/tools/agent/pipeline/llm/acp/config/rolefile), desktop GTK3 suite plus Windows cross-compile, frontend unit tests and Playwright.",
+      "created_at": "2026-12-21T23:44:05.861966307Z"
+    }
+  ]
+}

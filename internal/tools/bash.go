@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/goatherdai/yaah/internal/commandgate"
 	"github.com/goatherdai/yaah/internal/prompts"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
@@ -46,6 +47,21 @@ func (t *BashTool) Schema() json.RawMessage {
 
 func (t *BashTool) IsDangerous(argsJSON string) bool { return true }
 
+// AssessCommand exposes the same combined AST/structural assessment to the
+// authorization layer that Execute enforces at the tool boundary.
+func (t *BashTool) AssessCommand(argsJSON string) toolcontract.CommandAssessment {
+	var params struct {
+		Command string `json:"command"`
+	}
+	if err := json.Unmarshal([]byte(argsJSON), &params); err != nil {
+		return commandArgumentAsk("invalid bash arguments: " + err.Error())
+	}
+	if params.Command == "" {
+		return commandArgumentAsk("bash command is required")
+	}
+	return assessShellCommand(params.Command)
+}
+
 func (t *BashTool) Execute(ctx context.Context, args string) (string, error) {
 	var params struct {
 		Command string `json:"command"`
@@ -62,10 +78,17 @@ func (t *BashTool) Execute(ctx context.Context, args string) (string, error) {
 	// so read-only shell turns stay non-progress (yaah-0sev).
 	toolcontract.SetSupervisionMeta(ctx, types.SupervisionKeyShellMayMutate, shellMayMutate(args))
 
-	// Best-effort dangerous-command guard (NOT a security boundary). It gates
-	// the verb, not substrings inside a read-only command's data arguments.
-	if denial, refused := denyShellCommand(params.Command); refused {
-		return "", fmt.Errorf("bash: command matches a dangerous pattern (%s); refused (enable approval gating for real protection)", denial)
+	// The tool boundary re-checks the exact command even after authorization.
+	// Certain denies stay terminal; uncertainty needs the grant for this exact
+	// raw call, so direct execution and sub-agents fail closed without one.
+	assessment := assessShellCommand(params.Command)
+	switch assessment.Verdict {
+	case commandgate.Deny:
+		return "", fmt.Errorf("bash: command matches a dangerous pattern (%s); refused (enable approval gating for real protection)", assessment.Denial)
+	case commandgate.Ask:
+		if !shellCommandGrantPresent(ctx, t.Name(), args) {
+			return "", fmt.Errorf("bash: command needs human approval for this exact call (%s); refused", assessment.Denial)
+		}
 	}
 
 	timeout := resolveShellTimeout(params.Timeout)

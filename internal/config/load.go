@@ -47,6 +47,13 @@ type Provider struct {
 	// this field raises that starting point for reasoning-heavy models.
 	MaxTokens int `yaml:"max_tokens,omitempty"`
 
+	// MaxInflight caps concurrent in-flight chat requests per credential
+	// (base_url + api_key) across every client instance in the process, so
+	// a sub-agent fan-out on one key stays under the provider's concurrency
+	// limit (ZAI answers 429 [1302] when it is exceeded). Zero (the
+	// default) leaves requests uncapped — the historical behavior.
+	MaxInflight int `yaml:"max_inflight,omitempty"`
+
 	// OAuth fields (used when auth: oauth).
 	OAuthClientID string `yaml:"oauth_client_id,omitempty"`
 	OAuthScope    string `yaml:"oauth_scope,omitempty"`
@@ -173,8 +180,9 @@ type Defaults struct {
 	Tools []string `yaml:"tools"`
 
 	// Permissions is the global permission ruleset (parity W5): ordered
-	// per-tool allow/deny/ask rules over a resource glob, evaluated
-	// last-match-wins. It applies to every agent; a session persona's
+	// per-tool allow/allow_prefix/deny/ask rules, evaluated last-match-wins.
+	// Resources are globs except for bash allow_prefix literal command
+	// prefixes. It applies to every agent; a session persona's
 	// own rules are appended after it, so the persona wins on overlap.
 	// Parsed by the permissions package — an unknown effect fails the
 	// config load (config-level floors are hard-validated, unlike role
@@ -792,6 +800,7 @@ func Resolve(p Provider) Provider {
 		TimeoutSeconds:  p.TimeoutSeconds,
 		Headers:         p.Headers,
 		MaxTokens:       p.MaxTokens,
+		MaxInflight:     p.MaxInflight,
 		ReasoningReplay: p.ReasoningReplay,
 
 		SupportsCacheControl: p.SupportsCacheControl,

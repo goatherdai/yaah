@@ -64,6 +64,7 @@ yaah/
 │   ├── banner/                  # startup/status banner rendering
 │   ├── conflictapi/             # neutral conflict evidence shared by tools and the engine
 │   ├── compactiontext/          # strings-only compaction wording + body renderer
+│   ├── commandgate/             # shared Bash AST command assessment + allow-prefix matching
 │   ├── config/                  # config load, env substitution, validation
 │   ├── control/                 # typed control-plane messages (todos, questions, approvals)
 │   ├── coop/                    # in-process worker-to-worker relay for the coop arm (yaah-cny5)
@@ -84,10 +85,11 @@ yaah/
 │   ├── observability/           # OpenTelemetry tracing + span buffer
 │   ├── parity/                  # Goatherd parity ledger drift guard
 │   ├── permissionplan/          # monitor-assignment compiler unifying jail + settlement authority
-│   ├── permissions/             # ordered allow/deny/ask tool rules (leaf package)
+│   ├── permissions/             # ordered allow/allow_prefix/deny/ask tool rules
 │   ├── plans/                   # PLAN.md discovery/parsing
 │   ├── process/                 # background process manager
 │   ├── prompts/                 # identity, roles, tool docs, prompt assembly
+│   ├── providerhealth/          # per-credential circuit breaker + persisted cooldowns
 │   ├── providers/               # OpenAI-compatible + Anthropic clients
 │   ├── pubsub/                  # typed event broker
 │   ├── repl/                    # REPL history, slash commands, colors

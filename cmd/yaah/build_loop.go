@@ -312,6 +312,7 @@ func (s *agentSession) loopBuilder(
 		ReasoningEffort:            s.ReasoningEffort(),
 		ConsolidateFn:              s.consolidateFn(),
 		Provider:                   prov,
+		Breaker:                    providerBreaker(),
 		Registry:                   s.toolReg,
 		ToolsLevel:                 sessionToolsLevel(readOnly),
 		PersonaTools:               normalizeToolNames(persona.Tools),

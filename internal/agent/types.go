@@ -13,6 +13,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/permissions"
+	"github.com/goatherdai/yaah/internal/providerhealth"
 	"github.com/goatherdai/yaah/internal/pubsub"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
@@ -115,6 +116,9 @@ type Loop struct {
 	pipelineOverride *pipeline.Pipeline
 
 	LLM *llm.Client
+	// Breaker is injected by the composition root and shared by every loop
+	// using the same yaah home. Nil leaves directly-built test loops unchanged.
+	Breaker *providerhealth.Registry
 
 	CompactProvider  Provider
 	FallbackProvider Provider

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -41,6 +42,10 @@ type Step struct {
 	// InlineDropped counts calls dropped by inline_limit this turn, for
 	// the dispatch phase's verbose OTel "inline.truncated" event.
 	InlineDropped int
+
+	// approved records the exact calls a human approved at the ask gate. The
+	// dispatch phase consumes and clears them before executing the batch.
+	approved []toolcontract.CallGrant
 }
 
 // StrippedCall is one tool call a middleware removed from the batch before
@@ -77,6 +82,25 @@ func (s *Step) TakeStrippedCalls() []StrippedCall {
 	calls := s.stripped
 	s.stripped = nil
 	return calls
+}
+
+// recordApproved remembers the raw identity of one approved ask. Recording the
+// raw arguments, rather than the prompt abbreviation, prevents an approval
+// from being replayed against a different payload.
+func (s *Step) recordApproved(call types.ToolCall) {
+	s.approved = append(s.approved, toolcontract.CallGrant{
+		CallID: call.ID,
+		Name:   call.Function.Name,
+		Args:   call.Function.Arguments,
+	})
+}
+
+// TakeApprovedCalls returns this turn's approved calls and clears the record,
+// so reusing a Step cannot replay an earlier turn's grant.
+func (s *Step) TakeApprovedCalls() []toolcontract.CallGrant {
+	grants := s.approved
+	s.approved = nil
+	return grants
 }
 
 // ToolDecl is the handle a call's start-of-call trace declaration returns: the

@@ -1,0 +1,12 @@
+{
+  "id": "yaah-mwfn",
+  "title": "EPIC: agent-hardening rollout - provider resilience first (design-notes shortlist)",
+  "description": "Umbrella for the agent-hardening design notes (docs/agent-hardening-design-notes.md @ f948fe5e) action shortlist, verified against the code on 2026-12-21. Source mechanisms are AGPL-3.0 with use restrictions: re-implement, never copy.\n\nPhases:\n- P0 quick wins: CI hygiene batch (.1), verify-only checks (.2)\n- P1 provider resilience (the review-panel 429 fan-out pain): in-flight semaphore (.3) -> quota-vs-transient + Retry-After (.4) -> circuit breaker (.5) -> ordered failover chain (.6)\n- P2 audit: permission.decided trace event (.7)\n- P3 command gate: mvdan.cc/sh AST (.8, coordinate with yaah-871)\n- P4 trust boundary (.9), hand-back contract (.10), abort-cause taxonomy (.11)\n- P5 test infra: adversarial bench + panel calibration (.12)\n\nVerified corrections to the notes:\n- errorclassify lives at internal/agent/errorclassify/classify.go, not internal/agent/llm/errorclassify.go\n- shellgate prose false-positives were already fixed (yaah-0lx8): the gate classifies pipeline segments by verb, so read-only args are not scanned; section 2 value is allow-listing + fail-safe uncertainty, not that bug\n- SteerIngestedEvent already exists; section 3 gap is permission.decided only\n- parseRetryAfter exists at internal/tools/webfetch.go:225; reuse it for section 1.3\n- yaah-gtka.6 may already be folded into the gtka phase plan (2026-12-16 comment); check before doing CI work",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "epic",
+  "created_at": "2026-12-21T17:26:13.717979274Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-21T17:26:13.717979274Z",
+  "labels": ["hardening","provider"]
+}

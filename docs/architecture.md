@@ -200,6 +200,15 @@ whether to work inline or dispatch a sub-agent.
   the merged permission ruleset — deny strips the call, and an `ask` rule is
   refused rather than silently widened to allow.
 
+Bash and command-running `background_process` actions share a Bash AST
+assessment with authorization. An uncertain command asks even under
+`approval: allow` and needs a grant for the exact call id and original raw
+arguments; direct and sub-agent execution without that grant fails closed.
+Certain deny matches remain terminal at the tool boundary. The ordered
+`permissions` ruleset also exposes a bash-only `allow_prefix` effect for one
+literal simple command; existing `allow` globs are unchanged. PowerShell keeps
+its separate structural scan. See [command-gate.md](./command-gate.md).
+
 **Dispatch flow:**
 
 ```

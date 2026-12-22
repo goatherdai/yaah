@@ -48,7 +48,8 @@ export function SettingsPermissionsPage({ disabled, form, changeForm }: Settings
           <p className="max-w-2xl leading-relaxed text-fg-faint">
             Rules are evaluated in order; the last matching rule for a tool wins. Keep each tool’s rules grouped—YAML
             stores rules per tool. Use Up/Down to reorder rules within a tool. An empty resource matches every
-            invocation.
+            invocation for ordinary effects. allow_prefix is bash-only and requires a literal command prefix for one
+            simple command.
           </p>
         </div>
         <Button
@@ -75,7 +76,7 @@ export function SettingsPermissionsPage({ disabled, form, changeForm }: Settings
             <thead>
               <tr className="text-[10px] font-medium text-fg-muted">
                 <th className="pr-2 font-medium">Tool</th>
-                <th className="pr-2 font-medium">Resource glob</th>
+                <th className="pr-2 font-medium">Resource glob / prefix</th>
                 <th className="pr-2 font-medium">Effect</th>
                 <th className="font-medium">
                   <span className="sr-only">Actions</span>
@@ -101,8 +102,8 @@ export function SettingsPermissionsPage({ disabled, form, changeForm }: Settings
                     <td className="pr-2">
                       <TextField.Root
                         size="1"
-                        aria-label={`${rowLabel} resource glob`}
-                        placeholder="* or git push*"
+                        aria-label={`${rowLabel} ${rule.effect === "allow_prefix" ? "resource prefix" : "resource glob"}`}
+                        placeholder={rule.effect === "allow_prefix" ? "git diff" : "* or git push*"}
                         value={rule.resource}
                         disabled={disabled}
                         spellCheck={false}
@@ -120,6 +121,7 @@ export function SettingsPermissionsPage({ disabled, form, changeForm }: Settings
                         }
                       >
                         <option value="allow">allow</option>
+                        <option value="allow_prefix">allow_prefix</option>
                         <option value="deny">deny</option>
                         <option value="ask">ask</option>
                       </select>

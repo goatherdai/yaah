@@ -33,6 +33,9 @@ providers:
     base_url: https://api.z.ai/api/anthropic
     api_key: ${ZAI_API_KEY}
     max_tokens: 16384                  # room for reasoning models
+    max_inflight: 4                    # optional: cap in-flight requests per credential —
+                                       # sub-agent fan-out shares one key, and ZAI answers
+                                       # 429 [1302] past its concurrency limit
   ollama:
     name: Ollama
     base_url: http://localhost:11434/v1
@@ -281,6 +284,7 @@ for keyless local endpoints.
 | `models` | — | Limit available models. Each entry is a plain name or `{name: …, thinking: true/false}` |
 | `timeout` | 0 (no timeout) | HTTP request timeout in seconds; negative values fall back to 120s |
 | `max_tokens` | 4096 native, 16384 compatible; unset on `openai` | Output-token cap when a request has none. Native `api.anthropic.com` stays at 4096 for older Claude models; compatible endpoints default to 16384 because reasoning tokens count against the budget. When the model exhausts a known cap before emitting content, the client retries once with a doubled cap, clamped to a conservative known model output limit (and to 65536); providers that do not report a cap are not retried, and the native Anthropic safe floor is never raised |
+| `max_inflight` | 0 (uncapped) | Cap on concurrent in-flight chat requests per credential (`base_url` + `api_key`), aggregated across every client instance in the process — sub-agent fan-out, compaction, and fallback clients included. When the cap is reached, further requests wait for a slot (or fail if their context ends first). Set it at or under the provider's concurrency limit to avoid `429` concurrency errors — ZAI answers `429 [1302]` past its limit, and a review-panel fan-out on one shared key is the usual trigger. Example: `max_inflight: 4` |
 | `headers` | — | Extra HTTP headers, sent by OpenAI-compatible providers only |
 | `supports_cache_control` | `false` | Opts an OpenAI-compatible provider into Anthropic-style `cache_control` breakpoints. `cache_control` is an Anthropic wire concept, not an OpenAI one, so it must be opted into: Mistral and strict OpenAI-compatible endpoints answer `422 extra_forbidden` when the field leaks. Independent of `agents.default.prompt_caching`, which only decides whether breakpoints are stamped. Ignored for `api: anthropic` (always legal there); GitHub Copilot is opted in implicitly |
 | `oauth_client_id` / `oauth_scope` / `oauth_domain` | — | OAuth device-flow settings used with `auth: oauth` |
@@ -292,6 +296,30 @@ cache-inclusive context size in the TUI and web UI.
 OAuth providers are authenticated once with `yaah login <provider>`; the
 stored token is used instead of `api_key`. See `yaah login --help` for the
 provider-specific defaults.
+
+### Provider circuit breaker
+
+Classified LLM calls share a per-credential circuit breaker across main loops,
+sub-agents, and fallback clients. Three consecutive transient failures (rate
+limits, 5xx, or classified network timeouts) open it; authentication, billing,
+quota exhaustion, and HTTP 401/402/403/404 open it immediately. Content-policy
+refusals fail over for the current call when a fallback exists but do not
+change health. Cooldowns are 1 minute, 5 minutes, then 30 minutes (repeating),
+with one half-open probe after each window. If every alternative is open, one
+attempt still runs rather than stalling the engine. Concurrent never-empty
+attempts form a cohort: failures re-arm immediately, and recovery clears only
+after every outstanding attempt reports with at least one success and no
+failure. Neutral outcomes alone do not clear the breaker, and a half-open probe
+never overlaps a forced cohort.
+
+Open windows are persisted atomically in `~/.yaah/provider-health.json` (or
+`$YAAH_HOME/provider-health.json`) as digests, timestamps, and trip counts only;
+raw API keys are never written. Only unexpired windows are restored. Stop yaah
+and remove that file to reset all breaker state.
+
+The breaker currently surrounds the classified LLM retry ladder. Direct
+compaction summarization sends are a tracked follow-on (`yaah-3ok8`) and do not
+yet read or write this health state.
 
 ### Thinking mode
 
@@ -344,7 +372,7 @@ rather than retrying a request that cannot succeed.
 | `context_window` | 1048576 | Caps the model's resolved window. `0` = use the model's known window, not "disabled" |
 | `approval` | `ask` | `allow`, `ask`, or `deny` |
 | `mcp_approval` | `ask` | `allow`, `ask`, or `deny` for MCP-served tools |
-| `permissions` | — | Permission ruleset applied to every agent: ordered per-tool `allow`/`deny`/`ask` rules over a glob, evaluated last-match-wins. See [Permission rulesets](#permission-rulesets) |
+| `permissions` | — | Permission ruleset applied to every agent: ordered per-tool `allow`/`allow_prefix`/`deny`/`ask` rules, evaluated last-match-wins. Resources are globs except for bash `allow_prefix` literal command prefixes. See [Permission rulesets](#permission-rulesets) |
 | `mode` | `full` | The session mode axis default: `full` allows mutation, `read-only` withholds the mutating tools (the inspection set only). Independent of the persona — any agent can run in either mode — and switchable mid-session over ACP |
 | `tools` | curated orchestrator default | The main session's tool belt. Explicit list is narrow-only (intersected with the registry; refused entries are warned and skipped). Empty/omitted = curated general-purpose belt; `["*"]` or `["all"]` = full registry surface. The curated default carries the working core plus the spine directly, and the `toolbelt` loader for the rest: the file cluster and two rarely-used families are folded to mountable stubs (see [the lazy toolbelt](#the-lazy-toolbelt-toolbelt) below). Withheld outright by the curated default, mountable as the `file_ops` family, and also carried by the developer role (so `delegate` reaches them too): `append`, `bulk_files`, `checksum`, `copy`, `copy_tree`, `find`, `mkdir`, `move`, `move_tree`, `rmdir`, `tail`. Folded by the curated default, mountable as the `analysis` family (`calculate`, `json_query`, `file_info`, `diff`, `bisect`) and the `net` family (`http`, `webfetch`): name them in this list to keep them always on. See `cmd/yaah/orchestrator_belt.go`. The workflow pair `workflow_run` / `workflow_list` is a curated default-belt member like the spine — always on, so an in-session list-then-run needs no configuration (each is an acknowledged floor cost of roughly 780 tokens per call). Gated feature lanes (`proposal` settlement, the `memory_*` cluster, the Go quintet `go_test`/`go_mod`/`go_outline`/`go_refactor`/`staticcheck`, `apply_out`, the wake pair `wait_for`/`watch`) are belt-admitted and register when their own gate opens — a session that opens the lane keeps its tools; `wait_for`/`watch` register only in interactive sessions (REPL, TUI, ACP, web) and never reach a one-shot/headless floor. MCP-served tools are admitted at registration: a configured `mcp_servers` entry is itself the opt-in |
 | `workspace_ask` | `false` | With `--workspace`: prompt before denying out-of-bounds access |
@@ -581,14 +609,55 @@ agents:
       webfetch: deny
 ```
 
-Each key is a tool name; its value is either a bare effect (every call of
-that tool) or a map of glob → effect. Rules keep their source order and the
-**last matching rule wins**, so put specific rules after catch-alls. Globs
-match the resource the call acts on: the **command string** for `bash`/
-`powershell`, the **target path or URL** for everything else (`filePath`,
-`path`, `to`, or `url` — whichever the tool carries), tool-name-only when
-the call has no target. `*` and `**` cross directory separators; regex
-metacharacters are literal.
+Each key is a tool name; its value is either a bare `allow`/`deny`/`ask`
+effect (every call of that tool) or a map of resource → effect. Rules keep
+their source order and the **last matching rule wins**, so put specific rules
+after catch-alls. Resources are globs except for the bash-only `allow_prefix`
+effect described below. Globs match the resource the call acts on: the
+**command string** for `bash`/`powershell`, the **target path or URL** for
+everything else (`filePath`, `path`, `to`, or `url` — whichever the tool
+carries), tool-name-only when the call has no target. `*` and `**` cross
+directory separators; regex metacharacters are literal.
+
+For a strict Bash allowlist, use `allow_prefix` on resource entries and put the
+catch-all deny first:
+
+```yaml
+agents:
+  default:
+    permissions:
+      bash:
+        "*": deny
+        "git status": allow_prefix
+        "git diff*": allow_prefix
+        "'git' 'log'": allow_prefix
+```
+
+`allow_prefix` parses both the resource and call as Bash and returns an ordinary
+`allow` only when the complete call is one literal simple command with the
+exact prefix words. An unqualified verb prefix matches the call verb's basename
+(`git` also matches `/usr/bin/git`); a prefix containing a slash pins the exact
+command path (`/usr/bin/git` does not match a PATH-resolved `git`). Chains,
+pipelines, redirections, background/negated statements, assignments,
+substitutions, compound commands, interpreters, and known wrappers do not match,
+so they cannot inherit the allow and the earlier catch-all still denies them.
+Quoted words and escaped spaces are parsed as shell words, not split on whitespace.
+One unescaped trailing `*` is accepted and removed as a compatibility marker;
+it is not a partial-word glob (`git stat*` does not mean `git status`). Other
+glob syntax has no special meaning. Existing `allow` resources remain raw
+string globs and are unchanged.
+
+The effect requires a non-empty resource and is valid only for `bash`; bare
+`bash: allow_prefix` and `allow_prefix` on any other tool fail loading. It does
+not pre-approve a dangerous call, override read-only mode, or clear a
+command-gate uncertainty ask. `background_process` start/restart is not covered
+by this ruleset effect because restart's stored command lives in the process
+manager; those calls retain their independent command-gate checks. See
+[command-gate.md](./command-gate.md#strict-allow_prefix-configuration).
+
+Desktop **Settings → Permissions** supports the same effect and enforces the
+same bash-only, non-empty-prefix scope in both the frontend and the config
+service before saving.
 
 > **Renamed tool — update your permission and tool lists.** The single-scope
 > control tool was renamed from `supervisor` to `scope_ops`; permission
@@ -612,10 +681,11 @@ Things the rules deliberately do **not** do:
 - `allow` does **not** pre-approve a dangerous call. It only overrides an
   earlier rule of the same ruleset; a dangerous call still goes through the
   `approval` posture, and in `read-only` mode it stays withheld.
-- `bash` deny rules are prefix globs on the **raw command string** —
-  advisory, not a security boundary. `"git push*": deny` does not catch
-  `git -C . push` or a quoted/variable-obfuscated command; use the mode
-  axis or the tool belt when you need a hard boundary.
+- Ordinary `bash` `allow`/`deny` rules are globs on the **raw command
+  string** — advisory, not a security boundary. `"git push*": deny` does not
+  catch `git -C . push` or a quoted/variable-obfuscated command. `allow_prefix`
+  is deliberately stricter about execution shape, but it still does not replace
+  the mode axis, tool belt, containment, or command-gate deny/ask checks.
 - `ask` routes through the approval prompt of the running surface (REPL,
   TUI, web, ACP). If the `approval` middleware is disabled, an `ask` rule
   degrades to allow; `deny` rules are enforced regardless. A **sub-agent
@@ -627,8 +697,9 @@ Things the rules deliberately do **not** do:
   value; primary-only roles are exempt, since a persona's session has a
   prompt).
 
-An unknown effect (`allo` instead of `allow`) fails the config load or the
-role file's parse — a typo never silently widens or narrows.
+An unknown effect (`allo` instead of `allow`) or an invalid `allow_prefix`
+scope (a non-bash tool, or a missing resource prefix) fails the config load or
+the role file's parse — a typo never silently widens or narrows.
 
 **Sub-agents (delegate inheritance).** A `deny` rule on a file-mutating
 tool (`write`, `edit`, `append`, `delete`, `patch`, `move`/`move_tree`,
@@ -673,6 +744,18 @@ re-asking. The consult is a rule like any other — a config `deny` or
 `allow` naming the same tool and resource still wins, and the consult is
 only read in the ask branch, so it can never override a `deny`. A config
 `ask`, by contrast, is exactly what a saved row is there to lift.
+
+Human-only command-gate asks and every background-process restart ask never
+consult these saved rows. An uncertain shell command asks even under
+`approval: allow`, and ACP offers only once-only choices for it; an always
+answer is neither remembered nor persisted. The prompt shows the full raw
+arguments. Every restart ask, including one with a clean stored command, shows
+that command in a display-only `stored_command` field while any exact-call
+grant remains bound to the original raw restart call. A clean restart does not
+itself add an ask under `approval: allow`. Unknown argument-executing forms
+such as `ssh buildhost shutdown` also ask rather than silently inheriting a
+prose exemption. See
+[command-gate.md](./command-gate.md#exact-human-only-approval).
 
 Credential-shaped targets are carved out on both sides: a persisted
 "always" never lifts an ask for a dotenv family file (`.env`,

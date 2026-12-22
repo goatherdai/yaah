@@ -74,9 +74,11 @@ func (rt *RecordingTool) Description() string     { return rt.inner.Description(
 func (rt *RecordingTool) Schema() json.RawMessage { return rt.inner.Schema() }
 
 var (
-	_ PathValidatorSetter = (*RecordingTool)(nil)
-	_ WorkspaceSetter     = (*RecordingTool)(nil)
-	_ DangerClassifier    = (*RecordingTool)(nil)
+	_ PathValidatorSetter       = (*RecordingTool)(nil)
+	_ WorkspaceSetter           = (*RecordingTool)(nil)
+	_ DangerClassifier          = (*RecordingTool)(nil)
+	_ CommandAssessor           = (*RecordingTool)(nil)
+	_ CommandAssessmentProvider = (*RecordingTool)(nil)
 )
 
 // IsDangerous forwards the wrapped tool's approval classification. Wrapping a
@@ -86,6 +88,29 @@ func (rt *RecordingTool) IsDangerous(argsJSON string) bool {
 		return dc.IsDangerous(argsJSON)
 	}
 	return false
+}
+
+// CommandAssessment forwards both the wrapped tool's shell assessment and
+// whether that tool has a command surface at all. Authorization uses the
+// boolean so wrapping an unrelated tool cannot manufacture a command ask (or a
+// zero-value Allow) merely because RecordingTool statically forwards the
+// optional interface.
+func (rt *RecordingTool) CommandAssessment(argsJSON string) (CommandAssessment, bool) {
+	assessor, ok := rt.inner.(CommandAssessor)
+	if !ok {
+		return CommandAssessment{}, false
+	}
+	return assessor.AssessCommand(argsJSON), true
+}
+
+// AssessCommand fails closed for a direct caller that explicitly requests an
+// assessment from a wrapper whose inner tool has no command assessor. The
+// provider method above is the presence-aware path used by authorization.
+func (rt *RecordingTool) AssessCommand(argsJSON string) CommandAssessment {
+	if assessment, ok := rt.CommandAssessment(argsJSON); ok {
+		return assessment
+	}
+	return commandArgumentAsk("wrapped tool has no command assessor")
 }
 
 // SetPathValidator forwards the validator to the wrapped tool so

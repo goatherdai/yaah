@@ -35,7 +35,16 @@ func (c *OpenAIClient) SendStream(ctx context.Context, req types.ChatRequest) (<
 	chunks := make(chan StreamChunk, 64)
 	errs := make(chan error, 1)
 
+	release, err := acquireInflight(ctx, c.Inflight, c.baseURL, c.apiKey, c.MaxInflight)
+	if err != nil {
+		errs <- err
+		close(chunks)
+		close(errs)
+		return chunks, errs
+	}
+
 	go func() {
+		defer release()
 		defer close(chunks)
 		defer close(errs)
 
@@ -80,6 +89,7 @@ func (c *OpenAIClient) SendStream(ctx context.Context, req types.ChatRequest) (<
 			}
 			rolesStr := strings.Join(roles, ",")
 			errs <- newAPIError(resp.StatusCode, respBody).
+				withRetryAfter(resp.Header).
 				withRequestDetail(len(req.Messages), rolesStr, req.Model)
 			return
 		}
