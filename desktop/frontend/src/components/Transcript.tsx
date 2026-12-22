@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IconButton, Tooltip } from "@radix-ui/themes";
 import type { ConversationItem } from "../lib/conversation/reducer";
 import { itemVisibleAtLevel, type ZoomLevel } from "../lib/transcript-zoom";
@@ -54,6 +54,23 @@ export const Transcript = memo(function Transcript({
   const [visible, setVisible] = useState(TRANSCRIPT_WINDOW);
   const { shown, hidden } = windowItems(levelItems, visible);
   const scrollAnchor = useRef<{ fromBottom: number; viewportTop: number } | null>(null);
+  const [atTop, setAtTop] = useState(false);
+
+  // "Show earlier" is only offered at the top of the scroll: mid-history the
+  // bar would sit above content the reader already scrolled past. The resize
+  // listener catches a layout change that moves scrollTop without a scroll
+  // event; the epsilon tolerates fractional scroll positions.
+  useEffect(() => {
+    if (!scroller) return;
+    const update = () => setAtTop(scroller.scrollTop < 1);
+    update();
+    scroller.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      scroller.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [scroller]);
 
   const showEarlier = () => {
     if (scroller) {
@@ -112,7 +129,7 @@ export const Transcript = memo(function Transcript({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {hidden > 0 && (
+      {hidden > 0 && atTop && (
         <div className="flex shrink-0 justify-center border-b border-slate-800/60 bg-surface/60 px-4 py-1.5">
           <button
             type="button"
