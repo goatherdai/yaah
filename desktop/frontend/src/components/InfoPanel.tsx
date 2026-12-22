@@ -161,11 +161,6 @@ export function InfoPanel({
         </InfoSection>
       ) : null}
 
-      <InfoSection title="Context" icon="trace">
-        <InfoRow label="Used">{usage?.used?.toLocaleString() ?? "No usage reported"}</InfoRow>
-        {usage?.size !== undefined && <InfoRow label="Window">{usage.size.toLocaleString()}</InfoRow>}
-      </InfoSection>
-
       <InfoSection title="Subagents" icon="users">
         <InfoRow label="Provider">{subagent?.provider || "—"}</InfoRow>
         <InfoRow label="Model">{subagent?.model || "—"}</InfoRow>

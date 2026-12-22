@@ -5,20 +5,20 @@ import { RING_CIRCUMFERENCE, RING_RADIUS, RING_SIZE, RING_STROKE, contextRing } 
 // emerald for a healthy window (SessionRow's activity dot, DiffView's
 // additions), amber for the warning band (needs-attention dot, truncation
 // notes), rose for critical (error surfaces).
-const SEVERITY_CLASSES: Record<string, { arc: string; text: string }> = {
-  normal: { arc: "text-status-success", text: "text-fg-muted" },
-  warning: { arc: "text-status-warning", text: "text-status-warning" },
-  critical: { arc: "text-status-danger", text: "text-status-danger" },
+const SEVERITY_CLASSES: Record<string, { arc: string }> = {
+  normal: { arc: "text-status-success" },
+  warning: { arc: "text-status-warning" },
+  critical: { arc: "text-status-danger" },
 };
 
 /**
  * The prompt's context-usage ring: an SVG arc showing how full the model's
- * context window is, with the percentage beside it, pinned to the prompt's
- * top-right corner. All the percentage, threshold and wording logic lives in
- * lib/context-ring; this component only paints it.
+ * context window is, pinned to the prompt's top-right corner. The percentage,
+ * threshold and wording logic lives in lib/context-ring and surfaces only in
+ * the hover tooltip; this component paints the arc and carries the label.
  *
  * Without a reported window size the ring is indeterminate — a neutral track
- * and no percentage — so a driver that never reports `size` still gets a
+ * with no filled arc — so a driver that never reports `size` still gets a
  * usable badge instead of a misleading 0%.
  */
 export function ContextRing({ usage }: { usage: { used?: number; size?: number } | null }) {
@@ -69,9 +69,6 @@ export function ContextRing({ usage }: { usage: { used?: number; size?: number }
             />
           )}
         </svg>
-        {ring.percent !== undefined && (
-          <span className={`text-[10px] tabular-nums ${palette.text}`}>{ring.percent}%</span>
-        )}
       </span>
     </Tooltip>
   );

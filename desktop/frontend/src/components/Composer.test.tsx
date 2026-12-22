@@ -184,6 +184,5 @@ describe("Composer", () => {
     expect(screen.getByTestId("composer").contains(screen.getByTestId("context-ring"))).toBe(true);
     const used = screen.getByTestId("context-ring");
     expect(used.getAttribute("aria-label")).toBe("Context used: 42%");
-    expect(used.textContent).toContain("42%");
   });
 });
