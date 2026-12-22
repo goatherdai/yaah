@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -40,7 +41,9 @@ func TestPersistenceRestoreOnlyUnexpiredWindows(t *testing.T) {
 	}
 	if info, err := os.Stat(path); err != nil {
 		t.Fatalf("Stat: %v", err)
-	} else if info.Mode().Perm() != 0o600 {
+	} else if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		// Windows does not report Unix permission bits; the write path still
+		// requests 0600, but Go's Stat cannot observe it there.
 		t.Fatalf("state file mode = %o, want 600", info.Mode().Perm())
 	}
 	disk := readDiskSnapshot(t, path)

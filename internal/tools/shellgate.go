@@ -258,12 +258,14 @@ func assessShellCommand(cmd string) commandgate.Assessment {
 	switch {
 	case pipedInterpreter:
 		return commandgate.Assessment{Verdict: commandgate.Ask, Denial: legacy, HumanOnly: true}
+	case powerAsk != nil:
+		// A power verb in an argument that may execute is more actionable than
+		// a generic uncertainty, so it is surfaced first when both are present.
+		return *powerAsk
 	case len(analysis.Uncertain) > 0:
 		return commandgate.Assessment{Verdict: commandgate.Ask, Denial: analysis.Uncertain[0], HumanOnly: true}
 	case fallback.Verdict == commandgate.Ask:
 		return fallback
-	case powerAsk != nil:
-		return *powerAsk
 	default:
 		return commandgate.Assessment{Verdict: commandgate.Allow}
 	}

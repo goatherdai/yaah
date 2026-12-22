@@ -60,15 +60,16 @@ func keyID(key string) string {
 }
 
 type state struct {
-	consecutive   int
-	trips         int
-	openedAt      time.Time
-	open          bool
-	probe         bool
-	forced        int
-	forcedSuccess bool
-	forcedFailure bool
-	generation    uint64
+	consecutive       int
+	trips             int
+	openedAt          time.Time
+	open              bool
+	probe             bool
+	forced            int
+	forcedSuccess     bool
+	forcedFailure     bool
+	generation        uint64
+	forcedOutstanding map[uint64]struct{}
 }
 
 // Permit is one admitted attempt. Its generation makes outcomes from earlier
@@ -77,6 +78,7 @@ type state struct {
 type Permit struct {
 	id         string
 	generation uint64
+	nonce      uint64
 	probe      bool
 	forced     bool
 	valid      bool
@@ -108,6 +110,7 @@ type Registry struct {
 	path      string
 	now       func() time.Time
 	revision  uint64
+	nextNonce uint64
 }
 
 // NewRegistry creates an isolated registry. An empty path disables persistence.
@@ -227,8 +230,14 @@ func (r *Registry) Force(key string) Permit {
 		s.forcedSuccess = false
 		s.forcedFailure = false
 	}
+	r.nextNonce++
+	nonce := r.nextNonce
+	if s.forcedOutstanding == nil {
+		s.forcedOutstanding = make(map[uint64]struct{})
+	}
+	s.forcedOutstanding[nonce] = struct{}{}
 	s.forced++
-	return Permit{id: id, generation: s.generation, forced: true, valid: true}
+	return Permit{id: id, generation: s.generation, nonce: nonce, forced: true, valid: true}
 }
 
 // RecordSuccess records a successful attempt. Ordinary success resets the
@@ -249,6 +258,10 @@ func (r *Registry) RecordSuccess(p Permit) {
 	switch {
 	case p.forced:
 		if !s.open || s.forced == 0 {
+			r.mu.Unlock()
+			return
+		}
+		if !s.consumeForcedLocked(p.nonce) {
 			r.mu.Unlock()
 			return
 		}
@@ -291,6 +304,10 @@ func (r *Registry) RecordFailure(p Permit, kind FailureKind) {
 	switch {
 	case p.forced:
 		if !s.open || s.forced == 0 {
+			r.mu.Unlock()
+			return
+		}
+		if !s.consumeForcedLocked(p.nonce) {
 			r.mu.Unlock()
 			return
 		}
@@ -364,6 +381,23 @@ func (s *state) clearLocked() {
 	s.forced = 0
 	s.forcedSuccess = false
 	s.forcedFailure = false
+	s.forcedOutstanding = nil
+}
+
+// consumeForcedLocked marks a forced permit as reported exactly once. It
+// returns false when the nonce is unknown, which means the same permit was
+// already reported (or was never admitted); the caller must ignore such a
+// duplicate report rather than decrement the outstanding count again. The
+// caller holds r.mu.
+func (s *state) consumeForcedLocked(nonce uint64) bool {
+	if s.forcedOutstanding == nil {
+		return false
+	}
+	if _, ok := s.forcedOutstanding[nonce]; !ok {
+		return false
+	}
+	delete(s.forcedOutstanding, nonce)
+	return true
 }
 
 // finishForcedLocked closes a completed forced cohort and advances its

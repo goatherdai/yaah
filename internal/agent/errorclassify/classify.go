@@ -177,6 +177,23 @@ func Classify(err error, meta ErrorMeta) ClassifiedError {
 			c.Message = "billing exhausted (403 variant) — rotate"
 			return c
 		}
+		// A policy refusal is about the request, not the credential's health:
+		// some gateways surface content/provider-policy refusals as 403. These
+		// must stay health-neutral rather than hard-tripping as auth.
+		if matchAny(msg, providerPolicyPatterns) {
+			c.Reason = ReasonProviderPolicyBlocked
+			c.Retryable = false
+			c.ShouldAbort = true
+			c.Message = "provider policy blocked — abort"
+			return c
+		}
+		if matchAny(msg, contentPolicyPatterns) {
+			c.Reason = ReasonContentPolicyBlocked
+			c.Retryable = false
+			c.ShouldAbort = true
+			c.Message = "content policy blocked — do not retry unchanged"
+			return c
+		}
 		// Same fail-fast rationale as 401: access denied for this
 		// credential is not a transient condition.
 		c.Reason = ReasonAuth

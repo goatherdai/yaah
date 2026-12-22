@@ -82,6 +82,16 @@ func TestAnalyzeVerdicts(t *testing.T) {
 		{name: "parent target deny", cmd: "rm -rf ..", want: Deny, pattern: "rm -rf ."},
 		{name: "dotfile allowed", cmd: "rm -rf .yaah/x", want: Allow},
 		{name: "git dotfile allowed", cmd: "rm -rf .git/worktrees/x", want: Allow},
+		{name: "sudo shell mode is uncertain", cmd: "sudo -s", want: Ask},
+		{name: "sudo login mode is uncertain", cmd: "sudo -i", want: Ask},
+		{name: "doas shell mode is uncertain", cmd: "doas -s", want: Ask},
+		{name: "xargs runtime args are uncertain", cmd: "xargs rm", want: Ask},
+		{name: "xargs static deny still denied", cmd: "xargs rm -rf /", want: Deny, pattern: "rm -rf /"},
+		{name: "xargs stdin deny is uncertain", cmd: "printf '%s' '-rf /' | xargs rm", want: Ask},
+		{name: "find exec placeholder is uncertain", cmd: "find . -exec rm -rf {} +", want: Ask},
+		{name: "trap action deny", cmd: "trap 'rm -rf /' EXIT", want: Deny, pattern: "rm -rf /"},
+		{name: "alias value deny", cmd: "alias rm='rm -rf /'; rm x", want: Deny, pattern: "rm -rf /"},
+		{name: "alias benign value allowed", cmd: "alias ll='ls -la'", want: Allow},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			analysis := Analyze(tc.cmd)

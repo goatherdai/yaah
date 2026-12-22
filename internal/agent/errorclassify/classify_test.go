@@ -198,6 +198,12 @@ func TestClassify(t *testing.T) {
 			want: ReasonBilling, wantHint: "rotate",
 		},
 		{
+			name: "content policy — surfaced as 403",
+			err:  errors.New("Your request violates our usage policies"),
+			meta: ErrorMeta{StatusCode: 403},
+			want: ReasonContentPolicyBlocked, wantHint: "abort",
+		},
+		{
 			name: "billing — Nous 404 credit depletion",
 			err:  errors.New("model_not_supported_on_free_tier: please upgrade"),
 			meta: ErrorMeta{StatusCode: 404},

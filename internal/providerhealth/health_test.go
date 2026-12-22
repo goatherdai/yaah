@@ -411,3 +411,29 @@ func TestRegistryPermitFromBeforeClearStaysStale(t *testing.T) {
 		t.Fatalf("pre-clear success erased the fresh streak: %+v, want consecutive 1", state)
 	}
 }
+
+func TestRegistryForcedDuplicateReportIsIgnored(t *testing.T) {
+	r, _ := newTestRegistry()
+	key := "credential-cohort"
+	recordTestFailure(t, r, key, FailureHard) // open the breaker; cooldown 1m
+
+	p1 := r.Force(key)
+	p2 := r.Force(key)
+	if !p1.Valid() || !p2.Valid() {
+		t.Fatalf("Force returned an invalid permit: %+v, %+v", p1, p2)
+	}
+
+	r.RecordSuccess(p1)
+	// A duplicate report of p1 must not decrement the outstanding cohort
+	// count a second time: p2 is still outstanding, so the breaker must stay
+	// open until p2 reports.
+	r.RecordSuccess(p1)
+	if state := r.Snapshot(key); !state.Open {
+		t.Fatalf("breaker cleared before the whole cohort reported: state = %+v", state)
+	}
+
+	r.RecordSuccess(p2)
+	if state := r.Snapshot(key); state.Open {
+		t.Fatalf("breaker still open after the whole cohort reported success: state = %+v", state)
+	}
+}

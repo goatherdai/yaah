@@ -87,6 +87,10 @@ func (a *analyzer) analyzeWords(words []string, segment string, depth int) {
 			a.addUncertain(Denial{Rule: "unknown exec flag", Verb: words[0], Segment: segment})
 			return
 		}
+		if len(normalized) == 0 {
+			a.addUncertain(Denial{Rule: "exec leaves no literal program", Verb: words[0], Segment: segment})
+			return
+		}
 		a.analyzeWords(normalized, segment, depth+1)
 		return
 	case verb == "xargs":
@@ -95,7 +99,15 @@ func (a *analyzer) analyzeWords(words []string, segment string, depth int) {
 			a.addUncertain(Denial{Rule: "unknown xargs flag", Verb: words[0], Segment: segment})
 			return
 		}
+		if len(normalized) == 0 {
+			a.addUncertain(Denial{Rule: "xargs leaves no literal command", Verb: words[0], Segment: segment})
+			return
+		}
 		a.analyzeWords(normalized, segment, depth+1)
+		// xargs appends runtime stdin lines to the command it runs, so the
+		// effective argv is never fully literal. Static matches above still
+		// deny; otherwise degrade to ask rather than allow.
+		a.addUncertain(Denial{Rule: "xargs appends runtime stdin arguments", Verb: words[0], Segment: segment})
 		return
 	case wrapperVerbs[verb]:
 		normalized, ok := stripWrapper(verb, args)
@@ -103,7 +115,36 @@ func (a *analyzer) analyzeWords(words []string, segment string, depth int) {
 			a.addUncertain(Denial{Rule: "unknown " + verb + " flag", Verb: words[0], Segment: segment})
 			return
 		}
+		if len(normalized) == 0 {
+			// Flag-only forms such as `sudo -s`/`sudo -i` start a shell whose
+			// program is derived from user configuration, not the command
+			// line; that execution shape cannot be proven safe.
+			a.addUncertain(Denial{Rule: "wrapper flags leave no literal program", Verb: words[0], Segment: segment})
+			return
+		}
 		a.analyzeWords(normalized, segment, depth+1)
+		return
+	case verb == "trap":
+		// trap [action] [signal ...]: the action is shell code that runs when
+		// the signal fires, so it must be analyzed recursively. -l/-p list and
+		// - resets; those execute nothing.
+		if len(args) > 0 {
+			switch args[0] {
+			case "-", "-l", "-p":
+			default:
+				a.parse(args[0], depth+1)
+			}
+		}
+		return
+	case verb == "alias":
+		// alias name='value' defines command text that later invocations
+		// expand; the value is shell code and must be analyzed recursively.
+		// A bare name or `alias` only lists and executes nothing.
+		for _, arg := range args {
+			if eq := strings.IndexByte(arg, '='); eq > 0 {
+				a.parse(arg[eq+1:], depth+1)
+			}
+		}
 		return
 	}
 
@@ -288,7 +329,14 @@ func (a *analyzer) analyzeFind(args []string, segment string, depth int) {
 				a.addUncertain(Denial{Rule: "unterminated find exec action", Verb: "find", Segment: segment})
 				return
 			}
-			a.analyzeWords(args[start:end], segment, depth+1)
+			execArgs := args[start:end]
+			for _, arg := range execArgs {
+				if strings.Contains(arg, "{}") {
+					a.addUncertain(Denial{Rule: "find exec placeholder is a runtime substitution", Verb: "find", Segment: segment})
+					break
+				}
+			}
+			a.analyzeWords(execArgs, segment, depth+1)
 			i = end
 		}
 	}
