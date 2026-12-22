@@ -209,7 +209,8 @@ func (cm *ContextManager) applyCompactedSummary(summary string, sysMsg types.Mes
 		newMsgs = append(newMsgs, types.SystemMsg(agentctx.ContinuationNotice(summary)))
 	}
 
-	if lastUser := agentctx.ActiveTaskPrompt(oldMsgs); lastUser != "" {
+	lastUser := agentctx.ActiveTaskPrompt(oldMsgs)
+	if lastUser != "" {
 		alreadyKept := false
 		for _, m := range keepMsgs {
 			if m.Role == "user" && m.Content == lastUser {
@@ -218,17 +219,30 @@ func (cm *ContextManager) applyCompactedSummary(summary string, sysMsg types.Mes
 			}
 			// A prior rollover's carrier counts too — re-injecting a
 			// task the tail already preserves duplicates it.
-			if m.Role == "system" && m.Content == "Active task (preserve verbatim):\n"+lastUser {
+			if m.Role == "system" && m.Content == agentctx.ActiveTaskCarrier(lastUser) {
 				alreadyKept = true
 				break
 			}
 		}
-		if !alreadyKept {
-			newMsgs = append(newMsgs, types.SystemMsg("Active task (preserve verbatim):\n"+lastUser))
+		if !alreadyKept && len(keepMsgs) > 0 {
+			newMsgs = append(newMsgs, types.SystemMsg(agentctx.ActiveTaskCarrier(lastUser)))
 		}
 	}
 
 	newMsgs = append(newMsgs, keepMsgs...)
+
+	// Never install a system-only baseline. An Anthropic-wire request lowers
+	// system rows into the top-level system field and omits an empty messages
+	// array, so a system-only state produces a body with no "messages" field
+	// at all (DeepSeek's /anthropic endpoint then rejects it with 422). Keep a
+	// real conversation turn so every rolled-over session stays sendable.
+	if !hasConversationMessage(newMsgs) {
+		if lastUser != "" {
+			newMsgs = append(newMsgs, types.UserMsg(lastUser))
+		} else {
+			newMsgs = append(newMsgs, types.UserMsg(agentctx.ContinuationNotice(summary)))
+		}
+	}
 	beforeEstimate := cm.estimatedTokens()
 	cm.State.Messages = newMsgs
 	if cm.OnMessagesReplaced != nil {
@@ -264,6 +278,18 @@ func (cm *ContextManager) applyCompactedSummary(summary string, sysMsg types.Mes
 }
 
 const adaptiveSavingsWindow = 5
+
+// hasConversationMessage reports whether msgs carries at least one
+// non-system row. A conversation with only system rows cannot be sent to a
+// provider: the Anthropic wire omits its empty messages array.
+func hasConversationMessage(msgs []types.Message) bool {
+	for _, m := range msgs {
+		if m.Role != "system" {
+			return true
+		}
+	}
+	return false
+}
 
 func (cm *ContextManager) trackCompactionSavings(savings float64) {
 	cm.State.CompactionSavingsHistory = append(cm.State.CompactionSavingsHistory, savings)
@@ -907,13 +933,13 @@ func (cm *ContextManager) reinjectActiveTask(lastUser string) {
 		}
 		// A previous trim already carries the task: sequential rollovers
 		// must not stack one carrier per pass.
-		if m.Role == "system" && m.Content == "Active task (preserve verbatim):\n"+lastUser {
+		if m.Role == "system" && m.Content == agentctx.ActiveTaskCarrier(lastUser) {
 			return
 		}
 	}
 	msgs := make([]types.Message, 0, len(cm.State.Messages)+1)
 	msgs = append(msgs, cm.State.Messages[0])
-	msgs = append(msgs, types.SystemMsg("Active task (preserve verbatim):\n"+lastUser))
+	msgs = append(msgs, types.SystemMsg(agentctx.ActiveTaskCarrier(lastUser)))
 	msgs = append(msgs, cm.State.Messages[1:]...)
 	cm.State.Messages = msgs
 	if cm.OnMessagesReplaced != nil {

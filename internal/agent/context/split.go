@@ -58,7 +58,19 @@ func PreserveBudget(contextWindow int) int {
 func SplitTail(messages []types.Message, budget int) SplitResult {
 	allTurns := Turns(messages)
 	if len(allTurns) == 0 {
-		return SplitResult{KeepStart: len(messages)} // nothing to split
+		// A rolled-over transcript can start its active turn with the
+		// system-role ActiveTaskCarrier rather than a user row. Treat the
+		// first non-system message as the start of a turn so a second
+		// rollover preserves a tail instead of dropping the whole
+		// conversation (which would leave a system-only prompt).
+		start := 0
+		for start < len(messages) && messages[start].Role == "system" {
+			start++
+		}
+		if start >= len(messages) {
+			return SplitResult{KeepStart: len(messages)} // only system rows
+		}
+		allTurns = []TurnRange{{Start: start, End: len(messages)}}
 	}
 
 	// Walk backwards over the most recent turns.

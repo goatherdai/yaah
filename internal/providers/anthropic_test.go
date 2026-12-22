@@ -2525,3 +2525,34 @@ func TestAnthropicPartsError(t *testing.T) {
 		t.Fatalf("parts on non-user rows are ignored: %v", err)
 	}
 }
+
+// TestAnthropicSend_RejectsSystemOnlyMessages pins the local guard against the
+// wire shape that drew DeepSeek's 422 "missing field `messages`": the SDK
+// omits an empty Messages slice, so a system-only request must fail locally
+// before any HTTP call is made.
+func TestAnthropicSend_RejectsSystemOnlyMessages(t *testing.T) {
+	hit := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hit = true
+		w.WriteHeader(http.StatusUnprocessableEntity)
+	}))
+	defer srv.Close()
+	client := NewAnthropicClient(srv.URL, "sk-test", 30)
+	req := types.ChatRequest{
+		Model:     "deepseek-v4-pro",
+		MaxTokens: 64,
+		Messages:  []types.Message{{Role: "system", Content: "only a system prompt"}},
+	}
+
+	if _, err := client.Send(context.Background(), req); !errors.Is(err, errAnthropicEmptyMessages) {
+		t.Fatalf("Send error = %v, want errAnthropicEmptyMessages", err)
+	}
+	chunks, errs := client.SendStream(context.Background(), req)
+	_, _, streamErr := drainStream(chunks, errs)
+	if !errors.Is(streamErr, errAnthropicEmptyMessages) {
+		t.Fatalf("SendStream error = %v, want errAnthropicEmptyMessages", streamErr)
+	}
+	if hit {
+		t.Error("provider was contacted despite an empty conversation")
+	}
+}

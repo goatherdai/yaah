@@ -246,3 +246,29 @@ func TestSnapCutPastToolResults(t *testing.T) {
 		t.Errorf("keepStart = %d, want 4 (assistant boundaries pass through)", got)
 	}
 }
+
+// A rolled-over conversation whose active turn is carried by system
+// rows (compaction summary + Active task carrier) has no user-role turn for
+// Turns to find. SplitTail must still keep a non-empty tail instead of
+// returning len(messages) and leaving compaction nothing to preserve.
+func TestSplitTailWithoutUserTurnKeepsTail(t *testing.T) {
+	long := make([]byte, 4000)
+	for i := range long {
+		long[i] = 'x'
+	}
+	messages := []types.Message{
+		msg("system", "identity"),
+		msg("system", ActiveTaskCarrier("do the task")),
+		{Role: "assistant", Content: "call", ToolCalls: []types.ToolCall{{ID: "c1", Function: types.ToolCallFn{Name: "read", Arguments: "{}"}}}},
+		msg("tool", string(long)),
+		{Role: "assistant", Content: "call2", ToolCalls: []types.ToolCall{{ID: "c2", Function: types.ToolCallFn{Name: "read", Arguments: "{}"}}}},
+		msg("tool", string(long)),
+	}
+	split := SplitTail(messages, 10)
+	if split.KeepStart >= len(messages) {
+		t.Fatalf("KeepStart = %d (len=%d); want a non-empty preserved tail", split.KeepStart, len(messages))
+	}
+	if messages[split.KeepStart].Role == "tool" {
+		t.Fatalf("split leaves a tool result without its assistant call at %d", split.KeepStart)
+	}
+}

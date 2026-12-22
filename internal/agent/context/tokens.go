@@ -151,21 +151,43 @@ func SyntheticToolCarrier(calls []types.ToolCall) string {
 	return strings.Join(parts, "\n")
 }
 
+// ActiveTaskCarrierPrefix is the marker compaction prefixes onto the
+// system-role carrier that re-injects the operator's task after the original
+// user prompt was summarized away. Kept as one constant so the writer and
+// the duplicate check agree on the exact spelling.
+const ActiveTaskCarrierPrefix = "Active task (preserve verbatim):\n"
+
+// ActiveTaskCarrier renders the preserved-task carrier.
+func ActiveTaskCarrier(task string) string {
+	return ActiveTaskCarrierPrefix + task
+}
+
 // ActiveTaskPrompt returns the most recent user message that is genuinely
-// the operator's task, with the synthetic traffic removed.
+// the operator's task, with the synthetic traffic removed. When the task was
+// already carried forward by a prior rollover (a system-role
+// ActiveTaskCarrier), its original text is returned too: a second rollover
+// whose kept tail has no user-role rows must still preserve the task instead
+// of losing it.
 // Compaction re-injects it as the preserved instruction — yaah-l12q: a
 // re-inject that captured the latest [STEER] churn notice instead of the
 // task let the live orch-compact run finish its whole analysis and never
 // write the report.
 func ActiveTaskPrompt(msgs []types.Message) string {
 	for i := len(msgs) - 1; i >= 0; i-- {
-		if msgs[i].Role != "user" || msgs[i].Content == "" {
+		m := msgs[i]
+		if m.Role == "system" {
+			if task, ok := strings.CutPrefix(m.Content, ActiveTaskCarrierPrefix); ok && task != "" {
+				return task
+			}
 			continue
 		}
-		if IsInternalUserContent(msgs[i].Content) {
+		if m.Role != "user" || m.Content == "" {
 			continue
 		}
-		return msgs[i].Content
+		if IsInternalUserContent(m.Content) {
+			continue
+		}
+		return m.Content
 	}
 	return ""
 }

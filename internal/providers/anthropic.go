@@ -22,6 +22,13 @@ import (
 	"github.com/goatherdai/yaah/internal/types"
 )
 
+// errAnthropicEmptyMessages is returned locally when lowering leaves no
+// conversation messages to send. The SDK omits an empty Messages slice from
+// the JSON body (`json:"messages,omitzero"`), and providers such as
+// DeepSeek's /anthropic endpoint reject that body with an opaque
+// 422 "missing field messages"; failing here keeps the bug legible.
+var errAnthropicEmptyMessages = errors.New("anthropic request has no conversation messages (only system/empty messages)")
+
 // AnthropicClient talks to the Anthropic Messages API (or an
 // Anthropic-compatible endpoint such as DeepSeek or ZAI) through the
 // official anthropic-sdk-go. The SDK owns wire serialization and SSE
@@ -315,13 +322,21 @@ func (c *AnthropicClient) Send(ctx context.Context, req types.ChatRequest) (*typ
 	defer release()
 
 	mode := c.replayMode()
-	msg, err := c.client.Messages.New(ctx, c.lowerWithMode(req, mode), c.requestOpts(ctx)...)
+	params := c.lowerWithMode(req, mode)
+	if len(params.Messages) == 0 {
+		return nil, errAnthropicEmptyMessages
+	}
+	msg, err := c.client.Messages.New(ctx, params, c.requestOpts(ctx)...)
 	if err != nil {
 		// A signature-validating gateway behind a compatible URL rejects
 		// the unsigned replay shape; drop unsigned thinking and retry once.
 		if retryMode, ok := c.replayFallback(req, err); ok {
 			mode = retryMode
-			msg, err = c.client.Messages.New(ctx, c.lowerWithMode(req, mode), c.requestOpts(ctx)...)
+			params = c.lowerWithMode(req, mode)
+			if len(params.Messages) == 0 {
+				return nil, errAnthropicEmptyMessages
+			}
+			msg, err = c.client.Messages.New(ctx, params, c.requestOpts(ctx)...)
 			if err == nil && mode != c.replayMode() {
 				c.acceptReplayFallback()
 			}
