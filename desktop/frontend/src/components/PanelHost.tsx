@@ -69,7 +69,7 @@ export function PanelHost() {
       >
         <Tabs.List
           size="1"
-          className="flex h-16 shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-800/70 bg-pane-header px-3"
+          className="flex h-16 shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-800/70 bg-app-panel px-3"
           aria-label="Workspace tool views"
           data-testid="panel-header"
         >
