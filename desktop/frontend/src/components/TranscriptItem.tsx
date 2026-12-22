@@ -139,7 +139,10 @@ function CardHeader({
         <span className="truncate font-mono text-xs text-conversation-fg">{label}</span>
         {meta}
       </span>
-      <span className="flex shrink-0 items-center gap-2">{trailing}</span>
+      <span className="flex shrink-0 items-center gap-2">
+        {trailing}
+        <Icon name={expanded ? "chevron-down" : "chevron-right"} size={12} className="shrink-0 text-fg-faint" />
+      </span>
     </button>
   );
 }
@@ -251,15 +254,12 @@ const ThinkingBlock = memo(function ThinkingBlock({
         ariaLabel={thinkingToggleLabel(open)}
         onToggle={() => setOpen((v) => !v)}
         trailing={
-          <>
-            <CardStatus
-              active={active}
-              label={active ? "thinking" : "completed"}
-              spinnerLabel="Thinking"
-              tone={active ? "neutral" : "success"}
-            />
-            <Icon name={open ? "chevron-down" : "chevron-right"} size={12} className="shrink-0 text-fg-faint" />
-          </>
+          <CardStatus
+            active={active}
+            label={active ? "thinking" : "completed"}
+            spinnerLabel="Thinking"
+            tone={active ? "neutral" : "success"}
+          />
         }
       />
       {open && (

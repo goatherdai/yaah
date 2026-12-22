@@ -111,6 +111,32 @@ describe("TranscriptItem", () => {
     expect(screen.getByText("output line")).toBeTruthy();
   });
 
+  it("shows the same collapse chevron on tool and thinking headers", () => {
+    const tool: ConversationItem = {
+      kind: "tool",
+      id: "t1",
+      toolCallId: "tc1",
+      title: "bash",
+      status: "completed",
+      content: [],
+      locations: [],
+    };
+    const hasChevron = (el: HTMLElement, open: boolean) =>
+      [...el.querySelectorAll("svg")].some((s) =>
+        (s.getAttribute("class") ?? "").includes(open ? "chevron-down" : "chevron-right"),
+      );
+
+    const { unmount } = render(<TranscriptItem item={tool} level={1} />);
+    const toolHeader = screen.getByRole("button", { name: /bash/ });
+    expect(hasChevron(toolHeader, false)).toBe(true);
+    fireEvent.click(toolHeader);
+    expect(hasChevron(toolHeader, true)).toBe(true);
+    unmount();
+
+    render(<TranscriptItem item={{ kind: "assistant", id: "a2", text: "answer", thinking: "line" }} level={1} />);
+    expect(hasChevron(screen.getByRole("button", { name: "Expand thinking" }), false)).toBe(true);
+  });
+
   it("keeps a diff tool card collapsed at Summary and opens it on click", () => {
     const item: ConversationItem = {
       kind: "tool",
