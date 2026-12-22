@@ -121,6 +121,13 @@ button:disabled {
     box-shadow: none;
   }
 
+  /* The composer box already marks focus with its own ring; Radix also
+     outlines the textarea itself, and that outline's bottom edge reads as a
+     divider above the send button. Drop the redundant internal outline. */
+  [data-testid="composer"] .rt-TextAreaRoot:focus-within {
+    outline: none;
+  }
+
   .panel-header {
     @apply flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-slate-800/80 bg-app-surface/65 px-3.5 py-2;
   }
