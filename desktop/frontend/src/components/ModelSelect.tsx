@@ -62,7 +62,12 @@ export function ModelSelect({
           <Icon name="chevron-down" size={12} className="shrink-0 text-fg-faint" />
         </Button>
       </Popover.Trigger>
-      <Popover.Content align="start" width="240px" className="max-h-[70vh] overflow-y-auto overscroll-contain p-1">
+      <Popover.Content
+        align="start"
+        width="240px"
+        className="overflow-y-auto overscroll-contain p-1"
+        style={{ maxHeight: "var(--radix-popover-content-available-height, 70vh)" }}
+      >
         <Theme
           appearance={theme.appearance}
           accentColor={theme.accent}
@@ -93,6 +98,7 @@ export function ModelSelect({
                     const selected = choice.value === option.currentValue;
                     return (
                       <button
+                        key={choice.value}
                         type="button"
                         aria-label={choice.name}
                         className="ml-4 flex h-6 w-[calc(100%-1rem)] items-center rounded-[var(--radius-1)] pr-3 text-left text-[var(--font-size-1)] leading-[var(--line-height-1)] tracking-[var(--letter-spacing-1)] text-[var(--gray-12)] transition-colors hover:bg-[var(--accent-9)] hover:text-[var(--accent-contrast)]"

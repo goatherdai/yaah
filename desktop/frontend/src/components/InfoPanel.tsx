@@ -16,6 +16,8 @@ interface InfoPanelProps {
   usage: { used?: number; size?: number; agent?: UsageCounts; sub?: UsageCounts } | null;
   mcpServers: MCPServerInfo[];
   mcpError: string;
+  /** Resolved default sub-agent routing (agents.subagent, inheriting agents.default). */
+  subagent: { provider?: string; model?: string } | null;
 }
 
 function InfoSection({ title, icon, children }: { title: string; icon: IconName; children: ReactNode }) {
@@ -124,6 +126,7 @@ export function InfoPanel({
   configOptions,
   onConfigChange,
   usage,
+  subagent,
   mcpServers,
   mcpError,
 }: InfoPanelProps) {
@@ -152,16 +155,21 @@ export function InfoPanel({
         ))}
       </InfoSection>
 
-      <InfoSection title="Context" icon="trace">
-        <InfoRow label="Used">{usage?.used?.toLocaleString() ?? "No usage reported"}</InfoRow>
-        {usage?.size !== undefined && <InfoRow label="Window">{usage.size.toLocaleString()}</InfoRow>}
-      </InfoSection>
-
       {usage?.agent && (usage.agent.promptTokens || usage.agent.completionTokens) ? (
         <InfoSection title="Usage" icon="calculator">
           <UsageRows counts={usage.agent} />
         </InfoSection>
       ) : null}
+
+      <InfoSection title="Context" icon="trace">
+        <InfoRow label="Used">{usage?.used?.toLocaleString() ?? "No usage reported"}</InfoRow>
+        {usage?.size !== undefined && <InfoRow label="Window">{usage.size.toLocaleString()}</InfoRow>}
+      </InfoSection>
+
+      <InfoSection title="Subagents" icon="users">
+        <InfoRow label="Provider">{subagent?.provider || "—"}</InfoRow>
+        <InfoRow label="Model">{subagent?.model || "—"}</InfoRow>
+      </InfoSection>
 
       {usage?.sub && (usage.sub.promptTokens || usage.sub.completionTokens) ? (
         <InfoSection title="Subagents Usage" icon="users">
