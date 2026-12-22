@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.290.0](https://github.com/goatherdai/yaah/compare/v0.289.0...v0.290.0) (2026-12-22)
+
+
+### Features
+
+* **desktop:** Tasks panel, transcript polish, and themed chrome ([#1132](https://github.com/goatherdai/yaah/issues/1132)) ([871b459](https://github.com/goatherdai/yaah/commit/871b4596fa22378ae58c0233e01e918fec608ffb))
+
 ## [0.289.0](https://github.com/goatherdai/yaah/compare/v0.288.0...v0.289.0) (2026-12-22)
 
 
