@@ -1,4 +1,4 @@
-export type PanelId = "info" | "terminal" | "browser";
+export type PanelId = "info" | "tasks" | "terminal" | "browser";
 
 export interface PanelLayout {
   activePanel: PanelId | null;
@@ -14,7 +14,7 @@ export const MAX_PANEL_WIDTH = 720;
 const STORAGE_KEY = "yaah-panel-layout-v3";
 // Retired ids (git, files, sessions, traces, workflows, supervision) are left
 // out on purpose: a persisted layout that names one normalizes to a closed panel.
-const PANEL_IDS: PanelId[] = ["info", "terminal", "browser"];
+const PANEL_IDS: PanelId[] = ["info", "tasks", "terminal", "browser"];
 
 export function defaultPanelLayout(): PanelLayout {
   return { activePanel: null, width: DEFAULT_PANEL_WIDTH };

@@ -297,16 +297,5 @@ export const TranscriptItem = memo(function TranscriptItem({
       );
     case "notice":
       return <p className="max-w-[82%] text-[11px] leading-5 text-fg-faint">{item.text}</p>;
-    case "plan":
-      return (
-        <div className="rounded-xl border border-slate-800/80 bg-conversation-surface/45 p-3.5 text-xs leading-6 text-conversation-fg">
-          <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint">Plan</div>
-          {item.entries.map((entry, i) => (
-            <div key={i}>
-              {entry.status === "completed" ? "✓" : "○"} {entry.content}
-            </div>
-          ))}
-        </div>
-      );
   }
 });

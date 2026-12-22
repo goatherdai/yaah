@@ -256,24 +256,4 @@ describe("TranscriptItem", () => {
     render(<TranscriptItem item={item} level={1} />);
     expect(screen.queryByText("full output")).toBeNull();
   });
-
-  it("renders plan entries with completion marks", () => {
-    render(
-      <TranscriptItem
-        item={{
-          kind: "plan",
-          id: "p1",
-          entries: [
-            { content: "first", status: "completed" },
-            { content: "second", status: "pending" },
-          ],
-        }}
-        level={1}
-      />,
-    );
-    const done = screen.getByText(/first/);
-    const pending = screen.getByText(/second/);
-    expect(done.textContent).toBe("✓ first");
-    expect(pending.textContent).toBe("○ second");
-  });
 });

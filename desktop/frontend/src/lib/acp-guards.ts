@@ -29,6 +29,8 @@ const KNOWN_SESSION_UPDATES = new Set([
   "tool_call",
   "tool_call_update",
   "plan",
+  "plan_update",
+  "plan_removed",
   "usage_update",
   "available_commands_update",
   "config_option_update",

@@ -53,7 +53,6 @@ export function itemActive(item: ConversationItem, streaming: boolean, isLast: b
     case "compaction":
       return compactionActive(item.status);
     case "user":
-    case "plan":
     case "notice":
       return false;
   }

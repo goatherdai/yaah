@@ -240,6 +240,9 @@ func (s *WorkspaceService) handshake(ctx context.Context, sc *workspaceSidecar) 
 		ClientCapabilities: &wire.ClientCaps{
 			Elicitation: &wire.ElicitationCaps{Form: wire.FlexCap(true)},
 			Session:     &wire.ClientSessionCaps{Compaction: wire.FlexCap(true)},
+			// Plan enables plan/todo events (session/update plan_update and
+			// plan_removed); the desktop surfaces them in the Tasks panel.
+			Plan: wire.FlexCap(true),
 		},
 	})
 	if err != nil {
