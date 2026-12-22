@@ -67,13 +67,13 @@ export function WorkspaceSidebar() {
 
   return (
     <aside
-      className="order-1 flex shrink-0 flex-row border-r border-slate-800/80 bg-surface"
+      className="order-1 flex shrink-0 flex-row border-r border-slate-800/80 bg-pane-header"
       style={{ width: `${sidebarWidth}px` }}
     >
       <div className="flex h-full min-w-0 flex-1 flex-col">
         <header
           data-testid="sidebar-header"
-          className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-800/70 bg-surface px-4"
+          className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-800/70 bg-app-panel px-4"
         >
           <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-500/10 text-status-info shadow-sm shadow-sky-950/30">
             <Icon name="sparkles" size={20} />
@@ -85,7 +85,7 @@ export function WorkspaceSidebar() {
         </header>
 
         <div className="shrink-0 p-3 pb-2">
-          <div className="mb-2 flex items-center justify-between px-1">
+          <div className="-mx-3 mb-2 flex items-center justify-between bg-canvas px-3 py-1.5">
             <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint">Workspaces</span>
             <Tooltip content="Add workspace">
               <IconButton
@@ -141,7 +141,7 @@ export function WorkspaceSidebar() {
               <p className="mb-3 truncate px-1 font-mono text-[10px] text-fg-faint" title={activeWorkspace.path}>
                 {activeWorkspace.path}
               </p>
-              <div className="mb-2 flex items-center justify-between px-1">
+              <div className="-mx-3 mb-2 flex items-center justify-between bg-canvas px-3 py-1.5">
                 <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint">Sessions</span>
                 <Tooltip content="New session">
                   <IconButton

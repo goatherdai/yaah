@@ -86,7 +86,6 @@ export function itemVisibleAtLevel(item: ConversationItem, level: ZoomLevel): bo
     case "assistant":
       return true;
     case "tool":
-    case "plan":
     case "compaction":
     case "notice":
       return level > ZOOM_MIN;

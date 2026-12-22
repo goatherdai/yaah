@@ -854,3 +854,121 @@ func TestCompactContextReasoningHeadTrimPreservesLinkageAndTask(t *testing.T) {
 		t.Fatal("the rollover persisted nothing — the orch-compact session-summary check reads exactly this")
 	}
 }
+
+func TestApplyDefaultsPropagatesSystemPromptToContextManager(t *testing.T) {
+	loop := &Loop{
+		Config: LoopConfig{
+			SystemPrompt:  "identity prompt",
+			ContextWindow: 6000,
+			MaxLoopCycles: 2,
+		},
+	}
+	loop.applyDefaults()
+	if loop.CtxMgr == nil {
+		t.Fatal("applyDefaults did not create CtxMgr")
+	}
+	if loop.CtxMgr.SystemPrompt != "identity prompt" {
+		t.Errorf("CtxMgr.SystemPrompt = %q, want %q", loop.CtxMgr.SystemPrompt, "identity prompt")
+	}
+}
+
+// TestCompactSecondRolloverKeepsConversation pins the rollover-on-rollover
+// shape: the baseline from a prior compaction has no user-role message (the
+// task rides a system ActiveTaskCarrier), so a second compaction used to
+// find no turns, keep nothing, and install a system-only summary. That left
+// the next Anthropic request with no messages array at all.
+func TestCompactSecondRolloverKeepsConversation(t *testing.T) {
+	p := &compactionRecordingProvider{}
+	cm := &ContextManager{
+		ContextWindow:         6000,
+		EstimateFactor:        1.3,
+		Provider:              p,
+		CompactProvider:       p,
+		CompactModel:          "test-small-model",
+		SystemPrompt:          "identity prompt",
+		ReasoningProtectTurns: 2,
+		State: &LoopState{
+			LastPromptTokens:           3000,
+			CompactionBudgetMultiplier: 1.0,
+		},
+	}
+	cm.State.Messages = []types.Message{
+		types.SystemMsg("identity prompt"),
+		types.SystemMsg(agentctx.ContinuationNotice("old summary")),
+		types.SystemMsg(agentctx.ActiveTaskCarrier("finish the task")),
+	}
+	for i := 0; i < 30; i++ {
+		id := fmt.Sprintf("call-%d", i)
+		cm.State.Messages = append(cm.State.Messages,
+			types.Message{
+				Role:             "assistant",
+				Content:          "working " + strings.Repeat("a", 300),
+				ReasoningContent: "thinking " + strings.Repeat("t", 300),
+				ToolCalls: []types.ToolCall{{
+					ID:       id,
+					Type:     "function",
+					Function: types.ToolCallFn{Name: "read", Arguments: `{"path":"/tmp/x"}`},
+				}},
+			},
+			types.Message{
+				Role:       "tool",
+				ToolCallID: id,
+				Name:       "read",
+				Content:    strings.Repeat("r", 600),
+			},
+		)
+	}
+
+	before := len(cm.State.Messages)
+	cm.compactContext(context.Background(), 0.3)
+
+	if len(p.snapshot()) == 0 {
+		t.Fatal("compaction did not run")
+	}
+	if len(cm.State.Messages) >= before {
+		t.Fatalf("compaction did not shrink the transcript: before=%d after=%d", before, len(cm.State.Messages))
+	}
+	if cm.State.Messages[0].Content != "identity prompt" {
+		t.Errorf("identity prompt lost: first message = %q", cm.State.Messages[0].Content)
+	}
+	hasConv := false
+	hasTask := false
+	for _, m := range cm.State.Messages {
+		if m.Role != "system" {
+			hasConv = true
+		}
+		if strings.Contains(m.Content, "finish the task") {
+			hasTask = true
+		}
+	}
+	if !hasConv {
+		t.Fatalf("compaction installed a system-only baseline: %+v", cm.State.Messages)
+	}
+	if !hasTask {
+		t.Error("active task was not carried across the rollover")
+	}
+}
+
+func TestApplyCompactedSummaryNeverSystemOnly(t *testing.T) {
+	cm := &ContextManager{
+		ContextWindow: 6000,
+		State:         &LoopState{Messages: []types.Message{types.SystemMsg("identity")}},
+	}
+	oldMsgs := []types.Message{
+		types.SystemMsg(agentctx.ActiveTaskCarrier("finish the task")),
+		types.AssistantMsg("work", nil),
+	}
+	cm.applyCompactedSummary("new summary", cm.State.Messages[0], oldMsgs, nil, 0)
+	if !hasConversationMessage(cm.State.Messages) {
+		t.Fatalf("baseline has no conversation message: %+v", cm.State.Messages)
+	}
+	foundUser := false
+	for _, m := range cm.State.Messages {
+		if m.Role == "user" && m.Content == "finish the task" {
+			foundUser = true
+		}
+	}
+	if !foundUser {
+		t.Errorf("expected the preserved task as a user turn when the kept tail is empty: %+v", cm.State.Messages)
+	}
+}

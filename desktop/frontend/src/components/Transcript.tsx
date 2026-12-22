@@ -1,5 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { IconButton, Tooltip } from "@radix-ui/themes";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ConversationItem } from "../lib/conversation/reducer";
 import { itemVisibleAtLevel, type ZoomLevel } from "../lib/transcript-zoom";
 import { TRANSCRIPT_WINDOW, nextWindow, windowItems } from "../lib/transcript-window";
@@ -16,6 +15,10 @@ interface TranscriptProps {
   zoomLevel: ZoomLevel;
   /** The turn is running: the newest assistant row may still be growing. */
   streaming?: boolean;
+  /** Reports whether the transcript is following the streaming tail. */
+  onFollowChange?: (following: boolean) => void;
+  /** Lets a sibling row re-follow without owning the scroll hook. */
+  followRef?: { current: (() => void) | null };
 }
 
 function StopNote({ stopReason }: { stopReason: string | null }) {
@@ -28,11 +31,11 @@ function StopNote({ stopReason }: { stopReason: string | null }) {
  * does not re-render the transcript; only a new items array (a streamed chunk)
  * does.
  *
- * Long sessions are windowed to the newest TRANSCRIPT_WINDOW items. The controls
- * that pull older ones in and that jump back to the streaming end live above
- * and below the scroll area on purpose: anywhere inside it they would scroll
- * the reader's position away, and the jump control must stay reachable while
- * the reader is parked mid-history.
+ * Long sessions are windowed to the newest TRANSCRIPT_WINDOW items. The
+ * "show earlier" control lives above the scroll area on purpose: inside it, it
+ * would scroll the reader's position away. The "jump to latest" control lives
+ * in the activity line below, where it stays reachable while the reader is
+ * parked mid-history.
  */
 export const Transcript = memo(function Transcript({
   items,
@@ -41,6 +44,8 @@ export const Transcript = memo(function Transcript({
   stopReason,
   zoomLevel,
   streaming = false,
+  onFollowChange,
+  followRef,
 }: TranscriptProps) {
   // The zoom ladder gates rendering only: hidden rows stay in the reducer,
   // so a level change is an instant repaint with nothing re-fetched. Filter
@@ -54,6 +59,23 @@ export const Transcript = memo(function Transcript({
   const [visible, setVisible] = useState(TRANSCRIPT_WINDOW);
   const { shown, hidden } = windowItems(levelItems, visible);
   const scrollAnchor = useRef<{ fromBottom: number; viewportTop: number } | null>(null);
+  const [atTop, setAtTop] = useState(false);
+
+  // "Show earlier" is only offered at the top of the scroll: mid-history the
+  // bar would sit above content the reader already scrolled past. The resize
+  // listener catches a layout change that moves scrollTop without a scroll
+  // event; the epsilon tolerates fractional scroll positions.
+  useEffect(() => {
+    if (!scroller) return;
+    const update = () => setAtTop(scroller.scrollTop < 1);
+    update();
+    scroller.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      scroller.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [scroller]);
 
   const showEarlier = () => {
     if (scroller) {
@@ -75,6 +97,18 @@ export const Transcript = memo(function Transcript({
     scroller.scrollTop = scroller.scrollHeight - anchor.fromBottom + shifted;
     scrollAnchor.current = null;
   }, [visible, scroller]);
+
+  useEffect(() => {
+    onFollowChange?.(following);
+  }, [following, onFollowChange]);
+
+  useEffect(() => {
+    if (!followRef) return;
+    followRef.current = follow;
+    return () => {
+      followRef.current = null;
+    };
+  }, [follow, followRef]);
 
   if (items.length === 0) {
     return (
@@ -112,8 +146,8 @@ export const Transcript = memo(function Transcript({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {hidden > 0 && (
-        <div className="flex shrink-0 justify-center border-b border-slate-800/60 bg-surface/60 px-4 py-1.5">
+      {hidden > 0 && atTop && (
+        <div className="flex shrink-0 justify-center border-b border-slate-800/60 bg-app-surface/60 px-4 py-1.5">
           <button
             type="button"
             onClick={showEarlier}
@@ -154,22 +188,6 @@ export const Transcript = memo(function Transcript({
           <StopNote stopReason={stopReason} />
         </div>
       </div>
-      {!following && (
-        <div className="flex shrink-0 justify-center border-t border-slate-800/60 bg-surface/60 px-4 py-1.5">
-          <Tooltip content="New output is arriving below; follow it again">
-            <IconButton
-              size="2"
-              variant="soft"
-              color="gray"
-              aria-label="Jump to latest"
-              onClick={follow}
-              className="rounded-full"
-            >
-              <Icon name="chevron-down" size={16} />
-            </IconButton>
-          </Tooltip>
-        </div>
-      )}
     </div>
   );
 });

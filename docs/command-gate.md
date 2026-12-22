@@ -12,7 +12,7 @@ replacement for workspace containment.
 |---|---|---|
 | `Allow` | The literal syntax is confident and no deny rule matched. | The ordinary tool danger classification and `approval` posture still apply. For `bash`, those remain dangerous-call rules; `Allow` here does not mean “pre-approved”. |
 | `Deny` | A deny-list match or a certain structural rule fired. | The tool refuses the call even under `approval: allow`, and even if a human approved an ask. Existing authorization denies remain terminal earlier in dispatch. |
-| `Ask` | Parsing or runtime meaning is uncertain, an interpreter is opaque, a power-shaped argument may execute, or a recursion/step cap was reached. | Authorization asks a human even under `approval: allow`. Execution requires a grant for the exact call; direct or sub-agent execution without one fails closed. |
+| `Ask` | Parsing or runtime meaning is uncertain, an interpreter is opaque, a power-shaped argument may execute, or a recursion/step cap was reached. | Under `approval: ask`/`deny` (or a rules `ask`) authorization asks a human. Explicit `approval: allow` is the operator's consent for `bash`, so ordinary uncertain bash commands pass without a prompt while still requiring an exact-call grant at execution; direct or sub-agent execution outside that policy fails closed. `background_process` and `allow_prefix` policy rules retain the human-only ask. |
 
 The AST walk covers nested simple commands and literal wrapper forms including
 `eval`, shell `-c`, `env -S`, `flock -c`, `sudo`, `timeout`, `xargs`, and
@@ -58,8 +58,12 @@ uncertainty-to-ask floor are not used to guess PowerShell semantics.
 
 ## Exact, human-only approval
 
-An uncertain command and every `background_process restart` ask are marked
-**human-only**. For an uncertain command, exact approval has four consequences:
+An uncertain command under `approval: ask`/`deny` (or a rules `ask`) and every
+`background_process restart` ask are marked **human-only**. Explicit
+`approval: allow` bypasses this ask for `bash`, matching its long-standing
+meaning as consent for shell commands; a certain `Deny` still blocks at the
+tool boundary. For an uncertain command that does ask, exact approval has four
+consequences:
 
 1. A persisted saved allow is not consulted.
 2. ACP does not auto-approve from session `allow_always` memory. It offers

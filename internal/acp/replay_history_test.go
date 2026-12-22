@@ -99,6 +99,37 @@ func TestServer_replayProjectsDisplayHistory(t *testing.T) {
 	}
 }
 
+// TestServer_replayReasoning pins the resume-reasoning rule: session/load
+// replays an assistant row's reasoning_content as an agent_thought_chunk
+// before its visible text, so a resumed session restores the Thinking
+// blocks the live stream would have shown (thought-before-prose).
+func TestServer_replayReasoning(t *testing.T) {
+	sess := &fakeSession{id: "sess-replay-reasoning"}
+	sess.mu.Lock()
+	sess.displayHistory = []types.Message{
+		{Role: "user", Content: "why is the sky blue"},
+		{Role: "assistant", ReasoningContent: "recall Rayleigh scattering", Content: "The sky is blue."},
+	}
+	sess.mu.Unlock()
+	h := newACPHarness(t, sess)
+	initialize(t, h)
+
+	got := replayedConversation(t, h, "sess-replay-reasoning")
+	want := [][2]string{
+		{UpdateUserMessageChunk, "why is the sky blue"},
+		{UpdateAgentThoughtChunk, "recall Rayleigh scattering"},
+		{UpdateAgentMessageChunk, "The sky is blue."},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("replayed %d updates, want %d: %+v", len(got), len(want), got)
+	}
+	for i, w := range want {
+		if got[i] != w {
+			t.Errorf("update %d = %q %q, want %q %q", i, got[i][0], got[i][1], w[0], w[1])
+		}
+	}
+}
+
 // TestServer_replayCompactionCardWithoutCapability pins the fallback:
 // without session.compaction a replayed compaction record streams as an
 // ordinary agent message chunk carrying the summary, and a trim

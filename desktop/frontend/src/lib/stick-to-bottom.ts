@@ -107,8 +107,6 @@ function lastTextLength(item: ConversationItem | undefined): number {
       return item.text.length + item.thinking.length;
     case "tool":
       return item.content.length + (item.status === "completed" ? 1_000_000 : 0);
-    case "plan":
-      return item.entries.length;
     case "compaction":
       return item.summary.length;
   }

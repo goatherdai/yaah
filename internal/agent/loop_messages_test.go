@@ -106,9 +106,13 @@ func TestLoop_overflowCompactionSurvivesToNextIteration(t *testing.T) {
 		t.Errorf("persister cursor = %d, want >= %d (compacted baseline)", n, len(after)-1)
 	}
 
-	// The compacted baseline must carry the summary, not the raw turns.
-	if !strings.Contains(after[0].Content, "SUMMARY") {
-		t.Errorf("compacted baseline missing summary header: %.80q", after[0].Content)
+	// The compacted baseline keeps the identity prompt first and carries the
+	// summary notice right after it, not the raw turns.
+	if after[0].Content != "test prompt" {
+		t.Errorf("compacted baseline first message = %.80q, want the identity prompt", after[0].Content)
+	}
+	if len(after) < 2 || !strings.Contains(after[1].Content, "SUMMARY") {
+		t.Errorf("compacted baseline missing summary notice after the identity prompt: %+v", after)
 	}
 }
 

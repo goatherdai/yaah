@@ -41,6 +41,9 @@ func TestHandshakeAdvertisesCapabilities(t *testing.T) {
 	if caps.Session == nil || !bool(caps.Session.Compaction) {
 		t.Fatalf("session.compaction not advertised: %+v", caps)
 	}
+	if !bool(caps.Plan) {
+		t.Fatalf("plan capability not advertised: %+v", caps)
+	}
 	if caps.Auth != nil {
 		t.Fatalf("auth capabilities should stay unadvertised until the login bridge exists: %+v", caps)
 	}

@@ -95,7 +95,7 @@ export function GitPanel({ cwd }: { cwd: string }) {
 
       {error && <p className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-status-danger">{error}</p>}
 
-      <div className="shrink-0 border-b border-slate-800/80 bg-panel/40 p-3">
+      <div className="shrink-0 border-b border-slate-800/80 bg-app-panel/40 p-3">
         <TextArea
           size="1"
           className="resize-none"

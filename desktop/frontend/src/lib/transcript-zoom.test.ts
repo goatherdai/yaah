@@ -55,7 +55,6 @@ describe("transcript zoom ladder", () => {
       { kind: "user", id: "u", text: "hi" },
       { kind: "assistant", id: "a", text: "hello", thinking: "" },
       { kind: "tool", id: "t", toolCallId: "tc", title: "bash", status: "completed", content: [], locations: [] },
-      { kind: "plan", id: "p", entries: [] },
       { kind: "compaction", id: "c", compactionId: "cmp", status: "completed", summary: [] },
       { kind: "notice", id: "n", text: "watch fired" },
     ];

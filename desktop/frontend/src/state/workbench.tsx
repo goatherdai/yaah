@@ -13,6 +13,7 @@ import {
 import {
   AddWorkspace,
   DeleteProviderCredential,
+  GetConfigEditor,
   ListMCPServers,
   ListProviderCredentials,
   ListWorkspaces,
@@ -101,6 +102,8 @@ interface WorkbenchValue {
   activeSessionName: string;
   mcpServers: MCPServerInfo[];
   mcpError: string;
+  /** Resolved default sub-agent routing (agents.subagent, inheriting agents.default). */
+  subagent: { provider?: string; model?: string } | null;
   providerCredentials: ProviderCredentialInfo[];
   providerCredentialError: string;
   error: string;
@@ -206,6 +209,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [mcpError, setMcpError] = useState("");
   const [providerCredentials, setProviderCredentials] = useState<ProviderCredentialInfo[]>([]);
   const [providerCredentialError, setProviderCredentialError] = useState("");
+  const [subagent, setSubagent] = useState<{ provider?: string; model?: string } | null>(null);
   const [error, setError] = useState("");
   const [overlays, setOverlays] = useState<Overlays>(CLOSED_OVERLAYS);
   const [draft, setDraft] = useState("");
@@ -366,6 +370,17 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       })
       .catch((e) => {
         if (!cancelled) setProviderCredentialError(String(e));
+      });
+    void GetConfigEditor()
+      .then((snapshot) => {
+        if (cancelled) return;
+        setSubagent({
+          provider: snapshot.subagent?.provider?.trim() || snapshot.defaults.provider.trim() || "",
+          model: snapshot.subagent?.model?.trim() || snapshot.defaults.model.trim() || "",
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setSubagent(null);
       });
     return () => {
       cancelled = true;
@@ -783,6 +798,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       activeSessionName,
       mcpServers,
       mcpError,
+      subagent,
       providerCredentials,
       providerCredentialError,
       error,
@@ -806,6 +822,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       activeSessionName,
       mcpServers,
       mcpError,
+      subagent,
       providerCredentials,
       providerCredentialError,
       error,

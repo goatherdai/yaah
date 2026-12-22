@@ -51,7 +51,12 @@ func (c *AnthropicClient) SendStream(ctx context.Context, req types.ChatRequest)
 		mode := c.replayMode()
 		emitted := false
 		for attempt := 0; ; attempt++ {
-			stream := c.client.Messages.NewStreaming(ctx, c.lowerWithMode(req, mode), c.requestOpts(ctx)...)
+			params := c.lowerWithMode(req, mode)
+			if len(params.Messages) == 0 {
+				errs <- errAnthropicEmptyMessages
+				return
+			}
+			stream := c.client.Messages.NewStreaming(ctx, params, c.requestOpts(ctx)...)
 			err := pumpAnthropicStream(ctx, stream, chunks, &emitted)
 			stream.Close()
 			if err == nil {

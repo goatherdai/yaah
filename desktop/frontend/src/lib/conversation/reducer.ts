@@ -37,12 +37,6 @@ export interface ToolItem {
   rawInput?: unknown;
 }
 
-export interface PlanItem {
-  kind: "plan";
-  id: string;
-  entries: ACPPlanEntry[];
-}
-
 // One context-compaction card, upserted by compactionId: the first
 // compaction_update fixes its timeline position, later ones patch by
 // omission, and compaction_summary_chunk appends the pass's summary text.
@@ -64,7 +58,7 @@ export interface NoticeItem {
   text: string;
 }
 
-export type ConversationItem = UserItem | AssistantItem | ToolItem | PlanItem | CompactionItem | NoticeItem;
+export type ConversationItem = UserItem | AssistantItem | ToolItem | CompactionItem | NoticeItem;
 
 export interface PendingPermission {
   requestId: string | number;
@@ -88,6 +82,8 @@ export type ConversationTurn = "idle" | "running";
 export interface ConversationState {
   sessionId: string | null;
   items: ConversationItem[];
+  /** Live plan/todo entries surfaced in the Tasks panel, not transcript items. */
+  todos: ACPPlanEntry[];
   nextId: number;
   turn: ConversationTurn;
   streamingAssistantId: string | null;
@@ -106,6 +102,7 @@ export interface ConversationState {
 export const initialConversationState: ConversationState = {
   sessionId: null,
   items: [],
+  todos: [],
   nextId: 1,
   turn: "idle",
   streamingAssistantId: null,
@@ -153,7 +150,7 @@ function upsertAssistant(state: ConversationState): { state: ConversationState; 
   // flushed through the frame batcher). When the trailing item is still an
   // assistant message, keep appending to it rather than opening a new
   // one-item message for the straggler; a real boundary (user message, tool
-  // card, plan, notice) always leaves a non-assistant item last.
+  // card, notice) always leaves a non-assistant item last.
   const last = state.items[state.items.length - 1];
   if (last?.kind === "assistant") return { state, id: last.id };
   const id = `asst-${state.nextId}`;
@@ -341,13 +338,14 @@ function applyUpdate(state: ConversationState, update: ACPSessionUpdate | ACPUnk
     }
     case "plan": {
       const entries = (update as { entries?: ACPPlanEntry[] }).entries ?? [];
-      const id = `plan-${state.nextId}`;
-      return {
-        ...state,
-        streamingAssistantId: null,
-        items: [...state.items, { kind: "plan", id, entries }],
-        nextId: state.nextId + 1,
-      };
+      return { ...state, todos: entries };
+    }
+    case "plan_update": {
+      const entries = (update as { plan?: { entries?: ACPPlanEntry[] } }).plan?.entries ?? [];
+      return { ...state, todos: entries };
+    }
+    case "plan_removed": {
+      return { ...state, todos: [] };
     }
     case "usage_update": {
       const u = update as { used?: number; size?: number; _meta?: UsageSplitMeta };

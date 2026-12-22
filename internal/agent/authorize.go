@@ -132,10 +132,15 @@ func (l *Loop) authorizeGate(name, args string, d *pipeline.Decision, assessment
 	case isDanger:
 		postureEffect = l.posture().approvalEffect()
 	}
-	// AST uncertainty is a floor of its own: approval: allow and an allow rule
-	// cannot turn an unclassified command into a silent allow. A posture or
-	// ruleset deny remains stricter and terminal.
-	if hasAssessment && assessment.Verdict == toolcontract.CommandAsk {
+	// AST uncertainty is normally a floor of its own: an allow rule, and an
+	// approval posture that is not an explicit allow, cannot turn an
+	// unclassified command into a silent allow. `approval: allow` is the
+	// operator's explicit consent for shell commands, so bash keeps the
+	// pre-command-gate behaviour under it (certain Deny patterns still block
+	// at the tool boundary). background_process restart keeps the human-only
+	// consent ask. A posture or ruleset deny remains stricter and terminal.
+	explicitAllowBash := name == "bash" && postureEffect == permissions.Allow
+	if hasAssessment && assessment.Verdict == toolcontract.CommandAsk && !explicitAllowBash {
 		postureEffect = permissions.Stricter(postureEffect, permissions.Ask)
 	}
 

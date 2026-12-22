@@ -75,7 +75,7 @@ func runCommandGateDispatch(l *Loop, msg types.Message, step *pipeline.Step) []t
 
 func TestCommandGateApprovalGrantReachesDispatch(t *testing.T) {
 	ws := &commandGateDispatchWorkspace{}
-	l := newCommandGateDispatchLoop(ws, "allow", false)
+	l := newCommandGateDispatchLoop(ws, "ask", false)
 	args := `{"command":"echo $(id) # ` + strings.Repeat("x", 140) + `","timeout":120}`
 	approvals := 0
 	approvedArgs := ""
@@ -90,7 +90,7 @@ func TestCommandGateApprovalGrantReachesDispatch(t *testing.T) {
 		t.Fatalf("PostModel: %v", err)
 	}
 	if approvals != 1 {
-		t.Fatalf("approvals = %d, want 1 under approval: allow", approvals)
+		t.Fatalf("approvals = %d, want 1 under approval: ask", approvals)
 	}
 	if approvedArgs != args {
 		t.Fatalf("approval received abbreviated args %q, want exact raw payload %q", approvedArgs, args)
@@ -110,7 +110,7 @@ func TestCommandGateApprovalGrantReachesDispatch(t *testing.T) {
 
 func TestCommandGateApprovalCallFnReceivesExactRawArgs(t *testing.T) {
 	ws := &commandGateDispatchWorkspace{}
-	l := newCommandGateDispatchLoop(ws, "allow", false)
+	l := newCommandGateDispatchLoop(ws, "ask", false)
 	args := `{"command":"echo $(id) # ` + strings.Repeat("y", 140) + `"}`
 	called := false
 	l.ApproveCallFn = func(ctx context.Context, callID, name, gotArgs string) bool {
@@ -129,6 +129,34 @@ func TestCommandGateApprovalCallFnReceivesExactRawArgs(t *testing.T) {
 	}
 	if !called {
 		t.Fatal("ApproveCallFn was not consulted for uncertain command under allow")
+	}
+}
+
+func TestCommandGateExplicitAllowBypassesBashUncertainty(t *testing.T) {
+	ws := &commandGateDispatchWorkspace{}
+	l := newCommandGateDispatchLoop(ws, "allow", false)
+	approvals := 0
+	l.ApproveCallFn = func(ctx context.Context, callID, name, args string) bool {
+		approvals++
+		return false
+	}
+	msg := commandGateMessage("call-1", `{"command":"export PATH=\"$HOME/bin:$PATH\"; echo $(id)"}`)
+	step := &pipeline.Step{}
+	if _, err := l.buildPipeline().RunPostModel(context.Background(), &msg, step); err != nil {
+		t.Fatalf("PostModel: %v", err)
+	}
+	if approvals != 0 {
+		t.Fatalf("approval callback consulted %d times under approval: allow, want 0", approvals)
+	}
+	if len(msg.ToolCalls) != 1 {
+		t.Fatal("explicit-allow uncertain call was stripped")
+	}
+	messages := runCommandGateDispatch(l, msg, step)
+	if got := ws.callCount(); got != 1 {
+		t.Fatalf("workspace executions = %d, want 1; results: %+v", got, messages)
+	}
+	if len(messages) != 1 || strings.Contains(messages[0].Content, "error:") {
+		t.Fatalf("explicit-allow call results = %+v", messages)
 	}
 }
 
@@ -191,7 +219,7 @@ func TestCommandGateRestartConsentIncludesStoredCommand(t *testing.T) {
 
 func TestCommandGateGrantCannotBeReplayedWithDifferentArgs(t *testing.T) {
 	ws := &commandGateDispatchWorkspace{}
-	l := newCommandGateDispatchLoop(ws, "allow", false)
+	l := newCommandGateDispatchLoop(ws, "ask", false)
 	l.ApproveFn = func(name, args string) bool { return true }
 	msg := commandGateMessage("call-1", `{"command":"echo $(id)"}`)
 	step := &pipeline.Step{}
@@ -215,7 +243,7 @@ func TestCommandGateDirectAndSubAgentDispatchFailClosed(t *testing.T) {
 	for _, subagent := range []bool{false, true} {
 		t.Run(map[bool]string{false: "direct orchestrator", true: "sub-agent"}[subagent], func(t *testing.T) {
 			ws := &commandGateDispatchWorkspace{}
-			l := newCommandGateDispatchLoop(ws, "allow", subagent)
+			l := newCommandGateDispatchLoop(ws, "ask", subagent)
 			msg := commandGateMessage("call-1", `{"command":"echo $(id)"}`)
 			messages := runCommandGateDispatch(l, msg, &pipeline.Step{})
 			if got := ws.callCount(); got != 0 {

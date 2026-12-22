@@ -6,7 +6,7 @@ import {
   type ConfigEditorForm,
   type SettingsPage,
 } from "../lib/config-editor";
-import { Field } from "./SettingsControls";
+import { Field, SELECT_CLASS } from "./SettingsControls";
 
 export interface ConfigEditorProps {
   page: Extract<SettingsPage, "general" | "agent" | "mcp-servers">;
@@ -80,7 +80,7 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
         <p className="mb-3 leading-relaxed text-fg-faint">
           Defaults used when a session starts. API keys stay under Provider credentials on the Providers page.
         </p>
-        <div className="rounded-lg border border-slate-800/80 bg-panel/60 p-3">
+        <div className="rounded-lg border border-slate-800/80 bg-app-panel/60 p-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {GENERAL_TEXT_FIELDS.map(({ field, label, placeholder }) => (
               <Field key={field} label={label}>
@@ -113,6 +113,19 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
   }
 
   if (page === "agent") {
+    const configuredProviders = form.providers.filter((provider) => provider.name.trim());
+    const selectedProvider = configuredProviders.find(
+      (provider) => provider.name.trim() === form.subagent.provider.trim(),
+    );
+    const modelPool = selectedProvider
+      ? selectedProvider.models.map((model) => model.name.trim()).filter(Boolean)
+      : configuredProviders.flatMap((provider) => provider.models.map((model) => model.name.trim())).filter(Boolean);
+    const subagentModelOptions = [...new Set(modelPool)];
+    const currentModel = form.subagent.model.trim();
+    if (currentModel && !subagentModelOptions.includes(currentModel)) {
+      subagentModelOptions.push(currentModel);
+    }
+
     return (
       <section aria-labelledby="settings-agent-heading">
         <h3 id="settings-agent-heading" className="section-label mb-2.5">
@@ -121,7 +134,7 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
         <p className="mb-3 leading-relaxed text-fg-faint">
           Loop limits, approvals, compaction, and optional provider/model routing for dispatched sub-agents.
         </p>
-        <div className="rounded-lg border border-slate-800/80 bg-panel/60 p-3">
+        <div className="rounded-lg border border-slate-800/80 bg-app-panel/60 p-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {AGENT_TEXT_FIELDS.map(({ field, label, placeholder }) => (
               <Field key={field} label={label}>
@@ -151,7 +164,7 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
             ))}
           </div>
         </div>
-        <div className="mt-3 rounded-lg border border-slate-800/80 bg-panel/60 p-3">
+        <div className="mt-3 rounded-lg border border-slate-800/80 bg-app-panel/60 p-3">
           <h4 className="mb-1 text-xs font-medium text-fg">Sub-agents</h4>
           <p className="mb-3 leading-relaxed text-fg-faint">
             Leave either field blank to inherit the main session&apos;s provider or model. Per-role overrides are
@@ -159,26 +172,44 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Sub-agent provider" hint="Blank = inherit main provider.">
-              <TextField.Root
-                size="1"
+              <select
+                className={SELECT_CLASS}
                 aria-label="Sub-agent provider"
-                placeholder="Blank = inherit"
-                value={form.subagent.provider}
+                value={form.subagent.provider.trim()}
                 disabled={disabled}
-                spellCheck={false}
                 onChange={(event) => updateSubAgent("provider", event.target.value)}
-              />
+              >
+                <option value="">Inherit (blank)</option>
+                {configuredProviders.map((provider) => {
+                  const name = provider.name.trim();
+                  const label = provider.displayName.trim() || name;
+                  return (
+                    <option key={name} value={name}>
+                      {label}
+                    </option>
+                  );
+                })}
+                {form.subagent.provider.trim() &&
+                  !configuredProviders.some((provider) => provider.name.trim() === form.subagent.provider.trim()) && (
+                    <option value={form.subagent.provider.trim()}>{form.subagent.provider.trim()}</option>
+                  )}
+              </select>
             </Field>
             <Field label="Sub-agent model" hint="Blank = inherit main model.">
-              <TextField.Root
-                size="1"
+              <select
+                className={SELECT_CLASS}
                 aria-label="Sub-agent model"
-                placeholder="Blank = inherit"
-                value={form.subagent.model}
+                value={form.subagent.model.trim()}
                 disabled={disabled}
-                spellCheck={false}
                 onChange={(event) => updateSubAgent("model", event.target.value)}
-              />
+              >
+                <option value="">Inherit (blank)</option>
+                {subagentModelOptions.map((model) => (
+                  <option key={model} value={model}>
+                    {model}
+                  </option>
+                ))}
+              </select>
             </Field>
           </div>
         </div>
@@ -216,7 +247,7 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
           {form.mcpServers.map((server, index) => {
             const rowLabel = `MCP server ${index + 1}`;
             return (
-              <li key={server.key} className="rounded-lg border border-slate-800/80 bg-panel/60 p-3">
+              <li key={server.key} className="rounded-lg border border-slate-800/80 bg-app-panel/60 p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="text-[10px] font-medium text-fg-muted">{rowLabel}</span>
                   <Button

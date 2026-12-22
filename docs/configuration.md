@@ -746,9 +746,12 @@ only read in the ask branch, so it can never override a `deny`. A config
 `ask`, by contrast, is exactly what a saved row is there to lift.
 
 Human-only command-gate asks and every background-process restart ask never
-consult these saved rows. An uncertain shell command asks even under
-`approval: allow`, and ACP offers only once-only choices for it; an always
-answer is neither remembered nor persisted. The prompt shows the full raw
+consult these saved rows. An uncertain shell command asks under `approval:
+ask`/`deny` (or a rules `ask`), and ACP offers only once-only choices for it; an
+always answer is neither remembered nor persisted. Explicit `approval: allow`
+is the operator's consent for `bash` and passes uncertain bash commands without
+a prompt (certain deny-list matches still block at the tool boundary), while
+`background_process` restarts remain human-only. The prompt shows the full raw
 arguments. Every restart ask, including one with a clean stored command, shows
 that command in a display-only `stored_command` field while any exact-call
 grant remains bound to the original raw restart call. A clean restart does not

@@ -183,8 +183,46 @@ describe("conversationReducer", () => {
       agent: { promptTokens: 8, completionTokens: 2, totalTokens: 10 },
       sub: { promptTokens: 400, completionTokens: 50, cachedPromptTokens: 120, totalTokens: 450 },
     });
-    expect(state.items.some((item) => item.kind === "plan")).toBe(true);
+    expect(state.items).toHaveLength(0);
+    expect(state.todos).toEqual([{ content: "step one", status: "pending" }]);
     expect(state.configOptions[0]?.currentValue).toBe("build");
+  });
+
+  it("replaces todos on plan_update and clears them on plan_removed", () => {
+    let state = conversationReducer(initialConversationState, {
+      type: "session_update",
+      update: {
+        sessionUpdate: "plan_update",
+        plan: { type: "todo", planId: "p1", entries: [{ content: "first", status: "pending", priority: "high" }] },
+      },
+    });
+    expect(state.todos).toEqual([{ content: "first", status: "pending", priority: "high" }]);
+
+    // A later plan_update replaces the list rather than accumulating it.
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: {
+        sessionUpdate: "plan_update",
+        plan: {
+          type: "todo",
+          planId: "p1",
+          entries: [
+            { content: "first", status: "completed", priority: "high" },
+            { content: "second", status: "in_progress", priority: "medium" },
+          ],
+        },
+      },
+    });
+    expect(state.todos).toEqual([
+      { content: "first", status: "completed", priority: "high" },
+      { content: "second", status: "in_progress", priority: "medium" },
+    ]);
+
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "plan_removed", planId: "p1" },
+    });
+    expect(state.todos).toEqual([]);
   });
 
   it("stores advertised command typeahead entries", () => {

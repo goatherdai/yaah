@@ -50,7 +50,7 @@ export const SessionRow = memo(function SessionRow({
     <div
       className={`group relative flex items-center rounded-lg border text-xs transition-colors ${
         active
-          ? "border-sky-400/20 bg-sky-400/10 text-surround-fg"
+          ? "border-slate-700/80 bg-selection text-surround-fg shadow-sm"
           : "border-transparent text-fg-muted hover:bg-selection hover:text-surround-fg"
       }`}
     >

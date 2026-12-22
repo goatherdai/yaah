@@ -1,5 +1,6 @@
 # Build output
 /yaah
+/desktop/yaah-desktop
 /cataloggen
 /dist/
 *.exe

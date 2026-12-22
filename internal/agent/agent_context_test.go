@@ -471,15 +471,17 @@ func TestSplitTail_systemProtection(t *testing.T) {
 }
 
 func TestSplitTail_noUserMessages(t *testing.T) {
-	// No real user turns -> nothing to split (keepStart = len).
+	// No user-role turn (a post-rollover transcript carries the task as a
+	// system carrier) -> the non-system conversation is still the active
+	// turn, so it all fits the budget and stays kept.
 	msgs := []types.Message{
 		types.SystemMsg("sys"),
 		types.AssistantMsg("a1", nil),
 		types.AssistantMsg("a2", nil),
 	}
 	split := agentctx.SplitTail(msgs, 1000)
-	if split.KeepStart != len(msgs) {
-		t.Errorf("keepStart = %d, want %d (nothing to summarize)", split.KeepStart, len(msgs))
+	if split.KeepStart != 1 {
+		t.Errorf("keepStart = %d, want 1 (keep the whole non-system tail)", split.KeepStart)
 	}
 }
 

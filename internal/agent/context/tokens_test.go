@@ -42,3 +42,15 @@ func TestActiveTaskPromptSkipsSyntheticUserRows(t *testing.T) {
 		t.Errorf("ActiveTaskPrompt = %q, want empty when every user row is synthetic", got)
 	}
 }
+
+func TestActiveTaskPromptCarriesAcrossRollover(t *testing.T) {
+	msgs := []types.Message{
+		{Role: "system", Content: "summary"},
+		{Role: "system", Content: ActiveTaskCarrier("read every file and write the report")},
+		{Role: "assistant", Content: "working"},
+		{Role: "tool", Content: "result"},
+	}
+	if got := ActiveTaskPrompt(msgs); got != "read every file and write the report" {
+		t.Errorf("ActiveTaskPrompt = %q, want the carried task", got)
+	}
+}

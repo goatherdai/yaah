@@ -62,6 +62,7 @@ export interface ACPWorkflowListResult {
 export interface ACPPlanEntry {
   content: string;
   status?: string;
+  priority?: string;
 }
 
 // One side of the session-cumulative token usage split the server folds into
@@ -113,6 +114,8 @@ export type ACPSessionUpdate =
       rawInput?: unknown;
     }
   | { sessionUpdate: "plan"; entries?: ACPPlanEntry[] }
+  | { sessionUpdate: "plan_update"; plan?: { type?: string; planId?: string; entries?: ACPPlanEntry[] } }
+  | { sessionUpdate: "plan_removed"; planId?: string }
   | { sessionUpdate: "usage_update"; used?: number; size?: number; _meta?: UsageSplitMeta }
   | { sessionUpdate: "available_commands_update"; availableCommands?: ACPAvailableCommand[] }
   | { sessionUpdate: "config_option_update"; configOptions?: ACPConfigOption[] }

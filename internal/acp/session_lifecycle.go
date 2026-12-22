@@ -454,6 +454,16 @@ func (s *Server) replayConversation(st *sessionState, sendUpdate updateSender) {
 			replayed++
 			continue
 		}
+		// Reasoning replays before the assistant's visible text so a
+		// resumed session restores the Thinking block ahead of the answer,
+		// matching the live stream's thought-before-prose ordering.
+		if m.Role == "assistant" && m.ReasoningContent != "" {
+			sendUpdate(st.id, ChunkUpdate{
+				SessionUpdate: UpdateAgentThoughtChunk,
+				Content:       textContent(m.ReasoningContent),
+			})
+			replayed++
+		}
 		updateKind, text := replayable(m)
 		if text != "" {
 			sendUpdate(st.id, ChunkUpdate{

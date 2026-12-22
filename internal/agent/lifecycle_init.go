@@ -93,6 +93,9 @@ func (l *Loop) ctxMgr() *ContextManager {
 	if l.CtxMgr.CompactMaxMessages == 0 {
 		l.CtxMgr.CompactMaxMessages = l.Config.CompactMaxMessages
 	}
+	if l.CtxMgr.SystemPrompt == "" {
+		l.CtxMgr.SystemPrompt = l.Config.SystemPrompt
+	}
 	if l.CtxMgr.ReasoningProtectTurns <= 0 {
 		l.CtxMgr.ReasoningProtectTurns = 2
 	}
@@ -111,6 +114,7 @@ func (l *Loop) applyDefaults() {
 	l.CtxMgr.CompactionThreshold = l.Config.CompactionThreshold
 	l.CtxMgr.RawCompactionThreshold = l.Config.RawCompactionThreshold
 	l.CtxMgr.EstimateFactor = l.Config.EstimateFactor
+	l.CtxMgr.SystemPrompt = l.Config.SystemPrompt
 	l.CtxMgr.CompactProvider = l.CompactProvider
 	l.CtxMgr.CompactModel = l.Config.CompactModel
 	l.CtxMgr.SessionID = l.Config.SessionID

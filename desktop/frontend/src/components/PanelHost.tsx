@@ -5,12 +5,14 @@ import { clampPanelWidth, type PanelId } from "../lib/panel-layout";
 import { BrowserPanel } from "./BrowserPanel";
 import { Icon, type IconName } from "./Icon";
 import { InfoPanel } from "./InfoPanel";
+import { TasksPanel } from "./TasksPanel";
 
 // xterm is ~300 kB of the bundle and only matters once the terminal is opened.
 const TerminalPanel = lazy(() => import("./TerminalPanel").then((module) => ({ default: module.TerminalPanel })));
 
 const TOOL_PANELS: Array<{ id: PanelId; label: string; icon: IconName }> = [
   { id: "info", label: "Info", icon: "info" },
+  { id: "tasks", label: "Tasks", icon: "list-checks" },
   { id: "browser", label: "Browser", icon: "globe" },
   { id: "terminal", label: "Terminal", icon: "terminal" },
 ];
@@ -18,11 +20,16 @@ const TOOL_PANELS: Array<{ id: PanelId; label: string; icon: IconName }> = [
 const TAB_CONTENT = "flex h-full flex-col overflow-hidden outline-none";
 
 export function PanelHost() {
-  const { activeWorkspace, activeSessionName, mcpServers, mcpError, panelLayout } = useWorkbench();
+  const { activeWorkspace, activeSessionName, mcpServers, mcpError, panelLayout, subagent } = useWorkbench();
   const { conversation, busy } = useConversation();
   const { openPanel, setPanelWidth, changeConfig } = useActions();
   const activePanel = panelLayout.activePanel;
   const panelWidth = panelLayout.width;
+  // Open matches the server's CountOpen definition (pending/in_progress);
+  // completed and cancelled are terminal. Zero hides the badge entirely.
+  const openTodoCount = conversation.todos.filter(
+    (entry) => entry.status === "pending" || entry.status === "in_progress",
+  ).length;
 
   const startResize = (e: ReactMouseEvent) => {
     e.preventDefault();
@@ -40,7 +47,7 @@ export function PanelHost() {
   if (!activePanel) return null;
 
   return (
-    <aside className="order-3 flex shrink-0 border-l border-slate-800/80 bg-panel" aria-label="Workspace tools">
+    <aside className="order-3 flex shrink-0 border-l border-slate-800/80 bg-pane-header" aria-label="Workspace tools">
       <div
         role="separator"
         aria-label="Resize panel"
@@ -62,7 +69,7 @@ export function PanelHost() {
       >
         <Tabs.List
           size="1"
-          className="flex h-16 shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-800/70 bg-surface px-3"
+          className="flex h-16 shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-800/70 bg-app-panel px-3"
           aria-label="Workspace tool views"
           data-testid="panel-header"
         >
@@ -70,6 +77,15 @@ export function PanelHost() {
             <Tabs.Trigger key={panel.id} value={panel.id} className="gap-1.5" aria-label={`${panel.label} view`}>
               <Icon name={panel.icon} size={13} />
               {panel.label}
+              {panel.id === "tasks" && openTodoCount > 0 && (
+                <span
+                  className="ml-0.5 rounded-full bg-amber-500/25 px-1.5 text-[10px] font-semibold leading-4 text-amber-300"
+                  aria-label={`${openTodoCount} open tasks`}
+                  data-testid="tasks-badge"
+                >
+                  {openTodoCount}
+                </span>
+              )}
             </Tabs.Trigger>
           ))}
         </Tabs.List>
@@ -84,7 +100,11 @@ export function PanelHost() {
               usage={conversation.usage}
               mcpServers={mcpServers}
               mcpError={mcpError}
+              subagent={subagent}
             />
+          </Tabs.Content>
+          <Tabs.Content value="tasks" className={TAB_CONTENT}>
+            <TasksPanel todos={conversation.todos} />
           </Tabs.Content>
           {activeWorkspace ? (
             <>
@@ -98,7 +118,9 @@ export function PanelHost() {
               </Tabs.Content>
             </>
           ) : (
-            activePanel !== "info" && <p className="p-4 text-xs text-fg-faint">Open a workspace to use tools.</p>
+            (activePanel === "browser" || activePanel === "terminal") && (
+              <p className="p-4 text-xs text-fg-faint">Open a workspace to use tools.</p>
+            )
           )}
         </div>
       </Tabs.Root>

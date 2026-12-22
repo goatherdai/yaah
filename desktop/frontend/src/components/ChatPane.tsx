@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { IconButton, Select, Tooltip } from "@radix-ui/themes";
 import { ZOOM_LEVELS, zoomLevelName, type ZoomLevel } from "../lib/transcript-zoom";
 import { useActions, useConversation, useWorkbench } from "../state/workbench";
@@ -18,12 +18,15 @@ export function ChatPane() {
   // the menu is up.
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const [zoomHintOpen, setZoomHintOpen] = useState(false);
+  const [following, setFollowing] = useState(true);
+  const followRef = useRef<(() => void) | null>(null);
+  const onFollowChange = useCallback((next: boolean) => setFollowing(next), []);
 
   return (
     <main className="order-2 flex min-w-0 flex-1 flex-col bg-conversation">
       <header
         data-testid="chat-header"
-        className="relative flex h-16 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 overflow-hidden border-b border-slate-800/70 bg-surface px-5 py-2.5"
+        className="relative flex h-16 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 overflow-hidden border-b border-slate-800/70 bg-app-panel px-5 py-2.5"
       >
         <Tooltip content={sidebarOpen ? "Hide sessions sidebar" : "Show sessions sidebar"}>
           <IconButton
@@ -78,12 +81,6 @@ export function ChatPane() {
           </Select.Root>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {busy && (
-            <span
-              className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-sky-400"
-              aria-label="Turn in progress"
-            />
-          )}
           <Tooltip content={activePanel ? "Close workspace tools" : "Open session info and workspace tools"}>
             <IconButton
               size="2"
@@ -119,8 +116,10 @@ export function ChatPane() {
         stopReason={conversation.stopReason}
         zoomLevel={zoomLevel}
         streaming={busy}
+        onFollowChange={onFollowChange}
+        followRef={followRef}
       />
-      <AgentActivityLine />
+      <AgentActivityLine following={following} onFollow={() => followRef.current?.()} />
       <Composer />
     </main>
   );
