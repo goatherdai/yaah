@@ -127,9 +127,11 @@ export function WorkspaceSidebar() {
                   <span className="truncate font-medium">{workspace.name}</span>
                 </button>
                 {/* Revealed on hover, so it overlays the row rather than
-                    reserving a right-hand column the name can never use. */}
+                    reserving a right-hand column the name can never use. The
+                    gradient fades the name's tail under the clear button
+                    instead of cutting it at the button's edge. */}
                 <button
-                  className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 rounded bg-selection p-1 text-fg-faint opacity-0 transition-opacity hover:bg-rose-500/10 hover:text-status-danger group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+                  className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 rounded bg-linear-to-l from-selection from-60% to-transparent py-1 pl-4 pr-1 text-fg-faint opacity-0 transition-opacity hover:text-status-danger group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
                   aria-label={`Remove workspace ${workspace.name}`}
                   onClick={() => void removeWorkspace(workspace)}
                 >

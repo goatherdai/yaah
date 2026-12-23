@@ -500,6 +500,26 @@ test("pins, renames and archives a session", async ({ page }) => {
   await expect(page.getByLabel("Unarchive session Beta")).toBeVisible();
 });
 
+test("a session title keeps the full row width whether the row is idle, selected, or hovered", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [
+      { sessionId: "sess-a", title: "Chat A" },
+      { sessionId: "sess-b", title: "Chat B" },
+    ],
+  });
+  await page.getByTitle("Chat A").click();
+
+  // The row's controls overlay its right end in every state; none of them may
+  // shorten the title button, which is what a reserved column would do.
+  const idle = await page.getByTitle("Chat B").boundingBox();
+  const active = await page.getByTitle("Chat A").boundingBox();
+  expect(active!.width).toBeCloseTo(idle!.width, 0);
+  await page.getByTitle("Chat B").hover();
+  const hovered = await page.getByTitle("Chat B").boundingBox();
+  expect(hovered!.width).toBeCloseTo(idle!.width, 0);
+});
+
 test("renders replayed tool output and falls back to raw input", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],

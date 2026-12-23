@@ -32,8 +32,10 @@ function renderRow(props: Partial<Parameters<typeof SessionRow>[0]> = {}) {
   );
 }
 
-// The revealed controls would otherwise sit in flow at opacity-0 and reserve
-// a ~84px column after every title, which is the bug these guard.
+// The controls must never take a column of their own — an in-flow cluster
+// shortened every title, and an in-flow-on-selection cluster left the active
+// row's text ending at a measured boundary. They always overlay the row's
+// right end over a fade of the selection colour instead.
 describe("SessionRow action cluster", () => {
   it("overlays the row instead of reserving space while hidden", () => {
     renderRow();
@@ -44,18 +46,28 @@ describe("SessionRow action cluster", () => {
     expect(cluster?.className).toContain("group-hover:opacity-100");
   });
 
-  it("keeps the visible cluster in flow for the active or pinned row", () => {
+  it("stays an overlay on the active and pinned rows, so their titles keep the full width", () => {
     const { unmount } = renderRow({ active: true });
     const activeCluster = screen.getByLabelText("Pin session fix the flaky test").parentElement;
-    expect(activeCluster?.className).toContain("shrink-0");
-    expect(activeCluster?.className).not.toContain("absolute");
+    expect(activeCluster?.className).toContain("absolute");
+    expect(activeCluster?.className).not.toContain("shrink-0");
     expect(activeCluster?.className).not.toContain("pointer-events-none");
+    expect(activeCluster?.className).not.toContain("opacity-0");
     unmount();
 
     renderRow({ pinned: true });
     const pinnedCluster = screen.getByLabelText("Unpin session fix the flaky test").parentElement;
-    expect(pinnedCluster?.className).toContain("shrink-0");
-    expect(pinnedCluster?.className).not.toContain("absolute");
+    expect(pinnedCluster?.className).toContain("absolute");
+    expect(pinnedCluster?.className).not.toContain("shrink-0");
+    expect(pinnedCluster?.className).not.toContain("opacity-0");
+  });
+
+  it("fades the title's tail under the icons instead of cutting it at a hard edge", () => {
+    renderRow();
+    const cluster = screen.getByLabelText("Pin session fix the flaky test").parentElement;
+    expect(cluster?.className).toContain("bg-linear-to-l");
+    expect(cluster?.className).toContain("from-selection");
+    expect(cluster?.className).toContain("to-transparent");
   });
 
   it("leaves the title button with its plain padding, not a reserved gutter", () => {
