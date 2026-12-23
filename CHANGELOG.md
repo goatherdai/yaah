@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.291.0](https://github.com/goatherdai/yaah/compare/v0.290.0...v0.291.0) (2026-12-23)
+
+
+### Features
+
+* **desktop:** theme surfaces, transcript card summaries, and the activity line ([#1134](https://github.com/goatherdai/yaah/issues/1134)) ([2ab8e78](https://github.com/goatherdai/yaah/commit/2ab8e7856d4fa24cc72a1e0bdd0d3532708a7c2f))
+
 ## [0.290.0](https://github.com/goatherdai/yaah/compare/v0.289.0...v0.290.0) (2026-12-22)
 
 
