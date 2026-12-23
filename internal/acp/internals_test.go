@@ -35,10 +35,7 @@ func TestTruncate_RuneSafeBoundaries(t *testing.T) {
 	}
 }
 
-func TestCompactHintAndTextContent(t *testing.T) {
-	if got := compactHint("  one\n two\tthree  "); got != "one two three" {
-		t.Errorf("compactHint = %q", got)
-	}
+func TestTextContent(t *testing.T) {
 	got := textContent("hi")
 	if got.Type != "text" || got.Text != "hi" {
 		t.Errorf("textContent = %+v", got)

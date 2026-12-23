@@ -127,6 +127,73 @@ func TestView_toolCallCorrelation(t *testing.T) {
 	}
 }
 
+// TestView_toolCallTitleAndRawInput checks that a tool_call start
+// carries the full args as rawInput (from RawArgs, falling back to Args,
+// and omitted when the args are not valid JSON) plus a derived per-tool
+// title that never contains raw JSON.
+func TestView_toolCallTitleAndRawInput(t *testing.T) {
+	t.Run("rawInput from RawArgs and derived read title", func(t *testing.T) {
+		var got []any
+		v := NewView()
+		v.SendTo("s", captureUpdate(&got), &agent.ToolStartEvent{
+			ID: 1, Name: "read",
+			Args:    `{"filePath":"/a/b.go","offset":12}`,
+			RawArgs: `{"filePath":"/a/b.go","offset":12,"limit":5}`,
+		})
+		m := decodeUpdate(t, got[0])
+		if m["title"] != "read /a/b.go (from line 12) (lines 12–16)" {
+			t.Errorf("title = %v, want derived read label", m["title"])
+		}
+		raw, ok := m["rawInput"].(map[string]any)
+		if !ok {
+			t.Fatalf("rawInput = %v, want the full args object", m["rawInput"])
+		}
+		if raw["filePath"] != "/a/b.go" || raw["offset"] != float64(12) || raw["limit"] != float64(5) {
+			t.Errorf("rawInput = %v, want the unabbreviated RawArgs", raw)
+		}
+	})
+	t.Run("rawInput falls back to Args", func(t *testing.T) {
+		var got []any
+		v := NewView()
+		v.SendTo("s", captureUpdate(&got), &agent.ToolStartEvent{ID: 2, Name: "bash", Args: `{"command":"ls"}`})
+		m := decodeUpdate(t, got[0])
+		if m["title"] != "bash ls" {
+			t.Errorf("title = %v, want %q", m["title"], "bash ls")
+		}
+		raw, ok := m["rawInput"].(map[string]any)
+		if !ok || raw["command"] != "ls" {
+			t.Errorf("rawInput = %v, want the Args object", m["rawInput"])
+		}
+	})
+	t.Run("invalid JSON leaves rawInput unset and title is the bare name", func(t *testing.T) {
+		var got []any
+		v := NewView()
+		v.SendTo("s", captureUpdate(&got), &agent.ToolStartEvent{ID: 3, Name: "read", Args: `not json`, RawArgs: `also not json`})
+		m := decodeUpdate(t, got[0])
+		if _, present := m["rawInput"]; present {
+			t.Errorf("rawInput = %v, want unset for invalid JSON", m["rawInput"])
+		}
+		if m["title"] != "read" {
+			t.Errorf("title = %v, want bare tool name", m["title"])
+		}
+	})
+	t.Run("title never contains raw JSON", func(t *testing.T) {
+		var got []any
+		v := NewView()
+		v.SendTo("s", captureUpdate(&got), &agent.ToolStartEvent{
+			ID: 4, Name: "edit", RawArgs: `{"filePath":"/a/b.go","oldString":"x","newString":"y"}`,
+		})
+		m := decodeUpdate(t, got[0])
+		title, _ := m["title"].(string)
+		if title != "edit /a/b.go" {
+			t.Errorf("title = %q, want %q", title, "edit /a/b.go")
+		}
+		if strings.ContainsAny(title, "{}") {
+			t.Errorf("title = %q contains raw JSON braces", title)
+		}
+	})
+}
+
 // TestView_toolCallFailed checks the failed status path.
 func TestView_toolCallFailed(t *testing.T) {
 	var got []any
