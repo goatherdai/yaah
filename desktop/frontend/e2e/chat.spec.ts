@@ -114,7 +114,9 @@ test("streams assistant text and tool cards, then answers permission and elicita
 
   await expect(page.getByText("Hello world")).toBeVisible();
   await expect(page.locator("strong")).toHaveText("bold");
-  await expect(page.getByText("completed")).toBeVisible();
+  // The card's settled state is its status glyph; the meta line carries the
+  // deterministic summary, not the status word.
+  await expect(page.getByRole("img", { name: "completed" })).toBeVisible();
   // Tool cards are collapsed by default; expand the bash card to see its diff.
   await page.locator("button", { hasText: "bash" }).click();
   await expect(page.getByTestId("diff-view")).toBeVisible();
@@ -259,6 +261,43 @@ test("activity indicator stays aligned with the composer as side panes toggle", 
   await page.getByLabel("Open info pane").click();
   await page.getByLabel("Hide sessions sidebar").click();
   await expectAligned("left pane closed");
+});
+
+test("a transcript card's edges line up with the composer, and widen only once both panes close", async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  await page.addInitScript(() => {
+    localStorage.setItem("yaah-panel-layout-v3", JSON.stringify({ "ws-old": { activePanel: "info", width: 400 } }));
+  });
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+  });
+  await page.getByTitle("Chat A").click();
+  await page.evaluate(() => {
+    window.__yaahTest!.emit("yaah:stream:ws-old", {
+      type: "session_update",
+      workspaceId: "ws-old",
+      sessionId: "sess-a",
+      update: { sessionUpdate: "tool_call", toolCallId: "tc-align", title: "bash", status: "completed" },
+    });
+  });
+
+  const card = page.getByTestId("transcript-list").locator(":scope > *").first();
+  await expect(card).toBeVisible();
+  const cardBox = await card.boundingBox();
+  const composer = await page.getByTestId("composer").boundingBox();
+  expect(cardBox).not.toBeNull();
+  expect(composer).not.toBeNull();
+  // Compacted: the same max-w-4xl column behind the same px-4 gutter.
+  expect(cardBox!.x, "card left edge against the prompt box").toBeCloseTo(composer!.x, 0);
+  expect(cardBox!.width, "card width against the prompt box").toBeCloseTo(composer!.width, 0);
+
+  // Both panes closed: the transcript takes the extra room on a wide screen
+  // while the prompt box keeps its measure.
+  await page.getByLabel("Close info pane").click();
+  await page.getByLabel("Hide sessions sidebar").click();
+  await expect.poll(async () => (await card.boundingBox())?.width ?? 0).toBeGreaterThan(composer!.width);
+  expect((await page.getByTestId("composer").boundingBox())!.width).toBeCloseTo(composer!.width, 0);
 });
 
 test("loads a saved session, replays history, and switches config options", async ({ page }) => {
@@ -444,9 +483,12 @@ test("pins, renames and archives a session", async ({ page }) => {
     ],
   });
   await expect(page.getByTitle("Chat A")).toBeVisible();
+  // The row's controls are revealed on hover, as they are for a reader.
+  await page.getByTitle("Chat B").hover();
   await page.getByLabel("Pin session Chat B").click();
   await expect(page.getByText("Pinned")).toBeVisible();
 
+  await page.getByTitle("Chat B").hover();
   await page.getByLabel("Rename session Chat B").click();
   const renameInput = page.getByLabel("Rename Chat B");
   await renameInput.fill("Beta");
@@ -501,7 +543,7 @@ test("renders replayed tool output and falls back to raw input", async ({ page }
   await page.getByText("bash", { exact: true }).click();
   await expect(page.getByText("replayed tool output")).toBeVisible();
   await page.getByText("read", { exact: true }).click();
-  await expect(page.getByText("/tmp/x")).toBeVisible();
+  await expect(page.locator("pre", { hasText: "/tmp/x" })).toBeVisible();
 });
 
 test("omits command and workflow buttons from the sidebar", async ({ page }) => {
@@ -1326,6 +1368,7 @@ test("closing a workspace closes its terminals", async ({ page }) => {
       page.evaluate(() => window.__yaahTest!.calls.some((c) => c.method === "main.DesktopBridge.TerminalCreate")),
     )
     .toBe(true);
+  await page.getByRole("button", { name: "old", exact: true }).hover();
   await page.getByLabel("Remove workspace old").click();
   await expect
     .poll(async () =>
@@ -1503,14 +1546,15 @@ test("transcript zoom ladder gates rows and shortcuts step the level", async ({ 
   // thinking as a stub — never the reasoning body.
   await expect(page.getByText("run the checks")).toBeVisible();
   await expect(page.getByText("checks pass")).toBeVisible();
-  await expect(page.getByRole("button", { name: /bash: go test/ })).toBeVisible();
+  // The row labels by tool name, not by the ACP title's free text.
+  await expect(page.getByRole("button", { name: /bash/ })).toBeVisible();
   await expect(page.getByText("all tests green")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Expand thinking" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Expand reasoning" })).toBeVisible();
   await expect(page.getByText("weighing options")).toHaveCount(0);
 
   // Output rung (0): only prompts and model text remain.
   await page.keyboard.press("Control+Shift+Minus");
-  await expect(page.getByRole("button", { name: /bash: go test/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /bash/ })).toHaveCount(0);
   await expect(page.getByTestId("thinking-block")).toHaveCount(0);
   await expect(page.getByText("run the checks")).toBeVisible();
 
@@ -1531,7 +1575,7 @@ test("transcript zoom ladder gates rows and shortcuts step the level", async ({ 
   // Reset lands on the default rung.
   await page.keyboard.press("Control+Shift+0");
   await expect(page.getByLabel("Transcript zoom")).toContainText("1: Summary");
-  await expect(page.getByRole("button", { name: "Expand thinking" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Expand reasoning" })).toBeVisible();
   await expect(page.getByText("weighing options")).toHaveCount(0);
 });
 
@@ -1561,12 +1605,12 @@ test("a thinking block toggles its body independent of the zoom level", async ({
 
   // Summary (1) shows the stub; a click on its header paints the body even
   // though the rung alone would not, and clicking again collapses it.
-  await expect(page.getByRole("button", { name: "Expand thinking" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Expand reasoning" })).toBeVisible();
   await expect(page.getByText("the fixture env leaks")).toHaveCount(0);
-  await page.getByRole("button", { name: "Expand thinking" }).click();
+  await page.getByRole("button", { name: "Expand reasoning" }).click();
   await expect(page.getByText("the fixture env leaks")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Collapse thinking" })).toBeVisible();
-  await page.getByRole("button", { name: "Collapse thinking" }).click();
+  await expect(page.getByRole("button", { name: "Collapse reasoning" })).toBeVisible();
+  await page.getByRole("button", { name: "Collapse reasoning" }).click();
   await expect(page.getByText("the fixture env leaks")).toHaveCount(0);
 });
 
