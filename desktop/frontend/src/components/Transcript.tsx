@@ -22,6 +22,12 @@ interface TranscriptProps {
   onFollowChange?: (following: boolean) => void;
   /** Lets a sibling row re-follow without owning the scroll hook. */
   followRef?: { current: (() => void) | null };
+  /**
+   * Both side panes are collapsed, so the conversation may use more of the
+   * window. The extra measure applies only on wide screens; the composer and
+   * activity line keep their own fixed measure.
+   */
+  wide?: boolean;
 }
 
 function StopNote({ stopReason }: { stopReason: string | null }) {
@@ -53,6 +59,7 @@ export const Transcript = memo(function Transcript({
   streaming = false,
   onFollowChange,
   followRef,
+  wide = false,
 }: TranscriptProps) {
   // The zoom ladder gates rendering only: hidden rows stay in the reducer,
   // so a level change is an instant repaint with nothing re-fetched. Filter
@@ -179,7 +186,9 @@ export const Transcript = memo(function Transcript({
       >
         <div
           data-testid="transcript-list"
-          className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-6 py-6 max-[1100px]:px-4"
+          className={`mx-auto flex w-full flex-col gap-4 px-6 py-6 max-[1100px]:px-4 ${
+            wide ? "max-w-4xl xl:max-w-5xl 2xl:max-w-6xl" : "max-w-4xl"
+          }`}
         >
           {shown.map((item) => (
             <TranscriptItem

@@ -13,6 +13,10 @@ export function ChatPane() {
   const { conversation, busy } = useConversation();
   const { togglePanel, toggleSidebar, dismissError, setZoom } = useActions();
   const activePanel = panelLayout.activePanel;
+  // With both side panes collapsed the conversation takes the extra room: the
+  // transcript widens on wide screens while the composer and activity line
+  // keep their fixed measure so prompts stay readable at one width.
+  const wideConversation = !sidebarOpen && !activePanel;
   // The zoom hint is a tooltip on the select's own wrapper; left uncontrolled
   // it stays painted over the menu when the select opens and swallows clicks
   // on the first option. Driving both from one state keeps the hint shut while
@@ -121,6 +125,7 @@ export function ChatPane() {
         streaming={busy}
         onFollowChange={onFollowChange}
         followRef={followRef}
+        wide={wideConversation}
       />
       <AgentActivityLine following={following} onFollow={() => followRef.current?.()} />
       <Composer />
