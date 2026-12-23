@@ -16,7 +16,7 @@ export function AgentActivityLine({ following = true, onFollow }: AgentActivityL
 
   return (
     <div
-      className="h-7 shrink-0 overflow-hidden border-t border-slate-800/80 bg-conversation px-4 text-xs text-fg-muted"
+      className="relative h-7 shrink-0 overflow-hidden border-t border-slate-800/80 bg-conversation px-4 text-xs text-fg-muted"
       data-testid="agent-activity"
     >
       <div className="mx-auto flex h-full w-full max-w-4xl items-center gap-2" data-testid="agent-activity-content">
@@ -43,7 +43,7 @@ export function AgentActivityLine({ following = true, onFollow }: AgentActivityL
               color="gray"
               aria-label="Jump to latest"
               onClick={onFollow}
-              className="ml-auto rounded-full"
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
             >
               <Icon name="chevron-down" size={14} />
             </IconButton>
