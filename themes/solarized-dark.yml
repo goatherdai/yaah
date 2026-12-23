@@ -108,3 +108,17 @@ role_colors:
   "reviewer": "#b58900"
   "security_auditor": "#dc322f"
   "tester": "#6c71c4"
+
+# Desktop surfaces
+surround_pane: "#073642"      # palette base02 (sidebar/rail)
+pane_header: "#073642"        # palette base02 (StatusLine chrome)
+surround_panel: "#073642"     # palette base02 (raised panel surface)
+conversation_surface: "#073642" # palette base02 (CursorLine/current line)
+conversation_inset: "#002b36" # palette base03 (Normal/terminal background)
+selection: "#073642"          # palette base02 (VisualNOS selection)
+
+# Desktop status colours
+status_success: "#859900"     # palette green; existing connected
+status_danger: "#dc322f"      # palette red; existing error
+status_info: "#268bd2"        # palette blue (info blue)
+status_warning: "#b58900"     # palette yellow (warning)

@@ -108,3 +108,17 @@ role_colors:
   "reviewer": "#e6c384"
   "security_auditor": "#e46876"
   "tester": "#957fb8"
+
+# Desktop surfaces
+surround_pane: "#1f1f28"          # NvimTree sidebar links to Normal (sumiInk3)
+pane_header: "#16161d"            # status/tab-line background (sumiInk0)
+surround_panel: "#223249"         # raised popup background (waveBlue1)
+conversation_surface: "#363646"   # editor current-line background (sumiInk5)
+conversation_inset: "#14141a"     # derived: conversation_bg 35% toward black
+selection: "#223249"              # visual selection (waveBlue1)
+
+# Desktop status colours
+status_success: "#98bb6c"         # spring green, same as connected
+status_danger: "#e46876"          # wave red, same as error
+status_info: "#7e9cd8"            # crystal blue accent
+status_warning: "#ff9e3b"         # diagnostic-warning amber (roninYellow)

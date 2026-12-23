@@ -108,3 +108,17 @@ role_colors:
   "reviewer": "#ffcb6b"
   "security_auditor": "#ff5370"
   "tester": "#c792ea"
+
+# Desktop surfaces
+surround_pane: "#292d3e"         # sideBar.background/panel.background
+pane_header: "#31364a"           # editorGroupHeader.tabsBackground
+surround_panel: "#31364a"        # editorWidget.background
+conversation_surface: "#2c3043"  # editorSuggestWidget.background
+conversation_inset: "#232635"    # peekViewEditor.background
+selection: "#7e57c2"             # list.activeSelectionBackground
+
+# Desktop status colours
+status_success: "#c3e88d"        # terminal bright green (same as connected)
+status_danger: "#ff5370"         # red (same as error)
+status_info: "#82aaff"           # terminal blue accent
+status_warning: "#ffcb6b"        # terminal yellow/amber

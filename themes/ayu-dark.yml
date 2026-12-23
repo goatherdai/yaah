@@ -108,3 +108,17 @@ role_colors:
   "reviewer": "#f9af4f"
   "security_auditor": "#ea6c73"
   "tester": "#cda1fa"
+
+# Desktop surfaces
+surround_pane: "#1d2127"         # derived: surround_bg +5% toward white
+pane_header: "#090b0e"           # derived: surround_bg +50% toward black
+surround_panel: "#292c33"        # derived: surround_bg +10% toward white
+conversation_surface: "#1a1c22"  # derived: conversation_bg +6% toward white
+conversation_inset: "#07090d"    # derived: conversation_bg +35% toward black
+selection: "#409fff"             # iTerm2 palette selection colour
+
+# Desktop status colours
+status_success: "#7fd962"        # green (same as connected)
+status_danger: "#ea6c73"         # red (same as error)
+status_info: "#53bdfa"           # blue accent (same as md_link)
+status_warning: "#f9af4f"        # amber accent

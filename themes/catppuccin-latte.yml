@@ -132,3 +132,17 @@ role_colors:
   golang-developer: "#40a02b"
   golang-tester: "#179299"
   grump: "#9ca0b0"
+
+# Desktop surfaces
+surround_pane: "#e6e9ef"      # palette mantle (sideBar.background)
+pane_header: "#dce0e8"        # palette crust (titleBar.activeBackground)
+surround_panel: "#ccd0da"     # palette surface0 (raised panel/input surface)
+conversation_surface: "#ccd0da" # palette surface0 (input.background)
+conversation_inset: "#e6e9ef" # palette mantle (textCodeBlock.background)
+selection: "#ccd0da"          # palette surface0 (list.activeSelectionBackground)
+
+# Desktop status colours
+status_success: "#40a02b"     # palette green; existing connected
+status_danger: "#d20f39"      # palette red; existing error
+status_info: "#1e66f5"        # palette blue (info/accent)
+status_warning: "#df8e1d"     # palette yellow (warning)

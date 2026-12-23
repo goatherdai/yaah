@@ -130,3 +130,17 @@ role_colors:
   golang-developer: "#a6e3a1"
   golang-tester: "#94e2d5"
   grump: "#6c7086"
+
+# Desktop surfaces
+surround_pane: "#181825"         # mantle: secondary sidebar/rail background
+pane_header: "#11111b"           # crust: darkest chrome/header surface
+surround_panel: "#313244"        # surface0: raised bars and cards
+conversation_surface: "#313244"  # surface0: composer input and autocomplete
+conversation_inset: "#181825"    # mantle: recessed code-block background
+selection: "#313244"             # surface0: list/selection highlight
+
+# Desktop status colours
+status_success: "#a6e3a1"        # green (same as connected)
+status_danger: "#f38ba8"         # red (same as error)
+status_info: "#89b4fa"           # blue accent
+status_warning: "#f9e2af"        # yellow/amber

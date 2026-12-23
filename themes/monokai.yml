@@ -134,3 +134,17 @@ tool_colors:
   memory_delete: "#ff6188"
   memory_promote: "#ff6188"
   memory_search_sessions: "#ff6188"
+
+# Desktop surfaces
+surround_pane: "#48473c"          # derived: surround_bg 5% toward white
+pane_header: "#1f1f19"            # derived: surround_bg 50% toward black
+surround_panel: "#515047"         # derived: surround_bg 10% toward white
+conversation_surface: "#3e3d32"   # editor line-highlight background
+conversation_inset: "#191a16"     # derived: conversation_bg 35% toward black
+selection: "#49483e"              # classic Monokai selection
+
+# Desktop status colours
+status_success: "#a6e22e"         # green, same as connected
+status_danger: "#ff6188"          # soft red, same as error
+status_info: "#66d9ef"            # cyan accent, same as heading
+status_warning: "#e6db74"         # classic Monokai yellow
