@@ -259,6 +259,7 @@ function derive(seed, seed2, mode,    dark, dir, name, sC, sh, aC, ah, cvL, cvC,
 }
 BEGIN {
   if (cmd == "lch") { oklch_of(a); printf "%.3f %.3f %.1f\n", oL, oC, oH; exit }
+  if (cmd == "lum") { printf "%.4f\n", lum_of(a); exit }
   if (cmd == "hex") { print hex_of(a + 0, b + 0, c + 0); exit }
   if (cmd == "mix") { print mix(a, b, c + 0); exit }
   if (cmd == "contrast") { printf "%.2f\n", contrast(a, b); exit }
@@ -332,6 +333,11 @@ mix() {  # mix A B PERCENT_OF_A → #rrggbb in OKLCH: lightness and chroma
   oklch mix "$1" "$2" "$3"
 }
 
+light_surface() {  # HEX → 1 when the surface reads light, else 0. Mirrors the
+                   # Go bridge's appearanceOf: relative luminance above 0.55.
+  oklch lum "$1" | awk '{ print ($1 > 0.55) ? 1 : 0 }'
+}
+
 [ -n "$PANE_INK" ] || PANE_INK=$INK
 [ -n "$DANGER" ] || DANGER=$ERROR
 [ -n "$SUCCESS" ] || SUCCESS=$RUN
@@ -348,7 +354,59 @@ if [ -z "$INK_FAINT" ]; then
   if [ -n "$CANVAS" ]; then INK_FAINT=$(mix "$INK" "$CANVAS" 50); else INK_FAINT=$INK; fi
 fi
 
+# ───────────────────────── desktop surfaces ──────────────────────────────────
+# The ten desktop keys are authorable in the loader but EMPTY in the builtins:
+# the desktop derives them in JS from surround_bg/conversation_bg. The RECIPE
+# spells that same derivation here in OKLCH so a generated theme carries the
+# surfaces explicitly — the palette stays the single source of the look. The
+# mixes follow desktop/frontend/src/lib/theme.ts (themeCssVars): the raise
+# target is white on a dark surround and black on a light one, the pane header
+# and conversation inset recess toward black, and the selection tints the
+# surround with the heading colour. A transparent surface ("") has nothing to
+# mix, so its derived keys fall back to the other surface, matching the
+# frontend's fallback (conversation falls back to surround; an empty surround
+# falls back to the conversation).
+CANVAS_MIX=$CANVAS; [ -n "$CANVAS_MIX" ] || CANVAS_MIX=$PANE
+PANE_MIX=$PANE; [ -n "$PANE_MIX" ] || PANE_MIX=$CANVAS
+[ -n "$CANVAS_MIX" ] || CANVAS_MIX="#000000"
+[ -n "$PANE_MIX" ] || PANE_MIX="$CANVAS_MIX"
+
+CANVAS_LIGHT=$(light_surface "$CANVAS_MIX")
+PANE_LIGHT=$(light_surface "$PANE_MIX")
+
+SURROUND_RAISE="#ffffff"
+if [ "$CANVAS_LIGHT" = 1 ]; then SURROUND_RAISE="#000000"; fi
+PANE_RAISE="#ffffff"
+if [ "$PANE_LIGHT" = 1 ]; then PANE_RAISE="#000000"; fi
+
+SURROUND_PANE=$(mix "$CANVAS_MIX" "$SURROUND_RAISE" 95)    # app-surface: 5% raise
+PANE_HEADER=$(mix "$CANVAS_MIX" "#000000" 50)               # 50% toward black (dark)
+if [ "$CANVAS_LIGHT" = 1 ]; then PANE_HEADER=$(mix "$CANVAS_MIX" "#000000" 94); fi  # 6% (light)
+SURROUND_PANEL=$(mix "$CANVAS_MIX" "$SURROUND_RAISE" 90)   # app-panel: 10% raise
+CONVERSATION_SURFACE=$(mix "$PANE_MIX" "$PANE_RAISE" 94)   # 6% raise
+CONVERSATION_INSET=$(mix "$PANE_MIX" "#000000" 65)          # 35% toward black (dark)
+if [ "$PANE_LIGHT" = 1 ]; then CONVERSATION_INSET=$(mix "$PANE_MIX" "#000000" 94); fi # 6% (light)
+SELECTION=$(mix "$CANVAS_MIX" "$ACCENT" 65)                # 35% accent (dark)
+if [ "$CANVAS_LIGHT" = 1 ]; then SELECTION=$(mix "$CANVAS_MIX" "$ACCENT" 86); fi     # 14% (light)
+
+# Status colours follow the palette's semantic roles on a dark surface; on a
+# light conversation the frontend uses darker variants for contrast, so the
+# recipe deepens each role toward black the same way.
+STATUS_SUCCESS=$SUCCESS
+STATUS_DANGER=$ERROR
+STATUS_INFO=$INFO
+STATUS_WARNING=$WARN
+if [ "$PANE_LIGHT" = 1 ]; then
+  STATUS_SUCCESS=$(mix "$SUCCESS" "#000000" 60)
+  STATUS_DANGER=$(mix "$ERROR" "#000000" 60)
+  STATUS_INFO=$(mix "$INFO" "#000000" 60)
+  STATUS_WARNING=$(mix "$WARN" "#000000" 60)
+fi
+
 for v in PANE_INK INK_MUTED INK_FAINT DANGER SUCCESS AMBER REVIEW MEMORY; do
+  is_hex "${!v}" || die "$v=${!v} is not a #RRGGBB colour"
+done
+for v in SURROUND_PANE PANE_HEADER SURROUND_PANEL CONVERSATION_SURFACE CONVERSATION_INSET SELECTION STATUS_SUCCESS STATUS_DANGER STATUS_INFO STATUS_WARNING; do
   is_hex "${!v}" || die "$v=${!v} is not a #RRGGBB colour"
 done
 if [ "${#MD_HEADINGS[@]}" -ne 0 ]; then
@@ -469,6 +527,18 @@ render() {
   printf '\n# Default foregrounds for text with no colour tag of its own\n'
   kv conversation_fg "$PANE_INK" 'plain conversation text (assistant markdown)'
   kv surround_fg "$INK" 'chrome: input text, todo content, picker items, modal labels'
+  printf '\n# Desktop surfaces — derived from CANVAS/PANE above; edit to override\n'
+  kv surround_pane "$SURROUND_PANE" 'side columns: workspace sidebar, tools panel'
+  kv pane_header "$PANE_HEADER" 'the three pane header strips'
+  kv surround_panel "$SURROUND_PANEL" 'raised bars and cards on the surround'
+  kv conversation_surface "$CONVERSATION_SURFACE" 'raised surface in the conversation: composer, autocomplete'
+  kv conversation_inset "$CONVERSATION_INSET" 'recessed inset: code blocks, inline code, inputs'
+  kv selection "$SELECTION" 'list/selection highlight background'
+  printf '\n# Desktop status colours\n'
+  kv status_success "$STATUS_SUCCESS" 'success colour'
+  kv status_danger "$STATUS_DANGER" 'error/danger colour'
+  kv status_info "$STATUS_INFO" 'info colour'
+  kv status_warning "$STATUS_WARNING" 'warning colour'
   printf '\n# Harness wake\n'
   kv watch_fire "$HIGHLIGHT" 'fired-watch transcript row'
   printf '\n# Tool blocks\n'

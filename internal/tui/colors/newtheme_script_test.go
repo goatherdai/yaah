@@ -91,6 +91,16 @@ func themeDiff(a, b Theme) string {
 		{"surround_bg", a.SurroundBg, b.SurroundBg},
 		{"conversation_fg", a.ConversationFg, b.ConversationFg},
 		{"surround_fg", a.SurroundFg, b.SurroundFg},
+		{"surround_pane", a.SurroundPane, b.SurroundPane},
+		{"pane_header", a.PaneHeader, b.PaneHeader},
+		{"surround_panel", a.SurroundPanel, b.SurroundPanel},
+		{"conversation_surface", a.ConversationSurface, b.ConversationSurface},
+		{"conversation_inset", a.ConversationInset, b.ConversationInset},
+		{"selection", a.Selection, b.Selection},
+		{"status_success", a.StatusSuccess, b.StatusSuccess},
+		{"status_danger", a.StatusDanger, b.StatusDanger},
+		{"status_info", a.StatusInfo, b.StatusInfo},
+		{"status_warning", a.StatusWarning, b.StatusWarning},
 		{"watch_fire", a.WatchFire, b.WatchFire},
 		{"mcp_tool", a.MCPTool, b.MCPTool},
 		{"reasoning", a.Reasoning, b.Reasoning},
@@ -154,11 +164,27 @@ func unionKeys(a, b map[string]string) []string {
 
 // TestNewThemeScript_BuiltinPaletteIsDarkBuiltin pins the script's own
 // palette — yaah's signature look spelled as roles — to the builtin dark
-// theme: the RECIPE must reach every value the builtin sets, with the same
-// colour, or the recipe is not a faithful spelling of the look it claims.
+// theme for the TUI keys: the RECIPE must reach every value the builtin sets,
+// with the same colour, or the recipe is not a faithful spelling of the look
+// it claims. The desktop surface keys are intentionally empty in the builtin
+// and explicitly derived by the RECIPE, so they are excluded from this
+// equality check and covered by the loader and completeness tests instead.
 func TestNewThemeScript_BuiltinPaletteIsDarkBuiltin(t *testing.T) {
 	got := loadGenerated(t, runNewTheme2(t, "-o", "-"))
 	want := NewDarkTheme()
+	// The builtins leave desktop surfaces empty for downstream derivation;
+	// the generator writes them explicitly. Copy them into the expected value
+	// so themeDiff still checks every pre-existing key exactly.
+	want.SurroundPane = got.SurroundPane
+	want.PaneHeader = got.PaneHeader
+	want.SurroundPanel = got.SurroundPanel
+	want.ConversationSurface = got.ConversationSurface
+	want.ConversationInset = got.ConversationInset
+	want.Selection = got.Selection
+	want.StatusSuccess = got.StatusSuccess
+	want.StatusDanger = got.StatusDanger
+	want.StatusInfo = got.StatusInfo
+	want.StatusWarning = got.StatusWarning
 	if diff := themeDiff(got, want); diff != "" {
 		t.Fatalf("generated builtin palette differs from NewDarkTheme():\n%s", diff)
 	}

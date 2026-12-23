@@ -71,6 +71,22 @@ type themeFile struct {
 	ConversationFg yaml.Node `yaml:"conversation_fg"`
 	SurroundFg     yaml.Node `yaml:"surround_fg"`
 
+	// Desktop surfaces — authorable so a theme file can set the desktop's
+	// derived surfaces directly. Unlike the two background keys above they
+	// carry NO empty-string sentinel: empty means "derive at the desktop
+	// layer" only when the key is OMITTED, and an explicit "" is rejected
+	// like any other non-sentinel key.
+	SurroundPane        yaml.Node `yaml:"surround_pane"`
+	PaneHeader          yaml.Node `yaml:"pane_header"`
+	SurroundPanel       yaml.Node `yaml:"surround_panel"`
+	ConversationSurface yaml.Node `yaml:"conversation_surface"`
+	ConversationInset   yaml.Node `yaml:"conversation_inset"`
+	Selection           yaml.Node `yaml:"selection"`
+	StatusSuccess       yaml.Node `yaml:"status_success"`
+	StatusDanger        yaml.Node `yaml:"status_danger"`
+	StatusInfo          yaml.Node `yaml:"status_info"`
+	StatusWarning       yaml.Node `yaml:"status_warning"`
+
 	WatchFire yaml.Node `yaml:"watch_fire"`
 
 	MCPTool    yaml.Node `yaml:"mcp_tool"`
@@ -186,6 +202,16 @@ func mergeInto(base Theme, tf *themeFile, source string) (Theme, error) {
 		{"surround_bg", tf.SurroundBg, &base.SurroundBg},
 		{"conversation_fg", tf.ConversationFg, &base.ConversationFg},
 		{"surround_fg", tf.SurroundFg, &base.SurroundFg},
+		{"surround_pane", tf.SurroundPane, &base.SurroundPane},
+		{"pane_header", tf.PaneHeader, &base.PaneHeader},
+		{"surround_panel", tf.SurroundPanel, &base.SurroundPanel},
+		{"conversation_surface", tf.ConversationSurface, &base.ConversationSurface},
+		{"conversation_inset", tf.ConversationInset, &base.ConversationInset},
+		{"selection", tf.Selection, &base.Selection},
+		{"status_success", tf.StatusSuccess, &base.StatusSuccess},
+		{"status_danger", tf.StatusDanger, &base.StatusDanger},
+		{"status_info", tf.StatusInfo, &base.StatusInfo},
+		{"status_warning", tf.StatusWarning, &base.StatusWarning},
 		{"watch_fire", tf.WatchFire, &base.WatchFire},
 		{"mcp_tool", tf.MCPTool, &base.MCPTool},
 		{"reasoning", tf.Reasoning, &base.Reasoning},
