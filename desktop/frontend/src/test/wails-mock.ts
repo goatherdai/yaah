@@ -151,6 +151,16 @@ function installDefaultHandlers(seed: SeedOptions) {
     surroundFgHex: "#e2e8f0",
     secondaryHex: "#94a3b8",
     dimHex: "#64748b",
+    surroundPaneHex: "",
+    paneHeaderHex: "",
+    surroundPanelHex: "",
+    conversationSurfaceHex: "",
+    conversationInsetHex: "",
+    selectionHex: "",
+    statusSuccessHex: "",
+    statusDangerHex: "",
+    statusInfoHex: "",
+    statusWarningHex: "",
     user: "#0284c7",
   }));
   methods.set("main.DesktopBridge.AddWorkspace", async (dir) => {

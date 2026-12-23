@@ -14,6 +14,16 @@ const rosePine: ThemeInfo = {
   surroundFgHex: "#e0def4",
   secondaryHex: "#908caa",
   dimHex: "#6e6a86",
+  surroundPaneHex: "",
+  paneHeaderHex: "",
+  surroundPanelHex: "",
+  conversationSurfaceHex: "",
+  conversationInsetHex: "",
+  selectionHex: "",
+  statusSuccessHex: "",
+  statusDangerHex: "",
+  statusInfoHex: "",
+  statusWarningHex: "",
   user: "#ebbcba",
   markdown: {
     headings: ["#ebbcba", "#f6c177", "#f6c177", "#31748f", "#9ccfd8", "#c4a7e7"],
@@ -31,9 +41,9 @@ describe("themeCssVars", () => {
     const vars = themeCssVars(rosePine);
     expect(vars["--color-canvas"]).toBe("#1f1d2e");
     expect(vars["--color-conversation"]).toBe("#191724");
-    // Surface and panel are lighter than the surround in a dark theme.
-    expect(vars["--color-app-surface"]).not.toBe("#1f1d2e");
-    expect(vars["--color-app-panel"]).not.toBe("#1f1d2e");
+    // Pane and panel are lighter than the surround in a dark theme.
+    expect(vars["--color-surround-pane"]).not.toBe("#1f1d2e");
+    expect(vars["--color-surround-panel"]).not.toBe("#1f1d2e");
     // Cards sit above the conversation; insets (code) sit below it.
     expect(vars["--color-conversation-surface"]).not.toBe(vars["--color-conversation"]);
     expect(vars["--color-conversation-inset"]).not.toBe(vars["--color-conversation"]);
@@ -98,7 +108,37 @@ describe("themeCssVars", () => {
     // The inset stays a subtle grey rather than a near-black recess.
     expect(vars["--color-conversation-inset"]).not.toBe(vars["--color-conversation"]);
     // Selection stands apart from the surface in both appearances.
-    expect(vars["--color-selection"]).not.toBe(vars["--color-app-surface"]);
+    expect(vars["--color-selection"]).not.toBe(vars["--color-surround-pane"]);
+  });
+
+  it("prefers the theme's authorable surface and status colours", () => {
+    const authored: ThemeInfo = {
+      ...rosePine,
+      surroundPaneHex: "#101010",
+      paneHeaderHex: "#202020",
+      surroundPanelHex: "#303030",
+      conversationSurfaceHex: "#404040",
+      conversationInsetHex: "#505050",
+      selectionHex: "#606060",
+      statusSuccessHex: "#107010",
+      statusDangerHex: "#702020",
+      statusInfoHex: "#207070",
+      statusWarningHex: "#707020",
+    };
+    const vars = themeCssVars(authored);
+    expect(vars["--color-surround-pane"]).toBe("#101010");
+    expect(vars["--color-pane-header"]).toBe("#202020");
+    expect(vars["--color-surround-panel"]).toBe("#303030");
+    expect(vars["--color-conversation-surface"]).toBe("#404040");
+    expect(vars["--color-conversation-inset"]).toBe("#505050");
+    expect(vars["--color-selection"]).toBe("#606060");
+    expect(vars["--color-status-success"]).toBe("#107010");
+    expect(vars["--color-status-danger"]).toBe("#702020");
+    expect(vars["--color-status-info"]).toBe("#207070");
+    expect(vars["--color-status-warning"]).toBe("#707020");
+    // Unrelated tokens still derive from the base surfaces.
+    expect(vars["--color-canvas"]).toBe("#1f1d2e");
+    expect(vars["--color-conversation"]).toBe("#191724");
   });
 
   it("resolves a tool's colour with the MCP fallback", () => {

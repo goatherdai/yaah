@@ -70,7 +70,7 @@ export function SettingsPermissionsPage({ disabled, form, changeForm }: Settings
           No permission rules configured.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-800/80 bg-app-panel/60 p-3">
+        <div className="overflow-x-auto rounded-lg border border-slate-800/80 bg-surround-panel/60 p-3">
           <table className="w-full border-separate border-spacing-y-1 text-left text-xs">
             <caption className="sr-only">Permission rules in evaluation order</caption>
             <thead>

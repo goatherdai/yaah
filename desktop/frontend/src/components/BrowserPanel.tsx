@@ -48,7 +48,7 @@ export function BrowserPanel() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden text-xs">
-      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-1.5 border-b border-slate-800/80 bg-app-surface/65 px-2 py-1.5">
+      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-1.5 border-b border-slate-800/80 bg-surround-panel/65 px-2 py-1.5">
         <Button size="1" variant="soft" color="gray" aria-label="Back" disabled={index <= 0} onClick={back}>
           <Icon name="chevron-left" size={14} />
         </Button>

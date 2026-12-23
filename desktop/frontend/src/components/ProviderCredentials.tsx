@@ -76,7 +76,7 @@ export function ProviderCredentials({ active, providers, error, busy, onSave, on
       ) : (
         <ul className="space-y-2">
           {providers.map((provider) => (
-            <li key={provider.name} className="rounded-lg border border-slate-800/80 bg-app-panel/60 p-3">
+            <li key={provider.name} className="rounded-lg border border-slate-800/80 bg-surround-panel/60 p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium text-surround-fg">{provider.name}</span>
                 <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">

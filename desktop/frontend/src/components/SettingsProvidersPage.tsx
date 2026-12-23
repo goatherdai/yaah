@@ -119,7 +119,7 @@ export function SettingsProvidersPage({
           {form.providers.map((provider, index) => {
             const rowLabel = `Provider ${index + 1}`;
             return (
-              <li key={provider.key} className="rounded-lg border border-slate-800/80 bg-app-panel/60 p-3">
+              <li key={provider.key} className="rounded-lg border border-slate-800/80 bg-surround-panel/60 p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="text-[10px] font-medium text-fg-muted">{rowLabel}</span>
                   <Button

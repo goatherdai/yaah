@@ -51,6 +51,18 @@ export interface ThemeInfo {
   surroundFgHex: string;
   secondaryHex: string;
   dimHex: string;
+  // Authorable surface/status colours. Empty when the theme omits them, in
+  // which case themeCssVars falls back to the derived mixHex values.
+  surroundPaneHex: string;
+  paneHeaderHex: string;
+  surroundPanelHex: string;
+  conversationSurfaceHex: string;
+  conversationInsetHex: string;
+  selectionHex: string;
+  statusSuccessHex: string;
+  statusDangerHex: string;
+  statusInfoHex: string;
+  statusWarningHex: string;
   user: string;
   markdown: MarkdownTheme;
   toolColors: Record<string, string>;

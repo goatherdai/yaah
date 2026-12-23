@@ -147,7 +147,7 @@ export const Transcript = memo(function Transcript({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {hidden > 0 && atTop && (
-        <div className="flex shrink-0 justify-center border-b border-slate-800/60 bg-app-surface/60 px-4 py-1.5">
+        <div className="flex shrink-0 justify-center border-b border-slate-800/60 bg-surround-panel/60 px-4 py-1.5">
           <button
             type="button"
             onClick={showEarlier}
