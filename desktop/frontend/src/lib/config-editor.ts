@@ -15,7 +15,7 @@ import type {
 // what the form means lives here so it can be tested without a DOM.
 
 export type SettingsPage =
-  "general" | "agent" | "providers" | "mcp-servers" | "permissions" | "workspaces" | "shortcuts";
+  "general" | "agents" | "providers" | "mcp-servers" | "permissions" | "workspaces" | "shortcuts";
 
 export interface MCPDraft {
   /** Stable React key; never serialized. */
@@ -84,6 +84,9 @@ export interface ConfigEditorForm {
   providers: ProviderDraft[];
   mcpServers: MCPDraft[];
   permissions: PermissionDraft[];
+  /** Read-only option lists from the snapshot; never serialized. */
+  agents: string[];
+  themes: string[];
 }
 
 export interface ConfigEditorDefaultsBaseline {
@@ -354,6 +357,8 @@ export function formFromSnapshot(snapshot: ConfigEditorSnapshot): ConfigEditorFo
     providers: (snapshot.providers ?? []).map((provider, index) => providerToDraft(provider, `provider-${index}`)),
     mcpServers: (snapshot.mcp_servers ?? []).map((server, index) => serverToDraft(server, `server-${index}`)),
     permissions: (snapshot.permissions ?? []).map((rule, index) => permissionToDraft(rule, `permission-${index}`)),
+    agents: [...(snapshot.agents ?? [])],
+    themes: [...(snapshot.themes ?? [])],
   };
 }
 
@@ -758,4 +763,129 @@ export function configSaveNotice(backupPath: string, restarted: number): string 
       ? " No running workspaces needed a restart."
       : ` Restarted ${restarted} running workspace${restarted === 1 ? "" : "s"}.`;
   return `Configuration saved.${backup}${restart}`;
+}
+
+// ---------------------------------------------------------------------------
+// Select option derivation. Every select keeps a stored value selectable even
+// when it is not in the known list (an older config, a removed provider), so
+// the current value never silently resets to the blank option.
+
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+/** Options plus the current value appended when the list does not contain it. */
+export function withCurrentValue(options: SelectOption[], current: string): SelectOption[] {
+  const value = current.trim();
+  if (!value || options.some((option) => option.value === value)) return options;
+  return [...options, { value, label: value }];
+}
+
+/** Configured providers as select options, labelled displayName || name. */
+export function providerOptions(providers: ProviderDraft[]): SelectOption[] {
+  const seen = new Set<string>();
+  const options: SelectOption[] = [];
+  for (const provider of providers) {
+    const name = provider.name.trim();
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    options.push({ value: name, label: provider.displayName.trim() || name });
+  }
+  return options;
+}
+
+/**
+ * Model names for a provider selection: the chosen provider's declared models,
+ * the union of every provider's models when no provider is chosen, or none when
+ * the chosen name is absent from the form. Deduplicated, in provider order.
+ */
+export function modelPool(providers: ProviderDraft[], providerName: string): string[] {
+  const chosen = providerName.trim();
+  const selected = chosen ? providers.find((provider) => provider.name.trim() === chosen) : undefined;
+  // Blank keeps modelPool's historical all-provider union for its existing
+  // callers. A named provider that is not in the form has no declared models;
+  // modelOptions can still offer that provider's discovered list and the
+  // stored value rather than incorrectly pooling every provider.
+  const source = chosen ? (selected ? [selected] : []) : providers;
+  const lists = source.map((provider) => (provider.name.trim() ? provider.models.map((model) => model.name) : []));
+  return mergeModelNames(...lists);
+}
+
+/**
+ * Deduplicates model names in order, dropping blanks. Shared by modelPool
+ * (config-declared models) and modelOptions (which unions them with the
+ * bridge-discovered list) so both apply exactly the same normalization.
+ */
+export function mergeModelNames(...lists: Array<Array<string | null | undefined>>): string[] {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const list of lists) {
+    for (const raw of list ?? []) {
+      const name = (raw ?? "").trim();
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      names.push(name);
+    }
+  }
+  return names;
+}
+
+/**
+ * Model select options for a chosen provider: the union of the models the
+ * form declares for that provider (live edits on the Providers page show up
+ * immediately) and the models the bridge discovered for it, deduplicated with
+ * the declared ones first. The stored value stays selectable. With no
+ * provider chosen the pool is empty — the select is disabled then — and with
+ * no known models the blank option plus the current value is enough.
+ */
+export function modelOptions(
+  providers: ProviderDraft[],
+  providerName: string,
+  current: string,
+  discovered: string[] = [],
+): SelectOption[] {
+  const chosen = providerName.trim();
+  const names = chosen ? mergeModelNames(modelPool(providers, chosen), discovered) : [];
+  return withCurrentValue(
+    names.map((name) => ({ value: name, label: name })),
+    current,
+  );
+}
+
+/** Disabled state and blank label for a model select gated on its provider. */
+export function modelSelectState(
+  providerName: string,
+  disabled: boolean,
+  blankLabel: string,
+): { disabled: boolean; blankLabel: string } {
+  const providerChosen = providerName.trim().length > 0;
+  return {
+    disabled: disabled || !providerChosen,
+    blankLabel: providerChosen ? blankLabel : "Select a provider first",
+  };
+}
+
+/** Persona options from the snapshot's agents list, keeping the stored value. */
+export function agentOptions(agents: string[], current: string): SelectOption[] {
+  return withCurrentValue(
+    agents.map((name) => ({ value: name, label: name })),
+    current,
+  );
+}
+
+/** Theme options from the snapshot's themes list, keeping the stored value. */
+export function themeOptions(themes: string[], current: string): SelectOption[] {
+  return withCurrentValue(
+    themes.map((name) => ({ value: name, label: name })),
+    current,
+  );
+}
+
+/** Fixed-vocabulary select options (approval, mode, api, auth, ...), keeping the stored value. */
+export function fixedOptions(values: string[], current: string): SelectOption[] {
+  return withCurrentValue(
+    values.map((value) => ({ value, label: value })),
+    current,
+  );
 }

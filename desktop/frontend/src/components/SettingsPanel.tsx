@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import { Button, Dialog } from "@radix-ui/themes";
+import { useEffect, useMemo, useState } from "react";
+import { AlertDialog, Button, Dialog } from "@radix-ui/themes";
 import { useConfigEditor } from "../hooks/use-config-editor";
+import { useProviderModels } from "../hooks/use-provider-models";
 import type { SettingsPage } from "../lib/config-editor";
 import type { ConfigEditorInput, ConfigEditorSaveResult, ProviderCredentialInfo } from "../types/settings";
 import type { WorkspaceInfo } from "../types/workspace";
@@ -20,7 +21,7 @@ const SHORTCUTS = [
 
 const NAV_ITEMS: Array<{ page: SettingsPage; label: string }> = [
   { page: "general", label: "General" },
-  { page: "agent", label: "Agent" },
+  { page: "agents", label: "Agents" },
   { page: "providers", label: "Providers" },
   { page: "mcp-servers", label: "MCP Servers" },
   { page: "permissions", label: "Permissions" },
@@ -54,10 +55,25 @@ export function SettingsPanel({
   onClose,
 }: SettingsPanelProps) {
   const [page, setPage] = useState<SettingsPage>("general");
+  // Discarding is confirmed in-app: a Wails webview does not implement
+  // window.confirm, so a native prompt made Close a no-op once a field was
+  // edited.
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const editor = useConfigEditor(open, onSaveConfigEditor);
+  // Only the provider values the Agents page's model selects are gated on are
+  // worth a discovery round: a config with a dozen providers would otherwise
+  // pay a /models request for each on every dialog open.
+  const providerNames = useMemo(() => {
+    if (!editor.form) return [];
+    return [editor.form.defaults.provider, editor.form.subagent.provider];
+  }, [editor.form]);
+  const providerModels = useProviderModels(open, providerNames);
 
   useEffect(() => {
-    if (!open) setPage("general");
+    if (!open) {
+      setPage("general");
+      setConfirmDiscard(false);
+    }
   }, [open]);
 
   const disabled = editor.saving || editor.loading;
@@ -116,8 +132,16 @@ export function SettingsPanel({
       );
     }
 
-    if (page === "general" || page === "agent" || page === "mcp-servers") {
-      return <ConfigEditor page={page} form={editor.form} disabled={disabled} changeForm={editor.changeForm} />;
+    if (page === "general" || page === "agents" || page === "mcp-servers") {
+      return (
+        <ConfigEditor
+          page={page}
+          form={editor.form}
+          disabled={disabled}
+          providerModels={providerModels}
+          changeForm={editor.changeForm}
+        />
+      );
     }
 
     if (page === "providers") {
@@ -141,7 +165,14 @@ export function SettingsPanel({
 
   const configPath = editor.snapshot?.path ?? (editor.loading ? "Loading configuration…" : "Unavailable");
   const requestClose = () => {
-    if (editor.dirty && !window.confirm("Close Settings and discard your unsaved configuration changes?")) return;
+    if (!editor.dirty) {
+      onClose();
+      return;
+    }
+    setConfirmDiscard(true);
+  };
+  const discardAndClose = () => {
+    setConfirmDiscard(false);
     onClose();
   };
 
@@ -270,6 +301,26 @@ export function SettingsPanel({
           </div>
         </form>
       </Dialog.Content>
+      <AlertDialog.Root open={confirmDiscard} onOpenChange={setConfirmDiscard}>
+        <AlertDialog.Content maxWidth="420px">
+          <AlertDialog.Title>Discard unsaved changes?</AlertDialog.Title>
+          <AlertDialog.Description size="2">
+            Your configuration edits have not been saved. Closing Settings now discards them.
+          </AlertDialog.Description>
+          <div className="mt-4 flex justify-end gap-2">
+            <AlertDialog.Cancel>
+              <Button size="2" variant="soft" color="gray">
+                Keep editing
+              </Button>
+            </AlertDialog.Cancel>
+            <AlertDialog.Action>
+              <Button size="2" color="red" onClick={discardAndClose}>
+                Discard changes
+              </Button>
+            </AlertDialog.Action>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Root>
     </Dialog.Root>
   );
 }

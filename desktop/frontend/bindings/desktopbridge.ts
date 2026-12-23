@@ -188,6 +188,10 @@ export function ListProviderCredentials(): Promise<ProviderCredentialInfo[]> {
   return Call.ByName("main.DesktopBridge.ListProviderCredentials");
 }
 
+export function ListProviderModels(provider: string): Promise<string[]> {
+  return Call.ByName("main.DesktopBridge.ListProviderModels", provider);
+}
+
 export function SetProviderCredential(provider: string, secret: string): Promise<number> {
   return Call.ByName("main.DesktopBridge.SetProviderCredential", provider, secret);
 }

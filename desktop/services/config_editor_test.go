@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
 	"gopkg.in/yaml.v3"
 )
@@ -163,6 +164,7 @@ func backupEntries(t *testing.T, dir, base string) []string {
 
 func TestLoadConfigEditorSnapshot(t *testing.T) {
 	dir := t.TempDir()
+	t.Setenv("YAAH_HOME", dir)
 	path, data := writeConfigEditorFixture(t, dir)
 
 	state, err := LoadConfigEditor(path)
@@ -193,6 +195,12 @@ func TestLoadConfigEditorSnapshot(t *testing.T) {
 	if state.Theme != "light" {
 		t.Errorf("Theme = %q, want light", state.Theme)
 	}
+	if len(state.Agents) < 2 || state.Agents[0] != "build" || state.Agents[1] != "plan" {
+		t.Errorf("Agents = %v, want the built-in personas build, plan first", state.Agents)
+	}
+	if !reflect.DeepEqual(state.Themes, []string{"default", "dark", "light"}) {
+		t.Errorf("Themes = %v, want only the builtins with an isolated YAAH_HOME", state.Themes)
+	}
 	if len(state.MCPServers) != 2 {
 		t.Fatalf("MCPServers = %+v, want 2 sorted entries", state.MCPServers)
 	}
@@ -206,6 +214,44 @@ func TestLoadConfigEditorSnapshot(t *testing.T) {
 	zebra := state.MCPServers[1]
 	if zebra.Transport != "stdio" || zebra.Command != "npx" || len(zebra.Args) != 2 || zebra.Framing != "newline" {
 		t.Errorf("zebra = %+v", zebra)
+	}
+}
+
+func TestListThemes(t *testing.T) {
+	t.Run("missing dir yields only the builtins", func(t *testing.T) {
+		got := listThemes(filepath.Join(t.TempDir(), "no-such-dir"))
+		want := []string{"default", "dark", "light"}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("listThemes = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("sorted yaml bases deduplicated against builtins", func(t *testing.T) {
+		dir := t.TempDir()
+		for _, name := range []string{"zeta.yml", "alpha.yaml", "dark.yml", "Dark.yaml", "notes.txt", "beta.yml", "UPPER.YML"} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("heading: \"#00ffff\"\n"), 0o600); err != nil {
+				t.Fatalf("write %s: %v", name, err)
+			}
+		}
+		if err := os.Mkdir(filepath.Join(dir, "nested.yml"), 0o700); err != nil {
+			t.Fatalf("mkdir nested.yml: %v", err)
+		}
+		got := listThemes(dir)
+		want := []string{"default", "dark", "light", "alpha", "beta", "zeta"}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("listThemes = %v, want %v", got, want)
+		}
+	})
+}
+
+func TestEditorPersonaNamesMatchSubagentPersonas(t *testing.T) {
+	personas := subagent.Personas()
+	want := make([]string, 0, len(personas))
+	for _, persona := range personas {
+		want = append(want, persona.Name)
+	}
+	if got := editorPersonaNames(); !reflect.DeepEqual(got, want) {
+		t.Errorf("editorPersonaNames = %v, want %v", got, want)
 	}
 }
 
@@ -1016,6 +1062,7 @@ func TestConfigEditorUsesYaahConfigPathWhenPathEmpty(t *testing.T) {
 
 func TestLoadConfigEditorSnapshotIsSecretFree(t *testing.T) {
 	dir := t.TempDir()
+	t.Setenv("YAAH_HOME", dir)
 	path, _ := writeConfigEditorFixture(t, dir)
 	state, err := LoadConfigEditor(path)
 	if err != nil {
@@ -1046,7 +1093,7 @@ func TestLoadConfigEditorSnapshotIsSecretFree(t *testing.T) {
 			t.Errorf("snapshot leaked %q: %s", secret, snapshot)
 		}
 	}
-	for _, want := range []string{"\"path\"", "\"digest\"", "\"defaults\"", "\"mcp_servers\"", "\"alpha\"", "\"zebra\""} {
+	for _, want := range []string{"\"path\"", "\"digest\"", "\"defaults\"", "\"mcp_servers\"", "\"agents\"", "\"themes\"", "\"alpha\"", "\"zebra\""} {
 		if !strings.Contains(snapshot, want) {
 			t.Errorf("snapshot missing %s: %s", want, snapshot)
 		}

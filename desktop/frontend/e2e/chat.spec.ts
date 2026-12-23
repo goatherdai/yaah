@@ -30,6 +30,8 @@ interface MockOptions {
     providers?: ConfigEditorProvider[];
     mcp_servers?: ConfigEditorMCPServer[];
     permissions?: ConfigEditorPermission[];
+    agents?: string[];
+    themes?: string[];
   };
   gitStatus?: unknown;
   gitDiff?: string;
@@ -947,6 +949,11 @@ test("settings panel shows workspaces, MCP servers and shortcuts — session sel
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByTestId("config-path")).toHaveText("/mock/.yaah/config.yaml");
+  await expect(dialog.getByLabel("Theme")).toHaveValue("dark");
+  await dialog.getByRole("button", { name: "Agents", exact: true }).click();
+  await expect(dialog.getByLabel("Default provider")).toHaveValue("openai");
+  await expect(dialog.getByLabel("Approval", { exact: true })).toHaveValue("ask");
+  await expect(dialog.getByRole("combobox", { name: "Mode", exact: true })).toHaveCount(0);
   await dialog.getByRole("button", { name: "MCP Servers", exact: true }).click();
   await expect(dialog.getByLabel("MCP server 1 name")).toHaveValue("filesystem");
   await expect(dialog.getByLabel("MCP server 1 command")).toHaveValue("npx");
@@ -957,8 +964,9 @@ test("settings panel shows workspaces, MCP servers and shortcuts — session sel
   await expect(dialog.getByText("/mock/old")).toBeVisible();
   await dialog.getByRole("button", { name: "Shortcuts", exact: true }).click();
   await expect(dialog.getByText("Show command typeahead")).toBeVisible();
-  // Session config selectors live in the info pane, not the modal.
-  await expect(dialog.getByRole("combobox")).toHaveCount(0);
+  // Session config selectors live in the info pane; Settings has its own
+  // labelled configuration selects.
+  await expect(dialog.getByRole("combobox", { name: "Mode", exact: true })).toHaveCount(0);
   await page.getByLabel("Close settings").click();
   await expect(dialog).toHaveCount(0);
 
@@ -973,6 +981,78 @@ test("settings panel shows workspaces, MCP servers and shortcuts — session sel
   expect(mcpCall).toBeTruthy();
 });
 
+test("model selects wait for a provider and list declared plus discovered models", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    configEditor: {
+      defaults: { provider: "", model: "stored-model", compaction_model: "stored-compact" },
+      subagent: { provider: "", model: "stored-subagent" },
+      providers: [
+        { name: "openai", models: [{ name: "declared-model" }] },
+        { name: "mistral", models: [] },
+      ],
+    },
+  });
+  await page.getByLabel("Open settings").click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("button", { name: "Agents", exact: true }).click();
+
+  const defaultModel = dialog.getByLabel("Default model");
+  const compactionModel = dialog.getByLabel("Compaction model");
+  const subagentModel = dialog.getByLabel("Sub-agent model");
+  await expect(dialog.getByLabel("Default provider")).toHaveValue("");
+  await expect(defaultModel).toBeDisabled();
+  await expect(compactionModel).toBeDisabled();
+  await expect(subagentModel).toBeDisabled();
+  await expect(defaultModel).toHaveValue("stored-model");
+  await expect(defaultModel.locator("option").first()).toHaveText("Select a provider first");
+  await expect(compactionModel).toHaveValue("stored-compact");
+  await expect(subagentModel).toHaveValue("stored-subagent");
+
+  await dialog.getByLabel("Default provider").selectOption("openai");
+  await expect(defaultModel).toBeEnabled();
+  await expect(compactionModel).toBeEnabled();
+  // Declared form models come first; the bridge-discovered list fills the rest.
+  await expect(defaultModel.locator("option")).toHaveText([
+    "Auto (provider default)",
+    "declared-model",
+    "gpt-4o",
+    "gpt-4o-mini",
+    "stored-model",
+  ]);
+  await defaultModel.selectOption("gpt-4o-mini");
+  await expect(defaultModel).toHaveValue("gpt-4o-mini");
+  await expect(subagentModel).toBeDisabled();
+
+  await dialog.getByLabel("Sub-agent provider").selectOption("mistral");
+  await expect(subagentModel).toBeEnabled();
+  await expect(subagentModel.locator("option")).toHaveText([
+    "Inherit (blank)",
+    "mistral-large-latest",
+    "stored-subagent",
+  ]);
+});
+
+test("model discovery failure leaves the declared models selectable", async ({ page }) => {
+  await loadWithMock(page, {
+    configEditor: {
+      defaults: { provider: "openai", model: "stored-model" },
+      providers: [{ name: "openai", models: [{ name: "declared-model" }] }],
+    },
+  });
+  await page.evaluate(() => {
+    window.__yaahTest!.on("main.DesktopBridge.ListProviderModels", async () => {
+      throw new Error("provider offline");
+    });
+  });
+  await page.getByLabel("Open settings").click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("button", { name: "Agents", exact: true }).click();
+  const model = dialog.getByLabel("Default model");
+  await expect(model).toBeEnabled();
+  await expect(model.locator("option")).toHaveText(["Auto (provider default)", "declared-model", "stored-model"]);
+});
+
 test("stores provider keys in the system vault and reloads the active session", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
@@ -985,16 +1065,22 @@ test("stores provider keys in the system vault and reloads the active session", 
         configured: false,
         editable: true,
       },
-      { name: "github", source: "oauth", configured: false, editable: false },
+      { name: "mistral", source: "oauth", configured: false, editable: false },
     ],
   });
   await page.getByTitle("Chat A").click();
   await page.getByLabel("Open settings").click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await dialog.getByRole("button", { name: "Providers", exact: true }).click();
-  await expect(dialog.getByText("openai", { exact: true })).toBeVisible();
   await expect(dialog.getByText("${OPENAI_API_KEY}", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Authenticate with yaah login.")).toBeVisible();
+  await expect(dialog.getByText("No credential information for this provider yet.")).toHaveCount(0);
+  const credentialSharesProviderCard = await dialog.evaluate((root) => {
+    const save = root.querySelector('[aria-label="Save openai credential"]');
+    const name = root.querySelector('[aria-label="Provider 1 name"]');
+    return Boolean(save && name && save.closest("li") === name.closest("li"));
+  });
+  expect(credentialSharesProviderCard).toBe(true);
 
   await dialog.getByLabel("openai API key").fill("discarded-secret");
   await page.getByLabel("Close settings").click();
@@ -1056,14 +1142,17 @@ test("loads, edits, and saves the configuration editor", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Settings" });
   const save = dialog.getByRole("button", { name: "Save configuration" });
 
+  await dialog.getByRole("button", { name: "Agents", exact: true }).click();
   await expect(dialog.getByLabel("Default model")).toHaveValue("gpt-4o");
+  await expect(dialog.getByLabel("Default agent")).toHaveValue("build");
+  await expect(dialog.getByLabel("Compaction model")).toHaveValue("openai/gpt-4o-mini");
   await expect(save).toBeDisabled();
   await expect(dialog.getByText("Unsaved changes")).toHaveCount(0);
 
-  await dialog.getByLabel("Default model").fill("gpt-4o-mini");
+  await dialog.getByLabel("Default model").selectOption("gpt-4o-mini");
+  await dialog.getByLabel("Approval", { exact: true }).selectOption("allow");
   await expect(dialog.getByText("Unsaved changes")).toBeVisible();
   await expect(save).toBeEnabled();
-  await dialog.getByRole("button", { name: "Agent", exact: true }).click();
   await expect(dialog.getByLabel("Max iterations")).toHaveValue("50");
   await dialog.getByRole("button", { name: "MCP Servers", exact: true }).click();
   await expect(dialog.getByLabel("MCP server 1 name")).toHaveValue("filesystem");
@@ -1071,7 +1160,7 @@ test("loads, edits, and saves the configuration editor", async ({ page }) => {
   await dialog.getByLabel("MCP server 1 args").fill('-y "my server"');
   await dialog.getByRole("button", { name: "Add MCP server" }).click();
   await dialog.getByLabel("MCP server 2 name").fill("docs");
-  await dialog.getByLabel("MCP server 2 transport").fill("http");
+  await dialog.getByLabel("MCP server 2 transport").selectOption("http");
   await dialog.getByLabel("MCP server 2 url").fill("http://localhost:3333/mcp");
   await dialog.getByRole("button", { name: "Add MCP server" }).click();
   await expect(dialog.getByLabel("MCP server 3 name")).toBeVisible();
@@ -1094,7 +1183,7 @@ test("loads, edits, and saves the configuration editor", async ({ page }) => {
         model: "gpt-4o-mini",
         agent: "build",
         compaction_model: "openai/gpt-4o-mini",
-        approval: "ask",
+        approval: "allow",
         mcp_approval: "ask",
         mode: "full",
         max_iterations: 50,
@@ -1125,7 +1214,9 @@ test("loads, edits, and saves the configuration editor", async ({ page }) => {
   // Reopening reads the saved snapshot, so the reloaded form is clean.
   await page.getByLabel("Close settings").click();
   await page.getByLabel("Open settings").click();
+  await dialog.getByRole("button", { name: "Agents", exact: true }).click();
   await expect(dialog.getByLabel("Default model")).toHaveValue("gpt-4o-mini");
+  await expect(dialog.getByLabel("Approval", { exact: true })).toHaveValue("allow");
   await dialog.getByRole("button", { name: "MCP Servers", exact: true }).click();
   await expect(dialog.getByLabel("MCP server 2 url")).toHaveValue("http://localhost:3333/mcp");
   await expect(save).toBeDisabled();
@@ -1146,7 +1237,7 @@ test("sets and clears sub-agent provider and model routing", async ({ page }) =>
   await page.getByTitle("Chat A").click();
   await page.getByLabel("Open settings").click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
-  await dialog.getByRole("button", { name: "Agent", exact: true }).click();
+  await dialog.getByRole("button", { name: "Agents", exact: true }).click();
   await expect(dialog.getByLabel("Sub-agent provider")).toHaveValue("openai");
   await expect(dialog.getByLabel("Sub-agent model")).toHaveValue("gpt-4o");
   await expect(dialog.getByText("Unsaved changes")).toHaveCount(0);
@@ -1163,8 +1254,10 @@ test("sets and clears sub-agent provider and model routing", async ({ page }) =>
     subagent: { provider: "mistral", model: "mistral-large-latest" },
   });
 
-  await dialog.getByLabel("Sub-agent provider").selectOption("");
+  // Clear the model first: with no provider chosen the model select is
+  // disabled, so clearing the provider first would strand the stored model.
   await dialog.getByLabel("Sub-agent model").selectOption("");
+  await dialog.getByLabel("Sub-agent provider").selectOption("");
   await dialog.getByRole("button", { name: "Save configuration" }).click();
   await expect(dialog.getByTestId("config-save-status")).toContainText("Configuration saved.");
   saveCall = await page.evaluate(() =>
@@ -1184,6 +1277,7 @@ test("surfaces configuration validation and save errors and keeps edits", async 
   await page.getByLabel("Open settings").click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
   const save = dialog.getByRole("button", { name: "Save configuration" });
+  await dialog.getByRole("button", { name: "Agents", exact: true }).click();
   await expect(dialog.getByLabel("Default provider")).toHaveValue("openai");
 
   await page.evaluate(() => {
@@ -1192,13 +1286,12 @@ test("surfaces configuration validation and save errors and keeps edits", async 
     });
   });
 
-  await dialog.getByLabel("Default provider").fill("mistral");
+  await dialog.getByLabel("Default provider").selectOption("mistral");
   await save.click();
   await expect(dialog.getByRole("alert")).toContainText("permission denied writing config.yaml");
   await expect(dialog.getByLabel("Default provider")).toHaveValue("mistral");
   await expect(save).toBeEnabled();
 
-  await dialog.getByRole("button", { name: "Agent", exact: true }).click();
   await dialog.getByLabel("Max iterations").fill("many");
   await save.click();
   await expect(dialog.getByRole("alert")).toContainText("Max iterations must be a non-negative whole number.");
@@ -1211,22 +1304,26 @@ test("closing settings confirms before discarding unsaved changes", async ({ pag
   });
   await page.getByLabel("Open settings").click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
-  await dialog.getByLabel("Default model").fill("unsaved-model");
+  await dialog.getByRole("button", { name: "Agents", exact: true }).click();
+  await dialog.getByLabel("Default model").selectOption("gpt-4o-mini");
   await expect(dialog.getByText("Unsaved changes")).toBeVisible();
 
-  page.once("dialog", async (confirmation) => {
-    expect(confirmation.message()).toContain("discard your unsaved configuration changes");
-    await confirmation.dismiss();
-  });
+  // The confirmation is in-app: a Wails webview has no window.confirm.
+  const discardPrompt = page.getByRole("alertdialog");
   await page.getByLabel("Close settings").click();
+  await expect(discardPrompt).toBeVisible();
+  await discardPrompt.getByRole("button", { name: "Keep editing" }).click();
+  await expect(discardPrompt).toHaveCount(0);
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel("Default model")).toHaveValue("unsaved-model");
+  await expect(dialog.getByLabel("Default model")).toHaveValue("gpt-4o-mini");
 
-  page.once("dialog", (confirmation) => confirmation.accept());
   await page.getByLabel("Close settings").click();
+  await discardPrompt.getByRole("button", { name: "Discard changes" }).click();
+  await expect(discardPrompt).toHaveCount(0);
   await expect(dialog).toHaveCount(0);
   await page.getByLabel("Open settings").click();
-  await expect(dialog.getByLabel("Default model")).not.toHaveValue("unsaved-model");
+  await dialog.getByRole("button", { name: "Agents", exact: true }).click();
+  await expect(dialog.getByLabel("Default model")).toHaveValue("gpt-4o");
 });
 
 test("edits provider model thinking and reorders permission rules with shared save", async ({ page }) => {
