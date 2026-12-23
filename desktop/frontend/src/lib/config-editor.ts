@@ -796,20 +796,33 @@ export function providerOptions(providers: ProviderDraft[]): SelectOption[] {
 }
 
 /**
- * Model names for a provider selection: the chosen provider's models, or the
- * union of every provider's models when no provider is chosen. Deduplicated,
- * in provider order.
+ * Model names for a provider selection: the chosen provider's declared models,
+ * the union of every provider's models when no provider is chosen, or none when
+ * the chosen name is absent from the form. Deduplicated, in provider order.
  */
 export function modelPool(providers: ProviderDraft[], providerName: string): string[] {
   const chosen = providerName.trim();
   const selected = chosen ? providers.find((provider) => provider.name.trim() === chosen) : undefined;
-  const source = selected ? [selected] : providers;
+  // Blank keeps modelPool's historical all-provider union for its existing
+  // callers. A named provider that is not in the form has no declared models;
+  // modelOptions can still offer that provider's discovered list and the
+  // stored value rather than incorrectly pooling every provider.
+  const source = chosen ? (selected ? [selected] : []) : providers;
+  const lists = source.map((provider) => (provider.name.trim() ? provider.models.map((model) => model.name) : []));
+  return mergeModelNames(...lists);
+}
+
+/**
+ * Deduplicates model names in order, dropping blanks. Shared by modelPool
+ * (config-declared models) and modelOptions (which unions them with the
+ * bridge-discovered list) so both apply exactly the same normalization.
+ */
+export function mergeModelNames(...lists: Array<Array<string | null | undefined>>): string[] {
   const seen = new Set<string>();
   const names: string[] = [];
-  for (const provider of source) {
-    if (!provider.name.trim()) continue;
-    for (const model of provider.models) {
-      const name = model.name.trim();
+  for (const list of lists) {
+    for (const raw of list ?? []) {
+      const name = (raw ?? "").trim();
       if (!name || seen.has(name)) continue;
       seen.add(name);
       names.push(name);
@@ -818,12 +831,39 @@ export function modelPool(providers: ProviderDraft[], providerName: string): str
   return names;
 }
 
-/** Model select options over the pool, keeping the stored value selectable. */
-export function modelOptions(providers: ProviderDraft[], providerName: string, current: string): SelectOption[] {
+/**
+ * Model select options for a chosen provider: the union of the models the
+ * form declares for that provider (live edits on the Providers page show up
+ * immediately) and the models the bridge discovered for it, deduplicated with
+ * the declared ones first. The stored value stays selectable. With no
+ * provider chosen the pool is empty — the select is disabled then — and with
+ * no known models the blank option plus the current value is enough.
+ */
+export function modelOptions(
+  providers: ProviderDraft[],
+  providerName: string,
+  current: string,
+  discovered: string[] = [],
+): SelectOption[] {
+  const chosen = providerName.trim();
+  const names = chosen ? mergeModelNames(modelPool(providers, chosen), discovered) : [];
   return withCurrentValue(
-    modelPool(providers, providerName).map((name) => ({ value: name, label: name })),
+    names.map((name) => ({ value: name, label: name })),
     current,
   );
+}
+
+/** Disabled state and blank label for a model select gated on its provider. */
+export function modelSelectState(
+  providerName: string,
+  disabled: boolean,
+  blankLabel: string,
+): { disabled: boolean; blankLabel: string } {
+  const providerChosen = providerName.trim().length > 0;
+  return {
+    disabled: disabled || !providerChosen,
+    blankLabel: providerChosen ? blankLabel : "Select a provider first",
+  };
 }
 
 /** Persona options from the snapshot's agents list, keeping the stored value. */

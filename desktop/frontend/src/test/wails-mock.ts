@@ -180,6 +180,16 @@ function installDefaultHandlers(seed: SeedOptions) {
   methods.set("main.DesktopBridge.ListWorkflows", async () => ({ workflows: seed.workflows ?? [] }));
   methods.set("main.DesktopBridge.ListMCPServers", async () => mcpServers);
   methods.set("main.DesktopBridge.ListProviderCredentials", async () => providerCredentials);
+  methods.set("main.DesktopBridge.ListProviderModels", async (provider) => {
+    switch (String(provider)) {
+      case "openai":
+        return ["gpt-4o", "gpt-4o-mini"];
+      case "mistral":
+        return ["mistral-large-latest"];
+      default:
+        return [];
+    }
+  });
   methods.set("main.DesktopBridge.SetProviderCredential", async (provider) => {
     providerCredentials = providerCredentials.map((candidate) =>
       candidate.name === provider ? { ...candidate, source: "keyring" as const, configured: true } : candidate,

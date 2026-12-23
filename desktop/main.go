@@ -38,6 +38,7 @@ type DesktopBridge struct {
 	registry     *services.WorkspaceRegistry
 	terms        *services.TerminalService
 	credentials  *services.ProviderCredentialService
+	models       *services.ProviderModelService
 	credentialMu sync.RWMutex
 	configMu     sync.Mutex
 	window       application.Window
@@ -375,6 +376,27 @@ func (b *DesktopBridge) ListProviderCredentials() ([]services.ProviderCredential
 	return b.credentials.List()
 }
 
+// ListProviderModels returns the model names the Settings dialog offers for
+// one provider: the config-declared models: override when present, otherwise
+// a live listing from the provider's /models endpoint (cached briefly).
+// Unknown providers and providers without a credential return an empty list;
+// the renderer falls back to the models declared in the form being edited.
+func (b *DesktopBridge) ListProviderModels(provider string) ([]string, error) {
+	if b.ctx == nil || b.models == nil {
+		return nil, errNotStarted
+	}
+	ctx, cancel := context.WithTimeout(b.ctx, services.ProviderModelsCallTimeout)
+	defer cancel()
+	names, err := b.models.ListProviderModels(ctx, provider)
+	if err != nil {
+		return nil, err
+	}
+	if names == nil {
+		names = []string{}
+	}
+	return names, nil
+}
+
 // ConfigEditorBridgeResult is the save response plus the post-restart state
 // the renderer needs to refresh its form without a second read race.
 type ConfigEditorBridgeResult struct {
@@ -549,6 +571,7 @@ func main() {
 	}
 	credentials := services.NewProviderCredentialService(configPath, nil)
 	svc.SetEnvironmentResolver(credentials.Environment)
+	models := services.NewProviderModelService(configPath, credentials.Environment)
 	terms := services.NewTerminalService(
 		func(id, data string) {
 			if app != nil {
@@ -567,6 +590,7 @@ func main() {
 		registry:    registry,
 		terms:       terms,
 		credentials: credentials,
+		models:      models,
 	}
 
 	app = application.New(application.Options{

@@ -10,6 +10,7 @@ import {
   isConfigFormDirty,
   modelOptions,
   modelPool,
+  modelSelectState,
   movePermission,
   newMCPServerDraft,
   newPermissionDraft,
@@ -648,6 +649,60 @@ describe("config editor select options", () => {
       { value: "shared", label: "shared" },
       { value: "stored-model", label: "stored-model" },
     ]);
+  });
+
+  it("unions declared and discovered models for only the chosen provider", () => {
+    const form = formFromSnapshot({
+      ...snapshot,
+      providers: [
+        { name: "openai", models: [{ name: "declared-first" }, { name: "shared" }] },
+        { name: "mistral", models: [{ name: "mistral-declared" }] },
+      ],
+    });
+
+    const discovered = ["discovered", "shared", " declared-first "];
+    expect(modelOptions(form.providers, "openai", "stored-model", discovered)).toEqual([
+      { value: "declared-first", label: "declared-first" },
+      { value: "shared", label: "shared" },
+      { value: "discovered", label: "discovered" },
+      { value: "stored-model", label: "stored-model" },
+    ]);
+    // Another provider's discovered models never leak into this select: the
+    // bridge result is keyed by the chosen provider name.
+    expect(modelOptions(form.providers, "openai", "", [])).toEqual([
+      { value: "declared-first", label: "declared-first" },
+      { value: "shared", label: "shared" },
+    ]);
+    expect(modelOptions(form.providers, "mistral", "", ["mistral-large-latest"])).toEqual([
+      { value: "mistral-declared", label: "mistral-declared" },
+      { value: "mistral-large-latest", label: "mistral-large-latest" },
+    ]);
+    // A stored provider missing from the form gets no other provider's models.
+    expect(modelOptions(form.providers, "removed", "", ["remaining-model"])).toEqual([
+      { value: "remaining-model", label: "remaining-model" },
+    ]);
+  });
+
+  it("keeps model selects usable with no known models and gates them on a provider", () => {
+    const form = formFromSnapshot({ ...snapshot, providers: [{ name: "openai", models: [] }] });
+    expect(modelOptions(form.providers, "openai", "")).toEqual([]);
+    expect(modelOptions(form.providers, "openai", "stored-model")).toEqual([
+      { value: "stored-model", label: "stored-model" },
+    ]);
+    expect(modelOptions(form.providers, "", "stored-model", ["must-not-appear"])).toEqual([
+      { value: "stored-model", label: "stored-model" },
+    ]);
+
+    expect(modelSelectState("", false, "Auto")).toEqual({
+      disabled: true,
+      blankLabel: "Select a provider first",
+    });
+    expect(modelSelectState("  ", false, "Auto")).toEqual({
+      disabled: true,
+      blankLabel: "Select a provider first",
+    });
+    expect(modelSelectState("openai", false, "Auto")).toEqual({ disabled: false, blankLabel: "Auto" });
+    expect(modelSelectState("openai", true, "Auto")).toEqual({ disabled: true, blankLabel: "Auto" });
   });
 
   it("builds persona, theme and fixed-vocabulary options with stored-value fallback", () => {

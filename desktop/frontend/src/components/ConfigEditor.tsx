@@ -3,6 +3,7 @@ import {
   agentOptions,
   fixedOptions,
   modelOptions,
+  modelSelectState,
   newMCPServerDraft,
   nextServerKey,
   providerOptions,
@@ -12,6 +13,7 @@ import {
   type ConfigEditorForm,
   type SettingsPage,
 } from "../lib/config-editor";
+import type { ProviderModelMap } from "../hooks/use-provider-models";
 import { Field, SelectField } from "./SettingsControls";
 import { Card } from "./ui/Card";
 
@@ -19,6 +21,7 @@ export interface ConfigEditorProps {
   page: Extract<SettingsPage, "general" | "agents" | "mcp-servers">;
   form: ConfigEditorForm;
   disabled: boolean;
+  providerModels: ProviderModelMap;
   changeForm: (updater: (current: ConfigEditorForm) => ConfigEditorForm) => void;
 }
 
@@ -37,7 +40,7 @@ const MODE_VALUES = ["full", "read-only"];
 const TRANSPORT_VALUES = ["stdio", "http"];
 const FRAMING_VALUES = ["newline", "framed"];
 
-export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorProps) {
+export function ConfigEditor({ page, form, disabled, providerModels, changeForm }: ConfigEditorProps) {
   const updateDefaults = (field: keyof ConfigEditorDefaultsDraft, value: string) => {
     changeForm((current) => ({ ...current, defaults: { ...current.defaults, [field]: value } }));
   };
@@ -101,9 +104,28 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
   if (page === "agents") {
     const configuredProviders = form.providers.filter((provider) => provider.name.trim());
     const defaultProvider = form.defaults.provider.trim();
-    const defaultModelPool = modelOptions(configuredProviders, defaultProvider, form.defaults.model);
-    const compactionModelPool = modelOptions(configuredProviders, defaultProvider, form.defaults.compactionModel);
-    const subagentModelPool = modelOptions(configuredProviders, form.subagent.provider, form.subagent.model);
+    const subagentProvider = form.subagent.provider.trim();
+    const defaultModelState = modelSelectState(defaultProvider, disabled, "Auto (provider default)");
+    const compactionModelState = modelSelectState(defaultProvider, disabled, "Inherit main model");
+    const subagentModelState = modelSelectState(subagentProvider, disabled, "Inherit (blank)");
+    const defaultModelPool = modelOptions(
+      configuredProviders,
+      defaultProvider,
+      form.defaults.model,
+      providerModels[defaultProvider] ?? [],
+    );
+    const compactionModelPool = modelOptions(
+      configuredProviders,
+      defaultProvider,
+      form.defaults.compactionModel,
+      providerModels[defaultProvider] ?? [],
+    );
+    const subagentModelPool = modelOptions(
+      configuredProviders,
+      subagentProvider,
+      form.subagent.model,
+      providerModels[subagentProvider] ?? [],
+    );
 
     return (
       <section aria-labelledby="settings-agents-heading">
@@ -130,8 +152,8 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
               ariaLabel="Default model"
               hint="Blank = the provider's default model."
               value={form.defaults.model}
-              disabled={disabled}
-              blankLabel="Auto (provider default)"
+              disabled={defaultModelState.disabled}
+              blankLabel={defaultModelState.blankLabel}
               options={defaultModelPool}
               onChange={(value) => updateDefaults("model", value)}
             />
@@ -149,8 +171,8 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
               label="Compaction model"
               ariaLabel="Compaction model"
               value={form.defaults.compactionModel}
-              disabled={disabled}
-              blankLabel="Inherit main model"
+              disabled={compactionModelState.disabled}
+              blankLabel={compactionModelState.blankLabel}
               options={compactionModelPool}
               onChange={(value) => updateDefaults("compactionModel", value)}
             />
@@ -218,8 +240,8 @@ export function ConfigEditor({ page, form, disabled, changeForm }: ConfigEditorP
               ariaLabel="Sub-agent model"
               hint="Blank = inherit main model."
               value={form.subagent.model}
-              disabled={disabled}
-              blankLabel="Inherit (blank)"
+              disabled={subagentModelState.disabled}
+              blankLabel={subagentModelState.blankLabel}
               options={subagentModelPool}
               onChange={(value) => updateSubAgent("model", value)}
             />

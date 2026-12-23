@@ -981,6 +981,78 @@ test("settings panel shows workspaces, MCP servers and shortcuts — session sel
   expect(mcpCall).toBeTruthy();
 });
 
+test("model selects wait for a provider and list declared plus discovered models", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    configEditor: {
+      defaults: { provider: "", model: "stored-model", compaction_model: "stored-compact" },
+      subagent: { provider: "", model: "stored-subagent" },
+      providers: [
+        { name: "openai", models: [{ name: "declared-model" }] },
+        { name: "mistral", models: [] },
+      ],
+    },
+  });
+  await page.getByLabel("Open settings").click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("button", { name: "Agents", exact: true }).click();
+
+  const defaultModel = dialog.getByLabel("Default model");
+  const compactionModel = dialog.getByLabel("Compaction model");
+  const subagentModel = dialog.getByLabel("Sub-agent model");
+  await expect(dialog.getByLabel("Default provider")).toHaveValue("");
+  await expect(defaultModel).toBeDisabled();
+  await expect(compactionModel).toBeDisabled();
+  await expect(subagentModel).toBeDisabled();
+  await expect(defaultModel).toHaveValue("stored-model");
+  await expect(defaultModel.locator("option").first()).toHaveText("Select a provider first");
+  await expect(compactionModel).toHaveValue("stored-compact");
+  await expect(subagentModel).toHaveValue("stored-subagent");
+
+  await dialog.getByLabel("Default provider").selectOption("openai");
+  await expect(defaultModel).toBeEnabled();
+  await expect(compactionModel).toBeEnabled();
+  // Declared form models come first; the bridge-discovered list fills the rest.
+  await expect(defaultModel.locator("option")).toHaveText([
+    "Auto (provider default)",
+    "declared-model",
+    "gpt-4o",
+    "gpt-4o-mini",
+    "stored-model",
+  ]);
+  await defaultModel.selectOption("gpt-4o-mini");
+  await expect(defaultModel).toHaveValue("gpt-4o-mini");
+  await expect(subagentModel).toBeDisabled();
+
+  await dialog.getByLabel("Sub-agent provider").selectOption("mistral");
+  await expect(subagentModel).toBeEnabled();
+  await expect(subagentModel.locator("option")).toHaveText([
+    "Inherit (blank)",
+    "mistral-large-latest",
+    "stored-subagent",
+  ]);
+});
+
+test("model discovery failure leaves the declared models selectable", async ({ page }) => {
+  await loadWithMock(page, {
+    configEditor: {
+      defaults: { provider: "openai", model: "stored-model" },
+      providers: [{ name: "openai", models: [{ name: "declared-model" }] }],
+    },
+  });
+  await page.evaluate(() => {
+    window.__yaahTest!.on("main.DesktopBridge.ListProviderModels", async () => {
+      throw new Error("provider offline");
+    });
+  });
+  await page.getByLabel("Open settings").click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("button", { name: "Agents", exact: true }).click();
+  const model = dialog.getByLabel("Default model");
+  await expect(model).toBeEnabled();
+  await expect(model.locator("option")).toHaveText(["Auto (provider default)", "declared-model", "stored-model"]);
+});
+
 test("stores provider keys in the system vault and reloads the active session", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
@@ -1182,8 +1254,10 @@ test("sets and clears sub-agent provider and model routing", async ({ page }) =>
     subagent: { provider: "mistral", model: "mistral-large-latest" },
   });
 
-  await dialog.getByLabel("Sub-agent provider").selectOption("");
+  // Clear the model first: with no provider chosen the model select is
+  // disabled, so clearing the provider first would strand the stored model.
   await dialog.getByLabel("Sub-agent model").selectOption("");
+  await dialog.getByLabel("Sub-agent provider").selectOption("");
   await dialog.getByRole("button", { name: "Save configuration" }).click();
   await expect(dialog.getByTestId("config-save-status")).toContainText("Configuration saved.");
   saveCall = await page.evaluate(() =>

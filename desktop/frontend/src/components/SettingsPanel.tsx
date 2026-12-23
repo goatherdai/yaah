@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button, Dialog } from "@radix-ui/themes";
 import { useConfigEditor } from "../hooks/use-config-editor";
+import { useProviderModels } from "../hooks/use-provider-models";
 import type { SettingsPage } from "../lib/config-editor";
 import type { ConfigEditorInput, ConfigEditorSaveResult, ProviderCredentialInfo } from "../types/settings";
 import type { WorkspaceInfo } from "../types/workspace";
@@ -55,6 +56,14 @@ export function SettingsPanel({
 }: SettingsPanelProps) {
   const [page, setPage] = useState<SettingsPage>("general");
   const editor = useConfigEditor(open, onSaveConfigEditor);
+  // Only the provider values the Agents page's model selects are gated on are
+  // worth a discovery round: a config with a dozen providers would otherwise
+  // pay a /models request for each on every dialog open.
+  const providerNames = useMemo(() => {
+    if (!editor.form) return [];
+    return [editor.form.defaults.provider, editor.form.subagent.provider];
+  }, [editor.form]);
+  const providerModels = useProviderModels(open, providerNames);
 
   useEffect(() => {
     if (!open) setPage("general");
@@ -117,7 +126,15 @@ export function SettingsPanel({
     }
 
     if (page === "general" || page === "agents" || page === "mcp-servers") {
-      return <ConfigEditor page={page} form={editor.form} disabled={disabled} changeForm={editor.changeForm} />;
+      return (
+        <ConfigEditor
+          page={page}
+          form={editor.form}
+          disabled={disabled}
+          providerModels={providerModels}
+          changeForm={editor.changeForm}
+        />
+      );
     }
 
     if (page === "providers") {
