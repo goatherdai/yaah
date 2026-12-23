@@ -26,6 +26,17 @@ describe("Transcript measure", () => {
     expect(list.className).not.toContain("2xl:max-w-6xl");
   });
 
+  // The composer renders a px-4 surface around its max-w-4xl column, so the
+  // gutter has to live on the transcript's scroll container and the list must
+  // carry no horizontal padding of its own — otherwise card edges sit inside
+  // the prompt box's edges at every width.
+  it("matches the composer's gutter so card edges align with the prompt box", () => {
+    renderTranscript();
+    expect(screen.getByTestId("transcript").className).toContain("px-4");
+    const list = screen.getByTestId("transcript-list");
+    expect(/\b(px|pl|pr)-[0-9]/.test(list.className)).toBe(false);
+  });
+
   it("widens in steps on wide screens when the side panes are collapsed", () => {
     renderTranscript(true);
     const list = screen.getByTestId("transcript-list");

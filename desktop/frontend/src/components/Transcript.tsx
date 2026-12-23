@@ -177,16 +177,19 @@ export const Transcript = memo(function Transcript({
           </button>
         </Surface>
       )}
+      {/* The gutter matches the composer's own px-4 wrapper so a card's outer
+          edge lines up with the prompt box, and in the compacted state both
+          columns share the same max-w-4xl measure. */}
       <div
         ref={ref}
         data-testid="transcript"
         tabIndex={0}
         aria-label="Conversation"
-        className="min-h-0 flex-1 overflow-y-auto focus-visible:outline-none"
+        className="min-h-0 flex-1 overflow-y-auto px-4 focus-visible:outline-none"
       >
         <div
           data-testid="transcript-list"
-          className={`mx-auto flex w-full flex-col gap-4 px-6 py-6 max-[1100px]:px-4 ${
+          className={`mx-auto flex w-full flex-col gap-4 py-6 ${
             wide ? "max-w-4xl xl:max-w-5xl 2xl:max-w-6xl" : "max-w-4xl"
           }`}
         >
