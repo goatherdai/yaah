@@ -34,6 +34,16 @@ type ThemeInfo struct {
 	HeadingHex        string `json:"headingHex"`
 	SurroundBgHex     string `json:"surroundBgHex"`
 	ConversationBgHex string `json:"conversationBgHex"`
+	// SurroundPaneHex through SelectionHex are the optional desktop surface
+	// overrides. Empty means the frontend derives the colour from the base
+	// surfaces, as it does for themes that predate these keys.
+	SurroundPaneHex        string `json:"surroundPaneHex"`
+	PaneHeaderHex          string `json:"paneHeaderHex"`
+	SurroundPanelHex       string `json:"surroundPanelHex"`
+	ConversationSurfaceHex string `json:"conversationSurfaceHex"`
+	ConversationInsetHex   string `json:"conversationInsetHex"`
+	SelectionHex           string `json:"selectionHex"`
+
 	// The text hierarchy the TUI pairs with those two surfaces:
 	// ConversationFgHex/SurroundFgHex are the untagged foregrounds, and
 	// SecondaryHex/DimHex are the muted and faint tiers. The renderer drives
@@ -43,6 +53,14 @@ type ThemeInfo struct {
 	SurroundFgHex     string `json:"surroundFgHex"`
 	SecondaryHex      string `json:"secondaryHex"`
 	DimHex            string `json:"dimHex"`
+	// StatusSuccessHex through StatusWarningHex are the optional semantic
+	// status colours. Empty means the frontend keeps its appearance-derived
+	// defaults.
+	StatusSuccessHex string `json:"statusSuccessHex"`
+	StatusDangerHex  string `json:"statusDangerHex"`
+	StatusInfoHex    string `json:"statusInfoHex"`
+	StatusWarningHex string `json:"statusWarningHex"`
+
 	// User is the theme's user-message colour (colors.Theme.User); the desktop
 	// tints the user prompt bubble with it the way the TUI paints user text.
 	User string `json:"user"`
@@ -93,11 +111,25 @@ func LoadThemeInfo(path string) (ThemeInfo, error) {
 		HeadingHex:        th.Heading,
 		SurroundBgHex:     th.SurroundBg,
 		ConversationBgHex: th.ConversationBg,
+
+		SurroundPaneHex:        th.SurroundPane,
+		PaneHeaderHex:          th.PaneHeader,
+		SurroundPanelHex:       th.SurroundPanel,
+		ConversationSurfaceHex: th.ConversationSurface,
+		ConversationInsetHex:   th.ConversationInset,
+		SelectionHex:           th.Selection,
+
 		ConversationFgHex: th.ConversationFg,
 		SurroundFgHex:     th.SurroundFg,
 		SecondaryHex:      th.Secondary,
 		DimHex:            th.Dim,
-		User:              th.User,
+
+		StatusSuccessHex: th.StatusSuccess,
+		StatusDangerHex:  th.StatusDanger,
+		StatusInfoHex:    th.StatusInfo,
+		StatusWarningHex: th.StatusWarning,
+
+		User: th.User,
 		Markdown: MarkdownThemeInfo{
 			Headings: th.MDHeading,
 			Link:     th.MDLink,
