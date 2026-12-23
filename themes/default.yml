@@ -63,8 +63,9 @@ conversation_surface: "#0f0f0f" # derived: conversation_bg +6% toward white
 conversation_inset: "#000000" # derived: conversation_bg +35% toward black
 selection: "#197272"          # derived: surround_bg +35% toward heading
 
-# Desktop status colours
-status_success: "#00ff88"     # builtin developer/shell green
-status_danger: "#ff5555"      # existing error red
-status_info: "#4488ff"        # builtin workflow/info blue
-status_warning: "#ffff00"     # existing tasks_pane_border yellow
+# Desktop status colours — match the desktop's builtin fallback so `default`
+# and `dark` agree (NewDarkTheme leaves these empty and the frontend derives them)
+status_success: "#6ee7b7"     # pastel green (desktop fallback)
+status_danger: "#fda4af"      # pastel red (desktop fallback)
+status_info: "#38bdf8"        # pastel blue (desktop fallback)
+status_warning: "#fcd34d"     # pastel amber (desktop fallback)

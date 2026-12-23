@@ -59,6 +59,14 @@ silently keeping the default. One YAML document per file; unknown keys are
 rejected. `surround_bg` also accepts `""` as a sentinel for the terminal's
 own background; `conversation_bg: ""` is accepted but the pane guards it and paints true black.
 
+Ten desktop-only keys — `surround_pane`, `pane_header`, `surround_panel`,
+`conversation_surface`, `conversation_inset`, `selection`, and
+`status_success` / `status_danger` / `status_info` / `status_warning` — colour
+the desktop app's chrome and status indicators. They are optional and ignored
+by the TUI; when absent the desktop derives them from `surround_bg`,
+`conversation_bg` and `heading`. See the **Theme reference** in
+`docs/configuration.md` for the full list.
+
 ### From a palette
 
 `scripts/new-theme.sh` generates a theme from a handful of palette roles —

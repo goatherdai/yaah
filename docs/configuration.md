@@ -1657,8 +1657,39 @@ conversation text takes the theme's foreground, not the pane's chrome global.
 chrome with `#333333`). Neither key accepts the empty string: an empty
 foreground would resolve to the terminal default and silently disappear.
 
-Selection backgrounds (command palette, question, pickers) and the startup
-banner are not yet part of the theme surface.
+### Desktop surfaces and status (desktop only)
+
+Ten further keys colour the desktop app's chrome and status indicators. They
+are ignored by the TUI and are all optional: the builtin `dark` and `light`
+leave them empty and the desktop derives a fallback from the theme's own
+`surround_bg`, `conversation_bg` and `heading`, so a TUI-only theme keeps
+working unchanged. A present key overrides that derivation.
+
+```yaml
+# Desktop surfaces
+surround_pane: "#313131"        # side-column rails (workspace / panel asides)
+pane_header: "#131313"          # header strips (chat, sidebar, panel tabs)
+surround_panel: "#3c3c3c"       # raised bars and cards on the surround
+conversation_surface: "#0f0f0f" # raised surface inside the conversation pane
+conversation_inset: "#000000"   # inset wells inside the conversation pane
+selection: "#197272"            # selection-highlight background
+
+# Desktop status
+status_success: "#6ee7b7"
+status_danger: "#fda4af"
+status_info: "#38bdf8"
+status_warning: "#fcd34d"
+```
+
+The three `surround_*` keys are the desktop's surface model — the outer rails,
+the header strips, and the raised bars and cards — and the two
+`conversation_*` keys do the same inside the conversation pane. The `status_*`
+keys colour success / error / info / warning indicators. The example values
+above are the signature dark look's derivations (`default.yml` spells them out,
+and `scripts/new-theme.sh` derives all ten from the palette).
+
+Selection backgrounds in the TUI (command palette, question, pickers) and the
+startup banner are not yet part of the theme surface.
 
 `scripts/new-theme.sh` generates a theme file from a small palette of
 surfaces, text tiers and accents instead of the full key list — see
