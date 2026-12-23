@@ -15,7 +15,7 @@ describe("TranscriptItem", () => {
     expect(screen.getByText("hello there")).toBeTruthy();
   });
 
-  it("renders a compaction card with status and summary", () => {
+  it("renders a compaction card with status and a collapsible summary", () => {
     render(
       <TranscriptItem
         item={{
@@ -30,6 +30,9 @@ describe("TranscriptItem", () => {
     );
     expect(screen.getByText("Context compaction")).toBeTruthy();
     expect(screen.getByText("completed")).toBeTruthy();
+    // Collapsed below Full: the summary waits behind the header toggle.
+    expect(screen.queryByText(/kept the plan/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Expand compaction" }));
     expect(screen.getByText(/kept the plan/)).toBeTruthy();
   });
 

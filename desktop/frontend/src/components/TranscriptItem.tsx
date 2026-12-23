@@ -1,6 +1,6 @@
 import { memo, useState, type ReactNode } from "react";
 import type { ConversationItem } from "../lib/conversation/reducer";
-import { thinkingModeAtLevel, toolStartExpandedAtLevel, type ZoomLevel } from "../lib/transcript-zoom";
+import { compactionStartExpandedAtLevel, thinkingModeAtLevel, toolStartExpandedAtLevel, type ZoomLevel } from "../lib/transcript-zoom";
 import { thinkingActive, thinkingExpandedAtLevel, thinkingToggleLabel } from "../lib/transcript-activity";
 import { toolIconFor, toolNameOf } from "../lib/tool-icons";
 import { toolColor, userBubbleColors } from "../lib/theme";
@@ -107,9 +107,8 @@ function CardStatus({
   );
 }
 
-// The shared collapsible card surface and header. Compaction and assistant
-// cards keep their own (non-collapsible) chrome but reuse StatusBadge /
-// CardStatus below.
+// The shared collapsible card surface and header. The assistant card keeps
+// its own (non-collapsible) chrome.
 function Card({ children, className = "", testId }: { children: ReactNode; className?: string; testId?: string }) {
   return (
     <SurfaceCard
@@ -292,6 +291,51 @@ const ThinkingBlock = memo(function ThinkingBlock({
 });
 
 /**
+ * One compaction card: a clickable header with a sparkles glyph, the label,
+ * and the same completion badge a tool row uses; the body holds the summary
+ * (the compressed earlier conversation) and any error. Collapsible like a
+ * tool or thinking row: the zoom rung sets the opened default (opened at
+ * Full), and a click overrides it within that rung.
+ */
+const CompactionCard = memo(function CompactionCard({
+  item,
+  startExpanded,
+}: {
+  item: Extract<ConversationItem, { kind: "compaction" }>;
+  startExpanded: boolean;
+}) {
+  const [open, setOpen] = useState(startExpanded);
+  const running = item.status !== "completed" && item.status !== "failed";
+  return (
+    <Card>
+      <CardHeader
+        icon={<Icon name="sparkles" size={15} className="shrink-0 text-fg-muted" />}
+        label="Context compaction"
+        expanded={open}
+        ariaLabel={open ? "Collapse compaction" : "Expand compaction"}
+        onToggle={() => setOpen((v) => !v)}
+        trailing={
+          <CardStatus
+            active={running}
+            label={item.status}
+            spinnerLabel="Compacting"
+            tone={item.status === "completed" ? "success" : item.status === "failed" ? "failure" : "neutral"}
+          />
+        }
+      />
+      {open && (
+        <CardBody className="space-y-2">
+          {item.error && <div className="text-status-danger">{item.error}</div>}
+          {item.summary.map((text, i) => (
+            <Markdown key={i} text={text} />
+          ))}
+        </CardBody>
+      )}
+    </Card>
+  );
+});
+
+/**
  * One transcript row. Memoized on item identity: the reducer keeps untouched
  * items referentially stable, so streaming a chunk only re-renders the row that
  * changed instead of re-parsing every markdown block in the conversation.
@@ -361,34 +405,10 @@ export const TranscriptItem = memo(function TranscriptItem({
       // level (the TUI's unfold-at-any-rung rule).
       return <ToolCard key={`${item.id}:L${level}`} item={item} startExpanded={toolStartExpandedAtLevel(level)} />;
     case "compaction":
+      // The level-suffixed key repaints a card on a zoom step, matching the
+      // tool and thinking cards: the ladder sets the opened default.
       return (
-        <SurfaceCard
-          tone="conversation-surface"
-          shade={45}
-          radius="xl"
-          className="px-3.5 py-3 text-xs leading-6 text-conversation-fg shadow-sm"
-        >
-          <div className="mb-1.5 flex items-center justify-between gap-3">
-            <SectionHeader as="span" className="flex min-w-0 items-center gap-2.5">
-              <Icon name="sparkles" size={13} className="shrink-0 text-fg-faint" />
-              Context compaction
-            </SectionHeader>
-            <CardStatus
-              active={item.status !== "completed" && item.status !== "failed"}
-              label={item.status}
-              spinnerLabel="Compacting"
-              tone={item.status === "completed" ? "success" : item.status === "failed" ? "failure" : "neutral"}
-            />
-          </div>
-          {item.error && <div className="text-status-danger">{item.error}</div>}
-          {item.summary.length > 0 && (
-            <div className="space-y-2">
-              {item.summary.map((text, i) => (
-                <Markdown key={i} text={text} />
-              ))}
-            </div>
-          )}
-        </SurfaceCard>
+        <CompactionCard key={`${item.id}:L${level}`} item={item} startExpanded={compactionStartExpandedAtLevel(level)} />
       );
     case "notice":
       return <p className="max-w-[82%] text-[11px] leading-5 text-fg-faint">{item.text}</p>;

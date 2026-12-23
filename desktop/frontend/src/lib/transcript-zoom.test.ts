@@ -4,6 +4,7 @@ import {
   DEFAULT_ZOOM_LEVEL,
   ZOOM_LEVELS,
   clampZoomLevel,
+  compactionStartExpandedAtLevel,
   itemVisibleAtLevel,
   loadZoomLevel,
   normalizeZoomLevel,
@@ -64,7 +65,7 @@ describe("transcript zoom ladder", () => {
     expect(items.every((item) => itemVisibleAtLevel(item, 3))).toBe(true);
   });
 
-  it("gates thinking and tool expansion by rung", () => {
+  it("gates thinking, tool and compaction expansion by rung", () => {
     expect(thinkingModeAtLevel(0)).toBe("hidden");
     expect(thinkingModeAtLevel(1)).toBe("stub");
     expect(thinkingModeAtLevel(2)).toBe("full");
@@ -72,5 +73,8 @@ describe("transcript zoom ladder", () => {
     expect(toolStartExpandedAtLevel(1 as ZoomLevel)).toBe(false);
     expect(toolStartExpandedAtLevel(2 as ZoomLevel)).toBe(false);
     expect(toolStartExpandedAtLevel(3 as ZoomLevel)).toBe(true);
+    expect(compactionStartExpandedAtLevel(1 as ZoomLevel)).toBe(false);
+    expect(compactionStartExpandedAtLevel(2 as ZoomLevel)).toBe(false);
+    expect(compactionStartExpandedAtLevel(3 as ZoomLevel)).toBe(true);
   });
 });
