@@ -29,14 +29,14 @@ describe("TranscriptItem", () => {
       />,
     );
     expect(screen.getByText("Context compaction")).toBeTruthy();
-    expect(screen.getByText("completed")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "completed" })).toBeTruthy();
     // Collapsed below Full: the summary waits behind the header toggle.
     expect(screen.queryByText(/kept the plan/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Expand compaction" }));
     expect(screen.getByText(/kept the plan/)).toBeTruthy();
   });
 
-  it("shows compaction status tones that match the tool badge palette", () => {
+  it("shows a status glyph per compaction outcome", () => {
     const compaction = (status: string): ConversationItem => ({
       kind: "compaction",
       id: "c1",
@@ -45,17 +45,17 @@ describe("TranscriptItem", () => {
       summary: [],
     });
 
-    const { unmount } = render(<TranscriptItem item={compaction("completed")} level={1} />);
-    expect(screen.getByText("completed").className).toContain("text-status-success");
-    unmount();
+    const completed = render(<TranscriptItem item={compaction("completed")} level={1} />);
+    expect(screen.getByRole("img", { name: "completed" }).className).toContain("text-status-success");
+    completed.unmount();
 
-    render(<TranscriptItem item={compaction("failed")} level={1} />);
-    expect(screen.getByText("failed").className).toContain("text-status-danger");
-    unmount();
+    const failed = render(<TranscriptItem item={compaction("failed")} level={1} />);
+    expect(screen.getByRole("img", { name: "failed" }).className).toContain("text-status-danger");
+    failed.unmount();
 
     render(<TranscriptItem item={compaction("in_progress")} level={1} />);
-    expect(screen.getByText("in_progress").className).toContain("text-fg-muted");
     expect(screen.getByTestId("activity-spinner")).toBeTruthy();
+    expect(screen.queryByRole("img")).toBeNull();
   });
 
   it("renders a notice as a plain line", () => {
@@ -225,20 +225,20 @@ describe("TranscriptItem", () => {
     expect(screen.getByRole("button", { name: "Collapse thinking" })).toBeTruthy();
   });
 
-  it("badges a thinking block as live while it streams and completed once sealed", () => {
+  it("shows a spinner while thinking streams and a check once sealed", () => {
     const thinking = "weighing options";
     const item: ConversationItem = { kind: "assistant", id: "a2", text: "", thinking };
     const { unmount } = render(<TranscriptItem item={item} level={2} streaming isLast />);
     const live = screen.getByTestId("thinking-block");
-    expect(within(live).getByText("thinking")).toBeTruthy();
     expect(within(live).getByTestId("activity-spinner")).toBeTruthy();
+    expect(within(live).queryByText("thinking")).toBeNull();
     unmount();
 
-    // Sealed: the turn ended (or prose landed), so the badge mirrors a completed tool row.
+    // Sealed: the turn ended (or prose landed), so the spinner gives way to a green check.
     render(<TranscriptItem item={item} level={2} streaming={false} isLast />);
     const sealed = screen.getByTestId("thinking-block");
-    expect(within(sealed).getByText("completed")).toBeTruthy();
     expect(within(sealed).queryByTestId("activity-spinner")).toBeNull();
+    expect(within(sealed).getByRole("img", { name: "completed" })).toBeTruthy();
   });
 
   it("renders the reasoning body as markdown", () => {
@@ -262,7 +262,7 @@ describe("TranscriptItem", () => {
     expect(screen.queryByLabelText("Responding")).toBeNull();
   });
 
-  it("shows a spinner on a running tool row and none once it completes", () => {
+  it("shows a spinner on a running tool row and a check once it completes", () => {
     const running: ConversationItem = {
       kind: "tool",
       id: "t9",
@@ -274,10 +274,12 @@ describe("TranscriptItem", () => {
     };
     const { unmount } = render(<TranscriptItem item={running} level={1} />);
     expect(screen.getByTestId("activity-spinner")).toBeTruthy();
+    expect(screen.queryByRole("img")).toBeNull();
     unmount();
 
     render(<TranscriptItem item={{ ...running, status: "completed" }} level={1} />);
     expect(screen.queryByTestId("activity-spinner")).toBeNull();
+    expect(screen.getByRole("img", { name: "completed" })).toBeTruthy();
   });
 
   it("gives different tools different icons", () => {

@@ -11,7 +11,7 @@ import { Icon } from "./Icon";
 import { Card as SurfaceCard } from "./ui/Card";
 import { listRowHoverClass } from "./ui/ListRow";
 import { SectionHeader } from "./ui/SectionHeader";
-import { Surface, surfaceClass } from "./ui/Surface";
+import { Surface } from "./ui/Surface";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -70,24 +70,15 @@ export function ActivitySpinner({ label = "working" }: { label?: string }) {
 }
 
 // Shared transcript-card primitives. Tool rows, thinking blocks, and
-// compaction cards build on these so a card-surface, header, or badge
+// compaction cards build on these so a card-surface, header, or status
 // tweak lands once instead of drifting between three near-copies.
 
-type BadgeTone = "success" | "failure" | "neutral";
+type StatusTone = "success" | "failure" | "neutral";
 
-const BADGE_TONE_CLASSES: Record<BadgeTone, string> = {
-  success: "bg-emerald-500/10 text-status-success",
-  failure: "bg-rose-500/10 text-status-danger",
-  neutral: `${surfaceClass("conversation-inset")} text-fg-muted`,
-};
-
-function StatusBadge({ tone, children }: { tone: BadgeTone; children: ReactNode }) {
-  return (
-    <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${BADGE_TONE_CLASSES[tone]}`}>{children}</span>
-  );
-}
-
-// The spinner-plus-status cluster every card header carries on its right.
+// The status cluster every card header carries on its right: a spinner alone
+// while a row runs, then a tone glyph (green check / red x-circle) once the
+// row settles. No text pill — the glyph is the state, with an accessible
+// name on the wrapper.
 function CardStatus({
   active,
   label,
@@ -97,14 +88,26 @@ function CardStatus({
   active: boolean;
   label: string;
   spinnerLabel?: string;
-  tone: BadgeTone;
+  tone: StatusTone;
 }) {
-  return (
-    <span className="flex shrink-0 items-center gap-2">
-      {active && <ActivitySpinner label={spinnerLabel ?? label} />}
-      <StatusBadge tone={tone}>{label}</StatusBadge>
-    </span>
-  );
+  if (active) {
+    return <ActivitySpinner label={spinnerLabel ?? label} />;
+  }
+  if (tone === "success") {
+    return (
+      <span className="flex shrink-0 items-center text-status-success" role="img" aria-label={label} title={label}>
+        <Icon name="check-circle" size={14} />
+      </span>
+    );
+  }
+  if (tone === "failure") {
+    return (
+      <span className="flex shrink-0 items-center text-status-danger" role="img" aria-label={label} title={label}>
+        <Icon name="x-circle" size={14} />
+      </span>
+    );
+  }
+  return null;
 }
 
 // The shared collapsible card surface and header. The assistant card keeps
@@ -196,7 +199,7 @@ const ToolCard = memo(function ToolCard({
             active={running}
             label={item.status}
             spinnerLabel={`${item.title} running`}
-            tone={item.status === "completed" ? "success" : "neutral"}
+            tone={item.status === "completed" ? "success" : item.status === "failed" ? "failure" : "neutral"}
           />
         }
       />

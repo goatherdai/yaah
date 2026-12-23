@@ -9,6 +9,8 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CircleCheck,
+  CircleX,
   ClipboardList,
   Command,
   Compass,
@@ -77,6 +79,7 @@ export type IconName =
   | "branch"
   | "calculator"
   | "check"
+  | "check-circle"
   | "chevron-down"
   | "chevron-left"
   | "chevron-right"
@@ -139,7 +142,8 @@ export type IconName =
   | "users"
   | "watch"
   | "waves"
-  | "wrench";
+  | "wrench"
+  | "x-circle";
 
 const icons: Record<IconName, LucideIcon> = {
   archive: Archive,
@@ -151,6 +155,7 @@ const icons: Record<IconName, LucideIcon> = {
   "chevron-right": ChevronRight,
   "chevron-down": ChevronDown,
   check: Check,
+  "check-circle": CircleCheck,
   "clipboard-list": ClipboardList,
   close: X,
   command: Command,
@@ -211,6 +216,7 @@ const icons: Record<IconName, LucideIcon> = {
   watch: Watch,
   waves: Waves,
   wrench: Wrench,
+  "x-circle": CircleX,
 };
 
 interface IconProps extends Omit<SVGProps<SVGSVGElement>, "name"> {
