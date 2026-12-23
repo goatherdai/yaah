@@ -417,6 +417,30 @@ test("loads a saved session, replays history, and switches config options", asyn
   expect(deleteCall?.args).toEqual(["ws-old", "sess-old"]);
 });
 
+test("the open workspace keeps its row controls on show, like a selected session", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [
+      { id: "ws-a", name: "alpha", path: "/a" },
+      { id: "ws-b", name: "beta", path: "/b" },
+    ],
+  });
+  await expect(page.getByRole("button", { name: "New session" })).toBeVisible();
+  await page.getByRole("button", { name: "beta", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        // The reveal is the wrapper's opacity; the button inside keeps its
+        // own computed opacity of 1 either way.
+        const opacityOf = (label: string) => {
+          const button = document.querySelector(`[aria-label="${label}"]`);
+          return button?.parentElement ? getComputedStyle(button.parentElement).opacity : null;
+        };
+        return { active: opacityOf("Remove workspace beta"), idle: opacityOf("Remove workspace alpha") };
+      }),
+    )
+    .toEqual({ active: "1", idle: "0" });
+});
+
 test("switches between workspaces and removes one", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [

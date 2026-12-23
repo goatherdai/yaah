@@ -3,7 +3,8 @@ import { AlertDialog, Button, TextField } from "@radix-ui/themes";
 import type { SessionSummary } from "../types/session";
 import { useActions } from "../state/workbench";
 import { Icon } from "./Icon";
-import { listRowClass, listRowHoverClass } from "./ui/ListRow";
+import { listRowClass } from "./ui/ListRow";
+import { RowActionButton, RowActions } from "./ui/RowActions";
 
 export interface SessionRowProps {
   session: SessionSummary;
@@ -85,56 +86,30 @@ export const SessionRow = memo(function SessionRow({
         </button>
       )}
       {!renaming && (
-        // The controls never take a column of their own: an in-flow cluster
-        // shortened every title, and an in-flow-on-selection cluster left the
-        // active row's text ending at a measured boundary. They overlay the
-        // row's right end over a fade of the row's selection colour, so the
-        // title keeps the full row width and slips under the icons instead of
-        // ending at a measured boundary. Only the icons themselves take
-        // pointer events, so a click on the fade still opens the session, and
-        // their resting colour is the muted foreground rather than the faint
-        // one: faint icons on the selection tint were invisible, which is what
-        // made the cluster read as empty padding.
-        <div
-          className={`pointer-events-none absolute right-1 top-1/2 flex -translate-y-1/2 items-center rounded-md bg-linear-to-l from-selection from-80% to-transparent pl-5 pr-0.5 transition-opacity ${
-            active || pinned
-              ? "[&_button]:pointer-events-auto"
-              : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-hover:[&_button]:pointer-events-auto group-focus-within:[&_button]:pointer-events-auto"
-          }`}
-        >
-          <button
-            className={`rounded p-1 text-surround-fg transition-colors ${listRowHoverClass()} hover:text-status-warning`}
+        <RowActions shown={active || pinned}>
+          <RowActionButton
+            tone="warning"
             aria-label={pinned ? `Unpin session ${name}` : `Pin session ${name}`}
             title={pinned ? "Unpin" : "Pin"}
             onClick={() => applySessionMeta(session.sessionId, { pinned: !pinned })}
           >
             <Icon name="pin" size={12} className={pinned ? "fill-current text-status-warning" : ""} />
-          </button>
-          <button
-            className={`rounded p-1 text-surround-fg transition-colors ${listRowHoverClass()} hover:text-status-info`}
-            aria-label={`Rename session ${name}`}
-            title="Rename"
-            onClick={startRename}
-          >
+          </RowActionButton>
+          <RowActionButton tone="info" aria-label={`Rename session ${name}`} title="Rename" onClick={startRename}>
             <Icon name="edit" size={12} />
-          </button>
-          <button
-            className={`rounded p-1 text-surround-fg transition-colors ${listRowHoverClass()} hover:text-surround-fg`}
+          </RowActionButton>
+          <RowActionButton
             aria-label={archived ? `Unarchive session ${name}` : `Archive session ${name}`}
             title={archived ? "Unarchive" : "Archive"}
             onClick={() => applySessionMeta(session.sessionId, { archived: !archived })}
           >
             <Icon name="archive" size={12} />
-          </button>
+          </RowActionButton>
           <AlertDialog.Root>
             <AlertDialog.Trigger>
-              <button
-                className="rounded p-1 text-surround-fg transition-colors hover:bg-rose-500/15 hover:text-status-danger"
-                aria-label={`Delete session ${name}`}
-                title="Delete"
-              >
+              <RowActionButton tone="danger" aria-label={`Delete session ${name}`} title="Delete">
                 <Icon name="close" size={12} />
-              </button>
+              </RowActionButton>
             </AlertDialog.Trigger>
             <AlertDialog.Content maxWidth="420px">
               <AlertDialog.Title>Delete this session?</AlertDialog.Title>
@@ -155,7 +130,7 @@ export const SessionRow = memo(function SessionRow({
               </div>
             </AlertDialog.Content>
           </AlertDialog.Root>
-        </div>
+        </RowActions>
       )}
     </div>
   );
