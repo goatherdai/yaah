@@ -86,7 +86,7 @@ export function WorkspaceSidebar() {
             <Icon name="sparkles" size={20} />
           </div>
           <div>
-            <h1 className="text-[15px] font-semibold tracking-tight text-surround-fg">yaah</h1>
+            <h1 className="text-[15px] font-semibold tracking-tight text-surround-fg">yaah desktop</h1>
             <p className="text-[9px] font-medium uppercase tracking-[0.18em] text-fg-faint">Agent workspace</p>
           </div>
         </Surface>

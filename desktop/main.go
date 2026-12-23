@@ -585,7 +585,7 @@ func main() {
 	})
 
 	bridge.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            "yaah",
+		Title:            "yaah desktop",
 		Width:            1000,
 		Height:           618,
 		BackgroundColour: application.NewRGB(6, 7, 15),
