@@ -275,10 +275,11 @@ describe("TranscriptItem", () => {
       status: "completed",
       content: [],
       locations: [],
+      rawInput: { command: "go test" },
     };
     const { unmount } = render(<TranscriptItem item={bash} level={1} />);
     expect(screen.getByText("bash")).toBeTruthy();
-    expect(screen.getByText("go test")).toBeTruthy();
+    expect(screen.getByText("ran go test")).toBeTruthy();
     unmount();
 
     // With a name and args, the meta is derived from the call itself.
@@ -295,11 +296,11 @@ describe("TranscriptItem", () => {
     };
     render(<TranscriptItem item={read} level={1} />);
     expect(screen.getByText("read")).toBeTruthy();
-    expect(screen.getByText("/repo/a.ts · 4 lines")).toBeTruthy();
+    expect(screen.getByText("read /repo/a.ts · 4 lines")).toBeTruthy();
     expect(screen.queryByText(/filePath/)).toBeNull();
   });
 
-  it("shows a spinner on a running tool row and a check once it completes", () => {
+  it("shows a spinner only while the turn streams a running tool row", () => {
     const running: ConversationItem = {
       kind: "tool",
       id: "t9",
@@ -308,15 +309,81 @@ describe("TranscriptItem", () => {
       status: "in_progress",
       content: [],
       locations: [],
+      rawInput: { command: "go test" },
     };
-    const { unmount } = render(<TranscriptItem item={running} level={1} />);
+    const { unmount } = render(<TranscriptItem item={running} level={1} streaming isLast />);
     expect(screen.getByTestId("activity-spinner")).toBeTruthy();
+    expect(screen.getByText("running go test")).toBeTruthy();
     expect(screen.queryByRole("img")).toBeNull();
     unmount();
 
-    render(<TranscriptItem item={{ ...running, status: "completed" }} level={1} />);
+    render(<TranscriptItem item={{ ...running, status: "completed" }} level={1} streaming isLast />);
     expect(screen.queryByTestId("activity-spinner")).toBeNull();
     expect(screen.getByRole("img", { name: "completed" })).toBeTruthy();
+    expect(screen.getByText("ran go test")).toBeTruthy();
+  });
+
+  it("seals a tool spinner when the turn ends but keeps its running summary", () => {
+    const sealed: ConversationItem = {
+      kind: "tool",
+      id: "t9",
+      toolCallId: "tc9",
+      title: "bash: go test",
+      status: "in_progress",
+      content: [],
+      locations: [],
+      rawInput: { command: "go test" },
+    };
+    render(<TranscriptItem item={sealed} level={1} streaming={false} isLast />);
+    expect(screen.queryByTestId("activity-spinner")).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByText("running go test")).toBeTruthy();
+  });
+
+  it("shows running and completed read/write summaries from the descriptor", () => {
+    const read: ConversationItem = {
+      kind: "tool",
+      id: "t11",
+      toolCallId: "tc11",
+      name: "read",
+      title: "read /repo/a.ts",
+      status: "in_progress",
+      content: [],
+      locations: [],
+      rawInput: { filePath: "/repo/a.ts" },
+    };
+    const { rerender, unmount } = render(<TranscriptItem item={read} level={1} streaming isLast />);
+    expect(screen.getByText("reading /repo/a.ts")).toBeTruthy();
+    rerender(
+      <TranscriptItem
+        item={{
+          ...read,
+          status: "completed",
+          content: [{ type: "content", content: { type: "text", text: "one\ntwo\nthree\nfour" } }],
+        }}
+        level={1}
+        streaming
+        isLast
+      />,
+    );
+    expect(screen.getByText("read /repo/a.ts · 4 lines")).toBeTruthy();
+    unmount();
+
+    const write: ConversationItem = {
+      kind: "tool",
+      id: "t12",
+      toolCallId: "tc12",
+      name: "write",
+      title: "write /repo/b.ts",
+      status: "in_progress",
+      content: [],
+      locations: [],
+      rawInput: { filePath: "/repo/b.ts", content: "a\nb\nc\n" },
+    };
+    const { rerender: rerenderWrite } = render(<TranscriptItem item={write} level={1} streaming isLast />);
+    expect(screen.getByText("writing /repo/b.ts")).toBeTruthy();
+    rerenderWrite(<TranscriptItem item={{ ...write, status: "completed" }} level={1} streaming isLast />);
+    expect(screen.getByText("wrote /repo/b.ts · 3 lines")).toBeTruthy();
   });
 
   it("gives different tools different icons", () => {

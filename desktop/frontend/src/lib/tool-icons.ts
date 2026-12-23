@@ -80,6 +80,7 @@ const TOOL_ICONS: Record<string, IconName> = {
   task: "link",
   subagent_jobs: "contact",
   delegate: "users",
+  "sub-agent": "users",
   supervise: "radio",
   scope_ops: "crown",
   proposal: "handshake",

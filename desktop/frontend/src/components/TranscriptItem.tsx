@@ -1,9 +1,15 @@
 import { memo, useState, type ReactNode } from "react";
 import type { ConversationItem } from "../lib/conversation/reducer";
 import { compactionStartExpandedAtLevel, thinkingModeAtLevel, toolStartExpandedAtLevel, type ZoomLevel } from "../lib/transcript-zoom";
-import { thinkingActive, thinkingExpandedAtLevel, thinkingToggleLabel } from "../lib/transcript-activity";
+import {
+  compactionActive,
+  itemActive,
+  thinkingExpandedAtLevel,
+  thinkingToggleLabel,
+  toolActive,
+} from "../lib/transcript-activity";
 import { toolIconFor } from "../lib/tool-icons";
-import { compactionSummary, toolLabel, toolSummary } from "../lib/transcript-summary";
+import { assistantActivity, cardDescriptor, cardSummary, toolLabel } from "../lib/transcript-summary";
 import { toolColor, userBubbleColors } from "../lib/theme";
 import { useThemeInfo } from "../state/theme";
 import { DiffView } from "./DiffView";
@@ -181,29 +187,33 @@ function CardBody({ children, className = "", testId }: { children: ReactNode; c
 const ToolCard = memo(function ToolCard({
   item,
   startExpanded,
+  streaming,
+  isLast,
 }: {
   item: Extract<ConversationItem, { kind: "tool" }>;
   startExpanded: boolean;
+  streaming: boolean;
+  isLast: boolean;
 }) {
   const [open, setOpen] = useState(startExpanded);
   const theme = useThemeInfo();
-  const name = toolLabel(item);
+  const name = cardDescriptor(item)?.title ?? toolLabel(item);
+  const active = itemActive(item, streaming, isLast);
   const iconColor = toolColor(name, theme);
   const locations = item.locations.filter(
     (loc): loc is { path: string; line?: number } => isRecord(loc) && typeof loc.path === "string",
   );
-  const running = item.status !== "completed" && item.status !== "failed";
   return (
     <Card>
       <CardHeader
         icon={<Icon name={toolIconFor(item)} size={15} className="shrink-0" style={{ color: iconColor }} />}
         label={name}
-        meta={toolSummary(item)}
+        meta={cardSummary(item, toolActive(item.status))}
         expanded={open}
         onToggle={() => setOpen((v) => !v)}
         trailing={
           <CardStatus
-            active={running}
+            active={active}
             label={item.status}
             spinnerLabel={`${name} running`}
             tone={item.status === "completed" ? "success" : item.status === "failed" ? "failure" : "neutral"}
@@ -271,7 +281,7 @@ const ThinkingBlock = memo(function ThinkingBlock({
   isLast: boolean;
 }) {
   const [open, setOpen] = useState(() => thinkingExpandedAtLevel(level));
-  const active = thinkingActive(item, streaming, isLast);
+  const active = assistantActivity(item, streaming, isLast) === "Reasoning";
   const lines = item.thinking.split(/\n/).length;
   return (
     <Card testId="thinking-block">
@@ -310,24 +320,28 @@ const ThinkingBlock = memo(function ThinkingBlock({
 const CompactionCard = memo(function CompactionCard({
   item,
   startExpanded,
+  streaming,
+  isLast,
 }: {
   item: Extract<ConversationItem, { kind: "compaction" }>;
   startExpanded: boolean;
+  streaming: boolean;
+  isLast: boolean;
 }) {
   const [open, setOpen] = useState(startExpanded);
-  const running = item.status !== "completed" && item.status !== "failed";
+  const active = itemActive(item, streaming, isLast);
   return (
     <Card>
       <CardHeader
         icon={<Icon name="archive" size={15} className="shrink-0 text-fg-muted" />}
-        label="Context compaction"
-        meta={compactionSummary(item)}
+        label={cardDescriptor(item)?.title ?? "Context compaction"}
+        meta={cardSummary(item, compactionActive(item.status))}
         expanded={open}
         ariaLabel={open ? "Collapse compaction" : "Expand compaction"}
         onToggle={() => setOpen((v) => !v)}
         trailing={
           <CardStatus
-            active={running}
+            active={active}
             label={item.status}
             spinnerLabel="Compacting"
             tone={item.status === "completed" ? "success" : item.status === "failed" ? "failure" : "neutral"}
@@ -403,7 +417,7 @@ export const TranscriptItem = memo(function TranscriptItem({
                   <Icon name="sparkles" size={13} />
                 </span>
                 yaah
-                {streaming && isLast && <ActivitySpinner label="Responding" />}
+                {itemActive(item, streaming, isLast) && <ActivitySpinner label="Responding" />}
               </SectionHeader>
               <Markdown text={item.text} />
             </SurfaceCard>
@@ -414,12 +428,26 @@ export const TranscriptItem = memo(function TranscriptItem({
       // The level-suffixed key repaints a card on a zoom step: the ladder
       // sets the opened default, while a click still overrides it within a
       // level (the TUI's unfold-at-any-rung rule).
-      return <ToolCard key={`${item.id}:L${level}`} item={item} startExpanded={toolStartExpandedAtLevel(level)} />;
+      return (
+        <ToolCard
+          key={`${item.id}:L${level}`}
+          item={item}
+          startExpanded={toolStartExpandedAtLevel(level)}
+          streaming={streaming}
+          isLast={isLast}
+        />
+      );
     case "compaction":
       // The level-suffixed key repaints a card on a zoom step, matching the
       // tool and thinking cards: the ladder sets the opened default.
       return (
-        <CompactionCard key={`${item.id}:L${level}`} item={item} startExpanded={compactionStartExpandedAtLevel(level)} />
+        <CompactionCard
+          key={`${item.id}:L${level}`}
+          item={item}
+          startExpanded={compactionStartExpandedAtLevel(level)}
+          streaming={streaming}
+          isLast={isLast}
+        />
       );
     case "notice":
       return <p className="max-w-[82%] text-[11px] leading-5 text-fg-faint">{item.text}</p>;

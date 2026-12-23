@@ -40,16 +40,18 @@ export function thinkingActive(item: ConversationItem, streaming: boolean, isLas
 }
 
 /**
- * Whether an item is doing work right now, for the activity spinner. An
- * assistant row counts as active before it holds any text too: the turn is
- * running and this is the segment it is writing into.
+ * Whether an item is doing work right now, for the activity spinner. Tool
+ * rows also need the turn to be running: a settled turn seals a call that
+ * never reported an end state instead of leaving its card spinning forever.
+ * Compaction is deliberately not turn-gated — a colon command compacts while
+ * the turn is idle.
  */
 export function itemActive(item: ConversationItem, streaming: boolean, isLast: boolean): boolean {
   switch (item.kind) {
     case "assistant":
       return streaming && isLast;
     case "tool":
-      return toolActive(item.status);
+      return streaming && toolActive(item.status);
     case "compaction":
       return compactionActive(item.status);
     case "user":

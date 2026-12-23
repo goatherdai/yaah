@@ -1,11 +1,21 @@
+import type { ConversationItem, ToolItem } from "./conversation/reducer";
+import { thinkingActive } from "./transcript-activity";
 import { toolNameOf } from "./tool-icons";
 
 /**
- * Deterministic one-line summaries for transcript cards, derived from a tool
- * row's own fields (name, title, rawInput, content) — never from a `_meta`
- * override — so a replayed session renders the same header as the live one.
- * Pure string work: no React, no I/O.
+ * Deterministic descriptors for transcript cards and the activity line,
+ * derived from a row's own fields (name, title, rawInput, content) — never
+ * from a `_meta` override — so a replayed session renders the same header as
+ * the live one. Pure string work: no React, no I/O.
  */
+
+export interface CardDescriptor {
+  title: string;
+  runningSummary?: string;
+  completedSummary?: string;
+  /** Bare activity-line phrase; the caller adds the trailing ellipsis. */
+  activity: string;
+}
 
 /** The facets of a tool row a label or summary is derived from. */
 export interface ToolSummaryItem {
@@ -13,6 +23,11 @@ export interface ToolSummaryItem {
   title?: string;
   rawInput?: unknown;
   content?: unknown[];
+}
+
+interface SummaryPair {
+  running?: string;
+  completed?: string;
 }
 
 const SUMMARY_MAX = 100;
@@ -103,89 +118,60 @@ export function toolLabel(item: Pick<ToolSummaryItem, "name" | "title">): string
   return toolNameOf(item.title ?? "") || "tool";
 }
 
-/**
- * toolSummary derives the one-line dim meta for a tool card, or undefined
- * when nothing short of raw JSON can be said about the call.
- */
-export function toolSummary(item: ToolSummaryItem): string | undefined {
-  const label = toolLabel(item);
-  const args = argsOf(item.rawInput);
-  const summary =
-    ruleSummary(label.toLowerCase(), args, item.content ?? []) ?? fallbackSummary(label, item.title ?? "", args);
-  if (!summary) return undefined;
-  return clip(summary);
+function makeDescriptor(
+  title: string,
+  activity: string,
+  running: string | undefined,
+  completed: string | undefined,
+): CardDescriptor {
+  return {
+    title,
+    runningSummary: running ? clip(running) : undefined,
+    completedSummary: completed ? clip(completed) : undefined,
+    activity,
+  };
 }
 
-/** ruleSummary maps a known tool name to its summary rule. */
-function ruleSummary(
-  name: string,
-  args: Record<string, unknown> | undefined,
-  content: unknown[],
-): string | undefined {
-  switch (name) {
-    case "read":
-      return readSummary(args, content);
-    case "write":
-      return writeSummary(args);
-    case "edit":
-    case "append":
-    case "patch":
-    case "replace":
-      return args ? pathArg(args) : undefined;
-    case "bash":
-    case "shell":
-    case "powershell":
-    case "terminal":
-      return args ? commandSummary(args) : undefined;
-    case "grep":
-      return args ? grepSummary(args) : undefined;
-    case "glob":
-      return args ? argString(args, "pattern") : undefined;
-    case "ls":
-    case "find":
-    case "file_info":
-      return args ? (pathArg(args) ?? ".") : undefined;
-    case "delete":
-    case "rmdir":
-      return args ? pathArg(args) : undefined;
-    case "copy":
-    case "move":
-      return args ? moveSummary(args) : undefined;
-    case "webfetch":
-    case "http":
-      return args ? argString(args, "url") : undefined;
-    case "delegate":
-      return args ? delegateSummary(args) : undefined;
-    case "skill":
-      return args ? argString(args, "name") : undefined;
-    case "mcp":
-      return args ? mcpSummary(args) : undefined;
-    default:
-      return undefined;
-  }
+/** targetDescriptor builds the shared `<verb> <target>` running/past pair. */
+function targetDescriptor(
+  title: string,
+  activity: string,
+  target: string | undefined,
+  runningVerb: string,
+  completedVerb: string,
+): CardDescriptor {
+  if (!target) return makeDescriptor(title, activity, undefined, undefined);
+  return makeDescriptor(title, activity, `${runningVerb} ${target}`, `${completedVerb} ${target}`);
 }
 
-function readSummary(args: Record<string, unknown> | undefined, content: unknown[]): string | undefined {
-  if (!args) return undefined;
-  const path = pathArg(args);
-  if (!path) return undefined;
-  const text = firstTextBlock(content);
-  if (text !== undefined) return `${path} · ${lineCount(text)} lines`;
+function lineRange(args: Record<string, unknown>): string | undefined {
   const limit = argNumber(args, "limit");
-  if (limit !== undefined) {
-    const from = argNumber(args, "offset") ?? 1;
-    return `${path} · lines ${from}–${from + limit - 1}`;
-  }
-  return path;
+  if (limit === undefined) return undefined;
+  const from = argNumber(args, "offset") ?? 1;
+  return `lines ${from}–${from + limit - 1}`;
 }
 
-function writeSummary(args: Record<string, unknown> | undefined): string | undefined {
-  if (!args) return undefined;
+function readSummaries(args: Record<string, unknown> | undefined, content: unknown[]): SummaryPair {
+  if (!args) return {};
   const path = pathArg(args);
-  if (!path) return undefined;
+  if (!path) return {};
+  const text = firstTextBlock(content);
+  const range = text === undefined ? lineRange(args) : undefined;
+  const running = `reading ${path}${range ? ` · ${range}` : ""}`;
+  let completed = `read ${path}`;
+  if (text !== undefined) completed += ` · ${lineCount(text)} lines`;
+  else if (range) completed += ` · ${range}`;
+  return { running, completed };
+}
+
+function writeSummaries(args: Record<string, unknown> | undefined): SummaryPair {
+  if (!args) return {};
+  const path = pathArg(args);
+  if (!path) return {};
   const content = arg(args, ["content"]);
-  if (typeof content !== "string") return path;
-  return `${path} · ${lineCount(content)} lines`;
+  const completed =
+    typeof content === "string" ? `wrote ${path} · ${lineCount(content)} lines` : `wrote ${path}`;
+  return { running: `writing ${path}`, completed };
 }
 
 function commandSummary(args: Record<string, unknown>): string | undefined {
@@ -224,6 +210,20 @@ function mcpSummary(args: Record<string, unknown>): string | undefined {
   return `${server}: ${tool}`;
 }
 
+/** scalarPairs renders up to two scalar args as `key value`, skipping JSON. */
+function scalarPairs(args: Record<string, unknown> | undefined): string | undefined {
+  if (!args) return undefined;
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(args)) {
+    if (parts.length === 2) break;
+    if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") continue;
+    const rendered = String(value);
+    if (looksLikeJson(rendered)) continue;
+    parts.push(`${key} ${rendered}`);
+  }
+  return parts.length > 0 ? parts.join(" · ") : undefined;
+}
+
 /**
  * fallbackSummary covers tools without their own rule: up to two scalar args
  * rendered `key value`, else the title's text after a leading "label:" prefix.
@@ -233,17 +233,8 @@ function fallbackSummary(
   title: string,
   args: Record<string, unknown> | undefined,
 ): string | undefined {
-  if (args) {
-    const parts: string[] = [];
-    for (const [key, value] of Object.entries(args)) {
-      if (parts.length === 2) break;
-      if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") continue;
-      const rendered = String(value);
-      if (looksLikeJson(rendered)) continue;
-      parts.push(`${key} ${rendered}`);
-    }
-    if (parts.length > 0) return parts.join(" · ");
-  }
+  const pairs = scalarPairs(args);
+  if (pairs) return pairs;
   const rest = stripLabel(title, label);
   if (!rest || rest === label || looksLikeJson(rest)) return undefined;
   return rest;
@@ -257,6 +248,139 @@ function stripLabel(title: string, label: string): string {
     return trimmed.slice(prefix.length).trim();
   }
   return trimmed;
+}
+
+function subAgentRole(title: string): string {
+  const match = /^Sub-agent\s+(.+?)(?::|\s*$)/.exec(title);
+  return match?.[1]?.trim() || "agent";
+}
+
+/** toolDescriptor maps a tool row to its card and activity-line wording. */
+function toolDescriptor(item: ToolItem): CardDescriptor {
+  const label = toolLabel(item);
+  const name = label.toLowerCase();
+  const title = item.title ?? "";
+  const args = argsOf(item.rawInput);
+  const content = item.content ?? [];
+
+  // These rows carry their useful text in the ACP title rather than args.
+  if (name === "sub-agent") {
+    const summary = fallbackSummary(label, title, undefined);
+    return makeDescriptor(label, `Sub-agent ${subAgentRole(title)}`, summary, summary);
+  }
+  if (name === "escalation") {
+    const summary = fallbackSummary(label, title, undefined);
+    return makeDescriptor(label, "Escalation", summary, summary);
+  }
+
+  switch (name) {
+    case "read": {
+      const summaries = readSummaries(args, content);
+      return makeDescriptor(label, "Reading a file", summaries.running, summaries.completed);
+    }
+    case "write": {
+      const summaries = writeSummaries(args);
+      return makeDescriptor(label, "Writing a file", summaries.running, summaries.completed);
+    }
+    case "edit":
+    case "append":
+    case "patch":
+    case "replace":
+      return targetDescriptor(label, "Editing a file", args ? pathArg(args) : undefined, "editing", "edited");
+    case "bash":
+    case "shell":
+    case "powershell":
+    case "terminal":
+      return targetDescriptor(label, "Running a command", args ? commandSummary(args) : undefined, "running", "ran");
+    case "grep":
+      return targetDescriptor(label, "Searching", args ? grepSummary(args) : undefined, "searching", "searched");
+    case "glob":
+      return targetDescriptor(
+        label,
+        "Searching",
+        args ? argString(args, "pattern") : undefined,
+        "searching",
+        "searched",
+      );
+    case "ls":
+    case "find":
+    case "file_info":
+      return targetDescriptor(label, "Listing files", args ? (pathArg(args) ?? ".") : undefined, "listing", "listed");
+    case "delete":
+    case "rmdir":
+      return targetDescriptor(label, "Deleting", args ? pathArg(args) : undefined, "deleting", "deleted");
+    case "copy":
+      return targetDescriptor(label, "Moving files", args ? moveSummary(args) : undefined, "copying", "copied");
+    case "move":
+      return targetDescriptor(label, "Moving files", args ? moveSummary(args) : undefined, "moving", "moved");
+    case "webfetch":
+    case "http":
+      return targetDescriptor(label, "Fetching", args ? argString(args, "url") : undefined, "fetching", "fetched");
+    case "delegate":
+      return targetDescriptor(label, "Delegating", args ? delegateSummary(args) : undefined, "delegating", "delegated");
+    case "skill":
+      return targetDescriptor(
+        label,
+        "Loading a skill",
+        args ? argString(args, "name") : undefined,
+        "loading skill",
+        "loaded skill",
+      );
+    case "mcp":
+      return targetDescriptor(label, "Calling a tool", args ? mcpSummary(args) : undefined, "calling", "called");
+    case "go_test": {
+      const packages = args ? argString(args, "packages") : undefined;
+      const target = args ? `tests${packages ? ` ${packages}` : ""}` : undefined;
+      return targetDescriptor(label, "Running tests", target, "running", "ran");
+    }
+    default: {
+      const pairs = scalarPairs(args);
+      const running = args ? `running ${label}${pairs ? ` · ${pairs}` : ""}` : undefined;
+      const completed = fallbackSummary(label, title, args);
+      return makeDescriptor(label, `Running ${label}`, running, completed);
+    }
+  }
+}
+
+/**
+ * cardDescriptor is the uniform description of a transcript card. Assistant
+ * rows keep their own `yaah` chrome, and user/notice rows have no card.
+ */
+export function cardDescriptor(item: ConversationItem): CardDescriptor | undefined {
+  switch (item.kind) {
+    case "tool":
+      return toolDescriptor(item);
+    case "compaction": {
+      const summary = compactionSummary(item);
+      return makeDescriptor("Context compaction", "Compacting context", summary, summary);
+    }
+    case "assistant":
+    case "user":
+    case "notice":
+      return undefined;
+  }
+}
+
+/** cardSummary selects the running or settled meta from the same descriptor. */
+export function cardSummary(item: ConversationItem, active: boolean): string | undefined {
+  const descriptor = cardDescriptor(item);
+  if (!descriptor) return undefined;
+  return active ? descriptor.runningSummary : descriptor.completedSummary;
+}
+
+/**
+ * assistantActivity is the activity-line projection of an assistant row: only
+ * the streaming tail can be responding or reasoning, and never exposes text.
+ */
+export function assistantActivity(
+  item: ConversationItem,
+  streaming: boolean,
+  isLast: boolean,
+): "Responding" | "Reasoning" | undefined {
+  if (item.kind !== "assistant") return undefined;
+  if (item.text && streaming && isLast) return "Responding";
+  if (thinkingActive(item, streaming, isLast)) return "Reasoning";
+  return undefined;
 }
 
 /** compactionSummary counts the summary parts a compaction card holds. */
