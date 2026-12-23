@@ -291,7 +291,7 @@ const ThinkingBlock = memo(function ThinkingBlock({
 });
 
 /**
- * One compaction card: a clickable header with a sparkles glyph, the label,
+ * One compaction card: a clickable header with an archive glyph, the label,
  * and the same completion badge a tool row uses; the body holds the summary
  * (the compressed earlier conversation) and any error. Collapsible like a
  * tool or thinking row: the zoom rung sets the opened default (opened at
@@ -309,7 +309,7 @@ const CompactionCard = memo(function CompactionCard({
   return (
     <Card>
       <CardHeader
-        icon={<Icon name="sparkles" size={15} className="shrink-0 text-fg-muted" />}
+        icon={<Icon name="archive" size={15} className="shrink-0 text-fg-muted" />}
         label="Context compaction"
         expanded={open}
         ariaLabel={open ? "Collapse compaction" : "Expand compaction"}
