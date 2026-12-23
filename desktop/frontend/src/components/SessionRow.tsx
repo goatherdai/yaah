@@ -86,20 +86,24 @@ export const SessionRow = memo(function SessionRow({
       )}
       {!renaming && (
         // The controls never take a column of their own: an in-flow cluster
-        // shortened every title, and an opaque one left the highlighted row's
-        // text stopping dead at a hard edge. They sit on the row's right end
-        // over a fade of the row's own selection colour, so the title keeps
-        // the full row width and slips under the icons instead of ending at a
-        // measured boundary.
+        // shortened every title, and an in-flow-on-selection cluster left the
+        // active row's text ending at a measured boundary. They overlay the
+        // row's right end over a fade of the row's selection colour, so the
+        // title keeps the full row width and slips under the icons instead of
+        // ending at a measured boundary. Only the icons themselves take
+        // pointer events, so a click on the fade still opens the session, and
+        // their resting colour is the muted foreground rather than the faint
+        // one: faint icons on the selection tint were invisible, which is what
+        // made the cluster read as empty padding.
         <div
-          className={`absolute right-1 top-1/2 flex -translate-y-1/2 items-center rounded-md bg-linear-to-l from-selection from-80% to-transparent pl-5 pr-0.5 transition-opacity ${
+          className={`pointer-events-none absolute right-1 top-1/2 flex -translate-y-1/2 items-center rounded-md bg-linear-to-l from-selection from-80% to-transparent pl-5 pr-0.5 transition-opacity ${
             active || pinned
-              ? ""
-              : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+              ? "[&_button]:pointer-events-auto"
+              : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-hover:[&_button]:pointer-events-auto group-focus-within:[&_button]:pointer-events-auto"
           }`}
         >
           <button
-            className={`rounded p-1 text-fg-faint transition-colors ${listRowHoverClass()} hover:text-status-warning`}
+            className={`rounded p-1 text-surround-fg transition-colors ${listRowHoverClass()} hover:text-status-warning`}
             aria-label={pinned ? `Unpin session ${name}` : `Pin session ${name}`}
             title={pinned ? "Unpin" : "Pin"}
             onClick={() => applySessionMeta(session.sessionId, { pinned: !pinned })}
@@ -107,7 +111,7 @@ export const SessionRow = memo(function SessionRow({
             <Icon name="pin" size={12} className={pinned ? "fill-current text-status-warning" : ""} />
           </button>
           <button
-            className={`rounded p-1 text-fg-faint transition-colors ${listRowHoverClass()} hover:text-status-info`}
+            className={`rounded p-1 text-surround-fg transition-colors ${listRowHoverClass()} hover:text-status-info`}
             aria-label={`Rename session ${name}`}
             title="Rename"
             onClick={startRename}
@@ -115,7 +119,7 @@ export const SessionRow = memo(function SessionRow({
             <Icon name="edit" size={12} />
           </button>
           <button
-            className={`rounded p-1 text-fg-faint transition-colors ${listRowHoverClass()} hover:text-surround-fg`}
+            className={`rounded p-1 text-surround-fg transition-colors ${listRowHoverClass()} hover:text-surround-fg`}
             aria-label={archived ? `Unarchive session ${name}` : `Archive session ${name}`}
             title={archived ? "Unarchive" : "Archive"}
             onClick={() => applySessionMeta(session.sessionId, { archived: !archived })}
@@ -125,7 +129,7 @@ export const SessionRow = memo(function SessionRow({
           <AlertDialog.Root>
             <AlertDialog.Trigger>
               <button
-                className="rounded p-1 text-fg-faint transition-colors hover:bg-rose-500/15 hover:text-status-danger"
+                className="rounded p-1 text-surround-fg transition-colors hover:bg-rose-500/15 hover:text-status-danger"
                 aria-label={`Delete session ${name}`}
                 title="Delete"
               >

@@ -131,7 +131,7 @@ export function WorkspaceSidebar() {
                     gradient fades the name's tail under the clear button
                     instead of cutting it at the button's edge. */}
                 <button
-                  className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 rounded bg-linear-to-l from-selection from-60% to-transparent py-1 pl-4 pr-1 text-fg-faint opacity-0 transition-opacity hover:text-status-danger group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+                  className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 rounded bg-linear-to-l from-selection from-60% to-transparent py-1 pl-4 pr-1 text-surround-fg opacity-0 transition-opacity hover:text-status-danger group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
                   aria-label={`Remove workspace ${workspace.name}`}
                   onClick={() => void removeWorkspace(workspace)}
                 >

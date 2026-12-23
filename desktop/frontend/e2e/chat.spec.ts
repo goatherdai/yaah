@@ -520,6 +520,42 @@ test("a session title keeps the full row width whether the row is idle, selected
   expect(hovered!.width).toBeCloseTo(idle!.width, 0);
 });
 
+test("a row's revealed controls are legible on the selection tint", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+  });
+  await page.getByTitle("Chat A").click();
+
+  // The controls sit on a fade of the selection colour, so that tint is their
+  // background. Faint grey there was ~1.2:1 — painted, but impossible to see,
+  // which is what made the cluster read as empty padding.
+  const contrast = await page.evaluate(() => {
+    const parse = (css: string): number[] => {
+      const value = css.trim();
+      if (value.startsWith("#")) {
+        const hex = value.slice(1);
+        return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      }
+      return (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    };
+    const luminance = ([r, g, b]: number[]) => {
+      const channel = (c: number) => {
+        const v = c / 255;
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+    };
+    const button = document.querySelector('[aria-label="Pin session Chat A"]') as HTMLElement;
+    const tokens = getComputedStyle(document.documentElement);
+    const icon = parse(getComputedStyle(button).color);
+    const tint = parse(tokens.getPropertyValue("--color-selection"));
+    const [hi, lo] = [luminance(icon), luminance(tint)].sort((a, b) => b - a);
+    return (hi + 0.05) / (lo + 0.05);
+  });
+  expect(contrast).toBeGreaterThanOrEqual(3);
+});
+
 test("renders replayed tool output and falls back to raw input", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],

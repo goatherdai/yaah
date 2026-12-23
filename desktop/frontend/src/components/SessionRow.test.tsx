@@ -51,8 +51,8 @@ describe("SessionRow action cluster", () => {
     const activeCluster = screen.getByLabelText("Pin session fix the flaky test").parentElement;
     expect(activeCluster?.className).toContain("absolute");
     expect(activeCluster?.className).not.toContain("shrink-0");
-    expect(activeCluster?.className).not.toContain("pointer-events-none");
     expect(activeCluster?.className).not.toContain("opacity-0");
+    expect(activeCluster?.className).toContain("[&_button]:pointer-events-auto");
     unmount();
 
     renderRow({ pinned: true });
@@ -60,6 +60,19 @@ describe("SessionRow action cluster", () => {
     expect(pinnedCluster?.className).toContain("absolute");
     expect(pinnedCluster?.className).not.toContain("shrink-0");
     expect(pinnedCluster?.className).not.toContain("opacity-0");
+    expect(pinnedCluster?.className).toContain("[&_button]:pointer-events-auto");
+  });
+
+  // The fade is decoration only: a click on it has to reach the row beneath,
+  // and the icons have to be painted in a foreground that reads against the
+  // selection tint (faint icons there were invisible, which is what made the
+  // cluster look like empty padding).
+  it("passes clicks through the fade and paints the icons in the row's own foreground", () => {
+    renderRow({ active: true });
+    const cluster = screen.getByLabelText("Pin session fix the flaky test").parentElement;
+    expect(cluster?.className).toContain("pointer-events-none");
+    expect(screen.getByLabelText("Pin session fix the flaky test").className).toContain("text-surround-fg");
+    expect(screen.getByLabelText("Pin session fix the flaky test").className).not.toContain("text-fg-faint");
   });
 
   it("fades the title's tail under the icons instead of cutting it at a hard edge", () => {
