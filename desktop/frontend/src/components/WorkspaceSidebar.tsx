@@ -71,7 +71,7 @@ export function WorkspaceSidebar() {
   return (
     <Surface
       as="aside"
-      tone="pane"
+      tone="conversation"
       className="order-1 flex shrink-0 flex-row border-r border-slate-800/80"
       style={{ width: `${sidebarWidth}px` }}
     >
@@ -92,7 +92,7 @@ export function WorkspaceSidebar() {
         </Surface>
 
         <div className="shrink-0 p-3 pb-2">
-          <div className="-mx-3 mb-2 flex items-center justify-between bg-canvas px-3 py-1.5">
+          <div className="-mx-3 mb-2 flex items-center justify-between bg-pane-header px-3 py-1.5">
             <SectionHeader as="span">Workspaces</SectionHeader>
             <Tooltip content="Add workspace">
               <IconButton
@@ -146,7 +146,7 @@ export function WorkspaceSidebar() {
               <p className="mb-3 truncate px-1 font-mono text-[10px] text-fg-faint" title={activeWorkspace.path}>
                 {activeWorkspace.path}
               </p>
-              <div className="-mx-3 mb-2 flex items-center justify-between bg-canvas px-3 py-1.5">
+              <div className="-mx-3 mb-2 flex items-center justify-between bg-pane-header px-3 py-1.5">
                 <SectionHeader as="span">Sessions</SectionHeader>
                 <Tooltip content="New session">
                   <IconButton

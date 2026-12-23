@@ -50,7 +50,7 @@ export function PanelHost() {
   return (
     <Surface
       as="aside"
-      tone="pane"
+      tone="conversation"
       className="order-3 flex shrink-0 border-l border-slate-800/80"
       aria-label="Workspace tools"
     >
