@@ -16,7 +16,7 @@ export function AgentActivityLine({ following = true, onFollow }: AgentActivityL
 
   return (
     <div
-      className="h-7 shrink-0 overflow-hidden border-t border-slate-800/80 bg-surround-panel/80 px-4 text-xs text-fg-muted"
+      className="h-7 shrink-0 overflow-hidden border-t border-slate-800/80 bg-conversation px-4 text-xs text-fg-muted"
       data-testid="agent-activity"
     >
       <div className="mx-auto flex h-full w-full max-w-4xl items-center gap-2" data-testid="agent-activity-content">
