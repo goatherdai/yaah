@@ -6,6 +6,9 @@ import { transcriptSignature } from "../lib/stick-to-bottom";
 import { useStickToBottom } from "../hooks/use-stick-to-bottom";
 import { Icon } from "./Icon";
 import { TranscriptItem } from "./TranscriptItem";
+import { Card } from "./ui/Card";
+import { SectionHeader, sectionHeaderClass } from "./ui/SectionHeader";
+import { Surface, surfaceClass } from "./ui/Surface";
 
 interface TranscriptProps {
   items: ConversationItem[];
@@ -23,7 +26,11 @@ interface TranscriptProps {
 
 function StopNote({ stopReason }: { stopReason: string | null }) {
   if (!stopReason || stopReason === "end_turn") return null;
-  return <p className="text-center text-[10px] uppercase tracking-[0.14em] text-fg-faint">Turn ended: {stopReason}</p>;
+  return (
+    <SectionHeader as="p" weight="normal" className="text-center">
+      Turn ended: {stopReason}
+    </SectionHeader>
+  );
 }
 
 /**
@@ -132,10 +139,16 @@ export const Transcript = memo(function Transcript({
               : "Open a workspace and start a session to begin a conversation."}
           </p>
           {sessionId && (
-            <div className="mt-6 flex items-center gap-2 rounded-full border border-slate-800 bg-conversation-surface/50 px-3 py-1.5 text-[10px] text-fg-faint">
+            <Card
+              tone="conversation-surface"
+              shade={50}
+              radius="full"
+              border="slate-800"
+              className="mt-6 flex items-center gap-2 px-3 py-1.5 text-[10px] text-fg-faint"
+            >
               <Icon name="command" size={12} />
               Type : for commands and skills
-            </div>
+            </Card>
           )}
         </div>
       </div>
@@ -147,15 +160,15 @@ export const Transcript = memo(function Transcript({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {hidden > 0 && atTop && (
-        <div className="flex shrink-0 justify-center border-b border-slate-800/60 bg-conversation px-4 py-1.5">
+        <Surface tone="conversation" className="flex shrink-0 justify-center border-b border-slate-800/60 px-4 py-1.5">
           <button
             type="button"
             onClick={showEarlier}
-            className="rounded-full border border-slate-800 bg-conversation-surface/60 px-3 py-1 text-[10px] uppercase tracking-[0.14em] text-fg-faint transition-colors hover:border-slate-700 hover:text-conversation-fg"
+            className={`rounded-full border border-slate-800 px-3 py-1 transition-colors hover:border-slate-700 hover:text-conversation-fg ${sectionHeaderClass({ weight: "normal" })} ${surfaceClass("conversation-surface", 60)}`}
           >
             Show earlier messages ({hidden} hidden)
           </button>
-        </div>
+        </Surface>
       )}
       <div
         ref={ref}

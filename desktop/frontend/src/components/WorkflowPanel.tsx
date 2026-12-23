@@ -2,6 +2,7 @@ import { useState } from "react";
 import { LoadWorkflowGraph } from "../../bindings/desktopbridge";
 import { layoutWorkflowGraph, type WorkflowGraph } from "../lib/workflow-graph";
 import type { ACPWorkflowInfo } from "../types/acp";
+import { listRowClass } from "./ui/ListRow";
 
 const KIND_FILL: Record<string, string> = {
   delegate: "#1e293b",
@@ -44,9 +45,7 @@ export function WorkflowPanel({ workflows }: { workflows: ACPWorkflowInfo[] }) {
             <button
               key={workflow.name}
               title={workflow.path}
-              className={`block w-full truncate rounded px-2 py-1.5 text-left ${
-                selectedPath === workflow.path ? "bg-selection text-surround-fg" : "text-fg-muted hover:bg-selection"
-              }`}
+              className={`block w-full truncate rounded px-2 py-1.5 text-left ${listRowClass(selectedPath === workflow.path)}`}
               onClick={() => void open(workflow)}
             >
               <span className="font-mono text-status-success">{workflow.name}</span>

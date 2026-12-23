@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@radix-ui/themes";
 import type { ProviderCredentialInfo } from "../types/settings";
+import { Card } from "./ui/Card";
 
 interface ProviderCredentialsProps {
   active: boolean;
@@ -76,7 +77,7 @@ export function ProviderCredentials({ active, providers, error, busy, onSave, on
       ) : (
         <ul className="space-y-2">
           {providers.map((provider) => (
-            <li key={provider.name} className="rounded-lg border border-slate-800/80 bg-surround-panel/60 p-3">
+            <Card as="li" key={provider.name} className="p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium text-surround-fg">{provider.name}</span>
                 <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
@@ -144,7 +145,7 @@ export function ProviderCredentials({ active, providers, error, busy, onSave, on
                       : "This provider has no environment-backed API key."}
                 </p>
               )}
-            </li>
+            </Card>
           ))}
         </ul>
       )}

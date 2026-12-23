@@ -4,6 +4,8 @@ import type { ConfigEditorForm, ProviderDraft, ProviderModelDraft } from "../lib
 import type { ProviderCredentialInfo } from "../types/settings";
 import { ProviderCredentials } from "./ProviderCredentials";
 import { CHECKBOX_CLASS, Field, SELECT_CLASS } from "./SettingsControls";
+import { Card } from "./ui/Card";
+import { SectionHeader } from "./ui/SectionHeader";
 
 export interface SettingsProvidersPageProps {
   active: boolean;
@@ -111,15 +113,15 @@ export function SettingsProvidersPage({
       </div>
 
       {form.providers.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-slate-800/80 p-3 text-fg-faint">
+        <Card as="p" dashed className="p-3 text-fg-faint">
           No providers configured.
-        </p>
+        </Card>
       ) : (
         <ul className="space-y-2">
           {form.providers.map((provider, index) => {
             const rowLabel = `Provider ${index + 1}`;
             return (
-              <li key={provider.key} className="rounded-lg border border-slate-800/80 bg-surround-panel/60 p-3">
+              <Card as="li" key={provider.key} className="p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="text-[10px] font-medium text-fg-muted">{rowLabel}</span>
                   <Button
@@ -252,7 +254,9 @@ export function SettingsProvidersPage({
 
                 <div className="mt-3 border-t border-slate-800/80 pt-3">
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-muted">Models</span>
+                    <SectionHeader as="span" tone="muted">
+                      Models
+                    </SectionHeader>
                     <Button
                       size="1"
                       type="button"
@@ -318,7 +322,7 @@ export function SettingsProvidersPage({
                     </ul>
                   )}
                 </div>
-              </li>
+              </Card>
             );
           })}
         </ul>

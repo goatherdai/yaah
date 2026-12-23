@@ -6,6 +6,7 @@ import { AgentActivityLine } from "./AgentActivityLine";
 import { Composer } from "./Composer";
 import { Icon } from "./Icon";
 import { Transcript } from "./Transcript";
+import { Surface } from "./ui/Surface";
 
 export function ChatPane() {
   const { error, panelLayout, sidebarOpen, zoomLevel } = useWorkbench();
@@ -23,10 +24,12 @@ export function ChatPane() {
   const onFollowChange = useCallback((next: boolean) => setFollowing(next), []);
 
   return (
-    <main className="order-2 flex min-w-0 flex-1 flex-col bg-conversation">
-      <header
+    <Surface as="main" tone="conversation" className="order-2 flex min-w-0 flex-1 flex-col">
+      <Surface
+        as="header"
+        tone="pane-header"
         data-testid="chat-header"
-        className="relative flex h-16 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 overflow-hidden border-b border-slate-800/70 bg-pane-header px-5 py-2.5"
+        className="relative flex h-16 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 overflow-hidden border-b border-slate-800/70 px-5 py-2.5"
       >
         <Tooltip content={sidebarOpen ? "Hide sessions sidebar" : "Show sessions sidebar"}>
           <IconButton
@@ -95,7 +98,7 @@ export function ChatPane() {
             </IconButton>
           </Tooltip>
         </div>
-      </header>
+      </Surface>
 
       {error && (
         <div className="flex items-start gap-2 border-b border-rose-500/30 bg-rose-500/10 px-5 py-2.5">
@@ -121,6 +124,6 @@ export function ChatPane() {
       />
       <AgentActivityLine following={following} onFollow={() => followRef.current?.()} />
       <Composer />
-    </main>
+    </Surface>
   );
 }

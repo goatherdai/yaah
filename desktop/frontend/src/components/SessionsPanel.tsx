@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@radix-ui/themes";
 import { ListStoredSessions, StoredSessionMessages } from "../../bindings/desktopbridge";
 import type { StoredMessage, StoredSession } from "../types/panels";
+import { listRowClass } from "./ui/ListRow";
 
 function formatTimestamp(ts: number): string {
   if (!ts) return "";
@@ -62,9 +63,7 @@ export function SessionsPanel({ cwd }: { cwd: string }) {
             <button
               key={session.id}
               title={session.title || session.id}
-              className={`block w-full rounded px-2 py-1.5 text-left ${
-                selectedId === session.id ? "bg-selection text-surround-fg" : "text-fg-muted hover:bg-selection"
-              }`}
+              className={`block w-full rounded px-2 py-1.5 text-left ${listRowClass(selectedId === session.id)}`}
               onClick={() => void open(session.id)}
             >
               <div className="truncate text-surround-fg">{session.title || session.id}</div>

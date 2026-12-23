@@ -8,6 +8,10 @@ import { useThemeInfo } from "../state/theme";
 import { DiffView } from "./DiffView";
 import { Markdown } from "./Markdown";
 import { Icon } from "./Icon";
+import { Card as SurfaceCard } from "./ui/Card";
+import { listRowHoverClass } from "./ui/ListRow";
+import { SectionHeader } from "./ui/SectionHeader";
+import { Surface, surfaceClass } from "./ui/Surface";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -27,16 +31,24 @@ function ToolContentBlock({ block }: { block: unknown }) {
     const inner = block.content;
     if (isRecord(inner) && inner.type === "text" && typeof inner.text === "string") {
       return (
-        <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-conversation-inset p-2 font-mono text-[11px] text-fg-muted">
+        <Surface
+          as="pre"
+          tone="conversation-inset"
+          className="max-h-64 overflow-auto whitespace-pre-wrap rounded p-2 font-mono text-[11px] text-fg-muted"
+        >
           {inner.text}
-        </pre>
+        </Surface>
       );
     }
   }
   return (
-    <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-conversation-inset p-2 font-mono text-[11px] text-fg-muted">
+    <Surface
+      as="pre"
+      tone="conversation-inset"
+      className="max-h-64 overflow-auto whitespace-pre-wrap rounded p-2 font-mono text-[11px] text-fg-muted"
+    >
       {JSON.stringify(block, null, 2)}
-    </pre>
+    </Surface>
   );
 }
 
@@ -66,7 +78,7 @@ type BadgeTone = "success" | "failure" | "neutral";
 const BADGE_TONE_CLASSES: Record<BadgeTone, string> = {
   success: "bg-emerald-500/10 text-status-success",
   failure: "bg-rose-500/10 text-status-danger",
-  neutral: "bg-conversation-inset text-fg-muted",
+  neutral: `${surfaceClass("conversation-inset")} text-fg-muted`,
 };
 
 function StatusBadge({ tone, children }: { tone: BadgeTone; children: ReactNode }) {
@@ -100,12 +112,16 @@ function CardStatus({
 // CardStatus below.
 function Card({ children, className = "", testId }: { children: ReactNode; className?: string; testId?: string }) {
   return (
-    <div
+    <SurfaceCard
+      tone="conversation-surface"
+      shade={55}
+      radius="xl"
+      border="slate-800/90"
       data-testid={testId}
-      className={`overflow-hidden rounded-xl border border-slate-800/90 bg-conversation-surface/55 text-sm shadow-sm ${className}`}
+      className={`overflow-hidden text-sm shadow-sm ${className}`}
     >
       {children}
-    </div>
+    </SurfaceCard>
   );
 }
 
@@ -132,7 +148,7 @@ function CardHeader({
       aria-expanded={expanded}
       aria-label={ariaLabel}
       onClick={onToggle}
-      className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-selection/40"
+      className={`flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors ${listRowHoverClass(40)}`}
     >
       <span className="flex min-w-0 items-center gap-2.5">
         {icon}
@@ -203,9 +219,13 @@ const ToolCard = memo(function ToolCard({
             <>
               <div>
                 <div className="mb-1 text-[10px] uppercase tracking-wide text-fg-faint">Input</div>
-                <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-conversation-inset p-2 font-mono text-[11px] text-fg-muted">
+                <Surface
+                  as="pre"
+                  tone="conversation-inset"
+                  className="max-h-64 overflow-auto whitespace-pre-wrap rounded p-2 font-mono text-[11px] text-fg-muted"
+                >
                   {JSON.stringify(item.rawInput, null, 2)}
-                </pre>
+                </Surface>
               </div>
               <p className="text-[10px] text-fg-faint">Tool output is not included when replaying a saved session.</p>
             </>
@@ -316,19 +336,22 @@ export const TranscriptItem = memo(function TranscriptItem({
             />
           )}
           {item.text && (
-            <div
+            <SurfaceCard
+              tone="conversation-surface"
+              shade={65}
+              radius="xl"
               data-testid="assistant-card"
-              className="max-w-full rounded-xl border border-slate-800/80 bg-conversation-surface/65 px-4 py-3 text-[13px] leading-6 text-conversation-fg shadow-sm"
+              className="max-w-full px-4 py-3 text-[13px] leading-6 text-conversation-fg shadow-sm"
             >
-              <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint">
+              <SectionHeader className="mb-2 flex items-center gap-2">
                 <span className="flex h-5 w-5 items-center justify-center rounded-md bg-sky-500/10 text-status-info">
                   <Icon name="sparkles" size={13} />
                 </span>
                 yaah
                 {streaming && isLast && <ActivitySpinner label="Responding" />}
-              </div>
+              </SectionHeader>
               <Markdown text={item.text} />
-            </div>
+            </SurfaceCard>
           )}
         </>
       );
@@ -339,12 +362,17 @@ export const TranscriptItem = memo(function TranscriptItem({
       return <ToolCard key={`${item.id}:L${level}`} item={item} startExpanded={toolStartExpandedAtLevel(level)} />;
     case "compaction":
       return (
-        <div className="rounded-xl border border-slate-800/80 bg-conversation-surface/45 px-3.5 py-3 text-xs leading-6 text-conversation-fg shadow-sm">
+        <SurfaceCard
+          tone="conversation-surface"
+          shade={45}
+          radius="xl"
+          className="px-3.5 py-3 text-xs leading-6 text-conversation-fg shadow-sm"
+        >
           <div className="mb-1.5 flex items-center justify-between gap-3">
-            <span className="flex min-w-0 items-center gap-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint">
+            <SectionHeader as="span" className="flex min-w-0 items-center gap-2.5">
               <Icon name="sparkles" size={13} className="shrink-0 text-fg-faint" />
               Context compaction
-            </span>
+            </SectionHeader>
             <CardStatus
               active={item.status !== "completed" && item.status !== "failed"}
               label={item.status}
@@ -360,7 +388,7 @@ export const TranscriptItem = memo(function TranscriptItem({
               ))}
             </div>
           )}
-        </div>
+        </SurfaceCard>
       );
     case "notice":
       return <p className="max-w-[82%] text-[11px] leading-5 text-fg-faint">{item.text}</p>;

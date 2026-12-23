@@ -3,6 +3,7 @@ import { AlertDialog, Button, TextField } from "@radix-ui/themes";
 import type { SessionSummary } from "../types/session";
 import { useActions } from "../state/workbench";
 import { Icon } from "./Icon";
+import { listRowClass, listRowHoverClass } from "./ui/ListRow";
 
 export interface SessionRowProps {
   session: SessionSummary;
@@ -48,11 +49,7 @@ export const SessionRow = memo(function SessionRow({
 
   return (
     <div
-      className={`group relative flex items-center rounded-lg border text-xs transition-colors ${
-        active
-          ? "border-slate-700/80 bg-selection text-surround-fg shadow-sm"
-          : "border-transparent text-fg-muted hover:bg-selection hover:text-surround-fg"
-      }`}
+      className={`group relative flex items-center rounded-lg text-xs ${listRowClass(active, "bordered")}`}
     >
       {renaming ? (
         <TextField.Root
@@ -96,7 +93,7 @@ export const SessionRow = memo(function SessionRow({
           }`}
         >
           <button
-            className="rounded p-1 text-fg-faint transition-colors hover:bg-selection hover:text-status-warning"
+            className={`rounded p-1 text-fg-faint transition-colors ${listRowHoverClass()} hover:text-status-warning`}
             aria-label={pinned ? `Unpin session ${name}` : `Pin session ${name}`}
             title={pinned ? "Unpin" : "Pin"}
             onClick={() => applySessionMeta(session.sessionId, { pinned: !pinned })}
@@ -104,7 +101,7 @@ export const SessionRow = memo(function SessionRow({
             <Icon name="pin" size={12} className={pinned ? "fill-current text-status-warning" : ""} />
           </button>
           <button
-            className="rounded p-1 text-fg-faint transition-colors hover:bg-selection hover:text-status-info"
+            className={`rounded p-1 text-fg-faint transition-colors ${listRowHoverClass()} hover:text-status-info`}
             aria-label={`Rename session ${name}`}
             title="Rename"
             onClick={startRename}
@@ -112,7 +109,7 @@ export const SessionRow = memo(function SessionRow({
             <Icon name="edit" size={12} />
           </button>
           <button
-            className="rounded p-1 text-fg-faint transition-colors hover:bg-selection hover:text-surround-fg"
+            className={`rounded p-1 text-fg-faint transition-colors ${listRowHoverClass()} hover:text-surround-fg`}
             aria-label={archived ? `Unarchive session ${name}` : `Archive session ${name}`}
             title={archived ? "Unarchive" : "Archive"}
             onClick={() => applySessionMeta(session.sessionId, { archived: !archived })}

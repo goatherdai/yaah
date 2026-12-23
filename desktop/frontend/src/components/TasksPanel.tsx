@@ -1,5 +1,7 @@
 import type { ACPPlanEntry } from "../types/acp";
 import { Icon } from "./Icon";
+import { Card } from "./ui/Card";
+import { SectionHeader } from "./ui/SectionHeader";
 
 // Status and priority marks mirror internal/tui/components/todo/todo.go so
 // the desktop Tasks panel matches the TUI right-side todo pane.
@@ -34,11 +36,11 @@ function priorityMark(priority?: string): string {
 export function TasksPanel({ todos }: { todos: ACPPlanEntry[] }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3" data-testid="tasks-panel">
-      <section className="rounded-xl border border-slate-800/80 bg-surround-panel/50 p-3.5">
-        <h3 className="mb-3 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-muted">
+      <Card as="section" shade={50} radius="xl" className="p-3.5">
+        <SectionHeader as="h3" tone="muted" className="mb-3 flex items-center gap-2">
           <Icon name="list-checks" size={14} className="text-status-info" />
           Tasks
-        </h3>
+        </SectionHeader>
         {todos.length === 0 ? (
           <p className="text-xs leading-5 text-fg-faint">No tasks.</p>
         ) : (
@@ -58,7 +60,7 @@ export function TasksPanel({ todos }: { todos: ACPPlanEntry[] }) {
             ))}
           </ul>
         )}
-      </section>
+      </Card>
     </div>
   );
 }

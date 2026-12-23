@@ -4,6 +4,8 @@ import { groupModelChoices } from "../lib/model-groups";
 import { useThemeInfo } from "../state/theme";
 import type { ACPConfigOption } from "../types/acp";
 import { Icon } from "./Icon";
+import { listRowHoverClass } from "./ui/ListRow";
+import { sectionHeaderClass } from "./ui/SectionHeader";
 
 interface ModelSelectProps {
   option: ACPConfigOption;
@@ -82,7 +84,7 @@ export function ModelSelect({
                 <button
                   type="button"
                   aria-expanded={!isCollapsed}
-                  className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint transition-colors hover:bg-selection hover:text-fg-muted"
+                  className={`flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left transition-colors ${sectionHeaderClass()} ${listRowHoverClass()} hover:text-fg-muted`}
                   onClick={() => toggleGroup(group.provider)}
                 >
                   <Icon

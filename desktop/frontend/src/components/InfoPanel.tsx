@@ -6,6 +6,8 @@ import type { WorkspaceInfo } from "../types/workspace";
 import { ConfigOptionItems } from "./ConfigOptionItems";
 import { Icon, type IconName } from "./Icon";
 import { ModelSelect } from "./ModelSelect";
+import { Card } from "./ui/Card";
+import { SectionHeader } from "./ui/SectionHeader";
 
 interface InfoPanelProps {
   workspace: WorkspaceInfo | null;
@@ -22,13 +24,13 @@ interface InfoPanelProps {
 
 function InfoSection({ title, icon, children }: { title: string; icon: IconName; children: ReactNode }) {
   return (
-    <section className="rounded-xl border border-slate-800/80 bg-surround-panel/50 p-3.5">
-      <h3 className="mb-3 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-muted">
+    <Card as="section" shade={50} radius="xl" className="p-3.5">
+      <SectionHeader as="h3" tone="muted" className="mb-3 flex items-center gap-2">
         <Icon name={icon} size={14} className="text-status-info" />
         {title}
-      </h3>
+      </SectionHeader>
       <div className="space-y-2.5">{children}</div>
-    </section>
+    </Card>
   );
 }
 
