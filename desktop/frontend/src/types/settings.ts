@@ -89,6 +89,10 @@ export interface ConfigEditorSnapshot {
   providers: ConfigEditorProvider[];
   mcp_servers: ConfigEditorMCPServer[];
   permissions: ConfigEditorPermission[];
+  /** Primary-capable persona names (build, plan first), for the Default agent select. Read-only. */
+  agents: string[];
+  /** Resolvable theme names (default, dark, light first), for the Theme select. Read-only. */
+  themes: string[];
 }
 
 export interface ConfigEditorInput {

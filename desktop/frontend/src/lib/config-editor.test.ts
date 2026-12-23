@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  agentOptions,
   baselineFromSnapshot,
   buildConfigEditorInput,
   configSaveNotice,
+  fixedOptions,
   formFromSnapshot,
   formatArgs,
   isConfigFormDirty,
+  modelOptions,
+  modelPool,
   movePermission,
   newMCPServerDraft,
   newPermissionDraft,
@@ -17,8 +21,11 @@ import {
   nextServerKey,
   permissionFromDraft,
   providerFromDraft,
+  providerOptions,
   splitArgs,
+  themeOptions,
   validateConfigForm,
+  withCurrentValue,
   type ConfigEditorForm,
   type PermissionDraft,
   type ProviderDraft,
@@ -64,6 +71,8 @@ const snapshot: ConfigEditorSnapshot = {
     { tool: "bash", resource: "git push*", effect: "ask" },
     { tool: "webfetch", effect: "deny" },
   ],
+  agents: ["build", "plan", "architect"],
+  themes: ["default", "dark", "light", "solarized"],
 };
 
 function cloneForm(form: ConfigEditorForm): ConfigEditorForm {
@@ -77,6 +86,8 @@ function cloneForm(form: ConfigEditorForm): ConfigEditorForm {
     })),
     mcpServers: form.mcpServers.map((server) => ({ ...server })),
     permissions: form.permissions.map((rule) => ({ ...rule })),
+    agents: [...form.agents],
+    themes: [...form.themes],
   };
 }
 
@@ -131,6 +142,8 @@ describe("config editor form state", () => {
       url: "http://localhost:3333/mcp",
       framing: "newline",
     });
+    expect(form.agents).toEqual(["build", "plan", "architect"]);
+    expect(form.themes).toEqual(["default", "dark", "light", "solarized"]);
   });
 
   it("round-trips bash allow_prefix without normalizing it", () => {
@@ -162,6 +175,8 @@ describe("config editor form state", () => {
     expect(form.providers).toEqual([]);
     expect(form.mcpServers).toEqual([]);
     expect(form.permissions).toEqual([]);
+    expect(form.agents).toEqual([]);
+    expect(form.themes).toEqual([]);
   });
 
   it("normalizes legacy string models without marking an unchanged form dirty", () => {
@@ -392,6 +407,8 @@ function validForm(): ConfigEditorForm {
       { key: "permission-1", tool: " bash ", resource: " git push* ", effect: "ask" },
       { key: "permission-2", tool: "webfetch", resource: " ", effect: "deny" },
     ],
+    agents: ["build", "plan"],
+    themes: ["default", "dark", "light"],
   };
 }
 
@@ -593,5 +610,61 @@ describe("config editor validation and serialization", () => {
       "Configuration saved. Backup written to /tmp/config.yaml.bak. No running workspaces needed a restart.",
     );
     expect(configSaveNotice("", 0)).toBe("Configuration saved. No running workspaces needed a restart.");
+  });
+});
+
+describe("config editor select options", () => {
+  it("keeps a stored value selectable without duplicating known or blank values", () => {
+    const options = [{ value: "build", label: "build" }];
+    expect(withCurrentValue(options, " plan ")).toEqual([
+      { value: "build", label: "build" },
+      { value: "plan", label: "plan" },
+    ]);
+    expect(withCurrentValue(options, "build")).toBe(options);
+    expect(withCurrentValue(options, " ")).toBe(options);
+  });
+
+  it("labels providers by display name and deduplicates model pools", () => {
+    const form = formFromSnapshot({
+      ...snapshot,
+      providers: [
+        {
+          name: "openai",
+          display_name: "OpenAI",
+          models: [{ name: "gpt-4o" }, { name: "shared" }],
+        },
+        { name: "mistral", models: [{ name: "shared" }, { name: "mistral-large" }] },
+        { name: " ", models: [{ name: "ignored" }] },
+      ],
+    });
+    expect(providerOptions(form.providers)).toEqual([
+      { value: "openai", label: "OpenAI" },
+      { value: "mistral", label: "mistral" },
+    ]);
+    expect(modelPool(form.providers, "openai")).toEqual(["gpt-4o", "shared"]);
+    expect(modelPool(form.providers, "")).toEqual(["gpt-4o", "shared", "mistral-large"]);
+    expect(modelOptions(form.providers, "openai", "stored-model")).toEqual([
+      { value: "gpt-4o", label: "gpt-4o" },
+      { value: "shared", label: "shared" },
+      { value: "stored-model", label: "stored-model" },
+    ]);
+  });
+
+  it("builds persona, theme and fixed-vocabulary options with stored-value fallback", () => {
+    expect(agentOptions(["build", "plan"], "custom")).toEqual([
+      { value: "build", label: "build" },
+      { value: "plan", label: "plan" },
+      { value: "custom", label: "custom" },
+    ]);
+    expect(themeOptions(["default", "dark"], "dark")).toEqual([
+      { value: "default", label: "default" },
+      { value: "dark", label: "dark" },
+    ]);
+    expect(fixedOptions(["ask", "allow", "deny"], "legacy")).toEqual([
+      { value: "ask", label: "ask" },
+      { value: "allow", label: "allow" },
+      { value: "deny", label: "deny" },
+      { value: "legacy", label: "legacy" },
+    ]);
   });
 });

@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/permissions"
 	"gopkg.in/yaml.v3"
@@ -108,6 +109,12 @@ type ConfigEditorState struct {
 	Providers   []ConfigEditorProvider       `json:"providers"`
 	Permissions []ConfigEditorPermissionRule `json:"permissions"`
 	MCPServers  []ConfigEditorMCPServer      `json:"mcp_servers"`
+	// Agents and Themes are read-only option lists for the editor's
+	// selects: the primary-capable persona names and the resolvable theme
+	// names. They are never part of ConfigEditorInput — saving cannot
+	// change them.
+	Agents []string `json:"agents"`
+	Themes []string `json:"themes"`
 }
 
 // ConfigEditorInput is the complete desired editable state for
@@ -173,7 +180,57 @@ func LoadConfigEditor(path string) (ConfigEditorState, error) {
 		Providers:   editorDisplayProviders(cfg.Providers),
 		Permissions: editorDisplayPermissions(cfg.Agent.Default.Permissions),
 		MCPServers:  editorDisplayMCPServers(cfg.MCPServers),
+		Agents:      editorPersonaNames(),
+		Themes:      listThemes(filepath.Join(config.HomeDir(), "themes")),
 	}, nil
+}
+
+// editorPersonaNames returns the primary-capable persona names in
+// subagent.Personas() order: the built-ins (build, plan) first, then the
+// sorted primary-capable roles from the default registry.
+func editorPersonaNames() []string {
+	personas := subagent.Personas()
+	names := make([]string, 0, len(personas))
+	for _, persona := range personas {
+		names = append(names, persona.Name)
+	}
+	return names
+}
+
+// listThemes returns the theme names selectable in the editor: the builtins
+// (default, dark, light) first, then the base names of *.yml / *.yaml files
+// under dir, sorted and deduplicated against the builtins. A missing or
+// unreadable dir yields just the builtins — theme discovery is advisory,
+// never an error path.
+func listThemes(dir string) []string {
+	names := []string{"default", "dark", "light"}
+	seen := make(map[string]bool, len(names))
+	for _, name := range names {
+		seen[name] = true
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return names
+	}
+	var extra []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		ext := filepath.Ext(entry.Name())
+		if ext != ".yml" && ext != ".yaml" {
+			continue
+		}
+		name := strings.TrimSuffix(entry.Name(), ext)
+		lower := strings.ToLower(name)
+		if name == "" || seen[name] || lower == "default" || lower == "dark" || lower == "light" {
+			continue
+		}
+		seen[name] = true
+		extra = append(extra, name)
+	}
+	sort.Strings(extra)
+	return append(names, extra...)
 }
 
 // SaveConfigEditor validates the candidate produced from input and commits it

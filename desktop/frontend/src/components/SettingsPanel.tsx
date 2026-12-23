@@ -20,7 +20,7 @@ const SHORTCUTS = [
 
 const NAV_ITEMS: Array<{ page: SettingsPage; label: string }> = [
   { page: "general", label: "General" },
-  { page: "agent", label: "Agent" },
+  { page: "agents", label: "Agents" },
   { page: "providers", label: "Providers" },
   { page: "mcp-servers", label: "MCP Servers" },
   { page: "permissions", label: "Permissions" },
@@ -116,7 +116,7 @@ export function SettingsPanel({
       );
     }
 
-    if (page === "general" || page === "agent" || page === "mcp-servers") {
+    if (page === "general" || page === "agents" || page === "mcp-servers") {
       return <ConfigEditor page={page} form={editor.form} disabled={disabled} changeForm={editor.changeForm} />;
     }
 

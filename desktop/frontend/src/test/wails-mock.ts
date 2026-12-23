@@ -23,6 +23,8 @@ interface ConfigEditorSeed {
   providers?: ConfigEditorProvider[];
   mcp_servers?: ConfigEditorMCPServer[];
   permissions?: ConfigEditorPermission[];
+  agents?: string[];
+  themes?: string[];
 }
 
 interface SeedOptions {
@@ -127,6 +129,8 @@ function installDefaultHandlers(seed: SeedOptions) {
     ],
     mcp_servers: seed.configEditor?.mcp_servers ?? mcpServers,
     permissions: seed.configEditor?.permissions ?? [],
+    agents: seed.configEditor?.agents ?? ["build", "plan", "architect", "code-reviewer", "project-manager"],
+    themes: seed.configEditor?.themes ?? ["default", "dark", "light", "solarized"],
   };
   (window as unknown as { __promptResolvers: unknown[] }).__promptResolvers = [];
   methods.set("main.DesktopBridge.ListWorkspaces", async () => workspaces);
@@ -207,6 +211,8 @@ function installDefaultHandlers(seed: SeedOptions) {
       })),
       mcp_servers: mcpServers,
       permissions: (typed.permissions ?? []).map((rule) => ({ ...rule })),
+      agents: previous.agents,
+      themes: previous.themes,
     };
     return {
       path: previous.path,

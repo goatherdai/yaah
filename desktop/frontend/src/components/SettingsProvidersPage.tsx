@@ -1,9 +1,16 @@
+import { useEffect, useState } from "react";
 import { Button, TextField } from "@radix-ui/themes";
-import { newProviderDraft, newProviderModelDraft, nextProviderKey, nextProviderModelKey } from "../lib/config-editor";
+import {
+  fixedOptions,
+  newProviderDraft,
+  newProviderModelDraft,
+  nextProviderKey,
+  nextProviderModelKey,
+} from "../lib/config-editor";
 import type { ConfigEditorForm, ProviderDraft, ProviderModelDraft } from "../lib/config-editor";
 import type { ProviderCredentialInfo } from "../types/settings";
-import { ProviderCredentials } from "./ProviderCredentials";
-import { CHECKBOX_CLASS, Field, SELECT_CLASS } from "./SettingsControls";
+import { ProviderCredentialBlock, restartMessage } from "./ProviderCredentials";
+import { CHECKBOX_CLASS, Field, SELECT_CLASS, SelectField } from "./SettingsControls";
 import { Card } from "./ui/Card";
 import { SectionHeader } from "./ui/SectionHeader";
 
@@ -19,6 +26,12 @@ export interface SettingsProvidersPageProps {
   onDeleteProviderCredential: (provider: string) => Promise<number>;
 }
 
+const API_VALUES = ["openai", "anthropic", "copilot"];
+const AUTH_VALUES = ["api_key", "oauth"];
+const REPLAY_VALUES = ["auto", "text", "omit"];
+
+type CredentialAction = "save" | "delete";
+
 export function SettingsProvidersPage({
   active,
   disabled,
@@ -30,6 +43,19 @@ export function SettingsProvidersPage({
   onSaveProviderCredential,
   onDeleteProviderCredential,
 }: SettingsProvidersPageProps) {
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState<{ provider: string; action: CredentialAction } | null>(null);
+  const [notice, setNotice] = useState("");
+  const [actionError, setActionError] = useState("");
+
+  useEffect(() => {
+    if (active) return;
+    setDrafts({});
+    setPending(null);
+    setNotice("");
+    setActionError("");
+  }, [active]);
+
   const updateProvider = (key: string, patch: Partial<Omit<ProviderDraft, "key" | "models" | "isNew">>) => {
     changeForm((current) => ({
       ...current,
@@ -87,6 +113,47 @@ export function SettingsProvidersPage({
     }));
   };
 
+  const runCredential = async (
+    provider: string,
+    action: CredentialAction,
+    mutation: () => Promise<number>,
+    message: string,
+  ) => {
+    setPending({ provider, action });
+    setNotice("");
+    setActionError("");
+    try {
+      const restarted = await mutation();
+      setDrafts((current) => ({ ...current, [provider]: "" }));
+      setNotice(restartMessage(message, restarted));
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const saveCredential = (provider: string) => {
+    const secret = drafts[provider] ?? "";
+    if (!secret || credentialsBusy || pending) return;
+    void runCredential(
+      provider,
+      "save",
+      () => onSaveProviderCredential(provider, secret),
+      "API key saved to the system vault",
+    );
+  };
+
+  const deleteCredential = (provider: string) => {
+    if (credentialsBusy || pending) return;
+    void runCredential(
+      provider,
+      "delete",
+      () => onDeleteProviderCredential(provider),
+      "API key deleted from the system vault",
+    );
+  };
+
   return (
     <section aria-labelledby="settings-providers-heading">
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
@@ -95,8 +162,8 @@ export function SettingsProvidersPage({
             Providers
           </h3>
           <p className="max-w-2xl leading-relaxed text-fg-faint">
-            Safe provider settings and model overrides. API keys, custom headers, and OAuth client values are never
-            displayed here — saving preserves them in config.yaml.
+            Safe provider settings and model overrides. API keys, custom headers, and OAuth client values are never read
+            back from config.yaml — saving preserves them. Each card manages its own vault credential.
           </p>
         </div>
         <Button
@@ -112,6 +179,8 @@ export function SettingsProvidersPage({
         </Button>
       </div>
 
+      {providerCredentialError && <p className="mb-3 text-status-danger">{providerCredentialError}</p>}
+
       {form.providers.length === 0 ? (
         <Card as="p" dashed className="p-3 text-fg-faint">
           No providers configured.
@@ -120,6 +189,9 @@ export function SettingsProvidersPage({
         <ul className="space-y-2">
           {form.providers.map((provider, index) => {
             const rowLabel = `Provider ${index + 1}`;
+            const providerName = provider.name.trim();
+            const credential = providerCredentials.find((candidate) => candidate.name === providerName);
+            const pendingAction = pending && pending.provider === providerName ? pending.action : null;
             return (
               <Card as="li" key={provider.key} className="p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
@@ -165,28 +237,26 @@ export function SettingsProvidersPage({
                       onChange={(event) => updateProvider(provider.key, { displayName: event.target.value })}
                     />
                   </Field>
-                  <Field label="API" hint='Blank = default ("openai"; also "anthropic", "copilot").'>
-                    <TextField.Root
-                      size="1"
-                      aria-label={`${rowLabel} api`}
-                      placeholder="openai"
-                      value={provider.api}
-                      disabled={disabled}
-                      spellCheck={false}
-                      onChange={(event) => updateProvider(provider.key, { api: event.target.value })}
-                    />
-                  </Field>
-                  <Field label="Auth" hint='Blank = default ("api_key"); "oauth" uses yaah login.'>
-                    <TextField.Root
-                      size="1"
-                      aria-label={`${rowLabel} auth`}
-                      placeholder="api_key"
-                      value={provider.auth}
-                      disabled={disabled}
-                      spellCheck={false}
-                      onChange={(event) => updateProvider(provider.key, { auth: event.target.value })}
-                    />
-                  </Field>
+                  <SelectField
+                    label="API"
+                    ariaLabel={`${rowLabel} api`}
+                    hint='Blank = default ("openai"; also "anthropic", "copilot").'
+                    value={provider.api}
+                    disabled={disabled}
+                    blankLabel="Default (openai)"
+                    options={fixedOptions(API_VALUES, provider.api)}
+                    onChange={(value) => updateProvider(provider.key, { api: value })}
+                  />
+                  <SelectField
+                    label="Auth"
+                    ariaLabel={`${rowLabel} auth`}
+                    hint='Blank = default ("api_key"); "oauth" uses yaah login.'
+                    value={provider.auth}
+                    disabled={disabled}
+                    blankLabel="Default (api_key)"
+                    options={fixedOptions(AUTH_VALUES, provider.auth)}
+                    onChange={(value) => updateProvider(provider.key, { auth: value })}
+                  />
                   <Field label="Base URL" className="sm:col-span-2">
                     <TextField.Root
                       size="1"
@@ -220,17 +290,16 @@ export function SettingsProvidersPage({
                       onChange={(event) => updateProvider(provider.key, { maxTokens: event.target.value })}
                     />
                   </Field>
-                  <Field label="Reasoning replay" hint="Blank = auto; auto, text, or omit.">
-                    <TextField.Root
-                      size="1"
-                      aria-label={`${rowLabel} reasoning replay`}
-                      placeholder="auto"
-                      value={provider.reasoningReplay}
-                      disabled={disabled}
-                      spellCheck={false}
-                      onChange={(event) => updateProvider(provider.key, { reasoningReplay: event.target.value })}
-                    />
-                  </Field>
+                  <SelectField
+                    label="Reasoning replay"
+                    ariaLabel={`${rowLabel} reasoning replay`}
+                    hint="Blank = auto; auto, text, or omit."
+                    value={provider.reasoningReplay}
+                    disabled={disabled}
+                    blankLabel="Auto"
+                    options={fixedOptions(REPLAY_VALUES, provider.reasoningReplay)}
+                    onChange={(value) => updateProvider(provider.key, { reasoningReplay: value })}
+                  />
                   <div className="flex min-w-0 flex-col gap-1">
                     <span className="text-[10px] font-medium text-fg-muted">Cache control</span>
                     <label className="flex h-6 items-center gap-2 text-xs text-surround-fg">
@@ -322,22 +391,32 @@ export function SettingsProvidersPage({
                     </ul>
                   )}
                 </div>
+
+                <ProviderCredentialBlock
+                  provider={credential}
+                  providerName={providerName}
+                  draft={drafts[providerName] ?? ""}
+                  pendingAction={pendingAction}
+                  busy={credentialsBusy || pending !== null}
+                  onDraftChange={(value) => setDrafts((current) => ({ ...current, [providerName]: value }))}
+                  onSave={() => saveCredential(providerName)}
+                  onDelete={() => deleteCredential(providerName)}
+                />
               </Card>
             );
           })}
         </ul>
       )}
 
-      <div className="mt-5 border-t border-slate-800/80 pt-4">
-        <ProviderCredentials
-          active={active}
-          providers={providerCredentials}
-          error={providerCredentialError}
-          busy={credentialsBusy}
-          onSave={onSaveProviderCredential}
-          onDelete={onDeleteProviderCredential}
-        />
-      </div>
+      {credentialsBusy && (
+        <p className="mt-2 text-status-warning">Wait for the current turn to finish before changing credentials.</p>
+      )}
+      {actionError && <p className="mt-2 text-status-danger">{actionError}</p>}
+      {notice && (
+        <p className="mt-2 text-status-success" role="status">
+          {notice}
+        </p>
+      )}
     </section>
   );
 }
