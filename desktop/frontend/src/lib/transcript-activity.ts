@@ -70,9 +70,9 @@ export function thinkingExpandedAtLevel(level: ZoomLevel): boolean {
 }
 
 /**
- * thinkingToggleLabel names the thinking block's header control, so the
+ * thinkingToggleLabel names the reasoning block's header control, so the
  * affordance is announced as what it does rather than as "button".
  */
 export function thinkingToggleLabel(open: boolean): string {
-  return open ? "Collapse thinking" : "Expand thinking";
+  return open ? "Collapse reasoning" : "Expand reasoning";
 }

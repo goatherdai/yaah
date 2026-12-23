@@ -93,7 +93,7 @@ describe("thinkingExpandedAtLevel", () => {
 
 describe("thinkingToggleLabel", () => {
   it("announces what the header control does", () => {
-    expect(thinkingToggleLabel(true)).toBe("Collapse thinking");
-    expect(thinkingToggleLabel(false)).toBe("Expand thinking");
+    expect(thinkingToggleLabel(true)).toBe("Collapse reasoning");
+    expect(thinkingToggleLabel(false)).toBe("Expand reasoning");
   });
 });

@@ -270,7 +270,7 @@ const ThinkingBlock = memo(function ThinkingBlock({
     <Card testId="thinking-block">
       <CardHeader
         icon={<Icon name="brain" size={15} className="shrink-0 text-fg-muted" />}
-        label="Thinking"
+        label="Reasoning"
         meta={!open ? <span className="truncate text-[10px] text-fg-faint">({lines} lines)</span> : undefined}
         expanded={open}
         ariaLabel={thinkingToggleLabel(open)}
@@ -278,8 +278,8 @@ const ThinkingBlock = memo(function ThinkingBlock({
         trailing={
           <CardStatus
             active={active}
-            label={active ? "thinking" : "completed"}
-            spinnerLabel="Thinking"
+            label={active ? "reasoning" : "completed"}
+            spinnerLabel="Reasoning"
             tone={active ? "neutral" : "success"}
           />
         }

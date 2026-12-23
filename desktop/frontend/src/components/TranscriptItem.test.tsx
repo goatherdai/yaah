@@ -137,7 +137,7 @@ describe("TranscriptItem", () => {
     unmount();
 
     render(<TranscriptItem item={{ kind: "assistant", id: "a2", text: "answer", thinking: "line" }} level={1} />);
-    expect(hasChevron(screen.getByRole("button", { name: "Expand thinking" }), false)).toBe(true);
+    expect(hasChevron(screen.getByRole("button", { name: "Expand reasoning" }), false)).toBe(true);
   });
 
   it("keeps a diff tool card collapsed at Summary and opens it on click", () => {
@@ -183,10 +183,10 @@ describe("TranscriptItem", () => {
     const thinking = "line one." + String.fromCharCode(10) + "line two.";
     render(<TranscriptItem item={{ kind: "assistant", id: "a2", text: "answer", thinking }} level={1} />);
     // The header says thinking happened, and how long it was, without painting it.
-    expect(screen.getByText("Thinking")).toBeTruthy();
+    expect(screen.getByText("Reasoning")).toBeTruthy();
     expect(screen.getByText(/2 lines/)).toBeTruthy();
     expect(screen.queryByText(/line one/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Expand thinking" }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("button", { name: "Expand reasoning" }).getAttribute("aria-expanded")).toBe("false");
   });
 
   it("defaults the thinking block expanded at Detail and Full", () => {
@@ -196,7 +196,7 @@ describe("TranscriptItem", () => {
         <TranscriptItem item={{ kind: "assistant", id: "a2", text: "answer", thinking }} level={level} />,
       );
       expect(screen.getByText(/line one/)).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Collapse thinking" }).getAttribute("aria-expanded")).toBe("true");
+      expect(screen.getByRole("button", { name: "Collapse reasoning" }).getAttribute("aria-expanded")).toBe("true");
       unmount();
     }
   });
@@ -205,24 +205,24 @@ describe("TranscriptItem", () => {
     const thinking = "line one." + String.fromCharCode(10) + "line two.";
     render(<TranscriptItem item={{ kind: "assistant", id: "a2", text: "answer", thinking }} level={1} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Expand thinking" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand reasoning" }));
     // The full body paints even at Summary: the rung sets the default, not a ceiling.
     expect(screen.getByText(/line one/)).toBeTruthy();
     expect(screen.getByTestId("thinking-body")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Collapse thinking" }));
+    fireEvent.click(screen.getByRole("button", { name: "Collapse reasoning" }));
     expect(screen.queryByText(/line one/)).toBeNull();
   });
 
   it("keeps an expanded block open while new chunks re-render the row", () => {
     const item = (thinking: string): ConversationItem => ({ kind: "assistant", id: "a2", text: "", thinking });
     const { rerender } = render(<TranscriptItem item={item("first thought")} level={1} />);
-    fireEvent.click(screen.getByRole("button", { name: "Expand thinking" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand reasoning" }));
 
     // A streamed chunk is a new item object with the same id: the toggle must survive it.
     rerender(<TranscriptItem item={item("first thought and more")} level={1} />);
     expect(screen.getByText(/first thought and more/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Collapse thinking" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Collapse reasoning" })).toBeTruthy();
   });
 
   it("shows a spinner while thinking streams and a check once sealed", () => {
@@ -231,7 +231,7 @@ describe("TranscriptItem", () => {
     const { unmount } = render(<TranscriptItem item={item} level={2} streaming isLast />);
     const live = screen.getByTestId("thinking-block");
     expect(within(live).getByTestId("activity-spinner")).toBeTruthy();
-    expect(within(live).queryByText("thinking")).toBeNull();
+    expect(within(live).queryByRole("img")).toBeNull();
     unmount();
 
     // Sealed: the turn ended (or prose landed), so the spinner gives way to a green check.
