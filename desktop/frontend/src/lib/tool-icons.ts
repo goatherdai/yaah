@@ -91,9 +91,10 @@ const TOOL_ICONS: Record<string, IconName> = {
   workflow_list: "scroll",
 };
 
-/** The facet of a tool row the icon depends on. */
+/** The facets of a tool row the icon depends on. */
 export type ToolIconInput = Pick<ConversationItem, "kind"> & {
   title?: string;
+  name?: string;
   toolKind?: string;
 };
 
@@ -111,9 +112,14 @@ export function toolIconName(name: string): IconName {
   return TOOL_ICONS[name.toLowerCase()] ?? "wrench";
 }
 
-/** toolIconFor picks the icon for a tool row, falling back to its ACP kind. */
+/**
+ * toolIconFor picks the icon for a tool row: the ACP tool name when the
+ * update carried one, else the name read from the title, else the ACP kind.
+ */
 export function toolIconFor(item: ToolIconInput): IconName {
   if (item.kind !== "tool") return "wrench";
+  const explicit = item.name?.trim().toLowerCase() ?? "";
+  if (explicit && TOOL_ICONS[explicit]) return TOOL_ICONS[explicit];
   const name = toolNameOf(item.title ?? "");
   if (name && TOOL_ICONS[name]) return TOOL_ICONS[name];
   const byKind = KIND_TOOL_NAMES[item.toolKind ?? ""];

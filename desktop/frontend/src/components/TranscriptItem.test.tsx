@@ -15,7 +15,7 @@ describe("TranscriptItem", () => {
     expect(screen.getByText("hello there")).toBeTruthy();
   });
 
-  it("renders a compaction card with status and a collapsible summary", () => {
+  it("renders a compaction card with status, a part-count meta, and a collapsible summary", () => {
     render(
       <TranscriptItem
         item={{
@@ -23,13 +23,15 @@ describe("TranscriptItem", () => {
           id: "c1",
           compactionId: "comp-1",
           status: "completed",
-          summary: ["kept the plan and the failing test"],
+          summary: ["kept the plan", "kept the failing test", "kept the next step"],
         }}
         level={1}
       />,
     );
     expect(screen.getByText("Context compaction")).toBeTruthy();
     expect(screen.getByRole("img", { name: "completed" })).toBeTruthy();
+    // The header carries the deterministic part count even while collapsed.
+    expect(screen.getByText("3 parts")).toBeTruthy();
     // Collapsed below Full: the summary waits behind the header toggle.
     expect(screen.queryByText(/kept the plan/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Expand compaction" }));
@@ -260,6 +262,41 @@ describe("TranscriptItem", () => {
 
     render(<TranscriptItem item={item} level={1} streaming isLast={false} />);
     expect(screen.queryByLabelText("Responding")).toBeNull();
+  });
+
+  it("labels a tool card by its tool name and shows a one-line summary as meta", () => {
+    // No ACP name: the label comes from the title's prefix, and the rest of
+    // the title becomes the meta instead of painting raw JSON in the header.
+    const bash: ConversationItem = {
+      kind: "tool",
+      id: "t10",
+      toolCallId: "tc10",
+      title: "bash: go test",
+      status: "completed",
+      content: [],
+      locations: [],
+    };
+    const { unmount } = render(<TranscriptItem item={bash} level={1} />);
+    expect(screen.getByText("bash")).toBeTruthy();
+    expect(screen.getByText("go test")).toBeTruthy();
+    unmount();
+
+    // With a name and args, the meta is derived from the call itself.
+    const read: ConversationItem = {
+      kind: "tool",
+      id: "t11",
+      toolCallId: "tc11",
+      name: "read",
+      title: 'read: {"filePath":"/repo/a.ts","offset":12}',
+      status: "completed",
+      content: [{ type: "content", content: { type: "text", text: "one\ntwo\nthree\nfour" } }],
+      locations: [],
+      rawInput: { filePath: "/repo/a.ts" },
+    };
+    render(<TranscriptItem item={read} level={1} />);
+    expect(screen.getByText("read")).toBeTruthy();
+    expect(screen.getByText("/repo/a.ts · 4 lines")).toBeTruthy();
+    expect(screen.queryByText(/filePath/)).toBeNull();
   });
 
   it("shows a spinner on a running tool row and a check once it completes", () => {

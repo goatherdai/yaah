@@ -2,7 +2,8 @@ import { memo, useState, type ReactNode } from "react";
 import type { ConversationItem } from "../lib/conversation/reducer";
 import { compactionStartExpandedAtLevel, thinkingModeAtLevel, toolStartExpandedAtLevel, type ZoomLevel } from "../lib/transcript-zoom";
 import { thinkingActive, thinkingExpandedAtLevel, thinkingToggleLabel } from "../lib/transcript-activity";
-import { toolIconFor, toolNameOf } from "../lib/tool-icons";
+import { toolIconFor } from "../lib/tool-icons";
+import { compactionSummary, toolLabel, toolSummary } from "../lib/transcript-summary";
 import { toolColor, userBubbleColors } from "../lib/theme";
 import { useThemeInfo } from "../state/theme";
 import { DiffView } from "./DiffView";
@@ -111,7 +112,9 @@ function CardStatus({
 }
 
 // The shared collapsible card surface and header. The assistant card keeps
-// its own (non-collapsible) chrome.
+// its own (non-collapsible) chrome. CardHeader is the single owner of the dim
+// meta styling: callers pass plain text, and the meta truncates before the
+// label does when the row is narrow.
 function Card({ children, className = "", testId }: { children: ReactNode; className?: string; testId?: string }) {
   return (
     <SurfaceCard
@@ -154,8 +157,10 @@ function CardHeader({
     >
       <span className="flex min-w-0 items-center gap-2.5">
         {icon}
-        <span className="truncate font-mono text-xs text-conversation-fg">{label}</span>
-        {meta}
+        <span className="shrink-0 font-mono text-xs text-conversation-fg">{label}</span>
+        {meta !== undefined && meta !== null && meta !== "" && (
+          <span className="min-w-0 truncate text-[10px] text-fg-faint">{meta}</span>
+        )}
       </span>
       <span className="flex shrink-0 items-center gap-2">
         {trailing}
@@ -182,7 +187,8 @@ const ToolCard = memo(function ToolCard({
 }) {
   const [open, setOpen] = useState(startExpanded);
   const theme = useThemeInfo();
-  const iconColor = toolColor(toolNameOf(item.title), theme);
+  const name = toolLabel(item);
+  const iconColor = toolColor(name, theme);
   const locations = item.locations.filter(
     (loc): loc is { path: string; line?: number } => isRecord(loc) && typeof loc.path === "string",
   );
@@ -191,14 +197,15 @@ const ToolCard = memo(function ToolCard({
     <Card>
       <CardHeader
         icon={<Icon name={toolIconFor(item)} size={15} className="shrink-0" style={{ color: iconColor }} />}
-        label={item.title}
+        label={name}
+        meta={toolSummary(item)}
         expanded={open}
         onToggle={() => setOpen((v) => !v)}
         trailing={
           <CardStatus
             active={running}
             label={item.status}
-            spinnerLabel={`${item.title} running`}
+            spinnerLabel={`${name} running`}
             tone={item.status === "completed" ? "success" : item.status === "failed" ? "failure" : "neutral"}
           />
         }
@@ -271,7 +278,7 @@ const ThinkingBlock = memo(function ThinkingBlock({
       <CardHeader
         icon={<Icon name="brain" size={15} className="shrink-0 text-fg-muted" />}
         label="Reasoning"
-        meta={!open ? <span className="truncate text-[10px] text-fg-faint">({lines} lines)</span> : undefined}
+        meta={!open ? `(${lines} lines)` : undefined}
         expanded={open}
         ariaLabel={thinkingToggleLabel(open)}
         onToggle={() => setOpen((v) => !v)}
@@ -314,6 +321,7 @@ const CompactionCard = memo(function CompactionCard({
       <CardHeader
         icon={<Icon name="archive" size={15} className="shrink-0 text-fg-muted" />}
         label="Context compaction"
+        meta={compactionSummary(item)}
         expanded={open}
         ariaLabel={open ? "Collapse compaction" : "Expand compaction"}
         onToggle={() => setOpen((v) => !v)}
