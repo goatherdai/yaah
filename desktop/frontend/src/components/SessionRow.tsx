@@ -86,8 +86,15 @@ export const SessionRow = memo(function SessionRow({
       )}
       {!renaming && (
         <div
-          className={`flex shrink-0 items-center pr-1 transition-opacity ${
-            active || pinned ? "opacity-70" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+          className={`items-center transition-opacity ${
+            active || pinned
+              ? "flex shrink-0 pr-1 opacity-70"
+              : // Revealed controls (pin, rename, archive, delete) overlay the
+                // row instead of reserving a column: an invisible in-flow
+                // cluster left a ~84px gap after every session title. The
+                // selection backdrop keeps the title readout from showing
+                // through the icons while it is painted over.
+                "pointer-events-none absolute right-1 top-1/2 flex -translate-y-1/2 rounded-md bg-selection pr-0.5 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
           }`}
         >
           <button

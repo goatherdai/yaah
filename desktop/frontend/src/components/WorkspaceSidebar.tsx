@@ -110,7 +110,7 @@ export function WorkspaceSidebar() {
             {workspaces.map((workspace) => (
               <div
                 key={workspace.id}
-                className={`group flex items-center rounded-lg text-xs ${listRowClass(workspace.id === activeWorkspaceId, "bordered")}`}
+                className={`group relative flex items-center rounded-lg text-xs ${listRowClass(workspace.id === activeWorkspaceId, "bordered")}`}
               >
                 <button
                   className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-left"
@@ -126,8 +126,10 @@ export function WorkspaceSidebar() {
                   />
                   <span className="truncate font-medium">{workspace.name}</span>
                 </button>
+                {/* Revealed on hover, so it overlays the row rather than
+                    reserving a right-hand column the name can never use. */}
                 <button
-                  className="mr-1 rounded p-1 text-fg-faint opacity-0 transition-opacity hover:bg-rose-500/10 hover:text-status-danger group-hover:opacity-100 group-focus-within:opacity-100"
+                  className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 rounded bg-selection p-1 text-fg-faint opacity-0 transition-opacity hover:bg-rose-500/10 hover:text-status-danger group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
                   aria-label={`Remove workspace ${workspace.name}`}
                   onClick={() => void removeWorkspace(workspace)}
                 >
