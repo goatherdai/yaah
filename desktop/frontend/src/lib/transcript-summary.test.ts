@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AssistantItem, ConversationItem, ToolItem } from "./conversation/reducer";
-import {
-  assistantActivity,
-  cardDescriptor,
-  cardSummary,
-  compactionSummary,
-  toolLabel,
-} from "./transcript-summary";
+import { assistantActivity, cardDescriptor, cardSummary, compactionSummary, toolLabel } from "./transcript-summary";
 
 function tool(overrides: Partial<ToolItem> = {}): ToolItem {
   return {
@@ -163,7 +157,7 @@ describe("toolLabel", () => {
     expect(toolLabel(tool({ title: "bash: go test" }))).toBe("bash");
   });
 
-  it("falls back to \"tool\" when neither yields a name", () => {
+  it('falls back to "tool" when neither yields a name', () => {
     expect(toolLabel(tool({ title: "" }))).toBe("tool");
     expect(toolLabel(tool({ title: "   " }))).toBe("tool");
   });
@@ -246,9 +240,7 @@ describe("cardDescriptor: read results and ranges", () => {
 
 describe("cardDescriptor: additional tool rules", () => {
   it("ignores a trailing newline in a write content arg", () => {
-    const descriptor = cardDescriptor(
-      tool({ name: "write", rawInput: { filePath: "/repo/b.ts", content: "a\nb\n" } }),
-    );
+    const descriptor = cardDescriptor(tool({ name: "write", rawInput: { filePath: "/repo/b.ts", content: "a\nb\n" } }));
     expect(descriptor?.runningSummary).toBe("writing /repo/b.ts");
     expect(descriptor?.completedSummary).toBe("wrote /repo/b.ts · 2 lines");
   });
@@ -283,9 +275,9 @@ describe("cardDescriptor: additional tool rules", () => {
     expect(cardDescriptor(tool({ name: "delegate", rawInput: { role: "developer" } }))?.runningSummary).toBe(
       "delegating developer",
     );
-    expect(
-      cardDescriptor(tool({ name: "delegate", rawInput: { description: "fix the bug" } }))?.completedSummary,
-    ).toBe("delegated fix the bug");
+    expect(cardDescriptor(tool({ name: "delegate", rawInput: { description: "fix the bug" } }))?.completedSummary).toBe(
+      "delegated fix the bug",
+    );
   });
 
   it("runs tests without a package suffix when packages is absent", () => {
@@ -330,7 +322,19 @@ describe("cardDescriptor: missing args and fallbacks", () => {
   });
 
   it("returns undefined when a required arg is absent from an args object", () => {
-    for (const name of ["read", "write", "bash", "grep", "glob", "delete", "copy", "webfetch", "delegate", "skill", "mcp"]) {
+    for (const name of [
+      "read",
+      "write",
+      "bash",
+      "grep",
+      "glob",
+      "delete",
+      "copy",
+      "webfetch",
+      "delegate",
+      "skill",
+      "mcp",
+    ]) {
       const descriptor = cardDescriptor(tool({ name, rawInput: {} }));
       expect(descriptor?.runningSummary).toBeUndefined();
       expect(descriptor?.completedSummary).toBeUndefined();
@@ -338,9 +342,7 @@ describe("cardDescriptor: missing args and fallbacks", () => {
   });
 
   it("skips scalar values that look like raw JSON", () => {
-    const descriptor = cardDescriptor(
-      tool({ name: "mystery", rawInput: { payload: '{"a":1}', note: "ok" } }),
-    );
+    const descriptor = cardDescriptor(tool({ name: "mystery", rawInput: { payload: '{"a":1}', note: "ok" } }));
     expect(descriptor?.runningSummary).toBe("running mystery · note ok");
     expect(descriptor?.completedSummary).toBe("note ok");
     expect(JSON.stringify(descriptor)).not.toContain('{"a":1}');
@@ -372,9 +374,7 @@ describe("cardDescriptor: missing args and fallbacks", () => {
 
 describe("cardDescriptor: special title-driven rows", () => {
   it("parses a sub-agent role from the ACP title", () => {
-    const descriptor = cardDescriptor(
-      tool({ name: "sub-agent", title: "Sub-agent developer: implement it" }),
-    );
+    const descriptor = cardDescriptor(tool({ name: "sub-agent", title: "Sub-agent developer: implement it" }));
     expect(descriptor).toMatchObject({
       title: "sub-agent",
       activity: "Sub-agent developer",
@@ -385,9 +385,9 @@ describe("cardDescriptor: special title-driven rows", () => {
     const descriptor = cardDescriptor(tool({ name: "sub-agent", title: "sub-agent: review the diff" }));
     expect(descriptor?.runningSummary).toBe("review the diff");
     expect(descriptor?.completedSummary).toBe("review the diff");
-    expect(cardDescriptor(tool({ name: "sub-agent", title: "Sub-agent developer: implement it" }))?.runningSummary).toBe(
-      "Sub-agent developer: implement it",
-    );
+    expect(
+      cardDescriptor(tool({ name: "sub-agent", title: "Sub-agent developer: implement it" }))?.runningSummary,
+    ).toBe("Sub-agent developer: implement it");
   });
 
   it("uses the existing title fallback for escalation summaries", () => {

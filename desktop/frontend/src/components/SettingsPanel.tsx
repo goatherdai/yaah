@@ -208,7 +208,11 @@ export function SettingsPanel({
           </Surface>
 
           {(editor.error || editor.notice) && (
-            <Surface tone="panel" shade={40} className="shrink-0 space-y-1 border-b border-slate-800/80 px-5 py-2 text-[11px]">
+            <Surface
+              tone="panel"
+              shade={40}
+              className="shrink-0 space-y-1 border-b border-slate-800/80 px-5 py-2 text-[11px]"
+            >
               {editor.error && (
                 <div
                   role="alert"

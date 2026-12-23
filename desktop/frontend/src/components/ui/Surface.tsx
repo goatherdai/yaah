@@ -2,13 +2,7 @@ import type { HTMLAttributes } from "react";
 import { cn } from "./cn";
 
 export type SurfaceTone =
-  | "pane"
-  | "pane-header"
-  | "panel"
-  | "conversation"
-  | "conversation-surface"
-  | "conversation-inset"
-  | "selection";
+  "pane" | "pane-header" | "panel" | "conversation" | "conversation-surface" | "conversation-inset" | "selection";
 
 export type SurfaceShade = 40 | 45 | 50 | 55 | 60 | 65 | 75 | 80 | 95;
 

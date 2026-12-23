@@ -1,6 +1,11 @@
 import { memo, useState, type ReactNode } from "react";
 import type { ConversationItem } from "../lib/conversation/reducer";
-import { compactionStartExpandedAtLevel, thinkingModeAtLevel, toolStartExpandedAtLevel, type ZoomLevel } from "../lib/transcript-zoom";
+import {
+  compactionStartExpandedAtLevel,
+  thinkingModeAtLevel,
+  toolStartExpandedAtLevel,
+  type ZoomLevel,
+} from "../lib/transcript-zoom";
 import {
   compactionActive,
   itemActive,

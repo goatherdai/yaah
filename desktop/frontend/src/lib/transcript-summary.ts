@@ -169,8 +169,7 @@ function writeSummaries(args: Record<string, unknown> | undefined): SummaryPair 
   const path = pathArg(args);
   if (!path) return {};
   const content = arg(args, ["content"]);
-  const completed =
-    typeof content === "string" ? `wrote ${path} · ${lineCount(content)} lines` : `wrote ${path}`;
+  const completed = typeof content === "string" ? `wrote ${path} · ${lineCount(content)} lines` : `wrote ${path}`;
   return { running: `writing ${path}`, completed };
 }
 
@@ -228,11 +227,7 @@ function scalarPairs(args: Record<string, unknown> | undefined): string | undefi
  * fallbackSummary covers tools without their own rule: up to two scalar args
  * rendered `key value`, else the title's text after a leading "label:" prefix.
  */
-function fallbackSummary(
-  label: string,
-  title: string,
-  args: Record<string, unknown> | undefined,
-): string | undefined {
+function fallbackSummary(label: string, title: string, args: Record<string, unknown> | undefined): string | undefined {
   const pairs = scalarPairs(args);
   if (pairs) return pairs;
   const rest = stripLabel(title, label);

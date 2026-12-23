@@ -8,7 +8,11 @@ export interface SectionHeaderStyle {
   weight?: "normal" | "medium" | "semibold";
 }
 
-export function sectionHeaderClass({ tone = "faint", size = 10, weight = "semibold" }: SectionHeaderStyle = {}): string {
+export function sectionHeaderClass({
+  tone = "faint",
+  size = 10,
+  weight = "semibold",
+}: SectionHeaderStyle = {}): string {
   return cn(
     size === 9 ? "text-[9px]" : "text-[10px]",
     weight === "medium" ? "font-medium" : weight === "semibold" ? "font-semibold" : "",

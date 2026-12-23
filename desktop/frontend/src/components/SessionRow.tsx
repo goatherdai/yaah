@@ -48,9 +48,7 @@ export const SessionRow = memo(function SessionRow({
   };
 
   return (
-    <div
-      className={`group relative flex items-center rounded-lg text-xs ${listRowClass(active, "bordered")}`}
-    >
+    <div className={`group relative flex items-center rounded-lg text-xs ${listRowClass(active, "bordered")}`}>
       {renaming ? (
         <TextField.Root
           autoFocus

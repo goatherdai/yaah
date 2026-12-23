@@ -53,9 +53,7 @@ describe("toolIconFor", () => {
 
   it("ignores an empty or unknown name and falls back to the title", () => {
     expect(toolIconFor({ kind: "tool", name: "  ", title: "grep: TODO", toolKind: "execute" })).toBe("search");
-    expect(toolIconFor({ kind: "tool", name: "some_mcp_tool", title: "bash: ls", toolKind: "read" })).toBe(
-      "terminal",
-    );
+    expect(toolIconFor({ kind: "tool", name: "some_mcp_tool", title: "bash: ls", toolKind: "read" })).toBe("terminal");
   });
 
   it("prefers the title's tool name", () => {

@@ -118,10 +118,12 @@ export function themeCssVars(theme: ThemeInfo): Record<string, string> {
     "--color-canvas": surround,
     "--color-conversation": conversation,
     "--color-surround-pane": theme.surroundPaneHex || mixHex(surround, target, 0.05),
-    "--color-pane-header": theme.paneHeaderHex || mixHex(surround, "#000000", theme.appearance === "light" ? 0.06 : 0.5),
+    "--color-pane-header":
+      theme.paneHeaderHex || mixHex(surround, "#000000", theme.appearance === "light" ? 0.06 : 0.5),
     "--color-surround-panel": theme.surroundPanelHex || mixHex(surround, target, 0.1),
     "--color-conversation-surface": theme.conversationSurfaceHex || mixHex(conversation, target, 0.06),
-    "--color-conversation-inset": theme.conversationInsetHex || mixHex(conversation, "#000000", conversationIsLight ? 0.06 : 0.35),
+    "--color-conversation-inset":
+      theme.conversationInsetHex || mixHex(conversation, "#000000", conversationIsLight ? 0.06 : 0.35),
     "--color-selection": theme.selectionHex || mixHex(surround, accent, theme.appearance === "light" ? 0.14 : 0.35),
     "--color-conversation-fg": theme.conversationFgHex || (conversationIsLight ? lightFg : "#e2e8f0"),
     "--color-surround-fg": theme.surroundFgHex || (theme.appearance === "light" ? lightFg : "#e2e8f0"),

@@ -48,7 +48,12 @@ export function PanelHost() {
   if (!activePanel) return null;
 
   return (
-    <Surface as="aside" tone="pane" className="order-3 flex shrink-0 border-l border-slate-800/80" aria-label="Workspace tools">
+    <Surface
+      as="aside"
+      tone="pane"
+      className="order-3 flex shrink-0 border-l border-slate-800/80"
+      aria-label="Workspace tools"
+    >
       <div
         role="separator"
         aria-label="Resize panel"
