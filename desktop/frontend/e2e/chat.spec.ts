@@ -1308,16 +1308,18 @@ test("closing settings confirms before discarding unsaved changes", async ({ pag
   await dialog.getByLabel("Default model").selectOption("gpt-4o-mini");
   await expect(dialog.getByText("Unsaved changes")).toBeVisible();
 
-  page.once("dialog", async (confirmation) => {
-    expect(confirmation.message()).toContain("discard your unsaved configuration changes");
-    await confirmation.dismiss();
-  });
+  // The confirmation is in-app: a Wails webview has no window.confirm.
+  const discardPrompt = page.getByRole("alertdialog");
   await page.getByLabel("Close settings").click();
+  await expect(discardPrompt).toBeVisible();
+  await discardPrompt.getByRole("button", { name: "Keep editing" }).click();
+  await expect(discardPrompt).toHaveCount(0);
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel("Default model")).toHaveValue("gpt-4o-mini");
 
-  page.once("dialog", (confirmation) => confirmation.accept());
   await page.getByLabel("Close settings").click();
+  await discardPrompt.getByRole("button", { name: "Discard changes" }).click();
+  await expect(discardPrompt).toHaveCount(0);
   await expect(dialog).toHaveCount(0);
   await page.getByLabel("Open settings").click();
   await dialog.getByRole("button", { name: "Agents", exact: true }).click();
