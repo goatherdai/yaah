@@ -502,6 +502,118 @@ func TestLoad_Foregrounds(t *testing.T) {
 	})
 }
 
+// TestLoad_DesktopSurfaces pins the ten desktop surface/status keys added for
+// the themeable-desktop work: absent keeps the template (empty — the builtins
+// leave them empty so the desktop derives them), an override merges, and the
+// three failure states (null, malformed hex, empty string) are hard errors.
+// Unlike the two background keys they carry NO empty-string sentinel: empty
+// means "derive at the desktop layer" only when the key is OMITTED, so an
+// explicit "" is rejected exactly like heading/detail — a theme author omits
+// the key rather than setting "".
+func TestLoad_DesktopSurfaces(t *testing.T) {
+	// key → the Theme field it drives, as a func so the table stays readable.
+	fields := []struct {
+		key string
+		get func(Theme) string
+	}{
+		{"surround_pane", func(th Theme) string { return th.SurroundPane }},
+		{"pane_header", func(th Theme) string { return th.PaneHeader }},
+		{"surround_panel", func(th Theme) string { return th.SurroundPanel }},
+		{"conversation_surface", func(th Theme) string { return th.ConversationSurface }},
+		{"conversation_inset", func(th Theme) string { return th.ConversationInset }},
+		{"selection", func(th Theme) string { return th.Selection }},
+		{"status_success", func(th Theme) string { return th.StatusSuccess }},
+		{"status_danger", func(th Theme) string { return th.StatusDanger }},
+		{"status_info", func(th Theme) string { return th.StatusInfo }},
+		{"status_warning", func(th Theme) string { return th.StatusWarning }},
+	}
+
+	t.Run("builtins leave them empty (derive downstream)", func(t *testing.T) {
+		for name, th := range map[string]Theme{"dark": NewDarkTheme(), "light": NewLightTheme()} {
+			for _, f := range fields {
+				if got := f.get(th); got != "" {
+					t.Errorf("%s theme %s = %q, want empty (derive at the desktop layer)", name, f.key, got)
+				}
+			}
+		}
+	})
+
+	t.Run("absent keeps the template", func(t *testing.T) {
+		clearLoaderEnv(t)
+		th, err := Load(writeTheme(t, "heading: \"#ff0000\"\n"))
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		for _, f := range fields {
+			if got := f.get(th); got != "" {
+				t.Errorf("%s = %q, want empty (omitted key keeps the empty template)", f.key, got)
+			}
+		}
+	})
+
+	t.Run("override merges", func(t *testing.T) {
+		clearLoaderEnv(t)
+		th, err := Load(writeTheme(t, "surround_pane: \"#101010\"\nselection: \"#202020\"\nstatus_success: \"#30ff30\"\n"))
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if th.SurroundPane != "#101010" {
+			t.Errorf("surround_pane = %q, want #101010", th.SurroundPane)
+		}
+		if th.Selection != "#202020" {
+			t.Errorf("selection = %q, want #202020", th.Selection)
+		}
+		if th.StatusSuccess != "#30ff30" {
+			t.Errorf("status_success = %q, want #30ff30", th.StatusSuccess)
+		}
+		// Untouched keys stay empty.
+		if th.PaneHeader != "" || th.StatusDanger != "" {
+			t.Errorf("untouched keys changed: pane_header=%q status_danger=%q", th.PaneHeader, th.StatusDanger)
+		}
+	})
+
+	t.Run("null rejected with the quoting hint", func(t *testing.T) {
+		for _, f := range fields {
+			t.Run(f.key, func(t *testing.T) {
+				clearLoaderEnv(t)
+				_, err := Load(writeTheme(t, f.key+": #333333\n"))
+				if err == nil {
+					t.Fatalf("Load accepted a null %s", f.key)
+				}
+				if !strings.Contains(err.Error(), "quote the value") {
+					t.Errorf("error %q does not carry the quoting fix", err)
+				}
+			})
+		}
+	})
+
+	t.Run("malformed hex rejected", func(t *testing.T) {
+		for _, f := range fields {
+			t.Run(f.key, func(t *testing.T) {
+				clearLoaderEnv(t)
+				if _, err := Load(writeTheme(t, f.key+": \"#12345\"\n")); err == nil {
+					t.Fatalf("Load accepted malformed colour for %s", f.key)
+				}
+			})
+		}
+	})
+
+	t.Run("empty string rejected (no sentinel)", func(t *testing.T) {
+		for _, f := range fields {
+			t.Run(f.key, func(t *testing.T) {
+				clearLoaderEnv(t)
+				_, err := Load(writeTheme(t, f.key+": \"\"\n"))
+				if err == nil {
+					t.Fatalf("Load accepted the empty string for %s", f.key)
+				}
+				if !strings.Contains(err.Error(), "only a sentinel for surround_bg and conversation_bg") {
+					t.Errorf("error %q does not explain the sentinel rule", err)
+				}
+			})
+		}
+	})
+}
+
 // TestShippedThemeFilesLoad walks the theme files shipped in themes/ and runs
 // every one through the strict loader. A shipped file must never trip the
 // loader's hard errors — a typo'd hex, an unknown key, or a malformed document

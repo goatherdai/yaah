@@ -3,6 +3,7 @@ import { Button, TextField } from "@radix-ui/themes";
 import { ListFiles, ReadWorkspaceFile } from "../../bindings/desktopbridge";
 import { buildFileTree, filterFileTree, flattenFileTree } from "../lib/file-tree";
 import type { FileContent } from "../types/panels";
+import { listRowClass } from "./ui/ListRow";
 
 export function FilesPanel({ root }: { root: string }) {
   const [files, setFiles] = useState<string[]>([]);
@@ -97,9 +98,7 @@ export function FilesPanel({ root }: { root: string }) {
                 key={node.path}
                 title={node.path}
                 style={{ paddingLeft: `${8 + depth * 12}px` }}
-                className={`flex w-full items-center gap-1 truncate rounded py-1 pr-2 text-left font-mono text-[11px] ${
-                  isSelected ? "bg-selection text-surround-fg" : "text-fg-muted hover:bg-selection"
-                }`}
+                className={`flex w-full items-center gap-1 truncate rounded py-1 pr-2 text-left font-mono text-[11px] ${listRowClass(isSelected)}`}
                 onClick={() => (node.isDir ? toggleDir(node.path) : void openFile(node.path))}
               >
                 <span className="inline-block w-2 shrink-0 text-fg-faint">

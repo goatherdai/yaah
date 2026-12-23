@@ -49,3 +49,17 @@ md_hr: "#888888"
 #   developer: "#00ff88"
 # tool_colors:
 #   bash: "#00ff88"
+
+# Desktop surfaces
+surround_pane: "#2e3847"      # derived: surround_bg +5% toward white
+pane_header: "#12171f"        # derived: surround_bg +50% toward black
+surround_panel: "#394350"     # derived: surround_bg +10% toward white
+conversation_surface: "#242b34" # derived: conversation_bg +6% toward white
+conversation_inset: "#0e1319" # derived: conversation_bg +35% toward black
+selection: "#177781"          # derived: surround_bg +35% toward heading
+
+# Desktop status colours
+status_success: "#00ff88"     # inherited builtin developer/shell green
+status_danger: "#ff5555"      # existing error red
+status_info: "#607ca5"        # existing info_pane_border blue
+status_warning: "#cd9033"     # existing tasks_pane_border amber

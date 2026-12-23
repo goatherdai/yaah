@@ -108,3 +108,17 @@ role_colors:
   "reviewer": "#f6c177"
   "security_auditor": "#eb6f92"
   "tester": "#c4a7e7"
+
+# Desktop surfaces
+surround_pane: "#1f1d2e"         # surface: sidebar/rail background
+pane_header: "#26233a"           # overlay: chrome/header surface
+surround_panel: "#26233a"        # overlay: raised bars and cards
+conversation_surface: "#232034"  # input.background: composer input and autocomplete
+conversation_inset: "#1f1d2e"    # surface/textCodeBlock.background: code inset
+selection: "#403d52"             # highlight_med: selection highlight
+
+# Desktop status colours
+status_success: "#95b1ac"        # leaf: palette green
+status_danger: "#eb6f92"         # love (same as error)
+status_info: "#9ccfd8"           # foam: blue/info accent
+status_warning: "#f6c177"        # gold: yellow/amber

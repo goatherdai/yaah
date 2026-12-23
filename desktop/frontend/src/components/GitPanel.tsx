@@ -3,6 +3,8 @@ import { Button, TextArea } from "@radix-ui/themes";
 import { GitCommit, GitDiff, GitLog, GitStage, GitStatus, GitUnstage } from "../../bindings/desktopbridge";
 import type { GitFile, GitLogEntry, GitStatusResult } from "../types/panels";
 import { Icon } from "./Icon";
+import { listRowClass } from "./ui/ListRow";
+import { Surface } from "./ui/Surface";
 
 export function GitPanel({ cwd }: { cwd: string }) {
   const [status, setStatus] = useState<GitStatusResult | null>(null);
@@ -95,7 +97,7 @@ export function GitPanel({ cwd }: { cwd: string }) {
 
       {error && <p className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-status-danger">{error}</p>}
 
-      <div className="shrink-0 border-b border-slate-800/80 bg-app-panel/40 p-3">
+      <Surface tone="panel" shade={40} className="shrink-0 border-b border-slate-800/80 p-3">
         <TextArea
           size="1"
           className="resize-none"
@@ -108,7 +110,7 @@ export function GitPanel({ cwd }: { cwd: string }) {
         <Button size="1" className="mt-2 w-full" onClick={() => void commit()} disabled={!commitMessage.trim()}>
           Commit
         </Button>
-      </div>
+      </Surface>
 
       <div className="flex-1 space-y-5 overflow-y-auto p-3">
         <div>
@@ -120,7 +122,7 @@ export function GitPanel({ cwd }: { cwd: string }) {
               {(status?.files ?? []).map((file) => (
                 <div
                   key={file.path}
-                  className={`flex items-center gap-1 rounded-md border border-transparent transition-colors hover:bg-selection ${selectedPath === file.path ? "border-slate-700/60 bg-selection" : ""}`}
+                  className={`flex items-center gap-1 rounded-md ${listRowClass(selectedPath === file.path, "git")}`}
                 >
                   <button
                     className="min-w-0 flex-1 truncate px-1 py-1 text-left font-mono text-[11px] text-surround-fg"

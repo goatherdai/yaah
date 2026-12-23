@@ -2,10 +2,10 @@ import type { ThemeInfo } from "../types/theme";
 
 // The desktop's surface tokens mirror the TUI's two-surface model:
 // --color-canvas is the surround (window chrome), --color-conversation is the
-// chat pane, and --color-app-surface / --color-app-panel are surround-derived tints
-// that keep the subtle layering of the original dark palette. They are
-// applied to :root at startup so Tailwind's bg-* utilities and the body
-// background all resolve to the selected theme's colours.
+// chat pane, and --color-surround-pane / --color-surround-panel are
+// surround-derived tints that keep the subtle layering of the original dark
+// palette. They are applied to :root at startup so Tailwind's bg-* utilities
+// and the body background all resolve to the selected theme's colours.
 
 const FALLBACK_SURROUND = "#080d18";
 
@@ -24,6 +24,16 @@ export const fallbackTheme: ThemeInfo = {
   surroundFgHex: "#e2e8f0",
   secondaryHex: "#94a3b8",
   dimHex: "#64748b",
+  surroundPaneHex: "",
+  paneHeaderHex: "",
+  surroundPanelHex: "",
+  conversationSurfaceHex: "",
+  conversationInsetHex: "",
+  selectionHex: "",
+  statusSuccessHex: "",
+  statusDangerHex: "",
+  statusInfoHex: "",
+  statusWarningHex: "",
   user: "#0284c7",
   markdown: {
     headings: ["#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff", "#00ffff"],
@@ -107,20 +117,22 @@ export function themeCssVars(theme: ThemeInfo): Record<string, string> {
   return {
     "--color-canvas": surround,
     "--color-conversation": conversation,
-    "--color-app-surface": mixHex(surround, target, 0.05),
-    "--color-app-panel": mixHex(surround, target, 0.1),
-    "--color-pane-header": mixHex(surround, "#000000", theme.appearance === "light" ? 0.06 : 0.5),
-    "--color-conversation-surface": mixHex(conversation, target, 0.06),
-    "--color-conversation-inset": mixHex(conversation, "#000000", conversationIsLight ? 0.06 : 0.35),
-    "--color-selection": mixHex(surround, accent, theme.appearance === "light" ? 0.14 : 0.35),
+    "--color-surround-pane": theme.surroundPaneHex || mixHex(surround, target, 0.05),
+    "--color-pane-header":
+      theme.paneHeaderHex || mixHex(surround, "#000000", theme.appearance === "light" ? 0.06 : 0.5),
+    "--color-surround-panel": theme.surroundPanelHex || mixHex(surround, target, 0.1),
+    "--color-conversation-surface": theme.conversationSurfaceHex || mixHex(conversation, target, 0.06),
+    "--color-conversation-inset":
+      theme.conversationInsetHex || mixHex(conversation, "#000000", conversationIsLight ? 0.06 : 0.35),
+    "--color-selection": theme.selectionHex || mixHex(surround, accent, theme.appearance === "light" ? 0.14 : 0.35),
     "--color-conversation-fg": theme.conversationFgHex || (conversationIsLight ? lightFg : "#e2e8f0"),
     "--color-surround-fg": theme.surroundFgHex || (theme.appearance === "light" ? lightFg : "#e2e8f0"),
     "--color-fg-muted": theme.secondaryHex || (conversationIsLight ? lightMuted : "#94a3b8"),
     "--color-fg-faint": theme.dimHex || "#64748b",
-    "--color-status-success": conversationIsLight ? "#15803d" : "#6ee7b7",
-    "--color-status-danger": conversationIsLight ? "#be123c" : "#fda4af",
-    "--color-status-info": conversationIsLight ? "#0369a1" : "#38bdf8",
-    "--color-status-warning": conversationIsLight ? "#b45309" : "#fcd34d",
+    "--color-status-success": theme.statusSuccessHex || (conversationIsLight ? "#15803d" : "#6ee7b7"),
+    "--color-status-danger": theme.statusDangerHex || (conversationIsLight ? "#be123c" : "#fda4af"),
+    "--color-status-info": theme.statusInfoHex || (conversationIsLight ? "#0369a1" : "#38bdf8"),
+    "--color-status-warning": theme.statusWarningHex || (conversationIsLight ? "#b45309" : "#fcd34d"),
     "--md-heading-1": md.headings[0],
     "--md-heading-2": md.headings[1],
     "--md-heading-3": md.headings[2],

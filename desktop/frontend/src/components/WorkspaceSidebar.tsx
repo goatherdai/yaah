@@ -5,6 +5,10 @@ import { clampSidebarWidth } from "../lib/sidebar-layout";
 import { groupSessions, sessionDisplayName } from "../lib/session-meta";
 import { Icon } from "./Icon";
 import { SessionRow } from "./SessionRow";
+import { listRowClass } from "./ui/ListRow";
+import { RowActionButton, RowActions } from "./ui/RowActions";
+import { SectionHeader } from "./ui/SectionHeader";
+import { Surface } from "./ui/Surface";
 
 export function WorkspaceSidebar() {
   const {
@@ -66,27 +70,31 @@ export function WorkspaceSidebar() {
   };
 
   return (
-    <aside
-      className="order-1 flex shrink-0 flex-row border-r border-slate-800/80 bg-pane-header"
+    <Surface
+      as="aside"
+      tone="conversation"
+      className="order-1 flex shrink-0 flex-row border-r border-slate-800/80"
       style={{ width: `${sidebarWidth}px` }}
     >
       <div className="flex h-full min-w-0 flex-1 flex-col">
-        <header
+        <Surface
+          as="header"
+          tone="pane-header"
           data-testid="sidebar-header"
-          className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-800/70 bg-app-panel px-4"
+          className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-800/70 px-4"
         >
           <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-500/10 text-status-info shadow-sm shadow-sky-950/30">
             <Icon name="sparkles" size={20} />
           </div>
           <div>
-            <h1 className="text-[15px] font-semibold tracking-tight text-surround-fg">yaah</h1>
+            <h1 className="text-[15px] font-semibold tracking-tight text-surround-fg">yaah desktop</h1>
             <p className="text-[9px] font-medium uppercase tracking-[0.18em] text-fg-faint">Agent workspace</p>
           </div>
-        </header>
+        </Surface>
 
         <div className="shrink-0 p-3 pb-2">
-          <div className="-mx-3 mb-2 flex items-center justify-between bg-canvas px-3 py-1.5">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint">Workspaces</span>
+          <div className="-mx-3 mb-2 flex items-center justify-between bg-pane-header px-3 py-1.5">
+            <SectionHeader as="span">Workspaces</SectionHeader>
             <Tooltip content="Add workspace">
               <IconButton
                 size="1"
@@ -103,11 +111,7 @@ export function WorkspaceSidebar() {
             {workspaces.map((workspace) => (
               <div
                 key={workspace.id}
-                className={`group flex items-center rounded-lg border text-xs transition-colors ${
-                  workspace.id === activeWorkspaceId
-                    ? "border-slate-700/80 bg-selection text-surround-fg shadow-sm"
-                    : "border-transparent text-fg-muted hover:bg-selection hover:text-surround-fg"
-                }`}
+                className={`group relative flex items-center rounded-lg text-xs ${listRowClass(workspace.id === activeWorkspaceId, "bordered")}`}
               >
                 <button
                   className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-left"
@@ -123,13 +127,18 @@ export function WorkspaceSidebar() {
                   />
                   <span className="truncate font-medium">{workspace.name}</span>
                 </button>
-                <button
-                  className="mr-1 rounded p-1 text-fg-faint opacity-0 transition-opacity hover:bg-rose-500/10 hover:text-status-danger group-hover:opacity-100 group-focus-within:opacity-100"
-                  aria-label={`Remove workspace ${workspace.name}`}
-                  onClick={() => void removeWorkspace(workspace)}
-                >
-                  <Icon name="close" size={12} />
-                </button>
+                {/* Revealed on hover, and kept on show for the open workspace,
+                    through the same RowActions treatment a session row uses. */}
+                <RowActions shown={workspace.id === activeWorkspaceId}>
+                  <RowActionButton
+                    tone="danger"
+                    aria-label={`Remove workspace ${workspace.name}`}
+                    title="Remove workspace"
+                    onClick={() => void removeWorkspace(workspace)}
+                  >
+                    <Icon name="close" size={12} />
+                  </RowActionButton>
+                </RowActions>
               </div>
             ))}
           </div>
@@ -141,8 +150,8 @@ export function WorkspaceSidebar() {
               <p className="mb-3 truncate px-1 font-mono text-[10px] text-fg-faint" title={activeWorkspace.path}>
                 {activeWorkspace.path}
               </p>
-              <div className="-mx-3 mb-2 flex items-center justify-between bg-canvas px-3 py-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint">Sessions</span>
+              <div className="-mx-3 mb-2 flex items-center justify-between bg-pane-header px-3 py-1.5">
+                <SectionHeader as="span">Sessions</SectionHeader>
                 <Tooltip content="New session">
                   <IconButton
                     size="1"
@@ -171,18 +180,18 @@ export function WorkspaceSidebar() {
             <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3 pt-1">
               {grouped.pinned.length > 0 && (
                 <div>
-                  <div className="px-2 pb-1.5 pt-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-fg-faint">
+                  <SectionHeader size={9} className="px-2 pb-1.5 pt-1">
                     Pinned
-                  </div>
+                  </SectionHeader>
                   <div className="space-y-1">{grouped.pinned.map(renderRow)}</div>
                 </div>
               )}
               {grouped.active.map(renderRow)}
               {grouped.archived.length > 0 && (
                 <div className="pt-2">
-                  <div className="px-2 pb-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-fg-faint">
+                  <SectionHeader size={9} className="px-2 pb-1.5">
                     Archived
-                  </div>
+                  </SectionHeader>
                   <div className="space-y-1">{grouped.archived.map(renderRow)}</div>
                 </div>
               )}
@@ -222,6 +231,6 @@ export function WorkspaceSidebar() {
         className="w-1 shrink-0 cursor-col-resize bg-slate-900 transition-colors hover:bg-sky-500/60 focus-visible:bg-sky-500/60 focus-visible:outline-none"
         onMouseDown={startResize}
       />
-    </aside>
+    </Surface>
   );
 }

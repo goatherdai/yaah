@@ -2,6 +2,7 @@ import { Button, TextField } from "@radix-ui/themes";
 import { movePermission, newPermissionDraft, nextPermissionKey } from "../lib/config-editor";
 import type { ConfigEditorForm, PermissionDraft } from "../lib/config-editor";
 import { SELECT_CLASS } from "./SettingsControls";
+import { Card } from "./ui/Card";
 
 export interface SettingsPermissionsPageProps {
   disabled: boolean;
@@ -66,11 +67,11 @@ export function SettingsPermissionsPage({ disabled, form, changeForm }: Settings
       </div>
 
       {form.permissions.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-slate-800/80 p-3 text-fg-faint">
+        <Card as="p" dashed className="p-3 text-fg-faint">
           No permission rules configured.
-        </p>
+        </Card>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-800/80 bg-app-panel/60 p-3">
+        <Card className="overflow-x-auto p-3">
           <table className="w-full border-separate border-spacing-y-1 text-left text-xs">
             <caption className="sr-only">Permission rules in evaluation order</caption>
             <thead>
@@ -172,7 +173,7 @@ export function SettingsPermissionsPage({ disabled, form, changeForm }: Settings
               })}
             </tbody>
           </table>
-        </div>
+        </Card>
       )}
     </section>
   );

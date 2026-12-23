@@ -134,3 +134,17 @@ role_colors:
   golang-developer: "#72f1b8"
   golang-tester: "#2ee2fa"
   grump: "#848bbd"
+
+# Desktop surfaces
+surround_pane: "#241b2f"      # upstream sideBar.background
+pane_header: "#241b2f"        # upstream titleBar.activeBackground
+surround_panel: "#2a2139"     # upstream input/panel raised surface
+conversation_surface: "#2a2139" # upstream input.background
+conversation_inset: "#191722" # derived: conversation_bg +35% toward black
+selection: "#3f3849"          # upstream #ffffff20 selection over sideBar #241b2f
+
+# Desktop status colours
+status_success: "#72f1b8"     # upstream mint; existing connected
+status_danger: "#fe4450"      # upstream red; existing error
+status_info: "#36f9f6"        # upstream cyan; existing heading
+status_warning: "#fede5d"     # upstream yellow (warning)

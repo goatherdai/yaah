@@ -108,3 +108,17 @@ role_colors:
   "reviewer": "#e5c07b"
   "security_auditor": "#e06c75"
   "tester": "#c678dd"
+
+# Desktop surfaces
+surround_pane: "#21252b"          # tool-panel/tree-view background (level 3)
+pane_header: "#282c34"            # panel-heading background (level 2)
+surround_panel: "#353b45"         # raised button background (level 1)
+conversation_surface: "#2d323c"   # current-line hsla(220,100%,80%,.04) over bg
+conversation_inset: "#1a1d22"     # derived: conversation_bg 35% toward black
+selection: "#3e4451"              # editor syntax selection
+
+# Desktop status colours
+status_success: "#98c379"         # green, same as connected
+status_danger: "#e06c75"          # red, same as error
+status_info: "#61afef"            # One Dark blue
+status_warning: "#e5c07b"         # warning yellow/amber

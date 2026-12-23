@@ -108,3 +108,17 @@ role_colors:
   "reviewer": "#ea9d34"
   "security_auditor": "#b4637a"
   "tester": "#907aa9"
+
+# Desktop surfaces
+surround_pane: "#faf4ed"      # palette base (sideBar.background)
+pane_header: "#f2e9e1"        # palette overlay (peekViewTitle.background)
+surround_panel: "#fffaf3"     # palette surface (panel.background)
+conversation_surface: "#fffaf3" # palette surface (editorWidget.background)
+conversation_inset: "#f2e9e1" # palette overlay (terminal.ansiBlack)
+selection: "#dfdad9"          # palette highlight_med (selection/highlight)
+
+# Desktop status colours
+status_success: "#286986"     # existing connected (palette pine green)
+status_danger: "#b4637a"      # palette love; existing error
+status_info: "#56949f"        # palette foam (info blue)
+status_warning: "#ea9d34"     # palette gold (warning)

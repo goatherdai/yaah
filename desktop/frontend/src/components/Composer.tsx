@@ -11,6 +11,9 @@ import { promptPlaceholder, sendAction, type SendAction } from "../lib/composer"
 import { useActions, useConversation, useDraft, useWorkbench } from "../state/workbench";
 import { ContextRing } from "./ContextRing";
 import { Icon } from "./Icon";
+import { Card } from "./ui/Card";
+import { listRowHoverClass } from "./ui/ListRow";
+import { Surface } from "./ui/Surface";
 
 export function Composer() {
   const { conversation, busy } = useConversation();
@@ -91,14 +94,18 @@ export function Composer() {
   };
 
   return (
-    <div className="shrink-0 bg-app-surface/80 px-4 py-3">
+    <Surface tone="conversation" className="shrink-0 px-4 py-3">
       <div className="relative mx-auto w-full max-w-4xl">
         {suggestions.length > 0 && (
-          <div
+          <Card
+            tone="conversation-surface"
+            shade={95}
+            radius="xl"
+            border="slate-700/90"
             id="command-suggestions"
             role="listbox"
             aria-label="Command suggestions"
-            className="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-72 overflow-y-auto rounded-xl border border-slate-700/90 bg-conversation-surface/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur"
+            className="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-72 overflow-y-auto p-1.5 shadow-2xl shadow-black/40 backdrop-blur"
           >
             {suggestions.map((command, index) => (
               <button
@@ -108,7 +115,9 @@ export function Composer() {
                 role="option"
                 aria-selected={index === activeIndex}
                 className={`flex w-full items-baseline gap-3 rounded-lg px-3 py-2 text-left text-xs transition-colors ${
-                  index === activeIndex ? "bg-sky-500/15 text-conversation-fg" : "text-fg-muted hover:bg-selection/80"
+                  index === activeIndex
+                    ? "bg-sky-500/15 text-conversation-fg"
+                    : `text-fg-muted ${listRowHoverClass(80)}`
                 }`}
                 onMouseEnter={() => setActive(index)}
                 onMouseDown={(event) => event.preventDefault()}
@@ -123,11 +132,15 @@ export function Composer() {
                 )}
               </button>
             ))}
-          </div>
+          </Card>
         )}
-        <div
+        <Card
+          tone="conversation-surface"
+          shade={75}
+          radius="xl"
+          border="slate-700/80"
           data-testid="composer"
-          className="relative w-full overflow-hidden rounded-xl border border-slate-700/80 bg-conversation-surface/75 shadow-lg shadow-black/10 transition-colors focus-within:border-sky-500/70 focus-within:ring-2 focus-within:ring-sky-500/10"
+          className="relative w-full overflow-hidden shadow-lg shadow-black/10 transition-colors focus-within:border-sky-500/70 focus-within:ring-2 focus-within:ring-sky-500/10"
         >
           {/* Context usage sits in the prompt's top-right corner; the
               textarea's right padding keeps typed text clear of it. */}
@@ -196,9 +209,9 @@ export function Composer() {
             disabled={!hasSession}
           />
           <ComposerPromptBar action={action} onPrimary={primary} onStop={() => void cancel()} />
-        </div>
+        </Card>
       </div>
-    </div>
+    </Surface>
   );
 }
 

@@ -1,13 +1,29 @@
 import { memo, useState, type ReactNode } from "react";
 import type { ConversationItem } from "../lib/conversation/reducer";
-import { thinkingModeAtLevel, toolStartExpandedAtLevel, type ZoomLevel } from "../lib/transcript-zoom";
-import { thinkingActive, thinkingExpandedAtLevel, thinkingToggleLabel } from "../lib/transcript-activity";
-import { toolIconFor, toolNameOf } from "../lib/tool-icons";
+import {
+  compactionStartExpandedAtLevel,
+  thinkingModeAtLevel,
+  toolStartExpandedAtLevel,
+  type ZoomLevel,
+} from "../lib/transcript-zoom";
+import {
+  compactionActive,
+  itemActive,
+  thinkingExpandedAtLevel,
+  thinkingToggleLabel,
+  toolActive,
+} from "../lib/transcript-activity";
+import { toolIconFor } from "../lib/tool-icons";
+import { assistantActivity, cardDescriptor, cardSummary, toolLabel } from "../lib/transcript-summary";
 import { toolColor, userBubbleColors } from "../lib/theme";
 import { useThemeInfo } from "../state/theme";
 import { DiffView } from "./DiffView";
 import { Markdown } from "./Markdown";
 import { Icon } from "./Icon";
+import { Card as SurfaceCard } from "./ui/Card";
+import { listRowHoverClass } from "./ui/ListRow";
+import { SectionHeader } from "./ui/SectionHeader";
+import { Surface } from "./ui/Surface";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -27,16 +43,24 @@ function ToolContentBlock({ block }: { block: unknown }) {
     const inner = block.content;
     if (isRecord(inner) && inner.type === "text" && typeof inner.text === "string") {
       return (
-        <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-conversation-inset p-2 font-mono text-[11px] text-fg-muted">
+        <Surface
+          as="pre"
+          tone="conversation-inset"
+          className="max-h-64 overflow-auto whitespace-pre-wrap rounded p-2 font-mono text-[11px] text-fg-muted"
+        >
           {inner.text}
-        </pre>
+        </Surface>
       );
     }
   }
   return (
-    <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-conversation-inset p-2 font-mono text-[11px] text-fg-muted">
+    <Surface
+      as="pre"
+      tone="conversation-inset"
+      className="max-h-64 overflow-auto whitespace-pre-wrap rounded p-2 font-mono text-[11px] text-fg-muted"
+    >
       {JSON.stringify(block, null, 2)}
-    </pre>
+    </Surface>
   );
 }
 
@@ -58,24 +82,15 @@ export function ActivitySpinner({ label = "working" }: { label?: string }) {
 }
 
 // Shared transcript-card primitives. Tool rows, thinking blocks, and
-// compaction cards build on these so a card-surface, header, or badge
+// compaction cards build on these so a card-surface, header, or status
 // tweak lands once instead of drifting between three near-copies.
 
-type BadgeTone = "success" | "failure" | "neutral";
+type StatusTone = "success" | "failure" | "neutral";
 
-const BADGE_TONE_CLASSES: Record<BadgeTone, string> = {
-  success: "bg-emerald-500/10 text-status-success",
-  failure: "bg-rose-500/10 text-status-danger",
-  neutral: "bg-conversation-inset text-fg-muted",
-};
-
-function StatusBadge({ tone, children }: { tone: BadgeTone; children: ReactNode }) {
-  return (
-    <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${BADGE_TONE_CLASSES[tone]}`}>{children}</span>
-  );
-}
-
-// The spinner-plus-status cluster every card header carries on its right.
+// The status cluster every card header carries on its right: a spinner alone
+// while a row runs, then a tone glyph (green check / red x-circle) once the
+// row settles. No text pill — the glyph is the state, with an accessible
+// name on the wrapper.
 function CardStatus({
   active,
   label,
@@ -85,27 +100,44 @@ function CardStatus({
   active: boolean;
   label: string;
   spinnerLabel?: string;
-  tone: BadgeTone;
+  tone: StatusTone;
 }) {
-  return (
-    <span className="flex shrink-0 items-center gap-2">
-      {active && <ActivitySpinner label={spinnerLabel ?? label} />}
-      <StatusBadge tone={tone}>{label}</StatusBadge>
-    </span>
-  );
+  if (active) {
+    return <ActivitySpinner label={spinnerLabel ?? label} />;
+  }
+  if (tone === "success") {
+    return (
+      <span className="flex shrink-0 items-center text-status-success" role="img" aria-label={label} title={label}>
+        <Icon name="check-circle" size={14} />
+      </span>
+    );
+  }
+  if (tone === "failure") {
+    return (
+      <span className="flex shrink-0 items-center text-status-danger" role="img" aria-label={label} title={label}>
+        <Icon name="x-circle" size={14} />
+      </span>
+    );
+  }
+  return null;
 }
 
-// The shared collapsible card surface and header. Compaction and assistant
-// cards keep their own (non-collapsible) chrome but reuse StatusBadge /
-// CardStatus below.
+// The shared collapsible card surface and header. The assistant card keeps
+// its own (non-collapsible) chrome. CardHeader is the single owner of the dim
+// meta styling: callers pass plain text, and the meta truncates before the
+// label does when the row is narrow.
 function Card({ children, className = "", testId }: { children: ReactNode; className?: string; testId?: string }) {
   return (
-    <div
+    <SurfaceCard
+      tone="conversation-surface"
+      shade={55}
+      radius="xl"
+      border="slate-800/90"
       data-testid={testId}
-      className={`overflow-hidden rounded-xl border border-slate-800/90 bg-conversation-surface/55 text-sm shadow-sm ${className}`}
+      className={`overflow-hidden text-sm shadow-sm ${className}`}
     >
       {children}
-    </div>
+    </SurfaceCard>
   );
 }
 
@@ -132,12 +164,14 @@ function CardHeader({
       aria-expanded={expanded}
       aria-label={ariaLabel}
       onClick={onToggle}
-      className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-selection/40"
+      className={`flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors ${listRowHoverClass(40)}`}
     >
       <span className="flex min-w-0 items-center gap-2.5">
         {icon}
-        <span className="truncate font-mono text-xs text-conversation-fg">{label}</span>
-        {meta}
+        <span className="shrink-0 font-mono text-xs text-conversation-fg">{label}</span>
+        {meta !== undefined && meta !== null && meta !== "" && (
+          <span className="min-w-0 truncate text-[10px] text-fg-faint">{meta}</span>
+        )}
       </span>
       <span className="flex shrink-0 items-center gap-2">
         {trailing}
@@ -158,30 +192,36 @@ function CardBody({ children, className = "", testId }: { children: ReactNode; c
 const ToolCard = memo(function ToolCard({
   item,
   startExpanded,
+  streaming,
+  isLast,
 }: {
   item: Extract<ConversationItem, { kind: "tool" }>;
   startExpanded: boolean;
+  streaming: boolean;
+  isLast: boolean;
 }) {
   const [open, setOpen] = useState(startExpanded);
   const theme = useThemeInfo();
-  const iconColor = toolColor(toolNameOf(item.title), theme);
+  const name = cardDescriptor(item)?.title ?? toolLabel(item);
+  const active = itemActive(item, streaming, isLast);
+  const iconColor = toolColor(name, theme);
   const locations = item.locations.filter(
     (loc): loc is { path: string; line?: number } => isRecord(loc) && typeof loc.path === "string",
   );
-  const running = item.status !== "completed" && item.status !== "failed";
   return (
     <Card>
       <CardHeader
         icon={<Icon name={toolIconFor(item)} size={15} className="shrink-0" style={{ color: iconColor }} />}
-        label={item.title}
+        label={name}
+        meta={cardSummary(item, toolActive(item.status))}
         expanded={open}
         onToggle={() => setOpen((v) => !v)}
         trailing={
           <CardStatus
-            active={running}
+            active={active}
             label={item.status}
-            spinnerLabel={`${item.title} running`}
-            tone={item.status === "completed" ? "success" : "neutral"}
+            spinnerLabel={`${name} running`}
+            tone={item.status === "completed" ? "success" : item.status === "failed" ? "failure" : "neutral"}
           />
         }
       />
@@ -203,9 +243,13 @@ const ToolCard = memo(function ToolCard({
             <>
               <div>
                 <div className="mb-1 text-[10px] uppercase tracking-wide text-fg-faint">Input</div>
-                <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-conversation-inset p-2 font-mono text-[11px] text-fg-muted">
+                <Surface
+                  as="pre"
+                  tone="conversation-inset"
+                  className="max-h-64 overflow-auto whitespace-pre-wrap rounded p-2 font-mono text-[11px] text-fg-muted"
+                >
                   {JSON.stringify(item.rawInput, null, 2)}
-                </pre>
+                </Surface>
               </div>
               <p className="text-[10px] text-fg-faint">Tool output is not included when replaying a saved session.</p>
             </>
@@ -242,22 +286,22 @@ const ThinkingBlock = memo(function ThinkingBlock({
   isLast: boolean;
 }) {
   const [open, setOpen] = useState(() => thinkingExpandedAtLevel(level));
-  const active = thinkingActive(item, streaming, isLast);
+  const active = assistantActivity(item, streaming, isLast) === "Reasoning";
   const lines = item.thinking.split(/\n/).length;
   return (
     <Card testId="thinking-block">
       <CardHeader
         icon={<Icon name="brain" size={15} className="shrink-0 text-fg-muted" />}
-        label="Thinking"
-        meta={!open ? <span className="truncate text-[10px] text-fg-faint">({lines} lines)</span> : undefined}
+        label="Reasoning"
+        meta={!open ? `(${lines} lines)` : undefined}
         expanded={open}
         ariaLabel={thinkingToggleLabel(open)}
         onToggle={() => setOpen((v) => !v)}
         trailing={
           <CardStatus
             active={active}
-            label={active ? "thinking" : "completed"}
-            spinnerLabel="Thinking"
+            label={active ? "reasoning" : "completed"}
+            spinnerLabel="Reasoning"
             tone={active ? "neutral" : "success"}
           />
         }
@@ -265,6 +309,56 @@ const ThinkingBlock = memo(function ThinkingBlock({
       {open && (
         <CardBody testId="thinking-body">
           <Markdown text={item.thinking} compact />
+        </CardBody>
+      )}
+    </Card>
+  );
+});
+
+/**
+ * One compaction card: a clickable header with an archive glyph, the label,
+ * and the same completion badge a tool row uses; the body holds the summary
+ * (the compressed earlier conversation) and any error. Collapsible like a
+ * tool or thinking row: the zoom rung sets the opened default (opened at
+ * Full), and a click overrides it within that rung.
+ */
+const CompactionCard = memo(function CompactionCard({
+  item,
+  startExpanded,
+  streaming,
+  isLast,
+}: {
+  item: Extract<ConversationItem, { kind: "compaction" }>;
+  startExpanded: boolean;
+  streaming: boolean;
+  isLast: boolean;
+}) {
+  const [open, setOpen] = useState(startExpanded);
+  const active = itemActive(item, streaming, isLast);
+  return (
+    <Card>
+      <CardHeader
+        icon={<Icon name="archive" size={15} className="shrink-0 text-fg-muted" />}
+        label={cardDescriptor(item)?.title ?? "Context compaction"}
+        meta={cardSummary(item, compactionActive(item.status))}
+        expanded={open}
+        ariaLabel={open ? "Collapse compaction" : "Expand compaction"}
+        onToggle={() => setOpen((v) => !v)}
+        trailing={
+          <CardStatus
+            active={active}
+            label={item.status}
+            spinnerLabel="Compacting"
+            tone={item.status === "completed" ? "success" : item.status === "failed" ? "failure" : "neutral"}
+          />
+        }
+      />
+      {open && (
+        <CardBody className="space-y-2">
+          {item.error && <div className="text-status-danger">{item.error}</div>}
+          {item.summary.map((text, i) => (
+            <Markdown key={i} text={text} />
+          ))}
         </CardBody>
       )}
     </Card>
@@ -316,19 +410,22 @@ export const TranscriptItem = memo(function TranscriptItem({
             />
           )}
           {item.text && (
-            <div
+            <SurfaceCard
+              tone="conversation-surface"
+              shade={65}
+              radius="xl"
               data-testid="assistant-card"
-              className="max-w-full rounded-xl border border-slate-800/80 bg-conversation-surface/65 px-4 py-3 text-[13px] leading-6 text-conversation-fg shadow-sm"
+              className="max-w-full px-4 py-3 text-[13px] leading-6 text-conversation-fg shadow-sm"
             >
-              <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint">
+              <SectionHeader className="mb-2 flex items-center gap-2">
                 <span className="flex h-5 w-5 items-center justify-center rounded-md bg-sky-500/10 text-status-info">
                   <Icon name="sparkles" size={13} />
                 </span>
                 yaah
-                {streaming && isLast && <ActivitySpinner label="Responding" />}
-              </div>
+                {itemActive(item, streaming, isLast) && <ActivitySpinner label="Responding" />}
+              </SectionHeader>
               <Markdown text={item.text} />
-            </div>
+            </SurfaceCard>
           )}
         </>
       );
@@ -336,31 +433,26 @@ export const TranscriptItem = memo(function TranscriptItem({
       // The level-suffixed key repaints a card on a zoom step: the ladder
       // sets the opened default, while a click still overrides it within a
       // level (the TUI's unfold-at-any-rung rule).
-      return <ToolCard key={`${item.id}:L${level}`} item={item} startExpanded={toolStartExpandedAtLevel(level)} />;
-    case "compaction":
       return (
-        <div className="rounded-xl border border-slate-800/80 bg-conversation-surface/45 px-3.5 py-3 text-xs leading-6 text-conversation-fg shadow-sm">
-          <div className="mb-1.5 flex items-center justify-between gap-3">
-            <span className="flex min-w-0 items-center gap-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-fg-faint">
-              <Icon name="sparkles" size={13} className="shrink-0 text-fg-faint" />
-              Context compaction
-            </span>
-            <CardStatus
-              active={item.status !== "completed" && item.status !== "failed"}
-              label={item.status}
-              spinnerLabel="Compacting"
-              tone={item.status === "completed" ? "success" : item.status === "failed" ? "failure" : "neutral"}
-            />
-          </div>
-          {item.error && <div className="text-status-danger">{item.error}</div>}
-          {item.summary.length > 0 && (
-            <div className="space-y-2">
-              {item.summary.map((text, i) => (
-                <Markdown key={i} text={text} />
-              ))}
-            </div>
-          )}
-        </div>
+        <ToolCard
+          key={`${item.id}:L${level}`}
+          item={item}
+          startExpanded={toolStartExpandedAtLevel(level)}
+          streaming={streaming}
+          isLast={isLast}
+        />
+      );
+    case "compaction":
+      // The level-suffixed key repaints a card on a zoom step, matching the
+      // tool and thinking cards: the ladder sets the opened default.
+      return (
+        <CompactionCard
+          key={`${item.id}:L${level}`}
+          item={item}
+          startExpanded={compactionStartExpandedAtLevel(level)}
+          streaming={streaming}
+          isLast={isLast}
+        />
       );
     case "notice":
       return <p className="max-w-[82%] text-[11px] leading-5 text-fg-faint">{item.text}</p>;

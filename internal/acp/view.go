@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 	"sync"
@@ -284,13 +285,20 @@ func (v *View) SendTo(sessionID string, send updateSender, evt agent.Event) {
 			Kind:          toolKind(e.Name),
 			Status:        StatusInProgress,
 		}
-		// tool_call requires a title; the abbreviated args hint makes
-		// rows distinguishable before any result content exists.
-		if hint := compactHint(e.Args); hint != "" {
-			call.Title = e.Name + ": " + hint
-		} else {
-			call.Title = e.Name
+		// The full arguments ride along as rawInput when they are valid
+		// JSON (mirroring the session/load replay path in
+		// session_lifecycle.go); invalid args leave rawInput unset. The
+		// title is a short per-tool label derived from recognised
+		// arguments, never a raw JSON dump — the ACP ecosystem contract
+		// keeps input out of title.
+		raw := e.RawArgs
+		if raw == "" {
+			raw = e.Args
 		}
+		if json.Valid([]byte(raw)) {
+			call.RawInput = json.RawMessage(raw)
+		}
+		call.Title = toolTitle(e.Name, raw)
 		// Jump-to-file location for file-modifying calls, available
 		// while the tool is still running.
 		if isEditClassTool(e.Name) {

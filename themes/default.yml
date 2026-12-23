@@ -54,3 +54,18 @@ md_hr: "#888888"
 #   developer: "#00ff88"
 # tool_colors:
 #   bash: "#00ff88"
+
+# Desktop surfaces
+surround_pane: "#313131"      # derived: surround_bg +5% toward white
+pane_header: "#131313"        # derived: surround_bg +50% toward black
+surround_panel: "#3c3c3c"     # derived: surround_bg +10% toward white
+conversation_surface: "#0f0f0f" # derived: conversation_bg +6% toward white
+conversation_inset: "#000000" # derived: conversation_bg +35% toward black
+selection: "#197272"          # derived: surround_bg +35% toward heading
+
+# Desktop status colours — match the desktop's builtin fallback so `default`
+# and `dark` agree (NewDarkTheme leaves these empty and the frontend derives them)
+status_success: "#6ee7b7"     # pastel green (desktop fallback)
+status_danger: "#fda4af"      # pastel red (desktop fallback)
+status_info: "#38bdf8"        # pastel blue (desktop fallback)
+status_warning: "#fcd34d"     # pastel amber (desktop fallback)

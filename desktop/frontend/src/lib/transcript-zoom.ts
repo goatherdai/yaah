@@ -9,7 +9,7 @@ import type { ConversationItem } from "./conversation/reducer";
 //   1 Summary + one-line tool rows, a one-line thinking stub, plans,
 //              compaction cards, and notice lines (the default)
 //   2 Detail  + full thinking bodies
-//   3 Full    + tool cards opened (arguments and results expanded)
+//   3 Full    + tool cards and compaction summaries opened
 //
 // A tool card stays click-expandable at every rung (the TUI's ctrl+r
 // unfolds a single block at any level): the ladder sets the default, never
@@ -109,5 +109,11 @@ export function thinkingModeAtLevel(level: ZoomLevel): "hidden" | "stub" | "full
 // toolStartExpandedAtLevel is a tool card's opened default: collapsed to
 // its one-line row below Full, arguments and content expanded at Full.
 export function toolStartExpandedAtLevel(level: ZoomLevel): boolean {
+  return level >= 3;
+}
+
+// compactionStartExpandedAtLevel is a compaction card's opened default:
+// collapsed to its one-line row below Full, summary expanded at Full.
+export function compactionStartExpandedAtLevel(level: ZoomLevel): boolean {
   return level >= 3;
 }

@@ -51,11 +51,21 @@ func TestLoadThemeInfoResolvesConfiguredTheme(t *testing.T) {
 		"heading: \"#c4a7e7\"\n"+
 			"surround_bg: \"#1f1d2e\"\n"+
 			"conversation_bg: \"#191724\"\n"+
+			"surround_pane: \"#101010\"\n"+
+			"pane_header: \"#202020\"\n"+
+			"surround_panel: \"#303030\"\n"+
+			"conversation_surface: \"#404040\"\n"+
+			"conversation_inset: \"#505050\"\n"+
+			"selection: \"#606060\"\n"+
 			"user: \"#ebbcba\"\n"+
 			"conversation_fg: \"#e0def4\"\n"+
 			"surround_fg: \"#e0def4\"\n"+
 			"secondary: \"#908caa\"\n"+
 			"dim: \"#6e6a86\"\n"+
+			"status_success: \"#30ff30\"\n"+
+			"status_danger: \"#ff3030\"\n"+
+			"status_info: \"#3030ff\"\n"+
+			"status_warning: \"#ffff30\"\n"+
 			"md_heading:\n"+
 			"  - \"#ebbcba\"\n  - \"#f6c177\"\n  - \"#f6c177\"\n  - \"#31748f\"\n  - \"#9ccfd8\"\n  - \"#c4a7e7\"\n"+
 			"md_link: \"#9ccfd8\"\n"+
@@ -93,6 +103,24 @@ func TestLoadThemeInfoResolvesConfiguredTheme(t *testing.T) {
 	if info.ConversationBgHex != "#191724" {
 		t.Errorf("ConversationBgHex = %q, want #191724", info.ConversationBgHex)
 	}
+	if info.SurroundPaneHex != "#101010" {
+		t.Errorf("SurroundPaneHex = %q, want #101010", info.SurroundPaneHex)
+	}
+	if info.PaneHeaderHex != "#202020" {
+		t.Errorf("PaneHeaderHex = %q, want #202020", info.PaneHeaderHex)
+	}
+	if info.SurroundPanelHex != "#303030" {
+		t.Errorf("SurroundPanelHex = %q, want #303030", info.SurroundPanelHex)
+	}
+	if info.ConversationSurfaceHex != "#404040" {
+		t.Errorf("ConversationSurfaceHex = %q, want #404040", info.ConversationSurfaceHex)
+	}
+	if info.ConversationInsetHex != "#505050" {
+		t.Errorf("ConversationInsetHex = %q, want #505050", info.ConversationInsetHex)
+	}
+	if info.SelectionHex != "#606060" {
+		t.Errorf("SelectionHex = %q, want #606060", info.SelectionHex)
+	}
 	if info.Markdown.Link != "#9ccfd8" {
 		t.Errorf("Markdown.Link = %q, want #9ccfd8", info.Markdown.Link)
 	}
@@ -122,5 +150,17 @@ func TestLoadThemeInfoResolvesConfiguredTheme(t *testing.T) {
 	}
 	if info.DimHex != "#6e6a86" {
 		t.Errorf("DimHex = %q, want #6e6a86", info.DimHex)
+	}
+	if info.StatusSuccessHex != "#30ff30" {
+		t.Errorf("StatusSuccessHex = %q, want #30ff30", info.StatusSuccessHex)
+	}
+	if info.StatusDangerHex != "#ff3030" {
+		t.Errorf("StatusDangerHex = %q, want #ff3030", info.StatusDangerHex)
+	}
+	if info.StatusInfoHex != "#3030ff" {
+		t.Errorf("StatusInfoHex = %q, want #3030ff", info.StatusInfoHex)
+	}
+	if info.StatusWarningHex != "#ffff30" {
+		t.Errorf("StatusWarningHex = %q, want #ffff30", info.StatusWarningHex)
 	}
 }

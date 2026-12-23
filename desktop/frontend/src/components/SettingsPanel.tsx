@@ -7,6 +7,8 @@ import type { WorkspaceInfo } from "../types/workspace";
 import { ConfigEditor } from "./ConfigEditor";
 import { SettingsPermissionsPage } from "./SettingsPermissionsPage";
 import { SettingsProvidersPage } from "./SettingsProvidersPage";
+import { Card } from "./ui/Card";
+import { hoverSurfaceClass, Surface } from "./ui/Surface";
 
 const SHORTCUTS = [
   { keys: ":", action: "Show command typeahead" },
@@ -70,7 +72,7 @@ export function SettingsPanel({
           {workspaces.length === 0 ? (
             <p className="text-fg-faint">No workspaces registered.</p>
           ) : (
-            <ul className="space-y-1 rounded-lg border border-slate-800/80 bg-app-panel/60 p-2">
+            <Card as="ul" className="space-y-1 p-2">
               {workspaces.map((ws) => (
                 <li key={ws.id} className="flex items-baseline gap-2">
                   <span className="font-medium text-surround-fg">{ws.name}</span>
@@ -82,7 +84,7 @@ export function SettingsPanel({
                   </span>
                 </li>
               ))}
-            </ul>
+            </Card>
           )}
         </section>
       );
@@ -159,7 +161,7 @@ export function SettingsPanel({
             void editor.save();
           }}
         >
-          <header className="shrink-0 border-b border-slate-800/80 bg-app-surface/65 px-5 py-4">
+          <Surface as="header" tone="panel" shade={65} className="shrink-0 border-b border-slate-800/80 px-5 py-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <Dialog.Title className="text-sm font-semibold text-surround-fg">Settings</Dialog.Title>
@@ -203,10 +205,14 @@ export function SettingsPanel({
                 </Button>
               </div>
             </div>
-          </header>
+          </Surface>
 
           {(editor.error || editor.notice) && (
-            <div className="shrink-0 space-y-1 border-b border-slate-800/80 bg-app-surface/40 px-5 py-2 text-[11px]">
+            <Surface
+              tone="panel"
+              shade={40}
+              className="shrink-0 space-y-1 border-b border-slate-800/80 px-5 py-2 text-[11px]"
+            >
               {editor.error && (
                 <div
                   role="alert"
@@ -225,7 +231,7 @@ export function SettingsPanel({
                   {editor.notice}
                 </p>
               )}
-            </div>
+            </Surface>
           )}
 
           <div className="flex min-h-0 flex-1">
@@ -240,7 +246,7 @@ export function SettingsPanel({
                     className={`w-full rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
                       page === item.page
                         ? "bg-sky-500/15 text-status-info"
-                        : "text-fg-muted hover:bg-conversation-inset hover:text-surround-fg"
+                        : `text-fg-muted ${hoverSurfaceClass("conversation-inset")} hover:text-surround-fg`
                     }`}
                   >
                     {item.label}

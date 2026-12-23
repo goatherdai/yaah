@@ -36,6 +36,33 @@ describe("AgentActivityLine", () => {
     expect(screen.getByTestId("agent-activity-content").className).toContain("mx-auto");
   });
 
+  it("renders the shared descriptor activity with its trailing ellipsis", () => {
+    useConversation.mockReturnValue({
+      conversation: {
+        ...initialConversationState,
+        turn: "running",
+        items: [
+          { kind: "user", id: "u1", text: "inspect it" },
+          {
+            kind: "tool",
+            id: "t1",
+            toolCallId: "tc1",
+            name: "read",
+            title: "read /repo/a.ts",
+            status: "in_progress",
+            content: [],
+            locations: [],
+            rawInput: { filePath: "/repo/a.ts" },
+          },
+        ],
+      },
+      busy: true,
+    });
+    render(<AgentActivityLine />);
+    expect(screen.getByRole("status").textContent).toBe("Reading a file…");
+    expect(screen.getByTestId("agent-activity").textContent).not.toContain("/repo/a.ts");
+  });
+
   it("offers jump-to-latest on the row when the transcript is not following", () => {
     useConversation.mockReturnValue({ conversation: initialConversationState, busy: false });
     const onFollow = vi.fn();

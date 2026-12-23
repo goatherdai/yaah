@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ConversationItem } from "./conversation/reducer";
+import type { ConversationItem, ToolItem } from "./conversation/reducer";
 import {
   compactionActive,
   itemActive,
@@ -14,6 +14,24 @@ const thinking = (text: string, thought = "weighing"): ConversationItem => ({
   id: "a1",
   text,
   thinking: thought,
+});
+
+const tool = (status: string): ToolItem => ({
+  kind: "tool",
+  id: "t1",
+  toolCallId: "tc1",
+  title: "bash",
+  status,
+  content: [],
+  locations: [],
+});
+
+const compaction = (status: string): ConversationItem => ({
+  kind: "compaction",
+  id: "c1",
+  compactionId: "cmp",
+  status,
+  summary: [],
 });
 
 describe("toolActive", () => {
@@ -54,29 +72,28 @@ describe("thinkingActive", () => {
 });
 
 describe("itemActive", () => {
-  it("marks the streaming tail and any unfinished tool or compaction row", () => {
+  it("marks only the streaming assistant tail active", () => {
     expect(itemActive(thinking(""), true, true)).toBe(true);
-    expect(
-      itemActive(
-        { kind: "tool", id: "t1", toolCallId: "tc1", title: "bash", status: "in_progress", content: [], locations: [] },
-        true,
-        true,
-      ),
-    ).toBe(true);
-    expect(
-      itemActive({ kind: "compaction", id: "c1", compactionId: "cmp", status: "in_progress", summary: [] }, true, true),
-    ).toBe(true);
+    expect(itemActive(thinking(""), false, true)).toBe(false);
+    expect(itemActive(thinking(""), true, false)).toBe(false);
   });
 
-  it("leaves settled rows and static items alone", () => {
-    expect(itemActive(thinking("done"), false, true)).toBe(false);
-    expect(
-      itemActive(
-        { kind: "tool", id: "t1", toolCallId: "tc1", title: "bash", status: "completed", content: [], locations: [] },
-        true,
-        true,
-      ),
-    ).toBe(false);
+  it("requires both a running turn and an unfinished status for tools", () => {
+    expect(itemActive(tool("in_progress"), true, false)).toBe(true);
+    expect(itemActive(tool("pending"), true, true)).toBe(true);
+    expect(itemActive(tool("in_progress"), false, true)).toBe(false);
+    expect(itemActive(tool("completed"), true, true)).toBe(false);
+    expect(itemActive(tool("failed"), true, true)).toBe(false);
+  });
+
+  it("does not gate compaction on the turn", () => {
+    expect(itemActive(compaction("in_progress"), false, false)).toBe(true);
+    expect(itemActive(compaction("in_progress"), true, true)).toBe(true);
+    expect(itemActive(compaction("completed"), false, true)).toBe(false);
+    expect(itemActive(compaction("failed"), true, true)).toBe(false);
+  });
+
+  it("leaves user and notice rows inactive", () => {
     expect(itemActive({ kind: "user", id: "u1", text: "hi" }, true, true)).toBe(false);
     expect(itemActive({ kind: "notice", id: "n1", text: "x" }, true, true)).toBe(false);
   });
@@ -93,7 +110,7 @@ describe("thinkingExpandedAtLevel", () => {
 
 describe("thinkingToggleLabel", () => {
   it("announces what the header control does", () => {
-    expect(thinkingToggleLabel(true)).toBe("Collapse thinking");
-    expect(thinkingToggleLabel(false)).toBe("Expand thinking");
+    expect(thinkingToggleLabel(true)).toBe("Collapse reasoning");
+    expect(thinkingToggleLabel(false)).toBe("Expand reasoning");
   });
 });

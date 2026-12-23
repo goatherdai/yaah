@@ -15,7 +15,7 @@ describe("TranscriptItem", () => {
     expect(screen.getByText("hello there")).toBeTruthy();
   });
 
-  it("renders a compaction card with status and summary", () => {
+  it("renders a compaction card with status, a part-count meta, and a collapsible summary", () => {
     render(
       <TranscriptItem
         item={{
@@ -23,17 +23,22 @@ describe("TranscriptItem", () => {
           id: "c1",
           compactionId: "comp-1",
           status: "completed",
-          summary: ["kept the plan and the failing test"],
+          summary: ["kept the plan", "kept the failing test", "kept the next step"],
         }}
         level={1}
       />,
     );
     expect(screen.getByText("Context compaction")).toBeTruthy();
-    expect(screen.getByText("completed")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "completed" })).toBeTruthy();
+    // The header carries the deterministic part count even while collapsed.
+    expect(screen.getByText("3 parts")).toBeTruthy();
+    // Collapsed below Full: the summary waits behind the header toggle.
+    expect(screen.queryByText(/kept the plan/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Expand compaction" }));
     expect(screen.getByText(/kept the plan/)).toBeTruthy();
   });
 
-  it("shows compaction status tones that match the tool badge palette", () => {
+  it("shows a status glyph per compaction outcome", () => {
     const compaction = (status: string): ConversationItem => ({
       kind: "compaction",
       id: "c1",
@@ -42,17 +47,17 @@ describe("TranscriptItem", () => {
       summary: [],
     });
 
-    const { unmount } = render(<TranscriptItem item={compaction("completed")} level={1} />);
-    expect(screen.getByText("completed").className).toContain("text-status-success");
-    unmount();
+    const completed = render(<TranscriptItem item={compaction("completed")} level={1} />);
+    expect(screen.getByRole("img", { name: "completed" }).className).toContain("text-status-success");
+    completed.unmount();
 
-    render(<TranscriptItem item={compaction("failed")} level={1} />);
-    expect(screen.getByText("failed").className).toContain("text-status-danger");
-    unmount();
+    const failed = render(<TranscriptItem item={compaction("failed")} level={1} />);
+    expect(screen.getByRole("img", { name: "failed" }).className).toContain("text-status-danger");
+    failed.unmount();
 
     render(<TranscriptItem item={compaction("in_progress")} level={1} />);
-    expect(screen.getByText("in_progress").className).toContain("text-fg-muted");
     expect(screen.getByTestId("activity-spinner")).toBeTruthy();
+    expect(screen.queryByRole("img")).toBeNull();
   });
 
   it("renders a notice as a plain line", () => {
@@ -134,7 +139,7 @@ describe("TranscriptItem", () => {
     unmount();
 
     render(<TranscriptItem item={{ kind: "assistant", id: "a2", text: "answer", thinking: "line" }} level={1} />);
-    expect(hasChevron(screen.getByRole("button", { name: "Expand thinking" }), false)).toBe(true);
+    expect(hasChevron(screen.getByRole("button", { name: "Expand reasoning" }), false)).toBe(true);
   });
 
   it("keeps a diff tool card collapsed at Summary and opens it on click", () => {
@@ -180,10 +185,10 @@ describe("TranscriptItem", () => {
     const thinking = "line one." + String.fromCharCode(10) + "line two.";
     render(<TranscriptItem item={{ kind: "assistant", id: "a2", text: "answer", thinking }} level={1} />);
     // The header says thinking happened, and how long it was, without painting it.
-    expect(screen.getByText("Thinking")).toBeTruthy();
+    expect(screen.getByText("Reasoning")).toBeTruthy();
     expect(screen.getByText(/2 lines/)).toBeTruthy();
     expect(screen.queryByText(/line one/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Expand thinking" }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("button", { name: "Expand reasoning" }).getAttribute("aria-expanded")).toBe("false");
   });
 
   it("defaults the thinking block expanded at Detail and Full", () => {
@@ -193,7 +198,7 @@ describe("TranscriptItem", () => {
         <TranscriptItem item={{ kind: "assistant", id: "a2", text: "answer", thinking }} level={level} />,
       );
       expect(screen.getByText(/line one/)).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Collapse thinking" }).getAttribute("aria-expanded")).toBe("true");
+      expect(screen.getByRole("button", { name: "Collapse reasoning" }).getAttribute("aria-expanded")).toBe("true");
       unmount();
     }
   });
@@ -202,40 +207,40 @@ describe("TranscriptItem", () => {
     const thinking = "line one." + String.fromCharCode(10) + "line two.";
     render(<TranscriptItem item={{ kind: "assistant", id: "a2", text: "answer", thinking }} level={1} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Expand thinking" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand reasoning" }));
     // The full body paints even at Summary: the rung sets the default, not a ceiling.
     expect(screen.getByText(/line one/)).toBeTruthy();
     expect(screen.getByTestId("thinking-body")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Collapse thinking" }));
+    fireEvent.click(screen.getByRole("button", { name: "Collapse reasoning" }));
     expect(screen.queryByText(/line one/)).toBeNull();
   });
 
   it("keeps an expanded block open while new chunks re-render the row", () => {
     const item = (thinking: string): ConversationItem => ({ kind: "assistant", id: "a2", text: "", thinking });
     const { rerender } = render(<TranscriptItem item={item("first thought")} level={1} />);
-    fireEvent.click(screen.getByRole("button", { name: "Expand thinking" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand reasoning" }));
 
     // A streamed chunk is a new item object with the same id: the toggle must survive it.
     rerender(<TranscriptItem item={item("first thought and more")} level={1} />);
     expect(screen.getByText(/first thought and more/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Collapse thinking" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Collapse reasoning" })).toBeTruthy();
   });
 
-  it("badges a thinking block as live while it streams and completed once sealed", () => {
+  it("shows a spinner while thinking streams and a check once sealed", () => {
     const thinking = "weighing options";
     const item: ConversationItem = { kind: "assistant", id: "a2", text: "", thinking };
     const { unmount } = render(<TranscriptItem item={item} level={2} streaming isLast />);
     const live = screen.getByTestId("thinking-block");
-    expect(within(live).getByText("thinking")).toBeTruthy();
     expect(within(live).getByTestId("activity-spinner")).toBeTruthy();
+    expect(within(live).queryByRole("img")).toBeNull();
     unmount();
 
-    // Sealed: the turn ended (or prose landed), so the badge mirrors a completed tool row.
+    // Sealed: the turn ended (or prose landed), so the spinner gives way to a green check.
     render(<TranscriptItem item={item} level={2} streaming={false} isLast />);
     const sealed = screen.getByTestId("thinking-block");
-    expect(within(sealed).getByText("completed")).toBeTruthy();
     expect(within(sealed).queryByTestId("activity-spinner")).toBeNull();
+    expect(within(sealed).getByRole("img", { name: "completed" })).toBeTruthy();
   });
 
   it("renders the reasoning body as markdown", () => {
@@ -259,7 +264,43 @@ describe("TranscriptItem", () => {
     expect(screen.queryByLabelText("Responding")).toBeNull();
   });
 
-  it("shows a spinner on a running tool row and none once it completes", () => {
+  it("labels a tool card by its tool name and shows a one-line summary as meta", () => {
+    // No ACP name: the label comes from the title's prefix, and the rest of
+    // the title becomes the meta instead of painting raw JSON in the header.
+    const bash: ConversationItem = {
+      kind: "tool",
+      id: "t10",
+      toolCallId: "tc10",
+      title: "bash: go test",
+      status: "completed",
+      content: [],
+      locations: [],
+      rawInput: { command: "go test" },
+    };
+    const { unmount } = render(<TranscriptItem item={bash} level={1} />);
+    expect(screen.getByText("bash")).toBeTruthy();
+    expect(screen.getByText("ran go test")).toBeTruthy();
+    unmount();
+
+    // With a name and args, the meta is derived from the call itself.
+    const read: ConversationItem = {
+      kind: "tool",
+      id: "t11",
+      toolCallId: "tc11",
+      name: "read",
+      title: 'read: {"filePath":"/repo/a.ts","offset":12}',
+      status: "completed",
+      content: [{ type: "content", content: { type: "text", text: "one\ntwo\nthree\nfour" } }],
+      locations: [],
+      rawInput: { filePath: "/repo/a.ts" },
+    };
+    render(<TranscriptItem item={read} level={1} />);
+    expect(screen.getByText("read")).toBeTruthy();
+    expect(screen.getByText("read /repo/a.ts · 4 lines")).toBeTruthy();
+    expect(screen.queryByText(/filePath/)).toBeNull();
+  });
+
+  it("shows a spinner only while the turn streams a running tool row", () => {
     const running: ConversationItem = {
       kind: "tool",
       id: "t9",
@@ -268,13 +309,81 @@ describe("TranscriptItem", () => {
       status: "in_progress",
       content: [],
       locations: [],
+      rawInput: { command: "go test" },
     };
-    const { unmount } = render(<TranscriptItem item={running} level={1} />);
+    const { unmount } = render(<TranscriptItem item={running} level={1} streaming isLast />);
     expect(screen.getByTestId("activity-spinner")).toBeTruthy();
+    expect(screen.getByText("running go test")).toBeTruthy();
+    expect(screen.queryByRole("img")).toBeNull();
     unmount();
 
-    render(<TranscriptItem item={{ ...running, status: "completed" }} level={1} />);
+    render(<TranscriptItem item={{ ...running, status: "completed" }} level={1} streaming isLast />);
     expect(screen.queryByTestId("activity-spinner")).toBeNull();
+    expect(screen.getByRole("img", { name: "completed" })).toBeTruthy();
+    expect(screen.getByText("ran go test")).toBeTruthy();
+  });
+
+  it("seals a tool spinner when the turn ends but keeps its running summary", () => {
+    const sealed: ConversationItem = {
+      kind: "tool",
+      id: "t9",
+      toolCallId: "tc9",
+      title: "bash: go test",
+      status: "in_progress",
+      content: [],
+      locations: [],
+      rawInput: { command: "go test" },
+    };
+    render(<TranscriptItem item={sealed} level={1} streaming={false} isLast />);
+    expect(screen.queryByTestId("activity-spinner")).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByText("running go test")).toBeTruthy();
+  });
+
+  it("shows running and completed read/write summaries from the descriptor", () => {
+    const read: ConversationItem = {
+      kind: "tool",
+      id: "t11",
+      toolCallId: "tc11",
+      name: "read",
+      title: "read /repo/a.ts",
+      status: "in_progress",
+      content: [],
+      locations: [],
+      rawInput: { filePath: "/repo/a.ts" },
+    };
+    const { rerender, unmount } = render(<TranscriptItem item={read} level={1} streaming isLast />);
+    expect(screen.getByText("reading /repo/a.ts")).toBeTruthy();
+    rerender(
+      <TranscriptItem
+        item={{
+          ...read,
+          status: "completed",
+          content: [{ type: "content", content: { type: "text", text: "one\ntwo\nthree\nfour" } }],
+        }}
+        level={1}
+        streaming
+        isLast
+      />,
+    );
+    expect(screen.getByText("read /repo/a.ts · 4 lines")).toBeTruthy();
+    unmount();
+
+    const write: ConversationItem = {
+      kind: "tool",
+      id: "t12",
+      toolCallId: "tc12",
+      name: "write",
+      title: "write /repo/b.ts",
+      status: "in_progress",
+      content: [],
+      locations: [],
+      rawInput: { filePath: "/repo/b.ts", content: "a\nb\nc\n" },
+    };
+    const { rerender: rerenderWrite } = render(<TranscriptItem item={write} level={1} streaming isLast />);
+    expect(screen.getByText("writing /repo/b.ts")).toBeTruthy();
+    rerenderWrite(<TranscriptItem item={{ ...write, status: "completed" }} level={1} streaming isLast />);
+    expect(screen.getByText("wrote /repo/b.ts · 3 lines")).toBeTruthy();
   });
 
   it("gives different tools different icons", () => {

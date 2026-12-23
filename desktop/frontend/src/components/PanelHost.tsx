@@ -6,6 +6,7 @@ import { BrowserPanel } from "./BrowserPanel";
 import { Icon, type IconName } from "./Icon";
 import { InfoPanel } from "./InfoPanel";
 import { TasksPanel } from "./TasksPanel";
+import { Surface, surfaceClass } from "./ui/Surface";
 
 // xterm is ~300 kB of the bundle and only matters once the terminal is opened.
 const TerminalPanel = lazy(() => import("./TerminalPanel").then((module) => ({ default: module.TerminalPanel })));
@@ -47,7 +48,12 @@ export function PanelHost() {
   if (!activePanel) return null;
 
   return (
-    <aside className="order-3 flex shrink-0 border-l border-slate-800/80 bg-pane-header" aria-label="Workspace tools">
+    <Surface
+      as="aside"
+      tone="conversation"
+      className="order-3 flex shrink-0 border-l border-slate-800/80"
+      aria-label="Workspace tools"
+    >
       <div
         role="separator"
         aria-label="Resize panel"
@@ -69,7 +75,7 @@ export function PanelHost() {
       >
         <Tabs.List
           size="1"
-          className="flex h-16 shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-800/70 bg-app-panel px-3"
+          className={`flex h-16 shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-800/70 ${surfaceClass("pane-header")} px-3`}
           aria-label="Workspace tool views"
           data-testid="panel-header"
         >
@@ -124,6 +130,6 @@ export function PanelHost() {
           )}
         </div>
       </Tabs.Root>
-    </aside>
+    </Surface>
   );
 }

@@ -3,8 +3,8 @@ package acp
 import (
 	"encoding/json"
 	"fmt"
+
 	"github.com/goatherdai/yaah/internal/textclip"
-	"strings"
 )
 
 // text formats a string with fmt.Sprintf.
@@ -40,10 +40,4 @@ func truncate(s string, max int) string {
 		return string(runes[:max])
 	}
 	return textclip.HeadRunesWithin(s, max, "...")
-}
-
-// compactHint condenses the abbreviated tool args into a single-line
-// title hint.
-func compactHint(args string) string {
-	return truncate(strings.Join(strings.Fields(args), " "), 50)
 }

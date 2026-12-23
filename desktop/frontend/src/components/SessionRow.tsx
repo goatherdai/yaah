@@ -3,6 +3,8 @@ import { AlertDialog, Button, TextField } from "@radix-ui/themes";
 import type { SessionSummary } from "../types/session";
 import { useActions } from "../state/workbench";
 import { Icon } from "./Icon";
+import { listRowClass } from "./ui/ListRow";
+import { RowActionButton, RowActions } from "./ui/RowActions";
 
 export interface SessionRowProps {
   session: SessionSummary;
@@ -47,13 +49,7 @@ export const SessionRow = memo(function SessionRow({
   };
 
   return (
-    <div
-      className={`group relative flex items-center rounded-lg border text-xs transition-colors ${
-        active
-          ? "border-slate-700/80 bg-selection text-surround-fg shadow-sm"
-          : "border-transparent text-fg-muted hover:bg-selection hover:text-surround-fg"
-      }`}
-    >
+    <div className={`group relative flex items-center rounded-lg text-xs ${listRowClass(active, "bordered")}`}>
       {renaming ? (
         <TextField.Root
           autoFocus
@@ -90,44 +86,30 @@ export const SessionRow = memo(function SessionRow({
         </button>
       )}
       {!renaming && (
-        <div
-          className={`flex shrink-0 items-center pr-1 transition-opacity ${
-            active || pinned ? "opacity-70" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
-          }`}
-        >
-          <button
-            className="rounded p-1 text-fg-faint transition-colors hover:bg-selection hover:text-status-warning"
+        <RowActions shown={active || pinned}>
+          <RowActionButton
+            tone="warning"
             aria-label={pinned ? `Unpin session ${name}` : `Pin session ${name}`}
             title={pinned ? "Unpin" : "Pin"}
             onClick={() => applySessionMeta(session.sessionId, { pinned: !pinned })}
           >
             <Icon name="pin" size={12} className={pinned ? "fill-current text-status-warning" : ""} />
-          </button>
-          <button
-            className="rounded p-1 text-fg-faint transition-colors hover:bg-selection hover:text-status-info"
-            aria-label={`Rename session ${name}`}
-            title="Rename"
-            onClick={startRename}
-          >
+          </RowActionButton>
+          <RowActionButton tone="info" aria-label={`Rename session ${name}`} title="Rename" onClick={startRename}>
             <Icon name="edit" size={12} />
-          </button>
-          <button
-            className="rounded p-1 text-fg-faint transition-colors hover:bg-selection hover:text-surround-fg"
+          </RowActionButton>
+          <RowActionButton
             aria-label={archived ? `Unarchive session ${name}` : `Archive session ${name}`}
             title={archived ? "Unarchive" : "Archive"}
             onClick={() => applySessionMeta(session.sessionId, { archived: !archived })}
           >
             <Icon name="archive" size={12} />
-          </button>
+          </RowActionButton>
           <AlertDialog.Root>
             <AlertDialog.Trigger>
-              <button
-                className="rounded p-1 text-fg-faint transition-colors hover:bg-rose-500/15 hover:text-status-danger"
-                aria-label={`Delete session ${name}`}
-                title="Delete"
-              >
+              <RowActionButton tone="danger" aria-label={`Delete session ${name}`} title="Delete">
                 <Icon name="close" size={12} />
-              </button>
+              </RowActionButton>
             </AlertDialog.Trigger>
             <AlertDialog.Content maxWidth="420px">
               <AlertDialog.Title>Delete this session?</AlertDialog.Title>
@@ -148,7 +130,7 @@ export const SessionRow = memo(function SessionRow({
               </div>
             </AlertDialog.Content>
           </AlertDialog.Root>
-        </div>
+        </RowActions>
       )}
     </div>
   );

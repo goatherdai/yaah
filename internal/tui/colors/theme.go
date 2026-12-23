@@ -65,6 +65,39 @@ type Theme struct {
 	// with the old hardcoded white made every one of those unreadable.
 	SurroundFg string
 
+	// --- Desktop surfaces ---
+	// Authorable overrides for the surfaces the desktop currently derives
+	// in JS from SurroundBg/ConversationBg (desktop/frontend themeCssVars).
+	// All ten are EMPTY in the builtins: empty means "derive at the desktop
+	// layer", so nothing changes until the frontend reads them. They carry
+	// NO empty-string sentinel in the loader — an explicit "" is rejected
+	// like heading/detail; a theme author OMITS the key to keep deriving.
+
+	// SurroundPane is the side columns: the left workspace sidebar and the
+	// right tools panel.
+	SurroundPane string
+	// PaneHeader is the three pane header strips (sidebar/chat/panel).
+	PaneHeader string
+	// SurroundPanel is the raised bars and cards on the surround: the
+	// activity line, composer, settings header, panel cards.
+	SurroundPanel string
+	// ConversationSurface is the raised surface inside the conversation
+	// pane: composer input, autocomplete.
+	ConversationSurface string
+	// ConversationInset is the recessed inset inside the conversation:
+	// code blocks, inline code, inputs.
+	ConversationInset string
+	// Selection is the list/selection highlight background.
+	Selection string
+
+	// --- Desktop status colours ---
+	// The semantic status colours the desktop currently hardcodes per
+	// appearance. Empty in the builtins, like the surfaces above.
+	StatusSuccess string // success colour
+	StatusDanger  string // error/danger colour
+	StatusInfo    string // info colour
+	StatusWarning string // warning colour
+
 	// --- Harness wake ---
 	// WatchFire paints a fired-watch transcript row: its icon and the
 	// condition-only summary (hot pink). Named for the role, not the value.

@@ -6,6 +6,9 @@ import { transcriptSignature } from "../lib/stick-to-bottom";
 import { useStickToBottom } from "../hooks/use-stick-to-bottom";
 import { Icon } from "./Icon";
 import { TranscriptItem } from "./TranscriptItem";
+import { Card } from "./ui/Card";
+import { SectionHeader, sectionHeaderClass } from "./ui/SectionHeader";
+import { Surface, surfaceClass } from "./ui/Surface";
 
 interface TranscriptProps {
   items: ConversationItem[];
@@ -19,11 +22,21 @@ interface TranscriptProps {
   onFollowChange?: (following: boolean) => void;
   /** Lets a sibling row re-follow without owning the scroll hook. */
   followRef?: { current: (() => void) | null };
+  /**
+   * Both side panes are collapsed, so the conversation may use more of the
+   * window. The extra measure applies only on wide screens; the composer and
+   * activity line keep their own fixed measure.
+   */
+  wide?: boolean;
 }
 
 function StopNote({ stopReason }: { stopReason: string | null }) {
   if (!stopReason || stopReason === "end_turn") return null;
-  return <p className="text-center text-[10px] uppercase tracking-[0.14em] text-fg-faint">Turn ended: {stopReason}</p>;
+  return (
+    <SectionHeader as="p" weight="normal" className="text-center">
+      Turn ended: {stopReason}
+    </SectionHeader>
+  );
 }
 
 /**
@@ -46,6 +59,7 @@ export const Transcript = memo(function Transcript({
   streaming = false,
   onFollowChange,
   followRef,
+  wide = false,
 }: TranscriptProps) {
   // The zoom ladder gates rendering only: hidden rows stay in the reducer,
   // so a level change is an instant repaint with nothing re-fetched. Filter
@@ -132,10 +146,16 @@ export const Transcript = memo(function Transcript({
               : "Open a workspace and start a session to begin a conversation."}
           </p>
           {sessionId && (
-            <div className="mt-6 flex items-center gap-2 rounded-full border border-slate-800 bg-conversation-surface/50 px-3 py-1.5 text-[10px] text-fg-faint">
+            <Card
+              tone="conversation-surface"
+              shade={50}
+              radius="full"
+              border="slate-800"
+              className="mt-6 flex items-center gap-2 px-3 py-1.5 text-[10px] text-fg-faint"
+            >
               <Icon name="command" size={12} />
               Type : for commands and skills
-            </div>
+            </Card>
           )}
         </div>
       </div>
@@ -147,26 +167,31 @@ export const Transcript = memo(function Transcript({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {hidden > 0 && atTop && (
-        <div className="flex shrink-0 justify-center border-b border-slate-800/60 bg-app-surface/60 px-4 py-1.5">
+        <Surface tone="conversation" className="flex shrink-0 justify-center border-b border-slate-800/60 px-4 py-1.5">
           <button
             type="button"
             onClick={showEarlier}
-            className="rounded-full border border-slate-800 bg-conversation-surface/60 px-3 py-1 text-[10px] uppercase tracking-[0.14em] text-fg-faint transition-colors hover:border-slate-700 hover:text-conversation-fg"
+            className={`rounded-full border border-slate-800 px-3 py-1 transition-colors hover:border-slate-700 hover:text-conversation-fg ${sectionHeaderClass({ weight: "normal" })} ${surfaceClass("conversation-surface", 60)}`}
           >
             Show earlier messages ({hidden} hidden)
           </button>
-        </div>
+        </Surface>
       )}
+      {/* The gutter matches the composer's own px-4 wrapper so a card's outer
+          edge lines up with the prompt box, and in the compacted state both
+          columns share the same max-w-4xl measure. */}
       <div
         ref={ref}
         data-testid="transcript"
         tabIndex={0}
         aria-label="Conversation"
-        className="min-h-0 flex-1 overflow-y-auto focus-visible:outline-none"
+        className="min-h-0 flex-1 overflow-y-auto px-4 focus-visible:outline-none"
       >
         <div
           data-testid="transcript-list"
-          className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-6 py-6 max-[1100px]:px-4"
+          className={`mx-auto flex w-full flex-col gap-4 py-6 ${
+            wide ? "max-w-4xl xl:max-w-5xl 2xl:max-w-6xl" : "max-w-4xl"
+          }`}
         >
           {shown.map((item) => (
             <TranscriptItem

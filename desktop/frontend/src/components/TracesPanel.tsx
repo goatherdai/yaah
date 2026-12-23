@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@radix-ui/themes";
 import { ListTraceRecords } from "../../bindings/desktopbridge";
 import type { TraceRecord } from "../types/panels";
+import { listRowClass } from "./ui/ListRow";
 
 function prettyBody(body: string): string {
   try {
@@ -51,9 +52,7 @@ export function TracesPanel() {
             <button
               key={record.recordId}
               title={record.recordId}
-              className={`block w-full rounded px-2 py-1.5 text-left ${
-                selectedId === record.recordId ? "bg-selection text-surround-fg" : "text-fg-muted hover:bg-selection"
-              }`}
+              className={`block w-full rounded px-2 py-1.5 text-left ${listRowClass(selectedId === record.recordId)}`}
               onClick={() => setSelectedId(record.recordId)}
             >
               <div className="truncate text-surround-fg">{record.schemaRef || record.recordId}</div>
