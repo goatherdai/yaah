@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.292.0](https://github.com/goatherdai/yaah/compare/v0.291.0...v0.292.0) (2026-12-23)
+
+
+### Features
+
+* **desktop:** rework the settings dialog into Agents, selects, and per-provider credentials ([#1136](https://github.com/goatherdai/yaah/issues/1136)) ([df90cb0](https://github.com/goatherdai/yaah/commit/df90cb0926220237a48d73336aabce5a470a2c3d))
+
 ## [0.291.0](https://github.com/goatherdai/yaah/compare/v0.290.0...v0.291.0) (2026-12-23)
 
 
