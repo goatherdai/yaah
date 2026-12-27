@@ -27,6 +27,8 @@ export interface ConfigEditorController {
   canSave: boolean;
   changeForm: (updater: (current: ConfigEditorForm) => ConfigEditorForm) => void;
   reload: () => Promise<void>;
+  // Reload never prompts: confirming the discard of unsaved edits belongs to
+  // the panel, the same place that confirms closing.
   reloadFromDisk: () => void;
   save: () => Promise<void>;
 }
@@ -88,9 +90,8 @@ export function useConfigEditor(
   }, []);
 
   const reloadFromDisk = useCallback(() => {
-    if (dirty && !window.confirm("Reload configuration from disk and discard your unsaved changes?")) return;
     void reload();
-  }, [dirty, reload]);
+  }, [reload]);
 
   const save = useCallback(async () => {
     if (!snapshot || !form || saving || loading || !dirty) return;
