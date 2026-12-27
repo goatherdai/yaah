@@ -40,7 +40,7 @@ bleat prime                 # workflow context block
 1. `bleat ready --json` → pick work.
 2. `bleat update <id> --claim --json` before starting (one atomic write).
 3. Do the work; `bleat comment <id> "..."` for a durable trail.
-4. `bleat close <id> --reason "..."` when done; file new beads/issues for
+4. `bleat close <id> --reason "..."` when done; file new issues for
    follow-ups instead of leaving silent TODOs.
 
 ## JSON contract (one schema everywhere)

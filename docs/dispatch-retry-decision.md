@@ -9,7 +9,7 @@ Adopt a narrow, dispatch-boundary retry for the preflight and report lanes,
 with total-timeout semantics and per-attempt evidence. Decline the generic
 `fallback`/`recover` combinators, arbitrary `until` predicates, and the
 Python-style authoring API. No runtime implementation is done here; the adopt
-items are filed as follow-up beads.
+items are filed as follow-up bleat issues.
 
 ## Reference semantics
 
@@ -95,7 +95,7 @@ Per-attempt `yaah.subagent.dispatch_attempt.v1` fact (attempt, status,
 retryable, failure_class, scope_id, trace_owner_id, proposal_id); the final
 envelope gains `attempts`, `retried`, and attempt IDs.
 
-## Follow-up beads
+## Follow-up issues
 
 - Adopt: dispatch-boundary retry for preflight/report lanes + `agents.subagent.retry`.
 - Adopt: per-attempt `yaah.subagent.dispatch_attempt.v1` evidence + envelope `attempts`/`retried`.
