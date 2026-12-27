@@ -54,6 +54,7 @@ import (
 	"github.com/goatherdai/yaah/internal/mcp"
 	"github.com/goatherdai/yaah/internal/memory"
 	processpkg "github.com/goatherdai/yaah/internal/process"
+	"github.com/goatherdai/yaah/internal/promptqueue"
 	"github.com/goatherdai/yaah/internal/prompts"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
@@ -418,6 +419,12 @@ type agentSession struct {
 
 	steerCh    chan string
 	followupCh chan string
+	// steerQueue and followUpQueue hold addressable user-typed input. The
+	// channels above remain the internal producers' path. queueMu serializes
+	// mutations across both queues, including the remove/requeue pair in a move.
+	steerQueue    *promptqueue.Queue
+	followUpQueue *promptqueue.Queue
+	queueMu       sync.Mutex
 	// wakeMgr owns the session's armed watches (internal/wake). It is
 	// created during wiring and closed first in close(): its pollers must
 	// stop before the follow-up channel they deliver through goes away.
@@ -1293,31 +1300,133 @@ func (s *agentSession) HaltCurrentRun() {
 	}
 }
 
+// EnqueueSteer queues user-typed mid-turn steering input and returns its
+// session-unique id. A full queue leaves the message unqueued.
+func (s *agentSession) EnqueueSteer(text string) (string, bool) {
+	s.queueMu.Lock()
+	defer s.queueMu.Unlock()
+	if s.steerQueue == nil {
+		return "", false
+	}
+	entry, ok := s.steerQueue.Enqueue(text)
+	return entry.ID, ok
+}
+
+// EnqueueFollowUp queues user-typed follow-up input and returns its id.
+func (s *agentSession) EnqueueFollowUp(text string) (string, bool) {
+	s.queueMu.Lock()
+	defer s.queueMu.Unlock()
+	if s.followUpQueue == nil {
+		return "", false
+	}
+	entry, ok := s.followUpQueue.Enqueue(text)
+	return entry.ID, ok
+}
+
 // Steer queues a mid-turn steering message and reports whether it was
 // enqueued. A full queue drops the message; the drop is surfaced to the
 // operator as a control status, and the false return lets a driver that echoes
 // the steer as pending input skip the echo (a dropped message must not render
 // as permanently queued).
 func (s *agentSession) Steer(text string) bool {
-	select {
-	case s.steerCh <- text:
-		return true
-	default:
+	_, ok := s.EnqueueSteer(text)
+	if !ok {
 		s.sendCtrl(&control.Status{Text: "steer queue full"})
-		return false
 	}
+	return ok
 }
 
 // FollowUp queues a follow-up and reports whether it was enqueued (see
 // Steer for the false case).
 func (s *agentSession) FollowUp(text string) bool {
-	select {
-	case s.followupCh <- text:
-		return true
-	default:
+	_, ok := s.EnqueueFollowUp(text)
+	if !ok {
 		s.sendCtrl(&control.Status{Text: "follow-up queue full"})
-		return false
 	}
+	return ok
+}
+
+// Unqueue removes a still-queued entry from either user queue. It is valid
+// while idle; false means the id is unknown or the loop already ingested it.
+func (s *agentSession) Unqueue(id string) (promptqueue.Entry, bool) {
+	entry, _, ok := s.UnqueueKind(id)
+	return entry, ok
+}
+
+// UnqueueKind is Unqueue with the source queue's kind for the ACP result. The
+// kind and removal are one critical section, so a concurrent move cannot make
+// the result describe the wrong queue.
+func (s *agentSession) UnqueueKind(id string) (promptqueue.Entry, string, bool) {
+	s.queueMu.Lock()
+	defer s.queueMu.Unlock()
+	if s.steerQueue != nil {
+		if entry, ok := s.steerQueue.Remove(id); ok {
+			return entry, "steer", true
+		}
+	}
+	if s.followUpQueue != nil {
+		if entry, ok := s.followUpQueue.Remove(id); ok {
+			return entry, "followup", true
+		}
+	}
+	return promptqueue.Entry{}, "", false
+}
+
+// MoveQueued moves a still-queued entry to kind ("steer" or "followup"),
+// preserving its id. moved reports whether it moved; when it did not, queued
+// says whether the entry is still waiting — a full target leaves it exactly
+// where it was, and a caller must not mistake that for delivery.
+//
+// All producers take queueMu, so the capacity check cannot be invalidated by
+// another enqueue; drains only free capacity. If a drain runs between Remove
+// and Requeue it misses the entry, which the next drain takes from the
+// target — the entry is never delivered twice or dropped.
+func (s *agentSession) MoveQueued(id, kind string) (promptqueue.Entry, bool, bool) {
+	var target *promptqueue.Queue
+	switch kind {
+	case "steer":
+		target = s.steerQueue
+	case "followup":
+		target = s.followUpQueue
+	default:
+		return promptqueue.Entry{}, false, false
+	}
+	s.queueMu.Lock()
+	defer s.queueMu.Unlock()
+	if target == nil {
+		return promptqueue.Entry{}, false, false
+	}
+	// An entry already in the target is a no-op success, even when that
+	// queue is full: nothing has to be added, and a refusal here would read
+	// as delivery.
+	if entry, ok := target.Get(id); ok {
+		return entry, true, true
+	}
+	for _, source := range []*promptqueue.Queue{s.steerQueue, s.followUpQueue} {
+		if source == nil || source == target {
+			continue
+		}
+		entry, ok := source.Get(id)
+		if !ok {
+			continue
+		}
+		// Check capacity before removal so a full target leaves the source
+		// untouched, and report the entry as still queued.
+		if target.Len() >= target.Cap() {
+			return promptqueue.Entry{}, false, true
+		}
+		if _, ok := source.Remove(id); !ok {
+			continue
+		}
+		if !target.Requeue(entry) {
+			// Producers are serialized by queueMu and the capacity check above,
+			// so this is only a defensive rollback; removal freed source space.
+			source.Requeue(entry)
+			return promptqueue.Entry{}, false, true
+		}
+		return entry, true, true
+	}
+	return promptqueue.Entry{}, false, false
 }
 
 func (s *agentSession) sendCtrl(msg control.Msg) {

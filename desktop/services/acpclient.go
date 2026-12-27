@@ -94,6 +94,19 @@ type PromptResult struct {
 	StopReason string `json:"stopReason"`
 }
 
+type QueuedResult struct {
+	QueuedID string `json:"queuedId,omitempty"`
+}
+
+type MovedResult struct {
+	Moved bool `json:"moved"`
+}
+
+type UnqueuedResult struct {
+	Removed bool   `json:"removed"`
+	Kind    string `json:"kind,omitempty"`
+}
+
 type WorkflowInfo struct {
 	Name string `json:"name"`
 	Path string `json:"path"`
@@ -234,20 +247,53 @@ func (c *ACPClient) SessionCompact(ctx context.Context, workspaceID, sessionID s
 	}{sessionID}, nil)
 }
 
-func (c *ACPClient) SessionSteer(ctx context.Context, workspaceID, sessionID, text string) error {
+func (c *ACPClient) SessionSteer(ctx context.Context, workspaceID, sessionID, text string) (QueuedResult, error) {
+	var out QueuedResult
 	params := struct {
 		SessionID string `json:"sessionId"`
 		Text      string `json:"text"`
 	}{sessionID, text}
-	return c.call(ctx, workspaceID, "session/steer", params, nil)
+	err := c.call(ctx, workspaceID, "session/steer", params, &out)
+	return out, err
 }
 
-func (c *ACPClient) SessionFollowUp(ctx context.Context, workspaceID, sessionID, text string) error {
+func (c *ACPClient) SessionFollowUp(ctx context.Context, workspaceID, sessionID, text string) (QueuedResult, error) {
+	var out QueuedResult
 	params := struct {
 		SessionID string `json:"sessionId"`
 		Text      string `json:"text"`
 	}{sessionID, text}
-	return c.call(ctx, workspaceID, "session/followup", params, nil)
+	err := c.call(ctx, workspaceID, "session/followup", params, &out)
+	return out, err
+}
+
+func (c *ACPClient) SessionMoveQueued(ctx context.Context, workspaceID, sessionID, queuedID, kind string) (MovedResult, error) {
+	var out MovedResult
+	var method string
+	switch kind {
+	case "steer":
+		method = "session/steer"
+	case "followup":
+		method = "session/followup"
+	default:
+		return out, fmt.Errorf("invalid queued message kind %q", kind)
+	}
+	params := struct {
+		SessionID string `json:"sessionId"`
+		QueuedID  string `json:"queuedId"`
+	}{sessionID, queuedID}
+	err := c.call(ctx, workspaceID, method, params, &out)
+	return out, err
+}
+
+func (c *ACPClient) SessionUnqueue(ctx context.Context, workspaceID, sessionID, queuedID string) (UnqueuedResult, error) {
+	var out UnqueuedResult
+	params := struct {
+		SessionID string `json:"sessionId"`
+		QueuedID  string `json:"queuedId"`
+	}{sessionID, queuedID}
+	err := c.call(ctx, workspaceID, "session/unqueue", params, &out)
+	return out, err
 }
 
 func (c *ACPClient) SessionClose(ctx context.Context, workspaceID, sessionID string) error {

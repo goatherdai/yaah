@@ -807,6 +807,9 @@ func (s *Server) dispatch(
 		case "session/followup":
 			s.handleSessionFollowup(msg, respOK, respErr)
 
+		case "session/unqueue":
+			s.handleSessionUnqueue(msg, respOK, respErr)
+
 		case "session/mcp":
 			s.handleSessionMCP(msg, respOK, respErr)
 

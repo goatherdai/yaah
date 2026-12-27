@@ -5,6 +5,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/permissions"
+	"github.com/goatherdai/yaah/internal/promptqueue"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -141,6 +142,16 @@ func WithSteer(ch <-chan string) Option {
 // WithFollowUps sets the follow-up message channel.
 func WithFollowUps(ch <-chan string) Option {
 	return func(l *Loop) { l.FollowUps = ch }
+}
+
+// WithSteerQueue sets the addressable user-typed steering queue.
+func WithSteerQueue(q *promptqueue.Queue) Option {
+	return func(l *Loop) { l.SteerQueue = q }
+}
+
+// WithFollowUpQueue sets the addressable user-typed follow-up queue.
+func WithFollowUpQueue(q *promptqueue.Queue) Option {
+	return func(l *Loop) { l.FollowUpQueue = q }
 }
 
 // WithBackgroundJobs attaches the session's background sub-agent manager

@@ -57,7 +57,7 @@ sub-agents, and prompts all resolve against it.
 
 | Method | Status | Notes |
 |---|---|---|
-| `initialize` | supported | advertises `agentCapabilities.loadSession: true`, `sessionCapabilities` for `resume`, `list`, `close`, `delete`, `options`, `additionalDirectories`, `systemPrompt`, `title` (when a title callback is wired), `workflowCapabilities.list` when a workflow-listing callback is wired (see [Workflows](#workflows-yaah-extension)), `mcpCapabilities.http` (HTTP client-declared MCP servers; SSE is not advertised), `_meta.yaah.extensions` listing the yaah extension methods (`session/compact`, `session/steer`, `session/followup`, `session/mcp`), and a static catalog of agent-typed `authMethods` (see [Authentication and credentials](#authentication-and-credentials)) |
+| `initialize` | supported | advertises `agentCapabilities.loadSession: true`, `sessionCapabilities` for `resume`, `list`, `close`, `delete`, `options`, `additionalDirectories`, `systemPrompt`, `title` (when a title callback is wired), `workflowCapabilities.list` when a workflow-listing callback is wired (see [Workflows](#workflows-yaah-extension)), `mcpCapabilities.http` (HTTP client-declared MCP servers; SSE is not advertised), `_meta.yaah.extensions` listing the yaah extension methods (`session/compact`, `session/steer`, `session/followup`, `session/unqueue`, `session/mcp`), and a static catalog of agent-typed `authMethods` (see [Authentication and credentials](#authentication-and-credentials)) |
 | `authenticate` | supported | validates the named auth method and answers `{}`; no credential check, no network call |
 | `auth/status` | supported | read-only credential posture (`{state: "authenticated"|"unauthenticated", accounts: [{label, active}]}`): authenticated when the default provider resolves a usable credential; accounts list every usable provider, the default marked active. Never changes state, never errors `-32000`; advertised only when wired (`agentCapabilities.auth.status`) |
 | `logout` | supported | removes all stored OAuth provider tokens; advertised only when wired (`agentCapabilities.auth.logout`) |
@@ -78,16 +78,18 @@ sub-agents, and prompts all resolve against it.
 | `session/request_permission` | supported | tool approvals delegated to the client. Ordinary in-house calls offer all four option kinds (`allow_once`/`allow_always`/`reject_once`/`reject_always`); always-decisions are remembered for the session and an `allow_always` also persists project-scoped. Credential-shaped, id-less, external-agent, and human-only command-consent asks have the exceptions below — human-only asks are once-only, show full consent details (raw arguments, plus the stored command for restart), and never auto-allow from memory (see [Approvals and questions](#approvals-and-questions)) |
 | `workflow/list` | supported (yaah extension) | discovered workflow documents for a client's picker; advertised only when wired, and read-only by design — running one goes through the `workflow_run` tool (see [Workflows](#workflows-yaah-extension)) |
 | `session/compact` | supported (yaah extension) | starts context compaction (the ACP counterpart of `:compact`) asynchronously — the response reports the start, progress and summary arrive as `session/update`, and dispatch keeps serving while the pass runs; busy error while a turn or another compaction is running |
-| `session/steer` | supported (yaah extension) | injects guidance into the running turn (`{sessionId, text}`); requires an in-flight turn (busy error otherwise) |
-| `session/followup` | supported (yaah extension) | queues a follow-up message for after the running turn (`{sessionId, text}`); requires an in-flight turn |
+| `session/steer` | supported (yaah extension) | injects guidance into the running turn. Params are `{sessionId, text}` to enqueue (`{"queuedId":"q1"}` out), or `{sessionId, queuedId}` to move an existing entry into the steer queue (`{"queuedId":"q1","moved":true|false}` out). Exactly one of `text`/`queuedId` is required; an in-flight turn is required (busy error otherwise) |
+| `session/followup` | supported (yaah extension) | queues a follow-up message for after the running turn, with the same `text`/`queuedId` params and results as `session/steer`; a `queuedId` move targets the follow-up queue. Requires an in-flight turn |
+| `session/unqueue` | supported (yaah extension) | removes a still-queued entry (`{sessionId, queuedId}` → `{"removed":true,"kind":"steer"\|"followup","text":"…"}`), or answers `{"removed":false}` when it was already ingested or is unknown. Valid while idle; an unknown session answers `-32002` |
 | `session/mcp` | supported (yaah extension) | the session's MCP server status — `{sessionId}` in, `{servers: [{name, transport, command?, url?, connected, toolCount, error?}]}` out; the same facts the TUI info pane shows, so a client can render an MCP status surface without a prompt round-trip. `servers` is never null; an unknown session id answers `-32002` |
 
 `session/update` variants: `agent_message_chunk`, `agent_thought_chunk`,
 `tool_call`, `tool_call_update`, `plan`, `usage_update`,
 `available_commands_update`, `config_option_update`,
 `current_mode_update` (emitted alongside `config_option_update` whenever
-the mode axis moves), and `user_message_chunk` (replay only, on
-`session/load`; `session/resume` re-attaches without any history replay). `usage_update` streams the
+the mode axis moves), and `user_message_chunk` (history replay on
+`session/load`, plus live queued-message ingestion echoes described below;
+`session/resume` re-attaches without any history replay). `usage_update` streams the
 context occupancy during the turn and once more at turn end with the
 engine's cumulative token tally, finish reason, and response model in
 its `_meta` (cumulative `cost` is omitted — no pricing source). A
@@ -97,6 +99,56 @@ sub-agent share, each with `promptTokens`/`completionTokens`/
 `cachedPromptTokens`/`totalTokens`, zero counts omitted); its
 `used`/`size` restate the last known occupancy, because those fields
 mean context occupancy, not spend.
+
+### Queued messages
+
+A `session/steer` or `session/followup` request with `text` is accepted into an
+addressable FIFO and returns its id as `{"queuedId":"q1"}`. Ids share one
+session-lifetime counter across both queues. While a turn is running, either
+method also accepts `{sessionId, queuedId}` to move that still-queued entry into
+the method's queue, preserving its id; the result is
+`{"queuedId":"q1","moved":true}`, or `moved:false` when ingestion raced the move
+and the entry is no longer queued (not an error). A full target queue is
+neither: it answers busy (`steer queue full` / `follow-up queue full`) and
+leaves the entry where it was, because a client reads `moved:false` as
+delivered and drops the row. Both forms require an in-flight turn. Exactly one
+of `text` and `queuedId` must be supplied.
+
+When the loop takes an entry, it echoes that entry as one live
+`user_message_chunk` in delivery order:
+
+```json
+{
+  "sessionUpdate": "user_message_chunk",
+  "content": {"type": "text", "text": "text as typed"},
+  "_meta": {"yaah": {"queued": {"id": "q1", "kind": "steer"}}}
+}
+```
+
+`kind` is `steer` or `followup`; steer text does not include the model-facing
+`[STEER] ` prefix. Clients reconcile their queued row against `id`. Entries
+queued by the harness itself — wake digests and background-job results — use the
+internal delivery channel and are never echoed this way.
+
+`session/unqueue` removes a still-queued entry and works while idle. Passing an
+entry's id as `queuedId` to the other queue method moves it between steer and
+follow-up. `session/cancel` leaves queued entries in place for the next turn.
+
+Replay and compatibility notes:
+
+- A delivered follow-up was persisted as an ordinary user row, so `session/load`
+  replays it as a plain `user_message_chunk` without the `_meta` tag. A user
+  steer is a known exception: it reaches the model and the store as a
+  `[STEER] ` row, the same shape as the harness's own steering nudges, which
+  replay has always skipped — a reloaded transcript shows the response to a
+  steer but not the steer itself (yaah-c345; steers render live only until
+  the store can tell operator steers from nudges).
+- Earlier servers answered `session/steer` and `session/followup` with `{}` and
+  never echoed queued input. `queuedId` and the live echo are additive, and an
+  older server answers `session/unqueue` with method-not-found (it is absent
+  from `_meta.yaah.extensions`), so a client can tell the two apart. A client
+  that renders `user_message_chunk` as transcript rows must reconcile by
+  `_meta.yaah.queued.id` rather than echo its own queued row as well.
 
 `stopReason` values: `end_turn` (the model finished), `max_turn_requests`
 (a request budget ended the turn — the soft `max_turns` cap stripped tools

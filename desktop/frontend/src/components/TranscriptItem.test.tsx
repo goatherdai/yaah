@@ -15,6 +15,22 @@ describe("TranscriptItem", () => {
     expect(screen.getByText("hello there")).toBeTruthy();
   });
 
+  it("labels a delivered steer or follow-up, and leaves an ordinary prompt unlabelled", () => {
+    render(<TranscriptItem item={{ kind: "user", id: "u2", text: "focus on tests", channel: "steer" }} level={1} />);
+    expect(screen.getByText("focus on tests")).toBeTruthy();
+    expect(screen.getByText("Steer")).toBeTruthy();
+    expect(screen.queryByText("Follow-up")).toBeNull();
+    cleanup();
+    render(
+      <TranscriptItem item={{ kind: "user", id: "u3", text: "and then the docs", channel: "followup" }} level={1} />,
+    );
+    expect(screen.getByText("Follow-up")).toBeTruthy();
+    cleanup();
+    render(<TranscriptItem item={{ kind: "user", id: "u4", text: "a plain prompt" }} level={1} />);
+    expect(screen.queryByText("Steer")).toBeNull();
+    expect(screen.queryByText("Follow-up")).toBeNull();
+  });
+
   it("renders a compaction card with status, a part-count meta, and a collapsible summary", () => {
     render(
       <TranscriptItem

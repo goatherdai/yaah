@@ -89,6 +89,7 @@ yaah/
 │   ├── plans/                   # PLAN.md discovery/parsing
 │   ├── process/                 # background process manager
 │   ├── prompts/                 # identity, roles, tool docs, prompt assembly
+│   ├── promptqueue/             # id-bearing FIFO for user-typed steer/follow-up input
 │   ├── providerhealth/          # per-credential circuit breaker + persisted cooldowns
 │   ├── providers/               # OpenAI-compatible + Anthropic clients
 │   ├── pubsub/                  # typed event broker

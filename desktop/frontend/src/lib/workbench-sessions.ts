@@ -3,6 +3,8 @@
 // means the stream handler can compare an event's session against the active
 // one atomically, so no component needs a ref mirror of the active session.
 import type { ACPConfigOption, ACPUIEvent } from "../types/acp";
+import type { QueuedKind } from "../types/session";
+import type { QueuedMessage } from "./conversation/reducer";
 import { applyUIEvent } from "./conversation/event-router";
 import { conversationReducer, initialConversationState, type ConversationState } from "./conversation/reducer";
 
@@ -23,7 +25,10 @@ export type WorkbenchSessionsAction =
   | { type: "config_options"; sessionId: string; options: ACPConfigOption[] }
   | { type: "permission_clear"; sessionId: string }
   | { type: "elicitation_clear"; sessionId: string }
-  | { type: "session_removed"; sessionId: string };
+  | { type: "session_removed"; sessionId: string }
+  | { type: "queued_add"; sessionId: string; entry: QueuedMessage }
+  | { type: "queued_remove"; sessionId: string; id: string }
+  | { type: "queued_kind"; sessionId: string; id: string; kind: QueuedKind };
 
 export const initialWorkbenchSessions: WorkbenchSessions = {
   activeSessionId: null,
@@ -118,6 +123,19 @@ export function workbenchSessionsReducer(state: WorkbenchSessions, action: Workb
 
     case "elicitation_clear":
       return withConversation(state, action.sessionId, { type: "elicitation_clear" });
+
+    case "queued_add":
+      return withConversation(state, action.sessionId, { type: "queued_add", entry: action.entry });
+
+    case "queued_remove":
+      return withConversation(state, action.sessionId, { type: "queued_remove", id: action.id });
+
+    case "queued_kind":
+      return withConversation(state, action.sessionId, {
+        type: "queued_kind",
+        id: action.id,
+        kind: action.kind,
+      });
 
     case "session_removed": {
       const conversations = { ...state.conversations };

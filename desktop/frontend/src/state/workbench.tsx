@@ -4,7 +4,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useReducer,
   useRef,
   useState,
   type Context,
@@ -22,7 +21,6 @@ import {
   RespondPermission,
   SessionCancel,
   SessionDelete,
-  SessionFollowUp,
   SessionList,
   SessionLoad,
   SessionNew,
@@ -30,9 +28,17 @@ import {
   SetConfigOption,
   SetProviderCredential,
 } from "../../bindings/github.com/goatherdai/yaah/desktop/desktopbridge.js";
-import { GetConfigEditor, ListProviderCredentials, SaveConfigEditor } from "../lib/desktop-bridge";
+import {
+  GetConfigEditor,
+  ListProviderCredentials,
+  SaveConfigEditor,
+  SessionFollowUp,
+  SessionMoveQueued,
+  SessionSteer,
+  SessionUnqueue,
+} from "../lib/desktop-bridge";
 import type { ACPConfigOption } from "../types/acp";
-import type { SessionSummary } from "../types/session";
+import type { SessionSummary, QueuedKind } from "../types/session";
 import type { WorkspaceInfo } from "../types/workspace";
 import type {
   ConfigEditorInput,
@@ -41,7 +47,12 @@ import type {
   ProviderCredentialInfo,
 } from "../types/settings";
 import type { ConversationState } from "../lib/conversation/reducer";
-import { conversationFor, initialWorkbenchSessions, workbenchSessionsReducer } from "../lib/workbench-sessions";
+import {
+  conversationFor,
+  initialWorkbenchSessions,
+  workbenchSessionsReducer,
+  type WorkbenchSessionsAction,
+} from "../lib/workbench-sessions";
 import { commandUsage, isBuiltInCommand, parseColonCommand, requiresCommandArgument } from "../lib/commands";
 import { errorText } from "../lib/errors";
 import {
@@ -70,6 +81,7 @@ import {
   saveSidebarOpen,
   saveSidebarWidth,
 } from "../lib/sidebar-layout";
+import { createQueuedFlow, type QueueTarget } from "../lib/queued-flow";
 import { useWorkspaceStreams } from "./use-workspace-streams";
 
 export interface SessionFlags {
@@ -94,8 +106,6 @@ interface WorkbenchValue {
   unread: Record<string, true>;
   /** Per-session activity dots; identity only changes when a flag flips. */
   sessionFlags: Record<string, SessionFlags>;
-  /** Follow-ups queued on a running turn, per session. */
-  queued: Record<string, number>;
   activeSessionId: string | null;
   activeSessionName: string;
   mcpServers: MCPServerInfo[];
@@ -127,6 +137,10 @@ interface ActionsValue {
   deleteSession: (sessionId: string) => Promise<void>;
   send: (text: string) => Promise<void>;
   followUp: (text: string) => Promise<boolean>;
+  steer: (text: string) => Promise<boolean>;
+  setQueuedKind: (id: string, kind: QueuedKind) => Promise<void>;
+  unqueue: (id: string) => Promise<void>;
+  sendNow: (id: string) => Promise<void>;
   runCommand: (text: string) => Promise<boolean>;
   cancel: () => Promise<void>;
   choosePermission: (optionId: string) => Promise<void>;
@@ -185,6 +199,11 @@ export function useDraft(): DraftValue {
 
 const CLOSED_OVERLAYS: Overlays = { settings: false };
 
+// How long a send-now waits for the turn it cancelled to settle. A stop is
+// normally a second or two; past this the sidecar is not answering, and the
+// flow gives up rather than holding the queue open forever.
+const WAIT_IDLE_TIMEOUT_MS = 30_000;
+
 function buildSessionFlags(conversations: Record<string, ConversationState>): Record<string, SessionFlags> {
   const flags: Record<string, SessionFlags> = {};
   for (const [id, state] of Object.entries(conversations)) {
@@ -194,7 +213,19 @@ function buildSessionFlags(conversations: Record<string, ConversationState>): Re
 }
 
 export function WorkbenchProvider({ children }: { children: ReactNode }) {
-  const [sessionsState, dispatch] = useReducer(workbenchSessionsReducer, initialWorkbenchSessions);
+  // The sessions slice keeps one synchronous mirror beside the React state.
+  // Async queue flows need the state a dispatch produced before React
+  // re-renders: an awaited RPC resolves first, so a render snapshot read
+  // after it would be stale. Every action goes through this one dispatch, so
+  // the ref can never drift from what the next render is handed.
+  const sessionsRef = useRef(initialWorkbenchSessions);
+  const [sessionsState, setSessionsState] = useState(initialWorkbenchSessions);
+  const dispatch = useCallback((action: WorkbenchSessionsAction) => {
+    const next = workbenchSessionsReducer(sessionsRef.current, action);
+    if (next === sessionsRef.current) return;
+    sessionsRef.current = next;
+    setSessionsState(next);
+  }, []);
   const [workspaces, setWorkspaces] = useState<WorkspaceInfo[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
@@ -211,10 +242,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
   const [overlays, setOverlays] = useState<Overlays>(CLOSED_OVERLAYS);
   const [draft, setDraft] = useState("");
-  // Follow-ups accepted by the server for the running turn, keyed by session
-  // and dropped when that session's turn settles (see the effect below).
-  const [queued, setQueued] = useState<Record<string, number>>({});
-  const queuedTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const overlayTrigger = useRef<HTMLElement | null>(null);
   const invalidatedSessions = useRef(new Set<string>());
   const overlayOpen = overlays.settings;
@@ -284,38 +311,54 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     savePanelLayouts(panelLayouts);
   }, [panelLayouts]);
 
-  // A queued follow-up notice is transient: it clears itself shortly after the
-  // turn settles, or after a while if the turn carries on (the follow-up
-  // extends the same turn, so there is no server event for its consumption).
-  const clearQueuedLater = useCallback((sessionId: string) => {
-    const timers = queuedTimers.current;
-    if (timers.has(sessionId)) return;
-    timers.set(
-      sessionId,
+  // Send-now scopes are keyed per session: a second send-now queues behind
+  // the first, and the in-flight mark suppresses the auto-send a natural
+  // turn end would otherwise trigger.
+  const sendNowChains = useRef(new Map<string, Promise<void>>());
+  const sendNowInFlight = useRef(new Set<string>());
+  const idleWaiters = useRef(new Map<string, Set<() => void>>());
+
+  useEffect(() => {
+    for (const [sessionId, state] of Object.entries(sessionsState.conversations)) {
+      if (state.turn !== "idle") continue;
+      const waiters = idleWaiters.current.get(sessionId);
+      if (!waiters) continue;
+      idleWaiters.current.delete(sessionId);
+      for (const resolve of waiters) resolve();
+    }
+  }, [sessionsState.conversations]);
+
+  const waitIdle = useCallback((sessionId: string) => {
+    if (sessionsRef.current.conversations[sessionId]?.turn !== "running") return Promise.resolve();
+    // A waiter is settled by the effect above once the turn goes idle. Should
+    // that never happen, the wait rejects instead of leaving the send-now —
+    // and the auto-send it suppresses — open forever; the flow then puts the
+    // message back in the composer.
+    return new Promise<void>((resolve, reject) => {
+      const waiters = idleWaiters.current.get(sessionId) ?? new Set<() => void>();
+      let settled = false;
+      const settle = () => {
+        settled = true;
+        resolve();
+      };
+      // A settled waiter's timer fires later and returns at once; an unsettled
+      // one leaves the set, rejects, and lets the flow restore the message.
       setTimeout(() => {
-        timers.delete(sessionId);
-        setQueued((prev) => {
-          const next = { ...prev };
-          delete next[sessionId];
-          return next;
-        });
-      }, 6000),
-    );
+        if (settled) return;
+        waiters.delete(settle);
+        if (waiters.size === 0) idleWaiters.current.delete(sessionId);
+        reject(new Error("the running turn did not stop in time"));
+      }, WAIT_IDLE_TIMEOUT_MS);
+      waiters.add(settle);
+      idleWaiters.current.set(sessionId, waiters);
+    });
   }, []);
 
-  useEffect(() => {
-    for (const sessionId of Object.keys(queued)) {
-      if (sessionsState.conversations[sessionId]?.turn === "running") continue;
-      clearQueuedLater(sessionId);
-    }
-  }, [queued, sessionsState.conversations, clearQueuedLater]);
+  const isSendNowInFlight = useCallback((sessionId: string) => sendNowInFlight.current.has(sessionId), []);
 
-  useEffect(() => {
-    const timers = queuedTimers.current;
-    return () => {
-      for (const timer of timers.values()) clearTimeout(timer);
-      timers.clear();
-    };
+  const beginSendNow = useCallback((sessionId: string) => {
+    sendNowInFlight.current.add(sessionId);
+    return () => sendNowInFlight.current.delete(sessionId);
   }, []);
 
   // The transcript zoom level is a display preference shared across
@@ -401,7 +444,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         dispatch({ type: "config_options", sessionId, options: result.configOptions });
       }
     }
-  }, []);
+  }, [dispatch]);
 
   const mutateProviderCredential = useCallback(
     async (mutation: () => Promise<number>) => {
@@ -460,19 +503,22 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setSessions(result.sessions ?? []);
   }, []);
 
-  const activateWorkspace = useCallback(async (workspace: WorkspaceInfo) => {
-    setError("");
-    setActiveWorkspaceId(workspace.id);
-    dispatch({ type: "activate", sessionId: null });
-    try {
-      await OpenWorkspace(workspace.id, workspace.path);
-      const result = await SessionList(workspace.id, workspace.path, "");
-      setSessions(result.sessions ?? []);
-    } catch (e) {
-      setError(String(e));
-      setSessions([]);
-    }
-  }, []);
+  const activateWorkspace = useCallback(
+    async (workspace: WorkspaceInfo) => {
+      setError("");
+      setActiveWorkspaceId(workspace.id);
+      dispatch({ type: "activate", sessionId: null });
+      try {
+        await OpenWorkspace(workspace.id, workspace.path);
+        const result = await SessionList(workspace.id, workspace.path, "");
+        setSessions(result.sessions ?? []);
+      } catch (e) {
+        setError(String(e));
+        setSessions([]);
+      }
+    },
+    [dispatch],
+  );
 
   const addWorkspace = useCallback(async () => {
     try {
@@ -501,7 +547,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         setError(String(e));
       }
     },
-    [activateWorkspace],
+    [activateWorkspace, dispatch],
   );
 
   const newSession = useCallback(async () => {
@@ -520,29 +566,32 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       setError(String(e));
     }
-  }, [refreshSessions]);
+  }, [dispatch, refreshSessions]);
 
-  const openSession = useCallback(async (sessionId: string) => {
-    const workspace = latest.current.activeWorkspace;
-    if (!workspace) return;
-    setError("");
-    dispatch({ type: "activate", sessionId });
-    // A session already loaded in this workspace keeps its live state so
-    // switching back mid-turn neither loses events nor trips session/load's
-    // busy rejection while a prompt is in flight. Credential changes restart
-    // the sidecar, so those sessions must be attached again once.
-    if (latest.current.sessionsState.conversations[sessionId] && !invalidatedSessions.current.has(sessionId)) return;
-    dispatch({ type: "conversation_reset", sessionId });
-    try {
-      const result = await SessionLoad(workspace.id, sessionId, workspace.path);
-      invalidatedSessions.current.delete(sessionId);
-      if (result.configOptions) {
-        dispatch({ type: "config_options", sessionId, options: result.configOptions });
+  const openSession = useCallback(
+    async (sessionId: string) => {
+      const workspace = latest.current.activeWorkspace;
+      if (!workspace) return;
+      setError("");
+      dispatch({ type: "activate", sessionId });
+      // A session already loaded in this workspace keeps its live state so
+      // switching back mid-turn neither loses events nor trips session/load's
+      // busy rejection while a prompt is in flight. Credential changes restart
+      // the sidecar, so those sessions must be attached again once.
+      if (latest.current.sessionsState.conversations[sessionId] && !invalidatedSessions.current.has(sessionId)) return;
+      dispatch({ type: "conversation_reset", sessionId });
+      try {
+        const result = await SessionLoad(workspace.id, sessionId, workspace.path);
+        invalidatedSessions.current.delete(sessionId);
+        if (result.configOptions) {
+          dispatch({ type: "config_options", sessionId, options: result.configOptions });
+        }
+      } catch (e) {
+        setError(String(e));
       }
-    } catch (e) {
-      setError(String(e));
-    }
-  }, []);
+    },
+    [dispatch],
+  );
 
   const deleteSession = useCallback(
     async (sessionId: string) => {
@@ -561,49 +610,145 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         setError(String(e));
       }
     },
-    [refreshSessions],
+    [dispatch, refreshSessions],
   );
 
-  const send = useCallback(async (text: string) => {
-    const { activeWorkspace: workspace, conversation: current } = latest.current;
+  // The queue flow is a pure module; these ports bind it to the bridge and to
+  // this provider's dispatch/draft/error setters. `getState` reads the
+  // synchronous mirror, never a render closure: an awaited RPC resolves before
+  // React re-renders, so a captured turn would be stale. The ref lets the
+  // prompt completion path reach the flow without a dependency cycle.
+  const queuedFlowRef = useRef<ReturnType<typeof createQueuedFlow> | null>(null);
+
+  const activeTarget = useCallback((): QueueTarget | null => {
+    const workspace = latest.current.activeWorkspace;
     const sessionId = latest.current.sessionsState.activeSessionId;
-    const trimmed = text.trim();
-    if (!sessionId || !workspace || !trimmed || current.turn === "running") return;
-    setError("");
-    dispatch({ type: "prompt", sessionId, text: trimmed });
-    try {
-      const result = await SessionPrompt(workspace.id, sessionId, trimmed);
-      dispatch({ type: "turn_complete", sessionId, stopReason: result.stopReason });
-    } catch (e) {
-      const message = errorText(e);
-      setError(message);
-      dispatch({ type: "turn_error", sessionId, message });
-    }
+    if (!workspace || !sessionId) return null;
+    return { workspaceId: workspace.id, sessionId };
   }, []);
+
+  // startSendForTarget is the one way a prompt starts, for the composer and
+  // for the queue flows alike. It resolves as soon as the turn is running —
+  // false when it could not start — and never waits for the turn: the
+  // completion path below reports every settlement, whichever flow started
+  // the turn, so this is the single place the queue is offered its next
+  // prompt.
+  const startSendForTarget = useCallback(
+    async (target: QueueTarget, text: string): Promise<boolean> => {
+      const trimmed = text.trim();
+      // The mirror is the authority: a flow that has just dispatched
+      // turn_complete has not re-rendered yet, and a prompt started on a
+      // running turn is refused by the server anyway.
+      if (!trimmed || sessionsRef.current.conversations[target.sessionId]?.turn === "running") return false;
+      setError("");
+      dispatch({ type: "prompt", sessionId: target.sessionId, text: trimmed });
+      void (async () => {
+        try {
+          const result = await SessionPrompt(target.workspaceId, target.sessionId, trimmed);
+          const stopReason = result.stopReason as string;
+          dispatch({ type: "turn_complete", sessionId: target.sessionId, stopReason });
+          void queuedFlowRef.current?.autoSend(target, stopReason);
+        } catch (e) {
+          const message = errorText(e);
+          setError(message);
+          dispatch({ type: "turn_error", sessionId: target.sessionId, message });
+        }
+      })();
+      return true;
+    },
+    [dispatch],
+  );
+
+  const queuedFlow = useMemo(
+    () =>
+      createQueuedFlow({
+        getState: (sessionId) => {
+          const state = sessionsRef.current.conversations[sessionId];
+          return {
+            turn: state?.turn ?? "idle",
+            queued: state?.queued ?? [],
+          };
+        },
+        steer: (target, text) => SessionSteer(target.workspaceId, target.sessionId, text),
+        followUp: (target, text) => SessionFollowUp(target.workspaceId, target.sessionId, text),
+        moveQueued: (target, id, kind) => SessionMoveQueued(target.workspaceId, target.sessionId, id, kind),
+        unqueue: (target, id) => SessionUnqueue(target.workspaceId, target.sessionId, id),
+        cancel: (target) => SessionCancel(target.workspaceId, target.sessionId),
+        startSend: (target, text) => startSendForTarget(target, text),
+        waitIdle,
+        queuedAdd: (sessionId, entry) => dispatch({ type: "queued_add", sessionId, entry }),
+        queuedRemove: (sessionId, id) => dispatch({ type: "queued_remove", sessionId, id }),
+        queuedKind: (sessionId, id, kind) => dispatch({ type: "queued_kind", sessionId, id, kind }),
+        setDraft,
+        setError,
+        isSendNowInFlight,
+        beginSendNow,
+      }),
+    [dispatch, startSendForTarget, waitIdle, isSendNowInFlight, beginSendNow],
+  );
+
+  useEffect(() => {
+    queuedFlowRef.current = queuedFlow;
+  }, [queuedFlow]);
 
   const followUp = useCallback(
     async (text: string) => {
-      const { activeWorkspace: workspace, conversation: current } = latest.current;
-      const sessionId = latest.current.sessionsState.activeSessionId;
-      const trimmed = text.trim();
-      if (!sessionId || !workspace || !trimmed) return false;
-      // A settled turn has nothing to queue onto: the caller sends it as an
-      // ordinary prompt instead.
-      if (current.turn !== "running") return false;
-      setError("");
-      try {
-        await SessionFollowUp(workspace.id, sessionId, trimmed);
-      } catch (e) {
-        // The server refused (a turn that just finished, a full queue). The
-        // composer still holds the draft, so the text is not lost.
-        setError(errorText(e));
-        return false;
-      }
-      setQueued((prev) => ({ ...prev, [sessionId]: (prev[sessionId] ?? 0) + 1 }));
-      clearQueuedLater(sessionId);
-      return true;
+      const target = activeTarget();
+      if (!target || !text.trim()) return false;
+      return queuedFlow.followUp(target, text);
     },
-    [clearQueuedLater],
+    [activeTarget, queuedFlow],
+  );
+
+  const send = useCallback(
+    async (text: string) => {
+      const target = activeTarget();
+      if (!target) return;
+      if (await startSendForTarget(target, text)) return;
+      // A queue flow won the race for the next turn. Keep what the user just
+      // submitted as a follow-up on it rather than dropping the text.
+      await followUp(text);
+    },
+    [activeTarget, startSendForTarget, followUp],
+  );
+
+  const steer = useCallback(
+    async (text: string) => {
+      const target = activeTarget();
+      if (!target || !text.trim()) return false;
+      return queuedFlow.steer(target, text);
+    },
+    [activeTarget, queuedFlow],
+  );
+
+  const setQueuedKind = useCallback(
+    async (id: string, kind: QueuedKind) => {
+      const target = activeTarget();
+      if (target) await queuedFlow.setQueuedKind(target, id, kind);
+    },
+    [activeTarget, queuedFlow],
+  );
+
+  const unqueue = useCallback(
+    async (id: string) => {
+      const target = activeTarget();
+      if (target) await queuedFlow.unqueue(target, id);
+    },
+    [activeTarget, queuedFlow],
+  );
+
+  const sendNow = useCallback(
+    (id: string) => {
+      const target = activeTarget();
+      if (!target) return Promise.resolve();
+      // Chain per session so two send-nows never run their cancel/wait/send
+      // sequence concurrently.
+      const previous = sendNowChains.current.get(target.sessionId) ?? Promise.resolve();
+      const next = previous.catch(() => {}).then(() => queuedFlow.sendNow(target, id));
+      sendNowChains.current.set(target.sessionId, next);
+      return next;
+    },
+    [activeTarget, queuedFlow],
   );
 
   const runCommand = useCallback(async (text: string) => {
@@ -635,31 +780,37 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     if (workspace && sessionId) await SessionCancel(workspace.id, sessionId);
   }, []);
 
-  const choosePermission = useCallback(async (optionId: string) => {
-    const { activeWorkspace: workspace, conversation: current } = latest.current;
-    const sessionId = latest.current.sessionsState.activeSessionId;
-    const pending = current.permission;
-    if (!pending || !workspace || !sessionId) return;
-    try {
-      await RespondPermission(workspace.id, JSON.stringify(pending.requestId), optionId);
-    } catch (e) {
-      setError(String(e));
-    }
-    dispatch({ type: "permission_clear", sessionId });
-  }, []);
+  const choosePermission = useCallback(
+    async (optionId: string) => {
+      const { activeWorkspace: workspace, conversation: current } = latest.current;
+      const sessionId = latest.current.sessionsState.activeSessionId;
+      const pending = current.permission;
+      if (!pending || !workspace || !sessionId) return;
+      try {
+        await RespondPermission(workspace.id, JSON.stringify(pending.requestId), optionId);
+      } catch (e) {
+        setError(String(e));
+      }
+      dispatch({ type: "permission_clear", sessionId });
+    },
+    [dispatch],
+  );
 
-  const answerElicitation = useCallback(async (answer: string) => {
-    const { activeWorkspace: workspace, conversation: current } = latest.current;
-    const sessionId = latest.current.sessionsState.activeSessionId;
-    const pending = current.elicitation;
-    if (!pending || !workspace || !sessionId) return;
-    try {
-      await RespondElicitation(workspace.id, JSON.stringify(pending.requestId), "accept", JSON.stringify({ answer }));
-    } catch (e) {
-      setError(String(e));
-    }
-    dispatch({ type: "elicitation_clear", sessionId });
-  }, []);
+  const answerElicitation = useCallback(
+    async (answer: string) => {
+      const { activeWorkspace: workspace, conversation: current } = latest.current;
+      const sessionId = latest.current.sessionsState.activeSessionId;
+      const pending = current.elicitation;
+      if (!pending || !workspace || !sessionId) return;
+      try {
+        await RespondElicitation(workspace.id, JSON.stringify(pending.requestId), "accept", JSON.stringify({ answer }));
+      } catch (e) {
+        setError(String(e));
+      }
+      dispatch({ type: "elicitation_clear", sessionId });
+    },
+    [dispatch],
+  );
 
   const cancelElicitation = useCallback(async () => {
     const { activeWorkspace: workspace, conversation: current } = latest.current;
@@ -672,19 +823,22 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setError(String(e));
     }
     dispatch({ type: "elicitation_clear", sessionId });
-  }, []);
+  }, [dispatch]);
 
-  const changeConfig = useCallback(async (configId: string, value: string) => {
-    const { activeWorkspace: workspace } = latest.current;
-    const sessionId = latest.current.sessionsState.activeSessionId;
-    if (!workspace || !sessionId) return;
-    try {
-      const options: ACPConfigOption[] = await SetConfigOption(workspace.id, sessionId, configId, value);
-      if (options) dispatch({ type: "config_options", sessionId, options });
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }, []);
+  const changeConfig = useCallback(
+    async (configId: string, value: string) => {
+      const { activeWorkspace: workspace } = latest.current;
+      const sessionId = latest.current.sessionsState.activeSessionId;
+      if (!workspace || !sessionId) return;
+      try {
+        const options: ACPConfigOption[] = await SetConfigOption(workspace.id, sessionId, configId, value);
+        if (options) dispatch({ type: "config_options", sessionId, options });
+      } catch (e) {
+        setError(errorText(e));
+      }
+    },
+    [dispatch],
+  );
 
   const applySessionMeta = useCallback((sessionId: string, patch: Partial<SessionMeta>) => {
     setSessionMeta((prev) => {
@@ -729,6 +883,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       deleteSession,
       send,
       followUp,
+      steer,
+      setQueuedKind,
+      unqueue,
+      sendNow,
       runCommand,
       cancel,
       choosePermission,
@@ -762,6 +920,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       deleteSession,
       send,
       followUp,
+      steer,
+      setQueuedKind,
+      unqueue,
+      sendNow,
       runCommand,
       cancel,
       choosePermission,
@@ -791,7 +953,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       sessionMeta,
       unread: sessionsState.unread,
       sessionFlags,
-      queued,
       activeSessionId,
       activeSessionName,
       mcpServers,
@@ -815,7 +976,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       sessionMeta,
       sessionsState.unread,
       sessionFlags,
-      queued,
       activeSessionId,
       activeSessionName,
       mcpServers,

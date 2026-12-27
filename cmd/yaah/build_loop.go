@@ -328,6 +328,8 @@ func (s *agentSession) loopBuilder(
 		Hooks:                      hooks,
 		Steer:                      s.steerCh,
 		FollowUps:                  s.followupCh,
+		SteerQueue:                 s.steerQueue,
+		FollowUpQueue:              s.followUpQueue,
 		BackgroundJobs:             s.backgroundJobs,
 		ConflictTracker:            s.tracker,
 		CompactProvider:            compactProvider,

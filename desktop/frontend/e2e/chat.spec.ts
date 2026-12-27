@@ -777,17 +777,36 @@ test("colon typeahead completes commands and skills", async ({ page }) => {
   await prompt.pressSequentially("focus on tests");
   await prompt.press("Enter");
   await expect(prompt).toHaveValue("");
+  // While a turn runs, :steer goes through session/steer and comes back with
+  // a queue id: the text is listed under the activity line, not prompted.
   await expect
     .poll(() =>
       page.evaluate(() =>
         window.__yaahTest!.calls.some(
-          (call) => call.method === "main.DesktopBridge.SessionPrompt" && call.args[2] === ":steer focus on tests",
+          (call) => call.method === "main.DesktopBridge.SessionSteer" && call.args[2] === "focus on tests",
         ),
       ),
     )
     .toBe(true);
+  await expect(page.getByTestId("queued-message")).toContainText("focus on tests");
   // A steer response does not complete the original turn.
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+
+  // The agent takes the steer before the turn ends: the ingest echo settles
+  // the row into the transcript, so nothing is left to auto-send afterwards.
+  await page.evaluate(() => {
+    window.__yaahTest!.emit("yaah:stream:ws-old", {
+      type: "session_update",
+      workspaceId: "ws-old",
+      sessionId: "sess-a",
+      update: {
+        sessionUpdate: "user_message_chunk",
+        content: { type: "text", text: "focus on tests" },
+        _meta: { yaah: { queued: { id: "q1", kind: "steer" } } },
+      },
+    });
+  });
+  await expect(page.getByTestId("queued-message")).toHaveCount(0);
 
   await page.evaluate(() => {
     for (const resolve of (window as any).__promptResolvers as Array<(v: unknown) => void>) {
@@ -871,7 +890,8 @@ test("Send while a turn runs queues a follow-up instead of prompting", async ({ 
   await page.getByRole("button", { name: "Send", exact: true }).click();
 
   // The draft queues through session/followup, not a fresh prompt, and the
-  // composer clears itself with a Queued chip.
+  // composer clears itself; the message is listed as a Queued row under the
+  // activity line.
   await expect
     .poll(() =>
       page.evaluate(() =>
@@ -899,6 +919,98 @@ test("Send while a turn runs queues a follow-up instead of prompting", async ({ 
       window.__yaahTest!.calls.some((call) => call.method === "main.DesktopBridge.SessionCancel"),
     ),
   ).toBe(true);
+});
+
+test("queued messages list under the activity line with Steer, Send now and Cancel", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+    sessions: [{ sessionId: "sess-a", title: "Chat A" }],
+  });
+  await page.getByTitle("Chat A").click();
+  const prompt = page.getByLabel("Prompt");
+  await prompt.fill("hello");
+  await prompt.press("Enter");
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+
+  const queue = async (text: string) => {
+    await prompt.fill(text);
+    await prompt.press("Enter");
+    await expect(prompt).toHaveValue("");
+  };
+  await queue("also check the docs");
+  await queue(":steer focus on tests");
+  await queue("then the changelog");
+
+  // Oldest first, each with its kind and one line of text and a Queued
+  // indicator, between the activity line and the composer.
+  const rows = page.getByTestId("queued-message");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("Follow-up");
+  await expect(rows.nth(0)).toContainText("also check the docs");
+  await expect(rows.nth(1)).toContainText("focus on tests");
+  await expect(rows.nth(2)).toContainText("then the changelog");
+  await expect(rows.nth(0).getByText("Queued")).toBeVisible();
+  const [activity, list, composer] = await Promise.all(
+    ["agent-activity", "queued-messages", "composer"].map((testId) => page.getByTestId(testId).boundingBox()),
+  );
+  expect(activity!.y).toBeLessThan(list!.y);
+  expect(list!.y).toBeLessThan(composer!.y);
+
+  const argsOf = (method: string) =>
+    page.evaluate(
+      (m) => window.__yaahTest!.calls.filter((c) => c.method === m).map((c) => c.args),
+      `main.DesktopBridge.${method}`,
+    );
+
+  // Steer retags the oldest follow-up through the move form of session/steer.
+  await rows.nth(0).getByRole("button", { name: "Steer" }).click();
+  await expect
+    .poll(async () => (await argsOf("SessionMoveQueued")).some((a) => a[2] === "q1" && a[3] === "steer"))
+    .toBe(true);
+  await expect(rows.nth(0).getByRole("button", { name: "Steer" })).toHaveAttribute("aria-pressed", "true");
+
+  // Cancel removes a row through session/unqueue.
+  await rows.nth(1).getByRole("button", { name: "Cancel queued message" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect.poll(async () => (await argsOf("SessionUnqueue")).some((a) => a[2] === "q2")).toBe(true);
+
+  // The ingest echo settles a delivered message into the transcript as a
+  // labelled user row and takes it off the queue.
+  await page.evaluate(() => {
+    window.__yaahTest!.emit("yaah:stream:ws-old", {
+      type: "session_update",
+      workspaceId: "ws-old",
+      sessionId: "sess-a",
+      update: {
+        sessionUpdate: "user_message_chunk",
+        content: { type: "text", text: "also check the docs" },
+        _meta: { yaah: { queued: { id: "q1", kind: "steer" } } },
+      },
+    });
+  });
+  await expect(rows).toHaveCount(1);
+  await expect(page.getByText("also check the docs").locator("..").getByText("Steer", { exact: true })).toBeVisible();
+
+  // Send now interrupts: the entry leaves the queue, the turn is cancelled,
+  // and the text goes as an ordinary prompt only once the turn has settled.
+  await rows.nth(0).getByRole("button", { name: "Send now" }).click();
+  await expect(rows).toHaveCount(0);
+  await expect.poll(async () => (await argsOf("SessionUnqueue")).some((a) => a[2] === "q3")).toBe(true);
+  await expect.poll(async () => (await argsOf("SessionCancel")).length).toBe(1);
+  const prompted = () =>
+    page.evaluate(() =>
+      window.__yaahTest!.calls.some(
+        (call) => call.method === "main.DesktopBridge.SessionPrompt" && call.args[2] === "then the changelog",
+      ),
+    );
+  expect(await prompted()).toBe(false);
+  await page.evaluate(() => {
+    for (const resolve of (window as any).__promptResolvers as Array<(v: unknown) => void>) {
+      resolve({ stopReason: "cancelled" });
+    }
+  });
+  await expect.poll(prompted).toBe(true);
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
 });
 
 test("unknown colon commands stay editable and Escape dismisses typeahead", async ({ page }) => {

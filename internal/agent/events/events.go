@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/compactiontext"
+	"github.com/goatherdai/yaah/internal/promptqueue"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -319,10 +320,13 @@ func (*WakeEvent) eventMarker() {}
 // their steer has not been read after the model already read it, and no later
 // event repairs that (the drain is the only signal).
 type SteerIngestedEvent struct {
-	// Count is how many steering messages the drain ingested. Informational:
-	// the drain takes the whole queue, so a view settles every pending steer
-	// row from this one notice rather than matching counts.
+	// Count is how many steering messages the drain ingested. It always equals
+	// len(Entries); existing views can keep settling rows from the count alone.
 	Count int
+	// Entries are the messages taken in this drain pass, in delivery order.
+	// Channel-sourced entries have an empty ID; user-typed entries carry the id
+	// returned when they were queued. Text is as typed, without "[STEER] ".
+	Entries []promptqueue.Entry
 }
 
 func (*SteerIngestedEvent) eventMarker() {}
@@ -335,9 +339,13 @@ func (*SteerIngestedEvent) eventMarker() {}
 // Published must-deliver for the same reason as SteerIngestedEvent: the drain is
 // the only signal that the queued input was taken, so a drop is unrecoverable.
 type FollowUpIngestedEvent struct {
-	// Count is how many follow-up messages the drain ingested (informational,
-	// as on SteerIngestedEvent).
+	// Count is how many follow-up messages the drain ingested. It always equals
+	// len(Entries), as on SteerIngestedEvent.
 	Count int
+	// Entries are the messages taken in this drain pass, in delivery order.
+	// Channel-sourced entries have an empty ID; user-typed entries carry their
+	// addressable id.
+	Entries []promptqueue.Entry
 }
 
 func (*FollowUpIngestedEvent) eventMarker() {}

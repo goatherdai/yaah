@@ -14,6 +14,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/observability"
+	"github.com/goatherdai/yaah/internal/promptqueue"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -141,20 +142,20 @@ func (l *Loop) Compact(ctx context.Context, messages []types.Message, threshold 
 // published must-deliver: the drain is the only signal that the steer reached
 // the model, so a dropped notice leaves a row claiming the steer is still
 // queued after the model already read it, and nothing later repairs that.
-func (l *Loop) publishSteerIngested(count int) {
+func (l *Loop) publishSteerIngested(entries []promptqueue.Entry) {
 	if l.broker == nil {
 		return
 	}
-	l.broker.PublishMustDeliver(&SteerIngestedEvent{Count: count})
+	l.broker.PublishMustDeliver(&SteerIngestedEvent{Count: len(entries), Entries: entries})
 }
 
 // publishFollowUpIngested is the follow-up counterpart — must-deliver for the
 // same reason (yaah-1616.7).
-func (l *Loop) publishFollowUpIngested(count int) {
+func (l *Loop) publishFollowUpIngested(entries []promptqueue.Entry) {
 	if l.broker == nil {
 		return
 	}
-	l.broker.PublishMustDeliver(&FollowUpIngestedEvent{Count: count})
+	l.broker.PublishMustDeliver(&FollowUpIngestedEvent{Count: len(entries), Entries: entries})
 }
 
 // toPipelineConfig builds a PipelineConfig from the Loop's current settings.
@@ -162,6 +163,8 @@ func (l *Loop) toPipelineConfig() pipeline.PipelineConfig {
 	return pipeline.PipelineConfig{
 		Steer:               l.Steer,
 		FollowUps:           l.FollowUps,
+		SteerQueue:          l.SteerQueue,
+		FollowUpQueue:       l.FollowUpQueue,
 		ContextWindow:       l.Config.ContextWindow,
 		CompactionThreshold: l.Config.CompactionThreshold,
 		Compactor:           l.CtxMgr,

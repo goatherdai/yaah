@@ -240,47 +240,63 @@ export function SessionDelete(workspaceID: string, sessionID: string): $Cancella
     return $Call.ByName("main.DesktopBridge.SessionDelete", workspaceID, sessionID);
 }
 
-export function SessionFollowUp(workspaceID: string, sessionID: string, text: string): $CancellablePromise<void> {
-    return $Call.ByName("main.DesktopBridge.SessionFollowUp", workspaceID, sessionID, text);
+export function SessionFollowUp(workspaceID: string, sessionID: string, text: string): $CancellablePromise<services$0.QueuedResult> {
+    return $Call.ByName("main.DesktopBridge.SessionFollowUp", workspaceID, sessionID, text).then(($result: any) => {
+        return $$createType23($result);
+    });
 }
 
 export function SessionList(workspaceID: string, cwd: string, cursor: string): $CancellablePromise<services$0.SessionListResult> {
     return $Call.ByName("main.DesktopBridge.SessionList", workspaceID, cwd, cursor).then(($result: any) => {
-        return $$createType23($result);
+        return $$createType24($result);
     });
 }
 
 export function SessionLoad(workspaceID: string, sessionID: string, cwd: string): $CancellablePromise<services$0.SessionLoadResult> {
     return $Call.ByName("main.DesktopBridge.SessionLoad", workspaceID, sessionID, cwd).then(($result: any) => {
-        return $$createType24($result);
+        return $$createType25($result);
+    });
+}
+
+export function SessionMoveQueued(workspaceID: string, sessionID: string, queuedID: string, kind: string): $CancellablePromise<services$0.MovedResult> {
+    return $Call.ByName("main.DesktopBridge.SessionMoveQueued", workspaceID, sessionID, queuedID, kind).then(($result: any) => {
+        return $$createType26($result);
     });
 }
 
 export function SessionNew(workspaceID: string, cwd: string): $CancellablePromise<services$0.SessionNewResult> {
     return $Call.ByName("main.DesktopBridge.SessionNew", workspaceID, cwd).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType27($result);
     });
 }
 
 export function SessionPrompt(workspaceID: string, sessionID: string, text: string): $CancellablePromise<services$0.PromptResult> {
     return $Call.ByName("main.DesktopBridge.SessionPrompt", workspaceID, sessionID, text).then(($result: any) => {
-        return $$createType26($result);
+        return $$createType28($result);
     });
 }
 
 export function SessionResume(workspaceID: string, sessionID: string, cwd: string): $CancellablePromise<services$0.SessionLoadResult> {
     return $Call.ByName("main.DesktopBridge.SessionResume", workspaceID, sessionID, cwd).then(($result: any) => {
-        return $$createType24($result);
+        return $$createType25($result);
     });
 }
 
-export function SessionSteer(workspaceID: string, sessionID: string, text: string): $CancellablePromise<void> {
-    return $Call.ByName("main.DesktopBridge.SessionSteer", workspaceID, sessionID, text);
+export function SessionSteer(workspaceID: string, sessionID: string, text: string): $CancellablePromise<services$0.QueuedResult> {
+    return $Call.ByName("main.DesktopBridge.SessionSteer", workspaceID, sessionID, text).then(($result: any) => {
+        return $$createType23($result);
+    });
+}
+
+export function SessionUnqueue(workspaceID: string, sessionID: string, queuedID: string): $CancellablePromise<services$0.UnqueuedResult> {
+    return $Call.ByName("main.DesktopBridge.SessionUnqueue", workspaceID, sessionID, queuedID).then(($result: any) => {
+        return $$createType29($result);
+    });
 }
 
 export function SetConfigOption(workspaceID: string, sessionID: string, configID: string, value: string): $CancellablePromise<services$0.ConfigOption[]> {
     return $Call.ByName("main.DesktopBridge.SetConfigOption", workspaceID, sessionID, configID, value).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType31($result);
     });
 }
 
@@ -290,7 +306,7 @@ export function SetProviderCredential(provider: string, secret: string): $Cancel
 
 export function StoredSessionMessages(sessionID: string): $CancellablePromise<services$0.StoredMessage[]> {
     return $Call.ByName("main.DesktopBridge.StoredSessionMessages", sessionID).then(($result: any) => {
-        return $$createType30($result);
+        return $$createType33($result);
     });
 }
 
@@ -341,11 +357,14 @@ const $$createType19 = $Create.Array($$createType0);
 const $$createType20 = services$0.WorkflowGraph.createFrom;
 const $$createType21 = services$0.FileContent.createFrom;
 const $$createType22 = $models.ConfigEditorBridgeResult.createFrom;
-const $$createType23 = services$0.SessionListResult.createFrom;
-const $$createType24 = services$0.SessionLoadResult.createFrom;
-const $$createType25 = services$0.SessionNewResult.createFrom;
-const $$createType26 = services$0.PromptResult.createFrom;
-const $$createType27 = services$0.ConfigOption.createFrom;
-const $$createType28 = $Create.Array($$createType27);
-const $$createType29 = services$0.StoredMessage.createFrom;
-const $$createType30 = $Create.Array($$createType29);
+const $$createType23 = services$0.QueuedResult.createFrom;
+const $$createType24 = services$0.SessionListResult.createFrom;
+const $$createType25 = services$0.SessionLoadResult.createFrom;
+const $$createType26 = services$0.MovedResult.createFrom;
+const $$createType27 = services$0.SessionNewResult.createFrom;
+const $$createType28 = services$0.PromptResult.createFrom;
+const $$createType29 = services$0.UnqueuedResult.createFrom;
+const $$createType30 = services$0.ConfigOption.createFrom;
+const $$createType31 = $Create.Array($$createType30);
+const $$createType32 = services$0.StoredMessage.createFrom;
+const $$createType33 = $Create.Array($$createType32);

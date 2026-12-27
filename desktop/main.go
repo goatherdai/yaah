@@ -201,18 +201,32 @@ func (b *DesktopBridge) SessionCompact(workspaceID, sessionID string) error {
 	return b.acp.SessionCompact(b.ctx, workspaceID, sessionID)
 }
 
-func (b *DesktopBridge) SessionSteer(workspaceID, sessionID, text string) error {
+func (b *DesktopBridge) SessionSteer(workspaceID, sessionID, text string) (services.QueuedResult, error) {
 	if b.ctx == nil {
-		return errNotStarted
+		return services.QueuedResult{}, errNotStarted
 	}
 	return b.acp.SessionSteer(b.ctx, workspaceID, sessionID, text)
 }
 
-func (b *DesktopBridge) SessionFollowUp(workspaceID, sessionID, text string) error {
+func (b *DesktopBridge) SessionFollowUp(workspaceID, sessionID, text string) (services.QueuedResult, error) {
 	if b.ctx == nil {
-		return errNotStarted
+		return services.QueuedResult{}, errNotStarted
 	}
 	return b.acp.SessionFollowUp(b.ctx, workspaceID, sessionID, text)
+}
+
+func (b *DesktopBridge) SessionMoveQueued(workspaceID, sessionID, queuedID, kind string) (services.MovedResult, error) {
+	if b.ctx == nil {
+		return services.MovedResult{}, errNotStarted
+	}
+	return b.acp.SessionMoveQueued(b.ctx, workspaceID, sessionID, queuedID, kind)
+}
+
+func (b *DesktopBridge) SessionUnqueue(workspaceID, sessionID, queuedID string) (services.UnqueuedResult, error) {
+	if b.ctx == nil {
+		return services.UnqueuedResult{}, errNotStarted
+	}
+	return b.acp.SessionUnqueue(b.ctx, workspaceID, sessionID, queuedID)
 }
 
 func (b *DesktopBridge) SessionClose(workspaceID, sessionID string) error {

@@ -14,19 +14,19 @@ if (typeof globalThis.ResizeObserver === "undefined") {
 }
 import { NO_SESSION_PLACEHOLDER, PROMPT_PLACEHOLDER } from "../lib/composer";
 
-// The composer talks to the workbench through four hooks; the mock keeps
-// the draft in real React state (so typing re-renders) while the busy / queued
-// / config flags come from a per-test harness the assertions can drive.
+// The composer talks to the workbench through three hooks; the mock keeps
+// the draft in real React state (so typing re-renders) while the busy and
+// config flags come from a per-test harness the assertions can drive.
 const harness = vi.hoisted(() => ({
   state: {
     sessionId: "sess-1" as string | null,
     busy: false,
     configOptions: [] as unknown[],
-    queued: {} as Record<string, number>,
     usage: undefined as { used?: number; size?: number } | undefined,
   },
   actions: {
     followUp: vi.fn(async (_text: string) => true),
+    steer: vi.fn(async (_text: string) => true),
     send: vi.fn(async (_text: string) => {}),
     cancel: vi.fn(async () => {}),
     runCommand: vi.fn(async (_text: string) => true),
@@ -51,7 +51,6 @@ vi.mock("../state/workbench", async () => {
       const [draft, setDraft] = useState("");
       return { draft, setDraft };
     },
-    useWorkbench: () => ({ queued: harness.state.queued }),
   };
 });
 
@@ -61,7 +60,6 @@ beforeEach(() => {
   harness.state.sessionId = "sess-1";
   harness.state.busy = false;
   harness.state.configOptions = [];
-  harness.state.queued = {};
   harness.state.usage = undefined;
   for (const action of Object.values(harness.actions)) action.mockClear();
 });
@@ -165,10 +163,56 @@ describe("Composer", () => {
     await waitFor(() => expect(promptBox().value).toBe(""));
   });
 
-  it("shows a Queued chip once the server accepted a follow-up", () => {
-    harness.state.queued = { "sess-1": 1 };
+  it("routes :steer while busy through steer and clears the accepted draft", async () => {
+    harness.state.busy = true;
     renderComposer();
-    expect(screen.getByRole("status").textContent).toContain("Queued");
+
+    fireEvent.change(promptBox(), { target: { value: ":steer use vet instead" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(harness.actions.steer).toHaveBeenCalledWith("use vet instead"));
+    expect(harness.actions.followUp).not.toHaveBeenCalled();
+    expect(harness.actions.send).not.toHaveBeenCalled();
+    expect(harness.actions.runCommand).not.toHaveBeenCalled();
+    await waitFor(() => expect(promptBox().value).toBe(""));
+  });
+
+  it("routes :followup while busy through followUp", async () => {
+    harness.state.busy = true;
+    renderComposer();
+
+    fireEvent.change(promptBox(), { target: { value: ":followup check the docs" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(harness.actions.followUp).toHaveBeenCalledWith("check the docs"));
+    expect(harness.actions.steer).not.toHaveBeenCalled();
+    expect(harness.actions.send).not.toHaveBeenCalled();
+  });
+
+  it("keeps :followup as an ordinary prompt while idle", async () => {
+    renderComposer();
+
+    fireEvent.change(promptBox(), { target: { value: ":followup hello" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(harness.actions.send).toHaveBeenCalledWith("hello"));
+    expect(harness.actions.followUp).not.toHaveBeenCalled();
+  });
+
+  it("routes idle :steer through steer and keeps the draft when nothing can be steered", async () => {
+    // The workbench action owns the exact "no turn is running — nothing to
+    // steer" banner (covered in queued-flow.test); here the composer must not
+    // turn it into a prompt or discard the text.
+    harness.actions.steer.mockResolvedValueOnce(false);
+    renderComposer();
+
+    fireEvent.change(promptBox(), { target: { value: ":steer use vet" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(harness.actions.steer).toHaveBeenCalledWith("use vet"));
+    expect(harness.actions.send).not.toHaveBeenCalled();
+    expect(harness.actions.runCommand).not.toHaveBeenCalled();
+    expect(promptBox().value).toBe(":steer use vet");
   });
 
   it("pins the context-usage ring inside the prompt, indeterminate without a window size", () => {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
+	"github.com/goatherdai/yaah/internal/promptqueue"
 	"github.com/goatherdai/yaah/internal/pubsub"
 )
 
@@ -50,13 +51,15 @@ func TestSteerIngestNoticesAreWired(t *testing.T) {
 		t.Fatal("FollowUpIngested is not wired into PipelineConfig")
 	}
 
-	cfg.SteerIngested(2)
-	if e, ok := nextEvent(t, sub).(*SteerIngestedEvent); !ok || e.Count != 2 {
-		t.Fatalf("steer notice = %#v, want *SteerIngestedEvent{Count: 2}", e)
+	steerEntries := []promptqueue.Entry{{ID: "q1", Text: "one"}, {ID: "q2", Text: "two"}}
+	cfg.SteerIngested(steerEntries)
+	if e, ok := nextEvent(t, sub).(*SteerIngestedEvent); !ok || e.Count != 2 || len(e.Entries) != 2 || e.Entries[0] != steerEntries[0] {
+		t.Fatalf("steer notice = %#v, want count 2 and the supplied entries", e)
 	}
-	cfg.FollowUpIngested(1)
-	if e, ok := nextEvent(t, sub).(*FollowUpIngestedEvent); !ok || e.Count != 1 {
-		t.Fatalf("follow-up notice = %#v, want *FollowUpIngestedEvent{Count: 1}", e)
+	followUpEntries := []promptqueue.Entry{{ID: "q3", Text: "next"}}
+	cfg.FollowUpIngested(followUpEntries)
+	if e, ok := nextEvent(t, sub).(*FollowUpIngestedEvent); !ok || e.Count != 1 || len(e.Entries) != 1 || e.Entries[0] != followUpEntries[0] {
+		t.Fatalf("follow-up notice = %#v, want count 1 and the supplied entries", e)
 	}
 }
 

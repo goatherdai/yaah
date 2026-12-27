@@ -8,7 +8,7 @@ import {
   parseColonCommand,
 } from "../lib/commands";
 import { promptPlaceholder, sendAction, type SendAction } from "../lib/composer";
-import { useActions, useConversation, useDraft, useWorkbench } from "../state/workbench";
+import { useActions, useConversation, useDraft } from "../state/workbench";
 import { ContextRing } from "./ContextRing";
 import { Icon } from "./Icon";
 import { Card } from "./ui/Card";
@@ -17,9 +17,8 @@ import { Surface } from "./ui/Surface";
 
 export function Composer() {
   const { conversation, busy } = useConversation();
-  const { followUp, send, cancel, runCommand } = useActions();
+  const { followUp, steer, send, cancel, runCommand } = useActions();
   const { draft, setDraft } = useDraft();
-  const { queued } = useWorkbench();
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState(false);
   const catalog = useMemo(() => commandCatalog(conversation.availableCommands), [conversation.availableCommands]);
@@ -30,7 +29,6 @@ export function Composer() {
   // Busy no longer disables the composer: a non-empty draft queues as a
   // follow-up on the running turn, so the primary button's job is derived.
   const action = sendAction({ hasSession, busy, draft });
-  const queuedCount = conversation.sessionId ? (queued[conversation.sessionId] ?? 0) : 0;
 
   useEffect(() => setActive(0), [matches]);
 
@@ -49,10 +47,11 @@ export function Composer() {
   // Queue the draft on the running turn. The draft is cleared only once the
   // server accepts it, so a refused follow-up leaves the text in place for
   // the error banner to explain.
-  const queue = async (value = draft) => {
+  const queue = async (value = draft, kind: "followup" | "steer" = "followup") => {
     const text = value.trim();
     if (!text || !hasSession) return;
-    if (await followUp(text)) setDraft("");
+    const accepted = kind === "steer" ? await steer(text) : await followUp(text);
+    if (accepted) setDraft("");
   };
 
   const submit = (value = draft) => {
@@ -67,9 +66,26 @@ export function Composer() {
         void send(text);
         return;
       }
-      if (parsed.name === "followup" && !busy && parsed.args) {
+      if (parsed.name === "followup" && parsed.args) {
+        // While a turn runs, :followup queues with a server id like prose;
+        // while idle it stays an ordinary prompt.
+        if (busy) {
+          void queue(parsed.args, "followup");
+          return;
+        }
         setDraft("");
         void send(parsed.args);
+        return;
+      }
+      if (parsed.name === "steer" && parsed.args) {
+        // :steer always goes through the steer action: while running it
+        // queues with an id; while idle the action surfaces the TUI's
+        // "no turn is running" error instead of sending a prompt.
+        if (busy) {
+          void queue(parsed.args, "steer");
+          return;
+        }
+        void steer(parsed.args);
         return;
       }
       void runCommand(text).then((accepted) => {
@@ -147,17 +163,6 @@ export function Composer() {
           <div className="absolute right-1.5 top-1.5 z-10">
             <ContextRing usage={conversation.usage} />
           </div>
-          {queuedCount > 0 && (
-            <div className="flex px-2.5 pt-2">
-              <span
-                role="status"
-                className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-status-info"
-              >
-                <Icon name="check" size={11} className="shrink-0" />
-                Queued
-              </span>
-            </div>
-          )}
           <TextArea
             size="2"
             className="min-h-16 resize-none rounded-b-none border-0 bg-transparent pr-16 shadow-none"

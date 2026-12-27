@@ -160,11 +160,14 @@ func waitForProvider(t *testing.T, prov *blockingProvider) {
 // (disabled) and the view nil (NoopView), so the run exercises the loop,
 // the run gate and nothing else.
 func newWakeTurnSession(provider agent.Provider) *agentSession {
+	steerQueue, followUpQueue := newTestPromptQueues(8, 8)
 	return &agentSession{
-		cfg:        &config.Config{},
-		provider:   provider,
-		steerCh:    make(chan string, 8),
-		followupCh: make(chan string, 8),
+		cfg:           &config.Config{},
+		provider:      provider,
+		steerCh:       make(chan string, 8),
+		followupCh:    make(chan string, 8),
+		steerQueue:    steerQueue,
+		followUpQueue: followUpQueue,
 	}
 }
 
