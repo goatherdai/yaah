@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ListProviderModels } from "../../bindings/desktopbridge";
+import { ListProviderModels } from "../../bindings/github.com/goatherdai/yaah/desktop/desktopbridge.js";
 
 export type ProviderModelMap = Readonly<Record<string, string[]>>;
 

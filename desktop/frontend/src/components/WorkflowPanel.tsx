@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LoadWorkflowGraph } from "../../bindings/desktopbridge";
+import { LoadWorkflowGraph } from "../../bindings/github.com/goatherdai/yaah/desktop/desktopbridge.js";
 import { layoutWorkflowGraph, type WorkflowGraph } from "../lib/workflow-graph";
 import type { ACPWorkflowInfo } from "../types/acp";
 import { listRowClass } from "./ui/ListRow";

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, TextField } from "@radix-ui/themes";
-import { ListFiles, ReadWorkspaceFile } from "../../bindings/desktopbridge";
+import { ListFiles, ReadWorkspaceFile } from "../../bindings/github.com/goatherdai/yaah/desktop/desktopbridge.js";
 import { buildFileTree, filterFileTree, flattenFileTree } from "../lib/file-tree";
 import type { FileContent } from "../types/panels";
 import { listRowClass } from "./ui/ListRow";

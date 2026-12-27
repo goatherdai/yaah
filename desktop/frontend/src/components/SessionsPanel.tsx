@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@radix-ui/themes";
-import { ListStoredSessions, StoredSessionMessages } from "../../bindings/desktopbridge";
+import {
+  ListStoredSessions,
+  StoredSessionMessages,
+} from "../../bindings/github.com/goatherdai/yaah/desktop/desktopbridge.js";
 import type { StoredMessage, StoredSession } from "../types/panels";
 import { listRowClass } from "./ui/ListRow";
 

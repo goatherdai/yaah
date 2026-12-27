@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, TextArea } from "@radix-ui/themes";
-import { GitCommit, GitDiff, GitLog, GitStage, GitStatus, GitUnstage } from "../../bindings/desktopbridge";
+import {
+  GitCommit,
+  GitDiff,
+  GitLog,
+  GitStage,
+  GitStatus,
+  GitUnstage,
+} from "../../bindings/github.com/goatherdai/yaah/desktop/desktopbridge.js";
 import type { GitFile, GitLogEntry, GitStatusResult } from "../types/panels";
 import { Icon } from "./Icon";
 import { listRowClass } from "./ui/ListRow";
