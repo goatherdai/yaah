@@ -147,4 +147,26 @@ describe("agentActivity", () => {
     expect(JSON.stringify(activity)).not.toContain("TOP_SECRET");
     expect(JSON.stringify(activity)).not.toContain("echo");
   });
+
+  it("does not reset the activity window for a mid-turn user row with a channel", () => {
+    let state = update(running(), tool("one", "bash: go test ./..."));
+    // A delivered steer arrives mid-turn, after the tool card. It must not
+    // become the new turn start: the running tool is still this turn's work.
+    state = update(state, {
+      type: "session_update",
+      update: {
+        sessionUpdate: "user_message_chunk",
+        content: { type: "text", text: "actually use vet" },
+        _meta: { yaah: { queued: { id: "q1", kind: "steer" } } },
+      },
+    });
+    expect(agentActivity(state)).toEqual({ label: "Running a command…", icon: "terminal" });
+
+    // An ordinary user row (no channel) does start a new turn window.
+    const ordinary = update(state, {
+      type: "session_update",
+      update: { sessionUpdate: "user_message_chunk", content: { type: "text", text: "new prompt" } },
+    });
+    expect(agentActivity(ordinary)?.label).toBe("Thinking…");
+  });
 });

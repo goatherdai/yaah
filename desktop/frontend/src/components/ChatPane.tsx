@@ -4,6 +4,7 @@ import { ZOOM_LEVELS, zoomLevelName, type ZoomLevel } from "../lib/transcript-zo
 import { useActions, useConversation, useWorkbench } from "../state/workbench";
 import { AgentActivityLine } from "./AgentActivityLine";
 import { Composer } from "./Composer";
+import { QueuedMessages } from "./QueuedMessages";
 import { Icon } from "./Icon";
 import { Transcript } from "./Transcript";
 import { Surface } from "./ui/Surface";
@@ -128,6 +129,7 @@ export function ChatPane() {
         wide={wideConversation}
       />
       <AgentActivityLine following={following} onFollow={() => followRef.current?.()} />
+      <QueuedMessages />
       <Composer />
     </Surface>
   );

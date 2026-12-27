@@ -421,4 +421,101 @@ describe("conversationReducer", () => {
     expect(failed.turn).toBe("idle");
     expect(failed.error).toBe("boom");
   });
+
+  it("adds queued entries oldest-first and ignores a duplicate id", () => {
+    let state = conversationReducer(initialConversationState, {
+      type: "queued_add",
+      entry: { id: "q1", kind: "followup", text: "first" },
+    });
+    state = conversationReducer(state, {
+      type: "queued_add",
+      entry: { id: "q2", kind: "steer", text: "second" },
+    });
+    expect(state.queued).toEqual([
+      { id: "q1", kind: "followup", text: "first" },
+      { id: "q2", kind: "steer", text: "second" },
+    ]);
+
+    const duplicate = conversationReducer(state, {
+      type: "queued_add",
+      entry: { id: "q1", kind: "steer", text: "changed" },
+    });
+    expect(duplicate).toBe(state);
+    expect(duplicate.queued).toHaveLength(2);
+  });
+
+  it("removes a queued entry and changes its kind", () => {
+    let state = conversationReducer(initialConversationState, {
+      type: "queued_add",
+      entry: { id: "q1", kind: "followup", text: "hello" },
+    });
+    state = conversationReducer(state, { type: "queued_kind", id: "q1", kind: "steer" });
+    expect(state.queued[0]).toMatchObject({ id: "q1", kind: "steer" });
+
+    state = conversationReducer(state, { type: "queued_remove", id: "q1" });
+    expect(state.queued).toEqual([]);
+
+    // Removing an unknown id is a no-op.
+    const unknown = conversationReducer(state, { type: "queued_remove", id: "nope" });
+    expect(unknown).toBe(state);
+  });
+
+  it("settles a queued echo: removes the row and appends a labelled user row closing the assistant segment", () => {
+    let state = conversationReducer(initialConversationState, { type: "user_prompt", text: "start" });
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: { sessionUpdate: "agent_message_chunk", content: textBlock("working") },
+    });
+    state = conversationReducer(state, {
+      type: "queued_add",
+      entry: { id: "q3", kind: "steer", text: "use the other file" },
+    });
+    expect(state.streamingAssistantId).not.toBeNull();
+
+    state = conversationReducer(state, {
+      type: "session_update",
+      update: {
+        sessionUpdate: "user_message_chunk",
+        content: textBlock("use the other file"),
+        _meta: { yaah: { queued: { id: "q3", kind: "steer" } } },
+      },
+    });
+
+    expect(state.queued).toEqual([]);
+    expect(state.streamingAssistantId).toBeNull();
+    const last = state.items[state.items.length - 1];
+    expect(last).toMatchObject({ kind: "user", text: "use the other file", channel: "steer" });
+  });
+
+  it("appends the labelled row for an echo whose id the client does not hold", () => {
+    const state = conversationReducer(initialConversationState, {
+      type: "session_update",
+      update: {
+        sessionUpdate: "user_message_chunk",
+        content: textBlock("queued elsewhere"),
+        _meta: { yaah: { queued: { id: "q9", kind: "followup" } } },
+      },
+    });
+    expect(state.queued).toEqual([]);
+    expect(state.items[0]).toMatchObject({ kind: "user", text: "queued elsewhere", channel: "followup" });
+  });
+
+  it("treats a user_message_chunk without queued meta as an ordinary replay row", () => {
+    const state = conversationReducer(initialConversationState, {
+      type: "session_update",
+      update: { sessionUpdate: "user_message_chunk", content: textBlock("plain") },
+    });
+    expect(state.items[0]).toMatchObject({ kind: "user", text: "plain" });
+    expect((state.items[0] as { channel?: string }).channel).toBeUndefined();
+  });
+
+  it("clears the queue on session reset", () => {
+    let state = conversationReducer(initialConversationState, {
+      type: "queued_add",
+      entry: { id: "q1", kind: "followup", text: "held" },
+    });
+    expect(state.queued).toHaveLength(1);
+    state = conversationReducer(state, { type: "session_reset", sessionId: "s1" });
+    expect(state.queued).toEqual([]);
+  });
 });

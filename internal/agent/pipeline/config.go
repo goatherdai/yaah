@@ -7,6 +7,7 @@ import (
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/promptqueue"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -22,6 +23,11 @@ type Compactor interface {
 type PipelineConfig struct {
 	Steer     <-chan string
 	FollowUps <-chan string
+	// SteerQueue / FollowUpQueue hold addressable user-typed input. The
+	// channels remain the internal producers' path (supervision, wakes, and
+	// background results); nil queues disable only the user-input path.
+	SteerQueue    *promptqueue.Queue
+	FollowUpQueue *promptqueue.Queue
 
 	ContextWindow       int
 	CompactionThreshold float64
@@ -33,9 +39,10 @@ type PipelineConfig struct {
 	SteerDrain DrainFunc
 
 	// SteerIngested / FollowUpIngested, when non-nil, are invoked once per
-	// drain pass that ingested at least one queued message, with the count.
-	// The composition site wires them to the session's event stream so views
-	// can settle the input rows they echoed as pending (yaah-1616.7). They are
+	// drain pass that ingested at least one queued message, with every entry
+	// taken in delivery order. The composition site wires them to the session's
+	// event stream so views can settle the input rows they echoed as pending
+	// (yaah-1616.7). They are
 	// notices only: neither callback can influence what the drain delivered.
 	SteerIngested    IngestFunc
 	FollowUpIngested IngestFunc
@@ -220,10 +227,10 @@ func buildGoatherdTrace(cfg PipelineConfig) Middleware {
 
 var builtinBuilders = map[string]func(PipelineConfig) Middleware{
 	"steer": func(cfg PipelineConfig) Middleware {
-		return &SteerMiddleware{ch: cfg.Steer, onDrain: cfg.SteerDrain, onIngest: cfg.SteerIngested}
+		return &SteerMiddleware{ch: cfg.Steer, queue: cfg.SteerQueue, onDrain: cfg.SteerDrain, onIngest: cfg.SteerIngested}
 	},
 	"followup": func(cfg PipelineConfig) Middleware {
-		return &FollowupMiddleware{ch: cfg.FollowUps, onIngest: cfg.FollowUpIngested}
+		return &FollowupMiddleware{ch: cfg.FollowUps, queue: cfg.FollowUpQueue, onIngest: cfg.FollowUpIngested}
 	},
 	"compaction": func(cfg PipelineConfig) Middleware {
 		return &CompactionMiddleware{window: cfg.ContextWindow, threshold: cfg.CompactionThreshold, compactor: cfg.Compactor}

@@ -533,6 +533,7 @@ func initialize(t *testing.T, h *acpHarness) {
 		`"session/compact"`,
 		`"session/steer"`,
 		`"session/followup"`,
+		`"session/unqueue"`,
 		`"session/mcp"`,
 	} {
 		if !strings.Contains(raw, want) {

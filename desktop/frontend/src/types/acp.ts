@@ -98,10 +98,23 @@ export interface ACPUIEvent {
 }
 
 // The discriminated union the conversation reducer consumes.
+// The ingest echo of a queued message the loop just took: the server tags the
+// user_message_chunk with the queue entry's id and kind so the client can
+// settle its local row. A chunk without this meta is an ordinary (replay)
+// user message.
+export interface QueuedEchoMeta {
+  yaah?: {
+    queued?: {
+      id: string;
+      kind: "steer" | "followup";
+    };
+  };
+}
+
 export type ACPSessionUpdate =
   | { sessionUpdate: "agent_message_chunk"; content: ACPContentBlock }
   | { sessionUpdate: "agent_thought_chunk"; content: ACPContentBlock }
-  | { sessionUpdate: "user_message_chunk"; content: ACPContentBlock }
+  | { sessionUpdate: "user_message_chunk"; content: ACPContentBlock; _meta?: QueuedEchoMeta }
   | {
       sessionUpdate: "tool_call" | "tool_call_update";
       toolCallId: string;

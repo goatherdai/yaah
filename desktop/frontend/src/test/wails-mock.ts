@@ -324,8 +324,11 @@ function installDefaultHandlers(seed: SeedOptions) {
   });
   methods.set("main.DesktopBridge.SessionCancel", async () => undefined);
   methods.set("main.DesktopBridge.SessionCompact", async () => undefined);
-  methods.set("main.DesktopBridge.SessionSteer", async () => undefined);
-  methods.set("main.DesktopBridge.SessionFollowUp", async () => undefined);
+  let queuedCounter = 0;
+  methods.set("main.DesktopBridge.SessionSteer", async () => ({ queuedId: `q${++queuedCounter}` }));
+  methods.set("main.DesktopBridge.SessionFollowUp", async () => ({ queuedId: `q${++queuedCounter}` }));
+  methods.set("main.DesktopBridge.SessionMoveQueued", async () => ({ moved: true }));
+  methods.set("main.DesktopBridge.SessionUnqueue", async () => ({ removed: true }));
   methods.set("main.DesktopBridge.SetConfigOption", async (_w, _s, configId, value) =>
     (seed.configOptions ?? []).map((option) => {
       const typed = option as { id?: string; currentValue?: string };

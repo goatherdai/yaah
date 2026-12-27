@@ -13,6 +13,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/permissions"
+	"github.com/goatherdai/yaah/internal/promptqueue"
 	"github.com/goatherdai/yaah/internal/providerhealth"
 	"github.com/goatherdai/yaah/internal/pubsub"
 	"github.com/goatherdai/yaah/internal/toolcontract"
@@ -129,6 +130,10 @@ type Loop struct {
 
 	FollowUps <-chan string
 	Steer     <-chan string
+	// SteerQueue and FollowUpQueue hold addressable user-typed input. The
+	// channels above remain the internal producers' delivery path.
+	SteerQueue    *promptqueue.Queue
+	FollowUpQueue *promptqueue.Queue
 
 	// OnUsage, when set, fires after every LLM call with the loop's
 	// running usage totals (prompt/completion/total/cache). It is the

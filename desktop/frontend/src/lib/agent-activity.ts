@@ -11,7 +11,10 @@ export interface AgentActivity {
 
 function currentTurnStart(state: ConversationState): number {
   for (let index = state.items.length - 1; index >= 0; index -= 1) {
-    if (state.items[index].kind === "user") return index + 1;
+    const item = state.items[index];
+    // A delivered steer/follow-up arrives mid-turn (after tool cards); it is
+    // not a new prompt, so it must not reset the activity window.
+    if (item.kind === "user" && !item.channel) return index + 1;
   }
   return 0;
 }

@@ -806,6 +806,7 @@ func (s *Server) capabilities() AgentCaps {
 					"session/compact",
 					"session/steer",
 					"session/followup",
+					"session/unqueue",
 					"session/mcp",
 				},
 			},

@@ -8,12 +8,22 @@ import type {
   UsageCounts,
   UsageSplitMeta,
 } from "../../types/acp";
-import type { PermissionOption } from "../../types/session";
+import type { PermissionOption, QueuedKind } from "../../types/session";
+
+// One message held for the running turn, oldest first. The id is the server's
+// queue id: the ingest echo and the unqueue/move RPCs all address it.
+export interface QueuedMessage {
+  id: string;
+  kind: QueuedKind;
+  text: string;
+}
 
 export interface UserItem {
   kind: "user";
   id: string;
   text: string;
+  /** Set when the row is a delivered steer/follow-up, not an ordinary prompt. */
+  channel?: QueuedKind;
 }
 
 export interface AssistantItem {
@@ -94,6 +104,8 @@ export interface ConversationState {
   usage: { used?: number; size?: number; agent?: UsageCounts; sub?: UsageCounts } | null;
   stopReason: string | null;
   error: string | null;
+  /** Messages held for the running turn, oldest first (empty when idle). */
+  queued: QueuedMessage[];
   /** Live session metadata from session_info_update (not replayed on reset). */
   sessionTitle?: string;
   sessionUpdatedAt?: string;
@@ -113,6 +125,7 @@ export const initialConversationState: ConversationState = {
   usage: null,
   stopReason: null,
   error: null,
+  queued: [],
 };
 
 export type ConversationAction =
@@ -127,7 +140,10 @@ export type ConversationAction =
   | { type: "config_options"; options: ACPConfigOption[] }
   | { type: "usage"; used?: number; size?: number }
   | { type: "turn_complete"; stopReason: string }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  | { type: "queued_add"; entry: QueuedMessage }
+  | { type: "queued_remove"; id: string }
+  | { type: "queued_kind"; id: string; kind: QueuedKind };
 
 // Dev builds surface unknown session-update variants as visible transcript
 // notices so a new server-side variant degrades observably instead of
@@ -296,15 +312,23 @@ function applyUpdate(state: ConversationState, update: ACPSessionUpdate | ACPUnk
       return patchAssistant(next.state, next.id, (item) => ({ ...item, thinking: item.thinking + text }));
     }
     case "user_message_chunk": {
-      const text = textOf((update as { content?: ACPContentBlock }).content);
+      const u = update as {
+        content?: ACPContentBlock;
+        _meta?: { yaah?: { queued?: { id: string; kind: QueuedKind } } };
+      };
+      const text = textOf(u.content);
       if (!text) return state;
+      const echo = u._meta?.yaah?.queued;
       const id = `user-${state.nextId}`;
       return {
         ...state,
         // A new user turn ends the previous assistant segment so later
-        // assistant chunks start a fresh item after this message.
+        // assistant chunks start a fresh item after this message. A queued
+        // echo also settles its local row; an id the client does not hold
+        // (queued from another client) just appends the labelled row.
         streamingAssistantId: null,
-        items: [...state.items, { kind: "user", id, text }],
+        queued: echo ? state.queued.filter((entry) => entry.id !== echo.id) : state.queued,
+        items: [...state.items, { kind: "user", id, text, ...(echo ? { channel: echo.kind } : {}) }],
         nextId: state.nextId + 1,
       };
     }
@@ -443,5 +467,19 @@ export function conversationReducer(state: ConversationState, action: Conversati
       };
     case "error":
       return { ...state, turn: "idle", error: action.message };
+    case "queued_add":
+      // The server assigns the id; a duplicate echo of the same acceptance
+      // must not list the message twice.
+      if (state.queued.some((entry) => entry.id === action.entry.id)) return state;
+      return { ...state, queued: [...state.queued, action.entry] };
+    case "queued_remove": {
+      if (!state.queued.some((entry) => entry.id === action.id)) return state;
+      return { ...state, queued: state.queued.filter((entry) => entry.id !== action.id) };
+    }
+    case "queued_kind":
+      return {
+        ...state,
+        queued: state.queued.map((entry) => (entry.id === action.id ? { ...entry, kind: action.kind } : entry)),
+      };
   }
 }

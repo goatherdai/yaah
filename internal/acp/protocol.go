@@ -303,11 +303,19 @@ type SessionSetTitleResult struct {
 	Title string `json:"title"`
 }
 
-// SessionTextParams are the params of the yaah extension methods that act
-// on a session with a text payload (session/steer, session/followup).
+// SessionTextParams are the params of session/steer and session/followup.
+// Exactly one of Text and QueuedID is required: Text enqueues new input;
+// QueuedID moves an existing entry into the method's queue.
 type SessionTextParams struct {
+	SessionID string  `json:"sessionId"`
+	Text      *string `json:"text,omitempty"`
+	QueuedID  *string `json:"queuedId,omitempty"`
+}
+
+// SessionQueuedIDParams are the params of session/unqueue.
+type SessionQueuedIDParams struct {
 	SessionID string `json:"sessionId"`
-	Text      string `json:"text"`
+	QueuedID  string `json:"queuedId"`
 }
 
 // ListSessionsParams are the params of session/list. cwd (optional)
@@ -519,6 +527,15 @@ const (
 type ChunkUpdate struct {
 	SessionUpdate string       `json:"sessionUpdate"`
 	Content       ContentBlock `json:"content"`
+}
+
+// QueuedMessageUpdate echoes one user-typed entry when the loop ingests it.
+// It is deliberately separate from ChunkUpdate: ordinary agent chunks do not
+// carry the queued-message reconciliation metadata.
+type QueuedMessageUpdate struct {
+	SessionUpdate string         `json:"sessionUpdate"`
+	Content       ContentBlock   `json:"content"`
+	Meta          map[string]any `json:"_meta"`
 }
 
 // UpdateContent is one block of tool-call content. Two variants exist:

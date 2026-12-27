@@ -34,6 +34,24 @@ export interface PromptResult {
   stopReason: string;
 }
 
+// A message held for the running turn: a steer is delivered at the turn's
+// next step, a follow-up waits for the turn to end.
+export type QueuedKind = "steer" | "followup";
+
+export interface QueuedResult {
+  queuedId?: string;
+}
+
+export interface MoveQueuedResult {
+  moved: boolean;
+}
+
+export interface UnqueueResult {
+  removed: boolean;
+  kind?: QueuedKind;
+  text?: string;
+}
+
 export interface PermissionOption {
   optionId: string;
   name: string;

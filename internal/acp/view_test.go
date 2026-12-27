@@ -9,6 +9,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/promptqueue"
 	"github.com/goatherdai/yaah/internal/todo"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -57,6 +58,69 @@ func TestView_sessionInfoUpdate(t *testing.T) {
 	if want := time.Unix(1761060000, 0).UTC().Format(time.RFC3339); m["updatedAt"] != want {
 		t.Fatalf("updatedAt = %v, want %v", m["updatedAt"], want)
 	}
+}
+
+// TestView_queuedMessageEcho pins the live ingest echo: only addressable
+// entries produce updates, in delivery order and without the model-facing
+// steer prefix. The id alone decides — a user may type text that looks like
+// an internal marker, and it still has to echo or their queued row would
+// never settle.
+func TestView_queuedMessageEcho(t *testing.T) {
+	t.Run("delivery order metadata and unprefixed text", func(t *testing.T) {
+		var got []any
+		v := NewView()
+		v.SendTo("s", captureUpdate(&got), &agent.SteerIngestedEvent{
+			Count: 4,
+			Entries: []promptqueue.Entry{
+				{ID: "q1", Text: "first"},
+				{Text: "channel-sourced"},
+				{ID: "q2", Text: "[STEER] typed by the user"},
+				{ID: "q3", Text: "second"},
+			},
+		})
+		v.SendTo("s", captureUpdate(&got), &agent.FollowUpIngestedEvent{
+			Count:   1,
+			Entries: []promptqueue.Entry{{ID: "q4", Text: "later"}},
+		})
+		if len(got) != 4 {
+			t.Fatalf("updates = %d, want 4 (only the id-less entry is skipped)", len(got))
+		}
+		for i, want := range []struct {
+			id   string
+			kind string
+			text string
+		}{{"q1", "steer", "first"}, {"q2", "steer", "[STEER] typed by the user"}, {"q3", "steer", "second"}, {"q4", "followup", "later"}} {
+			m := decodeUpdate(t, got[i])
+			if m["sessionUpdate"] != UpdateUserMessageChunk {
+				t.Errorf("update %d variant = %v", i, m["sessionUpdate"])
+			}
+			content, ok := m["content"].(map[string]any)
+			if !ok {
+				t.Fatalf("update %d content = %v, want object", i, m["content"])
+			}
+			body, _ := content["text"].(string)
+			// Equality to the typed text also proves no "[STEER] " prefix was added.
+			if body != want.text {
+				t.Errorf("update %d content = %v, want text as typed %q", i, content, want.text)
+			}
+			meta, _ := m["_meta"].(map[string]any)
+			yaahMeta, _ := meta["yaah"].(map[string]any)
+			queued, _ := yaahMeta["queued"].(map[string]any)
+			if queued["id"] != want.id || queued["kind"] != want.kind {
+				t.Errorf("update %d queued metadata = %v, want %q/%q", i, queued, want.id, want.kind)
+			}
+		}
+	})
+
+	t.Run("legacy count-only events emit nothing", func(t *testing.T) {
+		var got []any
+		v := NewView()
+		v.SendTo("s", captureUpdate(&got), &agent.SteerIngestedEvent{Count: 2})
+		v.SendTo("s", captureUpdate(&got), &agent.FollowUpIngestedEvent{Count: 1})
+		if len(got) != 0 {
+			t.Fatalf("count-only events emitted %+v, want no updates", got)
+		}
+	})
 }
 
 // TestView_messageChunks checks the agent_message_chunk and

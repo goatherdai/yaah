@@ -7,6 +7,7 @@ import (
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/observability"
 	"github.com/goatherdai/yaah/internal/permissions"
+	"github.com/goatherdai/yaah/internal/promptqueue"
 	"github.com/goatherdai/yaah/internal/providerhealth"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
@@ -62,6 +63,9 @@ type LoopBuilder struct {
 	Steer <-chan string
 	// FollowUps is the between-turn follow-up channel (nil = none).
 	FollowUps <-chan string
+	// SteerQueue and FollowUpQueue hold addressable user-typed input (nil = none).
+	SteerQueue    *promptqueue.Queue
+	FollowUpQueue *promptqueue.Queue
 	// OnUsage fires after every LLM call with the loop's running usage
 	// totals (incremental persistence); OnSubUsage fires when a
 	// blocking sub-agent dispatch's usage folds in (attribution).
@@ -155,6 +159,8 @@ func (b *LoopBuilder) Build(opts LoopBuildOptions) *Loop {
 		WithCompactProvider(b.CompactProvider, b.CompactModel),
 		WithSteer(b.Steer),
 		WithFollowUps(b.FollowUps),
+		WithSteerQueue(b.SteerQueue),
+		WithFollowUpQueue(b.FollowUpQueue),
 		WithUsageHooks(b.OnUsage, b.OnSubUsage),
 		WithTitleHook(b.OnTitle),
 		WithBackgroundJobs(b.BackgroundJobs),

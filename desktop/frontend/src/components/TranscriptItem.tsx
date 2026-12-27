@@ -389,11 +389,18 @@ export const TranscriptItem = memo(function TranscriptItem({
     case "user": {
       const bubble = userBubbleColors(theme.user);
       return (
-        <div
-          className="ml-auto max-w-[82%] whitespace-pre-wrap rounded-2xl rounded-br-md px-4 py-2.5 text-[13px] leading-6 shadow-sm shadow-black/20"
-          style={{ backgroundColor: bubble.backgroundColor, color: bubble.color }}
-        >
-          {item.text}
+        <div className="ml-auto flex max-w-[82%] flex-col items-end gap-1">
+          {item.channel && (
+            <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-status-info">
+              {item.channel === "steer" ? "Steer" : "Follow-up"}
+            </span>
+          )}
+          <div
+            className="whitespace-pre-wrap rounded-2xl rounded-br-md px-4 py-2.5 text-[13px] leading-6 shadow-sm shadow-black/20"
+            style={{ backgroundColor: bubble.backgroundColor, color: bubble.color }}
+          >
+            {item.text}
+          </div>
         </div>
       );
     }

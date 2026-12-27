@@ -97,4 +97,24 @@ describe("applyUIEvent", () => {
     expect(state.elicitation?.message).toBe("Pick one");
     expect(state.elicitation?.schema).toBeTruthy();
   });
+
+  it("routes a queued ingest echo (with _meta.yaah.queued) into the reducer", () => {
+    const state = applyUIEvent(
+      {
+        ...initialConversationState,
+        queued: [{ id: "q3", kind: "steer" as const, text: "held message" }],
+      },
+      {
+        type: "session_update",
+        sessionId: "s1",
+        update: {
+          sessionUpdate: "user_message_chunk",
+          content: { type: "text", text: "held message" },
+          _meta: { yaah: { queued: { id: "q3", kind: "steer" } } },
+        },
+      },
+    );
+    expect(state.queued).toEqual([]);
+    expect(state.items[0]).toMatchObject({ kind: "user", text: "held message", channel: "steer" });
+  });
 });

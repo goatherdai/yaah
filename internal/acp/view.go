@@ -11,6 +11,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/compactiontext"
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/promptqueue"
 	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -518,12 +519,11 @@ func (v *View) SendTo(sessionID string, send updateSender, evt agent.Event) {
 			Content:       textContent("[" + line + "]"),
 		})
 	case *agent.SteerIngestedEvent:
-		// Intentionally ignored: an ACP client owns its own prompt echo, so
-		// this session never rendered a pending input row to settle
-		// (yaah-1616.7).
+		// Only addressable user input is echoed. Channel-sourced internal
+		// producers have no id and never appeared as client-owned queue rows.
+		sendQueuedEntries(sessionID, send, e.Entries, "steer")
 	case *agent.FollowUpIngestedEvent:
-		// Intentionally ignored: same as SteerIngestedEvent — no pending row
-		// exists on this surface.
+		sendQueuedEntries(sessionID, send, e.Entries, "followup")
 	case *agent.DoneEvent:
 		// End-of-turn usage: the context occupancy mirrors the
 		// control.ContextInfo path, and the _meta bag carries the
@@ -549,6 +549,32 @@ func (v *View) SendTo(sessionID string, send updateSender, evt agent.Event) {
 		})
 	default:
 		return
+	}
+}
+
+// sendQueuedEntries echoes addressable user input in delivery order so the
+// client can reconcile its queued row by id. Entry.Text is exactly as typed:
+// in particular it never carries the model-facing "[STEER] " prefix.
+//
+// The id is the only filter. Ids are allocated solely for user-typed input;
+// the harness's own follow-ups (wake digests, background results) arrive on
+// the internal channel without one. The text is deliberately not inspected:
+// a user may type something that looks like an internal marker, and it still
+// has to echo, or their queued row would never settle.
+func sendQueuedEntries(sessionID string, send updateSender, entries []promptqueue.Entry, kind string) {
+	for _, entry := range entries {
+		if entry.ID == "" {
+			continue
+		}
+		send(sessionID, QueuedMessageUpdate{
+			SessionUpdate: UpdateUserMessageChunk,
+			Content:       textContent(entry.Text),
+			Meta: map[string]any{
+				"yaah": map[string]any{
+					"queued": map[string]any{"id": entry.ID, "kind": kind},
+				},
+			},
+		})
 	}
 }
 

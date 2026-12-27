@@ -59,6 +59,7 @@ yaah/
 │   ├── plans/                  # PLAN.md discovery/parsing
 │   ├── process/                # background process manager
 │   ├── prompts/                # embedded identity, roles, tool docs
+│   ├── promptqueue/            # id-bearing FIFO for user-typed steer/follow-up input
 │   ├── permissionplan/         # monitor-assignment compiler unifying jail + settlement authority
 │   ├── permissions/            # ordered rulesets: globs + strict bash allow_prefix
 │   ├── providerhealth/         # per-credential circuit breaker + persisted cooldowns

@@ -197,7 +197,7 @@ func (s *Server) routeBuiltinCommand(
 			respErr(msg.ID, jsonrpc.CodeInvalidParams, "text is required")
 			return true, ""
 		}
-		if code, message := s.opSteer(st, args); code != 0 {
+		if code, message := s.opQueuedText(st, "steer", args); code != 0 {
 			respErr(msg.ID, code, message)
 			return true, ""
 		}
@@ -215,7 +215,7 @@ func (s *Server) routeBuiltinCommand(
 		if !running {
 			return false, args
 		}
-		if code, message := s.opFollowUp(st, args); code != 0 {
+		if code, message := s.opQueuedText(st, "followup", args); code != 0 {
 			respErr(msg.ID, code, message)
 			return true, ""
 		}

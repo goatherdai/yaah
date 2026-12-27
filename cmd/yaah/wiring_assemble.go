@@ -209,6 +209,8 @@ func newSessionFromStages(lc *sessionConfig, opts SessionOptions, ws *workspaceS
 		worldStatus:        loop.worldStatus,
 		cwd:                ws.cwd,
 		steerCh:            loop.steerCh,
+		steerQueue:         loop.steerQueue,
+		followUpQueue:      loop.followUpQueue,
 		rootScopeID:        loop.rootScopeID,
 		runs:               loop.runs,
 		scopes:             loop.scopeMgr,

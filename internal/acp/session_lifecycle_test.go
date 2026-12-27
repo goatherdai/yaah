@@ -809,6 +809,7 @@ func TestServer_unknownSessionIsResourceNotFound(t *testing.T) {
 		{"session/compact", `{"sessionId":"sess-ghost"}`},
 		{"session/steer", `{"sessionId":"sess-ghost","text":"turn left"}`},
 		{"session/followup", `{"sessionId":"sess-ghost","text":"then right"}`},
+		{"session/unqueue", `{"sessionId":"sess-ghost","queuedId":"q1"}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.method, func(t *testing.T) {

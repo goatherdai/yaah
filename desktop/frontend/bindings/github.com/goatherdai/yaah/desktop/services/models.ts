@@ -745,6 +745,27 @@ export class MarkdownThemeInfo {
     }
 }
 
+export class MovedResult {
+    "moved": boolean;
+
+    /** Creates a new MovedResult instance. */
+    constructor($$source: Partial<MovedResult> = {}) {
+        if (!("moved" in $$source)) {
+            this["moved"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new MovedResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): MovedResult {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new MovedResult($$parsedSource as Partial<MovedResult>);
+    }
+}
+
 export class PromptResult {
     "stopReason": string;
 
@@ -801,6 +822,24 @@ export class ProviderCredentialInfo {
     static createFrom($$source: any = {}): ProviderCredentialInfo {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new ProviderCredentialInfo($$parsedSource as Partial<ProviderCredentialInfo>);
+    }
+}
+
+export class QueuedResult {
+    "queuedId"?: string;
+
+    /** Creates a new QueuedResult instance. */
+    constructor($$source: Partial<QueuedResult> = {}) {
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new QueuedResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): QueuedResult {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new QueuedResult($$parsedSource as Partial<QueuedResult>);
     }
 }
 
@@ -1221,6 +1260,28 @@ export class TraceRecord {
     static createFrom($$source: any = {}): TraceRecord {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new TraceRecord($$parsedSource as Partial<TraceRecord>);
+    }
+}
+
+export class UnqueuedResult {
+    "removed": boolean;
+    "kind"?: string;
+
+    /** Creates a new UnqueuedResult instance. */
+    constructor($$source: Partial<UnqueuedResult> = {}) {
+        if (!("removed" in $$source)) {
+            this["removed"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new UnqueuedResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): UnqueuedResult {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new UnqueuedResult($$parsedSource as Partial<UnqueuedResult>);
     }
 }
 

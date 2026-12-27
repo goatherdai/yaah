@@ -28,6 +28,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
@@ -51,6 +52,7 @@ import (
 	"github.com/goatherdai/yaah/internal/mcp"
 	"github.com/goatherdai/yaah/internal/memory"
 	processpkg "github.com/goatherdai/yaah/internal/process"
+	"github.com/goatherdai/yaah/internal/promptqueue"
 	"github.com/goatherdai/yaah/internal/prompts"
 	"github.com/goatherdai/yaah/internal/providers"
 	"github.com/goatherdai/yaah/internal/providers/catalog"
@@ -807,6 +809,9 @@ type loopInfraStage struct {
 	backgroundJobs *jobs.BackgroundJobs
 	followupCh     chan string
 	steerCh        chan string
+	followUpQueue  *promptqueue.Queue
+	steerQueue     *promptqueue.Queue
+	nextQueueID    func() string
 	wakeMgr        *wake.Manager
 	wakeHooks      *events.HookEmitter
 
@@ -869,6 +874,11 @@ type loopInfraStage struct {
 // registerSubAgentTools.
 func buildLoopInfra(cfg *config.Config, opts SessionOptions, lc *sessionConfig, ws *workspaceStage, tr *toolRegistryStage, mcps *mcpSkillsStage) (*loopInfraStage, error) {
 	st := &loopInfraStage{}
+	// Both user queues share this session-lifetime id allocator. It is
+	// initialized before the focused constructors so either can create its
+	// queue beside the corresponding internal channel, independent of stage order.
+	var queueSeq atomic.Int64
+	st.nextQueueID = func() string { return fmt.Sprintf("q%d", queueSeq.Add(1)) }
 
 	// Every focused constructor writes the resources it acquires straight
 	// onto st, so a constructor that fails still leaves them visible to the
@@ -1053,6 +1063,9 @@ func buildBackgroundLoop(st *loopInfraStage, cfg *config.Config, lc *sessionConf
 	}
 
 	st.followupCh = make(chan string, 32)
+	// User-typed follow-ups use an addressable queue beside the internal
+	// channel; wake and background producers keep using followupCh.
+	st.followUpQueue = promptqueue.New(32, st.nextQueueID)
 
 	// Background sub-agents are managed session-wide: they derive
 	// cancellation from a session root (not the per-call context), so
@@ -1334,6 +1347,9 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 	// with the registry's exported buffer so every channel the registry
 	// borrows has the same capacity.
 	st.steerCh = make(chan string, supervision.SteerBuffer)
+	// User-typed steers are addressable; supervision keeps injecting through
+	// steerCh. The shared id allocator was initialized by buildLoopInfra.
+	st.steerQueue = promptqueue.New(supervision.SteerBuffer, st.nextQueueID)
 	// Tracing is integral: the session store always initializes. A
 	// store-open failure is the runtime safety net, not a config switch —
 	// warn and continue without a root scope.
