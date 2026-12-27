@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.294.0](https://github.com/goatherdai/yaah/compare/v0.293.0...v0.294.0) (2026-12-27)
+
+
+### Features
+
+* **desktop,acp:** queue steer and follow-up messages with Send now, Steer and Cancel ([#1142](https://github.com/goatherdai/yaah/issues/1142)) ([570bb2f](https://github.com/goatherdai/yaah/commit/570bb2f9b36c1ddb9acab649d0fd1340696e869a))
+
+
+### Bug Fixes
+
+* **desktop:** confirm Reload from disk in-app instead of window.confirm ([#1140](https://github.com/goatherdai/yaah/issues/1140)) ([651e3ed](https://github.com/goatherdai/yaah/commit/651e3eda2fee019fca8f28e7e1b5051f3a39923a))
+
 ## [0.293.0](https://github.com/goatherdai/yaah/compare/v0.292.0...v0.293.0) (2026-12-27)
 
 
