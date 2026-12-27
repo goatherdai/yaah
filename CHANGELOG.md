@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.293.0](https://github.com/goatherdai/yaah/compare/v0.292.0...v0.293.0) (2026-12-27)
+
+
+### Features
+
+* **desktop:** generate Wails bindings with wails3 CLI ([#1138](https://github.com/goatherdai/yaah/issues/1138)) ([4642d4f](https://github.com/goatherdai/yaah/commit/4642d4ff3f99b2ed1d4d122a2b0accb8ca8d74ac))
+
 ## [0.292.0](https://github.com/goatherdai/yaah/compare/v0.291.0...v0.292.0) (2026-12-23)
 
 
