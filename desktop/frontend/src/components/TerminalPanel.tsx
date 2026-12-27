@@ -3,7 +3,12 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { Events } from "@wailsio/runtime";
 import "@xterm/xterm/css/xterm.css";
-import { TerminalClose, TerminalCreate, TerminalResize, TerminalWrite } from "../../bindings/desktopbridge";
+import {
+  TerminalClose,
+  TerminalCreate,
+  TerminalResize,
+  TerminalWrite,
+} from "../../bindings/github.com/goatherdai/yaah/desktop/desktopbridge.js";
 
 export function TerminalPanel({ cwd }: { cwd: string }) {
   const containerRef = useRef<HTMLDivElement | null>(null);

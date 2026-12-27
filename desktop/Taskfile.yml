@@ -5,6 +5,11 @@ version: '3'
 # embeds frontend/dist.
 
 tasks:
+  generate:bindings:
+    desc: Generate TypeScript bindings for DesktopBridge (-names preserves Call.ByName IDs)
+    cmds:
+      - wails3 generate bindings -ts -names -d frontend/bindings
+
   build:frontend:
     desc: Build the Vite/React frontend (also type-checks via tsc)
     dir: frontend

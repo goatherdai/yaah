@@ -61,6 +61,8 @@ const listeners = new Map<string, Set<EventHandler>>();
 const methods = new Map<string, MethodHandler>();
 const calls: Array<{ method: string; args: unknown[] }> = [];
 
+export type CancellablePromise<T> = Promise<T>;
+
 export const Call = {
   async ByName(name: string, ...args: unknown[]) {
     calls.push({ method: name, args });
@@ -68,6 +70,42 @@ export const Call = {
     if (!handler) throw new Error(`no mock handler for ${name}`);
     return await handler(...args);
   },
+};
+
+// Creation helpers used by generated Wails bindings, mirroring
+// @wailsio/runtime's create.js so generated model wrappers see the same
+// plain JSON objects the mock handlers return.
+export const Create = {
+  Any: (source: unknown) => source,
+  ByteSlice: (source: unknown) => (source == null ? "" : source),
+  Array: (element: (source: any) => unknown) => (source: any) => {
+    // Go marshals nil slices as null; mock handlers may omit the key entirely.
+    if (source == null) return [];
+    for (let i = 0; i < source.length; i++) {
+      source[i] = element(source[i]);
+    }
+    return source;
+  },
+  Map: (key: (source: any) => unknown, value: (source: any) => unknown) => (source: any) => {
+    if (source === null) return {};
+    for (const k in source) {
+      source[k] = value(source[k]);
+    }
+    return source;
+  },
+  Nullable: (element: (source: any) => unknown) => (source: any) => (source === null ? null : element(source)),
+  Struct:
+    (createField: Record<string, (source: any) => unknown>) =>
+    <U extends Record<string, any>>(source: any): U => {
+      for (const name in createField) {
+        if (name in source) {
+          source[name] = createField[name](source[name]);
+        }
+      }
+      return source as U;
+    },
+  DateFromTime: (source: unknown) => new Date(String(source)),
+  Events: {} as Record<string, (source: any) => unknown>,
 };
 
 export const Events = {

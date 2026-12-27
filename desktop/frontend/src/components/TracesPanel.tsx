@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "@radix-ui/themes";
-import { ListTraceRecords } from "../../bindings/desktopbridge";
+import { ListTraceRecords } from "../../bindings/github.com/goatherdai/yaah/desktop/desktopbridge.js";
 import type { TraceRecord } from "../types/panels";
 import { listRowClass } from "./ui/ListRow";
 

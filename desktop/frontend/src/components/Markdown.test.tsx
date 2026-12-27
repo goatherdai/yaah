@@ -7,7 +7,7 @@ const { openExternalURL } = vi.hoisted(() => ({
   openExternalURL: vi.fn(async (_url: string) => {}),
 }));
 
-vi.mock("../../bindings/desktopbridge", () => ({
+vi.mock("../../bindings/github.com/goatherdai/yaah/desktop/desktopbridge.js", () => ({
   OpenExternalURL: (url: string) => openExternalURL(url),
 }));
 

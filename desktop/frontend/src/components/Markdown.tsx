@@ -2,7 +2,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import "highlight.js/styles/github-dark.css";
-import { OpenExternalURL } from "../../bindings/desktopbridge";
+import { OpenExternalURL } from "../../bindings/github.com/goatherdai/yaah/desktop/desktopbridge.js";
 
 const EXTERNAL_LINK = /^https?:\/\//i;
 

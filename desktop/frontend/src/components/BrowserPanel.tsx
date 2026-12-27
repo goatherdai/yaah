@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, TextField } from "@radix-ui/themes";
-import { OpenExternalURL } from "../../bindings/desktopbridge";
+import { OpenExternalURL } from "../../bindings/github.com/goatherdai/yaah/desktop/desktopbridge.js";
 import { normalizeBrowserUrl } from "../lib/browser-url";
 import { Icon } from "./Icon";
 import { Surface } from "./ui/Surface";

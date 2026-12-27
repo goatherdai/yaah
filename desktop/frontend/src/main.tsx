@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { Theme } from "@radix-ui/themes";
 import App from "./App";
-import { GetTheme } from "../bindings/desktopbridge";
+import { GetTheme } from "./lib/desktop-bridge";
 import { applyThemeCss, fallbackTheme } from "./lib/theme";
 import { ThemeProvider } from "./state/theme";
 import type { ThemeInfo } from "./types/theme";

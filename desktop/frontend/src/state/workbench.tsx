@@ -13,16 +13,13 @@ import {
 import {
   AddWorkspace,
   DeleteProviderCredential,
-  GetConfigEditor,
   ListMCPServers,
-  ListProviderCredentials,
   ListWorkspaces,
   OpenWorkspace,
   PickWorkspaceDirectory,
   RemoveWorkspace,
   RespondElicitation,
   RespondPermission,
-  SaveConfigEditor,
   SessionCancel,
   SessionDelete,
   SessionFollowUp,
@@ -32,7 +29,8 @@ import {
   SessionPrompt,
   SetConfigOption,
   SetProviderCredential,
-} from "../../bindings/desktopbridge";
+} from "../../bindings/github.com/goatherdai/yaah/desktop/desktopbridge.js";
+import { GetConfigEditor, ListProviderCredentials, SaveConfigEditor } from "../lib/desktop-bridge";
 import type { ACPConfigOption } from "../types/acp";
 import type { SessionSummary } from "../types/session";
 import type { WorkspaceInfo } from "../types/workspace";

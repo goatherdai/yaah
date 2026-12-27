@@ -58,12 +58,13 @@ func TestRestartRunningWorkspaces(t *testing.T) {
 	}
 }
 
-// TestDesktopBridgeBindingContract guards the hand-written TS bindings.
-// Until the wails3 generator is available, a bridge method can drift from
-// frontend/bindings/desktopbridge.ts without any compiler error; this test
-// compares the two sides in both directions.
+// TestDesktopBridgeBindingContract guards the generated TS bindings.
+// The generator is run with `-ts -names`, so every bound method must appear
+// as `Call.ByName("main.DesktopBridge.<Method>", ...)` — the wire contract the
+// browser test double and e2e handlers also key on. This test compares the
+// generated bindings and the Go DesktopBridge methods in both directions.
 func TestDesktopBridgeBindingContract(t *testing.T) {
-	data, err := os.ReadFile("frontend/bindings/desktopbridge.ts")
+	data, err := os.ReadFile("frontend/bindings/github.com/goatherdai/yaah/desktop/desktopbridge.ts")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +89,7 @@ func TestDesktopBridgeBindingContract(t *testing.T) {
 
 	targets := regexp.MustCompile(`Call\.ByName\("main\.DesktopBridge\.([A-Za-z0-9_]+)"`).FindAllStringSubmatch(bindings, -1)
 	if len(targets) == 0 {
-		t.Fatal("no DesktopBridge bindings found in frontend/bindings/desktopbridge.ts")
+		t.Fatal("no DesktopBridge bindings found in generated desktopbridge.ts (regenerate with -names)")
 	}
 	for _, match := range targets {
 		if _, ok := bridge.MethodByName(match[1]); !ok {

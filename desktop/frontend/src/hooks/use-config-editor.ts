@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { GetConfigEditor } from "../../bindings/desktopbridge";
+import { GetConfigEditor } from "../lib/desktop-bridge";
 import {
   baselineFromSnapshot,
   buildConfigEditorInput,
