@@ -1,8 +1,12 @@
 ---
 name: git-native-issue-tracker
 description: Design for a standalone git-tracked issue tracker (bleat) — SUPERSEDED IN PART by the 2026-12-06 owner pivot: distinct product, bleat-native API, NO beads interop; canonical design now lives in the bleat repo (docs/DESIGN.md + docs/API.md).
-status: draft
+status: cancelled
 ---
+
+> **CLOSED (2026-12-27):** bleat shipped as its own repo
+> (`goatherdai/bleat`); yaah consumes it via the `bleat` CLI and skill. This
+> document is design history — no further work is planned in this repo.
 
 # bleat — git-native issue tracker (design plan)
 
