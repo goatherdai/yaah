@@ -1326,6 +1326,56 @@ test("closing settings confirms before discarding unsaved changes", async ({ pag
   await expect(dialog.getByLabel("Default model")).toHaveValue("gpt-4o");
 });
 
+test("reloading from disk confirms before discarding unsaved changes", async ({ page }) => {
+  await loadWithMock(page, {
+    workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],
+  });
+  const configEditorCalls = () =>
+    page.evaluate(
+      () => window.__yaahTest!.calls.filter((c) => c.method === "main.DesktopBridge.GetConfigEditor").length,
+    );
+  await page.getByLabel("Open settings").click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("button", { name: "Agents", exact: true }).click();
+  await expect(dialog.getByLabel("Default model")).toHaveValue("gpt-4o");
+  const initialCalls = await configEditorCalls();
+
+  // With no edits, Reload from disk reads the saved configuration immediately.
+  await dialog.getByRole("button", { name: "Reload from disk" }).click();
+  await expect.poll(configEditorCalls).toBe(initialCalls + 1);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(dialog.getByLabel("Default model")).toHaveValue("gpt-4o");
+
+  await dialog.getByLabel("Default model").selectOption("gpt-4o-mini");
+  await expect(dialog.getByText("Unsaved changes")).toBeVisible();
+  const beforePromptCalls = await configEditorCalls();
+
+  // The confirmation is in-app: a Wails webview has no window.confirm.
+  const discardPrompt = page.getByRole("alertdialog");
+  await dialog.getByRole("button", { name: "Reload from disk" }).click();
+  await expect(discardPrompt).toBeVisible();
+  await expect(discardPrompt).toContainText(
+    "Reloading from disk discards your unsaved edits and restores the saved configuration.",
+  );
+  // While the prompt is open, Settings is hidden from the accessibility tree
+  // (a modal alert owns the page), so the edit is checked once it is dismissed.
+  expect(await configEditorCalls()).toBe(beforePromptCalls);
+
+  await discardPrompt.getByRole("button", { name: "Keep editing" }).click();
+  await expect(discardPrompt).toHaveCount(0);
+  await expect(dialog.getByLabel("Default model")).toHaveValue("gpt-4o-mini");
+  expect(await configEditorCalls()).toBe(beforePromptCalls);
+
+  await dialog.getByRole("button", { name: "Reload from disk" }).click();
+  await discardPrompt.getByRole("button", { name: "Discard changes" }).click();
+  await expect(discardPrompt).toHaveCount(0);
+  await expect.poll(configEditorCalls).toBe(beforePromptCalls + 1);
+  await expect(dialog.getByLabel("Default model")).toHaveValue("gpt-4o");
+  // Discarding a reload keeps Settings open; only Close dismisses it.
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Unsaved changes")).toHaveCount(0);
+});
+
 test("edits provider model thinking and reorders permission rules with shared save", async ({ page }) => {
   await loadWithMock(page, {
     workspaces: [{ id: "ws-old", name: "old", path: "/mock/old" }],

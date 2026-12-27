@@ -56,9 +56,10 @@ export function SettingsPanel({
 }: SettingsPanelProps) {
   const [page, setPage] = useState<SettingsPage>("general");
   // Discarding is confirmed in-app: a Wails webview does not implement
-  // window.confirm, so a native prompt made Close a no-op once a field was
-  // edited.
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // window.confirm, so a native prompt made Close and Reload from disk no-ops
+  // once a field was edited. The pending action chooses what "Discard
+  // changes" performs.
+  const [pendingDiscard, setPendingDiscard] = useState<"close" | "reload" | null>(null);
   const editor = useConfigEditor(open, onSaveConfigEditor);
   // Only the provider values the Agents page's model selects are gated on are
   // worth a discovery round: a config with a dozen providers would otherwise
@@ -72,7 +73,7 @@ export function SettingsPanel({
   useEffect(() => {
     if (!open) {
       setPage("general");
-      setConfirmDiscard(false);
+      setPendingDiscard(null);
     }
   }, [open]);
 
@@ -169,11 +170,24 @@ export function SettingsPanel({
       onClose();
       return;
     }
-    setConfirmDiscard(true);
+    setPendingDiscard("close");
   };
-  const discardAndClose = () => {
-    setConfirmDiscard(false);
-    onClose();
+  const requestReload = () => {
+    if (!editor.dirty) {
+      editor.reloadFromDisk();
+      return;
+    }
+    setPendingDiscard("reload");
+  };
+  const discardPending = () => {
+    const action = pendingDiscard;
+    setPendingDiscard(null);
+    if (action === "reload") {
+      // Settings stays open while the saved configuration reloads.
+      editor.reloadFromDisk();
+    } else if (action === "close") {
+      onClose();
+    }
   };
 
   return (
@@ -211,14 +225,7 @@ export function SettingsPanel({
                 {editor.dirty && !editor.saving && (
                   <span className="text-[10px] text-status-warning">Unsaved changes</span>
                 )}
-                <Button
-                  size="1"
-                  type="button"
-                  variant="soft"
-                  color="gray"
-                  disabled={disabled}
-                  onClick={editor.reloadFromDisk}
-                >
+                <Button size="1" type="button" variant="soft" color="gray" disabled={disabled} onClick={requestReload}>
                   Reload from disk
                 </Button>
                 <Button size="1" type="submit" disabled={!editor.canSave} aria-label="Save configuration">
@@ -301,11 +308,18 @@ export function SettingsPanel({
           </div>
         </form>
       </Dialog.Content>
-      <AlertDialog.Root open={confirmDiscard} onOpenChange={setConfirmDiscard}>
+      <AlertDialog.Root
+        open={pendingDiscard !== null}
+        onOpenChange={(next) => {
+          if (!next) setPendingDiscard(null);
+        }}
+      >
         <AlertDialog.Content maxWidth="420px">
           <AlertDialog.Title>Discard unsaved changes?</AlertDialog.Title>
           <AlertDialog.Description size="2">
-            Your configuration edits have not been saved. Closing Settings now discards them.
+            {pendingDiscard === "reload"
+              ? "Reloading from disk discards your unsaved edits and restores the saved configuration."
+              : "Your configuration edits have not been saved. Closing Settings now discards them."}
           </AlertDialog.Description>
           <div className="mt-4 flex justify-end gap-2">
             <AlertDialog.Cancel>
@@ -314,7 +328,7 @@ export function SettingsPanel({
               </Button>
             </AlertDialog.Cancel>
             <AlertDialog.Action>
-              <Button size="2" color="red" onClick={discardAndClose}>
+              <Button size="2" color="red" onClick={discardPending}>
                 Discard changes
               </Button>
             </AlertDialog.Action>
