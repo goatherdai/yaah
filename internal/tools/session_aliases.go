@@ -38,6 +38,14 @@ func OpenContainerdWorkspaceSandbox(w config.WorkspaceConfig) (goatherdsandbox.S
 	return substrate.OpenContainerdWorkspaceSandbox(w)
 }
 
+// OpenRemoteWorkspaceSandbox constructs a platform-neutral remote workspace
+// sandbox backed by a yate service (workspace.backend: remote). Unlike the
+// raw containerd opener it works on macOS and Windows and never opens a
+// containerd socket.
+func OpenRemoteWorkspaceSandbox(w config.WorkspaceConfig) (goatherdsandbox.Sandbox, error) {
+	return substrate.OpenRemoteWorkspaceSandbox(w)
+}
+
 // WithDispatchWorkspace returns a context carrying the workspace a single
 // dispatch runs in.
 func WithDispatchWorkspace(ctx context.Context, ws Workspace) context.Context {

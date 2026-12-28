@@ -2,10 +2,12 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/goatherdai/yaah/internal/agent/budget"
 )
@@ -386,11 +388,17 @@ func validateWorkspace(w *WorkspaceConfig, goos string) []string {
 	var errs []string
 
 	switch w.Backend {
-	case "", BackendLocal, BackendContainerd:
+	case "", BackendLocal, BackendContainerd, BackendRemote, "yate":
 	default:
 		errs = append(errs, fmt.Sprintf(
-			"workspace.backend %q is invalid (must be %s or %s)",
-			w.Backend, BackendLocal, BackendContainerd))
+			"workspace.backend %q is invalid (must be %s, %s or %s)",
+			w.Backend, BackendLocal, BackendContainerd, BackendRemote))
+	}
+
+	// A hand-built Config (skipping Load's normalizeWorkspace) may still carry
+	// the documented alias.
+	if w.Backend == BackendRemote || w.Backend == "yate" {
+		return append(errs, validateRemoteWorkspace(w)...)
 	}
 
 	if w.Backend == BackendContainerd {
@@ -526,4 +534,91 @@ func validateRetry(key string, r RetryConfig) []string {
 		errs = append(errs, fmt.Sprintf("%s.max_elapsed_seconds must not be negative", key))
 	}
 	return errs
+}
+
+// validateRemoteWorkspace checks workspace.backend: remote. Unlike raw
+// containerd, it is valid on every client OS because the client never touches
+// a containerd socket — it speaks yate's closed protocol to a Linux service.
+func validateRemoteWorkspace(w *WorkspaceConfig) []string {
+	var errs []string
+	y := w.Yate
+
+	// Containment root: absolute POSIX, never the whole container filesystem.
+	if w.Root == "" {
+		errs = append(errs, "workspace.root is required when workspace.backend is remote (default: /workspace)")
+	} else {
+		cleaned := path.Clean(w.Root)
+		if !path.IsAbs(cleaned) {
+			errs = append(errs, fmt.Sprintf("workspace.root %q must be an absolute path inside the remote workspace", w.Root))
+		}
+		if cleaned == "/" {
+			errs = append(errs, fmt.Sprintf("workspace.root %q would scope the whole container; choose a dedicated root (default: /workspace)", w.Root))
+		}
+	}
+
+	// Endpoint: either a local Unix socket or a loopback TCP address (the
+	// latter is reached over an SSH port-forward into the VM).
+	if y.UnixSocket != "" && y.Address != "" {
+		errs = append(errs, "workspace.yate: set either address or unix_socket, not both")
+	}
+	if y.UnixSocket != "" {
+		if !filepath.IsAbs(y.UnixSocket) {
+			errs = append(errs, "workspace.yate.unix_socket must be an absolute path")
+		}
+	} else {
+		if y.Address == "" {
+			errs = append(errs, "workspace.yate.address is required when workspace.backend is remote (host:port of a local tunnel or loopback listener)")
+		} else {
+			host, port, err := net.SplitHostPort(y.Address)
+			if err != nil || port == "" {
+				errs = append(errs, fmt.Sprintf("workspace.yate.address %q must be host:port", y.Address))
+			} else {
+				ip := net.ParseIP(host)
+				isLoopback := host == "localhost" || (ip != nil && ip.IsLoopback())
+				if !isLoopback {
+					// yate serve binds loopback only; non-loopback config here is a
+					// misconfiguration that could point at an untrusted network peer.
+					errs = append(errs, fmt.Sprintf("workspace.yate.address host %q must be loopback (reach yate via an SSH port-forward)", host))
+				}
+			}
+		}
+	}
+
+	// Peer authentication: Unix sockets carry SO_PEERCRED identity; TCP needs
+	// mTLS or an explicit insecure-loopback dev opt-in. Mirrors `yate serve`.
+	if y.UnixSocket == "" {
+		hasAnyCert := y.Cert != "" || y.Key != "" || y.CACert != ""
+		hasFullMTLS := y.Cert != "" && y.Key != "" && y.CACert != ""
+		if hasAnyCert && !hasFullMTLS {
+			errs = append(errs, "workspace.yate: ca_cert, cert and key must all be set together for mTLS")
+		} else if !hasFullMTLS && !y.InsecureLoopback {
+			errs = append(errs, "workspace.yate: TCP remote workspace requires mTLS (ca_cert, cert, key) or insecure_loopback: true for local dev")
+		}
+	}
+
+	// Pinned image digest: a client never supplies an image reference on Open,
+	// only a sha256 digest the service attests against.
+	if !validPinnedImageDigest(y.ImageDigest) {
+		errs = append(errs, "workspace.yate.image_digest is required and must be a pinned sha256:<64 lowercase hex> digest")
+	}
+
+	if t := strings.TrimSpace(y.Timeout); t != "" {
+		if d, err := time.ParseDuration(t); err != nil || d <= 0 || d > 24*time.Hour {
+			errs = append(errs, "workspace.yate.timeout must be a positive Go duration of at most 24h (for example 10m)")
+		}
+	}
+	return errs
+}
+
+func validPinnedImageDigest(s string) bool {
+	const prefix = "sha256:"
+	if !strings.HasPrefix(s, prefix) || len(s) != len(prefix)+64 {
+		return false
+	}
+	for _, r := range s[len(prefix):] {
+		if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f')) {
+			return false
+		}
+	}
+	return true
 }

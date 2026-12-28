@@ -227,7 +227,7 @@ mcp_servers:
 
 # ── Workspace ──────────────────────────────────────────────────
 workspace:
-  backend: local                       # local | containerd
+  backend: local                       # local | containerd | remote
   root: /workspace                     # containment root inside the sandbox
   containerd:
     address: /run/containerd/containerd.sock
@@ -235,6 +235,13 @@ workspace:
     image: docker.io/library/yaah-workspace:latest
     snapshotter: overlayfs
     fifo_dir: ""                       # default <yaah home>/containerd-fifo
+  # yate:                              # only with backend: remote (any client OS)
+  #   address: "127.0.0.1:19249"       # local SSH port-forward to yate serve (loopback)
+  #   ca_cert: /path/to/ca.pem
+  #   cert: /path/to/client.pem
+  #   key: /path/to/client.key
+  #   image_digest: sha256:...         # pinned image manifest digest (required)
+  #   timeout: 10m
 
 # ── Observability ──────────────────────────────────────────────
 observability:
@@ -824,8 +831,15 @@ everything runs on the host filesystem, as it always has.
 
 | Field | Default | Description |
 |---|---|---|
-| `backend` | `local` | `local` runs tools on the host; `containerd` runs them inside a per-session containerd sandbox |
-| `root` | `/workspace` | Containment root inside the sandbox. Must be absolute and not `/` when a container sandbox is in effect (`backend: containerd`, or `containerd.image` set in a local session) — config validation refuses otherwise |
+| `backend` | `local` | `local` runs tools on the host; `containerd` runs them inside a per-session local containerd sandbox (Linux only); `remote` (alias `yate`) runs them inside a containerd world reached through a `yate` gate in a Linux VM (any client OS) |
+| `root` | `/workspace` | Containment root inside the sandbox. Must be absolute and not `/` when a container sandbox is in effect (`backend: containerd` or `remote`, or `containerd.image` set in a local session) — config validation refuses otherwise |
+| `yate.address` | (required unless `unix_socket`) | yate TCP endpoint `host:port`. Must be loopback on the host (for example `127.0.0.1:19249` reached over `colima ssh -L`); supports `${ENV_VAR}` |
+| `yate.unix_socket` | `""` | Local Unix domain socket to a `yate` service instead of `address` (peer identity via `SO_PEERCRED`); mutually exclusive with `address` |
+| `yate.ca_cert` / `yate.cert` / `yate.key` | (required for TCP without `insecure_loopback`) | mTLS CA certificate and client certificate/key PEM paths for yate peer authentication; `yate.server_name` optionally pins the expected server certificate name |
+| `yate.insecure_loopback` | `false` | Explicit local-dev opt-in to plaintext gRPC on a loopback `yate.address` (tokens are not peer-cert bound in this mode) |
+| `yate.image_digest` | (required for `remote`) | Pinned `sha256:<64 hex>` image manifest digest sent in the session grant and verified via service attestation; a client never sends an image reference |
+| `yate.image` | `""` | Display label for the remote image in `worldinfo` / diagnostics |
+| `yate.timeout` | `10m` | Session grant TTL (Go duration, max 24h) |
 | `containerd.address` | containerd's own default | containerd socket or endpoint; supports `${ENV_VAR}` substitution |
 | `containerd.namespace` | `default` | containerd namespace for the session's containers |
 | `containerd.image` | (required for `containerd`) | Base image. Must satisfy the tool contract (sh, GNU stat/find, git, rg, base64, Go toolchain) — verified at startup. In a `local` session, setting it also enables per-dispatch container worlds for both report and proposal lanes under `world: auto` (see below) |
@@ -858,6 +872,29 @@ omitted from the dispatch because they run in the yaah process outside the
 container. Grants are lowered by masking the container workspace read-only and
 remounting only the read-write roots; an all-read-only grant set masks the whole
 workspace. This path is Linux-only, like the `containerd` backend itself.
+
+### Remote session substrate (`workspace.backend: remote`)
+
+With `backend: remote` the host never opens or receives a containerd socket.
+It connects to a `yate serve` service running on loopback inside a Linux VM
+(e.g. Colima with `--runtime containerd`), normally via an SSH port-forward
+(`colima ssh -- -L 19249:127.0.0.1:19249 -N`) or a Unix socket, and presents a
+short-lived session grant at `Open`. mTLS peer certificates (or Unix-socket
+`SO_PEERCRED` UIDs) are bound to the session's 256-bit capability token.
+
+The session uses the same `SessionSandbox` image-contract probe, D1 copy-in
+bootstrap, `SandboxWorkspace` tool surface and `apply_out` accept seam as a
+local container session: permissions, approvals and `apply_out` harness guards
+stay on the host, while yate enforces the grant inside the VM (`openat2`
+path resolution and container mount/network/seccomp shaping). Enforcement
+evidence is `ContainContained` (a container boundary), never syscall-deny
+paddock parity. `yaah doctor` checks config, connectivity, protocol version
+and image digest attestation via non-mutating `Version`/`Probe` calls.
+
+`remote` is the *session* substrate path. Per-dispatch retained proposal
+worlds on a remote lane (`world: remote`, `three_way`, `continue`, `fork`)
+are separate follow-on work and are not enabled by `workspace.backend:
+remote`.
 
 The `containerd` backend requires a Linux containerd daemon: config
 validation refuses it at load on any other platform. The daemon's socket is

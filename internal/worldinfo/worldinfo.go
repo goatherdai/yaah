@@ -35,9 +35,13 @@ import (
 // every surface must tolerate the zero value (hide the section / omit
 // fields), which is what a session that never populated it carries.
 type Status struct {
-	// Backend is the session workspace backend: "local" or "containerd"
-	// (the configured default applied).
+	// Backend is the session workspace backend: "local", "containerd" or
+	// "remote" (the configured default applied).
 	Backend string
+	// EnforcementEvidence is the containment tier of the session substrate
+	// when non-local ("ContainContained" for remote/croft container worlds).
+	// Empty on local sessions; never claims syscall-deny parity on a remote.
+	EnforcementEvidence string
 	// Isolated reports that the session runs inside its own containerd
 	// sandbox (sessionSandbox != nil in the wiring).
 	Isolated bool
@@ -147,6 +151,10 @@ func Derive(cfg *config.Config, workspaceRoot string, isolated bool, workUnitRep
 	}
 	if s.Network == "broker" {
 		s.NetworkHosts = len(cfg.Agent.SubAgent.NetworkHosts)
+	}
+	if s.Backend == config.BackendRemote {
+		s.Image = strings.TrimSpace(cfg.Workspace.Yate.Image)
+		s.EnforcementEvidence = "ContainContained"
 	}
 
 	// The session-level degradation is the proposal lane's (the default
