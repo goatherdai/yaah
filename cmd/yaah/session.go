@@ -382,9 +382,13 @@ type agentSession struct {
 	// run context. Nil when no run is active.
 	runCtx context.Context
 	// runInFlight is true while any foreground run is executing — interactive
-	// RunPrompt or headless serve/ACP. It gates the background-jobs usage
-	// publish, which is only consistent when no run is folding totals.
+	// RunPrompt or headless serve/ACP. Background-job usage joins that run's
+	// live publish through runningUsage when set.
 	runInFlight bool
+	// runningUsage snapshots the active interactive loop's committed totals
+	// so a background completion mid-run can publish a consistent split with
+	// the foreground work still in flight. Nil outside an interactive run.
+	runningUsage func() types.Usage
 
 	cwd string
 
@@ -1450,11 +1454,28 @@ func (s *agentSession) sendCtrlLocked(msg control.Msg) {
 
 // publishUsageLocked emits the session-cumulative usage split to the control
 // channel so a view can render orchestrator and sub-agent spend separately.
-// Agent is the orchestrator's own spend (the session total minus the sub-agent
-// share), mirroring Loop.OwnUsage. The caller must hold s.mu; it reads
-// totalUsage and subUsage.
+// The caller must hold s.mu; it reads totalUsage and subUsage.
 func (s *agentSession) publishUsageLocked() {
-	agent := s.totalUsage
+	s.publishUsageSnapshotLocked(s.totalUsage)
+}
+
+// publishLiveUsageLocked emits a split for an in-flight run without mutating
+// the session totals. base is the authoritative pre-run/background total,
+// running is the loop's committed total, and pending is an in-flight stream
+// snapshot not yet folded into running. The caller must hold s.mu.
+func (s *agentSession) publishLiveUsageLocked(running, pending types.Usage) {
+	total := types.Usage{
+		PromptTokens:        s.totalUsage.PromptTokens + running.PromptTokens + pending.PromptTokens,
+		CompletionTokens:    s.totalUsage.CompletionTokens + running.CompletionTokens + pending.CompletionTokens,
+		TotalTokens:         s.totalUsage.TotalTokens + running.TotalTokens + pending.TotalTokens,
+		CachedPromptTokens:  s.totalUsage.CachedPromptTokens + running.CachedPromptTokens + pending.CachedPromptTokens,
+		PromptIncludesCache: s.totalUsage.PromptIncludesCache || running.PromptIncludesCache || pending.PromptIncludesCache,
+	}
+	s.publishUsageSnapshotLocked(total)
+}
+
+func (s *agentSession) publishUsageSnapshotLocked(total types.Usage) {
+	agent := total
 	agent.PromptTokens -= s.subUsage.PromptTokens
 	agent.CompletionTokens -= s.subUsage.CompletionTokens
 	agent.CachedPromptTokens -= s.subUsage.CachedPromptTokens
@@ -1473,16 +1494,18 @@ func (s *agentSession) publishUsageLocked() {
 	}
 	s.sendCtrlLocked(&control.UsageInfo{
 		Agent: control.Usage{
-			PromptTokens:     agent.PromptTokens,
-			CompletionTokens: agent.CompletionTokens,
-			TotalTokens:      agent.TotalTokens,
-			CachedTokens:     agent.CachedPromptTokens,
+			PromptTokens:          agent.PromptTokens,
+			PromptTokensInclusive: agent.InclusivePromptTokens(),
+			CompletionTokens:      agent.CompletionTokens,
+			TotalTokens:           agent.TotalTokens,
+			CachedTokens:          agent.CachedPromptTokens,
 		},
 		Sub: control.Usage{
-			PromptTokens:     s.subUsage.PromptTokens,
-			CompletionTokens: s.subUsage.CompletionTokens,
-			TotalTokens:      s.subUsage.TotalTokens,
-			CachedTokens:     s.subUsage.CachedPromptTokens,
+			PromptTokens:          s.subUsage.PromptTokens,
+			PromptTokensInclusive: s.subUsage.InclusivePromptTokens(),
+			CompletionTokens:      s.subUsage.CompletionTokens,
+			TotalTokens:           s.subUsage.TotalTokens,
+			CachedTokens:          s.subUsage.CachedPromptTokens,
 		},
 	})
 }

@@ -138,6 +138,7 @@ func (l *Loop) addUsage(u types.Usage) {
 		// the session's monotonic flush.
 		l.OnUsage(running)
 	}
+	l.observeContextUsage(u)
 }
 
 // addUsageLocked mutates the loop's running totals and returns the
@@ -162,6 +163,27 @@ func (l *Loop) addUsageLocked(u types.Usage) types.Usage {
 	return l.State.TotalTokens
 }
 
+// observeContextUsage publishes exact prompt occupancy without folding the
+// observed usage into any total. In particular, stream snapshots are not a
+// second spend record: addUsage remains the only per-call billing fold.
+func (l *Loop) observeContextUsage(u types.Usage) {
+	// A fully cache-served Anthropic prompt has no uncached input tokens,
+	// but its cache reads still are exact prompt occupancy.
+	if l.OnContextUsage == nil || u.InclusivePromptTokens() <= 0 {
+		return
+	}
+	l.OnContextUsage(u)
+}
+
+// observeStreamUsage fans one in-flight provider usage snapshot out to the
+// context and cumulative-split observers. It never mutates loop totals.
+func (l *Loop) observeStreamUsage(u types.Usage) {
+	l.observeContextUsage(u)
+	if l.OnStreamUsage != nil {
+		l.OnStreamUsage(u)
+	}
+}
+
 // addSubAgentUsage folds a child dispatch's usage into the loop totals without
 // touching LastPromptTokens/LastCachedPromptTokens: those describe the
 // parent's current context occupancy, and replacing them with a child's
@@ -183,6 +205,12 @@ func (l *Loop) addSubAgentUsage(u types.Usage) {
 	}
 	running := l.State.TotalTokens
 	l.usageMu.Unlock()
+	// Attribute the sub-agent share before the generic usage hook runs:
+	// live consumers derive orchestrator spend as total minus sub, and
+	// the current loop snapshot already contains this fold.
+	if l.OnSubUsage != nil {
+		l.OnSubUsage(u)
+	}
 	if l.OnUsage != nil {
 		l.OnUsage(running)
 	}
@@ -219,6 +247,15 @@ func (l *Loop) addRecoveryUsage(u types.Usage) {
 func (l *Loop) foldFailedCallUsage(result llm.CallResult) {
 	l.addRecoveryUsage(result.RecoveryUsage)
 	l.addRecoveryUsage(result.Usage)
+}
+
+// RunningUsage returns a locked snapshot of the loop's running usage totals.
+// Live consumers combine it with their pre-run baseline while a run is in
+// flight, before the run-end fold makes those totals authoritative.
+func (l *Loop) RunningUsage() types.Usage {
+	l.usageMu.Lock()
+	defer l.usageMu.Unlock()
+	return l.State.TotalTokens
 }
 
 // OwnUsage returns the loop's own model usage: totals minus the child usage

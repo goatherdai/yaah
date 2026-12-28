@@ -240,10 +240,11 @@ func (*Fallback) marker() {}
 // local type so the control protocol stays independent of the provider
 // wire-format types in internal/types (see the package doc).
 type Usage struct {
-	PromptTokens     int
-	CompletionTokens int
-	TotalTokens      int
-	CachedTokens     int
+	PromptTokens          int
+	PromptTokensInclusive int
+	CompletionTokens      int
+	TotalTokens           int
+	CachedTokens          int
 }
 
 // UsageInfo carries the session-cumulative usage split so a view can render

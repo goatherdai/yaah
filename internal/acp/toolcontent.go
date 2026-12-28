@@ -160,6 +160,9 @@ func usageCounts(u control.Usage) map[string]any {
 	if u.CachedTokens > 0 {
 		m["cachedPromptTokens"] = u.CachedTokens
 	}
+	if u.PromptTokensInclusive > 0 {
+		m["promptTokensInclusive"] = u.PromptTokensInclusive
+	}
 	if u.TotalTokens > 0 {
 		m["totalTokens"] = u.TotalTokens
 	}

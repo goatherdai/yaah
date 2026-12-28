@@ -62,6 +62,42 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 	// forwarder, before it starts delivering live broker events.
 	loop.BeforeViewEvents = s.deliverPendingEvents
 
+	// Live occupancy belongs to this interactive loop only. In particular,
+	// the shared builder also serves compact loops, whose summarizer prompt
+	// must never become the session's context size. Exact provider counts
+	// only; the existing end-of-run estimate remains the fallback. Cache-only
+	// Anthropic prompts have zero uncached input but positive inclusive occupancy.
+	if ctrl != nil {
+		baseOnUsage := loop.OnUsage
+		loop.OnUsage = func(running types.Usage) {
+			if baseOnUsage != nil {
+				baseOnUsage(running)
+			}
+			s.mu.Lock()
+			s.publishLiveUsageLocked(running, types.Usage{})
+			s.mu.Unlock()
+		}
+		loop.OnStreamUsage = func(pending types.Usage) {
+			running := loop.RunningUsage()
+			s.mu.Lock()
+			s.publishLiveUsageLocked(running, pending)
+			s.mu.Unlock()
+		}
+		loop.OnContextUsage = func(u types.Usage) {
+			if u.InclusivePromptTokens() <= 0 {
+				return
+			}
+			select {
+			case ctrl <- &control.ContextInfo{
+				Window:                    loop.Config.ContextWindow,
+				LastPromptTokens:          u.PromptTokens,
+				LastPromptTokensInclusive: u.InclusivePromptTokens(),
+			}:
+			default:
+			}
+		}
+	}
+
 	if apprCall != nil {
 		loop.ApproveCallFn = apprCall
 	} else if appr != nil {
@@ -99,6 +135,10 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 		}
 	}
 
+	s.mu.Lock()
+	s.runningUsage = loop.RunningUsage
+	s.mu.Unlock()
+
 	var response string
 	var err error
 	if len(parts) > 0 {
@@ -120,10 +160,14 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 
 	s.mu.Lock()
 	s.totalUsage.PromptTokens += loop.State.TotalTokens.PromptTokens
+	if loop.State.TotalTokens.PromptIncludesCache {
+		s.totalUsage.PromptIncludesCache = true
+	}
 	s.totalUsage.CompletionTokens += loop.State.TotalTokens.CompletionTokens
 	s.totalUsage.TotalTokens += loop.State.TotalTokens.TotalTokens
 	s.totalUsage.CachedPromptTokens += loop.State.TotalTokens.CachedPromptTokens
 	s.totalUsage.AddReasoningTokens(loop.State.TotalTokens.ReasoningTokens())
+	s.runningUsage = nil
 	s.flushUsage()
 	s.publishUsageLocked()
 	s.mu.Unlock()
@@ -226,14 +270,16 @@ func (s *agentSession) loopBuilder(
 	onSubUsage := func(sub types.Usage) {
 		s.mu.Lock()
 		s.subUsage.PromptTokens += sub.PromptTokens
+		if sub.PromptIncludesCache {
+			s.subUsage.PromptIncludesCache = true
+		}
 		s.subUsage.CompletionTokens += sub.CompletionTokens
 		s.subUsage.TotalTokens += sub.TotalTokens
 		s.subUsage.CachedPromptTokens += sub.CacheTokens()
-		// Note: do not publishUsageLocked here. This fires mid-run, before the
-		// loop's totals fold into s.totalUsage, so an Agent = total - sub
-		// split would under-count the orchestrator (and often clamp to zero).
-		// The consistent split is published at run end; background jobs publish
-		// only when idle (runInFlight == false).
+		// Do not publish from this hook: the loop's fold has not reached
+		// s.totalUsage yet, so Agent = session total - sub would under-count
+		// the orchestrator. The immediately following OnUsage hook publishes
+		// a consistent snapshot that includes the running loop totals.
 		s.flushUsageValues(
 			s.totalUsage.PromptTokens, s.totalUsage.CompletionTokens,
 			s.totalUsage.CachedPromptTokens, s.totalUsage.ReasoningTokens(),

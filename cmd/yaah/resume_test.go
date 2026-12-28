@@ -432,12 +432,14 @@ func TestSetCtrlCh_PublishesRestoredUsage(t *testing.T) {
 			t.Fatalf("first control message = %T, want *control.UsageInfo", m)
 		}
 		// Orchestrator split is total minus sub-agent spend.
-		if got.Agent.PromptTokens != 650 || got.Agent.CompletionTokens != 280 ||
+		if got.Agent.PromptTokens != 650 || got.Agent.PromptTokensInclusive != 770 ||
+			got.Agent.CompletionTokens != 280 ||
 			got.Agent.CachedTokens != 120 || got.Agent.TotalTokens != 930 {
-			t.Errorf("agent usage = %+v, want prompt 650 completion 280 cached 120 total 930", got.Agent)
+			t.Errorf("agent usage = %+v, want prompt 650 inclusive 770 completion 280 cached 120 total 930", got.Agent)
 		}
-		if got.Sub.PromptTokens != 50 || got.Sub.CompletionTokens != 20 || got.Sub.TotalTokens != 70 {
-			t.Errorf("sub usage = %+v, want prompt 50 completion 20 total 70", got.Sub)
+		if got.Sub.PromptTokens != 50 || got.Sub.PromptTokensInclusive != 50 ||
+			got.Sub.CompletionTokens != 20 || got.Sub.TotalTokens != 70 {
+			t.Errorf("sub usage = %+v, want prompt 50 inclusive 50 completion 20 total 70", got.Sub)
 		}
 	default:
 		t.Fatal("SetCtrlCh did not publish usage to the control channel")

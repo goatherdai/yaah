@@ -28,8 +28,13 @@ func TestCtrlUsageSplitUpdate(t *testing.T) {
 
 	forwardOne(&control.ContextInfo{Window: 1000, LastPromptTokensInclusive: 300}, st, send, s, ch)
 	forwardOne(&control.UsageInfo{
-		Agent: control.Usage{PromptTokens: 200, TotalTokens: 250},
-		Sub:   control.Usage{CompletionTokens: 50, TotalTokens: 60},
+		Agent: control.Usage{
+			PromptTokens:          200,
+			PromptTokensInclusive: 300,
+			TotalTokens:           250,
+			CachedTokens:          100,
+		},
+		Sub: control.Usage{CompletionTokens: 50, TotalTokens: 60},
 	}, st, send, s, ch)
 
 	if len(*got) != 2 {
@@ -47,7 +52,8 @@ func TestCtrlUsageSplitUpdate(t *testing.T) {
 	if err := json.Unmarshal(split.Meta, &meta); err != nil {
 		t.Fatalf("split _meta: %v (%s)", err, split.Meta)
 	}
-	if meta["agent"]["promptTokens"] != 200 || meta["agent"]["totalTokens"] != 250 {
+	if meta["agent"]["promptTokens"] != 200 || meta["agent"]["promptTokensInclusive"] != 300 ||
+		meta["agent"]["totalTokens"] != 250 || meta["agent"]["cachedPromptTokens"] != 100 {
 		t.Errorf("agent split = %v", meta["agent"])
 	}
 	if meta["sub"]["completionTokens"] != 50 || meta["sub"]["totalTokens"] != 60 {

@@ -287,22 +287,28 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 	loop.backgroundJobs.OnUsage = func(u types.Usage) {
 		sess.mu.Lock()
 		sess.totalUsage.PromptTokens += u.PromptTokens
+		if u.PromptIncludesCache {
+			sess.totalUsage.PromptIncludesCache = true
+		}
 		sess.totalUsage.CompletionTokens += u.CompletionTokens
 		sess.totalUsage.TotalTokens += u.TotalTokens
 		sess.totalUsage.CachedPromptTokens += u.CacheTokens()
 		sess.totalUsage.AddReasoningTokens(u.ReasoningTokens())
 		sess.subUsage.PromptTokens += u.PromptTokens
+		if u.PromptIncludesCache {
+			sess.subUsage.PromptIncludesCache = true
+		}
 		sess.subUsage.CompletionTokens += u.CompletionTokens
 		sess.subUsage.TotalTokens += u.TotalTokens
 		sess.subUsage.CachedPromptTokens += u.CacheTokens()
 		sess.flushUsage()
-		// Publish only when idle: while a foreground run is in flight its
-		// totals are not yet folded into totalUsage (only subUsage grows via
-		// onSubUsage), so an Agent = total - sub split would under-count. The
-		// run-end publish covers the foreground; a background completion
-		// between runs is consistent and safe to publish immediately.
+		// Publish when idle directly; while a foreground run is active,
+		// combine its loop snapshot with the newly folded background share
+		// so the emitted Agent/Sub split stays consistent.
 		if !sess.runInFlight {
 			sess.publishUsageLocked()
+		} else if sess.runningUsage != nil {
+			sess.publishLiveUsageLocked(sess.runningUsage(), types.Usage{})
 		}
 		sess.mu.Unlock()
 	}

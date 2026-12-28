@@ -645,9 +645,6 @@ func (d *toolDispatch) finishSubAgent() {
 		}
 		if d.subUsage.TotalTokens > 0 {
 			d.loop.addSubAgentUsage(d.subUsage)
-			if d.loop.OnSubUsage != nil {
-				d.loop.OnSubUsage(d.subUsage)
-			}
 		}
 	})
 }
