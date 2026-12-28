@@ -58,6 +58,11 @@ type Policy struct {
 	Inspect bool
 	// Reason is required for DangerPolicySafe: the deliberate exception.
 	Reason string
+	// ExecutesCommands marks a tool that runs a caller-supplied shell line
+	// through the shared command gate. Such a tool must implement
+	// CommandAssessor; EffectExec alone also covers indirect executors such
+	// as go test and git, which have their own argument-specific gates.
+	ExecutesCommands bool
 }
 
 var toolPolicies = map[string]Policy{
@@ -109,9 +114,9 @@ var toolPolicies = map[string]Policy{
 	"supervise":      {Effects: EffectExec, Danger: DangerPolicySafe, Reason: "control plane for one dispatch batch: every intervention reaches a run approved through delegate and is recorded as a decision with its outcome"},
 
 	// Process execution.
-	"bash":               {Effects: EffectExec, Danger: DangerPolicyAlways},
+	"bash":               {Effects: EffectExec, Danger: DangerPolicyAlways, ExecutesCommands: true},
 	"powershell":         {Effects: EffectExec, Danger: DangerPolicyAlways},
-	"background_process": {Effects: EffectExec, Danger: DangerPolicyClassifier},
+	"background_process": {Effects: EffectExec, Danger: DangerPolicyClassifier, ExecutesCommands: true},
 	"go_test":            {Effects: EffectRead | EffectExec, Danger: DangerPolicySafe, Reason: "runs the project's tests (an expected development action); writes only the Go build cache"},
 	"staticcheck":        {Effects: EffectRead | EffectExec, Danger: DangerPolicyClassifier, Inspect: true},
 	"go_mod":             {Effects: EffectRead | EffectMutate | EffectExec, Danger: DangerPolicyClassifier},
@@ -130,8 +135,8 @@ var toolPolicies = map[string]Policy{
 	"list_subagents": {Effects: EffectRead},
 	"mcp":            {Effects: EffectRead},
 	"toolbelt":       {Effects: EffectRead, Danger: DangerPolicySafe, Reason: "registration only: a mount adds schemas, never permission; every mounted call passes its own per-call gates"},
-	"wait_for":       {Effects: EffectRead, Danger: DangerPolicyClassifier},
-	"watch":          {Effects: EffectRead, Danger: DangerPolicyClassifier},
+	"wait_for":       {Effects: EffectRead | EffectExec | EffectNetwork, Danger: DangerPolicyClassifier, ExecutesCommands: true},
+	"watch":          {Effects: EffectRead | EffectExec | EffectNetwork, Danger: DangerPolicyClassifier, ExecutesCommands: true},
 
 	// The coop relay (yaah-cny5): peer-to-peer notes inside one run, over a
 	// host-owned in-process bus. No file, no process, no network, and the

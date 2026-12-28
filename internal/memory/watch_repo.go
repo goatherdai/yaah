@@ -11,17 +11,18 @@ import (
 // its own armed set and a resume can rebuild it without seeing another
 // session's watches.
 type SessionWatch struct {
-	ID         string
-	On         string
-	Until      string
-	State      string
-	Evidence   string
-	ArmedAt    int64
-	ExpiresAt  int64
-	FiredAt    int64
-	IntervalMs int64
-	Owner      string
-	LeaseUntil int64
+	ID              string
+	On              string
+	Until           string
+	State           string
+	Evidence        string
+	ArmedAt         int64
+	ExpiresAt       int64
+	FiredAt         int64
+	IntervalMs      int64
+	Owner           string
+	LeaseUntil      int64
+	CommandApproval string
 }
 
 // SaveSessionWatch inserts or replaces one watch row.
@@ -31,8 +32,8 @@ func (d *DB) SaveSessionWatch(sessionID string, w SessionWatch) error {
 	}
 	_, err := d.sql.Exec(`
 		INSERT INTO session_watches
-			(session_id, id, on_spec, until_spec, state, evidence, armed_at, expires_at, fired_at, interval_ms, owner, lease_until)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			(session_id, id, on_spec, until_spec, state, evidence, armed_at, expires_at, fired_at, interval_ms, owner, lease_until, command_approval)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(session_id, id) DO UPDATE SET
 			on_spec = excluded.on_spec,
 			until_spec = excluded.until_spec,
@@ -43,8 +44,9 @@ func (d *DB) SaveSessionWatch(sessionID string, w SessionWatch) error {
 			fired_at = excluded.fired_at,
 			interval_ms = excluded.interval_ms,
 			owner = excluded.owner,
-			lease_until = excluded.lease_until`,
-		sessionID, w.ID, w.On, w.Until, w.State, w.Evidence, w.ArmedAt, w.ExpiresAt, w.FiredAt, w.IntervalMs, w.Owner, w.LeaseUntil)
+			lease_until = excluded.lease_until,
+			command_approval = excluded.command_approval`,
+		sessionID, w.ID, w.On, w.Until, w.State, w.Evidence, w.ArmedAt, w.ExpiresAt, w.FiredAt, w.IntervalMs, w.Owner, w.LeaseUntil, w.CommandApproval)
 	if err != nil {
 		return fmt.Errorf("save session watch %s: %w", w.ID, err)
 	}
@@ -55,7 +57,7 @@ func (d *DB) SaveSessionWatch(sessionID string, w SessionWatch) error {
 // first. The caller owns the slice.
 func (d *DB) ListSessionWatches(sessionID string) ([]SessionWatch, error) {
 	rows, err := d.sql.Query(`
-		SELECT id, on_spec, until_spec, state, evidence, armed_at, expires_at, fired_at, interval_ms, owner, lease_until
+		SELECT id, on_spec, until_spec, state, evidence, armed_at, expires_at, fired_at, interval_ms, owner, lease_until, command_approval
 		FROM session_watches
 		WHERE session_id = ?
 		ORDER BY armed_at, id`, sessionID)
@@ -85,7 +87,7 @@ func (d *DB) ClaimSessionWatches(sessionID, owner string, leaseUntil int64) ([]S
 		return nil, fmt.Errorf("claim session watches: %w", err)
 	}
 	rows, err := tx.Query(`
-		SELECT id, on_spec, until_spec, state, evidence, armed_at, expires_at, fired_at, interval_ms, owner, lease_until
+		SELECT id, on_spec, until_spec, state, evidence, armed_at, expires_at, fired_at, interval_ms, owner, lease_until, command_approval
 		FROM session_watches
 		WHERE session_id = ? AND state = 'armed'
 		ORDER BY armed_at, id`, sessionID)
@@ -167,7 +169,7 @@ func scanSessionWatches(rows *sql.Rows) ([]SessionWatch, error) {
 	var out []SessionWatch
 	for rows.Next() {
 		var w SessionWatch
-		if err := rows.Scan(&w.ID, &w.On, &w.Until, &w.State, &w.Evidence, &w.ArmedAt, &w.ExpiresAt, &w.FiredAt, &w.IntervalMs, &w.Owner, &w.LeaseUntil); err != nil {
+		if err := rows.Scan(&w.ID, &w.On, &w.Until, &w.State, &w.Evidence, &w.ArmedAt, &w.ExpiresAt, &w.FiredAt, &w.IntervalMs, &w.Owner, &w.LeaseUntil, &w.CommandApproval); err != nil {
 			return nil, fmt.Errorf("scan session watch: %w", err)
 		}
 		out = append(out, w)

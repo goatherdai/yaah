@@ -121,6 +121,47 @@ func TestAuthorizeCommandGateTriState(t *testing.T) {
 	}
 }
 
+func TestAuthorizeWakeCommandResources(t *testing.T) {
+	reg := tools.NewEmptyRegistry()
+	reg.Register(&tools.WatchTool{})
+	reg.Register(&tools.WaitForTool{})
+	newLoop := func(mode string, rules permissions.Rules) *Loop {
+		return &Loop{Registry: reg, Config: LoopConfig{ApprovalMode: mode, ToolsLevel: FullTools, Permissions: rules}}
+	}
+
+	for _, tool := range []string{"watch", "wait_for"} {
+		t.Run(tool+" command deny rule", func(t *testing.T) {
+			args := `{"on":"command:git push origin main"}`
+			if tool == "watch" {
+				args = `{"action":"arm","on":"command:git push origin main"}`
+			}
+			l := newLoop("allow", permissions.Rules{{Tool: tool, Resource: "git push*", Effect: permissions.Deny}})
+			d := l.Authorize(tool, args)
+			if d.Resource != "git push origin main" || d.Gate != pipeline.GateDeny || d.Origin != pipeline.OriginRuleset {
+				t.Fatalf("decision = %+v, want command resource and ruleset deny", d)
+			}
+		})
+	}
+
+	t.Run("uncertain wait asks even under allow", func(t *testing.T) {
+		l := newLoop("allow", nil)
+		d := l.Authorize("wait_for", `{"on":"command:echo $(id)"}`)
+		if d.Gate != pipeline.GateAsk || !d.HumanOnly || !d.GrantRequired {
+			t.Fatalf("decision = %+v, want human-only grant-requiring ask", d)
+		}
+	})
+}
+
+func TestResourceForWrappedToolWithoutExtractorKeepsLegacyFallback(t *testing.T) {
+	reg := tools.NewEmptyRegistry()
+	reg.Register(tools.NewRecordingTool(&tools.BashTool{}, nil))
+	l := &Loop{Registry: reg, Config: LoopConfig{ToolsLevel: FullTools}}
+	args := `{"command":"git push origin main"}`
+	if got := l.resourceFor("bash", args); got != "git push origin main" {
+		t.Fatalf("wrapped resource = %q, want legacy command resource", got)
+	}
+}
+
 func TestAuthorizeCommandGateSkipsSavedAllow(t *testing.T) {
 	for _, command := range []string{"echo $(id)", "rm -rf /"} {
 		t.Run(command, func(t *testing.T) {

@@ -47,6 +47,9 @@ type WatchRecord struct {
 	IntervalMs int64
 	Owner      string
 	LeaseUntil int64 // unix nanoseconds; informational last-claim lease
+	// CommandApproval is the digest of the exact uncertain command a human
+	// approved at arm time. Empty means no durable approval was minted.
+	CommandApproval string
 }
 
 // Store persists watches so they survive a session restart. Implementations
@@ -137,6 +140,10 @@ type ArmRequest struct {
 	ID        string
 	ExpiresIn time.Duration
 	Interval  time.Duration
+	// CommandApproved records that the arming tool call carried an exact
+	// human grant for an uncertain command. Manager binds it to the parsed
+	// command digest before persisting or starting the watch.
+	CommandApproved bool
 }
 
 // WatchInfo is the serializable snapshot the watch tool reports.
@@ -195,9 +202,10 @@ type armedWatch struct {
 	owner    string
 	lease    time.Time
 
-	state    string
-	evidence Evidence
-	firedAt  time.Time
+	state           string
+	evidence        Evidence
+	firedAt         time.Time
+	commandApproval string
 }
 
 type firedWatch struct {

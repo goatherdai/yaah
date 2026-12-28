@@ -93,12 +93,17 @@ func (t *WatchTool) Execute(ctx context.Context, args string) (string, error) {
 		if params.On == "" {
 			return "", fmt.Errorf("watch: on is required for arm")
 		}
+		approved, err := enforceWakeCommandCall(ctx, t.Name(), args, t.AssessCommand(args))
+		if err != nil {
+			return "", err
+		}
 		info, err := t.Manager.Arm(wake.ArmRequest{
-			On:        params.On,
-			Until:     params.Until,
-			ID:        params.ID,
-			ExpiresIn: clampSeconds(params.ExpiresInSeconds, 0, watchMaxExpiresSeconds),
-			Interval:  clampSeconds(params.IntervalSeconds, 0, waitMaxIntervalSeconds),
+			On:              params.On,
+			Until:           params.Until,
+			ID:              params.ID,
+			ExpiresIn:       clampSeconds(params.ExpiresInSeconds, 0, watchMaxExpiresSeconds),
+			Interval:        clampSeconds(params.IntervalSeconds, 0, waitMaxIntervalSeconds),
+			CommandApproved: approved,
 		})
 		if err != nil {
 			return "", fmt.Errorf("watch: %w", err)

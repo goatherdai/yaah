@@ -48,6 +48,12 @@ restart. A still-running job id is process-local and does not survive.
 Guardrails: at most 32 armed watches per session, auto-expiry, and bounded
 evidence. Arming a `command` watch is dangerous and may require approval;
 that approval covers every later poll, so prefer a cheap status command.
+Command predicates use the command itself as their permission-rule resource.
+Every poll re-checks the command gate: a certain deny drops the watch, and an
+uncertain command needs exact human approval at arm time. That approval is
+stored as a digest bound to the exact command and restored on resume; a
+legacy or unapproved uncertain watch drops rather than executing. Cancelling
+the watch or changing the command requires a new approval.
 
 The `on`/`until` string form is deliberate; the rationale is recorded in
 `docs/wake-predicate-schema-decision.md`.

@@ -23,7 +23,7 @@ func TestWakeStoreRoundTripsEvidence(t *testing.T) {
 			Kind: "command", ExitCode: &code, Excerpt: "ok\n", Detail: "probe",
 		},
 		ArmedAt: 1, ExpiresAt: 2, FiredAt: 3, IntervalMs: 4,
-		Owner: "worker", LeaseUntil: 5,
+		Owner: "worker", LeaseUntil: 5, CommandApproval: "command-bound-digest",
 	}
 	if err := store.SaveWatch("sess", rec); err != nil {
 		t.Fatalf("SaveWatch: %v", err)
@@ -41,6 +41,9 @@ func TestWakeStoreRoundTripsEvidence(t *testing.T) {
 	}
 	if rows[0].Owner != "worker" || rows[0].LeaseUntil != 5 {
 		t.Fatalf("round-tripped ownership = owner %q lease %d", rows[0].Owner, rows[0].LeaseUntil)
+	}
+	if rows[0].CommandApproval != "command-bound-digest" {
+		t.Fatalf("round-tripped command approval = %q", rows[0].CommandApproval)
 	}
 
 	// A prose-era row (the column was plain text before the envelope) is

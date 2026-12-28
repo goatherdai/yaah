@@ -173,6 +173,11 @@ type CommandAssessor = toolcontract.CommandAssessor
 type CommandAssessment = toolcontract.CommandAssessment
 type CommandAssessmentProvider = toolcontract.CommandAssessmentProvider
 
+// ResourceExtractor declares a call's permission-rule resource without making
+// the leaf permissions package import the tool implementation.
+type ResourceExtractor = toolcontract.ResourceExtractor
+type ResourceExtractorProvider = toolcontract.ResourceExtractorProvider
+
 // --- Tool Registry ---
 
 // Registry holds all available tools and dispatches by name.

@@ -1,6 +1,7 @@
 # Shell command gate
 
-The command gate shared by `bash` and command-running `background_process`
+The command gate shared by `bash`, command-running `background_process`, and
+`watch`/`wait_for` command predicates
 actions classifies the command that would actually execute. It combines the
 existing structural shell classifier with a Bash AST walk from
 `mvdan.cc/sh/v3` (BSD-3-Clause). It is a best-effort guard, not a sandbox or a
@@ -12,7 +13,7 @@ replacement for workspace containment.
 |---|---|---|
 | `Allow` | The literal syntax is confident and no deny rule matched. | The ordinary tool danger classification and `approval` posture still apply. For `bash`, those remain dangerous-call rules; `Allow` here does not mean “pre-approved”. |
 | `Deny` | A deny-list match or a certain structural rule fired. | The tool refuses the call even under `approval: allow`, and even if a human approved an ask. Existing authorization denies remain terminal earlier in dispatch. |
-| `Ask` | Parsing or runtime meaning is uncertain, an interpreter is opaque, a power-shaped argument may execute, or a recursion/step cap was reached. | Under `approval: ask`/`deny` (or a rules `ask`) authorization asks a human. Explicit `approval: allow` is the operator's consent for `bash`, so ordinary uncertain bash commands pass without a prompt while still requiring an exact-call grant at execution; direct or sub-agent execution outside that policy fails closed. `background_process` and `allow_prefix` policy rules retain the human-only ask. |
+| `Ask` | Parsing or runtime meaning is uncertain, an interpreter is opaque, a power-shaped argument may execute, or a recursion/step cap was reached. | Under `approval: ask`/`deny` (or a rules `ask`) authorization asks a human. Explicit `approval: allow` is the operator's consent for `bash`, so ordinary uncertain bash commands pass without a prompt while still requiring an exact-call grant at execution; direct or sub-agent execution outside that policy fails closed. `background_process`, `watch`/`wait_for`, and `allow_prefix` policy rules retain the human-only ask. |
 
 The AST walk covers nested simple commands and literal wrapper forms including
 `eval`, shell `-c`, `env -S`, `flock -c`, `sudo`, `timeout`, `xargs`, and
@@ -56,10 +57,32 @@ arguments.
 PowerShell retains its existing structural scan. The Bash AST and its
 uncertainty-to-ask floor are not used to guess PowerShell semantics.
 
+## Wake command predicates
+
+`watch` and `wait_for` classify the parsed `command:` target, not the raw
+`on` string. A `wait_for` handle is decoded before classification, so a
+handle-only resume cannot hide the command it names. The command target is
+also the permission-rule resource; non-command predicates retain name-only
+matching.
+
+Every evaluation re-runs `assessShellCommand` immediately before workspace
+execution. A certain `Deny` is terminal even under `approval: allow` or with
+a grant. An uncertain command requires the exact raw `wait_for` call's grant
+on every poll. A persistent `watch` cannot use the arming call's context after
+the turn ends, so an approved uncertain command instead stores a SHA-256
+digest bound to that exact command in `session_watches.command_approval`.
+The poller and rehydrated poller carry that digest; a different command or a
+legacy row without it is refused. Safe `Allow` predicates need no proof and
+continue to work unchanged. Cancelling or replacing a watch requires a fresh
+approval; expiry bounds the durable grant. This approval does not reevaluate
+interactive permission-rule edits at poll time, so operators should cancel
+long-lived watches when tightening policy.
+
 ## Exact, human-only approval
 
-An uncertain command under `approval: ask`/`deny` (or a rules `ask`) and every
-`background_process restart` ask are marked **human-only**. Explicit
+An uncertain command under `approval: ask`/`deny` (or a rules `ask`), every
+`background_process restart` ask, and uncertain `watch`/`wait_for` command
+asks are marked **human-only**. Explicit
 `approval: allow` bypasses this ask for `bash`, matching its long-standing
 meaning as consent for shell commands; a certain `Deny` still blocks at the
 tool boundary. For an uncertain command that does ask, exact approval has four

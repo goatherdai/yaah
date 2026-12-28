@@ -15,6 +15,7 @@ func TestSessionWatchesRoundTripAndOwnership(t *testing.T) {
 	a := SessionWatch{
 		ID: "w1", On: "time:5m", Until: "", State: "armed",
 		ArmedAt: 100, ExpiresAt: 200, IntervalMs: 1000,
+		CommandApproval: "command-bound-digest",
 	}
 	b := SessionWatch{
 		ID: "w1", On: "file:ci/green", Until: "exists", State: "fired",

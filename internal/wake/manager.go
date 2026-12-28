@@ -204,9 +204,13 @@ func validateWatchID(id string) error {
 // instead of arming a watch that can never fire.
 func (m *Manager) Arm(req ArmRequest) (WatchInfo, error) {
 	spec := Spec{On: req.On, Until: req.Until}
-	src, _, _, err := parseSpec(spec)
+	src, target, _, err := parseSpec(spec)
 	if err != nil {
 		return WatchInfo{}, err
+	}
+	commandApproval := ""
+	if src == SourceCommand && req.CommandApproved {
+		commandApproval = CommandDigest(target)
 	}
 	if err := validateWatchID(req.ID); err != nil {
 		return WatchInfo{}, err
@@ -248,14 +252,15 @@ func (m *Manager) Arm(req ArmRequest) (WatchInfo, error) {
 		return WatchInfo{}, fmt.Errorf("watch limit reached (%d armed); cancel one with watch action=cancel", m.maxWatches)
 	}
 	w := &armedWatch{
-		id:       id,
-		spec:     spec,
-		start:    now,
-		expires:  now.Add(expiresIn),
-		interval: interval,
-		owner:    m.ownerID,
-		lease:    now.Add(m.leaseDuration),
-		state:    StateArmed,
+		id:              id,
+		spec:            spec,
+		start:           now,
+		expires:         now.Add(expiresIn),
+		interval:        interval,
+		owner:           m.ownerID,
+		lease:           now.Add(m.leaseDuration),
+		state:           StateArmed,
+		commandApproval: commandApproval,
 	}
 	m.watches[id] = w
 	// A reused id starts a new generation; forget any delivered marker
@@ -391,14 +396,15 @@ func (m *Manager) Rehydrate(ctx context.Context) error {
 			}
 			interval := intervalFor(src, time.Duration(row.IntervalMs)*time.Millisecond)
 			w := &armedWatch{
-				id:       row.ID,
-				spec:     spec,
-				start:    start,
-				expires:  expires,
-				interval: interval,
-				owner:    m.ownerID,
-				lease:    now.Add(m.leaseDuration),
-				state:    StateArmed,
+				id:              row.ID,
+				spec:            spec,
+				start:           start,
+				expires:         expires,
+				interval:        interval,
+				owner:           m.ownerID,
+				lease:           now.Add(m.leaseDuration),
+				state:           StateArmed,
+				commandApproval: row.CommandApproval,
 			}
 			m.mu.Lock()
 			_, exists := m.watches[w.id]
@@ -465,7 +471,7 @@ func (m *Manager) Rehydrate(ctx context.Context) error {
 }
 
 func (m *Manager) startWatch(w *armedWatch) {
-	ctx, cancel := context.WithDeadline(m.ctx, w.expires)
+	ctx, cancel := context.WithDeadline(WithWatchCommandApproval(m.ctx, w.commandApproval), w.expires)
 	// Publish the cancel func under the lock and re-check membership: a
 	// Cancel that raced the gap between Arm's insert and this call has
 	// already removed the watch, and starting its poller anyway would leak
@@ -936,14 +942,15 @@ func stripUntilClause(text string) (string, bool) {
 
 func recordOf(w *armedWatch) WatchRecord {
 	rec := WatchRecord{
-		ID:         w.id,
-		On:         w.spec.On,
-		Until:      w.spec.Until,
-		State:      w.state,
-		Evidence:   w.evidence,
-		ArmedAt:    w.start.UnixNano(),
-		IntervalMs: w.interval.Milliseconds(),
-		Owner:      w.owner,
+		ID:              w.id,
+		On:              w.spec.On,
+		Until:           w.spec.Until,
+		State:           w.state,
+		Evidence:        w.evidence,
+		ArmedAt:         w.start.UnixNano(),
+		IntervalMs:      w.interval.Milliseconds(),
+		Owner:           w.owner,
+		CommandApproval: w.commandApproval,
 	}
 	if !w.expires.IsZero() {
 		rec.ExpiresAt = w.expires.UnixNano()

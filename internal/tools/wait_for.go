@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/wake"
 )
 
@@ -96,6 +97,10 @@ func (t *WaitForTool) Execute(ctx context.Context, args string) (string, error) 
 	if t.Manager == nil {
 		return "", fmt.Errorf("wait_for: the wake engine is not configured in this session")
 	}
+	if _, err := enforceWakeCommandCall(ctx, t.Name(), args, t.AssessCommand(args)); err != nil {
+		return "", err
+	}
+	ctx = withWakeExecCall(ctx, toolcontract.ToolCallIDFromContext(ctx), t.Name(), args)
 
 	res, err := t.Manager.Wait(ctx, wake.WaitRequest{
 		On:       params.On,
