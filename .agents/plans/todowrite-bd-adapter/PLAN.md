@@ -1,8 +1,12 @@
 ---
 name: todowrite-bd-adapter
 description: "Wire todowrite to bd (beads) transparently when available; keep in-memory fallback. Honors AGENTS.md directive without prompt changes."
-status: draft
+status: cancelled
 ---
+
+> **CANCELLED (2026-12-27):** the premise is gone — bd/beads was removed from
+> yaah on 2026-12-06 and AGENTS.md now mandates bleat. `todowrite` stays an
+> in-memory list.
 
 ## Problem
 

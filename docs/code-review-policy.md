@@ -74,7 +74,7 @@ Already present:
 - One bounded repair round is hand-unrolled in `pr-from-issue.yaml`; quality
   gates (`agents.quality_gates`) can chain a tester after a developer.
 
-Still open (tracked in beads):
+Still open (tracked in bleat):
 
 - `yaah-iyb4` — loop bodies are not sequenced and body-local selectors do not
   resolve, so a bounded `poll → repair → re-poll` round cannot yet be written
