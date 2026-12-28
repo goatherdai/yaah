@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.295.2](https://github.com/goatherdai/yaah/compare/v0.295.1...v0.295.2) (2026-12-28)
+
+
+### Code Refactoring
+
+* phase-split startRetainedRun into named phases (yaah-9jbj) ([#1151](https://github.com/goatherdai/yaah/issues/1151)) ([be15cca](https://github.com/goatherdai/yaah/commit/be15cca169f633bf671926f9897a581537434cec))
+
 ## [0.295.1](https://github.com/goatherdai/yaah/compare/v0.295.0...v0.295.1) (2026-12-28)
 
 
