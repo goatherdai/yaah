@@ -940,21 +940,41 @@ func (s *agentSession) flushUsage() {
 		s.subUsage.CachedPromptTokens)
 }
 
+// restoredInclusivePromptTokens resolves the cache-inclusive prompt total for
+// a restored session row. A persisted total (>= 0) is authoritative. A legacy
+// row (persisted -1) with no cache reads has an exact inclusive total in its
+// prompt tokens under both provider shapes, so it is recovered rather than
+// left unknown; a legacy row WITH cache reads could be either shape and is
+// not guessed.
+func restoredInclusivePromptTokens(promptTokens, cachedTokens, persisted int) int {
+	if persisted >= 0 {
+		return persisted
+	}
+	if cachedTokens == 0 {
+		return promptTokens
+	}
+	return types.UnknownPromptTokensInclusive
+}
+
 // seedRestoredUsage resumes the session's usage accounting from the persisted
 // running totals: the visible counters and the flush baselines both restart
 // where the prior process left off. Seeding the flush baselines matters as
 // much as seeding the counters — flushUsageValues refuses to shrink a flushed
 // total, and with zero baselines the guard would happily let the first flush
 // of a resumed session overwrite the persisted totals with smaller values.
-// Legacy rows have no inclusive prompt shape; their -1 marker keeps the cached
-// percentage hidden rather than guessing OpenAI or Anthropic semantics.
+// Legacy rows have no persisted inclusive prompt shape; a zero-cache row's
+// inclusive total is exactly its prompt tokens (both provider shapes agree
+// when nothing was cached), while a row with cache reads stays -1 (unknown)
+// rather than guessing OpenAI or Anthropic semantics.
 func (s *agentSession) seedRestoredUsage(u restoredUsage) {
+	tokensInInclusive := restoredInclusivePromptTokens(u.TokensIn, u.TokensCached, u.TokensInInclusive)
+	subTokensInInclusive := restoredInclusivePromptTokens(u.SubTokensIn, u.SubTokensCached, u.SubTokensInInclusive)
 	s.totalUsage = types.Usage{
 		PromptTokens:               u.TokensIn,
 		CompletionTokens:           u.TokensOut,
 		CachedPromptTokens:         u.TokensCached,
 		TotalTokens:                u.TokensIn + u.TokensOut,
-		CacheInclusivePromptTokens: u.TokensInInclusive,
+		CacheInclusivePromptTokens: tokensInInclusive,
 	}
 	s.totalUsage.AddReasoningTokens(u.TokensReasoning)
 	s.subUsage = types.Usage{
@@ -962,12 +982,12 @@ func (s *agentSession) seedRestoredUsage(u restoredUsage) {
 		CompletionTokens:           u.SubTokensOut,
 		TotalTokens:                u.SubTokensIn + u.SubTokensOut,
 		CachedPromptTokens:         u.SubTokensCached,
-		CacheInclusivePromptTokens: u.SubTokensInInclusive,
+		CacheInclusivePromptTokens: subTokensInInclusive,
 	}
 	s.flushIn, s.flushOut, s.flushCached = u.TokensIn, u.TokensOut, u.TokensCached
 	s.flushReasoning = u.TokensReasoning
 	s.flushSubIn, s.flushSubOut = u.SubTokensIn, u.SubTokensOut
-	s.flushInInclusive, s.flushSubInInclusive, s.flushSubCached = u.TokensInInclusive, u.SubTokensInInclusive, u.SubTokensCached
+	s.flushInInclusive, s.flushSubInInclusive, s.flushSubCached = tokensInInclusive, subTokensInInclusive, u.SubTokensCached
 }
 
 // flushUsageValues writes the given usage counters to the session's

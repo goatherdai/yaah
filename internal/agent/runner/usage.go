@@ -6,12 +6,66 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"sync"
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
+	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/tracestore"
 	"github.com/goatherdai/yaah/internal/types"
 )
+
+// subAgentUsageReporter turns a sub-agent loop's cumulative usage snapshots
+// into additive deltas for the parent's usage observer. The loop's OnUsage
+// fires after every model call with its running total, so reporting the
+// difference from the previous snapshot lets a parent session attribute and
+// display spend while the dispatch is still running instead of waiting for
+// the run to finish.
+type subAgentUsageReporter struct {
+	ctx      context.Context
+	mu       sync.Mutex
+	reported types.Usage
+}
+
+func newSubAgentUsageReporter(ctx context.Context) *subAgentUsageReporter {
+	return &subAgentUsageReporter{ctx: ctx}
+}
+
+// observe reports the delta between running and the last snapshot it saw.
+func (r *subAgentUsageReporter) observe(running types.Usage) {
+	r.report(running)
+}
+
+// flush reports any usage the final total holds beyond the last observed
+// snapshot.
+func (r *subAgentUsageReporter) flush(total types.Usage) {
+	r.report(total)
+}
+
+func (r *subAgentUsageReporter) report(snapshot types.Usage) {
+	r.mu.Lock()
+	delta := snapshot.Subtract(r.reported)
+	r.reported = snapshot
+	r.mu.Unlock()
+	if !reportableUsageDelta(delta) {
+		return
+	}
+	tools.AddSubAgentUsage(r.ctx, delta)
+}
+
+// reportableUsageDelta reports whether delta carries any token worth
+// attributing. A zero snapshot must never reach the parent as a delta.
+func reportableUsageDelta(delta types.Usage) bool {
+	if delta.PromptTokens > 0 || delta.CompletionTokens > 0 || delta.TotalTokens > 0 ||
+		delta.CachedPromptTokens > 0 || delta.CacheInclusivePromptTokens > 0 {
+		return true
+	}
+	if d := delta.CompletionTokensDetails; d != nil {
+		return d.ReasoningTokens != 0 || d.AudioTokens != 0 ||
+			d.AcceptedPredictionTokens != 0 || d.RejectedPredictionTokens != 0
+	}
+	return false
+}
 
 // recordSubAgentUsage persists the child's cumulative usage as a trace fact.
 // The orchestrator's session totals fold child usage in, so state.db exposes

@@ -209,13 +209,31 @@ func WithSubAgentUsage(ctx context.Context, usage *types.Usage) context.Context 
 	return context.WithValue(ctx, subAgentUsageKey{}, usage)
 }
 
-// AddSubAgentUsage adds delta to the usage accumulator in ctx, if present.
-// Usage.Accumulate owns the fold, including the CacheTokens normalization
-// (nested details on raw provider usage, top-level on aggregates — adding
-// both fields separately would double-count).
+// subAgentUsageObserverKey stores a func(types.Usage) observer invoked with
+// every delta reported through AddSubAgentUsage, so a parent can attribute
+// sub-agent spend live instead of waiting for the run to finish.
+type subAgentUsageObserverKey struct{}
+
+// WithSubAgentUsageObserver stores fn in ctx so each AddSubAgentUsage delta
+// is also delivered to fn. A nil fn installs nothing.
+func WithSubAgentUsageObserver(ctx context.Context, fn func(types.Usage)) context.Context {
+	if fn == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, subAgentUsageObserverKey{}, fn)
+}
+
+// AddSubAgentUsage adds delta to the usage accumulator in ctx, if present,
+// then delivers the same delta to the observer installed by
+// WithSubAgentUsageObserver, if any. Usage.Accumulate owns the fold, including
+// the CacheTokens normalization (nested details on raw provider usage,
+// top-level on aggregates — adding both fields separately would double-count).
 func AddSubAgentUsage(ctx context.Context, delta types.Usage) {
 	if acc, ok := ctx.Value(subAgentUsageKey{}).(*types.Usage); ok {
 		acc.Accumulate(delta)
+	}
+	if fn, ok := ctx.Value(subAgentUsageObserverKey{}).(func(types.Usage)); ok && fn != nil {
+		fn(delta)
 	}
 }
 

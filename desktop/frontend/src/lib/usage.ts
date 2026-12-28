@@ -4,7 +4,8 @@ import type { UsageCounts } from "../types/acp";
 // PromptTokens alone cannot be the denominator because OpenAI-style usage
 // already includes cache reads there while Anthropic-style usage excludes
 // them. Legacy restored sessions omit the inclusive total when their historical
-// provider shapes are unknown, so the percentage stays hidden for those rows.
+// provider shapes are unknown, so cachedPromptShare returns undefined for those
+// rows and the UI falls back to the raw cached count instead of a percentage.
 export function cachedPromptShare(
   counts: Pick<UsageCounts, "cachedPromptTokens" | "promptTokensInclusive" | "promptTokens">,
 ): number | undefined {

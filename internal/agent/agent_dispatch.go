@@ -172,12 +172,13 @@ func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 
 	if allowed && d.isDelegate && !d.isBackground {
 		runCtx = d.setupSubAgent(runCtx)
-		// The child accumulates usage on runCtx; fold it into the loop's
-		// totals and the session's sub-agent share once the call returns.
+		// The child accumulates usage on runCtx; the observer installed in
+		// setupSubAgent folds every reported delta into the loop's totals
+		// and the session's sub-agent share live, as it is reported.
 		// Without this, foreground delegate spend is silently dropped from
 		// state.db (sub_tokens_*) and OnSubUsage never fires. The explicit
-		// fold below runs before the result is published; the defer covers
-		// only early returns and is idempotent.
+		// finish below closes the watchdog before the result is published;
+		// the defer covers only early returns and is idempotent.
 		defer d.finishSubAgent()
 	}
 
@@ -512,6 +513,7 @@ func (d *toolDispatch) setupSubAgent(runCtx context.Context) context.Context {
 		d.startOnce.Do(func() { publishStart(model) })
 	})
 	runCtx = jobs.WithSubAgentUsage(runCtx, &d.subUsage)
+	runCtx = jobs.WithSubAgentUsageObserver(runCtx, d.loop.addSubAgentUsage)
 	// This dispatch reports its own lifecycle — the sa-N start above once
 	// the model is known, the end from finishOnce — so mark the context and
 	// keep the runner-side decorator (internal/jobs/runner_events.go) from
@@ -635,16 +637,15 @@ func (d *toolDispatch) killVerdict() error {
 	return fmt.Errorf("%w — %s", jobs.ErrDispatchStartup, detail)
 }
 
-// finishSubAgent delivers usage captured from the child back to the
-// loop. Called by owners of a foreground dispatch once execution ends.
+// finishSubAgent ends a foreground dispatch's watchdog. Child usage is folded
+// into the loop live by the observer installed in setupSubAgent, so there is
+// no end-of-run fold here to duplicate it. Called by owners of a foreground
+// dispatch once execution ends.
 func (d *toolDispatch) finishSubAgent() {
 	d.finishOnce.Do(func() {
 		if d.watchDone != nil {
 			close(d.watchDone)
 			d.watchDone = nil
-		}
-		if d.subUsage.TotalTokens > 0 {
-			d.loop.addSubAgentUsage(d.subUsage)
 		}
 	})
 }

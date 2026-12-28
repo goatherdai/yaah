@@ -280,11 +280,16 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 		ws.harness.Ask = sess.promptWorkspaceAccess
 	}
 
-	// Attribute completed background sub-agent usage to the session
-	// total (session-scoped, so never lost across turns/runs) and to
-	// the session's sub-agent counter, so orchestrator and sub-agent
-	// spend are separately reportable.
+	// Attribute background sub-agent usage to the session total and to
+	// the session's sub-agent counter (session-scoped, so never lost
+	// across turns/runs) so orchestrator and sub-agent spend are
+	// separately reportable. The live hook attributes each dispatch
+	// incrementally while it runs; the completion hook covers any
+	// unreported remainder.
 	loop.backgroundJobs.OnUsage = func(u types.Usage) {
+		sess.addBackgroundUsage(u)
+	}
+	loop.backgroundJobs.OnUsageDelta = func(u types.Usage) {
 		sess.addBackgroundUsage(u)
 	}
 
