@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.295.1](https://github.com/goatherdai/yaah/compare/v0.295.0...v0.295.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **usage:** report sub-agent usage live and restore cached row ([#1148](https://github.com/goatherdai/yaah/issues/1148)) ([047dd10](https://github.com/goatherdai/yaah/commit/047dd10ae0d785d594c8cb0b9d7efd5a38a0c670))
+
+
+### Code Refactoring
+
+* split the composition-root god files (trace, doctor checks, workflow render, dispatch) ([#1150](https://github.com/goatherdai/yaah/issues/1150)) ([853d6c6](https://github.com/goatherdai/yaah/commit/853d6c6f0c0b9e798f6a0a9a64f881c8a10b482b))
+
 ## [0.295.0](https://github.com/goatherdai/yaah/compare/v0.294.0...v0.295.0) (2026-12-28)
 
 
