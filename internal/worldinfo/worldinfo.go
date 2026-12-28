@@ -5,7 +5,7 @@
 //
 // It is also the single source of the dispatch-world availability policy:
 // AvailabilityFor builds the record every resolution resolves against, and
-// the runtime ladder in internal/tools/retained.go (resolveDispatchWorld)
+// the runtime ladder in internal/dispatch/retained_world.go (resolveDispatchWorld)
 // calls it rather than carrying its own copy of the reason strings and the
 // fallback rules. The derivation here deliberately follows that ladder instead
 // of doctor's historical degradation flags: the surfaces must describe what a

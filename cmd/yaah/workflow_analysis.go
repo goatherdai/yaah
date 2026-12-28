@@ -13,6 +13,7 @@ import (
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/workflow/ir"
 	"github.com/goatherdai/yaah/internal/workflow/registry"
+	"github.com/goatherdai/yaah/internal/workflow/render"
 	"github.com/goatherdai/yaah/internal/workflow/spec"
 	"github.com/goatherdai/yaah/internal/workflow/validate"
 	"github.com/goatherdai/yaah/internal/worldinfo"
@@ -111,6 +112,17 @@ func (a *workflowAnalysis) status() string {
 		return "invalid"
 	default:
 		return "valid"
+	}
+}
+
+// viewInput folds the graph and the host facts the display model inherits
+// into the render package's input.
+func (a *workflowAnalysis) viewInput() render.Input {
+	return render.Input{
+		Graph:        a.graph,
+		HostNetwork:  a.env.HostNetwork,
+		DefaultWorld: a.env.DefaultWorld,
+		Unreachable:  a.authority.Unreachable,
 	}
 }
 

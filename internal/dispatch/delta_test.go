@@ -20,7 +20,7 @@ import (
 	"github.com/goatherdai/yaah/internal/sandboxfake"
 )
 
-// git_delta_test.go covers the container settlement artifact without a
+// delta_test.go covers the container settlement artifact without a
 // containerd daemon: the path and manifest validation, the host writer, the
 // persistent proposal lifecycle, and one end-to-end dispatch over a fake
 // sandbox. The fake supplies the snapshot change set and post-images, so every

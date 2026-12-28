@@ -273,7 +273,7 @@ func contains(values []string, want string) bool {
 // #7 (yaah-iw8v): recoverability is gated on DECODED MESSAGES, not
 // transcript bytes. `[]` is non-empty bytes carrying zero messages and
 // must not be advertised for recovery — the same decoded-message gate
-// the retained.go continuation path applies.
+// the retained_run.go continuation path applies.
 //
 // Cross-repo assumption (deps pinned in go.mod): goatherd.FailedSeal's
 // Transcript is a JSON-encoded []types.Message array, and a handoff

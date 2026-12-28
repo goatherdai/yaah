@@ -52,11 +52,15 @@ var filesystemOps = map[string]bool{
 	"Chdir":     true,
 }
 
-// fsExempt lists the files allowed to call os.* filesystem functions in
-// addition to workspace.go, with the reason each call is harness code rather
-// than tool file access. Keys are "file.go" or "file.go:Ident" for a
-// single-call exemption; an exemption that names a call only covers that call,
-// so a new os.ReadFile in the same file still fails.
+// fsExempt lists the files in THIS package allowed to call os.* filesystem
+// functions, with the reason each call is harness code rather than tool file
+// access. (The Workspace implementation itself, and the bootstrap and path
+// validator beside it, live in internal/tools/substrate and are out of this
+// scan's reach.) Keys are "file.go" or "file.go:Ident" for a single-call
+// exemption; an exemption that names a call only covers that call, so a new
+// os.ReadFile in the same file still fails. Every key must name a non-test file
+// present in the package — the test fails a stale entry, because an exemption
+// whose file moved out reads as an allowlist wider than the one enforced.
 //
 // The bar for adding an entry: the call must operate on something that is NOT a
 // project path a tool was asked to touch — the implementation of the Workspace
@@ -64,39 +68,9 @@ var filesystemOps = map[string]bool{
 // before any workspace exists. "It was easier than injecting the workspace" is
 // not a reason; migrate the call instead.
 var fsExempt = map[string]string{
-	"workspace.go": "the local Workspace implementation — the single place in this package that is allowed to turn a resolved path into a host syscall",
-
-	"workspace_read_limit.go": "the bounded-read primitive beside the local Workspace implementation; it opens a path the Workspace already resolved, so it is the host syscall layer one level below the interface",
-
-	"atomic_write.go": "the temp-file+rename primitive that localWorkspace.WriteFile is built on: it is the host syscall layer one level *below* the Workspace interface, so it cannot route through it",
-
-	"workspace_bootstrap.go": "bootstrapping a workspace: it copies the host tree into a substrate and rolls that back before any workspace exists to route through",
-
 	"confinement.go": "the confinement harness writes its shim binary and redirects HOME/TMPDIR into a harness-owned scratch directory — none of it is a project path",
 
-	"path_validator.go": "the containment validator itself: os.Lstat is how it detects a symlink escape *before* a path is handed to any tool",
-
-	"retained.go": "the retained lane's harness paths, not project paths: worktree teardown probe (Stat), the release export written beside the worktree (MkdirAll/WriteFile), the repo's .git/info/exclude (ReadFile/OpenFile), and the default repo path (Getwd)",
-
-	"delegate_paths.go:Getwd": "the prompt-rewrite gate mirrors startRetainedRun's RepoPath fallback (internal/dispatch/retained.go), where an empty RepoPath defaults to the process working directory: this Getwd names the process identity the repository-identity check compares against the repo the dispatch world is cut from, and reads no file",
-
-	"git_delta.go:Chmod":     "container settlement applies the manifest's post-image mode to the host tree — the manifest is the authority, not the workspace",
-	"git_delta.go:Lstat":     "settlement checks a destination's ancestors for a symlink escape before writing; this is the host-writer half of settlement, not tool file access",
-	"git_delta.go:MkdirAll":  "settlement creates parents for whole-path post-images inside the validated repository root",
-	"git_delta.go:Open":      "the durable artifact fsync opens the manifest file it just wrote under .yaah/ bookkeeping",
-	"git_delta.go:OpenFile":  "the durable artifact fsync opens the manifest read-write for FlushFileBuffers on Windows",
-	"git_delta.go:ReadFile":  "release copies the manifest it owns out of .yaah/proposals — not a project path",
-	"git_delta.go:Remove":    "settlement applies a manifest delete to the host tree",
-	"git_delta.go:RemoveAll": "consume-once removes the proposal's own .yaah/proposals directory",
-	"git_delta.go:Stat":      "fsync skips artifacts that were not written and checks a path before opening",
-
-	"proposal_rehydrate.go:ReadDir":   "rehydration scans yaah's own .yaah/proposals bookkeeping before any dispatch workspace exists; it reads no project path",
-	"proposal_rehydrate.go:Stat":      "rehydration checks its own settlement markers under .yaah/proposals",
-	"proposal_rehydrate.go:RemoveAll": "rehydration consumes a settled artifact directory under .yaah/proposals after a crash between the marker and removal",
-	"proposal_rehydrate.go:ReadFile":  "rehydration reads the manifest, basis, and metadata it wrote under .yaah/proposals",
-
-	"proposal_merge.go:WriteFile": "the explicit three-way merge writes base/current/proposed scratch files under an os.MkdirTemp directory, not project paths",
-	"proposal_merge.go:RemoveAll": "the explicit three-way merge removes its harness-owned temporary merge directory",
+	"delegate_paths.go:Getwd": "the prompt-rewrite gate mirrors startRetainedRun's RepoPath fallback (internal/dispatch/retained_run.go), where an empty RepoPath defaults to the process working directory: this Getwd names the process identity the repository-identity check compares against the repo the dispatch world is cut from, and reads no file",
 
 	"role.go": "the role tool edits yaah's own role definitions and then reloads the process-wide role registry; role files are harness metadata, and the reload has no workspace view",
 
@@ -123,16 +97,29 @@ func TestNoHostFilesystemAccessOutsideWorkspace(t *testing.T) {
 
 	var violations []fsViolation
 	scanned := 0
+	present := map[string]bool{}
 	for _, entry := range files {
 		name := entry.Name()
 		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
+		present[name] = true
 		if _, ok := fsExempt[name]; ok {
 			continue
 		}
 		scanned++
 		violations = append(violations, scanFileForFilesystemOps(t, name)...)
+	}
+
+	// An exemption for a file that is not in this package is dead: it names a
+	// file that moved out (the retained lane left for internal/dispatch), and a
+	// dead entry reads as an allowlist wider than the one actually enforced.
+	// Fail it, so an exemption moves with its file or is deleted.
+	for key := range fsExempt {
+		file, _, _ := strings.Cut(key, ":")
+		if !present[file] {
+			t.Errorf("fsExempt names %q, which is not a non-test file in this package; delete the stale entry or move it with the file", key)
+		}
 	}
 
 	if scanned == 0 {

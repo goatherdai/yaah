@@ -141,7 +141,7 @@ func (c baseRefCommit) workspaceState() kerneltrace.WorkspaceState {
 // its own message instead of a generic unknown-revision one.
 //
 // It resolves BEFORE anything is provisioned, which is the ordering the basis
-// already had (retained.go): a failure here leaves nothing to retry against
+// already had (retained_run.go): a failure here leaves nothing to retry against
 // less than a partially created world.
 func resolveBaseRef(ctx context.Context, repoPath, ref string) (baseRefCommit, error) {
 	ref = strings.TrimSpace(ref)

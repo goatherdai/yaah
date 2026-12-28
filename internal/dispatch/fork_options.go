@@ -18,7 +18,7 @@ package dispatch
 // and no Baseline applies one state to the child and measures its delta against
 // another. Settlement trusts the recorded basis rather than the parent's HEAD:
 // the apply fast path writes a proposal's post-images whole-path over any parent
-// path it cannot prove moved (see driftedApplyPaths in git_delta.go and the
+// path it cannot prove moved (see driftedApplyPaths in delta_drift.go and the
 // three-way merge in proposal_merge.go). A child seeded from one state and
 // measured against another therefore records a basis that describes the
 // parent's branch, and applying it overwrites the parent's version of files that

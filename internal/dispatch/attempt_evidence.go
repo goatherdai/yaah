@@ -16,7 +16,7 @@ import (
 // reader correlates it with.
 //
 // It follows the dispatch lane's existing fact convention — the one
-// yaah.subagent.world.v1 uses in retained.go: a best-effort AppendFact on a
+// yaah.subagent.world.v1 uses in retained_world.go: a best-effort AppendFact on a
 // kernel scope, never a reason to fail a dispatch that already ran. The fact
 // lands on the session's ROOT scope rather than the attempt's child world,
 // because not every lane creates a child world (a shared dispatch, a preflight
