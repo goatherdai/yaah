@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -856,7 +857,7 @@ func decodeConfig(data []byte, warnings bool) (*Config, error) {
 		var rawKeys map[string]yaml.Node
 		if err := yaml.Unmarshal(data, &rawKeys); err == nil {
 			if _, ok := rawKeys["tui"]; ok {
-				fmt.Fprintf(os.Stderr, "warning: config key `tui:` is no longer used; adjust transcript detail inside the TUI with :zoom\n")
+				slog.Warn("config key `tui:` is no longer used; adjust transcript detail inside the TUI with :zoom")
 			}
 		}
 		warnUnknownConfigKeys(data)
@@ -879,7 +880,7 @@ func decodeConfig(data []byte, warnings bool) (*Config, error) {
 			} `yaml:"agents"`
 		}
 		if err := yaml.Unmarshal(data, &legacySmallModel); err == nil && legacySmallModel.Agents.Default.SmallModel != nil {
-			fmt.Fprintf(os.Stderr, "warning: config key `agents.default.small_model` was renamed to `compaction_model`; the old key is ignored — compaction uses the default compaction_model unless you set `compaction_model` explicitly\n")
+			slog.Warn("config key `agents.default.small_model` was renamed to `compaction_model`; the old key is ignored — compaction uses the default compaction_model unless you set `compaction_model` explicitly")
 		}
 	}
 

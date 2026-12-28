@@ -1,37 +1,17 @@
 package config
 
 import (
-	"io"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/permissions"
 )
 
+// captureRetiredPermissionWarnings records the call's slog warning without
+// touching os.Stderr.
 func captureRetiredPermissionWarnings(t *testing.T, rules permissions.Rules) string {
 	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	prev := stderr
-	stderr = func() *os.File { return w }
-	defer func() { stderr = prev }()
-
-	warnRetiredPermissionRules(rules)
-
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	out, err := io.ReadAll(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := r.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return string(out)
+	return captureWarnMessages(t, func() { warnRetiredPermissionRules(rules) })
 }
 
 // TestWarnRetiredPermissionRules pins the load-time warning for a rule that
@@ -41,7 +21,7 @@ func TestWarnRetiredPermissionRules(t *testing.T) {
 	got := captureRetiredPermissionWarnings(t, permissions.Rules{
 		{Tool: "supervisor", Resource: "*", Effect: permissions.Deny},
 	})
-	for _, want := range []string{"warning:", "supervisor", "scope_ops"} {
+	for _, want := range []string{"supervisor", "scope_ops"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("warning missing %q: %q", want, got)
 		}

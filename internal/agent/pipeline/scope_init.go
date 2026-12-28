@@ -3,6 +3,7 @@ package pipeline
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -204,7 +205,7 @@ func InitGoatherdInfrastructure(cfg tracestore.Config, busBuffer int) (*kerneltr
 func CloseGoatherdInfrastructure(store TraceSink, bus *kerneltrace.EffectBus) {
 	if !SinkIsNil(store) {
 		if err := store.Close(context.Background()); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: goatherd trace store close: %v\n", err)
+			slog.Warn("goatherd trace store close failed", "err", err)
 		}
 	}
 	if bus != nil {

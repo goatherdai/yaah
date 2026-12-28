@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"sync"
 	"time"
 
@@ -444,8 +443,8 @@ func (c *Client) Call(ctx context.Context, req types.ChatRequest) (CallResult, e
 			if ok && !hasUnsignedAssistantTurns(trimmed) {
 				// Loud, in the same channel as the response_format drop: silently
 				// discarding turns changes what the model can see.
-				fmt.Fprintf(os.Stderr, "warning: provider swap replayed history from a non-thinking provider; dropped %d earlier message(s) so the fallback can serve this turn\n",
-					len(req.Messages)-len(trimmed))
+				slog.Warn("provider swap replayed history from a non-thinking provider; dropped earlier message(s) so the fallback can serve this turn",
+					"dropped", len(req.Messages)-len(trimmed))
 				req.Messages = trimmed
 				compacted = true
 				compactedMessages = req.Messages
@@ -486,8 +485,8 @@ func (c *Client) Call(ctx context.Context, req types.ChatRequest) (CallResult, e
 			// field. The raw error, not the canned classification label,
 			// carries the provider's own message — that is the part
 			// worth reading when a new provider dialect shows up.
-			fmt.Fprintf(os.Stderr, "warning: provider rejected response_format (%v); retrying without it — structured output now relies on the prompt alone\n",
-				err)
+			slog.Warn("provider rejected response_format; retrying without it — structured output now relies on the prompt alone",
+				"err", err)
 			req.ResponseFormat = nil
 			respFormatDropped = true
 			// The decrement avoids consuming a retry slot — the replay is a

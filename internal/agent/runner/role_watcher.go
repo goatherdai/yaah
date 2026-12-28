@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,7 +124,7 @@ func (w *RoleWatcher) loop() {
 			// instead of being swallowed by this one.
 			prev = cur
 			if err := w.Resolver.ReloadRoles(w.BuiltinFiles, w.Dirs); err != nil {
-				fmt.Fprintf(os.Stderr, "warning: role watcher reload failed: %v\n", err)
+				slog.Warn("role watcher reload failed", "err", err)
 			}
 		}
 	}
