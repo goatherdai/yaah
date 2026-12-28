@@ -11,6 +11,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/workflow/exec"
 	"github.com/goatherdai/yaah/internal/workflow/ir"
+	"github.com/goatherdai/yaah/internal/workflow/render"
 	"github.com/goatherdai/yaah/internal/workflow/trace"
 	"github.com/spf13/cobra"
 )
@@ -534,7 +535,7 @@ func traceMermaid(nodes []workflowTraceNodeView) string {
 		ids[n.Path] = fmt.Sprintf("n%d", i)
 	}
 	for _, n := range nodes {
-		label := mermaidEscape(fmt.Sprintf("%s (%s) %s", n.Path, n.Kind, n.State))
+		label := render.MermaidEscape(fmt.Sprintf("%s (%s) %s", n.Path, n.Kind, n.State))
 		fmt.Fprintf(&b, "    %s[\"%s\"]\n", ids[n.Path], label)
 	}
 	for _, n := range nodes {

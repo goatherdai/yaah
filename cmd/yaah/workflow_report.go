@@ -8,6 +8,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/goatherdai/yaah/internal/workflow/ir"
+	"github.com/goatherdai/yaah/internal/workflow/render"
 	"github.com/goatherdai/yaah/internal/workflow/validate"
 )
 
@@ -47,11 +48,11 @@ type explainReport struct {
 	Strict     bool                  `json:"strict"`
 	Env        envView               `json:"host"`
 	Params     []paramView           `json:"params"`
-	Graph      graphView             `json:"graph"`
-	Nodes      []nodeView            `json:"nodes"`
-	Edges      []edgeView            `json:"edges"`
+	Graph      render.GraphView      `json:"graph"`
+	Nodes      []render.NodeView     `json:"nodes"`
+	Edges      []render.EdgeView     `json:"edges"`
 	Mermaid    string                `json:"mermaid"`
-	Fanout     fanoutView            `json:"fanout"`
+	Fanout     render.FanoutView     `json:"fanout"`
 	Cost       costView              `json:"cost"`
 	Authority  authorityView         `json:"authority"`
 	Settlement settlementView        `json:"settlement"`
@@ -78,66 +79,6 @@ type paramView struct {
 	Required bool   `json:"required,omitempty"`
 	Source   string `json:"source"`
 	Value    any    `json:"value,omitempty"`
-}
-
-type graphView struct {
-	Steps       int `json:"steps"`
-	Nodes       int `json:"nodes"`
-	Unreachable int `json:"unreachable_nodes"`
-}
-
-type nodeView struct {
-	Path    string   `json:"path"`
-	ID      string   `json:"id,omitempty"`
-	Kind    string   `json:"kind"`
-	Needs   []string `json:"needs,omitempty"`
-	Role    string   `json:"role,omitempty"`
-	Lane    string   `json:"lane,omitempty"`
-	Network string   `json:"network,omitempty"`
-	World   string   `json:"world,omitempty"`
-	// WorldInherited and NetworkInherited are separate flags: the two columns
-	// inherit independently, and one shared flag let a declared network ride
-	// on an inherited world's star (and vice versa).
-	WorldInherited   bool        `json:"world_inherited,omitempty"`
-	NetworkInherited bool        `json:"network_inherited,omitempty"`
-	Grants           []grantView `json:"grants,omitempty"`
-	Notes            []string    `json:"notes,omitempty"`
-	ProducesProposal bool        `json:"produces_proposal,omitempty"`
-}
-
-type grantView struct {
-	Path   string `json:"path"`
-	Access string `json:"access"`
-}
-
-// Edge Via is one of needs, body, case, default, on_pass, on_fail — the six
-// step references the vocabulary has. An edge is emitted only when the
-// reference names a step the graph actually carries; a dangling name is
-// reported by WF002 or WF001, not drawn here.
-type edgeView struct {
-	From string `json:"from"`
-	To   string `json:"to"`
-	Via  string `json:"via"`
-}
-
-type fanoutView struct {
-	MaxItems   int              `json:"max_items"`
-	MaxNodes   []string         `json:"max_nodes"`
-	Containers []fanoutInstance `json:"containers"`
-}
-
-type fanoutInstance struct {
-	Path string `json:"path"`
-	// Kind is "fanout" or "loop": a fan-out's bound is parallel width, a
-	// loop's is sequential iterations — the same survey, different units,
-	// and the report must not blur them.
-	Kind        string `json:"kind"`
-	MaxParallel *int   `json:"max_parallel,omitempty"`
-	Items       string `json:"items"`
-	// Literal is the statically known item count for a fan-out, or the
-	// declared max_iterations for a loop.
-	Literal int  `json:"literal_items,omitempty"`
-	RunTime bool `json:"run_time_list,omitempty"`
 }
 
 type costView struct {
@@ -203,7 +144,7 @@ func (a *workflowAnalysis) validateReport() validateReport {
 }
 
 func (a *workflowAnalysis) explainReport() explainReport {
-	view := a.workflowView()
+	view := render.Build(a.viewInput())
 	rep := explainReport{
 		Kind:       explainJSONKind,
 		Spec:       a.path,
@@ -213,17 +154,17 @@ func (a *workflowAnalysis) explainReport() explainReport {
 		Strict:     a.strict,
 		Env:        a.envView(),
 		Params:     a.paramViews(),
-		Graph:      view.graph,
-		Mermaid:    view.mermaid,
-		Fanout:     view.fanout,
+		Graph:      view.Graph,
+		Mermaid:    view.Mermaid,
+		Fanout:     view.Fanout,
 		Cost:       a.costView(),
 		Authority:  a.authorityView(),
 		Settlement: a.settlementView(),
 		Errors:     a.errors,
 		Warnings:   a.warnings,
 	}
-	rep.Nodes = view.nodeViews
-	rep.Edges = view.edges
+	rep.Nodes = view.Nodes
+	rep.Edges = view.Edges
 	return rep
 }
 
@@ -355,7 +296,7 @@ func (a *workflowAnalysis) producingNodes() []*ir.Node {
 	if a.graph == nil {
 		return nil
 	}
-	for _, n := range a.walk().order {
+	for _, n := range render.Order(a.graph) {
 		if n.Kind != ir.KindDelegate && n.Kind != ir.KindSelect {
 			continue
 		}
@@ -420,7 +361,7 @@ func writeFindings(out io.Writer, errors, warnings []validate.Diagnostic) {
 // artifacts, and the findings — the whole report a human needs before
 // approving a permission plan, assembled from the validators' own data.
 func renderWorkflowExplain(out io.Writer, a *workflowAnalysis) {
-	view := a.workflowView()
+	view := render.Build(a.viewInput())
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(w, "spec\t%s\n", a.path)
 	if a.name != "" {
@@ -428,7 +369,7 @@ func renderWorkflowExplain(out io.Writer, a *workflowAnalysis) {
 	}
 	fmt.Fprintf(w, "status\t%s\n", a.status())
 	fmt.Fprintf(w, "graph\t%d top-level steps, %d nodes, %d unreachable\n",
-		view.graph.Steps, view.graph.Nodes, view.graph.Unreachable)
+		view.Graph.Steps, view.Graph.Nodes, view.Graph.Unreachable)
 	w.Flush()
 
 	if len(a.params) > 0 {
@@ -439,23 +380,23 @@ func renderWorkflowExplain(out io.Writer, a *workflowAnalysis) {
 			if p.Required {
 				req = "required"
 			}
-			fmt.Fprintf(w, "  %s\t%s\t%s\t%s\t%s\n", p.Name, p.Type, req, p.Source, workflowDisplayValue(p.Value))
+			fmt.Fprintf(w, "  %s\t%s\t%s\t%s\t%s\n", p.Name, p.Type, req, p.Source, render.DisplayValue(p.Value))
 		}
 		w.Flush()
 	}
 
 	fmt.Fprintf(out, "\nnodes\n")
-	for _, n := range view.nodeViews {
-		fmt.Fprintf(out, "  %s\n", n.line())
+	for _, n := range view.Nodes {
+		fmt.Fprintf(out, "  %s\n", n.Line())
 	}
 
-	fmt.Fprintf(out, "\ndag (mermaid)\n```mermaid\n%s```\n", view.mermaid)
+	fmt.Fprintf(out, "\ndag (mermaid)\n```mermaid\n%s```\n", view.Mermaid)
 
-	fmt.Fprintf(out, "\nfan-out\n  maximum concurrent items\t%d\n", view.fanout.MaxItems)
-	if len(view.fanout.MaxNodes) > 0 {
-		fmt.Fprintf(out, "  declared by\t%s\n", strings.Join(view.fanout.MaxNodes, ", "))
+	fmt.Fprintf(out, "\nfan-out\n  maximum concurrent items\t%d\n", view.Fanout.MaxItems)
+	if len(view.Fanout.MaxNodes) > 0 {
+		fmt.Fprintf(out, "  declared by\t%s\n", strings.Join(view.Fanout.MaxNodes, ", "))
 	}
-	for _, c := range view.fanout.Containers {
+	for _, c := range view.Fanout.Containers {
 		bound := "undeclared"
 		switch c.Kind {
 		case "loop":
@@ -486,7 +427,7 @@ func renderWorkflowExplain(out io.Writer, a *workflowAnalysis) {
 	}
 	switch {
 	case a.cost.WallClockKnown:
-		fmt.Fprintf(w, "  wall clock\t%s\n", secondsText(a.cost.WallClock))
+		fmt.Fprintf(w, "  wall clock\t%s\n", render.SecondsText(a.cost.WallClock))
 	default:
 		fmt.Fprintf(w, "  wall clock\tnot priced (no timeout on every dispatch and no agents.subagent.default_timeout)\n")
 	}
@@ -527,7 +468,7 @@ func renderWorkflowExplain(out io.Writer, a *workflowAnalysis) {
 		fmt.Fprintf(out, "  broker hosts\t%s\n", strings.Join(av.Hosts, ", "))
 	}
 	fmt.Fprintf(out, "  checked against\troles %s, world %s, network ceiling %s\n",
-		yesNo(a.envView().RolesLoaded), orDefault(a.env.DefaultWorld), orDefault(string(a.env.HostNetwork)))
+		render.YesNo(a.envView().RolesLoaded), render.OrDefault(a.env.DefaultWorld), render.OrDefault(string(a.env.HostNetwork)))
 
 	fmt.Fprintf(out, "\nproposal dispositions\n")
 	sv := a.settlementView()

@@ -1,4 +1,4 @@
-package yaah
+package render
 
 import (
 	"encoding/json"
@@ -9,31 +9,31 @@ import (
 	"github.com/goatherdai/yaah/internal/workflow/ir"
 )
 
-// workflow_dag.go turns the resolved graph into the picture `yaah workflow
-// explain` prints: the node list, the step references, and the Mermaid
-// rendering. This is presentation of structure the graph already states —
-// containment is Node.Body, ordering is Needs, branching is Cases and the
-// gate dispositions — and it decides nothing a validator owns.
+// render.go turns the resolved graph into the picture `yaah workflow
+// explain` prints: the node list, the step references, the fan-out survey,
+// and the Mermaid rendering. This is presentation of structure the graph
+// already states — containment is Node.Body, ordering is Needs, branching is
+// Cases and the gate dispositions — and it decides nothing a validator owns.
 
-// workflowWalk is the graph flattened in document order, with the two
-// lookups a picture needs: a stable short id per node (assigned in walk
-// order, so one graph always yields one diagram) and a step-id table for
-// resolving the references the graph stores as names.
-type workflowWalk struct {
+// walk is the graph flattened in document order, with the two lookups a
+// picture needs: a stable short id per node (assigned in walk order, so one
+// graph always yields one diagram) and a step-id table for resolving the
+// references the graph stores as names.
+type walk struct {
 	order []*ir.Node
 	idOf  map[*ir.Node]string
 	byID  map[string]*ir.Node
 }
 
-func (a *workflowAnalysis) walk() workflowWalk {
-	w := workflowWalk{idOf: map[*ir.Node]string{}, byID: map[string]*ir.Node{}}
-	if a.graph == nil {
+func walkGraph(g *ir.Graph) walk {
+	w := walk{idOf: map[*ir.Node]string{}, byID: map[string]*ir.Node{}}
+	if g == nil {
 		return w
 	}
 	// Top-level ids are registered first and are unique by construction, so
 	// a body-local id can never shadow a step the whole document can name.
-	for _, n := range a.graph.Steps {
-		a.indexID(w, n)
+	for _, n := range g.Steps {
+		indexID(w, n)
 	}
 	var visit func(nodes []*ir.Node)
 	visit = func(nodes []*ir.Node) {
@@ -43,15 +43,21 @@ func (a *workflowAnalysis) walk() workflowWalk {
 			}
 			w.order = append(w.order, n)
 			w.idOf[n] = fmt.Sprintf("n%d", len(w.idOf))
-			a.indexID(w, n)
+			indexID(w, n)
 			visit(n.Body)
 		}
 	}
-	visit(a.graph.Steps)
+	visit(g.Steps)
 	return w
 }
 
-func (a *workflowAnalysis) indexID(w workflowWalk, n *ir.Node) {
+// Order is the document walk itself: the graph's nodes in the order Build
+// lists them, and the order walk assigns their short ids in.
+func Order(g *ir.Graph) []*ir.Node {
+	return walkGraph(g).order
+}
+
+func indexID(w walk, n *ir.Node) {
 	if n == nil || n.ID == "" {
 		return
 	}
@@ -60,40 +66,52 @@ func (a *workflowAnalysis) indexID(w workflowWalk, n *ir.Node) {
 	}
 }
 
-// workflowView is everything explain needs that is derived from the graph
-// rather than from the validator summaries.
-type workflowView struct {
-	graph     graphView
-	nodeViews []nodeView
-	edges     []edgeView
-	mermaid   string
-	fanout    fanoutView
+// Input is everything the display model needs beyond the graph itself: the
+// host facts an undeclared node column inherits, and the unreachable count
+// the validator family computed over the graph.
+type Input struct {
+	Graph        *ir.Graph
+	HostNetwork  ir.NetworkMode
+	DefaultWorld string
+	Unreachable  int
 }
 
-func (a *workflowAnalysis) workflowView() workflowView {
-	w := a.walk()
-	v := workflowView{
-		graph:     graphView{Nodes: len(w.order), Unreachable: a.authority.Unreachable},
-		nodeViews: make([]nodeView, 0, len(w.order)),
-		edges:     []edgeView{},
+// View is everything explain needs that is derived from the graph rather
+// than from the validator summaries.
+type View struct {
+	Graph   GraphView
+	Nodes   []NodeView
+	Edges   []EdgeView
+	Mermaid string
+	Fanout  FanoutView
+}
+
+// Build is the whole survey: one graph and one host always yield one node
+// list, one edge list, one fan-out survey, and one diagram.
+func Build(in Input) View {
+	w := walkGraph(in.Graph)
+	v := View{
+		Graph: GraphView{Nodes: len(w.order), Unreachable: in.Unreachable},
+		Nodes: make([]NodeView, 0, len(w.order)),
+		Edges: []EdgeView{},
 	}
-	if a.graph != nil {
-		v.graph.Steps = len(a.graph.Steps)
+	if in.Graph != nil {
+		v.Graph.Steps = len(in.Graph.Steps)
 	}
 	seen := map[string]bool{}
 	for _, n := range w.order {
-		v.nodeViews = append(v.nodeViews, a.nodeView(n))
-		for _, e := range a.edges(n, w) {
+		v.Nodes = append(v.Nodes, nodeView(in, n))
+		for _, e := range edges(n, w) {
 			key := e.From + "\x00" + e.To + "\x00" + e.Via
 			if seen[key] {
 				continue
 			}
 			seen[key] = true
-			v.edges = append(v.edges, e)
+			v.Edges = append(v.Edges, e)
 		}
 	}
-	v.fanout = a.fanoutView(w)
-	v.mermaid = a.mermaid(w, v.edges)
+	v.Fanout = fanoutView(w)
+	v.Mermaid = mermaid(in, w, v.Edges)
 	return v
 }
 
@@ -102,8 +120,8 @@ func (a *workflowAnalysis) workflowView() workflowView {
 // unset one inherits the host's, and the Inherited flag plus a trailing *
 // in the text line says so rather than passing a host default off as the
 // author's choice.
-func (a *workflowAnalysis) nodeView(n *ir.Node) nodeView {
-	v := nodeView{
+func nodeView(in Input, n *ir.Node) NodeView {
+	v := NodeView{
 		Path:   n.Path,
 		ID:     n.ID,
 		Kind:   string(n.Kind),
@@ -112,7 +130,7 @@ func (a *workflowAnalysis) nodeView(n *ir.Node) nodeView {
 		Lane:   string(n.Lane),
 		World:  n.World,
 		Grants: grantsOf(n.Grants),
-		Notes:  a.notes(n),
+		Notes:  notes(n),
 	}
 	if n.Judge != nil {
 		v.Role = n.Judge.Role
@@ -120,11 +138,11 @@ func (a *workflowAnalysis) nodeView(n *ir.Node) nodeView {
 	if n.Network != "" {
 		v.Network = string(n.Network)
 	} else if carriesExecutionFacts(n.Kind) {
-		v.Network = string(a.env.HostNetwork)
+		v.Network = string(in.HostNetwork)
 		v.NetworkInherited = v.Network != ""
 	}
 	if v.World == "" && carriesExecutionFacts(n.Kind) {
-		v.World = a.env.DefaultWorld
+		v.World = in.DefaultWorld
 		v.WorldInherited = v.World != ""
 	}
 	v.ProducesProposal = n.Lane == ir.LaneProposal || (n.Output != nil && n.Output.Type == ir.OutputProposal)
@@ -145,13 +163,13 @@ func carriesExecutionFacts(k ir.Kind) bool {
 	return false
 }
 
-func grantsOf(grants []ir.Grant) []grantView {
+func grantsOf(grants []ir.Grant) []GrantView {
 	if len(grants) == 0 {
 		return nil
 	}
-	out := make([]grantView, 0, len(grants))
+	out := make([]GrantView, 0, len(grants))
 	for _, g := range grants {
-		out = append(out, grantView{Path: g.Path, Access: string(g.Access)})
+		out = append(out, GrantView{Path: g.Path, Access: string(g.Access)})
 	}
 	return out
 }
@@ -161,7 +179,7 @@ func grantsOf(grants []ir.Grant) []grantView {
 // its default marked. An empty SettlePolicy is the runtime default
 // path_disjoint and resolve does not materialize it, so the display says
 // which of the two it is looking at.
-func (a *workflowAnalysis) notes(n *ir.Node) []string {
+func notes(n *ir.Node) []string {
 	var out []string
 	add := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
 	if n.Output != nil {
@@ -260,7 +278,7 @@ func (a *workflowAnalysis) notes(n *ir.Node) []string {
 		}
 	}
 	for _, c := range n.Cases {
-		add("case %s->%s", workflowDisplayValue(c.Value), c.Then)
+		add("case %s->%s", DisplayValue(c.Value), c.Then)
 	}
 	if n.Default != "" {
 		add("default->%s", n.Default)
@@ -328,21 +346,21 @@ func templateText(t *ir.Template) string {
 // step in the graph is skipped rather than drawn to a phantom: WF001/WF002
 // already reports it, and a diagram of a name that resolves to nothing
 // would claim a structure the document does not have.
-func (a *workflowAnalysis) edges(n *ir.Node, w workflowWalk) []edgeView {
-	var out []edgeView
+func edges(n *ir.Node, w walk) []EdgeView {
+	var out []EdgeView
 	add := func(via string, ref string) {
 		to, ok := w.byID[ref]
 		if !ok || to.Path == n.Path {
 			return
 		}
-		out = append(out, edgeView{From: n.Path, To: to.Path, Via: via})
+		out = append(out, EdgeView{From: n.Path, To: to.Path, Via: via})
 	}
 	for _, need := range n.Needs {
 		add("needs", need)
 	}
 	for _, child := range n.Body {
 		if child != nil {
-			out = append(out, edgeView{From: n.Path, To: child.Path, Via: "body"})
+			out = append(out, EdgeView{From: n.Path, To: child.Path, Via: "body"})
 		}
 	}
 	for _, c := range n.Cases {
@@ -363,11 +381,11 @@ func (a *workflowAnalysis) edges(n *ir.Node, w workflowWalk) []edgeView {
 // that declares no max_parallel is listed with its items but contributes no
 // width: WF034 has already said that repetition is unbounded, and inventing
 // a number here would contradict the finding.
-func (a *workflowAnalysis) fanoutView(w workflowWalk) fanoutView {
-	v := fanoutView{MaxNodes: []string{}, Containers: []fanoutInstance{}}
+func fanoutView(w walk) FanoutView {
+	v := FanoutView{MaxNodes: []string{}, Containers: []FanoutInstance{}}
 	for _, n := range w.order {
 		if n.Kind == ir.KindLoop {
-			inst := fanoutInstance{Path: n.Path, Kind: "loop", Items: "loop body"}
+			inst := FanoutInstance{Path: n.Path, Kind: "loop", Items: "loop body"}
 			if n.MaxIterations != nil {
 				inst.Literal = *n.MaxIterations
 				inst.Items = fmt.Sprintf("at most %d iterations", *n.MaxIterations)
@@ -381,7 +399,7 @@ func (a *workflowAnalysis) fanoutView(w workflowWalk) fanoutView {
 		if n.Kind != ir.KindFanout {
 			continue
 		}
-		inst := fanoutInstance{Path: n.Path, Kind: "fanout", MaxParallel: n.MaxParallel, Items: overText(n.Over)}
+		inst := FanoutInstance{Path: n.Path, Kind: "fanout", MaxParallel: n.MaxParallel, Items: overText(n.Over)}
 		if n.Over != nil && n.Over.Literals != nil {
 			inst.Literal = len(n.Over.Literals)
 		} else if n.Over != nil && n.Over.Selector != nil {
@@ -416,14 +434,14 @@ func (a *workflowAnalysis) fanoutView(w workflowWalk) fanoutView {
 // labeled with the item it binds: the width says "three at once" at a glance
 // and the copies say which three, because one body template alone shows
 // neither.
-func (a *workflowAnalysis) mermaid(w workflowWalk, edges []edgeView) string {
+func mermaid(in Input, w walk, edges []EdgeView) string {
 	var b strings.Builder
 	b.WriteString("flowchart TD\n")
-	if a.graph == nil {
+	if in.Graph == nil {
 		b.WriteString("  %% the document never resolved, so there is no graph to draw\n")
 		return b.String()
 	}
-	writeMermaidNodes(&b, w, a.graph.Steps, 1)
+	writeMermaidNodes(&b, w, in.Graph.Steps, 1)
 	ind := strings.Repeat("  ", 1)
 	for _, e := range edges {
 		if e.Via == "body" {
@@ -438,7 +456,7 @@ func (a *workflowAnalysis) mermaid(w workflowWalk, edges []edgeView) string {
 		if e.Via == "needs" {
 			from, to = e.To, e.From
 		}
-		fid, tid := w.idOf[a.nodeAt(w, from)], w.idOf[a.nodeAt(w, to)]
+		fid, tid := w.idOf[nodeAt(w, from)], w.idOf[nodeAt(w, to)]
 		if fid == "" || tid == "" {
 			continue
 		}
@@ -447,7 +465,7 @@ func (a *workflowAnalysis) mermaid(w workflowWalk, edges []edgeView) string {
 	return b.String()
 }
 
-func (a *workflowAnalysis) nodeAt(w workflowWalk, path string) *ir.Node {
+func nodeAt(w walk, path string) *ir.Node {
 	for _, n := range w.order {
 		if n.Path == path {
 			return n
@@ -531,11 +549,11 @@ func (s mermaidScope) instancePath(path string) string {
 	return s.instance + rest
 }
 
-func writeMermaidNodes(b *strings.Builder, w workflowWalk, nodes []*ir.Node, depth int) {
+func writeMermaidNodes(b *strings.Builder, w walk, nodes []*ir.Node, depth int) {
 	writeMermaidLevel(b, w, nodes, depth, mermaidScope{})
 }
 
-func writeMermaidLevel(b *strings.Builder, w workflowWalk, nodes []*ir.Node, depth int, sc mermaidScope) {
+func writeMermaidLevel(b *strings.Builder, w walk, nodes []*ir.Node, depth int, sc mermaidScope) {
 	ind := strings.Repeat("  ", depth)
 	for _, n := range nodes {
 		if n == nil {
@@ -557,7 +575,7 @@ func writeMermaidLevel(b *strings.Builder, w workflowWalk, nodes []*ir.Node, dep
 						idPrefix: fmt.Sprintf("%s_i%d_", id, i),
 						template: n.Path,
 						instance: fmt.Sprintf("%s.items[%d]", path, i),
-						item:     workflowDisplayValue(item),
+						item:     DisplayValue(item),
 					})
 				}
 			} else {
@@ -584,7 +602,7 @@ func mermaidNodeLabel(path string, n *ir.Node, item string) string {
 	if item != "" {
 		kind += ", item: " + item
 	}
-	return mermaidEscape(fmt.Sprintf("%s (%s)", path, kind))
+	return MermaidEscape(fmt.Sprintf("%s (%s)", path, kind))
 }
 
 // mermaidLiteralItems returns the items a fan-out is drawn per item for, and
@@ -604,11 +622,11 @@ func mermaidLiteralItems(n *ir.Node) ([]any, bool) {
 	return items, true
 }
 
-// mermaidEscape sanitizes text interpolated into a Mermaid quoted label.
+// MermaidEscape sanitizes text interpolated into a Mermaid quoted label.
 // Node paths embed author-chosen step ids and the decoder does not
 // charset-restrict them, so a quote or hash in an id must not be able to
 // break — or inject into — the diagram.
-func mermaidEscape(s string) string {
+func MermaidEscape(s string) string {
 	s = strings.ReplaceAll(s, "#", "#35;")
 	s = strings.ReplaceAll(s, `"`, "#quot;")
 	s = strings.ReplaceAll(s, "\n", " ")
@@ -635,7 +653,7 @@ func mermaidKindLabel(n *ir.Node) string {
 
 // line is the text report's one-node line: the authority columns first,
 // then the per-kind notes.
-func (v nodeView) line() string {
+func (v NodeView) Line() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%-28s %-9s", v.Path, v.Kind)
 	field := func(name, value string) {
@@ -673,7 +691,7 @@ func (v nodeView) line() string {
 
 // ----------------------------------------------------------------- helpers
 
-func workflowDisplayValue(v any) string {
+func DisplayValue(v any) string {
 	if v == nil {
 		return "-"
 	}
@@ -689,7 +707,7 @@ func workflowDisplayValue(v any) string {
 	}
 }
 
-func secondsText(n int) string {
+func SecondsText(n int) string {
 	if n <= 0 {
 		return "0s"
 	}
@@ -703,14 +721,14 @@ func secondsText(n int) string {
 	}
 }
 
-func yesNo(b bool) string {
+func YesNo(b bool) string {
 	if b {
 		return "loaded"
 	}
 	return "not loaded (WF030 name checks declined)"
 }
 
-func orDefault(s string) string {
+func OrDefault(s string) string {
 	if s == "" {
 		return "not configured"
 	}
