@@ -95,8 +95,9 @@ spec:
       prompt: |
         Triage this issue for implementation: "{{ params.issue }}"
         Resolve the canonical text with `bleat show {{ params.issue }} --json`
-        (local), or read `.issues/{{ params.issue }}.json` directly — issues
-        are git-tracked files, no server or database. Survey the code
+        (local), or read `.issues/{{ params.issue }}.json` directly — plain
+        files in the nested issues repo checkout, no server or database.
+        Survey the code
         before proposing anything. Return JSON only:
         {"summary":"...", "paths":["..."], "approach":"...",
          "risks":["..."], "tests":"..."}
@@ -321,10 +322,10 @@ spec:
         3. `git push -u origin <branch>`.
         4. `gh pr create --base main --head <branch> --title "<conventional
            title>" --body "<summary, issue id, validation performed>"`.
-        bleat mutations auto-commit `.issues/` (topic `bleat: <verb> <id>`);
-        a tracker commit made while on the branch rides the push, provided
-        it lands before the push; a mutation after it needs its own push or
-        `bleat sync --push`.
+        bleat mutations commit the nested issues repo (topic
+        `bleat: <verb> <id>`) — the code repo and this branch are never
+        written; publish issues with `bleat sync --push` independently of
+        the code push.
         Do NOT merge the PR, do NOT close the issue, and do not touch any
         unrelated staged files. Return ONLY the resulting PR URL.
 
@@ -427,10 +428,10 @@ spec:
         3. `git push -u origin <branch>`.
         4. `gh pr create --base main --head <branch> --title "<conventional
            title>" --body "<summary, issue id, validation performed>"`.
-        bleat mutations auto-commit `.issues/` (topic `bleat: <verb> <id>`);
-        a tracker commit made while on the branch rides the push, provided
-        it lands before the push; a mutation after it needs its own push or
-        `bleat sync --push`.
+        bleat mutations commit the nested issues repo (topic
+        `bleat: <verb> <id>`) — the code repo and this branch are never
+        written; publish issues with `bleat sync --push` independently of
+        the code push.
         Do NOT merge the PR, do NOT close the issue, and do not touch any
         unrelated staged files. Return ONLY the resulting PR URL.
 

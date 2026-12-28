@@ -1,13 +1,21 @@
 ---
 name: bleat
-description: Use for issue tracking in repositories managed by bleat (a .issues/ directory exists). Bleat is a distinct git-native tracker — NOT beads/bd; the two coexist. Covers ready/claim/close workflow, the JSON contract, and exit codes.
+description: Use for issue tracking in repositories managed by bleat (a .issues/ directory or a committed .issues.json pointer exists). Bleat is a distinct git-native tracker — NOT beads/bd; the two coexist. Covers ready/claim/close workflow, nested-issues-repo init and sync, the JSON contract, and exit codes.
 ---
 
 # bleat — git-native issue tracker
 
-Bleat stores issues as git-tracked files (`.issues/<id>.json`), one per issue.
-No server, no database. Derived state (blocked/ready/counts) is computed on
-read. The full contract is `docs/API.md` in the bleat repo.
+Bleat stores issues as one JSON file each (`.issues/<id>.json`). No server,
+no database. Derived state (blocked/ready/counts) is computed on read. The
+full contract is `docs/API.md` in the bleat repo.
+
+In this repo the store is **nested**: `.issues/` is a checkout of its own
+repository (goatherdai/yaah-issues), named by the committed pointer
+`.issues.json` at the code-repo root and gitignored there. Issue mutations
+commit inside the issues repo; the code repo is never written. `bleat sync
+--push` publishes issues; `git push` publishes code — independent. A fresh
+clone has only the pointer: run `bleat init` (or any `bleat sync`) to
+materialize `.issues/`.
 
 **Bleat is not bd.** Do not run `bd` commands against a bleat store or vice
 versa. They coexist: beads uses `.beads/`, bleat uses `.issues/`. Check which
@@ -31,7 +39,8 @@ bleat search "query" --json # title+id substring, all statuses, default 50 silen
 bleat stats --json
 bleat doctor --json         # store integrity; exit 1 only on fail
 bleat github push --dry-run --repo o/n --json   # preview GitHub mirror (same plan apply runs)
-bleat sync --push --json         # git push the canonical store (also --pull / --all, --remote, --dry-run)
+bleat init                      # materialize .issues/ from the committed pointer
+bleat sync --push --json         # git push the issues repo (also --pull / --all, --remote, --dry-run)
 bleat prime                 # workflow context block
 ```
 
@@ -60,7 +69,9 @@ bleat prime                 # workflow context block
 ## Exit codes
 
 - 0 success · 1 general error · 2 usage/flag error · 3 not initialized
-  (`Error: no bleat store found` → `bleat init --prefix <p>`).
+  (`Error: no bleat store found` → `bleat init` — in nested mode that
+  materializes `.issues/` from the committed pointer; elsewhere
+  `bleat init --prefix <p>`).
 - `--json` affects success output only; errors go to stderr.
 
 ## Rules
@@ -71,10 +82,11 @@ bleat prime                 # workflow context block
 - `--limit`: negative/non-numeric → exit 2; `0` = unlimited.
 - Memories (`bleat remember/recall/memories/forget`) are gitignored by
   default (`.issues/.gitignore`); `track_memories` config opts in.
-- Issues ride git automatically: bleat commits `.issues/` once per mutation
-  (topic `bleat: <verb> <id>`); use `bleat sync --push|--pull|--all` to
-  propagate between clones/machines (non-fast-forward → fetch/rebase/retry).
-  A store outside a git worktree stays file-only (no commit).
+- Issues ride git automatically: bleat commits inside the issues repo once
+  per mutation (topic `bleat: <verb> <id>`) — the code repo is never written;
+  use `bleat sync --push|--pull|--all` to propagate between clones/machines
+  (non-fast-forward → fetch/rebase/retry; abort-on-conflict leaves the store
+  untouched).
 - Migration from beads is ONE-TIME and input-only: `bleat import <bd-export.jsonl>`
   (use a full `bd export --all`, never the lossy passive file). See
   `docs/MIGRATION.md`.

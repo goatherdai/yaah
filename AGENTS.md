@@ -24,8 +24,11 @@ from them:
   at an older commit, so a repo-wide `find` or `grep` matches every file twice
   and reports stale code as current. Search with `git grep`, which respects
   the ignore rules.
-- **`.issues/memories/`** — bleat memories are local-only (gitignored by
-  `.issues/.gitignore`); the issue files themselves are tracked.
+- **`.issues/`** — a checkout of the nested bleat issues repo
+  (goatherdai/yaah-issues), gitignored here; the code repo commits only the
+  `.issues.json` pointer. `bleat init` materializes it after a fresh clone
+  or `git clean -fdx`. Memories under `.issues/memories/` are local-only
+  (gitignored inside the issues repo).
 - **`.ghost/`, `.claude/`, `.qwen/`, `.hermes/`, `.kilo/`, `.serena/`,
   `.entire/`, etc.** — metadata for AI coding tools.
 - **`pours/`** — local SigNoz telemetry stack deployment config.
@@ -272,16 +275,20 @@ the `skill` tool (`action: "load"`). See the directory for the current list;
 
 ## Issue tracking (bleat)
 
-This project uses **bleat**, a git-native issue tracker: issues are
-git-tracked files (`.issues/<id>.json`), no server, no database. The
-`bleat` CLI is on PATH; load the `bleat` skill for the full contract.
+This project uses **bleat**, a git-native issue tracker: issues are one JSON
+file each (`.issues/<id>.json`), no server, no database. The store is its
+own repository — goatherdai/yaah-issues — materialized as a checkout at
+`.issues/`, named by the committed pointer `.issues.json`; it is gitignored
+in the code repo and invisible to code PRs. The `bleat` CLI is on PATH; load
+the `bleat` skill for the full contract.
 
 ```bash
+bleat init                      # materialize .issues/ from the pointer (fresh clone)
 bleat ready --json                 # available work
 bleat show <id> --json             # details (includes comments)
 bleat update <id> --claim --json   # claim work
 bleat close <id> --reason "..." --json   # complete work
-bleat sync --push --json           # propagate the store (also --pull/--all, --remote, --dry-run)
+bleat sync --push --json           # publish the issues repo (also --pull/--all, --remote, --dry-run)
 ```
 
 Rules:
@@ -290,18 +297,19 @@ Rules:
   use TodoWrite/TaskCreate.
 - Use `bleat remember` for durable knowledge; do not create MEMORY.md files.
 - Commit-on-write: every issue mutation (create/update/claim/close/reopen/
-  comment/note/dep/import) commits `.issues/` automatically (topic
-  `bleat: <verb> …`; requires a git user.name/user.email). The issue file
-  is written before the commit, so a refused or missing-identity commit
-  exits 1 with the mutation already applied — also in worlds where git
-  writes are denied. `remember`/`forget` and `bleat github push` do not
-  commit. Use `bleat sync --push|--pull|--all` to propagate the store
-  across clones and machines (non-fast-forward → fetch/rebase/retry); a
-  store outside a git worktree stays file-only.
-- Conservative git policy by default: do not commit or push (including
-  `bleat sync --push`/`--all`) unless the user asks. That governs manual commits
-  and pushes; bleat's automatic `.issues/` tracker commits above are
-  exempt.
+  comment/note/dep/import) commits inside the ISSUES repo (`.issues/`,
+  topic `bleat: <verb> …`; requires a git user.name/user.email) — the code
+  repo is never written. The issue file is written before the commit, so a
+  refused or missing-identity commit exits 1 with the mutation already
+  applied — also in worlds where git writes are denied.
+  `remember`/`forget` and `bleat github push` do not commit. Use
+  `bleat sync --push|--pull|--all` to propagate the issues repo across
+  clones and machines (non-fast-forward → fetch/rebase/retry).
+- Conservative git policy by default: do not commit or push unless the
+  user asks — including code commits/pushes and `bleat sync --push`/`--all`
+  (issues publish independently of code, each under the same authority
+  rule). bleat's automatic commit-per-mutation inside the issues repo is
+  exempt from that ask-first rule.
 - The former bd/beads tracker was migrated losslessly and removed
   (2026-12-06); do not run `bd` in this repo. History lives in git.
 
