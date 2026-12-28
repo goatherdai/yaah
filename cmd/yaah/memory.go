@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -233,11 +232,11 @@ func warnEmbedderDisabled(cfg *config.Config) {
 	e := cfg.Embedding
 	switch {
 	case e.Backend == config.EmbeddingBackendGGUF && e.ModelPath == "":
-		fmt.Fprintf(os.Stderr, "warning: embedding backend %q requires embedding.model_path\n", config.EmbeddingBackendGGUF)
+		slog.Warn("embedding backend requires embedding.model_path", "backend", config.EmbeddingBackendGGUF)
 	case e.Backend != "" && e.Backend != config.EmbeddingBackendHTTP && e.Backend != config.EmbeddingBackendGGUF:
-		fmt.Fprintf(os.Stderr, "warning: unknown embedding backend %q (want %q or %q)\n", e.Backend, config.EmbeddingBackendHTTP, config.EmbeddingBackendGGUF)
+		slog.Warn("unknown embedding backend", "backend", e.Backend, "want", fmt.Sprintf("%q or %q", config.EmbeddingBackendHTTP, config.EmbeddingBackendGGUF))
 	case e.Backend != config.EmbeddingBackendGGUF && e.Provider != "" && e.Model != "":
-		fmt.Fprintf(os.Stderr, "warning: embedding provider %q not found in providers\n", e.Provider)
+		slog.Warn("embedding provider not found in providers", "provider", e.Provider)
 	}
 }
 

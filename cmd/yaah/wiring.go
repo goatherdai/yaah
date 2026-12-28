@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -236,7 +235,7 @@ func newAgentSessionWithOptions(opts SessionOptions, skipMCP, skipOtel bool) (*a
 	// path (config-default persona, no transcript persistence).
 	store, dberr := memory.OpenDefault()
 	if dberr != nil {
-		fmt.Fprintf(os.Stderr, "warning: db open failed, persistence disabled: %v\n", dberr)
+		slog.Warn("db open failed, persistence disabled", "err", dberr)
 		store = nil
 	}
 	// Effective orchestrator persona (yaah-21uk D4): resolve the
@@ -320,7 +319,7 @@ func newAgentSessionWithOptions(opts SessionOptions, skipMCP, skipOtel bool) (*a
 				destroyCtx, cancelDestroy := context.WithTimeout(context.Background(), workspaceSandboxDestroyTimeout)
 				defer cancelDestroy()
 				if derr := ws.sessionSandbox.Destroy(destroyCtx); derr != nil {
-					fmt.Fprintf(os.Stderr, "warning: workspace sandbox teardown after failed session start: %v\n", derr)
+					slog.Warn("workspace sandbox teardown after failed session start", "err", derr)
 				}
 			}
 		}()

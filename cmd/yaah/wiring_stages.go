@@ -248,7 +248,7 @@ func buildContainment(cfg *config.Config, opts SessionOptions, ws *workspaceStag
 		}
 		ws.sessionSandbox = sessionSandbox
 		if opts.WorkspaceRoot != "" {
-			fmt.Fprintf(os.Stderr, "warning: --workspace %s has no effect: the workspace.backend containerd session is isolated from the host\n", opts.WorkspaceRoot)
+			slog.Warn("--workspace has no effect: the workspace.backend containerd session is isolated from the host", "workspace", opts.WorkspaceRoot)
 		}
 	case cfg.Workspace.Backend == config.BackendRemote:
 		// Remote session substrate: a yate gate inside a Linux VM owns
@@ -265,7 +265,7 @@ func buildContainment(cfg *config.Config, opts SessionOptions, ws *workspaceStag
 		}
 		ws.sessionSandbox = sessionSandbox
 		if opts.WorkspaceRoot != "" {
-			fmt.Fprintf(os.Stderr, "warning: --workspace %s has no effect: the workspace.backend remote session is isolated from the host\n", opts.WorkspaceRoot)
+			slog.Warn("--workspace has no effect: the workspace.backend remote session is isolated from the host", "workspace", opts.WorkspaceRoot)
 		}
 	default:
 		// Every local session gets a validator so relative paths and
@@ -589,8 +589,8 @@ func buildMCPSkills(cfg *config.Config, opts SessionOptions, lc *sessionConfig, 
 		}
 		slices.Sort(st.omittedMCP)
 		if len(st.omittedMCP) > 0 {
-			fmt.Fprintf(os.Stderr, "warning: isolated mode omits %d MCP tool(s) — they run on the host and the workspace cannot contain them: %s\n",
-				len(st.omittedMCP), strings.Join(st.omittedMCP, ", "))
+			slog.Warn("isolated mode omits MCP tool(s) — they run on the host and the workspace cannot contain them",
+				"count", len(st.omittedMCP), "tools", strings.Join(st.omittedMCP, ", "))
 		}
 		st.mcpToolNames = nil
 	} else {
@@ -754,7 +754,7 @@ func registerLazyToolbelt(lc *sessionConfig, tr *toolRegistryStage) {
 	for _, f := range tools.ToolFamilies() {
 		for _, name := range f.Tools {
 			if tools.NewLeafTool(name) == nil {
-				fmt.Fprintf(os.Stderr, "warning: toolbelt family %s names %q, but no such leaf tool exists\n", f.Name, name)
+				slog.Warn("toolbelt family names a tool with no such leaf tool", "family", f.Name, "tool", name)
 			}
 		}
 	}
@@ -955,7 +955,7 @@ func buildLoopInfra(cfg *config.Config, opts SessionOptions, lc *sessionConfig, 
 func startRoleWatcher(st *loopInfraStage) {
 	w, err := runner.NewRoleWatcher(roleDirsUnion(), runner.BuiltinRoleFiles(), unionRoleResolver{})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "warning: role hot reload disabled: %v\n", err)
+		slog.Warn("role hot reload disabled", "err", err)
 		return
 	}
 	w.Start()
@@ -1050,7 +1050,7 @@ func restoreTranscript(st *loopInfraStage, cfg *config.Config, opts SessionOptio
 		tr.todoStore.SetPersister(memory.NewSessionTodos(tr.db, st.sessionID))
 		if err := tr.todoStore.LoadFromDB(); err != nil {
 			tr.todoStore.SetPersister(nil)
-			fmt.Fprintf(os.Stderr, "warning: could not load todos: %v\n", err)
+			slog.Warn("could not load todos", "err", err)
 		}
 	}
 	return nil
@@ -1377,9 +1377,9 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 			// so record the failure; buildLoopInfra turns it into a hard
 			// error when a work unit was requested or enabled.
 			st.workUnitError = serr
-			fmt.Fprintf(os.Stderr, "warning: goatherd trace store unavailable, continuing without a root scope: %v\n", serr)
+			slog.Warn("goatherd trace store unavailable, continuing without a root scope", "err", serr)
 			if workUnitsRequested(cfg, opts) {
-				fmt.Fprintln(os.Stderr, "warning: a work unit was requested but tracing is unavailable, so no isolated root worktree was created")
+				slog.Warn("a work unit was requested but tracing is unavailable, so no isolated root worktree was created")
 			}
 		}
 		// Scope recovery (adoption plan R1, decision D5): the trace is
@@ -1416,7 +1416,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 				// repo. Record the failure; a requested work unit makes
 				// it fatal in buildLoopInfra.
 				st.workUnitError = fmt.Errorf("work unit inventory unavailable for recovery: %w", ierr)
-				fmt.Fprintf(os.Stderr, "warning: %v — recovered work-unit scopes cannot be proven and may be left unadopted\n", st.workUnitError)
+				slog.Warn("recovered work-unit scopes cannot be proven and may be left unadopted", "err", st.workUnitError)
 			}
 			var stats goatherd.RecoveryStats
 			recovered, report, rerr := recovery.Recover(context.Background(), store, repoPath, ws.sessionSandbox == nil, &stats, worktreeResolver)
@@ -1424,7 +1424,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 				if workUnitsRequested(cfg, opts) {
 					st.workUnitError = fmt.Errorf("scope recovery failed: %w", rerr)
 				}
-				fmt.Fprintf(os.Stderr, "warning: goatherd tracing disabled: scope recovery failed: %v\n", rerr)
+				slog.Warn("goatherd tracing disabled: scope recovery failed", "err", rerr)
 				store.Close(context.Background())
 				tracingReady = false
 			} else {
@@ -1485,9 +1485,9 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 					// scopes run flat and unsupervised for this
 					// session. Name it; do not bury it in the
 					// generic no-root warning.
-					fmt.Fprintf(os.Stderr, "warning: %v — sub-agent scopes run unsupervised (flat) for this session\n", rerr)
+					slog.Warn("sub-agent scopes run unsupervised (flat) for this session", "err", rerr)
 				} else {
-					fmt.Fprintf(os.Stderr, "warning: no goatherd root scope — sub-agent scopes fall back to flat creation: %v\n", rerr)
+					slog.Warn("no goatherd root scope — sub-agent scopes fall back to flat creation", "err", rerr)
 				}
 			} else {
 				st.rootScopeID = root.ID()
@@ -1551,7 +1551,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 			wuCapable, werr := attachWorkUnits(st, cfg, opts, mgr, wuRepoPath, ws.sessionSandbox != nil)
 			if werr != nil {
 				st.workUnitError = werr
-				fmt.Fprintf(os.Stderr, "warning: work unit unavailable: %v\n", werr)
+				slog.Warn("work unit unavailable", "err", werr)
 			} else if len(st.workUnitRootScopeIDs) > 0 {
 				wuRoots = supervision.NewRootScopes(st.workUnitRootScopeIDs...)
 				retainCapable = wuCapable

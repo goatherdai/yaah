@@ -1,10 +1,7 @@
 package yaah
 
 import (
-	"bytes"
 	"context"
-	"io"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -229,20 +226,11 @@ func TestCloseGoatherdInfrastructureIdempotent(t *testing.T) {
 	pipeline.CloseGoatherdInfrastructure(store, bus)
 
 	// The second close must be a silent no-op, not a close that warns:
-	// capture stderr for it and require silence.
-	saved := os.Stderr
-	r, w, perr := os.Pipe()
-	if perr != nil {
-		t.Fatalf("pipe: %v", perr)
-	}
-	os.Stderr = w
+	// capture the log for it and require silence.
+	warnings := captureSlogWarnings(t)
 	pipeline.CloseGoatherdInfrastructure(store, bus)
-	os.Stderr = saved
-	_ = w.Close()
-	var buf bytes.Buffer
-	_, _ = io.Copy(&buf, r)
-	if buf.Len() > 0 {
-		t.Errorf("the second close warned instead of a silent no-op: %s", buf.String())
+	if got := warnings(); got != "" {
+		t.Errorf("the second close warned instead of a silent no-op: %s", got)
 	}
 
 	if storeAppendable(store) {

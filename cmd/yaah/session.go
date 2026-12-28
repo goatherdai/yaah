@@ -544,7 +544,7 @@ func (s *agentSession) shutdown() {
 	// is enough.
 	if s.db != nil {
 		if err := endSessionRow(s.db, s.sessionID, time.Now().Unix(), s.totalUsage, s.subUsage); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: session %s left unclosed in the store: %v\n", s.sessionID, err)
+			slog.Warn("session left unclosed in the store", "session", s.sessionID, "err", err)
 		}
 	}
 	// Signal wake delivery that the session is going away before anything
@@ -583,7 +583,7 @@ func (s *agentSession) shutdown() {
 	}
 	joined := s.waitForRunGate(backgroundJobDrainTimeout)
 	if !joined {
-		fmt.Fprintf(os.Stderr, "warning: a wake-initiated turn is still running after %s; continuing session teardown\n", backgroundJobDrainTimeout)
+		slog.Warn("a wake-initiated turn is still running; continuing session teardown", "after", backgroundJobDrainTimeout)
 	}
 	// Close the hook emitter only after the manager and the run gate are
 	// quiescent. If the gate timed out, a late wait_for can still emit; the
@@ -675,7 +675,7 @@ func (s *agentSession) shutdown() {
 	if s.backgroundJobs != nil {
 		if !s.backgroundJobs.CloseAndWait(drainTimeout) {
 			drained = false
-			fmt.Fprintf(os.Stderr, "warning: background sub-agent(s) still finishing after %s; continuing session teardown\n", drainTimeout)
+			slog.Warn("background sub-agent(s) still finishing; continuing session teardown", "after", drainTimeout)
 		}
 	}
 	// Background processes (yaah-i1c1) stop here. After the drain: a run or
@@ -692,7 +692,7 @@ func (s *agentSession) shutdown() {
 		report := s.procMgr.Close(procCtx)
 		cancelProcClose()
 		if len(report.Unconfirmed) > 0 {
-			fmt.Fprintf(os.Stderr, "warning: %d background process(es) could not be confirmed stopped: %s\n", len(report.Unconfirmed), strings.Join(report.Unconfirmed, ", "))
+			slog.Warn("background process(es) could not be confirmed stopped", "count", len(report.Unconfirmed), "processes", strings.Join(report.Unconfirmed, ", "))
 		}
 	}
 	// The egress broker stops AFTER the drain, not before: Stop() waits for its
@@ -726,7 +726,7 @@ func (s *agentSession) shutdown() {
 		destroyCtx, cancelDestroy := context.WithTimeout(ctx, workspaceSandboxDestroyTimeout)
 		defer cancelDestroy()
 		if err := s.sessionSandbox.Destroy(destroyCtx); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: workspace sandbox teardown: %v\n", err)
+			slog.Warn("workspace sandbox teardown failed", "err", err)
 		}
 	}
 	// Goatherd infrastructure (plan 07, H2): a clean exit closes the trace
@@ -739,7 +739,7 @@ func (s *agentSession) shutdown() {
 	// the infrastructure stays open with a warning instead.
 	if s.traceStore != nil || s.traceBus != nil {
 		if !drained {
-			fmt.Fprintln(os.Stderr, "warning: goatherd trace store left open — a background job outlived the drain and still writes it")
+			slog.Warn("goatherd trace store left open — a background job outlived the drain and still writes it")
 		} else {
 			pipeline.CloseGoatherdInfrastructure(pipeline.TraceSinkOf(s.traceStore), s.traceBus)
 			s.traceStore, s.traceBus = nil, nil
@@ -1209,14 +1209,14 @@ func (s *agentSession) Start() {
 		}
 		if s.backgroundJobs != nil {
 			if err := s.backgroundJobs.Rehydrate(context.Background()); err != nil {
-				fmt.Fprintf(os.Stderr, "warning: rehydrating background jobs: %v\n", err)
+				slog.Warn("rehydrating background jobs failed", "err", err)
 			}
 		}
 		if s.wakeMgr == nil {
 			return
 		}
 		if err := s.wakeMgr.Rehydrate(context.Background()); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: re-arming watches: %v\n", err)
+			slog.Warn("re-arming watches failed", "err", err)
 		}
 	})
 }

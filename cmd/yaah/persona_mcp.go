@@ -10,7 +10,7 @@ package yaah
 
 import (
 	"fmt"
-	"os"
+	"log/slog"
 	"sort"
 	"strings"
 )
@@ -45,13 +45,13 @@ func personaMCPOmissionWarning(personaName string, personaTools []string, mcpNam
 	if len(omitted) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("warning: persona %q tools list omits %d MCP tool(s) — they are not available in this session: %s (add the names to the role file's tools list, or remove the list to keep every MCP tool)",
+	return fmt.Sprintf("persona %q tools list omits %d MCP tool(s) — they are not available in this session: %s (add the names to the role file's tools list, or remove the list to keep every MCP tool)",
 		personaName, len(omitted), strings.Join(omitted, ", "))
 }
 
 // warnPersonaMCPOmissions prints the warning when there is one.
 func warnPersonaMCPOmissions(personaName string, personaTools []string, mcpNames map[string]bool) {
 	if warning := personaMCPOmissionWarning(personaName, personaTools, mcpNames); warning != "" {
-		fmt.Fprintln(os.Stderr, warning)
+		slog.Warn(warning)
 	}
 }

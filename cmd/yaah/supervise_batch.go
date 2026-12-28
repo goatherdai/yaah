@@ -19,8 +19,7 @@ package yaah
 //     it and drop past its queue cap.
 
 import (
-	"fmt"
-	"os"
+	"log/slog"
 
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/config"
@@ -75,7 +74,7 @@ func registerSuperviseTool(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 		// operator asked for and did not get is a fact worth reading.
 		tr.belt.Know("supervise")
 		tr.omittedTools = append(tr.omittedTools, "supervise")
-		fmt.Fprintf(os.Stderr, "warning: supervisor.policy is %q but this session has no supervision target (the run registry, the scope manager, the trace store, or the root scope did not start — a session whose root scope could not be created cannot supervise its own descendants), so the supervise tool is unavailable\n", cfg.Agent.Default.Supervisor.PolicyMode())
+		slog.Warn("supervisor.policy is set but this session has no supervision target (the run registry, the scope manager, the trace store, or the root scope did not start — a session whose root scope could not be created cannot supervise its own descendants), so the supervise tool is unavailable", "policy", cfg.Agent.Default.Supervisor.PolicyMode())
 		return
 	}
 	// Admit widens the session's belt rather than trusting it, for the same

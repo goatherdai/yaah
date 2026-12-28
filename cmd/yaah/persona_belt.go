@@ -10,7 +10,7 @@ package yaah
 
 import (
 	"fmt"
-	"os"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -169,7 +169,7 @@ func savedAllowConsult(db *memory.DB, cwd string) func(name, resource string) bo
 	}
 	rows, err := db.SavedPermissions(cwdpath.CanonicalStored(cwd))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "warning: saved approvals unavailable, re-asking every call: %v\n", err)
+		slog.Warn("saved approvals unavailable, re-asking every call", "err", err)
 		return nil
 	}
 	if len(rows) == 0 {
