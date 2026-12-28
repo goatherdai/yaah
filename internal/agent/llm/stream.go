@@ -78,6 +78,27 @@ func (c *Client) runStream(ctx context.Context, sp StreamProvider, req types.Cha
 	var totalUsage types.Usage
 	var usageCaptured bool
 
+	// The aggregate is a snapshot, not a delta: the caller must never fold it
+	// into cumulative usage. Occupancy consumers decide whether it contains an
+	// exact prompt count; this seam reports every usage-bearing chunk.
+	observeUsage := func() {
+		if c.OnStreamUsage == nil {
+			return
+		}
+		snapshot := totalUsage
+		// Accumulate reuses the aggregate's details pointers on later chunks;
+		// an observer retaining an earlier snapshot must not see them mutate.
+		if d := snapshot.CompletionTokensDetails; d != nil {
+			clone := *d
+			snapshot.CompletionTokensDetails = &clone
+		}
+		if d := snapshot.PromptTokensDetails; d != nil {
+			clone := *d
+			snapshot.PromptTokensDetails = &clone
+		}
+		c.OnStreamUsage(snapshot)
+	}
+
 	recordVerbose := func(path string) {
 		if !c.OtelVerbose || streamSpan == nil {
 			return
@@ -113,6 +134,7 @@ func (c *Client) runStream(ctx context.Context, sp StreamProvider, req types.Cha
 				if chunk.Usage != nil {
 					usageCaptured = true
 					addStreamUsage(&totalUsage, chunk.Usage)
+					observeUsage()
 				}
 				if len(chunk.Choices) == 0 {
 					continue
@@ -197,6 +219,7 @@ func (c *Client) runStream(ctx context.Context, sp StreamProvider, req types.Cha
 					if streamSpan != nil {
 						setStreamUsageAttrs(streamSpan, chunk.Usage, &totalUsage)
 					}
+					observeUsage()
 				}
 				continue
 			}
@@ -279,6 +302,7 @@ func (c *Client) runStream(ctx context.Context, sp StreamProvider, req types.Cha
 					if streamSpan != nil {
 						setStreamUsageAttrs(streamSpan, chunk.Usage, &totalUsage)
 					}
+					observeUsage()
 				}
 				for chunk := range chunks {
 					if chunk.Usage != nil {
@@ -287,6 +311,7 @@ func (c *Client) runStream(ctx context.Context, sp StreamProvider, req types.Cha
 						if streamSpan != nil {
 							setStreamUsageAttrs(streamSpan, chunk.Usage, &totalUsage)
 						}
+						observeUsage()
 					}
 				}
 				recordVerbose("finish_reason")

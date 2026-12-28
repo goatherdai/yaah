@@ -243,6 +243,17 @@ func (l *Loop) applyDefaults() {
 		l.LLM.OnToken = l.publishTokenDelta
 		l.LLM.OnThinking = l.publishThinking
 	}
+	// Rebind the observation seam on every Run, including an injected client.
+	// A method value follows the current loop fields; when no observer is
+	// installed, detach it so a previous generation cannot report into a
+	// retired control channel.
+	if l.LLM != nil {
+		if l.OnContextUsage != nil || l.OnStreamUsage != nil {
+			l.LLM.OnStreamUsage = l.observeStreamUsage
+		} else {
+			l.LLM.OnStreamUsage = nil
+		}
+	}
 	// Every path that hands back a client must carry the injected seams, not
 	// just the fresh-construction one: a nil SessionIDFn silently drops
 	// provider session affinity, a nil Heartbeat drops liveness pings

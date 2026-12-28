@@ -21,18 +21,20 @@ import (
 // resumed: the monotonic counters the usage flush maintains across runs. They
 // seed both the resumed session's visible usage and its flush baselines, so a
 // resume neither re-displays zero usage nor lets the first flush overwrite a
-// larger already-flushed total with a smaller one. Sub-agent cached tokens are
-// not persisted (the schema stores sub_tokens_in/out only), so they resume at
-// zero.
+// larger already-flushed total with a smaller one. Inclusive totals are -1 on
+// legacy rows, whose provider cache shapes cannot be reconstructed exactly.
 type restoredUsage struct {
 	TokensIn     int
 	TokensOut    int
 	TokensCached int
 	// TokensReasoning is the reasoning-token share of TokensOut; the
 	// flush baseline resumes it alongside the others.
-	TokensReasoning int
-	SubTokensIn     int
-	SubTokensOut    int
+	TokensReasoning      int
+	SubTokensIn          int
+	SubTokensOut         int
+	TokensInInclusive    int
+	SubTokensInInclusive int
+	SubTokensCached      int
 }
 
 // restoredSession is what resume recovery yields for a session being attached:
@@ -86,12 +88,15 @@ func restoreSession(db sessionRestoreStore, resumeSessionID, systemPrompt string
 		return restoredSession{}, fmt.Errorf("cannot resume session %s: %w", resumeSessionID, err)
 	}
 	out.Usage = restoredUsage{
-		TokensIn:        session.TokensIn,
-		TokensOut:       session.TokensOut,
-		TokensCached:    session.TokensCached,
-		TokensReasoning: session.TokensReasoning,
-		SubTokensIn:     session.SubTokensIn,
-		SubTokensOut:    session.SubTokensOut,
+		TokensIn:             session.TokensIn,
+		TokensOut:            session.TokensOut,
+		TokensCached:         session.TokensCached,
+		TokensReasoning:      session.TokensReasoning,
+		SubTokensIn:          session.SubTokensIn,
+		SubTokensOut:         session.SubTokensOut,
+		TokensInInclusive:    session.TokensInInclusive,
+		SubTokensInInclusive: session.SubTokensInInclusive,
+		SubTokensCached:      session.SubTokensCached,
 	}
 	dbMsgs, err := db.GetMessages(resumeSessionID)
 	if err != nil {

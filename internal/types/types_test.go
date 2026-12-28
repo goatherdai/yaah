@@ -229,6 +229,16 @@ func TestUsageInclusivePromptTokensShapes(t *testing.T) {
 			want: 100,
 		},
 		{
+			name: "mixed provider aggregate",
+			u:    Usage{PromptTokens: 110, CachedPromptTokens: 180, PromptIncludesCache: true, CacheInclusivePromptTokens: 200},
+			want: 200,
+		},
+		{
+			name: "unknown restored aggregate",
+			u:    Usage{PromptTokens: 110, CachedPromptTokens: 180, CacheInclusivePromptTokens: UnknownPromptTokensInclusive},
+			want: 0,
+		},
+		{
 			name: "uncached",
 			u:    Usage{PromptTokens: 42},
 			want: 42,
@@ -292,39 +302,39 @@ func TestUsageAccumulate(t *testing.T) {
 		{
 			name: "nested details cache reads fold to top level",
 			d:    Usage{PromptTokens: 10, PromptTokensDetails: &PromptTokensDetails{CachedTokens: 90}},
-			want: Usage{PromptTokens: 10, CachedPromptTokens: 90},
+			want: Usage{PromptTokens: 10, CachedPromptTokens: 90, CacheInclusivePromptTokens: 100},
 		},
 		{
 			name: "top-level cache reads fold",
 			d:    Usage{PromptTokens: 10, CachedPromptTokens: 90},
-			want: Usage{PromptTokens: 10, CachedPromptTokens: 90},
+			want: Usage{PromptTokens: 10, CachedPromptTokens: 90, CacheInclusivePromptTokens: 100},
 		},
 		{
 			name: "both shapes set counts once, not twice",
 			d:    Usage{PromptTokens: 10, CachedPromptTokens: 90, PromptTokensDetails: &PromptTokensDetails{CachedTokens: 90}},
-			want: Usage{PromptTokens: 10, CachedPromptTokens: 90},
+			want: Usage{PromptTokens: 10, CachedPromptTokens: 90, CacheInclusivePromptTokens: 100},
 		},
 		{
 			name: "prompt includes cache is sticky true",
 			d:    Usage{PromptTokens: 10, PromptIncludesCache: true},
-			want: Usage{PromptTokens: 10, PromptIncludesCache: true},
+			want: Usage{PromptTokens: 10, PromptIncludesCache: true, CacheInclusivePromptTokens: 10},
 		},
 		{
 			name: "prompt includes cache stays false when the delta says so",
 			d:    Usage{PromptTokens: 10},
-			want: Usage{PromptTokens: 10},
+			want: Usage{PromptTokens: 10, CacheInclusivePromptTokens: 10},
 		},
 		{
 			name: "prompt includes cache stays sticky across deltas",
 			base: Usage{PromptTokens: 5, PromptIncludesCache: true},
 			d:    Usage{CompletionTokens: 5},
-			want: Usage{PromptTokens: 5, CompletionTokens: 5, PromptIncludesCache: true},
+			want: Usage{PromptTokens: 5, CompletionTokens: 5, PromptIncludesCache: true, CacheInclusivePromptTokens: 5},
 		},
 		{
 			name: "nil completion details stay nil",
 			base: Usage{PromptTokens: 5},
 			d:    Usage{CompletionTokens: 5},
-			want: Usage{PromptTokens: 5, CompletionTokens: 5},
+			want: Usage{PromptTokens: 5, CompletionTokens: 5, CacheInclusivePromptTokens: 5},
 		},
 		{
 			name: "populated completion details fold field by field",
@@ -336,6 +346,18 @@ func TestUsageAccumulate(t *testing.T) {
 			name: "populated completion details onto nil base",
 			d:    Usage{CompletionTokensDetails: &CompletionTokensDetails{ReasoningTokens: 7}},
 			want: Usage{CompletionTokensDetails: &CompletionTokensDetails{ReasoningTokens: 7}},
+		},
+		{
+			name: "mixed provider cache shapes preserve inclusive occupancy",
+			base: Usage{PromptTokens: 100, CachedPromptTokens: 90, PromptIncludesCache: true},
+			d:    Usage{PromptTokens: 10, CachedPromptTokens: 90},
+			want: Usage{PromptTokens: 110, CachedPromptTokens: 180, PromptIncludesCache: true, CacheInclusivePromptTokens: 200},
+		},
+		{
+			name: "unknown restored occupancy stays unknown",
+			base: Usage{PromptTokens: 100, CachedPromptTokens: 90, CacheInclusivePromptTokens: UnknownPromptTokensInclusive},
+			d:    Usage{PromptTokens: 10, CachedPromptTokens: 90},
+			want: Usage{PromptTokens: 110, CachedPromptTokens: 180, CacheInclusivePromptTokens: UnknownPromptTokensInclusive},
 		},
 	}
 	for _, tt := range tests {

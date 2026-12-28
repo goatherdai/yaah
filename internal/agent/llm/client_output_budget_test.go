@@ -324,7 +324,9 @@ func TestCall_outputBudgetPreservesExhaustedUsage(t *testing.T) {
 	if !reflect.DeepEqual(res.Usage, okUsage) {
 		t.Errorf("Usage = %+v, want final attempt usage %+v", res.Usage, okUsage)
 	}
-	if !reflect.DeepEqual(res.RecoveryUsage, failUsage) {
-		t.Errorf("RecoveryUsage = %+v, want exhausted attempt usage %+v", res.RecoveryUsage, failUsage)
+	wantRecovery := failUsage
+	wantRecovery.CacheInclusivePromptTokens = 140
+	if !reflect.DeepEqual(res.RecoveryUsage, wantRecovery) {
+		t.Errorf("RecoveryUsage = %+v, want exhausted attempt usage %+v", res.RecoveryUsage, wantRecovery)
 	}
 }

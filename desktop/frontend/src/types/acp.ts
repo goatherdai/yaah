@@ -69,6 +69,7 @@ export interface ACPPlanEntry {
 // a usage_update _meta bag (control.UsageInfo, ACP-17).
 export interface UsageCounts {
   promptTokens?: number;
+  promptTokensInclusive?: number;
   completionTokens?: number;
   cachedPromptTokens?: number;
   totalTokens?: number;

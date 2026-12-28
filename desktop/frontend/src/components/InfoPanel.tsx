@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { ACPConfigOption, UsageCounts } from "../types/acp";
 import type { MCPServerInfo } from "../types/settings";
 import type { WorkspaceInfo } from "../types/workspace";
+import { cachedPromptShare } from "../lib/usage";
 import { ConfigOptionItems } from "./ConfigOptionItems";
 import { Icon, type IconName } from "./Icon";
 import { ModelSelect } from "./ModelSelect";
@@ -109,14 +110,13 @@ function usageTotal(counts: UsageCounts): number | undefined {
 }
 
 function UsageRows({ counts }: { counts: UsageCounts }) {
+  const cachedShare = cachedPromptShare(counts);
   return (
     <>
       <InfoRow label="Prompt">{counts.promptTokens?.toLocaleString() ?? "0"}</InfoRow>
       <InfoRow label="Completion">{counts.completionTokens?.toLocaleString() ?? "0"}</InfoRow>
       <InfoRow label="Total">{usageTotal(counts)?.toLocaleString() ?? "0"}</InfoRow>
-      {counts.cachedPromptTokens !== undefined && counts.cachedPromptTokens > 0 && (
-        <InfoRow label="Cached">{counts.cachedPromptTokens.toLocaleString()}</InfoRow>
-      )}
+      {cachedShare !== undefined && <InfoRow label="Cached">{`${cachedShare}%`}</InfoRow>}
     </>
   );
 }

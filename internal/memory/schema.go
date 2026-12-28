@@ -159,10 +159,17 @@ type Session struct {
 	// session total (blocking dispatches via the loop fold, background
 	// dispatches via the jobs manager). The totals include sub-agent
 	// spend; orchestrator spend = total - sub.
-	SubTokensIn      int    `json:"sub_tokens_in,omitempty"`
-	SubTokensOut     int    `json:"sub_tokens_out,omitempty"`
-	SystemPrompt     string `json:"system_prompt,omitempty"`
-	CompactedSummary string `json:"compacted_summary,omitempty"`
+	SubTokensIn  int `json:"sub_tokens_in,omitempty"`
+	SubTokensOut int `json:"sub_tokens_out,omitempty"`
+	// Inclusive prompt totals preserve exact cache occupancy across provider
+	// shapes. -1 marks a legacy row whose shape is unknown. SubTokensCached
+	// completes the restored Agent/Sub cache split for rows written by this
+	// version; legacy rows hide the percentage through the inclusive marker.
+	TokensInInclusive    int    `json:"tokens_in_inclusive,omitempty"`
+	SubTokensInInclusive int    `json:"sub_tokens_in_inclusive,omitempty"`
+	SubTokensCached      int    `json:"sub_tokens_cached,omitempty"`
+	SystemPrompt         string `json:"system_prompt,omitempty"`
+	CompactedSummary     string `json:"compacted_summary,omitempty"`
 	// WorkspaceBackend records the workspace substrate the session ran
 	// under ("local" or "containerd"), and WorkspaceOmittedTools the
 	// host-only tool names isolated mode left out (comma-separated).

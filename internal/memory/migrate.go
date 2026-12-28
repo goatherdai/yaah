@@ -56,6 +56,9 @@ func (d *DB) migrate() error {
 		tokens_reasoning INTEGER DEFAULT 0,
 		sub_tokens_in INTEGER DEFAULT 0,
 		sub_tokens_out INTEGER DEFAULT 0,
+		tokens_in_inclusive INTEGER DEFAULT -1,
+		sub_tokens_in_inclusive INTEGER DEFAULT -1,
+		sub_tokens_cached INTEGER DEFAULT 0,
 		title           TEXT DEFAULT '',
 		updated_at      INTEGER DEFAULT 0,
 		-- mode is the persisted session mode ('build' or 'plan');
@@ -490,6 +493,12 @@ func (d *DB) migrate() error {
 		{"sessions", "tokens_reasoning", "ALTER TABLE sessions ADD COLUMN tokens_reasoning INTEGER DEFAULT 0"},
 		{"sessions", "sub_tokens_in", "ALTER TABLE sessions ADD COLUMN sub_tokens_in INTEGER DEFAULT 0"},
 		{"sessions", "sub_tokens_out", "ALTER TABLE sessions ADD COLUMN sub_tokens_out INTEGER DEFAULT 0"},
+		// Exact cache-inclusive prompt totals cannot be reconstructed for old
+		// rows, which may mix OpenAI and Anthropic usage. -1 keeps legacy history
+		// explicitly unknown; new rows and known-usage flushes persist exact totals.
+		{"sessions", "tokens_in_inclusive", "ALTER TABLE sessions ADD COLUMN tokens_in_inclusive INTEGER DEFAULT -1"},
+		{"sessions", "sub_tokens_in_inclusive", "ALTER TABLE sessions ADD COLUMN sub_tokens_in_inclusive INTEGER DEFAULT -1"},
+		{"sessions", "sub_tokens_cached", "ALTER TABLE sessions ADD COLUMN sub_tokens_cached INTEGER DEFAULT 0"},
 		{"sessions", "title", "ALTER TABLE sessions ADD COLUMN title TEXT DEFAULT ''"},
 		{"sessions", "updated_at", "ALTER TABLE sessions ADD COLUMN updated_at INTEGER DEFAULT 0"},
 		// A job persisted before the delivery flag existed was delivered in

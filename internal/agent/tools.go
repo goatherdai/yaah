@@ -138,6 +138,7 @@ func (l *Loop) addUsage(u types.Usage) {
 		// the session's monotonic flush.
 		l.OnUsage(running)
 	}
+	l.observeContextUsage(u)
 }
 
 // addUsageLocked mutates the loop's running totals and returns the
@@ -162,6 +163,27 @@ func (l *Loop) addUsageLocked(u types.Usage) types.Usage {
 	return l.State.TotalTokens
 }
 
+// observeContextUsage publishes exact prompt occupancy without folding the
+// observed usage into any total. In particular, stream snapshots are not a
+// second spend record: addUsage remains the only per-call billing fold.
+func (l *Loop) observeContextUsage(u types.Usage) {
+	// A fully cache-served Anthropic prompt has no uncached input tokens,
+	// but its cache reads still are exact prompt occupancy.
+	if l.OnContextUsage == nil || u.InclusivePromptTokens() <= 0 {
+		return
+	}
+	l.OnContextUsage(u)
+}
+
+// observeStreamUsage fans one in-flight provider usage snapshot out to the
+// context and cumulative-split observers. It never mutates loop totals.
+func (l *Loop) observeStreamUsage(u types.Usage) {
+	l.observeContextUsage(u)
+	if l.OnStreamUsage != nil {
+		l.OnStreamUsage(u)
+	}
+}
+
 // addSubAgentUsage folds a child dispatch's usage into the loop totals without
 // touching LastPromptTokens/LastCachedPromptTokens: those describe the
 // parent's current context occupancy, and replacing them with a child's
@@ -171,18 +193,21 @@ func (l *Loop) addUsageLocked(u types.Usage) types.Usage {
 func (l *Loop) addSubAgentUsage(u types.Usage) {
 	l.usageMu.Lock()
 	l.State.TotalTokens.Accumulate(u)
-	l.State.SubAgentTokens.PromptTokens += u.PromptTokens
-	l.State.SubAgentTokens.CompletionTokens += u.CompletionTokens
-	l.State.SubAgentTokens.TotalTokens += u.TotalTokens
+	l.State.SubAgentTokens.Accumulate(u)
 	if d := u.CompletionTokensDetails; d != nil {
 		l.State.TotalReasoningTokens += d.ReasoningTokens
 	}
 	if cached := u.CacheTokens(); cached > 0 {
 		l.State.TotalCachedPromptTokens += cached
-		l.State.SubAgentTokens.CachedPromptTokens += cached
 	}
 	running := l.State.TotalTokens
 	l.usageMu.Unlock()
+	// Attribute the sub-agent share before the generic usage hook runs:
+	// live consumers derive orchestrator spend as total minus sub, and
+	// the current loop snapshot already contains this fold.
+	if l.OnSubUsage != nil {
+		l.OnSubUsage(u)
+	}
 	if l.OnUsage != nil {
 		l.OnUsage(running)
 	}
@@ -221,6 +246,15 @@ func (l *Loop) foldFailedCallUsage(result llm.CallResult) {
 	l.addRecoveryUsage(result.Usage)
 }
 
+// RunningUsage returns a locked snapshot of the loop's running usage totals.
+// Live consumers combine it with their pre-run baseline while a run is in
+// flight, before the run-end fold makes those totals authoritative.
+func (l *Loop) RunningUsage() types.Usage {
+	l.usageMu.Lock()
+	defer l.usageMu.Unlock()
+	return l.State.TotalTokens
+}
+
 // OwnUsage returns the loop's own model usage: totals minus the child usage
 // folded into them. Recording this per dispatch keeps nested delegate spend
 // from being counted once in the parent's fact and again in the child's.
@@ -228,11 +262,12 @@ func (l *Loop) OwnUsage() types.Usage {
 	l.usageMu.Lock()
 	defer l.usageMu.Unlock()
 	own := types.Usage{
-		PromptIncludesCache: l.State.TotalTokens.PromptIncludesCache,
-		PromptTokens:        l.State.TotalTokens.PromptTokens - l.State.SubAgentTokens.PromptTokens,
-		CompletionTokens:    l.State.TotalTokens.CompletionTokens - l.State.SubAgentTokens.CompletionTokens,
-		TotalTokens:         l.State.TotalTokens.TotalTokens - l.State.SubAgentTokens.TotalTokens,
-		CachedPromptTokens:  l.State.TotalTokens.CachedPromptTokens - l.State.SubAgentTokens.CachedPromptTokens,
+		PromptIncludesCache:        l.State.TotalTokens.PromptIncludesCache,
+		PromptTokens:               l.State.TotalTokens.PromptTokens - l.State.SubAgentTokens.PromptTokens,
+		CompletionTokens:           l.State.TotalTokens.CompletionTokens - l.State.SubAgentTokens.CompletionTokens,
+		TotalTokens:                l.State.TotalTokens.TotalTokens - l.State.SubAgentTokens.TotalTokens,
+		CachedPromptTokens:         l.State.TotalTokens.CachedPromptTokens - l.State.SubAgentTokens.CachedPromptTokens,
+		CacheInclusivePromptTokens: l.State.TotalTokens.InclusivePromptTokens() - l.State.SubAgentTokens.InclusivePromptTokens(),
 	}
 	if own.PromptTokens < 0 {
 		own.PromptTokens = 0
@@ -245,6 +280,9 @@ func (l *Loop) OwnUsage() types.Usage {
 	}
 	if own.CachedPromptTokens < 0 {
 		own.CachedPromptTokens = 0
+	}
+	if own.CacheInclusivePromptTokens < 0 {
+		own.CacheInclusivePromptTokens = 0
 	}
 	return own
 }

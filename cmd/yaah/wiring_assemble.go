@@ -285,26 +285,7 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 	// the session's sub-agent counter, so orchestrator and sub-agent
 	// spend are separately reportable.
 	loop.backgroundJobs.OnUsage = func(u types.Usage) {
-		sess.mu.Lock()
-		sess.totalUsage.PromptTokens += u.PromptTokens
-		sess.totalUsage.CompletionTokens += u.CompletionTokens
-		sess.totalUsage.TotalTokens += u.TotalTokens
-		sess.totalUsage.CachedPromptTokens += u.CacheTokens()
-		sess.totalUsage.AddReasoningTokens(u.ReasoningTokens())
-		sess.subUsage.PromptTokens += u.PromptTokens
-		sess.subUsage.CompletionTokens += u.CompletionTokens
-		sess.subUsage.TotalTokens += u.TotalTokens
-		sess.subUsage.CachedPromptTokens += u.CacheTokens()
-		sess.flushUsage()
-		// Publish only when idle: while a foreground run is in flight its
-		// totals are not yet folded into totalUsage (only subUsage grows via
-		// onSubUsage), so an Agent = total - sub split would under-count. The
-		// run-end publish covers the foreground; a background completion
-		// between runs is consistent and safe to publish immediately.
-		if !sess.runInFlight {
-			sess.publishUsageLocked()
-		}
-		sess.mu.Unlock()
+		sess.addBackgroundUsage(u)
 	}
 
 	// Session-scoped sub-agent lifecycle events keep the UI's Subagents pane
@@ -347,4 +328,19 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 	// path as the background-job fallbacks above. Set is nil-receiver safe,
 	// so hand-built tools without a sink need no guard here.
 	loop.taskTool.RunnerEvents.Set(sess.dispatchEvent)
+}
+
+func (s *agentSession) addBackgroundUsage(u types.Usage) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.totalUsage.Accumulate(u)
+	s.subUsage.Accumulate(u)
+	s.flushUsage()
+	// Publish when idle directly; while a foreground run is active, combine its
+	// committed and pending stream snapshots with the new background share.
+	if !s.runInFlight {
+		s.publishUsageLocked()
+	} else if s.runningUsage != nil {
+		s.publishLiveUsageLocked(s.runningUsage(), s.pendingStreamUsage)
+	}
 }

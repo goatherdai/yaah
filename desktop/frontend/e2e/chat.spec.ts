@@ -2033,8 +2033,14 @@ test("info pane shows agent and sub-agent token usage from usage_update meta", a
         used: 2000,
         size: 8000,
         _meta: {
-          agent: { promptTokens: 1500, completionTokens: 400, totalTokens: 1900 },
-          sub: { promptTokens: 9000, completionTokens: 1200, cachedPromptTokens: 500, totalTokens: 10200 },
+          agent: { promptTokens: 1500, promptTokensInclusive: 1500, completionTokens: 400, totalTokens: 1900 },
+          sub: {
+            promptTokens: 9000,
+            promptTokensInclusive: 9500,
+            completionTokens: 1200,
+            cachedPromptTokens: 500,
+            totalTokens: 10200,
+          },
         },
       },
     });
@@ -2049,5 +2055,5 @@ test("info pane shows agent and sub-agent token usage from usage_update meta", a
   await expect(panel.getByText("9,000", { exact: true })).toBeVisible();
   await expect(panel.getByText("1,200", { exact: true })).toBeVisible();
   await expect(panel.getByText("10,200", { exact: true })).toBeVisible();
-  await expect(panel.getByText("500", { exact: true })).toBeVisible();
+  await expect(panel.getByText("5%", { exact: true })).toBeVisible();
 });

@@ -54,9 +54,13 @@ type Client struct {
 	// providers can set affinity headers. Nil leaves the context untouched.
 	// Injected by the caller: the LLM seam must not import the provider
 	// package to do this itself (yaah-9RCG).
-	SessionIDFn    func(ctx context.Context, sessionID string) context.Context
-	OnToken        TokenCallback
-	OnThinking     ThinkingCallback
+	SessionIDFn func(ctx context.Context, sessionID string) context.Context
+	OnToken     TokenCallback
+	OnThinking  ThinkingCallback
+	// OnStreamUsage, when set, observes the aggregate stream usage after
+	// each provider usage chunk. It never changes the returned usage or
+	// billing fold; the caller must not accumulate these snapshots.
+	OnStreamUsage  StreamUsageCallback
 	Compact        CompactFunc
 	Trim           TrimFunc
 	OtelEnabled    bool
