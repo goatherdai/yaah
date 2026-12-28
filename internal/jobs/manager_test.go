@@ -268,6 +268,68 @@ func TestBackgroundJobs_OnUsage(t *testing.T) {
 	}
 }
 
+// TestBackgroundJobs_OnUsageDeltaLiveAttribution pins live background usage:
+// deltas reported while the job runs reach OnUsageDelta as they happen, and
+// completion does not report the same usage a second time through OnUsage.
+func TestBackgroundJobs_OnUsageDeltaLiveAttribution(t *testing.T) {
+	m := newTestManager()
+	defer m.Close()
+
+	var mu sync.Mutex
+	var deltas []types.Usage
+	var completedUsage []types.Usage
+	m.OnUsageDelta = func(u types.Usage) {
+		mu.Lock()
+		deltas = append(deltas, u)
+		mu.Unlock()
+	}
+	m.OnUsage = func(u types.Usage) {
+		mu.Lock()
+		completedUsage = append(completedUsage, u)
+		mu.Unlock()
+	}
+	completed := make(chan struct{})
+	m.Deliver = func(job BackgroundJobStatus, res string, err error) {
+		close(completed)
+	}
+
+	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
+		AddSubAgentUsage(ctx, types.Usage{PromptTokens: 40, CompletionTokens: 60, TotalTokens: 100})
+		AddSubAgentUsage(ctx, types.Usage{TotalTokens: 50})
+		return "ok", nil
+	}
+
+	id, err := m.Launch(context.Background(), runner, "worker", "u", "x", SubAgentParams{Role: "worker"}, 0)
+	if err != nil {
+		t.Fatalf("Launch: %v", err)
+	}
+	waitForJob(t, m, id, 2*time.Second)
+
+	// Deliver runs after the completion usage hook, so waiting for it proves
+	// OnUsage had its chance and stayed silent.
+	select {
+	case <-completed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("job was not delivered within 2s")
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(deltas) != 2 {
+		t.Fatalf("OnUsageDelta received %d deltas, want 2: %+v", len(deltas), deltas)
+	}
+	var sum types.Usage
+	for _, d := range deltas {
+		sum.Accumulate(d)
+	}
+	if sum.TotalTokens != 150 || sum.PromptTokens != 40 || sum.CompletionTokens != 60 {
+		t.Errorf("summed deltas = %+v, want prompt 40 completion 60 total 150", sum)
+	}
+	if len(completedUsage) != 0 {
+		t.Errorf("OnUsage fired %d times at completion, want 0 (usage already reported live): %+v", len(completedUsage), completedUsage)
+	}
+}
+
 // TestBackgroundJobs_MaxConcurrent verifies the concurrency cap rejects
 // excess launches.
 func TestBackgroundJobs_MaxConcurrent(t *testing.T) {

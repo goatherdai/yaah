@@ -116,7 +116,11 @@ function UsageRows({ counts }: { counts: UsageCounts }) {
       <InfoRow label="Prompt">{counts.promptTokens?.toLocaleString() ?? "0"}</InfoRow>
       <InfoRow label="Completion">{counts.completionTokens?.toLocaleString() ?? "0"}</InfoRow>
       <InfoRow label="Total">{usageTotal(counts)?.toLocaleString() ?? "0"}</InfoRow>
-      {cachedShare !== undefined && <InfoRow label="Cached">{`${cachedShare}%`}</InfoRow>}
+      {cachedShare !== undefined ? (
+        <InfoRow label="Cached">{`${cachedShare}%`}</InfoRow>
+      ) : counts.cachedPromptTokens !== undefined && counts.cachedPromptTokens > 0 ? (
+        <InfoRow label="Cached">{counts.cachedPromptTokens.toLocaleString()}</InfoRow>
+      ) : null}
     </>
   );
 }

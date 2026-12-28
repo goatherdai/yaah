@@ -794,6 +794,62 @@ func TestLoop_foregroundSubAgentUsageFolded(t *testing.T) {
 	}
 }
 
+// TestLoop_foregroundSubAgentUsageFoldedLive pins the live attribution path:
+// a foreground delegate's usage delta reaches the parent loop BEFORE the
+// runner returns, not only when the dispatch finishes. On the old
+// finish-only fold the in-flight RunningUsage would still read zero.
+func TestLoop_foregroundSubAgentUsageFoldedLive(t *testing.T) {
+	var loop *Loop
+	var subUsageFired atomic.Bool
+
+	fp := &fakeProvider{
+		responses: []*types.ChatResponse{
+			{Choices: []types.Choice{{
+				Message: types.Message{
+					Role: "assistant",
+					ToolCalls: []types.ToolCall{{
+						ID:       "c1",
+						Type:     "function",
+						Function: types.ToolCallFn{Name: "delegate", Arguments: `{"description":"x","prompt":"do work","role":"tester"}`},
+					}},
+				},
+				FinishReason: "tool_calls",
+			}}},
+			{Choices: []types.Choice{{
+				Message:      types.Message{Role: "assistant", Content: "final answer"},
+				FinishReason: "stop",
+			}}},
+		},
+	}
+
+	runner := func(ctx context.Context, prompt string, params tools.SubAgentParams) (string, error) {
+		tools.AddSubAgentUsage(ctx, types.Usage{PromptTokens: 5, CompletionTokens: 6, TotalTokens: 11})
+		if got := loop.RunningUsage(); got.PromptTokens != 5 || got.CompletionTokens != 6 || got.TotalTokens != 11 {
+			t.Errorf("running usage before runner returned = %+v, want prompt=5 completion=6 total=11", got)
+		}
+		if !subUsageFired.Load() {
+			t.Error("OnSubUsage had not fired before the runner returned")
+		}
+		return "ok", nil
+	}
+
+	reg := tools.NewEmptyRegistry()
+	reg.Register(&tools.DelegateTool{Runner: runner, RoleNames: []string{"tester"}})
+
+	loop = &Loop{
+		Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5},
+		Provider: fp,
+		Registry: reg,
+		OnSubUsage: func(u types.Usage) {
+			subUsageFired.Store(true)
+		},
+	}
+
+	if _, err := loop.Run(context.Background(), "delegate please"); err != nil {
+		t.Fatalf("Run() error: %v", err)
+	}
+}
+
 // TestLoop_childUsageKeepsParentContextCounters: folding a child dispatch must
 // not replace the parent's last-response prompt/cache counters. Those drive
 // compaction; replacing them with a child's cumulative spend could compact a

@@ -371,6 +371,73 @@ func TestUsageAccumulate(t *testing.T) {
 	}
 }
 
+func TestUsageSubtract(t *testing.T) {
+	t.Run("normal cumulative delta", func(t *testing.T) {
+		prev := Usage{PromptTokens: 100, CompletionTokens: 10, TotalTokens: 110, CachedPromptTokens: 90, CacheInclusivePromptTokens: 190, PromptIncludesCache: true}
+		cur := Usage{PromptTokens: 120, CompletionTokens: 15, TotalTokens: 135, CachedPromptTokens: 95, CacheInclusivePromptTokens: 215, PromptIncludesCache: true}
+		want := Usage{PromptTokens: 20, CompletionTokens: 5, TotalTokens: 25, CachedPromptTokens: 5, CacheInclusivePromptTokens: 25, PromptIncludesCache: true}
+		if got := cur.Subtract(prev); !reflect.DeepEqual(got, want) {
+			t.Errorf("Subtract = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("completion-only delta keeps inclusive at zero", func(t *testing.T) {
+		prev := Usage{PromptTokens: 100, CompletionTokens: 10, TotalTokens: 110, CachedPromptTokens: 90, CacheInclusivePromptTokens: 190}
+		cur := prev
+		cur.CompletionTokens += 5
+		cur.TotalTokens += 5
+		got := cur.Subtract(prev)
+		if got.PromptTokens != 0 || got.CachedPromptTokens != 0 || got.CacheInclusivePromptTokens != 0 {
+			t.Errorf("Subtract = %+v, want zero prompt/cached/inclusive", got)
+		}
+		if got.CompletionTokens != 5 || got.TotalTokens != 5 {
+			t.Errorf("Subtract = %+v, want completion 5 total 5", got)
+		}
+	})
+
+	t.Run("completion details subtract field by field", func(t *testing.T) {
+		prev := Usage{CompletionTokensDetails: &CompletionTokensDetails{ReasoningTokens: 10, AudioTokens: 2}}
+		cur := Usage{CompletionTokensDetails: &CompletionTokensDetails{ReasoningTokens: 25, AudioTokens: 2, AcceptedPredictionTokens: 3, RejectedPredictionTokens: 4}}
+		got := cur.Subtract(prev)
+		want := &CompletionTokensDetails{ReasoningTokens: 15, AcceptedPredictionTokens: 3, RejectedPredictionTokens: 4}
+		if !reflect.DeepEqual(got.CompletionTokensDetails, want) {
+			t.Errorf("CompletionTokensDetails = %+v, want %+v", got.CompletionTokensDetails, want)
+		}
+		if got.PromptTokensDetails != nil {
+			t.Errorf("PromptTokensDetails = %+v, want nil (never carried)", got.PromptTokensDetails)
+		}
+	})
+
+	t.Run("details clamp when the snapshot regresses", func(t *testing.T) {
+		prev := Usage{CompletionTokensDetails: &CompletionTokensDetails{ReasoningTokens: 10}}
+		cur := Usage{CompletionTokensDetails: &CompletionTokensDetails{ReasoningTokens: 4}}
+		if d := cur.Subtract(prev).CompletionTokensDetails; d != nil {
+			t.Errorf("details = %+v, want nil when every difference clamps to zero", d)
+		}
+	})
+
+	t.Run("details nil when absent or differences are zero", func(t *testing.T) {
+		if d := (Usage{CompletionTokens: 1}).Subtract(Usage{}).CompletionTokensDetails; d != nil {
+			t.Errorf("details = %+v, want nil when neither side carries them", d)
+		}
+		same := &CompletionTokensDetails{ReasoningTokens: 7}
+		if d := (Usage{CompletionTokensDetails: same}).Subtract(Usage{CompletionTokensDetails: same}).CompletionTokensDetails; d != nil {
+			t.Errorf("details = %+v, want nil when every difference is zero", d)
+		}
+	})
+
+	t.Run("unknown inclusive propagates either way", func(t *testing.T) {
+		known := Usage{PromptTokens: 100, CachedPromptTokens: 90, CacheInclusivePromptTokens: 190}
+		unknown := Usage{PromptTokens: 120, CachedPromptTokens: 90, CacheInclusivePromptTokens: UnknownPromptTokensInclusive}
+		if got := unknown.Subtract(known); got.CacheInclusivePromptTokens != UnknownPromptTokensInclusive {
+			t.Errorf("Subtract unknown-cur inclusive = %d, want %d", got.CacheInclusivePromptTokens, UnknownPromptTokensInclusive)
+		}
+		if got := known.Subtract(unknown); got.CacheInclusivePromptTokens != UnknownPromptTokensInclusive {
+			t.Errorf("Subtract unknown-prev inclusive = %d, want %d", got.CacheInclusivePromptTokens, UnknownPromptTokensInclusive)
+		}
+	})
+}
+
 // TestToolSchemaRef_PrefixClassifiesTheSameFacts pins the one relationship the
 // two trace readers depend on (internal/agent/supervision/snapshot.go and
 // internal/agent/runner/usage.go): a declaration's SchemaRef is built by

@@ -127,7 +127,16 @@ func (d *dispatchRun) runOnce(ctx context.Context, prompt string) (string, error
 		MaxTurnRestores:       d.opts.defaults.MaxTurnRestores,
 	})
 
+	// Report the child's usage to the parent live: the loop's OnUsage
+	// fires with its cumulative total after every model call, and the
+	// reporter turns those snapshots into additive deltas. The final
+	// flush covers any remainder the loop did not observe, so the parent
+	// total stays exact without reporting the full spend twice.
+	reporter := newSubAgentUsageReporter(ctx)
+	subLoop.OnUsage = reporter.observe
+
 	result, runErr := subLoop.Run(ctx, prompt)
+	reporter.flush(subLoop.RunningUsage())
 	// The loop has returned: nothing is executing inside the
 	// scope's sandbox anymore, so steering must stop claiming
 	// delivery — a buffered injection the returned loop will never
@@ -188,8 +197,6 @@ func (d *dispatchRun) runOnce(ctx context.Context, prompt string) (string, error
 
 	result, runErr = d.classifyResult(ctx, d.bridge.haltedLoad(), result, runErr)
 	result = capSubAgentOutput(result, d.outLimit, d.effectiveCW)
-
-	tools.AddSubAgentUsage(ctx, subLoop.State.TotalTokens)
 
 	if span := trace.SpanFromContext(ctx); span.IsRecording() {
 		span.SetAttributes(

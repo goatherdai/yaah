@@ -365,6 +365,43 @@ func TestSeedRestoredUsage_RestoresCountersAndFlushBaselines(t *testing.T) {
 	}
 }
 
+func TestSeedRestoredUsage_LegacyZeroCacheRecoversInclusive(t *testing.T) {
+	s := &agentSession{}
+	s.seedRestoredUsage(restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 0, TokensInInclusive: types.UnknownPromptTokensInclusive, SubTokensIn: 50, SubTokensOut: 20, SubTokensCached: 0, SubTokensInInclusive: types.UnknownPromptTokensInclusive})
+
+	if s.totalUsage.CacheInclusivePromptTokens != 700 {
+		t.Errorf("totalUsage inclusive = %d, want 700 (no cache reads: prompt tokens are the whole total)",
+			s.totalUsage.CacheInclusivePromptTokens)
+	}
+	if s.subUsage.CacheInclusivePromptTokens != 50 {
+		t.Errorf("subUsage inclusive = %d, want 50", s.subUsage.CacheInclusivePromptTokens)
+	}
+	if s.flushInInclusive != 700 || s.flushSubInInclusive != 50 {
+		t.Errorf("flush inclusive baselines = %d/%d, want 700/50", s.flushInInclusive, s.flushSubInInclusive)
+	}
+	if got := s.totalUsage.InclusivePromptTokens(); got != 700 {
+		t.Errorf("totalUsage.InclusivePromptTokens() = %d, want 700", got)
+	}
+}
+
+func TestSeedRestoredUsage_LegacyCachedStaysUnknown(t *testing.T) {
+	s := &agentSession{}
+	s.seedRestoredUsage(restoredUsage{TokensIn: 110, TokensOut: 30, TokensCached: 90, TokensInInclusive: types.UnknownPromptTokensInclusive, SubTokensIn: 50, SubTokensOut: 20, SubTokensCached: 20, SubTokensInInclusive: types.UnknownPromptTokensInclusive})
+
+	if s.totalUsage.CacheInclusivePromptTokens != types.UnknownPromptTokensInclusive {
+		t.Errorf("totalUsage inclusive = %d, want %d (cached legacy shape is not guessed)",
+			s.totalUsage.CacheInclusivePromptTokens, types.UnknownPromptTokensInclusive)
+	}
+	if s.subUsage.CacheInclusivePromptTokens != types.UnknownPromptTokensInclusive {
+		t.Errorf("subUsage inclusive = %d, want %d",
+			s.subUsage.CacheInclusivePromptTokens, types.UnknownPromptTokensInclusive)
+	}
+	if s.flushInInclusive != types.UnknownPromptTokensInclusive || s.flushSubInInclusive != types.UnknownPromptTokensInclusive {
+		t.Errorf("flush inclusive baselines = %d/%d, want %d",
+			s.flushInInclusive, s.flushSubInInclusive, types.UnknownPromptTokensInclusive)
+	}
+}
+
 func TestFlushUsageValues_AfterResumeDoesNotShrinkRow(t *testing.T) {
 	db := newResumeFixture(t, "resume-me")
 	if err := db.UpdateSessionUsage("resume-me", 700, 300, 120, 40, 50, 20, 700, 50, 20); err != nil {

@@ -242,6 +242,51 @@ func (u *Usage) Accumulate(delta Usage) {
 	}
 }
 
+// Subtract returns the per-field difference between u and an earlier
+// cumulative usage snapshot prev, clamping the counters at zero. It exists
+// for live deltas over already-reported cumulative snapshots: a sub-agent
+// loop's OnUsage carries a running total after every model call, and the
+// difference from the previously reported snapshot is what a parent session
+// can attribute mid-run. CompletionTokensDetails differences are reported
+// field by field and left nil when neither side carries details or every
+// difference is zero; PromptTokensDetails is deliberately not carried, since
+// accumulated snapshots fold cache reads into CachedPromptTokens.
+// CacheInclusivePromptTokens stays unknown when either snapshot's inclusive
+// total is unknown rather than guessing a mixture of provider shapes.
+func (u Usage) Subtract(prev Usage) Usage {
+	out := Usage{
+		PromptTokens:        max(u.PromptTokens-prev.PromptTokens, 0),
+		CompletionTokens:    max(u.CompletionTokens-prev.CompletionTokens, 0),
+		TotalTokens:         max(u.TotalTokens-prev.TotalTokens, 0),
+		CachedPromptTokens:  max(u.CachedPromptTokens-prev.CachedPromptTokens, 0),
+		PromptIncludesCache: u.PromptIncludesCache,
+	}
+	if u.CacheInclusivePromptTokens >= 0 && prev.CacheInclusivePromptTokens >= 0 {
+		out.CacheInclusivePromptTokens = max(u.InclusivePromptTokens()-prev.InclusivePromptTokens(), 0)
+	} else {
+		out.CacheInclusivePromptTokens = UnknownPromptTokensInclusive
+	}
+	if u.CompletionTokensDetails != nil || prev.CompletionTokensDetails != nil {
+		var cur, before CompletionTokensDetails
+		if u.CompletionTokensDetails != nil {
+			cur = *u.CompletionTokensDetails
+		}
+		if prev.CompletionTokensDetails != nil {
+			before = *prev.CompletionTokensDetails
+		}
+		diff := CompletionTokensDetails{
+			ReasoningTokens:          max(cur.ReasoningTokens-before.ReasoningTokens, 0),
+			AudioTokens:              max(cur.AudioTokens-before.AudioTokens, 0),
+			AcceptedPredictionTokens: max(cur.AcceptedPredictionTokens-before.AcceptedPredictionTokens, 0),
+			RejectedPredictionTokens: max(cur.RejectedPredictionTokens-before.RejectedPredictionTokens, 0),
+		}
+		if diff != (CompletionTokensDetails{}) {
+			out.CompletionTokensDetails = &diff
+		}
+	}
+	return out
+}
+
 // ReasoningTokens reports the reasoning-token total whichever shape the
 // usage carries: wire usage and aggregates both nest it in
 // CompletionTokensDetails (OpenAI-compatible reasoning models report

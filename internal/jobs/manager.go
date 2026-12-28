@@ -120,6 +120,13 @@ type backgroundJob struct {
 	model string
 	world SubAgentWorld
 	usage types.Usage
+	// liveUsage marks a dispatch whose usage is attributed incrementally
+	// through OnUsageDelta while it runs. It is set before the job is
+	// published, so the completion path can read it without a lock.
+	// reportedUsage is the total already delivered to that hook (guarded by
+	// mu), so completion attributes only the unreported remainder.
+	liveUsage     bool
+	reportedUsage types.Usage
 
 	cancel context.CancelFunc
 	done   chan struct{}
@@ -258,8 +265,15 @@ type BackgroundJobs struct {
 
 	// OnUsage attributes a completed job's token usage to a persistent
 	// accumulator (typically the session total). Session-scoped: always
-	// on, so usage is never lost across turns.
+	// on, so usage is never lost across turns. When OnUsageDelta is set,
+	// OnUsage receives only any unreported remainder at completion.
 	OnUsage func(types.Usage)
+
+	// OnUsageDelta receives incremental usage deltas while a background
+	// dispatch runs, so the session can attribute and display spend live.
+	// When set, OnUsage receives only any unreported remainder at
+	// completion; when nil, OnUsage receives the full usage as before.
+	OnUsageDelta func(types.Usage)
 
 	// OnStart / OnEnd are optional event hooks (e.g. publishing
 	// SubAgentStartEvent / SubAgentEndEvent to the live loop broker).
@@ -664,6 +678,15 @@ func (m *BackgroundJobs) Launch(callCtx context.Context, runner TaskRunner, role
 		job.mu.Unlock()
 	})
 	jobCtx = WithSubAgentUsage(jobCtx, &job.usage)
+	if onUsageDelta := m.OnUsageDelta; onUsageDelta != nil {
+		job.liveUsage = true
+		jobCtx = WithSubAgentUsageObserver(jobCtx, func(delta types.Usage) {
+			job.mu.Lock()
+			job.reportedUsage.Accumulate(delta)
+			job.mu.Unlock()
+			onUsageDelta(delta)
+		})
+	}
 	jobCtx = WithSubAgentStartNotifier(jobCtx, func(model string) {
 		setJobModel(model)
 		if onStart := m.startHook(); onStart != nil {
@@ -811,8 +834,19 @@ func (m *BackgroundJobs) run(job *backgroundJob, jobCtx context.Context, jobCanc
 	// per envelope, which a workflow run is not (bead yaah-w0bd). The wake hook
 	// below IS shared: it is the path that reaches the orchestrator.
 	if job.dispatch {
-		if m.OnUsage != nil && (job.usage.TotalTokens > 0 || job.usage.PromptTokens > 0 || job.usage.CompletionTokens > 0) {
-			m.OnUsage(job.usage)
+		if m.OnUsage != nil {
+			remaining := job.usage
+			if job.liveUsage {
+				// The live hook already attributed these deltas; attribute
+				// only what it never saw, so nothing is counted twice.
+				job.mu.Lock()
+				reported := job.reportedUsage
+				job.mu.Unlock()
+				remaining = remaining.Subtract(reported)
+			}
+			if remaining.TotalTokens > 0 || remaining.PromptTokens > 0 || remaining.CompletionTokens > 0 {
+				m.OnUsage(remaining)
+			}
 		}
 		if onEnd := m.endHook(); onEnd != nil {
 			errStr := ""
