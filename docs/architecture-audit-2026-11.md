@@ -18,6 +18,23 @@
 
 ---
 
+## 0. Refresh (2026-12-28)
+
+Re-verified the composition-root findings against HEAD `58621c1b` (the `release 0.295.0` commit) by direct inspection (`wc -l`, import greps, `git log`). The debt is **still concentrated in the composition root and has grown ~2×** since this audit. Status of §3.5 findings:
+
+| # | Nov 2026 finding | Status | Now |
+|---|---|---|---|
+| P1f | `internal/tools` = 3 packages; move the retained-dispatch runtime to `internal/dispatch` | ✅ Fixed | `retained.go` + `git_delta.go` moved to `internal/dispatch/` (`ffe20faf`). But the moved code grew: `retained.go` 1564→**3737 L**, `git_delta.go` 1236→**1469 L**; `internal/dispatch` is now **32,782 L** total — the split relocated rather than decomposed. |
+| P2f | `buildLoopInfra` 477 L / 8 infra inside a 1267-L `wiring_stages.go` | ⚠️ Function fixed, file worse | `buildLoopInfra` is now a ~50-L assembler (`wiring_stages.go:892-942`) calling ~15 helpers; but `wiring_stages.go` grew to **2316 L**. |
+| P10f | one-file-one-concern: `retained.go`, `git_delta.go`, `doctor/checks.go` (940 L), `trace.go` (720 L) | ❌ Worse | 3737 / 1469 / **1153** / **776 L** — none split, all grew. |
+| P11f | `agentSession` ~50-field aggregate (`session.go:54-260`) | ❌ Worse | struct now spans `session.go:144-496` (~90 fields, 352 L); `session.go` is **1818 L**. |
+
+Related (the 2026-11-19 review's cmd-bloat finding): `workflow_dag.go` is still **718 L** of Mermaid rendering in `cmd/yaah`, and `workflow_*` in `cmd` has grown to **7996 L** (5428 non-test) — though `internal/workflow/` now exists (`ir`, `spec`, `trace`, `discover`, `exec`, `host`, `registry`, `replay`, `store`), so the analysis/IR moved out but the rendering did not.
+
+**Fix order (2026-12-28):** start with the mechanical one-file-one-concern splits (P10f) — `trace.go` (4 subcommands) and `doctor/checks.go` (15 checks) have clean seams — then the `workflow_dag.go` rendering move, then revisit `internal/dispatch` / `agentSession`, which need design rather than a file split.
+
+---
+
 ## 1. Executive summary
 
 **The system is architecturally sound, and unusually honest about where it isn't.** The four repos form a genuine platform/product stack rather than four codebases that share a brand:
