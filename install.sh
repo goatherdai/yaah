@@ -224,6 +224,42 @@ EOF
     fi
 fi
 
+# --- Linux launcher and icon ---
+if [ "$DESKTOP_INSTALLED" = "1" ] && [ "$GOOS" = "linux" ]; then
+    DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+    ICON_THEME_DIR="$DATA_HOME/icons/hicolor"
+    ICON_DIR="$ICON_THEME_DIR/scalable/apps"
+    APPLICATIONS_DIR="$DATA_HOME/applications"
+    mkdir -p "$ICON_DIR" "$APPLICATIONS_DIR"
+    fetch "${RELEASE_BASE}/yaah-desktop.svg" "$TMP/yaah-desktop.svg" || err "could not download the desktop app icon"
+    verify "$TMP/yaah-desktop.svg" "yaah-desktop.svg"
+    install -m 0644 "$TMP/yaah-desktop.svg" "$ICON_DIR/yaah.svg"
+    cat > "$APPLICATIONS_DIR/yaah-desktop.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=yaah desktop
+GenericName=AI Agent
+Comment=Vendor-free AI agent harness — desktop shell
+Exec=$INSTALL_DIR/yaah-desktop
+Icon=yaah
+Terminal=false
+Categories=Development;
+Keywords=ai;agent;llm;yaah;
+StartupWMClass=yaah-desktop
+EOF
+    chmod 0644 "$APPLICATIONS_DIR/yaah-desktop.desktop"
+    if command -v gtk-update-icon-cache >/dev/null 2>&1 && [ -f "$ICON_THEME_DIR/index.theme" ]; then
+        gtk-update-icon-cache -f -t "$ICON_THEME_DIR" || warn "could not refresh the icon cache; the new icon may appear after logging in again."
+    else
+        # A cache generated without an index.theme is empty and hides valid icons.
+        rm -f "$ICON_THEME_DIR/icon-theme.cache"
+    fi
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$APPLICATIONS_DIR" || warn "could not refresh the launcher database."
+    fi
+    info "launcher: ${APPLICATIONS_DIR}/yaah-desktop.desktop"
+fi
+
 # --- PATH check and shell config update ---
 case ":$PATH:" in
     *:"$INSTALL_DIR":*) ;;

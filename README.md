@@ -201,8 +201,9 @@ go install github.com/goatherdai/yaah@latest
 
 Both installers verify every download against the release's `checksums.txt`
 and also install the desktop app (`yaah-desktop`, preview): on macOS it
-appears as **yaah** in `~/Applications`, on Windows in the Start Menu, on
-Linux as `yaah-desktop` (needs WebKitGTK 4.1). For the CLI alone use
+appears as **yaah** in `~/Applications`, on Windows in the Start Menu, and on
+Linux as **yaah desktop** in the application launcher with its bundled icon
+(needs WebKitGTK 4.1). For the CLI alone use
 `curl -fsSL …/install.sh | sh -s -- --cli-only` or set `YAAH_NO_DESKTOP=1`.
 Re-running the installer updates the desktop; `yaah update` covers the CLI.
 
