@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.295.0](https://github.com/goatherdai/yaah/compare/v0.294.0...v0.295.0) (2026-12-28)
+
+
+### Features
+
+* **usage:** publish live context and token usage ([#1146](https://github.com/goatherdai/yaah/issues/1146)) ([f4faedd](https://github.com/goatherdai/yaah/commit/f4faedd788d2f26b00f98277e54e3e31ff9c8a95))
+* **workspace:** add remote yate session substrate (workspace.backend: remote) ([#1145](https://github.com/goatherdai/yaah/issues/1145)) ([c885828](https://github.com/goatherdai/yaah/commit/c8858285269429f6c38f8902467a13f478adbafd))
+
 ## [0.294.0](https://github.com/goatherdai/yaah/compare/v0.293.0...v0.294.0) (2026-12-27)
 
 
