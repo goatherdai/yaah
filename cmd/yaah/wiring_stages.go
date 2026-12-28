@@ -250,6 +250,23 @@ func buildContainment(cfg *config.Config, opts SessionOptions, ws *workspaceStag
 		if opts.WorkspaceRoot != "" {
 			fmt.Fprintf(os.Stderr, "warning: --workspace %s has no effect: the workspace.backend containerd session is isolated from the host\n", opts.WorkspaceRoot)
 		}
+	case cfg.Workspace.Backend == config.BackendRemote:
+		// Remote session substrate: a yate gate inside a Linux VM owns
+		// containerd; the host holds no containerd socket. It plugs into the
+		// same SessionSandbox, D1 bootstrap, image-contract probe and apply_out
+		// accept seam as the local-container session, with approvals and
+		// harness guards enforced on the host.
+		startCtx, cancelStart := context.WithTimeout(context.Background(), workspaceSandboxStartTimeout)
+		ws.cancelStart = cancelStart
+		sessionSandbox, serr := tools.StartSessionSandbox(
+			startCtx, cfg.Workspace, tools.OpenRemoteWorkspaceSandbox, ws.cwd, ws.deny)
+		if serr != nil {
+			return serr
+		}
+		ws.sessionSandbox = sessionSandbox
+		if opts.WorkspaceRoot != "" {
+			fmt.Fprintf(os.Stderr, "warning: --workspace %s has no effect: the workspace.backend remote session is isolated from the host\n", opts.WorkspaceRoot)
+		}
 	default:
 		// Every local session gets a validator so relative paths and
 		// shell commands resolve against the session's own cwd rather
@@ -354,7 +371,7 @@ func buildToolRegistry(cfg *config.Config, opts SessionOptions, ws *workspaceSta
 	// both diagnostic lists empty and the isolated session can actually
 	// be selected. The model is told about the delta (plan §2.2) and the
 	// record keeps it (decision D4).
-	isolated := cfg.Workspace.Backend == config.BackendContainerd
+	isolated := cfg.Workspace.Backend == config.BackendContainerd || cfg.Workspace.Backend == config.BackendRemote
 	// Tool belt (yaah-w8x): the session's allowlist of tools. The belt
 	// is enforced by the registry at registration — a tool it does not
 	// admit is never installed, so a late registration is refused like

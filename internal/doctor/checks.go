@@ -726,8 +726,10 @@ func CheckWorkspace(cfg *config.Config, cfgErr error) Check {
 		}
 		detail += "; sandbox library: goatherd-runtime sandbox/croft (containerd), supervision: goatherd (git); daemon and image contract probed at session start"
 		return Check{Label: "Workspace", Status: "OK", Detail: detail}
+	case w.Backend == config.BackendRemote:
+		return checkRemoteWorkspace(cfg)
 	default:
-		return Check{Label: "Workspace", Status: "FAIL", Detail: fmt.Sprintf("unknown backend %q (valid: local, containerd)", w.Backend)}
+		return Check{Label: "Workspace", Status: "FAIL", Detail: fmt.Sprintf("unknown backend %q (valid: local, containerd, remote)", w.Backend)}
 	}
 }
 
