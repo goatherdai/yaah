@@ -2,6 +2,7 @@ package yaah
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"strings"
@@ -153,7 +154,7 @@ var configEditCmd = &cobra.Command{
 			// Log the error but still open the editor so the user can
 			// repair a broken config file via the very command designed
 			// for that purpose.
-			fmt.Fprintf(os.Stderr, "warning: %v\n", err)
+			slog.Warn("config failed to load; opening the editor anyway", "err", err)
 			cfg = nil
 		}
 		editor := config.ResolveEditor(cfg)

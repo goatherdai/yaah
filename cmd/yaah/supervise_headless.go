@@ -32,7 +32,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"os"
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/agent"
@@ -62,12 +61,12 @@ func registerHeadlessSupervisor(st *loopInfraStage, cfg *config.Config, snap *su
 	// would produce a loop that ticks over an empty batch and calls it
 	// supervision.
 	if snap == nil || st.runs == nil || st.scopeMgr == nil || st.rootScopeID == "" {
-		fmt.Fprintf(os.Stderr, "warning: supervisor.policy is %q but this session has no supervision target (the run registry, the scope manager, the trace store, or the root scope did not start), so no headless supervision loop will run\n", mode)
+		slog.Warn("supervisor.policy is set but this session has no supervision target (the run registry, the scope manager, the trace store, or the root scope did not start), so no headless supervision loop will run", "policy", mode)
 		return
 	}
 	provider, model, err := resolveHeadlessPolicyModel(cfg)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "warning: supervisor.policy is %q but %v — no headless supervision loop will run\n", mode, err)
+		slog.Warn("supervisor.policy is set but the supervision target is unavailable — no headless supervision loop will run", "policy", mode, "err", err)
 		return
 	}
 	batchCfg := superviseBatchConfigWithRoots(cfg, st.rootScopeID, superviseStopFunc(st.supervisorSvc), workUnitRootScopes(st))

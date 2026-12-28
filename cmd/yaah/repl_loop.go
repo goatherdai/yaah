@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/goatherdai/yaah/internal/textclip"
+	"log/slog"
 	"os"
 	"strings"
 	"time"
@@ -154,7 +155,7 @@ func startREPL() error {
 		}
 
 		if err := repl.AppendHistory(input); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: could not save history: %v\n", err)
+			slog.Warn("could not save history", "err", err)
 		}
 
 		tv := newTerminalView()
