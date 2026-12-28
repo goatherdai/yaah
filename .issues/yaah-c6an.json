@@ -1,0 +1,13 @@
+{
+  "id": "yaah-c6an",
+  "title": "Desktop: 'Reload from disk' does nothing when the settings form has unsaved edits",
+  "description": "use-config-editor.ts reloadFromDisk gated on window.confirm, which a Wails webview does not implement, so Reload was a silent no-op once a field was edited (Close got the in-app AlertDialog fix in #1136; Reload was missed). Fix: the hook never prompts; SettingsPanel routes Close and Reload through one pending-action AlertDialog.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-27T22:33:34.481118000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-28T00:06:39.618992000Z",
+  "closed_at": "2026-12-28T00:06:39.618992000Z",
+  "close_reason": "Fixed by #1140 (merged): SettingsPanel routes Close and Reload through one pending-action AlertDialog; the hook never prompts. Playwright + hook tests cover both paths."
+}

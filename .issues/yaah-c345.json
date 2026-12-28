@@ -1,0 +1,11 @@
+{
+  "id": "yaah-c345",
+  "title": "ACP/TUI: user steers vanish from the transcript after reload (replay cannot tell them from harness nudges)",
+  "description": "Since yaah-lz8j the ACP view echoes an ingested user steer live as a user_message_chunk (_meta.yaah.queued, kind=steer), so steers render in the desktop transcript. session/load still skips every '[STEER] ' user row (agentcontext.IsInternalUserContent, shared with TUI resume), because a user steer reaches the model and the store as the same shape as the harness's own steering nudges (intent-loop, loop-detect, evidence guard, supervisor rule steers, which also carry arbitrary text). A reloaded transcript therefore shows the response to a steer but not the steer. Fix needs a persisted, model-invisible discriminator for operator-typed steers (types.Message has a Name field that is persisted; or a dedicated origin marker) consumed by the ACP replay and the TUI resume replay, plus tests. Until then: steers render live only; follow-ups replay as plain user rows.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "created_at": "2026-12-27T21:21:58.802046000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-27T21:21:58.802046000Z"
+}

@@ -1,0 +1,23 @@
+{
+  "id": "yaah-lz8j",
+  "title": "Desktop: queued steer/follow-up lines with Send now, Steer toggle and Cancel",
+  "description": "While a turn runs, a message sent from the desktop composer shows only a transient 'Queued' badge; steers and follow-ups never render in the transcript, nothing can be cancelled, and a follow-up still queued at end of turn silently rides the next prompt. Make queued steer/follow-up messages addressable in the engine (ids, unqueue, steer<->follow-up move, user_message_chunk echo with _meta.yaah.queued on ingest), expose session/unqueue + ids over ACP, and render queued lines under the activity line (truncated text, Queued indicator, Send now = interrupt+send, Steer toggle, Cancel), auto-send the oldest on a normal end_of_turn, and render delivered steers/follow-ups in the transcript.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "greg",
+  "created_at": "2026-12-27T20:13:42.778295000Z",
+  "created_by": "greg",
+  "updated_at": "2026-12-28T00:06:39.666550000Z",
+  "started_at": "2026-12-27T20:13:53.858206000Z",
+  "closed_at": "2026-12-28T00:06:39.666550000Z",
+  "close_reason": "Implemented by #1142 (merged): internal/promptqueue FIFO, session/unqueue + moves over ACP, _meta.yaah.queued echo, desktop QueuedMessages with Send now/Steer/Cancel. Steer-replay gap split to yaah-c345.",
+  "comments": [
+    {
+      "id": "bcf39afc-5c87-4bc1-bcdb-533f0f9fcd3c",
+      "author": "greg",
+      "text": "Implemented on feat/desktop-queued-messages (uncommitted in the working tree, stacked on feat/desktop-settings-general). Engine: internal/promptqueue, queue-backed steer/followup middleware, ids + session/unqueue + queuedId moves, live user_message_chunk echo with _meta.yaah.queued; desktop: queued lines under the activity line (Steer toggle, Send now, Cancel), auto-send oldest on end_turn, labelled transcript rows. Verified on host: go build/vet/gofmt/staticcheck, go test for promptqueue/parity/acp/agent/cmd/yaah/desktop (+ root ./... except the environment-only substrate .env gitignore test), frontend tsc/383 vitest/eslint/prettier, 43/43 Playwright, 29/29 ACP drive against a mock provider. Review waves (external findings file + functional/interface/maintainability) addressed; follow-ups: yaah-c345 (steer replay), plus optional cleanups (legacy non-addressable ACP fallbacks, two-queue move coordination into promptqueue, extracting the workbench queue state into a tested hook).",
+      "created_at": "2026-12-27T21:37:51.575607000Z"
+    }
+  ]
+}
