@@ -23,13 +23,20 @@ const (
 	// Pointing a non-Linux client at a remote daemon is not part of this
 	// config surface.
 	BackendContainerd = "containerd"
+	// BackendRemote runs tools inside a remote containerd world reached
+	// through a yate service (the capability gate inside a Linux VM such as
+	// Colima) rather than a containerd socket. It is allowed on any client OS:
+	// the host never holds a containerd socket and never receives one. The
+	// container boundary is the enforcement (ContainContained); it is never
+	// syscall-deny paddock parity. Config alias "yate" normalizes to "remote".
+	BackendRemote = "remote"
 )
 
 // WorkspaceConfig selects where tool execution happens. No workspace stanza
 // means the local backend and the legacy behaviour; the stanza exists so the
 // isolated-workspace plan's config surface (§1.1) has a single home.
 type WorkspaceConfig struct {
-	// Backend is "local" (default) or "containerd".
+	// Backend is "local" (default), "containerd", or "remote".
 	Backend string `yaml:"backend"`
 
 	// Root is the containment root inside the sandbox — the in-container
@@ -42,6 +49,11 @@ type WorkspaceConfig struct {
 	// Containerd holds the containerd backend's connection and image
 	// settings. Only meaningful when Backend is "containerd".
 	Containerd ContainerdWorkspaceConfig `yaml:"containerd"`
+
+	// Yate holds the remote yate gate's endpoint, transport-auth and pinned
+	// image settings. Only meaningful when Backend is "remote". Address and
+	// credential paths support ${ENV_VAR} substitution from host env.
+	Yate YateWorkspaceConfig `yaml:"yate"`
 
 	// The fields below are per-dispatch authority overrides, not user
 	// config. RetainedRuntime fills them from the dispatch's grants and
@@ -98,6 +110,37 @@ type ContainerdWorkspaceConfig struct {
 	FIFODir string `yaml:"fifo_dir"`
 }
 
+// YateWorkspaceConfig is the settings block for workspace.backend: remote.
+// It describes how the host reaches a yate service (typically over a local
+// SSH port-forward or a Unix socket), never a containerd daemon address.
+type YateWorkspaceConfig struct {
+	// Address is the yate TCP endpoint (host:port), normally loopback on the
+	// host because an SSH port-forward reaches into the VM.
+	Address string `yaml:"address"`
+	// UnixSocket is a local Unix domain socket path to a yate service (an
+	// alternative to Address for same-host/VM-local access).
+	UnixSocket string `yaml:"unix_socket"`
+	// CACert is the PEM CA certificate that signs yate's server certificate.
+	CACert string `yaml:"ca_cert"`
+	// Cert and Key are the client's PEM mTLS certificate and private key.
+	Cert string `yaml:"cert"`
+	Key  string `yaml:"key"`
+	// ServerName overrides the expected server certificate name (SNI).
+	ServerName string `yaml:"server_name"`
+	// InsecureLoopback explicitly opts into plaintext gRPC on a loopback
+	// address (local development only; tokens are not peer-cert bound).
+	InsecureLoopback bool `yaml:"insecure_loopback"`
+	// Image is a display/diagnostic label for the remote workspace image.
+	// The service pins the actual image reference server-side; the grant only
+	// carries the pinned digest below, so a client cannot swap images.
+	Image string `yaml:"image"`
+	// ImageDigest is the pinned sha256 manifest digest sent in the session
+	// grant and checked against service attestation. Required.
+	ImageDigest string `yaml:"image_digest"`
+	// Timeout is the session grant TTL (Go duration, max 24h). Default 10m.
+	Timeout string `yaml:"timeout"`
+}
+
 // normalizeWorkspace applies the documented defaults so a stanza that only
 // sets a backend still yields a fully-formed config. It is idempotent.
 func normalizeWorkspace(w *WorkspaceConfig) {
@@ -105,6 +148,18 @@ func normalizeWorkspace(w *WorkspaceConfig) {
 		w.Backend = BackendLocal
 	}
 	w.Backend = strings.TrimSpace(w.Backend)
+	if w.Backend == "yate" {
+		w.Backend = BackendRemote
+	}
+	w.Yate.Address = SubstituteEnv(w.Yate.Address)
+	w.Yate.UnixSocket = SubstituteEnv(w.Yate.UnixSocket)
+	w.Yate.CACert = SubstituteEnv(w.Yate.CACert)
+	w.Yate.Cert = SubstituteEnv(w.Yate.Cert)
+	w.Yate.Key = SubstituteEnv(w.Yate.Key)
+	w.Yate.ImageDigest = SubstituteEnv(w.Yate.ImageDigest)
+	if w.Backend == BackendRemote && strings.TrimSpace(w.Yate.Timeout) == "" {
+		w.Yate.Timeout = "10m"
+	}
 	if w.Containerd.Namespace == "" {
 		w.Containerd.Namespace = "default"
 	}

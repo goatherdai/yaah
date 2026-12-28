@@ -225,7 +225,7 @@ func TestValidate_workspace(t *testing.T) {
 		{
 			name:    "unknown backend is refused with the valid options",
 			ws:      WorkspaceConfig{Backend: "podman"},
-			wantErr: `workspace.backend "podman" is invalid (must be local or containerd)`,
+			wantErr: `workspace.backend "podman" is invalid (must be local, containerd or remote)`,
 		},
 		{
 			name: "containerd on linux with image and root is valid",
