@@ -23,7 +23,7 @@ func write(t *testing.T, path, content string) {
 // stat-only isGitRoot boundary (isGitRoot accepts a .git file or directory)
 // and is deliberately NOT a resolvable repository — a real worktree gitfile
 // contains "gitdir: <path>", and an empty file is the invalid gitfile git
-// rejects (pinned by internal/dispatch/git_delta_test.go TestHostChangedPaths).
+// rejects (pinned by internal/dispatch/delta_test.go TestHostChangedPaths).
 // The two test packages carry identical helpers, and the .git-directory
 // fixtures in internal/workflow/discover are the only coverage of isGitRoot's
 // IsDir mode.

@@ -36,7 +36,7 @@ func loopTurn(t *testing.T, m *IntentLoopMiddleware, preamble string) (*Step, er
 	t.Helper()
 	return loopTurnWith(t, m, preamble, []ToolResult{
 		{Name: "bash", Args: `{"command":"gh pr view 597 --json comments"}`, Result: "comment batch"},
-		{Name: "bash", Args: `{"command":"sed -n '1,40p' internal/tools/retained.go"}`, Result: "file body"},
+		{Name: "bash", Args: `{"command":"sed -n '1,40p' internal/dispatch/retained_run.go"}`, Result: "file body"},
 	})
 }
 
@@ -340,7 +340,7 @@ func TestIntentLoop_DesignSettledLoopIsSteered(t *testing.T) {
 	steerAt := -1
 	for i, preamble := range designSettledPreambles {
 		results := []ToolResult{
-			{Name: "bash", Args: `{"command":"sed -n '1,40p' internal/tools/retained.go"}`, Result: "file body"},
+			{Name: "bash", Args: `{"command":"sed -n '1,40p' internal/dispatch/retained_run.go"}`, Result: "file body"},
 		}
 		if i == len(designSettledPreambles)-1 {
 			// The final turn is the one that actually edits. PostTool

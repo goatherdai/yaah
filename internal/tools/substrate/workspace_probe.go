@@ -29,8 +29,9 @@ import (
 // wrong: that lane constructs its backend directly and never touches the
 // registry — goatherdgit.NewLocalGitSandbox (with the kernel's
 // CleanPreserveUntracked policy where lossless rewinds matter), and
-// goatherdgit.NewWorktreeSandbox in internal/tools/retained.go,
-// internal/agent/runner, internal/agent/recovery and cmd/yaah/goatherd.go.
+// goatherdgit.NewWorktreeSandbox in internal/dispatch (retained_settlement.go,
+// retained_teardown.go, workunit.go), internal/agent/runner, internal/agent/recovery
+// and cmd/yaah/goatherd.go.
 // This is currently the only OpenSandbox call in yaah. Importing croftadapter
 // is what registers "containerd" — config can name a backend, only an import
 // can provide one.
