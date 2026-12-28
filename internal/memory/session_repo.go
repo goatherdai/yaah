@@ -68,6 +68,7 @@ func (d *DB) GetSession(id string) (Session, error) {
 	row := d.sql.QueryRow(`
 		SELECT id, started_at, COALESCE(ended_at, 0), COALESCE(cwd, ''), COALESCE(model, ''), tokens_in, tokens_out,
 			COALESCE(tokens_cached, 0), COALESCE(tokens_reasoning, 0), COALESCE(sub_tokens_in, 0), COALESCE(sub_tokens_out, 0),
+			COALESCE(tokens_in_inclusive, -1), COALESCE(sub_tokens_in_inclusive, -1), COALESCE(sub_tokens_cached, 0),
 			COALESCE(system_prompt, ''), COALESCE(compacted_summary, ''),
 			COALESCE(workspace_backend, ''), COALESCE(workspace_omitted_tools, ''),
 			COALESCE(title, ''), COALESCE(updated_at, 0), COALESCE(persona, '')
@@ -76,6 +77,7 @@ func (d *DB) GetSession(id string) (Session, error) {
 	var s Session
 	err := row.Scan(&s.ID, &s.StartedAt, &s.EndedAt, &s.CWD, &s.Model, &s.TokensIn, &s.TokensOut,
 		&s.TokensCached, &s.TokensReasoning, &s.SubTokensIn, &s.SubTokensOut,
+		&s.TokensInInclusive, &s.SubTokensInInclusive, &s.SubTokensCached,
 		&s.SystemPrompt, &s.CompactedSummary, &s.WorkspaceBackend, &s.WorkspaceOmittedTools,
 		&s.Title, &s.UpdatedAt, &s.Persona)
 	return s, err
@@ -86,6 +88,7 @@ func (d *DB) ListSessions(limit int) ([]Session, error) {
 	rows, err := d.sql.Query(`
 		SELECT id, started_at, COALESCE(ended_at, 0), COALESCE(cwd, ''), COALESCE(model, ''), tokens_in, tokens_out,
 			COALESCE(tokens_cached, 0), COALESCE(tokens_reasoning, 0), COALESCE(sub_tokens_in, 0), COALESCE(sub_tokens_out, 0),
+			COALESCE(tokens_in_inclusive, -1), COALESCE(sub_tokens_in_inclusive, -1), COALESCE(sub_tokens_cached, 0),
 			COALESCE(system_prompt, ''), COALESCE(compacted_summary, ''),
 			COALESCE(workspace_backend, ''), COALESCE(workspace_omitted_tools, ''),
 			COALESCE(title, ''), COALESCE(updated_at, 0), COALESCE(persona, '')
@@ -103,6 +106,7 @@ func (d *DB) ListSessions(limit int) ([]Session, error) {
 		var s Session
 		if err := rows.Scan(&s.ID, &s.StartedAt, &s.EndedAt, &s.CWD, &s.Model, &s.TokensIn, &s.TokensOut,
 			&s.TokensCached, &s.TokensReasoning, &s.SubTokensIn, &s.SubTokensOut,
+			&s.TokensInInclusive, &s.SubTokensInInclusive, &s.SubTokensCached,
 			&s.SystemPrompt, &s.CompactedSummary, &s.WorkspaceBackend, &s.WorkspaceOmittedTools,
 			&s.Title, &s.UpdatedAt, &s.Persona); err != nil {
 			return nil, err
@@ -379,7 +383,7 @@ func (d *DB) SetSessionTitle(id, title string) (string, error) {
 // A close for an id with no row returns ErrSessionNotFound instead of
 // succeeding on zero rows: the write is the only evidence the session ended,
 // and a row left at ended_at = 0 is exactly the failure this guards against.
-func (d *DB) EndSession(id string, endedAt int64, tokensIn int, tokensOut int, tokensCached, tokensReasoning, subTokensIn, subTokensOut int) error {
+func (d *DB) EndSession(id string, endedAt int64, tokensIn int, tokensOut int, tokensCached, tokensReasoning, subTokensIn, subTokensOut, tokensInInclusive, subTokensInInclusive, subTokensCached int) error {
 	res, err := d.sql.Exec(
 		`UPDATE sessions SET
 			ended_at = MAX(COALESCE(ended_at, 0), ?),
@@ -388,9 +392,13 @@ func (d *DB) EndSession(id string, endedAt int64, tokensIn int, tokensOut int, t
 			tokens_cached = MAX(COALESCE(tokens_cached, 0), ?),
 			tokens_reasoning = MAX(COALESCE(tokens_reasoning, 0), ?),
 			sub_tokens_in = MAX(COALESCE(sub_tokens_in, 0), ?),
-			sub_tokens_out = MAX(COALESCE(sub_tokens_out, 0), ?)
+			sub_tokens_out = MAX(COALESCE(sub_tokens_out, 0), ?),
+			tokens_in_inclusive = MAX(COALESCE(tokens_in_inclusive, -1), ?),
+			sub_tokens_in_inclusive = MAX(COALESCE(sub_tokens_in_inclusive, -1), ?),
+			sub_tokens_cached = MAX(COALESCE(sub_tokens_cached, 0), ?)
 		WHERE id = ?`,
-		endedAt, tokensIn, tokensOut, tokensCached, tokensReasoning, subTokensIn, subTokensOut, id)
+		endedAt, tokensIn, tokensOut, tokensCached, tokensReasoning, subTokensIn, subTokensOut,
+		tokensInInclusive, subTokensInInclusive, subTokensCached, id)
 	if err != nil {
 		return err
 	}
@@ -408,10 +416,11 @@ func (d *DB) EndSession(id string, endedAt int64, tokensIn int, tokensOut int, t
 // the session. Called incrementally (per LLM call) so a session killed
 // mid-run — a harness timeout, a crash — still reports what it spent.
 // ended_at is untouched: the session is still open.
-func (d *DB) UpdateSessionUsage(id string, tokensIn int, tokensOut int, tokensCached, tokensReasoning, subTokensIn, subTokensOut int) error {
+func (d *DB) UpdateSessionUsage(id string, tokensIn int, tokensOut int, tokensCached, tokensReasoning, subTokensIn, subTokensOut, tokensInInclusive, subTokensInInclusive, subTokensCached int) error {
 	_, err := d.sql.Exec(
-		`UPDATE sessions SET tokens_in = ?, tokens_out = ?, tokens_cached = ?, tokens_reasoning = ?, sub_tokens_in = ?, sub_tokens_out = ? WHERE id = ?`,
-		tokensIn, tokensOut, tokensCached, tokensReasoning, subTokensIn, subTokensOut, id)
+		`UPDATE sessions SET tokens_in = ?, tokens_out = ?, tokens_cached = ?, tokens_reasoning = ?, sub_tokens_in = ?, sub_tokens_out = ?, tokens_in_inclusive = ?, sub_tokens_in_inclusive = ?, sub_tokens_cached = ? WHERE id = ?`,
+		tokensIn, tokensOut, tokensCached, tokensReasoning, subTokensIn, subTokensOut,
+		tokensInInclusive, subTokensInInclusive, subTokensCached, id)
 	return err
 }
 

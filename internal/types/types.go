@@ -138,6 +138,10 @@ type Choice struct {
 	FinishReason string  `json:"finish_reason"`
 }
 
+// UnknownPromptTokensInclusive marks an aggregate whose historical provider
+// shapes do not establish an exact cache-inclusive prompt total.
+const UnknownPromptTokensInclusive = -1
+
 // Usage holds token usage statistics from the provider.
 type Usage struct {
 	PromptTokens     int `json:"prompt_tokens"`
@@ -156,6 +160,12 @@ type Usage struct {
 	// cache reads separately. It is an internal shape marker, never sent on
 	// the wire, and is set at the provider boundary.
 	PromptIncludesCache bool `json:"-"`
+	// CacheInclusivePromptTokens is the exact inclusive total for an aggregate.
+	// A single PromptIncludesCache bit cannot describe a mixture of provider
+	// shapes, so Accumulate maintains this total from each contributor. Zero
+	// means no explicit aggregate total; -1 marks restored history whose shape
+	// is unknown.
+	CacheInclusivePromptTokens int `json:"-"`
 }
 
 // CompletionTokensDetails breaks down where completion tokens were spent.
@@ -197,17 +207,24 @@ func (u Usage) CacheTokens() int {
 // running totals, the recovery ledger, and the sub-agent context accumulator.
 // Cache reads normalize through CacheTokens so the nested-details and
 // top-level shapes fold identically without double-counting; an aggregate's
-// PromptTokensDetails stays nil for the same reason. PromptIncludesCache is
-// sticky: once any contributor says the prompt already included cached
-// tokens, the aggregate keeps saying so. Completion tokens details fold field
+// PromptTokensDetails stays nil for the same reason. CacheInclusivePromptTokens
+// sums each contributor's exact occupancy, including across mixed provider
+// shapes; unknown restored history stays unknown. PromptIncludesCache remains
+// the raw-shape marker and is sticky for compatibility with existing consumers.
+// Completion tokens details fold field
 // by field: wire usage from OpenAI-compatible reasoning models carries them,
 // and the one fold is where they survive into aggregates (the helpers this
 // replaced — all but the recovery ledger — used to discard them, which is
 // the single deliberate behavior change of the collapse).
 func (u *Usage) Accumulate(delta Usage) {
+	inclusive := UnknownPromptTokensInclusive
+	if u.CacheInclusivePromptTokens >= 0 && delta.CacheInclusivePromptTokens >= 0 {
+		inclusive = u.InclusivePromptTokens() + delta.InclusivePromptTokens()
+	}
 	u.PromptTokens += delta.PromptTokens
 	u.CompletionTokens += delta.CompletionTokens
 	u.TotalTokens += delta.TotalTokens
+	u.CacheInclusivePromptTokens = inclusive
 	if delta.PromptIncludesCache {
 		u.PromptIncludesCache = true
 	}
@@ -240,10 +257,9 @@ func (u Usage) ReasoningTokens() int {
 }
 
 // AddReasoningTokens folds n reasoning tokens into u's completion details.
-// It is the scalar-side fold for ledgers that do not use Accumulate — the
-// session's hand-picked usage folds — keeping reasoning in the same
-// details field Accumulate maintains, so no second top-level counter can
-// drift against it.
+// It is the scalar-side fold for restored session totals, keeping reasoning
+// in the same details field Accumulate maintains, so no second top-level
+// counter can drift against it.
 func (u *Usage) AddReasoningTokens(n int) {
 	if n <= 0 {
 		return
@@ -255,12 +271,16 @@ func (u *Usage) AddReasoningTokens(n int) {
 }
 
 // InclusivePromptTokens returns the cache-INCLUSIVE prompt total for
-// display and GenAI semantic conventions. The shape comes from
-// PromptIncludesCache, set by the provider client, rather than from
-// PromptTokensDetails: aggregates intentionally leave details nil, so a
-// details-based heuristic cannot distinguish an OpenAI aggregate (prompt
-// already inclusive) from an Anthropic aggregate (prompt uncached).
+// display and GenAI semantic conventions. An explicit aggregate total takes
+// precedence; raw usage falls back to the provider-set PromptIncludesCache
+// shape marker. Unknown restored history returns zero.
 func (u Usage) InclusivePromptTokens() int {
+	if u.CacheInclusivePromptTokens < 0 {
+		return 0
+	}
+	if u.CacheInclusivePromptTokens > 0 {
+		return u.CacheInclusivePromptTokens
+	}
 	if u.PromptIncludesCache {
 		return u.PromptTokens
 	}

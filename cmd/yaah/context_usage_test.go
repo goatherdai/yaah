@@ -429,3 +429,64 @@ func TestPublishLiveUsageSnapshotSubtractsSubAgentShare(t *testing.T) {
 		t.Errorf("live publish mutated authoritative totals: %+v", s.totalUsage)
 	}
 }
+
+func TestAddBackgroundUsageKeepsPendingStreamUsage(t *testing.T) {
+	ctrl := make(chan control.Msg, 1)
+	s := &agentSession{
+		ctrlCh:      ctrl,
+		runInFlight: true,
+		runningUsage: func() types.Usage {
+			return types.Usage{}
+		},
+		pendingStreamUsage: types.Usage{PromptTokens: 40, CachedPromptTokens: 10, TotalTokens: 40},
+	}
+
+	s.addBackgroundUsage(types.Usage{PromptTokens: 5, CompletionTokens: 1, TotalTokens: 6})
+
+	got := (<-ctrl).(*control.UsageInfo)
+	if got.Agent.PromptTokens != 40 || got.Agent.PromptTokensInclusive != 50 || got.Agent.TotalTokens != 40 {
+		t.Errorf("Agent usage after background completion = %+v, want the pending stream's 40 prompt / 50 inclusive / 40 total", got.Agent)
+	}
+	if got.Sub.PromptTokens != 5 || got.Sub.CompletionTokens != 1 || got.Sub.TotalTokens != 6 {
+		t.Errorf("Sub usage after background completion = %+v, want 5 prompt / 1 completion / 6 total", got.Sub)
+	}
+}
+
+func TestPublishLiveUsageSnapshotCombinesMixedProviderShapes(t *testing.T) {
+	ctrl := make(chan control.Msg, 1)
+	s := &agentSession{
+		ctrlCh: ctrl,
+		totalUsage: types.Usage{
+			PromptTokens: 100, CachedPromptTokens: 90, PromptIncludesCache: true,
+		},
+	}
+
+	s.mu.Lock()
+	s.publishLiveUsageLocked(types.Usage{PromptTokens: 10, CachedPromptTokens: 90}, types.Usage{})
+	s.mu.Unlock()
+
+	got := (<-ctrl).(*control.UsageInfo)
+	if got.Agent.PromptTokens != 110 || got.Agent.CachedTokens != 180 || got.Agent.PromptTokensInclusive != 200 {
+		t.Errorf("mixed-provider Agent usage = %+v, want prompt 110 cached 180 inclusive 200", got.Agent)
+	}
+}
+
+func TestPublishUsageSnapshotOmitsUnknownRestoredInclusiveTotal(t *testing.T) {
+	ctrl := make(chan control.Msg, 1)
+	s := &agentSession{
+		ctrlCh: ctrl,
+		totalUsage: types.Usage{
+			PromptTokens: 100, CachedPromptTokens: 90,
+			CacheInclusivePromptTokens: types.UnknownPromptTokensInclusive,
+		},
+	}
+
+	s.mu.Lock()
+	s.publishUsageLocked()
+	s.mu.Unlock()
+
+	got := (<-ctrl).(*control.UsageInfo)
+	if got.Agent.PromptTokensInclusive != 0 {
+		t.Errorf("legacy Agent inclusive total = %d, want 0 so the desktop hides an unknown percentage", got.Agent.PromptTokensInclusive)
+	}
+}

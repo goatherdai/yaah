@@ -285,32 +285,7 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 	// the session's sub-agent counter, so orchestrator and sub-agent
 	// spend are separately reportable.
 	loop.backgroundJobs.OnUsage = func(u types.Usage) {
-		sess.mu.Lock()
-		sess.totalUsage.PromptTokens += u.PromptTokens
-		if u.PromptIncludesCache {
-			sess.totalUsage.PromptIncludesCache = true
-		}
-		sess.totalUsage.CompletionTokens += u.CompletionTokens
-		sess.totalUsage.TotalTokens += u.TotalTokens
-		sess.totalUsage.CachedPromptTokens += u.CacheTokens()
-		sess.totalUsage.AddReasoningTokens(u.ReasoningTokens())
-		sess.subUsage.PromptTokens += u.PromptTokens
-		if u.PromptIncludesCache {
-			sess.subUsage.PromptIncludesCache = true
-		}
-		sess.subUsage.CompletionTokens += u.CompletionTokens
-		sess.subUsage.TotalTokens += u.TotalTokens
-		sess.subUsage.CachedPromptTokens += u.CacheTokens()
-		sess.flushUsage()
-		// Publish when idle directly; while a foreground run is active,
-		// combine its loop snapshot with the newly folded background share
-		// so the emitted Agent/Sub split stays consistent.
-		if !sess.runInFlight {
-			sess.publishUsageLocked()
-		} else if sess.runningUsage != nil {
-			sess.publishLiveUsageLocked(sess.runningUsage(), types.Usage{})
-		}
-		sess.mu.Unlock()
+		sess.addBackgroundUsage(u)
 	}
 
 	// Session-scoped sub-agent lifecycle events keep the UI's Subagents pane
@@ -353,4 +328,19 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 	// path as the background-job fallbacks above. Set is nil-receiver safe,
 	// so hand-built tools without a sink need no guard here.
 	loop.taskTool.RunnerEvents.Set(sess.dispatchEvent)
+}
+
+func (s *agentSession) addBackgroundUsage(u types.Usage) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.totalUsage.Accumulate(u)
+	s.subUsage.Accumulate(u)
+	s.flushUsage()
+	// Publish when idle directly; while a foreground run is active, combine its
+	// committed and pending stream snapshots with the new background share.
+	if !s.runInFlight {
+		s.publishUsageLocked()
+	} else if s.runningUsage != nil {
+		s.publishLiveUsageLocked(s.runningUsage(), s.pendingStreamUsage)
+	}
 }

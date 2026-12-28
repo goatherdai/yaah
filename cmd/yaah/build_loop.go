@@ -70,6 +70,9 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 	if ctrl != nil {
 		baseOnUsage := loop.OnUsage
 		loop.OnUsage = func(running types.Usage) {
+			s.mu.Lock()
+			s.pendingStreamUsage = types.Usage{}
+			s.mu.Unlock()
 			if baseOnUsage != nil {
 				baseOnUsage(running)
 			}
@@ -80,6 +83,7 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 		loop.OnStreamUsage = func(pending types.Usage) {
 			running := loop.RunningUsage()
 			s.mu.Lock()
+			s.pendingStreamUsage = pending
 			s.publishLiveUsageLocked(running, pending)
 			s.mu.Unlock()
 		}
@@ -137,6 +141,7 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 
 	s.mu.Lock()
 	s.runningUsage = loop.RunningUsage
+	s.pendingStreamUsage = types.Usage{}
 	s.mu.Unlock()
 
 	var response string
@@ -159,15 +164,9 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 	s.mu.Unlock()
 
 	s.mu.Lock()
-	s.totalUsage.PromptTokens += loop.State.TotalTokens.PromptTokens
-	if loop.State.TotalTokens.PromptIncludesCache {
-		s.totalUsage.PromptIncludesCache = true
-	}
-	s.totalUsage.CompletionTokens += loop.State.TotalTokens.CompletionTokens
-	s.totalUsage.TotalTokens += loop.State.TotalTokens.TotalTokens
-	s.totalUsage.CachedPromptTokens += loop.State.TotalTokens.CachedPromptTokens
-	s.totalUsage.AddReasoningTokens(loop.State.TotalTokens.ReasoningTokens())
+	s.totalUsage.Accumulate(loop.State.TotalTokens)
 	s.runningUsage = nil
+	s.pendingStreamUsage = types.Usage{}
 	s.flushUsage()
 	s.publishUsageLocked()
 	s.mu.Unlock()
@@ -262,20 +261,16 @@ func (s *agentSession) loopBuilder(
 			usageBeforeRun.CompletionTokens+running.CompletionTokens,
 			usageBeforeRun.CachedPromptTokens+running.CachedPromptTokens,
 			reasoningBeforeRun+running.ReasoningTokens(),
-			s.subUsage.PromptTokens, s.subUsage.CompletionTokens)
+			s.subUsage.PromptTokens, s.subUsage.CompletionTokens,
+			sumInclusivePromptTokens(usageBeforeRun, running),
+			persistedInclusivePromptTokens(s.subUsage), s.subUsage.CachedPromptTokens)
 		s.mu.Unlock()
 	}
 	// OnSubUsage attributes sub-agent usage to the session's subUsage
 	// counter (the fold into the loop totals happens regardless).
 	onSubUsage := func(sub types.Usage) {
 		s.mu.Lock()
-		s.subUsage.PromptTokens += sub.PromptTokens
-		if sub.PromptIncludesCache {
-			s.subUsage.PromptIncludesCache = true
-		}
-		s.subUsage.CompletionTokens += sub.CompletionTokens
-		s.subUsage.TotalTokens += sub.TotalTokens
-		s.subUsage.CachedPromptTokens += sub.CacheTokens()
+		s.subUsage.Accumulate(sub)
 		// Do not publish from this hook: the loop's fold has not reached
 		// s.totalUsage yet, so Agent = session total - sub would under-count
 		// the orchestrator. The immediately following OnUsage hook publishes
@@ -283,7 +278,9 @@ func (s *agentSession) loopBuilder(
 		s.flushUsageValues(
 			s.totalUsage.PromptTokens, s.totalUsage.CompletionTokens,
 			s.totalUsage.CachedPromptTokens, s.totalUsage.ReasoningTokens(),
-			s.subUsage.PromptTokens, s.subUsage.CompletionTokens)
+			s.subUsage.PromptTokens, s.subUsage.CompletionTokens,
+			persistedInclusivePromptTokens(s.totalUsage), persistedInclusivePromptTokens(s.subUsage),
+			s.subUsage.CachedPromptTokens)
 		s.mu.Unlock()
 	}
 

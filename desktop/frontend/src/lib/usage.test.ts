@@ -17,5 +17,6 @@ describe("cachedPromptShare", () => {
     expect(cachedPromptShare({})).toBeUndefined();
     expect(cachedPromptShare({ promptTokensInclusive: 100 })).toBeUndefined();
     expect(cachedPromptShare({ cachedPromptTokens: 10 })).toBeUndefined();
+    expect(cachedPromptShare({ promptTokens: 100, cachedPromptTokens: 10 })).toBeUndefined();
   });
 });

@@ -193,15 +193,12 @@ func (l *Loop) observeStreamUsage(u types.Usage) {
 func (l *Loop) addSubAgentUsage(u types.Usage) {
 	l.usageMu.Lock()
 	l.State.TotalTokens.Accumulate(u)
-	l.State.SubAgentTokens.PromptTokens += u.PromptTokens
-	l.State.SubAgentTokens.CompletionTokens += u.CompletionTokens
-	l.State.SubAgentTokens.TotalTokens += u.TotalTokens
+	l.State.SubAgentTokens.Accumulate(u)
 	if d := u.CompletionTokensDetails; d != nil {
 		l.State.TotalReasoningTokens += d.ReasoningTokens
 	}
 	if cached := u.CacheTokens(); cached > 0 {
 		l.State.TotalCachedPromptTokens += cached
-		l.State.SubAgentTokens.CachedPromptTokens += cached
 	}
 	running := l.State.TotalTokens
 	l.usageMu.Unlock()
@@ -265,11 +262,12 @@ func (l *Loop) OwnUsage() types.Usage {
 	l.usageMu.Lock()
 	defer l.usageMu.Unlock()
 	own := types.Usage{
-		PromptIncludesCache: l.State.TotalTokens.PromptIncludesCache,
-		PromptTokens:        l.State.TotalTokens.PromptTokens - l.State.SubAgentTokens.PromptTokens,
-		CompletionTokens:    l.State.TotalTokens.CompletionTokens - l.State.SubAgentTokens.CompletionTokens,
-		TotalTokens:         l.State.TotalTokens.TotalTokens - l.State.SubAgentTokens.TotalTokens,
-		CachedPromptTokens:  l.State.TotalTokens.CachedPromptTokens - l.State.SubAgentTokens.CachedPromptTokens,
+		PromptIncludesCache:        l.State.TotalTokens.PromptIncludesCache,
+		PromptTokens:               l.State.TotalTokens.PromptTokens - l.State.SubAgentTokens.PromptTokens,
+		CompletionTokens:           l.State.TotalTokens.CompletionTokens - l.State.SubAgentTokens.CompletionTokens,
+		TotalTokens:                l.State.TotalTokens.TotalTokens - l.State.SubAgentTokens.TotalTokens,
+		CachedPromptTokens:         l.State.TotalTokens.CachedPromptTokens - l.State.SubAgentTokens.CachedPromptTokens,
+		CacheInclusivePromptTokens: l.State.TotalTokens.InclusivePromptTokens() - l.State.SubAgentTokens.InclusivePromptTokens(),
 	}
 	if own.PromptTokens < 0 {
 		own.PromptTokens = 0
@@ -282,6 +280,9 @@ func (l *Loop) OwnUsage() types.Usage {
 	}
 	if own.CachedPromptTokens < 0 {
 		own.CachedPromptTokens = 0
+	}
+	if own.CacheInclusivePromptTokens < 0 {
+		own.CacheInclusivePromptTokens = 0
 	}
 	return own
 }

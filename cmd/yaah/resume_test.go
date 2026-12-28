@@ -316,7 +316,7 @@ func TestRestoreSession_PreRebaseSessionGetsNotice(t *testing.T) {
 
 func TestRestoreSession_CarriesPersistedUsage(t *testing.T) {
 	db := newResumeFixture(t, "resume-me")
-	if err := db.UpdateSessionUsage("resume-me", 700, 300, 120, 40, 50, 20); err != nil {
+	if err := db.UpdateSessionUsage("resume-me", 700, 300, 120, 40, 50, 20, 700, 50, 20); err != nil {
 		t.Fatalf("update session usage: %v", err)
 	}
 
@@ -325,7 +325,7 @@ func TestRestoreSession_CarriesPersistedUsage(t *testing.T) {
 		t.Fatalf("restoreSession: %v", err)
 	}
 
-	want := restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, TokensReasoning: 40, SubTokensIn: 50, SubTokensOut: 20}
+	want := restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, TokensReasoning: 40, SubTokensIn: 50, SubTokensOut: 20, TokensInInclusive: 700, SubTokensInInclusive: 50, SubTokensCached: 20}
 	if restored.Usage != want {
 		t.Errorf("Usage = %+v, want %+v", restored.Usage, want)
 	}
@@ -343,7 +343,7 @@ func TestRestoreSession_FreshSessionHasNoUsage(t *testing.T) {
 
 func TestSeedRestoredUsage_RestoresCountersAndFlushBaselines(t *testing.T) {
 	s := &agentSession{}
-	u := restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, TokensReasoning: 40, SubTokensIn: 50, SubTokensOut: 20}
+	u := restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, TokensReasoning: 40, SubTokensIn: 50, SubTokensOut: 20, TokensInInclusive: 700, SubTokensInInclusive: 50, SubTokensCached: 20}
 
 	s.seedRestoredUsage(u)
 
@@ -354,19 +354,20 @@ func TestSeedRestoredUsage_RestoresCountersAndFlushBaselines(t *testing.T) {
 	if got := s.totalUsage.ReasoningTokens(); got != 40 {
 		t.Errorf("totalUsage reasoning = %d, want 40", got)
 	}
-	if s.subUsage.PromptTokens != 50 || s.subUsage.CompletionTokens != 20 || s.subUsage.TotalTokens != 70 {
-		t.Errorf("subUsage = %+v, want prompt 50 completion 20 total 70", s.subUsage)
+	if s.subUsage.PromptTokens != 50 || s.subUsage.CompletionTokens != 20 || s.subUsage.TotalTokens != 70 ||
+		s.subUsage.CachedPromptTokens != 20 {
+		t.Errorf("subUsage = %+v, want prompt 50 completion 20 total 70 cached 20", s.subUsage)
 	}
 	if s.flushIn != 700 || s.flushOut != 300 || s.flushCached != 120 || s.flushReasoning != 40 ||
-		s.flushSubIn != 50 || s.flushSubOut != 20 {
-		t.Errorf("flush baselines = %d/%d/%d/%d/%d/%d, want 700/300/120/40/50/20",
-			s.flushIn, s.flushOut, s.flushCached, s.flushReasoning, s.flushSubIn, s.flushSubOut)
+		s.flushSubIn != 50 || s.flushSubOut != 20 || s.flushInInclusive != 700 ||
+		s.flushSubInInclusive != 50 || s.flushSubCached != 20 {
+		t.Errorf("flush baselines did not restore persisted usage: %+v", s)
 	}
 }
 
 func TestFlushUsageValues_AfterResumeDoesNotShrinkRow(t *testing.T) {
 	db := newResumeFixture(t, "resume-me")
-	if err := db.UpdateSessionUsage("resume-me", 700, 300, 120, 40, 50, 20); err != nil {
+	if err := db.UpdateSessionUsage("resume-me", 700, 300, 120, 40, 50, 20, 700, 50, 20); err != nil {
 		t.Fatalf("update session usage: %v", err)
 	}
 	session, err := db.GetSession("resume-me")
@@ -379,12 +380,14 @@ func TestFlushUsageValues_AfterResumeDoesNotShrinkRow(t *testing.T) {
 		TokensIn: session.TokensIn, TokensOut: session.TokensOut,
 		TokensCached: session.TokensCached, TokensReasoning: session.TokensReasoning,
 		SubTokensIn: session.SubTokensIn, SubTokensOut: session.SubTokensOut,
+		TokensInInclusive: session.TokensInInclusive, SubTokensInInclusive: session.SubTokensInInclusive,
+		SubTokensCached: session.SubTokensCached,
 	})
 
 	// A flush below the restored totals must not shrink the persisted row:
 	// without seeded flush baselines the guard would let this through and
 	// overwrite the larger already-flushed totals.
-	s.flushUsageValues(600, 250, 100, 30, 40, 10)
+	s.flushUsageValues(600, 250, 100, 30, 40, 10, 600, 40, 10)
 	after, err := db.GetSession("resume-me")
 	if err != nil {
 		t.Fatalf("get session: %v", err)
@@ -396,7 +399,7 @@ func TestFlushUsageValues_AfterResumeDoesNotShrinkRow(t *testing.T) {
 	}
 
 	// A real increase continues from the restored totals.
-	s.flushUsageValues(750, 320, 130, 45, 60, 25)
+	s.flushUsageValues(750, 320, 130, 45, 60, 25, 750, 60, 30)
 	after, err = db.GetSession("resume-me")
 	if err != nil {
 		t.Fatalf("get session: %v", err)
@@ -415,12 +418,12 @@ func TestFlushUsageValues_AfterResumeDoesNotShrinkRow(t *testing.T) {
 // attaches.
 func TestSetCtrlCh_PublishesRestoredUsage(t *testing.T) {
 	db := newResumeFixture(t, "resume-me")
-	if err := db.UpdateSessionUsage("resume-me", 700, 300, 120, 40, 50, 20); err != nil {
+	if err := db.UpdateSessionUsage("resume-me", 700, 300, 120, 40, 50, 20, 700, 50, 20); err != nil {
 		t.Fatalf("update session usage: %v", err)
 	}
 
 	s := &agentSession{db: db, sessionID: "resume-me", toolReg: tools.NewRegistry()}
-	s.seedRestoredUsage(restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, TokensReasoning: 40, SubTokensIn: 50, SubTokensOut: 20})
+	s.seedRestoredUsage(restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, TokensReasoning: 40, SubTokensIn: 50, SubTokensOut: 20, TokensInInclusive: 700, SubTokensInInclusive: 50, SubTokensCached: 20})
 
 	ch := make(chan control.Msg, 8)
 	s.SetCtrlCh(ch)
@@ -432,14 +435,14 @@ func TestSetCtrlCh_PublishesRestoredUsage(t *testing.T) {
 			t.Fatalf("first control message = %T, want *control.UsageInfo", m)
 		}
 		// Orchestrator split is total minus sub-agent spend.
-		if got.Agent.PromptTokens != 650 || got.Agent.PromptTokensInclusive != 770 ||
+		if got.Agent.PromptTokens != 650 || got.Agent.PromptTokensInclusive != 650 ||
 			got.Agent.CompletionTokens != 280 ||
-			got.Agent.CachedTokens != 120 || got.Agent.TotalTokens != 930 {
-			t.Errorf("agent usage = %+v, want prompt 650 inclusive 770 completion 280 cached 120 total 930", got.Agent)
+			got.Agent.CachedTokens != 100 || got.Agent.TotalTokens != 930 {
+			t.Errorf("agent usage = %+v, want prompt 650 inclusive 650 completion 280 cached 100 total 930", got.Agent)
 		}
 		if got.Sub.PromptTokens != 50 || got.Sub.PromptTokensInclusive != 50 ||
-			got.Sub.CompletionTokens != 20 || got.Sub.TotalTokens != 70 {
-			t.Errorf("sub usage = %+v, want prompt 50 inclusive 50 completion 20 total 70", got.Sub)
+			got.Sub.CompletionTokens != 20 || got.Sub.TotalTokens != 70 || got.Sub.CachedTokens != 20 {
+			t.Errorf("sub usage = %+v, want prompt 50 inclusive 50 completion 20 total 70 cached 20", got.Sub)
 		}
 	default:
 		t.Fatal("SetCtrlCh did not publish usage to the control channel")

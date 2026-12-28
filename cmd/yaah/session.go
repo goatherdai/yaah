@@ -389,6 +389,9 @@ type agentSession struct {
 	// so a background completion mid-run can publish a consistent split with
 	// the foreground work still in flight. Nil outside an interactive run.
 	runningUsage func() types.Usage
+	// pendingStreamUsage is the latest uncommitted usage snapshot from that
+	// loop's active stream. It is guarded by mu and cleared at every commit.
+	pendingStreamUsage types.Usage
 
 	cwd string
 
@@ -465,14 +468,14 @@ type agentSession struct {
 	wakeCtx    context.Context
 	wakeCancel context.CancelFunc
 	totalUsage types.Usage
-	// flushIn/flushOut/flushCached/flushReasoning/flushSubIn/flushSubOut
-	// are the last values written to the session row by the incremental
-	// usage flush. The flush is monotonic: a snapshot that arrives out of
-	// order (concurrent tool goroutines) or computed from a narrower view
-	// (the per-call hook's before-run + running) can never overwrite a
-	// larger, already-flushed total.
-	flushIn, flushOut, flushCached, flushReasoning int
-	flushSubIn, flushSubOut                        int
+	// The flush* fields are the last values written to the session row by the
+	// incremental usage flush. The flush is monotonic: a snapshot that arrives
+	// out of order (concurrent tool goroutines) or computed from a narrower view
+	// (the per-call hook's before-run + running) can never overwrite a larger,
+	// already-flushed total.
+	flushIn, flushOut, flushCached, flushReasoning        int
+	flushSubIn, flushSubOut                               int
+	flushInInclusive, flushSubInInclusive, flushSubCached int
 	// subUsage attributes the sub-agent share of totalUsage: blocking
 	// dispatches fold it into the loop totals (agent_dispatch) and fire
 	// the loop's OnSubUsage here; background dispatches report through
@@ -832,7 +835,7 @@ func handleTerminationSignal(sigs <-chan os.Signal, closeFn func(), exitFn func(
 // session's end durable. *memory.DB is the production implementation; the
 // interface is what lets a test drive the seam without a live store.
 type sessionEnder interface {
-	EndSession(id string, endedAt int64, tokensIn int, tokensOut int, tokensCached, tokensReasoning, subTokensIn, subTokensOut int) error
+	EndSession(id string, endedAt int64, tokensIn int, tokensOut int, tokensCached, tokensReasoning, subTokensIn, subTokensOut, tokensInInclusive, subTokensInInclusive, subTokensCached int) error
 }
 
 // rulesService is the slice of the session's advisory rules service that
@@ -873,7 +876,8 @@ func endSessionRow(db sessionEnder, id string, endedAt int64, total, sub types.U
 		return nil
 	}
 	err := db.EndSession(id, endedAt, total.PromptTokens, total.CompletionTokens,
-		total.CachedPromptTokens, total.ReasoningTokens(), sub.PromptTokens, sub.CompletionTokens)
+		total.CachedPromptTokens, total.ReasoningTokens(), sub.PromptTokens, sub.CompletionTokens,
+		persistedInclusivePromptTokens(total), persistedInclusivePromptTokens(sub), sub.CachedPromptTokens)
 	if err != nil {
 		return fmt.Errorf("end session %q: %w", id, err)
 	}
@@ -907,13 +911,33 @@ func (s *agentSession) serialize(fn func()) {
 	fn()
 }
 
+func sumInclusivePromptTokens(usages ...types.Usage) int {
+	total := 0
+	for _, u := range usages {
+		if u.CacheInclusivePromptTokens < 0 {
+			return types.UnknownPromptTokensInclusive
+		}
+		total += u.InclusivePromptTokens()
+	}
+	return total
+}
+
+func persistedInclusivePromptTokens(u types.Usage) int {
+	if u.CacheInclusivePromptTokens < 0 {
+		return types.UnknownPromptTokensInclusive
+	}
+	return u.InclusivePromptTokens()
+}
+
 // flushUsage persists the session's running usage counters to state.db
 // without ending the session. Caller must hold s.mu.
 func (s *agentSession) flushUsage() {
 	s.flushUsageValues(
 		s.totalUsage.PromptTokens, s.totalUsage.CompletionTokens,
 		s.totalUsage.CachedPromptTokens, s.totalUsage.ReasoningTokens(),
-		s.subUsage.PromptTokens, s.subUsage.CompletionTokens)
+		s.subUsage.PromptTokens, s.subUsage.CompletionTokens,
+		persistedInclusivePromptTokens(s.totalUsage), persistedInclusivePromptTokens(s.subUsage),
+		s.subUsage.CachedPromptTokens)
 }
 
 // seedRestoredUsage resumes the session's usage accounting from the persisted
@@ -922,29 +946,28 @@ func (s *agentSession) flushUsage() {
 // much as seeding the counters — flushUsageValues refuses to shrink a flushed
 // total, and with zero baselines the guard would happily let the first flush
 // of a resumed session overwrite the persisted totals with smaller values.
-//
-// Sub-agent cached tokens are not persisted (the schema stores
-// sub_tokens_in/out only), so the sub-usage cached count resumes at zero and
-// the resumed orchestrator Cached row over-reports: publishUsageLocked
-// attributes total minus sub to the orchestrator, and historical sub-agent
-// cache reads land in that remainder. Clamping would need the missing
-// history, so the over-attribution is accepted and documented here.
+// Legacy rows have no inclusive prompt shape; their -1 marker keeps the cached
+// percentage hidden rather than guessing OpenAI or Anthropic semantics.
 func (s *agentSession) seedRestoredUsage(u restoredUsage) {
 	s.totalUsage = types.Usage{
-		PromptTokens:       u.TokensIn,
-		CompletionTokens:   u.TokensOut,
-		CachedPromptTokens: u.TokensCached,
-		TotalTokens:        u.TokensIn + u.TokensOut,
+		PromptTokens:               u.TokensIn,
+		CompletionTokens:           u.TokensOut,
+		CachedPromptTokens:         u.TokensCached,
+		TotalTokens:                u.TokensIn + u.TokensOut,
+		CacheInclusivePromptTokens: u.TokensInInclusive,
 	}
 	s.totalUsage.AddReasoningTokens(u.TokensReasoning)
 	s.subUsage = types.Usage{
-		PromptTokens:     u.SubTokensIn,
-		CompletionTokens: u.SubTokensOut,
-		TotalTokens:      u.SubTokensIn + u.SubTokensOut,
+		PromptTokens:               u.SubTokensIn,
+		CompletionTokens:           u.SubTokensOut,
+		TotalTokens:                u.SubTokensIn + u.SubTokensOut,
+		CachedPromptTokens:         u.SubTokensCached,
+		CacheInclusivePromptTokens: u.SubTokensInInclusive,
 	}
 	s.flushIn, s.flushOut, s.flushCached = u.TokensIn, u.TokensOut, u.TokensCached
 	s.flushReasoning = u.TokensReasoning
 	s.flushSubIn, s.flushSubOut = u.SubTokensIn, u.SubTokensOut
+	s.flushInInclusive, s.flushSubInInclusive, s.flushSubCached = u.TokensInInclusive, u.SubTokensInInclusive, u.SubTokensCached
 }
 
 // flushUsageValues writes the given usage counters to the session's
@@ -957,19 +980,22 @@ func (s *agentSession) seedRestoredUsage(u restoredUsage) {
 // tool goroutines can deliver snapshots late) is skipped rather than
 // allowed to shrink the row. A failed flush is logged, not fatal:
 // usage accounting must never take down a session.
-func (s *agentSession) flushUsageValues(tokensIn, tokensOut, tokensCached, tokensReasoning, subTokensIn, subTokensOut int) {
+func (s *agentSession) flushUsageValues(tokensIn, tokensOut, tokensCached, tokensReasoning, subTokensIn, subTokensOut, tokensInInclusive, subTokensInInclusive, subTokensCached int) {
 	if s.db == nil {
 		return
 	}
 	if tokensIn < s.flushIn || tokensOut < s.flushOut || tokensCached < s.flushCached ||
 		tokensReasoning < s.flushReasoning ||
-		subTokensIn < s.flushSubIn || subTokensOut < s.flushSubOut {
+		subTokensIn < s.flushSubIn || subTokensOut < s.flushSubOut ||
+		tokensInInclusive < s.flushInInclusive || subTokensInInclusive < s.flushSubInInclusive ||
+		subTokensCached < s.flushSubCached {
 		return
 	}
 	s.flushIn, s.flushOut, s.flushCached = tokensIn, tokensOut, tokensCached
 	s.flushReasoning = tokensReasoning
 	s.flushSubIn, s.flushSubOut = subTokensIn, subTokensOut
-	err := s.db.UpdateSessionUsage(s.sessionID, tokensIn, tokensOut, tokensCached, tokensReasoning, subTokensIn, subTokensOut)
+	s.flushInInclusive, s.flushSubInInclusive, s.flushSubCached = tokensInInclusive, subTokensInInclusive, subTokensCached
+	err := s.db.UpdateSessionUsage(s.sessionID, tokensIn, tokensOut, tokensCached, tokensReasoning, subTokensIn, subTokensOut, tokensInInclusive, subTokensInInclusive, subTokensCached)
 	if err != nil {
 		slog.Warn("session: usage flush failed", "err", err)
 	}
@@ -1465,17 +1491,25 @@ func (s *agentSession) publishUsageLocked() {
 // snapshot not yet folded into running. The caller must hold s.mu.
 func (s *agentSession) publishLiveUsageLocked(running, pending types.Usage) {
 	total := types.Usage{
-		PromptTokens:        s.totalUsage.PromptTokens + running.PromptTokens + pending.PromptTokens,
-		CompletionTokens:    s.totalUsage.CompletionTokens + running.CompletionTokens + pending.CompletionTokens,
-		TotalTokens:         s.totalUsage.TotalTokens + running.TotalTokens + pending.TotalTokens,
-		CachedPromptTokens:  s.totalUsage.CachedPromptTokens + running.CachedPromptTokens + pending.CachedPromptTokens,
-		PromptIncludesCache: s.totalUsage.PromptIncludesCache || running.PromptIncludesCache || pending.PromptIncludesCache,
+		PromptTokens:               s.totalUsage.PromptTokens + running.PromptTokens + pending.PromptTokens,
+		CompletionTokens:           s.totalUsage.CompletionTokens + running.CompletionTokens + pending.CompletionTokens,
+		TotalTokens:                s.totalUsage.TotalTokens + running.TotalTokens + pending.TotalTokens,
+		CachedPromptTokens:         s.totalUsage.CachedPromptTokens + running.CachedPromptTokens + pending.CachedPromptTokens,
+		PromptIncludesCache:        s.totalUsage.PromptIncludesCache || running.PromptIncludesCache || pending.PromptIncludesCache,
+		CacheInclusivePromptTokens: sumInclusivePromptTokens(s.totalUsage, running, pending),
 	}
 	s.publishUsageSnapshotLocked(total)
 }
 
 func (s *agentSession) publishUsageSnapshotLocked(total types.Usage) {
 	agent := total
+	agent.CacheInclusivePromptTokens = types.UnknownPromptTokensInclusive
+	if total.CacheInclusivePromptTokens >= 0 && s.subUsage.CacheInclusivePromptTokens >= 0 {
+		agent.CacheInclusivePromptTokens = total.InclusivePromptTokens() - s.subUsage.InclusivePromptTokens()
+		if agent.CacheInclusivePromptTokens < 0 {
+			agent.CacheInclusivePromptTokens = 0
+		}
+	}
 	agent.PromptTokens -= s.subUsage.PromptTokens
 	agent.CompletionTokens -= s.subUsage.CompletionTokens
 	agent.CachedPromptTokens -= s.subUsage.CachedPromptTokens
@@ -1627,8 +1661,13 @@ func (s *agentSession) SetCtrlCh(ch chan<- control.Msg) {
 	// only reach the view when a UsageInfo message is emitted — and before a
 	// run completes nothing emits one. Publish the current split now that a
 	// control channel is attached, so the info pane shows restored usage
-	// instead of zero until the first run.
-	s.publishUsageLocked()
+	// instead of zero until the first run. During a run, include committed and
+	// streaming foreground work so reattachment cannot publish a stale split.
+	if s.runInFlight && s.runningUsage != nil {
+		s.publishLiveUsageLocked(s.runningUsage(), s.pendingStreamUsage)
+	} else {
+		s.publishUsageLocked()
+	}
 
 	if tt := s.toolReg.Get("todowrite"); tt != nil {
 		if ttp, ok := tt.(*tools.TodoWriteTool); ok {

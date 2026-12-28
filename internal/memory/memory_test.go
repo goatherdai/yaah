@@ -383,7 +383,7 @@ func TestDB_EndSession(t *testing.T) {
 		ID: "sess-1", StartedAt: 1000, CWD: "/tmp", Model: "gpt-4o",
 	})
 
-	if err := db.EndSession("sess-1", 2000, 500, 300, 120, 50, 200, 100); err != nil {
+	if err := db.EndSession("sess-1", 2000, 500, 300, 120, 50, 200, 100, 500, 200, 40); err != nil {
 		t.Fatalf("EndSession() error: %v", err)
 	}
 
@@ -412,6 +412,10 @@ func TestDB_EndSession(t *testing.T) {
 	if sessions[0].SubTokensOut != 100 {
 		t.Errorf("expected sub_tokens_out=100, got %d", sessions[0].SubTokensOut)
 	}
+	if sessions[0].TokensInInclusive != 500 || sessions[0].SubTokensInInclusive != 200 || sessions[0].SubTokensCached != 40 {
+		t.Errorf("inclusive/cache usage = %d/%d/%d, want 500/200/40",
+			sessions[0].TokensInInclusive, sessions[0].SubTokensInInclusive, sessions[0].SubTokensCached)
+	}
 }
 
 func TestDB_UpdateSessionUsage(t *testing.T) {
@@ -427,7 +431,7 @@ func TestDB_UpdateSessionUsage(t *testing.T) {
 	})
 
 	// The incremental flush: usage lands without ending the session.
-	if err := db.UpdateSessionUsage("sess-2", 100, 20, 60, 30, 0, 0); err != nil {
+	if err := db.UpdateSessionUsage("sess-2", 100, 20, 60, 30, 0, 0, 100, 0, 0); err != nil {
 		t.Fatalf("UpdateSessionUsage() error: %v", err)
 	}
 
@@ -446,14 +450,16 @@ func TestDB_UpdateSessionUsage(t *testing.T) {
 	}
 
 	// A later flush overwrites with the newer running totals.
-	if err := db.UpdateSessionUsage("sess-2", 300, 40, 200, 35, 150, 10); err != nil {
+	if err := db.UpdateSessionUsage("sess-2", 300, 40, 200, 35, 150, 10, 300, 150, 60); err != nil {
 		t.Fatalf("UpdateSessionUsage() (2) error: %v", err)
 	}
 	s, err = db.GetSession("sess-2")
 	if err != nil {
 		t.Fatalf("GetSession() (2) error: %v", err)
 	}
-	if s.TokensIn != 300 || s.TokensOut != 40 || s.TokensCached != 200 || s.TokensReasoning != 35 || s.SubTokensIn != 150 || s.SubTokensOut != 10 {
+	if s.TokensIn != 300 || s.TokensOut != 40 || s.TokensCached != 200 || s.TokensReasoning != 35 ||
+		s.SubTokensIn != 150 || s.SubTokensOut != 10 || s.TokensInInclusive != 300 ||
+		s.SubTokensInInclusive != 150 || s.SubTokensCached != 60 {
 		t.Errorf("usage flush (2): got %+v", s)
 	}
 }
