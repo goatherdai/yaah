@@ -456,7 +456,7 @@ func (p *retainedProposal) selectEligibility(ctx context.Context) (selectable bo
 	}
 	// Both lanes, one drift fact, one predicate: parentDrift already handles a
 	// container proposal's host and session targets as well as a worktree
-	// proposal's fork baseline (git_delta.go), so the rule `list` applies to its
+	// proposal's fork baseline (delta.go), so the rule `list` applies to its
 	// cached analysis is the rule `show` applies here.
 	drift, err := p.parentDrift(ctx)
 	return selectEligibleFromDrift(p, drift, err)
