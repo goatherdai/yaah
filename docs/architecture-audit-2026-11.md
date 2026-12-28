@@ -24,14 +24,16 @@ Re-verified the composition-root findings against HEAD `58621c1b` (the `release 
 
 | # | Nov 2026 finding | Status | Now |
 |---|---|---|---|
-| P1f | `internal/tools` = 3 packages; move the retained-dispatch runtime to `internal/dispatch` | ✅ Fixed | `retained.go` + `git_delta.go` moved to `internal/dispatch/` (`ffe20faf`). But the moved code grew: `retained.go` 1564→**3737 L**, `git_delta.go` 1236→**1469 L**; `internal/dispatch` is now **32,782 L** total — the split relocated rather than decomposed. |
+| P1f | `internal/tools` = 3 packages; move the retained-dispatch runtime to `internal/dispatch` | ✅ Fixed | `retained.go` + `git_delta.go` moved to `internal/dispatch/` (`ffe20faf`). But the moved code grew: `retained.go` 1564→**3737 L**, `git_delta.go` 1236→**1469 L**; `internal/dispatch` is now **32,782 L** total — the split relocated rather than decomposed. **Decomposed** on branch `refactor/split-trace-doctor` (`3fcefac8`, `c19323d9`): `retained.go` → 14 single-concern files, `git_delta.go` → 7; the largest is now `retained_run.go` (**1395 L**). The 32,782 L figure was 56% tests — production is **14,642 L**. |
 | P2f | `buildLoopInfra` 477 L / 8 infra inside a 1267-L `wiring_stages.go` | ⚠️ Function fixed, file worse | `buildLoopInfra` is now a ~50-L assembler (`wiring_stages.go:892-942`) calling ~15 helpers; but `wiring_stages.go` grew to **2316 L**. |
-| P10f | one-file-one-concern: `retained.go`, `git_delta.go`, `doctor/checks.go` (940 L), `trace.go` (720 L) | ❌ Worse | 3737 / 1469 / **1153** / **776 L** — none split, all grew. |
-| P11f | `agentSession` ~50-field aggregate (`session.go:54-260`) | ❌ Worse | struct now spans `session.go:144-496` (~90 fields, 352 L); `session.go` is **1818 L**. |
+| P10f | one-file-one-concern: `retained.go`, `git_delta.go`, `doctor/checks.go` (940 L), `trace.go` (720 L) | ✅ Fixed (branch) | All four split on `refactor/split-trace-doctor`: `trace.go` 776→**239 L** and `doctor/checks.go` 1153→**139 L** (`7f862ec8`); `git_delta.go` 1469→7 files (`c19323d9`); `retained.go` 3737→14 files (`3fcefac8`). What remains is a function, not a file: `startRetainedRun` is **760 L** inside `retained_run.go` (yaah-9jbj). |
+| P11f | `agentSession` ~50-field aggregate (`session.go:54-260`) | ❌ Worse | struct now spans `session.go:144-496` (~90 fields, 352 L); `session.go` is **1818 L**. Reviewed 2026-12-28: **left as-is by decision** (yaah-0lc9) — every field documents its lock and lifecycle, and `Session` isolates the aggregate; grouping it is churn with no consumer-visible benefit. |
 
-Related (the 2026-11-19 review's cmd-bloat finding): `workflow_dag.go` is still **718 L** of Mermaid rendering in `cmd/yaah`, and `workflow_*` in `cmd` has grown to **7996 L** (5428 non-test) — though `internal/workflow/` now exists (`ir`, `spec`, `trace`, `discover`, `exec`, `host`, `registry`, `replay`, `store`), so the analysis/IR moved out but the rendering did not.
+Related (the 2026-11-19 review's cmd-bloat finding): `workflow_dag.go` was **718 L** of Mermaid rendering in `cmd/yaah`. **Moved** to `internal/workflow/render` (`1c24aa05`, 810 L) on the same branch, so consumers outside `cmd` can reach it; `workflow_*` in `cmd` is now 3797 L non-test. The rest of the analysis/IR was already in `internal/workflow/` (`ir`, `spec`, `trace`, `discover`, `exec`, `host`, `registry`, `replay`, `store`).
 
 **Fix order (2026-12-28):** start with the mechanical one-file-one-concern splits (P10f) — `trace.go` (4 subcommands) and `doctor/checks.go` (15 checks) have clean seams — then the `workflow_dag.go` rendering move, then revisit `internal/dispatch` / `agentSession`, which need design rather than a file split.
+
+**Progress (2026-12-28):** steps 1–3 are done, on branch `refactor/split-trace-doctor` (not on `main` when this was written). Step 4 is partly open: the file splits landed, `agentSession` was reviewed and left alone, and the `startRetainedRun` phase-split (yaah-9jbj) is the one piece still waiting on a design pass.
 
 ---
 
