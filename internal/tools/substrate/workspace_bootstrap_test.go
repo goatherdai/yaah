@@ -38,6 +38,12 @@ func gitRun(t *testing.T, dir string, args ...string) string {
 func gitHostRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
+	// Isolate from the host's git configuration: a global ignore listing
+	// .env (a common entry) would make `git add .env` fail in
+	// TestBootstrap_RejectsTrackedDeniedFile, whose tracked-denied-file
+	// setup depends on it. Same pattern as the dispatch and recovery
+	// test helpers.
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "gitconfig"))
 	run := func(args ...string) {
 		t.Helper()
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)

@@ -1,8 +1,6 @@
 package yaah
 
 import (
-	"bytes"
-	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -82,21 +80,12 @@ func TestSessionCloseWritesTheRowOnce(t *testing.T) {
 	sess.totalUsage = types.Usage{PromptTokens: 40, CompletionTokens: 2}
 	sess.subUsage = types.Usage{PromptTokens: 1, CompletionTokens: 1}
 
-	// Capture stderr: a re-run close reaches a closed store and would warn.
-	saved := os.Stderr
-	r, w, perr := os.Pipe()
-	if perr != nil {
-		t.Fatalf("pipe: %v", perr)
-	}
-	os.Stderr = w
+	// Capture the log: a re-run close reaches a closed store and would warn.
+	warnings := captureSlogWarnings(t)
 	sess.close()
 	sess.close()
-	os.Stderr = saved
-	_ = w.Close()
-	var buf bytes.Buffer
-	_, _ = io.Copy(&buf, r)
-	if buf.Len() > 0 {
-		t.Errorf("the second close tore down again: %s", buf.String())
+	if got := warnings(); got != "" {
+		t.Errorf("the second close tore down again: %s", got)
 	}
 
 	row := readSession(t, path, "sess-twice")

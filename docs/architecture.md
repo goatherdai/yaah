@@ -1274,8 +1274,9 @@ yaah --resume <session-id> "continue"
 
 ### Error handling
 
-`SessionPersister.Persist` logs errors to stderr (`warning: db persist: ...`)
-but never returns them. The agent loop continues even if the database is
+`SessionPersister.Persist` logs errors via slog (`slog.Warn("db persist
+failed", ...)`, which the default handler routes to stderr) but never returns
+them. The agent loop continues even if the database is
 unavailable. The persister does not advance the message index on a failed
 insert.
 

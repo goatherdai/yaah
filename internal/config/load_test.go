@@ -1,9 +1,7 @@
 package config
 
 import (
-	"bytes"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -442,23 +440,14 @@ agents:
 		t.Fatalf("WriteFile() error: %v", err)
 	}
 
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("pipe: %v", err)
-	}
-	prev := os.Stderr
-	os.Stderr = w
-	_, loadErr := Load()
-	os.Stderr = prev
-	_ = w.Close()
-	data, _ := io.ReadAll(r)
-	_ = r.Close()
+	var loadErr error
+	warnings := captureWarnMessages(t, func() { _, loadErr = Load() })
 
 	if loadErr != nil {
 		t.Fatalf("Load() error: %v", loadErr)
 	}
-	if bytes.Contains(data, []byte("supervised")) {
-		t.Errorf("removed supervised keys must die silently, got warnings %q", string(data))
+	if strings.Contains(warnings, "supervised") {
+		t.Errorf("removed supervised keys must die silently, got warnings %q", warnings)
 	}
 }
 

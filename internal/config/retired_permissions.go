@@ -1,7 +1,7 @@
 package config
 
 import (
-	"fmt"
+	"log/slog"
 
 	"github.com/goatherdai/yaah/internal/permissions"
 )
@@ -14,6 +14,6 @@ import (
 // untouched, and a stale rule is never rewritten.
 func warnRetiredPermissionRules(rules permissions.Rules) {
 	if w := permissions.RetiredToolWarning(rules); w != "" {
-		fmt.Fprintln(stderr(), "warning: "+w)
+		slog.Warn(w)
 	}
 }

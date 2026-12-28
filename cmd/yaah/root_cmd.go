@@ -3,6 +3,7 @@ package yaah
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 
@@ -58,7 +59,7 @@ func runRoot(cmd *cobra.Command, args []string) error {
 	// Ensure config exists on first run
 	if err := config.CreateDefault(); err != nil {
 		// Non-fatal — we can still run with built-in defaults
-		fmt.Fprintf(os.Stderr, "warning: could not create default config: %v\n", err)
+		slog.Warn("could not create default config", "err", err)
 	}
 
 	// The bare --resume sentinel resolves through the interactive

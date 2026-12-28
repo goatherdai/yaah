@@ -2,7 +2,7 @@ package config
 
 import (
 	"fmt"
-	"os"
+	"log/slog"
 	"reflect"
 	"strings"
 
@@ -30,12 +30,9 @@ func warnUnknownConfigKeys(data []byte) {
 	var lines []string
 	walkUnknownKeys(root, reflect.TypeOf(Config{}), "", &lines)
 	for _, line := range lines {
-		fmt.Fprintln(stderr(), line)
+		slog.Warn(line)
 	}
 }
-
-// stderr is a seam so tests can capture warnings without swapping os.Stderr.
-var stderr = func() *os.File { return os.Stderr }
 
 func walkUnknownKeys(node *yaml.Node, typ reflect.Type, path string, out *[]string) {
 	for typ.Kind() == reflect.Pointer {
@@ -62,7 +59,7 @@ func walkUnknownKeys(node *yaml.Node, typ reflect.Type, path string, out *[]stri
 			if silentUnknownKey(name, childPath) {
 				continue
 			}
-			line := fmt.Sprintf("warning: unknown config key %q is ignored", childPath)
+			line := fmt.Sprintf("unknown config key %q is ignored", childPath)
 			if hint := misplacedKeyHint(typ, name, path); hint != "" {
 				line += fmt.Sprintf("; did you mean %q?", hint)
 			}

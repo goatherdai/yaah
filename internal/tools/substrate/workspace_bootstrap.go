@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path"
@@ -244,7 +245,7 @@ func copyTreeIn(ctx context.Context, sb goatherdsandbox.Sandbox, src, root strin
 			if plan.tracked[slashRel] {
 				return fmt.Errorf("%s: a tracked symlink — sandbox backends cannot create symlinks, so the container tree would be missing a file the repository tracks; remove the symlink (or materialize its target) before starting an isolated session", rel)
 			}
-			fmt.Fprintf(os.Stderr, "warning: workspace bootstrap: skipping untracked symlink %s — sandbox backends cannot create symlinks\n", rel)
+			slog.Warn("workspace bootstrap: skipping untracked symlink — sandbox backends cannot create symlinks", "path", rel)
 			return nil
 		case d.Type().IsRegular():
 			if !wanted(slashRel) {
@@ -254,7 +255,7 @@ func copyTreeIn(ctx context.Context, sb goatherdsandbox.Sandbox, src, root strin
 				if plan.tracked[slashRel] {
 					return fmt.Errorf("%s: matches the workspace deny pattern %q and is tracked by git — the isolated workspace cannot both exclude it and reproduce the repository; untrack it or narrow the pattern", rel, pattern)
 				}
-				fmt.Fprintf(os.Stderr, "warning: workspace bootstrap: excluding %s from the sandbox (deny pattern %q)\n", rel, pattern)
+				slog.Warn("workspace bootstrap: excluding path from the sandbox", "path", rel, "deny_pattern", pattern)
 				return nil
 			}
 			info, ierr := d.Info()
@@ -276,7 +277,7 @@ func copyTreeIn(ctx context.Context, sb goatherdsandbox.Sandbox, src, root strin
 			if !wanted(slashRel) {
 				return nil
 			}
-			fmt.Fprintf(os.Stderr, "warning: workspace bootstrap: skipping special file %s\n", rel)
+			slog.Warn("workspace bootstrap: skipping special file", "path", rel)
 			return nil
 		}
 	})

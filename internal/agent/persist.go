@@ -7,7 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"os"
+	"log/slog"
 	"time"
 
 	agentcontext "github.com/goatherdai/yaah/internal/agent/context"
@@ -16,7 +16,7 @@ import (
 )
 
 // SessionPersister writes conversation messages to a SQLite database.
-// No-op when DB is nil. Errors are logged to stderr but never returned,
+// No-op when DB is nil. Errors are logged via slog but never returned,
 // so the agent loop continues even if the database is unavailable.
 type SessionPersister struct {
 	db        *memory.DB
@@ -135,7 +135,7 @@ func (p *SessionPersister) Persist(msg types.Message) {
 		}
 	}
 	if err := p.writeMsg(m); err != nil {
-		fmt.Fprintf(os.Stderr, "warning: db persist: %v\n", err)
+		slog.Warn("db persist failed", "err", err)
 		// Fail-safe for a cursor left behind the store (an interrupted or
 		// overlapping run). Retrying the same occupied index would fail for
 		// every later message too, silently freezing the transcript, so
@@ -147,7 +147,7 @@ func (p *SessionPersister) Persist(msg types.Message) {
 		p.msgIdx = next + 1
 		m = p.newMessage(msg, p.msgIdx)
 		if err := p.writeMsg(m); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: db persist after resync: %v\n", err)
+			slog.Warn("db persist failed after resync", "err", err)
 			return
 		}
 	}
@@ -278,7 +278,7 @@ func (p *SessionPersister) TruncateFrom(n int) {
 	// delete at idx >= n and resurrect messages the truncation just removed.
 	p.Flush()
 	if err := p.db.DeleteMessagesFrom(p.sessionID, n); err != nil {
-		fmt.Fprintf(os.Stderr, "warning: truncate persisted messages failed (cursor left at %d): %v\n", p.msgIdx, err)
+		slog.Warn("truncate persisted messages failed; cursor left in place", "cursor", p.msgIdx, "err", err)
 		return
 	}
 	p.msgIdx = n
@@ -352,11 +352,11 @@ func (p *SessionPersister) Rebase(msgs []types.Message) {
 		// Keep the existing rows and cursor instead — the pre-compaction
 		// history stays persisted and new messages append past it. No archive
 		// generation is written, so the kept rows are not also duplicated.
-		fmt.Fprintf(os.Stderr, "warning: rebase persisted messages failed (keeping existing rows): %v\n", err)
+		slog.Warn("rebase persisted messages failed; keeping existing rows", "err", err)
 		return
 	}
 	if oldErr != nil {
-		fmt.Fprintf(os.Stderr, "warning: compaction archive skipped, cannot read pre-rebase messages: %v\n", oldErr)
+		slog.Warn("compaction archive skipped: cannot read pre-rebase messages", "err", oldErr)
 	} else {
 		p.archiveDropped(msgs, old)
 	}
@@ -396,15 +396,15 @@ func (p *SessionPersister) archiveDropped(baseline []types.Message, old []memory
 	}
 	gen, err := store.MaxTranscriptGen(p.sessionID)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "warning: compaction archive skipped, cannot read generation: %v\n", err)
+		slog.Warn("compaction archive skipped: cannot read generation", "err", err)
 		return
 	}
 	if err := store.ArchiveMessages(p.sessionID, gen+1, dropped); err != nil {
-		fmt.Fprintf(os.Stderr, "warning: compaction archive skipped (%d rows dropped): %v\n", len(dropped), err)
+		slog.Warn("compaction archive skipped; rows dropped", "rows", len(dropped), "err", err)
 		return
 	}
 	if err := store.PruneTranscriptArchive(p.sessionID, transcriptArchiveRowCap); err != nil {
-		fmt.Fprintf(os.Stderr, "warning: compaction archive prune failed: %v\n", err)
+		slog.Warn("compaction archive prune failed", "err", err)
 	}
 }
 

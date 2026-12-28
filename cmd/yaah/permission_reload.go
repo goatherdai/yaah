@@ -30,6 +30,7 @@ package yaah
 import (
 	"crypto/sha256"
 	"fmt"
+	"log/slog"
 	"os"
 	"sync"
 
@@ -97,7 +98,7 @@ func (c *permissionRulesCache) current() permissions.Rules {
 
 	path, err := config.ConfigPath()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "warning: permission reload disabled (config path: %v)\n", err)
+		slog.Warn("permission reload disabled: config path unavailable", "err", err)
 		return c.rules
 	}
 	data, err := os.ReadFile(path)
@@ -120,11 +121,11 @@ func (c *permissionRulesCache) current() permissions.Rules {
 				// and ask the session was running under. The hash is left
 				// alone, so a file that comes back unchanged settles back
 				// onto these same rules instead of being re-read.
-				fmt.Fprintf(os.Stderr, "warning: permission reload kept the last-known rules (%s disappeared; restore it, or revoke rules deliberately)\n", path)
+				slog.Warn("permission reload kept the last-known rules: the config file disappeared; restore it, or revoke rules deliberately", "path", path)
 				return c.rules
 			}
 		}
-		fmt.Fprintf(os.Stderr, "warning: permission reload kept the last-known rules (reading %s: %v)\n", path, err)
+		slog.Warn("permission reload kept the last-known rules: reading the config failed", "path", path, "err", err)
 		return c.rules
 	}
 	sum := contentHash(data)
@@ -133,7 +134,7 @@ func (c *permissionRulesCache) current() permissions.Rules {
 	}
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "warning: permission reload kept the last-known rules (new config rejected: %v)\n", err)
+		slog.Warn("permission reload kept the last-known rules: the new config was rejected", "err", err)
 		return c.rules
 	}
 	// config.Load re-reads the file, so a write landing between our hash and
@@ -146,7 +147,7 @@ func (c *permissionRulesCache) current() permissions.Rules {
 	// startup would refuse outright could still push its permissions stanza
 	// live, so the parity the file header claims would not hold.
 	if err := config.Validate(cfg); err != nil {
-		fmt.Fprintf(os.Stderr, "warning: permission reload kept the last-known rules (new config rejected: %v)\n", err)
+		slog.Warn("permission reload kept the last-known rules: the new config was rejected", "err", err)
 		return c.rules
 	}
 	c.observe(sum, cfg.Agent.Default.Permissions)

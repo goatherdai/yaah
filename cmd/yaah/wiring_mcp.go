@@ -2,9 +2,8 @@ package yaah
 
 import (
 	"context"
-	"fmt"
 	"io"
-	"os"
+	"log/slog"
 
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/mcp"
@@ -58,7 +57,7 @@ func initMCP(cfg *config.Config, toolReg *tools.Registry, skipMCP, register bool
 	}
 	clients, mcpTools, infos, err := mcp.StartMCPClientsFromConfig(context.Background(), mcpManifests, io.Discard)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "warning: MCP startup error: %v\n", err)
+		slog.Warn("MCP startup error", "err", err)
 	}
 	names := make(map[string]bool, len(mcpTools))
 	for _, t := range mcpTools {

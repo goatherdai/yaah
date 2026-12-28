@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"slices"
 	"strings"
@@ -131,7 +132,7 @@ func recordSessionWorkspace(lc *sessionConfig, tr *toolRegistryStage, mcps *mcpS
 	recorded = append(recorded, beltRemoved...)
 	slices.Sort(recorded)
 	if werr := tr.db.UpdateSessionWorkspace(loop.sessionID, backend, strings.Join(recorded, ",")); werr != nil {
-		fmt.Fprintf(os.Stderr, "warning: recording workspace metadata: %v\n", werr)
+		slog.Warn("recording workspace metadata failed", "err", werr)
 	}
 }
 
@@ -152,7 +153,7 @@ func launchEmbeddingBackfill(tr *toolRegistryStage) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			if n, err := run(ctx); err != nil {
-				fmt.Fprintf(os.Stderr, "warning: %s embedding backfill: %v\n", label, err)
+				slog.Warn("embedding backfill failed", "kind", label, "err", err)
 			} else if n > 0 {
 				fmt.Fprintf(os.Stderr, "embedded %d existing %s\n", n, label)
 			}

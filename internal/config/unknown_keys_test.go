@@ -1,35 +1,15 @@
 package config
 
 import (
-	"io"
-	"os"
 	"strings"
 	"testing"
 )
 
+// captureUnknownWarnings records the walk's slog warnings without touching
+// os.Stderr.
 func captureUnknownWarnings(t *testing.T, data []byte) string {
 	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	prev := stderr
-	stderr = func() *os.File { return w }
-	defer func() { stderr = prev }()
-
-	warnUnknownConfigKeys(data)
-
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	out, err := io.ReadAll(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := r.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return string(out)
+	return captureWarnMessages(t, func() { warnUnknownConfigKeys(data) })
 }
 
 // TestWarnUnknownConfigKeys pins the reported case: a stanza indented one
