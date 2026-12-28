@@ -25,7 +25,7 @@ func TestDoneEventOpenTodoNotice(t *testing.T) {
 
 	countNotices := func() int {
 		n := 0
-		for _, line := range plainTextLines(ui) {
+		for _, line := range plainTextLinesOnUI(ui) {
 			if strings.Contains(line, "remain open") {
 				n++
 			}
