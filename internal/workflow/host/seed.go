@@ -5,7 +5,7 @@ package host
 // The dispatch layer has threaded dispatches since yaah-hxk3.7: `delegate
 // (seed_from: <proposal id>)` starts a fresh role/prompt/toolset from the
 // source proposal's sealed workspace, with its delta measured against the
-// source's recorded basis (internal/dispatch/retained.go, resolveThreadSeed).
+// source's recorded basis (internal/dispatch/retained_run.go, resolveThreadSeed).
 // What no workflow could reach was the id: a document's `seed_from` is a
 // template over run state, so between the document and `dispatch.Run` something
 // had to turn `steps.repair_from.output.proposal_id` into an id. The door is

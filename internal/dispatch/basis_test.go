@@ -595,7 +595,7 @@ func TestSettleFactBasisIsReadBeforeTheConsume(t *testing.T) {
 		consume string
 		what    string
 	}{
-		{"retained.go", "p.output.Settle(", "the sealed output is consumed by Settle"},
+		{"retained_settlement.go", "p.output.Settle(", "the sealed output is consumed by Settle"},
 		{"proposal_merge.go", "p.output.Settle(", "the sealed output is consumed by Settle"},
 		{"delta_settle.go", "os.RemoveAll(p.artifactDir)", "the artifact directory is consumed at the end of the settle"},
 	}

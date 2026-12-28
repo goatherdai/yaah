@@ -252,20 +252,20 @@ func TestWorldInfoParityAvailabilityRecord(t *testing.T) {
 }
 
 // TestDispatchWorldAvailabilityHasOneProducer asserts the single source:
-// retained.go must build its availability record with
+// retained_world.go must build its availability record with
 // worldinfo.AvailabilityFor, and must not carry a copy of the policy (its
-// reason strings or a raw paddock probe). The scan is scoped to retained.go —
+// reason strings or a raw paddock probe). The scan is scoped to retained_world.go —
 // the file that historically held the duplication — so a legitimate mention
 // of the strings elsewhere in the package cannot false-positive.
 func TestDispatchWorldAvailabilityHasOneProducer(t *testing.T) {
 	const producer = "worldinfo.AvailabilityFor("
-	retained, err := os.ReadFile("retained.go")
+	retained, err := os.ReadFile("retained_world.go")
 	if err != nil {
-		t.Fatalf("read retained.go: %v", err)
+		t.Fatalf("read retained_world.go: %v", err)
 	}
 	src := string(retained)
 	if !strings.Contains(src, producer) {
-		t.Fatalf("retained.go must resolve against %s, not its own record", producer)
+		t.Fatalf("retained_world.go must resolve against %s, not its own record", producer)
 	}
 
 	duplicated := []string{
@@ -277,7 +277,7 @@ func TestDispatchWorldAvailabilityHasOneProducer(t *testing.T) {
 	}
 	for _, dup := range duplicated {
 		if strings.Contains(src, dup) {
-			t.Errorf("retained.go duplicates the availability policy (%q); use worldinfo.AvailabilityFor / JailAvailable", dup)
+			t.Errorf("retained_world.go duplicates the availability policy (%q); use worldinfo.AvailabilityFor / JailAvailable", dup)
 		}
 	}
 }
