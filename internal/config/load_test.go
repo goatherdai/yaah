@@ -669,6 +669,22 @@ agents:
 }
 
 // TestLoad_intentKnobValidation: the intent-loop knobs are validated at load
+// TestIntentLoopDefaultsMatchPipeline pins this package's copy of the
+// intent-loop defaults to the values the middleware applies. The pipeline
+// owns the defaults (internal/agent/pipeline); config repeats them only to
+// validate the effective pair without importing the engine, so the two
+// copies must stay equal or validation would check a different pair than
+// the one that runs (yaah-jft9).
+func TestIntentLoopDefaultsMatchPipeline(t *testing.T) {
+	const pipelineSteer, pipelineHalt = 3, 8
+	if DefaultIntentSteerAfter != pipelineSteer {
+		t.Errorf("DefaultIntentSteerAfter = %d, but the intent-loop middleware defaults to %d", DefaultIntentSteerAfter, pipelineSteer)
+	}
+	if DefaultIntentHaltAfter != pipelineHalt {
+		t.Errorf("DefaultIntentHaltAfter = %d, but the intent-loop middleware defaults to %d", DefaultIntentHaltAfter, pipelineHalt)
+	}
+}
+
 // like the other guards' bounds — negative values and a halt at or below the
 // steer fail instead of silently degrading.
 func TestLoad_intentKnobValidation(t *testing.T) {

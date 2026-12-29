@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/yaahhome"
 )
 
 // Spec is one discovered workflow document.
@@ -40,7 +40,13 @@ func SearchDirs(cwd string, extra ...string) []string {
 		dirs = append(dirs, absDir(d))
 	}
 	dirs = append(dirs, projectDirs(cwd)...)
-	dirs = append(dirs, filepath.Join(config.HomeDir(), "workflows"))
+	// The global directory is optional: when the yaah home cannot be
+	// resolved there is nothing to search, and searching a relative
+	// "workflows" in the working directory would be a different thing
+	// entirely (yaah-jft9).
+	if home := yaahhome.DirOrEmpty(); home != "" {
+		dirs = append(dirs, filepath.Join(home, "workflows"))
+	}
 	return dirs
 }
 

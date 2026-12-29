@@ -6,10 +6,21 @@ import (
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	"github.com/goatherdai/yaah/internal/agent/supervision"
-	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/promptqueue"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
+)
+
+// DefaultIntentSteerAfter and DefaultIntentHaltAfter are the intent-loop
+// thresholds used when the config leaves them unset (zero or negative). The
+// middleware owns them: a non-positive value disables steering or halting
+// (NewIntentLoopMiddleware), so the default is part of the middleware's own
+// behaviour rather than a config setting. internal/config repeats the pair to
+// validate the effective combination without importing the engine
+// (TestIntentLoopDefaultsMatchPipeline keeps the two copies equal).
+const (
+	DefaultIntentSteerAfter = 3
+	DefaultIntentHaltAfter  = 8
 )
 
 // Compactor summarizes or trims conversation messages when they exceed
@@ -264,10 +275,10 @@ var builtinBuilders = map[string]func(PipelineConfig) Middleware{
 	"intent_loop": func(cfg PipelineConfig) Middleware {
 		steer, halt := cfg.IntentSteerAfter, cfg.IntentHaltAfter
 		if steer <= 0 {
-			steer = config.DefaultIntentSteerAfter
+			steer = DefaultIntentSteerAfter
 		}
 		if halt <= 0 {
-			halt = config.DefaultIntentHaltAfter
+			halt = DefaultIntentHaltAfter
 		}
 		return NewIntentLoopMiddleware(steer, halt)
 	},
