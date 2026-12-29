@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/control"
-	"github.com/goatherdai/yaah/internal/tools"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 )
 
 // elicitationFormSchema builds the JSON Schema a question entry
@@ -17,7 +17,7 @@ import (
 // multiple-answer question. The question text and option descriptions
 // travel in the property description so the form is self-describing
 // without bespoke rendering.
-func elicitationFormSchema(question string, multiple bool, opts []tools.QuestionOption) json.RawMessage {
+func elicitationFormSchema(question string, multiple bool, opts []toolcontract.QuestionOption) json.RawMessage {
 	var desc strings.Builder
 	desc.WriteString(question)
 	desc.WriteString("\n\n")
@@ -73,7 +73,7 @@ func elicitationFormSchema(question string, multiple bool, opts []tools.Question
 func (s *Server) elicitAnswer(
 	ctx context.Context,
 	st *sessionState,
-	entry tools.QuestionEntry,
+	entry toolcontract.QuestionEntry,
 ) (answer string, asked, accepted bool) {
 	s.mu.Lock()
 	c := s.conn
@@ -215,7 +215,7 @@ func (s *Server) elicitContinue(st *sessionState, m *control.Continue) bool {
 		runCtx = context.Background()
 	}
 	question := fmt.Sprintf("The agent reached the iteration limit (%d). Continue?", m.MaxIter)
-	schema := elicitationFormSchema(question, false, []tools.QuestionOption{
+	schema := elicitationFormSchema(question, false, []toolcontract.QuestionOption{
 		{Label: continueOption, Description: "run another round of turns"},
 		{Label: stopOption, Description: "end the turn here"},
 	})

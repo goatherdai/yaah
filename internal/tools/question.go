@@ -9,21 +9,16 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 )
 
-// QuestionEntry represents a single question to ask the user.
-type QuestionEntry struct {
-	Question string
-	Header   string
-	Options  []QuestionOption
-	Multiple bool
-}
+// QuestionEntry is one question to ask the user. The shape lives in
+// toolcontract so the control plane can name it without importing the tool
+// surface; the alias keeps the tools-side spelling that handlers use.
+type QuestionEntry = toolcontract.QuestionEntry
 
-// QuestionOption is a single choice in a question.
-type QuestionOption struct {
-	Label       string
-	Description string
-}
+// QuestionOption is a single choice in a question; see QuestionEntry.
+type QuestionOption = toolcontract.QuestionOption
 
 // QuestionHandler receives questions and returns answers. If nil, the
 // default stdin/stderr handler is used.
