@@ -8,9 +8,17 @@ import (
 	"runtime"
 	"strings"
 	"time"
-
-	"github.com/goatherdai/yaah/internal/agent/budget"
 )
+
+// schemaMaxIterations is the hard ceiling on sub-agent iterations: the most
+// the delegate tool schema accepts per call. It mirrors
+// agent/budget.SchemaMaxIterations so validation can reject a configured
+// floor the schema could never satisfy. Config keeps its own copy because a
+// leaf must not import the agent namespace for one number;
+// TestSchemaMaxIterationsMatchesBudget pins the two together, so a change on
+// either side that is not mirrored fails the build instead of letting config
+// accept a floor the schema rejects (yaah-jft9).
+const schemaMaxIterations = 100
 
 // ValidationError collects one or more configuration problems. The error
 // message joins them with "; " so a single fail-fast message reaches the
@@ -301,10 +309,10 @@ func Validate(cfg *Config) error {
 	if cfg.Agent.SubAgent.DefaultMinToolTurns < 0 {
 		errs = append(errs, "agents.subagent.default_min_turns must not be negative")
 	}
-	if cfg.Agent.SubAgent.DefaultMinToolTurns >= budget.SchemaMaxIterations {
+	if cfg.Agent.SubAgent.DefaultMinToolTurns >= schemaMaxIterations {
 		errs = append(errs, fmt.Sprintf(
 			"agents.subagent.default_min_turns %d is unsatisfiable (hard ceiling %d)",
-			cfg.Agent.SubAgent.DefaultMinToolTurns, budget.SchemaMaxIterations))
+			cfg.Agent.SubAgent.DefaultMinToolTurns, schemaMaxIterations))
 	}
 	for role, rc := range cfg.Agent.SubAgent.Roles {
 		if rc.MinToolTurns < 0 {
@@ -325,10 +333,10 @@ func Validate(cfg *Config) error {
 				"agents.subagent.roles.%s.min_iterations %d exceeds max_iterations %d",
 				role, rc.MinLoopCycles, rc.MaxLoopCycles))
 		}
-		if rc.MinToolTurns >= budget.SchemaMaxIterations {
+		if rc.MinToolTurns >= schemaMaxIterations {
 			errs = append(errs, fmt.Sprintf(
 				"agents.subagent.roles.%s.min_turns %d is unsatisfiable (hard ceiling %d)",
-				role, rc.MinToolTurns, budget.SchemaMaxIterations))
+				role, rc.MinToolTurns, schemaMaxIterations))
 		}
 	}
 
