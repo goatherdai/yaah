@@ -1546,7 +1546,7 @@ type Provider interface {
 
 type StreamProvider interface {
     Provider
-    SendStream(ctx context.Context, req types.ChatRequest) (<-chan providers.StreamChunk, <-chan error)
+    SendStream(ctx context.Context, req types.ChatRequest) (<-chan types.StreamChunk, <-chan error)
 }
 ```
 

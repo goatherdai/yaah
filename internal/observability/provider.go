@@ -6,7 +6,6 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
-	"github.com/goatherdai/yaah/internal/providers"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -15,7 +14,7 @@ import (
 // agent package directly so the dependency is one-way.
 type LLMProvider interface {
 	Send(ctx context.Context, req types.ChatRequest) (*types.ChatResponse, error)
-	SendStream(ctx context.Context, req types.ChatRequest) (<-chan providers.StreamChunk, <-chan error)
+	SendStream(ctx context.Context, req types.ChatRequest) (<-chan types.StreamChunk, <-chan error)
 }
 
 // InstrumentedProvider wraps an LLMProvider with OpenTelemetry spans
@@ -61,7 +60,7 @@ func (p *InstrumentedProvider) Send(ctx context.Context, req types.ChatRequest) 
 }
 
 // SendStream passes through to the inner provider.
-func (p *InstrumentedProvider) SendStream(ctx context.Context, req types.ChatRequest) (<-chan providers.StreamChunk, <-chan error) {
+func (p *InstrumentedProvider) SendStream(ctx context.Context, req types.ChatRequest) (<-chan types.StreamChunk, <-chan error) {
 	return p.Inner.SendStream(ctx, req)
 }
 
@@ -97,4 +96,16 @@ func (p *InstrumentedProvider) CredentialKey() string {
 		return inner.CredentialKey()
 	}
 	return ""
+}
+
+// SupportsCacheControl forwards the provider's opt-in to cache_control
+// breakpoints. Without this, wrapping a provider for tracing would make it
+// look not-opted-in: the capability is read off the session's provider, and
+// the wrapper is what the session holds. The assertion is declared inline,
+// like CredentialKey above, so observability stays free of the agent family.
+func (p *InstrumentedProvider) SupportsCacheControl() bool {
+	if inner, ok := p.Inner.(interface{ SupportsCacheControl() bool }); ok {
+		return inner.SupportsCacheControl()
+	}
+	return false
 }

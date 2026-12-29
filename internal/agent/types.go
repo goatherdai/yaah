@@ -26,6 +26,13 @@ type Provider = llm.Provider
 // StreamProvider is a provider that supports streaming responses.
 type StreamProvider = llm.StreamProvider
 
+// CacheControlProvider is a provider that emits Anthropic-style
+// cache_control breakpoints when the pipeline marks messages with them.
+// Re-exported so session-level code asks the capability without importing
+// the llm package; llm.CacheControlProvider carries the default-deny
+// contract (a provider that does not implement it is NOT opted in).
+type CacheControlProvider = llm.CacheControlProvider
+
 // TraceSink is the pipeline's trace-write seam, re-exported so agent-level
 // config surfaces (LoopConfig, LoopBuilder, the With* options) name the seam
 // without importing the pipeline package for it. See pipeline.TraceSink.

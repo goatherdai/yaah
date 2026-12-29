@@ -1,12 +1,9 @@
 package memory
 
 import (
-	"context"
 	"log/slog"
 	"sync"
 	"time"
-
-	"github.com/goatherdai/yaah/internal/observability"
 )
 
 // embedWarnInterval is the minimum spacing between embedding-failure
@@ -132,13 +129,34 @@ func (l *dimWarnLimiter) limiter(width int) *embedWarnLimiter {
 	return lim
 }
 
+// EmbedFailureRecorder counts this store's embedding failures. It is a
+// consumer-side port: the store reports the failure and the composition root
+// binds the counter (the OTel yaah.memory.embed_failures metric) at wiring
+// time. Declaring it here — rather than letting the store call the telemetry
+// package — keeps storage from reaching up into observability, the same
+// direction every other optional collaborator on DB takes.
+//
+// A DB with no recorder wired (a store that never had an embedder attached,
+// every unit test) still warns; it just counts nothing.
+type EmbedFailureRecorder interface {
+	// RecordEmbedFailure counts one failed embedding operation. op names the
+	// swallow point ("embed_memory", "embed_message", "reembed_message",
+	// "search_memory_vector", "search_messages_vector",
+	// "reconcile_embeddings", "reconcile_messages"). Implementations must
+	// be safe for concurrent use: embed failures arrive from background
+	// embed goroutines.
+	RecordEmbedFailure(op string)
+}
+
 // recordEmbedFailure surfaces one embedding failure (GitHub #311): the
-// OTel yaah.memory.embed_failures counter increments unconditionally,
-// while the warning log is rate-limited. op names the failing operation
-// ("embed_memory", "embed_message", "search_memory_vector",
-// "search_messages_vector", "reconcile_embeddings").
+// wired counter records every failure, while the warning log is rate-limited.
+// op names the failing operation ("embed_memory", "embed_message",
+// "reembed_message", "search_memory_vector", "search_messages_vector",
+// "reconcile_embeddings", "reconcile_messages").
 func (d *DB) recordEmbedFailure(op string, err error) {
-	observability.RecordMemoryEmbedFailure(context.Background(), op)
+	if r := d.embedFailureRecorder(); r != nil {
+		r.RecordEmbedFailure(op)
+	}
 	d.embedWarn.warn(op, err)
 }
 

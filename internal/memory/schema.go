@@ -241,6 +241,12 @@ type DB struct {
 	embedder  Embedder
 	embMu     sync.Mutex
 	embedWarn embedWarnLimiter
+	// embedFailures counts embedding failures; set via
+	// SetEmbedFailureRecorder at wiring time. Nil leaves the store warning
+	// without counting, which is the posture of a CLI one-shot or a unit
+	// test. Guarded by embMu because the write lands at wiring time while
+	// reads arrive from background embed goroutines.
+	embedFailures EmbedFailureRecorder
 	// dimWarn rate-limits the stale-dimensionality warning (yaah-shq): a
 	// store left behind by a previous embedding model warns once per width
 	// per interval instead of on every search, because the condition repeats
@@ -268,6 +274,26 @@ func (d *DB) Embedder() Embedder {
 	d.embMu.Lock()
 	defer d.embMu.Unlock()
 	return d.embedder
+}
+
+// SetEmbedFailureRecorder binds the consumer that counts this store's embed
+// failures — the composition root's adapter onto the telemetry counter. Nil
+// disables counting; the warning still surfaces. Called once at wiring time,
+// safe for concurrent use.
+func (d *DB) SetEmbedFailureRecorder(r EmbedFailureRecorder) {
+	d.embMu.Lock()
+	defer d.embMu.Unlock()
+	d.embedFailures = r
+}
+
+// embedFailureRecorder snapshots the wired failure counter under embMu, the
+// same way Embedder snapshots the embedder: the field is written at wiring
+// time and read from every embed goroutine, so an unsynchronized read would
+// race a late wiring call.
+func (d *DB) embedFailureRecorder() EmbedFailureRecorder {
+	d.embMu.Lock()
+	defer d.embMu.Unlock()
+	return d.embedFailures
 }
 
 // Open opens (or creates) the yaah database at the given path.

@@ -482,7 +482,7 @@ func TestOpenAIClient_SendStreamGatesCacheControl(t *testing.T) {
 		defer srv.Close()
 
 		c := NewOpenAIClient(srv.URL, "k", 5)
-		c.SupportsCacheControl = optIn
+		c.CacheControlOptIn = optIn
 		chunks, errs := c.SendStream(context.Background(), types.ChatRequest{
 			Model: "mistral-large-latest",
 			Messages: []types.Message{
@@ -524,7 +524,7 @@ func TestOpenAIClient_SendGatesCacheControl(t *testing.T) {
 		defer srv.Close()
 
 		c := NewOpenAIClient(srv.URL, "k", 5)
-		c.SupportsCacheControl = optIn
+		c.CacheControlOptIn = optIn
 		if _, err := c.Send(context.Background(), types.ChatRequest{
 			Model: "mistral-large-latest",
 			Messages: []types.Message{

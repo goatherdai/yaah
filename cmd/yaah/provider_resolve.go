@@ -230,7 +230,7 @@ func newOpenAICompatProvider(r config.Provider, apiKey string) *providers.OpenAI
 	// Copilot is the one OpenAI-compatible endpoint already accepting
 	// cache_control breakpoints in practice, so it keeps emitting them;
 	// every other OpenAI-shaped provider must opt in explicitly.
-	client.SupportsCacheControl = r.SupportsCacheControl || client.CopilotMode
+	client.CacheControlOptIn = r.SupportsCacheControl || client.CopilotMode
 	applyThinkingOverrides(client, r)
 	return client
 }
@@ -256,10 +256,16 @@ func isCopilotEndpoint(r config.Provider) bool {
 
 // cacheControlOptedIn reports whether the provider sends cache_control: only
 // providers that opted in (supports_cache_control, or Copilot which sets it)
-// do; the loop's prompt_caching breakpoints reach the wire only then.
+// do; the loop's prompt_caching breakpoints reach the wire only then. The
+// capability interface is default-deny — a provider that does not implement
+// it (a stub, a client that never learned the field) is NOT opted in, so the
+// warning fires instead of the setting silently caching nothing.
 func cacheControlOptedIn(prov agent.Provider) bool {
-	oc, ok := prov.(*providers.OpenAIClient)
-	return !ok || oc.SupportsCacheControl
+	cc, ok := prov.(agent.CacheControlProvider)
+	if !ok {
+		return false
+	}
+	return cc.SupportsCacheControl()
 }
 
 // warnPromptCachingNotOptedIn emits a one-time warning when prompt_caching is

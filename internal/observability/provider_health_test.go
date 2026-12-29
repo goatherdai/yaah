@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/goatherdai/yaah/internal/providers"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -16,7 +15,7 @@ func (p healthIdentityProvider) Send(context.Context, types.ChatRequest) (*types
 	return nil, nil
 }
 
-func (p healthIdentityProvider) SendStream(context.Context, types.ChatRequest) (<-chan providers.StreamChunk, <-chan error) {
+func (p healthIdentityProvider) SendStream(context.Context, types.ChatRequest) (<-chan types.StreamChunk, <-chan error) {
 	return nil, nil
 }
 

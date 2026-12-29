@@ -238,6 +238,11 @@ func newAgentSessionWithOptions(opts SessionOptions, skipMCP, skipOtel bool) (*a
 		slog.Warn("db open failed, persistence disabled", "err", dberr)
 		store = nil
 	}
+	// The store counts embed failures through its own EmbedFailureRecorder
+	// port; binding it to the telemetry counter is the composition root's
+	// job, because internal/memory must not import internal/observability.
+	// Nil-safe: with no store there is no port to bind.
+	attachEmbedFailureRecorder(store)
 	// Effective orchestrator persona (yaah-21uk D4): resolve the
 	// session's persona against the registry buildWorkspace just
 	// rebuilt — agents.default.agent on a fresh session, the stored
