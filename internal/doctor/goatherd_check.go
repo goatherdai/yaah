@@ -26,7 +26,8 @@ func CheckGoatherd(cfg *config.Config, cfgErr error) Check {
 	if cfgErr != nil || cfg == nil {
 		return Check{Label: label, Status: "WARN", Detail: "config unavailable"}
 	}
-	traceCfg := cfg.Agent.Default.TraceStoreConfig()
+	backend, dsn := cfg.Agent.Default.TraceStore()
+	traceCfg := tracestore.ConfigFrom(backend, dsn)
 	// Runtime creates the SQLite store's parent directory before opening
 	// the store; the diagnostic must not fail a state the next session
 	// start would auto-heal (R2 review). Server backends have no directory

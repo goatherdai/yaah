@@ -256,7 +256,7 @@ type Defaults struct {
 	// default trace store under the yaah home — see TracePath.
 	//
 	// DEPRECATED flat form of GoatherdTrace.DSN for the SQLite backend: it
-	// still resolves exactly as before (TraceStoreConfig falls back to it
+	// still resolves exactly as before (TraceStore falls back to it
 	// when the stanza carries no DSN), but new configuration uses
 	// goatherd_trace.{backend,dsn}. See GoatherdTrace.
 	GoatherdTracePath string `yaml:"goatherd_trace_path"`

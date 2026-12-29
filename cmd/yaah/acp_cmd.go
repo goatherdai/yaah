@@ -16,6 +16,7 @@ import (
 	"github.com/goatherdai/yaah/internal/retention"
 	"github.com/goatherdai/yaah/internal/sessions"
 	"github.com/goatherdai/yaah/internal/skills"
+	"github.com/goatherdai/yaah/internal/tracestore"
 	"github.com/goatherdai/yaah/internal/workflow/discover"
 	"github.com/spf13/cobra"
 )
@@ -380,7 +381,9 @@ func runACPServe(cmd *cobra.Command, args []string) error {
 	// paths before the state cascade (docs/retention-gc.md §5), copying the
 	// recorded worktree addresses into the repository's residue ledger first
 	// so `yaah janitor run` can still reclaim them (yaah-8esy PR-B).
-	reg.WithEvictor(retention.NewEvictor(cfg.Agent.Default.TraceStoreConfig()).WithResidueRepo(retainedRepoPath(cfg)))
+	backend, dsn := cfg.Agent.Default.TraceStore()
+	traceCfg := tracestore.ConfigFrom(backend, dsn)
+	reg.WithEvictor(retention.NewEvictor(traceCfg).WithResidueRepo(retainedRepoPath(cfg)))
 
 	srv := acp.NewServer(
 		newACPAgentSession,

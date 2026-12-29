@@ -48,7 +48,7 @@ func (e *Evictor) WithResidueRepo(repoPath string) *Evictor {
 }
 
 // NewEvictor builds the evictor for the trace store named by cfg
-// (config.Defaults.TraceStoreConfig: the yaah-home trace file or the
+// (config.Defaults.TraceStore: the yaah-home trace file or the
 // goatherd_trace override).
 func NewEvictor(cfg tracestore.Config) *Evictor {
 	return &Evictor{trace: cfg}

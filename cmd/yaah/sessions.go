@@ -9,6 +9,7 @@ import (
 	"github.com/goatherdai/yaah/internal/cwdpath"
 	"github.com/goatherdai/yaah/internal/retention"
 	"github.com/goatherdai/yaah/internal/sessions"
+	"github.com/goatherdai/yaah/internal/tracestore"
 	"github.com/spf13/cobra"
 )
 
@@ -110,7 +111,9 @@ var sessionsDeleteCmd = &cobra.Command{
 		// addresses into the repository's residue ledger BEFORE the trace
 		// paths go, so they stay reclaimable by `yaah janitor run`
 		// (yaah-8esy PR-B).
-		evictor := retention.NewEvictor(cfg.Agent.Default.TraceStoreConfig()).WithResidueRepo(retainedRepoPath(cfg))
+		backend, dsn := cfg.Agent.Default.TraceStore()
+		traceCfg := tracestore.ConfigFrom(backend, dsn)
+		evictor := retention.NewEvictor(traceCfg).WithResidueRepo(retainedRepoPath(cfg))
 		reg.WithEvictor(evictor)
 		if err := reg.Delete(id); err != nil {
 			if errors.Is(err, sessions.ErrNotFound) {

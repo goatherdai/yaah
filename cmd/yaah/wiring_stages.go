@@ -59,6 +59,7 @@ import (
 	"github.com/goatherdai/yaah/internal/todo"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/tools"
+	"github.com/goatherdai/yaah/internal/tracestore"
 	"github.com/goatherdai/yaah/internal/types"
 	"github.com/goatherdai/yaah/internal/wake"
 	"github.com/goatherdai/yaah/internal/worldinfo"
@@ -1376,7 +1377,9 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 	// store-open failure is the runtime safety net, not a config switch —
 	// warn and continue without a root scope.
 	{
-		store, bus, mgr, serr := pipeline.InitGoatherdInfrastructure(cfg.Agent.Default.TraceStoreConfig(), 0)
+		backend, dsn := cfg.Agent.Default.TraceStore()
+		traceCfg := tracestore.ConfigFrom(backend, dsn)
+		store, bus, mgr, serr := pipeline.InitGoatherdInfrastructure(traceCfg, 0)
 		if serr != nil {
 			// A work unit cannot be provisioned without the scope manager,
 			// so record the failure; buildLoopInfra turns it into a hard

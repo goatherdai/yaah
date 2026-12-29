@@ -77,7 +77,8 @@ func janitorScan(ctx context.Context) (*janitor.Report, func(), error) {
 		return nil, nil, fmt.Errorf("janitor: load config: %w", err)
 	}
 	repoPath := retainedRepoPath(cfg)
-	traceCfg := cfg.Agent.Default.TraceStoreConfig()
+	backend, dsn := cfg.Agent.Default.TraceStore()
+	traceCfg := tracestore.ConfigFrom(backend, dsn)
 
 	// The scan and run gates must agree, so a scan's reclaimable-now total
 	// equals what a non-force run would reclaim.
@@ -180,7 +181,8 @@ func janitorRun(ctx context.Context, w io.Writer, dryRun, force bool) error {
 	// are filesystem-only residue and are still reclaimed — the collector
 	// skips the trace-derived worktree pass for a nil store and scans the
 	// artifact directory directly.
-	traceCfg := cfg.Agent.Default.TraceStoreConfig()
+	backend, dsn := cfg.Agent.Default.TraceStore()
+	traceCfg := tracestore.ConfigFrom(backend, dsn)
 	var store *shepherdtrace.SQLiteTraceStore
 	registry := &recovery.Report{}
 	hasStore := true

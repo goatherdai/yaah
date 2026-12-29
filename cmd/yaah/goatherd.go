@@ -145,7 +145,8 @@ func goatherdScan() (*recovery.Report, func(), error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("goatherd: load config: %w", err)
 	}
-	traceCfg := cfg.Agent.Default.TraceStoreConfig()
+	backend, dsn := cfg.Agent.Default.TraceStore()
+	traceCfg := tracestore.ConfigFrom(backend, dsn)
 	// The SQLite store's parent directory is runtime-created; a server
 	// backend has nothing to create.
 	if traceCfg.IsSQLite() {
