@@ -3,7 +3,6 @@ package config
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/tracestore"
@@ -34,12 +33,12 @@ agents:
 	if err != nil {
 		t.Fatalf("Load() error: %v", err)
 	}
-	got := cfg.Agent.Default.TraceStoreConfig()
-	if got.Backend != tracestore.BackendPostgres {
-		t.Errorf("backend = %q, want postgres", got.Backend)
+	backend, dsn := cfg.Agent.Default.TraceStore()
+	if backend != "postgres" {
+		t.Errorf("backend = %q, want postgres", backend)
 	}
-	if got.DSN != "postgres://u:p@db.internal:5432/traces" {
-		t.Errorf("dsn = %q", got.DSN)
+	if dsn != "postgres://u:p@db.internal:5432/traces" {
+		t.Errorf("dsn = %q", dsn)
 	}
 }
 
@@ -55,13 +54,13 @@ agents:
 	if err != nil {
 		t.Fatalf("Load() error: %v", err)
 	}
-	got := cfg.Agent.Default.TraceStoreConfig()
-	if got.Backend != tracestore.BackendSQLite {
-		t.Errorf("backend = %q, want the sqlite default", got.Backend)
+	backend, dsn := cfg.Agent.Default.TraceStore()
+	if backend != "sqlite" {
+		t.Errorf("backend = %q, want the sqlite default", backend)
 	}
 	home, _ := os.UserHomeDir()
-	if want := filepath.Join(home, "traces", "trace.db"); got.DSN != want {
-		t.Errorf("dsn = %q, want %q (tilde expanded)", got.DSN, want)
+	if want := filepath.Join(home, "traces", "trace.db"); dsn != want {
+		t.Errorf("dsn = %q, want %q (tilde expanded)", dsn, want)
 	}
 }
 
@@ -80,16 +79,16 @@ agents:
 	if err != nil {
 		t.Fatalf("Load() error: %v", err)
 	}
-	got := cfg.Agent.Default.TraceStoreConfig()
-	if got.DSN != "/tmp/new/trace.db" {
-		t.Errorf("dsn = %q, want the stanza's DSN to win", got.DSN)
+	backend, dsn := cfg.Agent.Default.TraceStore()
+	if dsn != "/tmp/new/trace.db" {
+		t.Errorf("dsn = %q, want the stanza's DSN to win", dsn)
 	}
-	if got.Backend != tracestore.BackendSQLite {
-		t.Errorf("backend = %q, want the sqlite default", got.Backend)
+	if backend != "sqlite" {
+		t.Errorf("backend = %q, want the sqlite default", backend)
 	}
 }
 
-func TestTraceStoreConfig_defaultsToSQLiteTracePath(t *testing.T) {
+func TestTraceStore_defaultsToSQLiteTracePath(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("YAAH_HOME", tmp)
 
@@ -100,27 +99,39 @@ func TestTraceStoreConfig_defaultsToSQLiteTracePath(t *testing.T) {
 
 	// Nothing configured: the sqlite backend against the default yaah-home
 	// trace file — the pre-stanza behavior, byte for byte.
-	got := cfg.Agent.Default.TraceStoreConfig()
-	if got.Backend != tracestore.BackendSQLite {
-		t.Errorf("backend = %q, want sqlite", got.Backend)
+	backend, dsn := cfg.Agent.Default.TraceStore()
+	if backend != "sqlite" {
+		t.Errorf("backend = %q, want sqlite", backend)
 	}
-	if want := filepath.Join(tmp, "trace.db"); got.DSN != want {
-		t.Errorf("dsn = %q, want %q", got.DSN, want)
-	}
-	if !got.IsSQLite() {
-		t.Errorf("IsSQLite() = false for the default config")
+	if want := filepath.Join(tmp, "trace.db"); dsn != want {
+		t.Errorf("dsn = %q, want %q", dsn, want)
 	}
 }
 
-func TestTraceStoreConfig_legacyPathStillResolves(t *testing.T) {
+func TestTraceStore_legacyPathStillResolves(t *testing.T) {
 	// The deprecated flat key, no stanza: existing configurations keep
 	// working — the path is the sqlite DSN.
 	d := Defaults{GoatherdTracePath: "/tmp/legacy/trace.db"}
-	got := d.TraceStoreConfig()
-	if got.Backend != tracestore.BackendSQLite || got.DSN != "/tmp/legacy/trace.db" {
-		t.Errorf("legacy path resolution = %+v, want sqlite /tmp/legacy/trace.db", got)
+	backend, dsn := d.TraceStore()
+	if backend != "sqlite" || dsn != "/tmp/legacy/trace.db" {
+		t.Errorf("legacy path resolution = %q/%q, want sqlite /tmp/legacy/trace.db", backend, dsn)
 	}
-	if strings.Contains(got.Describe(), "secret") {
-		t.Errorf("Describe() leaked credentials")
+}
+
+// TestTraceBackendLiteralsMatchStore pins config's copy of the backend
+// literals to the store's constants. Config must not import the trace store
+// (it still imports permissions, so it is not a leaf), so Defaults.TraceStore
+// compares against the literals "sqlite"/"postgres"; this test is what keeps
+// the two equal. A test file may import tracestore: only non-test files are
+// held to the boundary rule. If either side changes without the other, a
+// configured backend would silently stop matching the store's.
+func TestTraceBackendLiteralsMatchStore(t *testing.T) {
+	if string(tracestore.BackendSQLite) != "sqlite" {
+		t.Fatalf("tracestore.BackendSQLite = %q, but Defaults.TraceStore compares against the literal %q; the literal in Defaults.TraceStore and these constants must change together",
+			tracestore.BackendSQLite, "sqlite")
+	}
+	if string(tracestore.BackendPostgres) != "postgres" {
+		t.Fatalf("tracestore.BackendPostgres = %q, but Defaults.TraceStore compares against the literal %q; the literal in Defaults.TraceStore and these constants must change together",
+			tracestore.BackendPostgres, "postgres")
 	}
 }

@@ -60,6 +60,7 @@ import (
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/providers"
 	"github.com/goatherdai/yaah/internal/tools"
+	"github.com/goatherdai/yaah/internal/tracestore"
 )
 
 // newStandaloneWorkflowRunner composes the workflow commands' dispatch runner
@@ -122,7 +123,8 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 	// yaah-1558.5): it performs the trace-dir mkdir/chmod (0700/0600) that
 	// raw tracestore.Open skips, and one store instance means one handle to
 	// close on every path.
-	traceCfg := cfg.Agent.Default.TraceStoreConfig()
+	backend, dsn := cfg.Agent.Default.TraceStore()
+	traceCfg := tracestore.ConfigFrom(backend, dsn)
 	traceStore, traceBus, goatherdMgr, terr := pipeline.InitGoatherdInfrastructure(traceCfg, 0)
 	if terr != nil {
 		if db != nil {

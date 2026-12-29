@@ -30,9 +30,10 @@ type Config struct {
 	// Open with an error naming the supported set.
 	Backend string
 	// DSN is the backend data source name: a file path (or ":memory:")
-	// for SQLite, a connection URL for PostgreSQL. Empty resolves to the
-	// default SQLite path for the SQLite backend (see
-	// config.Defaults.TraceStoreConfig) and is an error for PostgreSQL.
+	// for SQLite, a connection URL for PostgreSQL. An empty DSN is an
+	// error at Open for PostgreSQL. For SQLite, config.Defaults.TraceStore
+	// substitutes the default path before ConfigFrom is called; a Config
+	// built directly with an empty DSN stays empty here.
 	DSN string
 }
 
@@ -51,6 +52,23 @@ func NewConfig(backend, dsn string) (Config, error) {
 		return Config{}, fmt.Errorf("trace store backend %q needs a DSN (set agent.default.goatherd_trace.dsn)", BackendPostgres)
 	}
 	return cfg, nil
+}
+
+// ConfigFrom resolves a backend and DSN pair the way the configuration
+// describes them: both are trimmed, and an empty backend means SQLite. The
+// DSN is kept as trimmed — ConfigFrom supplies no default for it, because
+// the resolved default path belongs to config (config.Defaults.TraceStore,
+// which already substitutes it for SQLite); a second copy here would be a
+// rule that could drift. It does not validate the backend or the DSN — an
+// unknown backend or a PostgreSQL backend without a DSN still fails at Open,
+// naming the problem — so a caller can build a Config from raw config values
+// and branch on IsSQLite without re-validating (yaah-jft9).
+func ConfigFrom(backend, dsn string) Config {
+	backend = strings.TrimSpace(backend)
+	if backend == "" {
+		backend = BackendSQLite
+	}
+	return Config{Backend: backend, DSN: strings.TrimSpace(dsn)}
 }
 
 // IsSQLite reports whether the backend stores traces in a local file.

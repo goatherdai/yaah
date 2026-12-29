@@ -107,10 +107,12 @@ func formatNum(n int) string {
 
 func openGoatherdTraceStore() (*kerneltrace.SQLiteTraceStore, error) {
 	cfg, _ := config.Load()
-	traceCfg := (config.Defaults{}).TraceStoreConfig()
+	defaults := config.Defaults{}
 	if cfg != nil {
-		traceCfg = cfg.Agent.Default.TraceStoreConfig()
+		defaults = cfg.Agent.Default
 	}
+	backend, dsn := defaults.TraceStore()
+	traceCfg := tracestore.ConfigFrom(backend, dsn)
 	// A missing SQLite file means nothing has traced yet; a server backend
 	// always exists, so only the file backend gets the existence probe.
 	if traceCfg.IsSQLite() {

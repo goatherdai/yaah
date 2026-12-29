@@ -39,7 +39,7 @@ func TestConfigAgentConfigParity(t *testing.T) {
 		"Directives":            true, // → prompt assembly
 		"ReasoningProtect":      true, // → AgentConfig.ReasoningProtectTurns (renamed)
 		"GoatherdTracePath":     true, // → session-level goatherd init in wiring
-		"GoatherdTrace":         true, // → session-level goatherd init in wiring (backend+DSN for TraceStoreConfig)
+		"GoatherdTrace":         true, // → session-level goatherd init in wiring (backend+DSN for TraceStore)
 		"Janitor":               true, // → `yaah janitor` CLI config (settled-worktree age threshold), not an agent-loop knob
 		"Supervisor":            true, // → advisory rules engine in wiring (adoption plan B1)
 		"SupervisorHaltRoot":    true, // → scope_ops tool's root-halt gate in wiring

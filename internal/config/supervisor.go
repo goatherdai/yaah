@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	"github.com/goatherdai/yaah/internal/tracestore"
 )
 
 // SupervisorConfig configures the supervision rules engine
@@ -454,24 +452,26 @@ func (d Defaults) TracePath() string {
 	return filepath.Join(HomeDir(), "trace.db")
 }
 
-// TraceStoreConfig resolves where traces live — backend and DSN — into the
-// seam the tracestore package opens. Resolution order, per field: the
-// goatherd_trace stanza wins; the deprecated flat goatherd_trace_path
-// remains the SQLite DSN when the stanza carries none; the SQLite default
-// is the yaah-home trace file. The backend is normalized (empty is the
-// SQLite default) so callers can branch on IsSQLite without re-validating.
-// A PostgreSQL backend without a DSN surfaces as an error at Open, not as
-// a silently wrong default.
-func (d Defaults) TraceStoreConfig() tracestore.Config {
-	backend := strings.TrimSpace(d.GoatherdTrace.Backend)
+// TraceStore returns where traces live as the resolved backend and DSN,
+// without shaping them for the store: config must not import the trace store
+// (config still imports permissions, so it is not a leaf). Callers build the
+// store value with tracestore.ConfigFrom(backend, dsn) — the default yaah-home
+// trace file is already the returned DSN for SQLite. Resolution order, per
+// field: the goatherd_trace stanza wins; the deprecated flat
+// goatherd_trace_path remains the DSN for the SQLite backend when the stanza
+// carries none; the default is the SQLite backend on the yaah-home trace
+// file. The backend is normalized (empty means SQLite) and the DSN falls back
+// to the default path only for SQLite, exactly as before (yaah-jft9).
+func (d Defaults) TraceStore() (backend, dsn string) {
+	backend = strings.TrimSpace(d.GoatherdTrace.Backend)
 	if backend == "" {
-		backend = tracestore.BackendSQLite
+		backend = "sqlite"
 	}
-	dsn := strings.TrimSpace(d.GoatherdTrace.DSN)
-	if dsn == "" && backend == tracestore.BackendSQLite {
+	dsn = strings.TrimSpace(d.GoatherdTrace.DSN)
+	if dsn == "" && backend == "sqlite" {
 		dsn = d.TracePath()
 	}
-	return tracestore.Config{Backend: backend, DSN: dsn}
+	return backend, dsn
 }
 
 // HaltRootEnabled resolves the root-halt opt-in. The stanza's explicit

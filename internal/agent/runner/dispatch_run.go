@@ -21,6 +21,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/permissions"
 	"github.com/goatherdai/yaah/internal/tools"
+	"github.com/goatherdai/yaah/internal/tracestore"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -252,7 +253,9 @@ func (d *dispatchRun) classifyResult(ctx context.Context, halted bool, result st
 	// integral, so the store config always resolves; only the profile
 	// lookup decides whether there is anything to append.
 	if runErr != nil {
-		if profile := subagentTraceProfile(ctx, d.opts.defaults.TraceStoreConfig(), d.subTraceID); profile != "" {
+		backend, dsn := d.opts.defaults.TraceStore()
+		traceCfg := tracestore.ConfigFrom(backend, dsn)
+		if profile := subagentTraceProfile(ctx, traceCfg, d.subTraceID); profile != "" {
 			runErr = fmt.Errorf("%w\n\nSubagent trace:\n%s", runErr, profile)
 		}
 	}
