@@ -3,6 +3,8 @@ package yaah
 import (
 	"os"
 	"path/filepath"
+
+	"github.com/goatherdai/yaah/internal/yaahhome"
 )
 
 // planSearchPaths returns the directories to scan for plans, in order.
@@ -21,11 +23,14 @@ func planSearchPaths() []string {
 	// 2. User-level cross-tool — the REAL home dir, not config.HomeDir()
 	// (which is ~/.yaah). Plans live at ~/.agents/plans per the
 	// cross-tool convention, mirroring skillSearchPaths (review B5).
-	userHome, _ := os.UserHomeDir()
-	userDir := filepath.Join(userHome, ".agents", "plans")
+	userHome, err := yaahhome.UserDir()
 
 	var dirs []string
 	dirs = append(dirs, projectDirs...)
-	dirs = append(dirs, userDir)
+	// An unresolvable real home skips this optional tier rather than
+	// searching a relative path in the working directory.
+	if err == nil {
+		dirs = append(dirs, filepath.Join(userHome, ".agents", "plans"))
+	}
 	return dirs
 }

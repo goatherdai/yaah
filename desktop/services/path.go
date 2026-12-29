@@ -1,9 +1,10 @@
 package services
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/goatherdai/yaah/internal/yaahhome"
 )
 
 // ExpandHome trims surrounding whitespace and expands a leading "~" or "~/"
@@ -13,7 +14,7 @@ func ExpandHome(raw string) (string, error) {
 	if p == "" || (p != "~" && !strings.HasPrefix(p, "~/") && !strings.HasPrefix(p, `~\`)) {
 		return p, nil
 	}
-	home, err := os.UserHomeDir()
+	home, err := yaahhome.UserDir()
 	if err != nil {
 		return "", err
 	}

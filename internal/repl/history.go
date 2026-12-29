@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/goatherdai/yaah/internal/yaahhome"
 )
 
 // maxHistoryBytes is the soft cap for the history file. When exceeded,
@@ -19,13 +21,9 @@ var maxHistoryBytes = 10 * 1024 * 1024
 
 // historyPath returns the path to the history file under YAAH_HOME.
 func historyPath() (string, error) {
-	home := os.Getenv("YAAH_HOME")
-	if home == "" {
-		userHome, err := os.UserHomeDir()
-		if err != nil {
-			return "", fmt.Errorf("cannot determine home directory: %w", err)
-		}
-		home = filepath.Join(userHome, ".yaah")
+	home, err := yaahhome.Dir()
+	if err != nil {
+		return "", err
 	}
 	return filepath.Join(home, "history"), nil
 }

@@ -62,6 +62,7 @@ import (
 	"github.com/goatherdai/yaah/internal/types"
 	"github.com/goatherdai/yaah/internal/wake"
 	"github.com/goatherdai/yaah/internal/worldinfo"
+	"github.com/goatherdai/yaah/internal/yaahhome"
 )
 
 // sessionConfig is what loadConfig produces: the validated configuration, the
@@ -205,8 +206,12 @@ func buildWorkspace(cfg *config.Config, opts SessionOptions) (*workspaceStage, e
 	// the role and apply_out tools can hold the same policy the path
 	// validator uses. Both the session cwd and an explicit --workspace root
 	// are protected; a session started in $HOME still cannot downgrade the
-	// global rules, which are ordered first.
-	userHome, _ := os.UserHomeDir()
+	// global rules, which are ordered first. The guard protects those $HOME
+	// rules, so silently protecting "" would leave them unprotected.
+	userHome, err := yaahhome.UserDir()
+	if err != nil {
+		return st, fmt.Errorf("resolve the user home for the harness guard: %w", err)
+	}
 	st.harness = tools.NewHarnessPaths(userHome, config.HomeDir(), st.cwd, opts.WorkspaceRoot)
 
 	return st, nil

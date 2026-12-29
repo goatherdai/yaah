@@ -1,9 +1,10 @@
 package services
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/goatherdai/yaah/internal/yaahhome"
 )
 
 type TraceRecord struct {
@@ -17,14 +18,11 @@ type TraceRecord struct {
 // DefaultTraceDBPath resolves yaah's trace store: $YAAH_HOME/trace.db when
 // set, otherwise ~/.yaah/trace.db.
 func DefaultTraceDBPath() (string, error) {
-	if home := os.Getenv("YAAH_HOME"); home != "" {
-		return filepath.Join(home, "trace.db"), nil
-	}
-	home, err := os.UserHomeDir()
+	home, err := yaahhome.Dir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".yaah", "trace.db"), nil
+	return filepath.Join(home, "trace.db"), nil
 }
 
 // ListTraceRecords reads recent trace records from trace.db read-only. A

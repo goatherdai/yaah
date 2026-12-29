@@ -7,9 +7,9 @@
 package config
 
 import (
-	"fmt"
-	"os"
 	"path/filepath"
+
+	"github.com/goatherdai/yaah/internal/yaahhome"
 )
 
 // ConfigPath returns the path to the yaah config file.
@@ -18,14 +18,9 @@ import (
 //  1. $YAAH_HOME/config.yaml (if YAAH_HOME is set and non-empty)
 //  2. $HOME/.yaah/config.yaml (default)
 func ConfigPath() (string, error) {
-	if home := os.Getenv("YAAH_HOME"); home != "" {
-		return filepath.Join(home, "config.yaml"), nil
-	}
-
-	userHome, err := os.UserHomeDir()
+	dir, err := yaahhome.Dir()
 	if err != nil {
-		return "", fmt.Errorf("cannot determine home directory: %w", err)
+		return "", err
 	}
-
-	return filepath.Join(userHome, ".yaah", "config.yaml"), nil
+	return filepath.Join(dir, "config.yaml"), nil
 }

@@ -14,6 +14,7 @@ import (
 	"unsafe"
 
 	"github.com/ebitengine/purego"
+	"github.com/goatherdai/yaah/internal/yaahhome"
 	"github.com/hybridgroup/yzma/pkg/llama"
 )
 
@@ -187,17 +188,13 @@ var llamaLogFile *os.File
 // original source) is dropped; WARN/ERROR append to ~/.yaah/llama.log so
 // field failures (a GGML_ASSERT abort among them) stay diagnosable.
 func llamaLogHook() {
-	// The same home resolution the rest of the package uses (YAAH_HOME
-	// for sandboxed/relocated homes), with the directory created — an
-	// ENOENT on ~/.yaah would otherwise silently drop every diagnostic.
-	home := os.Getenv("YAAH_HOME")
-	if home == "" {
-		userHome, uerr := os.UserHomeDir()
-		if uerr != nil {
-			llama.LogSet(llama.LogSilent())
-			return
-		}
-		home = filepath.Join(userHome, ".yaah")
+	// Resolve through the shared home owner (YAAH_HOME for
+	// sandboxed/relocated homes), with the directory created — an ENOENT
+	// on ~/.yaah would otherwise silently drop every diagnostic.
+	home, err := yaahhome.Dir()
+	if err != nil {
+		llama.LogSet(llama.LogSilent())
+		return
 	}
 	if err := os.MkdirAll(home, 0o755); err != nil {
 		llama.LogSet(llama.LogSilent())

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/goatherdai/yaah/internal/yaahhome"
 	_ "modernc.org/sqlite"
 )
 
@@ -35,14 +36,11 @@ type StoredMessage struct {
 // DefaultStateDBPath resolves yaah's session store: $YAAH_HOME/state.db when
 // set, otherwise ~/.yaah/state.db.
 func DefaultStateDBPath() (string, error) {
-	if home := os.Getenv("YAAH_HOME"); home != "" {
-		return filepath.Join(home, "state.db"), nil
-	}
-	home, err := os.UserHomeDir()
+	home, err := yaahhome.Dir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".yaah", "state.db"), nil
+	return filepath.Join(home, "state.db"), nil
 }
 
 func openStateDBReadOnly(path string) (*sql.DB, error) {

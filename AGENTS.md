@@ -123,7 +123,8 @@ yaah/
 │   ├── workflow/                # typed workflow documents (dir only, no package)
 │   │   ├── ir/                  #   resolved immutable workflow graph
 │   │   └── spec/                #   typed v1 spec, canonical JSON + spec hash
-│   └── worldinfo/               # resolved dispatch-world reporting
+│   ├── worldinfo/               # resolved dispatch-world reporting
+│   └── yaahhome/                # home resolution (yaah + user home), stdlib-only leaf
 ├── docs/                        # user and developer docs; see docs/architecture.md
 │                                # and docs/configuration.md for the entry points
 ├── bench/                       # benchmark harnesses

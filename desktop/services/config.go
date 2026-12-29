@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/goatherdai/yaah/internal/yaahhome"
 	"gopkg.in/yaml.v3"
 )
 
@@ -37,14 +38,11 @@ type yaahConfigFile struct {
 // YaahConfigPath resolves the yaah config file: $YAAH_HOME/config.yaml when
 // set, otherwise ~/.yaah/config.yaml.
 func YaahConfigPath() (string, error) {
-	if home := os.Getenv("YAAH_HOME"); home != "" {
-		return filepath.Join(home, "config.yaml"), nil
-	}
-	home, err := os.UserHomeDir()
+	home, err := yaahhome.Dir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".yaah", "config.yaml"), nil
+	return filepath.Join(home, "config.yaml"), nil
 }
 
 func loadYaahConfig(path string) (yaahConfigFile, error) {

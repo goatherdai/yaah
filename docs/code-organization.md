@@ -89,7 +89,8 @@ yaah/
 │   ├── update/                 # release checking and self-update
 │   ├── wake/                   # wait_for/watch predicate engine + armed watches
 │   ├── workflow/               # declarative workflow DSL: spec, validate, run
-│   └── worldinfo/              # resolved dispatch-world reporting
+│   ├── worldinfo/              # resolved dispatch-world reporting
+│   └── yaahhome/               # home-directory resolution
 │
 ├── docs/                       # user and developer documentation
 ├── bench/                      # benchmark harnesses

@@ -14,12 +14,13 @@ package memory
 import (
 	"database/sql"
 	"fmt"
-	"github.com/goatherdai/yaah/internal/textclip"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 
+	"github.com/goatherdai/yaah/internal/textclip"
+	"github.com/goatherdai/yaah/internal/yaahhome"
 	_ "modernc.org/sqlite"
 )
 
@@ -345,16 +346,19 @@ func sqliteDSN(path string) string {
 }
 
 // DefaultPath returns the default database path (~/.yaah/state.db).
-func DefaultPath() string {
-	home := os.Getenv("YAAH_HOME")
-	if home == "" {
-		userHome, _ := os.UserHomeDir()
-		home = filepath.Join(userHome, ".yaah")
+func DefaultPath() (string, error) {
+	home, err := yaahhome.Dir()
+	if err != nil {
+		return "", err
 	}
-	return filepath.Join(home, "state.db")
+	return filepath.Join(home, "state.db"), nil
 }
 
 // OpenDefault opens the database at the default path.
 func OpenDefault() (*DB, error) {
-	return Open(DefaultPath())
+	path, err := DefaultPath()
+	if err != nil {
+		return nil, err
+	}
+	return Open(path)
 }
