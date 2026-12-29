@@ -1,17 +1,10 @@
 package config
 
-import (
-	"os"
-	"path/filepath"
-)
+import "github.com/goatherdai/yaah/internal/yaahhome"
 
-// HomeDir returns the yaah home directory. Resolution order:
-//  1. $YAAH_HOME (if set)
-//  2. $HOME/.yaah (default)
+// HomeDir returns the yaah home directory ($YAAH_HOME or ~/.yaah), or ""
+// when the home cannot be resolved. Callers that write state should use
+// yaahhome.Dir and handle the error instead of accepting an empty home.
 func HomeDir() string {
-	if h := os.Getenv("YAAH_HOME"); h != "" {
-		return h
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".yaah")
+	return yaahhome.DirOrEmpty()
 }

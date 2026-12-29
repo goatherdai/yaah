@@ -1,11 +1,11 @@
 package runner
 
 import (
-	"os"
 	"path/filepath"
 
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/yaahhome"
 )
 
 // RoleDescriptionsFor maps each role name to a one-line description (or
@@ -57,7 +57,11 @@ func RoleSearchPaths(cwd string) []string {
 			break
 		}
 	}
-	userHome, _ := os.UserHomeDir()
-	dirs = append(dirs, filepath.Join(userHome, ".agents", "roles"))
+	// The user tier is optional: an unresolvable real home skips it rather
+	// than adding a roles path relative to the working directory.
+	userHome, err := yaahhome.UserDir()
+	if err == nil {
+		dirs = append(dirs, filepath.Join(userHome, ".agents", "roles"))
+	}
 	return dirs
 }

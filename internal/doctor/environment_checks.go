@@ -10,6 +10,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/update"
+	"github.com/goatherdai/yaah/internal/yaahhome"
 )
 
 // CheckPipeline reports the active middleware pipeline. The set is read
@@ -57,13 +58,9 @@ func CheckOTel(cfg *config.Config, cfgErr error) Check {
 
 // CheckHomeWritable checks if the home directory is writable.
 func CheckHomeWritable() Check {
-	home := os.Getenv("YAAH_HOME")
-	if home == "" {
-		userHome, err := os.UserHomeDir()
-		if err != nil {
-			return Check{Label: "Home directory", Status: "FAIL", Detail: err.Error()}
-		}
-		home = filepath.Join(userHome, ".yaah")
+	home, err := yaahhome.Dir()
+	if err != nil {
+		return Check{Label: "Home directory", Status: "FAIL", Detail: err.Error()}
 	}
 
 	if err := os.MkdirAll(home, 0o755); err != nil {

@@ -24,6 +24,8 @@ import (
 //     storage never reaches up into telemetry — embed-failure counts cross
 //     through the memory-owned EmbedFailureRecorder port the composition
 //     root binds.
+//   - internal/yaahhome must not import any internal package: it is the
+//     stdlib-only owner of home-directory resolution.
 //
 // internal/agent/runner is deliberately exempt: it is the composition layer
 // that actually constructs the concrete built-in tools. Test files are exempt
@@ -40,6 +42,7 @@ func TestNoInternalToolsBackEdges(t *testing.T) {
 		{"../../internal/agent/pipeline/*.go", prefix + "tools", "the pipeline must not import the tool surface"},
 		{"../../internal/observability/*.go", prefix + "providers", "observability is a leaf tracing layer and must not depend on the provider clients; stream wire shapes come from internal/types"},
 		{"../../internal/memory/*.go", prefix + "observability", "storage must not reach up into telemetry; embed-failure counts go through the memory-owned EmbedFailureRecorder port"},
+		{"../../internal/yaahhome/*.go", prefix[:len(prefix)-1], "yaahhome is the stdlib-only owner of home resolution and must not import any internal package"},
 	}
 	for _, tc := range cases {
 		files, err := filepath.Glob(tc.glob)

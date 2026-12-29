@@ -103,7 +103,11 @@ func loadLegacyParents(slice kerneltrace.Slice) (map[string]string, error) {
 	if len(owners) == 0 {
 		return nil, nil
 	}
-	return memory.TraceOwnerParentsReadOnly(memory.DefaultPath(), owners)
+	path, err := memory.DefaultPath()
+	if err != nil {
+		return nil, err
+	}
+	return memory.TraceOwnerParentsReadOnly(path, owners)
 }
 
 func aggregateConflicts(slice kerneltrace.Slice, session string, legacyParents map[string]string) conflictAggregate {

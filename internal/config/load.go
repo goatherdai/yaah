@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/permissions"
+	"github.com/goatherdai/yaah/internal/yaahhome"
 	"gopkg.in/yaml.v3"
 )
 
@@ -974,14 +975,14 @@ func ResolveEditor(cfg *Config) string {
 
 func expandHomeDir(path string) string {
 	if strings.HasPrefix(path, "~/") {
-		home, err := os.UserHomeDir()
+		home, err := yaahhome.UserDir()
 		if err != nil || home == "" {
 			return path
 		}
 		return filepath.Join(home, path[2:])
 	}
 	if strings.HasPrefix(path, "$HOME/") {
-		home, err := os.UserHomeDir()
+		home, err := yaahhome.UserDir()
 		if err != nil || home == "" {
 			return path
 		}

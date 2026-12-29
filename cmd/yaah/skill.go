@@ -9,6 +9,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/skills"
+	"github.com/goatherdai/yaah/internal/yaahhome"
 	"github.com/spf13/cobra"
 )
 
@@ -161,14 +162,16 @@ func skillSearchPathsFor(cwd string) []string {
 	yaahDir := filepath.Join(home, "skills")
 
 	// 3. User-level cross-tool (uses real home, not ~/.yaah/)
-	userHome, _ := os.UserHomeDir()
-	userDir := filepath.Join(userHome, ".agents", "skills")
+	userHome, err := yaahhome.UserDir()
 
-	// Order: project → yaah → user (first wins)
+	// Order: project → yaah → user (first wins). An unresolvable real home
+	// skips the optional user tier rather than searching a relative path.
 	var dirs []string
 	dirs = append(dirs, projectDirs...)
 	dirs = append(dirs, yaahDir)
-	dirs = append(dirs, userDir)
+	if err == nil {
+		dirs = append(dirs, filepath.Join(userHome, ".agents", "skills"))
+	}
 	return dirs
 }
 
