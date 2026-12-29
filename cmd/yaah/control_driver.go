@@ -86,7 +86,7 @@ func installControlBridges(sess *agentSession, surface control.Surface) {
 	sess.mu.Unlock()
 	if reg := sess.ToolReg(); reg != nil {
 		if qt, ok := reg.Get("question").(*tools.QuestionTool); ok {
-			qt.Handler = func(ctx context.Context, entries []tools.QuestionEntry) []string {
+			qt.Handler = func(ctx context.Context, entries []toolcontract.QuestionEntry) []string {
 				return control.AskQuestions(ctx, surface, entries)
 			}
 		}

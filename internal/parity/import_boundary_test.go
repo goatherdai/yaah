@@ -23,7 +23,9 @@ import (
 //   - internal/memory must not import internal/observability (audit P7f):
 //     storage never reaches up into telemetry — embed-failure counts cross
 //     through the memory-owned EmbedFailureRecorder port the composition
-//     root binds.
+//     root binds;
+//   - the control plane must not import internal/tools either: the question
+//     input shape lives in internal/toolcontract (yaah-jft9).
 //   - internal/yaahhome must not import any internal package: it is the
 //     stdlib-only owner of home-directory resolution.
 //
@@ -43,6 +45,7 @@ func TestNoInternalToolsBackEdges(t *testing.T) {
 		{"../../internal/observability/*.go", prefix + "providers", "observability is a leaf tracing layer and must not depend on the provider clients; stream wire shapes come from internal/types"},
 		{"../../internal/memory/*.go", prefix + "observability", "storage must not reach up into telemetry; embed-failure counts go through the memory-owned EmbedFailureRecorder port"},
 		{"../../internal/yaahhome/*.go", prefix[:len(prefix)-1], "yaahhome is the stdlib-only owner of home resolution and must not import any internal package"},
+		{"../../internal/control/*.go", prefix + "tools", "the control plane must not import the tool surface; the question input shape lives in internal/toolcontract"},
 	}
 	for _, tc := range cases {
 		files, err := filepath.Glob(tc.glob)

@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/tools"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 )
 
 // NewQuestion maps one question-tool entry onto the control-plane message a
 // surface renders, wiring the channel the answer is returned on and the
 // signal that the asker has stopped waiting (yaah-i8a8).
-func NewQuestion(e tools.QuestionEntry, ch chan<- string, done <-chan struct{}) *Question {
+func NewQuestion(e toolcontract.QuestionEntry, ch chan<- string, done <-chan struct{}) *Question {
 	opts := make([]Option, len(e.Options))
 	for i, o := range e.Options {
 		opts[i] = Option{Label: o.Label, Description: o.Description}
@@ -49,7 +49,7 @@ const NoAnswerNote = " — no user answer"
 // none. Answering beats blocking the turn on a surface that is gone. The
 // answer is marked as a default so the model can pause and re-confirm
 // instead of acting on a guess as if it were a decision (yaah-i8a8).
-func FirstOptionAnswer(e tools.QuestionEntry) string {
+func FirstOptionAnswer(e toolcontract.QuestionEntry) string {
 	if len(e.Options) > 0 {
 		return FormatAnswer(e.Header, e.Options[0].Label) + UnansweredNote
 	}
@@ -59,16 +59,16 @@ func FirstOptionAnswer(e tools.QuestionEntry) string {
 // AskFunc answers one question-tool entry. answered is false when the surface
 // could not put the entry to the user at all, which is when the caller's
 // fallback supplies the answer instead.
-type AskFunc func(e tools.QuestionEntry) (answer string, answered bool)
+type AskFunc func(e toolcontract.QuestionEntry) (answer string, answered bool)
 
 // AskEach drives one question-tool call for any surface: every entry goes to
 // askEntry, a decision is rendered with FormatAnswer, and an entry that could
 // not be presented gets fallback's answer. It always returns one answer per
 // entry, so a shorter result can only come from a caller whose input ended.
 func AskEach(
-	entries []tools.QuestionEntry,
+	entries []toolcontract.QuestionEntry,
 	askEntry AskFunc,
-	fallback func(tools.QuestionEntry) string,
+	fallback func(toolcontract.QuestionEntry) string,
 ) []string {
 	answers := make([]string, 0, len(entries))
 	for _, e := range entries {
@@ -87,14 +87,14 @@ func AskEach(
 // waited for under the shared timeout policy. An entry the surface cannot
 // present, one the user does not answer in time, and one whose run is abandoned
 // mid-ask fall back to the first option instead of blocking the turn.
-func AskQuestions(ctx context.Context, s Surface, entries []tools.QuestionEntry) []string {
-	return AskEach(entries, func(e tools.QuestionEntry) (string, bool) {
+func AskQuestions(ctx context.Context, s Surface, entries []toolcontract.QuestionEntry) []string {
+	return AskEach(entries, func(e toolcontract.QuestionEntry) (string, bool) {
 		return askSurface(ctx, s, e)
 	}, FirstOptionAnswer)
 }
 
 // askSurface offers one entry to the surface and waits for its answer.
-func askSurface(ctx context.Context, s Surface, e tools.QuestionEntry) (string, bool) {
+func askSurface(ctx context.Context, s Surface, e toolcontract.QuestionEntry) (string, bool) {
 	return askSurfaceWithin(ctx, s, e, AnswerTimeout)
 }
 
@@ -103,7 +103,7 @@ func askSurface(ctx context.Context, s Surface, e tools.QuestionEntry) (string, 
 // Done is closed on every exit path — answered, timed out, cancelled, or
 // undeliverable — so the surface can dismiss the prompt it was shown
 // (yaah-i8a8).
-func askSurfaceWithin(ctx context.Context, s Surface, e tools.QuestionEntry, timeout time.Duration) (string, bool) {
+func askSurfaceWithin(ctx context.Context, s Surface, e toolcontract.QuestionEntry, timeout time.Duration) (string, bool) {
 	ch := make(chan string, 1)
 	done := make(chan struct{})
 	gone, ok := s.Send(NewQuestion(e, ch, done))

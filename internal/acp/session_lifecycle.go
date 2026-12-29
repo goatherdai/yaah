@@ -19,6 +19,7 @@ import (
 	"github.com/goatherdai/yaah/internal/cwdpath"
 	"github.com/goatherdai/yaah/internal/joinwait"
 	"github.com/goatherdai/yaah/internal/jsonrpc"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
 	"github.com/goatherdai/yaah/internal/wake"
@@ -1249,8 +1250,8 @@ func (s *Server) installQuestionHandler(st *sessionState) {
 	// fallback are shared with the TUI and web surfaces (control.AskEach); ACP
 	// supplies only what is protocol-specific: the elicitation round-trip and
 	// the headless fallback.
-	qt.Handler = func(ctx context.Context, entries []tools.QuestionEntry) []string {
-		return control.AskEach(entries, func(e tools.QuestionEntry) (string, bool) {
+	qt.Handler = func(ctx context.Context, entries []toolcontract.QuestionEntry) []string {
+		return control.AskEach(entries, func(e toolcontract.QuestionEntry) (string, bool) {
 			answer, asked, accepted := s.elicitAnswer(ctx, st, e)
 			switch {
 			case asked && accepted:
@@ -1262,7 +1263,7 @@ func (s *Server) installQuestionHandler(st *sessionState) {
 				return "", true
 			}
 			return "", false
-		}, func(e tools.QuestionEntry) string {
+		}, func(e toolcontract.QuestionEntry) string {
 			// Un-available path: legacy fallback — status prose and
 			// answering per AutoAnswerQuestions (headless/no-capability).
 			msg := fmt.Sprintf("❓ %s\n\n%s\n\n", e.Header, e.Question)
