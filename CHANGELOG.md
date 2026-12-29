@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.295.3](https://github.com/goatherdai/yaah/compare/v0.295.2...v0.295.3) (2026-12-29)
+
+
+### Code Refactoring
+
+* cut observability→providers and memory→observability; capability-gate cache_control (yaah-999) ([#1156](https://github.com/goatherdai/yaah/issues/1156)) ([1dabe93](https://github.com/goatherdai/yaah/commit/1dabe9300c524c67c6177a53a72342b5ac293a28))
+
 ## [0.295.2](https://github.com/goatherdai/yaah/compare/v0.295.1...v0.295.2) (2026-12-28)
 
 
