@@ -16,7 +16,14 @@ import (
 //
 //   - internal/tools must not import internal/agent (Stage 2);
 //   - the loop and its middleware pipeline must not import internal/tools
-//     (Stage 3).
+//     (Stage 3);
+//   - internal/observability must not import internal/providers (audit P7f):
+//     telemetry is a leaf, and the stream wire shape it names lives in
+//     internal/types;
+//   - internal/memory must not import internal/observability (audit P7f):
+//     storage never reaches up into telemetry — embed-failure counts cross
+//     through the memory-owned EmbedFailureRecorder port the composition
+//     root binds.
 //
 // internal/agent/runner is deliberately exempt: it is the composition layer
 // that actually constructs the concrete built-in tools. Test files are exempt
@@ -31,6 +38,8 @@ func TestNoInternalToolsBackEdges(t *testing.T) {
 		{"../../internal/tools/*.go", prefix + "agent", "tools must not import the agent family"},
 		{"../../internal/agent/*.go", prefix + "tools", "the loop must not import the tool surface"},
 		{"../../internal/agent/pipeline/*.go", prefix + "tools", "the pipeline must not import the tool surface"},
+		{"../../internal/observability/*.go", prefix + "providers", "observability is a leaf tracing layer and must not depend on the provider clients; stream wire shapes come from internal/types"},
+		{"../../internal/memory/*.go", prefix + "observability", "storage must not reach up into telemetry; embed-failure counts go through the memory-owned EmbedFailureRecorder port"},
 	}
 	for _, tc := range cases {
 		files, err := filepath.Glob(tc.glob)

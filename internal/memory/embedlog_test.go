@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"log/slog"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -131,13 +132,54 @@ func TestDB_RecordEmbedFailure_NoMetricsNoPanic(t *testing.T) {
 	logs := captureWarnLogs(t)
 	db := openTestDB(t)
 
-	// Metrics are not initialised in unit tests — the recorder must be a
-	// guarded no-op and the warning must still surface.
+	// No recorder is wired in unit tests — the port must be nil-safe and the
+	// warning must still surface.
 	db.recordEmbedFailure("embed_memory", errors.New("server down"))
 
 	out := logs.String()
 	if !strings.Contains(out, "embedding failed") || !strings.Contains(out, "embed_memory") {
 		t.Errorf("warning not surfaced: %q", out)
+	}
+}
+
+// countingEmbedFailures is a fake EmbedFailureRecorder: it holds the ops the
+// store reported so a test can assert the port without telemetry, which
+// internal/memory must not import.
+type countingEmbedFailures struct {
+	mu  sync.Mutex
+	ops []string
+}
+
+func (c *countingEmbedFailures) RecordEmbedFailure(op string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ops = append(c.ops, op)
+}
+
+func (c *countingEmbedFailures) snapshot() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]string(nil), c.ops...)
+}
+
+// TestDB_RecordEmbedFailure_RecorderPort pins the consumer-side port: a wired
+// recorder sees every failure with its op name, and the warning is still
+// emitted alongside — the counter counts unconditionally, the log is
+// rate-limited.
+func TestDB_RecordEmbedFailure_RecorderPort(t *testing.T) {
+	logs := captureWarnLogs(t)
+	db := openTestDB(t)
+
+	rec := &countingEmbedFailures{}
+	db.SetEmbedFailureRecorder(rec)
+	db.recordEmbedFailure("search_memory_vector", errors.New("server down"))
+	db.recordEmbedFailure("embed_message", errors.New("server down"))
+
+	if got, want := rec.snapshot(), []string{"search_memory_vector", "embed_message"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("recorded ops = %v, want %v", got, want)
+	}
+	if !strings.Contains(logs.String(), "embedding failed") {
+		t.Errorf("warning not surfaced alongside the count: %q", logs.String())
 	}
 }
 

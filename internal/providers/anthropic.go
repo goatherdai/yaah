@@ -279,6 +279,15 @@ func (c *AnthropicClient) CredentialKey() string {
 	return inflightKey(c.baseURL, c.apiKey)
 }
 
+// SupportsCacheControl reports the Messages API client as opted in by
+// construction: anthropicTextBlock stamps cache_control on every message the
+// pipeline marks, with no opt-in flag to consult — cache_control is native to
+// this wire format, so there is no strict OpenAI-compatible endpoint for it to
+// break.
+func (c *AnthropicClient) SupportsCacheControl() bool {
+	return true
+}
+
 // anthropicRequestTimeout maps yaah's HTTP timeout to an explicit SDK
 // request timeout. A non-positive configured timeout means "no timeout";
 // the SDK treats an unset (zero) RequestTimeout as "apply the default

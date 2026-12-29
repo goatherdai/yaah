@@ -12,6 +12,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/memory"
+	"github.com/goatherdai/yaah/internal/observability"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/spf13/cobra"
 )
@@ -251,6 +252,29 @@ func attachEmbedder(db *memory.DB, cfg *config.Config) bool {
 	return true
 }
 
+// otelEmbedFailureRecorder binds memory's EmbedFailureRecorder port to the OTel
+// counter. The adapter lives here in the composition root because this is the
+// one layer allowed to import both storage and telemetry — internal/memory
+// must not name internal/observability.
+type otelEmbedFailureRecorder struct{}
+
+// RecordEmbedFailure increments yaah.memory.embed_failures for op. Until
+// observability.Setup runs the counter is uninitialised and the call is a
+// no-op, exactly as the direct call this port replaced behaved.
+func (otelEmbedFailureRecorder) RecordEmbedFailure(op string) {
+	observability.RecordMemoryEmbedFailure(context.Background(), op)
+}
+
+// attachEmbedFailureRecorder points db's embed-failure port at the telemetry
+// counter. Binding happens once, at wiring time; a nil db (the store failed to
+// open) has no port to bind and is left alone.
+func attachEmbedFailureRecorder(db *memory.DB) {
+	if db == nil {
+		return
+	}
+	db.SetEmbedFailureRecorder(otelEmbedFailureRecorder{})
+}
+
 // embedProbeSyncWait bounds how long startup waits on the startup probe
 // before letting the session continue. A probe still pending after this
 // long is finished in the background: a cold embedder (a GGUF model or an
@@ -362,7 +386,11 @@ func probeFailureLabel(e memory.Embedder, err error) string {
 }
 
 // initDBEmbedder loads config and attaches the embedder for CLI commands.
+// The embed-failure recorder is bound here too, not at the open: a store
+// counts failures only once it has an embedder, and this is the one seam
+// every CLI embedder attachment goes through (yaah-999).
 func initDBEmbedder(db *memory.DB) {
+	attachEmbedFailureRecorder(db)
 	cfg, err := config.Load()
 	if err != nil {
 		return

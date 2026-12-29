@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/observability"
 	"github.com/goatherdai/yaah/internal/providers"
 )
 
@@ -121,16 +122,37 @@ func TestIsCopilotEndpoint(t *testing.T) {
 }
 
 // TestCacheControlOptedIn pins the opt-in gate behind the prompt_caching
-// warning (review 616).
+// warning (review 616, audit P7f): the gate is a default-deny capability
+// interface, so a provider that does not implement it — the stubs above all —
+// is NOT opted in and the warning fires, instead of a caching-enabled config
+// silently caching nothing on a provider that never sends cache_control.
 func TestCacheControlOptedIn(t *testing.T) {
-	if !cacheControlOptedIn(&providers.NoProviderStub{}) {
-		t.Error("non-OpenAI providers do not gate cache_control behind opt-in")
+	if cacheControlOptedIn(&providers.NoProviderStub{}) {
+		t.Error("the unusable-provider stub must report not opted in")
+	}
+	if cacheControlOptedIn(&providers.OAuthErrorStub{}) {
+		t.Error("the OAuth stub must report not opted in")
 	}
 	if cacheControlOptedIn(&providers.OpenAIClient{}) {
 		t.Error("OpenAI client without opt-in must not send cache_control")
 	}
-	if !cacheControlOptedIn(&providers.OpenAIClient{SupportsCacheControl: true}) {
+	if !cacheControlOptedIn(&providers.OpenAIClient{CacheControlOptIn: true}) {
 		t.Error("OpenAI client with opt-in must send cache_control")
+	}
+	if !cacheControlOptedIn(&providers.AnthropicClient{}) {
+		t.Error("the Messages API client honours cache_control by construction, so it is opted in")
+	}
+	// The OTel wrapper is what a traced session holds, so it has to forward
+	// the inner provider's answer in both directions — a forwarding bug here
+	// would flip the prompt_caching warning on or off for every traced run.
+	// The negative case needs a real streaming provider that simply lacks the
+	// opt-in: the Send-only stubs cannot be wrapped at all, so they would not
+	// exercise the forwarding path.
+	if !cacheControlOptedIn(&observability.InstrumentedProvider{Inner: &providers.OpenAIClient{CacheControlOptIn: true}}) {
+		t.Error("the OTel wrapper must forward an inner opt-in")
+	}
+	if cacheControlOptedIn(&observability.InstrumentedProvider{Inner: &providers.OpenAIClient{}}) {
+		t.Error("the OTel wrapper must not invent an opt-in the inner provider does not have")
 	}
 }
 

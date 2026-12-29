@@ -42,13 +42,16 @@ type OpenAIClient struct {
 	// applies (the historical behaviour for OpenAI-compatible endpoints).
 	DefaultMaxTokens int
 
-	// SupportsCacheControl lets this client emit Anthropic-style
+	// CacheControlOptIn lets this client emit Anthropic-style
 	// cache_control breakpoints on outbound messages. cache_control is not
 	// part of the OpenAI Chat wire format: strict compatible endpoints
 	// (Mistral, ZAI/GLM) answer 422 extra_forbidden when it appears, so the
 	// capability is opt-in per provider (config `supports_cache_control`)
-	// rather than implied by agents.default.prompt_caching.
-	SupportsCacheControl bool
+	// rather than implied by agents.default.prompt_caching. The name is
+	// distinct from the SupportsCacheControl method because a struct type
+	// may not carry a field and a method of the same name: the field is the
+	// configured opt-in, the method is the capability answer.
+	CacheControlOptIn bool
 
 	// MaxInflight caps concurrent in-flight requests per credential (base
 	// URL + API key) across every client instance in the process, so a
@@ -86,6 +89,14 @@ func (c *OpenAIClient) CredentialKey() string {
 	return inflightKey(c.baseURL, c.apiKey)
 }
 
+// SupportsCacheControl reports whether this client sends cache_control
+// breakpoints: the answer is the configured opt-in, so a client built without
+// it reports false and the prompt_caching warning can say the setting caches
+// nothing.
+func (c *OpenAIClient) SupportsCacheControl() bool {
+	return c.CacheControlOptIn
+}
+
 // resolveThinkingMode determines whether reasoning_content should always be
 // serialized on assistant messages. Resolution order:
 //  1. Per-model config override (ThinkingOverrides map)
@@ -117,7 +128,7 @@ func (c *OpenAIClient) lowerOptions(model string) lowerOptions {
 		ThinkingMode:   c.resolveThinkingMode(model),
 		CopilotMode:    c.CopilotMode,
 		AllowPromotion: !c.thinkingExplicit(model),
-		CacheControl:   c.SupportsCacheControl,
+		CacheControl:   c.CacheControlOptIn,
 	}
 }
 
