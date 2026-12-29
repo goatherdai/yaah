@@ -3,6 +3,8 @@ package config
 import (
 	"strings"
 	"testing"
+
+	"github.com/goatherdai/yaah/internal/agent/budget"
 )
 
 func TestValidateDefaultConfig(t *testing.T) {
@@ -208,6 +210,20 @@ func TestValidateSubAgentBudgetFloors(t *testing.T) {
 			t.Fatalf("sane floors should validate: %v", err)
 		}
 	})
+}
+
+// TestSchemaMaxIterationsMatchesBudget pins config's copy of the sub-agent
+// iteration ceiling to the one the delegate tool schema enforces. Config is
+// a leaf and must not import the agent namespace to learn the number, so the
+// value is duplicated; this test is what keeps the two equal. A test file may
+// import budget: only non-test files are held to the leaf rule. If either
+// side changes without the other, validation would accept a floor the schema
+// rejects, or reject one it accepts (yaah-jft9).
+func TestSchemaMaxIterationsMatchesBudget(t *testing.T) {
+	if schemaMaxIterations != budget.SchemaMaxIterations {
+		t.Fatalf("config schemaMaxIterations = %d, but agent/budget.SchemaMaxIterations = %d; the two must change together",
+			schemaMaxIterations, budget.SchemaMaxIterations)
+	}
 }
 
 func TestValidateMCPServerNoCommandOrURL(t *testing.T) {
