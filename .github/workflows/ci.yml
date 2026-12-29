@@ -51,6 +51,14 @@ jobs:
         env:
           CGO_ENABLED: '0'
 
+      - name: go test -race (Linux only)
+        if: matrix.os == 'ubuntu-latest'
+        run: go test -race -shuffle=on ./...
+        env:
+          # The race detector requires cgo; keep it separate from the
+          # pure-Go build gate above rather than weakening that gate.
+          CGO_ENABLED: '1'
+
       - name: build
         run: go build -trimpath -ldflags '-s -w' -o yaah .
 

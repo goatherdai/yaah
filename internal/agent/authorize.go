@@ -36,7 +36,7 @@ func (l *Loop) Authorize(name, args string) pipeline.Decision {
 	// match instead of walking the ruleset twice. It stays the raw user-ruleset
 	// fact even when a posture is what actually decided — provenance must not
 	// claim a rule the user did not write.
-	d.Resource = permissions.ResourceFor(name, args)
+	d.Resource = l.resourceFor(name, args)
 	if effect, matched := l.Config.Permissions.Match(name, d.Resource); matched {
 		d.RuleMatched, d.RuleEffect = true, effect
 	}

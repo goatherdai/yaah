@@ -1,6 +1,9 @@
 package agent
 
-import "github.com/goatherdai/yaah/internal/toolcontract"
+import (
+	"github.com/goatherdai/yaah/internal/permissions"
+	"github.com/goatherdai/yaah/internal/toolcontract"
+)
 
 // commandAssessment resolves the optional shell-command assessment through the
 // same registry entry dispatch will execute. Wrappers must forward
@@ -23,4 +26,35 @@ func (l *Loop) commandAssessment(name, args string) (toolcontract.CommandAssessm
 		return toolcontract.CommandAssessment{}, false
 	}
 	return assessor.AssessCommand(args), true
+}
+
+// resourceFor asks the registered tool for its permission resource before
+// falling back to the conventional argument names. The provider form keeps a
+// wrapper's static forwarding from manufacturing a resource surface for an
+// inner tool that has none.
+func (l *Loop) resourceFor(name, args string) string {
+	if !registryNil(l.Registry) {
+		tool := l.Registry.Get(name)
+		if tool != nil {
+			if provider, ok := tool.(toolcontract.ResourceExtractorProvider); ok {
+				resource, matched, hasExtractor := provider.ResourceExtractor(args)
+				if hasExtractor {
+					if matched {
+						return resource
+					}
+					return ""
+				}
+			} else if extractor, ok := tool.(toolcontract.ResourceExtractor); ok {
+				if resource, matched := extractor.PermissionResource(args); matched {
+					return resource
+				}
+				return ""
+			}
+			// A statically forwarded provider can report that its inner tool
+			// has no extractor. Preserve the legacy argument-derived resource
+			// in that case rather than erasing existing rules.
+			return permissions.ResourceFor(name, args)
+		}
+	}
+	return permissions.ResourceFor(name, args)
 }

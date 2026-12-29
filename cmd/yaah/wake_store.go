@@ -16,17 +16,18 @@ var _ wake.Store = wakeStore{}
 
 func (s wakeStore) SaveWatch(sessionID string, rec wake.WatchRecord) error {
 	return s.db.SaveSessionWatch(sessionID, memory.SessionWatch{
-		ID:         rec.ID,
-		On:         rec.On,
-		Until:      rec.Until,
-		State:      rec.State,
-		Evidence:   wake.MarshalEvidence(rec.Evidence),
-		ArmedAt:    rec.ArmedAt,
-		ExpiresAt:  rec.ExpiresAt,
-		FiredAt:    rec.FiredAt,
-		IntervalMs: rec.IntervalMs,
-		Owner:      rec.Owner,
-		LeaseUntil: rec.LeaseUntil,
+		ID:              rec.ID,
+		On:              rec.On,
+		Until:           rec.Until,
+		State:           rec.State,
+		Evidence:        wake.MarshalEvidence(rec.Evidence),
+		ArmedAt:         rec.ArmedAt,
+		ExpiresAt:       rec.ExpiresAt,
+		FiredAt:         rec.FiredAt,
+		IntervalMs:      rec.IntervalMs,
+		Owner:           rec.Owner,
+		LeaseUntil:      rec.LeaseUntil,
+		CommandApproval: rec.CommandApproval,
 	})
 }
 
@@ -62,17 +63,18 @@ func toWakeRecords(rows []memory.SessionWatch) []wake.WatchRecord {
 	out := make([]wake.WatchRecord, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, wake.WatchRecord{
-			ID:         r.ID,
-			On:         r.On,
-			Until:      r.Until,
-			State:      r.State,
-			Evidence:   wake.ParseEvidence(r.Evidence),
-			ArmedAt:    r.ArmedAt,
-			ExpiresAt:  r.ExpiresAt,
-			FiredAt:    r.FiredAt,
-			IntervalMs: r.IntervalMs,
-			Owner:      r.Owner,
-			LeaseUntil: r.LeaseUntil,
+			ID:              r.ID,
+			On:              r.On,
+			Until:           r.Until,
+			State:           r.State,
+			Evidence:        wake.ParseEvidence(r.Evidence),
+			ArmedAt:         r.ArmedAt,
+			ExpiresAt:       r.ExpiresAt,
+			FiredAt:         r.FiredAt,
+			IntervalMs:      r.IntervalMs,
+			Owner:           r.Owner,
+			LeaseUntil:      r.LeaseUntil,
+			CommandApproval: r.CommandApproval,
 		})
 	}
 	return out

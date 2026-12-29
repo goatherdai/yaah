@@ -144,6 +144,7 @@ func (d *DB) migrate() error {
 		interval_ms INTEGER NOT NULL DEFAULT 0,
 		owner       TEXT NOT NULL DEFAULT '',
 		lease_until INTEGER NOT NULL DEFAULT 0,
+		command_approval TEXT NOT NULL DEFAULT '',
 		PRIMARY KEY (session_id, id)
 	);
 
@@ -521,6 +522,7 @@ func (d *DB) migrate() error {
 		// and a fire is delivered only by the owner that claims it.
 		{"session_watches", "owner", "ALTER TABLE session_watches ADD COLUMN owner TEXT NOT NULL DEFAULT ''"},
 		{"session_watches", "lease_until", "ALTER TABLE session_watches ADD COLUMN lease_until INTEGER NOT NULL DEFAULT 0"},
+		{"session_watches", "command_approval", "ALTER TABLE session_watches ADD COLUMN command_approval TEXT NOT NULL DEFAULT ''"},
 		// The run's workspace root (yaah-vzsw): persisted so a resume repairs
 		// the run's artifacts in the original tree rather than in whatever
 		// directory the resume process runs from. Additive with a '' default

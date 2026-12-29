@@ -22,6 +22,11 @@ func TestToolPolicyCoverage(t *testing.T) {
 		if p.Effects&(EffectMutate|EffectExec|EffectNetwork) != 0 && p.Danger == DangerPolicyNone {
 			t.Errorf("%s mutates, executes or reaches the network but declares no danger policy", name)
 		}
+		if p.ExecutesCommands {
+			if _, ok := tool.(CommandAssessor); !ok {
+				t.Errorf("%s declares ExecutesCommands but does not implement CommandAssessor", name)
+			}
+		}
 		switch p.Danger {
 		case DangerPolicyClassifier:
 			if _, ok := tool.(DangerClassifier); !ok {

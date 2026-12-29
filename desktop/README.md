@@ -63,10 +63,11 @@ curl -fsSL https://raw.githubusercontent.com/goatherdai/yaah/main/install.sh | s
 ```
 
 On macOS the installer also assembles `~/Applications/yaah.app`; on Windows
-`install.ps1` adds a Start Menu entry. The Linux build uses the `gtk3` tag
-(`webkit2gtk-4.1`). The desktop finds its engine as `yaah` on `PATH`, so the
-CLI stays a prerequisite. DMG/NSIS/deb installers, signing and an in-app
-updater are not built yet; re-run the installer to update.
+`install.ps1` adds a Start Menu entry. On Linux it installs a freedesktop
+launcher and scalable icon under `${XDG_DATA_HOME:-~/.local/share}`. The Linux
+build uses the `gtk3` tag (`webkit2gtk-4.1`). The desktop finds its engine as
+`yaah` on `PATH`, so the CLI stays a prerequisite. DMG/NSIS/deb installers,
+signing and an in-app updater are not built yet; re-run the installer to update.
 
 ## Build
 

@@ -16,6 +16,7 @@ type Spinner struct {
 	writer io.Writer
 	label  string
 	done   chan struct{}
+	wg     sync.WaitGroup
 	once   sync.Once
 }
 
@@ -34,19 +35,24 @@ func New(writer io.Writer, label string) *Spinner {
 
 // Start begins the spinner animation in a background goroutine.
 func (s *Spinner) Start() {
+	s.wg.Add(1)
 	go s.run()
 }
 
-// Stop stops the spinner and clears the line.
+// Stop stops the spinner and clears the line. It returns only after the
+// animation goroutine has exited: run and Stop share the writer, and a
+// frame written after the clear would leave a stale spinner on the line.
 func (s *Spinner) Stop() {
 	s.once.Do(func() {
 		close(s.done)
 	})
+	s.wg.Wait()
 	// Clear the spinner line
 	fmt.Fprintf(s.writer, "\r%s\r", clearLine())
 }
 
 func (s *Spinner) run() {
+	defer s.wg.Done()
 	frames := []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 	i := 0
 	ticker := time.NewTicker(80 * time.Millisecond)

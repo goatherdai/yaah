@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/goatherdai/yaah/internal/textclip"
 	"io/fs"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"unicode/utf8"
+
+	"github.com/goatherdai/yaah/internal/textclip"
 
 	"github.com/goatherdai/yaah/internal/conflictapi"
 )
@@ -79,6 +80,8 @@ var (
 	_ DangerClassifier          = (*RecordingTool)(nil)
 	_ CommandAssessor           = (*RecordingTool)(nil)
 	_ CommandAssessmentProvider = (*RecordingTool)(nil)
+	_ ResourceExtractor         = (*RecordingTool)(nil)
+	_ ResourceExtractorProvider = (*RecordingTool)(nil)
 )
 
 // IsDangerous forwards the wrapped tool's approval classification. Wrapping a
@@ -111,6 +114,29 @@ func (rt *RecordingTool) AssessCommand(argsJSON string) CommandAssessment {
 		return assessment
 	}
 	return commandArgumentAsk("wrapped tool has no command assessor")
+}
+
+// ResourceExtractor forwards resource extraction without making every wrapped
+// tool appear to have an extractor. Authorization uses hasExtractor to decide
+// whether to fall back to conventional argument names.
+func (rt *RecordingTool) ResourceExtractor(argsJSON string) (resource string, ok bool, hasExtractor bool) {
+	if provider, ok := rt.inner.(ResourceExtractorProvider); ok {
+		return provider.ResourceExtractor(argsJSON)
+	}
+	extractor, hasExtractor := rt.inner.(ResourceExtractor)
+	if !hasExtractor {
+		return "", false, false
+	}
+	resource, ok = extractor.PermissionResource(argsJSON)
+	return resource, ok, true
+}
+
+// PermissionResource supports direct ResourceExtractor consumers. Authorization
+// uses ResourceExtractor above so it can distinguish no extractor from no
+// resource match.
+func (rt *RecordingTool) PermissionResource(argsJSON string) (string, bool) {
+	resource, ok, _ := rt.ResourceExtractor(argsJSON)
+	return resource, ok
 }
 
 // SetPathValidator forwards the validator to the wrapped tool so

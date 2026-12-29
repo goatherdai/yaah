@@ -913,6 +913,58 @@ func TestManagerRehydrateClaimsRows(t *testing.T) {
 	}
 }
 
+func TestManagerCommandApprovalSurvivesRehydrate(t *testing.T) {
+	store := newFakeStore()
+	now := time.Now()
+	const command = "echo $(id)"
+	digest := CommandDigest(command)
+	_ = store.SaveWatch("sess", WatchRecord{
+		ID: "w1", On: "command:" + command, State: StateArmed,
+		ArmedAt: now.UnixNano(), ExpiresAt: now.Add(time.Hour).UnixNano(),
+		CommandApproval: digest,
+	})
+
+	seen := make(chan string, 2)
+	m := NewManager(Options{
+		SessionID: "sess", Store: store, OwnerID: "new",
+		Deps: Deps{Now: time.Now, Exec: func(ctx context.Context, got string) (ExecResult, error) {
+			seen <- WatchCommandApproval(ctx)
+			return ExecResult{ExitCode: 1}, nil
+		}},
+	})
+	defer m.Close()
+	if err := m.Rehydrate(context.Background()); err != nil {
+		t.Fatalf("Rehydrate: %v", err)
+	}
+	select {
+	case got := <-seen:
+		if got != digest {
+			t.Fatalf("poller approval = %q, want %q", got, digest)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("rehydrated command watch did not poll")
+	}
+
+	// Arming without an approved uncertain command must not manufacture a
+	// durable approval, and arming with one binds it to the parsed target.
+	plain, err := m.Arm(ArmRequest{On: "command:echo hi", ID: "plain"})
+	if err != nil {
+		t.Fatalf("Arm plain: %v", err)
+	}
+	approved, err := m.Arm(ArmRequest{On: "command:" + command, ID: "approved", CommandApproved: true})
+	if err != nil {
+		t.Fatalf("Arm approved: %v", err)
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if got := store.rows[plain.ID].CommandApproval; got != "" {
+		t.Fatalf("plain watch approval = %q, want empty", got)
+	}
+	if got := store.rows[approved.ID].CommandApproval; got != digest {
+		t.Fatalf("approved watch digest = %q, want %q", got, digest)
+	}
+}
+
 func TestManagerPersistsAndDeletesOnDelivery(t *testing.T) {
 	store := newFakeStore()
 	digests := make(chan string, 1)

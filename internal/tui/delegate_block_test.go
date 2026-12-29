@@ -21,7 +21,19 @@ const delegateArgs = `{"role":"developer","description":"parser work","prompt":"
 
 // plainTextLines returns the transcript's plain text items' text — the
 // in-band notices — in order, so a test can assert the delegate drew none.
-func plainTextLines(ui *App) []string {
+// The read rides the UI queue: newQueuedApp's drain goroutine may be
+// repainting the same model, and a direct test-goroutine read races it.
+func plainTextLines(t *testing.T, ui *App) []string {
+	t.Helper()
+	var out []string
+	onUI(t, ui, func() { out = plainTextLinesOnUI(ui) })
+	return out
+}
+
+// plainTextLinesOnUI is the allocation-free read for a callback already
+// running on the UI queue, such as waitForUI's condition. Calling the barrier
+// form from inside that callback would queue a second barrier behind itself.
+func plainTextLinesOnUI(ui *App) []string {
 	var out []string
 	for i := 0; i < ui.tr.Len(); i++ {
 		it := ui.tr.ItemAt(i)
@@ -61,7 +73,7 @@ func TestDelegateRendersOneSettledBlock(t *testing.T) {
 	if len(blocks) != 1 || !blocks[0].IsRunning() {
 		t.Fatalf("the delegate start did not render exactly one running block: %d", len(blocks))
 	}
-	if got := len(plainTextLines(ui)); got != 0 {
+	if got := len(plainTextLines(t, ui)); got != 0 {
 		t.Fatalf("the delegate start wrote in-band lines: %d", got)
 	}
 	// The collapsed running row shows the args as facts, not raw JSON.

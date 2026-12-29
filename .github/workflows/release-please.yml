@@ -239,6 +239,7 @@ jobs:
         run: |
           cp desktop/assets/yaah.icns dist/yaah-desktop.icns
           cp desktop/assets/yaah.ico dist/yaah-desktop.ico
+          cp desktop/assets/yaah.svg dist/yaah-desktop.svg
 
       - name: generate checksums
         run: |

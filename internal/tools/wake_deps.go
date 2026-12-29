@@ -29,6 +29,9 @@ func NewWakeDeps(ws Workspace, j *jobs.BackgroundJobs, procs *process.Manager) w
 			if ws == nil {
 				return wake.ExecResult{ExitCode: -1}, fmt.Errorf("no workspace")
 			}
+			if err := authorizeWakeExec(ctx, command); err != nil {
+				return wake.ExecResult{ExitCode: -1}, err
+			}
 			res, err := ws.Exec(ctx, shellCommand(ws, command))
 			return wake.ExecResult{ExitCode: res.ExitCode, Output: res.Stdout + res.Stderr}, err
 		},

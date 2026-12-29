@@ -42,7 +42,10 @@ read that evidence and continue; do not poll the same thing again.
 A `command` predicate reruns the command on every attempt, so it is for cheap
 status probes, not long builds — use `background_process` plus a
 `process:` predicate for those. `wait_for` with a `command` predicate is
-treated as a dangerous call and may require approval. If the caller cancels
+treated as a dangerous call and may require approval. The command itself is
+the permission-rule resource, including when resuming with `handle`. Every
+attempt re-checks the command gate: a certain deny is refused, and an
+uncertain command needs approval for this exact call. If the caller cancels
 the turn, the result is `interrupted: true`, which is not a timeout.
 
 The `on`/`until` string form is deliberate; the rationale is recorded in
