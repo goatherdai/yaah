@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.295.4](https://github.com/goatherdai/yaah/compare/v0.295.3...v0.295.4) (2026-12-30)
+
+
+### Code Refactoring
+
+* config no longer imports agent/budget for the iteration ceiling (yaah-jft9) ([#1162](https://github.com/goatherdai/yaah/issues/1162)) ([beaa9c5](https://github.com/goatherdai/yaah/commit/beaa9c5e3ccf50e59d1f7fb33546ae433ba6db6f))
+* config no longer imports the trace store (yaah-jft9) ([#1163](https://github.com/goatherdai/yaah/issues/1163)) ([dce4c2d](https://github.com/goatherdai/yaah/commit/dce4c2db0769316e5f5b0f18d2053cf18589f106))
+* control no longer imports the tool surface for the question types (yaah-jft9) ([#1160](https://github.com/goatherdai/yaah/issues/1160)) ([76e6700](https://github.com/goatherdai/yaah/commit/76e6700fe3d1d08e4a1d3ad6f5ff063699e3a374))
+* one owner for home-directory resolution (yaah-jft9) ([#1158](https://github.com/goatherdai/yaah/issues/1158)) ([c520f48](https://github.com/goatherdai/yaah/commit/c520f48d4d59b2e033f1565457677cc11e7e944d))
+* pipeline and workflow discovery no longer import config (yaah-jft9) ([#1161](https://github.com/goatherdai/yaah/issues/1161)) ([f0386f8](https://github.com/goatherdai/yaah/commit/f0386f85e52d77adb99f1eb7e08d847950354ab5))
+
+
+### Tests
+
+* allow-list the internal packages config may import (yaah-jft9) ([#1164](https://github.com/goatherdai/yaah/issues/1164)) ([a895c25](https://github.com/goatherdai/yaah/commit/a895c25c5997da543def776f787c1b918fc04342))
+
 ## [0.295.3](https://github.com/goatherdai/yaah/compare/v0.295.2...v0.295.3) (2026-12-29)
 
 
