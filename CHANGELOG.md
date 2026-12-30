@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.295.6](https://github.com/goatherdai/yaah/compare/v0.295.5...v0.295.6) (2026-12-30)
+
+
+### Code Refactoring
+
+* the engine loop no longer touches the terminal (yaah-jft9) ([#1167](https://github.com/goatherdai/yaah/issues/1167)) ([f8efb9f](https://github.com/goatherdai/yaah/commit/f8efb9f745b847953de654dfc7c43e9189bf7bb8))
+
 ## [0.295.5](https://github.com/goatherdai/yaah/compare/v0.295.4...v0.295.5) (2026-12-30)
 
 
