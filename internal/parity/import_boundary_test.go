@@ -31,9 +31,9 @@ import (
 //     its own (yaah-jft9);
 //   - workflow/discover must not import internal/config: it needs only the
 //     yaah home, which internal/yaahhome resolves (yaah-jft9);
-//   - internal/config must not import internal/agent/budget: config is a
-//     leaf and mirrors the one number it needs, the iteration ceiling, under
-//     a test that keeps the copies equal (yaah-jft9).
+//   - internal/config must not import internal/agent/budget: it mirrors the
+//     one number it needs, the iteration ceiling, under a test that keeps
+//     the copies equal (yaah-jft9).
 //   - internal/yaahhome must not import any internal package: it is the
 //     stdlib-only owner of home-directory resolution;
 //   - internal/config must not import internal/tracestore: config resolves
@@ -59,7 +59,7 @@ func TestNoInternalToolsBackEdges(t *testing.T) {
 		{"../../internal/control/*.go", prefix + "tools", "the control plane must not import the tool surface; the question input shape lives in internal/toolcontract"},
 		{"../../internal/agent/pipeline/*.go", prefix + "config", "the pipeline is engine code and must not depend on the config shape; it takes its settings as values"},
 		{"../../internal/workflow/discover/*.go", prefix + "config", "workflow discovery needs only the yaah home, which internal/yaahhome resolves"},
-		{"../../internal/config/*.go", prefix + "agent/budget", "config is a leaf and must not import the agent namespace; the iteration ceiling it mirrors is pinned to budget.SchemaMaxIterations by test"},
+		{"../../internal/config/*.go", prefix + "agent/budget", "config must not import the agent namespace; the iteration ceiling it mirrors is pinned to budget.SchemaMaxIterations by test"},
 		{"../../internal/config/*.go", prefix + "tracestore", "config resolves the trace backend and DSN as plain strings; callers build the store's Config with tracestore.ConfigFrom"},
 	}
 	for _, tc := range cases {
