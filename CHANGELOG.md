@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.295.5](https://github.com/goatherdai/yaah/compare/v0.295.4...v0.295.5) (2026-12-30)
+
+
+### Tests
+
+* hold the satisfied rows of the layer matrix and the leaf packages (yaah-jft9) ([#1165](https://github.com/goatherdai/yaah/issues/1165)) ([22d0211](https://github.com/goatherdai/yaah/commit/22d0211bff0fa94f514cb4df18ba38e2b98ec10d))
+
 ## [0.295.4](https://github.com/goatherdai/yaah/compare/v0.295.3...v0.295.4) (2026-12-30)
 
 
