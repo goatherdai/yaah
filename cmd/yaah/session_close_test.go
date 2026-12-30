@@ -9,7 +9,6 @@ import (
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
-	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/tracestore"
 )
@@ -133,7 +132,7 @@ func TestSessionClosePrunesTerminalScopes(t *testing.T) {
 // and the bus's subscriber channels are closed.
 func TestSessionCloseClosesGoatherdInfrastructure(t *testing.T) {
 	dir := t.TempDir()
-	store, bus, mgr, err := pipeline.InitGoatherdInfrastructure(tracestore.Config{DSN: filepath.Join(dir, "trace.db")}, 0)
+	store, bus, mgr, err := initGoatherdInfrastructure(tracestore.Config{DSN: filepath.Join(dir, "trace.db")}, 0)
 	if err != nil {
 		t.Fatalf("init infrastructure: %v", err)
 	}
@@ -170,7 +169,7 @@ func TestSessionCloseClosesGoatherdInfrastructure(t *testing.T) {
 // close() says so.
 func TestSessionCloseLeavesInfraOpenOnDrainTimeout(t *testing.T) {
 	dir := t.TempDir()
-	store, bus, _, err := pipeline.InitGoatherdInfrastructure(tracestore.Config{DSN: filepath.Join(dir, "trace.db")}, 0)
+	store, bus, _, err := initGoatherdInfrastructure(tracestore.Config{DSN: filepath.Join(dir, "trace.db")}, 0)
 	if err != nil {
 		t.Fatalf("init infrastructure: %v", err)
 	}
@@ -218,17 +217,17 @@ func TestSessionCloseLeavesInfraOpenOnDrainTimeout(t *testing.T) {
 // recovery-failure path) must not fabricate a failure.
 func TestCloseGoatherdInfrastructureIdempotent(t *testing.T) {
 	dir := t.TempDir()
-	store, bus, _, err := pipeline.InitGoatherdInfrastructure(tracestore.Config{DSN: filepath.Join(dir, "trace.db")}, 0)
+	store, bus, _, err := initGoatherdInfrastructure(tracestore.Config{DSN: filepath.Join(dir, "trace.db")}, 0)
 	if err != nil {
 		t.Fatalf("init infrastructure: %v", err)
 	}
 
-	pipeline.CloseGoatherdInfrastructure(store, bus)
+	closeGoatherdInfrastructure(store, bus)
 
 	// The second close must be a silent no-op, not a close that warns:
 	// capture the log for it and require silence.
 	warnings := captureSlogWarnings(t)
-	pipeline.CloseGoatherdInfrastructure(store, bus)
+	closeGoatherdInfrastructure(store, bus)
 	if got := warnings(); got != "" {
 		t.Errorf("the second close warned instead of a silent no-op: %s", got)
 	}

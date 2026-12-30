@@ -2,14 +2,12 @@ package pipeline
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
-	"github.com/goatherdai/yaah/internal/tracestore"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -99,42 +97,6 @@ func TestSubAgentTrace_EmptySessionIDIsNoop(t *testing.T) {
 	pipe := NewSubAgentPipeline(PipelineConfig{SessionID: "", TraceStore: store})
 	if _, ok := pipe.Find("goatherd_trace").(*noopGoatherdTraceMiddleware); !ok {
 		t.Error("empty session ID should fall back to the noop trace middleware")
-	}
-}
-
-func TestInitGoatherdInfrastructure(t *testing.T) {
-	dir := t.TempDir()
-
-	store, bus, mgr, err := InitGoatherdInfrastructure(tracestore.Config{DSN: filepath.Join(dir, "trace.db")}, 0)
-	if err != nil {
-		t.Fatalf("InitGoatherdInfrastructure: %v", err)
-	}
-	defer store.Close(context.Background())
-
-	if store == nil || bus == nil || mgr == nil {
-		t.Fatal("store, bus, and manager must all be non-nil")
-	}
-
-	// The scope manager creates scopes over the initialized store.
-	scope, err := mgr.Create("init-test", nil)
-	if err != nil {
-		t.Fatalf("mgr.Create: %v", err)
-	}
-	if scope.OwnerID() != "init-test" {
-		t.Errorf("scope owner = %q, want init-test", scope.OwnerID())
-	}
-}
-
-func TestInitGoatherdInfrastructure_UnwritableDir(t *testing.T) {
-	// A path that cannot be created (a regular file blocks the directory).
-	blocker := filepath.Join(t.TempDir(), "blocker")
-	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
-		t.Fatalf("write blocker file: %v", err)
-	}
-
-	_, _, _, err := InitGoatherdInfrastructure(tracestore.Config{DSN: filepath.Join(blocker, "traces")}, 0)
-	if err == nil {
-		t.Error("expected an error when the trace directory cannot be created")
 	}
 }
 

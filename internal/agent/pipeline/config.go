@@ -136,7 +136,7 @@ type PipelineConfig struct {
 	// shared connection instead of reaching through package globals.
 	// Nil when tracing is disabled. The seam, not the kernel's concrete
 	// store: pipeline code only ever appends facts and publishes
-	// frontiers through it (see TraceSink in scope_init.go).
+	// frontiers through it (see TraceSink in trace_seams.go).
 	TraceStore TraceSink
 
 	// RetainedContext, when set, is stamped onto every fact group this
@@ -418,7 +418,7 @@ func SubAgentPipelineNames() []string {
 // NewSubAgentPipeline builds the middleware pipeline for a sub-agent loop
 // from config. It uses subAgentPipelineNames instead of the orchestrator
 // defaults; the goatherd_trace builder writes through the session-shared
-// store (set by InitGoatherdInfrastructure during wiring).
+// store (opened by the composition root during wiring).
 //
 // The sub-agent pipeline is built from subAgentPipelineNames; conditional
 // prepends (steer, supervisor_guard) are documented on that list.
