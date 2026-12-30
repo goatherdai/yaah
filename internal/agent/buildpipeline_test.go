@@ -55,9 +55,10 @@ func TestBuildPipeline_SharesToolConcurrencyInstance(t *testing.T) {
 
 func TestToPipelineConfig_ApprovalHooksWired(t *testing.T) {
 	l := &Loop{
-		CtxMgr:   &ContextManager{},
-		Registry: tools.NewRegistry(),
-		Config:   LoopConfig{ApprovalMode: "ask"},
+		CtxMgr:    &ContextManager{},
+		Registry:  tools.NewRegistry(),
+		Config:    LoopConfig{ApprovalMode: "ask"},
+		ApproveFn: func(string, string) bool { return true },
 	}
 	l.Hooks = events.NewHookEmitter("", "")
 	cfg := l.toPipelineConfig()
@@ -69,6 +70,13 @@ func TestToPipelineConfig_ApprovalHooksWired(t *testing.T) {
 	}
 	if got := cfg.ApprovalAuthorize("read", "{}").Gate; got != pipeline.GatePass {
 		t.Errorf("authorize should pass read; got %v", got)
+	}
+	// With no approval surface the prompt is not wired at all: the
+	// middleware denies asks as unavailable instead of reporting a user
+	// refusal nobody made (yaah-jft9).
+	headless := (&Loop{CtxMgr: &ContextManager{}}).toPipelineConfig()
+	if headless.ApprovalApprove != nil {
+		t.Error("a loop without an approval surface must not wire ApprovalApprove")
 	}
 }
 

@@ -386,7 +386,7 @@ no candidate at all, and that fraction must stay below
 Enforces the approval policy in `PostModel`. For each dangerous tool call (classified via injected callback wired to `Loop.classifyGate` / the `tools.DangerClassifier` interface):
 
 - **deny** mode: the call is stripped and a synthesized error tool-result (`error: tool %q requires approval but approval mode 'deny'`) is appended to `step.SynthesizedResults`.
-- **ask** mode: the injected approve callback prompts (or consults `Loop.ApproveFn`); an approval keeps the call, a refusal strips it with `error: tool %q was denied by user`.
+- **ask** mode: the approve callback is wired only when an approval surface exists (a call-aware bridge or a plain handler); the loop itself never prompts on the terminal — the interactive prompt lives in the composition root (`cmd/yaah`) for terminal one-shot runs. An approval keeps the call; a refusal strips it with `error: tool %q was denied by user`, and when no surface exists at all `GateAsk` strips the call with `error: tool %q was denied: no approval surface is attached to ask, so it cannot be approved`.
 - **allow** mode (and sub-agent loops): inert.
 
 Stripped calls emit the `ToolStart`/`ToolEnd` hook pair, and every stripped `tool_call_id` receives a persisted synthesized result so the provider invariant (every tool call answered) holds. Approval runs before `inline_limit` in the default order, so only approved calls count against the per-turn cap.

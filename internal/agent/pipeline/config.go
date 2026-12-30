@@ -63,8 +63,14 @@ type PipelineConfig struct {
 	// the always-on dispatch gate consumes in package agent), so every
 	// policy — the global `approval` posture, mcp_approval, the mode floor,
 	// and the user ruleset — is already resolved into the gate it reports;
-	// approve prompts the user; emitDeny fires hook events for stripped
-	// calls. When authorize is nil the approval middleware is inert.
+	// emitDeny fires hook events for stripped calls. When authorize is
+	// nil the approval middleware is inert.
+	//
+	// approve consults the user for a GateAsk call — the only verdict a
+	// prompt can change — and an approval keeps it. Nil means no approval
+	// surface is wired, so GateAsk is denied as unavailable rather than
+	// as a user refusal nobody made, matching ApprovalMiddleware.approve
+	// (yaah-jft9).
 	ApprovalAuthorize func(name, args string) Decision
 	ApprovalApprove   func(ctx context.Context, callID, name, args string) bool
 	ApprovalEmitDeny  func(name, args, errMsg string)

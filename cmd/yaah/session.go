@@ -1723,7 +1723,8 @@ func (s *agentSession) SetApproveCallFn(fn func(ctx context.Context, callID, nam
 // promptWorkspaceAccess is the PathValidator's ask fallback: it routes
 // out-of-workspace access decisions through the driver's approval UI
 // when one is attached (TUI, web) and falls back to a stdin prompt
-// otherwise, mirroring the loop's approveTool behaviour.
+// otherwise. The terminal prompt lives here: the loop never touches the
+// terminal (yaah-jft9), so the composition root owns every prompt.
 func (s *agentSession) promptWorkspaceAccess(path, reason string) bool {
 	s.mu.RLock()
 	call := s.approveCallFn
@@ -1749,6 +1750,27 @@ func (s *agentSession) promptWorkspaceAccess(path, reason string) bool {
 		return fn("workspace_access", fmt.Sprintf("%s (%s)", path, reason))
 	}
 
+	return s.promptStdinYes("Path %s is %s. Allow access? [y/N]: ", path, reason)
+}
+
+// stdinIsInteractive reports whether stdin is a character device, i.e. a
+// terminal a person can answer on. Pipes, files and closed stdin are not:
+// a headless run must not be offered a prompt, so its approval falls back
+// to the loop's own no-surface denial (yaah-jft9).
+func stdinIsInteractive() bool {
+	fi, err := os.Stdin.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+}
+
+// promptStdinYes is the one stdin y/N prompt for approval decisions (tool
+// approval and workspace-access asks) in cmd. format is the question
+// body — two %s slots filled with label and detail — printed over the
+// shared "  ⚠ " framing so the workspace-access and approval prompts
+// keep one terminal shape. It locks stdinMu (which serialises stdin
+// reads for approve/prompt fallbacks), refuses when stdin is not an
+// interactive character device, and answers y/yes; a scanner error
+// prints and denies.
+func (s *agentSession) promptStdinYes(format, label, detail string) bool {
 	s.stdinMu.Lock()
 	defer s.stdinMu.Unlock()
 
@@ -1757,7 +1779,7 @@ func (s *agentSession) promptWorkspaceAccess(path, reason string) bool {
 		return false
 	}
 
-	fmt.Fprintf(os.Stderr, "\n  ⚠ Path %s is %s. Allow access? [y/N]: ", path, reason)
+	fmt.Fprintf(os.Stderr, "\n  ⚠ "+format, label, detail)
 	os.Stderr.Sync()
 
 	scanner := bufio.NewScanner(os.Stdin)
@@ -1770,6 +1792,21 @@ func (s *agentSession) promptWorkspaceAccess(path, reason string) bool {
 		fmt.Fprintf(os.Stderr, "  read error: %v\n", err)
 	}
 	return false
+}
+
+// approveWithStdinFallback wraps the driver's approval handler, if any, so
+// that a session without a control-plane UI can still approve
+// interactively. The loop denies on its own when ApproveFn is nil and
+// never reads the terminal (yaah-jft9); this is where the terminal prompt
+// lives. It mirrors promptWorkspaceAccess: the attached handler wins,
+// otherwise the stdin prompt runs under stdinMu.
+func (s *agentSession) approveWithStdinFallback(fn func(name, args string) bool) func(name, args string) bool {
+	return func(name, args string) bool {
+		if fn != nil {
+			return fn(name, args)
+		}
+		return s.promptStdinYes("Approve %s(%s)? [y/N]: ", name, args)
+	}
 }
 
 // SetModel switches the session's provider/model (parity W4). A provider
