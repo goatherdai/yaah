@@ -23,6 +23,7 @@ import (
 // the unused-entry check below keeps the list honest until then.
 // The glob covers only internal/config's top-level files, matching the
 // existing boundary test's assumption; a config subpackage needs its own guard.
+// The memory, observability and providers matrix rows live in layer_matrix_test.go.
 //
 // Test files are exempt — config's tests import agent/budget and tracestore
 // on purpose.
