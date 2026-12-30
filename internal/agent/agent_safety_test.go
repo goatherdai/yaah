@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -59,17 +61,54 @@ func TestApproveTool_AbbreviatesArgs(t *testing.T) {
 	l.approveTool("bash", longArgs)
 }
 
-func TestApproveTool_NilApproveFn(t *testing.T) {
-	// Without ApproveFn, the method falls back to stdin. We can't
-	// easily test the stdin path in unit tests, but we verify the
-	// guard is not panicking.
-	l := &Loop{
-		ApproveFn: nil,
+// Without ApproveFn the loop denies and touches no terminal: it never
+// reads stdin or writes stderr (yaah-jft9). The interactive prompt is the
+// composition root's job, so the denial is testable directly — with both
+// streams redirected, any prompt would surface as bytes on the stderr
+// pipe.
+func TestApproveTool_NilApproveFn_DeniesWithoutTerminal(t *testing.T) {
+	stdinR, stdinW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
 	}
-	// approveTool with nil ApproveFn will try to read from stdin.
-	// We only verify the struct is safe to construct.
-	if l.ApproveFn != nil {
-		t.Error("expected nil ApproveFn")
+	// A closed write end turns any Scan into an immediate EOF, never a
+	// terminal read.
+	if err := stdinW.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stderrR, stderrW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	oldStdin, oldStderr := os.Stdin, os.Stderr
+	os.Stdin, os.Stderr = stdinR, stderrW
+	t.Cleanup(func() {
+		os.Stdin, os.Stderr = oldStdin, oldStderr
+		stdinR.Close()
+		stderrR.Close()
+	})
+
+	l := &Loop{}
+	if l.approveTool("bash", `{"command":"rm -rf /"}`) {
+		t.Error("nil ApproveFn must deny")
+	}
+	if l.approveToolExact("bash", `{"command":"rm -rf /"}`) {
+		t.Error("nil ApproveFn must deny on the exact path too")
+	}
+
+	// Drain only after the calls: the write end stays open while the loop
+	// runs, so a blocking read can never hang the test, and closing it is
+	// what lets ReadAll return.
+	if err := stderrW.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out, err := io.ReadAll(stderrR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 0 {
+		t.Errorf("the loop wrote to stderr with no approval surface: %q", out)
 	}
 }
 

@@ -160,6 +160,26 @@ func (l *Loop) publishFollowUpIngested(entries []promptqueue.Entry) {
 
 // toPipelineConfig builds a PipelineConfig from the Loop's current settings.
 func (l *Loop) toPipelineConfig() pipeline.PipelineConfig {
+	// The approve callback is wired only when an approval surface exists
+	// (a call-aware bridge or a plain handler). With neither, the
+	// middleware's nil-approve branch denies asks as unavailable instead
+	// of reporting a user refusal nobody made (yaah-jft9).
+	var approve func(ctx context.Context, callID, name, args string) bool
+	if l.ApproveCallFn != nil || l.ApproveFn != nil {
+		approve = func(ctx context.Context, callID, name, args string) bool {
+			humanOnly := toolcontract.HumanOnlyFromContext(ctx)
+			if l.ApproveCallFn != nil {
+				if humanOnly {
+					return l.ApproveCallFn(ctx, callID, name, args)
+				}
+				return l.ApproveCallFn(ctx, callID, name, abbreviateArgs(args, 120))
+			}
+			if humanOnly {
+				return l.approveToolExact(name, args)
+			}
+			return l.approveTool(name, args)
+		}
+	}
 	return pipeline.PipelineConfig{
 		Steer:               l.Steer,
 		FollowUps:           l.FollowUps,
@@ -174,19 +194,7 @@ func (l *Loop) toPipelineConfig() pipeline.PipelineConfig {
 		SteerIngested:     l.publishSteerIngested,
 		FollowUpIngested:  l.publishFollowUpIngested,
 		ApprovalAuthorize: l.Authorize,
-		ApprovalApprove: func(ctx context.Context, callID, name, args string) bool {
-			humanOnly := toolcontract.HumanOnlyFromContext(ctx)
-			if l.ApproveCallFn != nil {
-				if humanOnly {
-					return l.ApproveCallFn(ctx, callID, name, args)
-				}
-				return l.ApproveCallFn(ctx, callID, name, abbreviateArgs(args, 120))
-			}
-			if humanOnly {
-				return l.approveToolExact(name, args)
-			}
-			return l.approveTool(name, args)
-		},
+		ApprovalApprove:   approve,
 		ApprovalEmitDeny: func(name, args, errMsg string) {
 			if l.Hooks == nil {
 				return

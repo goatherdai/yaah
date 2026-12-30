@@ -109,6 +109,36 @@ func TestApprovalMiddleware_AskUserDenial(t *testing.T) {
 	}
 }
 
+// TestApprovalMiddleware_AskWithoutApproveNamesMissingSurface pins the
+// no-surface denial: with no approve callback wired nobody was asked, and
+// the message must say so — "denied by user" would report a refusal
+// nobody made (yaah-jft9). The call is still stripped and answered, so
+// the provider invariant holds either way.
+func TestApprovalMiddleware_AskWithoutApproveNamesMissingSurface(t *testing.T) {
+	var deniedReason string
+	m := &ApprovalMiddleware{
+		authorize: func(name, args string) Decision { return Decision{Gate: GateAsk} },
+		emitDeny:  func(_, _, errMsg string) { deniedReason = errMsg },
+	}
+	msg := &types.Message{ToolCalls: []types.ToolCall{
+		{ID: "1", Function: types.ToolCallFn{Name: "bash", Arguments: "{}"}},
+	}}
+	step := &Step{}
+	if _, err := m.PostModel(context.Background(), msg, step); err != nil {
+		t.Fatal(err)
+	}
+	if len(msg.ToolCalls) != 0 {
+		t.Error("denied call not stripped")
+	}
+	want := `error: tool "bash" was denied: no approval surface is attached to ask, so it cannot be approved`
+	if len(step.SynthesizedResults) != 1 || step.SynthesizedResults[0].Content != want {
+		t.Fatalf("synthesized result = %+v, want %q", step.SynthesizedResults, want)
+	}
+	if deniedReason != want {
+		t.Fatalf("emitDeny reason = %q, want %q", deniedReason, want)
+	}
+}
+
 // TestApprovalMiddleware_PassKeepsCalls pins that the middleware holds no
 // posture of its own: `approval: allow` reaches it as GatePass (the evaluator
 // resolved the scalar), and a pass is never gated or prompted. The middleware

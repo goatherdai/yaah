@@ -102,10 +102,20 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 		}
 	}
 
-	if apprCall != nil {
+	switch {
+	case apprCall != nil:
 		loop.ApproveCallFn = apprCall
-	} else if appr != nil {
-		loop.ApproveFn = appr
+	default:
+		if appr != nil || stdinIsInteractive() {
+			// The loop never touches the terminal (yaah-jft9): with no approval
+			// surface attached it denies. A one-shot `yaah "<prompt>"` run from a
+			// real terminal has no control-plane UI, so the composition root
+			// supplies the interactive prompt — the attached handler when there
+			// is one, else the same stdin prompt promptWorkspaceAccess uses. A
+			// headless run (piped stdin) gets no wrapper, so the loop reports
+			// that no approval surface exists instead of a refusal nobody made.
+			loop.ApproveFn = s.approveWithStdinFallback(appr)
+		}
 	}
 
 	// External ACP sub-agents (yaah-mow8): in an ask session with an

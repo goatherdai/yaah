@@ -1,11 +1,7 @@
 package agent
 
 import (
-	"bufio"
 	"encoding/json"
-	"fmt"
-	"os"
-	"strings"
 	"time"
 
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
@@ -100,16 +96,17 @@ func (l *Loop) dangerousCall(name, args string) bool {
 	return alwaysDangerous[name]
 }
 
-// approveTool prompts the user on stderr/stdin to approve a tool call.
-// Returns true if the user approves. If ApproveFn is set, it delegates
-// to that instead.
+// approveTool consults the session's approval surface for a tool call.
+// If ApproveFn is set, it delegates to that; without one the call is
+// denied.
 //
-// Without ApproveFn the fallback reads os.Stdin — but only when stdin
-// is an interactive character device. Headless drivers (ACP, sandboxed
+// The loop never touches the terminal: headless drivers (ACP, sandboxed
 // sub-agents, and other non-interactive runners) use stdin as a protocol
-// stream or a closed pipe; scanning it would swallow live protocol bytes as the
-// y/N answer (review: stdin-steal on protocol streams). Heads-off
-// approval is therefore denied.
+// stream, so scanning it would swallow live protocol bytes as the y/N
+// answer (review: stdin-steal on protocol streams), and a prompt written
+// from the engine would corrupt TUI output. An interactive prompt is the
+// composition root's job — cmd/yaah installs one — so a handler-less loop
+// denies heads-off (yaah-jft9).
 func (l *Loop) approveTool(name, args string) bool {
 	return l.approveToolText(name, abbreviateArgs(args, 120))
 }
@@ -125,19 +122,13 @@ func (l *Loop) approveToolText(name, displayArgs string) bool {
 	if l.ApproveFn != nil {
 		return l.ApproveFn(name, displayArgs)
 	}
-	if fi, err := os.Stdin.Stat(); err != nil || (fi.Mode()&os.ModeCharDevice) == 0 {
-		fmt.Fprintf(os.Stderr, "\n  ⚠ Denying %s(%s): approval required but stdin is not interactive\n", name, displayArgs)
-		return false
-	}
-	fmt.Fprintf(os.Stderr, "\n  ⚠ Approve %s(%s)? [y/N]: ", name, displayArgs)
-	os.Stderr.Sync()
-
-	scanner := bufio.NewScanner(os.Stdin)
-	scanner.Buffer(make([]byte, 0, 1024), 1024)
-	if scanner.Scan() {
-		input := strings.ToLower(strings.TrimSpace(scanner.Text()))
-		return input == "y" || input == "yes"
-	}
+	// No approval surface is attached, so there is nobody to ask. The loop
+	// does not own a terminal: headless drivers use stdin as a protocol
+	// stream, and a prompt written from the engine would corrupt TUI
+	// output and cannot be tested. Deny, and let the composition root
+	// supply an interactive prompt where one is wanted (yaah-jft9). The
+	// pipeline already gates wiring on a nil approve, so this denial is
+	// the loop's own backstop for direct callers.
 	return false
 }
 

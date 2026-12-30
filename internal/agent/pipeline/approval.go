@@ -87,7 +87,9 @@ type ApprovalMiddleware struct {
 	// middleware is inert.
 	authorize func(name, args string) Decision
 	// approve asks the user (or ApproveFn); consulted for GateAsk, the only
-	// verdict a prompt can change.
+	// verdict a prompt can change. Nil — no approval surface wired — denies
+	// GateAsk as unavailable instead of reporting a user refusal nobody
+	// made (yaah-jft9).
 	approve func(ctx context.Context, callID, name, args string) bool
 	// emitDeny fires the ToolStart/ToolEnd hook pair for a stripped call.
 	emitDeny func(name, args, errMsg string)
@@ -138,6 +140,13 @@ func (m *ApprovalMiddleware) PostModel(ctx context.Context, msg *types.Message, 
 			if m.approve != nil && m.approve(askCtx, tc.ID, name, approveArgs) {
 				step.recordApproved(tc)
 				return stripDecision{keep: true}
+			}
+			if m.approve == nil {
+				// No surface was wired, so nobody was asked; the wording keeps
+				// the denial honest, because "denied by user" would name a
+				// refusal nobody made and the model would keep addressing a
+				// user who does not exist.
+				return stripDecision{reason: fmt.Sprintf("error: tool %q was denied: no approval surface is attached to ask, so it cannot be approved", name)}
 			}
 			return stripDecision{reason: fmt.Sprintf("error: tool %q was denied by user", name)}
 		default:
