@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"strings"
@@ -12,7 +12,7 @@ import (
 // The run gate must queue a second run until the first returns: overlapping
 // runs snapshot s.messages/msgIdx from the same pre-turn state.
 func TestAgentSession_SerializesRuns(t *testing.T) {
-	s := &agentSession{}
+	s := &AgentSession{}
 
 	release := make(chan struct{})
 	closed := false
@@ -68,7 +68,7 @@ func TestAgentSession_SerializesRuns(t *testing.T) {
 // of queuing behind the run.
 func TestAgentSession_CompactRefusesDuringRun(t *testing.T) {
 	ch := make(chan control.Msg, 4)
-	s := &agentSession{ctrlCh: ch}
+	s := &AgentSession{ctrlCh: ch}
 
 	release := make(chan struct{})
 	closed := false

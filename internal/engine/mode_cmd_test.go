@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import "testing"
 
@@ -25,8 +25,8 @@ func TestSwitchMode(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := &agentSession{readOnly: tt.startReadOnly}
-			got, ok := s.switchMode(tt.arg)
+			s := &AgentSession{readOnly: tt.startReadOnly}
+			got, ok := s.SwitchMode(tt.arg)
 			if ok != tt.wantOK {
 				t.Fatalf("switchMode(%q) ok = %v, want %v (reply %q)", tt.arg, ok, tt.wantOK, got)
 			}

@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"context"
@@ -81,10 +81,10 @@ func (p *contextProbeProvider) Send(ctx context.Context, req types.ChatRequest) 
 	}
 }
 
-func newContextProbeSession(ctrl chan control.Msg, provider agent.Provider) *agentSession {
+func newContextProbeSession(ctrl chan control.Msg, provider agent.Provider) *AgentSession {
 	cfg := &config.Config{}
 	cfg.Agent.Default.ContextWindow = 1000
-	s := &agentSession{
+	s := &AgentSession{
 		cfg:                cfg,
 		provider:           provider,
 		modelName:          "context-probe-model",
@@ -397,7 +397,7 @@ func TestRunPromptPublishesLiveUsageSplitWhileStreaming(t *testing.T) {
 
 func TestPublishLiveUsageSnapshotSubtractsSubAgentShare(t *testing.T) {
 	ctrl := make(chan control.Msg, 4)
-	s := &agentSession{
+	s := &AgentSession{
 		ctrlCh: ctrl,
 		totalUsage: types.Usage{
 			PromptTokens: 100, CachedPromptTokens: 20,
@@ -414,7 +414,7 @@ func TestPublishLiveUsageSnapshotSubtractsSubAgentShare(t *testing.T) {
 	}
 
 	s.mu.Lock()
-	s.publishLiveUsageLocked(running, types.Usage{})
+	s.PublishLiveUsageLocked(running, types.Usage{})
 	s.mu.Unlock()
 	got := (<-ctrl).(*control.UsageInfo)
 	if got.Agent.PromptTokens != 120 || got.Agent.PromptTokensInclusive != 165 ||
@@ -432,7 +432,7 @@ func TestPublishLiveUsageSnapshotSubtractsSubAgentShare(t *testing.T) {
 
 func TestAddBackgroundUsageKeepsPendingStreamUsage(t *testing.T) {
 	ctrl := make(chan control.Msg, 1)
-	s := &agentSession{
+	s := &AgentSession{
 		ctrlCh:      ctrl,
 		runInFlight: true,
 		runningUsage: func() types.Usage {
@@ -441,7 +441,7 @@ func TestAddBackgroundUsageKeepsPendingStreamUsage(t *testing.T) {
 		pendingStreamUsage: types.Usage{PromptTokens: 40, CachedPromptTokens: 10, TotalTokens: 40},
 	}
 
-	s.addBackgroundUsage(types.Usage{PromptTokens: 5, CompletionTokens: 1, TotalTokens: 6})
+	s.AddBackgroundUsage(types.Usage{PromptTokens: 5, CompletionTokens: 1, TotalTokens: 6})
 
 	got := (<-ctrl).(*control.UsageInfo)
 	if got.Agent.PromptTokens != 40 || got.Agent.PromptTokensInclusive != 50 || got.Agent.TotalTokens != 40 {
@@ -454,7 +454,7 @@ func TestAddBackgroundUsageKeepsPendingStreamUsage(t *testing.T) {
 
 func TestPublishLiveUsageSnapshotCombinesMixedProviderShapes(t *testing.T) {
 	ctrl := make(chan control.Msg, 1)
-	s := &agentSession{
+	s := &AgentSession{
 		ctrlCh: ctrl,
 		totalUsage: types.Usage{
 			PromptTokens: 100, CachedPromptTokens: 90, PromptIncludesCache: true,
@@ -462,7 +462,7 @@ func TestPublishLiveUsageSnapshotCombinesMixedProviderShapes(t *testing.T) {
 	}
 
 	s.mu.Lock()
-	s.publishLiveUsageLocked(types.Usage{PromptTokens: 10, CachedPromptTokens: 90}, types.Usage{})
+	s.PublishLiveUsageLocked(types.Usage{PromptTokens: 10, CachedPromptTokens: 90}, types.Usage{})
 	s.mu.Unlock()
 
 	got := (<-ctrl).(*control.UsageInfo)
@@ -473,7 +473,7 @@ func TestPublishLiveUsageSnapshotCombinesMixedProviderShapes(t *testing.T) {
 
 func TestPublishUsageSnapshotOmitsUnknownRestoredInclusiveTotal(t *testing.T) {
 	ctrl := make(chan control.Msg, 1)
-	s := &agentSession{
+	s := &AgentSession{
 		ctrlCh: ctrl,
 		totalUsage: types.Usage{
 			PromptTokens: 100, CachedPromptTokens: 90,
@@ -482,7 +482,7 @@ func TestPublishUsageSnapshotOmitsUnknownRestoredInclusiveTotal(t *testing.T) {
 	}
 
 	s.mu.Lock()
-	s.publishUsageLocked()
+	s.PublishUsageLocked()
 	s.mu.Unlock()
 
 	got := (<-ctrl).(*control.UsageInfo)

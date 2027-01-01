@@ -7,6 +7,7 @@
 package engine
 
 import (
+	"context"
 	"log/slog"
 	"time"
 
@@ -37,6 +38,43 @@ func (s *AgentSession) SetPromptSurface(surface control.Surface) {
 	s.mu.Lock()
 	s.promptSurface = surface
 	s.mu.Unlock()
+}
+
+// PromptSurface returns the control surface the question and approval bridges
+// ride (the continue ask shares it). Nil until SetPromptSurface is called. It
+// is the read side of the seam the installer writes, so the composition
+// root's tests can assert what the installer recorded without reaching into
+// the session's unexported fields.
+func (s *AgentSession) PromptSurface() control.Surface {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.promptSurface
+}
+
+// ApproveCallFn returns the installed call-id-aware approval bridge, or nil
+// when none is installed. It is the read side of SetApproveCallFn, which the
+// composition root's control bridge installer wires.
+func (s *AgentSession) ApproveCallFn() func(ctx context.Context, callID, name, args string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.approveCallFn
+}
+
+// WaitForRunGate waits — bounded — until no turn holds the run gate. It is
+// the exported seam drivers and tests use to observe a run's completion
+// without parking on the gate itself.
+func (s *AgentSession) WaitForRunGate(timeout time.Duration) bool {
+	return s.waitForRunGate(timeout)
+}
+
+// RunInFlight reports whether a run currently holds the session's run
+// cancellation. beginRun publishes it synchronously, before the run's
+// goroutine executes the turn, so a driver's stop (HaltCurrentRun) is never
+// a no-op for a turn that has started.
+func (s *AgentSession) RunInFlight() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.runCancel != nil
 }
 
 // AddBackgroundUsage attributes background sub-agent usage to the session total

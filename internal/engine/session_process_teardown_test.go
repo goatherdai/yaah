@@ -1,10 +1,10 @@
-package yaah
+package engine
 
 // session_process_teardown_test.go pins the yaah-i1c1 teardown step: close()
 // stops the session's background processes (process.Manager.Close) AFTER the
 // background sub-agent drain has quiesced the things that could start one,
 // and within the session-owned procCloseTimeout bound. The tests run the
-// REAL teardown on a minimal &agentSession{}, like session_close_test.go.
+// REAL teardown on a minimal &AgentSession{}, like session_close_test.go.
 
 import (
 	"context"
@@ -45,7 +45,7 @@ func TestSessionCloseStopsBackgroundProcesses(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	sess := &agentSession{procMgr: m}
+	sess := &AgentSession{procMgr: m}
 	sess.close()
 
 	select {
@@ -88,7 +88,7 @@ func TestSessionCloseKeepsProcessesAliveThroughTheDrain(t *testing.T) {
 		t.Fatalf("Launch: %v", err)
 	}
 
-	sess := &agentSession{backgroundJobs: bg, procMgr: m}
+	sess := &AgentSession{backgroundJobs: bg, procMgr: m}
 	sess.close()
 
 	if !liveDuringDrain {
@@ -120,7 +120,7 @@ func TestSessionCloseIsBoundedWhenAProcessIgnoresTerm(t *testing.T) {
 	// die politely, proving nothing about the bound.
 	waitForProcessLogs(t, info, "armed")
 
-	sess := &agentSession{procMgr: m, procCloseTimeout: 100 * time.Millisecond}
+	sess := &AgentSession{procMgr: m, procCloseTimeout: 100 * time.Millisecond}
 	start := time.Now()
 	sess.close()
 	elapsed := time.Since(start)

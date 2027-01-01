@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"context"
@@ -6,8 +6,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/goatherdai/yaah/internal/engine"
 
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
@@ -132,17 +130,17 @@ func TestDispatchConsolidation(t *testing.T) {
 // TestConsolidateFnNilWithoutRegistry verifies the guard that keeps the nudge
 // inert when the session has no tool registry to dispatch through.
 func TestConsolidateFnNilWithoutRegistry(t *testing.T) {
-	if fn := (*agentSession)(nil).consolidateFn(); fn != nil {
+	if fn := (*AgentSession)(nil).ConsolidateFn(); fn != nil {
 		t.Fatal("nil session produced a ConsolidateFn")
 	}
-	if fn := (&agentSession{}).consolidateFn(); fn != nil {
+	if fn := (&AgentSession{}).ConsolidateFn(); fn != nil {
 		t.Fatal("session without a tool registry produced a ConsolidateFn")
 	}
 }
 
 func TestDeepSleepGate(t *testing.T) {
 	t.Run("default always deep", func(t *testing.T) {
-		g := engine.NewDeepSleepGate(0)
+		g := NewDeepSleepGate(0)
 		for i := 0; i < 5; i++ {
 			if !g.Deep() {
 				t.Fatalf("nudge %d should be deep (deepEvery=0 -> always)", i+1)
@@ -151,7 +149,7 @@ func TestDeepSleepGate(t *testing.T) {
 	})
 
 	t.Run("deep every third nudge", func(t *testing.T) {
-		g := engine.NewDeepSleepGate(3)
+		g := NewDeepSleepGate(3)
 		want := map[int]bool{1: true, 4: true, 7: true}
 		for i := 1; i <= 7; i++ {
 			if got := g.Deep(); got != want[i] {
@@ -161,7 +159,7 @@ func TestDeepSleepGate(t *testing.T) {
 	})
 
 	t.Run("one means every nudge", func(t *testing.T) {
-		g := engine.NewDeepSleepGate(1)
+		g := NewDeepSleepGate(1)
 		for i := 0; i < 3; i++ {
 			if !g.Deep() {
 				t.Fatal("deepEvery=1 must fork every nudge")

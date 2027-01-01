@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 // permission_reload_test.go pins the run-boundary permission reload (the
 // RoleWatcher contract applied to agents.default.permissions): the cache
@@ -8,7 +8,6 @@ package yaah
 // hand-built session without a cache keeps the frozen config value.
 
 import (
-	"github.com/goatherdai/yaah/internal/engine"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -48,13 +47,13 @@ func reloadConfig(t *testing.T, body string) string {
 
 // seededCache builds the cache the way construction does: from the config
 // the file currently describes.
-func seededCache(t *testing.T) *engine.PermissionRulesCache {
+func seededCache(t *testing.T) *PermissionRulesCache {
 	t.Helper()
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatalf("config.Load: %v", err)
 	}
-	return engine.NewPermissionRulesCache(cfg)
+	return NewPermissionRulesCache(cfg)
 }
 
 func reloadWrite(t *testing.T, path, body string) {
@@ -78,7 +77,7 @@ func TestPermissionRulesCacheSeedsFromConstruction(t *testing.T) {
 	if got := c.Current(); !reflect.DeepEqual(got, wantRules(permissions.Allow)) {
 		t.Errorf("first current() = %v, want the construction-time rules", got)
 	}
-	if c.Last == "" || c.Last == engine.AbsentConfigHash {
+	if c.Last == "" || c.Last == AbsentConfigHash {
 		t.Errorf("cache did not record the file's content hash at construction (last = %q)", c.Last)
 	}
 }
@@ -203,9 +202,9 @@ func TestPermissionRulesCacheStanzaCases(t *testing.T) {
 // cache means the construction-time value, exactly as before the reload
 // existed.
 func TestGlobalPermissionRulesWithoutCache(t *testing.T) {
-	s := &agentSession{cfg: &config.Config{}}
+	s := &AgentSession{cfg: &config.Config{}}
 	s.cfg.Agent.Default.Permissions = permissions.Rules{{Tool: "read", Effect: permissions.Allow}}
-	if got := s.globalPermissionRules(); !reflect.DeepEqual(got, s.cfg.Agent.Default.Permissions) {
-		t.Errorf("globalPermissionRules() without cache = %v, want %v", got, s.cfg.Agent.Default.Permissions)
+	if got := s.GlobalPermissionRules(); !reflect.DeepEqual(got, s.cfg.Agent.Default.Permissions) {
+		t.Errorf("GlobalPermissionRules() without cache = %v, want %v", got, s.cfg.Agent.Default.Permissions)
 	}
 }

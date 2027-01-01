@@ -1,10 +1,9 @@
-package yaah
+package engine
 
 import (
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/config"
-	"github.com/goatherdai/yaah/internal/engine"
 )
 
 func TestSwitchModel(t *testing.T) {
@@ -13,9 +12,9 @@ func TestSwitchModel(t *testing.T) {
 		"zanth":   {BaseURL: "http://zanth.test", APIKey: "k-zanth"},
 		"keyless": {},
 	}}
-	routeProv, _ := engine.MakeProvider("zai", cfg.Providers["zai"])
-	newSession := func() *agentSession {
-		return &agentSession{cfg: cfg, provider: routeProv, providerName: "zai", modelName: "GLM-5"}
+	routeProv, _ := MakeProvider("zai", cfg.Providers["zai"])
+	newSession := func() *AgentSession {
+		return &AgentSession{cfg: cfg, provider: routeProv, providerName: "zai", modelName: "GLM-5"}
 	}
 	tests := []struct {
 		name         string
@@ -45,7 +44,7 @@ func TestSwitchModel(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newSession()
-			got, ok := s.switchModel(tt.arg)
+			got, ok := s.SwitchModel(tt.arg)
 			if ok != tt.wantOK {
 				t.Fatalf("switchModel(%q) ok = %v, want %v (reply %q)", tt.arg, ok, tt.wantOK, got)
 			}
@@ -68,8 +67,8 @@ func TestSwitchModel(t *testing.T) {
 // hand-built session (no cfg), mirroring how the other axis-command
 // tests construct sessions.
 func TestModelCommandNilConfig(t *testing.T) {
-	s := &agentSession{}
-	got, ok := s.switchModel("")
+	s := &AgentSession{}
+	got, ok := s.SwitchModel("")
 	if !ok {
 		t.Fatalf("bare switchModel on nil-cfg session refused: %q", got)
 	}
@@ -77,7 +76,7 @@ func TestModelCommandNilConfig(t *testing.T) {
 		t.Errorf("bare report = %q", got)
 	}
 	// A switch against a nil cfg must refuse, not panic.
-	if _, ok := s.switchModel("zai/GLM-6"); ok {
+	if _, ok := s.SwitchModel("zai/GLM-6"); ok {
 		t.Error("switchModel with nil cfg must refuse")
 	}
 }

@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"testing"
@@ -46,7 +46,7 @@ func TestSetCtrlChPublishesStoredTodos(t *testing.T) {
 	})
 	reg.Register(&tools.TodoWriteTool{Store: store})
 
-	s := &agentSession{toolReg: reg}
+	s := &AgentSession{toolReg: reg}
 	ch := make(chan control.Msg, 4)
 	s.SetCtrlCh(ch)
 
@@ -77,7 +77,7 @@ func TestSetCtrlChPublishesStoredTodos(t *testing.T) {
 // without a todowrite tool (hand-built sessions, isolated lanes) attaches
 // without publishing anything.
 func TestSetCtrlChWithoutTodoToolStaysQuiet(t *testing.T) {
-	s := &agentSession{toolReg: tools.NewRegistry()}
+	s := &AgentSession{toolReg: tools.NewRegistry()}
 	ch := make(chan control.Msg, 4)
 	s.SetCtrlCh(ch)
 

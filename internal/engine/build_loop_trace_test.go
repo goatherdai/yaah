@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"context"
@@ -20,8 +20,8 @@ func TestSessionLoopBuilderWiresTraceStore(t *testing.T) {
 	}
 	defer store.Close(context.Background())
 
-	s := &agentSession{cfg: &config.Config{}, traceStore: store, sessionID: "sess-wired"}
-	loop := s.loopBuilder(nil, "test-model", nil, "", nil, "", "").Build(agent.LoopBuildOptions{})
+	s := &AgentSession{cfg: &config.Config{}, traceStore: store, sessionID: "sess-wired"}
+	loop := s.LoopBuilder(nil, "test-model", nil, "", nil, "", "").Build(agent.LoopBuildOptions{})
 	if loop.Config.TraceStore != agent.TraceSinkOf(store) {
 		t.Fatal("session loop builder dropped the shared trace store")
 	}

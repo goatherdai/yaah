@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 // session_supervise_teardown_test.go pins the ONE ordering in teardown that is
 // invisible from either component's own behavior (yaah-fy28, review r3 finding
@@ -57,7 +57,7 @@ func (l *teardownLog) count(event string) int {
 	return n
 }
 
-// recordingRulesService is the engine.RulesService the session's teardown closes. Its
+// recordingRulesService is the RulesService the session's teardown closes. Its
 // only job is to be observable: the event log entry it appends is what the
 // ordering assertion compares against the supervise release.
 type recordingRulesService struct {
@@ -123,7 +123,7 @@ func TestSessionTeardownReleasesSuperviseBeforeRulesClose(t *testing.T) {
 		reg := tools.NewEmptyRegistry()
 		reg.Register(armedSuperviseTool(t, log))
 
-		sess := &agentSession{toolReg: reg, supervisor: &recordingRulesService{log: log}}
+		sess := &AgentSession{toolReg: reg, supervisor: &recordingRulesService{log: log}}
 		sess.close()
 
 		if got, want := log.snapshot(), []string{"arm", "release", "rules-close"}; !equalEvents(got, want) {
@@ -136,7 +136,7 @@ func TestSessionTeardownReleasesSuperviseBeforeRulesClose(t *testing.T) {
 
 	t.Run("no supervise tool", func(t *testing.T) {
 		log := &teardownLog{}
-		sess := &agentSession{toolReg: tools.NewEmptyRegistry(), supervisor: &recordingRulesService{log: log}}
+		sess := &AgentSession{toolReg: tools.NewEmptyRegistry(), supervisor: &recordingRulesService{log: log}}
 		sess.close()
 
 		if got, want := log.snapshot(), []string{"rules-close"}; !equalEvents(got, want) {
@@ -149,7 +149,7 @@ func TestSessionTeardownReleasesSuperviseBeforeRulesClose(t *testing.T) {
 		reg := tools.NewEmptyRegistry()
 		reg.Register(foreignTool{})
 
-		sess := &agentSession{toolReg: reg, supervisor: &recordingRulesService{log: log}}
+		sess := &AgentSession{toolReg: reg, supervisor: &recordingRulesService{log: log}}
 		sess.close()
 
 		if got, want := log.snapshot(), []string{"rules-close"}; !equalEvents(got, want) {

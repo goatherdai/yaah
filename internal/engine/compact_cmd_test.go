@@ -1,7 +1,7 @@
-package yaah
+package engine
 
 // compact_cmd_test.go — producer-side pins for the manual :compact busy
-// signal (yaah-uite, Robin round 2): compactContext must emit
+// signal (yaah-uite, Robin round 2): CompactContext must emit
 // CompactionActivity{Active:true} before the provider path is reached and
 // {Active:false} on every exit path the defer covers (trim fallback,
 // skipped pass), and must emit nothing on the small-context early return.
@@ -24,7 +24,7 @@ import (
 	"github.com/goatherdai/yaah/internal/types"
 )
 
-// compactRecorder collects the control messages compactContext delivers.
+// compactRecorder collects the control messages CompactContext delivers.
 // The stub provider drains the channel on entry, so the recorded sequence
 // doubles as the ordering witness: everything before providerAt was
 // delivered before the provider path ran.
@@ -78,12 +78,12 @@ func compactTestMsgs(n, chars int) []types.Message {
 	return msgs
 }
 
-func newCompactTestSession(window int, msgs []types.Message) (*agentSession, *compactRecorder) {
+func newCompactTestSession(window int, msgs []types.Message) (*AgentSession, *compactRecorder) {
 	cfg := &config.Config{}
 	cfg.Agent.Default.ContextWindow = window
 	ch := make(chan control.Msg, 64)
 	rec := &compactRecorder{providerAt: -1, ch: ch}
-	s := &agentSession{
+	s := &AgentSession{
 		cfg:       cfg,
 		ctrlCh:    ch,
 		provider:  &compactStubProvider{rec: rec},
@@ -109,7 +109,7 @@ func TestCompactContext_ActivityPairOnTrimFallback(t *testing.T) {
 	// the preserve tail (25% = 500) cannot cover the conversation, the
 	// stub summarizer fails, and the pass falls back to trim.
 	s, rec := newCompactTestSession(2000, compactTestMsgs(12, 800))
-	s.compactContext()
+	s.CompactContext()
 	rec.drain()
 
 	rec.mu.Lock()
@@ -152,7 +152,7 @@ func TestCompactContext_ActivityPairOnSkippedPass(t *testing.T) {
 	// covers everything, so the pass books "skipped" without summarizing.
 	// The activity pair must still close — the defer owns every exit.
 	s, rec := newCompactTestSession(0, compactTestMsgs(12, 40))
-	s.compactContext()
+	s.CompactContext()
 	rec.drain()
 
 	rec.mu.Lock()
@@ -179,7 +179,7 @@ func TestCompactContext_SmallContextEmitsNoActivity(t *testing.T) {
 	// The ≤4-message early return happens before the activity send: no
 	// gauge may be raised for a context that was never compacted.
 	s, rec := newCompactTestSession(0, compactTestMsgs(2, 40))
-	s.compactContext()
+	s.CompactContext()
 	rec.drain()
 
 	rec.mu.Lock()
@@ -226,7 +226,7 @@ func TestCompactContext_TrimNoteIsTheHonestLine(t *testing.T) {
 	s, _ := newCompactTestSession(2000, compactTestMsgs(12, 800))
 	s.ctrlCh = nil
 
-	out := captureStderrFor(t, s.compactContext)
+	out := captureStderrFor(t, s.CompactContext)
 
 	if !strings.Contains(out, "old messages trimmed") {
 		t.Fatalf("trim note missing from REPL output:\n%s", out)

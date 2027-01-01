@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"reflect"
@@ -11,7 +11,7 @@ import (
 // TestConfigAgentConfigParity verifies that every field in agent.AgentConfig
 // has a corresponding field in config.Defaults with the same name and type.
 // This catches drift when a tuning knob is added to one struct but not the
-// other — a silent maintenance risk since the conversion in loopBuilder is
+// other — a silent maintenance risk since the conversion in LoopBuilder is
 // manual.
 //
 // Exceptions (fields that exist in AgentConfig but not Defaults, or vice
@@ -51,7 +51,7 @@ func TestConfigAgentConfigParity(t *testing.T) {
 		"WorkUnits":                 true, // → work-unit root worktree wiring, not an agent-loop knob
 		"TurnCheckpointMax":         true, // → sub-agent runner turn checkpointer
 		"MaxTurnRestores":           true, // → sub-agent runner turn checkpointer
-		"ConsolidateDeepEvery":      true, // → read directly from s.cfg in consolidateFn (cmd/yaah), not via AgentConfig
+		"ConsolidateDeepEvery":      true, // → read directly from s.cfg in ConsolidateFn (internal/engine), not via AgentConfig
 		"IdleWakeTurns":             true, // → interactive driver idle-wake policy (cmd/yaah), not an agent-loop knob
 	}
 
@@ -120,7 +120,7 @@ func structFields(t reflect.Type) map[string]string {
 
 // TestLoopBuilderAgentConfigRoundtrip verifies that setting all fields in
 // config.Defaults produces a Loop with matching LoopConfig values via the
-// loopBuilder → Build path. This catches silent zero-value drops where a
+// LoopBuilder → Build path. This catches silent zero-value drops where a
 // field exists in both structs but the conversion code forgets to map it.
 func TestLoopBuilderAgentConfigRoundtrip(t *testing.T) {
 	cfg := &config.Config{
@@ -154,8 +154,8 @@ func TestLoopBuilderAgentConfigRoundtrip(t *testing.T) {
 		},
 	}
 
-	s := &agentSession{cfg: cfg}
-	b := s.loopBuilder(nil, "test-model", nil, "", nil, "", "")
+	s := &AgentSession{cfg: cfg}
+	b := s.LoopBuilder(nil, "test-model", nil, "", nil, "", "")
 	loop := b.Build(agent.LoopBuildOptions{})
 
 	// Verify every mapped field made it through.
@@ -211,13 +211,13 @@ func TestLoopBuilderUsesReportedContextWindow(t *testing.T) {
 		{"no reported window falls back to the hand table", 1048576, 0, 1048576},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := &agentSession{
+			s := &AgentSession{
 				cfg: &config.Config{Agent: config.AgentConfig{
 					Default: config.Defaults{ContextWindow: tc.configCap},
 				}},
 				modelContextWindow: tc.reported,
 			}
-			b := s.loopBuilder(nil, "mistral/mistral-5-flash", nil, "", nil, "", "")
+			b := s.LoopBuilder(nil, "mistral/mistral-5-flash", nil, "", nil, "", "")
 			loop := b.Build(agent.LoopBuildOptions{})
 			if got := loop.Config.ContextWindow; got != tc.wantWindow {
 				t.Errorf("ContextWindow = %d, want %d", got, tc.wantWindow)

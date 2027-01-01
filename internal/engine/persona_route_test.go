@@ -1,11 +1,10 @@
-package yaah
+package engine
 
 import (
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
-	"github.com/goatherdai/yaah/internal/engine"
 )
 
 // routeTestConfig is the minimal config for routing tests: one usable
@@ -50,7 +49,7 @@ func TestPersonaRouteFor(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := engine.PersonaRouteFor(routeTestConfig(), tc.persona)
+			got := PersonaRouteFor(routeTestConfig(), tc.persona)
 			if got.ProviderName != tc.wantProvider {
 				t.Errorf("providerName = %q, want %q", got.ProviderName, tc.wantProvider)
 			}
@@ -70,7 +69,7 @@ func TestPersonaRouteFor(t *testing.T) {
 // the switch and can be re-picked after).
 func TestApplyPersonaRouting(t *testing.T) {
 	cfg := routeTestConfig()
-	s := &agentSession{cfg: cfg}
+	s := &AgentSession{cfg: cfg}
 	s.providerName = "zai"
 	s.modelName = "user-picked"
 
@@ -101,8 +100,8 @@ func TestApplyPersonaRouting(t *testing.T) {
 // from the default's config entry.
 func TestApplyPersonaRoutingUnusablePrefix(t *testing.T) {
 	cfg := routeTestConfig()
-	s := &agentSession{cfg: cfg}
-	prov, usable := engine.MakeProvider("zai", cfg.Providers["zai"])
+	s := &AgentSession{cfg: cfg}
+	prov, usable := MakeProvider("zai", cfg.Providers["zai"])
 	if !usable {
 		t.Fatal("test config's default provider is unusable")
 	}

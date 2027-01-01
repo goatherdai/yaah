@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"strings"
@@ -7,7 +7,6 @@ import (
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
-	"github.com/goatherdai/yaah/internal/engine"
 )
 
 // The tool gate derives from the session's mode axis alone: a read-only
@@ -32,11 +31,11 @@ func TestSessionToolsLevel_ModeMatrix(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := engine.ToolsLevel(tc.readOnly); got != tc.want {
-				t.Fatalf("engine.ToolsLevel(%v) = %v; want %v", tc.readOnly, got, tc.want)
+			if got := ToolsLevel(tc.readOnly); got != tc.want {
+				t.Fatalf("ToolsLevel(%v) = %v; want %v", tc.readOnly, got, tc.want)
 			}
-			s := &agentSession{persona: tc.persona, readOnly: tc.readOnly}
-			if got := engine.ToolsLevel(s.readOnly); got != tc.want {
+			s := &AgentSession{persona: tc.persona, readOnly: tc.readOnly}
+			if got := ToolsLevel(s.readOnly); got != tc.want {
 				t.Fatalf("effectiveToolsLevel() = %v; want %v", got, tc.want)
 			}
 		})
@@ -97,15 +96,15 @@ func TestRegimeSentence(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := engine.RegimeSentence(tc.level, tc.approval)
+			got := RegimeSentence(tc.level, tc.approval)
 			for _, want := range tc.want {
 				if !strings.Contains(got, want) {
-					t.Errorf("engine.RegimeSentence(%v, %q) = %q; want %q", tc.level, tc.approval, got, want)
+					t.Errorf("RegimeSentence(%v, %q) = %q; want %q", tc.level, tc.approval, got, want)
 				}
 			}
 			for _, deny := range tc.deny {
 				if strings.Contains(got, deny) {
-					t.Errorf("engine.RegimeSentence(%v, %q) = %q; must not contain %q", tc.level, tc.approval, got, deny)
+					t.Errorf("RegimeSentence(%v, %q) = %q; must not contain %q", tc.level, tc.approval, got, deny)
 				}
 			}
 		})
@@ -158,7 +157,7 @@ func TestModeDirective_BothAxes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			s := &agentSession{mainPrompt: "BASE PROMPT BODY", persona: tc.persona, readOnly: tc.readOnly}
+			s := &AgentSession{mainPrompt: "BASE PROMPT BODY", persona: tc.persona, readOnly: tc.readOnly}
 			got := s.modeDirective(tc.persona)
 			for _, want := range tc.want {
 				if !strings.Contains(got, want) {
@@ -213,7 +212,7 @@ func TestModeDirective_ApprovalAxis(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			s := &agentSession{mainPrompt: "BASE PROMPT BODY", persona: build, approvalMode: tc.approval}
+			s := &AgentSession{mainPrompt: "BASE PROMPT BODY", persona: build, approvalMode: tc.approval}
 			got := s.modeDirective(build)
 			for _, want := range tc.want {
 				if !strings.Contains(got, want) {
@@ -229,7 +228,7 @@ func TestModeDirective_ApprovalAxis(t *testing.T) {
 	}
 
 	t.Run("a mid-session switch reaches the next directive", func(t *testing.T) {
-		s := &agentSession{mainPrompt: "BASE PROMPT BODY", persona: build}
+		s := &AgentSession{mainPrompt: "BASE PROMPT BODY", persona: build}
 		before := s.modeDirective(build)
 		if !strings.Contains(before, "without approval") {
 			t.Fatalf("unresolved posture defaults to ask; directive:\n%s", before)
@@ -257,7 +256,7 @@ func TestModeDirective_NamesLeavingMechanismAndNotice(t *testing.T) {
 	shared := []string{"/agent", "web palette", "session/set_agent", "question", "in-band", "agent-change notice"}
 	for _, persona := range []subagent.Persona{plan, build} {
 		t.Run(persona.Name, func(t *testing.T) {
-			s := &agentSession{mainPrompt: "BASE PROMPT BODY", persona: persona}
+			s := &AgentSession{mainPrompt: "BASE PROMPT BODY", persona: persona}
 			got := s.modeDirective(persona)
 			for _, want := range shared {
 				if !strings.Contains(got, want) {
@@ -271,7 +270,7 @@ func TestModeDirective_NamesLeavingMechanismAndNotice(t *testing.T) {
 	}
 
 	t.Run("switched session gains the supersession clause", func(t *testing.T) {
-		s := &agentSession{mainPrompt: "BASE PROMPT BODY", persona: plan, switched: true}
+		s := &AgentSession{mainPrompt: "BASE PROMPT BODY", persona: plan, switched: true}
 		got := s.modeDirective(plan)
 		for _, want := range []string{
 			"supersedes any persona named earlier in this conversation",
@@ -297,7 +296,7 @@ func TestModeDirective_ByteStableAcrossRuns(t *testing.T) {
 	for _, persona := range []subagent.Persona{build, plan} {
 		for _, readOnly := range []bool{false, true} {
 			t.Run(persona.Name, func(t *testing.T) {
-				s := &agentSession{mainPrompt: "BASE PROMPT BODY", persona: persona, readOnly: readOnly}
+				s := &AgentSession{mainPrompt: "BASE PROMPT BODY", persona: persona, readOnly: readOnly}
 				first := s.modeDirective(persona)
 				for i := 2; i <= 3; i++ {
 					if again := s.modeDirective(persona); again != first {
@@ -316,7 +315,7 @@ func TestModeDirective_ByteStableAcrossRuns(t *testing.T) {
 func TestModeDirective_CustomIdentityAnchor(t *testing.T) {
 	custom := "BESPOKE ORCHESTRATOR PERSONA"
 	plan, _ := subagent.ResolvePersona(subagent.PlanPersonaName)
-	s := &agentSession{
+	s := &AgentSession{
 		mainPrompt:  custom + "\n\n## Environment\nOS: test",
 		identityEnd: len(custom),
 		persona:     plan,
@@ -342,22 +341,22 @@ func TestModeDirective_CustomIdentityAnchor(t *testing.T) {
 // session reads as the plan mode word, everything else as build — regardless
 // of which persona runs. The persona does not force the mode word.
 func TestModeDerivesFromReadOnly(t *testing.T) {
-	if got := (&agentSession{}).Mode(); got != engine.ModeBuild {
-		t.Fatalf("zero session Mode() = %q; want %q", got, engine.ModeBuild)
+	if got := (&AgentSession{}).Mode(); got != ModeBuild {
+		t.Fatalf("zero session Mode() = %q; want %q", got, ModeBuild)
 	}
-	if got := (&agentSession{readOnly: true}).Mode(); got != engine.ModePlan {
-		t.Fatalf("read-only session Mode() = %q; want %q", got, engine.ModePlan)
+	if got := (&AgentSession{readOnly: true}).Mode(); got != ModePlan {
+		t.Fatalf("read-only session Mode() = %q; want %q", got, ModePlan)
 	}
 	planPersona := subagent.Persona{Name: subagent.PlanPersonaName}
-	if got := (&agentSession{persona: planPersona}).Mode(); got != engine.ModeBuild {
-		t.Fatalf("plan persona in a full session Mode() = %q; want %q (axes are independent)", got, engine.ModeBuild)
+	if got := (&AgentSession{persona: planPersona}).Mode(); got != ModeBuild {
+		t.Fatalf("plan persona in a full session Mode() = %q; want %q (axes are independent)", got, ModeBuild)
 	}
 }
 
 // The axis accessors round-trip under the lock, and SetApprovalMode
 // refuses an invalid value instead of storing it.
 func TestAxisAccessors(t *testing.T) {
-	s := &agentSession{}
+	s := &AgentSession{}
 	if s.IsReadOnly() {
 		t.Fatal("zero session IsReadOnly() = true; want false")
 	}
@@ -365,7 +364,7 @@ func TestAxisAccessors(t *testing.T) {
 		t.Fatalf("zero session ApprovalMode() = %q; want ask", got)
 	}
 	s.SetReadOnly(true)
-	if !s.IsReadOnly() || s.Mode() != engine.ModePlan {
+	if !s.IsReadOnly() || s.Mode() != ModePlan {
 		t.Fatalf("SetReadOnly(true) did not take: readOnly=%v mode=%q", s.IsReadOnly(), s.Mode())
 	}
 	if err := s.SetApprovalMode("deny"); err != nil {
@@ -386,7 +385,7 @@ func TestAxisAccessors(t *testing.T) {
 // an unset key resolves build (there is no process-level override branch
 // left to fall through), and a store is never consulted.
 func TestResolveSessionPersonaFor_FreshUnsetUsesBuild(t *testing.T) {
-	got := engine.ResolveSessionPersonaFor(nil, "", &config.Config{})
+	got := ResolveSessionPersonaFor(nil, "", &config.Config{})
 	if got.Persona.Name != subagent.BuildPersonaName || got.Fallback {
 		t.Fatalf("fresh resolution = %+v; want the built-in build persona", got)
 	}
@@ -395,16 +394,16 @@ func TestResolveSessionPersonaFor_FreshUnsetUsesBuild(t *testing.T) {
 // The mode axis default comes from agents.default.mode: read-only only on
 // the exact value, everything else (empty, typo) full.
 func TestResolveReadOnlyMode(t *testing.T) {
-	if engine.ResolveReadOnlyMode(&config.Config{}) {
+	if ResolveReadOnlyMode(&config.Config{}) {
 		t.Fatal("empty config resolved read-only; want full")
 	}
 	cfg := &config.Config{}
 	cfg.Agent.Default.Mode = "read-only"
-	if !engine.ResolveReadOnlyMode(cfg) {
+	if !ResolveReadOnlyMode(cfg) {
 		t.Fatal("agents.default.mode read-only resolved full")
 	}
 	cfg.Agent.Default.Mode = "readonly"
-	if engine.ResolveReadOnlyMode(cfg) {
+	if ResolveReadOnlyMode(cfg) {
 		t.Fatal("typo'd mode value resolved read-only; want full (validation catches typos)")
 	}
 }
@@ -415,7 +414,7 @@ func TestResolveReadOnlyMode(t *testing.T) {
 // build, and an empty value clears it.
 func TestModeDirective_ClientSystemPrompt(t *testing.T) {
 	build, _ := subagent.ResolvePersona(subagent.BuildPersonaName)
-	s := &agentSession{mainPrompt: "BASE PROMPT BODY", persona: build}
+	s := &AgentSession{mainPrompt: "BASE PROMPT BODY", persona: build}
 
 	if got := s.modeDirective(build); strings.Contains(got, "Client-provided instructions") {
 		t.Errorf("directive with no client prompt must not carry the client section:\n%s", got)

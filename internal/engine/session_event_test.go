@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"testing"
@@ -6,30 +6,18 @@ import (
 	"github.com/goatherdai/yaah/internal/agent"
 )
 
-type captureView struct {
-	events []agent.Event
-}
-
-func (v *captureView) HandleEvent(evt agent.Event) { v.events = append(v.events, evt) }
-
-type safeCaptureView struct {
-	captureView
-}
-
-func (v *safeCaptureView) AcceptsEventsBetweenRuns() bool { return true }
-
 // The session delegates its between-run event buffer to engine.EventBuffer;
 // these tests pin the delegation. The buffer's own internals (bound, eviction
-// pairing, pending counts) are covered by internal/engine/events_test.go.
+// pairing, pending counts) are covered by events_test.go.
 
 // A view that cannot safely write between runs (REPL/ACP) receives the event
 // when the next run's view forwarder drains the buffer.
-func TestDispatchEventBuffersForUnsafeView(t *testing.T) {
-	sess := &agentSession{}
+func TestSessionDispatchEventBuffersForUnsafeView(t *testing.T) {
+	sess := &AgentSession{}
 	view := &captureView{}
 	sess.SetView(view)
 
-	sess.dispatchEvent(&agent.SubAgentEndEvent{SubAgentID: "bg-1"})
+	sess.DispatchEvent(&agent.SubAgentEndEvent{SubAgentID: "bg-1"})
 	if len(view.events) != 0 {
 		t.Fatalf("unsafe view received %d event(s) between runs, want 0", len(view.events))
 	}
@@ -45,12 +33,12 @@ func TestDispatchEventBuffersForUnsafeView(t *testing.T) {
 
 // Views that marshal HandleEvent onto their own queue (TUI/web) receive
 // between-run events immediately.
-func TestDispatchEventDeliversForSafeView(t *testing.T) {
-	sess := &agentSession{}
+func TestSessionDispatchEventDeliversForSafeView(t *testing.T) {
+	sess := &AgentSession{}
 	view := &safeCaptureView{}
 	sess.SetView(view)
 
-	sess.dispatchEvent(&agent.SubAgentEndEvent{SubAgentID: "bg-1"})
+	sess.DispatchEvent(&agent.SubAgentEndEvent{SubAgentID: "bg-1"})
 	if len(view.events) != 1 {
 		t.Fatalf("safe view received %d event(s), want 1", len(view.events))
 	}
@@ -58,24 +46,24 @@ func TestDispatchEventDeliversForSafeView(t *testing.T) {
 
 // Headless/serve sessions have no view; buffering their events would retain
 // results forever.
-func TestDispatchEventDropsWithoutView(t *testing.T) {
-	sess := &agentSession{}
-	sess.dispatchEvent(&agent.SubAgentEndEvent{SubAgentID: "bg-1"})
+func TestSessionDispatchEventDropsWithoutView(t *testing.T) {
+	sess := &AgentSession{}
+	sess.DispatchEvent(&agent.SubAgentEndEvent{SubAgentID: "bg-1"})
 
 	sess.SetView(agent.NoopView{})
-	sess.dispatchEvent(&agent.SubAgentEndEvent{SubAgentID: "bg-2"})
+	sess.DispatchEvent(&agent.SubAgentEndEvent{SubAgentID: "bg-2"})
 	sess.deliverPendingEvents()
 }
 
 // ACP installs a new view per prompt. Buffered events must replay to the
 // view that produced them, not to whichever session arrives next.
-func TestPendingEventsKeepTheirDestinationView(t *testing.T) {
-	sess := &agentSession{}
+func TestSessionPendingEventsKeepTheirDestinationView(t *testing.T) {
+	sess := &AgentSession{}
 	viewA := &captureView{}
 	viewB := &captureView{}
 
 	sess.SetView(viewA)
-	sess.dispatchEvent(&agent.SubAgentEndEvent{SubAgentID: "bg-a"})
+	sess.DispatchEvent(&agent.SubAgentEndEvent{SubAgentID: "bg-a"})
 
 	sess.SetView(viewB)
 	sess.deliverPendingEvents()

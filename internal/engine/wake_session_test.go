@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"testing"
@@ -9,7 +9,7 @@ import (
 )
 
 func TestDeliverWakeQueuesFollowUpWithoutRequester(t *testing.T) {
-	sess := &agentSession{
+	sess := &AgentSession{
 		followupCh: make(chan string, 1),
 		closeCh:    make(chan struct{}),
 	}
@@ -25,7 +25,7 @@ func TestDeliverWakeQueuesFollowUpWithoutRequester(t *testing.T) {
 }
 
 func TestDeliverWakeOffersToRequester(t *testing.T) {
-	sess := &agentSession{
+	sess := &AgentSession{
 		followupCh: make(chan string, 1),
 		closeCh:    make(chan struct{}),
 	}
@@ -46,7 +46,7 @@ func TestDeliverWakeOffersToRequester(t *testing.T) {
 }
 
 func TestDeliverWakeFallsBackWhenRequesterDeclines(t *testing.T) {
-	sess := &agentSession{
+	sess := &AgentSession{
 		followupCh: make(chan string, 1),
 		closeCh:    make(chan struct{}),
 	}
@@ -63,7 +63,7 @@ func TestDeliverWakeFallsBackWhenRequesterDeclines(t *testing.T) {
 }
 
 func TestDeliverWakeUnblocksOnClose(t *testing.T) {
-	sess := &agentSession{
+	sess := &AgentSession{
 		followupCh: make(chan string, 1),
 		closeCh:    make(chan struct{}),
 	}
@@ -83,7 +83,7 @@ func TestDeliverWakeUnblocksOnClose(t *testing.T) {
 }
 
 func TestIdleWakeTurnsEnabledConfig(t *testing.T) {
-	s := &agentSession{}
+	s := &AgentSession{}
 	if !s.IdleWakeTurnsEnabled() {
 		t.Fatal("a session with no config must default to idle wake turns enabled")
 	}
@@ -96,7 +96,7 @@ func TestIdleWakeTurnsEnabledConfig(t *testing.T) {
 }
 
 func TestStartWakeTurnRefusesBusyGate(t *testing.T) {
-	sess := &agentSession{}
+	sess := &AgentSession{}
 	sess.runMu.Lock()
 	defer sess.runMu.Unlock()
 	if sess.StartWakeTurn("wake", "") {
@@ -105,7 +105,7 @@ func TestStartWakeTurnRefusesBusyGate(t *testing.T) {
 }
 
 func TestStartIsIdempotent(t *testing.T) {
-	sess := &agentSession{
+	sess := &AgentSession{
 		wakeMgr: wake.NewManager(wake.Options{}),
 		closeCh: make(chan struct{}),
 	}

@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"context"
@@ -92,7 +92,7 @@ func (*echoTool) Execute(ctx context.Context, args string) (string, error) { ret
 // session type, same RunPrompt entry point, no driver-installed view or ctrl
 // channel. The zero persona keeps the loop tool-free; the usage hooks live on
 // the builder, not on the driver, which is the seam under test.
-func newACPShapeSession(t *testing.T, prov agent.Provider) (*agentSession, *memory.DB) {
+func newACPShapeSession(t *testing.T, prov agent.Provider) (*AgentSession, *memory.DB) {
 	t.Helper()
 	db, err := memory.Open(filepath.Join(t.TempDir(), "state.db"))
 	if err != nil {
@@ -110,7 +110,7 @@ func newACPShapeSession(t *testing.T, prov agent.Provider) (*agentSession, *memo
 		t.Fatalf("CreateSession() error: %v", err)
 	}
 
-	s := &agentSession{
+	s := &AgentSession{
 		cfg:       &config.Config{},
 		provider:  prov,
 		modelName: "fake-model",

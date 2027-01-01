@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"context"
@@ -6,8 +6,8 @@ import (
 )
 
 // A workspace-access ask is raised inside a tool call of the active run, so it
-// must carry that run's context: the permission prompt is what a sub-agent or an
-// ACP client can sit on for the full timeout after the turn is abandoned.
+// must carry that run's context: the permission prompt is what a sub-agent or
+// an ACP client can sit on for the full timeout after the turn is abandoned.
 func TestPromptWorkspaceAccessChainsRunContext(t *testing.T) {
 	type ctxKey struct{}
 
@@ -15,13 +15,13 @@ func TestPromptWorkspaceAccessChainsRunContext(t *testing.T) {
 	defer cancel()
 
 	var got context.Context
-	s := &agentSession{runCtx: runCtx}
+	s := &AgentSession{runCtx: runCtx}
 	s.approveCallFn = func(ctx context.Context, callID, name, args string) bool {
 		got = ctx
 		return false
 	}
 
-	if s.promptWorkspaceAccess("C:/elsewhere/file.txt", "outside the workspace") {
+	if s.PromptWorkspaceAccess("C:/elsewhere/file.txt", "outside the workspace") {
 		t.Fatal("want the deny from the approval bridge")
 	}
 	if got == nil {
@@ -40,13 +40,13 @@ func TestPromptWorkspaceAccessChainsRunContext(t *testing.T) {
 // it falls back to a plain context so an approval can still be raised.
 func TestPromptWorkspaceAccessWithoutRunUsesPlainContext(t *testing.T) {
 	var got context.Context
-	s := &agentSession{}
+	s := &AgentSession{}
 	s.approveCallFn = func(ctx context.Context, callID, name, args string) bool {
 		got = ctx
 		return false
 	}
 
-	if s.promptWorkspaceAccess("C:/elsewhere/file.txt", "outside the workspace") {
+	if s.PromptWorkspaceAccess("C:/elsewhere/file.txt", "outside the workspace") {
 		t.Fatal("want the deny from the approval bridge")
 	}
 	if got == nil {

@@ -1,7 +1,6 @@
-package yaah
+package engine
 
 import (
-	"github.com/goatherdai/yaah/internal/engine"
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/agent"
@@ -25,7 +24,7 @@ func budgetedConfig(loadedIters, loadedTurns int, explicit config.ExplicitDefaul
 	}
 }
 
-// persona budgets a Persona literal the way a primary-capable role
+// personaBudgets a Persona literal the way a primary-capable role
 // file resolves it.
 func personaBudgets(iters, turns int) subagent.Persona {
 	return subagent.Persona{Name: "boss", Mode: "primary", MaxLoopCycles: iters, MaxToolTurns: turns}
@@ -140,7 +139,7 @@ func TestResolveOrchestratorBudget(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := engine.ResolveOrchestratorBudget(tt.cfg, tt.persona)
+			got := ResolveOrchestratorBudget(tt.cfg, tt.persona)
 			if got.Iterations != tt.wantIters {
 				t.Errorf("Iterations = %d, want %d", got.Iterations, tt.wantIters)
 			}
@@ -151,7 +150,7 @@ func TestResolveOrchestratorBudget(t *testing.T) {
 	}
 
 	t.Run("sources name the winning layer", func(t *testing.T) {
-		b := engine.ResolveOrchestratorBudget(
+		b := ResolveOrchestratorBudget(
 			budgetedConfig(50, 0, config.ExplicitDefaultBudget{MaxIterations: 42}),
 			personaBudgets(30, 20))
 		if b.IterationsSource != budget.SourceRoleConfig {
@@ -206,8 +205,8 @@ func TestLoopBuilderAppliesPersonaBudget(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := &agentSession{cfg: tt.cfg, persona: tt.persona}
-			loop := s.loopBuilder(nil, "test-model", nil, "", nil, "", "").Build(agent.LoopBuildOptions{})
+			s := &AgentSession{cfg: tt.cfg, persona: tt.persona}
+			loop := s.LoopBuilder(nil, "test-model", nil, "", nil, "", "").Build(agent.LoopBuildOptions{})
 			if loop.Config.MaxLoopCycles != tt.wantIters {
 				t.Errorf("loop.Config.MaxLoopCycles = %d, want %d", loop.Config.MaxLoopCycles, tt.wantIters)
 			}
@@ -238,7 +237,7 @@ func TestResolveOrchestratorBudget_ClampUsesRealDefault(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := budgetedConfig(50, 0, tt.explicit)
 			p := subagent.Persona{Name: "planner", Mode: "primary", MaxToolTurns: tt.personaTurns}
-			b := engine.ResolveOrchestratorBudget(cfg, p)
+			b := ResolveOrchestratorBudget(cfg, p)
 			if b.Iterations != 50 {
 				t.Errorf("Iterations = %d; want the loaded default 50", b.Iterations)
 			}
