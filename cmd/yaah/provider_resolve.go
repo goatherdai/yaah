@@ -454,7 +454,7 @@ func resolveProviderAndName(cfg *config.Config) (agent.Provider, string) {
 }
 
 // makeModelLister adapts makeProvider to the providers.ModelLister
-// capability for FetchAllModels. Returns nil, false when the provider is
+// capability for FetchAllModelInfo. Returns nil, false when the provider is
 // unavailable or doesn't support model listing.
 func makeModelLister(name string, p config.Provider) (providers.ModelLister, bool) {
 	prov, ok := makeProvider(name, p)

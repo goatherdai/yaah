@@ -430,7 +430,7 @@ func (c *AnthropicClient) fallbackMaxTokens() int64 {
 const anthropicModelsPageSize = 1000
 
 // ListModels returns the IDs of the models this endpoint offers, for the
-// :model picker (providers.FetchAllModels). Two tiers (yaah-0cks):
+// :model picker (providers.FetchAllModelInfo). Two tiers (yaah-0cks):
 //
 //  1. The Anthropic Models API, GET {base}/v1/models, through the SDK's
 //     pager. The API defaults to listing deprecated models alongside
@@ -448,7 +448,7 @@ const anthropicModelsPageSize = 1000
 // An endpoint that answers an unimplemented route with HTTP 200 and an
 // error document (ZAI: {"code":500,"msg":"404 NOT_FOUND"}) decodes to
 // zero IDs; zero IDs is a miss, never an empty catalog. Providers whose
-// config declares `models:` never reach this: FetchAllModels serves those
+// config declares `models:` never reach this: FetchAllModelInfo serves those
 // first.
 func (c *AnthropicClient) ListModels(ctx context.Context) ([]string, error) {
 	models, err := c.listModelsAPI(ctx)

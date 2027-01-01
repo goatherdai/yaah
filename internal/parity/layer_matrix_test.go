@@ -45,13 +45,14 @@ type familyRule struct {
 // entry (the same-family rule below).
 //
 // Reasons beginning "KNOWN EXCEPTION" record inversions the matrix forbids
-// that the code still makes. Today the three rows together make five
-// internal imports the matrix rows do not list: four leaf-utility edges,
-// allowed above, and one KNOWN EXCEPTION, providers -> config, for the
-// model-listing helpers that take *config.Config. Recording the exception
-// here means the edge can no longer widen silently, and the stale-entry
-// check makes the entry leave the table — closing the exception — the
-// moment no non-test file needs it.
+// that the code still makes: recording one means the edge can no longer
+// widen silently, and the stale-entry check makes the entry leave the
+// table — closing the exception — the moment no non-test file needs it.
+// No row in this table holds such an entry today (the config ->
+// permissions exception lives in config_imports_test.go, tracked as
+// yaah-mfl0). The three rows together make four internal imports the
+// matrix rows do not list, and all four are leaf-utility edges, allowed
+// above.
 //
 // Entries may only name imports the code makes today: a new internal import
 // fails this test until it gets a deliberate entry, and an entry whose
@@ -87,7 +88,6 @@ func TestLayerMatrixAllowedImports(t *testing.T) {
 				"github.com/goatherdai/yaah/internal/providerhealth":    "",
 				"github.com/goatherdai/yaah/internal/providers/catalog": "",
 				"github.com/goatherdai/yaah/internal/textclip":          "leaf utility: bounded clipping of provider error bodies",
-				"github.com/goatherdai/yaah/internal/config":            "KNOWN EXCEPTION: FetchAllModels/FetchAllModelInfo take *config.Config (model listing); the matrix says providers must not import config (tracked under yaah-jft9).",
 			},
 		},
 		{
