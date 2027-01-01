@@ -85,10 +85,10 @@ func installControlBridges(sess *agentSession, surface control.Surface) {
 	sess.promptSurface = surface
 	sess.mu.Unlock()
 	if reg := sess.ToolReg(); reg != nil {
-		if qt, ok := reg.Get("question").(*tools.QuestionTool); ok {
-			qt.Handler = func(ctx context.Context, entries []toolcontract.QuestionEntry) []string {
+		if qt, ok := reg.Get("question").(tools.QuestionHandlerSetter); ok {
+			qt.SetHandler(func(ctx context.Context, entries []toolcontract.QuestionEntry) []string {
 				return control.AskQuestions(ctx, surface, entries)
-			}
+			})
 		}
 		// The workflow_run tool projects each committed lifecycle event onto the
 		// control surface so the TUI can show per-node progress live instead of

@@ -26,7 +26,23 @@ type QuestionHandler func(ctx context.Context, questions []QuestionEntry) []stri
 
 // QuestionTool asks the user structured questions with multiple-choice options.
 type QuestionTool struct {
-	Handler QuestionHandler
+	handler QuestionHandler
+}
+
+// SetHandler installs the question answerer. It is the wiring seam the
+// ACP/TUI/web surfaces use to replace the default stdin/stderr handler;
+// a nil handler means the default is used.
+func (t *QuestionTool) SetHandler(h QuestionHandler) { t.handler = h }
+
+// Handler returns the installed answerer, or nil when none was set (in
+// which case Execute uses the default stdin/stderr handler).
+func (t *QuestionTool) Handler() QuestionHandler { return t.handler }
+
+// QuestionHandlerSetter is the seam a tool registry exposes for installing a
+// question answerer; QuestionTool implements it. The ACP server asserts to
+// this interface rather than downcasting to *QuestionTool.
+type QuestionHandlerSetter interface {
+	SetHandler(QuestionHandler)
 }
 
 func (t *QuestionTool) Name() string { return "question" }
@@ -104,8 +120,8 @@ func (t *QuestionTool) Execute(ctx context.Context, args string) (string, error)
 	}
 
 	var answers []string
-	if t.Handler != nil {
-		answers = t.Handler(ctx, entries)
+	if t.handler != nil {
+		answers = t.handler(ctx, entries)
 	} else {
 		answers = defaultQuestionHandler(entries)
 	}

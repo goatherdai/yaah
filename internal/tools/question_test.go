@@ -14,7 +14,8 @@ func questionArgs() string {
 }
 
 func TestQuestionTool_EOFFails(t *testing.T) {
-	qt := &QuestionTool{Handler: func(_ context.Context, _ []QuestionEntry) []string { return nil }}
+	qt := &QuestionTool{}
+	qt.SetHandler(func(_ context.Context, _ []QuestionEntry) []string { return nil })
 
 	_, err := qt.Execute(context.Background(), questionArgs())
 	if err == nil {
@@ -28,9 +29,10 @@ func TestQuestionTool_EOFFails(t *testing.T) {
 }
 
 func TestQuestionTool_PartialAnswerFails(t *testing.T) {
-	qt := &QuestionTool{Handler: func(_ context.Context, entries []QuestionEntry) []string {
+	qt := &QuestionTool{}
+	qt.SetHandler(func(_ context.Context, entries []QuestionEntry) []string {
 		return []string{"DB: postgres"}
-	}}
+	})
 
 	_, err := qt.Execute(context.Background(), questionArgs())
 	if err == nil {
@@ -42,13 +44,14 @@ func TestQuestionTool_PartialAnswerFails(t *testing.T) {
 }
 
 func TestQuestionTool_AllAnsweredSucceeds(t *testing.T) {
-	qt := &QuestionTool{Handler: func(_ context.Context, entries []QuestionEntry) []string {
+	qt := &QuestionTool{}
+	qt.SetHandler(func(_ context.Context, entries []QuestionEntry) []string {
 		answers := make([]string, len(entries))
 		for i, e := range entries {
 			answers[i] = e.Header + ": answer"
 		}
 		return answers
-	}}
+	})
 
 	result, err := qt.Execute(context.Background(), questionArgs())
 	if err != nil {

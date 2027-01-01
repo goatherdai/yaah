@@ -29,8 +29,9 @@ import (
 //
 // Continue and question policies are governed by the Server's
 // AutoContinue and AutoAnswerQuestions fields. The question tool is
-// routed through the QuestionTool.Handler override in server.go, so
-// there is deliberately no control.Question path here.
+// routed through the QuestionTool handler override installed in
+// session_lifecycle.go, so there is deliberately no control.Question path
+// here.
 func (s *Server) forwardCtrl(
 	ctx context.Context,
 	ch <-chan control.Msg,

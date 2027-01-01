@@ -1242,7 +1242,7 @@ func (s *Server) installQuestionHandler(st *sessionState) {
 	if reg == nil {
 		return
 	}
-	qt, ok := reg.Get("question").(*tools.QuestionTool)
+	qt, ok := reg.Get("question").(tools.QuestionHandlerSetter)
 	if !ok {
 		return
 	}
@@ -1250,7 +1250,7 @@ func (s *Server) installQuestionHandler(st *sessionState) {
 	// fallback are shared with the TUI and web surfaces (control.AskEach); ACP
 	// supplies only what is protocol-specific: the elicitation round-trip and
 	// the headless fallback.
-	qt.Handler = func(ctx context.Context, entries []toolcontract.QuestionEntry) []string {
+	qt.SetHandler(func(ctx context.Context, entries []toolcontract.QuestionEntry) []string {
 		return control.AskEach(entries, func(e toolcontract.QuestionEntry) (string, bool) {
 			answer, asked, accepted := s.elicitAnswer(ctx, st, e)
 			switch {
@@ -1289,7 +1289,7 @@ func (s *Server) installQuestionHandler(st *sessionState) {
 			}
 			return control.FormatAnswer(e.Header, "") + control.NoAnswerNote
 		})
-	}
+	})
 }
 
 // ctrlChFor returns the control channel of the prompt currently running
