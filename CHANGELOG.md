@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.295.13](https://github.com/goatherdai/yaah/compare/v0.295.12...v0.295.13) (2027-01-01)
+
+
+### Code Refactoring
+
+* move agentSession into internal/engine (yaah-q5ve) ([#1183](https://github.com/goatherdai/yaah/issues/1183)) ([57e77c5](https://github.com/goatherdai/yaah/commit/57e77c5d9c1eb4a649847d3b4d8133cd4ccf980c))
+
 ## [0.295.12](https://github.com/goatherdai/yaah/compare/v0.295.11...v0.295.12) (2027-01-01)
 
 
