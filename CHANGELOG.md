@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.295.9](https://github.com/goatherdai/yaah/compare/v0.295.8...v0.295.9) (2027-01-01)
+
+
+### Code Refactoring
+
+* encapsulate tool registry and question-tool wiring (yaah-995) ([#1174](https://github.com/goatherdai/yaah/issues/1174)) ([1dd73e4](https://github.com/goatherdai/yaah/commit/1dd73e48b4044d439a97f47d191c24a5d32c2308))
+* move embedding-model clients out of memory into internal/embedding (yaah-1100) ([#1175](https://github.com/goatherdai/yaah/issues/1175)) ([925b062](https://github.com/goatherdai/yaah/commit/925b062ac103a87f69fd0a07f27a80a1c0bf1062))
+
 ## [0.295.8](https://github.com/goatherdai/yaah/compare/v0.295.7...v0.295.8) (2027-01-01)
 
 
