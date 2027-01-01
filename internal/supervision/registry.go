@@ -1,10 +1,12 @@
-// Package supervision bridges goatherd scopes to the loops that run
-// under them (goatherd-adoption plan D2): a scope's interventions must
-// reach execution, not just the trace. The Registry maps scope IDs to
-// the running loops' steering channels, so the scope_ops tool's inject
-// (and, from step A3 on, halt) addresses something real.
+// Package supervision is the supervision engine: the run registry that
+// bridges goatherd scopes to the loops that run under them (goatherd-adoption
+// plan D2), the reaper, the batch/headless policy decider, the in-flight and
+// snapshot views, and the advisory rules plus blocking destructive guard. A
+// scope's interventions must reach execution, not just the trace.
 //
-// The registry is deliberately dumb: it knows scope IDs and channels,
+// The Registry maps scope IDs to the running loops' steering channels, so
+// the scope_ops tool's inject (and halt) addresses something real. The
+// registry is deliberately dumb: it knows scope IDs and channels,
 // nothing about goatherd scopes or loop internals — the runner
 // registers, the scope_ops tool delivers, and lifecycle (a run's
 // deferred unregister) keeps the map honest.

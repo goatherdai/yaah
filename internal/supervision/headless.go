@@ -29,8 +29,8 @@ import (
 
 	"github.com/goatherdai/yaah/internal/jsonobject"
 
-	renderer "github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
+	renderer "github.com/goatherdai/yaah/internal/supervisionrender"
 )
 
 // DefaultHeadlessTimeout bounds ONE tick's completion (design §4.8). A tick
@@ -355,7 +355,7 @@ func RunHeadlessLoop(ctx context.Context, batch *Batch, dec *HeadlessDecider, lo
 }
 
 // reservedSystemPromptTokens is the locked v1 meta-prompt's estimated size, by
-// the arithmetic internal/supervision/render.go documents: the 4200-byte asset
+// the arithmetic internal/supervisionrender/render.go documents: the 4200-byte asset
 // is 4200/4 × 1.3 ≈ 1365 estimated tokens. It is duplicated here rather than
 // computed because computing it would mean this package importing the prompt
 // asset just to measure it — and the reservation is what the caller of the

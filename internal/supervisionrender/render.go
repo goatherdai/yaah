@@ -1,8 +1,8 @@
-// Package supervision renders a supervision snapshot into the meta-agent
-// prompt text the supervisor policy loop hands to a decider: one text format
-// shared by the future `supervise` tool (yaah-fy28, agent mode) and the
-// headless decider (yaah-0nbb), which is what makes the two modes comparable
-// in measurement (yaah-1050.1.5).
+// Package supervisionrender renders a supervision snapshot into the
+// meta-agent prompt text the supervisor policy loop hands to a decider: one
+// text format shared by the future `supervise` tool (yaah-fy28, agent mode)
+// and the headless decider (yaah-0nbb), which is what makes the two modes
+// comparable in measurement (yaah-1050.1.5).
 //
 // It is a PURE helper: no clock reads (the tick number and the per-scope age
 // in ticks arrive in RenderOptions), no trace or registry reads (every fact
@@ -13,16 +13,13 @@
 // Import direction is one-way: internal/supervisionapi must never import this
 // package.
 //
-// Three packages in this tree are named `supervision`: this renderer
-// (internal/supervision), the agent-side snapshot builder
-// (internal/agent/supervision), and the locked prompt assets
-// (internal/prompts/supervision). The collision is accepted rather than
-// renamed — docs/supervisor-policy-design.md §4.3 and §4.4 fix all three
-// import paths — so a file that imports two of them must alias one
-// deliberately.
+// The package was renamed from internal/supervision to free that name for the
+// snapshot-builder engine, which is now the top-level internal/supervision.
+// The locked prompt assets stay at internal/prompts/supervision, so a file
+// that imports two of the supervision packages must alias one deliberately.
 //
 // Design: docs/supervisor-policy-design.md §4.3.
-package supervision
+package supervisionrender
 
 import (
 	"fmt"
@@ -61,7 +58,7 @@ const estimateFactor = 1.3
 
 // Render-time caps on model-authored text. These are a looser backstop, not a
 // re-application of the builder's cuts: the snapshot builder bounds args and
-// errors in BYTES (internal/agent/supervision/snapshot.go, 160) while
+// errors in BYTES (internal/supervision/snapshot.go, 160) while
 // maxArgRunes and maxErrorRunes are RUNE caps, so a multi-byte argument can
 // satisfy both. The file list and the in-flight list are capped or
 // more-generously capped at source, which is why the renderer cuts them too
@@ -69,7 +66,7 @@ const estimateFactor = 1.3
 // (a test, or a future source) cannot blow the budget through one agent.
 //
 // maxPathRunes caps ONE modified-file path. A path is model-authored the same
-// way an argument is (internal/agent/supervision's argsFilePath reads it out
+// way an argument is (internal/supervision's argsFilePath reads it out
 // of a tool call's arguments), so it is collapsed and clipped like one: a raw
 // path carrying a newline could otherwise forge a block header or a field
 // line in the text a revert decision is taken from.

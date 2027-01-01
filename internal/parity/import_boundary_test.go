@@ -18,6 +18,9 @@ import (
 //     errorclassify, recovery and subagent were promoted out of internal/agent
 //     to top-level internal/ (yaah-1098), so importing one of them is no
 //     longer an agent-family violation and is governed by the layer matrix;
+//     supervision was promoted the same way (yaah-z89y) but tools must still
+//     not import the engine — the deny case below pins that, and tools reach
+//     the engine's vocabulary through internal/supervisionapi;
 //   - the loop and its middleware pipeline must not import internal/tools
 //     (Stage 3);
 //   - internal/observability must not import internal/providers (audit P7f):
@@ -62,6 +65,7 @@ func TestNoInternalToolsBackEdges(t *testing.T) {
 		why    string
 	}{
 		{"../../internal/tools/*.go", prefix + "agent", "tools must not import the agent family"},
+		{"../../internal/tools/*.go", prefix + "supervision", "tools must not import the supervision engine; the shared vocabulary (Firing, ErrBatchBusy, etc.) lives in internal/supervisionapi"},
 		{"../../internal/agent/*.go", prefix + "tools", "the loop must not import the tool surface"},
 		{"../../internal/agent/pipeline/*.go", prefix + "tools", "the pipeline must not import the tool surface"},
 		{"../../internal/observability/*.go", prefix + "providers", "observability is a leaf tracing layer and must not depend on the provider clients; stream wire shapes come from internal/types"},

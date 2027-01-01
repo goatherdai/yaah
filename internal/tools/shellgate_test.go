@@ -139,7 +139,7 @@ func TestDenyShellCommand_ReadOnlyDataIsNotScanned(t *testing.T) {
 		`tail -5 shutdown.log`,
 		`ls -la .scratch/halt`,
 		`find . -name 'halt*.go'`,
-		`wc -l internal/agent/supervision/batch.go`,
+		`wc -l internal/supervision/batch.go`,
 		`sort -u halt-threats.txt`,
 		`uniq -c mkfs.log`,
 		`diff halt.txt kill.txt`,

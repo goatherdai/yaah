@@ -16,10 +16,10 @@ import (
 	goatherd "github.com/goatherdai/goatherd-runtime"
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/agent/llm"
-	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/budget"
 	"github.com/goatherdai/yaah/internal/permissions"
 	"github.com/goatherdai/yaah/internal/subagent"
+	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/tools"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -80,7 +80,14 @@ func (d *dispatchRun) runOnce(ctx context.Context, prompt string) (string, error
 	var eventObserver func(agent.Event)
 	if d.bridge.isLive() {
 		if tbl := d.opts.runs.InFlightTable(d.bridge.id(), d.bridge.generation()); tbl != nil {
-			eventObserver = tbl.Observe
+			eventObserver = func(ev agent.Event) {
+				switch e := ev.(type) {
+				case *agent.ToolStartEvent:
+					tbl.ObserveStart(e.Key, e.ID, e.Name, e.Args)
+				case *agent.ToolEndEvent:
+					tbl.ObserveEnd(e.Key, e.ID)
+				}
+			}
 		}
 	}
 	subLoop := agent.NewSubAgentLoop(d.route.provider, d.subReg, d.route.model, d.sysPrompt, agent.SubAgentConfig{

@@ -296,7 +296,7 @@ type Snapshot struct {
 // SnapshotSource is the scope_ops tool's consumer-side view of the effect
 // stream: no error return, because a snapshot is best-effort by contract —
 // an unreadable trace yields an agent with a Note, never a failed poll. The
-// concrete implementation lives in internal/agent/supervision; the tool does
+// concrete implementation lives in internal/supervision; the tool does
 // not import the agent family back.
 type SnapshotSource interface {
 	Snapshot() Snapshot

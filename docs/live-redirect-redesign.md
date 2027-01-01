@@ -72,7 +72,7 @@ and a sequence needs **both per run**: the per-dispatch trace fact
 (`AddSubAgentUsage` → `finishSubAgent`, `agent_dispatch.go:511-521`,
 `finishOnce`-guarded).
 
-The registry (`internal/agent/supervision/registry.go`) is a **generation-less
+The registry (`internal/supervision/registry.go`) is a **generation-less
 single-mutex map** `scopeID → *run`: `Register` overwrites `:139`, `Cancel`
 acts on whatever occupant is there `:234`. No `Redirect`, no generation token —
 the root of findings #3, #6, #7. The supervisor tool
@@ -207,7 +207,7 @@ synchronous-supervisor-goroutine approach is not reused" as a stated constraint.
 - PR #393 (closed) — original flawed implementation; Qodo review comment 7113600638
 - `docs/cooperbench-parity-audit.md` gap #2 (redirect) and #3 (revert)
 - `internal/agent/runner/task_runner.go` (:322 `makeTaskRunner`, :570-673 gauntlet)
-- `internal/agent/supervision/registry.go` (generation-less map)
+- `internal/supervision/registry.go` (generation-less map)
 - `internal/tools/supervisor.go` (5 actions; `halt` only blocking path)
-- `internal/agent/pipeline/trace.go`, `internal/agent/supervision/snapshot.go` (effect stream)
+- `internal/agent/pipeline/trace.go`, `internal/supervision/snapshot.go` (effect stream)
 - `goatherd-runtime v0.27.0` — `scope.go` `forkWithBaseline` atomic fork record

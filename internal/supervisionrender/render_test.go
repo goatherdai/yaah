@@ -1,4 +1,4 @@
-package supervision
+package supervisionrender
 
 import (
 	"encoding/json"
@@ -730,7 +730,7 @@ func TestRender_ModelTextCannotForgeBlocks(t *testing.T) {
 
 	t.Run("a modified-file path cannot forge a block or a field line", func(t *testing.T) {
 		// The paths in ModifiedFiles are read out of model-authored tool
-		// arguments (internal/agent/supervision's argsFilePath), which makes
+		// arguments (internal/supervision's argsFilePath), which makes
 		// them exactly as untrusted as Args — and the file list was the one
 		// field joined RAW, so a newline in a path opened its own block in
 		// the text a revert decision is taken from.

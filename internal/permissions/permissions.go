@@ -146,7 +146,7 @@ func AskRules(rules Rules) []Rule {
 //
 // Exported because it is the whole glob vocabulary the `permissions:`
 // ruleset uses: the blocking shell guard's per-role `allow_commands`
-// allowlist (internal/agent/supervision) compiles its patterns with this
+// allowlist (internal/supervision) compiles its patterns with this
 // same matcher, so an allowlist entry and a permission resource glob
 // behave identically.
 //
@@ -170,7 +170,7 @@ func GlobMatch(pattern, value string) bool {
 // pattern — "^", the glob vocabulary translated, "$" — so a caller that needs
 // the expression rather than one verdict can match many values itself.
 //
-// The blocking shell guard's plan (internal/agent/supervision) is that
+// The blocking shell guard's plan (internal/supervision) is that
 // caller: it expresses "this command matches the allowlist" as one field atom
 // over this expression. Deriving it here keeps one translation of the pattern
 // language, so an allowlist glob and a permission resource glob can never

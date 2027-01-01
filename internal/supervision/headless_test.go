@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	renderer "github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
+	renderer "github.com/goatherdai/yaah/internal/supervisionrender"
 )
 
 // scriptedSource is a SnapshotSource whose answer is a function of the call

@@ -57,8 +57,7 @@ yaah/
 │   │   ├── events/              #   typed events + hooks
 │   │   ├── llm/                 #   LLM client: streaming, retry, fallback
 │   │   ├── pipeline/            #   middleware pipeline
-│   │   ├── runner/              #   sub-agent dispatch wiring
-│   │   └── supervision/        # advisory rules and destructive guard
+│   │   └── runner/              #   sub-agent dispatch wiring
 │   ├── atomicfile/              # atomic file replace (Windows replace-retry)
 │   ├── banner/                  # startup/status banner rendering
 │   ├── budget/                  # pure sub-agent budget resolution
@@ -109,7 +108,9 @@ yaah/
 │   ├── skills/                  # SKILL.md discovery/parsing
 │   ├── spinner/                 # terminal spinner primitives
 │   ├── subagent/                # role definitions and registry
+│   ├── supervision/             # supervision engine: registry, reaper, batch/headless decider, in-flight/records/snapshot, advisory rules + destructive guard
 │   ├── supervisionapi/          # neutral supervision errors and Firing shared by agent and tools
+│   ├── supervisionrender/       # renders a supervision snapshot into the meta-agent prompt text
 │   ├── termcolor/               # single ANSI-colour decision for CLI output (NO_COLOR, TTY, force flags)
 │   ├── textclip/                # single owner of UTF-8-safe bounded string cuts
 │   ├── todo/                    # todo-list model shared by the views

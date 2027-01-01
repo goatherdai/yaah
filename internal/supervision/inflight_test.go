@@ -6,8 +6,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/goatherdai/yaah/internal/agent/events"
 )
 
 // TestInFlightTable_StartEndEntries pins the table contract (yaah-k0x1): a
@@ -68,30 +66,29 @@ func TestInFlightTable_ArgsAreClippedAndAgeClamped(t *testing.T) {
 	}
 }
 
-// TestInFlightTable_ObserveFeedsStartAndEnd pins the event forwarding: a
-// ToolStartEvent opens a call, the matching ToolEndEvent closes it, and
-// every other event type passes through untouched.
-func TestInFlightTable_ObserveFeedsStartAndEnd(t *testing.T) {
+// TestInFlightTable_ObserveStartAndEnd pins the start/end feed: ObserveStart
+// opens a call, the matching ObserveEnd closes it, and another call's end
+// passes through untouched.
+func TestInFlightTable_ObserveStartAndEnd(t *testing.T) {
 	tbl := newInFlightTable(func() time.Time { return time.Unix(1000, 0) })
-	tbl.Observe(&events.ToolStartEvent{ID: 7, CallID: "c1", Name: "edit", Args: `{"filePath":"a.go"}`})
+	tbl.ObserveStart("", 7, "edit", `{"filePath":"a.go"}`)
 	got := tbl.Entries(time.Unix(1001, 0))
 	if len(got) != 1 || got[0].Name != "edit" {
 		t.Fatalf("after a start event, Entries = %+v, want the edit call", got)
 	}
-	// Other event types — and another call's end — pass through untouched.
-	tbl.Observe(&events.TokenDeltaEvent{Text: "working"})
-	tbl.Observe(&events.ToolEndEvent{ID: 6})
+	// Another call's end passes through untouched.
+	tbl.ObserveEnd("", 6)
 	if got := tbl.Entries(time.Unix(1001, 0)); len(got) != 1 {
-		t.Fatalf("unrelated events must not touch the table, got %+v", got)
+		t.Fatalf("an unrelated end must not touch the table, got %+v", got)
 	}
-	tbl.Observe(&events.ToolEndEvent{ID: 7})
+	tbl.ObserveEnd("", 7)
 	if got := tbl.Entries(time.Unix(1001, 0)); got != nil {
 		t.Errorf("after the matching end event, Entries = %+v, want nil", got)
 	}
 }
 
 // TestInFlightTable_ConcurrentAccess pins the table under concurrency:
-// several goroutines Start, End, Entries, and Observe one table at once —
+// several goroutines Start, End, Entries, ObserveStart, and ObserveEnd one table at once —
 // no panic, no race — and after every worker has drained its calls the
 // table is empty: every started-and-ended call is gone. Run under the
 // race detector.
@@ -138,9 +135,9 @@ func TestInFlightTable_ConcurrentAccess(t *testing.T) {
 				key := fmt.Sprintf("c%d", num)
 				tbl.Start(key, "bash", `{"command":"go test"}`, time.Now())
 				tbl.End(key)
-				// The same round trip through the event seam.
-				tbl.Observe(&events.ToolStartEvent{Key: "e" + key, ID: int64(num), Name: "edit", Args: `{"filePath":"a.go"}`})
-				tbl.Observe(&events.ToolEndEvent{Key: "e" + key, ID: int64(num)})
+				// The same round trip through the feed seam.
+				tbl.ObserveStart("e"+key, int64(num), "edit", `{"filePath":"a.go"}`)
+				tbl.ObserveEnd("e"+key, int64(num))
 			}
 		})
 	}
@@ -160,11 +157,11 @@ func TestInFlightTable_ConcurrentAccess(t *testing.T) {
 
 // TestInFlightTable_NilClockFallsBackToRealClock pins newInFlightTable's
 // fallback: a table built with a nil clock still stamps starts with a real
-// one — Observe must not panic on the nil field, and the age it reports is
-// a small real elapsed time, not the epoch a zero stamp would give.
+// one — ObserveStart must not panic on the nil field, and the age it reports
+// is a small real elapsed time, not the epoch a zero stamp would give.
 func TestInFlightTable_NilClockFallsBackToRealClock(t *testing.T) {
 	tbl := newInFlightTable(nil)
-	tbl.Observe(&events.ToolStartEvent{ID: 1, Name: "bash", Args: "{}"})
+	tbl.ObserveStart("", 1, "bash", "{}")
 	got := tbl.Entries(time.Now())
 	if len(got) != 1 {
 		t.Fatalf("Entries = %+v, want the observed start", got)
@@ -181,30 +178,30 @@ func TestInFlightTable_NilClockFallsBackToRealClock(t *testing.T) {
 // key separates them, and the ordinal survives only as a fallback.
 func TestInFlightTable_KeySeparatesRunsThatReuseTheOrdinal(t *testing.T) {
 	tbl := newInFlightTable(func() time.Time { return time.Unix(1000, 0) })
-	tbl.Observe(&events.ToolStartEvent{Key: "turn-a.1", ID: 1, Name: "bash"})
-	tbl.Observe(&events.ToolStartEvent{Key: "turn-b.1", ID: 1, Name: "edit"})
+	tbl.ObserveStart("turn-a.1", 1, "bash", "")
+	tbl.ObserveStart("turn-b.1", 1, "edit", "")
 
 	if got := tbl.Entries(time.Unix(1000, 0)); len(got) != 2 {
 		t.Fatalf("Entries = %+v, want both runs' calls (the ordinal is not an identity)", got)
 	}
 
 	// The first run's end closes only its own call.
-	tbl.Observe(&events.ToolEndEvent{Key: "turn-a.1", ID: 1})
+	tbl.ObserveEnd("turn-a.1", 1)
 	got := tbl.Entries(time.Unix(1000, 0))
 	if len(got) != 1 || got[0].Name != "edit" {
 		t.Fatalf("after run A's end, Entries = %+v, want only run B's edit", got)
 	}
 
-	tbl.Observe(&events.ToolEndEvent{Key: "turn-b.1", ID: 1})
+	tbl.ObserveEnd("turn-b.1", 1)
 	if got := tbl.Entries(time.Unix(1000, 0)); got != nil {
 		t.Errorf("after both ends, Entries = %+v, want nil", got)
 	}
 
-	// An event with no key still falls back to the ordinal, so an older
+	// A call with no key still falls back to the ordinal, so an older
 	// producer keeps working on its own.
-	tbl.Observe(&events.ToolStartEvent{ID: 9, Name: "bash"})
-	tbl.Observe(&events.ToolEndEvent{ID: 9})
+	tbl.ObserveStart("", 9, "bash", "")
+	tbl.ObserveEnd("", 9)
 	if got := tbl.Entries(time.Unix(1000, 0)); got != nil {
-		t.Errorf("legacy events without a key left %+v open, want nil", got)
+		t.Errorf("legacy calls without a key left %+v open, want nil", got)
 	}
 }

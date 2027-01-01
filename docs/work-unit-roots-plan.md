@@ -125,7 +125,7 @@ This is what makes multi-work-unit recovery and Phase 2 cheap.
 
 ### M2 — Root scope per work unit
 
-**Files:** `internal/agent/runner/scope.go:57-102`, `internal/agent/supervision/{batch.go:173-185,reaper.go:424-438}`, `cmd/yaah/wiring_stages.go:1106-1203`.
+**Files:** `internal/agent/runner/scope.go:57-102`, `internal/supervision/{batch.go:173-185,reaper.go:424-438}`, `cmd/yaah/wiring_stages.go:1106-1203`.
 
 - Add `CreateWorkUnitRootScope(mgr, workUnitID, W)` wrapping `CreateRootScope` with owner `wu:<id>`, producing `scope:wu:<id>`.
 - Make the resume reattach lookup (`scope.go:83-88`) take the owner ID explicitly; session roots keep `scope:<sessionID>`.

@@ -388,7 +388,7 @@ func toolCapturePayload(r ToolResult) map[string]any {
 	// Tool-observed supervision facts are OBSERVATIONS, so they ride the capture:
 	// the tool found them while it ran, which is exactly what the declaration
 	// written at the start cannot know. The advisory rules that classify a call
-	// by what the tool saw read them here (internal/agent/supervision's
+	// by what the tool saw read them here (internal/supervision's
 	// destructiveMatch). Reserved keys stay middleware-owned on BOTH halves, as
 	// on the declaration, so an observation can never overwrite the outcome
 	// fields — or the call's own args and shell command, which the declaration

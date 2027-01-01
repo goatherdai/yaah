@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/config"
 	supervisionprompt "github.com/goatherdai/yaah/internal/prompts/supervision"
-	renderer "github.com/goatherdai/yaah/internal/supervision"
+	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
+	renderer "github.com/goatherdai/yaah/internal/supervisionrender"
 )
 
 // TestSuperviseBatchConfig_ConfigKeysOverride pins the other half of the

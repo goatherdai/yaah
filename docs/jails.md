@@ -422,7 +422,7 @@ runner actually reported** (`worktreeContainment`, `:237-245`), so an `auto` run
 that degraded produces a different digest from one that was actually jailed.
 Settlement stores the digest in the sealed proposal and writes it into
 `yaah.proposal.settled.v1` (`proposal_merge.go`, `git_delta.go:534-644`). The
-shell guard in `internal/agent/supervision` is a separate, earlier gate: it can
+shell guard in `internal/supervision` is a separate, earlier gate: it can
 strip a tool call before it ever reaches the jailed workspace. See
 [supervision-parity.md](./supervision-parity.md) for the two-monitor model.
 

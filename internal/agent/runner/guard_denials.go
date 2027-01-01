@@ -8,7 +8,7 @@ package runner
 // when part of what the child attempted was refused.
 
 import (
-	"github.com/goatherdai/yaah/internal/agent/supervision"
+	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/tools"
 )
 

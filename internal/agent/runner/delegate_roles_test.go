@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/subagent"
+	"github.com/goatherdai/yaah/internal/supervision"
 )
 
 // TestBuiltinRolesCarryTightenedShellAllowlist pins the whole role-file

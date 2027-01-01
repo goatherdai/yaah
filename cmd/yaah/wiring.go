@@ -12,13 +12,13 @@ import (
 	"github.com/goatherdai/goatherd-runtime/sandbox/egress"
 
 	"github.com/goatherdai/yaah/internal/agent/runner"
-	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/cwdpath"
 	"github.com/goatherdai/yaah/internal/dispatch"
 	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/subagent"
+	"github.com/goatherdai/yaah/internal/supervision"
 )
 
 func newAgentSession() (*agentSession, error) {
