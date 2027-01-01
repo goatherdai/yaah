@@ -8,8 +8,8 @@ import (
 	"time"
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
-	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/recovery"
 )
 
 func workUnitCollectorFixture(t *testing.T) (root, nested string, store *kerneltrace.SQLiteTraceStore) {

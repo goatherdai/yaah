@@ -54,7 +54,7 @@ Your primary tool is `go_test` — use it for ALL test execution. You do
 NOT modify source code.
 
 Your deliverable is the report itself. This role declares `output:
-report`, so lane routing (internal/agent/subagent/lane.go:93-102) never
+report`, so lane routing (internal/subagent/lane.go:93-102) never
 seals a proposal: a report-role dispatch runs in the report lane or the
 shared lane, never proposal settlement. Which of the two applies is
 tool-dependent — the shared lane is only for roles carrying no tool that

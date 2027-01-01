@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // delegationModeFixtures builds role bytes covering the mode vocabulary

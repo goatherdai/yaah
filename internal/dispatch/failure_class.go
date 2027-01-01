@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 
-	"github.com/goatherdai/yaah/internal/agent/errorclassify"
+	"github.com/goatherdai/yaah/internal/errorclassify"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
 )
 
 // failure_class.go is the dispatch-level failure taxonomy (yaah-i5k8, decision
 // yaah-hxk3.5). The provider layer already classifies its own errors
-// (internal/agent/errorclassify); this is the coarser question the dispatch
+// (internal/errorclassify); this is the coarser question the dispatch
 // boundary asks: if this attempt failed, may the retry policy run it again?
 //
 // The set is closed and ordered. The FIRST FOUR are the retry candidates — a

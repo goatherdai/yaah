@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	goatherdsandbox "github.com/goatherdai/goatherd-runtime/sandbox"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // containerReportRuntime builds a host-session retained runtime whose report

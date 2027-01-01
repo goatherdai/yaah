@@ -14,7 +14,10 @@ import (
 // built-in tool surface are wired together by the composition root, not by
 // importing each other:
 //
-//   - internal/tools must not import internal/agent (Stage 2);
+//   - internal/tools must not import internal/agent (Stage 2); budget,
+//     errorclassify, recovery and subagent were promoted out of internal/agent
+//     to top-level internal/ (yaah-1098), so importing one of them is no
+//     longer an agent-family violation and is governed by the layer matrix;
 //   - the loop and its middleware pipeline must not import internal/tools
 //     (Stage 3);
 //   - internal/observability must not import internal/providers (audit P7f):
@@ -31,7 +34,7 @@ import (
 //     its own (yaah-jft9);
 //   - workflow/discover must not import internal/config: it needs only the
 //     yaah home, which internal/yaahhome resolves (yaah-jft9);
-//   - internal/config must not import internal/agent/budget: it mirrors the
+//   - internal/config must not import internal/budget: it mirrors the
 //     one number it needs, the iteration ceiling, under a test that keeps
 //     the copies equal (yaah-jft9).
 //   - internal/yaahhome must not import any internal package: it is the
@@ -67,7 +70,7 @@ func TestNoInternalToolsBackEdges(t *testing.T) {
 		{"../../internal/control/*.go", prefix + "tools", "the control plane must not import the tool surface; the question input shape lives in internal/toolcontract"},
 		{"../../internal/agent/pipeline/*.go", prefix + "config", "the pipeline is engine code and must not depend on the config shape; it takes its settings as values"},
 		{"../../internal/workflow/discover/*.go", prefix + "config", "workflow discovery needs only the yaah home, which internal/yaahhome resolves"},
-		{"../../internal/config/*.go", prefix + "agent/budget", "config must not import the agent namespace; the iteration ceiling it mirrors is pinned to budget.SchemaMaxIterations by test"},
+		{"../../internal/config/*.go", prefix + "budget", "config must not import internal/budget; the iteration ceiling it mirrors is pinned to budget.SchemaMaxIterations by test"},
 		{"../../internal/config/*.go", prefix + "tracestore", "config resolves the trace backend and DSN as plain strings; callers build the store's Config with tracestore.ConfigFrom"},
 		{"../../internal/agent/pipeline/*.go", prefix + "tracestore", "the pipeline is engine code and must not open the trace store; the composition root opens it and injects the sink (yaah-jft9)"},
 		{"../../internal/agent/runner/*.go", prefix + "tracestore", "the runner must not open the trace store; the composition root injects the profile reader alongside the sink (yaah-jft9)"},

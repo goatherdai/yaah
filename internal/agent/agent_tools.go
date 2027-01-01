@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
 )

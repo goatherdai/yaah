@@ -827,10 +827,19 @@ leaves: types, supervisionapi, conflictapi, textclip, jsonobject,
         cwdpath, atomicfile, yaahhome, effectpolicy, commandgate
 ```
 
+The `engine` row is aspirational. As of yaah-q5ve, `internal/engine` is the
+application-service root: it hosts `AgentSession` and therefore imports
+broadly — the agent subpackages, dispatch, tools, memory, config, providers,
+and the workflow discover/exec host, among others — rather than the narrow
+port/DTO surface above. It is deliberately unheld in
+`internal/parity/layer_matrix_test.go`; the surface narrows toward this row
+as the Key moves below land (consumer-declared store ports, tool
+capabilities with derived registries).
+
 Key moves to reach it:
 
-1. `internal/engine` hosts today's `agentSession`; views depend only on its
-   `Session` port (+ capability interfaces).
+1. `internal/engine` hosts `agentSession`; views depend only on its `Session`
+   port (+ capability interfaces). *(done — yaah-q5ve)*
 2. `agent.Loop` becomes an immutable assembly with a per-run struct.
 3. Ports for persistence (`TranscriptStore`, `CheckpointStore`, …) declared
    by consumers; `memory` splits into per-aggregate stores.

@@ -377,7 +377,7 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 	// The role's min_turns / min_iterations floor is deliberately NOT applied
 	// here — DelegateTool has no view of the role profile or the per-role
 	// config. It is enforced downstream when the runner resolves the budget
-	// (internal/agent/runner → internal/agent/budget.Resolve), where a
+	// (internal/agent/runner → internal/budget.Resolve), where a
 	// declared floor beats a per-call override and can even grow iterations to
 	// protect it. That is what keeps the schema's "cannot go below the role's
 	// min_turns" promise true.

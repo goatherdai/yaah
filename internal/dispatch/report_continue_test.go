@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/jobs"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/types"
 )
 

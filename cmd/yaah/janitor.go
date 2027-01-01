@@ -15,9 +15,9 @@ import (
 
 	shepherdtrace "github.com/goatherdai/goatherd-kernel"
 
-	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/janitor"
+	"github.com/goatherdai/yaah/internal/recovery"
 	"github.com/goatherdai/yaah/internal/tracestore"
 )
 

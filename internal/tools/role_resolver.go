@@ -31,9 +31,9 @@ func IsRoleNotFound(err error) bool {
 // optionally classifies it as evidence (raw tool output, verifiable) or
 // interpretation (model synthesis, may need verification).
 //
-// This is the tools-package-local copy of agent/subagent.ContractField.
+// This is the tools-package-local copy of subagent.ContractField.
 // The RoleResolver.ListRoles method converts from the subagent type to
-// this type so tools never imports agent/subagent.
+// this type so tools never imports subagent.
 type ContractField struct {
 	Name string
 	Kind string // "evidence" or "interpretation"; empty = interpretation
@@ -41,7 +41,7 @@ type ContractField struct {
 
 // RoleEntry describes a sub-agent role for the list_subagents and role
 // tools. It is the tools-package-local representation; the RoleResolver
-// converts from agent/subagent.RoleDef to this type.
+// converts from subagent.RoleDef to this type.
 type RoleEntry struct {
 	Name        string
 	DisplayName string
@@ -64,7 +64,7 @@ type RoleContract struct {
 }
 
 // RoleResolver provides role-related operations to the tools package
-// without requiring tools to import agent/subagent. The agent/runner
+// without requiring tools to import subagent. The agent/runner
 // package injects the subagent-based implementation at wiring time.
 //
 // Methods:

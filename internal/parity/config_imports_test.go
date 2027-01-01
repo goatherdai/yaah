@@ -26,7 +26,7 @@ import (
 // existing boundary test's assumption; a config subpackage needs its own guard.
 // The memory, observability and providers matrix rows live in layer_matrix_test.go.
 //
-// Test files are exempt — config's tests import agent/budget and tracestore
+// Test files are exempt — config's tests import budget and tracestore
 // on purpose.
 func TestConfigInternalImportsAllowlisted(t *testing.T) {
 	const prefix = "github.com/goatherdai/yaah/internal/"

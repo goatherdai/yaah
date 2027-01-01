@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/agent/errorclassify"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/errorclassify"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
 )
 

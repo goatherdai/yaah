@@ -5,7 +5,7 @@
 package engine
 
 import (
-	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // applyPersonaRouting swaps the session's provider/model to the persona's

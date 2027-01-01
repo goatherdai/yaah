@@ -9,7 +9,7 @@ import (
 	"time"
 
 	agentctx "github.com/goatherdai/yaah/internal/agent/context"
-	"github.com/goatherdai/yaah/internal/agent/errorclassify"
+	"github.com/goatherdai/yaah/internal/errorclassify"
 	"github.com/goatherdai/yaah/internal/providerhealth"
 	"github.com/goatherdai/yaah/internal/types"
 )

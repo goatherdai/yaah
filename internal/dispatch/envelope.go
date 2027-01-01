@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/jobs"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // Envelope status values. The set is closed: a lane that cannot describe its

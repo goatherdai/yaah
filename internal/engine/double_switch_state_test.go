@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // sceneTestRegistry loads a temp-dir registry shaped like the user's

@@ -395,7 +395,7 @@ func validateRoleName(name string) error {
 
 // defaultRoleMode is the capability every role file without a mode key
 // resolves to. It mirrors subagent.normalizeRoleMode's default; the tools
-// package cannot import agent/subagent, so the value is restated here.
+// package cannot import subagent, so the value is restated here.
 const defaultRoleMode = "all"
 
 // Create-time defaults (W7.1): a role the tool creates must come out

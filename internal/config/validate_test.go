@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/goatherdai/yaah/internal/agent/budget"
+	"github.com/goatherdai/yaah/internal/budget"
 )
 
 func TestValidateDefaultConfig(t *testing.T) {
@@ -221,7 +221,7 @@ func TestValidateSubAgentBudgetFloors(t *testing.T) {
 // rejects, or reject one it accepts (yaah-jft9).
 func TestSchemaMaxIterationsMatchesBudget(t *testing.T) {
 	if schemaMaxIterations != budget.SchemaMaxIterations {
-		t.Fatalf("config schemaMaxIterations = %d, but agent/budget.SchemaMaxIterations = %d; the two must change together",
+		t.Fatalf("config schemaMaxIterations = %d, but budget.SchemaMaxIterations = %d; the two must change together",
 			schemaMaxIterations, budget.SchemaMaxIterations)
 	}
 }

@@ -3,8 +3,8 @@ package engine
 import (
 	"testing"
 
-	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // routeTestConfig is the minimal config for routing tests: one usable

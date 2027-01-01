@@ -7,7 +7,7 @@ import (
 
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
-	"github.com/goatherdai/yaah/internal/agent/recovery"
+	"github.com/goatherdai/yaah/internal/recovery"
 )
 
 // printRecoveryReport surfaces one startup recovery to the user

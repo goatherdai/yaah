@@ -15,7 +15,7 @@ import (
 	"time"
 
 	goatherd "github.com/goatherdai/goatherd-runtime"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // proposal_merge.go implements the explicit worktree-only three-way apply

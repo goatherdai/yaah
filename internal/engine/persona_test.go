@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // captureSlogWarnings redirects the default logger for the duration of
 // the test and returns a function yielding everything logged at warn or
-// above (same helper as internal/agent/subagent's tests).
+// above (same helper as internal/subagent's tests).
 func captureSlogWarnings(t *testing.T) func() string {
 	t.Helper()
 	var buf bytes.Buffer

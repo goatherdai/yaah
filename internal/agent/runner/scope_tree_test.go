@@ -15,8 +15,8 @@ import (
 	goatherd "github.com/goatherdai/goatherd-runtime"
 	goatherdgit "github.com/goatherdai/goatherd-runtime/sandbox/git"
 
-	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/recovery"
 )
 
 // newScopeManagerForTest returns a scope manager over an in-memory store.

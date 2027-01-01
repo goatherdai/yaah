@@ -15,9 +15,9 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/agent"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/providers"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // ResolveMCPApproval returns the effective approval policy for

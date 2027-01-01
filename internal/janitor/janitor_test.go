@@ -9,8 +9,8 @@ import (
 
 	shepherdtrace "github.com/goatherdai/goatherd-kernel"
 
-	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/recovery"
 )
 
 // The classifier's decision table, exercised against a real trace store:

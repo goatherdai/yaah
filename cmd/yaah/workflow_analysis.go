@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/agent/runner"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/workflow/ir"
 	"github.com/goatherdai/yaah/internal/workflow/registry"
 	"github.com/goatherdai/yaah/internal/workflow/render"

@@ -13,8 +13,8 @@ import (
 	goatherdgit "github.com/goatherdai/goatherd-runtime/sandbox/git"
 	"github.com/spf13/cobra"
 
-	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/recovery"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/tracestore"
 )

@@ -8,11 +8,11 @@ import (
 
 	"github.com/goatherdai/yaah/internal/engine"
 
-	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/instructions"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 func TestSubAgentDispatchLine_UnknownProviderFallsBack(t *testing.T) {

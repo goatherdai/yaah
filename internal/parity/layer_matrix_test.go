@@ -30,9 +30,16 @@ type familyRule struct {
 // config_imports_test.go, and the leaf packages in
 // TestLeafPackagesImportNoInternal. The matrix's other rows — agent/**,
 // tools/**, workflow/**, the view packages (web, tui, acp,
-// repl), cmd/yaah and engine — are not held, because
-// the code does not satisfy them yet; the tools row alone makes about 22
-// internal imports the matrix does not list.
+// repl) and cmd/yaah — are not held, because the code does not satisfy
+// them yet; the tools row alone makes about 22 internal imports the
+// matrix does not list.
+//
+// The engine row is unheld by decision, not for lack of compliance:
+// internal/engine is the application-service root — yaah-q5ve moved
+// AgentSession into it — so it imports broadly by design, and that surface
+// is not a layering inversion to guard. The section-7 engine row is the
+// aspirational end state; see docs/architecture-review-2026-12-28.md for
+// the target and the convergence plan.
 //
 // An empty reason marks a path the matrix names as a target for the family.
 // A short reason marks either a leaf-utility addition — textclip, todo and
@@ -170,12 +177,14 @@ func TestLayerMatrixAllowedImports(t *testing.T) {
 	}
 }
 
-// TestLeafPackagesImportNoInternal holds the twelve packages guarded as
+// TestLeafPackagesImportNoInternal holds the fourteen packages guarded as
 // leaves: the ten the target matrix declares leaves (section 7 of
-// docs/architecture-review-2026-12-28.md), plus todo, which that section's
+// docs/architecture-review-2026-12-28.md, a pre-yaah-1098 snapshot), plus todo, which that section's
 // leaf line does not name and which is held here because the memory row
 // relies on its having no internal imports, plus permissionrules, the
-// permission-rule vocabulary leaf config and permissions share (yaah-mfl0).
+// permission-rule vocabulary leaf config and permissions share (yaah-mfl0),
+// plus budget and errorclassify, promoted out of internal/agent — neither
+// imports an internal package.
 // Leaves are what keep every other family's allow-list small: a package
 // nothing may reach downward from cannot close a cycle, so each family only
 // has to justify the handful of helpers it names. A leaf gaining an internal
@@ -184,15 +193,15 @@ func TestLayerMatrixAllowedImports(t *testing.T) {
 //
 // internal/yaahhome already has its own deny rule in import_boundary_test.go,
 // naming the package specifically. Keeping it here too is harmless — that
-// rule records yaahhome's own stdlib-only contract, this one keeps all twelve
-// leaves consistent — and a future leaf needs only a row in this table, not
+// rule records yaahhome's own stdlib-only contract, this one keeps all
+// fourteen leaves consistent — and a future leaf needs only a row in this table, not
 // a new deny rule.
 func TestLeafPackagesImportNoInternal(t *testing.T) {
 	const prefix = "github.com/goatherdai/yaah/internal/"
 	leaves := []string{
 		"types", "supervisionapi", "conflictapi", "textclip", "jsonobject",
 		"cwdpath", "atomicfile", "yaahhome", "effectpolicy", "commandgate", "todo",
-		"permissionrules",
+		"permissionrules", "budget", "errorclassify",
 	}
 	for _, leaf := range leaves {
 		glob := "../../internal/" + leaf + "/*.go"

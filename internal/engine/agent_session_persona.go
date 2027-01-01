@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/agent"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/prompts"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // PersonaName reports the persona the session currently runs as

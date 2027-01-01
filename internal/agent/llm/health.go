@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/goatherdai/yaah/internal/agent/errorclassify"
+	"github.com/goatherdai/yaah/internal/errorclassify"
 	"github.com/goatherdai/yaah/internal/providerhealth"
 )
 

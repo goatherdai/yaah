@@ -1,14 +1,14 @@
 package runner
 
 import (
-	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/tools"
 )
 
 // SubAgentRoleResolver adapts the global subagent.RoleRegistry to the
 // tools.RoleResolver interface. This is the bridge that lets the tools
-// package access role metadata without importing agent/subagent,
-// breaking the design-level import cycle (tools → agent/subagent → ...).
+// package access role metadata without importing subagent,
+// breaking the design-level import cycle (tools → subagent → ...).
 type SubAgentRoleResolver struct{}
 
 // Compile-time check: SubAgentRoleResolver satisfies tools.RoleResolver.

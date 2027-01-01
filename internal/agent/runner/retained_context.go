@@ -9,7 +9,7 @@ import (
 	"sort"
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
 )
