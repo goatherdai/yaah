@@ -44,6 +44,7 @@ yaah/
 │   ├── dispatch/               # retained-dispatch lane: proposals, git delta, dispatch worlds
 │   ├── doctor/                 # diagnostics
 │   ├── effectpolicy/           # structural effect-surface authority (Match/Plan) for the sub-agent guard
+│   ├── embedding/              # embedding-model clients (HTTP + GGUF) moved out of memory (yaah-1100)
 │   ├── envelopecheck/          # result-envelope/doc parity gate shared by tools + dispatch
 │   ├── instructions/           # AGENTS.md/CLAUDE.md discovery
 │   ├── jail/                   # per-platform containment selection

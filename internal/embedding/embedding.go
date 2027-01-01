@@ -1,4 +1,12 @@
-package memory
+// Package embedding owns yaah's embedding-model clients: the HTTP
+// OpenAI-compatible /v1/embeddings client and the in-process GGUF client
+// (llama.cpp via yzma's prebuilt bindings). It was split out of
+// internal/memory (yaah-1100) so the model clients live in their own
+// package while internal/memory keeps a compatibility facade (its
+// embedding_aliases.go re-exports these symbols). That facade still
+// transitively pulls the FFI bindings into memory; removing the aliases
+// and repointing consumers here is a follow-on before memory is FFI-free.
+package embedding
 
 import (
 	"bytes"
