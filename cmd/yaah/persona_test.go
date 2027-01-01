@@ -10,6 +10,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/prompts"
 )
@@ -69,7 +70,7 @@ func TestResolveSessionPersona(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			logs := captureSlogWarnings(t)
-			got := resolveSessionPersona("agents.default.agent", tt.configured)
+			got := engine.ResolveSessionPersona("agents.default.agent", tt.configured)
 
 			if got.Persona.Name != tt.wantPersona {
 				t.Errorf("persona = %q, want %q", got.Persona.Name, tt.wantPersona)
@@ -96,8 +97,8 @@ func TestResolveSessionPersona(t *testing.T) {
 
 	t.Run("miss reasons distinguish typo from delegate-only", func(t *testing.T) {
 		logs := captureSlogWarnings(t)
-		resolveSessionPersona("agents.default.agent", "grunt")
-		resolveSessionPersona("agents.default.agent", "ghost")
+		engine.ResolveSessionPersona("agents.default.agent", "grunt")
+		engine.ResolveSessionPersona("agents.default.agent", "ghost")
 		logged := logs()
 		if !strings.Contains(logged, "reason=delegate-only") || !strings.Contains(logged, "configured=grunt") {
 			t.Errorf("delegate-only miss not labeled, log:\n%s", logged)
@@ -117,10 +118,10 @@ func TestResolveSessionPersonaWithoutRegistry(t *testing.T) {
 	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(saved) })
 
 	logs := captureSlogWarnings(t)
-	if got := resolveSessionPersona("agents.default.agent", "plan"); got.Persona.Name != "plan" || got.Fallback {
+	if got := engine.ResolveSessionPersona("agents.default.agent", "plan"); got.Persona.Name != "plan" || got.Fallback {
 		t.Errorf("plan without a registry = %+v, want the built-in persona", got)
 	}
-	if got := resolveSessionPersona("agents.default.agent", "planner"); got.Persona.Name != "build" || !got.Fallback {
+	if got := engine.ResolveSessionPersona("agents.default.agent", "planner"); got.Persona.Name != "build" || !got.Fallback {
 		t.Errorf("registry name without a registry = %+v, want fallback to build", got)
 	}
 	if logged := logs(); !strings.Contains(logged, "falling back") {
@@ -188,7 +189,7 @@ func TestResolveSessionPersonaFor_Fresh(t *testing.T) {
 	logs := captureSlogWarnings(t)
 
 	cfg := &config.Config{Agent: config.AgentConfig{Default: config.Defaults{Agent: "planner"}}}
-	got := resolveSessionPersonaFor(nil, SessionOptions{}, cfg)
+	got := engine.ResolveSessionPersonaFor(nil, "", cfg)
 	if got.Persona.Name != "planner" || got.Fallback || got.Configured != "planner" {
 		t.Fatalf("fresh resolution = %+v; want the config default's planner persona", got)
 	}
@@ -207,7 +208,7 @@ func TestResolveSessionPersonaFor_ResumeUsesStoredPersona(t *testing.T) {
 	db := personaResumeFixture(t, "sess-p", "planner", "")
 	logs := captureSlogWarnings(t)
 
-	got := resolveSessionPersonaFor(db, SessionOptions{ResumeSessionID: "sess-p"}, resumeConfig())
+	got := engine.ResolveSessionPersonaFor(db, "sess-p", resumeConfig())
 	if got.Persona.Name != "planner" || got.Fallback || got.Configured != "planner" {
 		t.Fatalf("resume resolution = %+v; want the stored planner persona without fallback", got)
 	}
@@ -225,7 +226,7 @@ func TestResolveSessionPersonaFor_ResumeUsesStoredPersona(t *testing.T) {
 
 // TestResolveSessionPersonaFor_ResumeMissingStoredPersona: the stored
 // persona's role file has been deleted since the session was created.
-// resolveSessionPersona's chain handles it — warn, fall back to build —
+// engine.ResolveSessionPersona's chain handles it — warn, fall back to build —
 // and build's effects follow: a zero budget resolving to the config
 // defaults unchanged and an empty tools list leaving the belt untouched.
 func TestResolveSessionPersonaFor_ResumeMissingStoredPersona(t *testing.T) {
@@ -233,7 +234,7 @@ func TestResolveSessionPersonaFor_ResumeMissingStoredPersona(t *testing.T) {
 	db := personaResumeFixture(t, "sess-gone", "ghost", "")
 	logs := captureSlogWarnings(t)
 
-	got := resolveSessionPersonaFor(db, SessionOptions{ResumeSessionID: "sess-gone"}, resumeConfig())
+	got := engine.ResolveSessionPersonaFor(db, "sess-gone", resumeConfig())
 	if got.Persona.Name != subagent.BuildPersonaName || !got.Fallback {
 		t.Fatalf("resume resolution = %+v; want the build fallback for a missing stored persona", got)
 	}
@@ -260,7 +261,7 @@ func TestResolveSessionPersonaFor_ResumeLegacyRowIsBuild(t *testing.T) {
 	db := personaResumeFixture(t, "sess-legacy", "", "")
 	logs := captureSlogWarnings(t)
 
-	got := resolveSessionPersonaFor(db, SessionOptions{ResumeSessionID: "sess-legacy"}, resumeConfig())
+	got := engine.ResolveSessionPersonaFor(db, "sess-legacy", resumeConfig())
 	if got.Persona.Name != subagent.BuildPersonaName || got.Fallback {
 		t.Fatalf("legacy resume resolution = %+v; want the plain build persona", got)
 	}
@@ -283,7 +284,7 @@ func TestResolveSessionPersonaFor_ResumeUnreadableStore(t *testing.T) {
 	}
 	logs := captureSlogWarnings(t)
 
-	got := resolveSessionPersonaFor(db, SessionOptions{ResumeSessionID: "sess-x"}, resumeConfig())
+	got := engine.ResolveSessionPersonaFor(db, "sess-x", resumeConfig())
 	if got.Persona.Name != subagent.BuildPersonaName || !got.Fallback {
 		t.Fatalf("unreadable-store resolution = %+v; want the config default's build fallback", got)
 	}
@@ -318,7 +319,7 @@ func TestRestoreTranscriptPersistsPersonaAtCreation(t *testing.T) {
 			cfg := &config.Config{Agent: config.AgentConfig{Default: config.Defaults{Agent: tt.configured}}}
 			lc := &sessionConfig{
 				modelName: "test-model",
-				persona:   resolveSessionPersona("agents.default.agent", cfg.Agent.Default.Agent),
+				persona:   engine.ResolveSessionPersona("agents.default.agent", cfg.Agent.Default.Agent),
 			}
 			st := &loopInfraStage{}
 			tr := &toolRegistryStage{db: db}

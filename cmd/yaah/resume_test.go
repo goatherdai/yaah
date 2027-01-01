@@ -148,7 +148,7 @@ func newResumeFixture(t *testing.T, id string) *memory.DB {
 
 // A resumed session keeps its transcript and system-prompt restore semantics;
 // the legacy mode column is no longer read here (the persona restore path in
-// resolveSessionPersonaFor/storedPersonaName owns the migration — see
+// engine.ResolveSessionPersonaFor/engine.StoredPersonaName owns the migration — see
 // TestStoredPersonaName_MigratesLegacyPlanMode in mode_test.go).
 func TestRestoreSession_RecoversTranscript(t *testing.T) {
 	const id = "sess-plan"

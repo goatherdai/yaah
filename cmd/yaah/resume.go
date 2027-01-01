@@ -71,7 +71,7 @@ type sessionRestoreStore interface {
 // prepares a fresh one. The returned struct carries the transcript, the
 // conversation id, the next message index, and a possibly-replaced system
 // prompt. The legacy mode column is NOT read here: the persona restore path
-// (resolveSessionPersonaFor → storedPersonaName) migrates a legacy plan-mode
+// (engine.ResolveSessionPersonaFor → engine.StoredPersonaName) migrates a legacy plan-mode
 // row onto the plan persona, and the persona column is the only persisted
 // axis since part 2.
 func restoreSession(db sessionRestoreStore, resumeSessionID, systemPrompt string) (restoredSession, error) {

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/agent"
+	"github.com/goatherdai/yaah/internal/engine"
 )
 
 // modeStatusLine renders /mode with no argument: the current session's
@@ -56,7 +57,7 @@ func (s *agentSession) switchMode(arg string) (string, bool) {
 	// between runs (REPL, ACP).
 	s.dispatchEvent(&agent.ModeChangedEvent{
 		ReadOnly: readOnly,
-		Detail:   regimeSentence(sessionToolsLevel(readOnly), s.ApprovalMode()),
+		Detail:   engine.RegimeSentence(engine.ToolsLevel(readOnly), s.ApprovalMode()),
 	})
 	return fmt.Sprintf("session mode switched: %s — the new tool gate takes effect on the next run", s.modeWord()), true
 }

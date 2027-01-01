@@ -8,6 +8,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/prompts"
 )
 
@@ -246,7 +247,7 @@ func TestResumeAnchorDerivesFromStoredPrompt(t *testing.T) {
 	stored := "OLD REPLACE IDENTITY, LONGER THAN THE NEW BODY\n\n## Environment Header\n\nbody tail"
 	current := subagent.Persona{Name: "replacer", Body: "NEW BODY", SystemReplace: true}
 
-	if got := identityAnchorFor(stored, current); got != -1 {
+	if got := engine.IdentityAnchorFor(stored, current); got != -1 {
 		t.Fatalf("a changed replace body must not yield an anchor, got %d", got)
 	}
 	// With the -1 anchor the injection must append at the end, after the
@@ -261,7 +262,7 @@ func TestResumeAnchorDerivesFromStoredPrompt(t *testing.T) {
 
 	// The matching-body case still anchors precisely.
 	fresh := "CURRENT REPLACE BODY\n\n## Environment"
-	if got := identityAnchorFor(fresh, subagent.Persona{Name: "r", Body: "CURRENT REPLACE BODY", SystemReplace: true}); got != len("CURRENT REPLACE BODY") {
+	if got := engine.IdentityAnchorFor(fresh, subagent.Persona{Name: "r", Body: "CURRENT REPLACE BODY", SystemReplace: true}); got != len("CURRENT REPLACE BODY") {
 		t.Fatalf("an unchanged replace body anchors at its end: got %d", got)
 	}
 }
@@ -404,10 +405,10 @@ func TestBailOutSwitchReseatsBeltNote(t *testing.T) {
 	if !ok {
 		t.Fatal("build must resolve")
 	}
-	if personaBeltNote(planner) == "" {
+	if engine.PersonaBeltNote(planner) == "" {
 		t.Fatal("fixture: planner must carry a belt note")
 	}
-	if personaBeltNote(full) != "" {
+	if engine.PersonaBeltNote(full) != "" {
 		t.Fatal("fixture: build is the full belt and carries no note")
 	}
 	const (
@@ -424,7 +425,7 @@ func TestBailOutSwitchReseatsBeltNote(t *testing.T) {
 			promptGuidance: guidance,
 			persona:        current,
 			systemPrompt:   stored,
-			mainPrompt:     base + personaBeltNote(current) + guidance,
+			mainPrompt:     base + engine.PersonaBeltNote(current) + guidance,
 		}
 		s.SetView(&safeCaptureView{})
 		return s
@@ -448,7 +449,7 @@ func TestBailOutSwitchReseatsBeltNote(t *testing.T) {
 		if err := s.SetPersona("planner"); err != nil {
 			t.Fatalf("SetPersona(planner): %v", err)
 		}
-		if want := base + personaBeltNote(planner) + guidance; s.mainPrompt != want {
+		if want := base + engine.PersonaBeltNote(planner) + guidance; s.mainPrompt != want {
 			t.Errorf("main prompt = %q; want %q", s.mainPrompt, want)
 		}
 		if !strings.HasSuffix(s.mainPrompt, guidance) {

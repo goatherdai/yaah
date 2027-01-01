@@ -32,11 +32,11 @@ func TestSessionToolsLevel_ModeMatrix(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := sessionToolsLevel(tc.readOnly); got != tc.want {
-				t.Fatalf("sessionToolsLevel(%v) = %v; want %v", tc.readOnly, got, tc.want)
+			if got := engine.ToolsLevel(tc.readOnly); got != tc.want {
+				t.Fatalf("engine.ToolsLevel(%v) = %v; want %v", tc.readOnly, got, tc.want)
 			}
 			s := &agentSession{persona: tc.persona, readOnly: tc.readOnly}
-			if got := sessionToolsLevel(s.readOnly); got != tc.want {
+			if got := engine.ToolsLevel(s.readOnly); got != tc.want {
 				t.Fatalf("effectiveToolsLevel() = %v; want %v", got, tc.want)
 			}
 		})
@@ -97,15 +97,15 @@ func TestRegimeSentence(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := regimeSentence(tc.level, tc.approval)
+			got := engine.RegimeSentence(tc.level, tc.approval)
 			for _, want := range tc.want {
 				if !strings.Contains(got, want) {
-					t.Errorf("regimeSentence(%v, %q) = %q; want %q", tc.level, tc.approval, got, want)
+					t.Errorf("engine.RegimeSentence(%v, %q) = %q; want %q", tc.level, tc.approval, got, want)
 				}
 			}
 			for _, deny := range tc.deny {
 				if strings.Contains(got, deny) {
-					t.Errorf("regimeSentence(%v, %q) = %q; must not contain %q", tc.level, tc.approval, got, deny)
+					t.Errorf("engine.RegimeSentence(%v, %q) = %q; must not contain %q", tc.level, tc.approval, got, deny)
 				}
 			}
 		})
@@ -342,15 +342,15 @@ func TestModeDirective_CustomIdentityAnchor(t *testing.T) {
 // session reads as the plan mode word, everything else as build — regardless
 // of which persona runs. The persona does not force the mode word.
 func TestModeDerivesFromReadOnly(t *testing.T) {
-	if got := (&agentSession{}).Mode(); got != acpModeBuild {
-		t.Fatalf("zero session Mode() = %q; want %q", got, acpModeBuild)
+	if got := (&agentSession{}).Mode(); got != engine.ModeBuild {
+		t.Fatalf("zero session Mode() = %q; want %q", got, engine.ModeBuild)
 	}
-	if got := (&agentSession{readOnly: true}).Mode(); got != acpModePlan {
-		t.Fatalf("read-only session Mode() = %q; want %q", got, acpModePlan)
+	if got := (&agentSession{readOnly: true}).Mode(); got != engine.ModePlan {
+		t.Fatalf("read-only session Mode() = %q; want %q", got, engine.ModePlan)
 	}
 	planPersona := subagent.Persona{Name: subagent.PlanPersonaName}
-	if got := (&agentSession{persona: planPersona}).Mode(); got != acpModeBuild {
-		t.Fatalf("plan persona in a full session Mode() = %q; want %q (axes are independent)", got, acpModeBuild)
+	if got := (&agentSession{persona: planPersona}).Mode(); got != engine.ModeBuild {
+		t.Fatalf("plan persona in a full session Mode() = %q; want %q (axes are independent)", got, engine.ModeBuild)
 	}
 }
 
@@ -365,7 +365,7 @@ func TestAxisAccessors(t *testing.T) {
 		t.Fatalf("zero session ApprovalMode() = %q; want ask", got)
 	}
 	s.SetReadOnly(true)
-	if !s.IsReadOnly() || s.Mode() != acpModePlan {
+	if !s.IsReadOnly() || s.Mode() != engine.ModePlan {
 		t.Fatalf("SetReadOnly(true) did not take: readOnly=%v mode=%q", s.IsReadOnly(), s.Mode())
 	}
 	if err := s.SetApprovalMode("deny"); err != nil {
@@ -386,7 +386,7 @@ func TestAxisAccessors(t *testing.T) {
 // an unset key resolves build (there is no process-level override branch
 // left to fall through), and a store is never consulted.
 func TestResolveSessionPersonaFor_FreshUnsetUsesBuild(t *testing.T) {
-	got := resolveSessionPersonaFor(nil, SessionOptions{}, &config.Config{})
+	got := engine.ResolveSessionPersonaFor(nil, "", &config.Config{})
 	if got.Persona.Name != subagent.BuildPersonaName || got.Fallback {
 		t.Fatalf("fresh resolution = %+v; want the built-in build persona", got)
 	}

@@ -82,7 +82,7 @@ type sessionConfig struct {
 	// D4), set right after buildWorkspace rebuilds the role registry.
 	// buildMCPSkills binds Persona.Body into the orchestrator system
 	// prompt (yaah-21uk.6).
-	persona sessionPersona
+	persona engine.SessionPersona
 
 	// readOnly is the session mode axis's configured default
 	// (agents.default.mode, decouple plan Phase 1): whether the new
@@ -1034,10 +1034,10 @@ func restoreTranscript(st *loopInfraStage, cfg *config.Config, opts SessionOptio
 	// represent a replaced identity whose role file has since changed (or an
 	// anchor the fresh assembly computed at a different offset), and
 	// InjectAfterIdentityAt trusts a supplied offset without being able to
-	// relocate a non-embedded identity. identityAnchorFor finds the
+	// relocate a non-embedded identity. engine.IdentityAnchorFor finds the
 	// embedded identity or the stored replace body; -1 degrades the
 	// directive injection to the prompt end rather than mid-identity.
-	st.identityEnd = identityAnchorFor(st.systemPrompt, lc.persona.Persona)
+	st.identityEnd = engine.IdentityAnchorFor(st.systemPrompt, lc.persona.Persona)
 
 	// Derive the top-level agent prompt (with directives) from the clean
 	// system prompt. systemPrompt stays clean so child sub-agent prompts
@@ -2310,13 +2310,13 @@ func assemble(lc *sessionConfig, opts SessionOptions, ws *workspaceStage, tr *to
 		guidance = mainPrompt[len(bare):]
 	}
 	// A session that STARTS under a narrowed persona needs the note a switch
-	// appends (personaBeltNote): the guidance names only the configured
+	// appends (engine.PersonaBeltNote): the guidance names only the configured
 	// belt's removals, while the persona's allowlist is applied at the
 	// per-run seam, so without it the construction-time prompt would keep
 	// advertising the tools that seam withholds. It sits BEFORE the guidance
 	// — the order rebuildPromptsLocked uses — so the retained suffix stays a
 	// faithful tail of the prompt.
-	if note := personaBeltNote(lc.persona.Persona); note != "" {
+	if note := engine.PersonaBeltNote(lc.persona.Persona); note != "" {
 		mainPrompt = bare + note + guidance
 	}
 	recordSessionWorkspace(lc, tr, mcps, loop, beltRemoved)

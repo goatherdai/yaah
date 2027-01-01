@@ -1,7 +1,7 @@
 package yaah
 
 // persona_reload_test.go pins yaah-21uk.11's reload semantics: role
-// reloads refresh the registry, so a NEW session's resolveSessionPersona
+// reloads refresh the registry, so a NEW session's engine.ResolveSessionPersona
 // sees the new persona view (added, edited, deleted), while an EXISTING
 // agentSession keeps the persona, budget, and belt it captured at
 // construction. The reload output reports the refreshed persona view
@@ -19,6 +19,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/engine"
 )
 
 // saveDefaultRoleRegistry restores whatever registry was installed
@@ -57,7 +58,7 @@ func personaNamed(personas []subagent.Persona, name string) bool {
 
 // TestRoleReloadRefreshesPersonaResolutionForNewSessions walks the
 // lifecycle: a role file that does not exist is not a persona, adding a
-// primary-capable one makes the NEXT resolveSessionPersona resolve it
+// primary-capable one makes the NEXT engine.ResolveSessionPersona resolve it
 // (and lists it in Personas), a delegate-only file registers without
 // becoming a persona, and deleting the file drops it again.
 func TestRoleReloadRefreshesPersonaResolutionForNewSessions(t *testing.T) {
@@ -82,9 +83,9 @@ description: plans changes
 plan body
 `)
 	reloadPersonaRegistry(t, dir)
-	sp := resolveSessionPersona("agents.default.agent", "planner")
+	sp := engine.ResolveSessionPersona("agents.default.agent", "planner")
 	if sp.Fallback || sp.Persona.Name != "planner" {
-		t.Fatalf("resolveSessionPersona(planner) after add = %+v, want the planner persona", sp)
+		t.Fatalf("engine.ResolveSessionPersona(planner) after add = %+v, want the planner persona", sp)
 	}
 	if !personaNamed(subagent.Personas(), "planner") {
 		t.Error("Personas() after add does not list planner")
@@ -109,9 +110,9 @@ work body
 		t.Fatalf("removing planner.md: %v", err)
 	}
 	reloadPersonaRegistry(t, dir)
-	sp = resolveSessionPersona("agents.default.agent", "planner")
+	sp = engine.ResolveSessionPersona("agents.default.agent", "planner")
 	if !sp.Fallback || sp.Persona.Name != subagent.BuildPersonaName {
-		t.Fatalf("resolveSessionPersona(planner) after delete = %+v, want fallback to build", sp)
+		t.Fatalf("engine.ResolveSessionPersona(planner) after delete = %+v, want fallback to build", sp)
 	}
 	if personaNamed(subagent.Personas(), "planner") {
 		t.Error("Personas() after delete still lists planner")
@@ -139,7 +140,7 @@ plan body
 `)
 	reloadPersonaRegistry(t, dir)
 
-	built := resolveSessionPersona("agents.default.agent", "planner")
+	built := engine.ResolveSessionPersona("agents.default.agent", "planner")
 	s := &agentSession{cfg: &config.Config{}, persona: built.Persona}
 	personaBefore := s.persona
 	budgetBefore := resolveOrchestratorBudget(s.cfg, s.persona)
@@ -160,7 +161,7 @@ plan body
 	reloadPersonaRegistry(t, dir)
 
 	// A session built NOW resolves the new values.
-	fresh := resolveSessionPersona("agents.default.agent", "planner")
+	fresh := engine.ResolveSessionPersona("agents.default.agent", "planner")
 	if fresh.Fallback || fresh.Persona.MaxLoopCycles != 7 || fresh.Persona.MaxToolTurns != 3 {
 		t.Fatalf("session built after reload = %+v, want the edited budgets 7/3", fresh)
 	}

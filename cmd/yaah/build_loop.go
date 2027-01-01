@@ -368,7 +368,7 @@ func (s *agentSession) loopBuilder(
 		Provider:                   prov,
 		Breaker:                    providerBreaker(),
 		Registry:                   s.toolReg,
-		ToolsLevel:                 sessionToolsLevel(readOnly),
+		ToolsLevel:                 engine.ToolsLevel(readOnly),
 		PersonaTools:               normalizeToolNames(persona.Tools),
 		Permissions:                mergePermissions(s.globalPermissionRules(), persona.Permissions),
 		SavedAllow:                 savedAllowConsult(s.db, s.cwd),

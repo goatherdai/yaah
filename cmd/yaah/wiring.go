@@ -259,7 +259,7 @@ func newAgentSessionWithOptions(opts SessionOptions, skipMCP, skipOtel bool) (*a
 	// persona drives the budget and belt seams. buildToolRegistry takes
 	// the same persona and narrows the session's tool belt to its
 	// tools (yaah-21uk.7).
-	lc.persona = resolveSessionPersonaFor(store, opts, lc.cfg)
+	lc.persona = engine.ResolveSessionPersonaFor(store, opts.ResumeSessionID, lc.cfg)
 	// The mode axis default (decouple plan Phase 1): read from
 	// agents.default.mode, not the persona — read-only-ness is session
 	// state, not a persona property.

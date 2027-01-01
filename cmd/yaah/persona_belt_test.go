@@ -7,6 +7,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/permissions"
 	"github.com/goatherdai/yaah/internal/tools"
 )
@@ -73,7 +74,7 @@ func TestEffectiveBeltNames(t *testing.T) {
 	})
 
 	t.Run("golden: default session keeps the full surface and a silent belt", func(t *testing.T) {
-		sp := resolveSessionPersona("agents.default.agent", "")
+		sp := engine.ResolveSessionPersona("agents.default.agent", "")
 		if sp.Persona.Name != subagent.BuildPersonaName || len(sp.Persona.Tools) != 0 {
 			t.Fatalf("default session persona = %+v; want the tool-less build persona", sp.Persona)
 		}
@@ -141,7 +142,7 @@ func TestPersonaBeltAdmission(t *testing.T) {
 		// The registry a persona-carrying session builds is the same
 		// config-only surface: narrowing happens per run, not at
 		// registration. This is the pin that keeps a switch cheap.
-		sp := resolveSessionPersona("agents.default.agent", "plan")
+		sp := engine.ResolveSessionPersona("agents.default.agent", "plan")
 		if len(sp.Persona.Tools) != 0 {
 			t.Fatalf("plan persona carries tools %v; it must narrow nothing", sp.Persona.Tools)
 		}
@@ -283,7 +284,7 @@ func TestPersonaNarrowing_PerRunLoopSeam(t *testing.T) {
 	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(saved) })
 
 	t.Run("registry persona allowing write tools: belt admits, per-run seam narrows", func(t *testing.T) {
-		sp := resolveSessionPersona("agents.default.agent", "builder")
+		sp := engine.ResolveSessionPersona("agents.default.agent", "builder")
 		if sp.Persona.Name != "builder" || !slices.Equal(sp.Persona.Tools, []string{"read", "bash"}) {
 			t.Fatalf("session persona = %+v; want builder with tools [read bash]", sp.Persona)
 		}
@@ -305,7 +306,7 @@ func TestPersonaNarrowing_PerRunLoopSeam(t *testing.T) {
 		// A write-capable persona gets the full level — the read-only
 		// strip belongs to read-only personas (the plan-persona subtest
 		// pins it); this one only narrows the advertised set.
-		if got := sessionToolsLevel(s.readOnly); got != agent.FullTools {
+		if got := engine.ToolsLevel(s.readOnly); got != agent.FullTools {
 			t.Fatalf("effectiveToolsLevel() = %v; want agent.FullTools", got)
 		}
 	})
@@ -334,7 +335,7 @@ func TestPersonaNarrowing_PerRunLoopSeam(t *testing.T) {
 	})
 
 	t.Run("plan persona: belt untouched, read-only is the session's call", func(t *testing.T) {
-		sp := resolveSessionPersona("agents.default.agent", "plan")
+		sp := engine.ResolveSessionPersona("agents.default.agent", "plan")
 		if got := effectiveBeltNames(nil, sp.Persona.Tools); got != nil {
 			t.Fatalf("plan persona narrowed the belt to %q; it must narrow nothing", got)
 		}
@@ -342,11 +343,11 @@ func TestPersonaNarrowing_PerRunLoopSeam(t *testing.T) {
 		// persona gets the full level; read-only is the session's mode
 		// axis (decouple-persona-mode-approval).
 		s := &agentSession{cfg: &config.Config{}, persona: sp.Persona}
-		if got := sessionToolsLevel(s.readOnly); got != agent.FullTools {
+		if got := engine.ToolsLevel(s.readOnly); got != agent.FullTools {
 			t.Errorf("effectiveToolsLevel() on the plan persona in a full session = %v; want agent.FullTools", got)
 		}
 		s.readOnly = true
-		if got := sessionToolsLevel(s.readOnly); got != agent.ReadOnlyTools {
+		if got := engine.ToolsLevel(s.readOnly); got != agent.ReadOnlyTools {
 			t.Errorf("effectiveToolsLevel() in a read-only session = %v; want agent.ReadOnlyTools", got)
 		}
 		if slices.Contains(agent.InspectionSetNames(), "bash") {

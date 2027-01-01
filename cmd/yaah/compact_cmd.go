@@ -206,7 +206,7 @@ func (s *agentSession) ReloadRoles() { s.reloadRoles() }
 // search paths (REPL /roles and /reload-roles). Dispatch surfaces read
 // the live registry, so new sub-agent dispatches pick up the changes
 // immediately — but the session's own persona does not: it was resolved
-// once at construction (resolveSessionPersonaFor) and nothing re-resolves
+// once at construction (engine.ResolveSessionPersonaFor) and nothing re-resolves
 // it mid-session. Persona changes therefore apply to NEW sessions only;
 // the reload output reports the refreshed persona view and that rule so
 // the user can see what the next session will pick up.

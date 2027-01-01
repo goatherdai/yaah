@@ -229,33 +229,6 @@ func buildMainPrompt(cfg *config.Config, opts SessionOptions, systemPrompt strin
 	return prompts.InjectAfterIdentityAt(systemPrompt, identityEnd, resolveDirectives(cfg, opts))
 }
 
-// identityAnchorFor locates the identity block's end inside an already
-// assembled prompt without assuming the assembly of the day: the embedded
-// identity when the prompt carries it (substring-anchored), else — under
-// `system: replace` — the persona body when the prompt still leads with
-// today's body bytes. It exists for resume: the session's stored prompt can
-// represent a replaced identity whose role file has since changed, and
-// reusing an anchor derived from TODAY's fresh assembly would point inside
-// the stored identity. -1 is honest, not a failure: InjectAfterIdentityAt
-// falls back to appending at the prompt end, which is visible and
-// directionless rather than a directive injected mid-identity-block.
-func identityAnchorFor(prompt string, persona subagent.Persona) int {
-	if identity := strings.TrimSpace(prompts.IdentityPrompt); identity != "" {
-		if i := strings.Index(prompt, identity); i >= 0 {
-			return i + len(identity)
-		}
-	}
-	// Under `system: replace` the identity is the persona body: the check
-	// is gated on the flag so a plain prompt that merely starts with the
-	// same text is not mistaken for a replaced identity.
-	if persona.SystemReplace {
-		if body := strings.TrimSpace(persona.Body); body != "" && strings.HasPrefix(prompt, body) {
-			return len(body)
-		}
-	}
-	return -1
-}
-
 // buildSubAgentBasePrompt assembles the lean base prompt handed to every
 // dispatched sub-agent: the sub-agent identity, user context, project
 // instructions, and stored memories. It deliberately omits the main

@@ -10,29 +10,11 @@ package yaah
 
 import (
 	"fmt"
-	"strings"
 
-	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/prompts"
 )
-
-const (
-	acpModeBuild = "build"
-	acpModePlan  = "plan"
-)
-
-// sessionToolsLevel is the tool gate a session enforces on its next loop
-// build, derived from the session's mode axis: a read-only session gets
-// the inspection set, everything else the full toolset. The persona has
-// no say — read-only-ness is session state, not a persona property
-// (decouple plan Phases 1–2).
-func sessionToolsLevel(readOnly bool) agent.ToolsLevel {
-	if readOnly {
-		return agent.ReadOnlyTools
-	}
-	return agent.FullTools
-}
 
 // IsReadOnly reports the session's mode axis: whether this session may
 // mutate the workspace. Guarded by mu like every other mutable session
@@ -108,9 +90,9 @@ func (s *agentSession) SetClientSystemPrompt(text string) {
 // no longer depends on which persona the session runs as.
 func (s *agentSession) Mode() string {
 	if s.IsReadOnly() {
-		return acpModePlan
+		return engine.ModePlan
 	}
-	return acpModeBuild
+	return engine.ModeBuild
 }
 
 // modeDirective returns the system prompt for the session's persona and
@@ -135,9 +117,9 @@ func (s *agentSession) modeDirective(persona subagent.Persona) string {
 	}
 	// Level from the same derivation the loop's gate uses, so the directive
 	// cannot describe a regime this session does not enforce.
-	level := sessionToolsLevel(readOnly)
+	level := engine.ToolsLevel(readOnly)
 	lines := []string{
-		personaLabel(persona.Name) + " persona is active: " + regimeSentence(level, approval),
+		engine.PersonaLabel(persona.Name) + " persona is active: " + engine.RegimeSentence(level, approval),
 		"Only the user switches agents: /agent <name> in the TUI and REPL, the web palette, or ACP session/set_agent. You may ask for a switch with the question tool or in your reply.",
 		"An agent-change notice appears in-band in the conversation when the persona switches.",
 	}
@@ -158,37 +140,4 @@ func (s *agentSession) modeDirective(persona subagent.Persona) string {
 	// instructions rank as session-local user configuration, after the
 	// harness identity, mode, and environment blocks.
 	return directive + "\n\n" + "Client-provided instructions (from the connected client, via ACP):\n" + clientPrompt
-}
-
-// regimeSentence states what the tool gate actually enforces at level under
-// the session's approval posture. It is generated from the axes, never
-// written per persona, so the directive cannot describe a regime the loop
-// does not implement. The wording is the mode axis's ("read-only" vs
-// "full"), decoupled from any persona name, and the approval clause is
-// derived from the APPROVAL axis the gate actually applies to dangerous
-// calls (yaah-12s2): "allow" omits the approval language — the gate passes
-// those calls unasked, and telling the model to wait for an approval that
-// cannot arrive is a prompt/gate divergence that dead-ends one-shot
-// sessions; "ask" keeps the ask-first clause; "deny" says the calls are
-// refused.
-func regimeSentence(level agent.ToolsLevel, approval string) string {
-	if level == agent.ReadOnlyTools {
-		return "read-only mode — inspect and report, do not modify; only the inspection set is available."
-	}
-	switch approval {
-	case "allow":
-		return "full access — the full toolset is available."
-	case "deny":
-		return "full access — the full toolset is available, but the session's approval posture is deny: mutating calls are refused, so inspect and report instead."
-	default: // "ask" and any unresolved value
-		return "full access — the full toolset is available, but do not mutate the workspace or delegate mutating work without approval."
-	}
-}
-
-// personaLabel renders a persona name as the directive's opening word.
-func personaLabel(name string) string {
-	if name == "" {
-		name = subagent.BuildPersonaName
-	}
-	return strings.ToUpper(name[:1]) + name[1:]
 }
