@@ -7,6 +7,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/engine"
 )
 
 // The tool gate derives from the session's mode axis alone: a read-only
@@ -394,16 +395,16 @@ func TestResolveSessionPersonaFor_FreshUnsetUsesBuild(t *testing.T) {
 // The mode axis default comes from agents.default.mode: read-only only on
 // the exact value, everything else (empty, typo) full.
 func TestResolveReadOnlyMode(t *testing.T) {
-	if resolveReadOnlyMode(&config.Config{}) {
+	if engine.ResolveReadOnlyMode(&config.Config{}) {
 		t.Fatal("empty config resolved read-only; want full")
 	}
 	cfg := &config.Config{}
 	cfg.Agent.Default.Mode = "read-only"
-	if !resolveReadOnlyMode(cfg) {
+	if !engine.ResolveReadOnlyMode(cfg) {
 		t.Fatal("agents.default.mode read-only resolved full")
 	}
 	cfg.Agent.Default.Mode = "readonly"
-	if resolveReadOnlyMode(cfg) {
+	if engine.ResolveReadOnlyMode(cfg) {
 		t.Fatal("typo'd mode value resolved read-only; want full (validation catches typos)")
 	}
 }

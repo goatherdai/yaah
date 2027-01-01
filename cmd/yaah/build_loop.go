@@ -7,6 +7,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/providers"
 	"github.com/goatherdai/yaah/internal/tools"
@@ -389,11 +390,11 @@ func (s *agentSession) loopBuilder(
 		CompactModel:               compactModel,
 		FallbackProvider:           fallbackProvider,
 		FallbackModel:              fallbackModel,
-		MCPApproval:                resolveMCPApproval(s.cfg),
+		MCPApproval:                engine.ResolveMCPApproval(s.cfg),
 		MCPToolNames:               s.mcpToolNames,
 		SubAgentMaxConcurrency:     s.cfg.Agent.SubAgent.MaxConcurrency,
 		SubAgentStuckChildTimeout:  time.Duration(s.cfg.Agent.SubAgent.StuckChildTimeout) * time.Second,
-		SubAgentStuckChildTimeouts: buildStuckChildTimeouts(s.cfg.Agent.SubAgent),
+		SubAgentStuckChildTimeouts: engine.BuildStuckChildTimeouts(s.cfg.Agent.SubAgent),
 		Cfg: agent.AgentConfig{
 			ProviderName:             s.ProviderName(),
 			FallbackProviderName:     fallbackProviderName,

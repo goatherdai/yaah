@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/providers"
 	"github.com/spf13/cobra"
 )
@@ -49,10 +50,10 @@ var logoutCmd = &cobra.Command{
 }
 
 // oauthTokenStore builds the token store rooted at the yaah config
-// directory. The composition root owns path resolution so the providers
-// package never imports config (finding C4).
+// directory; the store lives in internal/engine so provider construction
+// (engine.MakeProvider, which cmd/yaah shares) resolves the same path.
 func oauthTokenStore() providers.OAuthTokenStore {
-	return providers.OAuthTokenStore{Dir: config.HomeDir()}
+	return engine.OAuthTokenStore()
 }
 
 func oauthProviderNames(cfg *config.Config) []string {

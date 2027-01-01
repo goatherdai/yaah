@@ -30,7 +30,7 @@ type familyRule struct {
 // config_imports_test.go, and the leaf packages in
 // TestLeafPackagesImportNoInternal. The matrix's other rows — agent/**,
 // tools/**, workflow/**, the view packages (web, tui, acp,
-// repl), cmd/yaah and the not-yet-existing engine — are not held, because
+// repl), cmd/yaah and engine — are not held, because
 // the code does not satisfy them yet; the tools row alone makes about 22
 // internal imports the matrix does not list.
 //

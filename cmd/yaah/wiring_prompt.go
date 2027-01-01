@@ -6,6 +6,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/instructions"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/prompts"
@@ -170,18 +171,18 @@ func subAgentDispatchLine(cfg *config.Config) string {
 	sc := cfg.Agent.SubAgent
 	provider := sc.Provider
 	// A configured-but-unknown or unusable name is ignored at dispatch
-	// (resolveSubAgent returns nil and sub-agents inherit the planner),
+	// (engine.ResolveSubAgent returns nil and sub-agents inherit the planner),
 	// so report what will actually run rather than the dangling name.
 	modelOverrideHonored := true
 	if provider == "" {
-		provider = resolveProviderName(cfg)
+		provider = engine.ResolveProviderName(cfg)
 	} else if !providerUsable(cfg, provider) {
-		provider = resolveProviderName(cfg)
+		provider = engine.ResolveProviderName(cfg)
 		modelOverrideHonored = false
 	}
 	model := sc.Model
 	if model == "" || !modelOverrideHonored {
-		model = resolveModel(cfg)
+		model = engine.ResolveModel(cfg)
 	}
 	if model == "" {
 		model = "(unset)"
@@ -199,10 +200,10 @@ func subAgentDispatchLine(cfg *config.Config) string {
 	return line + ". Per-role overrides may change provider or model."
 }
 
-// providerUsable mirrors makeProvider's cheap gate: a provider entry can
+// providerUsable mirrors engine.MakeProvider's cheap gate: a provider entry can
 // actually be constructed when it has OAuth, a real API key, or a keyless
 // local endpoint. This keeps the dispatch line from advertising a dangling
-// entry, and shares the credential predicate with makeProvider and doctor
+// entry, and shares the credential predicate with engine.MakeProvider and doctor
 // (config.Provider.HasCredential) so the three cannot drift.
 func providerUsable(cfg *config.Config, name string) bool {
 	p, ok := cfg.Providers[name]

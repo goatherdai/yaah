@@ -10,6 +10,7 @@ import (
 	"github.com/goatherdai/yaah/internal/acp"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/cwdpath"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/mcp"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/permissions"
@@ -292,7 +293,7 @@ func acpLogout() error {
 // Accounts list every provider that can authenticate; the default one is
 // marked active. Display only: labels are provider names, never keys.
 func acpAuthStatus(cfg *config.Config) acp.AuthStatusResponse {
-	defaultProvider := resolveProviderName(cfg)
+	defaultProvider := engine.ResolveProviderName(cfg)
 	names := make([]string, 0, len(cfg.Providers))
 	for name := range cfg.Providers {
 		names = append(names, name)

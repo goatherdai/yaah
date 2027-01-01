@@ -12,7 +12,7 @@ import (
 // InflightRegistry caps concurrent in-flight chat requests per credential.
 // The cap is a property of the credential (base URL + API key), not of the
 // client instance: yaah mints a fresh client per dispatch
-// (cmd/yaah/provider_resolve.go makeProvider) and compaction calls providers
+// (internal/engine/provider.go makeProvider) and compaction calls providers
 // directly (internal/agent/context_manager.go), while the provider-side
 // concurrency limit — ZAI's 429 [1302], for one — applies to the key. An
 // instance-keyed semaphore would therefore never aggregate a fan-out.
