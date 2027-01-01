@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.295.14](https://github.com/goatherdai/yaah/compare/v0.295.13...v0.295.14) (2027-01-01)
+
+
+### Code Refactoring
+
+* unify session ports behind engine.Session + capability interfaces (yaah-q5ve P3) ([#1185](https://github.com/goatherdai/yaah/issues/1185)) ([7e979bd](https://github.com/goatherdai/yaah/commit/7e979bde10e20e35096bd8b3fa40cd54f45c6969))
+
 ## [0.295.13](https://github.com/goatherdai/yaah/compare/v0.295.12...v0.295.13) (2027-01-01)
 
 
