@@ -30,9 +30,16 @@ type familyRule struct {
 // config_imports_test.go, and the leaf packages in
 // TestLeafPackagesImportNoInternal. The matrix's other rows — agent/**,
 // tools/**, workflow/**, the view packages (web, tui, acp,
-// repl), cmd/yaah and engine — are not held, because
-// the code does not satisfy them yet; the tools row alone makes about 22
-// internal imports the matrix does not list.
+// repl) and cmd/yaah — are not held, because the code does not satisfy
+// them yet; the tools row alone makes about 22 internal imports the
+// matrix does not list.
+//
+// The engine row is unheld by decision, not for lack of compliance:
+// internal/engine is the application-service root — yaah-q5ve moved
+// AgentSession into it — so it imports broadly by design, and that surface
+// is not a layering inversion to guard. The section-7 engine row is the
+// aspirational end state; see docs/architecture-review-2026-12-28.md for
+// the target and the convergence plan.
 //
 // An empty reason marks a path the matrix names as a target for the family.
 // A short reason marks either a leaf-utility addition — textclip, todo and
