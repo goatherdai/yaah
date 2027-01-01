@@ -52,8 +52,10 @@ type familyRule struct {
 // open anywhere in the matrix guards: the config -> permissions edge closed
 // once the rule vocabulary moved into the leaf internal/permissionrules
 // (yaah-mfl0), which config_imports_test.go now allows instead. The
-// three rows together make four internal imports the matrix rows do not
-// list, and all four are leaf-utility edges, allowed above.
+// four rows together make six internal imports the matrix rows do not
+// list: five leaf-utility edges, allowed above, and memory -> embedding,
+// which is not a matrix target — the embedding-model clients were split
+// out of memory into a family of their own (yaah-1100).
 //
 // Entries may only name imports the code makes today: a new internal import
 // fails this test until it gets a deliberate entry, and an entry whose
@@ -65,12 +67,27 @@ func TestLayerMatrixAllowedImports(t *testing.T) {
 		{
 			// Matrix targets: types, atomicfile, yaahhome. types and
 			// atomicfile are not imported yet, so they have no entries.
+			// embedding is not a matrix target: the embedding-model
+			// clients were split out of memory into their own family
+			// (yaah-1100) and memory's aliases re-export them, so the
+			// edge is recorded here deliberately.
 			family: "memory",
 			glob:   "../../internal/memory/*.go",
 			allow: map[string]string{
-				"github.com/goatherdai/yaah/internal/yaahhome": "",
-				"github.com/goatherdai/yaah/internal/textclip": "leaf utility: bounded UTF-8 string clipping",
-				"github.com/goatherdai/yaah/internal/todo":     "leaf-utility addition: the store persists todo items (todo.Persister)",
+				"github.com/goatherdai/yaah/internal/yaahhome":  "",
+				"github.com/goatherdai/yaah/internal/embedding": "embedding-model clients moved out of memory (yaah-1100); the aliases re-export them",
+				"github.com/goatherdai/yaah/internal/textclip":  "leaf utility: bounded UTF-8 string clipping",
+				"github.com/goatherdai/yaah/internal/todo":      "leaf-utility addition: the store persists todo items (todo.Persister)",
+			},
+		},
+		{
+			// embedding is the split-out embedding-model family (yaah-1100).
+			// It imports only yaahhome, for resolving the GGUF model/lib
+			// location under the yaah home.
+			family: "embedding",
+			glob:   "../../internal/embedding/*.go",
+			allow: map[string]string{
+				"github.com/goatherdai/yaah/internal/yaahhome": "leaf utility: home resolution for the GGUF model/lib location",
 			},
 		},
 		{

@@ -75,6 +75,7 @@ yaah/
 │   ├── dispatch/                # dispatch lanes, proposal settlement, git-delta apply
 │   ├── doctor/                  # `yaah doctor` checks
 │   ├── effectpolicy/            # structural effect-surface authority (Match/Plan) for the sub-agent guard
+│   ├── embedding/               # embedding-model clients (HTTP + GGUF) moved out of memory (yaah-1100)
 │   ├── envelopecheck/           # envelope/doc parity gate shared by tools + dispatch
 │   ├── instructions/            # AGENTS.md/CLAUDE.md discovery
 │   ├── jail/                    # per-platform containment backend selection
@@ -199,7 +200,7 @@ trust trace data over model self-report. Full workflow:
 - **`gopkg.in/yaml.v3`** for config parsing.
 - **`modernc.org/sqlite`** for SQLite (pure Go, no CGo, FTS5 included).
 - **`yzma` + `purego`** for in-process GGUF embeddings
-  (`internal/memory/gguf.go`): prebuilt llama.cpp bindings over FFI, so
+  (`internal/embedding/gguf.go`): prebuilt llama.cpp bindings over FFI, so
   semantic memory needs no Ollama or LM Studio and `CGO_ENABLED=0` holds.
 - **Every other direct require in `go.mod` is load-bearing** — tview, tcell,
   tvxwidgets, tviewmd, uniseg (TUI); seven `go.opentelemetry.io/otel` modules
