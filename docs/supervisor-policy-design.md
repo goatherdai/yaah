@@ -219,7 +219,7 @@ true by construction:
 
 ### 4.3 Renderer and prompt
 
-- `internal/supervision/render.go` turns a `Snapshot` into text under a
+- `internal/supervisionrender/render.go` turns a `Snapshot` into text under a
   token budget (default 3K, configurable) covering the snapshot alone —
   headless mode pairs it with a ~1.4K-token system prompt (the 4200-byte
   asset under this package's chars/4 × 1.3 estimator, ≈ 1365; a bare chars/4
@@ -533,7 +533,7 @@ Residuals:
 2. Snapshot additions: dispatch label, consecutive-error count,
    reversibility flags, in-flight calls — `internal/supervisionapi`,
    `internal/agent/runner` (yaah-k0x1).
-3. Renderer with budget, and the prompt asset — `internal/supervision`,
+3. Renderer with budget, and the prompt asset — `internal/supervisionrender`,
    `internal/prompts/supervision` (yaah-wego).
 4. `Batch` with the arbiter; rules routed through it (yaah-3l34); the lane
    upgrade and the fatal capture for supervised dispatches (yaah-ugtl) —

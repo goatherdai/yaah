@@ -1,4 +1,4 @@
-package supervision
+package supervisionrender
 
 import (
 	"encoding/json"

@@ -76,7 +76,14 @@ func TestSubAgentLoop_InFlightFeedReachesScopeTable(t *testing.T) {
 		MaxLoopCycles: 5,
 		MaxToolTurns:  5,
 		SessionID:     "feed-worker",
-		EventObserver: tbl.Observe,
+		EventObserver: func(ev Event) {
+			switch e := ev.(type) {
+			case *ToolStartEvent:
+				tbl.ObserveStart(e.Key, e.ID, e.Name, e.Args)
+			case *ToolEndEvent:
+				tbl.ObserveEnd(e.Key, e.ID)
+			}
+		},
 	})
 
 	res, err := loop.Run(context.Background(), "use the feed tool")

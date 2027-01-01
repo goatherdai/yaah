@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/agent/events"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
 )
 
@@ -26,8 +25,9 @@ type inflightEntry struct {
 
 // InFlightTable is one scope's table of tool calls that have started and
 // not returned. The registry creates one per registration and drops it
-// with the run; the dispatch runner feeds it through Observe, and the
-// snapshot builder reads it through the registry's InFlightCalls.
+// with the run; the dispatch runner feeds it through ObserveStart and
+// ObserveEnd, and the snapshot builder reads it through the registry's
+// InFlightCalls.
 type InFlightTable struct {
 	mu   sync.Mutex
 	open map[string]inflightEntry
@@ -104,22 +104,28 @@ func (t *InFlightTable) Entries(now time.Time) []supervisionapi.InFlightCall {
 	return out
 }
 
-// Observe feeds one loop event into the table: a ToolStartEvent opens a
-// call, the matching ToolEndEvent (same identity, see inFlightKey) closes it,
-// and everything else is ignored. The broker delivers HandleEvent sequentially
-// on its forwarder goroutine, so Observe never runs concurrently with
-// itself; every method still takes the mutex, because Entries is read from
-// the snapshot's caller. Bounded by construction: args are clipped at
-// Start, and a start without an end — a call cut off by cancellation, which
-// no run publishes an end event for — stays one small entry until the
+// ObserveStart records a tool-start event's identity and abbreviated
+// args. It is the start half of the in-flight feed seam: the dispatch
+// runner calls it from its event-observer closure when the loop
+// publishes a tool start, so this package never imports the event
+// package.
+//
+// The feed is single-goroutine: the broker delivers HandleEvent
+// sequentially on its forwarder goroutine, so the observer closure never
+// runs ObserveStart/ObserveEnd concurrently with itself. Every method
+// still takes the mutex, because Entries is read from the snapshot's
+// caller. Bounded by construction: args are clipped at Start, and a
+// start without an end — a call cut off by cancellation, which no run
+// publishes an end event for — stays one small entry until the
 // registration drops the whole table.
-func (t *InFlightTable) Observe(ev events.Event) {
-	switch e := ev.(type) {
-	case *events.ToolStartEvent:
-		t.Start(inFlightKey(e.Key, e.ID), e.Name, e.Args, t.now())
-	case *events.ToolEndEvent:
-		t.End(inFlightKey(e.Key, e.ID))
-	}
+func (t *InFlightTable) ObserveStart(key string, id int64, name, args string) {
+	t.Start(inFlightKey(key, id), name, args, t.now())
+}
+
+// ObserveEnd records a tool-end event's identity. It is the end half
+// of the in-flight feed seam (see ObserveStart).
+func (t *InFlightTable) ObserveEnd(key string, id int64) {
+	t.End(inFlightKey(key, id))
 }
 
 // inFlightKey is the identity an in-flight entry is keyed by: the session-unique

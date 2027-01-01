@@ -1,8 +1,8 @@
-// Package supervision renders a supervision snapshot into the meta-agent
-// prompt text the supervisor policy loop hands to a decider: one text format
-// shared by the future `supervise` tool (yaah-fy28, agent mode) and the
-// headless decider (yaah-0nbb), which is what makes the two modes comparable
-// in measurement (yaah-1050.1.5).
+// Package supervisionrender renders a supervision snapshot into the
+// meta-agent prompt text the supervisor policy loop hands to a decider: one
+// text format shared by the future `supervise` tool (yaah-fy28, agent mode)
+// and the headless decider (yaah-0nbb), which is what makes the two modes
+// comparable in measurement (yaah-1050.1.5).
 //
 // It is a PURE helper: no clock reads (the tick number and the per-scope age
 // in ticks arrive in RenderOptions), no trace or registry reads (every fact
@@ -13,16 +13,14 @@
 // Import direction is one-way: internal/supervisionapi must never import this
 // package.
 //
-// Three packages in this tree are named `supervision`: this renderer
-// (internal/supervision), the agent-side snapshot builder
-// (internal/agent/supervision), and the locked prompt assets
-// (internal/prompts/supervision). The collision is accepted rather than
-// renamed — docs/supervisor-policy-design.md §4.3 and §4.4 fix all three
-// import paths — so a file that imports two of them must alias one
-// deliberately.
+// The package was renamed from internal/supervision to free that name for the
+// snapshot-builder engine, the planned promotion of internal/agent/supervision
+// to top-level internal/supervision. The locked prompt assets stay at
+// internal/prompts/supervision, so a file that imports two of the supervision
+// packages must alias one deliberately.
 //
 // Design: docs/supervisor-policy-design.md §4.3.
-package supervision
+package supervisionrender
 
 import (
 	"fmt"

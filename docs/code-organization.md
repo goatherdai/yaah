@@ -79,6 +79,7 @@ yaah/
 │   ├── spinner/                # terminal spinner primitives
 │   ├── subagent/               # role definitions and registry
 │   ├── supervisionapi/         # neutral supervision errors and Firing shared by agent and tools
+│   ├── supervisionrender/      # renders a supervision snapshot into the meta-agent prompt text
 │   ├── termcolor/              # single ANSI-colour decision for CLI output (NO_COLOR, TTY, force flags)
 │   ├── textclip/               # single owner of UTF-8-safe bounded string cuts
 │   ├── todo/                   # todo-list model shared by views

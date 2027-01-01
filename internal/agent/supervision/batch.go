@@ -33,8 +33,8 @@ import (
 	"sync"
 	"time"
 
-	renderer "github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
+	renderer "github.com/goatherdai/yaah/internal/supervisionrender"
 )
 
 // Batch cadence and tuning defaults. They are the config defaults the design
