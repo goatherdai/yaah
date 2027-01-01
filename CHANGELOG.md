@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.295.8](https://github.com/goatherdai/yaah/compare/v0.295.7...v0.295.8) (2027-01-01)
+
+
+### Code Refactoring
+
+* extract permission-rule vocabulary to a leaf package (yaah-mfl0) ([#1172](https://github.com/goatherdai/yaah/issues/1172)) ([8450576](https://github.com/goatherdai/yaah/commit/845057642a15f7753ee8458dbcbc61686566e2b4))
+
 ## [0.295.7](https://github.com/goatherdai/yaah/compare/v0.295.6...v0.295.7) (2027-01-01)
 
 
