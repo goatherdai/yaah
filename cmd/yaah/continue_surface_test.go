@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/engine"
 )
 
 // askContinueAsync runs AskContinue against the surface and reports its
@@ -101,15 +102,13 @@ func TestAskContinueWebAnswered(t *testing.T) {
 }
 
 func TestInstallControlBridgesRecordsPromptSurface(t *testing.T) {
-	// runPrompt's continue ask reads sess.promptSurface; the install must
+	// runPrompt's continue ask reads sess.PromptSurface(); the install must
 	// record the same surface the bridges ride so web gets sseSurface.
-	s := &agentSession{}
+	s := engine.NewAgentSession(engine.Init{})
 	ws := &webServer{}
 	surface := sseSurface{ws: ws}
 	installControlBridges(s, surface)
-	s.mu.RLock()
-	got := s.promptSurface
-	s.mu.RUnlock()
+	got := s.PromptSurface()
 	if _, ok := got.(sseSurface); !ok {
 		t.Fatalf("promptSurface = %T, want the installed sseSurface", got)
 	}
