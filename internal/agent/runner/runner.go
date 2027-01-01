@@ -26,6 +26,7 @@
 package runner
 
 import (
+	"context"
 	"log/slog"
 	"os"
 
@@ -130,6 +131,13 @@ type DelegateToolOpts struct {
 	// append: reading a transcript needs the store's read API. Nil leaves
 	// continue_from refused with its own message.
 	Transcripts dispatch.TranscriptSource
+
+	// TraceProfile renders the sub-agent trace profile a failed dispatch's
+	// error is enriched with, reading the same trace store as TraceStore and
+	// Transcripts. Injected from the composition root because opening and
+	// reading the store is the composition root's responsibility — the runner
+	// never opens one itself (yaah-jft9). Nil leaves the error unenriched.
+	TraceProfile func(ctx context.Context, sessionID string) string
 
 	// GuardCheck is the supervision service's blocking pre-dispatch
 	// check (adoption plan B2), passed through to every sub-agent loop's
@@ -289,6 +297,7 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 		maxDispatchScopes:     opts.MaxDispatchScopes,
 		resumedScopes:         opts.ResumedScopes,
 		traceStore:            opts.TraceStore,
+		traceProfile:          opts.TraceProfile,
 		guardCheck:            opts.GuardCheck,
 		guardDenyRec:          opts.ShellGuardDenyRec,
 		captureLost:           opts.CaptureLost,

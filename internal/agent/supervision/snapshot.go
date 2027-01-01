@@ -211,7 +211,7 @@ func (s *Snapshotter) readOwner(ctx context.Context, ownerID string) (kerneltrac
 // the agent's view. Pairing is causal, not positional: the middleware appends
 // the capture with the declaration's fact IDs as causal parents, so a
 // capture's first parent IS its call — the same join the failed-dispatch
-// profile uses (runner.subagentTraceProfile).
+// profile uses (cmd/yaah/subagent_trace_profile.go).
 func foldAgentFacts(out *supervisionapi.AgentSnapshot, slice kerneltrace.Slice) {
 	ids := slice.FactIDs()
 	if len(ids) == 0 {

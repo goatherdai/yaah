@@ -45,6 +45,7 @@
 package yaah
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -152,6 +153,9 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 		ResolveProviderByName: resolveProviderByName,
 		ResolveTaskRunner:     buildACPTaskRunnerResolver(cfg),
 		TraceStore:            traceStore,
+		TraceProfile: func(ctx context.Context, sessionID string) string {
+			return subagentTraceProfile(ctx, traceStore, sessionID)
+		},
 	})
 	if rerr != nil {
 		closeInfra()

@@ -155,6 +155,13 @@ type taskRunnerOpts struct {
 	// middleware writes through it. Nil when tracing is off.
 	traceStore pipeline.TraceSink
 
+	// traceProfile renders the sub-agent trace profile a failed dispatch's
+	// error is enriched with (subagentTraceProfile in cmd/yaah). Injected
+	// alongside traceStore because reading the store is the composition
+	// root's responsibility — the runner opens no store of its own. Nil
+	// means no profile enrichment.
+	traceProfile func(context.Context, string) string
+
 	// guardCheck is the supervision service's blocking pre-dispatch
 	// check (adoption plan B2), injected by the wiring: each sub-agent
 	// loop's pipeline consults it before executing a tool call, and a
