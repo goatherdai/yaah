@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.295.10](https://github.com/goatherdai/yaah/compare/v0.295.9...v0.295.10) (2027-01-01)
+
+
+### Code Refactoring
+
+* runner no longer opens the trace store (yaah-jft9 part 5b) ([#1177](https://github.com/goatherdai/yaah/issues/1177)) ([ebe27a6](https://github.com/goatherdai/yaah/commit/ebe27a6be43a8eedf6ca89de7a4eed9e8357d90e))
+
 ## [0.295.9](https://github.com/goatherdai/yaah/compare/v0.295.8...v0.295.9) (2027-01-01)
 
 
