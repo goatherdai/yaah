@@ -88,6 +88,7 @@ yaah/
 │   ├── observability/           # OpenTelemetry tracing + span buffer
 │   ├── parity/                  # Goatherd parity ledger drift guard
 │   ├── permissionplan/          # monitor-assignment compiler unifying jail + settlement authority
+│   ├── permissionrules/         # permission-rule vocabulary leaf (Effect/Rule/Rules + YAML decoding)
 │   ├── permissions/             # ordered allow/allow_prefix/deny/ask tool rules
 │   ├── plans/                   # PLAN.md discovery/parsing
 │   ├── process/                 # background process manager

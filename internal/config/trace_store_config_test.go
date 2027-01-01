@@ -120,7 +120,7 @@ func TestTraceStore_legacyPathStillResolves(t *testing.T) {
 
 // TestTraceBackendLiteralsMatchStore pins config's copy of the backend
 // literals to the store's constants. Config must not import the trace store
-// (it still imports permissions, so it is not a leaf), so Defaults.TraceStore
+// (it still imports the permission-rule vocabulary internal/permissionrules, so it is not a leaf), so Defaults.TraceStore
 // compares against the literals "sqlite"/"postgres"; this test is what keeps
 // the two equal. A test file may import tracestore: only non-test files are
 // held to the boundary rule. If either side changes without the other, a

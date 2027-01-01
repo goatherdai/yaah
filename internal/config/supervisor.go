@@ -454,7 +454,7 @@ func (d Defaults) TracePath() string {
 
 // TraceStore returns where traces live as the resolved backend and DSN,
 // without shaping them for the store: config must not import the trace store
-// (config still imports permissions, so it is not a leaf). Callers build the
+// (config still imports the permission-rule vocabulary internal/permissionrules, so it is not a leaf). Callers build the
 // store value with tracestore.ConfigFrom(backend, dsn) — the default yaah-home
 // trace file is already the returned DSN for SQLite. Resolution order, per
 // field: the goatherd_trace stanza wins; the deprecated flat

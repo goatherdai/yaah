@@ -25,11 +25,11 @@ func TestWithInheritedCeiling(t *testing.T) {
 		t.Fatalf("merged %d rules, want 3", len(merged))
 	}
 	// The inherited deny is last and therefore wins for every edit.
-	if effect, ok := merged.Match("edit", "docs/notes.md"); !ok || effect != permissions.Deny {
+	if effect, ok := permissions.Match(merged, "edit", "docs/notes.md"); !ok || effect != permissions.Deny {
 		t.Errorf("inherited deny must beat the role's allow: got (%v, %v)", effect, ok)
 	}
 	// The role's own narrowing that does not conflict survives.
-	if effect, ok := merged.Match("write", "x"); !ok || effect != permissions.Deny {
+	if effect, ok := permissions.Match(merged, "write", "x"); !ok || effect != permissions.Deny {
 		t.Errorf("role's own deny must survive: got (%v, %v)", effect, ok)
 	}
 

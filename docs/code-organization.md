@@ -61,6 +61,7 @@ yaah/
 │   ├── prompts/                # embedded identity, roles, tool docs
 │   ├── promptqueue/            # id-bearing FIFO for user-typed steer/follow-up input
 │   ├── permissionplan/         # monitor-assignment compiler unifying jail + settlement authority
+│   ├── permissionrules/        # permission-rule vocabulary leaf (Effect/Rule/Rules + YAML decoding)
 │   ├── permissions/            # ordered rulesets: globs + strict bash allow_prefix
 │   ├── providerhealth/         # per-credential circuit breaker + persisted cooldowns
 │   ├── providers/              # OpenAI-compatible + Anthropic clients

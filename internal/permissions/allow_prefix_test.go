@@ -35,7 +35,7 @@ bash:
 		{command: "GIT status", want: Deny},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
-			got, ok := rules.Match("bash", tc.command)
+			got, ok := Match(rules, "bash", tc.command)
 			if !ok || got != tc.want {
 				t.Errorf("Match(bash, %q) = %v, %v; want %v, true", tc.command, got, ok, tc.want)
 			}
@@ -62,7 +62,7 @@ func TestAllowPrefixKeepsLastMatchWins(t *testing.T) {
 		{Tool: "bash", Resource: "git status", Effect: AllowPrefix},
 		{Tool: "bash", Resource: "*", Effect: Deny},
 	}
-	if got, ok := prefixFirst.Match("bash", "git status --short"); !ok || got != Deny {
+	if got, ok := Match(prefixFirst, "bash", "git status --short"); !ok || got != Deny {
 		t.Fatalf("later catch-all deny = %v, %v; want Deny, true", got, ok)
 	}
 }
@@ -70,7 +70,7 @@ func TestAllowPrefixKeepsLastMatchWins(t *testing.T) {
 func TestAllowPrefixDoesNotChangeAllowGlobs(t *testing.T) {
 	rules := mustParse(t, `bash: { "git status*": allow }`)
 	for _, command := range []string{"git status --short", "git status; rm -rf /"} {
-		if got, ok := rules.Match("bash", command); !ok || got != Allow {
+		if got, ok := Match(rules, "bash", command); !ok || got != Allow {
 			t.Errorf("existing allow glob Match(%q) = %v, %v; want Allow, true", command, got, ok)
 		}
 	}
@@ -81,34 +81,25 @@ func TestAllowPrefixAbsolutePathPinsBinary(t *testing.T) {
 		{Tool: "bash", Resource: "*", Effect: Deny},
 		{Tool: "bash", Resource: "/usr/bin/git status", Effect: AllowPrefix},
 	}
-	if got, ok := rules.Match("bash", "git status"); !ok || got != Deny {
+	if got, ok := Match(rules, "bash", "git status"); !ok || got != Deny {
 		t.Errorf("PATH-resolved git = %v, %v; want catch-all Deny", got, ok)
 	}
-	if got, ok := rules.Match("bash", "/usr/bin/git status"); !ok || got != Allow {
+	if got, ok := Match(rules, "bash", "/usr/bin/git status"); !ok || got != Allow {
 		t.Errorf("absolute git = %v, %v; want Allow", got, ok)
 	}
 }
 
+// TestRejectInvalidAllowPrefixConfiguration keeps the match-time half of the
+// allow_prefix scope check: a programmatically constructed rule the parser
+// would have rejected (the parse-time half is pinned in
+// internal/permissionrules) must still fail closed at match time rather than
+// match with a permissive verdict.
 func TestRejectInvalidAllowPrefixConfiguration(t *testing.T) {
-	for _, src := range []string{
-		"bash: allow_prefix\n",
-		"edit: { \"*\": allow_prefix }\n",
-		"powershell: { \"Get-*\": allow_prefix }\n",
-		"bash: { \"\": allow_prefix }\n",
-	} {
-		t.Run(src, func(t *testing.T) {
-			var rules Rules
-			if err := yaml.Unmarshal([]byte(src), &rules); err == nil || !strings.Contains(err.Error(), "allow_prefix") {
-				t.Errorf("parse error = %v, want an allow_prefix scope error", err)
-			}
-		})
-	}
-
 	for _, rules := range []Rules{
 		{{Tool: "edit", Resource: "*", Effect: AllowPrefix}},
 		{{Tool: "bash", Effect: AllowPrefix}},
 	} {
-		if got, ok := rules.Match(rules[0].Tool, "git status"); ok {
+		if got, ok := Match(rules, rules[0].Tool, "git status"); ok {
 			t.Errorf("programmatically invalid rule matched with effect %v", got)
 		}
 	}
