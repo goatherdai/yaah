@@ -261,6 +261,113 @@ embedding:
 	}
 }
 
+// TestLoad_agentsPath pins the process-wide toolchain PATH knob: segments
+// expand like the other path fields (`~/` and `$HOME/`), an empty segment is
+// dropped rather than surviving as an entry meaning "the current directory",
+// and an absent key leaves the field empty so PATH stays as inherited.
+func TestLoad_agentsPath(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		t.Skip("cannot resolve the user home directory")
+	}
+	sep := string(os.PathListSeparator)
+
+	t.Run("expands tilde and HOME segments", func(t *testing.T) {
+		tmp := t.TempDir()
+		t.Setenv("YAAH_HOME", tmp)
+
+		configContent := "agents:\n  path: \"" + strings.Join([]string{"~/go/bin", "$HOME/.local/bin", "/opt/homebrew/bin"}, sep) + "\"\n"
+		if err := os.WriteFile(filepath.Join(tmp, "config.yaml"), []byte(configContent), 0o644); err != nil {
+			t.Fatalf("WriteFile() error: %v", err)
+		}
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load() error: %v", err)
+		}
+		want := strings.Join([]string{
+			filepath.Join(home, "go", "bin"),
+			filepath.Join(home, ".local", "bin"),
+			"/opt/homebrew/bin",
+		}, sep)
+		if cfg.Agent.Path != want {
+			t.Errorf("Agent.Path = %q, want %q", cfg.Agent.Path, want)
+		}
+	})
+
+	t.Run("empty segments are dropped", func(t *testing.T) {
+		tmp := t.TempDir()
+		t.Setenv("YAAH_HOME", tmp)
+
+		content := "agents:\n  path: \"" + sep + strings.Join([]string{"/opt/homebrew/bin", "/usr/local/bin"}, sep+sep) + sep + "\"\n"
+		if err := os.WriteFile(filepath.Join(tmp, "config.yaml"), []byte(content), 0o644); err != nil {
+			t.Fatalf("WriteFile() error: %v", err)
+		}
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load() error: %v", err)
+		}
+		if want := strings.Join([]string{"/opt/homebrew/bin", "/usr/local/bin"}, sep); cfg.Agent.Path != want {
+			t.Errorf("Agent.Path = %q, want %q", cfg.Agent.Path, want)
+		}
+	})
+
+	t.Run("absent leaves the field empty", func(t *testing.T) {
+		tmp := t.TempDir()
+		t.Setenv("YAAH_HOME", tmp)
+
+		if err := os.WriteFile(filepath.Join(tmp, "config.yaml"), []byte("agents:\n  default:\n    model: test/model\n"), 0o644); err != nil {
+			t.Fatalf("WriteFile() error: %v", err)
+		}
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load() error: %v", err)
+		}
+		if cfg.Agent.Path != "" {
+			t.Errorf("Agent.Path = %q, want empty when agents.path is absent", cfg.Agent.Path)
+		}
+	})
+}
+
+// TestLoadSilent_suppressesAdvisoryWarnings pins the warning-silent entry
+// point the agents.path pre-run uses: a config carrying an unknown key must
+// decode identically to Load, but without the advisory warning — so the
+// command's own Load is the only one that narrates it.
+func TestLoadSilent_suppressesAdvisoryWarnings(t *testing.T) {
+	content := `
+agents:
+  default:
+    model: test/model
+  stray_key_that_does_not_exist: true
+`
+	tmp := t.TempDir()
+	t.Setenv("YAAH_HOME", tmp)
+	if err := os.WriteFile(filepath.Join(tmp, "config.yaml"), []byte(content), 0o644); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+
+	var loadErr error
+	loud := captureWarnMessages(t, func() { _, loadErr = Load() })
+	if loadErr != nil {
+		t.Fatalf("Load() error: %v", loadErr)
+	}
+	if loud == "" {
+		t.Fatal("Load() emitted no warning for an unknown key; the silent assertion below would be vacuous")
+	}
+
+	var silentErr error
+	var silentCfg *Config
+	silent := captureWarnMessages(t, func() { silentCfg, silentErr = LoadSilent() })
+	if silentErr != nil {
+		t.Fatalf("LoadSilent() error: %v", silentErr)
+	}
+	if silent != "" {
+		t.Errorf("LoadSilent() must emit no advisory warnings, got %q", silent)
+	}
+	if silentCfg == nil || silentCfg.Agent.Default.Model != "test/model" {
+		t.Errorf("LoadSilent() must decode the config like Load, got %+v", silentCfg)
+	}
+}
+
 func TestLoad_goatherdTracePathDefaultsToHome(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("YAAH_HOME", tmp)

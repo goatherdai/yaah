@@ -360,6 +360,17 @@ type AgentConfig struct {
 	Fallback     FallbackConfig      `yaml:"fallback"`
 	SubAgent     SubAgentConfig      `yaml:"subagent"`
 	QualityGates map[string][]string `yaml:"quality_gates"` // role → validator roles dispatched after completion
+
+	// Path is a PATH-list-separated list of directories (the separator is
+	// os.PathListSeparator: `:` on Unix, `;` on Windows) prepended to the
+	// process PATH at startup, so the main agent's tools and every
+	// sub-agent's tools inherit it. Each segment may begin with `~/` or
+	// `$HOME/` (expanded like other path fields); empty segments are
+	// dropped by the load-time normalization. Empty leaves PATH unchanged.
+	// Prepending is idempotent, so a directory already on PATH is never
+	// duplicated. Intended for toolchain dirs (Homebrew, ~/go/bin, fnm)
+	// that a Finder/launchd-launched process does not otherwise see.
+	Path string `yaml:"path"`
 }
 
 // SubAgentConfig configures the task tool's sub-agent lifecycle:
@@ -816,6 +827,22 @@ func Resolve(p Provider) Provider {
 // it returns a Config populated with built-in defaults. Environment variable
 // references in the form ${VAR_NAME} are substituted after parsing.
 func Load() (*Config, error) {
+	return load(true)
+}
+
+// LoadSilent performs the same read, decode, validation, and normalization as
+// Load, but suppresses the advisory warnings the load would otherwise log:
+// the unknown-key, retired-key, and legacy-key notices. It is for callers
+// that load the config ahead of the command's own load (the agents.path
+// pre-run), so a warning is reported once rather than twice. Errors are
+// unchanged.
+func LoadSilent() (*Config, error) {
+	return load(false)
+}
+
+// load is the shared body of Load and LoadSilent; warnings controls the
+// advisory notices only, never validation.
+func load(warnings bool) (*Config, error) {
 	path, err := ConfigPath()
 	if err != nil {
 		return nil, err
@@ -824,11 +851,11 @@ func Load() (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return decodeConfig(nil, true)
+			return decodeConfig(nil, warnings)
 		}
 		return nil, fmt.Errorf("cannot read config %s: %w", path, err)
 	}
-	cfg, err := decodeConfig(data, true)
+	cfg, err := decodeConfig(data, warnings)
 	if err != nil {
 		return nil, fmt.Errorf("cannot parse config %s: %w", path, err)
 	}
@@ -926,6 +953,9 @@ func decodeConfig(data []byte, warnings bool) (*Config, error) {
 	}
 	if cfg.Agent.Default.RetainedWorktreeRoot != "" {
 		cfg.Agent.Default.RetainedWorktreeRoot = expandHomeDir(cfg.Agent.Default.RetainedWorktreeRoot)
+	}
+	if cfg.Agent.Path != "" {
+		cfg.Agent.Path = expandPathList(cfg.Agent.Path)
 	}
 	if cfg.Embedding.ModelPath != "" {
 		cfg.Embedding.ModelPath = expandHomeDir(cfg.Embedding.ModelPath)
