@@ -50,6 +50,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/mcp"
 	"github.com/goatherdai/yaah/internal/memory"
@@ -1817,7 +1818,7 @@ func (s *agentSession) approveWithStdinFallback(fn func(name, args string) bool)
 // so the guard is refuse-and-warn. Callers normally pass
 // catalog-advertised pairs, which the model discovery only reports for
 // constructible providers; the guard is the wrong-input backstop. The
-// instance builds outside the lock: makeProvider constructs an HTTP
+// instance builds outside the lock: engine.MakeProvider constructs an HTTP
 // client (pure, no I/O) but must not sit on the session mutex. The bool
 // reports whether the switch landed, so interactive surfaces (REPL
 // /model) can confirm or refuse in user-visible words instead of
@@ -1828,7 +1829,7 @@ func (s *agentSession) SetModel(providerName, modelName string, contextWindow in
 	p, defined := s.cfg.Providers[providerName]
 	var prov agent.Provider
 	if defined {
-		if pv, usable := makeProvider(providerName, p); usable {
+		if pv, usable := engine.MakeProvider(providerName, p); usable {
 			prov = pv
 		}
 	}
@@ -1865,10 +1866,10 @@ func (s *agentSession) auxProviders() (compact agent.Provider, compactModel stri
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.auxResolved {
-		rawCompact, cm := resolveCompact(s.cfg)
+		rawCompact, cm := engine.ResolveCompact(s.cfg)
 		s.compactProvider = agent.ResolveCompactProvider(rawCompact, s.cfg.Observability.Otel.Verbose)
 		s.compactModel = cm
-		s.fallbackProvider, s.fallbackModel, s.fallbackName = resolveFallback(s.cfg)
+		s.fallbackProvider, s.fallbackModel, s.fallbackName = engine.ResolveFallback(s.cfg)
 		s.auxResolved = true
 	}
 	return s.compactProvider, s.compactModel, s.fallbackProvider, s.fallbackModel, s.fallbackName

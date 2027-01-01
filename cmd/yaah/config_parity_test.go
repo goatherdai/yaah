@@ -31,7 +31,7 @@ func TestConfigAgentConfigParity(t *testing.T) {
 		"Approval":              true, // → WithApprovalMode
 		"MCPApproval":           true, // → WithMCPApproval (LoopBuilder)
 		"Permissions":           true, // → mergePermissions + WithPermissionRulesets (LoopBuilder)
-		"Mode":                  true, // → session mode axis default (resolveReadOnlyMode), not an agent-loop knob
+		"Mode":                  true, // → session mode axis default (engine.ResolveReadOnlyMode), not an agent-loop knob
 		"Provider":              true, // → provider resolution
 		"WorkspaceAsk":          true, // → path validator
 		"WorkspaceDenyPatterns": true, // → path validator deny patterns

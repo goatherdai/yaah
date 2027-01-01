@@ -18,6 +18,7 @@ import (
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/cwdpath"
 	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/memory"
 )
 
@@ -262,27 +263,27 @@ func newAgentSessionWithOptions(opts SessionOptions, skipMCP, skipOtel bool) (*a
 	// The mode axis default (decouple plan Phase 1): read from
 	// agents.default.mode, not the persona — read-only-ness is session
 	// state, not a persona property.
-	lc.readOnly = resolveReadOnlyMode(lc.cfg)
+	lc.readOnly = engine.ResolveReadOnlyMode(lc.cfg)
 	// Persona routing (parity W1, yaah-21uk.15): the persona file's
 	// provider/model override agents.default when set — including the
 	// live provider instance, so resume re-derives routing from the
 	// stored persona as well.
-	route := personaRouteFor(lc.cfg, lc.persona.Persona)
-	if route.provider != nil {
-		lc.provider = route.provider
+	route := engine.PersonaRouteFor(lc.cfg, lc.persona.Persona)
+	if route.Provider != nil {
+		lc.provider = route.Provider
 		// The config default's provider already got this warning in
 		// loadConfig; a persona that routes elsewhere needs its own, or a
 		// caching-enabled session silently caches nothing on that provider.
-		if route.providerName != resolveProviderName(lc.cfg) {
-			warnPromptCachingNotOptedIn(lc.cfg, route.providerName, lc.provider)
+		if route.ProviderName != engine.ResolveProviderName(lc.cfg) {
+			engine.WarnPromptCachingNotOptedIn(lc.cfg, route.ProviderName, lc.provider)
 		}
 	}
-	lc.providerName, lc.modelName = route.providerName, route.modelName
+	lc.providerName, lc.modelName = route.ProviderName, route.ModelName
 	// Session model pick (parity W4): the creation-time resolution and
 	// the picks a mid-session model or persona switch wrote all ride the
 	// row; on a resume the stored pick overrides the re-derived routing
 	// in full — provider, model, and the live provider instance. The
-	// posture mirrors personaRouteFor: an unusable pick provider (defined
+	// posture mirrors engine.PersonaRouteFor: an unusable pick provider (defined
 	// in config but missing a key/URL, or dropped entirely) warns and
 	// keeps the ROUTE's instance and names — never a nil main provider
 	// with switched names — and a pre-W4 bare name is no pick at all.

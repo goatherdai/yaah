@@ -21,6 +21,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/acp"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/providers"
 )
 
@@ -224,7 +225,7 @@ func (c *modelCatalog) discover(ctx context.Context) (modelSnapshot, bool) {
 		if p.Name != "" {
 			snap.ProviderNames[name] = p.Name
 		}
-		src := modelSourceFor(name, p, makeModelLister)
+		src := modelSourceFor(name, p, engine.MakeModelLister)
 		for _, id := range src.Static {
 			if seen[id] {
 				continue

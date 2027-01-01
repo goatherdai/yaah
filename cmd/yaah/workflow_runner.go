@@ -56,6 +56,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/runner"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/providers"
@@ -92,7 +93,7 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 	// One resolution names the provider that serves (yaah-1614): the dispatch
 	// session is opened under that name, so a fallback must be reported as
 	// itself, not as the configured entry it replaced.
-	provider, providerName := resolveProviderAndName(cfg)
+	provider, providerName := engine.ResolveProviderAndName(cfg)
 	if _, none := provider.(*providers.NoProviderStub); none || provider == nil {
 		return nil, nil, fmt.Errorf("no provider configured: %s holds no provider with a usable credential, and a workflow run will not invent one — add a provider there (or point agents.default.provider at a usable entry) and check it with 'yaah doctor'", configPathLabel())
 	}
@@ -106,8 +107,8 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 		return nil, nil, fmt.Errorf("workflow: %w", werr)
 	}
 
-	modelName := resolveModel(cfg)
-	subProvider, subModel := resolveSubAgent(cfg)
+	modelName := engine.ResolveModel(cfg)
+	subProvider, subModel := engine.ResolveSubAgent(cfg)
 	contextWindow := providers.ResolveWindow(modelName, cfg.Agent.Default.ContextWindow) / 2
 	if contextWindow < 32000 {
 		contextWindow = 32000
@@ -150,7 +151,7 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 		SubContextWindow:      contextWindow,
 		PathValidator:         standalonePathValidator(ws),
 		ToolSpillDir:          toolSpillDir(),
-		ResolveProviderByName: resolveProviderByName,
+		ResolveProviderByName: engine.ResolveProviderByName,
 		ResolveTaskRunner:     buildACPTaskRunnerResolver(cfg),
 		TraceStore:            traceStore,
 		TraceProfile: func(ctx context.Context, sessionID string) string {

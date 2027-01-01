@@ -47,6 +47,7 @@ import (
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/cwdpath"
 	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/janitor"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/mcp"
@@ -111,11 +112,11 @@ func loadConfig(opts SessionOptions, skipOtel bool) (*sessionConfig, error) {
 	// separately, a configured-but-unusable provider left the instance on the
 	// first usable entry while the name kept naming the configured one, so
 	// errors were attributed to an endpoint that never served the request.
-	provider, providerName := resolveProviderAndName(cfg)
+	provider, providerName := engine.ResolveProviderAndName(cfg)
 	out := &sessionConfig{
 		cfg:          cfg,
 		provider:     provider,
-		modelName:    resolveModel(cfg),
+		modelName:    engine.ResolveModel(cfg),
 		providerName: providerName,
 	}
 
@@ -1079,7 +1080,7 @@ func buildBackgroundLoop(st *loopInfraStage, cfg *config.Config, lc *sessionConf
 	var subs subAgentDefaults
 
 	st.tracker = &tools.ConflictTracker{}
-	subs.provider, subs.model = resolveSubAgent(cfg)
+	subs.provider, subs.model = engine.ResolveSubAgent(cfg)
 	subs.contextWindow = providers.ResolveWindow(lc.modelName, cfg.Agent.Default.ContextWindow) / 2
 	if subs.contextWindow < 32000 {
 		subs.contextWindow = 32000
@@ -1772,7 +1773,7 @@ func buildDelegateTool(st *loopInfraStage, cfg *config.Config, lc *sessionConfig
 		GuardCheck:            supervisorSvcGuardCheck(st.supervisorSvc),
 		ShellGuardDenyRec:     supervisorSvcShellAllowlistRec(st.supervisorSvc),
 		CaptureLost:           supervisorSvcCaptureLost(st.supervisorSvc),
-		ResolveProviderByName: resolveProviderByName,
+		ResolveProviderByName: engine.ResolveProviderByName,
 		ResolveTaskRunner:     buildACPTaskRunnerResolver(cfg),
 
 		// Retained lane (Plan 7 Phase 2): default on in local mode, where a

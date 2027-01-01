@@ -5,6 +5,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/engine"
 )
 
 // routeTestConfig is the minimal config for routing tests: one usable
@@ -49,15 +50,15 @@ func TestPersonaRouteFor(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := personaRouteFor(routeTestConfig(), tc.persona)
-			if got.providerName != tc.wantProvider {
-				t.Errorf("providerName = %q, want %q", got.providerName, tc.wantProvider)
+			got := engine.PersonaRouteFor(routeTestConfig(), tc.persona)
+			if got.ProviderName != tc.wantProvider {
+				t.Errorf("providerName = %q, want %q", got.ProviderName, tc.wantProvider)
 			}
-			if got.modelName != tc.wantModel {
-				t.Errorf("modelName = %q, want %q", got.modelName, tc.wantModel)
+			if got.ModelName != tc.wantModel {
+				t.Errorf("modelName = %q, want %q", got.ModelName, tc.wantModel)
 			}
-			if (got.provider != nil) != tc.wantInstance {
-				t.Errorf("provider instance = %v, want live=%v", got.provider != nil, tc.wantInstance)
+			if (got.Provider != nil) != tc.wantInstance {
+				t.Errorf("provider instance = %v, want live=%v", got.Provider != nil, tc.wantInstance)
 			}
 		})
 	}
@@ -101,7 +102,7 @@ func TestApplyPersonaRouting(t *testing.T) {
 func TestApplyPersonaRoutingUnusablePrefix(t *testing.T) {
 	cfg := routeTestConfig()
 	s := &agentSession{cfg: cfg}
-	prov, usable := makeProvider("zai", cfg.Providers["zai"])
+	prov, usable := engine.MakeProvider("zai", cfg.Providers["zai"])
 	if !usable {
 		t.Fatal("test config's default provider is unusable")
 	}

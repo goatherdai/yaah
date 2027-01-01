@@ -38,6 +38,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/llm"
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/engine"
 	supervisionprompt "github.com/goatherdai/yaah/internal/prompts/supervision"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
@@ -121,7 +122,7 @@ func resolveHeadlessPolicyModel(cfg *config.Config) (agent.Provider, string, err
 	if name == "" {
 		return nil, "", fmt.Errorf("supervisor.policy_model is empty, and the headless decider is one model call per tick")
 	}
-	providerName, model := resolveProviderName(cfg), name
+	providerName, model := engine.ResolveProviderName(cfg), name
 	if parts := strings.SplitN(name, "/", 2); len(parts) == 2 {
 		if strings.TrimSpace(parts[1]) == "" {
 			// The "provider/" spelling with an empty model half would make
@@ -135,7 +136,7 @@ func resolveHeadlessPolicyModel(cfg *config.Config) (agent.Provider, string, err
 		}
 	}
 	if p, ok := cfg.Providers[providerName]; ok {
-		if prov, usable := makeProvider(providerName, p); usable {
+		if prov, usable := engine.MakeProvider(providerName, p); usable {
 			return prov, model, nil
 		}
 		return nil, "", fmt.Errorf("supervisor.policy_model %q names provider %q, which has no usable credential or endpoint", name, providerName)

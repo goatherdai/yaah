@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/engine"
 )
 
 func TestSwitchModel(t *testing.T) {
@@ -12,7 +13,7 @@ func TestSwitchModel(t *testing.T) {
 		"zanth":   {BaseURL: "http://zanth.test", APIKey: "k-zanth"},
 		"keyless": {},
 	}}
-	routeProv, _ := makeProvider("zai", cfg.Providers["zai"])
+	routeProv, _ := engine.MakeProvider("zai", cfg.Providers["zai"])
 	newSession := func() *agentSession {
 		return &agentSession{cfg: cfg, provider: routeProv, providerName: "zai", modelName: "GLM-5"}
 	}

@@ -587,7 +587,7 @@ For a given provider entry in `~/.yaah/config.yaml` (or
    no fallback from a missing OAuth token to `api_key`: an `auth: oauth`
    provider with no stored token resolves to a stub whose calls fail with
    a "run `yaah login`" error (`makeOAuthProvider`,
-   `cmd/yaah/provider_resolve.go`).
+   `internal/engine/provider.go`).
 2. Otherwise `api_key` is used after `${VAR}` substitution. Only the
    placeholders the config file itself references are expanded —
    `${OPENAI_API_KEY}`, `${ANTHROPIC_API_KEY}`, `${DEEPSEEK_API_KEY}`, and

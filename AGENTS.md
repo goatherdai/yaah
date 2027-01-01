@@ -43,7 +43,7 @@ yaah/
 │   ├── session*.go              # agentSession plumbing and options
 │   ├── wiring*.go               # providers, tools, prompts, OTel, MCP
 │   ├── build_loop.go            # per-run LoopBuilder + runPrompt
-│   ├── provider_resolve.go      # provider/model/fallback resolution
+│   ├── provider_resolve.go      # session approval/directives, persona routing, stored model pick (resolvers moved to internal/engine)
 │   ├── repl_loop.go             # interactive REPL
 │   ├── acp_cmd.go               # ACP server shim (server in internal/acp)
 │   ├── web*.go                  # browser UI + SSE view
@@ -76,6 +76,7 @@ yaah/
 │   ├── doctor/                  # `yaah doctor` checks
 │   ├── effectpolicy/            # structural effect-surface authority (Match/Plan) for the sub-agent guard
 │   ├── embedding/               # embedding-model clients (HTTP + GGUF) moved out of memory (yaah-1100)
+│   ├── engine/                  # provider/model resolution and config-derived session defaults (moved from cmd/yaah)
 │   ├── envelopecheck/           # envelope/doc parity gate shared by tools + dispatch
 │   ├── instructions/            # AGENTS.md/CLAUDE.md discovery
 │   ├── jail/                    # per-platform containment backend selection

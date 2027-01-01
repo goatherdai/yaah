@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"bytes"
@@ -29,7 +29,7 @@ func TestResolveCompact_UsesConfiguredModel(t *testing.T) {
 	cfg.Agent.Default.Model = "main-model"
 	cfg.Agent.Default.CompactionModel = "compact-model"
 
-	prov, model := resolveCompact(cfg)
+	prov, model := ResolveCompact(cfg)
 	if prov == nil {
 		t.Fatal("expected a resolved compaction provider")
 	}
@@ -50,7 +50,7 @@ func TestResolveCompact_PrefixedModelStripsProvider(t *testing.T) {
 	cfg.Agent.Default.Model = "main-model"
 	cfg.Agent.Default.CompactionModel = "p/compact-model"
 
-	prov, model := resolveCompact(cfg)
+	prov, model := ResolveCompact(cfg)
 	if prov == nil || model != "compact-model" {
 		t.Fatalf("resolveCompact = (%v, %q), want (provider, compact-model)", prov != nil, model)
 	}
@@ -62,7 +62,7 @@ func TestResolveCompact_UnsetFallsBackToMain(t *testing.T) {
 	cfg := &config.Config{Providers: map[string]config.Provider{}}
 	cfg.Agent.Default.Model = "main-model"
 
-	prov, model := resolveCompact(cfg)
+	prov, model := ResolveCompact(cfg)
 	if prov != nil || model != "" {
 		t.Fatalf("resolveCompact = (%v, %q), want (nil, \"\")", prov != nil, model)
 	}
@@ -87,7 +87,7 @@ func TestResolveCompact_WarnsWhenEqualToMain(t *testing.T) {
 	cfg.Agent.Default.Model = "main-model"
 	cfg.Agent.Default.CompactionModel = "main-model"
 
-	prov, model := resolveCompact(cfg)
+	prov, model := ResolveCompact(cfg)
 	if prov == nil || model != "main-model" {
 		t.Fatalf("resolveCompact = (%v, %q), want the configured pair", prov != nil, model)
 	}
@@ -173,7 +173,7 @@ func TestResolveProviderAndName_UnusableConfiguredProviderFailsClearly(t *testin
 	}
 	cfg.Agent.Default.Provider = "broken"
 
-	prov, name := resolveProviderAndName(cfg)
+	prov, name := ResolveProviderAndName(cfg)
 	stub, ok := prov.(*providers.NoProviderStub)
 	if !ok {
 		t.Fatalf("provider = %T, want the NoProviderStub — an unusable configured provider must not silently fall back to another entry", prov)
@@ -197,7 +197,7 @@ func TestResolveProviderAndName_ConfiguredProviderKeepsItsName(t *testing.T) {
 	}
 	cfg.Agent.Default.Provider = "zeta"
 
-	prov, name := resolveProviderAndName(cfg)
+	prov, name := ResolveProviderAndName(cfg)
 	if _, stub := prov.(*providers.NoProviderStub); stub {
 		t.Fatal("the configured provider is usable; the stub must not be returned")
 	}
@@ -216,7 +216,7 @@ func TestResolveProviderAndName_NoUsableProviderNamesTheConfiguredOne(t *testing
 	}
 	cfg.Agent.Default.Provider = "broken"
 
-	prov, name := resolveProviderAndName(cfg)
+	prov, name := ResolveProviderAndName(cfg)
 	if _, stub := prov.(*providers.NoProviderStub); !stub {
 		t.Fatalf("provider = %T, want the NoProviderStub", prov)
 	}

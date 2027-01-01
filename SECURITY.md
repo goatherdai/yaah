@@ -218,7 +218,7 @@ global approval mode). Scope and limits worth knowing:
   trusted one runs unprompted.
 - `--approval` and `YAAH_APPROVAL` override the global `approval` setting
   only; they do not change `mcp_approval`
-  (`cmd/yaah/provider_resolve.go`).
+  (`internal/engine/provider.go`, ResolveMCPApproval).
 - An unrecognised value is a config validation error and resolves to `ask`.
 - A server that needs auto-approval must be opted into explicitly by setting
   `mcp_approval: allow`, which covers every MCP tool in the session.
