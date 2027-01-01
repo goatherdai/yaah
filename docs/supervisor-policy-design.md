@@ -116,13 +116,13 @@ not.
 
 | Capability | State | Where |
 |---|---|---|
-| Snapshot | caps: 50 agents, 25-call trail, 12 files, 160 B of args. Has `Calls`/`Errors` totals, `ModifiedFiles`, `LastAction`, a `Through` cursor. `Label` is empty for every dispatch. No per-action time. Every read is a full prefix probe. | `internal/agent/supervision/snapshot.go`, `internal/supervisionapi` |
-| In-flight calls | visible, from two sources. The snapshot's in-flight field comes from the host's tool-start events held in memory (`inflight.go`) — that is what the policy reads. The trace also records a call's DECLARATION when it starts (the dispatch goroutine, after the concurrency acquire) and its CAPTURE when it returns, so intent precedes outcome; a declaration with no capture means no result was observed — in flight, died, cancelled before the capture, or the append failed — and readers render it "no-result", never ok/pending/capture-missing | `supervisionapi`, `ToolCallDigest`, `internal/agent/supervision/inflight.go`, `internal/agent/pipeline/trace.go` |
+| Snapshot | caps: 50 agents, 25-call trail, 12 files, 160 B of args. Has `Calls`/`Errors` totals, `ModifiedFiles`, `LastAction`, a `Through` cursor. `Label` is empty for every dispatch. No per-action time. Every read is a full prefix probe. | `internal/supervision/snapshot.go`, `internal/supervisionapi` |
+| In-flight calls | visible, from two sources. The snapshot's in-flight field comes from the host's tool-start events held in memory (`inflight.go`) — that is what the policy reads. The trace also records a call's DECLARATION when it starts (the dispatch goroutine, after the concurrency acquire) and its CAPTURE when it returns, so intent precedes outcome; a declaration with no capture means no result was observed — in flight, died, cancelled before the capture, or the append failed — and readers render it "no-result", never ok/pending/capture-missing | `supervisionapi`, `ToolCallDigest`, `internal/supervision/inflight.go`, `internal/agent/pipeline/trace.go` |
 | steer | `Registry.Inject` → `SteerCh` → a new `[STEER]` user message at the next step boundary, then the compaction drain hook | `internal/agent/pipeline/steer.go` |
-| redirect, revert | `Registry.Redirect` is a per-generation CAS claim. The runner adopts it through `ConsumeRedirectOrClose` after the cancelled run returns. A supervisor stop voids a pending claim. The root scope has no adoption loop. | `internal/agent/supervision/registry.go`, `internal/agent/runner/task_runner.go` |
+| redirect, revert | `Registry.Redirect` is a per-generation CAS claim. The runner adopts it through `ConsumeRedirectOrClose` after the cancelled run returns. A supervisor stop voids a pending claim. The root scope has no adoption loop. | `internal/supervision/registry.go`, `internal/agent/runner/task_runner.go` |
 | Revert preconditions | rollback happens only when the scope has an isolated sandbox and a pre-run snapshot; otherwise it is skipped with a warning and the successor starts on the workspace as it is | `task_runner.go` |
 | Guidance | redirect and revert require non-empty guidance | `internal/tools/supervisor.go` |
-| Rules engine | acts per effect event: injects guidance, can stop. On by default with tracing, even when the stanza is absent. Drops every intervention type except inject and stop. | `internal/agent/supervision/service.go`, `internal/config/supervisor.go` |
+| Rules engine | acts per effect event: injects guidance, can stop. On by default with tracing, even when the stanza is absent. Drops every intervention type except inject and stop. | `internal/supervision/service.go`, `internal/config/supervisor.go` |
 | Supervisor tool | seven free-text verbs (list scopes, inject, halt, redirect, revert, status, snapshot), registered on the root session's registry only. A 6000-byte cap bounds the tool's rendered string, not the `Snapshotter`. | `internal/tools/supervisor.go`, `cmd/yaah/wiring_stages.go` |
 | Envelope | carries the final run's result, guard denials and `SubAgentStop`. No record of interventions. | `internal/jobs/context.go`, `task_runner.go` |
 | Policy | no `policy` key, no decision type, no ticker | — |
@@ -151,7 +151,7 @@ Gaps this task closes:
 ### 4.1 One step function, three callers
 
 ```go
-// internal/agent/supervision
+// internal/supervision
 type Batch struct { /* scopes, tick state, records */ }
 
 func (b *Batch) Next(ctx context.Context, decisions []supervisionapi.Decision) (supervisionapi.TickResult, error)
@@ -537,7 +537,7 @@ Residuals:
    `internal/prompts/supervision` (yaah-wego).
 4. `Batch` with the arbiter; rules routed through it (yaah-3l34); the lane
    upgrade and the fatal capture for supervised dispatches (yaah-ugtl) —
-   `internal/agent/supervision`, `internal/agent/runner`,
+   `internal/supervision`, `internal/agent/runner`,
    `internal/tools/delegate.go`.
 5. `supervise` tool, tool doc, belt admission — `internal/tools`,
    `cmd/yaah` (yaah-fy28).

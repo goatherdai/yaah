@@ -116,7 +116,7 @@ flowchart TD
 
 The deterministic rules engine is only half of supervision. The
 `supervise` tool (`internal/tools/supervise.go`, driven by
-`internal/agent/supervision.Batch`) turns the dispatching agent's turn cycle
+`internal/supervision.Batch`) turns the dispatching agent's turn cycle
 into a meta-agent loop: one call renders a bounded snapshot of every live
 worker and applies the caller's `steer` / `redirect` / `revert` decisions
 through one arbiter (cooldowns, action masks, intervention caps, precedence,

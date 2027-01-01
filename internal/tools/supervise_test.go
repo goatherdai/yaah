@@ -21,7 +21,7 @@ import (
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
-	"github.com/goatherdai/yaah/internal/agent/supervision"
+	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
 )
 
@@ -694,7 +694,7 @@ func stubToolWithHooks(batch SuperviseBatch, hooks *arbiterHooks) *SuperviseTool
 // idempotent, and a call arriving afterwards refuses instead of re-arming a
 // batch the session has already detached. In production Release is
 // svc.SetArbiter(nil), whose direct-delivery behavior is pinned by
-// TestService_RoutesRuleFiringsThroughArbiter (internal/agent/supervision).
+// TestService_RoutesRuleFiringsThroughArbiter (internal/supervision).
 func TestSuperviseTool_CloseReleasesArbiterAndRefusesCalls(t *testing.T) {
 	batch := &stubBatch{
 		next: func(context.Context, []supervisionapi.Decision) (supervisionapi.TickResult, error) {

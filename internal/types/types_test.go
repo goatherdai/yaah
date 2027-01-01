@@ -439,7 +439,7 @@ func TestUsageSubtract(t *testing.T) {
 }
 
 // TestToolSchemaRef_PrefixClassifiesTheSameFacts pins the one relationship the
-// two trace readers depend on (internal/agent/supervision/snapshot.go and
+// two trace readers depend on (internal/supervision/snapshot.go and
 // internal/agent/runner/usage.go): a declaration's SchemaRef is built by
 // ToolSchemaRef and therefore carries ToolSchemaRefPrefix, and its capture adds
 // ".applied" to the same base — so a prefix filter and a constructor cannot

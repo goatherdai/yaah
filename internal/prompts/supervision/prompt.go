@@ -3,11 +3,10 @@
 //
 // Three packages in this tree are named after supervision: this asset holder
 // (internal/prompts/supervision), the renderer (internal/supervisionrender),
-// and the agent-side snapshot builder (internal/agent/supervision). The names
-// are distinct only because the renderer was renamed out of
-// internal/supervision (freeing that name for a future promotion of the
-// snapshot builder) — the design doc fixes all three import paths — so a file
-// that imports two of them must alias one deliberately.
+// and the snapshot-builder engine (internal/supervision). The renderer was
+// renamed out of internal/supervision to free that name for the engine's
+// promotion to top-level — the design doc fixes all three import paths — so a
+// file that imports two of them must alias one deliberately.
 //
 // The assets here are byte-exact upstream copies. Nothing in this package
 // renders, trims, or substitutes anything: the scope labels an asset's

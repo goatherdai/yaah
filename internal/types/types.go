@@ -404,7 +404,7 @@ const (
 // tool DECLARATION (the call's intent) or its CAPTURE (the outcome, which adds
 // ".applied"). Readers that count or join tool calls read it from here so they
 // cannot disagree about what a tool call is: the supervisor snapshot
-// (internal/agent/supervision) and the sub-agent usage profile
+// (internal/supervision) and the sub-agent usage profile
 // (internal/agent/runner) both filter on it.
 const ToolSchemaRefPrefix = "yaah.tool."
 

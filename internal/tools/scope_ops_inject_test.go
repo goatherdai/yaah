@@ -9,7 +9,7 @@ import (
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
-	"github.com/goatherdai/yaah/internal/agent/supervision"
+	"github.com/goatherdai/yaah/internal/supervision"
 )
 
 // TestScopeOpsTool_InjectBridgesToRun pins the A2 scope-ops-tool side:

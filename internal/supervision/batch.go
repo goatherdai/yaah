@@ -70,9 +70,9 @@ const maxQueuedRules = 64
 // this error and retries on its next turn.
 //
 // It is an ALIAS of supervisionapi.ErrBatchBusy, not a separate sentinel: the
-// tool that drives a batch cannot import this package (the agent family owns
-// it), so the sentinel lives in the shared vocabulary and errors.Is holds
-// against either name.
+// tool that drives a batch must not import this package (tools reach the
+// engine through the supervisionapi seam), so the sentinel lives in the shared
+// vocabulary and errors.Is holds against either name.
 var ErrBatchBusy = supervisionapi.ErrBatchBusy
 
 // ruleSteerReason is the reason a queued rules steer carries. The kernel's

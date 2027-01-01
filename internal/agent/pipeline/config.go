@@ -5,8 +5,8 @@ import (
 	"slices"
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
-	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/promptqueue"
+	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
 )

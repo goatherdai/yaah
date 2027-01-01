@@ -17,9 +17,9 @@ import (
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
-	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/subagent"
+	"github.com/goatherdai/yaah/internal/supervision"
 )
 
 // liveSnapshot stands in for the session's Snapshotter: registration never
@@ -111,7 +111,7 @@ func TestSuperviseTool_RegisteredOnlyUnderAgentPolicy(t *testing.T) {
 // half — an explicit stanza whose keys each beat their default, including the
 // explicit `cooldown_ticks: 0` that means "no cooldown" — is pinned in
 // supervise_headless_test.go, and what the batch makes of these values
-// (normalization) in internal/agent/supervision's batch tests, so none of the
+// (normalization) in internal/supervision's batch tests, so none of the
 // three duplicates another. (Before 0nbb this comment claimed CooldownTicks
 // had to be the negative default SELECTOR; that stopped being the shape when
 // the config accessors took over resolution — PR #417 review round 2,

@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/goatherdai/yaah/internal/agent/supervision"
+	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/types"
 )
 

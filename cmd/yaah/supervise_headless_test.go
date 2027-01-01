@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/config"
 	supervisionprompt "github.com/goatherdai/yaah/internal/prompts/supervision"
+	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
 	renderer "github.com/goatherdai/yaah/internal/supervisionrender"
 )
