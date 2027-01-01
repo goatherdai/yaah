@@ -1379,7 +1379,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 	{
 		backend, dsn := cfg.Agent.Default.TraceStore()
 		traceCfg := tracestore.ConfigFrom(backend, dsn)
-		store, bus, mgr, serr := pipeline.InitGoatherdInfrastructure(traceCfg, 0)
+		store, bus, mgr, serr := initGoatherdInfrastructure(traceCfg, 0)
 		if serr != nil {
 			// A work unit cannot be provisioned without the scope manager,
 			// so record the failure; buildLoopInfra turns it into a hard

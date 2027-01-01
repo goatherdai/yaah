@@ -52,7 +52,6 @@ import (
 	"time"
 
 	goatherd "github.com/goatherdai/goatherd-runtime"
-	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/agent/runner"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/dispatch"
@@ -119,13 +118,13 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 	// would make every workflow dispatch free in the traces and unmeasurable
 	// in the cost model, so the standalone runner gets the same sink a
 	// session wires.
-	// One InitGoatherdInfrastructure for the whole run (Robin r1 on
+	// One initGoatherdInfrastructure for the whole run (Robin r1 on
 	// yaah-1558.5): it performs the trace-dir mkdir/chmod (0700/0600) that
 	// raw tracestore.Open skips, and one store instance means one handle to
 	// close on every path.
 	backend, dsn := cfg.Agent.Default.TraceStore()
 	traceCfg := tracestore.ConfigFrom(backend, dsn)
-	traceStore, traceBus, goatherdMgr, terr := pipeline.InitGoatherdInfrastructure(traceCfg, 0)
+	traceStore, traceBus, goatherdMgr, terr := initGoatherdInfrastructure(traceCfg, 0)
 	if terr != nil {
 		if db != nil {
 			db.Close()
@@ -133,7 +132,7 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 		return nil, nil, fmt.Errorf("workflow: trace store unavailable: %w", terr)
 	}
 	closeInfra := func() {
-		pipeline.CloseGoatherdInfrastructure(traceStore, traceBus)
+		closeGoatherdInfrastructure(traceStore, traceBus)
 	}
 
 	run, rerr := runner.NewStandaloneTaskRunner(runner.StandaloneOpts{
@@ -221,7 +220,7 @@ func standaloneRetained(cfg *config.Config, ws *workspaceStage, run jobs.TaskRun
 	// reads the runtime this process composed for the run it continues.
 	//
 	// The goatherd scope manager arrives from the caller's single
-	// InitGoatherdInfrastructure (Robin r1: one store, one handle, one
+	// initGoatherdInfrastructure (Robin r1: one store, one handle, one
 	// cleanup — the previous duplicate init skipped the trace-dir
 	// mkdir/chmod and leaked this error path's store handle).
 	repoPath := cfg.Agent.Default.RetainedRepoPath

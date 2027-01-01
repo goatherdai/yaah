@@ -741,7 +741,7 @@ func (s *agentSession) shutdown() {
 		if !drained {
 			slog.Warn("goatherd trace store left open — a background job outlived the drain and still writes it")
 		} else {
-			pipeline.CloseGoatherdInfrastructure(pipeline.TraceSinkOf(s.traceStore), s.traceBus)
+			closeGoatherdInfrastructure(pipeline.TraceSinkOf(s.traceStore), s.traceBus)
 			s.traceStore, s.traceBus = nil, nil
 		}
 	}
