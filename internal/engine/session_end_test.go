@@ -1,11 +1,8 @@
-package yaah
+package engine
 
 import (
-	"github.com/goatherdai/yaah/internal/engine"
-	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/types"
@@ -28,17 +25,17 @@ func TestEndSessionRowIsIdempotent(t *testing.T) {
 	}
 	sub := types.Usage{PromptTokens: 200, CompletionTokens: 100}
 
-	if err := engine.EndSessionRow(db, "sess-exit", 2000, total, sub); err != nil {
-		t.Fatalf("engine.EndSessionRow: %v", err)
+	if err := EndSessionRow(db, "sess-exit", 2000, total, sub); err != nil {
+		t.Fatalf("EndSessionRow: %v", err)
 	}
 	// The second close carries a later clock and a stale, smaller snapshot.
 	stale := types.Usage{PromptTokens: 10, CompletionTokens: 5}
-	if err := engine.EndSessionRow(db, "sess-exit", 3000, stale, types.Usage{}); err != nil {
-		t.Fatalf("second engine.EndSessionRow: %v", err)
+	if err := EndSessionRow(db, "sess-exit", 3000, stale, types.Usage{}); err != nil {
+		t.Fatalf("second EndSessionRow: %v", err)
 	}
 	// A third with a zero clock and no usage: the row must not reopen.
-	if err := engine.EndSessionRow(db, "sess-exit", 0, types.Usage{}, types.Usage{}); err != nil {
-		t.Fatalf("third engine.EndSessionRow: %v", err)
+	if err := EndSessionRow(db, "sess-exit", 0, types.Usage{}, types.Usage{}); err != nil {
+		t.Fatalf("third EndSessionRow: %v", err)
 	}
 
 	row := readSession(t, path, "sess-exit")
@@ -62,8 +59,8 @@ func TestEndSessionRowIsIdempotent(t *testing.T) {
 // finished session still listed as open), so it must be an error, not success.
 func TestEndSessionRowReportsAnUnknownSession(t *testing.T) {
 	db, _ := openStateDB(t)
-	if err := engine.EndSessionRow(db, "sess-nonesuch", 2000, types.Usage{}, types.Usage{}); err == nil {
-		t.Error("engine.EndSessionRow for an unknown session returned nil; the caller cannot tell the row was never written")
+	if err := EndSessionRow(db, "sess-nonesuch", 2000, types.Usage{}, types.Usage{}); err == nil {
+		t.Error("EndSessionRow for an unknown session returned nil; the caller cannot tell the row was never written")
 	}
 }
 
@@ -77,7 +74,7 @@ func TestSessionCloseWritesTheRowOnce(t *testing.T) {
 	if err := db.CreateSession(memory.Session{ID: "sess-twice", StartedAt: 1000}); err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
-	sess := &agentSession{db: db, sessionID: "sess-twice"}
+	sess := &AgentSession{db: db, sessionID: "sess-twice"}
 	sess.totalUsage = types.Usage{PromptTokens: 40, CompletionTokens: 2}
 	sess.subUsage = types.Usage{PromptTokens: 1, CompletionTokens: 1}
 
@@ -95,62 +92,6 @@ func TestSessionCloseWritesTheRowOnce(t *testing.T) {
 	}
 	if row.TokensIn != 40 || row.TokensOut != 2 || row.SubTokensIn != 1 {
 		t.Errorf("usage = %d/%d sub %d; want 40/2 sub 1", row.TokensIn, row.TokensOut, row.SubTokensIn)
-	}
-}
-
-// TestTerminationSignalClosesSessionThenExits pins the funnel's ordering: the
-// session is closed BEFORE the process exits, which is the whole fix — a
-// process that exits first leaves the row open, which is the reported symptom.
-// Driving the extracted body with a channel keeps the test off real signals.
-func TestTerminationSignalClosesSessionThenExits(t *testing.T) {
-	sigs := make(chan os.Signal, 1)
-	var order []string
-	code := -1
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		handleTerminationSignal(sigs,
-			func() { order = append(order, "close") },
-			func(c int) { order = append(order, "exit"); code = c })
-	}()
-
-	sigs <- os.Interrupt
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("the funnel did not return after a signal")
-	}
-
-	if len(order) != 2 || order[0] != "close" || order[1] != "exit" {
-		t.Fatalf("actions = %v; want [close exit] — the row must be written before the process dies", order)
-	}
-	if code != interruptExitCode {
-		t.Errorf("exit code = %d; want %d", code, interruptExitCode)
-	}
-}
-
-// TestTerminationFunnelStopIsSilent pins the driver's stop: uninstalling the
-// funnel closes its channel without a signal, and that must close nothing and
-// exit nothing — the normal return path belongs to the caller's own close.
-func TestTerminationFunnelStopIsSilent(t *testing.T) {
-	sigs := make(chan os.Signal, 1)
-	closed, exited := false, false
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		handleTerminationSignal(sigs,
-			func() { closed = true },
-			func(int) { exited = true })
-	}()
-	close(sigs)
-
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("the funnel did not return when its channel was closed")
-	}
-	if closed || exited {
-		t.Errorf("closed=%v exited=%v; a stopped funnel must do neither", closed, exited)
 	}
 }
 

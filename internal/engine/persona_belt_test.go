@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"slices"
@@ -7,7 +7,6 @@ import (
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
-	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/permissions"
 	"github.com/goatherdai/yaah/internal/tools"
 )
@@ -39,9 +38,9 @@ func TestEffectiveBeltNames(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := engine.EffectiveBeltNames(tt.configured, tt.persona)
+			got := EffectiveBeltNames(tt.configured, tt.persona)
 			if !slices.Equal(got, tt.want) {
-				t.Errorf("engine.EffectiveBeltNames(%q, %q) = %q, want %q", tt.configured, tt.persona, got, tt.want)
+				t.Errorf("EffectiveBeltNames(%q, %q) = %q, want %q", tt.configured, tt.persona, got, tt.want)
 			}
 		})
 	}
@@ -54,11 +53,11 @@ func TestEffectiveBeltNames(t *testing.T) {
 		if len(buildPersona.Tools) != 0 {
 			t.Fatalf("build persona carries tools %v; the golden gate requires none", buildPersona.Tools)
 		}
-		got := engine.EffectiveBeltNames([]string{"read", "bash"}, buildPersona.Tools)
+		got := EffectiveBeltNames([]string{"read", "bash"}, buildPersona.Tools)
 		if !slices.Equal(got, []string{"read", "bash"}) {
 			t.Errorf("build persona rewrote the configured belt: %q", got)
 		}
-		if got := engine.EffectiveBeltNames(nil, buildPersona.Tools); got != nil {
+		if got := EffectiveBeltNames(nil, buildPersona.Tools); got != nil {
 			t.Errorf("build persona turned an unset belt into %q; want nil (full surface)", got)
 		}
 	})
@@ -68,17 +67,17 @@ func TestEffectiveBeltNames(t *testing.T) {
 		if !ok {
 			t.Fatal("plan persona did not resolve")
 		}
-		if got := engine.EffectiveBeltNames(nil, planPersona.Tools); got != nil {
+		if got := EffectiveBeltNames(nil, planPersona.Tools); got != nil {
 			t.Errorf("plan persona produced a belt %q; its restriction is the read-only level, not a belt", got)
 		}
 	})
 
 	t.Run("golden: default session keeps the full surface and a silent belt", func(t *testing.T) {
-		sp := engine.ResolveSessionPersona("agents.default.agent", "")
+		sp := ResolveSessionPersona("agents.default.agent", "")
 		if sp.Persona.Name != subagent.BuildPersonaName || len(sp.Persona.Tools) != 0 {
 			t.Fatalf("default session persona = %+v; want the tool-less build persona", sp.Persona)
 		}
-		belt := tools.NewBelt(engine.EffectiveBeltNames(nil, sp.Persona.Tools))
+		belt := tools.NewBelt(EffectiveBeltNames(nil, sp.Persona.Tools))
 		for _, name := range []string{"bash", "write", "edit"} {
 			if !belt.Allows(name) {
 				t.Errorf("default belt no longer admits %q", name)
@@ -97,12 +96,12 @@ func TestEffectiveBeltNames(t *testing.T) {
 
 // personaBeltRegistry builds a registry over the effective belt the
 // construction wiring feeds: config-only since the switch (yaah-21uk.12)
-// — buildToolRegistry passes persona=nil to engine.EffectiveBeltNames — so
+// — buildToolRegistry passes persona=nil to EffectiveBeltNames — so
 // admission is asserted against the real enforcement point (registry
 // registration) for the belt that remains construction-time.
 func personaBeltRegistry(t *testing.T, configured []string) *tools.Registry {
 	t.Helper()
-	belt := tools.NewBelt(engine.EffectiveBeltNames(configured, nil))
+	belt := tools.NewBelt(EffectiveBeltNames(configured, nil))
 	reg := tools.NewRegistryWithBelt(belt)
 	for _, name := range []string{"read", "grep", "bash", "write", "edit"} {
 		reg.Register(tools.NewLeafTool(name))
@@ -142,7 +141,7 @@ func TestPersonaBeltAdmission(t *testing.T) {
 		// The registry a persona-carrying session builds is the same
 		// config-only surface: narrowing happens per run, not at
 		// registration. This is the pin that keeps a switch cheap.
-		sp := engine.ResolveSessionPersona("agents.default.agent", "plan")
+		sp := ResolveSessionPersona("agents.default.agent", "plan")
 		if len(sp.Persona.Tools) != 0 {
 			t.Fatalf("plan persona carries tools %v; it must narrow nothing", sp.Persona.Tools)
 		}
@@ -257,8 +256,7 @@ func TestUnknownToolWarnings(t *testing.T) {
 			for _, name := range tt.refused {
 				belt.Refuse(name)
 			}
-			tr := &toolRegistryStage{belt: belt, reg: reg, personaName: tt.personaName, personaTools: tt.personaTools}
-			got := unknownToolWarnings(tr)
+			got := UnknownToolWarnings(belt, reg, tt.personaName, tt.personaTools)
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("unknownToolWarnings() = %q, want %q", got, tt.want)
 			}
@@ -284,13 +282,13 @@ func TestPersonaNarrowing_PerRunLoopSeam(t *testing.T) {
 	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(saved) })
 
 	t.Run("registry persona allowing write tools: belt admits, per-run seam narrows", func(t *testing.T) {
-		sp := engine.ResolveSessionPersona("agents.default.agent", "builder")
+		sp := ResolveSessionPersona("agents.default.agent", "builder")
 		if sp.Persona.Name != "builder" || !slices.Equal(sp.Persona.Tools, []string{"read", "bash"}) {
 			t.Fatalf("session persona = %+v; want builder with tools [read bash]", sp.Persona)
 		}
 		// Construction: the config-only belt admits the role file's write
 		// tools — narrowing no longer happens at registration.
-		belt := tools.NewBelt(engine.EffectiveBeltNames(nil, nil))
+		belt := tools.NewBelt(EffectiveBeltNames(nil, nil))
 		sessionReg := tools.NewRegistryWithBelt(belt)
 		sessionReg.Register(tools.NewLeafTool("read"))
 		sessionReg.Register(tools.NewLeafTool("bash"))
@@ -298,15 +296,15 @@ func TestPersonaNarrowing_PerRunLoopSeam(t *testing.T) {
 			t.Fatal("belt refused bash; the construction belt is config-only and must admit")
 		}
 		// The next loop build narrows the advertised set instead.
-		s := &agentSession{cfg: &config.Config{}, persona: sp.Persona}
-		b := s.loopBuilder(nil, "test-model", nil, "", nil, "", "")
+		s := &AgentSession{cfg: &config.Config{}, persona: sp.Persona}
+		b := s.LoopBuilder(nil, "test-model", nil, "", nil, "", "")
 		if !slices.Equal(b.PersonaTools, []string{"read", "bash"}) {
 			t.Errorf("builder PersonaTools = %v; want [read bash]", b.PersonaTools)
 		}
 		// A write-capable persona gets the full level — the read-only
 		// strip belongs to read-only personas (the plan-persona subtest
 		// pins it); this one only narrows the advertised set.
-		if got := engine.ToolsLevel(s.readOnly); got != agent.FullTools {
+		if got := ToolsLevel(s.readOnly); got != agent.FullTools {
 			t.Fatalf("effectiveToolsLevel() = %v; want agent.FullTools", got)
 		}
 	})
@@ -316,8 +314,8 @@ func TestPersonaNarrowing_PerRunLoopSeam(t *testing.T) {
 		if !ok {
 			t.Fatal("build persona did not resolve")
 		}
-		s := &agentSession{cfg: &config.Config{}, persona: buildPersona}
-		b := s.loopBuilder(nil, "test-model", nil, "", nil, "", "")
+		s := &AgentSession{cfg: &config.Config{}, persona: buildPersona}
+		b := s.LoopBuilder(nil, "test-model", nil, "", nil, "", "")
 		if len(b.PersonaTools) != 0 {
 			t.Fatalf("build persona PersonaTools = %v; want no narrowing", b.PersonaTools)
 		}
@@ -328,26 +326,26 @@ func TestPersonaNarrowing_PerRunLoopSeam(t *testing.T) {
 		s.mu.Lock()
 		s.persona = builderPersona
 		s.mu.Unlock()
-		b = s.loopBuilder(nil, "test-model", nil, "", nil, "", "")
+		b = s.LoopBuilder(nil, "test-model", nil, "", nil, "", "")
 		if !slices.Equal(b.PersonaTools, []string{"read", "bash"}) {
 			t.Errorf("after the switch PersonaTools = %v; want [read bash]", b.PersonaTools)
 		}
 	})
 
 	t.Run("plan persona: belt untouched, read-only is the session's call", func(t *testing.T) {
-		sp := engine.ResolveSessionPersona("agents.default.agent", "plan")
-		if got := engine.EffectiveBeltNames(nil, sp.Persona.Tools); got != nil {
+		sp := ResolveSessionPersona("agents.default.agent", "plan")
+		if got := EffectiveBeltNames(nil, sp.Persona.Tools); got != nil {
 			t.Fatalf("plan persona narrowed the belt to %q; it must narrow nothing", got)
 		}
 		// The persona carries no mutability: in a full session the plan
 		// persona gets the full level; read-only is the session's mode
 		// axis (decouple-persona-mode-approval).
-		s := &agentSession{cfg: &config.Config{}, persona: sp.Persona}
-		if got := engine.ToolsLevel(s.readOnly); got != agent.FullTools {
+		s := &AgentSession{cfg: &config.Config{}, persona: sp.Persona}
+		if got := ToolsLevel(s.readOnly); got != agent.FullTools {
 			t.Errorf("effectiveToolsLevel() on the plan persona in a full session = %v; want agent.FullTools", got)
 		}
 		s.readOnly = true
-		if got := engine.ToolsLevel(s.readOnly); got != agent.ReadOnlyTools {
+		if got := ToolsLevel(s.readOnly); got != agent.ReadOnlyTools {
 			t.Errorf("effectiveToolsLevel() in a read-only session = %v; want agent.ReadOnlyTools", got)
 		}
 		if slices.Contains(agent.InspectionSetNames(), "bash") {
@@ -364,7 +362,7 @@ func TestMergePermissions(t *testing.T) {
 	global := permissions.Rules{{Tool: "edit", Resource: "*", Effect: permissions.Deny}}
 	persona := permissions.Rules{{Tool: "edit", Resource: "*.md", Effect: permissions.Allow}}
 
-	merged := engine.MergePermissions(global, persona)
+	merged := MergePermissions(global, persona)
 	if len(merged) != 2 {
 		t.Fatalf("merged %d rules, want 2", len(merged))
 	}
@@ -377,10 +375,10 @@ func TestMergePermissions(t *testing.T) {
 	}
 
 	// One-sided rule sets pass through without copying.
-	if got := engine.MergePermissions(nil, persona); len(got) != 1 || got[0] != persona[0] {
+	if got := MergePermissions(nil, persona); len(got) != 1 || got[0] != persona[0] {
 		t.Errorf("persona-only merge = %+v", got)
 	}
-	if got := engine.MergePermissions(global, nil); len(got) != 1 || got[0] != global[0] {
+	if got := MergePermissions(global, nil); len(got) != 1 || got[0] != global[0] {
 		t.Errorf("global-only merge = %+v", got)
 	}
 }

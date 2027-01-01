@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"fmt"
@@ -12,7 +12,6 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/control"
-	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
@@ -24,7 +23,7 @@ import (
 // replay silently stop working after `yaah resume` even though the column
 // was loaded from the DB.
 func TestRestoreMessage_carriesReasoningSignature(t *testing.T) {
-	got := engine.RestoreMessage(memory.Message{
+	got := RestoreMessage(memory.Message{
 		Role:               "assistant",
 		Content:            "answer",
 		ReasoningContent:   "because",
@@ -49,7 +48,7 @@ func TestRestoreMessage_carriesReasoningSignature(t *testing.T) {
 // decode the parts or a resumed session would replay the placeholders to
 // the provider instead of the media (review round 1).
 func TestRestoreMessage_decodesParts(t *testing.T) {
-	got := engine.RestoreMessage(memory.Message{
+	got := RestoreMessage(memory.Message{
 		Role:    "user",
 		Content: "look [image: image/png]",
 		Parts:   `[{"type":"text","text":"look"},{"type":"image","mimeType":"image/png","data":"aGk="}]`,
@@ -64,11 +63,11 @@ func TestRestoreMessage_decodesParts(t *testing.T) {
 	// A row with empty parts (text-only, or pre-column) restores without
 	// them, and undecodable parts degrade to the text-only row rather
 	// than failing the resume.
-	plain := engine.RestoreMessage(memory.Message{Role: "user", Content: "text only"})
+	plain := RestoreMessage(memory.Message{Role: "user", Content: "text only"})
 	if len(plain.Parts) != 0 {
 		t.Errorf("plain row Parts = %+v, want none", plain.Parts)
 	}
-	broken := engine.RestoreMessage(memory.Message{Role: "user", Content: "text", Parts: "[not json"})
+	broken := RestoreMessage(memory.Message{Role: "user", Content: "text", Parts: "[not json"})
 	if len(broken.Parts) != 0 {
 		t.Errorf("undecodable parts leaked: %+v", broken.Parts)
 	}
@@ -79,7 +78,7 @@ func TestRestoreMessage_decodesParts(t *testing.T) {
 // content plus structured tool calls — or a resumed session teaches the model
 // to emit tool calls as text, which leaves ACP with no tool call to render.
 func TestRestoreMessage_dropsSyntheticToolCarrier(t *testing.T) {
-	got := engine.RestoreMessage(memory.Message{
+	got := RestoreMessage(memory.Message{
 		Role:      "assistant",
 		Content:   `[tool:bash] {"command":"git status"}`,
 		ToolCalls: `[{"id":"call-1","type":"function","function":{"name":"bash","arguments":"{\"command\":\"git status\"}"}}]`,
@@ -100,7 +99,7 @@ func TestRestoreMessage_dropsSyntheticToolCarrier(t *testing.T) {
 // tool calls, so restore must keep it verbatim.
 func TestRestoreMessage_keepsRealToolPrefixedText(t *testing.T) {
 	const text = "[tool:question] asked"
-	got := engine.RestoreMessage(memory.Message{Role: "assistant", Content: text})
+	got := RestoreMessage(memory.Message{Role: "assistant", Content: text})
 	if got.Content != text {
 		t.Errorf("content = %q, want %q", got.Content, text)
 	}
@@ -111,7 +110,7 @@ func TestRestoreMessage_keepsRealToolPrefixedText(t *testing.T) {
 // compare against the exact rendered carrier and keep this text.
 func TestRestoreMessage_keepsRealTextAlongsideToolCalls(t *testing.T) {
 	const text = `[tool:bash] I will check the state, then decide.`
-	got := engine.RestoreMessage(memory.Message{
+	got := RestoreMessage(memory.Message{
 		Role:      "assistant",
 		Content:   text,
 		ToolCalls: `[{"id":"call-1","type":"function","function":{"name":"bash","arguments":"{\"command\":\"git status\"}"}}]`,
@@ -148,15 +147,15 @@ func newResumeFixture(t *testing.T, id string) *memory.DB {
 
 // A resumed session keeps its transcript and system-prompt restore semantics;
 // the legacy mode column is no longer read here (the persona restore path in
-// engine.ResolveSessionPersonaFor/engine.StoredPersonaName owns the migration — see
+// ResolveSessionPersonaFor/StoredPersonaName owns the migration — see
 // TestStoredPersonaName_MigratesLegacyPlanMode in mode_test.go).
 func TestRestoreSession_RecoversTranscript(t *testing.T) {
 	const id = "sess-plan"
 	db := newResumeFixture(t, id)
 
-	got, err := restoreSession(db, id, "BASE PROMPT")
+	got, err := RestoreSession(db, id, "BASE PROMPT")
 	if err != nil {
-		t.Fatalf("restoreSession() error: %v", err)
+		t.Fatalf("RestoreSession() error: %v", err)
 	}
 	if got.SessionID != id {
 		t.Fatalf("restored SessionID = %q; want %q", got.SessionID, id)
@@ -168,9 +167,9 @@ func TestRestoreSession_RecoversTranscript(t *testing.T) {
 
 // A fresh session (no id) restores the caller's prompt untouched.
 func TestRestoreSession_FreshSessionKeepsCallerPrompt(t *testing.T) {
-	got, err := restoreSession(nil, "", "BASE PROMPT")
+	got, err := RestoreSession(nil, "", "BASE PROMPT")
 	if err != nil {
-		t.Fatalf("restoreSession() error: %v", err)
+		t.Fatalf("RestoreSession() error: %v", err)
 	}
 	if got.SystemPrompt != "BASE PROMPT" {
 		t.Fatalf("SystemPrompt = %q; want the caller's prompt", got.SystemPrompt)
@@ -240,9 +239,9 @@ func TestRestoreSession_HydratesPreviousSummary(t *testing.T) {
 		{Role: "user", Content: "carry on"},
 	})
 
-	restored, err := restoreSession(db, "sess-hydrate", "base")
+	restored, err := RestoreSession(db, "sess-hydrate", "base")
 	if err != nil {
-		t.Fatalf("restoreSession() error: %v", err)
+		t.Fatalf("RestoreSession() error: %v", err)
 	}
 	if restored.PreviousSummary != summary {
 		t.Fatalf("PreviousSummary = %q, want the persisted anchored summary", restored.PreviousSummary)
@@ -268,9 +267,9 @@ func TestRestoreSession_InjectsFallbackMarkerNotice(t *testing.T) {
 		{Role: "user", Content: "carry on"},
 	})
 
-	restored, err := restoreSession(db, "sess-marker", "base")
+	restored, err := RestoreSession(db, "sess-marker", "base")
 	if err != nil {
-		t.Fatalf("restoreSession() error: %v", err)
+		t.Fatalf("RestoreSession() error: %v", err)
 	}
 	if restored.PreviousSummary != "" {
 		t.Fatalf("PreviousSummary = %q; a fallback marker is not an anchored summary to update", restored.PreviousSummary)
@@ -300,9 +299,9 @@ func TestRestoreSession_PreRebaseSessionGetsNotice(t *testing.T) {
 		{Role: "user", Content: "carry on"},
 	})
 
-	restored, err := restoreSession(db, "sess-legacy", "base")
+	restored, err := RestoreSession(db, "sess-legacy", "base")
 	if err != nil {
-		t.Fatalf("restoreSession() error: %v", err)
+		t.Fatalf("RestoreSession() error: %v", err)
 	}
 	if restored.PreviousSummary != summary {
 		t.Fatalf("PreviousSummary = %q, want the persisted summary", restored.PreviousSummary)
@@ -321,30 +320,30 @@ func TestRestoreSession_CarriesPersistedUsage(t *testing.T) {
 		t.Fatalf("update session usage: %v", err)
 	}
 
-	restored, err := restoreSession(db, "resume-me", "base")
+	restored, err := RestoreSession(db, "resume-me", "base")
 	if err != nil {
-		t.Fatalf("restoreSession: %v", err)
+		t.Fatalf("RestoreSession: %v", err)
 	}
 
-	want := restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, TokensReasoning: 40, SubTokensIn: 50, SubTokensOut: 20, TokensInInclusive: 700, SubTokensInInclusive: 50, SubTokensCached: 20}
+	want := RestoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, TokensReasoning: 40, SubTokensIn: 50, SubTokensOut: 20, TokensInInclusive: 700, SubTokensInInclusive: 50, SubTokensCached: 20}
 	if restored.Usage != want {
 		t.Errorf("Usage = %+v, want %+v", restored.Usage, want)
 	}
 }
 
 func TestRestoreSession_FreshSessionHasNoUsage(t *testing.T) {
-	restored, err := restoreSession(nil, "", "base")
+	restored, err := RestoreSession(nil, "", "base")
 	if err != nil {
-		t.Fatalf("restoreSession: %v", err)
+		t.Fatalf("RestoreSession: %v", err)
 	}
-	if restored.Usage != (restoredUsage{}) {
+	if restored.Usage != (RestoredUsage{}) {
 		t.Errorf("Usage = %+v, want zero", restored.Usage)
 	}
 }
 
 func TestSeedRestoredUsage_RestoresCountersAndFlushBaselines(t *testing.T) {
-	s := &agentSession{}
-	u := restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, TokensReasoning: 40, SubTokensIn: 50, SubTokensOut: 20, TokensInInclusive: 700, SubTokensInInclusive: 50, SubTokensCached: 20}
+	s := &AgentSession{}
+	u := RestoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, TokensReasoning: 40, SubTokensIn: 50, SubTokensOut: 20, TokensInInclusive: 700, SubTokensInInclusive: 50, SubTokensCached: 20}
 
 	s.seedRestoredUsage(u)
 
@@ -367,8 +366,8 @@ func TestSeedRestoredUsage_RestoresCountersAndFlushBaselines(t *testing.T) {
 }
 
 func TestSeedRestoredUsage_LegacyZeroCacheRecoversInclusive(t *testing.T) {
-	s := &agentSession{}
-	s.seedRestoredUsage(restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 0, TokensInInclusive: types.UnknownPromptTokensInclusive, SubTokensIn: 50, SubTokensOut: 20, SubTokensCached: 0, SubTokensInInclusive: types.UnknownPromptTokensInclusive})
+	s := &AgentSession{}
+	s.seedRestoredUsage(RestoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 0, TokensInInclusive: types.UnknownPromptTokensInclusive, SubTokensIn: 50, SubTokensOut: 20, SubTokensCached: 0, SubTokensInInclusive: types.UnknownPromptTokensInclusive})
 
 	if s.totalUsage.CacheInclusivePromptTokens != 700 {
 		t.Errorf("totalUsage inclusive = %d, want 700 (no cache reads: prompt tokens are the whole total)",
@@ -386,8 +385,8 @@ func TestSeedRestoredUsage_LegacyZeroCacheRecoversInclusive(t *testing.T) {
 }
 
 func TestSeedRestoredUsage_LegacyCachedStaysUnknown(t *testing.T) {
-	s := &agentSession{}
-	s.seedRestoredUsage(restoredUsage{TokensIn: 110, TokensOut: 30, TokensCached: 90, TokensInInclusive: types.UnknownPromptTokensInclusive, SubTokensIn: 50, SubTokensOut: 20, SubTokensCached: 20, SubTokensInInclusive: types.UnknownPromptTokensInclusive})
+	s := &AgentSession{}
+	s.seedRestoredUsage(RestoredUsage{TokensIn: 110, TokensOut: 30, TokensCached: 90, TokensInInclusive: types.UnknownPromptTokensInclusive, SubTokensIn: 50, SubTokensOut: 20, SubTokensCached: 20, SubTokensInInclusive: types.UnknownPromptTokensInclusive})
 
 	if s.totalUsage.CacheInclusivePromptTokens != types.UnknownPromptTokensInclusive {
 		t.Errorf("totalUsage inclusive = %d, want %d (cached legacy shape is not guessed)",
@@ -413,8 +412,8 @@ func TestFlushUsageValues_AfterResumeDoesNotShrinkRow(t *testing.T) {
 		t.Fatalf("get session: %v", err)
 	}
 
-	s := &agentSession{db: db, sessionID: "resume-me"}
-	s.seedRestoredUsage(restoredUsage{
+	s := &AgentSession{db: db, sessionID: "resume-me"}
+	s.seedRestoredUsage(RestoredUsage{
 		TokensIn: session.TokensIn, TokensOut: session.TokensOut,
 		TokensCached: session.TokensCached, TokensReasoning: session.TokensReasoning,
 		SubTokensIn: session.SubTokensIn, SubTokensOut: session.SubTokensOut,
@@ -460,8 +459,8 @@ func TestSetCtrlCh_PublishesRestoredUsage(t *testing.T) {
 		t.Fatalf("update session usage: %v", err)
 	}
 
-	s := &agentSession{db: db, sessionID: "resume-me", toolReg: tools.NewRegistry()}
-	s.seedRestoredUsage(restoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, TokensReasoning: 40, SubTokensIn: 50, SubTokensOut: 20, TokensInInclusive: 700, SubTokensInInclusive: 50, SubTokensCached: 20})
+	s := &AgentSession{db: db, sessionID: "resume-me", toolReg: tools.NewRegistry()}
+	s.seedRestoredUsage(RestoredUsage{TokensIn: 700, TokensOut: 300, TokensCached: 120, TokensReasoning: 40, SubTokensIn: 50, SubTokensOut: 20, TokensInInclusive: 700, SubTokensInInclusive: 50, SubTokensCached: 20})
 
 	ch := make(chan control.Msg, 8)
 	s.SetCtrlCh(ch)
@@ -500,7 +499,7 @@ func TestStoredSessionModel(t *testing.T) {
 		if err := db.SetSessionModel("sess-m1", "zai", "GLM-5.3"); err != nil {
 			t.Fatalf("SetSessionModel: %v", err)
 		}
-		provider, model, ok := storedSessionModel(db, "sess-m1", cfg)
+		provider, model, ok := StoredSessionModel(db, "sess-m1", cfg)
 		if !ok || provider != "zai" || model != "GLM-5.3" {
 			t.Fatalf("got %q/%q ok=%v; want zai/GLM-5.3 ok=true", provider, model, ok)
 		}
@@ -510,14 +509,14 @@ func TestStoredSessionModel(t *testing.T) {
 		db := newResumeFixtureFor(t, "sess-m2", "GLM-5.3")
 		// Pre-W4 rows carry the bare model name from the CreateSession
 		// before W4 switched the column to the wire form.
-		if _, _, ok := storedSessionModel(db, "sess-m2", cfg); ok {
+		if _, _, ok := StoredSessionModel(db, "sess-m2", cfg); ok {
 			t.Fatal("a bare model name must not reapplies as a pick")
 		}
 	})
 
 	t.Run("empty column is no pick", func(t *testing.T) {
 		db := newResumeFixture(t, "sess-m3")
-		if _, _, ok := storedSessionModel(db, "sess-m3", cfg); ok {
+		if _, _, ok := StoredSessionModel(db, "sess-m3", cfg); ok {
 			t.Fatal("an empty stored model reads as no pick")
 		}
 	})
@@ -527,17 +526,17 @@ func TestStoredSessionModel(t *testing.T) {
 		if err := db.SetSessionModel("sess-m4", "gone", "m"); err != nil {
 			t.Fatalf("SetSessionModel: %v", err)
 		}
-		if _, _, ok := storedSessionModel(db, "sess-m4", cfg); ok {
+		if _, _, ok := StoredSessionModel(db, "sess-m4", cfg); ok {
 			t.Fatal("a provider the config no longer defines must not reapplies")
 		}
 	})
 
 	t.Run("no store or no session is no pick", func(t *testing.T) {
-		if _, _, ok := storedSessionModel(nil, "sess-x", cfg); ok {
+		if _, _, ok := StoredSessionModel(nil, "sess-x", cfg); ok {
 			t.Fatal("nil store must be no pick")
 		}
 		db := newResumeFixture(t, "sess-have")
-		if _, _, ok := storedSessionModel(db, "sess-absent", cfg); ok {
+		if _, _, ok := StoredSessionModel(db, "sess-absent", cfg); ok {
 			t.Fatal("an unknown session id must be no pick")
 		}
 	})
@@ -553,8 +552,8 @@ func TestWireModelValue(t *testing.T) {
 		{"zai", "", ""},
 		{"", "", ""},
 	} {
-		if got := wireModelValue(tc.provider, tc.model); got != tc.want {
-			t.Errorf("wireModelValue(%q, %q) = %q, want %q", tc.provider, tc.model, got, tc.want)
+		if got := WireModelValue(tc.provider, tc.model); got != tc.want {
+			t.Errorf("WireModelValue(%q, %q) = %q, want %q", tc.provider, tc.model, got, tc.want)
 		}
 	}
 }
@@ -591,7 +590,7 @@ func TestSetModelPersistsPick(t *testing.T) {
 	// A USABLE provider: the refused-unusable case is
 	// TestSetModel_UnusableProviderKeepsEverything.
 	cfg := &config.Config{Providers: map[string]config.Provider{"zai": {BaseURL: "http://zai.test", APIKey: "k-zai"}}}
-	s := &agentSession{cfg: cfg, db: db, sessionID: id}
+	s := &AgentSession{cfg: cfg, db: db, sessionID: id}
 
 	s.SetModel("zai", "GLM-5.3", 0)
 
@@ -632,7 +631,7 @@ func TestSetPersonaReplacesPersistedPick(t *testing.T) {
 	subagent.SetDefaultRoleRegistry(reg)
 	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(nil) })
 
-	s := &agentSession{cfg: cfg, db: db, sessionID: id}
+	s := &AgentSession{cfg: cfg, db: db, sessionID: id}
 	s.SetModel("zai", "GLM-5.3", 0)
 	if got, _ := db.SessionModel(id); got != "zai/GLM-5.3" {
 		t.Fatalf("precondition: stored pick = %q", got)
@@ -655,11 +654,11 @@ func TestSetPersonaReplacesPersistedPick(t *testing.T) {
 // TestApplyStoredModelPick pins the resume pick's provider posture (review
 // finding 2): an unusable pick provider — defined in config but missing
 // key/URL, or dropped — keeps the persona route's names AND instance, the
-// same warn-and-keep engine.PersonaRouteFor applies, instead of leaving a nil
+// same warn-and-keep PersonaRouteFor applies, instead of leaving a nil
 // main provider under switched names.
 func TestApplyStoredModelPick(t *testing.T) {
 	zai := config.Provider{BaseURL: "http://zai.test", APIKey: "k-zai"}
-	keyless := config.Provider{} // no key, no URL: engine.MakeProvider must refuse it
+	keyless := config.Provider{} // no key, no URL: MakeProvider must refuse it
 	cfgWith := func(extra map[string]config.Provider) *config.Config {
 		providers := map[string]config.Provider{"zai": zai}
 		for k, v := range extra {
@@ -673,17 +672,17 @@ func TestApplyStoredModelPick(t *testing.T) {
 
 	t.Run("same provider pins the model on the route's instance", func(t *testing.T) {
 		cfg := cfgWith(nil)
-		routeProv, _ := engine.MakeProvider("zai", zai)
-		lc := &sessionConfig{cfg: cfg, provider: routeProv, providerName: "zai", modelName: "GLM-5"}
+		routeProv, _ := MakeProvider("zai", zai)
+		target := &ModelPickTarget{Cfg: cfg, Provider: routeProv, ProviderName: "zai", ModelName: "GLM-5"}
 		db := pickFixture(t, "sess-p1", "zai/other")
-		applyStoredModelPick(lc, engine.PersonaRoute{ProviderName: "zai", ModelName: "GLM-5"}, db, "sess-p1")
-		if lc.modelName != "other" {
-			t.Errorf("model = %q, want the pick", lc.modelName)
+		ApplyStoredModelPick(target, PersonaRoute{ProviderName: "zai", ModelName: "GLM-5"}, db, "sess-p1")
+		if target.ModelName != "other" {
+			t.Errorf("model = %q, want the pick", target.ModelName)
 		}
-		if lc.providerName != "zai" {
-			t.Errorf("provider name moved: %q", lc.providerName)
+		if target.ProviderName != "zai" {
+			t.Errorf("provider name moved: %q", target.ProviderName)
 		}
-		if lc.provider != routeProv {
+		if target.Provider != routeProv {
 			t.Error("the route's provider instance must stay")
 		}
 	})
@@ -691,17 +690,17 @@ func TestApplyStoredModelPick(t *testing.T) {
 	t.Run("usable provider swap takes the instance", func(t *testing.T) {
 		zanth := config.Provider{BaseURL: "http://zanth.test", APIKey: "k-zanth"}
 		cfg := cfgWith(map[string]config.Provider{"zanth": zanth})
-		routeProv, _ := engine.MakeProvider("zai", zai)
-		lc := &sessionConfig{cfg: cfg, provider: routeProv, providerName: "zai", modelName: "GLM-5"}
+		routeProv, _ := MakeProvider("zai", zai)
+		target := &ModelPickTarget{Cfg: cfg, Provider: routeProv, ProviderName: "zai", ModelName: "GLM-5"}
 		db := pickFixture(t, "sess-p2", "zanth/claude-x")
-		applyStoredModelPick(lc, engine.PersonaRoute{ProviderName: "zai", ModelName: "GLM-5"}, db, "sess-p2")
-		if lc.providerName != "zanth" || lc.modelName != "claude-x" {
-			t.Fatalf("names = %q/%q; want zanth/claude-x", lc.providerName, lc.modelName)
+		ApplyStoredModelPick(target, PersonaRoute{ProviderName: "zai", ModelName: "GLM-5"}, db, "sess-p2")
+		if target.ProviderName != "zanth" || target.ModelName != "claude-x" {
+			t.Fatalf("names = %q/%q; want zanth/claude-x", target.ProviderName, target.ModelName)
 		}
-		// Instance identity across two engine.MakeProvider calls is not assumed
+		// Instance identity across two MakeProvider calls is not assumed
 		// and not guaranteed; the invariant is behavioral: the pick built
 		// a LIVE instance and it is not the route's stale one.
-		if lc.provider == nil || lc.provider == routeProv {
+		if target.Provider == nil || target.Provider == routeProv {
 			t.Error("the pick's live provider instance must replace the route's")
 		}
 	})
@@ -710,26 +709,26 @@ func TestApplyStoredModelPick(t *testing.T) {
 		// A provider entry that cannot construct (no key, no OAuth) is the
 		// review finding's delayed-panic shape: the route must survive.
 		cfg := cfgWith(map[string]config.Provider{"keyless": keyless})
-		routeProv, _ := engine.MakeProvider("zai", zai)
-		lc := &sessionConfig{cfg: cfg, provider: routeProv, providerName: "zai", modelName: "GLM-5"}
+		routeProv, _ := MakeProvider("zai", zai)
+		target := &ModelPickTarget{Cfg: cfg, Provider: routeProv, ProviderName: "zai", ModelName: "GLM-5"}
 		db := pickFixture(t, "sess-p3", "keyless/mystery")
-		applyStoredModelPick(lc, engine.PersonaRoute{ProviderName: "zai", ModelName: "GLM-5"}, db, "sess-p3")
-		if lc.providerName != "zai" || lc.modelName != "GLM-5" {
-			t.Fatalf("names = %q/%q; the route must survive an unusable pick provider", lc.providerName, lc.modelName)
+		ApplyStoredModelPick(target, PersonaRoute{ProviderName: "zai", ModelName: "GLM-5"}, db, "sess-p3")
+		if target.ProviderName != "zai" || target.ModelName != "GLM-5" {
+			t.Fatalf("names = %q/%q; the route must survive an unusable pick provider", target.ProviderName, target.ModelName)
 		}
-		if lc.provider != routeProv {
+		if target.Provider != routeProv {
 			t.Error("the route's provider instance must survive — never a nil main provider under switched names")
 		}
 	})
 
 	t.Run("dropped provider keeps the route", func(t *testing.T) {
 		cfg := cfgWith(nil)
-		routeProv, _ := engine.MakeProvider("zai", zai)
-		lc := &sessionConfig{cfg: cfg, provider: routeProv, providerName: "zai", modelName: "GLM-5"}
+		routeProv, _ := MakeProvider("zai", zai)
+		target := &ModelPickTarget{Cfg: cfg, Provider: routeProv, ProviderName: "zai", ModelName: "GLM-5"}
 		db := pickFixture(t, "sess-p4", "gone/m")
-		applyStoredModelPick(lc, engine.PersonaRoute{ProviderName: "zai", ModelName: "GLM-5"}, db, "sess-p4")
-		if lc.providerName != "zai" || lc.modelName != "GLM-5" {
-			t.Fatalf("names = %q/%q; a dropped pick provider must keep the route", lc.providerName, lc.modelName)
+		ApplyStoredModelPick(target, PersonaRoute{ProviderName: "zai", ModelName: "GLM-5"}, db, "sess-p4")
+		if target.ProviderName != "zai" || target.ModelName != "GLM-5" {
+			t.Fatalf("names = %q/%q; a dropped pick provider must keep the route", target.ProviderName, target.ModelName)
 		}
 	})
 }
@@ -747,8 +746,8 @@ func TestSetModel_UnusableProviderKeepsEverything(t *testing.T) {
 		"zai":     {BaseURL: "http://zai.test", APIKey: "k-zai"},
 		"keyless": config.Provider{},
 	}}
-	routeProv, _ := engine.MakeProvider("zai", cfg.Providers["zai"])
-	s := &agentSession{cfg: cfg, db: db, sessionID: id, provider: routeProv, providerName: "zai", modelName: "GLM-5"}
+	routeProv, _ := MakeProvider("zai", cfg.Providers["zai"])
+	s := &AgentSession{cfg: cfg, db: db, sessionID: id, provider: routeProv, providerName: "zai", modelName: "GLM-5"}
 
 	s.SetModel("keyless", "mystery", 0)
 

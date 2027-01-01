@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"context"
@@ -9,7 +9,6 @@ import (
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
-	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/tracestore"
 )
@@ -28,7 +27,7 @@ import (
 // channel closed before the drain began and this send panics.
 func TestSessionCloseKeepsFollowupsOpenThroughTheDrain(t *testing.T) {
 	bg := jobs.NewBackgroundJobs()
-	sess := &agentSession{
+	sess := &AgentSession{
 		backgroundJobs: bg,
 		followupCh:     make(chan string, 32),
 	}
@@ -101,7 +100,7 @@ func TestSessionClosePrunesTerminalScopes(t *testing.T) {
 		t.Fatalf("discard: %v", err)
 	}
 
-	sess := &agentSession{
+	sess := &AgentSession{
 		scopes: mgr,
 	}
 	sess.close()
@@ -133,12 +132,12 @@ func TestSessionClosePrunesTerminalScopes(t *testing.T) {
 // and the bus's subscriber channels are closed.
 func TestSessionCloseClosesGoatherdInfrastructure(t *testing.T) {
 	dir := t.TempDir()
-	store, bus, mgr, err := initGoatherdInfrastructure(tracestore.Config{DSN: filepath.Join(dir, "trace.db")}, 0)
+	store, bus, mgr, err := initCloseTestInfrastructure(tracestore.Config{DSN: filepath.Join(dir, "trace.db")}, 0)
 	if err != nil {
 		t.Fatalf("init infrastructure: %v", err)
 	}
 	sub := bus.Subscribe("close-probe")
-	sess := &agentSession{
+	sess := &AgentSession{
 		traceStore: store,
 		traceBus:   bus,
 		scopes:     mgr,
@@ -170,7 +169,7 @@ func TestSessionCloseClosesGoatherdInfrastructure(t *testing.T) {
 // close() says so.
 func TestSessionCloseLeavesInfraOpenOnDrainTimeout(t *testing.T) {
 	dir := t.TempDir()
-	store, bus, _, err := initGoatherdInfrastructure(tracestore.Config{DSN: filepath.Join(dir, "trace.db")}, 0)
+	store, bus, _, err := initCloseTestInfrastructure(tracestore.Config{DSN: filepath.Join(dir, "trace.db")}, 0)
 	if err != nil {
 		t.Fatalf("init infrastructure: %v", err)
 	}
@@ -193,7 +192,7 @@ func TestSessionCloseLeavesInfraOpenOnDrainTimeout(t *testing.T) {
 		bus.Close()
 	})
 
-	sess := &agentSession{
+	sess := &AgentSession{
 		backgroundJobs: bg,
 		traceStore:     store,
 		traceBus:       bus,
@@ -218,17 +217,17 @@ func TestSessionCloseLeavesInfraOpenOnDrainTimeout(t *testing.T) {
 // recovery-failure path) must not fabricate a failure.
 func TestCloseGoatherdInfrastructureIdempotent(t *testing.T) {
 	dir := t.TempDir()
-	store, bus, _, err := initGoatherdInfrastructure(tracestore.Config{DSN: filepath.Join(dir, "trace.db")}, 0)
+	store, bus, _, err := initCloseTestInfrastructure(tracestore.Config{DSN: filepath.Join(dir, "trace.db")}, 0)
 	if err != nil {
 		t.Fatalf("init infrastructure: %v", err)
 	}
 
-	engine.CloseGoatherdInfrastructure(store, bus)
+	CloseGoatherdInfrastructure(store, bus)
 
 	// The second close must be a silent no-op, not a close that warns:
 	// capture the log for it and require silence.
 	warnings := captureSlogWarnings(t)
-	engine.CloseGoatherdInfrastructure(store, bus)
+	CloseGoatherdInfrastructure(store, bus)
 	if got := warnings(); got != "" {
 		t.Errorf("the second close warned instead of a silent no-op: %s", got)
 	}
@@ -254,4 +253,22 @@ func storeAppendable(store *kerneltrace.SQLiteTraceStore) bool {
 		}},
 	})
 	return err == nil
+}
+
+// initCloseTestInfrastructure builds the trace store, effect bus, and scope
+// manager the close tests tear down. The composition root's
+// initGoatherdInfrastructure also tightens the directory and store-file
+// permissions; these tests only need the three handles, so the fixture wires
+// the same primitives directly.
+func initCloseTestInfrastructure(cfg tracestore.Config, busBuffer int) (*kerneltrace.SQLiteTraceStore, *kerneltrace.EffectBus, *goatherd.ScopeManager, error) {
+	store, err := tracestore.Open(cfg)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if busBuffer <= 0 {
+		busBuffer = 64
+	}
+	bus := kerneltrace.NewEffectBus(busBuffer)
+	store.WithBus(bus)
+	return store, bus, goatherd.NewScopeManager(store), nil
 }

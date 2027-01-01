@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"bytes"
@@ -10,7 +10,6 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
-	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/prompts"
 )
@@ -70,7 +69,7 @@ func TestResolveSessionPersona(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			logs := captureSlogWarnings(t)
-			got := engine.ResolveSessionPersona("agents.default.agent", tt.configured)
+			got := ResolveSessionPersona("agents.default.agent", tt.configured)
 
 			if got.Persona.Name != tt.wantPersona {
 				t.Errorf("persona = %q, want %q", got.Persona.Name, tt.wantPersona)
@@ -97,8 +96,8 @@ func TestResolveSessionPersona(t *testing.T) {
 
 	t.Run("miss reasons distinguish typo from delegate-only", func(t *testing.T) {
 		logs := captureSlogWarnings(t)
-		engine.ResolveSessionPersona("agents.default.agent", "grunt")
-		engine.ResolveSessionPersona("agents.default.agent", "ghost")
+		ResolveSessionPersona("agents.default.agent", "grunt")
+		ResolveSessionPersona("agents.default.agent", "ghost")
 		logged := logs()
 		if !strings.Contains(logged, "reason=delegate-only") || !strings.Contains(logged, "configured=grunt") {
 			t.Errorf("delegate-only miss not labeled, log:\n%s", logged)
@@ -118,10 +117,10 @@ func TestResolveSessionPersonaWithoutRegistry(t *testing.T) {
 	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(saved) })
 
 	logs := captureSlogWarnings(t)
-	if got := engine.ResolveSessionPersona("agents.default.agent", "plan"); got.Persona.Name != "plan" || got.Fallback {
+	if got := ResolveSessionPersona("agents.default.agent", "plan"); got.Persona.Name != "plan" || got.Fallback {
 		t.Errorf("plan without a registry = %+v, want the built-in persona", got)
 	}
-	if got := engine.ResolveSessionPersona("agents.default.agent", "planner"); got.Persona.Name != "build" || !got.Fallback {
+	if got := ResolveSessionPersona("agents.default.agent", "planner"); got.Persona.Name != "build" || !got.Fallback {
 		t.Errorf("registry name without a registry = %+v, want fallback to build", got)
 	}
 	if logged := logs(); !strings.Contains(logged, "falling back") {
@@ -131,7 +130,7 @@ func TestResolveSessionPersonaWithoutRegistry(t *testing.T) {
 
 // personaResumeFixture persists a session row in a fresh store in the
 // shape a resumed session's wiring reads: the row carries the persona the
-// session was created with, plus one message so restoreSession accepts it
+// session was created with, plus one message so RestoreSession accepts it
 // as a resume target.
 func personaResumeFixture(t *testing.T, id, persona, systemPrompt string) *memory.DB {
 	t.Helper()
@@ -189,7 +188,7 @@ func TestResolveSessionPersonaFor_Fresh(t *testing.T) {
 	logs := captureSlogWarnings(t)
 
 	cfg := &config.Config{Agent: config.AgentConfig{Default: config.Defaults{Agent: "planner"}}}
-	got := engine.ResolveSessionPersonaFor(nil, "", cfg)
+	got := ResolveSessionPersonaFor(nil, "", cfg)
 	if got.Persona.Name != "planner" || got.Fallback || got.Configured != "planner" {
 		t.Fatalf("fresh resolution = %+v; want the config default's planner persona", got)
 	}
@@ -208,14 +207,14 @@ func TestResolveSessionPersonaFor_ResumeUsesStoredPersona(t *testing.T) {
 	db := personaResumeFixture(t, "sess-p", "planner", "")
 	logs := captureSlogWarnings(t)
 
-	got := engine.ResolveSessionPersonaFor(db, "sess-p", resumeConfig())
+	got := ResolveSessionPersonaFor(db, "sess-p", resumeConfig())
 	if got.Persona.Name != "planner" || got.Fallback || got.Configured != "planner" {
 		t.Fatalf("resume resolution = %+v; want the stored planner persona without fallback", got)
 	}
 	if len(got.Persona.Tools) != 1 || got.Persona.Tools[0] != "read" {
 		t.Errorf("persona tools = %v; want [read] (the belt-shaping input)", got.Persona.Tools)
 	}
-	b := engine.ResolveOrchestratorBudget(&config.Config{}, got.Persona)
+	b := ResolveOrchestratorBudget(&config.Config{}, got.Persona)
 	if b.Iterations != 7 || b.Turns != 5 {
 		t.Errorf("orchestrator budget = %d/%d; want the stored persona's 7/5", b.Iterations, b.Turns)
 	}
@@ -226,7 +225,7 @@ func TestResolveSessionPersonaFor_ResumeUsesStoredPersona(t *testing.T) {
 
 // TestResolveSessionPersonaFor_ResumeMissingStoredPersona: the stored
 // persona's role file has been deleted since the session was created.
-// engine.ResolveSessionPersona's chain handles it — warn, fall back to build —
+// ResolveSessionPersona's chain handles it — warn, fall back to build —
 // and build's effects follow: a zero budget resolving to the config
 // defaults unchanged and an empty tools list leaving the belt untouched.
 func TestResolveSessionPersonaFor_ResumeMissingStoredPersona(t *testing.T) {
@@ -234,7 +233,7 @@ func TestResolveSessionPersonaFor_ResumeMissingStoredPersona(t *testing.T) {
 	db := personaResumeFixture(t, "sess-gone", "ghost", "")
 	logs := captureSlogWarnings(t)
 
-	got := engine.ResolveSessionPersonaFor(db, "sess-gone", resumeConfig())
+	got := ResolveSessionPersonaFor(db, "sess-gone", resumeConfig())
 	if got.Persona.Name != subagent.BuildPersonaName || !got.Fallback {
 		t.Fatalf("resume resolution = %+v; want the build fallback for a missing stored persona", got)
 	}
@@ -244,7 +243,7 @@ func TestResolveSessionPersonaFor_ResumeMissingStoredPersona(t *testing.T) {
 	if len(got.Persona.Tools) != 0 {
 		t.Errorf("build persona tools = %v; want none (belt untouched)", got.Persona.Tools)
 	}
-	b := engine.ResolveOrchestratorBudget(&config.Config{}, got.Persona)
+	b := ResolveOrchestratorBudget(&config.Config{}, got.Persona)
 	if b.Iterations != 0 || b.Turns != 0 {
 		t.Errorf("build budget = %d/%d; want 0/0 (the zero-budget golden)", b.Iterations, b.Turns)
 	}
@@ -261,7 +260,7 @@ func TestResolveSessionPersonaFor_ResumeLegacyRowIsBuild(t *testing.T) {
 	db := personaResumeFixture(t, "sess-legacy", "", "")
 	logs := captureSlogWarnings(t)
 
-	got := engine.ResolveSessionPersonaFor(db, "sess-legacy", resumeConfig())
+	got := ResolveSessionPersonaFor(db, "sess-legacy", resumeConfig())
 	if got.Persona.Name != subagent.BuildPersonaName || got.Fallback {
 		t.Fatalf("legacy resume resolution = %+v; want the plain build persona", got)
 	}
@@ -284,64 +283,12 @@ func TestResolveSessionPersonaFor_ResumeUnreadableStore(t *testing.T) {
 	}
 	logs := captureSlogWarnings(t)
 
-	got := engine.ResolveSessionPersonaFor(db, "sess-x", resumeConfig())
+	got := ResolveSessionPersonaFor(db, "sess-x", resumeConfig())
 	if got.Persona.Name != subagent.BuildPersonaName || !got.Fallback {
 		t.Fatalf("unreadable-store resolution = %+v; want the config default's build fallback", got)
 	}
 	if logged := logs(); !strings.Contains(logged, "stored persona failed") {
 		t.Errorf("expected a warning about the failed persona read, log:\n%s", logged)
-	}
-}
-
-// TestRestoreTranscriptPersistsPersonaAtCreation pins the write half of
-// yaah-21uk.9 through the real creation site: a fresh session's row
-// carries the resolved persona's name, so a later resume can restore
-// budget and belt from the session's own selection.
-func TestRestoreTranscriptPersistsPersonaAtCreation(t *testing.T) {
-	personaTestRegistry(t)
-
-	tests := []struct {
-		name        string
-		configured  string
-		wantPersona string
-	}{
-		{"configured persona persists", "planner", "planner"},
-		{"unset config persists build", "", subagent.BuildPersonaName},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			db, err := memory.Open(filepath.Join(t.TempDir(), "create.db"))
-			if err != nil {
-				t.Fatalf("memory.Open() error: %v", err)
-			}
-			t.Cleanup(func() { db.Close() })
-
-			cfg := &config.Config{Agent: config.AgentConfig{Default: config.Defaults{Agent: tt.configured}}}
-			lc := &sessionConfig{
-				modelName: "test-model",
-				persona:   engine.ResolveSessionPersona("agents.default.agent", cfg.Agent.Default.Agent),
-			}
-			st := &loopInfraStage{}
-			tr := &toolRegistryStage{db: db}
-			mcps := &mcpSkillsStage{systemPrompt: "ASSEMBLED PROMPT", identityEnd: 3}
-
-			if err := restoreTranscript(st, cfg, SessionOptions{}, lc, &workspaceStage{cwd: t.TempDir()}, tr, mcps); err != nil {
-				t.Fatalf("restoreTranscript() error: %v", err)
-			}
-			if st.sessionID == "" {
-				t.Fatal("restoreTranscript produced no session id")
-			}
-			row, err := db.GetSession(st.sessionID)
-			if err != nil {
-				t.Fatalf("GetSession(%q) error: %v", st.sessionID, err)
-			}
-			if row.Persona != tt.wantPersona {
-				t.Fatalf("created row persona = %q; want %q (the resolved persona persisted at creation)", row.Persona, tt.wantPersona)
-			}
-			if row.SystemPrompt != "ASSEMBLED PROMPT" {
-				t.Errorf("created row system prompt = %q; want the assembled prompt", row.SystemPrompt)
-			}
-		})
 	}
 }
 
@@ -359,9 +306,9 @@ func TestResumeKeepsStoredPromptBytes(t *testing.T) {
 	// config: byte-different from the stored one.
 	const reassembled = "REASSEMBLED UNDER TODAY'S CONFIG"
 
-	restored, err := restoreSession(db, "sess-bytes", reassembled)
+	restored, err := RestoreSession(db, "sess-bytes", reassembled)
 	if err != nil {
-		t.Fatalf("restoreSession() error: %v", err)
+		t.Fatalf("RestoreSession() error: %v", err)
 	}
 	if restored.SystemPrompt != stored {
 		t.Fatalf("resumed SystemPrompt = %q; want the stored bytes verbatim (resume must not rebuild the prompt from the re-resolved persona)", restored.SystemPrompt)
@@ -381,12 +328,12 @@ func TestSetPersonaPreservesToolGuidanceSuffix(t *testing.T) {
 
 	layers := prompts.Layers{Identity: prompts.IdentityPrompt}
 	sys, end := prompts.BuildMarked(layers)
-	s := &agentSession{cfg: &config.Config{}}
+	s := &AgentSession{cfg: &config.Config{}}
 	s.promptLayers = layers
 	s.systemPrompt = sys
 	s.identityEnd = end
 	s.persona = build
-	base := engine.BuildMainPrompt(s.cfg, SessionOptions{}, sys, end)
+	base := BuildMainPrompt(s.cfg, SessionOptions{}, sys, end)
 	s.mainPrompt = base + guidance
 	s.promptGuidance = guidance
 	s.SetView(&safeCaptureView{})

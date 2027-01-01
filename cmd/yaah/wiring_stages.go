@@ -1020,8 +1020,8 @@ func restoreTranscript(st *loopInfraStage, cfg *config.Config, opts SessionOptio
 				// (parity W4): the pick rides the row so a resume
 				// re-routes the session even when a persona switch or a
 				// config change moved the default in between. An unset
-				// model stores "" — storedSessionModel reads it as no
-				// pick and the chain decides.
+				// model stores "" — engine.StoredSessionModel reads it
+				// as no pick and the chain decides.
 				Model:        wireModelValue(lc.providerName, lc.modelName),
 				SystemPrompt: st.systemPrompt,
 				Persona:      lc.persona.Persona.Name,

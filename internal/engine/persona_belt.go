@@ -1,8 +1,9 @@
 // persona_belt.go holds the engine-side half of the tool-belt seam between
 // the session persona and agents.default.tools (yaah-21uk.7): the belt-name
 // normalization, the persona/config belt merge, the permission-ruleset merge,
-// and the persisted-"always" consultant. The composition root still owns the
-// startup unknown-name warnings, which need the session's registry stage.
+// and the persisted-"always" consultant. The startup unknown-name warnings
+// live in tool_belt_warnings.go; the composition root's wiring supplies the
+// registry stage's fields.
 
 package engine
 

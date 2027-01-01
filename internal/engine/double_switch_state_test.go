@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"os"
@@ -8,7 +8,6 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
-	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/prompts"
 )
 
@@ -48,12 +47,12 @@ func TestDoubleSwitchStateRebinding(t *testing.T) {
 	build, _ := subagent.ResolvePersona(subagent.BuildPersonaName)
 	layers := prompts.Layers{Identity: prompts.IdentityPrompt}
 	sys, end := prompts.BuildMarked(layers)
-	s := &agentSession{cfg: &config.Config{}}
+	s := &AgentSession{cfg: &config.Config{}}
 	s.promptLayers = layers
 	s.systemPrompt = sys
 	s.identityEnd = end
 	s.persona = build
-	base := engine.BuildMainPrompt(s.cfg, SessionOptions{}, sys, end)
+	base := BuildMainPrompt(s.cfg, SessionOptions{}, sys, end)
 	s.mainPrompt = base
 	s.SetView(&safeCaptureView{})
 
@@ -118,7 +117,7 @@ func TestReplacePersonaRebindsIdentityAndAnchor(t *testing.T) {
 	}
 	layers := prompts.Layers{Identity: prompts.IdentityPrompt}
 	sys, end := prompts.BuildMarked(layers)
-	s := &agentSession{cfg: &config.Config{}}
+	s := &AgentSession{cfg: &config.Config{}}
 	s.promptLayers = layers
 	s.systemPrompt = sys
 	s.identityEnd = end
@@ -127,7 +126,7 @@ func TestReplacePersonaRebindsIdentityAndAnchor(t *testing.T) {
 
 	opts := SessionOptions{DirectiveOverrides: []string{"always run tests"}}
 	s.opts = opts
-	s.mainPrompt = engine.BuildMainPrompt(s.cfg, opts, sys, end)
+	s.mainPrompt = BuildMainPrompt(s.cfg, opts, sys, end)
 
 	if err := s.SetPersona("replacer"); err != nil {
 		t.Fatalf("SetPersona(replacer): %v", err)
@@ -185,14 +184,14 @@ func TestReplacePersonaTransitionsAndModeDirective(t *testing.T) {
 	}
 	layers := prompts.Layers{Identity: prompts.IdentityPrompt}
 	sys, constructionEnd := prompts.BuildMarked(layers)
-	s := &agentSession{cfg: &config.Config{}}
+	s := &AgentSession{cfg: &config.Config{}}
 	s.opts = SessionOptions{DirectiveOverrides: []string{"always run tests"}}
 	s.promptLayers = layers
 	s.systemPrompt = sys
 	s.identityEnd = constructionEnd
 	s.persona = build
 	s.SetView(&safeCaptureView{})
-	s.mainPrompt = engine.BuildMainPrompt(s.cfg, s.opts, sys, constructionEnd)
+	s.mainPrompt = BuildMainPrompt(s.cfg, s.opts, sys, constructionEnd)
 
 	if err := s.SetPersona("replacer"); err != nil {
 		t.Fatalf("SetPersona(replacer): %v", err)
@@ -247,7 +246,7 @@ func TestResumeAnchorDerivesFromStoredPrompt(t *testing.T) {
 	stored := "OLD REPLACE IDENTITY, LONGER THAN THE NEW BODY\n\n## Environment Header\n\nbody tail"
 	current := subagent.Persona{Name: "replacer", Body: "NEW BODY", SystemReplace: true}
 
-	if got := engine.IdentityAnchorFor(stored, current); got != -1 {
+	if got := IdentityAnchorFor(stored, current); got != -1 {
 		t.Fatalf("a changed replace body must not yield an anchor, got %d", got)
 	}
 	// With the -1 anchor the injection must append at the end, after the
@@ -262,7 +261,7 @@ func TestResumeAnchorDerivesFromStoredPrompt(t *testing.T) {
 
 	// The matching-body case still anchors precisely.
 	fresh := "CURRENT REPLACE BODY\n\n## Environment"
-	if got := engine.IdentityAnchorFor(fresh, subagent.Persona{Name: "r", Body: "CURRENT REPLACE BODY", SystemReplace: true}); got != len("CURRENT REPLACE BODY") {
+	if got := IdentityAnchorFor(fresh, subagent.Persona{Name: "r", Body: "CURRENT REPLACE BODY", SystemReplace: true}); got != len("CURRENT REPLACE BODY") {
 		t.Fatalf("an unchanged replace body anchors at its end: got %d", got)
 	}
 }
@@ -299,7 +298,7 @@ func TestResumeSessionSwitchToReplaceSplicesIdentity(t *testing.T) {
 	const storedTail = "## Environment\nstored environment bytes\n\n## Memory\nstored memory snapshot"
 	stored := strings.TrimSpace(prompts.IdentityPrompt) + "\n\n" + prompts.PersonaGuidanceBlock(grumpLayer) + "\n\n" + storedTail
 
-	s := &agentSession{cfg: &config.Config{}}
+	s := &AgentSession{cfg: &config.Config{}}
 	s.opts = SessionOptions{ResumeSessionID: "sess-resumed", DirectiveOverrides: []string{"always run tests"}}
 	s.promptLayers = prompts.Layers{Identity: prompts.IdentityPrompt} // retained layers describe TODAY, not the stored prompt
 	s.promptMemory = prompts.MemoryGuidance{}                         // resumed sessions get no fresh guidance block
@@ -307,7 +306,7 @@ func TestResumeSessionSwitchToReplaceSplicesIdentity(t *testing.T) {
 	s.identityEnd = len(strings.TrimSpace(prompts.IdentityPrompt)) + 2 + len(prompts.PersonaGuidanceBlock(grumpLayer))
 	s.persona = grump
 	s.SetView(&safeCaptureView{})
-	s.mainPrompt = engine.BuildMainPrompt(s.cfg, s.opts, stored, s.identityEnd)
+	s.mainPrompt = BuildMainPrompt(s.cfg, s.opts, stored, s.identityEnd)
 
 	if err := s.SetPersona("replacer"); err != nil {
 		t.Fatalf("SetPersona(replacer): %v", err)
@@ -358,7 +357,7 @@ func TestResumeSwitchStripsLegacyBareBodyLayer(t *testing.T) {
 	// The pre-frame render: the body layer sits bare after the anchor.
 	stored := strings.TrimSpace(prompts.IdentityPrompt) + "\n\n" + legacyBody + "\n\n" + storedTail
 
-	s := &agentSession{cfg: &config.Config{}}
+	s := &AgentSession{cfg: &config.Config{}}
 	s.opts = SessionOptions{ResumeSessionID: "sess-legacy"}
 	s.promptLayers = prompts.Layers{Identity: prompts.IdentityPrompt}
 	s.promptMemory = prompts.MemoryGuidance{}
@@ -366,7 +365,7 @@ func TestResumeSwitchStripsLegacyBareBodyLayer(t *testing.T) {
 	s.identityEnd = len(strings.TrimSpace(prompts.IdentityPrompt))
 	s.persona = grump
 	s.SetView(&safeCaptureView{})
-	s.mainPrompt = engine.BuildMainPrompt(s.cfg, s.opts, stored, s.identityEnd)
+	s.mainPrompt = BuildMainPrompt(s.cfg, s.opts, stored, s.identityEnd)
 
 	if err := s.SetPersona("planner"); err != nil {
 		t.Fatalf("SetPersona(planner): %v", err)
@@ -405,10 +404,10 @@ func TestBailOutSwitchReseatsBeltNote(t *testing.T) {
 	if !ok {
 		t.Fatal("build must resolve")
 	}
-	if engine.PersonaBeltNote(planner) == "" {
+	if PersonaBeltNote(planner) == "" {
 		t.Fatal("fixture: planner must carry a belt note")
 	}
-	if engine.PersonaBeltNote(full) != "" {
+	if PersonaBeltNote(full) != "" {
 		t.Fatal("fixture: build is the full belt and carries no note")
 	}
 	const (
@@ -419,13 +418,13 @@ func TestBailOutSwitchReseatsBeltNote(t *testing.T) {
 
 	// bailOutSession builds a session with no captured layers, which is the
 	// state rebuildPromptsLocked refuses to rebuild from.
-	bailOutSession := func(current subagent.Persona) *agentSession {
-		s := &agentSession{
+	bailOutSession := func(current subagent.Persona) *AgentSession {
+		s := &AgentSession{
 			cfg:            &config.Config{},
 			promptGuidance: guidance,
 			persona:        current,
 			systemPrompt:   stored,
-			mainPrompt:     base + engine.PersonaBeltNote(current) + guidance,
+			mainPrompt:     base + PersonaBeltNote(current) + guidance,
 		}
 		s.SetView(&safeCaptureView{})
 		return s
@@ -449,7 +448,7 @@ func TestBailOutSwitchReseatsBeltNote(t *testing.T) {
 		if err := s.SetPersona("planner"); err != nil {
 			t.Fatalf("SetPersona(planner): %v", err)
 		}
-		if want := base + engine.PersonaBeltNote(planner) + guidance; s.mainPrompt != want {
+		if want := base + PersonaBeltNote(planner) + guidance; s.mainPrompt != want {
 			t.Errorf("main prompt = %q; want %q", s.mainPrompt, want)
 		}
 		if !strings.HasSuffix(s.mainPrompt, guidance) {
