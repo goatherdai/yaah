@@ -46,10 +46,15 @@ const tuiSendTimeout = engine.TuiSendTimeout
 // sess for one surface. Every UI surface uses this one installer; only the
 // transport differs.
 //
+// sess is the engine's ControlBridgeSession port — the three seams the
+// installer writes (the prompt surface, the tool registry, the call-id-aware
+// approval bridge) — so the installer works on any session that offers them
+// instead of on the concrete session type.
+//
 // Both bridges are call-id aware: the approval bridge is the Session's
 // SetApproveCallFn seam, so a decision travels with the provider's tool_call
 // id all the way to the surface instead of being reduced to name+args.
-func installControlBridges(sess *agentSession, surface control.Surface) {
+func installControlBridges(sess engine.ControlBridgeSession, surface control.Surface) {
 	// The continue ask rides the same surface (runPrompt), so record it
 	// before any run can start: one transport for every prompt, including
 	// the web's teardown-aware sseSurface (yaah-3p8y).

@@ -25,6 +25,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/cwdpath"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/sessions"
 	"github.com/spf13/cobra"
@@ -112,8 +113,35 @@ func newWebToken() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
+// webSession is the session surface the browser driver depends on: the shared
+// engine.Session port plus exactly the capabilities this surface exercises —
+// manual compaction, mid-turn steering, the persona axis, the session's
+// config (the login and logout actions read it) and its MCP servers (the SSE
+// header renders them).
+// The idle-wake pair stays local: it is the interactive-driver policy the
+// session exposes, not part of the cross-driver core.
+//
+// A capability this surface does not use is deliberately absent, so the
+// interface states what the web UI can do to a session and a test double only
+// has to stub that.
+type webSession interface {
+	engine.Session
+	engine.Steerable
+	engine.Compactor
+	engine.PersonaSwitcher
+	engine.Configurer
+	engine.MCPReporter
+	// IdleWakeTurnsEnabled reports whether the configured policy allows a
+	// watch to start a turn while the session is idle.
+	IdleWakeTurnsEnabled() bool
+	// StartWakeTurn is the session-backed requester the server installs for
+	// idle watches: it claims the run gate and runs the wake prompt on its
+	// own goroutine, reporting false when a turn already holds the gate.
+	StartWakeTurn(text, summary string) bool
+}
+
 type webServer struct {
-	sess            Session
+	sess            webSession
 	view            *sseView
 	am              *answerMap
 	token           string
@@ -731,7 +759,7 @@ func webLogin(ws *webServer) {
 		}
 	}
 
-	cfg := ws.sess.(*agentSession).Cfg()
+	cfg := ws.sess.Cfg()
 	names := oauthProviderNames(cfg)
 	if len(names) == 0 {
 		send("No OAuth providers configured. Add auth: oauth to a provider in config.yaml.")
@@ -754,7 +782,7 @@ func webLogout(ws *webServer) {
 		}
 	}
 
-	cfg := ws.sess.(*agentSession).Cfg()
+	cfg := ws.sess.Cfg()
 	names := oauthProviderNames(cfg)
 	if len(names) == 0 {
 		send("No OAuth providers configured.")
