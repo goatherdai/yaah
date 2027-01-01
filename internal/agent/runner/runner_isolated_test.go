@@ -95,10 +95,10 @@ func TestBuildSubAgentRegistry_InheritsSessionSandbox(t *testing.T) {
 		t.Fatalf("buildSubAgentRegistry: %v", err)
 	}
 
-	if reg.Workspace != tools.Workspace(ws) {
-		t.Errorf("sub-agent registry must run on the session's sandbox workspace (D2), got %#v", reg.Workspace)
+	if reg.Workspace() != tools.Workspace(ws) {
+		t.Errorf("sub-agent registry must run on the session's sandbox workspace (D2), got %#v", reg.Workspace())
 	}
-	if reg.PathValidator != nil {
+	if reg.PathValidator() != nil {
 		t.Error("isolated sub-agents must not inherit a host path validator")
 	}
 	for _, name := range []string{"read", "write", "grep"} {
@@ -137,11 +137,11 @@ func TestBuildSubAgentRegistry_LocalRouteUnchanged(t *testing.T) {
 		t.Fatalf("buildSubAgentRegistry: %v", err)
 	}
 
-	if reg.Workspace == nil || reg.Workspace.Local() != true {
-		t.Errorf("local sub-agent must keep the validator-derived local workspace, got %#v", reg.Workspace)
+	if reg.Workspace() == nil || reg.Workspace().Local() != true {
+		t.Errorf("local sub-agent must keep the validator-derived local workspace, got %#v", reg.Workspace())
 	}
 	want := resolvedWorkdir(t, child)
-	if got := reg.PathValidator; got == nil || got.WorkDir != want {
+	if got := reg.PathValidator(); got == nil || got.WorkDir != want {
 		t.Errorf("local sub-agent's validator must be rooted at the workdir: got %#v, want %s", got, want)
 	}
 	if reg.Get("go_refactor") == nil {
@@ -169,11 +169,11 @@ func TestBuildSubAgentRegistry_WorkdirWithoutSessionValidator(t *testing.T) {
 		t.Fatalf("buildSubAgentRegistry: %v", err)
 	}
 
-	if reg.Workspace == nil || !reg.Workspace.Local() {
-		t.Errorf("workdir dispatch must derive a local workspace, got %#v", reg.Workspace)
+	if reg.Workspace() == nil || !reg.Workspace().Local() {
+		t.Errorf("workdir dispatch must derive a local workspace, got %#v", reg.Workspace())
 	}
 	want := resolvedWorkdir(t, workdir)
-	if got := reg.PathValidator; got == nil || got.WorkDir != want || got.WorkspaceRoot != want {
+	if got := reg.PathValidator(); got == nil || got.WorkDir != want || got.WorkspaceRoot != want {
 		t.Errorf("validator must be rooted at the workdir: got %#v, want %s", got, want)
 	}
 }
@@ -200,7 +200,7 @@ func TestBuildSubAgentRegistry_UnrestrictedSessionPostureGuard(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildSubAgentRegistry: %v", err)
 	}
-	got := reg.PathValidator
+	got := reg.PathValidator()
 	if got == nil || got.WorkDir != want || got.WorkspaceRoot != want {
 		t.Fatalf("validator must be rooted at the workdir: got %#v, want %s", got, want)
 	}
@@ -220,7 +220,7 @@ func TestBuildSubAgentRegistry_UnrestrictedSessionPostureGuard(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildSubAgentRegistry (contained): %v", err)
 	}
-	got2 := reg2.PathValidator
+	got2 := reg2.PathValidator()
 	if got2 == nil || got2.WorkspaceRoot != want {
 		t.Fatalf("contained-session validator must still root at the workdir: got %#v, want %s", got2, want)
 	}

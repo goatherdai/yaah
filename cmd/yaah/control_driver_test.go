@@ -253,7 +253,7 @@ func TestInstallControlBridgesQuestion(t *testing.T) {
 
 	answers := make(chan []string, 1)
 	go func() {
-		answers <- question.Handler(context.Background(), []tools.QuestionEntry{
+		answers <- question.Handler()(context.Background(), []tools.QuestionEntry{
 			{Header: "Deploy", Question: "Ship it?", Options: []tools.QuestionOption{{Label: "yes"}}},
 		})
 	}()

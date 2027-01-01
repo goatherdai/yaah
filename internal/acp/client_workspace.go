@@ -350,11 +350,15 @@ func (s *Server) wrapClientWorkspace(st *sessionState) error {
 		return nil
 	}
 	reg := st.sess.ToolReg()
-	if reg == nil || reg.Workspace == nil || !reg.Workspace.Local() || tools.WorkspaceConfined(reg.Workspace) {
+	if reg == nil {
+		return nil
+	}
+	current := reg.Workspace()
+	if current == nil || !current.Local() || tools.WorkspaceConfined(current) {
 		return nil
 	}
 	cw := &clientWorkspace{
-		Workspace: reg.Workspace,
+		Workspace: current,
 		server:    s,
 		sessionID: st.id,
 		fsRead:    fsRead,

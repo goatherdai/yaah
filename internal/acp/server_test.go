@@ -2549,10 +2549,10 @@ func TestServer_questionElicitation(t *testing.T) {
 	sess.prompt = func(ctx context.Context, prompt string) (string, bool, error) {
 		reg := sess.ToolReg()
 		qt := reg.Get("question").(*tools.QuestionTool)
-		if qt.Handler == nil {
+		if qt.Handler() == nil {
 			t.Fatal("question tool handler not installed")
 		}
-		answers := qt.Handler(context.Background(), []tools.QuestionEntry{{
+		answers := qt.Handler()(context.Background(), []tools.QuestionEntry{{
 			Question: "which way?", Header: "Direction",
 			Options: []tools.QuestionOption{{Label: "left", Description: "go left"}, {Label: "right", Description: "go right"}},
 		}})
@@ -2620,7 +2620,7 @@ func TestServer_questionAutoAnswerWithoutElicitation(t *testing.T) {
 	sess.mu.Lock()
 	sess.prompt = func(ctx context.Context, prompt string) (string, bool, error) {
 		qt := sess.ToolReg().Get("question").(*tools.QuestionTool)
-		answer = qt.Handler(context.Background(), []tools.QuestionEntry{{
+		answer = qt.Handler()(context.Background(), []tools.QuestionEntry{{
 			Question: "which way?", Header: "Direction",
 			Options: []tools.QuestionOption{{Label: "left"}, {Label: "right"}},
 		}})[0]
@@ -2673,7 +2673,7 @@ func TestServer_questionElicitationDeclineStaysEmpty(t *testing.T) {
 	sess.mu.Lock()
 	sess.prompt = func(ctx context.Context, prompt string) (string, bool, error) {
 		qt := sess.ToolReg().Get("question").(*tools.QuestionTool)
-		answer = qt.Handler(context.Background(), []tools.QuestionEntry{{
+		answer = qt.Handler()(context.Background(), []tools.QuestionEntry{{
 			Question: "proceed?", Header: "Go",
 			Options: []tools.QuestionOption{{Label: "yes"}, {Label: "no"}},
 		}})[0]
@@ -2720,7 +2720,7 @@ func TestServer_questionElicitationObjectCapability(t *testing.T) {
 	sess.mu.Lock()
 	sess.prompt = func(ctx context.Context, prompt string) (string, bool, error) {
 		qt := sess.ToolReg().Get("question").(*tools.QuestionTool)
-		answer = qt.Handler(context.Background(), []tools.QuestionEntry{{
+		answer = qt.Handler()(context.Background(), []tools.QuestionEntry{{
 			Question: "which way?", Header: "Direction",
 			Options: []tools.QuestionOption{{Label: "left"}, {Label: "right"}},
 		}})[0]
@@ -2768,7 +2768,7 @@ func TestServer_questionElicitationGarbageCapability(t *testing.T) {
 	sess.mu.Lock()
 	sess.prompt = func(ctx context.Context, prompt string) (string, bool, error) {
 		qt := sess.ToolReg().Get("question").(*tools.QuestionTool)
-		answer = qt.Handler(context.Background(), []tools.QuestionEntry{{
+		answer = qt.Handler()(context.Background(), []tools.QuestionEntry{{
 			Question: "which way?", Header: "Direction",
 			Options: []tools.QuestionOption{{Label: "left"}, {Label: "right"}},
 		}})[0]

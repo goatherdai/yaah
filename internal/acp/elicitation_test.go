@@ -21,10 +21,10 @@ func questionSession(t *testing.T, askCtx func() context.Context, answer *string
 	sess.mu.Lock()
 	sess.prompt = func(ctx context.Context, prompt string) (string, bool, error) {
 		qt, ok := sess.ToolReg().Get("question").(*tools.QuestionTool)
-		if !ok || qt.Handler == nil {
+		if !ok || qt.Handler() == nil {
 			return "", false, fmt.Errorf("question tool handler not installed")
 		}
-		answers := qt.Handler(askCtx(), []tools.QuestionEntry{{
+		answers := qt.Handler()(askCtx(), []tools.QuestionEntry{{
 			Question: "which way?", Header: "Direction",
 			Options: []tools.QuestionOption{{Label: "left"}, {Label: "right"}},
 		}})

@@ -221,7 +221,7 @@ func TestClientWorkspace_NonzeroExitIsAnError(t *testing.T) {
 		err error
 	}, 1)
 	go func() {
-		res, err := reg.Workspace.Exec(tools.WithToolName(testContext(t), "bash"), tools.ExecRequest{Command: "sh", Args: []string{"-c", "exit 3"}})
+		res, err := reg.Workspace().Exec(tools.WithToolName(testContext(t), "bash"), tools.ExecRequest{Command: "sh", Args: []string{"-c", "exit 3"}})
 		done <- struct {
 			res tools.ExecResult
 			err error
@@ -296,7 +296,7 @@ func TestClientWorkspace_NoCapabilitiesStaysLocal(t *testing.T) {
 func TestClientWorkspace_InternalCommandsStayLocal(t *testing.T) {
 	_, _, reg, _ := clientWorkspaceHarness(t)
 	ctx := tools.WithToolName(testContext(t), "grep")
-	res, err := reg.Workspace.Exec(ctx, tools.ExecRequest{Command: "go", Args: []string{"version"}})
+	res, err := reg.Workspace().Exec(ctx, tools.ExecRequest{Command: "go", Args: []string{"version"}})
 	if err != nil {
 		t.Fatalf("local internal command: %v", err)
 	}
@@ -359,7 +359,7 @@ func TestClientWorkspace_ConfinedWorkspaceNotWrapped(t *testing.T) {
 	h := newACPHarness(t, &fakeSession{id: "sess-confined", reg: reg})
 	initialize(t, h)
 	newSession(t, h)
-	if _, ok := reg.Workspace.(*clientWorkspace); ok {
+	if _, ok := reg.Workspace().(*clientWorkspace); ok {
 		t.Fatal("confined workspace was wrapped by the client workspace")
 	}
 }

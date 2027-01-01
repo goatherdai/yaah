@@ -188,17 +188,17 @@ type Registry struct {
 	// re-reading the full tool set each turn.
 	generation int
 
-	// PathValidator is the workspace-containment gate shared by all
+	// pathValidator is the workspace-containment gate shared by all
 	// file-accessing tools.  Set via SetPathValidator before tool
 	// execution begins.  When nil, tools fall back to legacy path
 	// resolution (~ expansion + Clean) for backward compatibility.
-	PathValidator *PathValidator
+	pathValidator *PathValidator
 
-	// Workspace is where tools read, write, and run commands. It is derived
-	// from PathValidator when only that is set, so migrated tools behave exactly
+	// workspace is where tools read, write, and run commands. It is derived
+	// from pathValidator when only that is set, so migrated tools behave exactly
 	// as they did before workspaces existed. SetWorkspace overrides it with an
 	// isolated substrate.
-	Workspace Workspace
+	workspace Workspace
 
 	// belt is the session's tool belt: the registry refuses to install a
 	// tool the belt does not admit. Nil means every tool is admitted.
@@ -212,7 +212,9 @@ type Registry struct {
 	// is a fatal (concurrent map write), not a data race. Lookup paths
 	// take the read lock; registration paths take the write lock. The
 	// workspace and validator fields are written only during wiring,
-	// before any tool call can run, and are read without the lock.
+	// before any tool call can run. The PathValidator and Workspace
+	// getters take the read lock; the setters write them under the write
+	// lock, and inject reads them only while its caller holds the lock.
 	mu sync.RWMutex
 }
 
@@ -469,19 +471,19 @@ func (r *Registry) Unregister(name string) {
 
 // inject hands the registry's context to one tool.
 //
-// Both are applied: tools not yet migrated to Workspace still need the
-// validator, while migrated tools use the workspace. That overlap is the
-// migration mechanism and lets the two coexist without every call site changing
-// twice.
+// The caller must hold r.mu (Register and the setters both do). Both are
+// applied: tools not yet migrated to Workspace still need the validator, while
+// migrated tools use the workspace. That overlap is the migration mechanism and
+// lets the two coexist without every call site changing twice.
 func (r *Registry) inject(t Tool) {
-	if r.PathValidator != nil {
+	if r.pathValidator != nil {
 		if setter, ok := t.(PathValidatorSetter); ok {
-			setter.SetPathValidator(r.PathValidator)
+			setter.SetPathValidator(r.pathValidator)
 		}
 	}
-	if r.Workspace != nil {
+	if r.workspace != nil {
 		if setter, ok := t.(WorkspaceSetter); ok {
-			setter.SetWorkspace(r.Workspace)
+			setter.SetWorkspace(r.workspace)
 		}
 	}
 }
@@ -495,13 +497,21 @@ func (r *Registry) inject(t Tool) {
 func (r *Registry) SetPathValidator(pv *PathValidator) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.PathValidator = pv
-	if r.Workspace == nil {
-		r.Workspace = newLocalWorkspace(pv)
+	r.pathValidator = pv
+	if r.workspace == nil {
+		r.workspace = newLocalWorkspace(pv)
 	}
 	for _, t := range r.tools {
 		r.inject(t)
 	}
+}
+
+// PathValidator returns the workspace-containment gate, or nil when none was
+// set.
+func (r *Registry) PathValidator() *PathValidator {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.pathValidator
 }
 
 // FilesystemTool marks a tool that reads or writes files, or runs a process.
@@ -625,13 +635,20 @@ func (r *Registry) SetWorkspace(ws Workspace) error {
 			return fmt.Errorf("cannot select an isolated workspace: %s", strings.Join(why, "; "))
 		}
 	}
-	r.Workspace = ws
+	r.workspace = ws
 	for _, t := range r.tools {
 		if setter, ok := t.(WorkspaceSetter); ok {
 			setter.SetWorkspace(ws)
 		}
 	}
 	return nil
+}
+
+// Workspace returns the execution substrate, or nil when none was set.
+func (r *Registry) Workspace() Workspace {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.workspace
 }
 
 // Generation returns a monotonically increasing counter that changes whenever
