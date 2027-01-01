@@ -1,14 +1,12 @@
-// Goatherd trace-infrastructure setup and teardown live here, in the
-// composition root, not in the engine: opening the trace store is
-// infrastructure setup, so the pipeline neither opens stores nor imports
-// internal/tracestore (yaah-jft9).
+// Goatherd trace-infrastructure setup lives here, in the composition root,
+// not in the engine: opening the trace store is infrastructure setup, so the
+// pipeline neither opens stores nor imports internal/tracestore (yaah-jft9).
+// The teardown seam lives in internal/engine (CloseGoatherdInfrastructure).
 
 package yaah
 
 import (
-	"context"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,7 +14,6 @@ import (
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
-	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/tracestore"
 )
 
@@ -71,25 +68,4 @@ func initGoatherdInfrastructure(cfg tracestore.Config, busBuffer int) (*kerneltr
 	store.WithBus(bus)
 	mgr := goatherd.NewScopeManager(store)
 	return store, bus, mgr, nil
-}
-
-// closeGoatherdInfrastructure closes the session-wide goatherd trace store
-// and its effect bus on a clean session end (plan 07, H2): the store first
-// — no more publishes reach the bus — then the bus, whose Close stops its
-// subscriber goroutines. Both are idempotent (the store's database Close
-// and the bus's closed guard), so a close that already happened — the
-// wiring's recovery-failure path closes the store it never hands over —
-// is a no-op, not a fabricated failure. Failures warn rather than
-// propagate: the clean-exit path reports its teardown failures the same
-// way the workspace sandbox destroy does, and its callers have no error
-// contract to join into.
-func closeGoatherdInfrastructure(store pipeline.TraceSink, bus *kerneltrace.EffectBus) {
-	if !pipeline.SinkIsNil(store) {
-		if err := store.Close(context.Background()); err != nil {
-			slog.Warn("goatherd trace store close failed", "err", err)
-		}
-	}
-	if bus != nil {
-		bus.Close()
-	}
 }

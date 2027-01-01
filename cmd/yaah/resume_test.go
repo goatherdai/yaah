@@ -24,7 +24,7 @@ import (
 // replay silently stop working after `yaah resume` even though the column
 // was loaded from the DB.
 func TestRestoreMessage_carriesReasoningSignature(t *testing.T) {
-	got := restoreMessage(memory.Message{
+	got := engine.RestoreMessage(memory.Message{
 		Role:               "assistant",
 		Content:            "answer",
 		ReasoningContent:   "because",
@@ -49,7 +49,7 @@ func TestRestoreMessage_carriesReasoningSignature(t *testing.T) {
 // decode the parts or a resumed session would replay the placeholders to
 // the provider instead of the media (review round 1).
 func TestRestoreMessage_decodesParts(t *testing.T) {
-	got := restoreMessage(memory.Message{
+	got := engine.RestoreMessage(memory.Message{
 		Role:    "user",
 		Content: "look [image: image/png]",
 		Parts:   `[{"type":"text","text":"look"},{"type":"image","mimeType":"image/png","data":"aGk="}]`,
@@ -64,11 +64,11 @@ func TestRestoreMessage_decodesParts(t *testing.T) {
 	// A row with empty parts (text-only, or pre-column) restores without
 	// them, and undecodable parts degrade to the text-only row rather
 	// than failing the resume.
-	plain := restoreMessage(memory.Message{Role: "user", Content: "text only"})
+	plain := engine.RestoreMessage(memory.Message{Role: "user", Content: "text only"})
 	if len(plain.Parts) != 0 {
 		t.Errorf("plain row Parts = %+v, want none", plain.Parts)
 	}
-	broken := restoreMessage(memory.Message{Role: "user", Content: "text", Parts: "[not json"})
+	broken := engine.RestoreMessage(memory.Message{Role: "user", Content: "text", Parts: "[not json"})
 	if len(broken.Parts) != 0 {
 		t.Errorf("undecodable parts leaked: %+v", broken.Parts)
 	}
@@ -79,7 +79,7 @@ func TestRestoreMessage_decodesParts(t *testing.T) {
 // content plus structured tool calls — or a resumed session teaches the model
 // to emit tool calls as text, which leaves ACP with no tool call to render.
 func TestRestoreMessage_dropsSyntheticToolCarrier(t *testing.T) {
-	got := restoreMessage(memory.Message{
+	got := engine.RestoreMessage(memory.Message{
 		Role:      "assistant",
 		Content:   `[tool:bash] {"command":"git status"}`,
 		ToolCalls: `[{"id":"call-1","type":"function","function":{"name":"bash","arguments":"{\"command\":\"git status\"}"}}]`,
@@ -100,7 +100,7 @@ func TestRestoreMessage_dropsSyntheticToolCarrier(t *testing.T) {
 // tool calls, so restore must keep it verbatim.
 func TestRestoreMessage_keepsRealToolPrefixedText(t *testing.T) {
 	const text = "[tool:question] asked"
-	got := restoreMessage(memory.Message{Role: "assistant", Content: text})
+	got := engine.RestoreMessage(memory.Message{Role: "assistant", Content: text})
 	if got.Content != text {
 		t.Errorf("content = %q, want %q", got.Content, text)
 	}
@@ -111,7 +111,7 @@ func TestRestoreMessage_keepsRealToolPrefixedText(t *testing.T) {
 // compare against the exact rendered carrier and keep this text.
 func TestRestoreMessage_keepsRealTextAlongsideToolCalls(t *testing.T) {
 	const text = `[tool:bash] I will check the state, then decide.`
-	got := restoreMessage(memory.Message{
+	got := engine.RestoreMessage(memory.Message{
 		Role:      "assistant",
 		Content:   text,
 		ToolCalls: `[{"id":"call-1","type":"function","function":{"name":"bash","arguments":"{\"command\":\"git status\"}"}}]`,

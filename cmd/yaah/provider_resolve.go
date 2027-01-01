@@ -4,33 +4,9 @@ import (
 	"log/slog"
 
 	"github.com/goatherdai/yaah/internal/agent"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/memory"
 )
-
-// applyPersonaRouting swaps the session's provider/model to the persona's
-// routing when it declares one. Caller holds s.mu. A persona without
-// routing falls back to the config default — the persona defines the
-// session's routing; a user model pick made before the switch is
-// superseded and can be re-picked after (the ACP picker re-advertises
-// post-switch state). An unusable declared provider keeps the config
-// default (already warned by PersonaRouteFor).
-func (s *agentSession) applyPersonaRouting(persona subagent.Persona) {
-	route := engine.PersonaRouteFor(s.cfg, persona)
-	prov := s.provider
-	if route.Provider != nil {
-		prov = route.Provider
-	} else if p, ok := s.cfg.Providers[route.ProviderName]; ok {
-		if dpv, usable := engine.MakeProvider(route.ProviderName, p); usable {
-			prov = dpv
-		}
-	}
-	s.provider = prov
-	s.providerName = route.ProviderName
-	s.modelName = route.ModelName
-	s.auxResolved = false
-}
 
 // applyStoredModelPick applies a resumed session's persisted model pick
 // (parity W4) over the re-derived persona route. The posture mirrors

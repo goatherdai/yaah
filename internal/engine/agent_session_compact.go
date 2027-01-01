@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 // compact_cmd.go implements the interactive :compact command and role
 // hot-reload. The :compact command delegates to agent.Loop.ForceCompact,
@@ -40,11 +40,11 @@ func estimateTokens(msgs []types.Message) int {
 	return n
 }
 
-// compactContext runs the unified compaction path via a minimal agent.Loop.
+// CompactContext runs the unified compaction path via a minimal agent.Loop.
 // It constructs a loop with the session's provider and messages, then calls
 // loop.ForceCompact() so compaction always runs (ForceCompact bypasses
 // cooldowns and threshold guards for the explicit user request).
-func (s *agentSession) compactContext() {
+func (s *AgentSession) CompactContext() {
 	s.mu.RLock()
 	ch := s.ctrlCh
 	s.mu.RUnlock()
@@ -56,7 +56,7 @@ func (s *agentSession) compactContext() {
 			default:
 			}
 		} else {
-			fmt.Fprintf(os.Stderr, "  %s\n", DimErr(text))
+			fmt.Fprintf(os.Stderr, "  %s\n", dimErr(text))
 		}
 	}
 
@@ -92,22 +92,22 @@ func (s *agentSession) compactContext() {
 	// restore on its own state so a dropped start cannot pop an unrelated
 	// overlay either.
 	if ch != nil {
-		sendCtrlMsg(ch, nil, &control.CompactionActivity{Active: true}, tuiSendTimeout)
+		SendCtrlMsg(ch, nil, &control.CompactionActivity{Active: true}, TuiSendTimeout)
 		defer func() {
 			// A finish that cannot deliver strands the gauge, so give a
 			// transiently stalled control loop a second bounded window
 			// before giving up (Robin round 2, yaah-uite). Two windows
 			// cover a stall longer than any single send's bound; a loop
 			// stalled past both is a dead UI, not a transient.
-			if !sendCtrlMsg(ch, nil, &control.CompactionActivity{Active: false}, tuiSendTimeout) {
-				sendCtrlMsg(ch, nil, &control.CompactionActivity{Active: false}, tuiSendTimeout)
+			if !SendCtrlMsg(ch, nil, &control.CompactionActivity{Active: false}, TuiSendTimeout) {
+				SendCtrlMsg(ch, nil, &control.CompactionActivity{Active: false}, TuiSendTimeout)
 			}
 		}()
 	}
 
-	compactProvider, compactModel, fallbackProvider, fallbackModel, fallbackProviderName := s.auxProviders()
+	compactProvider, compactModel, fallbackProvider, fallbackModel, fallbackProviderName := s.AuxProviders()
 
-	b := s.loopBuilder(s.provider, s.modelName, compactProvider, compactModel, fallbackProvider, fallbackModel, fallbackProviderName)
+	b := s.LoopBuilder(s.provider, s.modelName, compactProvider, compactModel, fallbackProvider, fallbackModel, fallbackProviderName)
 
 	otelEnabled := s.cfg.Observability.Otel.Enabled
 	loop := b.Build(agent.LoopBuildOptions{
@@ -198,19 +198,16 @@ func renderCompactOutcome(w io.Writer, res agent.CompactionResult) {
 	}
 }
 
-// ReloadRoles is the exported seam the ACP /roles command drives; the
-// REPL and TUI call reloadRoles directly.
-func (s *agentSession) ReloadRoles() { s.reloadRoles() }
-
-// reloadRoles hot-reloads the role registry from the session's role
-// search paths (REPL /roles and /reload-roles). Dispatch surfaces read
+// ReloadRoles hot-reloads the role registry from the session's role
+// search paths (the REPL /roles and /reload-roles commands and the ACP /roles
+// command). Dispatch surfaces read
 // the live registry, so new sub-agent dispatches pick up the changes
 // immediately — but the session's own persona does not: it was resolved
-// once at construction (engine.ResolveSessionPersonaFor) and nothing re-resolves
+// once at construction (ResolveSessionPersonaFor) and nothing re-resolves
 // it mid-session. Persona changes therefore apply to NEW sessions only;
 // the reload output reports the refreshed persona view and that rule so
 // the user can see what the next session will pick up.
-func (s *agentSession) reloadRoles() {
+func (s *AgentSession) ReloadRoles() {
 	s.mu.RLock()
 	ch := s.ctrlCh
 	s.mu.RUnlock()
@@ -222,7 +219,7 @@ func (s *agentSession) reloadRoles() {
 			default:
 			}
 		} else {
-			fmt.Fprintf(os.Stderr, "  %s\n", DimErr(text))
+			fmt.Fprintf(os.Stderr, "  %s\n", dimErr(text))
 		}
 	}
 
@@ -232,7 +229,7 @@ func (s *agentSession) reloadRoles() {
 		// contributions (see rebuildDefaultRoleRegistry): reloading from
 		// this session's paths alone would evict the rest, so /reload-roles
 		// rebuilds from the same union the other reload paths use.
-		SearchDirs: roleDirsUnion(),
+		SearchDirs: s.roleDirsOrNil(),
 	}
 	if err := subagent.ReloadDefaultRoles(opts); err != nil {
 		msg(fmt.Sprintf("role reload failed: %v", err))

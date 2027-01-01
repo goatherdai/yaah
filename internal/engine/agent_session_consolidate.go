@@ -1,11 +1,10 @@
-package yaah
+package engine
 
 import (
 	"context"
 	"log/slog"
 	"strings"
 
-	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -146,10 +145,10 @@ func dispatchConsolidation(ctx context.Context, kind string, runner func() tools
 	}()
 }
 
-// consolidateFn builds the session's Loop.ConsolidateFn. Nil when the session
+// ConsolidateFn builds the session's Loop.ConsolidateFn. Nil when the session
 // has no tool registry (there is nothing to dispatch through), which keeps the
 // nudge inert exactly like an unassigned hook.
-func (s *agentSession) consolidateFn() func(ctx context.Context, kind string) {
+func (s *AgentSession) ConsolidateFn() func(ctx context.Context, kind string) {
 	if s == nil || s.toolReg == nil {
 		return nil
 	}
@@ -161,7 +160,7 @@ func (s *agentSession) consolidateFn() func(ctx context.Context, kind string) {
 		return d.Runner
 	}
 	s.deepGateOnce.Do(func() {
-		s.deepGate = engine.NewDeepSleepGate(s.cfg.Agent.Default.ConsolidateDeepEvery)
+		s.deepGate = NewDeepSleepGate(s.cfg.Agent.Default.ConsolidateDeepEvery)
 	})
 	gate := s.deepGate
 	return func(ctx context.Context, kind string) {

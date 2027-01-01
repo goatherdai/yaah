@@ -1,25 +1,30 @@
-package yaah
-
-// workflow_launch.go is the shared driver behind the workflow command
+// agent_session_workflow.go is the session side of the workflow command
 // surfaces: the TUI's :workflow run / :workflow list and the ACP /workflow
 // commands both go through here, so resolution, the read guard, the mode
-// floor, the single-flight gate, and the run itself behave identically.
-// The run is the CLI's runWorkflowRun — one implementation of the command,
-// three surfaces (CLI, TUI, ACP).
+// floor, the single-flight refusal and the async report behave identically.
+// The run itself stays the CLI's runWorkflowRun — one implementation of the
+// command, three surfaces (CLI, TUI, ACP) — injected as WorkflowRunFunc.
+
+package engine
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/workflow/discover"
 	"github.com/goatherdai/yaah/internal/workflow/exec"
-	"github.com/spf13/cobra"
 )
+
+// WorkflowRunFunc is the composition root's half of a workflow launch.
+// LaunchWorkflow has already resolved the spec and checked it is a readable
+// file. The function claims the process-wide single-flight gate — reporting
+// its refusal synchronously when another run holds it — and then executes the
+// document on its own goroutine, reporting each committed lifecycle event
+// through progress and the final report through report.
+type WorkflowRunFunc func(resolved, workdir string, progress func(exec.ProgressEvent), report func(control.WorkflowRunReport)) error
 
 // workflowCtrlSendTimeout bounds one workflow control message's wait for
 // the surface's control channel — the same bound the TUI's inline launcher
@@ -29,7 +34,7 @@ const workflowCtrlSendTimeout = 5 * time.Second
 
 // sendWorkflowCtrl delivers one workflow control message to whatever
 // surface is currently attached, bounded like the TUI's launcher send.
-func (s *agentSession) sendWorkflowCtrl(msg control.Msg) {
+func (s *AgentSession) sendWorkflowCtrl(msg control.Msg) {
 	s.mu.RLock()
 	ch := s.ctrlCh
 	s.mu.RUnlock()
@@ -48,7 +53,7 @@ func (s *agentSession) sendWorkflowCtrl(msg control.Msg) {
 // session's working directory — the listing :workflow list and the ACP
 // /workflow list render. Discovery is the same search order the CLI and
 // the model-facing tools use (discover.List).
-func (s *agentSession) WorkflowSpecs() ([]control.WorkflowListEntry, error) {
+func (s *AgentSession) WorkflowSpecs() ([]control.WorkflowListEntry, error) {
 	specs, err := discover.List(s.workflowWorkDir())
 	if err != nil {
 		return nil, err
@@ -80,7 +85,7 @@ func (s *agentSession) WorkflowSpecs() ([]control.WorkflowListEntry, error) {
 //   - the process-wide single-flight gate: the runner exchanges
 //     run-specific retained runtime through a process-global pointer, so
 //     two overlapping runs would cross wires on proposal-lane work.
-func (s *agentSession) LaunchWorkflow(spec string) (string, error) {
+func (s *AgentSession) LaunchWorkflow(spec string) (string, error) {
 	if s.IsReadOnly() {
 		return "", errors.New("read-only session (plan mode) cannot run workflows")
 	}
@@ -96,38 +101,23 @@ func (s *agentSession) LaunchWorkflow(spec string) (string, error) {
 	} else if st.IsDir() {
 		return "", fmt.Errorf("cannot read spec: %s is a directory, not a file", resolved)
 	}
-	if !workflowRunGate.TryLock() {
-		return "", workflowRunBusy()
+	if s.workflowRun == nil {
+		return "", errors.New("workflow execution is not wired into this session")
 	}
-	go func() { // a run can take minutes; never hold the caller
-		defer workflowRunGate.Unlock()
-		var buf bytes.Buffer
-		c := &cobra.Command{Use: "workflow run"}
-		c.SetOut(&buf) // capture the CLI's own report text
-		c.SetErr(&buf)
-		err := runWorkflowRun(c, resolved, workflowRunOptions{
-			progress: func(p exec.ProgressEvent) {
-				if msg := workflowProgressMsg(p); msg != nil {
-					s.sendWorkflowCtrl(msg)
-				}
-			},
-			// The run's dispatched steps execute in the session's
-			// working directory, not the server process's: an ACP
-			// session may sit in its own workspace.
-			workdir: s.workflowWorkDir(),
-		})
-		report := buf.String()
-		if err != nil && strings.TrimSpace(report) == "" {
-			// The run failed before it could write a report; surface
-			// the error rather than an empty body under "failed".
-			report = err.Error()
-		}
-		s.sendWorkflowCtrl(&control.WorkflowRunReport{
-			Path:   resolved,
-			OK:     err == nil,
-			Report: report,
-		})
-	}()
+	// A run can take minutes: the hook takes the process-wide gate and returns
+	// its refusal synchronously, then executes on its own goroutine so the
+	// caller is never held.
+	if err := s.workflowRun(resolved, s.workflowWorkDir(),
+		func(p exec.ProgressEvent) {
+			if msg := WorkflowProgressMsg(p); msg != nil {
+				s.sendWorkflowCtrl(msg)
+			}
+		},
+		func(rep control.WorkflowRunReport) {
+			s.sendWorkflowCtrl(&rep)
+		}); err != nil {
+		return "", err
+	}
 	return resolved, nil
 }
 
@@ -135,7 +125,7 @@ func (s *agentSession) LaunchWorkflow(spec string) (string, error) {
 // resolve against: the session's own working directory, falling back to
 // the process cwd for sessions that never set one. The cwd is immutable
 // after session construction, so no lock is needed.
-func (s *agentSession) workflowWorkDir() string {
+func (s *AgentSession) workflowWorkDir() string {
 	if s.cwd != "" {
 		return s.cwd
 	}
@@ -143,4 +133,37 @@ func (s *agentSession) workflowWorkDir() string {
 		return wd
 	}
 	return ""
+}
+
+// WorkflowProgressMsg projects one exec progress fact onto the control-plane
+// vocabulary. It returns nil for the scheduler's mechanical facts —
+// settlement, fanout, loop, branch, aggregate, select, gate, and attempt
+// bookkeeping — which a progress view does not render.
+func WorkflowProgressMsg(p exec.ProgressEvent) *control.WorkflowProgress {
+	m := &control.WorkflowProgress{NodePath: p.NodePath, Attempt: p.Attempt, Reason: p.Reason}
+	switch p.Kind {
+	case exec.EventRunStarted, exec.EventRunResumed:
+		m.State = "started"
+	case exec.EventNodeReady:
+		m.State = "queued"
+	case exec.EventDispatchStarted:
+		m.State = "running"
+	case exec.EventNodeSucceeded:
+		m.State = "succeeded"
+	case exec.EventNodeFailed:
+		m.State = "failed"
+	case exec.EventNodeSkipped:
+		m.State = "skipped"
+	case exec.EventNodeCancelled:
+		m.State = "cancelled"
+	case exec.EventRunFinished:
+		m.State = "finished"
+		m.RunStatus = string(p.RunStatus)
+	case exec.EventBudgetExceeded:
+		m.State = "finished"
+		m.Reason = "budget exceeded"
+	default:
+		return nil
+	}
+	return m
 }

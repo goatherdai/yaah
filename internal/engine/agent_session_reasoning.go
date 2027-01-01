@@ -3,13 +3,13 @@
 // the provider-side knob (reasoning_effort on the OpenAI-compatible wire);
 // empty omits the field and the provider picks. Like the other session
 // axes it is a mid-session switch, effective at the next loop build.
-package yaah
+package engine
 
 import "fmt"
 
 // ReasoningEffort reports the session's reasoning-effort selection: ""
 // means the provider default (the field stays off the wire). Guarded by mu.
-func (s *agentSession) ReasoningEffort() string {
+func (s *AgentSession) ReasoningEffort() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.reasoningEffort
@@ -20,7 +20,7 @@ func (s *agentSession) ReasoningEffort() string {
 // loop build; an in-flight run keeps the effort it started with. An
 // invalid value is rejected, not clamped: callers validate against the
 // advertised options first.
-func (s *agentSession) SetReasoningEffort(effort string) error {
+func (s *AgentSession) SetReasoningEffort(effort string) error {
 	switch effort {
 	case "", "low", "medium", "high":
 	default:

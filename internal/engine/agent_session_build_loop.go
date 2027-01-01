@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"context"
@@ -7,18 +7,17 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/control"
-	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/providers"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
-// openTodoCount reports the session's non-terminal todo count for the
+// OpenTodoCount reports the session's non-terminal todo count for the
 // run-start notice (yaah-dax8). It resolves through the registry, so a
 // session without the todowrite tool (belt-refused, or a hand-built
 // session with no registry) reports zero and the loop injects nothing.
-func (s *agentSession) openTodoCount() int {
+func (s *AgentSession) OpenTodoCount() int {
 	if s.toolReg == nil {
 		return 0
 	}
@@ -34,8 +33,8 @@ func (s *agentSession) openTodoCount() int {
 // infrastructure. The caller must set a view via SetView before calling.
 // parts (multimodal prompt members) attach to the user row; nil is the
 // ordinary text-only turn.
-func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []types.ContentPart) (string, bool, error) {
-	compactProvider, compactModel, fallbackProvider, fallbackModel, fallbackProviderName := s.auxProviders()
+func (s *AgentSession) runPrompt(ctx context.Context, prompt string, parts []types.ContentPart) (string, bool, error) {
+	compactProvider, compactModel, fallbackProvider, fallbackModel, fallbackProviderName := s.AuxProviders()
 
 	s.mu.RLock()
 	prov := s.provider
@@ -50,7 +49,7 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 		v = agent.NoopView{}
 	}
 
-	b := s.loopBuilder(prov, mName, compactProvider, compactModel, fallbackProvider, fallbackModel, fallbackProviderName)
+	b := s.LoopBuilder(prov, mName, compactProvider, compactModel, fallbackProvider, fallbackModel, fallbackProviderName)
 
 	otelEnabled := s.cfg.Observability.Otel.Enabled
 	loop := b.Build(agent.LoopBuildOptions{
@@ -78,14 +77,14 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 				baseOnUsage(running)
 			}
 			s.mu.Lock()
-			s.publishLiveUsageLocked(running, types.Usage{})
+			s.PublishLiveUsageLocked(running, types.Usage{})
 			s.mu.Unlock()
 		}
 		loop.OnStreamUsage = func(pending types.Usage) {
 			running := loop.RunningUsage()
 			s.mu.Lock()
 			s.pendingStreamUsage = pending
-			s.publishLiveUsageLocked(running, pending)
+			s.PublishLiveUsageLocked(running, pending)
 			s.mu.Unlock()
 		}
 		loop.OnContextUsage = func(u types.Usage) {
@@ -107,15 +106,15 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 	case apprCall != nil:
 		loop.ApproveCallFn = apprCall
 	default:
-		if appr != nil || engine.StdinIsInteractive() {
+		if appr != nil || StdinIsInteractive() {
 			// The loop never touches the terminal (yaah-jft9): with no approval
 			// surface attached it denies. A one-shot `yaah "<prompt>"` run from a
 			// real terminal has no control-plane UI, so the composition root
 			// supplies the interactive prompt — the attached handler when there
-			// is one, else the same stdin prompt promptWorkspaceAccess uses. A
+			// is one, else the same stdin prompt PromptWorkspaceAccess uses. A
 			// headless run (piped stdin) gets no wrapper, so the loop reports
 			// that no approval surface exists instead of a refusal nobody made.
-			loop.ApproveFn = s.approveWithStdinFallback(appr)
+			loop.ApproveFn = s.ApproveWithStdinFallback(appr)
 		}
 	}
 
@@ -125,7 +124,7 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 	// leaves the hook off the dispatch context, which acpclient treats as
 	// deny — allowing an unsandboxed agent's tools stays the explicit
 	// per-agent opt-in (agents.subagent.acp_agents.<name>.auto_approve).
-	ctx = s.dispatchApproveCtx(ctx)
+	ctx = s.DispatchApproveCtx(ctx)
 
 	// Wire continuation callback for max iterations (UI modes: TUI, Web, ACP).
 	// REPL mode handles this differently (inline prompt in repl_loop.go).
@@ -140,7 +139,7 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 		surface := s.promptSurface
 		s.mu.RUnlock()
 		if surface == nil {
-			surface = ctrlSurface{ch: ctrl}
+			surface = CtrlSurface{Ch: ctrl}
 		}
 		loop.ContinueAfterMaxIter = func() bool {
 			// The effective cap — the persona-applied budget the loop
@@ -179,7 +178,7 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 	s.runningUsage = nil
 	s.pendingStreamUsage = types.Usage{}
 	s.flushUsage()
-	s.publishUsageLocked()
+	s.PublishUsageLocked()
 	s.mu.Unlock()
 
 	if ctrl != nil {
@@ -213,17 +212,17 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 	}
 
 	streamed := false
-	if tv, ok := v.(*terminalView); ok {
-		streamed = tv.streamed
+	if sv, ok := v.(interface{ Streamed() bool }); ok {
+		streamed = sv.Streamed()
 	}
 
 	return response, streamed, err
 }
 
-// loopBuilder constructs a LoopBuilder populated with the session's shared
+// LoopBuilder constructs a LoopBuilder populated with the session's shared
 // infrastructure. Prompt and compaction call sites use this to avoid
 // duplicating the ~20-field option construction.
-func (s *agentSession) loopBuilder(
+func (s *AgentSession) LoopBuilder(
 	prov agent.Provider,
 	modelName string,
 	compactProvider agent.Provider,
@@ -273,8 +272,8 @@ func (s *agentSession) loopBuilder(
 			usageBeforeRun.CachedPromptTokens+running.CachedPromptTokens,
 			reasoningBeforeRun+running.ReasoningTokens(),
 			s.subUsage.PromptTokens, s.subUsage.CompletionTokens,
-			engine.SumInclusivePromptTokens(usageBeforeRun, running),
-			engine.PersistedInclusivePromptTokens(s.subUsage), s.subUsage.CachedPromptTokens)
+			SumInclusivePromptTokens(usageBeforeRun, running),
+			PersistedInclusivePromptTokens(s.subUsage), s.subUsage.CachedPromptTokens)
 		s.mu.Unlock()
 	}
 	// OnSubUsage attributes sub-agent usage to the session's subUsage
@@ -290,7 +289,7 @@ func (s *agentSession) loopBuilder(
 			s.totalUsage.PromptTokens, s.totalUsage.CompletionTokens,
 			s.totalUsage.CachedPromptTokens, s.totalUsage.ReasoningTokens(),
 			s.subUsage.PromptTokens, s.subUsage.CompletionTokens,
-			engine.PersistedInclusivePromptTokens(s.totalUsage), engine.PersistedInclusivePromptTokens(s.subUsage),
+			PersistedInclusivePromptTokens(s.totalUsage), PersistedInclusivePromptTokens(s.subUsage),
 			s.subUsage.CachedPromptTokens)
 		s.mu.Unlock()
 	}
@@ -302,7 +301,7 @@ func (s *agentSession) loopBuilder(
 	// live sandbox is the single source of truth, the same predicate
 	// the sub-agent wiring keys off, so the session loop and the
 	// sub-agent loops can never disagree about host spilling.
-	spillDir := toolSpillDir()
+	spillDir := ToolSpillDir()
 	if s.sessionSandbox != nil {
 		spillDir = ""
 	}
@@ -353,7 +352,7 @@ func (s *agentSession) loopBuilder(
 	// resolve to today's limits unchanged. Resolved from the persona
 	// sampled above, not a fresh read, so budget and tools describe the
 	// same persona.
-	loopBudget := engine.ResolveOrchestratorBudget(s.cfg, persona)
+	loopBudget := ResolveOrchestratorBudget(s.cfg, persona)
 
 	return &agent.LoopBuilder{
 		OnUsage:    onUsage,
@@ -364,14 +363,14 @@ func (s *agentSession) loopBuilder(
 		Temperature:                persona.Temperature,
 		TopP:                       persona.TopP,
 		ReasoningEffort:            s.ReasoningEffort(),
-		ConsolidateFn:              s.consolidateFn(),
+		ConsolidateFn:              s.ConsolidateFn(),
 		Provider:                   prov,
-		Breaker:                    providerBreaker(),
+		Breaker:                    ProviderBreaker(),
 		Registry:                   s.toolReg,
-		ToolsLevel:                 engine.ToolsLevel(readOnly),
-		PersonaTools:               engine.NormalizeToolNames(persona.Tools),
-		Permissions:                engine.MergePermissions(s.globalPermissionRules(), persona.Permissions),
-		SavedAllow:                 engine.SavedAllowConsult(s.db, s.cwd),
+		ToolsLevel:                 ToolsLevel(readOnly),
+		PersonaTools:               NormalizeToolNames(persona.Tools),
+		Permissions:                MergePermissions(s.GlobalPermissionRules(), persona.Permissions),
+		SavedAllow:                 SavedAllowConsult(s.db, s.cwd),
 		Model:                      modelName,
 		SystemPrompt:               s.modeDirective(persona),
 		Messages:                   msgs,
@@ -390,11 +389,11 @@ func (s *agentSession) loopBuilder(
 		CompactModel:               compactModel,
 		FallbackProvider:           fallbackProvider,
 		FallbackModel:              fallbackModel,
-		MCPApproval:                engine.ResolveMCPApproval(s.cfg),
+		MCPApproval:                ResolveMCPApproval(s.cfg),
 		MCPToolNames:               s.mcpToolNames,
 		SubAgentMaxConcurrency:     s.cfg.Agent.SubAgent.MaxConcurrency,
 		SubAgentStuckChildTimeout:  time.Duration(s.cfg.Agent.SubAgent.StuckChildTimeout) * time.Second,
-		SubAgentStuckChildTimeouts: engine.BuildStuckChildTimeouts(s.cfg.Agent.SubAgent),
+		SubAgentStuckChildTimeouts: BuildStuckChildTimeouts(s.cfg.Agent.SubAgent),
 		Cfg: agent.AgentConfig{
 			ProviderName:             s.ProviderName(),
 			FallbackProviderName:     fallbackProviderName,
@@ -432,7 +431,7 @@ func (s *agentSession) loopBuilder(
 			// through the tool (yaah-dax8): no store (a belt-refused or
 			// one-shot session without the tool) means no hook and no
 			// notice.
-			OpenTodos: s.openTodoCount,
+			OpenTodos: s.OpenTodoCount,
 		},
 	}
 }

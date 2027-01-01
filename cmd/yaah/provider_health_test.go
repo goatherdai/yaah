@@ -5,14 +5,15 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/providerhealth"
 )
 
 func TestProviderBreakerSharedPerYaahHome(t *testing.T) {
 	homeA := t.TempDir()
 	t.Setenv("YAAH_HOME", homeA)
-	a := providerBreaker()
-	if again := providerBreaker(); again != a {
+	a := engine.ProviderBreaker()
+	if again := engine.ProviderBreaker(); again != a {
 		t.Fatal("same YAAH_HOME returned different breaker registries")
 	}
 
@@ -27,7 +28,7 @@ func TestProviderBreakerSharedPerYaahHome(t *testing.T) {
 
 	homeB := t.TempDir()
 	t.Setenv("YAAH_HOME", homeB)
-	b := providerBreaker()
+	b := engine.ProviderBreaker()
 	if b == a {
 		t.Fatal("different YAAH_HOME values share one breaker registry")
 	}

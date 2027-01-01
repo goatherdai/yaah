@@ -300,7 +300,7 @@ func buildContainment(cfg *config.Config, opts SessionOptions, ws *workspaceStag
 		// outside the workspace stays refused, and an isolated session disables host
 		// spilling outright (build_loop.go), so this path only exists in the
 		// local substrate branch above.
-		ws.pathValidator.AddReadAllowRoot(toolSpillDir())
+		ws.pathValidator.AddReadAllowRoot(engine.ToolSpillDir())
 		// The local substrate's paths gate this registry directly. Exactly
 		// one substrate: the isolated backend instead hands the registry
 		// its workspace at the SetWorkspace gate, after every tool is
@@ -1625,7 +1625,7 @@ func wireDispatchPosture(st *loopInfraStage, cfg *config.Config, opts SessionOpt
 	// at a host file is unreadable through their sandboxed read tool,
 	// so the loop falls back to the bare truncation marker instead.
 	if ws.sessionSandbox == nil {
-		posture.spillDir = toolSpillDir()
+		posture.spillDir = engine.ToolSpillDir()
 	} else {
 		posture.workspace = ws.sessionSandbox.Workspace()
 	}
@@ -1736,7 +1736,7 @@ func buildDelegateTool(st *loopInfraStage, cfg *config.Config, lc *sessionConfig
 	st.taskTool = runner.NewDelegateTool(runner.DelegateToolOpts{
 		Provider:         lc.provider,
 		ProviderName:     lc.providerName,
-		Breaker:          providerBreaker(),
+		Breaker:          engine.ProviderBreaker(),
 		SystemPrompt:     engine.BuildSubAgentBasePrompt(ws.cwd, tr.db),
 		ModelName:        lc.modelName,
 		DB:               tr.db,

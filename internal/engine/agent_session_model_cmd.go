@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"fmt"
@@ -7,11 +7,11 @@ import (
 
 // modelStatusLine renders /model with no argument: the session's current
 // routing.
-func (s *agentSession) modelStatusLine() string {
+func (s *AgentSession) modelStatusLine() string {
 	return fmt.Sprintf("session model: %s/%s", s.ProviderName(), s.ModelName())
 }
 
-// switchModel handles REPL /model (parity with the TUI's :model picker and
+// SwitchModel handles REPL /model (parity with the TUI's :model picker and
 // ACP session/set_config_option): an empty argument reports the current
 // routing; otherwise the session switches. "provider/model" re-points both
 // axes, a bare model name keeps the current provider. A provider the config
@@ -20,7 +20,7 @@ func (s *agentSession) modelStatusLine() string {
 // reply reports that instead of confirming a switch that did not happen.
 // Like every other axis switch, the new routing is effective at the NEXT
 // run; an in-flight turn keeps the model it started with.
-func (s *agentSession) switchModel(arg string) (string, bool) {
+func (s *AgentSession) SwitchModel(arg string) (string, bool) {
 	arg = strings.TrimSpace(arg)
 	if arg == "" {
 		return s.modelStatusLine() + " — usage: /model [provider/]model", true
@@ -48,13 +48,13 @@ func (s *agentSession) switchModel(arg string) (string, bool) {
 	return fmt.Sprintf("session model switched: %s/%s — effective on the next run", provider, model), true
 }
 
-// modelCommand handles REPL /model: no argument reports the current
+// ModelCommand handles REPL /model: no argument reports the current
 // provider/model; a routing validates and SWITCHES this session. Refusals
 // and confirmations both go through the same status sink the other axis
 // commands use.
-func (s *agentSession) modelCommand(arg string) {
+func (s *AgentSession) ModelCommand(arg string) {
 	msg := s.personaMsg()
-	reply, ok := s.switchModel(arg)
+	reply, ok := s.SwitchModel(arg)
 	if !ok {
 		msg("model: " + reply)
 		return

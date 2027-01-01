@@ -91,7 +91,7 @@ func runOneShotWith(cmd *cobra.Command, prompt string, opts SessionOptions) erro
 	if err != nil {
 		return err
 	}
-	defer sess.close()
+	defer sess.Close()
 	// A one-shot run in cooked mode sees Ctrl+C as a real SIGINT: without this
 	// funnel the process dies where it stands, the deferred close never runs,
 	// and the session row keeps ended_at = 0 (yaah-cqxg).

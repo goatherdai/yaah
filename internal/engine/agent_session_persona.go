@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 import (
 	"fmt"
@@ -7,7 +7,6 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/agent/subagent"
-	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/prompts"
 )
 
@@ -18,7 +17,7 @@ import (
 // session field. The ACP server reports it on session/new and
 // session/load so a client can show which persona the session actually
 // is.
-func (s *agentSession) PersonaName() string {
+func (s *AgentSession) PersonaName() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.persona.Name
@@ -29,17 +28,17 @@ func (s *agentSession) PersonaName() string {
 // (yaah-21uk.10): views show "session persona: plan" in-band instead of
 // the session's identity being invisible. Build is the silent majority
 // — announcing it would add a line to every plain session — and a zero
-// persona (hand-built sessions) is no persona at all. dispatchEvent
+// persona (hand-built sessions) is no persona at all. DispatchEvent
 // buffers for views that cannot take writes between runs (REPL, ACP),
 // so the notice there rides the first run's drain.
-func (s *agentSession) announcePersona() {
+func (s *AgentSession) announcePersona() {
 	s.mu.RLock()
 	name, readOnly := s.persona.Name, s.readOnly
 	s.mu.RUnlock()
 	if name == "" || name == subagent.BuildPersonaName {
 		return
 	}
-	s.dispatchEvent(&agent.AgentChangedEvent{Persona: name, ReadOnly: readOnly})
+	s.DispatchEvent(&agent.AgentChangedEvent{Persona: name, ReadOnly: readOnly})
 }
 
 // SetPersona switches the session's orchestrator persona mid-session
@@ -59,12 +58,12 @@ func (s *agentSession) announcePersona() {
 // is published in-band after the lock is released. Unlike the
 // session-start announcement — build is the silent majority there — a
 // switch TO build is announced: the event itself is the change.
-func (s *agentSession) SetPersona(name string) error {
+func (s *AgentSession) SetPersona(name string) error {
 	trimmed := strings.TrimSpace(name)
 	persona, ok := subagent.ResolvePersona(trimmed)
 	if !ok {
 		return fmt.Errorf("%q is not a primary-capable persona (%s) — available: %s",
-			trimmed, subagent.PersonaMissReason(trimmed), strings.Join(engine.PersonaNames(), ", "))
+			trimmed, subagent.PersonaMissReason(trimmed), strings.Join(PersonaNames(), ", "))
 	}
 	s.mu.Lock()
 	// A switch to the persona the session already runs is not a switch:
@@ -123,19 +122,19 @@ func (s *agentSession) SetPersona(name string) error {
 	// The new persona's tools list applies at the next loop build; if it
 	// drops MCP tools, say so now rather than letting the model discover
 	// the absence the next time it tries to call one.
-	engine.WarnPersonaMCPOmissions(persona.Name, persona.Tools, mcpNames)
+	WarnPersonaMCPOmissions(persona.Name, persona.Tools, mcpNames)
 	// Announce the switch in-band, after the lock is released. The notice
 	// carries the regime sentence the next run's directive enforces, so the
 	// switch is observable from inside the conversation rather than only
 	// from the next prompt's directive. The mode axis is untouched by an
 	// agent switch: ReadOnly reports the session's current mode, not the
-	// persona's. dispatchEvent buffers it for views that cannot take
+	// persona's. DispatchEvent buffers it for views that cannot take
 	// writes between runs (REPL, ACP).
 	readOnly := s.IsReadOnly()
-	s.dispatchEvent(&agent.AgentChangedEvent{
+	s.DispatchEvent(&agent.AgentChangedEvent{
 		Persona:  persona.Name,
 		ReadOnly: readOnly,
-		Detail:   engine.RegimeSentence(engine.ToolsLevel(readOnly), s.ApprovalMode()),
+		Detail:   RegimeSentence(ToolsLevel(readOnly), s.ApprovalMode()),
 	})
 	return nil
 }
@@ -147,23 +146,23 @@ func (s *agentSession) SetPersona(name string) error {
 // the previous persona's note in place would describe a tool set the session
 // no longer runs, and a switch INTO a narrowed persona would advertise no
 // narrowing at all. Construction and the rebuilt path both render main as
-// base + engine.PersonaBeltNote + the retained guidance suffix, so the rewrite cuts
+// base + PersonaBeltNote + the retained guidance suffix, so the rewrite cuts
 // the guidance, cuts the note now seated before it, and re-seats the
 // addressed persona's note (yaah-21uk.17).
-func (s *agentSession) rebindBeltNote(main string, p subagent.Persona) string {
+func (s *AgentSession) rebindBeltNote(main string, p subagent.Persona) string {
 	base := main
 	if trimmed, ok := strings.CutSuffix(base, s.promptGuidance); ok {
 		base = trimmed
 	}
-	if prev := engine.PersonaBeltNote(s.persona); prev != "" {
+	if prev := PersonaBeltNote(s.persona); prev != "" {
 		base = strings.TrimSuffix(base, prev)
 	}
-	return base + engine.PersonaBeltNote(p) + s.promptGuidance
+	return base + PersonaBeltNote(p) + s.promptGuidance
 }
 
 // rebuildPromptsLocked re-renders the system and main prompts with the
 // given persona bound in (under `system: replace`, the persona body
-// rebinds as the identity layer — see engine.BuildMarkedPrompt), from the
+// rebinds as the identity layer — see BuildMarkedPrompt), from the
 // layers captured at construction. Returns the rebuilt prompts, the
 // identity anchor for the rebuilt bytes, and whether the caller should
 // adopt them. Caller holds s.mu.
@@ -180,7 +179,7 @@ func (s *agentSession) rebindBeltNote(main string, p subagent.Persona) string {
 // promptChanged reports whether the caller should adopt the new bytes
 // and anchor; a session that never captured layers (hand-built tests)
 // cannot rebuild at all.
-func (s *agentSession) rebuildPromptsLocked(p subagent.Persona) (system, main string, end int, promptChanged bool) {
+func (s *AgentSession) rebuildPromptsLocked(p subagent.Persona) (system, main string, end int, promptChanged bool) {
 	if s.promptLayers.Identity == "" {
 		return s.systemPrompt, s.rebindBeltNote(s.mainPrompt, p), s.identityEnd, false
 	}
@@ -195,7 +194,7 @@ func (s *agentSession) rebuildPromptsLocked(p subagent.Persona) (system, main st
 	// instructions and memory alongside the persona. The recorded
 	// prompt stands in that case, and the switch lands everywhere else
 	// (budget, tools, gate).
-	if cur, _ := engine.BuildMarkedPrompt(s.promptLayers, s.opts.ResumeSessionID, s.promptMemory, s.persona); cur != s.systemPrompt {
+	if cur, _ := BuildMarkedPrompt(s.promptLayers, s.opts.ResumeSessionID, s.promptMemory, s.persona); cur != s.systemPrompt {
 		// A resumed session cannot re-derive its prompt from the retained
 		// layers (its memory snapshot/env/machine describe today, not the
 		// session's own bytes). But a switch to a replace persona must not
@@ -205,18 +204,18 @@ func (s *agentSession) rebuildPromptsLocked(p subagent.Persona) (system, main st
 	}
 	// The anchor travels with the rebuild: under replace the persona
 	// body IS the identity, so the construction-time identityEnd does
-	// not necessarily point past the rebuilt identity. engine.BuildMarkedPrompt
+	// not necessarily point past the rebuilt identity. BuildMarkedPrompt
 	// returns the exact anchor for the rebuilt bytes — the caller adopts
 	// it so directive injection stays after the identity whatever the
 	// switch did to it (a non-replace rebuild returns the same anchor as
 	// construction).
-	system, end = engine.BuildMarkedPrompt(s.promptLayers, s.opts.ResumeSessionID, s.promptMemory, p)
+	system, end = BuildMarkedPrompt(s.promptLayers, s.opts.ResumeSessionID, s.promptMemory, p)
 	// Re-apply the construction-time tool-guidance suffix: the fresh
-	// base is bare engine.BuildMainPrompt output, but the session's live prompt
+	// base is bare BuildMainPrompt output, but the session's live prompt
 	// carries the guidance blocks appendToolGuidance added — without
 	// this, a switch would silently drop the delegate/retained/belt/
 	// isolated/one-shot guidance from every subsequent loop.
-	main = engine.BuildMainPrompt(s.cfg, s.opts, system, end) + engine.PersonaBeltNote(p) + s.promptGuidance
+	main = BuildMainPrompt(s.cfg, s.opts, system, end) + PersonaBeltNote(p) + s.promptGuidance
 	return system, main, end, true
 }
 
@@ -238,7 +237,7 @@ func (s *agentSession) rebuildPromptsLocked(p subagent.Persona) (system, main st
 // identity mid-block. The caller then lands budget, tools, gate, and
 // routing as usual while the identity remains the stored one.
 // Caller holds s.mu.
-func (s *agentSession) spliceIdentityLocked(p subagent.Persona) (system, main string, end int, promptChanged bool) {
+func (s *AgentSession) spliceIdentityLocked(p subagent.Persona) (system, main string, end int, promptChanged bool) {
 	sep := "\n\n"
 	newIdentity, newBodyLayer := "", ""
 	if p.SystemReplace {
@@ -256,7 +255,7 @@ func (s *agentSession) spliceIdentityLocked(p subagent.Persona) (system, main st
 	if !s.persona.SystemReplace {
 		oldStart = strings.Index(s.systemPrompt, strings.TrimSpace(prompts.IdentityPrompt))
 	}
-	old := engine.IdentityAnchorFor(s.systemPrompt, s.persona)
+	old := IdentityAnchorFor(s.systemPrompt, s.persona)
 	if old < 0 || oldStart != 0 {
 		return s.systemPrompt, s.rebindBeltNote(s.mainPrompt, p), s.identityEnd, false
 	}
@@ -283,6 +282,6 @@ func (s *agentSession) spliceIdentityLocked(p subagent.Persona) (system, main st
 		system = newIdentity + tail
 	}
 	end = len(newIdentity)
-	main = engine.BuildMainPrompt(s.cfg, s.opts, system, end) + engine.PersonaBeltNote(p) + s.promptGuidance
+	main = BuildMainPrompt(s.cfg, s.opts, system, end) + PersonaBeltNote(p) + s.promptGuidance
 	return system, main, end, true
 }

@@ -9,6 +9,7 @@ import (
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/tracestore"
 )
@@ -222,12 +223,12 @@ func TestCloseGoatherdInfrastructureIdempotent(t *testing.T) {
 		t.Fatalf("init infrastructure: %v", err)
 	}
 
-	closeGoatherdInfrastructure(store, bus)
+	engine.CloseGoatherdInfrastructure(store, bus)
 
 	// The second close must be a silent no-op, not a close that warns:
 	// capture the log for it and require silence.
 	warnings := captureSlogWarnings(t)
-	closeGoatherdInfrastructure(store, bus)
+	engine.CloseGoatherdInfrastructure(store, bus)
 	if got := warnings(); got != "" {
 		t.Errorf("the second close warned instead of a silent no-op: %s", got)
 	}

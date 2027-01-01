@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 // persona_cmd.go implements the persona-selection UX shared by the
 // interactive surfaces (yaah-21uk.10/.12): the REPL /agents and /agent
@@ -24,7 +24,7 @@ import (
 // personaListLines renders the /agents listing: one line per
 // primary-capable persona (name + description), the current session's
 // persona marked.
-func (s *agentSession) personaListLines() []string {
+func (s *AgentSession) personaListLines() []string {
 	current := s.PersonaName()
 	lines := []string{"agent personas — /agent <name> switches this session (next run):"}
 	for _, p := range subagent.Personas() {
@@ -39,11 +39,11 @@ func (s *agentSession) personaListLines() []string {
 
 // personaStatusLine renders /agent with no argument: the current
 // session's persona.
-func (s *agentSession) personaStatusLine() string {
+func (s *AgentSession) personaStatusLine() string {
 	return "session persona: " + s.PersonaName()
 }
 
-// switchPersona validates name as a primary-capable persona and switches
+// SwitchPersona validates name as a primary-capable persona and switches
 // the CURRENT session to it (yaah-21uk.12): SetPersona lands the body,
 // budget, tool narrowing and read-only gate at the next loop build. The
 // returned string is the reply every surface shows: on ok=false it is
@@ -51,7 +51,7 @@ func (s *agentSession) personaStatusLine() string {
 // when the switch takes effect. An empty name reports status instead of
 // switching. Unlike the Start announcement, a switch TO build is
 // announced — the event is the change.
-func (s *agentSession) switchPersona(name string) (string, bool) {
+func (s *AgentSession) SwitchPersona(name string) (string, bool) {
 	trimmed := strings.TrimSpace(name)
 	if trimmed == "" {
 		return s.personaStatusLine(), true
@@ -65,7 +65,7 @@ func (s *agentSession) switchPersona(name string) (string, bool) {
 // personaMsg builds the status sink the persona commands report
 // through: the session control channel when one is wired, stderr
 // otherwise — the same path reloadRoles uses.
-func (s *agentSession) personaMsg() func(string) {
+func (s *AgentSession) personaMsg() func(string) {
 	s.mu.RLock()
 	ch := s.ctrlCh
 	s.mu.RUnlock()
@@ -76,27 +76,27 @@ func (s *agentSession) personaMsg() func(string) {
 			default:
 			}
 		} else {
-			fmt.Fprintf(os.Stderr, "  %s\n", DimErr(text))
+			fmt.Fprintf(os.Stderr, "  %s\n", dimErr(text))
 		}
 	}
 }
 
-// showAgents handles REPL /agents: the persona listing, one status line
+// ShowAgents handles REPL /agents: the persona listing, one status line
 // per entry.
-func (s *agentSession) showAgents() {
+func (s *AgentSession) ShowAgents() {
 	msg := s.personaMsg()
 	for _, line := range s.personaListLines() {
 		msg(line)
 	}
 }
 
-// agentCommand handles REPL /agent: no argument reports the current
+// AgentCommand handles REPL /agent: no argument reports the current
 // persona; a name validates and SWITCHES the current session
 // (yaah-21uk.12). Refusals and confirmations both go through the same
 // status sink.
-func (s *agentSession) agentCommand(arg string) {
+func (s *AgentSession) AgentCommand(arg string) {
 	msg := s.personaMsg()
-	reply, ok := s.switchPersona(arg)
+	reply, ok := s.SwitchPersona(arg)
 	if !ok {
 		msg("agent: " + reply)
 		return

@@ -134,14 +134,14 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 		return nil, nil, fmt.Errorf("workflow: trace store unavailable: %w", terr)
 	}
 	closeInfra := func() {
-		closeGoatherdInfrastructure(traceStore, traceBus)
+		engine.CloseGoatherdInfrastructure(traceStore, traceBus)
 	}
 
 	run, rerr := runner.NewStandaloneTaskRunner(runner.StandaloneOpts{
 		Cfg:                   cfg,
 		Provider:              provider,
 		ProviderName:          providerName,
-		Breaker:               providerBreaker(),
+		Breaker:               engine.ProviderBreaker(),
 		ModelName:             modelName,
 		SystemPrompt:          engine.BuildSubAgentBasePrompt(ws.cwd, db),
 		DB:                    db,
@@ -150,7 +150,7 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 		SubAgentModel:         subModel,
 		SubContextWindow:      contextWindow,
 		PathValidator:         standalonePathValidator(ws),
-		ToolSpillDir:          toolSpillDir(),
+		ToolSpillDir:          engine.ToolSpillDir(),
 		ResolveProviderByName: engine.ResolveProviderByName,
 		ResolveTaskRunner:     buildACPTaskRunnerResolver(cfg),
 		TraceStore:            traceStore,

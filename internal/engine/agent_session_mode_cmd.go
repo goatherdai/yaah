@@ -1,23 +1,22 @@
-package yaah
+package engine
 
 import (
 	"fmt"
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/agent"
-	"github.com/goatherdai/yaah/internal/engine"
 )
 
 // modeStatusLine renders /mode with no argument: the current session's
 // mode axis.
-func (s *agentSession) modeStatusLine() string {
+func (s *AgentSession) modeStatusLine() string {
 	if s.IsReadOnly() {
 		return "session mode: read-only"
 	}
 	return "session mode: full"
 }
 
-// switchMode validates arg against the mode axis vocabulary and switches
+// SwitchMode validates arg against the mode axis vocabulary and switches
 // the CURRENT session's mode (the interactive follow-up to ACP
 // session/set_mode): "read-only" (plan) withholds the mutating tool set,
 // "full" (build) restores it. The plan/build words are accepted because
@@ -33,7 +32,7 @@ func (s *agentSession) modeStatusLine() string {
 // Like the ACP surface, the mode choice is NOT persisted: a resume
 // re-derives the axis from agents.default.mode (the sessions.mode column
 // is vestigial), so a mid-session switch lives only in this process.
-func (s *agentSession) switchMode(arg string) (string, bool) {
+func (s *AgentSession) SwitchMode(arg string) (string, bool) {
 	trimmed := strings.TrimSpace(strings.ToLower(arg))
 	if trimmed == "" {
 		return s.modeStatusLine(), true
@@ -53,31 +52,31 @@ func (s *agentSession) switchMode(arg string) (string, bool) {
 	s.SetReadOnly(readOnly)
 	// Announce in-band after the switch, with the regime sentence the next
 	// run's directive enforces — identical to what a persona-switch notice
-	// carries. dispatchEvent buffers it for views that cannot take writes
+	// carries. DispatchEvent buffers it for views that cannot take writes
 	// between runs (REPL, ACP).
-	s.dispatchEvent(&agent.ModeChangedEvent{
+	s.DispatchEvent(&agent.ModeChangedEvent{
 		ReadOnly: readOnly,
-		Detail:   engine.RegimeSentence(engine.ToolsLevel(readOnly), s.ApprovalMode()),
+		Detail:   RegimeSentence(ToolsLevel(readOnly), s.ApprovalMode()),
 	})
 	return fmt.Sprintf("session mode switched: %s — the new tool gate takes effect on the next run", s.modeWord()), true
 }
 
 // modeWord renders the mode axis's posture in user-facing words (the ACP
 // mode vocabulary is the surface, not the reply).
-func (s *agentSession) modeWord() string {
+func (s *AgentSession) modeWord() string {
 	if s.IsReadOnly() {
 		return "read-only"
 	}
 	return "full"
 }
 
-// modeCommand handles REPL /mode: no argument reports the current mode
+// ModeCommand handles REPL /mode: no argument reports the current mode
 // axis; a word validates and SWITCHES the current session. Refusals and
 // confirmations both go through the same status sink the agent commands
 // use.
-func (s *agentSession) modeCommand(arg string) {
+func (s *AgentSession) ModeCommand(arg string) {
 	msg := s.personaMsg()
-	reply, ok := s.switchMode(arg)
+	reply, ok := s.SwitchMode(arg)
 	if !ok {
 		msg("mode: " + reply)
 		return

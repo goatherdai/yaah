@@ -1,4 +1,4 @@
-package yaah
+package engine
 
 // permission_reload.go gives the global permission ruleset the same
 // hot-reload guarantee roles already have (W6's RoleWatcher): an edit to
@@ -29,11 +29,11 @@ package yaah
 
 import "github.com/goatherdai/yaah/internal/permissions"
 
-// globalPermissionRules returns the global ruleset this run's loop
+// GlobalPermissionRules returns the global ruleset this run's loop
 // should evaluate. A wired session consults the reload cache; a
 // hand-built test session (no cache) keeps today's behavior exactly —
 // the frozen construction-time value.
-func (s *agentSession) globalPermissionRules() permissions.Rules {
+func (s *AgentSession) GlobalPermissionRules() permissions.Rules {
 	if s.permRules == nil {
 		return s.cfg.Agent.Default.Permissions
 	}

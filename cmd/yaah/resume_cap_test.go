@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/memory"
 )
 
@@ -22,7 +23,7 @@ func TestRestoreMessagesCapsAssistantRows(t *testing.T) {
 		{Role: "assistant", Content: huge, Idx: 2},
 	}
 
-	got := restoreMessages(rows)
+	got := engine.RestoreMessages(rows)
 	if len(got) != 3 {
 		t.Fatalf("restored %d messages; want 3", len(got))
 	}

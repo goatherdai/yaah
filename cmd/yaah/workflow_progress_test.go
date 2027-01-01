@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/workflow/exec"
 )
@@ -82,7 +83,7 @@ func TestInstallControlBridgesWorkflowRun(t *testing.T) {
 	wt := &WorkflowRunTool{}
 	reg.Register(wt)
 	sess := &agentSession{toolReg: reg}
-	installControlBridges(sess, ctrlSurface{ch: ch})
+	installControlBridges(sess, engine.CtrlSurface{Ch: ch})
 
 	if wt.progress == nil {
 		t.Fatal("workflow_run progress bridge missing")

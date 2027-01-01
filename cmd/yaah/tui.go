@@ -257,7 +257,7 @@ func runTUI(initialSpec string) error {
 	if err != nil {
 		return fmt.Errorf("session: %w", err)
 	}
-	defer sess.close()
+	defer sess.Close()
 	// A termination signal never reaches the deferred close — the process dies
 	// where it stands, leaving the session row open. The funnel closes the
 	// session first, then exits. Installed before the TUI takes the terminal:
@@ -270,7 +270,7 @@ func runTUI(initialSpec string) error {
 
 	// The theme must resolve before the App is built: buildUI captures the
 	// colours at construction, so it cannot be applied afterwards.
-	th, err := resolveTUITheme(sess.cfg)
+	th, err := resolveTUITheme(sess.Cfg())
 	if err != nil {
 		// Load and FromName already prefix their errors with the theme source
 		// ("theme: read <path>", "theme <path>: <key> ..."), so wrapping again
@@ -285,14 +285,14 @@ func runTUI(initialSpec string) error {
 	// both halves (wireZoomPersistence), so a caller cannot install the seed
 	// without the sink and silently forget every change, and deleting the wiring
 	// deletes testable code rather than two untested statements.
-	wireZoomPersistence(app, sess.cfg)
+	wireZoomPersistence(app, sess.Cfg())
 
 	// The top zoom level paints a tool result's FULL output, so the TUI needs
 	// the directory those spool files land in: it validates every reported spill
 	// path against it before reading (internal/tui/spool.go). Same single source
 	// the loop spills into — a different root here would refuse every read, and
 	// level 4 would silently paint the truncated bodies.
-	app.SetSpillRoot(toolSpillDir())
+	app.SetSpillRoot(engine.ToolSpillDir())
 
 	// A resumed session carries its transcript in the agent, not in the
 	// TUI's live event stream. Seed the conversation pane from
@@ -311,7 +311,7 @@ func runTUI(initialSpec string) error {
 	// session cwds (ACP) are never applied with os.Chdir, so the process
 	// cwd can differ. CanonicalStored spells it the way the session store
 	// and `yaah sessions` filters do.
-	app.SetCwd(cwdpath.CanonicalStored(sess.cwd))
+	app.SetCwd(cwdpath.CanonicalStored(sess.Cwd()))
 
 	infos := sess.MCPInfos()
 	mcpServers := make([]mcpinfo.Server, 0, len(infos))
@@ -323,7 +323,7 @@ func runTUI(initialSpec string) error {
 	}
 	app.SetMCPServers(mcpServers)
 
-	cfg := sess.cfg
+	cfg := sess.Cfg()
 	subModel := cfg.Agent.SubAgent.Model
 	if subModel == "" {
 		subModel = cfg.Agent.Default.Model
@@ -374,7 +374,7 @@ func runTUI(initialSpec string) error {
 	// info-pane mode badge re-derives from the persona.
 	app.SetAgentPicker(engine.PersonaNames(), engine.PersonaDescriptions())
 	app.Hooks.OnAgentSelect = func(name string) {
-		reply, _ := sess.switchPersona(name)
+		reply, _ := sess.SwitchPersona(name)
 		app.SetMode(sess.Mode())
 		// A routing persona re-points the session's provider/model
 		// (parity W1): the header must show the model the next run uses.
@@ -387,14 +387,14 @@ func runTUI(initialSpec string) error {
 	// session/set_mode. The word is already validated vocabulary; the reply
 	// is the confirmation and the info-pane badge re-derives.
 	app.Hooks.OnModeSelect = func(word string) {
-		reply, _ := sess.switchMode(word)
+		reply, _ := sess.SwitchMode(word)
 		app.SetMode(sess.Mode())
 		app.SetEphemeral(reply)
 	}
 	// :roles (REPL /roles parity): the reload reports through the control
 	// channel, which the control loop renders as ephemeral status.
 	app.Hooks.OnRolesReload = func() {
-		go sess.reloadRoles()
+		go sess.ReloadRoles()
 	}
 	// :login / :logout (REPL /login,/logout parity). Both run in a
 	// goroutine — the device flow waits on the user's browser for up to
@@ -407,9 +407,9 @@ func runTUI(initialSpec string) error {
 		go func() {
 			// The device flow reports its own progress and success (the
 			// "visit URL, enter code" line included) through oauthStatus.
-			providerName, err := resolveOAuthProvider(sess.cfg, name)
+			providerName, err := resolveOAuthProvider(sess.Cfg(), name)
 			if err == nil {
-				err = loginOAuth(sess.cfg, providerName, oauthStatus)
+				err = loginOAuth(sess.Cfg(), providerName, oauthStatus)
 			}
 			if err != nil {
 				oauthStatus("login: " + err.Error())
@@ -418,9 +418,9 @@ func runTUI(initialSpec string) error {
 	}
 	app.Hooks.OnLogout = func(name string) {
 		go func() {
-			providerName, err := resolveOAuthProvider(sess.cfg, name)
+			providerName, err := resolveOAuthProvider(sess.Cfg(), name)
 			if err == nil {
-				err = logoutOAuth(sess.cfg, providerName, oauthStatus)
+				err = logoutOAuth(sess.Cfg(), providerName, oauthStatus)
 			}
 			if err != nil {
 				oauthStatus("logout: " + err.Error())
@@ -503,7 +503,7 @@ func runTUI(initialSpec string) error {
 
 	// One shared bridge for questions and approvals (internal/control): the
 	// TUI's only job is to be the transport.
-	installControlBridges(sess, ctrlSurface{ch: controlCh})
+	installControlBridges(sess, engine.CtrlSurface{Ch: controlCh})
 
 	// Resume durable watches only now that the view, control channel and
 	// wake policy are installed; a missed wake must render, not run unheard.

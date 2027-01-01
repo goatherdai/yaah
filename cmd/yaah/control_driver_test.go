@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/tools"
 )
@@ -45,7 +46,7 @@ func TestSendCtrlMsg(t *testing.T) {
 // old approval send had, instead of parking the turn behind the bridge's
 // surface-agnostic bound.
 func TestCtrlSurfaceFailsFastWhenStalled(t *testing.T) {
-	surface := ctrlSurface{ch: make(chan control.Msg), wait: 10 * time.Millisecond}
+	surface := engine.CtrlSurface{Ch: make(chan control.Msg), Wait: 10 * time.Millisecond}
 	start := time.Now()
 	if _, ok := surface.Send(&control.Status{Text: "hi"}); ok {
 		t.Fatal("Send = true, want false when the tview loop is not draining")
@@ -58,13 +59,13 @@ func TestCtrlSurfaceFailsFastWhenStalled(t *testing.T) {
 // TestCtrlSurfaceNeverEnds pins the TUI transport: its channel is drained for
 // the life of the process, so the surface reports no teardown channel.
 func TestCtrlSurfaceNeverEnds(t *testing.T) {
-	surface := ctrlSurface{ch: make(chan control.Msg, 1)}
+	surface := engine.CtrlSurface{Ch: make(chan control.Msg, 1)}
 	gone, ok := surface.Send(&control.Status{Text: "hi"})
 	if !ok {
-		t.Error("ctrlSurface.Send = false, want delivery")
+		t.Error("CtrlSurface.Send = false, want delivery")
 	}
 	if gone != nil {
-		t.Error("ctrlSurface.Send must report no teardown channel — the TUI channel never closes")
+		t.Error("CtrlSurface.Send must report no teardown channel — the TUI channel never closes")
 	}
 }
 
@@ -74,7 +75,7 @@ func TestCtrlSurfaceNeverEnds(t *testing.T) {
 func TestInstallControlBridgesTUIPrompt(t *testing.T) {
 	ch := make(chan control.Msg, 4)
 	sess := &agentSession{}
-	installControlBridges(sess, ctrlSurface{ch: ch})
+	installControlBridges(sess, engine.CtrlSurface{Ch: ch})
 	if sess.approveCallFn == nil {
 		t.Fatal("installer did not wire the call-id-aware approval bridge")
 	}
@@ -249,7 +250,7 @@ func TestInstallControlBridgesQuestion(t *testing.T) {
 	question := &tools.QuestionTool{}
 	sess.toolReg.Register(question)
 
-	installControlBridges(sess, ctrlSurface{ch: ch})
+	installControlBridges(sess, engine.CtrlSurface{Ch: ch})
 
 	answers := make(chan []string, 1)
 	go func() {
@@ -284,7 +285,7 @@ func TestInstallControlBridgesQuestion(t *testing.T) {
 // and nothing panics.
 func TestInstallControlBridgesWithoutQuestionTool(t *testing.T) {
 	sess := &agentSession{}
-	installControlBridges(sess, ctrlSurface{ch: make(chan control.Msg, 1)})
+	installControlBridges(sess, engine.CtrlSurface{Ch: make(chan control.Msg, 1)})
 	if sess.approveCallFn == nil {
 		t.Fatal("approval bridge missing for a session without a question tool")
 	}

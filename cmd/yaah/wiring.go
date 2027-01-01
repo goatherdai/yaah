@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -47,15 +46,6 @@ var defaultWorkspaceDenyPatterns = []string{
 // startup instead of hanging it. Generous: a first-run image pull and a
 // large working tree both happen inside this window.
 const workspaceSandboxStartTimeout = 15 * time.Minute
-
-// toolSpillDir is the single source for the tool-result spill directory.
-// Both the parent loop (build_loop.go) and every sub-agent loop inherit
-// it so oversized tool results land in one place. Sub-agents receive it
-// via DelegateToolOpts.ToolSpillDir — internal/agent never reads config
-// paths directly (finding C4).
-func toolSpillDir() string {
-	return filepath.Join(config.HomeDir(), "truncated")
-}
 
 // rolefileDirsMu guards the accumulated rolefile search directories.
 // rebuildDefaultRoleRegistry appends a session's dirs and rebuilds the
@@ -322,7 +312,7 @@ func newAgentSessionWithOptions(opts SessionOptions, skipMCP, skipOtel bool) (*a
 	if ws.sessionSandbox != nil {
 		defer func() {
 			if !ws.teardownHandled {
-				destroyCtx, cancelDestroy := context.WithTimeout(context.Background(), workspaceSandboxDestroyTimeout)
+				destroyCtx, cancelDestroy := context.WithTimeout(context.Background(), engine.WorkspaceSandboxDestroyTimeout)
 				defer cancelDestroy()
 				if derr := ws.sessionSandbox.Destroy(destroyCtx); derr != nil {
 					slog.Warn("workspace sandbox teardown after failed session start", "err", derr)
