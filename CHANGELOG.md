@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.295.12](https://github.com/goatherdai/yaah/compare/v0.295.11...v0.295.12) (2027-01-01)
+
+
+### Code Refactoring
+
+* extract the session event buffer into engine.EventBuffer (yaah-q5ve phase 1) ([#1181](https://github.com/goatherdai/yaah/issues/1181)) ([5ea4f4c](https://github.com/goatherdai/yaah/commit/5ea4f4cd6bd84c0e8ad325d76679767f94c5c0a5))
+
 ## [0.295.11](https://github.com/goatherdai/yaah/compare/v0.295.10...v0.295.11) (2027-01-01)
 
 
