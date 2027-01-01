@@ -1,7 +1,8 @@
 // Package engine holds the provider and model resolution the composition
 // root shares with the rest of the harness: which provider a config
 // selects, how a persona routes, and which clients the config's provider
-// entries build. It targets the engine layer of the dependency matrix —
+// entries build; plus the session's pending-event buffer (EventBuffer). It
+// targets the engine layer of the dependency matrix —
 // stdlib plus internal/* only, never cmd/yaah — a row the parity matrix
 // does not hold yet.
 package engine

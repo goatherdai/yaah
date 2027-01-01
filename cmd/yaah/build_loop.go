@@ -40,12 +40,12 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 	s.mu.RLock()
 	prov := s.provider
 	mName := s.modelName
-	v := s.view
 	ctrl := s.ctrlCh
 	appr := s.approveFn
 	apprCall := s.approveCallFn
 	s.mu.RUnlock()
 
+	v := s.events.View()
 	if v == nil {
 		v = agent.NoopView{}
 	}
