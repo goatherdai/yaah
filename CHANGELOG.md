@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.295.7](https://github.com/goatherdai/yaah/compare/v0.295.6...v0.295.7) (2027-01-01)
+
+
+### Code Refactoring
+
+* providers no longer imports config for model discovery (yaah-k08m) ([#1171](https://github.com/goatherdai/yaah/issues/1171)) ([89204c9](https://github.com/goatherdai/yaah/commit/89204c91f64b49f9138342f434645644af03211f))
+* the pipeline no longer opens the trace store (yaah-jft9) ([#1169](https://github.com/goatherdai/yaah/issues/1169)) ([1393231](https://github.com/goatherdai/yaah/commit/1393231d5bad5071ca4021f4e8e1247f8db43c8c))
+
 ## [0.295.6](https://github.com/goatherdai/yaah/compare/v0.295.5...v0.295.6) (2026-12-30)
 
 
