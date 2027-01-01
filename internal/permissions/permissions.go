@@ -4,6 +4,13 @@
 // globs except for bash allow_prefix, which delegates to the leaf commandgate
 // package's strict literal-command matcher.
 //
+// The rule vocabulary itself — Effect, Rule, Rules and their YAML decoding —
+// lives in the dependency-free leaf internal/permissionrules, so the config
+// loader can store a loaded ruleset without importing this package. This
+// package re-exports those types as aliases and owns the policy built on
+// them: Match, Stricter, AskRules, GlobMatch, ResourceFor and the sub-agent
+// inheritance ceiling.
+//
 // It has no dependency on the rolefile parser, config loader, agent loop, or
 // tool surface, so those layers can all share one rule vocabulary without
 // dragging the dependency graph along.
@@ -26,37 +33,39 @@ package permissions
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"regexp"
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/commandgate"
-	"gopkg.in/yaml.v3"
+	"github.com/goatherdai/yaah/internal/permissionrules"
 )
 
-// Effect is what a matching rule does to a tool call.
-type Effect string
+// Effect, Rule and Rules alias the vocabulary types in the dependency-free
+// leaf internal/permissionrules: the loaded config stores a Rules value, and
+// the alias makes it the same type the policy functions below take, so every
+// existing permissions.Rule / permissions.Rules reference keeps compiling
+// unchanged.
+type (
+	Effect = permissionrules.Effect
+	Rule   = permissionrules.Rule
+	Rules  = permissionrules.Rules
+)
 
+// The effect vocabulary, re-exported from internal/permissionrules so every
+// bare Allow / AllowPrefix / Deny / Ask inside this package and every
+// permissions.Allow at a call site keeps compiling. What each value means is
+// documented on the leaf's constants.
 const (
-	// Allow lets the call proceed (still subject to the mode-axis floor:
-	// a withheld tool is never re-enabled, and a dangerous call's global
-	// approval posture still applies).
-	Allow Effect = "allow"
-	// AllowPrefix is a bash-only resource effect that compiles to Allow when
-	// commandgate.MatchAllowPrefixLine accepts the complete call. Unlike Allow,
-	// its resource is a literal shell-word prefix, not a raw-string glob.
-	AllowPrefix Effect = "allow_prefix"
-	// Deny strips the call before dispatch; the user cannot approve past it.
-	Deny Effect = "deny"
-	// Ask routes the call through the approval pipeline: the surface's
-	// approve bridge prompts, and a refusal becomes a synthesized denial.
-	Ask Effect = "ask"
+	Allow       = permissionrules.Allow
+	AllowPrefix = permissionrules.AllowPrefix
+	Deny        = permissionrules.Deny
+	Ask         = permissionrules.Ask
 )
 
 // Stricter returns the more restrictive of two effects, ordered
 // Deny > Ask > Allow. The empty effect means "no constraint" and ranks as
 // Allow, so Stricter("", Ask) is Ask and Stricter("", "") is Allow. AllowPrefix
-// also ranks as Allow; Rules.Match normalizes a successful prefix match to
+// also ranks as Allow; Match normalizes a successful prefix match to
 // Allow before authorization combines effects.
 //
 // It is the combinator behind the single authorization evaluator: a call's
@@ -77,31 +86,15 @@ func Stricter(a, b Effect) Effect {
 	}
 }
 
-// Rule is one permission rule: an effect applied to calls of one tool whose
-// resource matches a glob, or a literal command prefix for bash AllowPrefix.
-// An empty Resource matches every invocation of the tool for ordinary effects
-// (tool-name-only); AllowPrefix rejects an empty resource at parse time.
-type Rule struct {
-	Tool     string `json:"tool"`
-	Resource string `json:"resource,omitempty"`
-	Effect   Effect `json:"effect"`
-}
-
-// Rules is an ordered rule list, evaluated last-match-wins. The order is
-// the YAML source order within one document; composition (global config
-// rules then persona rules) appends so the later — persona — rules win on
-// overlap, the opencode semantics the plan pins.
-type Rules []Rule
-
 // Match returns the effect of the last rule matching this call. A matching
 // allow_prefix rule returns Allow, never AllowPrefix, so callers see only the
 // ordinary authorization vocabulary. The second return is false when no rule
 // matches, which is not a verdict: the caller falls through to the configured
 // approval posture.
-func (r Rules) Match(tool, resource string) (Effect, bool) {
+func Match(rules Rules, tool, resource string) (Effect, bool) {
 	var hit Effect
 	found := false
-	for _, rule := range r {
+	for _, rule := range rules {
 		if rule.Tool != tool {
 			continue
 		}
@@ -218,118 +211,6 @@ func globRegexp(pattern string) (*regexp.Regexp, error) {
 	}
 	b.WriteString("$")
 	return regexp.Compile(b.String())
-}
-
-// UnmarshalYAML decodes the permission map preserving source order.
-//
-// Each key is a tool name; its value is either a bare allow/deny/ask effect
-// (every call of that tool) or a mapping of resource → effect. Resources are
-// globs except for bash allow_prefix literal prefixes. A plain Go map would
-// lose the order the last-match-wins rule depends on, so the node tree is
-// walked directly.
-func (r *Rules) UnmarshalYAML(value *yaml.Node) error {
-	if value.Kind != yaml.MappingNode {
-		return fmt.Errorf("permissions must be a mapping of tool names, got %v", value.Tag)
-	}
-	var out Rules
-	for i := 0; i+1 < len(value.Content); i += 2 {
-		key, val := value.Content[i], value.Content[i+1]
-		if key.Kind != yaml.ScalarNode {
-			return fmt.Errorf("permissions keys must be tool names, got %v", key.Tag)
-		}
-		switch val.Kind {
-		case yaml.ScalarNode:
-			effect, err := parseEffect(val.Value)
-			if err != nil {
-				return fmt.Errorf("permissions.%s: %w", key.Value, err)
-			}
-			if err := validateRuleScope(key.Value, "", effect); err != nil {
-				return fmt.Errorf("permissions.%s: %w", key.Value, err)
-			}
-			out = append(out, Rule{Tool: key.Value, Effect: effect})
-		case yaml.MappingNode:
-			for j := 0; j+1 < len(val.Content); j += 2 {
-				res, effNode := val.Content[j], val.Content[j+1]
-				if res.Kind != yaml.ScalarNode || effNode.Kind != yaml.ScalarNode {
-					return fmt.Errorf("permissions.%s: entries must be resource: effect pairs", key.Value)
-				}
-				effect, err := parseEffect(effNode.Value)
-				if err != nil {
-					return fmt.Errorf("permissions.%s.%s: %w", key.Value, res.Value, err)
-				}
-				if err := validateRuleScope(key.Value, res.Value, effect); err != nil {
-					return fmt.Errorf("permissions.%s.%s: %w", key.Value, res.Value, err)
-				}
-				out = append(out, Rule{Tool: key.Value, Resource: res.Value, Effect: effect})
-			}
-		default:
-			return fmt.Errorf("permissions.%s: expected an effect or a resource map, got %v", key.Value, val.Tag)
-		}
-	}
-	*r = out
-	return nil
-}
-
-// MarshalYAML renders rules back into the map form the parser reads, so a
-// role-file rewrite emits the compact shape rather than a rule array.
-// Lossless for parsed input: source order is preserved.
-func (r Rules) MarshalYAML() (any, error) {
-	out := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-	// Group consecutive same-tool rules to reconstruct the per-tool maps;
-	// grouping by first occurrence keeps source order stable.
-	order := make([]string, 0, len(r))
-	byTool := make(map[string][]Rule, len(r))
-	for _, rule := range r {
-		if _, seen := byTool[rule.Tool]; !seen {
-			order = append(order, rule.Tool)
-		}
-		byTool[rule.Tool] = append(byTool[rule.Tool], rule)
-	}
-	for _, tool := range order {
-		rules := byTool[tool]
-		key := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: tool}
-		if len(rules) == 1 && rules[0].Resource == "" {
-			out.Content = append(out.Content, key,
-				&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: string(rules[0].Effect)})
-			continue
-		}
-		val := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-		for _, rule := range rules {
-			val.Content = append(val.Content,
-				&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: rule.Resource},
-				&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: string(rule.Effect)})
-		}
-		out.Content = append(out.Content, key, val)
-	}
-	return out, nil
-}
-
-// validateRuleScope rejects an allow_prefix rule whose shape could never
-// match safely. Ordinary effects keep their existing tool and resource scope.
-func validateRuleScope(tool, resource string, effect Effect) error {
-	if effect != AllowPrefix {
-		return nil
-	}
-	if tool != "bash" {
-		return fmt.Errorf("allow_prefix is supported only for bash, not %s", tool)
-	}
-	if resource == "" {
-		return fmt.Errorf("allow_prefix requires a non-empty command prefix")
-	}
-	return nil
-}
-
-// parseEffect validates the effect vocabulary. An unknown value is an
-// error, not a fallback: defaulting a typo to allow would widen what the
-// file meant to narrow, and defaulting it to deny would silently break
-// every rule after a rename. The failure is loud at load.
-func parseEffect(v string) (Effect, error) {
-	switch Effect(v) {
-	case Allow, AllowPrefix, Deny, Ask:
-		return Effect(v), nil
-	default:
-		return "", fmt.Errorf("unknown effect %q (want allow, allow_prefix, deny, or ask)", v)
-	}
 }
 
 // shellTools take a command string as their permission resource.

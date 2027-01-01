@@ -14,13 +14,14 @@ import (
 // so a brand-new config dependency would pass until somebody wrote a rule
 // for it. This test states the opposite: the internal packages config may
 // import, explicitly. Matching is by exact import path, so a subpackage such
-// as internal/permissions/sub counts as a new dependency and is rejected.
+// as internal/yaahhome/sub counts as a new dependency and is rejected.
 // Anything else fails.
 // This allow-list is config's primary guard; import_boundary_test.go's two
 // older deny-list rules stay for reasoning; update all for new allowances.
-// That is also what lets the remaining permissions exception be removed
-// deliberately later: when yaah-mfl0 lands, its entry leaves the map, and
-// the unused-entry check below keeps the list honest until then.
+// The map names every internal package config's non-test files import today,
+// and the unused-entry check below keeps it honest: an edge that disappears
+// must leave the map, as permissions did when the rule vocabulary moved to
+// the leaf internal/permissionrules (yaah-mfl0).
 // The glob covers only internal/config's top-level files, matching the
 // existing boundary test's assumption; a config subpackage needs its own guard.
 // The memory, observability and providers matrix rows live in layer_matrix_test.go.
@@ -30,9 +31,9 @@ import (
 func TestConfigInternalImportsAllowlisted(t *testing.T) {
 	const prefix = "github.com/goatherdai/yaah/internal/"
 	allowed := map[string]bool{
-		"github.com/goatherdai/yaah/internal/atomicfile":  true,
-		"github.com/goatherdai/yaah/internal/permissions": true, // temporary: the loaded config stores permissions.Rules; see yaah-mfl0
-		"github.com/goatherdai/yaah/internal/yaahhome":    true,
+		"github.com/goatherdai/yaah/internal/atomicfile":      true,
+		"github.com/goatherdai/yaah/internal/permissionrules": true,
+		"github.com/goatherdai/yaah/internal/yaahhome":        true,
 	}
 
 	files, err := filepath.Glob("../../internal/config/*.go")

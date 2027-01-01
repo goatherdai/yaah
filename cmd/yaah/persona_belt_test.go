@@ -368,10 +368,10 @@ func TestMergePermissions(t *testing.T) {
 		t.Fatalf("merged %d rules, want 2", len(merged))
 	}
 	// The persona's later rule wins on the overlap.
-	if effect, ok := merged.Match("edit", "notes.md"); !ok || effect != permissions.Allow {
+	if effect, ok := permissions.Match(merged, "edit", "notes.md"); !ok || effect != permissions.Allow {
 		t.Errorf("persona rule must win on overlap: got (%v, %v)", effect, ok)
 	}
-	if effect, ok := merged.Match("edit", "main.go"); !ok || effect != permissions.Deny {
+	if effect, ok := permissions.Match(merged, "edit", "main.go"); !ok || effect != permissions.Deny {
 		t.Errorf("global rule still governs non-overlap: got (%v, %v)", effect, ok)
 	}
 

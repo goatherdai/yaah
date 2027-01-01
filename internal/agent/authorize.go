@@ -37,7 +37,7 @@ func (l *Loop) Authorize(name, args string) pipeline.Decision {
 	// fact even when a posture is what actually decided — provenance must not
 	// claim a rule the user did not write.
 	d.Resource = l.resourceFor(name, args)
-	if effect, matched := l.Config.Permissions.Match(name, d.Resource); matched {
+	if effect, matched := permissions.Match(l.Config.Permissions, name, d.Resource); matched {
 		d.RuleMatched, d.RuleEffect = true, effect
 	}
 

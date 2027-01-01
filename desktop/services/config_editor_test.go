@@ -13,6 +13,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/permissions"
 	"gopkg.in/yaml.v3"
 )
 
@@ -1869,13 +1870,13 @@ func TestConfigEditorPermissionsRoundtrip(t *testing.T) {
 			t.Fatalf("LoadFromBytes written: %v", err)
 		}
 		rules := cfg.Agent.Default.Permissions
-		if effect, ok := rules.Match("edit", "notes.md"); !ok || effect != "allow" {
+		if effect, ok := permissions.Match(rules, "edit", "notes.md"); !ok || effect != "allow" {
 			t.Errorf("edit notes.md = %v/%v, want allow (rule order must be preserved)", effect, ok)
 		}
-		if effect, ok := rules.Match("edit", "main.go"); !ok || effect != "deny" {
+		if effect, ok := permissions.Match(rules, "edit", "main.go"); !ok || effect != "deny" {
 			t.Errorf("edit main.go = %v/%v, want deny", effect, ok)
 		}
-		if effect, ok := rules.Match("bash", "git push origin"); !ok || effect != "deny" {
+		if effect, ok := permissions.Match(rules, "bash", "git push origin"); !ok || effect != "deny" {
 			t.Errorf("bash git push = %v/%v, want deny", effect, ok)
 		}
 	})
@@ -2006,10 +2007,10 @@ agents:
 		t.Fatalf("LoadFromBytes written: %v", err)
 	}
 	rules := cfg.Agent.Default.Permissions
-	if effect, ok := rules.Match("bash", "git status --short"); !ok || effect != "allow" {
+	if effect, ok := permissions.Match(rules, "bash", "git status --short"); !ok || effect != "allow" {
 		t.Errorf("bash git status --short = %v/%v, want allow", effect, ok)
 	}
-	if effect, ok := rules.Match("bash", "git status --short && shutdown"); ok {
+	if effect, ok := permissions.Match(rules, "bash", "git status --short && shutdown"); ok {
 		t.Errorf("bash chained command matched %v, want no allow_prefix match", effect)
 	}
 }
