@@ -169,17 +169,11 @@ func TestEnqueueUIEventDirect_WaiterAbortsAtShutdown(t *testing.T) {
 	// The waiter must abort without running the event and release its
 	// waiter token so the bounded pool is not leaked.
 	deadline := time.Now().Add(2 * time.Second)
-	for {
-		select {
-		case <-ui.fallbackWaiters:
-		default:
-			if time.Now().After(deadline) {
-				t.Fatal("waiter token never released after shutdown")
-			}
-			time.Sleep(5 * time.Millisecond)
-			continue
+	for len(ui.fallbackWaiters) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("waiter token never released after shutdown")
 		}
-		break
+		time.Sleep(5 * time.Millisecond)
 	}
 	select {
 	case <-ran:
