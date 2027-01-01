@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.295.11](https://github.com/goatherdai/yaah/compare/v0.295.10...v0.295.11) (2027-01-01)
+
+
+### Code Refactoring
+
+* extract provider/model resolution into internal/engine (yaah-q5ve phase 0) ([#1179](https://github.com/goatherdai/yaah/issues/1179)) ([de7736d](https://github.com/goatherdai/yaah/commit/de7736df24d6f81d0aeeca2146bf39a862023f8b))
+
 ## [0.295.10](https://github.com/goatherdai/yaah/compare/v0.295.9...v0.295.10) (2027-01-01)
 
 
