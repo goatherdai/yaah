@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.295.15](https://github.com/goatherdai/yaah/compare/v0.295.14...v0.295.15) (2027-01-01)
+
+
+### Documentation
+
+* **parity:** document engine as the unenforced application-service root (yaah-pb08) ([#1187](https://github.com/goatherdai/yaah/issues/1187)) ([9f7fc4f](https://github.com/goatherdai/yaah/commit/9f7fc4f048e72284ea5d4130316052f36372438f))
+
 ## [0.295.14](https://github.com/goatherdai/yaah/compare/v0.295.13...v0.295.14) (2027-01-01)
 
 
