@@ -14,9 +14,9 @@ import (
 	"github.com/goatherdai/goatherd-runtime/sandbox/confinement"
 	"github.com/goatherdai/goatherd-runtime/sandbox/containment"
 	"github.com/goatherdai/goatherd-runtime/sandbox/landlock"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/jail"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/tools/substrate"
 )

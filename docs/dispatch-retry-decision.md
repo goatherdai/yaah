@@ -99,5 +99,5 @@ envelope gains `attempts`, `retried`, and attempt IDs.
 
 - Adopt: dispatch-boundary retry for preflight/report lanes + `agents.subagent.retry`.
 - Adopt: per-attempt `yaah.subagent.dispatch_attempt.v1` evidence + envelope `attempts`/`retried`.
-- Coordinate: failure taxonomy with `internal/agent/errorclassify`.
+- Coordinate: failure taxonomy with `internal/errorclassify`.
 - Defer: auto-retry of sealed proposals and `fallback`/`recover` policy after v1 evidence.

@@ -13,9 +13,9 @@ import (
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
-	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/janitor"
 	"github.com/goatherdai/yaah/internal/memory"
+	"github.com/goatherdai/yaah/internal/recovery"
 	"github.com/goatherdai/yaah/internal/residue"
 	"github.com/goatherdai/yaah/internal/sessions"
 	"github.com/goatherdai/yaah/internal/tracestore"

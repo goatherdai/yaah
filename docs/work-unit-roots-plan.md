@@ -144,7 +144,7 @@ This is what makes multi-work-unit recovery and Phase 2 cheap.
 
 ### M4 — Nested cleanup, recovery, janitor
 
-**Files:** `internal/agent/recovery/recovery.go:295-437`, `internal/janitor/{janitor.go:166-301,collector.go:114-287}`, `cmd/yaah/goatherd.go:203-253`.
+**Files:** `internal/recovery/recovery.go:295-437`, `internal/janitor/{janitor.go:166-301,collector.go:114-287}`, `cmd/yaah/goatherd.go:203-253`.
 
 - Rewrite `WorktreeOwnedBy` to resolve the common dir with `git -C <repo> rev-parse --path-format=absolute --git-common-dir` and compare via `os.SameFile` against the child's `gitdir:` parent, instead of `<repoPath>/.git`.
 - In `scanWorktreePaths`, derive each fork's repo from the work-unit inventory by matching `RootWorktree` ancestry, not the session's single `trustedRepo`.

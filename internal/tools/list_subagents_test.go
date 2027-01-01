@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // TestListSubAgentsShowsBudget pins the §4.7 rendering: the orchestrator

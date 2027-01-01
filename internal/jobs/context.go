@@ -118,7 +118,7 @@ type subAgentStartKey struct{}
 // body (the retained runtime or the shared lane) to the event publishers.
 // The zero value means no world was resolved, which every surface renders as
 // nothing. It is a plain struct so events can carry it without importing
-// internal/agent/subagent.
+// internal/subagent.
 type SubAgentWorld struct {
 	// Resolved is the world kind: "worktree", "container", or "shared".
 	Resolved string

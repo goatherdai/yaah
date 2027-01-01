@@ -22,18 +22,15 @@ yaah/
 │   ├── acp/                    # ACP JSON-RPC server
 │   ├── acpclient/              # ACP client for external agents (TaskRunner backend)
 │   ├── agent/                  # agent loop and its subpackages
-│   │   ├── budget/             # iteration/turn budget resolution
 │   │   ├── context/            # pure context helpers (tokens, prune, truncation)
-│   │   ├── errorclassify/      # provider error classification
 │   │   ├── events/             # typed events + hooks
 │   │   ├── llm/                # provider client: streaming, retry, fallback
 │   │   ├── pipeline/           # middleware pipeline
-│   │   ├── recovery/           # crash recovery for orphaned scopes
 │   │   ├── runner/             # sub-agent dispatch wiring
-│   │   ├── subagent/           # role definitions and registry
 │   │   └── supervision/        # advisory rules and destructive guard
 │   ├── atomicfile/             # atomic file replace, with a Windows replace-retry
 │   ├── banner/                 # startup/status banner rendering
+│   ├── budget/                 # iteration/turn budget resolution
 │   ├── conflictapi/            # neutral conflict evidence shared by tools and the engine
 │   ├── compactiontext/         # strings-only compaction wording + body renderer
 │   ├── commandgate/            # shared Bash AST command assessment + allow-prefix matching
@@ -47,6 +44,7 @@ yaah/
 │   ├── embedding/              # embedding-model clients (HTTP + GGUF) moved out of memory (yaah-1100)
 │   ├── engine/                 # provider/model resolution, session defaults, and the session's pending-event buffer (moved from cmd/yaah)
 │   ├── envelopecheck/          # result-envelope/doc parity gate shared by tools + dispatch
+│   ├── errorclassify/          # provider error classification
 │   ├── instructions/           # AGENTS.md/CLAUDE.md discovery
 │   ├── jail/                   # per-platform containment selection
 │   ├── janitor/                # dispatch-residue classifier + reclaimer: trace lifecycle + registry + filesystem
@@ -68,6 +66,7 @@ yaah/
 │   ├── providerhealth/         # per-credential circuit breaker + persisted cooldowns
 │   ├── providers/              # OpenAI-compatible + Anthropic clients
 │   ├── pubsub/                 # typed event broker
+│   ├── recovery/               # crash recovery for orphaned scopes
 │   ├── repl/                   # REPL history and slash commands
 │   ├── reportpage/             # byte-window paging for retained dispatch reports
 │   ├── residue/                # per-repo janitor residue ledger (deleted-session worktree provenance)
@@ -78,6 +77,7 @@ yaah/
 │   ├── sessions/               # engine-level session registry
 │   ├── skills/                 # SKILL.md discovery/parsing
 │   ├── spinner/                # terminal spinner primitives
+│   ├── subagent/               # role definitions and registry
 │   ├── supervisionapi/         # neutral supervision errors and Firing shared by agent and tools
 │   ├── termcolor/              # single ANSI-colour decision for CLI output (NO_COLOR, TTY, force flags)
 │   ├── textclip/               # single owner of UTF-8-safe bounded string cuts

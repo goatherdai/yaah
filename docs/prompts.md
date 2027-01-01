@@ -180,7 +180,7 @@ Loop{
 ```
 
 Role guidance is the markdown body of each role definition
-(`internal/agent/subagent/role.go` → `RoleGuidance`, loaded from the embedded
+(`internal/subagent/role.go` → `RoleGuidance`, loaded from the embedded
 `internal/prompts/roles/*.md` and any `.agents/roles/*.md`). The built-in
 roles and their personas:
 

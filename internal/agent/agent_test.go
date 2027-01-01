@@ -13,8 +13,8 @@ import (
 	"time"
 
 	agentctx "github.com/goatherdai/yaah/internal/agent/context"
-	"github.com/goatherdai/yaah/internal/agent/errorclassify"
 	"github.com/goatherdai/yaah/internal/agent/llm"
+	"github.com/goatherdai/yaah/internal/errorclassify"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/providers"
 	"github.com/goatherdai/yaah/internal/tools"

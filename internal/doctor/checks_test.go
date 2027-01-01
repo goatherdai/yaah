@@ -16,9 +16,9 @@ import (
 
 	goatherdgit "github.com/goatherdai/goatherd-runtime/sandbox/git"
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
-	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/recovery"
 )
 
 // TestCheckPipeline_MatchesSourceOfTruth pins the doctor's pipeline

@@ -12,7 +12,7 @@ import (
 	goatherdsandbox "github.com/goatherdai/goatherd-runtime/sandbox"
 	goatherdgit "github.com/goatherdai/goatherd-runtime/sandbox/git"
 
-	"github.com/goatherdai/yaah/internal/agent/recovery"
+	"github.com/goatherdai/yaah/internal/recovery"
 )
 
 // mustGitRepo builds a committed repository — worktrees and captures both

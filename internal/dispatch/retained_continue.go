@@ -3,7 +3,7 @@ package dispatch
 import (
 	"fmt"
 
-	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // reportContinuationPrompt is the wrap-up ask for a continue_from dispatch

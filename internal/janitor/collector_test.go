@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/recovery"
 )
 
 // Collector tests: the reclamation mode's safety contract. Every test

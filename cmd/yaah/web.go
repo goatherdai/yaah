@@ -22,12 +22,12 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/agent"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/cwdpath"
 	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/sessions"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/spf13/cobra"
 )
 

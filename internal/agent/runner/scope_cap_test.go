@@ -9,8 +9,8 @@ import (
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	"github.com/goatherdai/goatherd-runtime"
-	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/jobs"
+	"github.com/goatherdai/yaah/internal/recovery"
 )
 
 // scopeCapFixture builds a real ScopeManager over a temp SQLite trace

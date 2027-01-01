@@ -16,10 +16,10 @@ import (
 // snippet window. Every other production file must delegate to textclip.
 func TestRuneBoundaryCutsLiveHere(t *testing.T) {
 	allowed := map[string]string{
-		"internal/textclip/textclip.go":       "the owner",
-		"internal/agent/subagent/role_def.go": "byte-slice frontmatter window",
-		"internal/tools/result.go":            "raw output byte buffer",
-		"internal/tools/find.go":              "byte-slice search snippet",
+		"internal/textclip/textclip.go": "the owner",
+		"internal/subagent/role_def.go": "byte-slice frontmatter window",
+		"internal/tools/result.go":      "raw output byte buffer",
+		"internal/tools/find.go":        "byte-slice search snippet",
 	}
 	skipDirs := map[string]bool{
 		".git": true, ".yaah": true, ".beads": true, ".dolt": true,

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // ledgerPath is the in-repo parity ledger. The external gap report is a

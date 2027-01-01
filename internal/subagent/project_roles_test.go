@@ -17,7 +17,7 @@ import (
 // fails here instead of at dispatch time.
 func TestProjectRoleLaneInvariants(t *testing.T) {
 	reg := NewRoleRegistry()
-	if err := reg.LoadDir(filepath.Join("..", "..", "..", ".agents", "roles")); err != nil {
+	if err := reg.LoadDir(filepath.Join("..", "..", ".agents", "roles")); err != nil {
 		t.Fatalf("LoadDir(.agents/roles): %v", err)
 	}
 

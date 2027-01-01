@@ -11,7 +11,7 @@ import (
 
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
-	"github.com/goatherdai/yaah/internal/agent/recovery"
+	"github.com/goatherdai/yaah/internal/recovery"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
 )
 

@@ -29,7 +29,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/subagent"
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 )

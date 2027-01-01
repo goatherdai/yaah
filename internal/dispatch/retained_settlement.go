@@ -9,8 +9,8 @@ import (
 	goatherd "github.com/goatherdai/goatherd-runtime"
 	goatherdsandbox "github.com/goatherdai/goatherd-runtime/sandbox"
 	goatherdgit "github.com/goatherdai/goatherd-runtime/sandbox/git"
-	"github.com/goatherdai/yaah/internal/agent/recovery"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/recovery"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // settleRetainedProposalWithStrategy settles one proposal once. Three-way is

@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	goatherdgit "github.com/goatherdai/goatherd-runtime/sandbox/git"
-	"github.com/goatherdai/yaah/internal/agent/recovery"
+	"github.com/goatherdai/yaah/internal/recovery"
 )
 
 // worktreeOnDisk reports whether a worktree directory still exists.

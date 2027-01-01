@@ -12,7 +12,7 @@ import (
 
 // schemaMaxIterations is the hard ceiling on sub-agent iterations: the most
 // the delegate tool schema accepts per call. It mirrors
-// agent/budget.SchemaMaxIterations so validation can reject a configured
+// budget.SchemaMaxIterations so validation can reject a configured
 // floor the schema could never satisfy. Config keeps its own copy because a
 // leaf must not import the agent namespace for one number;
 // TestSchemaMaxIterationsMatchesBudget pins the two together, so a change on

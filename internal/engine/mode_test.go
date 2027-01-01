@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/agent"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // The tool gate derives from the session's mode axis alone: a read-only

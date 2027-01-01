@@ -480,7 +480,7 @@ Sub-agents use their own curated pipeline and per-role directives.
 
 **Sub-agent budget resolution** — each dispatch resolves two dimensions
 (iterations = hard loop cap; turns = soft cap that strips tools and forces a
-final answer). Resolution is a pure function in `internal/agent/budget`:
+final answer). Resolution is a pure function in `internal/budget`:
 
 | Precedence | Iterations | Turns |
 |---|---|---|

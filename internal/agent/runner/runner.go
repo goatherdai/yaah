@@ -4,11 +4,11 @@
 // the planner uses to spawn sub-agents.
 //
 // This is a composition layer over the agent loop (internal/agent), the
-// tool registry (internal/tools), role profiles (internal/agent/subagent),
+// tool registry (internal/tools), role profiles (internal/subagent),
 // config, memory, and prompts. It also provides the SubAgentRoleResolver
-// adapter that bridges agent/subagent's RoleRegistry to the
+// adapter that bridges subagent's RoleRegistry to the
 // tools.RoleResolver interface, so the tools package never needs to import
-// agent/subagent directly.
+// subagent directly.
 //
 // The package is split by concern: this file holds the delegate entry point
 // (DelegateToolOpts/NewDelegateTool); task_runner.go the per-dispatch task
@@ -34,7 +34,6 @@ import (
 	"github.com/goatherdai/goatherd-runtime/sandbox/confinement"
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/coop"
@@ -42,6 +41,7 @@ import (
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/providerhealth"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/tools"
 )
 

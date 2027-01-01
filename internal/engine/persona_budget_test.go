@@ -4,9 +4,9 @@ import (
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/agent"
-	"github.com/goatherdai/yaah/internal/agent/budget"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/budget"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // budgetedConfig builds a loaded-config shape: agents.default merged

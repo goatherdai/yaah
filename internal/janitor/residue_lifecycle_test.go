@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/recovery"
 )
 
 // yaah-8esy: residue that a settlement left behind but that must remain

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/goatherdai/yaah/internal/agent/recovery"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/recovery"
 )
 
 func TestValidateWorkUnitSpecs(t *testing.T) {

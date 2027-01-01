@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/agent/budget"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/budget"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/tools"
 )
 
@@ -66,7 +66,7 @@ func budgetSpecFor(callIterations, callTurns int, profile subagent.RoleProfile, 
 // budgets for a sub-agent dispatch in a single call so the two
 // dimensions reconcile against each other (floors grow iterations
 // rather than shrinking turns). Resolution lives in
-// internal/agent/budget.
+// internal/budget.
 func resolveSubAgentBudget(callIterations, callTurns int, profile subagent.RoleProfile, subCfg config.SubAgentConfig, role subagent.SubAgentRole) budget.Budget {
 	return budget.Resolve(budgetSpecFor(callIterations, callTurns, profile, subCfg, role))
 }

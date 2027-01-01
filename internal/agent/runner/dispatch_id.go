@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // dispatchClock returns the clock that stamps dispatch IDs: the test

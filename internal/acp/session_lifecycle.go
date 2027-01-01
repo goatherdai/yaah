@@ -14,11 +14,11 @@ import (
 	"strings"
 
 	agentcontext "github.com/goatherdai/yaah/internal/agent/context"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/cwdpath"
 	"github.com/goatherdai/yaah/internal/joinwait"
 	"github.com/goatherdai/yaah/internal/jsonrpc"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"

@@ -4,7 +4,7 @@
 
 package engine
 
-import "github.com/goatherdai/yaah/internal/agent/subagent"
+import "github.com/goatherdai/yaah/internal/subagent"
 
 // PersonaNames lists the persona identifiers in display order (built-ins
 // first, then sorted registry personas) — the available set in error

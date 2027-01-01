@@ -1,6 +1,6 @@
 // Package rolefile is the single parser/marshaler for sub-agent role
 // files (markdown with YAML frontmatter). Both the role registry
-// (internal/agent/subagent) and the role tool (internal/tools) consume
+// (internal/subagent) and the role tool (internal/tools) consume
 // it, so the read and write paths cannot drift apart — a drift that
 // once silently dropped the response contract on edit (review B3).
 // It is a leaf package: no yaah imports.
@@ -122,7 +122,7 @@ type Frontmatter struct {
 	// sub-agent asks). "deny" is the only value and states that the
 	// denial is the intent; declaring it silences the load-time warning
 	// that a subagent-capable role with `ask` rules raises (see
-	// agent/subagent.roleDefFrom). Empty is the historical default.
+	// subagent.roleDefFrom). Empty is the historical default.
 	Headless string `yaml:"headless,omitempty"`
 
 	// Temperature and TopP are per-role sampling overrides passed
