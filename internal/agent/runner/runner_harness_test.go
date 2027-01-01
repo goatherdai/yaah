@@ -26,7 +26,7 @@ func TestBuildSubAgentRegistry_KeepsHarnessGuard(t *testing.T) {
 	sessionPV.Harness = tools.NewHarnessPaths(home, filepath.Join(home, ".yaah"), workdir)
 
 	reg, _, err := buildSubAgentRegistry(
-		taskRunnerOpts{pathValidator: sessionPV, subCfg: config.SubAgentConfig{Containment: "off"}},
+		taskRunnerOpts{roles: testRoles(), pathValidator: sessionPV, subCfg: config.SubAgentConfig{Containment: "off"}},
 		subagent.RoleProfile{Tools: []string{"write"}}, "", 0, workdir)
 	if err != nil {
 		t.Fatalf("buildSubAgentRegistry: %v", err)

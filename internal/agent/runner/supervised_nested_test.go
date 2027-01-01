@@ -44,6 +44,7 @@ func TestNestedDispatchWritesOutsideTheParentWorld(t *testing.T) {
 	}
 
 	parentOpts := taskRunnerOpts{
+		roles:         testRoles(),
 		pathValidator: tools.NewPathValidator(repo, false, nil),
 	}
 	parentReg, _, err := buildSubAgentRegistry(parentOpts,
@@ -95,7 +96,7 @@ func TestNestedDispatchWritesOutsideTheParentWorld(t *testing.T) {
 func TestNestedDelegateRefusedUnderRequireReversible(t *testing.T) {
 	initTestRoles(t)
 
-	reg, _, err := buildSubAgentRegistry(taskRunnerOpts{supervised: true, requireReversible: true},
+	reg, _, err := buildSubAgentRegistry(taskRunnerOpts{roles: testRoles(), supervised: true, requireReversible: true},
 		subagent.RoleProfile{Tools: []string{"read", "delegate"}}, "developer", 1, "")
 	if err != nil {
 		t.Fatalf("buildSubAgentRegistry: %v", err)
@@ -124,7 +125,7 @@ func TestNestedDelegateAllowedWithoutRequireReversible(t *testing.T) {
 	initTestRoles(t)
 
 	var ran bool
-	reg, _, err := buildSubAgentRegistry(taskRunnerOpts{supervised: true},
+	reg, _, err := buildSubAgentRegistry(taskRunnerOpts{roles: testRoles(), supervised: true},
 		subagent.RoleProfile{Tools: []string{"read", "delegate"}}, "developer", 1, "")
 	if err != nil {
 		t.Fatalf("buildSubAgentRegistry: %v", err)

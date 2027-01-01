@@ -86,8 +86,14 @@ func toolOutcomeFromErr(err error) types.ToolOutcome {
 // after the last "FAIL" avoids false positives from test output that
 // mentions both words) and a warning is logged so the role contract
 // gets a verdict field (review B8).
-func gateVerdictFailed(validatorRole, output string) bool {
-	profile := subagent.RoleProfileFor(subagent.SubAgentRole(validatorRole))
+//
+// The role profile comes from the session's own role registry (roles,
+// threaded from the composition root onto the loop config); the
+// process-wide default registry is never read on the dispatch path
+// (yaah-1000, yaah-nkdc). A nil registry resolves the zero profile — no
+// verdict contract — and the heuristic decides.
+func gateVerdictFailed(roles *subagent.RoleRegistry, validatorRole, output string) bool {
+	profile := roles.ProfileFor(subagent.SubAgentRole(validatorRole))
 	if !contractHasVerdict(profile.Contract) {
 		slog.Warn("quality gate role lacks a verdict contract field; falling back to heuristic verdict",
 			"role", validatorRole)

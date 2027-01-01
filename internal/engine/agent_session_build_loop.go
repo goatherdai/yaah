@@ -354,7 +354,7 @@ func (s *AgentSession) LoopBuilder(
 	// same persona.
 	loopBudget := ResolveOrchestratorBudget(s.cfg, persona)
 
-	return &agent.LoopBuilder{
+	b := &agent.LoopBuilder{
 		OnUsage:    onUsage,
 		OnSubUsage: onSubUsage,
 		OnTitle:    onTitle,
@@ -434,4 +434,9 @@ func (s *AgentSession) LoopBuilder(
 			OpenTodos: s.OpenTodoCount,
 		},
 	}
+	// RoleRegistry is the session's own role registry (yaah-1000): the loop's
+	// quality-gate verdict check reads role contracts from it, never from the
+	// process-wide default.
+	b.RoleRegistry = s.roleRegistry
+	return b
 }

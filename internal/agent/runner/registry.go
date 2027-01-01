@@ -90,7 +90,7 @@ func profileWantsRelay(profile subagent.RoleProfile) bool {
 }
 
 func buildSubAgentRegistry(opts taskRunnerOpts, profile subagent.RoleProfile, role subagent.SubAgentRole, remainingDepth int, workdir string) (*tools.Registry, *subAgentConfinement, error) {
-	resolveTimeout := subAgentTimeoutResolver(opts.subCfg)
+	resolveTimeout := subAgentTimeoutResolver(opts.roles, opts.subCfg)
 	registerTask := func(reg *tools.Registry) {
 		// The nested tool rewrites its briefs from the world ITS file tools
 		// resolve in: this dispatch's workdir, which is the worktree root the
@@ -106,7 +106,7 @@ func buildSubAgentRegistry(opts taskRunnerOpts, profile subagent.RoleProfile, ro
 		reg.Register(&tools.DelegateTool{
 			Runner:         makeTaskRunner(opts, remainingDepth-1),
 			ResolveTimeout: resolveTimeout,
-			Delegatable:    subagent.DelegatableRole,
+			Delegatable:    opts.roles.DelegatableRole,
 			// The nested tool resolves its supervision posture exactly as
 			// the dispatch that built it did (review M1): the child of a
 			// supervised dispatch is supervised unless it opts out per

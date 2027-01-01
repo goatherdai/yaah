@@ -38,6 +38,7 @@ func TestTaskRunner_RegistersRedirectableRunWithFeature(t *testing.T) {
 
 	runs := supervision.NewRegistry()
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     &haltBlockProvider{},
 		systemPrompt: "BASE",
 		modelName:    "test-model",
@@ -114,6 +115,7 @@ func TestTaskRunner_ReversibleOnIsolatedSandboxAfterCapture(t *testing.T) {
 
 	runs := supervision.NewRegistry()
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     &haltBlockProvider{},
 		systemPrompt: "BASE",
 		modelName:    "test-model",
@@ -198,6 +200,7 @@ func TestTaskRunner_NotReversibleOnSharedSandbox(t *testing.T) {
 	runs := supervision.NewRegistry()
 	provider := &wedgeAfterFirstCallProvider{reached: make(chan struct{}, 1)}
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     provider,
 		systemPrompt: "BASE",
 		modelName:    "test-model",
@@ -284,6 +287,7 @@ func TestTaskRunner_NotReversibleWithoutSandbox(t *testing.T) {
 
 	runs := supervision.NewRegistry()
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     &haltBlockProvider{},
 		systemPrompt: "BASE",
 		modelName:    "test-model",
@@ -371,6 +375,7 @@ func TestTaskRunner_InFlightObserverFeedsScopeTable(t *testing.T) {
 
 	runs := supervision.NewRegistry()
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     &toolCallProvider{cmd: "sleep 1"},
 		systemPrompt: "BASE",
 		modelName:    "test-model",

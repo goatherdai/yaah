@@ -379,12 +379,19 @@ type AgentSession struct {
 	fallbackName     string
 	auxResolved      bool
 
-	// roleDirs returns the process-wide union of role search directories the
-	// role hot-reload rebuilds from. The composition root owns that union
-	// (every session's contributions land in it), so the session asks for it
-	// rather than keeping a second accumulator. Nil means no directories
-	// beyond the built-in role files.
+	// roleDirs is this SESSION's role search path (project dirs walked up
+	// from the session's cwd, then ~/.agents/roles) — the same list the
+	// session's registry was built from, carried as a hook so the reload
+	// rebuilds over it. Nil means no directories beyond the built-in role
+	// files.
 	roleDirs func() []string
+	// roleRegistry is this session's own role registry (yaah-1000): built by
+	// the composition root from roleDirs plus the built-in role files,
+	// shared by pointer with the runner and the role tool, and rebuilt IN
+	// PLACE by ReloadRoles so every holder sees the change. Nil on
+	// hand-built test sessions, whose ReloadRoles reports the missing
+	// registry rather than touching the process-wide default.
+	roleRegistry *subagent.RoleRegistry
 	// workflowRun is the composition root's workflow launch path: the CLI's
 	// own run implementation behind the process-wide single-flight gate.
 	// LaunchWorkflow owns the guards and the async report; this hook owns the
@@ -517,10 +524,16 @@ type Init struct {
 	EgressBroker *egress.Broker
 	// Usage is the resumed session's persisted token accounting.
 	Usage RestoredUsage
-	// RoleDirs returns the process-wide union of role search directories the
-	// role hot-reload rebuilds from. Nil means no directories beyond the
+	// RoleDirs returns this session's role search directories — the list its
+	// own role registry was built from, which the session's /reload-roles
+	// rebuilds over (yaah-1000). Nil means no directories beyond the
 	// built-in role files.
 	RoleDirs func() []string
+	// RoleRegistry is this session's own role registry (yaah-1000): the
+	// registry the session's role tool, runner and /reload-roles path all
+	// share by pointer, rebuilt IN PLACE on reload. Nil on hand-built test
+	// sessions.
+	RoleRegistry *subagent.RoleRegistry
 	// WorkflowRun executes one resolved workflow document on the session's
 	// behalf. Nil means workflow launch is not wired into this session.
 	WorkflowRun WorkflowRunFunc
@@ -586,6 +599,7 @@ func NewAgentSession(init Init) *AgentSession {
 		roleWatcher:        init.RoleWatcher,
 		egressBroker:       init.EgressBroker,
 		roleDirs:           init.RoleDirs,
+		roleRegistry:       init.RoleRegistry,
 		workflowRun:        init.WorkflowRun,
 		closeCh:            make(chan struct{}),
 	}

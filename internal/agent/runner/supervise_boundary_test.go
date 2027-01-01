@@ -22,7 +22,7 @@ import (
 func TestBuildSubAgentRegistry_NeverExposesOrchestratorTools(t *testing.T) {
 	workdir := t.TempDir()
 	reg, _, err := buildSubAgentRegistry(
-		taskRunnerOpts{subCfg: config.SubAgentConfig{Containment: "off"}},
+		taskRunnerOpts{roles: testRoles(), subCfg: config.SubAgentConfig{Containment: "off"}},
 		subagent.RoleProfile{Tools: []string{"supervise", "scope_ops", "proposal", "read"}},
 		"", 0, workdir)
 	if err != nil {

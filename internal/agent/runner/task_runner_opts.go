@@ -17,6 +17,7 @@ import (
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/permissions"
 	"github.com/goatherdai/yaah/internal/providerhealth"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/tools"
 )
@@ -35,6 +36,16 @@ type taskRunnerOpts struct {
 	db            *memory.DB
 	parentSession string
 	subCfg        config.SubAgentConfig
+
+	// roles is THIS SESSION's role registry (yaah-1000), built by the
+	// composition root from the session's own role search directories plus
+	// the built-in role files. Every role lookup on the dispatch path —
+	// profile, guidance, timeout, schema descriptions — reads it; the
+	// process-wide default registry is never consulted, so one session's
+	// roles and personas cannot leak into another's dispatch. Immutable
+	// shared state: the per-dispatch shadow copy (dispatchOpts) preserves
+	// it untouched.
+	roles *subagent.RoleRegistry
 
 	// coop is the session's worker-to-worker relay for the CooperBench coop
 	// arm (yaah-cny5), created by NewDelegateTool when

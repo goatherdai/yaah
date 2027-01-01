@@ -9,6 +9,7 @@ import (
 	"github.com/goatherdai/yaah/internal/permissions"
 	"github.com/goatherdai/yaah/internal/promptqueue"
 	"github.com/goatherdai/yaah/internal/providerhealth"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -114,6 +115,13 @@ type LoopBuilder struct {
 	// (""/low/medium/high), passed to every request via
 	// WithReasoningEffort. Empty means the provider default.
 	ReasoningEffort string
+
+	// RoleRegistry is the session's own role registry (yaah-1000). Build
+	// assigns it straight onto the loop (loop.roles = b.RoleRegistry) — there
+	// is no With* option for it, because it is session state rather than a
+	// tuning knob. Nil leaves the loop with no role registry, which resolves
+	// the zero profile — never the process-wide default.
+	RoleRegistry *subagent.RoleRegistry
 }
 
 // LoopBuildOptions holds caller-specific overrides applied on top of the
@@ -195,6 +203,9 @@ func (b *LoopBuilder) Build(opts LoopBuildOptions) *Loop {
 
 	loop := NewLoop(b.Provider, b.Registry, optsList...)
 	loop.Breaker = b.Breaker
+	// The session's role registry (yaah-1000) is set after construction, like
+	// the consolidate seam below: it is session state, not a tuning knob.
+	loop.roles = b.RoleRegistry
 	// Assigned after construction because buildPipeline reads it lazily at
 	// Run: the consolidate nudge's dispatcher is wired by the composition
 	// root, which is outside the option list.

@@ -19,6 +19,7 @@ import (
 // test off the platform jail.
 func relayOpts(bus *coop.Bus, relayID string) taskRunnerOpts {
 	return taskRunnerOpts{
+		roles:   testRoles(),
 		subCfg:  config.SubAgentConfig{Containment: "off"},
 		coop:    bus,
 		relayID: relayID,

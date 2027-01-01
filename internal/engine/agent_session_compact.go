@@ -198,10 +198,13 @@ func renderCompactOutcome(w io.Writer, res agent.CompactionResult) {
 	}
 }
 
-// ReloadRoles hot-reloads the role registry from the session's role
+// ReloadRoles hot-reloads THIS SESSION's role registry from its own role
 // search paths (the REPL /roles and /reload-roles commands and the ACP /roles
-// command). Dispatch surfaces read
-// the live registry, so new sub-agent dispatches pick up the changes
+// command). The registry is rebuilt in place — its pointer never changes — so
+// the session's dispatch path, role tool and hot-reload watcher all see the
+// change, and no other session's roles are touched (yaah-1000, yaah-nkdc):
+// the process-wide default registry is not read or written here.
+// New sub-agent dispatches pick up the changes
 // immediately — but the session's own persona does not: it was resolved
 // once at construction (ResolveSessionPersonaFor) and nothing re-resolves
 // it mid-session. Persona changes therefore apply to NEW sessions only;
@@ -223,22 +226,20 @@ func (s *AgentSession) ReloadRoles() {
 		}
 	}
 
-	opts := subagent.ReloadDefaultRolesOptions{
-		BuiltinFiles: runner.BuiltinRoleFiles(),
-		// The process-wide registry is the union of every session's
-		// contributions (see rebuildDefaultRoleRegistry): reloading from
-		// this session's paths alone would evict the rest, so /reload-roles
-		// rebuilds from the same union the other reload paths use.
-		SearchDirs: s.roleDirsOrNil(),
+	reg := s.roleRegistry
+	if reg == nil {
+		msg("role reload failed: this session carries no role registry")
+		return
 	}
-	if err := subagent.ReloadDefaultRoles(opts); err != nil {
+	builtinFiles := runner.BuiltinRoleFiles()
+	searchDirs := s.roleDirsOrNil()
+	if err := reg.Reload(builtinFiles, searchDirs); err != nil {
 		msg(fmt.Sprintf("role reload failed: %v", err))
 		return
 	}
 
-	reg := subagent.DefaultRegistry()
 	roles := reg.Names()
-	msg(fmt.Sprintf("reloaded %d roles (%d built-in + %d search dirs)", len(roles), len(opts.BuiltinFiles), len(opts.SearchDirs)))
+	msg(fmt.Sprintf("reloaded %d roles (%d built-in + %d search dirs)", len(roles), len(builtinFiles), len(searchDirs)))
 
 	personas := make([]string, 0, 8)
 	for _, p := range subagent.Personas() {

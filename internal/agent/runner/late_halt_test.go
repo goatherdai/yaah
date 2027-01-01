@@ -99,6 +99,7 @@ func TestTaskRunner_LateHaltDuringRedirectAdoption(t *testing.T) {
 	}
 	provider := &lateHaltProvider{release: make(chan struct{})}
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     provider,
 		systemPrompt: "BASE",
 		modelName:    "test-model",

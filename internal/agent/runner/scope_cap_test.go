@@ -34,6 +34,7 @@ func scopeCapFixture(t *testing.T) (*goatherd.ScopeManager, string) {
 func TestCreateSubAgentScopeRefusesAtCap(t *testing.T) {
 	mgr, rootID := scopeCapFixture(t)
 	opts := taskRunnerOpts{
+		roles:             testRoles(),
 		rootScopeID:       rootID,
 		scopeManager:      mgr,
 		maxDispatchScopes: 1,
@@ -58,6 +59,7 @@ func TestCreateSubAgentScopeRefusesAtCap(t *testing.T) {
 func TestCreateSubAgentScopeCreatesBelowCap(t *testing.T) {
 	mgr, rootID := scopeCapFixture(t)
 	opts := taskRunnerOpts{
+		roles:             testRoles(),
 		rootScopeID:       rootID,
 		scopeManager:      mgr,
 		maxDispatchScopes: 3, // root + first dispatch + one filler
@@ -124,6 +126,7 @@ func TestCreateSubAgentScopeIgnoresResumedScopesAtCap(t *testing.T) {
 		t.Fatalf("recover: %v", err)
 	}
 	opts := taskRunnerOpts{
+		roles:         testRoles(),
 		rootScopeID:   root.ID(),
 		scopeManager:  mgr,
 		resumedScopes: recovery.ResumedIDs(report.Resumed),

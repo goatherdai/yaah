@@ -140,7 +140,7 @@ func startRetainedRun(
 	if handled {
 		return res, werr
 	}
-	if refusalErr := verbLaneRefusal(subParams, worldRes, report); refusalErr != nil {
+	if refusalErr := verbLaneRefusal(subParams, worldRes, report, rt.RoleRegistry); refusalErr != nil {
 		return retainedRunResult{Stage: RetainedStageRefused}, refusalErr
 	}
 	worldRes, res, rerr, handled := runRetainedContainerLane(ctx, base, rt, parent, prompt, subParams, timeout, remaining, report, worldRes, containerSession, &stage)
@@ -396,7 +396,7 @@ func resolveRetainedWorld(
 // ends at seal), continue_from is a report-lane verb with a conversation-only
 // source, and base_ref names a workspace basis the container lane cannot
 // seed. Every refusal here fires before a world exists, so none is retryable.
-func verbLaneRefusal(subParams jobs.SubAgentParams, worldRes subagent.WorldResolution, report bool) error {
+func verbLaneRefusal(subParams jobs.SubAgentParams, worldRes subagent.WorldResolution, report bool, roles *subagent.RoleRegistry) error {
 	// Retained-result threading (seed_from) is worktree-only: a report dispatch
 	// seals nothing to thread, and a container world ends at seal so it has no
 	// live world to seed a new dispatch from.
@@ -420,7 +420,7 @@ func verbLaneRefusal(subParams jobs.SubAgentParams, worldRes subagent.WorldResol
 		if subParams.SeedFrom != "" || subParams.BaseRef != "" {
 			return fmt.Errorf("delegate: continue_from names a conversation and seed_from/base_ref name a workspace basis; pass one — a continuation starts from the parent's current tree")
 		}
-		if reason := continueFromRoleRefusal(subParams.Role); reason != "" {
+		if reason := continueFromRoleRefusal(roles, subParams.Role); reason != "" {
 			return fmt.Errorf("delegate: %s", reason)
 		}
 		if worldRes.Resolved == subagent.WorldContainer {

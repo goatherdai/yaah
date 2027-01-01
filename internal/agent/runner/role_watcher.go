@@ -30,11 +30,12 @@ import (
 // (not mtime) also sidesteps filesystem timestamp granularity: an edit
 // that preserves size within the same timestamp tick still reloads.
 //
-// Refresh is registry-only, matching ReloadDefaultRoles semantics: new
+// Refresh is registry-only: new
 // sub-agent dispatches pick up the changed registry immediately, in-flight
 // sub-agents keep their already-loaded profiles, and the session's own
 // persona and axes stay fixed. Reloads from the watcher and reloads from
-// the role tool land on the same atomic swap, so overlap is idempotent.
+// the role tool rebuild the session's one registry in place, so overlap is
+// idempotent.
 type RoleWatcher struct {
 	// Dirs are the role search paths, in the same form RoleSearchPaths
 	// returns them. Missing directories contribute nothing until they

@@ -48,6 +48,7 @@ func TestTaskRunner_HaltBridgeCancelsTheRun(t *testing.T) {
 
 	runs := supervision.NewRegistry()
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     &haltBlockProvider{},
 		systemPrompt: "BASE",
 		modelName:    "test-model",

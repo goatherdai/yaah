@@ -15,6 +15,7 @@ import (
 	"github.com/goatherdai/yaah/internal/promptqueue"
 	"github.com/goatherdai/yaah/internal/providerhealth"
 	"github.com/goatherdai/yaah/internal/pubsub"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
@@ -218,6 +219,13 @@ type Loop struct {
 
 	toolDefsCache []types.ToolDef
 	toolDefsGen   int
+
+	// roles is the session's own role registry (yaah-1000), assigned by
+	// LoopBuilder.Build (loop.roles = b.RoleRegistry), not by a With* option:
+	// the quality-gate verdict check reads role
+	// contracts from it instead of the process-wide default registry. Nil
+	// resolves the zero profile (no verdict contract).
+	roles *subagent.RoleRegistry
 
 	usageMu   sync.Mutex
 	toolIDGen atomic.Int64

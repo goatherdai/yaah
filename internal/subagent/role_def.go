@@ -313,6 +313,55 @@ func NewRoleRegistry() *RoleRegistry {
 	return &RoleRegistry{entries: make(map[SubAgentRole]RoleDef)}
 }
 
+// LoadRoleRegistry builds a fresh registry from the built-in role files and
+// the on-disk search directories, in that order: built-ins load first so a
+// user file can never shadow one. It is the
+// ONE loader in the package: a session's initial build, its in-place Reload,
+// and the CLI's default install all go through it, so all three apply the same
+// error policy.
+//
+// The policy has two halves. A built-in role file that will not parse is a
+// build-time defect, so LoadBytes fails the whole load. USER directories are
+// tolerant: a missing or unreadable directory (a malformed role file in it
+// included) is skipped with a warning, so one broken project rolefile cannot
+// discard every other search dir's roles.
+func LoadRoleRegistry(builtinFiles map[string][]byte, searchDirs []string) (*RoleRegistry, error) {
+	reg := NewRoleRegistry()
+	if err := reg.LoadBytes(builtinFiles); err != nil {
+		return nil, err
+	}
+	for _, dir := range searchDirs {
+		if err := reg.LoadDir(dir); err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			slog.Warn("role registry: skipping unreadable role directory", "dir", dir, "err", err)
+			continue
+		}
+	}
+	return reg, nil
+}
+
+// Reload rebuilds this registry's contents IN PLACE from the built-in role
+// files and the on-disk search directories, replacing every entry: a role file
+// edited or deleted on disk is picked up exactly as a fresh registry would
+// pick it up (LoadDir alone keeps the stale entry — it never overwrites).
+//
+// The *RoleRegistry pointer is unchanged, so every holder of a session's
+// registry (its dispatch path, its role tool, its hot-reload watcher) sees the
+// refreshed set without re-reading it. A load error leaves the previous
+// contents untouched.
+func (r *RoleRegistry) Reload(builtinFiles map[string][]byte, searchDirs []string) error {
+	next, err := LoadRoleRegistry(builtinFiles, searchDirs)
+	if err != nil {
+		return err
+	}
+	r.mu.Lock()
+	r.entries = next.entries
+	r.mu.Unlock()
+	return nil
+}
+
 // LoadBytes parses role definitions from the given byte slices, keyed
 // by file name (e.g. "worker.md"). The file name minus its extension
 // becomes the role name. Roles loaded via this method are marked as
@@ -392,6 +441,9 @@ func (r *RoleRegistry) LoadDir(dir string) error {
 // roles return the zero-value profile, which callers treat as a
 // configuration error (no tools, no limits).
 func (r *RoleRegistry) ProfileFor(role SubAgentRole) RoleProfile {
+	if r == nil {
+		return RoleProfile{}
+	}
 	r.mu.RLock()
 	def, ok := r.entries[role]
 	r.mu.RUnlock()
@@ -404,6 +456,9 @@ func (r *RoleRegistry) ProfileFor(role SubAgentRole) RoleProfile {
 // Guidance returns the role-specific system-prompt text for the given
 // role. Returns "" for unknown roles.
 func (r *RoleRegistry) Guidance(role SubAgentRole) string {
+	if r == nil {
+		return ""
+	}
 	r.mu.RLock()
 	def, ok := r.entries[role]
 	r.mu.RUnlock()
@@ -417,6 +472,9 @@ func (r *RoleRegistry) Guidance(role SubAgentRole) string {
 // first, then user-defined), suitable for building the task tool's
 // JSON schema enum.
 func (r *RoleRegistry) Names() []string {
+	if r == nil {
+		return nil
+	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	names := make([]string, 0, len(r.entries))
@@ -429,6 +487,9 @@ func (r *RoleRegistry) Names() []string {
 // List returns all registered role definitions so external code can
 // enumerate role capabilities (names, descriptions, tool sets).
 func (r *RoleRegistry) List() map[SubAgentRole]RoleDef {
+	if r == nil {
+		return nil
+	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	out := make(map[SubAgentRole]RoleDef, len(r.entries))

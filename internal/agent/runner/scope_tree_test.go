@@ -117,7 +117,7 @@ func TestCreateSubAgentScope_ForksFromRoot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateRootScope: %v", err)
 	}
-	opts := taskRunnerOpts{rootScopeID: root.ID()}
+	opts := taskRunnerOpts{roles: testRoles(), rootScopeID: root.ID()}
 
 	child, err := createSubAgentScope(mgr, opts, "sub-dev-1", "")
 	if err != nil {
@@ -154,7 +154,7 @@ func TestCreateSubAgentScope_ForksFromRoot(t *testing.T) {
 // dispatch still gets a superviseable flat scope.
 func TestCreateSubAgentScope_FallbackWithoutRoot(t *testing.T) {
 	mgr, _ := newScopeManagerForTest(t)
-	opts := taskRunnerOpts{defaults: config.Defaults{RetainedRepoPath: newRunnerTestGitRepo(t)}}
+	opts := taskRunnerOpts{roles: testRoles(), defaults: config.Defaults{RetainedRepoPath: newRunnerTestGitRepo(t)}}
 
 	child, err := createSubAgentScope(mgr, opts, "sub-flat-1", "")
 	if err != nil {
@@ -183,6 +183,7 @@ func TestCreateSubAgentScope_WorkdirForksIsolated(t *testing.T) {
 		t.Fatalf("CreateRootScope: %v", err)
 	}
 	opts := taskRunnerOpts{
+		roles:       testRoles(),
 		rootScopeID: root.ID(),
 		defaults:    config.Defaults{RetainedRepoPath: repo},
 	}
@@ -220,6 +221,7 @@ func TestCreateSubAgentScope_IsolatedIgnoresWorkdir(t *testing.T) {
 		t.Fatalf("CreateRootScope: %v", err)
 	}
 	opts := taskRunnerOpts{
+		roles:       testRoles(),
 		rootScopeID: root.ID(),
 		workspace:   fakeSandboxWorkspace{},
 	}
@@ -369,6 +371,7 @@ func TestCreateSubAgentScope_HaltedRootRefusesBothPaths(t *testing.T) {
 				t.Fatalf("halt root: %v", err)
 			}
 			opts := taskRunnerOpts{
+				roles:       testRoles(),
 				rootScopeID: root.ID(),
 				defaults:    config.Defaults{RetainedRepoPath: repo},
 			}
@@ -398,7 +401,7 @@ func TestCreateSubAgentScope_NonTerminalFailureDegradesLoudly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateRootScope: %v", err)
 	}
-	opts := taskRunnerOpts{rootScopeID: root.ID()}
+	opts := taskRunnerOpts{roles: testRoles(), rootScopeID: root.ID()}
 
 	// Capture the default logger so the degradation warning is
 	// observable, not just emitted.
@@ -432,7 +435,7 @@ func TestCreateSubAgentScope_NonTerminalFailureDegradesLoudly(t *testing.T) {
 // H6 deliberately leaves silent.
 func TestCreateSubAgentScope_TracingOffStaysFlat(t *testing.T) {
 	mgr, _ := newScopeManagerForTest(t)
-	opts := taskRunnerOpts{defaults: config.Defaults{RetainedRepoPath: newRunnerTestGitRepo(t)}}
+	opts := taskRunnerOpts{roles: testRoles(), defaults: config.Defaults{RetainedRepoPath: newRunnerTestGitRepo(t)}}
 
 	child, err := createSubAgentScope(mgr, opts, "sub-flat-off", "")
 	if err != nil {

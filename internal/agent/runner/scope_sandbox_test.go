@@ -30,6 +30,7 @@ func TestWorktreeSandboxOutlivesRunEndDiscard(t *testing.T) {
 	}
 
 	opts := taskRunnerOpts{
+		roles:             testRoles(),
 		rootScopeID:       rootID,
 		scopeManager:      mgr,
 		maxDispatchScopes: 8,

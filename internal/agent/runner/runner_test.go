@@ -21,18 +21,37 @@ import (
 	"github.com/goatherdai/yaah/internal/types"
 )
 
-func initTestRoles(t *testing.T) {
-	t.Helper()
+// testRoles builds a registry loaded with the built-in role files. It is PURE:
+// no process-wide install, so a taskRunnerOpts literal carrying it cannot leak
+// the global into a later test. The returned registry is what such a literal
+// carries as its `roles` (yaah-1000): the dispatch path resolves roles from
+// opts.roles, never from the process-wide default, so an options literal
+// without one dispatches the zero profile.
+func testRoles() *subagent.RoleRegistry {
 	reg := subagent.NewRoleRegistry()
 	if files := BuiltinRoleFiles(); files != nil {
 		reg.LoadBytes(files)
 	}
+	return reg
+}
+
+// initTestRoles keeps the original call shape for the tests that install the
+// registry and read role profiles off the process-wide default themselves. It
+// installs a built-in-only registry for the test's duration and restores the
+// previous global on cleanup, so the global is never leaked across tests.
+func initTestRoles(t *testing.T) *subagent.RoleRegistry {
+	t.Helper()
+	prev := subagent.DefaultRegistry()
+	reg := testRoles()
 	subagent.SetDefaultRoleRegistry(reg)
+	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(prev) })
+	return reg
 }
 
 func TestBuildSubAgentSysPrompt_InjectsRoleDirectivesAfterBase(t *testing.T) {
 	initTestRoles(t)
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		systemPrompt: "BASE_IDENTITY_MARKER",
 		subCfg: config.SubAgentConfig{
 			Roles: map[string]config.RoleConfig{
@@ -73,7 +92,7 @@ func TestBuildSubAgentSysPrompt_InjectsRoleDirectivesAfterBase(t *testing.T) {
 // the writable root and the git-write rule. Without it a sub-agent asked to
 // "commit the fix" burns turns on a write the kernel will always refuse.
 func TestBuildSubAgentSysPrompt_ConfinementGuidance(t *testing.T) {
-	opts := taskRunnerOpts{}
+	opts := taskRunnerOpts{roles: testRoles()}
 	profile := subagent.RoleProfileFor("developer")
 	const worktree = "/work/retained-wt"
 
@@ -124,6 +143,7 @@ func TestBuildSubAgentSysPrompt_ConfinementGuidance(t *testing.T) {
 func TestBuildSubAgentSysPrompt_NoDirectivesNoBlock(t *testing.T) {
 	initTestRoles(t)
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		systemPrompt: "BASE",
 		subCfg: config.SubAgentConfig{
 			Roles: map[string]config.RoleConfig{
@@ -151,7 +171,7 @@ func TestBuildSubAgentSysPrompt_ToolGating(t *testing.T) {
 	base := prompts.Build(prompts.Layers{Identity: prompts.SubAgentIdentityPrompt})
 
 	t.Run("zero-tool role", func(t *testing.T) {
-		opts := taskRunnerOpts{systemPrompt: base}
+		opts := taskRunnerOpts{roles: testRoles(), systemPrompt: base}
 		profile := subagent.RoleProfile{Tools: []string{}}
 		got := buildSubAgentSysPrompt(opts, "grump", profile, false, "", nil)
 
@@ -185,7 +205,7 @@ func TestBuildSubAgentSysPrompt_ToolGating(t *testing.T) {
 	})
 
 	t.Run("shell role keeps shell line and batching rule", func(t *testing.T) {
-		opts := taskRunnerOpts{systemPrompt: base}
+		opts := taskRunnerOpts{roles: testRoles(), systemPrompt: base}
 		// Both shells are named so the role keeps one on every platform:
 		// the availability gate drops the shell this machine lacks
 		// (yaah-9n0), and a role with no shell gets no shell line.
@@ -208,7 +228,7 @@ func TestBuildSubAgentSysPrompt_ToolGating(t *testing.T) {
 	})
 
 	t.Run("non-shell tool role", func(t *testing.T) {
-		opts := taskRunnerOpts{systemPrompt: base}
+		opts := taskRunnerOpts{roles: testRoles(), systemPrompt: base}
 		profile := subagent.RoleProfile{Tools: []string{"read"}}
 		got := buildSubAgentSysPrompt(opts, "reviewer", profile, false, "", nil)
 
@@ -244,6 +264,7 @@ func (whitespaceProvider) Send(ctx context.Context, req types.ChatRequest) (*typ
 func TestTaskRunnerEmptyResultError(t *testing.T) {
 	initTestRoles(t)
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     whitespaceProvider{},
 		systemPrompt: "BASE",
 		modelName:    "test-model",
@@ -281,6 +302,7 @@ func (markupOnlyProvider) Send(ctx context.Context, req types.ChatRequest) (*typ
 func TestTaskRunnerMarkupOnlyResultError(t *testing.T) {
 	initTestRoles(t)
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     markupOnlyProvider{},
 		systemPrompt: "BASE",
 		modelName:    "test-model",
@@ -319,6 +341,7 @@ func (fabricatedTranscriptProvider) Send(ctx context.Context, req types.ChatRequ
 func TestTaskRunnerFabricatedTranscriptError(t *testing.T) {
 	initTestRoles(t)
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     fabricatedTranscriptProvider{},
 		systemPrompt: "BASE",
 		modelName:    "test-model",
@@ -339,6 +362,7 @@ func TestTaskRunnerFabricatedTranscriptError(t *testing.T) {
 func TestTaskRunnerTranscriptFromTooledRolePasses(t *testing.T) {
 	initTestRoles(t)
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     fabricatedTranscriptProvider{},
 		systemPrompt: "BASE",
 		modelName:    "test-model",
@@ -411,6 +435,7 @@ func TestClassifyResultAppendsInjectedTraceProfile(t *testing.T) {
 	base := errors.New("sub-agent developer failed")
 	d := &dispatchRun{
 		opts: taskRunnerOpts{
+			roles: testRoles(),
 			traceProfile: func(ctx context.Context, sessionID string) string {
 				if sessionID != "sub-trace-1" {
 					t.Errorf("profile asked for session %q, want sub-trace-1", sessionID)
@@ -447,7 +472,7 @@ func TestClassifyResultWithoutTraceProfileLeavesErrorUntouched(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			base := errors.New("sub-agent developer failed")
 			d := &dispatchRun{
-				opts:       taskRunnerOpts{traceProfile: tc.profile},
+				opts:       taskRunnerOpts{roles: testRoles(), traceProfile: tc.profile},
 				role:       subagent.SubAgentRole("developer"),
 				subTraceID: "sub-trace-1",
 			}
@@ -523,7 +548,7 @@ func TestRecordSubAgentUsage(t *testing.T) {
 // what makes fan-out token spend collapse.
 func TestBuildSubAgentSysPrompt_StablePrefixAcrossSiblings(t *testing.T) {
 	initTestRoles(t)
-	opts := taskRunnerOpts{systemPrompt: "BASE_IDENTITY_MARKER"}
+	opts := taskRunnerOpts{roles: testRoles(), systemPrompt: "BASE_IDENTITY_MARKER"}
 	profile := subagent.RoleProfileFor("developer")
 
 	a := buildSubAgentSysPrompt(opts, "developer", profile, false, "/wt/sibling-a", nil)
@@ -582,6 +607,7 @@ func TestSubAgentTranscriptSurvivesProcessExit(t *testing.T) {
 		t.Fatalf("open trace store: %v", err)
 	}
 	opts := taskRunnerOpts{
+		roles:         testRoles(),
 		provider:      transcriptProvider{},
 		systemPrompt:  "BASE",
 		modelName:     "test-model",
@@ -632,14 +658,14 @@ func TestSubAgentTranscriptSurvivesProcessExit(t *testing.T) {
 
 func TestSubAgentRetainedContext(t *testing.T) {
 	ctx := context.Background()
-	worktree := subAgentRetainedContext(ctx, taskRunnerOpts{}, "developer", "/work/wt", &subAgentConfinement{Enforced: true}, nil)
+	worktree := subAgentRetainedContext(ctx, taskRunnerOpts{roles: testRoles()}, "developer", "/work/wt", &subAgentConfinement{Enforced: true}, nil)
 	if worktree.SubstrateRef != "yaah.substrate.worktree.v1" || worktree.Containment != kerneltrace.ContainContained {
 		t.Errorf("worktree context = %#v", worktree)
 	}
 	if len(worktree.ActiveBindingRefs) != 1 || worktree.ActiveBindingRefs[0] != "role:developer" {
 		t.Errorf("active bindings = %v", worktree.ActiveBindingRefs)
 	}
-	host := subAgentRetainedContext(ctx, taskRunnerOpts{}, "developer", "", nil, nil)
+	host := subAgentRetainedContext(ctx, taskRunnerOpts{roles: testRoles()}, "developer", "", nil, nil)
 	if host.SubstrateRef != "yaah.substrate.host.v1" || host.Containment != kerneltrace.ContainUncontained {
 		t.Errorf("host context = %#v", host)
 	}
@@ -647,18 +673,18 @@ func TestSubAgentRetainedContext(t *testing.T) {
 
 func TestSubAgentTraceCWDMatchesAdvertisedWorld(t *testing.T) {
 	ws := &traceTestWorkspace{}
-	opts := taskRunnerOpts{workspace: ws}
+	opts := taskRunnerOpts{roles: testRoles(), workspace: ws}
 	if got := subAgentTraceCWD(opts, "/model/supplied"); got != "/sandbox/root" {
 		t.Errorf("isolated trace cwd = %q, want the sandbox workdir", got)
 	}
-	if got := subAgentTraceCWD(taskRunnerOpts{}, "/work/wt"); got != "/work/wt" {
+	if got := subAgentTraceCWD(taskRunnerOpts{roles: testRoles()}, "/work/wt"); got != "/work/wt" {
 		t.Errorf("workdir trace cwd = %q", got)
 	}
 }
 
 func TestSubAgentRetainedContextContainer(t *testing.T) {
 	ws := &traceTestWorkspace{}
-	got := subAgentRetainedContext(context.Background(), taskRunnerOpts{workspace: ws}, "developer", "/model/supplied", nil, nil)
+	got := subAgentRetainedContext(context.Background(), taskRunnerOpts{roles: testRoles(), workspace: ws}, "developer", "/model/supplied", nil, nil)
 	if got.SubstrateRef != "yaah.substrate.container.v1" {
 		t.Errorf("substrate = %q", got.SubstrateRef)
 	}

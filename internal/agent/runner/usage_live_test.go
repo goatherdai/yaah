@@ -104,6 +104,7 @@ func TestSubAgentUsageReportedLiveBeforeNextModelCall(t *testing.T) {
 
 	provider := &liveUsageProvider{file: file, firstDelta: firstDelta}
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     provider,
 		systemPrompt: "BASE",
 		modelName:    "test-model",

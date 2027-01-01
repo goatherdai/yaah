@@ -15,8 +15,11 @@ var doctorCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		// Per-role dispatch-world checks need the role profiles (output
 		// lane, tool belt), and doctor does not otherwise build a session.
+		// The registry is built for the process cwd and installed as the
+		// CLI's default (the one install point); doctor reads it through
+		// the process-wide accessors like the other view layers.
 		cwd, _ := os.Getwd()
-		rebuildDefaultRoleRegistry(cwd)
+		installDefaultRoleRegistry(cwd)
 
 		checks := doctor.RunChecks(doctor.Options{DirectiveOverrides: sessionOptionsFromFlags().DirectiveOverrides})
 		for _, c := range checks {

@@ -8,6 +8,7 @@ import (
 	goatherd "github.com/goatherdai/goatherd-runtime"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/jobs"
+	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // RetainedRuntime carries the wiring a retained dispatch needs. It is injected
@@ -53,6 +54,13 @@ type RetainedRuntime struct {
 	// store-level reader; nil refuses continue_from with its own message rather
 	// than falling back to a sidecar.
 	Transcripts TranscriptSource
+
+	// RoleRegistry is the SESSION's role registry (yaah-1000): the dispatch
+	// path resolves a role's own properties (today the continue_from output
+	// contract) from it instead of the process-wide default registry, so a
+	// role defined in one project can never leak into another session's
+	// dispatch. Nil resolves the zero profile, which refuses continue_from.
+	RoleRegistry *subagent.RoleRegistry
 
 	// MaxDispatchScopes caps concurrently ACTIVE dispatch scopes (0 =
 	// jobs.DefaultMaxDispatchScopes). A container or worktree fork refused

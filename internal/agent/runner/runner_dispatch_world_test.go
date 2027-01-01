@@ -13,7 +13,7 @@ import (
 // session options exactly as they were.
 func TestDispatchOpts(t *testing.T) {
 	pv := tools.NewPathValidator("/host/session", false, nil)
-	captured := taskRunnerOpts{pathValidator: pv}
+	captured := taskRunnerOpts{roles: testRoles(), pathValidator: pv}
 
 	if got := dispatchOpts(captured, context.Background()); got.workspace != nil || got.pathValidator != pv {
 		t.Fatalf("a dispatch with no world must keep the session substrate: workspace=%#v validator=%#v", got.workspace, got.pathValidator)

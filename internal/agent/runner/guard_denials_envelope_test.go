@@ -42,6 +42,7 @@ func TestGuardDenialsReachTheDispatchEnvelope(t *testing.T) {
 	t.Run("global guard denial", func(t *testing.T) {
 		const reason = "Blocked destructive operation. Supervisor guard denied."
 		env := dispatchThroughSharedLane(t, taskRunnerOpts{
+			roles:        testRoles(),
 			provider:     &toolCallProvider{cmd: "rm -rf src"},
 			systemPrompt: "BASE",
 			modelName:    "test-model",
@@ -67,6 +68,7 @@ func TestGuardDenialsReachTheDispatchEnvelope(t *testing.T) {
 
 	t.Run("role allowlist denial", func(t *testing.T) {
 		env := dispatchThroughSharedLane(t, taskRunnerOpts{
+			roles:        testRoles(),
 			provider:     &toolCallProvider{cmd: "git status"},
 			systemPrompt: "BASE",
 			modelName:    "test-model",

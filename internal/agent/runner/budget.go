@@ -12,25 +12,27 @@ import (
 
 // subAgentTimeoutResolver returns a DelegateTool timeout resolver that folds
 // in the actual per-call role, so role-profile and per-role config
-// timeouts are honoured rather than a single construction-time default.
-func subAgentTimeoutResolver(subCfg config.SubAgentConfig) func(tools.SubAgentParams) time.Duration {
+// timeouts are honoured rather than a single construction-time default. roles
+// is the session's own role registry (yaah-1000).
+func subAgentTimeoutResolver(roles *subagent.RoleRegistry, subCfg config.SubAgentConfig) func(tools.SubAgentParams) time.Duration {
 	return func(p tools.SubAgentParams) time.Duration {
-		return resolveSubAgentTimeout(0, subCfg, subagent.SubAgentRole(p.Role))
+		return resolveSubAgentTimeout(roles, 0, subCfg, subagent.SubAgentRole(p.Role))
 	}
 }
 
 // resolveSubAgentTimeout picks the effective default timeout for a
 // sub-agent DelegateTool. Precedence: per-call override (handled by the
 // DelegateTool itself) > role-specific config > role profile default >
-// global subagent default_timeout.
-func resolveSubAgentTimeout(callSeconds int, subCfg config.SubAgentConfig, role subagent.SubAgentRole) time.Duration {
+// global subagent default_timeout. The role profile comes from the
+// session's registry (roles), never the process-wide default.
+func resolveSubAgentTimeout(roles *subagent.RoleRegistry, callSeconds int, subCfg config.SubAgentConfig, role subagent.SubAgentRole) time.Duration {
 	if callSeconds > 0 {
 		return time.Duration(callSeconds) * time.Second
 	}
 	if rc, ok := subCfg.Roles[string(role)]; ok && rc.Timeout > 0 {
 		return time.Duration(rc.Timeout) * time.Second
 	}
-	if d := subagent.RoleProfileFor(role).Timeout; d > 0 {
+	if d := roleProfileFrom(roles, role).Timeout; d > 0 {
 		return d
 	}
 	if subCfg.DefaultTimeout > 0 {
