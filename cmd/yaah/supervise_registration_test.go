@@ -26,7 +26,7 @@ import (
 // reads it, it only proves the source is wired.
 func liveSnapshot() *supervision.Snapshotter { return &supervision.Snapshotter{} }
 
-// liveInfra returns the loopInfraStage fields registerSuperviseTool's guard
+// liveInfra returns the loopInfra stage results registerSuperviseTool's guard
 // requires beside the snapshotter: the run registry, the scope manager the
 // batch binds on, and the root scope the tool is registered with as its calling
 // scope. A real in-memory pair, because the guard checks them — an empty stage
@@ -34,17 +34,19 @@ func liveSnapshot() *supervision.Snapshotter { return &supervision.Snapshotter{}
 // because the tool refuses every call without one: begin() resolves the calling
 // scope from it, so "no root scope" is its own degraded path (review r3
 // finding 3) and the live fixture must not accidentally sit on it.
-func liveInfra(t *testing.T) *loopInfraStage {
+func liveInfra(t *testing.T) *loopInfra {
 	t.Helper()
 	store, err := kerneltrace.NewSQLiteTraceStore(":memory:")
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(func() { store.Close(context.Background()) })
-	return &loopInfraStage{
-		runs:        supervision.NewRegistry(),
-		scopeMgr:    goatherd.NewScopeManager(store),
-		rootScopeID: "scope:root",
+	return &loopInfra{
+		goatherd: goatherdResult{
+			scopeMgr:    goatherd.NewScopeManager(store),
+			rootScopeID: "scope:root",
+		},
+		supervision: supervisionResult{runs: supervision.NewRegistry()},
 	}
 }
 
@@ -76,7 +78,8 @@ func TestSuperviseTool_RegisteredOnlyUnderAgentPolicy(t *testing.T) {
 			if err != nil {
 				t.Fatalf("buildToolRegistry: %v", err)
 			}
-			registerSuperviseTool(liveInfra(t), cfg, tr, tc.snap)
+			st := liveInfra(t)
+			registerSuperviseTool(st.goatherd, st.supervision, cfg, tr, tc.snap)
 
 			registered := tr.reg.Get("supervise") != nil
 			if registered != tc.want {
@@ -156,7 +159,7 @@ func TestSuperviseBatchConfig_PinsProductionDefaults(t *testing.T) {
 // so the binding carries a batch and no arbiter hooks (and the tool simply has
 // nothing to arm or release).
 func TestNewSuperviseBatchFactory_NilServiceHasNoHooks(t *testing.T) {
-	factory := newSuperviseBatchFactory(&loopInfraStage{}, nil, liveSnapshot())
+	factory := newSuperviseBatchFactory(goatherdResult{}, supervisionResult{}, nil, liveSnapshot())
 	binding := factory("scope:root")
 	if binding == nil {
 		t.Fatal("factory returned nil")
@@ -186,7 +189,8 @@ func TestSuperviseTool_AdmissionWidensAnExplicitToolList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildToolRegistry: %v", err)
 	}
-	registerSuperviseTool(liveInfra(t), cfg, tr, liveSnapshot())
+	st := liveInfra(t)
+	registerSuperviseTool(st.goatherd, st.supervision, cfg, tr, liveSnapshot())
 
 	if tr.reg.Get("supervise") == nil {
 		t.Error("supervise must be registered under policy agent even when the explicit tools list omits it")
@@ -209,16 +213,16 @@ func TestSuperviseTool_AdmissionWidensAnExplicitToolList(t *testing.T) {
 func TestSuperviseTool_DegradedWithoutRegistryOrScopeManager(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
-		breakIt func(*loopInfraStage)
+		breakIt func(*loopInfra)
 	}{
-		{"no run registry", func(st *loopInfraStage) { st.runs = nil }},
-		{"no scope manager", func(st *loopInfraStage) { st.scopeMgr = nil }},
+		{"no run registry", func(st *loopInfra) { st.supervision.runs = nil }},
+		{"no scope manager", func(st *loopInfra) { st.goatherd.scopeMgr = nil }},
 		// CreateRootScope failed (ErrRootTerminal, or a degraded
 		// buildGoatherdInfra): the other three inputs are present, so
 		// without this arm the guard would register a supervise tool whose
 		// CallerScopeID is "" and whose every call refuses. The
 		// degradation must be recorded like the others.
-		{"no root scope", func(st *loopInfraStage) { st.rootScopeID = "" }},
+		{"no root scope", func(st *loopInfra) { st.goatherd.rootScopeID = "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &config.Config{}
@@ -229,7 +233,7 @@ func TestSuperviseTool_DegradedWithoutRegistryOrScopeManager(t *testing.T) {
 			}
 			st := liveInfra(t)
 			tc.breakIt(st)
-			registerSuperviseTool(st, cfg, tr, liveSnapshot())
+			registerSuperviseTool(st.goatherd, st.supervision, cfg, tr, liveSnapshot())
 
 			if tr.reg.Get("supervise") != nil {
 				t.Error("the tool must not register when a batch input or the calling scope is missing")

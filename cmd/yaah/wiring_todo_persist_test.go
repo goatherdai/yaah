@@ -20,18 +20,19 @@ import (
 
 // restoreTodoSession runs restoreTranscript the way the real build does,
 // with the buildMCPSkills half of the wiring already in place (the store
-// built unpersisted on the tool registry stage).
-func restoreTodoSession(t *testing.T, db *memory.DB, opts SessionOptions) (*loopInfraStage, *toolRegistryStage) {
+// built unpersisted on the tool registry stage). It returns the transcript
+// result restoreTranscript produced.
+func restoreTodoSession(t *testing.T, db *memory.DB, opts SessionOptions) (transcriptResult, *toolRegistryStage) {
 	t.Helper()
-	st := &loopInfraStage{}
 	tr := &toolRegistryStage{db: db, todoStore: todo.NewStore()}
 	cfg := &config.Config{}
 	lc := &sessionConfig{modelName: "test-model"}
 	mcps := &mcpSkillsStage{systemPrompt: "ASSEMBLED PROMPT", identityEnd: 3}
-	if err := restoreTranscript(st, cfg, opts, lc, &workspaceStage{cwd: t.TempDir()}, tr, mcps); err != nil {
+	out, err := restoreTranscript(cfg, opts, lc, &workspaceStage{cwd: t.TempDir()}, tr, mcps)
+	if err != nil {
 		t.Fatalf("restoreTranscript() error: %v", err)
 	}
-	return st, tr
+	return out, tr
 }
 
 func TestRestoreTranscriptWiresSessionTodoStore(t *testing.T) {

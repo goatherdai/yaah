@@ -164,9 +164,9 @@ func TestWarnOnInertRequireReversible(t *testing.T) {
 // isolation supervision promises or buy a world for a dispatch that cannot
 // write.
 func TestWireLaneRoutingMutability(t *testing.T) {
-	st := &loopInfraStage{taskTool: &tools.DelegateTool{}}
-	wireLaneRouting(st)
-	if st.taskTool.LaneForRole == nil || st.taskTool.RoleMutatesWorkspace == nil {
+	taskTool := &tools.DelegateTool{}
+	wireLaneRouting(taskTool)
+	if taskTool.LaneForRole == nil || taskTool.RoleMutatesWorkspace == nil {
 		t.Fatal("wireLaneRouting must install both role-contract hooks")
 	}
 	names := []string{}
@@ -193,19 +193,19 @@ func TestWireLaneRoutingMutability(t *testing.T) {
 	}
 	for _, name := range names {
 		role := subagent.SubAgentRole(name)
-		if got, want := st.taskTool.RoleMutatesWorkspace(name), subagent.RoleMutatesWorkspace(role); got != want {
+		if got, want := taskTool.RoleMutatesWorkspace(name), subagent.RoleMutatesWorkspace(role); got != want {
 			t.Errorf("RoleMutatesWorkspace(%q) = %v, want %v", name, got, want)
 		}
-		switch st.taskTool.LaneForRole(name) {
+		switch taskTool.LaneForRole(name) {
 		case tools.LaneShared:
-			if st.taskTool.RoleMutatesWorkspace(name) {
+			if taskTool.RoleMutatesWorkspace(name) {
 				t.Errorf("role %q routes to the shared lane but reads as workspace-mutating", name)
 			}
 		case tools.LaneProposal, tools.LaneReport:
 			// Isolated lanes: whether the role mutates only decides the
 			// substrate the runtime already picks, not this hook.
 		default:
-			t.Errorf("role %q routes to unknown lane %q", name, st.taskTool.LaneForRole(name))
+			t.Errorf("role %q routes to unknown lane %q", name, taskTool.LaneForRole(name))
 		}
 	}
 }

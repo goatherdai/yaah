@@ -809,10 +809,10 @@ func bindToolbeltLiveAdmits(sess *agentSession, tr *toolRegistryStage) {
 	}
 }
 
-// loopInfraStage is what buildLoopInfra produces: the restored transcript, the
-// session identity, goatherd/the supervisor infrastructure, the egress posture,
-// the delegate tool and the remaining registrations.
-type loopInfraStage struct {
+// transcriptResult is what restoreTranscript yields: the restored (or fresh)
+// transcript, the session identity, and the prompts derived from it. It owns no
+// resource the startup guard must release.
+type transcriptResult struct {
 	messages     []types.Message
 	sessionID    string
 	msgIdx       int
@@ -828,37 +828,76 @@ type loopInfraStage struct {
 	// it stays valid across the tool-guidance appends, which only extend
 	// the prompt's tail.
 	identityEnd int
+}
 
+// loopRuntime is the loop's shared runtime handles: the conflict tracker, the
+// background-job manager, the internal channels and their user-typed queues,
+// and the wait/watch engine with its hook emitter. buildBackgroundLoop returns
+// the first six, buildWakeEngine the engine pair, and buildLoopInfra merges
+// them. The two queues' shared id allocator is a buildLoopInfra local handed to
+// each queue constructor as a parameter. Nothing here is a startup resource the
+// guard must release — the session owns it from the handoff on, closing the
+// hook emitter and job manager in its own close.
+type loopRuntime struct {
 	tracker        *tools.ConflictTracker
 	backgroundJobs *jobs.BackgroundJobs
 	followupCh     chan string
 	steerCh        chan string
 	followUpQueue  *promptqueue.Queue
 	steerQueue     *promptqueue.Queue
-	nextQueueID    func() string
 	wakeMgr        *wake.Manager
 	wakeHooks      *events.HookEmitter
+}
 
+// wakeRuntime is what buildWakeEngine returns: the session's wait/watch engine
+// and the hook emitter its observers write through. buildLoopInfra merges the
+// pair into the loopRuntime.
+type wakeRuntime struct {
+	wakeMgr   *wake.Manager
+	wakeHooks *events.HookEmitter
+}
+
+// workUnitResult is what attachWorkUnits returns: this session's work-unit
+// binding. Non-empty ids mean subagent dispatches are cut from the isolated
+// root worktree, not from the process cwd's repo.
+type workUnitResult struct {
+	// id names the default unit for the legacy single-unit surfaces; repoPath
+	// is its root worktree, worktreeRoot the directory the unit's proposal
+	// worktrees hang under, and rootScopeID the unit's root scope.
+	id           string
+	repoPath     string
+	worktreeRoot string
+	rootScopeID  string
+	// rootScopeIDs names every unit's root scope, in provisioning order.
+	rootScopeIDs []string
+	// manager holds every work unit provisioned for this session.
+	manager *dispatch.WorkUnitManager
+	// err records why a REQUESTED work unit could not be provisioned;
+	// buildLoopInfra turns it into a hard error. Nil otherwise.
+	err error
+}
+
+// goatherdResult is what buildGoatherdInfra produces: the session's trace
+// store, effect bus and scope manager, the recovered scope tree's root, and the
+// work-unit binding cut from it. A work unit is durable by design (it may hold
+// unsettled proposals), so the startup guard does not remove it on a
+// later-stage failure; reclaim it with Refresh/Remove or the janitor once
+// proposals are settled.
+type goatherdResult struct {
 	scopeMgr    *goatherd.ScopeManager
 	traceStore  *kerneltrace.SQLiteTraceStore
 	traceBus    *kerneltrace.EffectBus
 	rootScopeID string
 
-	// Work-unit binding. Non-empty IDs mean subagent dispatches are cut
-	// from the isolated root worktree, not from the process cwd's repo.
-	// A work unit is durable by design (it may hold unsettled proposals), so
-	// the startup guard does not remove it on a later-stage failure; reclaim
-	// it with Refresh/Remove or the janitor once proposals are settled.
-	workUnitID           string
-	workUnitRepoPath     string
-	workUnitWorktreeRoot string
-	workUnitRootScopeID  string
-	workUnitRootScopeIDs []string
-	workUnitError        error
-	// workUnits holds every work unit provisioned for this session. The
-	// single-unit fields above name the default unit for legacy surfaces.
-	workUnits *dispatch.WorkUnitManager
+	workUnit workUnitResult
+}
 
+// supervisionResult is what the supervision half of the session wiring
+// produces: the run registry and advisory-rules service buildGoatherdInfra
+// builds on the scope tree, the startup resources the guard must release
+// (reaper, egressBroker, roleWatcher), the scope-ID set recovery re-admitted,
+// the session-level world status, the delegate tool, and the headless host.
+type supervisionResult struct {
 	runs          *supervision.Registry
 	supervisorSvc *supervision.Service
 	reaper        *supervision.Reaper
@@ -886,66 +925,129 @@ type loopInfraStage struct {
 	roleWatcher *runner.RoleWatcher
 }
 
+// loopInfra is what buildLoopInfra produces: four immutable stage results, one
+// per concern, assigned as each stage completes. Nothing writes these fields
+// after buildLoopInfra returns — every later stage takes the result structs it
+// needs as parameters.
+type loopInfra struct {
+	transcript  transcriptResult
+	runtime     loopRuntime
+	goatherd    goatherdResult
+	supervision supervisionResult
+}
+
+// headlessSeam is the delegate tool's late-binding view of the session's
+// headless supervision host. The host is built inside registerSubAgentTools
+// (through registerHeadlessSupervisor), which must run AFTER buildDelegateTool
+// because it reads sup.taskTool.Retained, so the tool cannot hold the host
+// itself. The seam is stored once during the build, before the session is
+// returned, and the tool reads it only at dispatch time; the atomic.Pointer is
+// what makes that publication safe across goroutines (the build stores, the
+// tool's dispatch goroutine loads). The host exists only under
+// supervisor.policy: headless; a nil host is the answer for every other policy,
+// so the tool path stays byte-identical.
+type headlessSeam struct {
+	host atomic.Pointer[supervision.HeadlessHost]
+}
+
+// load returns the host stored on the seam, or nil when none was stored (and
+// on a nil seam, so a hand-built tool needs no guard).
+func (s *headlessSeam) load() *supervision.HeadlessHost {
+	if s == nil {
+		return nil
+	}
+	return s.host.Load()
+}
+
+// store publishes the host to the delegate tool's supervise-run hook. Storing
+// nil is a no-op: the hook's answer for every policy but headless is nil, which
+// is what the zero seam already holds.
+func (s *headlessSeam) store(host *supervision.HeadlessHost) {
+	if s == nil || host == nil {
+		return
+	}
+	s.host.Store(host)
+}
+
 // buildLoopInfra restores the transcript, builds the loop's shared
 // infrastructure (background jobs, goatherd scope tree, egress posture), and
 // registers the tools that depend on it: delegate, sub-agent jobs, scope_ops,
 // proposal and list_sub_agents.
 //
-// The body is the focused constructors below, in the order a session needs
-// them: loadProviderCatalog, restoreTranscript, buildBackgroundLoop,
-// buildGoatherdInfra, wireDispatchPosture, buildDelegateTool, startScopeReaper,
-// wireLaneRouting, wireBackgroundJobs, registerWakeTools,
-// registerSubAgentTools.
-func buildLoopInfra(cfg *config.Config, opts SessionOptions, lc *sessionConfig, ws *workspaceStage, tr *toolRegistryStage, mcps *mcpSkillsStage) (*loopInfraStage, error) {
-	st := &loopInfraStage{}
+// It is the only assembler: every focused constructor below is a pure function
+// returning its own result, and this function assigns those results into the
+// four stage structs in the order a session needs them — loadProviderCatalog,
+// restoreTranscript, buildBackgroundLoop, buildWakeEngine, buildGoatherdInfra,
+// wireDispatchPosture, buildDelegateTool, startScopeReaper, wireLaneRouting,
+// wireBackgroundJobs, registerWakeTools, registerSubAgentTools, startRoleWatcher.
+//
+// Each result is assigned to loop the moment it exists, so an error return
+// still leaves every resource acquired so far visible to the caller's startup
+// guard — the same ownership rule the stages themselves keep (see wiring.go):
+// supervisorSvc, reaper, egressBroker and roleWatcher are on loop before any
+// later error return can fire. Three values are returned rather than carried in
+// a struct because they only feed a later stage: subAgentDefaults (to the
+// delegate tool), retainCapable (to the dispatch posture) and the
+// dispatchPosture (to the delegate tool).
+func buildLoopInfra(cfg *config.Config, opts SessionOptions, lc *sessionConfig, ws *workspaceStage, tr *toolRegistryStage, mcps *mcpSkillsStage) (*loopInfra, error) {
+	loop := &loopInfra{}
 	// Both user queues share this session-lifetime id allocator. It is
 	// initialized before the focused constructors so either can create its
 	// queue beside the corresponding internal channel, independent of stage order.
 	var queueSeq atomic.Int64
-	st.nextQueueID = func() string { return fmt.Sprintf("q%d", queueSeq.Add(1)) }
+	nextQueueID := func() string { return fmt.Sprintf("q%d", queueSeq.Add(1)) }
 
-	// Every focused constructor writes the resources it acquires straight
-	// onto st, so a constructor that fails still leaves them visible to the
-	// caller's startup guard — the same ownership rule the stages themselves
-	// keep (see wiring.go). Two constructors additionally return a small
-	// value struct (subAgentDefaults, dispatchPosture) that only feeds later
-	// constructors. The calls stay in the original statement order: the
-	// resource-owning pieces the guard releases (supervisorSvc, reaper,
-	// egressBroker) are on st before any later error return can fire.
 	loadProviderCatalog()
-	if err := restoreTranscript(st, cfg, opts, lc, ws, tr, mcps); err != nil {
-		return st, err
+	trans, err := restoreTranscript(cfg, opts, lc, ws, tr, mcps)
+	if err != nil {
+		return loop, err
 	}
+	loop.transcript = trans
 
-	subs := buildBackgroundLoop(st, cfg, lc, tr)
 	// The wait/watch engine is session-wide: a watch outlives the turn that
 	// armed it, so it lives beside the background-job manager rather than
 	// inside a tool call.
-	buildWakeEngine(st, cfg, ws, tr, mcps)
+	rt, subs := buildBackgroundLoop(cfg, lc, tr, trans.sessionID, nextQueueID)
+	wake := buildWakeEngine(cfg, ws, tr, mcps, trans.sessionID, rt.backgroundJobs)
+	rt.wakeMgr, rt.wakeHooks = wake.wakeMgr, wake.wakeHooks
+	loop.runtime = rt
+
 	// retainCapable reports whether the session root can capture workspace
 	// state, which decides the retained lane further down.
-	retainCapable := buildGoatherdInfra(st, cfg, opts, ws, tr)
+	gh, sup, retainCapable := buildGoatherdInfra(cfg, opts, ws, tr, trans.sessionID)
+	loop.goatherd = gh
+	loop.supervision = sup
 	// A requested work unit that could not be provisioned is an error:
 	// silently falling back to the cwd repo would be a lie about the
 	// interface and about work_units.enabled.
-	if workUnitsRequested(cfg, opts) && st.workUnitError != nil {
-		return st, fmt.Errorf("work unit requested but unavailable: %w", st.workUnitError)
+	if workUnitsRequested(cfg, opts) && gh.workUnit.err != nil {
+		return loop, fmt.Errorf("work unit requested but unavailable: %w", gh.workUnit.err)
 	}
 
-	posture, err := wireDispatchPosture(st, cfg, opts, ws, retainCapable)
+	// The egress broker is a startup resource the guard stops: it is on loop
+	// before the error return, and the session stops it on close.
+	posture, broker, world, err := wireDispatchPosture(cfg, opts, ws, retainCapable, gh.workUnit.manager)
+	loop.supervision.egressBroker = broker
 	if err != nil {
-		return st, err
+		return loop, err
 	}
+	loop.supervision.worldStatus = world
 
-	buildDelegateTool(st, cfg, lc, ws, tr, posture, subs)
-	startScopeReaper(st)
-	wireLaneRouting(st)
-	wireBackgroundJobs(st, tr)
-	registerWakeTools(st, tr, opts.OneShot)
-	registerSubAgentTools(st, cfg, tr)
-	startRoleWatcher(st)
+	// The delegate tool's supervise-run hook reads the headless host through
+	// the seam: the host itself is built below, by registerSubAgentTools.
+	seam := &headlessSeam{}
+	taskTool := buildDelegateTool(cfg, lc, ws, tr, posture, subs, trans.sessionID, rt.tracker, gh, loop.supervision, seam)
+	loop.supervision.taskTool = taskTool
+	loop.supervision.reaper = startScopeReaper(gh, loop.supervision, taskTool)
+	wireLaneRouting(taskTool)
+	wireBackgroundJobs(tr, taskTool, rt)
+	registerWakeTools(rt, tr, opts.OneShot)
+	headless := registerSubAgentTools(cfg, tr, trans.sessionID, gh, loop.supervision)
+	seam.store(headless)
+	loop.supervision.headless = headless
+	loop.supervision.roleWatcher = startRoleWatcher()
 
-	return st, nil
+	return loop, nil
 }
 
 // startRoleWatcher starts the polling watcher that reloads the default
@@ -958,15 +1060,16 @@ func buildLoopInfra(cfg *config.Config, opts SessionOptions, lc *sessionConfig, 
 // the union of everything contributed so far, including its own paths. A
 // construction failure only disables hot reload — the registry keeps
 // serving the definitions loaded at startup — and reports the reason on
-// stderr, matching the store-open posture above.
-func startRoleWatcher(st *loopInfraStage) {
+// stderr, matching the store-open posture above. It returns the watcher it
+// started, or nil when hot reload could not be enabled.
+func startRoleWatcher() *runner.RoleWatcher {
 	w, err := runner.NewRoleWatcher(roleDirsUnion(), runner.BuiltinRoleFiles(), unionRoleResolver{})
 	if err != nil {
 		slog.Warn("role hot reload disabled", "err", err)
-		return
+		return nil
 	}
 	w.Start()
-	st.roleWatcher = w
+	return w
 }
 
 // loadProviderCatalog forces the embedded models.dev snapshot's one-time decode
@@ -989,22 +1092,23 @@ func loadProviderCatalog() {
 
 // restoreTranscript restores the stored transcript for a resumed session (or
 // starts a fresh one), persists the new session record, and derives the
-// top-level prompt from the clean system prompt. It owns no resource the
-// startup guard must release.
-func restoreTranscript(st *loopInfraStage, cfg *config.Config, opts SessionOptions, lc *sessionConfig, ws *workspaceStage, tr *toolRegistryStage, mcps *mcpSkillsStage) error {
+// top-level prompt from the clean system prompt. It returns the transcript
+// result it built; it owns no resource the startup guard must release.
+func restoreTranscript(cfg *config.Config, opts SessionOptions, lc *sessionConfig, ws *workspaceStage, tr *toolRegistryStage, mcps *mcpSkillsStage) (transcriptResult, error) {
+	var out transcriptResult
 	var restoreStore sessionRestoreStore
 	if tr.db != nil {
 		restoreStore = tr.db
 	}
 	restored, err := restoreSession(restoreStore, opts.ResumeSessionID, mcps.systemPrompt)
 	if err != nil {
-		return err
+		return transcriptResult{}, err
 	}
-	st.messages, st.sessionID, st.msgIdx, st.systemPrompt = restored.Messages, restored.SessionID, restored.MsgIdx, restored.SystemPrompt
-	st.previousSummary = restored.PreviousSummary
-	st.usage = restored.Usage
+	out.messages, out.sessionID, out.msgIdx, out.systemPrompt = restored.Messages, restored.SessionID, restored.MsgIdx, restored.SystemPrompt
+	out.previousSummary = restored.PreviousSummary
+	out.usage = restored.Usage
 	if opts.ResumeSessionID == "" {
-		st.sessionID = fmt.Sprintf("sess-%d", time.Now().UnixNano())
+		out.sessionID = fmt.Sprintf("sess-%d", time.Now().UnixNano())
 		if tr.db != nil {
 			// The resolved persona rides the row (yaah-21uk.9): resume
 			// reads the name back and re-resolves it against the registry
@@ -1013,7 +1117,7 @@ func restoreTranscript(st *loopInfraStage, cfg *config.Config, opts SessionOptio
 			// needs no such restore — its persona layer is already in
 			// system_prompt's bytes.
 			tr.db.CreateSession(memory.Session{
-				ID:        st.sessionID,
+				ID:        out.sessionID,
 				StartedAt: time.Now().Unix(),
 				CWD:       canonicalStoredCwd(ws.cwd),
 				// The resolved pick in the "provider/model" wire form
@@ -1023,7 +1127,7 @@ func restoreTranscript(st *loopInfraStage, cfg *config.Config, opts SessionOptio
 				// model stores "" — engine.StoredSessionModel reads it
 				// as no pick and the chain decides.
 				Model:        wireModelValue(lc.providerName, lc.modelName),
-				SystemPrompt: st.systemPrompt,
+				SystemPrompt: out.systemPrompt,
 				Persona:      lc.persona.Persona.Name,
 			})
 		}
@@ -1037,12 +1141,12 @@ func restoreTranscript(st *loopInfraStage, cfg *config.Config, opts SessionOptio
 	// relocate a non-embedded identity. engine.IdentityAnchorFor finds the
 	// embedded identity or the stored replace body; -1 degrades the
 	// directive injection to the prompt end rather than mid-identity.
-	st.identityEnd = engine.IdentityAnchorFor(st.systemPrompt, lc.persona.Persona)
+	out.identityEnd = engine.IdentityAnchorFor(out.systemPrompt, lc.persona.Persona)
 
 	// Derive the top-level agent prompt (with directives) from the clean
 	// system prompt. systemPrompt stays clean so child sub-agent prompts
 	// never inherit top-level directives.
-	st.mainPrompt = engine.BuildMainPrompt(cfg, opts, st.systemPrompt, st.identityEnd)
+	out.mainPrompt = engine.BuildMainPrompt(cfg, opts, out.systemPrompt, out.identityEnd)
 
 	// The todo store's session scope resolves with the session id: the
 	// persister's type carries the scope, so a fresh session (a new id)
@@ -1054,13 +1158,13 @@ func restoreTranscript(st *loopInfraStage, cfg *config.Config, opts SessionOptio
 	// list over the session's real one (Robin r1) — the session runs
 	// in-memory only, and the stored list survives for a later resume.
 	if tr.db != nil && tr.todoStore != nil {
-		tr.todoStore.SetPersister(memory.NewSessionTodos(tr.db, st.sessionID))
+		tr.todoStore.SetPersister(memory.NewSessionTodos(tr.db, out.sessionID))
 		if err := tr.todoStore.LoadFromDB(); err != nil {
 			tr.todoStore.SetPersister(nil)
 			slog.Warn("could not load todos", "err", err)
 		}
 	}
-	return nil
+	return out, nil
 }
 
 // subAgentDefaults is what buildBackgroundLoop resolves for the sub-agent lane
@@ -1074,22 +1178,36 @@ type subAgentDefaults struct {
 
 // buildBackgroundLoop builds the loop's shared channels and background job
 // manager, and resolves the sub-agent model and window the delegate tool needs.
-// It starts nothing: the job manager and the channels belong to the session,
-// not to the startup guard.
-func buildBackgroundLoop(st *loopInfraStage, cfg *config.Config, lc *sessionConfig, tr *toolRegistryStage) subAgentDefaults {
+// It returns the loop runtime with the background half filled in (tracker,
+// background-job manager, the internal follow-up and steer channels with their
+// user-typed queues); buildLoopInfra merges the wake engine's pair into the
+// same value. The queues' shared id allocator arrives as a parameter and is
+// not stored on the runtime. It starts nothing: the job manager and the
+// channels belong to the session, not to the startup guard.
+func buildBackgroundLoop(cfg *config.Config, lc *sessionConfig, tr *toolRegistryStage, sessionID string, nextQueueID func() string) (loopRuntime, subAgentDefaults) {
+	var rt loopRuntime
 	var subs subAgentDefaults
 
-	st.tracker = &tools.ConflictTracker{}
+	rt.tracker = &tools.ConflictTracker{}
 	subs.provider, subs.model = engine.ResolveSubAgent(cfg)
 	subs.contextWindow = providers.ResolveWindow(lc.modelName, cfg.Agent.Default.ContextWindow) / 2
 	if subs.contextWindow < 32000 {
 		subs.contextWindow = 32000
 	}
 
-	st.followupCh = make(chan string, 32)
+	rt.followupCh = make(chan string, 32)
 	// User-typed follow-ups use an addressable queue beside the internal
 	// channel; wake and background producers keep using followupCh.
-	st.followUpQueue = promptqueue.New(32, st.nextQueueID)
+	rt.followUpQueue = promptqueue.New(32, nextQueueID)
+
+	// The session's steering channel: the REPL's steer source and, from A2 on,
+	// the supervisor's injection target for the root scope. Sized with the
+	// registry's exported buffer so every channel the registry borrows has the
+	// same capacity. User-typed steers are addressable — an addressable queue
+	// sits beside the internal channel — while supervision keeps injecting
+	// through steerCh.
+	rt.steerCh = make(chan string, supervision.SteerBuffer)
+	rt.steerQueue = promptqueue.New(supervision.SteerBuffer, nextQueueID)
 
 	// Background sub-agents are managed session-wide: they derive
 	// cancellation from a session root (not the per-call context), so
@@ -1102,13 +1220,13 @@ func buildBackgroundLoop(st *loopInfraStage, cfg *config.Config, lc *sessionConf
 	if tr.db != nil {
 		bgStore = jobStore{db: tr.db}
 	}
-	st.backgroundJobs = jobs.NewSessionBackgroundJobs(st.sessionID, bgStore)
-	st.backgroundJobs.MaxConcurrent = cfg.Agent.SubAgent.MaxConcurrency
-	if st.backgroundJobs.MaxConcurrent <= 0 {
-		st.backgroundJobs.MaxConcurrent = 4
+	rt.backgroundJobs = jobs.NewSessionBackgroundJobs(sessionID, bgStore)
+	rt.backgroundJobs.MaxConcurrent = cfg.Agent.SubAgent.MaxConcurrency
+	if rt.backgroundJobs.MaxConcurrent <= 0 {
+		rt.backgroundJobs.MaxConcurrent = 4
 	}
 
-	return subs
+	return rt, subs
 }
 
 // buildWakeEngine creates the session's event-driven wait/watch engine. Its
@@ -1116,7 +1234,8 @@ func buildBackgroundLoop(st *loopInfraStage, cfg *config.Config, lc *sessionConf
 // isolated session, the host otherwise), and the process source is host-only
 // to match background_process. The manager starts no watches here; Rehydrate
 // runs once the session owns it.
-func buildWakeEngine(st *loopInfraStage, cfg *config.Config, ws *workspaceStage, tr *toolRegistryStage, mcps *mcpSkillsStage) {
+func buildWakeEngine(cfg *config.Config, ws *workspaceStage, tr *toolRegistryStage, mcps *mcpSkillsStage, sessionID string, backgroundJobs *jobs.BackgroundJobs) wakeRuntime {
+	var out wakeRuntime
 	isolated := ws.sessionSandbox != nil
 	wsx := tools.NewLocalWorkspace(ws.pathValidator)
 	if isolated {
@@ -1132,13 +1251,14 @@ func buildWakeEngine(st *loopInfraStage, cfg *config.Config, ws *workspaceStage,
 	}
 	// The wake engine is session-scoped and outlives a run, so it owns its
 	// hook emitter; the session closes it during teardown.
-	st.wakeHooks = events.NewHookEmitter(cfg.Hooks.Dir, st.sessionID)
-	st.wakeMgr = wake.NewManager(wake.Options{
-		SessionID: st.sessionID,
-		Deps:      tools.NewWakeDeps(wsx, st.backgroundJobs, procs),
+	out.wakeHooks = events.NewHookEmitter(cfg.Hooks.Dir, sessionID)
+	out.wakeMgr = wake.NewManager(wake.Options{
+		SessionID: sessionID,
+		Deps:      tools.NewWakeDeps(wsx, backgroundJobs, procs),
 		Store:     store,
-		Observer:  newWakeObserver(st.wakeHooks),
+		Observer:  newWakeObserver(out.wakeHooks),
 	})
+	return out
 }
 
 // workUnitsRequested reports whether this session asked for work units by
@@ -1191,8 +1311,11 @@ func loadWorkUnitsForRecovery(cfg *config.Config, repoPath string) ([]dispatch.W
 // root scope, after the session root exists so both share one scope manager
 // and trace store. It is a no-op unless -w was passed or work_units.enabled
 // is set. A container session has no host worktree to cut from, so it fails
-// closed rather than silently falling back to the process cwd's repo.
-func attachWorkUnits(st *loopInfraStage, cfg *config.Config, opts SessionOptions, mgr *goatherd.ScopeManager, repoPath string, isolated bool) (bool, error) {
+// closed rather than silently falling back to the process cwd's repo. It
+// returns the work-unit binding it provisioned — zero on a failure, because
+// every unit it created is removed again — and whether the roots can capture.
+func attachWorkUnits(cfg *config.Config, opts SessionOptions, mgr *goatherd.ScopeManager, repoPath string, isolated bool, sessionID string) (workUnitResult, bool, error) {
+	var out workUnitResult
 	// Empty means "flag absent"; the sentinel is an explicit request for an
 	// auto-named unit. Normalizing before this check made bare `-w` a no-op.
 	requested := opts.WorkUnitName != ""
@@ -1209,26 +1332,26 @@ func attachWorkUnits(st *loopInfraStage, cfg *config.Config, opts SessionOptions
 		specs = append(specs, config.WorkUnitSpec{})
 	}
 	if len(specs) == 0 && !workUnitsRequested(cfg, opts) {
-		return false, nil
+		return workUnitResult{}, false, nil
 	}
 	if len(specs) == 0 {
 		specs = []config.WorkUnitSpec{{}} // enabled with no explicit names: auto-name one
 	}
 	if err := dispatch.ValidateWorkUnitSpecs(specs); err != nil {
-		return false, err
+		return workUnitResult{}, false, err
 	}
 	if !requested && opts.ResumeSessionID != "" {
 		// A fresh auto-named worktree on every resumed session would hide
 		// proposals sealed in the previous session's W. Refuse instead.
-		return false, fmt.Errorf("work-unit provisioning (work_units.enabled / work_units.units) cannot be combined with --resume: a new root worktree would strand sealed proposals")
+		return workUnitResult{}, false, fmt.Errorf("work-unit provisioning (work_units.enabled / work_units.units) cannot be combined with --resume: a new root worktree would strand sealed proposals")
 	}
 	if isolated {
-		return false, fmt.Errorf("work-unit root worktrees require a host session (no container worktree substrate)")
+		return workUnitResult{}, false, fmt.Errorf("work-unit root worktrees require a host session (no container worktree substrate)")
 	}
 	ctx := context.Background()
 	repos, err := dispatch.ResolveRepos(repoPath, cfg.Agent.Default.RetainedRepoPath, cfg.Agent.Default.WorkUnits)
 	if err != nil {
-		return false, err
+		return workUnitResult{}, false, err
 	}
 	// One inventory per source repository: a unit in repo A and a unit in
 	// repo B must not share a registry or a name-collision namespace.
@@ -1257,30 +1380,26 @@ func attachWorkUnits(st *loopInfraStage, cfg *config.Config, opts SessionOptions
 		for _, entry := range created {
 			_ = entry.inv.Remove(ctx, entry.unit.ID, true)
 		}
-		// The kernel cannot Discard a root scope (it has no parent), so
-		// clear the session's references instead: no reaper or supervision
-		// component will protect those scopes, and the worktrees are gone.
-		st.workUnitRootScopeIDs = nil
-		st.workUnitID = ""
-		st.workUnitRepoPath = ""
-		st.workUnitWorktreeRoot = ""
-		st.workUnitRootScopeID = ""
+		// The kernel cannot Discard a root scope (it has no parent), so drop
+		// the binding instead: no reaper or supervision component will
+		// protect those scopes, and the worktrees are gone.
+		out = workUnitResult{}
 	}
 	for _, spec := range specs {
 		sourceRepo, err := repos.RepoForUnit(spec)
 		if err != nil {
 			cleanup()
-			return false, err
+			return workUnitResult{}, false, err
 		}
 		inv, err := getInventory(sourceRepo)
 		if err != nil {
 			cleanup()
-			return false, err
+			return workUnitResult{}, false, err
 		}
 		unit, err := inv.Create(ctx, cfg.Agent.Default.WorkUnits.Root, spec.Name, cfg.Agent.Default.RetainedWorktreeBootstrap)
 		if err != nil {
 			cleanup()
-			return false, fmt.Errorf("create work unit: %w", err)
+			return workUnitResult{}, false, fmt.Errorf("create work unit: %w", err)
 		}
 		created = append(created, struct {
 			unit dispatch.WorkUnit
@@ -1289,33 +1408,33 @@ func attachWorkUnits(st *loopInfraStage, cfg *config.Config, opts SessionOptions
 		root, err := runner.CreateWorkUnitRootScope(mgr, unit.ID, unit.RootWorktree)
 		if err != nil {
 			cleanup()
-			return false, fmt.Errorf("create work unit root scope: %w", err)
+			return workUnitResult{}, false, fmt.Errorf("create work unit root scope: %w", err)
 		}
-		proposals, warnings := dispatch.LoadProposalRegistry(unit.RootWorktree, mgr, root.ID(), st.sessionID, unit.ID)
+		proposals, warnings := dispatch.LoadProposalRegistry(unit.RootWorktree, mgr, root.ID(), sessionID, unit.ID)
 		for _, warning := range warnings {
 			slog.Warn("proposal rehydration", "work_unit", unit.ID, "warning", warning)
 		}
 		if err := manager.Register(unit.ID, root.ID(), proposals, nil); err != nil {
 			cleanup()
-			return false, fmt.Errorf("register work unit: %w", err)
+			return workUnitResult{}, false, fmt.Errorf("register work unit: %w", err)
 		}
 		if err := manager.SetUnitInfo(unit.ID, unit); err != nil {
 			cleanup()
-			return false, fmt.Errorf("record work unit info: %w", err)
+			return workUnitResult{}, false, fmt.Errorf("record work unit info: %w", err)
 		}
 		if root.Sandbox() == nil {
 			capable = false
 		}
-		if st.workUnitID == "" {
-			st.workUnitID = unit.ID
-			st.workUnitRepoPath = unit.RootWorktree
-			st.workUnitWorktreeRoot = unit.WorktreeRoot
-			st.workUnitRootScopeID = root.ID()
+		if out.id == "" {
+			out.id = unit.ID
+			out.repoPath = unit.RootWorktree
+			out.worktreeRoot = unit.WorktreeRoot
+			out.rootScopeID = root.ID()
 		}
-		st.workUnitRootScopeIDs = append(st.workUnitRootScopeIDs, root.ID())
+		out.rootScopeIDs = append(out.rootScopeIDs, root.ID())
 	}
-	st.workUnits = manager
-	return capable, nil
+	out.manager = manager
+	return out, capable, nil
 }
 
 // worktreeRepoResolver maps recovered scopes to the repository their
@@ -1340,17 +1459,21 @@ func worktreeRepoResolver(repoPath string, units []dispatch.WorkUnit) recovery.W
 }
 
 // buildGoatherdInfra brings up the session's supervision infrastructure: the
-// trace store, the recovered scope tree, the steering channel, the supervision
-// bridge, the root scope, the accept seam's effect sink and the advisory-rules
-// service. It returns retainCapable: whether the root scope can actually
-// capture workspace state, and therefore whether the retained lane can be live.
+// trace store, the recovered scope tree, the supervision bridge, the root
+// scope, the accept seam's effect sink, the work-unit binding and the
+// advisory-rules service. It returns the goatherd result the trace and scope
+// tree live in, the supervision bridge built on top of it (the run registry
+// and the advisory-rules service), and retainCapable: whether the root scope
+// can actually capture workspace state, and therefore whether the retained
+// lane can be live.
 //
-// Everything it creates that outlives the build lands on st as it is created —
-// scopeMgr, traceStore, traceBus, runs, rootScopeID and supervisorSvc — so the
-// guard can close the store and the service on a failed startup. Tracing
-// degrades rather than fails, so there is no error return: a session without
-// supervision is a supported session.
-func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOptions, ws *workspaceStage, tr *toolRegistryStage) bool {
+// The two results are returned, not written into a shared stage: buildLoopInfra
+// assigns both before any later error return, so the caller's startup guard can
+// close what was opened. Tracing degrades rather than fails, so there is no
+// error return: a session without supervision is a supported session.
+func buildGoatherdInfra(cfg *config.Config, opts SessionOptions, ws *workspaceStage, tr *toolRegistryStage, sessionID string) (goatherdResult, supervisionResult, bool) {
+	var gh goatherdResult
+	var sup supervisionResult
 	// Goatherd infrastructure: session-shared trace store, effect bus,
 	// and scope manager. Initialized before the task tool is built — the
 	// session's root scope (goatherd-adoption plan D1) must exist when
@@ -1366,14 +1489,6 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 	// fail at CaptureWorkspace. The retained lane is only live when both
 	// the root exists and it has a sandbox.
 	retainCapable := false
-	// The session's steering channel: the REPL's steer source and, from
-	// A2 on, the supervisor's injection target for the root scope. Sized
-	// with the registry's exported buffer so every channel the registry
-	// borrows has the same capacity.
-	st.steerCh = make(chan string, supervision.SteerBuffer)
-	// User-typed steers are addressable; supervision keeps injecting through
-	// steerCh. The shared id allocator was initialized by buildLoopInfra.
-	st.steerQueue = promptqueue.New(supervision.SteerBuffer, st.nextQueueID)
 	// Tracing is integral: the session store always initializes. A
 	// store-open failure is the runtime safety net, not a config switch —
 	// warn and continue without a root scope.
@@ -1385,7 +1500,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 			// A work unit cannot be provisioned without the scope manager,
 			// so record the failure; buildLoopInfra turns it into a hard
 			// error when a work unit was requested or enabled.
-			st.workUnitError = serr
+			gh.workUnit.err = serr
 			slog.Warn("goatherd trace store unavailable, continuing without a root scope", "err", serr)
 			if workUnitsRequested(cfg, opts) {
 				slog.Warn("a work unit was requested but tracing is unavailable, so no isolated root worktree was created")
@@ -1424,14 +1539,14 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 				// re-bind recovered work-unit scopes onto the canonical
 				// repo. Record the failure; a requested work unit makes
 				// it fatal in buildLoopInfra.
-				st.workUnitError = fmt.Errorf("work unit inventory unavailable for recovery: %w", ierr)
-				slog.Warn("recovered work-unit scopes cannot be proven and may be left unadopted", "err", st.workUnitError)
+				gh.workUnit.err = fmt.Errorf("work unit inventory unavailable for recovery: %w", ierr)
+				slog.Warn("recovered work-unit scopes cannot be proven and may be left unadopted", "err", gh.workUnit.err)
 			}
 			var stats goatherd.RecoveryStats
 			recovered, report, rerr := recovery.Recover(context.Background(), store, repoPath, ws.sessionSandbox == nil, &stats, worktreeResolver)
 			if rerr != nil {
 				if workUnitsRequested(cfg, opts) {
-					st.workUnitError = fmt.Errorf("scope recovery failed: %w", rerr)
+					gh.workUnit.err = fmt.Errorf("scope recovery failed: %w", rerr)
 				}
 				slog.Warn("goatherd tracing disabled: scope recovery failed", "err", rerr)
 				store.Close(context.Background())
@@ -1447,19 +1562,19 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 				// crashed dispatches must not refuse every new dispatch)
 				// and the scope reaper (they are past grace from the
 				// start).
-				st.resumedScopes = recovery.ResumedIDs(report.Resumed)
+				sup.resumedScopes = recovery.ResumedIDs(report.Resumed)
 				printRecoveryReport(report)
 				printRecoveryStats(&stats)
 			}
 		}
 		if tracingReady {
-			st.scopeMgr = mgr
+			gh.scopeMgr = mgr
 			// Session-owned copies for the clean-exit close (plan 07,
 			// H2): the session's close() closes the infrastructure the
 			// wiring created — see agentSession.traceStore. The manager
 			// and store reach the tools and the runner by injection
 			// (plan 07, H4), never through package globals.
-			st.traceStore, st.traceBus = store, bus
+			gh.traceStore, gh.traceBus = store, bus
 
 			// Supervision bridge (adoption plan A2): scope IDs mapped
 			// to running loops' steering channels. Session-owned and
@@ -1468,7 +1583,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 			// runner registers each sub-agent dispatch; the root
 			// registers against the session's own steering channel,
 			// so an inject into the root steers the session itself.
-			st.runs = supervision.NewRegistry()
+			sup.runs = supervision.NewRegistry()
 			// The intervention record sink (yaah-vaxv, design §4.10): every
 			// record the arbiter or the rules engine makes is appended as a
 			// yaah.supervision.intervention.v1 fact on the recorded scope's own
@@ -1477,7 +1592,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 			// tool came up — the trace half is not a property of either caller.
 			// The envelope half needs no wiring: the runner drains the same log
 			// when the supervised run settles.
-			st.runs.SetRecordSink(supervision.ScopeRecordSink(mgr))
+			sup.runs.SetRecordSink(supervision.ScopeRecordSink(mgr))
 
 			// Root scope (adoption plan D1): local mode shares the
 			// in-place git sandbox — never destroyed, the kernel's
@@ -1486,7 +1601,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 			// host-git capture would lie about the tree, isolation
 			// plan D2). A failure leaves sub-agent scopes on the
 			// legacy flat path rather than bricking tracing.
-			if root, rerr := runner.CreateRootScope(mgr, st.sessionID, cfg.Agent.Default.RetainedRepoPath, ws.sessionSandbox != nil); rerr != nil {
+			if root, rerr := runner.CreateRootScope(mgr, sessionID, cfg.Agent.Default.RetainedRepoPath, ws.sessionSandbox != nil); rerr != nil {
 				if errors.Is(rerr, runner.ErrRootTerminal) {
 					// The explicit degraded mode (R2 review): the
 					// resumed session's root already ended, so its
@@ -1499,7 +1614,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 					slog.Warn("no goatherd root scope — sub-agent scopes fall back to flat creation", "err", rerr)
 				}
 			} else {
-				st.rootScopeID = root.ID()
+				gh.rootScopeID = root.ID()
 				retainCapable = root.Sandbox() != nil
 
 				// Late-bind the accept seam's effect sink, now that the
@@ -1516,7 +1631,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 					tr.applyOutTool.SetEffects(&tools.EffectSink{
 						Appender: root,
 						Bus:      bus,
-						OpID:     st.rootScopeID,
+						OpID:     gh.rootScopeID,
 					})
 				}
 
@@ -1529,7 +1644,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 				if tr.toolbeltTool != nil {
 					tr.toolbeltTool.SetSink(&tools.MountSink{
 						Appender: root,
-						OpID:     st.rootScopeID,
+						OpID:     gh.rootScopeID,
 					})
 				}
 			}
@@ -1549,7 +1664,7 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 			// Work-unit root worktree (Phase 1): provisioned BEFORE the
 			// supervisor service starts so its root can be registered as a
 			// protected anchor without racing the drain loop.
-			wuRoots := workUnitRootScopes(st)
+			wuRoots := workUnitRootScopes(gh)
 			// Use the same source as the recovery call above: the work-unit
 			// inventory lives in the repo recovery re-adopted onto, not
 			// necessarily in the session's cwd.
@@ -1557,13 +1672,24 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 			if wuRepoPath == "" {
 				wuRepoPath, _ = os.Getwd()
 			}
-			wuCapable, werr := attachWorkUnits(st, cfg, opts, mgr, wuRepoPath, ws.sessionSandbox != nil)
+			// Keep the prior error (a recovery-inventory failure): a successful
+			// fresh provisioning must not clear it.
+			prevErr := gh.workUnit.err
+			bind, wuCapable, werr := attachWorkUnits(cfg, opts, mgr, wuRepoPath, ws.sessionSandbox != nil, sessionID)
 			if werr != nil {
-				st.workUnitError = werr
+				// attachWorkUnits removed every unit it created and returned no
+				// binding; record why, so a REQUESTED work unit fails the build.
+				gh.workUnit = workUnitResult{err: werr}
 				slog.Warn("work unit unavailable", "err", werr)
-			} else if len(st.workUnitRootScopeIDs) > 0 {
-				wuRoots = supervision.NewRootScopes(st.workUnitRootScopeIDs...)
-				retainCapable = wuCapable
+			} else {
+				// A recovery-inventory error outranks a successful fresh
+				// provisioning, so a REQUESTED work unit stays fatal.
+				bind.err = prevErr
+				gh.workUnit = bind
+				if len(bind.rootScopeIDs) > 0 {
+					wuRoots = supervision.NewRootScopes(bind.rootScopeIDs...)
+					retainCapable = wuCapable
+				}
 			}
 
 			supervisorCfg := cfg.Agent.Default.Supervisor
@@ -1585,13 +1711,13 @@ func buildGoatherdInfra(st *loopInfraStage, cfg *config.Config, opts SessionOpti
 				// haltRoot is the B3 gate: a rule-driven halt of the session root
 				// (the ctrl-C equivalent) dispatches only under the
 				// supervisor.halt_root opt-in.
-				st.supervisorSvc = supervision.NewServiceWithRoots(mgr, bus, st.runs, rules, guardEnabled, cfg.Agent.Default.HaltRootEnabled(), st.rootScopeID, wuRoots)
-				st.supervisorSvc.Start("yaah-supervisor-" + st.sessionID)
+				sup.supervisorSvc = supervision.NewServiceWithRoots(mgr, bus, sup.runs, rules, guardEnabled, cfg.Agent.Default.HaltRootEnabled(), gh.rootScopeID, wuRoots)
+				sup.supervisorSvc.Start("yaah-supervisor-" + sessionID)
 			}
 		}
 	}
 
-	return retainCapable
+	return gh, sup, retainCapable
 }
 
 // dispatchPosture is what wireDispatchPosture produces: the workspace and spill
@@ -1610,10 +1736,14 @@ type dispatchPosture struct {
 // starts the session's broker), the per-dispatch container worlds, the retained
 // lane, and the session-level world status every UI renders.
 //
-// The egress broker is a startup resource: it is assigned to st.egressBroker
-// before the error return, so the guard stops it on a failed startup and the
-// session stops it on close.
-func wireDispatchPosture(st *loopInfraStage, cfg *config.Config, opts SessionOptions, ws *workspaceStage, retainCapable bool) (dispatchPosture, error) {
+// It returns the posture, the egress broker it started and the world status it
+// derived alongside it. The egress broker is a startup resource: buildLoopInfra
+// assigns it to the supervision result before checking the error, so the guard
+// stops it on a failed startup and the session stops it on close. The broker is
+// nil on every error return (wireSubAgentNetwork stops it before failing).
+// workUnits is the session's work-unit manager, or nil when none was
+// provisioned: the world status names the repositories the units were cut from.
+func wireDispatchPosture(cfg *config.Config, opts SessionOptions, ws *workspaceStage, retainCapable bool, workUnits *dispatch.WorkUnitManager) (dispatchPosture, *egress.Broker, worldinfo.Status, error) {
 	var posture dispatchPosture
 
 	// Isolated session (plan §1.3, decision D2): sub-agents inherit the
@@ -1636,10 +1766,9 @@ func wireDispatchPosture(st *loopInfraStage, cfg *config.Config, opts SessionOpt
 	// failed startup and the session stops on close.
 	network, broker, nerr := wireSubAgentNetwork(cfg.Agent.SubAgent)
 	if nerr != nil {
-		return posture, nerr
+		return posture, nil, worldinfo.Status{}, nerr
 	}
 	posture.network = network
-	st.egressBroker = broker
 
 	// Per-dispatch container worlds (yaah-ihfh.3, yaah-a7ks): a Linux host with
 	// a container image can give a REPORT dispatch its own sibling container.
@@ -1665,9 +1794,9 @@ func wireDispatchPosture(st *loopInfraStage, cfg *config.Config, opts SessionOpt
 	// the containment switch so the sandbox flag is final: the surfaces must
 	// describe the world a dispatch would actually get.
 	var workUnitRepos []string
-	if st.workUnits != nil {
+	if workUnits != nil {
 		seenRepos := make(map[string]bool)
-		for _, unit := range st.workUnits.List() {
+		for _, unit := range workUnits.List() {
 			if unit.Unit.SourceRepo != "" && !seenRepos[unit.Unit.SourceRepo] {
 				seenRepos[unit.Unit.SourceRepo] = true
 				workUnitRepos = append(workUnitRepos, unit.Unit.SourceRepo)
@@ -1675,9 +1804,9 @@ func wireDispatchPosture(st *loopInfraStage, cfg *config.Config, opts SessionOpt
 		}
 		slices.Sort(workUnitRepos)
 	}
-	st.worldStatus = worldinfo.Derive(cfg, opts.WorkspaceRoot, ws.sessionSandbox != nil, workUnitRepos...)
+	world := worldinfo.Derive(cfg, opts.WorkspaceRoot, ws.sessionSandbox != nil, workUnitRepos...)
 
-	return posture, nil
+	return posture, broker, world, nil
 }
 
 // sessionPathRoot is the prefix the delegate tool strips out of a dispatch
@@ -1724,8 +1853,10 @@ func sessionPathRoot(ws *workspaceStage) string {
 // buildDelegateTool constructs the delegate tool with the session's provider,
 // supervision handles, workspace posture and sub-agent lane. It is not
 // fallible: a store that would not open or a root scope that could not be
-// created already disabled the pieces this tool would have carried.
-func buildDelegateTool(st *loopInfraStage, cfg *config.Config, lc *sessionConfig, ws *workspaceStage, tr *toolRegistryStage, posture dispatchPosture, subs subAgentDefaults) {
+// created already disabled the pieces this tool would have carried. It returns
+// the tool; the values it wires are read from the stage results it is given,
+// and seam carries the late-bound headless host built after this tool.
+func buildDelegateTool(cfg *config.Config, lc *sessionConfig, ws *workspaceStage, tr *toolRegistryStage, posture dispatchPosture, subs subAgentDefaults, sessionID string, tracker *tools.ConflictTracker, gh goatherdResult, sup supervisionResult, seam *headlessSeam) *tools.DelegateTool {
 	// Diagnose the one supervisor posture that reads as a demand and enforces
 	// nothing before the tool is built (yaah-ugtl review M3): require_reversible
 	// set without an explicit enabled: true. Warned here because the two keys'
@@ -1733,21 +1864,21 @@ func buildDelegateTool(st *loopInfraStage, cfg *config.Config, lc *sessionConfig
 	// error — see warnOnInertRequireReversible.
 	warnOnInertRequireReversible(cfg)
 
-	st.taskTool = runner.NewDelegateTool(runner.DelegateToolOpts{
+	taskTool := runner.NewDelegateTool(runner.DelegateToolOpts{
 		Provider:         lc.provider,
 		ProviderName:     lc.providerName,
 		Breaker:          engine.ProviderBreaker(),
 		SystemPrompt:     engine.BuildSubAgentBasePrompt(ws.cwd, tr.db),
 		ModelName:        lc.modelName,
 		DB:               tr.db,
-		SessionID:        st.sessionID,
+		SessionID:        sessionID,
 		SubAgentProvider: subs.provider,
 		SubAgentModel:    subs.model,
 		SubCfg:           cfg.Agent.SubAgent,
 		RoleNames:        subagent.Roles(),
 		OtelEnabled:      cfg.Observability.Otel.Enabled,
 		OtelVerbose:      cfg.Observability.Otel.Verbose,
-		Tracker:          st.tracker,
+		Tracker:          tracker,
 		EstimateFactor:   cfg.Agent.Default.EstimateFactor,
 		SubContextWindow: subs.contextWindow,
 		OutputLimit:      cfg.Agent.SubAgent.OutputLimit,
@@ -1757,22 +1888,22 @@ func buildDelegateTool(st *loopInfraStage, cfg *config.Config, lc *sessionConfig
 		PathValidator:    ws.pathValidator,
 		Workspace:        posture.workspace,
 		WorkspaceRoot:    sessionPathRoot(ws),
-		RootScopeID:      st.rootScopeID,
-		Runs:             st.runs,
-		ScopeManager:     st.scopeMgr,
-		ResumedScopes:    st.resumedScopes,
-		TraceStore:       pipeline.TraceSinkOf(st.traceStore),
+		RootScopeID:      gh.rootScopeID,
+		Runs:             sup.runs,
+		ScopeManager:     gh.scopeMgr,
+		ResumedScopes:    sup.resumedScopes,
+		TraceStore:       pipeline.TraceSinkOf(gh.traceStore),
 		// The read half of the same store (yaah-szyp): continue_from reseeds a
 		// timed-out report dispatch's conversation, and the sink above can only
 		// append. NewTraceTranscriptSource returns nil for a nil store, which
 		// leaves continue_from refused rather than panicking.
-		Transcripts: dispatch.NewTraceTranscriptSource(st.traceStore),
+		Transcripts: dispatch.NewTraceTranscriptSource(gh.traceStore),
 		TraceProfile: func(ctx context.Context, sessionID string) string {
-			return subagentTraceProfile(ctx, st.traceStore, sessionID)
+			return subagentTraceProfile(ctx, gh.traceStore, sessionID)
 		},
-		GuardCheck:            supervisorSvcGuardCheck(st.supervisorSvc),
-		ShellGuardDenyRec:     supervisorSvcShellAllowlistRec(st.supervisorSvc),
-		CaptureLost:           supervisorSvcCaptureLost(st.supervisorSvc),
+		GuardCheck:            supervisorSvcGuardCheck(sup.supervisorSvc),
+		ShellGuardDenyRec:     supervisorSvcShellAllowlistRec(sup.supervisorSvc),
+		CaptureLost:           supervisorSvcCaptureLost(sup.supervisorSvc),
 		ResolveProviderByName: engine.ResolveProviderByName,
 		ResolveTaskRunner:     buildACPTaskRunnerResolver(cfg),
 
@@ -1794,45 +1925,49 @@ func buildDelegateTool(st *loopInfraStage, cfg *config.Config, lc *sessionConfig
 		RetainedRepoPath:     cfg.Agent.Default.RetainedRepoPath,
 		RetainedWorktreeRoot: cfg.Agent.Default.RetainedWorktreeRoot,
 		RetainedBootstrap:    cfg.Agent.Default.RetainedWorktreeBootstrap,
-		WorkUnitID:           st.workUnitID,
-		WorkUnitRepoPath:     st.workUnitRepoPath,
-		WorkUnitWorktreeRoot: st.workUnitWorktreeRoot,
-		WorkUnitRootScopeID:  st.workUnitRootScopeID,
-		WorkUnits:            st.workUnits,
+		WorkUnitID:           gh.workUnit.id,
+		WorkUnitRepoPath:     gh.workUnit.repoPath,
+		WorkUnitWorktreeRoot: gh.workUnit.worktreeRoot,
+		WorkUnitRootScopeID:  gh.workUnit.rootScopeID,
+		WorkUnits:            gh.workUnit.manager,
 		DispatchWorlds:       posture.worlds,
 
 		// Host-side supervision (yaah-0nbb, design §4.8): a LATE-BINDING hook,
-		// not the host itself — the host needs the snapshot source, which is
-		// built after this tool (registerHeadlessSupervisor). A nil st.headless
-		// is the answer for every policy but headless, so the hook costs one nil
-		// check per dispatch and changes nothing else.
+		// not the host itself — the host is built inside registerSubAgentTools,
+		// which must run after this tool because it reads this tool's Retained
+		// lane. A nil host on the seam is the answer for every policy but
+		// headless, so the hook costs one nil check per dispatch and changes
+		// nothing else.
 		SuperviseRun: func(ctx context.Context, scopeID string) func() {
-			if st.headless == nil {
+			host := seam.load()
+			if host == nil {
 				return nil
 			}
-			return st.headless.RunHook(ctx, scopeID)
+			return host.RunHook(ctx, scopeID)
 		},
 	})
 
 	// RoleResolver provides a live role-name lookup so the delegate
 	// tool sees roles created via the role tool without a restart.
-	st.taskTool.RoleResolver = func() []string { return subagent.DefaultRegistry().Names() }
+	taskTool.RoleResolver = func() []string { return subagent.DefaultRegistry().Names() }
+	return taskTool
 }
 
 // startScopeReaper starts the session's scope reaper, the defense-in-depth
 // sweep behind the fork-site teardowns and the dispatch cap. The reaper is a
-// startup resource the guard closes, so it is on st before it is started.
-func startScopeReaper(st *loopInfraStage) {
+// startup resource the guard closes: it is returned started, so buildLoopInfra
+// assigns it to the supervision result the moment this returns.
+func startScopeReaper(gh goatherdResult, sup supervisionResult, taskTool *tools.DelegateTool) *supervision.Reaper {
 	// Scope reaper (yaah-95ri.4): sweeps active dispatch scopes that no
 	// longer have a bridged run or a pending retained proposal past the
 	// grace period. Defense in depth behind the fork-site teardowns and
 	// the dispatch cap; started with the session, stopped in the session
 	// close.
-	st.reaper = supervision.NewReaper(st.scopeMgr, st.runs, st.rootScopeID, 0)
-	if len(st.workUnitRootScopeIDs) > 0 {
-		st.reaper.ProtectRootScopes(st.workUnitRootScopeIDs...)
+	reaper := supervision.NewReaper(gh.scopeMgr, sup.runs, gh.rootScopeID, 0)
+	if len(gh.workUnit.rootScopeIDs) > 0 {
+		reaper.ProtectRootScopes(gh.workUnit.rootScopeIDs...)
 	}
-	st.reaper.SetPendingSource(st.taskTool.LiveDispatchScopeIDs)
+	reaper.SetPendingSource(taskTool.LiveDispatchScopeIDs)
 	// Resumed scopes (yaah-95ri.7): recovery re-admitted them from the
 	// trace, nothing in this process runs under them, and their unbridged
 	// clock predates the process — so the reaper's startup pass retires
@@ -1843,27 +1978,28 @@ func startScopeReaper(st *loopInfraStage) {
 	// re-adopted sandbox (yaah-dbik) — Discard destroys an owned sandbox,
 	// and a worktree recovery just re-adopted is live work, not dead
 	// weight.
-	if len(st.resumedScopes) > 0 {
-		ids := make([]string, 0, len(st.resumedScopes))
-		for id := range st.resumedScopes {
+	if len(sup.resumedScopes) > 0 {
+		ids := make([]string, 0, len(sup.resumedScopes))
+		for id := range sup.resumedScopes {
 			ids = append(ids, id)
 		}
 		slices.Sort(ids)
-		st.reaper.SetResumed(ids)
+		reaper.SetResumed(ids)
 	}
-	st.reaper.Start()
+	reaper.Start()
+	return reaper
 }
 
 // wireLaneRouting installs the live role-contract lane lookup on the delegate
 // tool, so every dispatch is routed by the role's declared output contract and
 // a role created mid-session routes immediately.
-func wireLaneRouting(st *loopInfraStage) {
+func wireLaneRouting(taskTool *tools.DelegateTool) {
 	// LaneForRole routes each dispatch by the role's declared output
 	// contract (yaah-7yf): report roles get their text back with the
 	// worktree torn down (or run shared when they cannot mutate), proposal
 	// roles keep the sealed-delta flow. The registry lookup is live, so
 	// roles created via the role tool route immediately too.
-	st.taskTool.LaneForRole = func(role string) tools.DelegateLane {
+	taskTool.LaneForRole = func(role string) tools.DelegateLane {
 		switch subagent.DispatchLaneFor(subagent.SubAgentRole(role)) {
 		case subagent.LaneRetainedReport:
 			return tools.LaneReport
@@ -1878,7 +2014,7 @@ func wireLaneRouting(st *loopInfraStage) {
 	// it because a fork is only worth buying where a revert has something to
 	// undo: a read-only supervised dispatch keeps the shared lane, and the
 	// fresh reads that lane exists for.
-	st.taskTool.RoleMutatesWorkspace = func(role string) bool {
+	taskTool.RoleMutatesWorkspace = func(role string) bool {
 		return subagent.RoleMutatesWorkspace(subagent.SubAgentRole(role))
 	}
 }
@@ -1930,24 +2066,24 @@ func warnOnInertRequireReversible(cfg *config.Config) {
 // wireBackgroundJobs hands the job manager to the delegate tool, delivers
 // completed background results as follow-up messages, and registers the
 // delegate and sub-agent-job tools.
-func wireBackgroundJobs(st *loopInfraStage, tr *toolRegistryStage) {
+func wireBackgroundJobs(tr *toolRegistryStage, taskTool *tools.DelegateTool, rt loopRuntime) {
 	// Hand the manager to the task tool so background:true dispatches go
 	// through it instead of the broken inline goroutine.
-	st.taskTool.BackgroundJobs = st.backgroundJobs
+	taskTool.BackgroundJobs = rt.backgroundJobs
 
 	// Deliver completed background results as follow-up messages. This
 	// is a BLOCKING send (guarded by the manager's Done channel) so
 	// results are never dropped: a job whose result cannot be queued yet
 	// blocks in its own goroutine until the next turn drains the channel
 	// or the session closes.
-	bgDone := st.backgroundJobs.Done()
-	st.backgroundJobs.Deliver = func(job jobs.BackgroundJobStatus, result string, err error) {
+	bgDone := rt.backgroundJobs.Done()
+	rt.backgroundJobs.Deliver = func(job jobs.BackgroundJobStatus, result string, err error) {
 		// A background dispatch's attempt is recorded when its job ends, not
 		// when the accept is returned (yaah-dgkh): the accept is not an
 		// attempt, and the foreground retry loop never sees this one. The fact
 		// lands on the session's retained root scope, from the same completion
 		// envelope the orchestrator receives.
-		st.taskTool.Retained.RecordBackgroundAttempt(context.Background(), job, result, err)
+		taskTool.Retained.RecordBackgroundAttempt(context.Background(), job, result, err)
 		// One completion shape for every lane (yaah-was9.1): the background
 		// result is delivered as the same envelope the foreground lanes
 		// return, so the orchestrator never has to parse a prefixed-prose
@@ -1958,18 +2094,18 @@ func wireBackgroundJobs(st *loopInfraStage, tr *toolRegistryStage) {
 		}
 		// A session wake hook renders the same envelope and queues it through
 		// deliverWake; sending it here too would deliver the completion twice.
-		if st.backgroundJobs.WakeHook() != nil {
+		if rt.backgroundJobs.WakeHook() != nil {
 			return
 		}
 		select {
-		case st.followupCh <- string(data):
+		case rt.followupCh <- string(data):
 		case <-bgDone:
 		}
 	}
 
-	tr.reg.Register(st.taskTool)
+	tr.reg.Register(taskTool)
 
-	tr.reg.Register(&tools.SubAgentJobsTool{Jobs: st.backgroundJobs})
+	tr.reg.Register(&tools.SubAgentJobsTool{Jobs: rt.backgroundJobs})
 
 	// workflow_run (workflow-in-session Scope B): the workflow executor on the
 	// orchestrator's belt. Admitted at registration rather than named in the
@@ -1982,7 +2118,7 @@ func wireBackgroundJobs(st *loopInfraStage, tr *toolRegistryStage) {
 	// as a job there (bead yaah-w0bd) — the same registry delegate's background
 	// dispatches land in, so subagent_jobs manages both.
 	tr.reg.Admit(toolcontract.ToolWorkflowRun)
-	tr.reg.Register(&WorkflowRunTool{Jobs: st.backgroundJobs})
+	tr.reg.Register(&WorkflowRunTool{Jobs: rt.backgroundJobs})
 
 	// workflow_list (workflow default-location feature): the discovery
 	// companion to workflow_run. Same layering and registration shape — it
@@ -2004,7 +2140,7 @@ func wireBackgroundJobs(st *loopInfraStage, tr *toolRegistryStage) {
 // function: ACP has no idle turn of its own, but its Start re-arms durable
 // watches and delivers fires as follow-ups and client notifications, so a
 // wake there is serviceable.
-func registerWakeTools(st *loopInfraStage, tr *toolRegistryStage, oneShot bool) {
+func registerWakeTools(rt loopRuntime, tr *toolRegistryStage, oneShot bool) {
 	if oneShot {
 		tr.belt.Know("wait_for", "watch")
 		tr.omittedTools = append(tr.omittedTools, "wait_for", "watch")
@@ -2012,8 +2148,8 @@ func registerWakeTools(st *loopInfraStage, tr *toolRegistryStage, oneShot bool) 
 	}
 	// Event-driven waiting: wait_for blocks inside the turn; watch arms a
 	// predicate that outlives it and delivers a wake follow-up on fire.
-	tr.reg.Register(&tools.WaitForTool{Manager: st.wakeMgr})
-	tr.reg.Register(&tools.WatchTool{Manager: st.wakeMgr})
+	tr.reg.Register(&tools.WaitForTool{Manager: rt.wakeMgr})
+	tr.reg.Register(&tools.WatchTool{Manager: rt.wakeMgr})
 }
 
 // proposalResidueScan builds the proposal tool's READ-ONLY `residue` action.
@@ -2071,8 +2207,10 @@ func sessionOwnerSet(sessionID string, db *memory.DB) map[string]bool {
 // registerSubAgentTools registers the tools that ride the infrastructure above:
 // the scope_ops and proposal tools when supervision came up, and
 // list_sub_agents. A tool whose infrastructure stayed down is named on the belt
-// instead, so an allowlist mentioning it is not reported as a typo.
-func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegistryStage) {
+// instead, so an allowlist mentioning it is not reported as a typo. It returns
+// the headless supervision host it built (nil under every other policy), which
+// buildLoopInfra publishes to the delegate tool's late-binding seam.
+func registerSubAgentTools(cfg *config.Config, tr *toolRegistryStage, sessionID string, gh goatherdResult, sup supervisionResult) *supervision.HeadlessHost {
 	// Goatherd-dependent tool surface: the scope_ops and proposal tools
 	// register only when the infrastructure above came up. The snapshot source
 	// is hoisted OUT of the guard because the headless registration below runs
@@ -2080,7 +2218,7 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 	// registerHeadlessSupervisor's own loud warning rather than silently get
 	// no loop (PR #417 review finding 6).
 	var snapSrc *supervision.Snapshotter
-	if st.scopeMgr != nil {
+	if gh.scopeMgr != nil {
 		// Effect-stream snapshot (yaah-1050.1.1): a read-only join of this
 		// session's run registry with the tool facts each agent already
 		// wrote. The reader is the session's OWN open store — the handle
@@ -2088,24 +2226,24 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 		// and cannot conjure a store at the default path. Left nil when
 		// either half is missing: the tool then reports the snapshot as
 		// unavailable instead of inventing agents.
-		if st.runs != nil && st.traceStore != nil {
-			snapSrc = &supervision.Snapshotter{Runs: st.runs, Store: st.traceStore}
+		if sup.runs != nil && gh.traceStore != nil {
+			snapSrc = &supervision.Snapshotter{Runs: sup.runs, Store: gh.traceStore}
 		}
 
 		// ScopeOps tool for sub-agent supervision (list_scopes/inject/halt/redirect/status/snapshot).
 		tr.reg.Register(&tools.ScopeOpsTool{
 			TraceDir:    cfg.Agent.Default.TracePath(),
-			RootScopeID: st.rootScopeID,
+			RootScopeID: gh.rootScopeID,
 			// Work-unit roots are anchors too: halt/redirect/revert must
 			// refuse them exactly as they refuse the session root.
-			RootScopeIDs: workUnitRootScopes(st).IDs(),
-			ScopeManager: st.scopeMgr,
-			Runs:         st.runs,
+			RootScopeIDs: workUnitRootScopes(gh).IDs(),
+			ScopeManager: gh.scopeMgr,
+			Runs:         sup.runs,
 			Snapshot:     snapSrc,
 			// Svc carries the session's advisory rules service so
 			// status can list rule firings (adoption plan B4); nil
 			// when the supervisor stanza is not live.
-			Svc: st.supervisorSvc,
+			Svc: sup.supervisorSvc,
 			// supervisor.halt_root (adoption plan A3): root halt maps to
 			// cancelling the session's current run — a big hammer that
 			// needs the explicit opt-in, off by default. HaltRootEnabled
@@ -2116,7 +2254,7 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 		// supervise (yaah-fy28, design §4.7): agent mode's tick surface —
 		// registered and belt-admitted only under supervisor.policy: agent,
 		// so an unconfigured session's tool surface is unchanged.
-		registerSuperviseTool(st, cfg, tr, snapSrc)
+		registerSuperviseTool(gh, sup, cfg, tr, snapSrc)
 
 		// Proposal tool (Plan 7 Phase 2): settles the sealed proposals the
 		// retained lane produces. Registered only when that lane is live — a
@@ -2129,7 +2267,7 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 		// scope manager initialized, and the root scope can capture. Gating
 		// both the tool and the prompt on it keeps the advertised settlement
 		// flow exactly in step with the registered capability.
-		if st.taskTool.Retained != nil || st.workUnits != nil {
+		if sup.taskTool.Retained != nil || gh.workUnit.manager != nil {
 			// The orchestrator is the gate: it reads the proposal's diff and
 			// settles it. There is no reviewer dispatch — the judgement lives on
 			// this side of the boundary, as it does in goatherd's `gate(task,
@@ -2144,8 +2282,8 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			// Pass the runtime too: continue/fork re-run a proposal through
 			// the same session runner the dispatch used.
 			var defaultProposals *dispatch.ProposalRegistry
-			if st.taskTool.Retained != nil {
-				defaultProposals = st.taskTool.Retained.Proposals
+			if sup.taskTool.Retained != nil {
+				defaultProposals = sup.taskTool.Retained.Proposals
 			}
 			// The read-only `residue` action runs the same classifier `yaah
 			// janitor scan` runs, with the same age-aware reconciliation, so
@@ -2157,12 +2295,12 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			if sweep, serr := janitorSweepOptions(cfg, false); serr != nil {
 				slog.Warn("proposal residue action unavailable: janitor sweep options invalid", "err", serr)
 			} else {
-				residueScan = proposalResidueScan(cfg, st.traceStore, sweep, st.sessionID, tr.db)
+				residueScan = proposalResidueScan(cfg, gh.traceStore, sweep, sessionID, tr.db)
 			}
 			tr.reg.Register(&dispatch.ProposalTool{
 				Proposals:   defaultProposals,
-				Runtime:     st.taskTool.Retained,
-				WorkUnits:   st.workUnits,
+				Runtime:     sup.taskTool.Retained,
+				WorkUnits:   gh.workUnit.manager,
 				ResidueScan: residueScan,
 			})
 			// The review panel as a single in-session tool (yaah-waxn.9):
@@ -2187,20 +2325,20 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			// proposals; the gate already bounds it to the lane.
 			tr.reg.Admit("review_panel")
 			tr.reg.Register(&tools.ReviewPanelTool{
-				Runner:         st.taskTool.Runner,
+				Runner:         sup.taskTool.Runner,
 				MaxConcurrent:  cfg.Agent.SubAgent.MaxConcurrency,
 				PassesPerRound: cfg.Review.PassesPerRound,
 				Diff: func(id string) (string, []string, error) {
-					if st.taskTool.Retained != nil && st.taskTool.Retained.Proposals.Has(id) {
-						return st.taskTool.Retained.Proposals.ReviewDiff(id)
+					if sup.taskTool.Retained != nil && sup.taskTool.Retained.Proposals.Has(id) {
+						return sup.taskTool.Retained.Proposals.ReviewDiff(id)
 					}
-					if st.workUnits != nil {
-						if unit, err := st.workUnits.FindProposal(id); err == nil {
+					if gh.workUnit.manager != nil {
+						if unit, err := gh.workUnit.manager.FindProposal(id); err == nil {
 							return unit.Proposals.ReviewDiff(id)
 						}
 					}
-					if st.taskTool.Retained != nil {
-						return st.taskTool.Retained.Proposals.ReviewDiff(id)
+					if sup.taskTool.Retained != nil {
+						return sup.taskTool.Retained.Proposals.ReviewDiff(id)
 					}
 					return "", nil, fmt.Errorf("review_panel: no proposal registry is configured for this session")
 				},
@@ -2215,13 +2353,14 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 
 	// headless (yaah-0nbb, design §4.8): the host-driven measurement loop. It
 	// registers NO tool (the two modes are exclusive by the policy key), and
-	// the delegate hook installed above picks it up through st.headless.
+	// the delegate hook installed above picks it up through the seam
+	// buildLoopInfra publishes this return value to.
 	// Called in BOTH branches of the guard: the function's own nil-input
 	// warning is the only signal a degraded session under policy: headless
-	// gets, and a call gated behind st.scopeMgr would never reach it — a
+	// gets, and a call gated behind gh.scopeMgr would never reach it — a
 	// configured measurement loop that silently never runs is the exact
 	// failure the warning exists to prevent (PR #417 review finding 6).
-	registerHeadlessSupervisor(st, cfg, snapSrc)
+	headless := registerHeadlessSupervisor(cfg, snapSrc, gh, sup)
 
 	tr.reg.Register(&tools.ListSubAgentsTool{
 		Delegatable: subagent.DelegatableRole,
@@ -2280,6 +2419,7 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 			return infos
 		},
 	})
+	return headless
 }
 
 // assemble seals the registry against the workspace, finishes the prompts,
@@ -2292,7 +2432,7 @@ func registerSubAgentTools(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 // The ordering is a contract — the D4 write must follow the SetWorkspace gate,
 // and the backfill must launch only after the last fallible step — so it stays
 // visible here rather than hidden inside any one concern.
-func assemble(lc *sessionConfig, opts SessionOptions, ws *workspaceStage, tr *toolRegistryStage, mcps *mcpSkillsStage, loop *loopInfraStage) (*agentSession, error) {
+func assemble(lc *sessionConfig, opts SessionOptions, ws *workspaceStage, tr *toolRegistryStage, mcps *mcpSkillsStage, loop *loopInfra) (*agentSession, error) {
 	if err := enforceIsolatedWorkspace(ws, tr); err != nil {
 		return nil, err
 	}
@@ -2300,7 +2440,7 @@ func assemble(lc *sessionConfig, opts SessionOptions, ws *workspaceStage, tr *to
 	// configured to have but does not. It feeds both the prompt (the model
 	// is told which are missing) and the session record (D4).
 	beltRemoved := tr.belt.Refused()
-	bare := loop.mainPrompt
+	bare := loop.transcript.mainPrompt
 	mainPrompt := appendToolGuidance(opts, ws, tr, mcps, loop, beltRemoved)
 	// Retain everything appendToolGuidance appended so a mid-session
 	// persona switch can rebind the prompt body without losing the
@@ -2319,7 +2459,7 @@ func assemble(lc *sessionConfig, opts SessionOptions, ws *workspaceStage, tr *to
 	if note := engine.PersonaBeltNote(lc.persona.Persona); note != "" {
 		mainPrompt = bare + note + guidance
 	}
-	recordSessionWorkspace(lc, tr, mcps, loop, beltRemoved)
+	recordSessionWorkspace(lc, tr, mcps, loop.transcript.sessionID, beltRemoved)
 	launchEmbeddingBackfill(tr)
 	sess := newSessionFromStages(lc, opts, ws, tr, mcps, loop, mainPrompt, guidance)
 	bindToolbeltLiveAdmits(sess, tr)

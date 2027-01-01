@@ -56,8 +56,8 @@ func enforceIsolatedWorkspace(ws *workspaceStage, tr *toolRegistryStage) error {
 // prompt must never advertise a tool that is not registered, so the tool
 // sections come after the last registration — the belt's list is only final
 // there. Isolated mode gets the §2.2 delta instead of the per-tool guidance.
-func appendToolGuidance(opts SessionOptions, ws *workspaceStage, tr *toolRegistryStage, mcps *mcpSkillsStage, loop *loopInfraStage, beltRemoved []string) string {
-	mainPrompt := loop.mainPrompt
+func appendToolGuidance(opts SessionOptions, ws *workspaceStage, tr *toolRegistryStage, mcps *mcpSkillsStage, loop *loopInfra, beltRemoved []string) string {
+	mainPrompt := loop.transcript.mainPrompt
 	if ws.sessionSandbox != nil {
 		slices.Sort(tr.omittedTools)
 		mainPrompt += "\n\n" + prompts.IsolatedWorkspaceGuidance(tr.omittedTools, mcps.omittedMCP, beltRemoved)
@@ -71,7 +71,7 @@ func appendToolGuidance(opts SessionOptions, ws *workspaceStage, tr *toolRegistr
 		// than on the config key alone. A store-open failure or an
 		// uncapturable root makes the lane unavailable, and advertising
 		// settlement then would promise work the runtime refuses.
-		if loop.taskTool.Retained != nil && tr.reg.Get("proposal") != nil {
+		if loop.supervision.taskTool.Retained != nil && tr.reg.Get("proposal") != nil {
 			mainPrompt += "\n\n" + prompts.RetainedModeGuidance()
 		}
 		// The belt notice is a sentence, not a list: the exact set is in
@@ -119,7 +119,7 @@ func appendToolGuidance(opts SessionOptions, ws *workspaceStage, tr *toolRegistr
 // passed — a run the gate refused never started, and must not overwrite the
 // record of the last one that did. A resume that changed mode overwrites,
 // describing the most recent actual run.
-func recordSessionWorkspace(lc *sessionConfig, tr *toolRegistryStage, mcps *mcpSkillsStage, loop *loopInfraStage, beltRemoved []string) {
+func recordSessionWorkspace(lc *sessionConfig, tr *toolRegistryStage, mcps *mcpSkillsStage, sessionID string, beltRemoved []string) {
 	if tr.db == nil {
 		return
 	}
@@ -130,7 +130,7 @@ func recordSessionWorkspace(lc *sessionConfig, tr *toolRegistryStage, mcps *mcpS
 	recorded := append(slices.Clone(tr.omittedTools), mcps.omittedMCP...)
 	recorded = append(recorded, beltRemoved...)
 	slices.Sort(recorded)
-	if werr := tr.db.UpdateSessionWorkspace(loop.sessionID, backend, strings.Join(recorded, ",")); werr != nil {
+	if werr := tr.db.UpdateSessionWorkspace(sessionID, backend, strings.Join(recorded, ",")); werr != nil {
 		slog.Warn("recording workspace metadata failed", "err", werr)
 	}
 }
@@ -166,7 +166,7 @@ func launchEmbeddingBackfill(tr *toolRegistryStage) {
 // wake engine is attached but not rehydrated here: durable watches are resumed
 // by Start, after the driver has installed its view and its idle-wake policy.
 // Rehydrating during construction would race both.
-func newSessionFromStages(lc *sessionConfig, opts SessionOptions, ws *workspaceStage, tr *toolRegistryStage, mcps *mcpSkillsStage, loop *loopInfraStage, mainPrompt, promptGuidance string) *agentSession {
+func newSessionFromStages(lc *sessionConfig, opts SessionOptions, ws *workspaceStage, tr *toolRegistryStage, mcps *mcpSkillsStage, loop *loopInfra, mainPrompt, promptGuidance string) *agentSession {
 	// Wrap the provider with OTel instrumentation if enabled.
 	provider := wrapProviderWithOtel(lc.provider, lc.otelActive, lc.cfg.Observability.Otel.Verbose)
 
@@ -188,43 +188,43 @@ func newSessionFromStages(lc *sessionConfig, opts SessionOptions, ws *workspaceS
 		ClientSystemPrompt: opts.ClientSystemPrompt,
 		PromptLayers:       mcps.layers,
 		PromptMemory:       mcps.promptMemory,
-		SystemPrompt:       loop.systemPrompt,
+		SystemPrompt:       loop.transcript.systemPrompt,
 		MainPrompt:         mainPrompt,
 		PromptGuidance:     promptGuidance,
-		IdentityEnd:        loop.identityEnd,
+		IdentityEnd:        loop.transcript.identityEnd,
 		ToolReg:            tr.reg,
 		DB:                 tr.db,
 		MCPClients:         mcps.mcpClients,
 		MCPInfos:           mcps.mcpInfos,
 		MCPToolNames:       mcps.mcpToolNames,
 		ProcMgr:            mcps.procMgr,
-		SessionID:          loop.sessionID,
-		Messages:           loop.messages,
-		MsgIdx:             loop.msgIdx,
-		PreviousSummary:    loop.previousSummary,
+		SessionID:          loop.transcript.sessionID,
+		Messages:           loop.transcript.messages,
+		MsgIdx:             loop.transcript.msgIdx,
+		PreviousSummary:    loop.transcript.previousSummary,
 		OtelShutdown:       lc.otelShutdown,
-		Tracker:            loop.tracker,
-		BackgroundJobs:     loop.backgroundJobs,
-		WakeMgr:            loop.wakeMgr,
-		WakeHooks:          loop.wakeHooks,
+		Tracker:            loop.runtime.tracker,
+		BackgroundJobs:     loop.runtime.backgroundJobs,
+		WakeMgr:            loop.runtime.wakeMgr,
+		WakeHooks:          loop.runtime.wakeHooks,
 		SessionSandbox:     ws.sessionSandbox,
-		WorldStatus:        loop.worldStatus,
+		WorldStatus:        loop.supervision.worldStatus,
 		Cwd:                ws.cwd,
-		SteerCh:            loop.steerCh,
-		FollowupCh:         loop.followupCh,
-		SteerQueue:         loop.steerQueue,
-		FollowUpQueue:      loop.followUpQueue,
-		RootScopeID:        loop.rootScopeID,
-		Runs:               loop.runs,
-		Scopes:             loop.scopeMgr,
-		TraceStore:         loop.traceStore,
-		TraceBus:           loop.traceBus,
-		Supervisor:         engine.RulesServiceOf(loop.supervisorSvc),
-		Reaper:             loop.reaper,
-		Headless:           loop.headless,
-		RoleWatcher:        loop.roleWatcher,
-		EgressBroker:       loop.egressBroker,
-		Usage:              loop.usage,
+		SteerCh:            loop.runtime.steerCh,
+		FollowupCh:         loop.runtime.followupCh,
+		SteerQueue:         loop.runtime.steerQueue,
+		FollowUpQueue:      loop.runtime.followUpQueue,
+		RootScopeID:        loop.goatherd.rootScopeID,
+		Runs:               loop.supervision.runs,
+		Scopes:             loop.goatherd.scopeMgr,
+		TraceStore:         loop.goatherd.traceStore,
+		TraceBus:           loop.goatherd.traceBus,
+		Supervisor:         engine.RulesServiceOf(loop.supervision.supervisorSvc),
+		Reaper:             loop.supervision.reaper,
+		Headless:           loop.supervision.headless,
+		RoleWatcher:        loop.supervision.roleWatcher,
+		EgressBroker:       loop.supervision.egressBroker,
+		Usage:              loop.transcript.usage,
 		RoleDirs:           roleDirsUnion,
 		WorkflowRun:        sessionWorkflowRun,
 	})
@@ -233,18 +233,18 @@ func newSessionFromStages(lc *sessionConfig, opts SessionOptions, ws *workspaceS
 // wireSessionHooks installs the post-construction wiring: the root-scope
 // bridge, the workspace-ask approval prompt, background sub-agent usage
 // attribution, and the session-scoped sub-agent lifecycle events.
-func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage, loop *loopInfraStage, sess *agentSession) {
+func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage, loop *loopInfra, sess *agentSession) {
 	// Root-scope bridge registration (adoption plan A2/A3): inject into
 	// the root steers the session (its own steering channel); halting it
 	// cancels the session's current run — the supervisor.halt_root
 	// opt-in the ScopeOpsTool carries. Registered after the session
 	// literal because the cancel is the session's method.
-	if loop.rootScopeID != "" && loop.runs != nil {
+	if loop.goatherd.rootScopeID != "" && loop.supervision.runs != nil {
 		// The root registers no quiesce signal: its sandbox (in-place
 		// git, or none at all in isolated mode) is never destroyed by a
 		// halt, so there is nothing a still-running prompt could race.
-		loop.runs.Register(loop.rootScopeID, supervision.Run{
-			SteerCh: loop.steerCh,
+		loop.supervision.runs.Register(loop.goatherd.rootScopeID, supervision.Run{
+			SteerCh: loop.runtime.steerCh,
 			Cancel:  sess.HaltCurrentRun,
 		})
 	}
@@ -270,10 +270,10 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 	// separately reportable. The live hook attributes each dispatch
 	// incrementally while it runs; the completion hook covers any
 	// unreported remainder.
-	loop.backgroundJobs.OnUsage = func(u types.Usage) {
+	loop.runtime.backgroundJobs.OnUsage = func(u types.Usage) {
 		sess.AddBackgroundUsage(u)
 	}
-	loop.backgroundJobs.OnUsageDelta = func(u types.Usage) {
+	loop.runtime.backgroundJobs.OnUsageDelta = func(u types.Usage) {
 		sess.AddBackgroundUsage(u)
 	}
 
@@ -282,7 +282,7 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 	// While a loop is live its broker hooks win (no duplicate events); once
 	// the loop clears them, these fallbacks deliver the completion directly
 	// to the current view.
-	loop.backgroundJobs.SetSessionHooks(
+	loop.runtime.backgroundJobs.SetSessionHooks(
 		func(id, role, model, prompt string, world jobs.SubAgentWorld) {
 			sess.DispatchEvent(&agent.SubAgentStartEvent{
 				SubAgentID:    id,
@@ -316,5 +316,5 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 	// decorator's rt-N pairs land here, on the same session-scoped delivery
 	// path as the background-job fallbacks above. Set is nil-receiver safe,
 	// so hand-built tools without a sink need no guard here.
-	loop.taskTool.RunnerEvents.Set(sess.DispatchEvent)
+	loop.supervision.taskTool.RunnerEvents.Set(sess.DispatchEvent)
 }

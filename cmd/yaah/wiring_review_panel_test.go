@@ -29,8 +29,9 @@ func TestReviewPanelAdmittedWithRetainedLane(t *testing.T) {
 	}
 	// The proposal/review_panel block lives inside the scopeMgr guard: a
 	// live scope manager is part of the retained-lane session shape.
-	st := &loopInfraStage{scopeMgr: &goatherd.ScopeManager{}, taskTool: &tools.DelegateTool{Retained: &dispatch.RetainedRuntime{}}}
-	registerSubAgentTools(st, cfg, tr)
+	gh := goatherdResult{scopeMgr: &goatherd.ScopeManager{}}
+	sup := supervisionResult{taskTool: &tools.DelegateTool{Retained: &dispatch.RetainedRuntime{}}}
+	registerSubAgentTools(cfg, tr, "", gh, sup)
 
 	if tr.reg.Get("review_panel") == nil {
 		t.Error("a retained-lane session must hold review_panel; the lane seals the proposals it reviews")
@@ -47,8 +48,9 @@ func TestReviewPanelGateClosedWithoutRetainedLane(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildToolRegistry: %v", err)
 	}
-	st := &loopInfraStage{scopeMgr: &goatherd.ScopeManager{}, taskTool: &tools.DelegateTool{}}
-	registerSubAgentTools(st, cfg, tr)
+	gh := goatherdResult{scopeMgr: &goatherd.ScopeManager{}}
+	sup := supervisionResult{taskTool: &tools.DelegateTool{}}
+	registerSubAgentTools(cfg, tr, "", gh, sup)
 
 	if tr.reg.Get("review_panel") != nil {
 		t.Error("gate leaked: a session with no retained lane and no work units seals no proposals, so it must not hold review_panel")
