@@ -8,7 +8,6 @@ package yaah
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -20,7 +19,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/config"
-	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/prompts"
 	"github.com/goatherdai/yaah/internal/tools"
@@ -42,7 +41,7 @@ func enforceIsolatedWorkspace(ws *workspaceStage, tr *toolRegistryStage) error {
 		// is then stood down: reporting one failure on two channels
 		// (and destroying twice through the once-guard) helps no one.
 		err = fmt.Errorf("isolated workspace: %w", err)
-		destroyCtx, cancelDestroy := context.WithTimeout(context.Background(), workspaceSandboxDestroyTimeout)
+		destroyCtx, cancelDestroy := context.WithTimeout(context.Background(), engine.WorkspaceSandboxDestroyTimeout)
 		defer cancelDestroy()
 		if derr := ws.sessionSandbox.Destroy(destroyCtx); derr != nil {
 			err = errors.Join(err, fmt.Errorf("workspace sandbox teardown: %w", derr))
@@ -171,80 +170,64 @@ func newSessionFromStages(lc *sessionConfig, opts SessionOptions, ws *workspaceS
 	// Wrap the provider with OTel instrumentation if enabled.
 	provider := wrapProviderWithOtel(lc.provider, lc.otelActive, lc.cfg.Observability.Otel.Verbose)
 
-	wakeCtx, wakeCancel := context.WithCancel(context.Background())
-	sess := &agentSession{
-		wakeCtx:            wakeCtx,
-		wakeCancel:         wakeCancel,
-		cfg:                lc.cfg,
-		permRules:          newPermissionRulesCache(lc.cfg),
-		opts:               opts,
-		provider:           provider,
-		providerName:       lc.providerName,
-		modelName:          lc.modelName,
-		persona:            lc.persona.Persona,
-		readOnly:           lc.readOnly,
-		approvalMode:       resolveApproval(lc.cfg, opts),
-		clientSystemPrompt: opts.ClientSystemPrompt,
-		promptLayers:       mcps.layers,
-		promptMemory:       mcps.promptMemory,
-		systemPrompt:       loop.systemPrompt,
-		mainPrompt:         mainPrompt,
-		promptGuidance:     promptGuidance,
-		identityEnd:        loop.identityEnd,
-		toolReg:            tr.reg,
-		db:                 tr.db,
-		mcpClients:         mcps.mcpClients,
-		mcpInfos:           mcps.mcpInfos,
-		mcpToolNames:       mcps.mcpToolNames,
-		procMgr:            mcps.procMgr,
-		sessionID:          loop.sessionID,
-		messages:           loop.messages,
-		msgIdx:             loop.msgIdx,
-		previousSummary:    loop.previousSummary,
-		otelShutdown:       lc.otelShutdown,
-		tracker:            loop.tracker,
-		backgroundJobs:     loop.backgroundJobs,
-		wakeMgr:            loop.wakeMgr,
-		wakeHooks:          loop.wakeHooks,
-		sessionSandbox:     ws.sessionSandbox,
-		worldStatus:        loop.worldStatus,
-		cwd:                ws.cwd,
-		steerCh:            loop.steerCh,
-		steerQueue:         loop.steerQueue,
-		followUpQueue:      loop.followUpQueue,
-		rootScopeID:        loop.rootScopeID,
-		runs:               loop.runs,
-		scopes:             loop.scopeMgr,
-		traceStore:         loop.traceStore,
-		traceBus:           loop.traceBus,
-		supervisor:         rulesServiceOf(loop.supervisorSvc),
-		reaper:             loop.reaper,
-		headless:           loop.headless,
-		roleWatcher:        loop.roleWatcher,
-		egressBroker:       loop.egressBroker,
-		followupCh:         loop.followupCh,
-		closeCh:            make(chan struct{}),
-	}
-	if loop.wakeMgr != nil {
-		sess.wakeMgr = loop.wakeMgr
-		loop.wakeMgr.SetOnWake(sess.deliverWake)
-	}
-	if sess.backgroundJobs != nil {
-		// A completed background delegate takes the same wake path as a fired
-		// watch: typed event for the views, idle-turn request when allowed
-		// (yaah-ul4w). The session renders the same completion envelope the
-		// follow-up path would have delivered; Deliver skips its channel when
-		// this hook is installed so the completion is not delivered twice.
-		sess.backgroundJobs.SetWakeHook(func(job jobs.BackgroundJobStatus, result string, err error) bool {
-			data, mErr := json.Marshal(dispatch.BackgroundCompletionEnvelope(job, result, err))
-			if mErr != nil {
-				data = []byte(fmt.Sprintf(`{"status":"error","dispatch_id":%q,"error":%q}`, job.ID, mErr.Error()))
-			}
-			return sess.deliverWakeResult(string(data), fmt.Sprintf("background job %s %s", job.ID, job.Status))
-		})
-	}
-	sess.seedRestoredUsage(loop.usage)
-	return sess
+	// The constructor owns the session's own post-construction wiring (the
+	// close signal, the wake-manager callback, the background-job wake hook,
+	// and the restored usage seed); the composition root supplies only the
+	// inputs and the two seams it owns: the process-wide role-directory union
+	// and the workflow run itself.
+	return engine.NewAgentSession(engine.Init{
+		Cfg:                lc.cfg,
+		PermRules:          engine.NewPermissionRulesCache(lc.cfg),
+		Opts:               opts,
+		Provider:           provider,
+		ProviderName:       lc.providerName,
+		ModelName:          lc.modelName,
+		Persona:            lc.persona.Persona,
+		ReadOnly:           lc.readOnly,
+		ApprovalMode:       engine.ResolveApproval(lc.cfg, opts),
+		ClientSystemPrompt: opts.ClientSystemPrompt,
+		PromptLayers:       mcps.layers,
+		PromptMemory:       mcps.promptMemory,
+		SystemPrompt:       loop.systemPrompt,
+		MainPrompt:         mainPrompt,
+		PromptGuidance:     promptGuidance,
+		IdentityEnd:        loop.identityEnd,
+		ToolReg:            tr.reg,
+		DB:                 tr.db,
+		MCPClients:         mcps.mcpClients,
+		MCPInfos:           mcps.mcpInfos,
+		MCPToolNames:       mcps.mcpToolNames,
+		ProcMgr:            mcps.procMgr,
+		SessionID:          loop.sessionID,
+		Messages:           loop.messages,
+		MsgIdx:             loop.msgIdx,
+		PreviousSummary:    loop.previousSummary,
+		OtelShutdown:       lc.otelShutdown,
+		Tracker:            loop.tracker,
+		BackgroundJobs:     loop.backgroundJobs,
+		WakeMgr:            loop.wakeMgr,
+		WakeHooks:          loop.wakeHooks,
+		SessionSandbox:     ws.sessionSandbox,
+		WorldStatus:        loop.worldStatus,
+		Cwd:                ws.cwd,
+		SteerCh:            loop.steerCh,
+		FollowupCh:         loop.followupCh,
+		SteerQueue:         loop.steerQueue,
+		FollowUpQueue:      loop.followUpQueue,
+		RootScopeID:        loop.rootScopeID,
+		Runs:               loop.runs,
+		Scopes:             loop.scopeMgr,
+		TraceStore:         loop.traceStore,
+		TraceBus:           loop.traceBus,
+		Supervisor:         engine.RulesServiceOf(loop.supervisorSvc),
+		Reaper:             loop.reaper,
+		Headless:           loop.headless,
+		RoleWatcher:        loop.roleWatcher,
+		EgressBroker:       loop.egressBroker,
+		Usage:              loop.usage,
+		RoleDirs:           roleDirsUnion,
+		WorkflowRun:        sessionWorkflowRun,
+	})
 }
 
 // wireSessionHooks installs the post-construction wiring: the root-scope
@@ -269,7 +252,7 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 	// Ask fallback for out-of-workspace access: prompts route through
 	// the session's approval UI (TUI/web) or stdin in plain REPL mode.
 	if ws.pathValidator != nil && (opts.WorkspaceAsk || lc.cfg.Agent.Default.WorkspaceAsk) {
-		ws.pathValidator.AskFn = sess.promptWorkspaceAccess
+		ws.pathValidator.AskFn = sess.PromptWorkspaceAccess
 	}
 
 	// Harness-configuration asks are NOT gated on workspace_ask: that
@@ -278,7 +261,7 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 	// surface unconditionally is also what keeps the guard independent of
 	// approval mode: "allow" suppresses dangerous-call prompts, not this.
 	if ws.harness != nil {
-		ws.harness.Ask = sess.promptWorkspaceAccess
+		ws.harness.Ask = sess.PromptWorkspaceAccess
 	}
 
 	// Attribute background sub-agent usage to the session total and to
@@ -288,10 +271,10 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 	// incrementally while it runs; the completion hook covers any
 	// unreported remainder.
 	loop.backgroundJobs.OnUsage = func(u types.Usage) {
-		sess.addBackgroundUsage(u)
+		sess.AddBackgroundUsage(u)
 	}
 	loop.backgroundJobs.OnUsageDelta = func(u types.Usage) {
-		sess.addBackgroundUsage(u)
+		sess.AddBackgroundUsage(u)
 	}
 
 	// Session-scoped sub-agent lifecycle events keep the UI's Subagents pane
@@ -301,7 +284,7 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 	// to the current view.
 	loop.backgroundJobs.SetSessionHooks(
 		func(id, role, model, prompt string, world jobs.SubAgentWorld) {
-			sess.dispatchEvent(&agent.SubAgentStartEvent{
+			sess.DispatchEvent(&agent.SubAgentStartEvent{
 				SubAgentID:    id,
 				Role:          role,
 				Model:         model,
@@ -312,7 +295,7 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 			})
 		},
 		func(id, role, model, prompt, result string, dur time.Duration, err string, world jobs.SubAgentWorld) {
-			sess.dispatchEvent(&agent.SubAgentEndEvent{
+			sess.DispatchEvent(&agent.SubAgentEndEvent{
 				SubAgentID:    id,
 				Role:          role,
 				Model:         model,
@@ -333,20 +316,5 @@ func wireSessionHooks(lc *sessionConfig, opts SessionOptions, ws *workspaceStage
 	// decorator's rt-N pairs land here, on the same session-scoped delivery
 	// path as the background-job fallbacks above. Set is nil-receiver safe,
 	// so hand-built tools without a sink need no guard here.
-	loop.taskTool.RunnerEvents.Set(sess.dispatchEvent)
-}
-
-func (s *agentSession) addBackgroundUsage(u types.Usage) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.totalUsage.Accumulate(u)
-	s.subUsage.Accumulate(u)
-	s.flushUsage()
-	// Publish when idle directly; while a foreground run is active, combine its
-	// committed and pending stream snapshots with the new background share.
-	if !s.runInFlight {
-		s.publishUsageLocked()
-	} else if s.runningUsage != nil {
-		s.publishLiveUsageLocked(s.runningUsage(), s.pendingStreamUsage)
-	}
+	loop.taskTool.RunnerEvents.Set(sess.DispatchEvent)
 }

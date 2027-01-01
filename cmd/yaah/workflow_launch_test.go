@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/goatherdai/yaah/internal/engine"
 )
 
 // TestLaunchWorkflowModeFloor pins the read-only guard: a plan-mode
@@ -50,7 +52,10 @@ func TestLaunchWorkflowSingleFlight(t *testing.T) {
 	if err := os.WriteFile(spec, []byte("apiVersion: yaah.workflow/v1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := &agentSession{}
+	// The single-flight gate lives inside the session's workflow-run hook
+	// (the engine's LaunchWorkflow only reaches it past the not-wired guard),
+	// so the session must carry the real hook for the busy refusal to fire.
+	s := engine.NewAgentSession(engine.Init{WorkflowRun: sessionWorkflowRun})
 	_, err := s.LaunchWorkflow(spec)
 	if err == nil || !strings.Contains(err.Error(), "already in progress") {
 		t.Fatalf("LaunchWorkflow while busy = %v, want the single-flight refusal", err)

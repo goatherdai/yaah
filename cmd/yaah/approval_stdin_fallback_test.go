@@ -31,7 +31,7 @@ func TestApproveWithStdinFallback_HandlerWinsWithoutStdin(t *testing.T) {
 
 	s := &agentSession{}
 	calls := 0
-	approve := s.approveWithStdinFallback(func(name, args string) bool {
+	approve := s.ApproveWithStdinFallback(func(name, args string) bool {
 		calls++
 		if name != "bash" {
 			t.Errorf("handler got tool %q, want bash", name)
@@ -69,7 +69,7 @@ func TestApproveWithStdinFallback_NonInteractiveStdinDenies(t *testing.T) {
 	})
 
 	s := &agentSession{}
-	if s.approveWithStdinFallback(nil)("bash", `{"command":"ls"}`) {
+	if s.ApproveWithStdinFallback(nil)("bash", `{"command":"ls"}`) {
 		t.Error("a non-interactive stdin must deny without prompting")
 	}
 

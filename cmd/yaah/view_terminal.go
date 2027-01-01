@@ -24,6 +24,9 @@ func newTerminalView() *terminalView {
 	return &terminalView{spin: spinner.New(nil, "Thinking...")}
 }
 
+// Streamed reports whether any token delta streamed to the terminal.
+func (v *terminalView) Streamed() bool { return v.streamed }
+
 // start begins the thinking indicator. Must be called before RunPrompt.
 func (v *terminalView) start() {
 	fmt.Fprintln(os.Stderr)

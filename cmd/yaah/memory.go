@@ -398,24 +398,6 @@ func initDBEmbedder(db *memory.DB) {
 	attachEmbedder(db, cfg)
 }
 
-// pruneMemoryAtClose runs the memory-hygiene staleness sweep on the session
-// teardown path. It deliberately does NOT prune session-scoped atoms by
-// session: yaah sessions are resumable, so a session's working context may be
-// recalled again later. The sweep is age-based (30-day floor) and never
-// touches an accessed atom, so a close cannot race an in-flight consolidation
-// or destroy recall a resume might want. Best-effort: a failed sweep is
-// logged and the close continues.
-func pruneMemoryAtClose(db *memory.DB) {
-	if db == nil {
-		return
-	}
-	if n, err := db.PruneStaleCompaction(time.Now().Add(-memory.StaleAge)); err != nil {
-		slog.Warn("session: prune stale compaction memory failed", "err", err)
-	} else if n > 0 {
-		slog.Debug("session: pruned stale compaction memory", "deleted", n)
-	}
-}
-
 // memoryStatsCmd renders the introspection view: aggregate memory/skill stats
 // plus a merged, newest-first journey of what the store has learned.
 // docs/compaction-as-sleep.md §8 P4 — a render, never a write.

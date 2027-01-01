@@ -16,6 +16,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/tools"
 )
 
@@ -159,13 +160,14 @@ func TestToolbeltStubBlockInGuidance(t *testing.T) {
 // carried (yaah-6mi9.5 review).
 func TestBindToolbeltLiveAdmits(t *testing.T) {
 	tr, _ := toolbeltWiring(t /* startup: full mode, no persona */, false, nil)
-	sess := &agentSession{
+	sess := engine.NewAgentSession(engine.Init{
+		Cfg: &config.Config{},
 		// The allowlist names every family member the assertions care
 		// about except json_query, so each refusal names its own axis
 		// rather than collapsing onto persona.
-		persona:  subagent.Persona{Name: "narrow", Tools: []string{"bash", "read", "diff", "mkdir"}},
-		readOnly: true,
-	}
+		Persona:  subagent.Persona{Name: "narrow", Tools: []string{"bash", "read", "diff", "mkdir"}},
+		ReadOnly: true,
+	})
 	bindToolbeltLiveAdmits(sess, tr)
 
 	if ok, origin := tr.toolbeltTool.Admits("diff"); !ok || origin != "" {
@@ -188,9 +190,9 @@ func TestBindToolbeltLiveAdmits(t *testing.T) {
 
 	// And the persona axis widens the same way: a persona switch that
 	// drops the allowlist lifts the persona refusal.
-	sess.mu.Lock()
-	sess.persona = subagent.Persona{Name: "narrow", Tools: nil}
-	sess.mu.Unlock()
+	if err := sess.SetPersona(subagent.BuildPersonaName); err != nil {
+		t.Fatalf("SetPersona(%q): %v", subagent.BuildPersonaName, err)
+	}
 	if ok, origin := tr.toolbeltTool.Admits("json_query"); !ok || origin != "" {
 		t.Errorf("post-switch Admits(json_query) = %v/%q, want true — the live answer must follow the persona", ok, origin)
 	}

@@ -132,19 +132,19 @@ func startREPL() error {
 			sess.Compact()
 			continue
 		case repl.CmdReloadRoles:
-			sess.reloadRoles()
+			sess.ReloadRoles()
 			continue
 		case repl.CmdAgents:
-			sess.showAgents()
+			sess.ShowAgents()
 			continue
 		case repl.CmdAgent:
-			sess.agentCommand(repl.SlashAgentArg(input))
+			sess.AgentCommand(repl.SlashAgentArg(input))
 			continue
 		case repl.CmdMode:
-			sess.modeCommand(repl.SlashModeArg(input))
+			sess.ModeCommand(repl.SlashModeArg(input))
 			continue
 		case repl.CmdModel:
-			sess.modelCommand(repl.SlashModelArg(input))
+			sess.ModelCommand(repl.SlashModelArg(input))
 			continue
 		case repl.CmdLogin:
 			replLogin(sess)
@@ -242,7 +242,7 @@ func printHelp() {
 
 // replLogin handles the /login slash command in the REPL.
 func replLogin(sess *agentSession) {
-	names := oauthProviderNames(sess.cfg)
+	names := oauthProviderNames(sess.Cfg())
 	if len(names) == 0 {
 		fmt.Println("No OAuth providers configured. Add auth: oauth to a provider in ~/.yaah/config.yaml.")
 		return
@@ -261,14 +261,14 @@ func replLogin(sess *agentSession) {
 		name = picked
 	}
 
-	if err := runInteractiveLogin(sess.cfg, name); err != nil {
+	if err := runInteractiveLogin(sess.Cfg(), name); err != nil {
 		fmt.Fprintf(os.Stderr, "%s\n", replYellow("error: "+err.Error()))
 	}
 }
 
 // replLogout handles the /logout slash command in the REPL.
 func replLogout(sess *agentSession) {
-	names := oauthProviderNames(sess.cfg)
+	names := oauthProviderNames(sess.Cfg())
 	if len(names) == 0 {
 		fmt.Println("No OAuth providers configured.")
 		return
@@ -287,7 +287,7 @@ func replLogout(sess *agentSession) {
 		name = picked
 	}
 
-	if err := runInteractiveLogout(sess.cfg, name); err != nil {
+	if err := runInteractiveLogout(sess.Cfg(), name); err != nil {
 		fmt.Fprintf(os.Stderr, "%s\n", replYellow("error: "+err.Error()))
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/workflow/exec"
 )
@@ -53,21 +54,21 @@ func TestWorkflowProgressMsg(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := workflowProgressMsg(tc.ev)
+			got := engine.WorkflowProgressMsg(tc.ev)
 			if tc.want == "" {
 				if got != nil {
-					t.Fatalf("workflowProgressMsg(%s) = %+v, want nil", tc.ev.Kind, got)
+					t.Fatalf("engine.WorkflowProgressMsg(%s) = %+v, want nil", tc.ev.Kind, got)
 				}
 				return
 			}
 			if got == nil {
-				t.Fatalf("workflowProgressMsg(%s) = nil, want state %q", tc.ev.Kind, tc.want)
+				t.Fatalf("engine.WorkflowProgressMsg(%s) = nil, want state %q", tc.ev.Kind, tc.want)
 			}
 			if got.State != tc.want {
-				t.Errorf("workflowProgressMsg(%s).State = %q, want %q", tc.ev.Kind, got.State, tc.want)
+				t.Errorf("engine.WorkflowProgressMsg(%s).State = %q, want %q", tc.ev.Kind, got.State, tc.want)
 			}
 			if got.RunStatus != tc.wantStatus {
-				t.Errorf("workflowProgressMsg(%s).RunStatus = %q, want %q", tc.ev.Kind, got.RunStatus, tc.wantStatus)
+				t.Errorf("engine.WorkflowProgressMsg(%s).RunStatus = %q, want %q", tc.ev.Kind, got.RunStatus, tc.wantStatus)
 			}
 		})
 	}
@@ -81,8 +82,8 @@ func TestInstallControlBridgesWorkflowRun(t *testing.T) {
 	reg := tools.NewRegistry()
 	wt := &WorkflowRunTool{}
 	reg.Register(wt)
-	sess := &agentSession{toolReg: reg}
-	installControlBridges(sess, ctrlSurface{ch: ch})
+	sess := engine.NewAgentSession(engine.Init{ToolReg: reg})
+	installControlBridges(sess, engine.CtrlSurface{Ch: ch})
 
 	if wt.progress == nil {
 		t.Fatal("workflow_run progress bridge missing")

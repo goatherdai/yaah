@@ -6,6 +6,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent"
 	agentcontext "github.com/goatherdai/yaah/internal/agent/context"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/tui"
 	"github.com/goatherdai/yaah/internal/types"
@@ -81,7 +82,7 @@ func twoRolloverSession(t *testing.T) (*memory.DB, []types.Message, string, stri
 // resume load, DisplayHistory, and the unchanged TUI projection.
 func TestDisplayHistory_ResumeShowsPreCompactionScrollback(t *testing.T) {
 	db, messages, summaryOne, summaryTwo := twoRolloverSession(t)
-	sess := &agentSession{db: db, sessionID: "sess-display", messages: messages}
+	sess := engine.NewAgentSession(engine.Init{DB: db, SessionID: "sess-display", Messages: messages})
 
 	items := tuiHistoryFromMessages(sess.DisplayHistory())
 	type want struct {
@@ -148,7 +149,7 @@ func TestDisplayHistory_EmptyArchiveFallsBackToHistory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("restoreSession() error: %v", err)
 	}
-	sess := &agentSession{db: db, sessionID: sessionID, messages: restored.Messages}
+	sess := engine.NewAgentSession(engine.Init{DB: db, SessionID: sessionID, Messages: restored.Messages})
 
 	got := sess.DisplayHistory()
 	want := sess.History()
@@ -163,7 +164,7 @@ func TestDisplayHistory_EmptyArchiveFallsBackToHistory(t *testing.T) {
 
 	// A session with no store at all (persistence disabled, hand-built test
 	// session) is the same story.
-	bare := &agentSession{messages: want}
+	bare := engine.NewAgentSession(engine.Init{Messages: want})
 	if got := bare.DisplayHistory(); len(got) != len(want) {
 		t.Fatalf("DisplayHistory() without a store = %d messages; want %d", len(got), len(want))
 	}

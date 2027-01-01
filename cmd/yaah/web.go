@@ -279,11 +279,11 @@ func runWeb(cmd *cobra.Command, args []string) error {
 		am:    newAnswerMap(),
 		token: token,
 	}
-	if sess.db != nil {
+	if sess.DB() != nil {
 		// The registry is the single session seam: serve the same rows ACP
 		// session/list and the CLI surface. The store is borrowed — the
 		// agent session owns the handle and closes it.
-		reg := sessions.New(sess.db)
+		reg := sessions.New(sess.DB())
 		ws.sessionList = func(cwdFilter, cursor string, limit int) ([]memory.SessionSummary, string, error) {
 			return reg.Page(sessions.Filter{CWD: cwdFilter, Cursor: cursor, Limit: limit})
 		}
@@ -292,7 +292,7 @@ func runWeb(cmd *cobra.Command, args []string) error {
 	// Warm the shared model catalog in the background so the command palette
 	// can offer model switching without blocking startup, and push it to a
 	// client that connected before discovery settled.
-	ws.catalog = newModelCatalog(sess.cfg, nil)
+	ws.catalog = newModelCatalog(sess.Cfg(), nil)
 	go warmModelList(ws.catalog, func(snap modelSnapshot) {
 		ws.mu.Lock()
 		v := ws.view
@@ -731,7 +731,7 @@ func webLogin(ws *webServer) {
 		}
 	}
 
-	cfg := ws.sess.(*agentSession).cfg
+	cfg := ws.sess.(*agentSession).Cfg()
 	names := oauthProviderNames(cfg)
 	if len(names) == 0 {
 		send("No OAuth providers configured. Add auth: oauth to a provider in config.yaml.")
@@ -754,7 +754,7 @@ func webLogout(ws *webServer) {
 		}
 	}
 
-	cfg := ws.sess.(*agentSession).cfg
+	cfg := ws.sess.(*agentSession).Cfg()
 	names := oauthProviderNames(cfg)
 	if len(names) == 0 {
 		send("No OAuth providers configured.")

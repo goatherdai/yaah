@@ -1,6 +1,9 @@
 package yaah
 
-import "github.com/goatherdai/yaah/internal/toolcontract"
+import (
+	"github.com/goatherdai/yaah/internal/engine"
+	"github.com/goatherdai/yaah/internal/toolcontract"
+)
 
 // orchestrator_belt.go holds the default orchestrator belt (yaah-6mi9.1).
 //
@@ -139,7 +142,7 @@ var defaultOrchestratorBelt = []string{
 // takes the curated default. The nil return is load-bearing — NewBelt
 // reads it as allow-all, exactly the "*" contract.
 func orchestratorBeltNames(configured []string) []string {
-	norm := normalizeToolNames(configured)
+	norm := engine.NormalizeToolNames(configured)
 	if len(norm) == 1 && (norm[0] == "*" || norm[0] == "all") {
 		return nil
 	}

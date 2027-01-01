@@ -9,6 +9,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -154,29 +155,27 @@ func waitForProvider(t *testing.T, prov *blockingProvider) {
 }
 
 // newWakeTurnSession builds a real agentSession that can run a prompt
-// against provider, following the hand-built shape the package's other
-// session tests use (session_serialize_test.go, wake_session_test.go):
-// a zero-value session plus the fields a run needs. Persistence is nil
-// (disabled) and the view nil (NoopView), so the run exercises the loop,
-// the run gate and nothing else.
+// against provider, following the shape the engine's own session tests use
+// (internal/engine/session_serialize_test.go, wake_session_test.go): a
+// session built through the engine constructor from the inputs a run needs.
+// Persistence is nil (disabled) and the view nil (NoopView), so the run
+// exercises the loop, the run gate and nothing else.
 func newWakeTurnSession(provider agent.Provider) *agentSession {
 	steerQueue, followUpQueue := newTestPromptQueues(8, 8)
-	return &agentSession{
-		cfg:           &config.Config{},
-		provider:      provider,
-		steerCh:       make(chan string, 8),
-		followupCh:    make(chan string, 8),
-		steerQueue:    steerQueue,
-		followUpQueue: followUpQueue,
-	}
+	return engine.NewAgentSession(engine.Init{
+		Cfg:           &config.Config{},
+		Provider:      provider,
+		SteerCh:       make(chan string, 8),
+		FollowupCh:    make(chan string, 8),
+		SteerQueue:    steerQueue,
+		FollowUpQueue: followUpQueue,
+	})
 }
 
 // runPublished reports whether a run has published its cancel, which is
 // what HaltCurrentRun invokes.
 func runPublished(s *agentSession) bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.runCancel != nil
+	return s.RunInFlight()
 }
 
 // recordingSession is a real session whose RunPrompt returns are visible
@@ -221,7 +220,7 @@ func TestSubmitStopHooks_CancelsWakeTurn(t *testing.T) {
 
 		onStop()
 
-		if !sess.waitForRunGate(5 * time.Second) {
+		if !sess.WaitForRunGate(5 * time.Second) {
 			t.Fatal("run gate still held after the TUI's stop — the wake turn kept running")
 		}
 	})
@@ -245,7 +244,7 @@ func TestSubmitStopHooks_CancelsWakeTurn(t *testing.T) {
 
 		onStop()
 
-		if !sess.waitForRunGate(5 * time.Second) {
+		if !sess.WaitForRunGate(5 * time.Second) {
 			t.Fatal("run gate still held after the stop — the wake turn ran on")
 		}
 	})
@@ -256,7 +255,7 @@ func TestSubmitStopHooks_CancelsWakeTurn(t *testing.T) {
 
 		onStop() // must not panic
 
-		if !sess.waitForRunGate(time.Second) {
+		if !sess.WaitForRunGate(time.Second) {
 			t.Fatal("run gate unexpectedly held on a session with no run")
 		}
 	})
@@ -288,7 +287,7 @@ func TestSubmitStopHooks_StopCancelsTheQueuedPrompt(t *testing.T) {
 	if got := prov.sendCalls(); got != 1 {
 		t.Fatalf("provider Send calls = %d, want 1: the queued prompt ran despite the stop", got)
 	}
-	if !sess.waitForRunGate(5 * time.Second) {
+	if !sess.WaitForRunGate(5 * time.Second) {
 		t.Fatal("run gate still held after the stop — the wake turn kept running")
 	}
 }
