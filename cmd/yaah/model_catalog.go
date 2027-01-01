@@ -213,27 +213,31 @@ func (c *modelCatalog) refresh(done chan struct{}) {
 func (c *modelCatalog) discover(ctx context.Context) (modelSnapshot, bool) {
 	snap := modelSnapshot{ProviderNames: make(map[string]string, len(c.cfg.Providers))}
 	seen := make(map[string]bool, len(c.cfg.Providers))
+	// One pass fills the config-only snapshot and the ModelSources for the
+	// live round: modelSourceFor decides what each provider contributes
+	// (see below), and the static ids it returns are folded into snap.IDs
+	// here — deduped, so config-declared ids come first and are not
+	// repeated by the live round below.
+	sources := make([]providers.ModelSource, 0, len(c.cfg.Providers))
 	for _, name := range sortedProviderNames(c.cfg) {
 		p := c.cfg.Providers[name]
 		if p.Name != "" {
 			snap.ProviderNames[name] = p.Name
 		}
-		for _, m := range p.Models {
-			if m.Name == "" {
-				continue
-			}
-			id := name + "/" + m.Name
+		src := modelSourceFor(name, p, makeModelLister)
+		for _, id := range src.Static {
 			if seen[id] {
 				continue
 			}
 			seen[id] = true
 			snap.IDs = append(snap.IDs, id)
 		}
+		sources = append(sources, src)
 	}
 
 	fetchCtx, cancel := context.WithTimeout(ctx, c.budget)
 	defer cancel()
-	ids, windows := providers.FetchAllModelInfo(fetchCtx, c.cfg, makeModelLister)
+	ids, windows := providers.FetchAllModelInfo(fetchCtx, sources)
 	snap.Windows = windows
 	for _, id := range ids {
 		if seen[id] {
@@ -247,6 +251,28 @@ func (c *modelCatalog) discover(ctx context.Context) (modelSnapshot, bool) {
 		return snap, false
 	}
 	return snap, true
+}
+
+// modelSourceFor decides how one configured provider contributes to model
+// discovery. A provider with a `models:` override contributes exactly the
+// ids it declares and never gets a lister — not even when every declared
+// entry has an empty name, so a misconfigured override cannot silently
+// fall through to the network. Every other provider gets a lister when
+// listerFor can supply one; otherwise it contributes nothing.
+func modelSourceFor(name string, p config.Provider, listerFor func(name string, p config.Provider) (providers.ModelLister, bool)) providers.ModelSource {
+	src := providers.ModelSource{Name: name}
+	if len(p.Models) > 0 {
+		for _, m := range p.Models {
+			if m.Name != "" {
+				src.Static = append(src.Static, name+"/"+m.Name)
+			}
+		}
+		return src
+	}
+	if lister, ok := listerFor(name, p); ok {
+		src.Lister = lister
+	}
+	return src
 }
 
 // newACPModelCatalog builds the catalog handed to the ACP server. It is the same
