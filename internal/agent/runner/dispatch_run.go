@@ -21,7 +21,6 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/permissions"
 	"github.com/goatherdai/yaah/internal/tools"
-	"github.com/goatherdai/yaah/internal/tracestore"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -248,14 +247,13 @@ func (d *dispatchRun) classifyResult(ctx context.Context, halted bool, result st
 		runErr = fmt.Errorf("sub-agent %s has no tools but returned a command transcript with invented output — the report is fabricated, nothing was executed; treat this dispatch as failed", d.role)
 	}
 
-	// Enrich errors with the sub-agent's trace so the orchestrator
-	// can see exactly which tool calls led to the failure. Tracing is
-	// integral, so the store config always resolves; only the profile
-	// lookup decides whether there is anything to append.
-	if runErr != nil {
-		backend, dsn := d.opts.defaults.TraceStore()
-		traceCfg := tracestore.ConfigFrom(backend, dsn)
-		if profile := subagentTraceProfile(ctx, traceCfg, d.subTraceID); profile != "" {
+	// Enrich errors with the sub-agent's trace so the orchestrator can see
+	// exactly which tool calls led to the failure. The profile reader is
+	// injected by the composition root, which owns the trace store: the
+	// runner opens no store of its own, and a nil reader (no composition
+	// root, or tracing off) leaves the error untouched.
+	if runErr != nil && d.opts.traceProfile != nil {
+		if profile := d.opts.traceProfile(ctx, d.subTraceID); profile != "" {
 			runErr = fmt.Errorf("%w\n\nSubagent trace:\n%s", runErr, profile)
 		}
 	}

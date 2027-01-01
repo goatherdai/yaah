@@ -11,6 +11,7 @@
 package runner
 
 import (
+	"context"
 	"errors"
 
 	"github.com/goatherdai/yaah/internal/agent"
@@ -87,6 +88,13 @@ type StandaloneOpts struct {
 	// wires it for every dispatching command — a measurement that cannot
 	// read its own cost is not a measurement.
 	TraceStore pipeline.TraceSink
+
+	// TraceProfile renders the sub-agent trace profile a failed dispatch's
+	// error is enriched with, reading the same store as TraceStore. Injected
+	// from the composition root for the same reason the sink is: the runner
+	// opens no trace store of its own (yaah-jft9). Nil leaves the error
+	// unenriched.
+	TraceProfile func(ctx context.Context, sessionID string) string
 }
 
 // standaloneDepth is the nesting depth a standalone dispatch grants: zero, so
@@ -127,6 +135,7 @@ func NewStandaloneTaskRunner(opts StandaloneOpts) (tools.TaskRunner, error) {
 		resolveProviderByName: opts.ResolveProviderByName,
 		resolveTaskRunner:     opts.ResolveTaskRunner,
 		traceStore:            opts.TraceStore,
+		traceProfile:          opts.TraceProfile,
 
 		// Deliberately unset, because a standalone command has no session to
 		// resolve them from:

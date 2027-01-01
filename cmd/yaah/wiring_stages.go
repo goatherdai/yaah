@@ -1765,7 +1765,10 @@ func buildDelegateTool(st *loopInfraStage, cfg *config.Config, lc *sessionConfig
 		// timed-out report dispatch's conversation, and the sink above can only
 		// append. NewTraceTranscriptSource returns nil for a nil store, which
 		// leaves continue_from refused rather than panicking.
-		Transcripts:           dispatch.NewTraceTranscriptSource(st.traceStore),
+		Transcripts: dispatch.NewTraceTranscriptSource(st.traceStore),
+		TraceProfile: func(ctx context.Context, sessionID string) string {
+			return subagentTraceProfile(ctx, st.traceStore, sessionID)
+		},
 		GuardCheck:            supervisorSvcGuardCheck(st.supervisorSvc),
 		ShellGuardDenyRec:     supervisorSvcShellAllowlistRec(st.supervisorSvc),
 		CaptureLost:           supervisorSvcCaptureLost(st.supervisorSvc),

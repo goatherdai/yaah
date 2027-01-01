@@ -41,11 +41,16 @@ import (
 //     Config with tracestore.ConfigFrom (yaah-jft9);
 //   - the pipeline must not import internal/tracestore: it is engine code
 //     and must not open the trace store; the composition root opens it and
-//     injects the sink (yaah-jft9).
+//     injects the sink (yaah-jft9);
+//   - internal/agent/runner must not import internal/tracestore: the
+//     composition root opens the store and injects the profile reader, so
+//     the runner reads traces through that seam and never opens a store of
+//     its own (yaah-jft9).
 //
-// internal/agent/runner is deliberately exempt: it is the composition layer
-// that actually constructs the concrete built-in tools. Test files are exempt
-// on both sides — they may use the real registry and role/service fixtures.
+// internal/agent/runner is deliberately exempt from the package-family rules
+// above: it is the composition layer that actually constructs the concrete
+// built-in tools. Test files are exempt on both sides — they may use the real
+// registry and role/service fixtures.
 func TestNoInternalToolsBackEdges(t *testing.T) {
 	prefix := "github.com/goatherdai/yaah/internal/"
 	cases := []struct {
@@ -65,6 +70,7 @@ func TestNoInternalToolsBackEdges(t *testing.T) {
 		{"../../internal/config/*.go", prefix + "agent/budget", "config must not import the agent namespace; the iteration ceiling it mirrors is pinned to budget.SchemaMaxIterations by test"},
 		{"../../internal/config/*.go", prefix + "tracestore", "config resolves the trace backend and DSN as plain strings; callers build the store's Config with tracestore.ConfigFrom"},
 		{"../../internal/agent/pipeline/*.go", prefix + "tracestore", "the pipeline is engine code and must not open the trace store; the composition root opens it and injects the sink (yaah-jft9)"},
+		{"../../internal/agent/runner/*.go", prefix + "tracestore", "the runner must not open the trace store; the composition root injects the profile reader alongside the sink (yaah-jft9)"},
 	}
 	for _, tc := range cases {
 		files, err := filepath.Glob(tc.glob)

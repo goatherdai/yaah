@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -17,7 +18,6 @@ import (
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/prompts"
 	"github.com/goatherdai/yaah/internal/tools"
-	"github.com/goatherdai/yaah/internal/tracestore"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -402,147 +402,63 @@ roles:
 	}
 }
 
-func TestSubagentTraceProfile(t *testing.T) {
-	dir := t.TempDir()
-	tracePath := filepath.Join(dir, "trace.sqlite")
-	store, err := kerneltrace.NewSQLiteTraceStore(tracePath)
-	if err != nil {
-		t.Fatalf("open test store: %v", err)
+// TestClassifyResultAppendsInjectedTraceProfile pins the profile seam
+// (yaah-jft9 part 5b): the runner no longer opens the trace store itself, so
+// the composition root injects the reader through DelegateToolOpts. A
+// non-empty profile is wrapped into the dispatch error after the original
+// failure, which stays unwrappable via errors.Is.
+func TestClassifyResultAppendsInjectedTraceProfile(t *testing.T) {
+	base := errors.New("sub-agent developer failed")
+	d := &dispatchRun{
+		opts: taskRunnerOpts{
+			traceProfile: func(ctx context.Context, sessionID string) string {
+				if sessionID != "sub-trace-1" {
+					t.Errorf("profile asked for session %q, want sub-trace-1", sessionID)
+				}
+				return "1 tool calls:\n  T1 read  error: boom"
+			},
+		},
+		role:       subagent.SubAgentRole("developer"),
+		subTraceID: "sub-trace-1",
 	}
-	defer store.Close(context.Background())
 
-	owner := "sub-tester-sess-1"
-	// Record declaration + capture pairs
-	for i, name := range []string{"read", "edit", "bash"} {
-		intent := owner + ":tool:" + string(rune('a'+i))
-		declReceipt, _ := store.Append(context.Background(), kerneltrace.TrustedAppendContext, kerneltrace.AppendBatch{
-			AppendIntentID: intent,
-			Groups: []kerneltrace.AppendGroup{{
-				TraceOwnerID: owner,
-				FactDrafts: []kerneltrace.RecordDraft{{
-					Mode:      kerneltrace.Declaration,
-					SchemaRef: "yaah.tool." + name + ".v1",
-					KindLabel: name,
-					Payload:   map[string]any{"tool": name, "args": `{"file":"test.go"}`},
-				}},
-			}},
+	_, err := d.classifyResult(context.Background(), false, "partial report", base)
+	if !errors.Is(err, base) {
+		t.Fatalf("dispatch error no longer wraps the original failure: %v", err)
+	}
+	if !strings.Contains(err.Error(), "Subagent trace:\n1 tool calls:\n  T1 read  error: boom") {
+		t.Errorf("injected profile missing from the error:\n%s", err)
+	}
+}
+
+// TestClassifyResultWithoutTraceProfileLeavesErrorUntouched covers the two
+// answers the seam must tolerate: no reader at all (a composition root that
+// wired none, or a test that left it nil) and a reader with nothing to say.
+// Both leave the error exactly as the loop returned it.
+func TestClassifyResultWithoutTraceProfileLeavesErrorUntouched(t *testing.T) {
+	cases := []struct {
+		name    string
+		profile func(context.Context, string) string
+	}{
+		{"nil reader", nil},
+		{"empty profile", func(context.Context, string) string { return "" }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			base := errors.New("sub-agent developer failed")
+			d := &dispatchRun{
+				opts:       taskRunnerOpts{traceProfile: tc.profile},
+				role:       subagent.SubAgentRole("developer"),
+				subTraceID: "sub-trace-1",
+			}
+			_, err := d.classifyResult(context.Background(), false, "partial report", base)
+			if err != base {
+				t.Fatalf("error = %v, want the original failure unchanged", err)
+			}
+			if strings.Contains(err.Error(), "Subagent trace:") {
+				t.Errorf("unexpected trace section:\n%s", err)
+			}
 		})
-		captureIntent := owner + ":result:" + string(rune('a'+i))
-		success := true
-		errMsg := ""
-		if name == "bash" {
-			success = false
-			errMsg = "permission denied"
-		}
-		store.Append(context.Background(), kerneltrace.TrustedAppendContext, kerneltrace.AppendBatch{
-			AppendIntentID: captureIntent,
-			Groups: []kerneltrace.AppendGroup{{
-				TraceOwnerID:  owner,
-				CausalParents: declReceipt.FactIDs,
-				FactDrafts: []kerneltrace.RecordDraft{{
-					Mode:      kerneltrace.Capture,
-					SchemaRef: "yaah.tool." + name + ".v1.applied",
-					KindLabel: name + ":result",
-					Payload:   map[string]any{"success": success, "error": errMsg},
-				}},
-			}},
-		})
-	}
-
-	profile := subagentTraceProfile(context.Background(), tracestore.Config{DSN: tracePath}, owner)
-	if profile == "" {
-		t.Fatal("profile should not be empty")
-	}
-	if !strings.Contains(profile, "read") {
-		t.Error("profile should mention read")
-	}
-	if !strings.Contains(profile, "edit") {
-		t.Error("profile should mention edit")
-	}
-	if !strings.Contains(profile, "bash") {
-		t.Error("profile should mention bash")
-	}
-	if !strings.Contains(profile, "tool calls") {
-		t.Error("profile should include tool count")
-	}
-	if !strings.Contains(profile, "error: permission denied") {
-		t.Errorf("profile should include error message, got:\n%s", profile)
-	}
-}
-
-// TestSubagentTraceProfile_CancelledCallIsNotAnError pins the profile line
-// for a call that never ran: the capture carries the engine's explanation as
-// error text, but the outcome wins, so the line reads "cancelled" instead of
-// "error: context canceled" (yaah-77f1.3).
-func TestSubagentTraceProfile_CancelledCallIsNotAnError(t *testing.T) {
-	dir := t.TempDir()
-	tracePath := filepath.Join(dir, "trace.sqlite")
-	store, err := kerneltrace.NewSQLiteTraceStore(tracePath)
-	if err != nil {
-		t.Fatalf("open test store: %v", err)
-	}
-	defer store.Close(context.Background())
-
-	owner := "sub-tester-cancel"
-	decl, err := store.Append(context.Background(), kerneltrace.TrustedAppendContext, kerneltrace.AppendBatch{
-		AppendIntentID: owner + ":tool:1",
-		Groups: []kerneltrace.AppendGroup{{
-			TraceOwnerID: owner,
-			FactDrafts: []kerneltrace.RecordDraft{{
-				Mode:      kerneltrace.Declaration,
-				SchemaRef: "yaah.tool.bash.v1",
-				KindLabel: "bash",
-				Payload:   map[string]any{"tool": "bash", "args": `{"command":"ls"}`},
-			}},
-		}},
-	})
-	if err != nil {
-		t.Fatalf("append declaration: %v", err)
-	}
-	if _, err := store.Append(context.Background(), kerneltrace.TrustedAppendContext, kerneltrace.AppendBatch{
-		AppendIntentID: owner + ":result:1",
-		Groups: []kerneltrace.AppendGroup{{
-			TraceOwnerID:  owner,
-			CausalParents: decl.FactIDs,
-			FactDrafts: []kerneltrace.RecordDraft{{
-				Mode:      kerneltrace.Capture,
-				SchemaRef: "yaah.tool.bash.v1.applied",
-				KindLabel: "bash:result",
-				Payload:   map[string]any{"tool": "bash", "outcome": "cancelled", "error": "context canceled"},
-			}},
-		}},
-	}); err != nil {
-		t.Fatalf("append capture: %v", err)
-	}
-
-	profile := subagentTraceProfile(context.Background(), tracestore.Config{DSN: tracePath}, owner)
-	if !strings.Contains(profile, "cancelled") {
-		t.Errorf("profile should read cancelled, got:\n%s", profile)
-	}
-	if strings.Contains(profile, "error: ") {
-		t.Errorf("a cancelled call must not read as an error, got:\n%s", profile)
-	}
-}
-
-func TestSubagentTraceProfile_NonexistentSession(t *testing.T) {
-	dir := t.TempDir()
-	tracePath := filepath.Join(dir, "trace.sqlite")
-	store, err := kerneltrace.NewSQLiteTraceStore(tracePath)
-	if err != nil {
-		t.Fatalf("open test store: %v", err)
-	}
-	store.Close(context.Background())
-
-	profile := subagentTraceProfile(context.Background(), tracestore.Config{DSN: tracePath}, "nonexistent")
-	if profile != "" {
-		t.Errorf("profile for nonexistent session should be empty, got %q", profile)
-	}
-}
-
-func TestSubagentTraceProfile_MissingFile(t *testing.T) {
-	profile := subagentTraceProfile(context.Background(), tracestore.Config{DSN: "/nonexistent/path/trace.sqlite"}, "any")
-	if profile != "" {
-		t.Errorf("profile for missing file should be empty, got %q", profile)
 	}
 }
 
