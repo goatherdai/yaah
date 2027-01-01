@@ -8,10 +8,10 @@ import (
 )
 
 // steerSessionStub answers the action handler's steer path and nothing else:
-// the embedded nil Session keeps the double to the one method under test (the
-// steer case reaches no other session call).
+// the embedded nil webSession keeps the double to the one method under test
+// (the steer case reaches no other session call).
 type steerSessionStub struct {
-	Session
+	webSession
 	accepted bool
 	queued   []string
 }

@@ -122,7 +122,7 @@ func TestToolbeltStubBlockInGuidance(t *testing.T) {
 	tr, _ := toolbeltWiring(t, false, nil)
 	ws := &workspaceStage{cwd: t.TempDir()}
 	mcps := &mcpSkillsStage{}
-	loop := &loopInfraStage{taskTool: &tools.DelegateTool{}}
+	loop := &loopInfra{supervision: supervisionResult{taskTool: &tools.DelegateTool{}}}
 	prompt := appendToolGuidance(SessionOptions{}, ws, tr, mcps, loop, []string{"append"})
 	for _, want := range []string{
 		"## Mountable tool families",

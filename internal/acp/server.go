@@ -16,13 +16,12 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/acp/wire"
-	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/joinwait"
 	"github.com/goatherdai/yaah/internal/jsonrpc"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
-	"github.com/goatherdai/yaah/internal/worldinfo"
 )
 
 // ProtocolVersion is the ACP major version this server speaks.
@@ -53,12 +52,30 @@ var ErrNoSession = errors.New("unknown session")
 // surfaces drifting to 30s, 5m and "forever".
 const defaultPermissionTimeout = control.AnswerTimeout
 
-// Session is the narrow capability the ACP server needs from an agent
-// session. *agentSession in cmd/yaah satisfies this interface.
+// Session is the capability the ACP server needs from an agent session.
+// *agentSession in cmd/yaah satisfies this interface.
+//
+// The cross-driver core is engine.Session, and the four axis switchers are the
+// engine's narrow capabilities (internal/engine/session_port.go), so the ACP
+// server and the web driver program against the same definitions instead of
+// each declaring its own. What stays below is what only a protocol surface
+// asks for: the budget/finish classification session/prompt maps to a
+// stopReason, the persisted session id and the replayed transcript, the
+// client-supplied system prompt, the tool registry the question tool's handler
+// is installed on, and the call-id-aware approval bridge.
+//
+// The OPTIONAL capabilities — compaction, steering, the addressable queues,
+// MCP status, role reload, workflows — stay separate narrow assertions
+// (commands.go, builtin_commands.go, mcp_status.go), because each is a
+// protocol extension that must keep answering "not supported" for a session
+// that does not offer it.
 type Session interface {
-	// RunPrompt runs one turn. The bool reports whether the answer was
-	// streamed through the view.
-	RunPrompt(ctx context.Context, prompt string) (string, bool, error)
+	engine.Session
+	engine.ModeSwitcher
+	engine.PersonaSwitcher
+	engine.ApprovalSwitcher
+	engine.ReasoningSwitcher
+
 	// TurnBudgetExhausted reports whether the last Run ended because a
 	// request budget (soft tool-turn cap or hard iteration limit) ran
 	// out rather than the model choosing to finish. session/prompt maps
@@ -69,20 +86,8 @@ type Session interface {
 	// "length" to stopReason max_tokens so a truncated turn is not
 	// reported as a normal end.
 	LastFinishReason() string
-	SetView(agent.View)
-	SetCtrlCh(chan<- control.Msg)
-	// Start completes session construction after the server installed
-	// the session-lifetime view and control channel: it rehydrates
-	// background jobs and re-arms persisted watches, so those
-	// notifications must find the surfaces already installed. The
-	// server calls it once, last, in buildSession (the factory must
-	// not).
-	Start()
-	// SetWakeTurnRequester installs the ACP wake policy. The server's
-	// requester sends the yaah/wake extension notification (digest text
-	// plus the compact fired-predicate summary) and returns false, so
-	// the digest remains queued for the next session/prompt as well.
-	SetWakeTurnRequester(func(text, summary string) bool)
+	// SetApproveCallFn installs the call-id-aware approval bridge
+	// session/request_permission answers through.
 	SetApproveCallFn(func(ctx context.Context, callID, name, args string) bool)
 	// AgentSessionID returns the id of the underlying persisted
 	// conversation (the memory-DB session id). The ACP server exposes
@@ -97,55 +102,13 @@ type Session interface {
 	// plus the live conversation — the same projection the TUI resumes
 	// with, so every consumer renders the same transcript.
 	DisplayHistory() []types.Message
-	// SetModel switches the provider and model subsequent turns use. The
-	// contextWindow is what /models discovery reported for the pick (0 when
-	// it reported none); the session carries it into window resolution.
-	// An in-flight turn finishes on the model it started with. The bool
-	// reports whether the switch landed; a provider the session cannot
-	// construct leaves the routing untouched.
-	SetModel(provider, model string, contextWindow int) bool
-	// Mode reports the ACP mode vocabulary value ("build" or "plan")
-	// the session's mode axis derives to.
-	Mode() string
-	// IsReadOnly reports the session's mode axis: whether this session
-	// may mutate the workspace. Independent of the persona.
-	IsReadOnly() bool
-	// SetReadOnly switches the session's mode axis; effective at the
-	// next loop build.
-	SetReadOnly(readOnly bool)
-	// ApprovalMode reports the session's approval axis
-	// ("allow"/"ask"/"deny").
-	ApprovalMode() string
-	// SetApprovalMode switches the approval axis; an invalid value is
-	// refused with an error.
-	SetApprovalMode(mode string) error
-	// ReasoningEffort reports the session's reasoning-effort selection
-	// (""/low/medium/high); empty means the provider default.
-	ReasoningEffort() string
-	// SetReasoningEffort switches the reasoning-effort axis; an invalid
-	// value is refused with an error.
-	SetReasoningEffort(effort string) error
-	// PersonaName reports the persona the session runs as. session/new
-	// and session/load report it in _meta so a client can show which
-	// persona the session actually is.
-	PersonaName() string
-	// SetPersona switches the persona of the ADDRESSED session; the
-	// change is effective at the next loop build. An invalid name is
-	// refused with an error naming the miss reason.
-	SetPersona(name string) error
 	// SetClientSystemPrompt records the client-supplied system prompt
 	// fragment (session/new/load/resume systemPrompt, append mode).
 	// The change is effective at the next loop build; live sessions
 	// re-apply it immediately for subsequent prompts.
 	SetClientSystemPrompt(text string)
-	// ProviderName and ModelName report the current selection, which the
-	// ACP server renders as the model picker's currentValue.
-	ProviderName() string
-	ModelName() string
-	// WorldStatus reports the session's workspace/dispatch-world posture;
-	// the zero value is omitted from session/new and session/load results.
-	WorldStatus() worldinfo.Status
-	Close()
+	// ToolReg returns the session's tool registry; the server installs the
+	// question tool's handler on it.
 	ToolReg() *tools.Registry
 }
 

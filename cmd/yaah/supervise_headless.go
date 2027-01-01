@@ -49,9 +49,9 @@ import (
 // policy stanza is the opt-in, a session that cannot serve it says so ONCE at
 // startup (rather than silently supervising nothing), and under every other
 // policy nothing is constructed at all.
-func registerHeadlessSupervisor(st *loopInfraStage, cfg *config.Config, snap *supervision.Snapshotter) {
+func registerHeadlessSupervisor(cfg *config.Config, snap *supervision.Snapshotter, gh goatherdResult, sup supervisionResult) *supervision.HeadlessHost {
 	if !cfg.Agent.Default.Supervisor.PolicyHeadless() {
-		return
+		return nil
 	}
 	mode := cfg.Agent.Default.Supervisor.PolicyMode()
 	// The same four inputs the agent-mode batch binds, for the same reasons
@@ -61,25 +61,25 @@ func registerHeadlessSupervisor(st *loopInfraStage, cfg *config.Config, snap *su
 	// without the root scope there is no membership anchor — every one of them
 	// would produce a loop that ticks over an empty batch and calls it
 	// supervision.
-	if snap == nil || st.runs == nil || st.scopeMgr == nil || st.rootScopeID == "" {
+	if snap == nil || sup.runs == nil || gh.scopeMgr == nil || gh.rootScopeID == "" {
 		slog.Warn("supervisor.policy is set but this session has no supervision target (the run registry, the scope manager, the trace store, or the root scope did not start), so no headless supervision loop will run", "policy", mode)
-		return
+		return nil
 	}
 	provider, model, err := resolveHeadlessPolicyModel(cfg)
 	if err != nil {
 		slog.Warn("supervisor.policy is set but the supervision target is unavailable — no headless supervision loop will run", "policy", mode, "err", err)
-		return
+		return nil
 	}
-	batchCfg := superviseBatchConfigWithRoots(cfg, st.rootScopeID, superviseStopFunc(st.supervisorSvc), workUnitRootScopes(st))
+	batchCfg := superviseBatchConfigWithRoots(cfg, gh.rootScopeID, superviseStopFunc(sup.supervisorSvc), workUnitRootScopes(gh))
 	host := &supervision.HeadlessHost{
 		// One batch per loop START, built late: a restarted loop begins with a
 		// clean tick counter, label map and claim table, exactly as agent mode's
 		// batch is built on first use rather than at startup.
 		NewBatch: func() *supervision.Batch {
-			return supervision.NewBatch(st.runs, &tools.DescendantSnapshot{
+			return supervision.NewBatch(sup.runs, &tools.DescendantSnapshot{
 				Source: snap,
-				Scopes: st.scopeMgr,
-				Caller: st.rootScopeID,
+				Scopes: gh.scopeMgr,
+				Caller: gh.rootScopeID,
 			}, batchCfg)
 		},
 		Decider: &supervision.HeadlessDecider{
@@ -94,7 +94,7 @@ func registerHeadlessSupervisor(st *loopInfraStage, cfg *config.Config, snap *su
 		},
 		Log: slog.Default(),
 	}
-	if svc := st.supervisorSvc; svc != nil {
+	if svc := sup.supervisorSvc; svc != nil {
 		// One arbiter for rules and decisions (design §4.6), the same pairing
 		// the `supervise` tool's binding arms: while the loop runs, a rule firing
 		// queues for its next tick instead of being delivered beside it, and
@@ -103,7 +103,7 @@ func registerHeadlessSupervisor(st *loopInfraStage, cfg *config.Config, snap *su
 		host.Arm = func(a supervision.RuleArbiter) { svc.SetArbiter(a) }
 		host.Release = func() { svc.SetArbiter(nil) }
 	}
-	st.headless = host
+	return host
 }
 
 // resolveHeadlessPolicyModel turns supervisor.policy_model into a usable

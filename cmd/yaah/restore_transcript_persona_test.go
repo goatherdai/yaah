@@ -55,19 +55,19 @@ func TestRestoreTranscriptPersistsPersonaAtCreation(t *testing.T) {
 				modelName: "test-model",
 				persona:   engine.ResolveSessionPersona("agents.default.agent", cfg.Agent.Default.Agent),
 			}
-			st := &loopInfraStage{}
 			tr := &toolRegistryStage{db: db}
 			mcps := &mcpSkillsStage{systemPrompt: "ASSEMBLED PROMPT", identityEnd: 3}
 
-			if err := restoreTranscript(st, cfg, SessionOptions{}, lc, &workspaceStage{cwd: t.TempDir()}, tr, mcps); err != nil {
+			out, err := restoreTranscript(cfg, SessionOptions{}, lc, &workspaceStage{cwd: t.TempDir()}, tr, mcps)
+			if err != nil {
 				t.Fatalf("restoreTranscript() error: %v", err)
 			}
-			if st.sessionID == "" {
+			if out.sessionID == "" {
 				t.Fatal("restoreTranscript produced no session id")
 			}
-			row, err := db.GetSession(st.sessionID)
+			row, err := db.GetSession(out.sessionID)
 			if err != nil {
-				t.Fatalf("GetSession(%q) error: %v", st.sessionID, err)
+				t.Fatalf("GetSession(%q) error: %v", out.sessionID, err)
 			}
 			if row.Persona != tt.wantPersona {
 				t.Fatalf("created row persona = %q; want %q (the resolved persona persisted at creation)", row.Persona, tt.wantPersona)

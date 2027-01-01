@@ -116,7 +116,7 @@ func TestRegisterHeadlessSupervisor_Gating(t *testing.T) {
 		policy    string
 		model     string
 		providers map[string]config.Provider
-		broken    func(*loopInfraStage)
+		broken    func(*loopInfra)
 		wantNil   bool
 	}{
 		{name: "unconfigured session", wantNil: true},
@@ -145,7 +145,7 @@ func TestRegisterHeadlessSupervisor_Gating(t *testing.T) {
 			name:    "headless without a snapshot source",
 			policy:  config.SupervisorPolicyHeadless,
 			model:   "local/some-model",
-			broken:  func(st *loopInfraStage) { st.runs = nil },
+			broken:  func(st *loopInfra) { st.supervision.runs = nil },
 			wantNil: true,
 		},
 		{
@@ -167,26 +167,26 @@ func TestRegisterHeadlessSupervisor_Gating(t *testing.T) {
 			if tc.broken != nil {
 				tc.broken(st)
 			}
-			registerHeadlessSupervisor(st, cfg, liveSnapshot())
+			host := registerHeadlessSupervisor(cfg, liveSnapshot(), st.goatherd, st.supervision)
 			if tc.wantNil {
-				if st.headless != nil {
+				if host != nil {
 					t.Fatal("no headless host must be built for this configuration")
 				}
 				return
 			}
-			if st.headless == nil {
+			if host == nil {
 				t.Fatal("policy headless with a usable model must build a host")
 			}
-			if st.headless.Decider == nil || st.headless.Decider.Complete == nil {
+			if host.Decider == nil || host.Decider.Complete == nil {
 				t.Error("the host must carry a decider with a completion function")
 			}
-			if st.headless.Decider.Prompt != supervisionprompt.MetaPromptV1 {
+			if host.Decider.Prompt != supervisionprompt.MetaPromptV1 {
 				t.Error("the decider must carry the locked v1 prompt asset verbatim")
 			}
-			if st.headless.Decider.BudgetTokens != supervision.HeadlessSnapshotBudget {
-				t.Errorf("decider budget = %d, want the headless budget %d", st.headless.Decider.BudgetTokens, supervision.HeadlessSnapshotBudget)
+			if host.Decider.BudgetTokens != supervision.HeadlessSnapshotBudget {
+				t.Errorf("decider budget = %d, want the headless budget %d", host.Decider.BudgetTokens, supervision.HeadlessSnapshotBudget)
 			}
-			if st.headless.NewBatch == nil {
+			if host.NewBatch == nil {
 				t.Error("the host must build a batch per loop start")
 			}
 		})

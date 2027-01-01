@@ -71,8 +71,7 @@ func TestAttachWorkUnitCorruptInventoryFailsClosed(t *testing.T) {
 	}
 	cfg := &config.Config{}
 	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
-	st := &loopInfraStage{}
-	if _, err := attachWorkUnits(st, cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, false); err == nil {
+	if _, _, err := attachWorkUnits(cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, false, ""); err == nil {
 		t.Error("a corrupt inventory must fail closed instead of silently provisioning")
 	}
 }
@@ -112,26 +111,26 @@ func TestAttachWorkUnit(t *testing.T) {
 
 	cfg := &config.Config{}
 	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
-	st := &loopInfraStage{}
-	if _, err := attachWorkUnits(st, cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, false); err != nil {
+	out, _, err := attachWorkUnits(cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, false, "")
+	if err != nil {
 		t.Fatalf("attachWorkUnit: %v", err)
 	}
-	if st.workUnitID != "wu:alpha" || st.workUnitRootScopeID != "scope:wu:alpha" {
-		t.Errorf("binding = %q / %q", st.workUnitID, st.workUnitRootScopeID)
+	if out.id != "wu:alpha" || out.rootScopeID != "scope:wu:alpha" {
+		t.Errorf("binding = %q / %q", out.id, out.rootScopeID)
 	}
-	if _, err := os.Stat(filepath.Join(st.workUnitRepoPath, ".git")); err != nil {
+	if _, err := os.Stat(filepath.Join(out.repoPath, ".git")); err != nil {
 		t.Errorf("root worktree missing .git marker: %v", err)
 	}
-	if _, ok := mgr.Get(st.workUnitRootScopeID); !ok {
+	if _, ok := mgr.Get(out.rootScopeID); !ok {
 		t.Error("work unit root scope is not registered with the manager")
 	}
 
 	// A second work unit in the same process gets its own root and scope.
-	second := &loopInfraStage{}
-	if _, err := attachWorkUnits(second, cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, false); err != nil {
+	second, _, err := attachWorkUnits(cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, false, "")
+	if err != nil {
 		t.Fatalf("second attachWorkUnit: %v", err)
 	}
-	if second.workUnitID == st.workUnitID || second.workUnitRootScopeID == st.workUnitRootScopeID {
+	if second.id == out.id || second.rootScopeID == out.rootScopeID {
 		t.Error("two work units shared an identity or root scope")
 	}
 }
@@ -147,8 +146,7 @@ func TestAttachWorkUnitRejectsEnabledWithResume(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Agent.Default.WorkUnits.Enabled = true
 	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
-	st := &loopInfraStage{}
-	if _, err := attachWorkUnits(st, cfg, SessionOptions{ResumeSessionID: "sess-1"}, mgr, repo, false); err == nil {
+	if _, _, err := attachWorkUnits(cfg, SessionOptions{ResumeSessionID: "sess-1"}, mgr, repo, false, ""); err == nil {
 		t.Error("work_units.enabled with --resume should be refused")
 	}
 }
@@ -166,19 +164,19 @@ func TestAttachWorkUnitsMultiple(t *testing.T) {
 	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
 	cfg.Agent.Default.WorkUnits.Units = []config.WorkUnitSpec{{Name: "alpha"}, {Name: "beta"}}
 
-	st := &loopInfraStage{}
-	if _, err := attachWorkUnits(st, cfg, SessionOptions{}, mgr, repo, false); err != nil {
+	out, _, err := attachWorkUnits(cfg, SessionOptions{}, mgr, repo, false, "")
+	if err != nil {
 		t.Fatalf("attachWorkUnits: %v", err)
 	}
-	if st.workUnits == nil {
+	if out.manager == nil {
 		t.Fatal("no work unit manager was installed")
 	}
-	units := st.workUnits.List()
-	if len(units) != 2 || len(st.workUnitRootScopeIDs) != 2 {
-		t.Fatalf("got %d units and %d root scopes, want 2 and 2", len(units), len(st.workUnitRootScopeIDs))
+	units := out.manager.List()
+	if len(units) != 2 || len(out.rootScopeIDs) != 2 {
+		t.Fatalf("got %d units and %d root scopes, want 2 and 2", len(units), len(out.rootScopeIDs))
 	}
-	if st.workUnitID != "wu:alpha" || st.workUnitRootScopeID != "scope:wu:alpha" {
-		t.Errorf("default unit = %q / %q", st.workUnitID, st.workUnitRootScopeID)
+	if out.id != "wu:alpha" || out.rootScopeID != "scope:wu:alpha" {
+		t.Errorf("default unit = %q / %q", out.id, out.rootScopeID)
 	}
 	for _, unit := range units {
 		if unit.Unit.RootWorktree == "" || unit.Unit.WorktreeRoot == "" {
@@ -188,7 +186,7 @@ func TestAttachWorkUnitsMultiple(t *testing.T) {
 			t.Errorf("root scope %s not registered", unit.RootScopeID)
 		}
 	}
-	if _, err := st.workUnits.Lookup("wu:beta"); err != nil {
+	if _, err := out.manager.Lookup("wu:beta"); err != nil {
 		t.Fatalf("lookup beta: %v", err)
 	}
 }
@@ -211,12 +209,12 @@ func TestAttachWorkUnitsPerRepoTargets(t *testing.T) {
 		{Name: "beta", Repo: "b"},
 	}
 
-	st := &loopInfraStage{}
-	if _, err := attachWorkUnits(st, cfg, SessionOptions{}, mgr, repoA, false); err != nil {
+	out, _, err := attachWorkUnits(cfg, SessionOptions{}, mgr, repoA, false, "")
+	if err != nil {
 		t.Fatalf("attachWorkUnits: %v", err)
 	}
 	byID := map[string]dispatch.WorkUnit{}
-	for _, unit := range st.workUnits.List() {
+	for _, unit := range out.manager.List() {
 		byID[unit.UnitID] = unit.Unit
 	}
 	expect := map[string]string{"wu:alpha": repoA, "wu:beta": repoB}
@@ -243,11 +241,11 @@ func TestAttachWorkUnitsBareFlagAddsToConfiguredList(t *testing.T) {
 	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
 	cfg.Agent.Default.WorkUnits.Units = []config.WorkUnitSpec{{Name: "alpha"}, {Name: "beta"}}
 
-	st := &loopInfraStage{}
-	if _, err := attachWorkUnits(st, cfg, SessionOptions{WorkUnitName: workUnitAutoName}, mgr, repo, false); err != nil {
+	out, _, err := attachWorkUnits(cfg, SessionOptions{WorkUnitName: workUnitAutoName}, mgr, repo, false, "")
+	if err != nil {
 		t.Fatalf("attachWorkUnits: %v", err)
 	}
-	if got := len(st.workUnits.List()); got != 3 {
+	if got := len(out.manager.List()); got != 3 {
 		t.Fatalf("got %d units, want 2 configured plus bare -w", got)
 	}
 }
@@ -263,13 +261,12 @@ func TestAttachWorkUnitBareFlagSentinel(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
 
-	st := &loopInfraStage{}
-	capable, err := attachWorkUnits(st, cfg, SessionOptions{WorkUnitName: workUnitAutoName}, mgr, repo, false)
+	out, capable, err := attachWorkUnits(cfg, SessionOptions{WorkUnitName: workUnitAutoName}, mgr, repo, false, "")
 	if err != nil {
 		t.Fatalf("bare -w attach: %v", err)
 	}
-	if !capable || st.workUnitID == "" || st.workUnitRootScopeID == "" {
-		t.Errorf("bare -w did not create a capable work unit: %#v", st)
+	if !capable || out.id == "" || out.rootScopeID == "" {
+		t.Errorf("bare -w did not create a capable work unit: %#v", out)
 	}
 }
 
@@ -284,14 +281,14 @@ func TestAttachWorkUnitNoopAndContainerRefusal(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
 
-	st := &loopInfraStage{}
-	if _, err := attachWorkUnits(st, cfg, SessionOptions{}, mgr, repo, false); err != nil {
+	out, _, err := attachWorkUnits(cfg, SessionOptions{}, mgr, repo, false, "")
+	if err != nil {
 		t.Fatalf("no-op attach: %v", err)
 	}
-	if st.workUnitID != "" {
-		t.Errorf("no-op attach set work unit %q", st.workUnitID)
+	if out.id != "" {
+		t.Errorf("no-op attach set work unit %q", out.id)
 	}
-	if _, err := attachWorkUnits(st, cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, true); err == nil {
+	if _, _, err := attachWorkUnits(cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, true, ""); err == nil {
 		t.Error("a container session must refuse a work-unit root worktree")
 	}
 }
@@ -307,12 +304,11 @@ func TestAttachWorkUnitsDuplicateNameAcrossFlagAndConfig(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
 	cfg.Agent.Default.WorkUnits.Units = []config.WorkUnitSpec{{Name: "alpha"}}
-	st := &loopInfraStage{}
-	_, err = attachWorkUnits(st, cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, false)
+	out, _, err := attachWorkUnits(cfg, SessionOptions{WorkUnitName: "alpha"}, mgr, repo, false, "")
 	if err == nil || !strings.Contains(err.Error(), "duplicate work unit name") {
 		t.Fatalf("attachWorkUnits = %v, want duplicate name error", err)
 	}
-	if st.workUnits != nil {
+	if out.manager != nil {
 		t.Fatal("failed attach must not leave a work-unit manager")
 	}
 }
@@ -328,12 +324,11 @@ func TestAttachWorkUnitsRejectsSanitizedNameCollision(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Agent.Default.WorkUnits.Root = ".yaah/work-units"
 	cfg.Agent.Default.WorkUnits.Units = []config.WorkUnitSpec{{Name: "Alpha"}, {Name: "alpha"}}
-	st := &loopInfraStage{}
-	_, err = attachWorkUnits(st, cfg, SessionOptions{}, mgr, repo, false)
+	out, _, err := attachWorkUnits(cfg, SessionOptions{}, mgr, repo, false, "")
 	if err == nil || !strings.Contains(err.Error(), "duplicate work unit name") {
 		t.Fatalf("attachWorkUnits = %v, want duplicate sanitized name error", err)
 	}
-	if st.workUnits != nil {
+	if out.manager != nil {
 		t.Fatal("failed attach must not leave a work-unit manager")
 	}
 }
@@ -354,13 +349,12 @@ func TestAttachWorkUnitsUnknownRepoCleansUpEarlierUnits(t *testing.T) {
 		{Name: "alpha", Repo: "a"},
 		{Name: "beta", Repo: "not-configured"},
 	}
-	st := &loopInfraStage{}
-	_, err = attachWorkUnits(st, cfg, SessionOptions{}, mgr, repoA, false)
+	out, _, err := attachWorkUnits(cfg, SessionOptions{}, mgr, repoA, false, "")
 	if err == nil || !strings.Contains(err.Error(), "unknown work unit repo") {
 		t.Fatalf("attachWorkUnits = %v, want unknown repo error", err)
 	}
-	if st.workUnits != nil || st.workUnitID != "" || len(st.workUnitRootScopeIDs) != 0 {
-		t.Fatalf("failed attach left state behind: %#v", st)
+	if out.manager != nil || out.id != "" || len(out.rootScopeIDs) != 0 {
+		t.Fatalf("failed attach left state behind: %#v", out)
 	}
 	inv, err := dispatch.LoadWorkUnitInventory(repoA)
 	if err != nil {
@@ -400,12 +394,12 @@ func TestAttachWorkUnitsFromNonGitParent(t *testing.T) {
 		{Name: "ui", Repo: "frontend"},
 	}
 
-	st := &loopInfraStage{}
-	if _, err := attachWorkUnits(st, cfg, SessionOptions{}, mgr, parent, false); err != nil {
+	out, _, err := attachWorkUnits(cfg, SessionOptions{}, mgr, parent, false, "")
+	if err != nil {
 		t.Fatalf("attachWorkUnits from non-git parent: %v", err)
 	}
 	byID := map[string]dispatch.WorkUnit{}
-	for _, unit := range st.workUnits.List() {
+	for _, unit := range out.manager.List() {
 		byID[unit.UnitID] = unit.Unit
 	}
 	for id, want := range map[string]struct{ repo, dir string }{
@@ -448,11 +442,11 @@ func TestAttachWorkUnitsDiscoveredRepoFromNonGitParent(t *testing.T) {
 	cfg.Agent.Default.WorkUnits.Discover = true
 	cfg.Agent.Default.WorkUnits.Units = []config.WorkUnitSpec{{Name: "api", Repo: "child"}}
 
-	st := &loopInfraStage{}
-	if _, err := attachWorkUnits(st, cfg, SessionOptions{}, mgr, parent, false); err != nil {
+	out, _, err := attachWorkUnits(cfg, SessionOptions{}, mgr, parent, false, "")
+	if err != nil {
 		t.Fatalf("attachWorkUnits with discovered repo: %v", err)
 	}
-	unit, err := st.workUnits.Lookup("wu:api")
+	unit, err := out.manager.Lookup("wu:api")
 	if err != nil {
 		t.Fatalf("lookup: %v", err)
 	}

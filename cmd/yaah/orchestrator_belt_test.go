@@ -177,7 +177,7 @@ func TestOrchestratorBeltRegistryBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildToolRegistry: %v", err)
 	}
-	registerWakeTools(&loopInfraStage{}, st, false)
+	registerWakeTools(loopRuntime{}, st, false)
 
 	// Refused: the declared withholdings plus the folds, plus the shell
 	// the platform rule refuses on this OS.
@@ -217,7 +217,7 @@ func TestOrchestratorBeltRegistryBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildToolRegistry (one-shot): %v", err)
 	}
-	registerWakeTools(&loopInfraStage{}, sto, true)
+	registerWakeTools(loopRuntime{}, sto, true)
 	if got := sto.belt.Refused(); !reflect.DeepEqual(got, want) {
 		t.Errorf("default-config one-shot belt.Refused() = %v, want %v (the gate must omit, not refuse)", got, want)
 	}

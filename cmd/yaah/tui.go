@@ -106,6 +106,11 @@ type submitUI interface {
 }
 
 // promptSession is the slice of the session the submit and stop paths need.
+//
+// It is not an engine port: RunPrompt is the shared engine.Session core, but
+// HaltCurrentRun is the driver's own cancel seam over the concrete session
+// (it carries the halt cause the loop classifies, see agent.ErrRunHalted), so
+// the pair stays declared here rather than widening the core port.
 type promptSession interface {
 	RunPrompt(ctx context.Context, prompt string) (string, bool, error)
 	HaltCurrentRun()
@@ -154,13 +159,6 @@ type pendingEchoUI interface {
 	EchoPendingPrompt(string, transcript.PromptClass)
 }
 
-// promptQueue is the slice of the session the steer and follow-up paths need:
-// each reports whether the message was enqueued.
-type promptQueue interface {
-	Steer(string) bool
-	FollowUp(string) bool
-}
-
 // steerFollowUpHooks wires the TUI's steer and follow-up paths. Each echoes the
 // input as PENDING input — so what woke the turn is visible where the response
 // lands, after the assistant text that was streaming when it was sent — but
@@ -168,7 +166,11 @@ type promptQueue interface {
 // session reports the drop), and a dropped message must not render as
 // permanently pending input that a later drain would falsely settle
 // (yaah-1616.7). Gating at this seam is what makes that testable.
-func steerFollowUpHooks(app pendingEchoUI, sess promptQueue) (onSteer, onFollowUp func(string)) {
+//
+// The session comes in as the shared engine.Steerable port: the steer and
+// follow-up pair IS that capability, so the driver declares no port of its own
+// for it (internal/engine/session_port.go).
+func steerFollowUpHooks(app pendingEchoUI, sess engine.Steerable) (onSteer, onFollowUp func(string)) {
 	onSteer = func(text string) {
 		if sess.Steer(text) {
 			app.EchoPendingPrompt(text, transcript.PromptSteer)

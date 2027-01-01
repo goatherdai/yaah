@@ -39,7 +39,7 @@ import (
 // agent on a session whose run registry or trace store never came up would
 // register a tool whose every tick reports an empty, done batch — the opposite
 // of the honest refusal.
-func registerSuperviseTool(st *loopInfraStage, cfg *config.Config, tr *toolRegistryStage, snap *supervision.Snapshotter) {
+func registerSuperviseTool(gh goatherdResult, sup supervisionResult, cfg *config.Config, tr *toolRegistryStage, snap *supervision.Snapshotter) {
 	if !cfg.Agent.Default.Supervisor.PolicyAgent() {
 		// Under policy none — the default — the tool is never registered, so an
 		// unconfigured session's tool surface is unchanged. Nothing is recorded
@@ -49,7 +49,7 @@ func registerSuperviseTool(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 		tr.belt.Know("supervise")
 		return
 	}
-	if snap == nil || st.runs == nil || st.scopeMgr == nil || st.rootScopeID == "" {
+	if snap == nil || sup.runs == nil || gh.scopeMgr == nil || gh.rootScopeID == "" {
 		// policy: agent was configured and this session cannot serve it: the
 		// trace store (snap), the run registry, the scope manager, or the root
 		// scope never came up. The guard names all four because the batch binds
@@ -97,8 +97,8 @@ func registerSuperviseTool(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 		// dispatching agent needs the runner to carry its scope on the tool
 		// context (SuperviseTool.CallerScope is that seam); until then this
 		// is the root agent, which is the mode's default caller.
-		CallerScopeID: st.rootScopeID,
-		NewBatch:      newSuperviseBatchFactory(st, cfg, snap),
+		CallerScopeID: gh.rootScopeID,
+		NewBatch:      newSuperviseBatchFactory(gh, sup, cfg, snap),
 	}
 	tr.reg.Register(tool)
 	// The batch-completion auto-release trigger (yaah-e5ef): the run registry
@@ -113,7 +113,7 @@ func registerSuperviseTool(st *loopInfraStage, cfg *config.Config, tr *toolRegis
 	// learns a worker finished without a tick: the batch's own membership is
 	// refreshed by ingesting a snapshot, and ingesting is what a caller who
 	// walked away stopped doing.
-	st.runs.SetFinishHook(tool.ScopeFinished)
+	sup.runs.SetFinishHook(tool.ScopeFinished)
 }
 
 // superviseBatchConfig resolves the batch's tuning from the supervisor stanza
@@ -132,11 +132,11 @@ func superviseBatchConfig(cfg *config.Config, callerScopeID string, stop supervi
 
 // workUnitRootScopes returns the protected work-unit roots for this session,
 // or nil when no work unit was provisioned.
-func workUnitRootScopes(st *loopInfraStage) *supervision.RootScopes {
-	if st == nil || len(st.workUnitRootScopeIDs) == 0 {
+func workUnitRootScopes(gh goatherdResult) *supervision.RootScopes {
+	if len(gh.workUnit.rootScopeIDs) == 0 {
 		return nil
 	}
-	return supervision.NewRootScopes(st.workUnitRootScopeIDs...)
+	return supervision.NewRootScopes(gh.workUnit.rootScopeIDs...)
 }
 
 func superviseBatchConfigWithRoots(cfg *config.Config, callerScopeID string, stop supervision.StopFunc, roots *supervision.RootScopes) supervision.BatchConfig {
@@ -194,16 +194,16 @@ func policyTrigger(sup config.SupervisorConfig) supervision.Trigger {
 // use. The batch is created LATE — on the first call, not at startup — so a
 // session that never supervises constructs nothing and leaves the rules
 // engine's direct delivery exactly as it was.
-func newSuperviseBatchFactory(st *loopInfraStage, cfg *config.Config, snap *supervision.Snapshotter) tools.SuperviseBatchFactory {
+func newSuperviseBatchFactory(gh goatherdResult, sup supervisionResult, cfg *config.Config, snap *supervision.Snapshotter) tools.SuperviseBatchFactory {
 	return func(callerScopeID string) *tools.SuperviseBinding {
-		batch := supervision.NewBatch(st.runs, &tools.DescendantSnapshot{
+		batch := supervision.NewBatch(sup.runs, &tools.DescendantSnapshot{
 			Source: snap,
-			Scopes: st.scopeMgr,
+			Scopes: gh.scopeMgr,
 			Caller: callerScopeID,
-		}, superviseBatchConfigWithRoots(cfg, callerScopeID, superviseStopFunc(st.supervisorSvc), workUnitRootScopes(st)))
+		}, superviseBatchConfigWithRoots(cfg, callerScopeID, superviseStopFunc(sup.supervisorSvc), workUnitRootScopes(gh)))
 
 		binding := &tools.SuperviseBinding{Batch: batch}
-		if svc := st.supervisorSvc; svc != nil {
+		if svc := sup.supervisorSvc; svc != nil {
 			// One arbiter for rules and decisions (design §4.6): while the
 			// batch ticks, the rules engine's firings queue for its next tick
 			// instead of being delivered beside it. Release — called by the

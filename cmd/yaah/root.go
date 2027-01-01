@@ -69,6 +69,9 @@ func init() {
 	rootCmd.Version = fmt.Sprintf("%s (commit %s, built %s)", version, commit, date)
 	mcp.SetClientVersion(version)
 	rootCmd.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
+		// agents.path prepends the configured toolchain directories to the
+		// process PATH (idempotently), before any subcommand can spawn a tool.
+		applyConfiguredAgentPath()
 		otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
 			slog.Debug("otel export error", "err", err)
 		}))

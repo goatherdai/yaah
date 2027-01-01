@@ -50,6 +50,7 @@ providers:
 
 # ── Agents ─────────────────────────────────────────────────────
 agents:
+  path: ""                             # PATH-list-separated toolchain dirs prepended to PATH
   default:
     provider: deepseek
     model: deepseek-v4-pro
@@ -524,6 +525,14 @@ See [dispatch-retry-decision.md](./dispatch-retry-decision.md).
 |---|---|---|
 | `provider` | — | Fallback provider name |
 | `model` | — | Fallback model name |
+
+**`agents.path`** — toolchain directories prepended to the process PATH:
+
+| Field | Default | Description |
+|---|---|---|
+| `path` | `""` | PATH-list-separated list of directories prepended to the process `PATH` at startup, so the main agent's tools and every sub-agent's tools (bash, `go_test`, `staticcheck`, `git`, `rg`) resolve `go`/`gofmt`/`node`/`npm`/`staticcheck` without a per-command `PATH=` prefix. The list separator is the platform's: `:` on Unix, `;` on Windows (`os.PathListSeparator`), so entries like `C:\Users\u\go\bin` work there. Each segment may begin with `~/` or `$HOME/` and expands like the other path fields; empty segments are dropped. Prepending is idempotent — a directory already on `PATH` is not duplicated — and empty leaves `PATH` unchanged. Intended for directories a Finder- or launchd-launched process never sees, e.g. `~/go/bin:$HOME/.local/bin:/opt/homebrew/bin` |
+
+`agents.path` does **not** replace the supervisor's shell `allow_commands` list: the destructive guard still matches command words textually against the raw command, so allow-lists should carry bare tool names (`go test*`, `gofmt*`) rather than absolute prefixes. The two knobs are independent — `agents.path` makes the toolchain resolvable, `allow_commands` decides which commands a sub-agent may run.
 
 ### The lazy toolbelt (`toolbelt`)
 

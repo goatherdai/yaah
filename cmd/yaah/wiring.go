@@ -174,30 +174,30 @@ func newAgentSessionWithOptions(opts SessionOptions, skipMCP, skipOtel bool) (*a
 		ws         *workspaceStage
 		toolsStage *toolRegistryStage
 		mcpStage   *mcpSkillsStage
-		loopStage  *loopInfraStage
+		loopStage  *loopInfra
 	)
 	sessionHandedOff := false
 	defer func() {
 		if sessionHandedOff {
 			return
 		}
-		if loopStage != nil && loopStage.supervisorSvc != nil {
-			loopStage.supervisorSvc.Close()
+		if loopStage != nil && loopStage.supervision.supervisorSvc != nil {
+			loopStage.supervision.supervisorSvc.Close()
 		}
 		// The reaper closes unconditionally (yaah-95ri.6): it runs whether
 		// or not the supervisor engine started, so nesting its shutdown
 		// under the service guard leaked the goroutine on engine-less
 		// sessions.
-		if loopStage != nil && loopStage.reaper != nil {
-			loopStage.reaper.Close()
+		if loopStage != nil && loopStage.supervision.reaper != nil {
+			loopStage.supervision.reaper.Close()
 		}
 		// The role watcher's Close is idempotent and joined, so a
 		// handed-off session closing it again is safe.
-		if loopStage != nil && loopStage.roleWatcher != nil {
-			loopStage.roleWatcher.Close()
+		if loopStage != nil && loopStage.supervision.roleWatcher != nil {
+			loopStage.supervision.roleWatcher.Close()
 		}
-		if loopStage != nil && loopStage.egressBroker != nil {
-			loopStage.egressBroker.Stop()
+		if loopStage != nil && loopStage.supervision.egressBroker != nil {
+			loopStage.supervision.egressBroker.Stop()
 		}
 		if lc.otelShutdown != nil {
 			lc.otelShutdown(context.Background())
