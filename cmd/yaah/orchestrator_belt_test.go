@@ -9,6 +9,7 @@ package yaah
 // instead of escaping silently.
 
 import (
+	"github.com/goatherdai/yaah/internal/engine"
 	"reflect"
 	"runtime"
 	"slices"
@@ -290,14 +291,14 @@ func TestApplyOutLocalShapeKnowsTheName(t *testing.T) {
 
 // TestOrchestratorBeltPassesThroughTheLoopSeam documents the wiring
 // shape since the mid-session persona switch (yaah-21uk.12): the belt is
-// config-only, and buildToolRegistry hands effectiveBeltNames a nil
+// config-only, and buildToolRegistry hands engine.EffectiveBeltNames a nil
 // persona so the resolved list flows through verbatim. The persona
 // narrows the advertised set per loop build instead
 // (narrowToPersonaTools, also narrow-only), so this pins that the
 // resolved default reaches the belt exactly as curated.
 func TestOrchestratorBeltPassesThroughTheLoopSeam(t *testing.T) {
 	resolved := orchestratorBeltNames(nil)
-	if got := effectiveBeltNames(resolved, nil); !reflect.DeepEqual(got, resolved) {
+	if got := engine.EffectiveBeltNames(resolved, nil); !reflect.DeepEqual(got, resolved) {
 		t.Errorf("nil persona must not alter the resolved default: got %v", got)
 	}
 	// And the helper's own intersection semantics (used when a caller
@@ -305,7 +306,7 @@ func TestOrchestratorBeltPassesThroughTheLoopSeam(t *testing.T) {
 	// persona naming a withheld tool gets nothing of it — the tool is
 	// not in the resolved default, so the intersection drops it rather
 	// than adding it.
-	if got := effectiveBeltNames(resolved, []string{"copy"}); len(got) != 0 {
+	if got := engine.EffectiveBeltNames(resolved, []string{"copy"}); len(got) != 0 {
 		t.Errorf("narrow-only intersection over the curated default: got %v, want empty", got)
 	}
 }

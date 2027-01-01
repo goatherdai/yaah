@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goatherdai/yaah/internal/engine"
+
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/instructions"
@@ -25,7 +27,7 @@ func TestSubAgentDispatchLine_UnknownProviderFallsBack(t *testing.T) {
 		},
 	}
 
-	got := subAgentDispatchLine(cfg)
+	got := engine.SubAgentDispatchLine(cfg)
 	if !strings.Contains(got, "provider=zai") {
 		t.Errorf("dangling provider should fall back to the planner: %s", got)
 	}
@@ -50,7 +52,7 @@ func TestSubAgentDispatchLine(t *testing.T) {
 		},
 	}
 
-	got := subAgentDispatchLine(cfg)
+	got := engine.SubAgentDispatchLine(cfg)
 	for _, want := range []string{
 		"provider=zai",
 		"model=GLM-5.3-Flash",
@@ -72,7 +74,7 @@ func TestBuildSubAgentBasePrompt_LeanIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := buildSubAgentBasePrompt(cwd, nil)
+	got := engine.BuildSubAgentBasePrompt(cwd, nil)
 
 	if !strings.Contains(got, "You are a yaah sub-agent") {
 		t.Errorf("missing sub-agent identity:\n%s", got)
@@ -103,7 +105,7 @@ func TestBuildSubAgentBasePrompt_CarriesUserContext(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := buildSubAgentBasePrompt(t.TempDir(), nil)
+	got := engine.BuildSubAgentBasePrompt(t.TempDir(), nil)
 
 	if !strings.Contains(got, "User rule: no emoji in responses.") {
 		t.Errorf("sub-agent base must carry user AGENTS.md content:\n%s", got)
@@ -125,7 +127,7 @@ func TestBuildSubAgentBasePrompt_MemoryFactsWithoutToolGuidelines(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	got := buildSubAgentBasePrompt(t.TempDir(), db)
+	got := engine.BuildSubAgentBasePrompt(t.TempDir(), db)
 
 	if !strings.Contains(got, "the widget config lives in configs/widget.yaml") {
 		t.Errorf("sub-agent base must carry stored memory facts:\n%s", got)
@@ -159,7 +161,7 @@ func TestBuildSystemPrompt_MemoryGuidelinesGatedOnTools(t *testing.T) {
 	dir := t.TempDir()
 
 	full := prompts.MemoryGuidance{Recall: true, Writers: true}
-	withTools := buildSystemPrompt(cfg, dir, nil, "", full, subagent.Persona{})
+	withTools := engine.BuildSystemPrompt(cfg, dir, nil, "", full, subagent.Persona{})
 	if !strings.Contains(withTools, "## Memory Guidelines") {
 		t.Error("a session with memory tools must carry the Memory Guidelines block")
 	}
@@ -173,7 +175,7 @@ func TestBuildSystemPrompt_MemoryGuidelinesGatedOnTools(t *testing.T) {
 	}
 
 	none := prompts.MemoryGuidance{}
-	withoutTools := buildSystemPrompt(cfg, dir, nil, "", none, subagent.Persona{})
+	withoutTools := engine.BuildSystemPrompt(cfg, dir, nil, "", none, subagent.Persona{})
 	for _, banned := range []string{"## Memory Guidelines", "memory_add", "memory_search", "memory_promote"} {
 		if strings.Contains(withoutTools, banned) {
 			t.Errorf("a session without memory tools must not advertise %q", banned)
@@ -182,7 +184,7 @@ func TestBuildSystemPrompt_MemoryGuidelinesGatedOnTools(t *testing.T) {
 
 	// A resumed session never gets the guidelines even with the tools
 	// registered — the pre-existing rule, unchanged by the gate.
-	resumed := buildSystemPrompt(cfg, dir, nil, "sess-123", full, subagent.Persona{})
+	resumed := engine.BuildSystemPrompt(cfg, dir, nil, "sess-123", full, subagent.Persona{})
 	if strings.Contains(resumed, "## Memory Guidelines") {
 		t.Error("a resumed session must not re-append the Memory Guidelines block")
 	}
@@ -202,7 +204,7 @@ func TestBuildSystemPrompt_MemoryGuidelinesRecallOnly(t *testing.T) {
 		},
 	}
 
-	got := buildSystemPrompt(cfg, t.TempDir(), nil, "", prompts.MemoryGuidance{Recall: true}, subagent.Persona{})
+	got := engine.BuildSystemPrompt(cfg, t.TempDir(), nil, "", prompts.MemoryGuidance{Recall: true}, subagent.Persona{})
 
 	if !strings.Contains(got, "## Memory Guidelines") {
 		t.Fatal("a recall-only session still needs the guidelines heading")
@@ -231,7 +233,7 @@ func TestBuildSystemPrompt_MemoryGuidelinesRecallOnly(t *testing.T) {
 func TestStoreHasRecall(t *testing.T) {
 	t.Setenv("YAAH_HOME", t.TempDir())
 
-	if storeHasRecall(nil) {
+	if engine.StoreHasRecall(nil) {
 		t.Error("a nil database has nothing to recall")
 	}
 
@@ -239,13 +241,13 @@ func TestStoreHasRecall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if storeHasRecall(db) {
+	if engine.StoreHasRecall(db) {
 		t.Error("a fresh store has nothing to recall; this is the case the bench floor depends on")
 	}
 	if err := db.AddMemory(memory.Entry{Text: "the widget config lives in configs/widget.yaml", Tags: `["project:probe"]`}); err != nil {
 		t.Fatal(err)
 	}
-	if !storeHasRecall(db) {
+	if !engine.StoreHasRecall(db) {
 		t.Error("a store holding a memory entry has something to recall")
 	}
 	db.Close()
@@ -264,13 +266,13 @@ func TestStoreHasRecall(t *testing.T) {
 	if err := sess.CreateSession(memory.Session{ID: "sess-1", StartedAt: 1, CWD: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
-	if storeHasRecall(sess) {
+	if engine.StoreHasRecall(sess) {
 		t.Error("a session row with no messages recalls nothing; counting rows would leave the gate permanently open after any first run")
 	}
 	if err := sess.AddMessage(memory.Message{SessionID: "sess-1", Idx: 0, Role: "user", Content: "where does the widget config live?", Timestamp: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if !storeHasRecall(sess) {
+	if !engine.StoreHasRecall(sess) {
 		t.Error("a store holding a past transcript has something to recall")
 	}
 }
@@ -283,7 +285,7 @@ func TestBuildMainPrompt_CustomIdentityAnchor(t *testing.T) {
 	systemPrompt := custom + "\n\n## Environment\nOS: test"
 	opts := SessionOptions{DirectiveOverrides: []string{"always run tests"}}
 
-	got := buildMainPrompt(&config.Config{}, opts, systemPrompt, len(custom))
+	got := engine.BuildMainPrompt(&config.Config{}, opts, systemPrompt, len(custom))
 	want := custom + "\n\n" + prompts.FormatDirectives([]string{"always run tests"}) + "\n\n## Environment\nOS: test"
 	if got != want {
 		t.Fatalf("buildMainPrompt misplaced the directives block:\n got %q\nwant %q", got, want)
@@ -321,30 +323,30 @@ func TestBuildMainPrompt_DefaultIdentityByteCompat(t *testing.T) {
 	}
 
 	// The pre-yaah-21uk.6 assembly, rebuilt exactly as
-	// buildSystemPromptMarked built it before the persona layer existed.
+	// engine.BuildSystemPromptMarked built it before the persona layer existed.
 	// The memory-guidance append is unchanged, so the expected bytes add it
 	// the same way.
 	legacy := prompts.Layers{
 		Identity:               prompts.IdentityPrompt,
 		Environment:            prompts.DetectEnvironment(dir),
-		SubAgentDispatch:       subAgentDispatchLine(cfg),
+		SubAgentDispatch:       engine.SubAgentDispatchLine(cfg),
 		UserContext:            prompts.LoadUserContext(config.HomeDir()),
 		Project:                instructions.FormatForSystem(instructions.Load(dir, instructions.WorktreeRoot(dir))),
 		MaxSubAgentConcurrency: cfg.Agent.SubAgent.MaxConcurrency,
-		Memory:                 memoryLayer(nil),
+		Memory:                 engine.MemoryLayer(nil),
 	}
 	wantBase, wantEnd := prompts.BuildMarked(legacy)
-	want := wantBase + memoryGuidanceBlock(mem, "")
+	want := wantBase + engine.MemoryGuidanceBlock(mem, "")
 
-	sp, end := buildSystemPromptMarked(cfg, dir, nil, "", mem, p)
+	sp, end := engine.BuildSystemPromptMarked(cfg, dir, nil, "", mem, p)
 	if sp != want || end != wantEnd {
 		t.Fatalf("the persona seam changed the default prompt bytes:\n got  %q (anchor %d)\n want %q (anchor %d)", sp, end, want, wantEnd)
 	}
-	if sp != buildSystemPrompt(cfg, dir, nil, "", mem, p) {
-		t.Fatal("buildSystemPromptMarked diverged from buildSystemPrompt; the anchor must travel beside the bytes")
+	if sp != engine.BuildSystemPrompt(cfg, dir, nil, "", mem, p) {
+		t.Fatal("engine.BuildSystemPromptMarked diverged from buildSystemPrompt; the anchor must travel beside the bytes")
 	}
-	got := buildMainPrompt(cfg, SessionOptions{}, sp, end)
-	wantMain := prompts.InjectAfterIdentity(want, resolveDirectives(cfg, SessionOptions{}))
+	got := engine.BuildMainPrompt(cfg, SessionOptions{}, sp, end)
+	wantMain := prompts.InjectAfterIdentity(want, engine.ResolveDirectives(cfg, SessionOptions{}))
 	if got != wantMain {
 		t.Fatal("anchor-threaded main prompt diverged from the legacy substring-search derivation")
 	}
@@ -369,7 +371,7 @@ func TestBuildSystemPromptMarked_NonDefaultPersonaLayer(t *testing.T) {
 	dir := t.TempDir()
 	const body = "ORCHESTRATOR PERSONA BODY: plan before acting."
 
-	sp, end := buildSystemPromptMarked(cfg, dir, nil, "", prompts.MemoryGuidance{}, subagent.Persona{Body: body})
+	sp, end := engine.BuildSystemPromptMarked(cfg, dir, nil, "", prompts.MemoryGuidance{}, subagent.Persona{Body: body})
 
 	identity := strings.TrimSpace(prompts.IdentityPrompt)
 	if sp[:end] != identity {
@@ -388,7 +390,7 @@ func TestBuildSystemPromptMarked_NonDefaultPersonaLayer(t *testing.T) {
 	// construction and the mode directive repeats per run — must land
 	// before the persona body.
 	opts := SessionOptions{DirectiveOverrides: []string{"always run tests"}}
-	got := buildMainPrompt(cfg, opts, sp, end)
+	got := engine.BuildMainPrompt(cfg, opts, sp, end)
 	block := prompts.FormatDirectives([]string{"always run tests"})
 	idxDirs := strings.Index(got, block)
 	idxPersonaIn := strings.Index(got, body)
@@ -398,19 +400,19 @@ func TestBuildSystemPromptMarked_NonDefaultPersonaLayer(t *testing.T) {
 }
 
 // The persona body flows only into the orchestrator prompt
-// (buildSystemPromptMarked): buildSubAgentBasePrompt takes no persona and
+// (engine.BuildSystemPromptMarked): buildSubAgentBasePrompt takes no persona and
 // must never carry the orchestrator's persona guidance (yaah-21uk.6).
 func TestBuildSubAgentBasePrompt_NeverCarriesOrchestratorPersona(t *testing.T) {
 	t.Setenv("YAAH_HOME", t.TempDir())
 	cwd := t.TempDir()
 
 	const body = "ORCHESTRATOR PERSONA BODY: special orchestrator guidance."
-	sp, _ := buildSystemPromptMarked(&config.Config{}, cwd, nil, "", prompts.MemoryGuidance{}, subagent.Persona{Body: body})
+	sp, _ := engine.BuildSystemPromptMarked(&config.Config{}, cwd, nil, "", prompts.MemoryGuidance{}, subagent.Persona{Body: body})
 	if !strings.Contains(sp, body) {
 		t.Fatalf("orchestrator prompt must carry the persona body:\n%s", sp)
 	}
 
-	if got := buildSubAgentBasePrompt(cwd, nil); strings.Contains(got, body) {
+	if got := engine.BuildSubAgentBasePrompt(cwd, nil); strings.Contains(got, body) {
 		t.Errorf("sub-agent base must not carry the orchestrator persona body:\n%s", got)
 	}
 }
@@ -431,7 +433,7 @@ func TestBuildMarkedPrompt_ReplacePersonaBindsIdentity(t *testing.T) {
 	}
 	persona := subagent.Persona{Name: "replacer", Body: body, SystemReplace: true}
 
-	sp, end := buildMarkedPrompt(layers, "", prompts.MemoryGuidance{}, persona)
+	sp, end := engine.BuildMarkedPrompt(layers, "", prompts.MemoryGuidance{}, persona)
 
 	if !strings.HasPrefix(sp, body) {
 		t.Fatalf("a replace persona's body must lead the prompt:\n%q", sp[:min(len(sp), 120)])
@@ -449,7 +451,7 @@ func TestBuildMarkedPrompt_ReplacePersonaBindsIdentity(t *testing.T) {
 	// Directives injected at the anchor — what the main prompt derives —
 	// land at the replaced identity's end (header), with the list item
 	// after the block preamble and before the next layer.
-	got := buildMainPrompt(cfg, SessionOptions{DirectiveOverrides: []string{"always run tests"}}, sp, end)
+	got := engine.BuildMainPrompt(cfg, SessionOptions{DirectiveOverrides: []string{"always run tests"}}, sp, end)
 	header := prompts.FormatDirectives([]string{"always run tests"})
 	idxHead := strings.Index(got, header)
 	if idxHead < 0 || idxHead != end+2 {
@@ -468,8 +470,8 @@ func TestBuildMarkedPrompt_ReplacePersonaBindsIdentity(t *testing.T) {
 func TestBuildMarkedPrompt_ReplaceEmptyBodyKeepsEmbeddedIdentity(t *testing.T) {
 	layers := prompts.Layers{Identity: prompts.IdentityPrompt, Environment: "env layer"}
 
-	replace, _ := buildMarkedPrompt(layers, "", prompts.MemoryGuidance{}, subagent.Persona{SystemReplace: true, Body: "   "})
-	layered, _ := buildMarkedPrompt(layers, "", prompts.MemoryGuidance{}, subagent.Persona{})
+	replace, _ := engine.BuildMarkedPrompt(layers, "", prompts.MemoryGuidance{}, subagent.Persona{SystemReplace: true, Body: "   "})
+	layered, _ := engine.BuildMarkedPrompt(layers, "", prompts.MemoryGuidance{}, subagent.Persona{})
 	if replace != layered {
 		t.Fatalf("an empty replace body must keep the embedded identity:\n got  %q\n want %q", replace, layered)
 	}

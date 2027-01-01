@@ -1,4 +1,9 @@
-package yaah
+// prompt.go assembles the session system prompts (main and sub-agent base)
+// and the memory-guidance blocks from config, environment, instructions, and
+// memory. It is the engine-side half of the prompt surface: the composition
+// root still owns persona switching and directive injection points, but the
+// prompt bytes themselves are policy and live here.
+package engine
 
 import (
 	"fmt"
@@ -6,7 +11,6 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent/subagent"
 	"github.com/goatherdai/yaah/internal/config"
-	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/instructions"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/prompts"
@@ -34,10 +38,10 @@ var (
 	memoryRecallOnlyBullet = `- This session can recall memories but cannot save any: no memory write tools are registered. Do not attempt to persist findings.`
 )
 
-// memoryGuidanceBlock renders the Memory Guidelines section for what the
+// MemoryGuidanceBlock renders the Memory Guidelines section for what the
 // session actually registered. Empty when it registered nothing, or when the
 // session is a resume (the guidelines were already in the original prompt).
-func memoryGuidanceBlock(g prompts.MemoryGuidance, resumeSessionID string) string {
+func MemoryGuidanceBlock(g prompts.MemoryGuidance, resumeSessionID string) string {
 	if resumeSessionID != "" || (!g.Recall && !g.Writers) {
 		return ""
 	}
@@ -54,7 +58,7 @@ func memoryGuidanceBlock(g prompts.MemoryGuidance, resumeSessionID string) strin
 	return "\n## Memory Guidelines\n" + strings.Join(bullets, "\n")
 }
 
-// storeHasRecall reports whether db holds anything a read-only memory tool
+// StoreHasRecall reports whether db holds anything a read-only memory tool
 // could return: a live memory entry, or a past session message
 // (memory_search_sessions searches the messages table, not the memory one).
 //
@@ -69,7 +73,7 @@ func memoryGuidanceBlock(g prompts.MemoryGuidance, resumeSessionID string) strin
 // written by a run that produced no messages recalls nothing, because
 // memory_search_sessions skips message-less sessions. Counting messages also
 // keeps this safe to call before the session's own row exists.
-func storeHasRecall(db *memory.DB) bool {
+func StoreHasRecall(db *memory.DB) bool {
 	if db == nil {
 		return false
 	}
@@ -80,7 +84,7 @@ func storeHasRecall(db *memory.DB) bool {
 	return err == nil && n > 0
 }
 
-// buildSystemPrompt assembles the main-session base system prompt from
+// BuildSystemPrompt assembles the main-session base system prompt from
 // config, environment, instructions, and memory. When db is non-nil,
 // stored memories are loaded into the prompt layers. Memory guidelines
 // are appended for fresh sessions (resumeSessionID == "") only, and only
@@ -88,22 +92,22 @@ func storeHasRecall(db *memory.DB) bool {
 // from the registry, so the prompt can never advertise a tool that is not
 // in the request. persona is the resolved orchestrator persona: layer-mode
 // bodies render after the embedded identity; a `system: replace` persona
-// binds its body as the identity layer instead (see buildMarkedPrompt).
+// binds its body as the identity layer instead (see BuildMarkedPrompt).
 // The default build persona's empty body leaves the prompt byte-identical.
 //
 // The returned systemPrompt is the main-session base prompt (clean of
 // top-level directives). The caller derives mainPrompt by injecting
 // directives. Sub-agents get their own lean base from
-// buildSubAgentBasePrompt instead of this one.
-func buildSystemPrompt(cfg *config.Config, cwd string, db *memory.DB, resumeSessionID string, mem prompts.MemoryGuidance, persona subagent.Persona) string {
-	base, _ := buildSystemPromptMarked(cfg, cwd, db, resumeSessionID, mem, persona)
+// BuildSubAgentBasePrompt instead of this one.
+func BuildSystemPrompt(cfg *config.Config, cwd string, db *memory.DB, resumeSessionID string, mem prompts.MemoryGuidance, persona subagent.Persona) string {
+	base, _ := BuildSystemPromptMarked(cfg, cwd, db, resumeSessionID, mem, persona)
 	return base
 }
 
-// buildSystemPromptMarked is buildSystemPrompt plus the identity anchor
+// BuildSystemPromptMarked is BuildSystemPrompt plus the identity anchor
 // BuildMarked returns: the byte offset just past the identity block, the
 // point every after-identity injection anchors on. The prompt bytes are
-// identical to buildSystemPrompt's — the anchor travels beside them, never
+// identical to BuildSystemPrompt's — the anchor travels beside them, never
 // inside them.
 //
 // persona is the resolved orchestrator persona (yaah-21uk.6, threaded
@@ -113,11 +117,11 @@ func buildSystemPrompt(cfg *config.Config, cwd string, db *memory.DB, resumeSess
 // keep landing between the identity and the persona. The default build
 // persona carries an empty body, which omits the layer entirely and
 // leaves the prompt byte-identical to the pre-persona assembly.
-func buildSystemPromptMarked(cfg *config.Config, cwd string, db *memory.DB, resumeSessionID string, mem prompts.MemoryGuidance, persona subagent.Persona) (string, int) {
-	return buildMarkedPrompt(orchestratorPromptLayers(cfg, cwd, db), resumeSessionID, mem, persona)
+func BuildSystemPromptMarked(cfg *config.Config, cwd string, db *memory.DB, resumeSessionID string, mem prompts.MemoryGuidance, persona subagent.Persona) (string, int) {
+	return BuildMarkedPrompt(OrchestratorPromptLayers(cfg, cwd, db), resumeSessionID, mem, persona)
 }
 
-// orchestratorPromptLayers assembles the persona-independent prompt
+// OrchestratorPromptLayers assembles the persona-independent prompt
 // layers the main-session system prompt renders from (yaah-21uk.12): the
 // identity, environment, dispatch line, user/project context, and the
 // memory snapshot. The wiring retains the struct on the session, so a
@@ -125,19 +129,19 @@ func buildSystemPromptMarked(cfg *config.Config, cwd string, db *memory.DB, resu
 // re-renders: the memory snapshot and the environment stay byte-frozen
 // across switches, which is the desired semantics — a switch moves the
 // identity the orchestrator runs as, not what it knows.
-func orchestratorPromptLayers(cfg *config.Config, cwd string, db *memory.DB) prompts.Layers {
+func OrchestratorPromptLayers(cfg *config.Config, cwd string, db *memory.DB) prompts.Layers {
 	return prompts.Layers{
 		Identity:               prompts.IdentityPrompt,
 		Environment:            prompts.DetectEnvironment(cwd),
-		SubAgentDispatch:       subAgentDispatchLine(cfg),
+		SubAgentDispatch:       SubAgentDispatchLine(cfg),
 		UserContext:            prompts.LoadUserContext(config.HomeDir()),
 		Project:                instructions.FormatForSystem(instructions.Load(cwd, instructions.WorktreeRoot(cwd))),
 		MaxSubAgentConcurrency: cfg.Agent.SubAgent.MaxConcurrency,
-		Memory:                 memoryLayer(db),
+		Memory:                 MemoryLayer(db),
 	}
 }
 
-// buildMarkedPrompt renders the layered prompt with the session persona
+// BuildMarkedPrompt renders the layered prompt with the session persona
 // bound in, plus the identity anchor BuildMarked returns. The default
 // layering binds the body into the persona layer. Under `system: replace`
 // (parity W2) the persona body IS the identity layer instead: it replaces
@@ -149,8 +153,8 @@ func orchestratorPromptLayers(cfg *config.Config, cwd string, db *memory.DB) pro
 // is nothing to replace it with, and an empty system prompt would break
 // every downstream layer's framing. The memory-guidance block (fresh
 // sessions only) is appended outside the layers, exactly as
-// buildSystemPromptMarked has always done.
-func buildMarkedPrompt(layers prompts.Layers, resumeSessionID string, mem prompts.MemoryGuidance, persona subagent.Persona) (string, int) {
+// BuildSystemPromptMarked has always done.
+func BuildMarkedPrompt(layers prompts.Layers, resumeSessionID string, mem prompts.MemoryGuidance, persona subagent.Persona) (string, int) {
 	if persona.SystemReplace {
 		if body := strings.TrimSpace(persona.Body); body != "" {
 			layers.Identity = body
@@ -160,29 +164,29 @@ func buildMarkedPrompt(layers prompts.Layers, resumeSessionID string, mem prompt
 		layers.Persona = persona.Body
 	}
 	base, identityEnd := prompts.BuildMarked(layers)
-	return base + memoryGuidanceBlock(mem, resumeSessionID), identityEnd
+	return base + MemoryGuidanceBlock(mem, resumeSessionID), identityEnd
 }
 
-// subAgentDispatchLine describes the resolved sub-agent dispatch defaults
+// SubAgentDispatchLine describes the resolved sub-agent dispatch defaults
 // in the orchestrator's environment block. Without it, any sub-agent
 // provider failure sends the orchestrator to stale memory or endpoint
 // probing to discover which provider actually served the dispatch.
-func subAgentDispatchLine(cfg *config.Config) string {
+func SubAgentDispatchLine(cfg *config.Config) string {
 	sc := cfg.Agent.SubAgent
 	provider := sc.Provider
 	// A configured-but-unknown or unusable name is ignored at dispatch
-	// (engine.ResolveSubAgent returns nil and sub-agents inherit the planner),
+	// (ResolveSubAgent returns nil and sub-agents inherit the planner),
 	// so report what will actually run rather than the dangling name.
 	modelOverrideHonored := true
 	if provider == "" {
-		provider = engine.ResolveProviderName(cfg)
-	} else if !providerUsable(cfg, provider) {
-		provider = engine.ResolveProviderName(cfg)
+		provider = ResolveProviderName(cfg)
+	} else if !ProviderUsable(cfg, provider) {
+		provider = ResolveProviderName(cfg)
 		modelOverrideHonored = false
 	}
 	model := sc.Model
 	if model == "" || !modelOverrideHonored {
-		model = engine.ResolveModel(cfg)
+		model = ResolveModel(cfg)
 	}
 	if model == "" {
 		model = "(unset)"
@@ -200,12 +204,12 @@ func subAgentDispatchLine(cfg *config.Config) string {
 	return line + ". Per-role overrides may change provider or model."
 }
 
-// providerUsable mirrors engine.MakeProvider's cheap gate: a provider entry can
+// ProviderUsable mirrors MakeProvider's cheap gate: a provider entry can
 // actually be constructed when it has OAuth, a real API key, or a keyless
 // local endpoint. This keeps the dispatch line from advertising a dangling
-// entry, and shares the credential predicate with engine.MakeProvider and doctor
+// entry, and shares the credential predicate with MakeProvider and doctor
 // (config.Provider.HasCredential) so the three cannot drift.
-func providerUsable(cfg *config.Config, name string) bool {
+func ProviderUsable(cfg *config.Config, name string) bool {
 	p, ok := cfg.Providers[name]
 	if !ok {
 		return false
@@ -214,10 +218,10 @@ func providerUsable(cfg *config.Config, name string) bool {
 	return r.Auth == "oauth" || p.HasCredential()
 }
 
-// buildMainPrompt derives the top-level agent prompt from the system prompt
+// BuildMainPrompt derives the top-level agent prompt from the system prompt
 // by injecting session directives after the identity block. The systemPrompt
 // stays clean so child sub-agent prompts never inherit top-level directives.
-// identityEnd is the anchor buildSystemPromptMarked returned for
+// identityEnd is the anchor BuildSystemPromptMarked returned for
 // systemPrompt; it keeps the block anchored when the identity is not the
 // embedded default.
 //
@@ -225,11 +229,11 @@ func providerUsable(cfg *config.Config, name string) bool {
 // registered tool's name, signature, and description that the request's
 // tools array already carries — ~3.4K tokens of pure duplication per call.
 // The schemas are the single source of tool truth on the wire.
-func buildMainPrompt(cfg *config.Config, opts SessionOptions, systemPrompt string, identityEnd int) string {
-	return prompts.InjectAfterIdentityAt(systemPrompt, identityEnd, resolveDirectives(cfg, opts))
+func BuildMainPrompt(cfg *config.Config, opts SessionOptions, systemPrompt string, identityEnd int) string {
+	return prompts.InjectAfterIdentityAt(systemPrompt, identityEnd, ResolveDirectives(cfg, opts))
 }
 
-// buildSubAgentBasePrompt assembles the lean base prompt handed to every
+// BuildSubAgentBasePrompt assembles the lean base prompt handed to every
 // dispatched sub-agent: the sub-agent identity, user context, project
 // instructions, and stored memories. It deliberately omits the main
 // identity (sub-agent orchestration guidance the sub-agent cannot act
@@ -237,19 +241,19 @@ func buildMainPrompt(cfg *config.Config, opts SessionOptions, systemPrompt strin
 // (sub-agent roles carry no memory tools). The runner prepends the
 // environment header and appends role guidance, contract, and escalation
 // rules on top of this base.
-func buildSubAgentBasePrompt(cwd string, db *memory.DB) string {
+func BuildSubAgentBasePrompt(cwd string, db *memory.DB) string {
 	layers := prompts.Layers{
 		Identity:    prompts.SubAgentIdentityPrompt,
 		UserContext: prompts.LoadUserContext(config.HomeDir()),
 		Project:     instructions.FormatForSystem(instructions.Load(cwd, instructions.WorktreeRoot(cwd))),
-		Memory:      memoryLayer(db),
+		Memory:      MemoryLayer(db),
 	}
 	return prompts.Build(layers)
 }
 
-// memoryLayer loads stored memories (excluding user_info entries) from db
+// MemoryLayer loads stored memories (excluding user_info entries) from db
 // into a prompt layer. Returns "" when db is nil or nothing is loadable.
-func memoryLayer(db *memory.DB) string {
+func MemoryLayer(db *memory.DB) string {
 	if db == nil {
 		return ""
 	}

@@ -1,5 +1,3 @@
-package yaah
-
 // persona_mcp.go is the seam where a persona's tools allowlist meets the
 // MCP tools a session discovered. Narrowing is exact-match and
 // narrow-only (internal/agent's narrowToPersonaTools), and the MCP names
@@ -8,6 +6,8 @@ package yaah
 // pipeline reports that: the tool simply is not in the request. This
 // file makes the loss visible and tells the author how to undo it.
 
+package engine
+
 import (
 	"fmt"
 	"log/slog"
@@ -15,12 +15,12 @@ import (
 	"strings"
 )
 
-// personaMCPOmissions returns the registered MCP tool names the
+// PersonaMCPOmissions returns the registered MCP tool names the
 // persona's tools allowlist excludes, sorted. An empty persona list
 // narrows nothing, so nothing is omitted; the same is true when no MCP
 // server registered a tool.
-func personaMCPOmissions(personaTools []string, mcpNames map[string]bool) []string {
-	allowed := normalizeToolNames(personaTools)
+func PersonaMCPOmissions(personaTools []string, mcpNames map[string]bool) []string {
+	allowed := NormalizeToolNames(personaTools)
 	if len(allowed) == 0 || len(mcpNames) == 0 {
 		return nil
 	}
@@ -38,10 +38,10 @@ func personaMCPOmissions(personaTools []string, mcpNames map[string]bool) []stri
 	return omitted
 }
 
-// personaMCPOmissionWarning names the MCP tools a persona's allowlist
+// PersonaMCPOmissionWarning names the MCP tools a persona's allowlist
 // drops, with the two remedies. Empty when nothing is dropped.
-func personaMCPOmissionWarning(personaName string, personaTools []string, mcpNames map[string]bool) string {
-	omitted := personaMCPOmissions(personaTools, mcpNames)
+func PersonaMCPOmissionWarning(personaName string, personaTools []string, mcpNames map[string]bool) string {
+	omitted := PersonaMCPOmissions(personaTools, mcpNames)
 	if len(omitted) == 0 {
 		return ""
 	}
@@ -49,9 +49,9 @@ func personaMCPOmissionWarning(personaName string, personaTools []string, mcpNam
 		personaName, len(omitted), strings.Join(omitted, ", "))
 }
 
-// warnPersonaMCPOmissions prints the warning when there is one.
-func warnPersonaMCPOmissions(personaName string, personaTools []string, mcpNames map[string]bool) {
-	if warning := personaMCPOmissionWarning(personaName, personaTools, mcpNames); warning != "" {
+// WarnPersonaMCPOmissions prints the warning when there is one.
+func WarnPersonaMCPOmissions(personaName string, personaTools []string, mcpNames map[string]bool) {
+	if warning := PersonaMCPOmissionWarning(personaName, personaTools, mcpNames); warning != "" {
 		slog.Warn(warning)
 	}
 }

@@ -21,27 +21,6 @@ import (
 	"github.com/goatherdai/yaah/internal/control"
 )
 
-// personaNames lists the persona identifiers in display order (built-ins
-// first, then sorted registry personas) — the available set in error
-// wording and picker data.
-func personaNames() []string {
-	names := make([]string, 0, 8)
-	for _, p := range subagent.Personas() {
-		names = append(names, p.Name)
-	}
-	return names
-}
-
-// personaDescriptions maps persona name to its one-line description,
-// the secondary text the TUI/web pickers render.
-func personaDescriptions() map[string]string {
-	descs := make(map[string]string, 8)
-	for _, p := range subagent.Personas() {
-		descs[p.Name] = p.Description
-	}
-	return descs
-}
-
 // personaListLines renders the /agents listing: one line per
 // primary-capable persona (name + description), the current session's
 // persona marked.

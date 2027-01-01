@@ -396,7 +396,7 @@ func buildToolRegistry(cfg *config.Config, opts SessionOptions, ws *workspaceSta
 	// with plan mode is unchanged: this shapes what is registered; the
 	// read-only tools level (effectiveToolsLevel) still strips write
 	// tools on top at loop build.
-	pTools := normalizeToolNames(persona.Tools)
+	pTools := engine.NormalizeToolNames(persona.Tools)
 	st.personaName = persona.Name
 	st.personaTools = pTools
 	// The configured belt resolves through the curated default
@@ -405,7 +405,7 @@ func buildToolRegistry(cfg *config.Config, opts SessionOptions, ws *workspaceSta
 	// surface. The persona narrows at loop build (narrowToPersonaTools,
 	// also narrow-only), not here — personaTools does not feed this
 	// call; the nil keeps the resolved list verbatim.
-	belt := tools.NewBelt(effectiveBeltNames(orchestratorBeltNames(cfg.Agent.Default.Tools), nil))
+	belt := tools.NewBelt(engine.EffectiveBeltNames(orchestratorBeltNames(cfg.Agent.Default.Tools), nil))
 	st.belt = belt
 	if isolated {
 		st.reg = tools.NewIsolatedRegistryWithBelt(belt)
@@ -487,7 +487,7 @@ func buildToolRegistry(cfg *config.Config, opts SessionOptions, ws *workspaceSta
 	//
 	// Readers are not covered by that argument. Recall is useful in one shot
 	// whenever there is something to recall, and the prompt preloads only 50
-	// entries (memoryLayer) with no query, so anything past that cap — or
+	// entries (engine.MemoryLayer) with no query, so anything past that cap — or
 	// needing semantic rather than recency matching — is reachable only
 	// through memory_search. So the readers are gated on the store actually
 	// holding something: a fresh YAAH_HOME (CI, benchmarks, a throwaway
@@ -498,7 +498,7 @@ func buildToolRegistry(cfg *config.Config, opts SessionOptions, ws *workspaceSta
 
 	memoryWriters := db != nil && !opts.OneShot
 	// Short-circuits, so the store probe only runs on the path that needs it.
-	memoryReaders := db != nil && (memoryWriters || storeHasRecall(db))
+	memoryReaders := db != nil && (memoryWriters || engine.StoreHasRecall(db))
 
 	if memoryReaders {
 		st.reg.Register(&tools.MemorySearchTool{DB: db})
@@ -557,7 +557,7 @@ type mcpSkillsStage struct {
 // buildToolRegistry it has no failure of its own: every one of these pieces
 // degrades (a warning, a nil store) rather than failing the session. The
 // system prompt carries the session's resolved persona (lc.persona, bound
-// by buildSystemPromptMarked).
+// by engine.BuildSystemPromptMarked).
 func buildMCPSkills(cfg *config.Config, opts SessionOptions, lc *sessionConfig, ws *workspaceStage, tr *toolRegistryStage, skipMCP bool) (*mcpSkillsStage, error) {
 	st := &mcpSkillsStage{}
 
@@ -572,9 +572,9 @@ func buildMCPSkills(cfg *config.Config, opts SessionOptions, lc *sessionConfig, 
 		Writers: tr.reg.Get("memory_add") != nil && tr.reg.Get("memory_update") != nil &&
 			tr.reg.Get("memory_delete") != nil && tr.reg.Get("memory_promote") != nil,
 	}
-	st.layers = orchestratorPromptLayers(cfg, ws.cwd, tr.db)
+	st.layers = engine.OrchestratorPromptLayers(cfg, ws.cwd, tr.db)
 	st.promptMemory = mem
-	st.systemPrompt, st.identityEnd = buildMarkedPrompt(st.layers, opts.ResumeSessionID, mem, lc.persona.Persona)
+	st.systemPrompt, st.identityEnd = engine.BuildMarkedPrompt(st.layers, opts.ResumeSessionID, mem, lc.persona.Persona)
 
 	// --- MCP servers ------------------------------------------------------
 	// Isolated mode omits MCP tools by policy: they execute on the host
@@ -605,7 +605,7 @@ func buildMCPSkills(cfg *config.Config, opts SessionOptions, lc *sessionConfig, 
 		// only once the servers answered tools/list. A role file that
 		// predates the server (or simply lists its local tools) loses
 		// every remote tool with no other trace — say so at startup.
-		warnPersonaMCPOmissions(lc.persona.Persona.Name, lc.persona.Persona.Tools, st.mcpToolNames)
+		engine.WarnPersonaMCPOmissions(lc.persona.Persona.Name, lc.persona.Persona.Tools, st.mcpToolNames)
 	}
 
 	// mcp reports the connected servers and their tool inventories from
@@ -798,7 +798,7 @@ func bindToolbeltLiveAdmits(sess *agentSession, tr *toolRegistryStage) {
 	}
 	inspectSet := agent.InspectionSetNames()
 	tr.toolbeltTool.Admits = func(name string) (bool, string) {
-		if personaTools := normalizeToolNames(sess.PersonaTools()); len(personaTools) > 0 &&
+		if personaTools := engine.NormalizeToolNames(sess.PersonaTools()); len(personaTools) > 0 &&
 			!slices.Contains(personaTools, name) {
 			return false, "persona"
 		}
@@ -1042,7 +1042,7 @@ func restoreTranscript(st *loopInfraStage, cfg *config.Config, opts SessionOptio
 	// Derive the top-level agent prompt (with directives) from the clean
 	// system prompt. systemPrompt stays clean so child sub-agent prompts
 	// never inherit top-level directives.
-	st.mainPrompt = buildMainPrompt(cfg, opts, st.systemPrompt, st.identityEnd)
+	st.mainPrompt = engine.BuildMainPrompt(cfg, opts, st.systemPrompt, st.identityEnd)
 
 	// The todo store's session scope resolves with the session id: the
 	// persister's type carries the scope, so a fresh session (a new id)
@@ -1737,7 +1737,7 @@ func buildDelegateTool(st *loopInfraStage, cfg *config.Config, lc *sessionConfig
 		Provider:         lc.provider,
 		ProviderName:     lc.providerName,
 		Breaker:          providerBreaker(),
-		SystemPrompt:     buildSubAgentBasePrompt(ws.cwd, tr.db),
+		SystemPrompt:     engine.BuildSubAgentBasePrompt(ws.cwd, tr.db),
 		ModelName:        lc.modelName,
 		DB:               tr.db,
 		SessionID:        st.sessionID,

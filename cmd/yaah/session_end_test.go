@@ -1,6 +1,7 @@
 package yaah
 
 import (
+	"github.com/goatherdai/yaah/internal/engine"
 	"os"
 	"path/filepath"
 	"testing"
@@ -27,17 +28,17 @@ func TestEndSessionRowIsIdempotent(t *testing.T) {
 	}
 	sub := types.Usage{PromptTokens: 200, CompletionTokens: 100}
 
-	if err := endSessionRow(db, "sess-exit", 2000, total, sub); err != nil {
-		t.Fatalf("endSessionRow: %v", err)
+	if err := engine.EndSessionRow(db, "sess-exit", 2000, total, sub); err != nil {
+		t.Fatalf("engine.EndSessionRow: %v", err)
 	}
 	// The second close carries a later clock and a stale, smaller snapshot.
 	stale := types.Usage{PromptTokens: 10, CompletionTokens: 5}
-	if err := endSessionRow(db, "sess-exit", 3000, stale, types.Usage{}); err != nil {
-		t.Fatalf("second endSessionRow: %v", err)
+	if err := engine.EndSessionRow(db, "sess-exit", 3000, stale, types.Usage{}); err != nil {
+		t.Fatalf("second engine.EndSessionRow: %v", err)
 	}
 	// A third with a zero clock and no usage: the row must not reopen.
-	if err := endSessionRow(db, "sess-exit", 0, types.Usage{}, types.Usage{}); err != nil {
-		t.Fatalf("third endSessionRow: %v", err)
+	if err := engine.EndSessionRow(db, "sess-exit", 0, types.Usage{}, types.Usage{}); err != nil {
+		t.Fatalf("third engine.EndSessionRow: %v", err)
 	}
 
 	row := readSession(t, path, "sess-exit")
@@ -61,8 +62,8 @@ func TestEndSessionRowIsIdempotent(t *testing.T) {
 // finished session still listed as open), so it must be an error, not success.
 func TestEndSessionRowReportsAnUnknownSession(t *testing.T) {
 	db, _ := openStateDB(t)
-	if err := endSessionRow(db, "sess-nonesuch", 2000, types.Usage{}, types.Usage{}); err == nil {
-		t.Error("endSessionRow for an unknown session returned nil; the caller cannot tell the row was never written")
+	if err := engine.EndSessionRow(db, "sess-nonesuch", 2000, types.Usage{}, types.Usage{}); err == nil {
+		t.Error("engine.EndSessionRow for an unknown session returned nil; the caller cannot tell the row was never written")
 	}
 }
 

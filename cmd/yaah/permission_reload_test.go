@@ -8,6 +8,7 @@ package yaah
 // hand-built session without a cache keeps the frozen config value.
 
 import (
+	"github.com/goatherdai/yaah/internal/engine"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -47,13 +48,13 @@ func reloadConfig(t *testing.T, body string) string {
 
 // seededCache builds the cache the way construction does: from the config
 // the file currently describes.
-func seededCache(t *testing.T) *permissionRulesCache {
+func seededCache(t *testing.T) *engine.PermissionRulesCache {
 	t.Helper()
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatalf("config.Load: %v", err)
 	}
-	return newPermissionRulesCache(cfg)
+	return engine.NewPermissionRulesCache(cfg)
 }
 
 func reloadWrite(t *testing.T, path, body string) {
@@ -74,11 +75,11 @@ func TestPermissionRulesCacheSeedsFromConstruction(t *testing.T) {
 	reloadConfig(t, reloadAllowBody)
 	c := seededCache(t)
 
-	if got := c.current(); !reflect.DeepEqual(got, wantRules(permissions.Allow)) {
+	if got := c.Current(); !reflect.DeepEqual(got, wantRules(permissions.Allow)) {
 		t.Errorf("first current() = %v, want the construction-time rules", got)
 	}
-	if c.last == "" || c.last == absentConfigHash {
-		t.Errorf("cache did not record the file's content hash at construction (last = %q)", c.last)
+	if c.Last == "" || c.Last == engine.AbsentConfigHash {
+		t.Errorf("cache did not record the file's content hash at construction (last = %q)", c.Last)
 	}
 }
 
@@ -90,21 +91,21 @@ func TestPermissionRulesCacheReloadsOnChange(t *testing.T) {
 	c := seededCache(t)
 
 	reloadWrite(t, path, reloadDenyBody)
-	if got := c.current(); !reflect.DeepEqual(got, wantRules(permissions.Deny)) {
+	if got := c.Current(); !reflect.DeepEqual(got, wantRules(permissions.Deny)) {
 		t.Errorf("after tightening, current() = %v, want deny", got)
 	}
 
 	// Unchanged file: same rules, and the hash is stable.
-	before := c.last
-	if got := c.current(); !reflect.DeepEqual(got, wantRules(permissions.Deny)) {
+	before := c.Last
+	if got := c.Current(); !reflect.DeepEqual(got, wantRules(permissions.Deny)) {
 		t.Errorf("unchanged file, current() = %v, want deny", got)
 	}
-	if c.last != before {
-		t.Errorf("unchanged file moved the hash: %q -> %q", before, c.last)
+	if c.Last != before {
+		t.Errorf("unchanged file moved the hash: %q -> %q", before, c.Last)
 	}
 
 	reloadWrite(t, path, reloadAllowBody)
-	if got := c.current(); !reflect.DeepEqual(got, wantRules(permissions.Allow)) {
+	if got := c.Current(); !reflect.DeepEqual(got, wantRules(permissions.Allow)) {
 		t.Errorf("after widening, current() = %v, want allow", got)
 	}
 }
@@ -118,12 +119,12 @@ func TestPermissionRulesCacheKeepsLastKnownOnBrokenConfig(t *testing.T) {
 	c := seededCache(t)
 
 	reloadWrite(t, path, "agents: [this is not a mapping\n")
-	if got := c.current(); !reflect.DeepEqual(got, wantRules(permissions.Allow)) {
+	if got := c.Current(); !reflect.DeepEqual(got, wantRules(permissions.Allow)) {
 		t.Errorf("broken config, current() = %v, want the last-known allow", got)
 	}
 
 	reloadWrite(t, path, reloadDenyBody)
-	if got := c.current(); !reflect.DeepEqual(got, wantRules(permissions.Deny)) {
+	if got := c.Current(); !reflect.DeepEqual(got, wantRules(permissions.Deny)) {
 		t.Errorf("repaired config, current() = %v, want deny (the repair must be picked up)", got)
 	}
 }
@@ -138,13 +139,13 @@ func TestPermissionRulesCacheKeepsLastKnownWhenConfigDisappears(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if got := c.current(); !reflect.DeepEqual(got, wantRules(permissions.Deny)) {
+	if got := c.Current(); !reflect.DeepEqual(got, wantRules(permissions.Deny)) {
 		t.Errorf("deleted config, current() = %v, want the last-known deny", got)
 	}
 
 	// A file that comes back unchanged settles back onto the same rules.
 	reloadWrite(t, path, reloadDenyBody)
-	if got := c.current(); !reflect.DeepEqual(got, wantRules(permissions.Deny)) {
+	if got := c.Current(); !reflect.DeepEqual(got, wantRules(permissions.Deny)) {
 		t.Errorf("restored config, current() = %v, want deny", got)
 	}
 }
@@ -157,7 +158,7 @@ func TestPermissionRulesCacheRejectsInvalidConfig(t *testing.T) {
 	c := seededCache(t)
 
 	reloadWrite(t, path, reloadInvalidBody)
-	if got := c.current(); !reflect.DeepEqual(got, wantRules(permissions.Allow)) {
+	if got := c.Current(); !reflect.DeepEqual(got, wantRules(permissions.Allow)) {
 		t.Errorf("invalid config, current() = %v, want the last-known allow", got)
 	}
 }
@@ -170,7 +171,7 @@ func TestPermissionRulesCacheStanzaCases(t *testing.T) {
 		path := reloadConfig(t, reloadAllowWithPosture)
 		c := seededCache(t)
 		reloadWrite(t, path, reloadNoRulesBody)
-		if got := c.current(); len(got) != 0 {
+		if got := c.Current(); len(got) != 0 {
 			t.Errorf("current() = %v, want the empty ruleset a fresh session would see", got)
 		}
 	})
@@ -178,12 +179,12 @@ func TestPermissionRulesCacheStanzaCases(t *testing.T) {
 	t.Run("unrelated stanza leaves the rules alone", func(t *testing.T) {
 		path := reloadConfig(t, reloadAllowWithPosture)
 		c := seededCache(t)
-		before := c.last
+		before := c.Last
 		reloadWrite(t, path, reloadAllowPostureOff)
-		if got := c.current(); !reflect.DeepEqual(got, wantRules(permissions.Allow)) {
+		if got := c.Current(); !reflect.DeepEqual(got, wantRules(permissions.Allow)) {
 			t.Errorf("current() = %v, want the unchanged allow", got)
 		}
-		if c.last == before {
+		if c.Last == before {
 			t.Log("hash unchanged: the edit was not observed at all")
 		}
 	})
@@ -192,7 +193,7 @@ func TestPermissionRulesCacheStanzaCases(t *testing.T) {
 		path := reloadConfig(t, "# before\n"+reloadAllowBody)
 		c := seededCache(t)
 		reloadWrite(t, path, "# after\n"+reloadAllowBody)
-		if got := c.current(); !reflect.DeepEqual(got, wantRules(permissions.Allow)) {
+		if got := c.Current(); !reflect.DeepEqual(got, wantRules(permissions.Allow)) {
 			t.Errorf("current() = %v, want the unchanged allow", got)
 		}
 	})

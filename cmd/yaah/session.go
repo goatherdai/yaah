@@ -151,10 +151,10 @@ type agentSession struct {
 	// permissions stanza. Nil on hand-built test sessions, whose builders
 	// fall back to the frozen cfg value. Exactly one stanza reloads;
 	// everything else in cfg stays construction-frozen.
-	permRules *permissionRulesCache
+	permRules *engine.PermissionRulesCache
 	// opts snapshots the CLI-flag inputs used at construction time so
 	// later per-turn helpers (approval resolution) never read globals.
-	opts         SessionOptions
+	opts         engine.SessionOptions
 	provider     agent.Provider
 	providerName string
 	modelName    string
@@ -244,7 +244,7 @@ type agentSession struct {
 	mcpInfos    []mcp.ServerInfo
 	// deepGate is the light/deep sleep policy, created once per session so
 	// its every-Nth cadence spans prompt runs instead of resetting each turn.
-	deepGate     *deepSleepGate
+	deepGate     *engine.DeepSleepGate
 	deepGateOnce sync.Once
 	// mcpToolNames lists tool names registered from MCP servers so the
 	// loop can apply the mcp_approval policy to them (remote tools
@@ -328,12 +328,12 @@ type agentSession struct {
 	// Closed FIRST in teardown — a drain mid-delivery must finish
 	// before the registry it delivers through goes away.
 	//
-	// The field's type is the narrow rulesService rather than the concrete
+	// The field's type is the narrow engine.RulesService rather than the concrete
 	// *supervision.Service because teardown needs exactly one method from it
 	// (Close), and the ORDER that Close runs in relative to the supervise
 	// tool's release is the thing worth testing: a fake closer lets a test
 	// pin it with an ordered log (session_supervise_teardown_test.go).
-	supervisor rulesService
+	supervisor engine.RulesService
 	reaper     *supervision.Reaper // stale dispatch-scope sweeper (yaah-95ri.4)
 
 	// headless is the session's host-side supervision loop (yaah-0nbb, design
@@ -534,7 +534,7 @@ func (s *agentSession) shutdown() {
 	// keep updating the same row monotonically, which is why one early write
 	// is enough.
 	if s.db != nil {
-		if err := endSessionRow(s.db, s.sessionID, time.Now().Unix(), s.totalUsage, s.subUsage); err != nil {
+		if err := engine.EndSessionRow(s.db, s.sessionID, time.Now().Unix(), s.totalUsage, s.subUsage); err != nil {
 			slog.Warn("session left unclosed in the store", "session", s.sessionID, "err", err)
 		}
 	}
@@ -822,59 +822,6 @@ func handleTerminationSignal(sigs <-chan os.Signal, closeFn func(), exitFn func(
 	exitFn(interruptExitCode)
 }
 
-// sessionEnder is the slice of the session store close() needs to make a
-// session's end durable. *memory.DB is the production implementation; the
-// interface is what lets a test drive the seam without a live store.
-type sessionEnder interface {
-	EndSession(id string, endedAt int64, tokensIn int, tokensOut int, tokensCached, tokensReasoning, subTokensIn, subTokensOut, tokensInInclusive, subTokensInInclusive, subTokensCached int) error
-}
-
-// rulesService is the slice of the session's advisory rules service that
-// teardown needs: Close stops its drain goroutine and joins it.
-//
-// It is an interface for the same reason sessionEnder is one: the ORDER of
-// teardown steps relative to the rules service's Close is load-bearing (the
-// supervise tool must release the engine's routing back to direct delivery
-// first, or the drain's remaining firings queue into a batch nothing ticks),
-// and that ordering is only observable through a closer a test can watch.
-// *supervision.Service is the production implementation.
-type rulesService interface {
-	Close()
-}
-
-// rulesServiceOf adapts the composition root's *supervision.Service to the
-// teardown's narrow interface, mapping the typed nil a disabled engine produces
-// to a nil interface. The mapping is load-bearing: a nil pointer stored in the
-// interface is a NON-nil interface, so the teardown's `!= nil` guard would pass
-// and Close would nil-panic on the way out of every tracing-off session.
-func rulesServiceOf(svc *supervision.Service) rulesService {
-	if svc == nil {
-		return nil
-	}
-	return svc
-}
-
-// endSessionRow durably records the session's terminal row: ended_at plus the
-// final prompt/completion, cache-hit, reasoning, and sub-agent attribution.
-//
-// It is a function of its own because the seam that failed is process exit,
-// which no test can shell out to: this is the one write a session makes on its
-// way out, so a test calls it twice and inspects the row. A failure is
-// returned rather than logged here so the caller decides how loud to be
-// (close warns on stderr).
-func endSessionRow(db sessionEnder, id string, endedAt int64, total, sub types.Usage) error {
-	if db == nil {
-		return nil
-	}
-	err := db.EndSession(id, endedAt, total.PromptTokens, total.CompletionTokens,
-		total.CachedPromptTokens, total.ReasoningTokens(), sub.PromptTokens, sub.CompletionTokens,
-		persistedInclusivePromptTokens(total), persistedInclusivePromptTokens(sub), sub.CachedPromptTokens)
-	if err != nil {
-		return fmt.Errorf("end session %q: %w", id, err)
-	}
-	return nil
-}
-
 // Compact attempts :compact under the session's run gate. It refuses rather
 // than blocking when a prompt run holds the gate, so synchronous frontends
 // (web, ACP) never hang behind an in-flight turn. It reports whether
@@ -902,24 +849,6 @@ func (s *agentSession) serialize(fn func()) {
 	fn()
 }
 
-func sumInclusivePromptTokens(usages ...types.Usage) int {
-	total := 0
-	for _, u := range usages {
-		if u.CacheInclusivePromptTokens < 0 {
-			return types.UnknownPromptTokensInclusive
-		}
-		total += u.InclusivePromptTokens()
-	}
-	return total
-}
-
-func persistedInclusivePromptTokens(u types.Usage) int {
-	if u.CacheInclusivePromptTokens < 0 {
-		return types.UnknownPromptTokensInclusive
-	}
-	return u.InclusivePromptTokens()
-}
-
 // flushUsage persists the session's running usage counters to state.db
 // without ending the session. Caller must hold s.mu.
 func (s *agentSession) flushUsage() {
@@ -927,24 +856,8 @@ func (s *agentSession) flushUsage() {
 		s.totalUsage.PromptTokens, s.totalUsage.CompletionTokens,
 		s.totalUsage.CachedPromptTokens, s.totalUsage.ReasoningTokens(),
 		s.subUsage.PromptTokens, s.subUsage.CompletionTokens,
-		persistedInclusivePromptTokens(s.totalUsage), persistedInclusivePromptTokens(s.subUsage),
+		engine.PersistedInclusivePromptTokens(s.totalUsage), engine.PersistedInclusivePromptTokens(s.subUsage),
 		s.subUsage.CachedPromptTokens)
-}
-
-// restoredInclusivePromptTokens resolves the cache-inclusive prompt total for
-// a restored session row. A persisted total (>= 0) is authoritative. A legacy
-// row (persisted -1) with no cache reads has an exact inclusive total in its
-// prompt tokens under both provider shapes, so it is recovered rather than
-// left unknown; a legacy row WITH cache reads could be either shape and is
-// not guessed.
-func restoredInclusivePromptTokens(promptTokens, cachedTokens, persisted int) int {
-	if persisted >= 0 {
-		return persisted
-	}
-	if cachedTokens == 0 {
-		return promptTokens
-	}
-	return types.UnknownPromptTokensInclusive
 }
 
 // seedRestoredUsage resumes the session's usage accounting from the persisted
@@ -958,8 +871,8 @@ func restoredInclusivePromptTokens(promptTokens, cachedTokens, persisted int) in
 // when nothing was cached), while a row with cache reads stays -1 (unknown)
 // rather than guessing OpenAI or Anthropic semantics.
 func (s *agentSession) seedRestoredUsage(u restoredUsage) {
-	tokensInInclusive := restoredInclusivePromptTokens(u.TokensIn, u.TokensCached, u.TokensInInclusive)
-	subTokensInInclusive := restoredInclusivePromptTokens(u.SubTokensIn, u.SubTokensCached, u.SubTokensInInclusive)
+	tokensInInclusive := engine.RestoredInclusivePromptTokens(u.TokensIn, u.TokensCached, u.TokensInInclusive)
+	subTokensInInclusive := engine.RestoredInclusivePromptTokens(u.SubTokensIn, u.SubTokensCached, u.SubTokensInInclusive)
 	s.totalUsage = types.Usage{
 		PromptTokens:               u.TokensIn,
 		CompletionTokens:           u.TokensOut,
@@ -1507,7 +1420,7 @@ func (s *agentSession) publishLiveUsageLocked(running, pending types.Usage) {
 		TotalTokens:                s.totalUsage.TotalTokens + running.TotalTokens + pending.TotalTokens,
 		CachedPromptTokens:         s.totalUsage.CachedPromptTokens + running.CachedPromptTokens + pending.CachedPromptTokens,
 		PromptIncludesCache:        s.totalUsage.PromptIncludesCache || running.PromptIncludesCache || pending.PromptIncludesCache,
-		CacheInclusivePromptTokens: sumInclusivePromptTokens(s.totalUsage, running, pending),
+		CacheInclusivePromptTokens: engine.SumInclusivePromptTokens(s.totalUsage, running, pending),
 	}
 	s.publishUsageSnapshotLocked(total)
 }
@@ -1650,15 +1563,6 @@ func (s *agentSession) promptWorkspaceAccess(path, reason string) bool {
 	}
 
 	return s.promptStdinYes("Path %s is %s. Allow access? [y/N]: ", path, reason)
-}
-
-// stdinIsInteractive reports whether stdin is a character device, i.e. a
-// terminal a person can answer on. Pipes, files and closed stdin are not:
-// a headless run must not be offered a prompt, so its approval falls back
-// to the loop's own no-surface denial (yaah-jft9).
-func stdinIsInteractive() bool {
-	fi, err := os.Stdin.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 }
 
 // promptStdinYes is the one stdin y/N prompt for approval decisions (tool

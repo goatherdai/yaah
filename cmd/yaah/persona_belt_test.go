@@ -39,9 +39,9 @@ func TestEffectiveBeltNames(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := effectiveBeltNames(tt.configured, tt.persona)
+			got := engine.EffectiveBeltNames(tt.configured, tt.persona)
 			if !slices.Equal(got, tt.want) {
-				t.Errorf("effectiveBeltNames(%q, %q) = %q, want %q", tt.configured, tt.persona, got, tt.want)
+				t.Errorf("engine.EffectiveBeltNames(%q, %q) = %q, want %q", tt.configured, tt.persona, got, tt.want)
 			}
 		})
 	}
@@ -54,11 +54,11 @@ func TestEffectiveBeltNames(t *testing.T) {
 		if len(buildPersona.Tools) != 0 {
 			t.Fatalf("build persona carries tools %v; the golden gate requires none", buildPersona.Tools)
 		}
-		got := effectiveBeltNames([]string{"read", "bash"}, buildPersona.Tools)
+		got := engine.EffectiveBeltNames([]string{"read", "bash"}, buildPersona.Tools)
 		if !slices.Equal(got, []string{"read", "bash"}) {
 			t.Errorf("build persona rewrote the configured belt: %q", got)
 		}
-		if got := effectiveBeltNames(nil, buildPersona.Tools); got != nil {
+		if got := engine.EffectiveBeltNames(nil, buildPersona.Tools); got != nil {
 			t.Errorf("build persona turned an unset belt into %q; want nil (full surface)", got)
 		}
 	})
@@ -68,7 +68,7 @@ func TestEffectiveBeltNames(t *testing.T) {
 		if !ok {
 			t.Fatal("plan persona did not resolve")
 		}
-		if got := effectiveBeltNames(nil, planPersona.Tools); got != nil {
+		if got := engine.EffectiveBeltNames(nil, planPersona.Tools); got != nil {
 			t.Errorf("plan persona produced a belt %q; its restriction is the read-only level, not a belt", got)
 		}
 	})
@@ -78,7 +78,7 @@ func TestEffectiveBeltNames(t *testing.T) {
 		if sp.Persona.Name != subagent.BuildPersonaName || len(sp.Persona.Tools) != 0 {
 			t.Fatalf("default session persona = %+v; want the tool-less build persona", sp.Persona)
 		}
-		belt := tools.NewBelt(effectiveBeltNames(nil, sp.Persona.Tools))
+		belt := tools.NewBelt(engine.EffectiveBeltNames(nil, sp.Persona.Tools))
 		for _, name := range []string{"bash", "write", "edit"} {
 			if !belt.Allows(name) {
 				t.Errorf("default belt no longer admits %q", name)
@@ -97,12 +97,12 @@ func TestEffectiveBeltNames(t *testing.T) {
 
 // personaBeltRegistry builds a registry over the effective belt the
 // construction wiring feeds: config-only since the switch (yaah-21uk.12)
-// — buildToolRegistry passes persona=nil to effectiveBeltNames — so
+// — buildToolRegistry passes persona=nil to engine.EffectiveBeltNames — so
 // admission is asserted against the real enforcement point (registry
 // registration) for the belt that remains construction-time.
 func personaBeltRegistry(t *testing.T, configured []string) *tools.Registry {
 	t.Helper()
-	belt := tools.NewBelt(effectiveBeltNames(configured, nil))
+	belt := tools.NewBelt(engine.EffectiveBeltNames(configured, nil))
 	reg := tools.NewRegistryWithBelt(belt)
 	for _, name := range []string{"read", "grep", "bash", "write", "edit"} {
 		reg.Register(tools.NewLeafTool(name))
@@ -290,7 +290,7 @@ func TestPersonaNarrowing_PerRunLoopSeam(t *testing.T) {
 		}
 		// Construction: the config-only belt admits the role file's write
 		// tools — narrowing no longer happens at registration.
-		belt := tools.NewBelt(effectiveBeltNames(nil, nil))
+		belt := tools.NewBelt(engine.EffectiveBeltNames(nil, nil))
 		sessionReg := tools.NewRegistryWithBelt(belt)
 		sessionReg.Register(tools.NewLeafTool("read"))
 		sessionReg.Register(tools.NewLeafTool("bash"))
@@ -336,7 +336,7 @@ func TestPersonaNarrowing_PerRunLoopSeam(t *testing.T) {
 
 	t.Run("plan persona: belt untouched, read-only is the session's call", func(t *testing.T) {
 		sp := engine.ResolveSessionPersona("agents.default.agent", "plan")
-		if got := effectiveBeltNames(nil, sp.Persona.Tools); got != nil {
+		if got := engine.EffectiveBeltNames(nil, sp.Persona.Tools); got != nil {
 			t.Fatalf("plan persona narrowed the belt to %q; it must narrow nothing", got)
 		}
 		// The persona carries no mutability: in a full session the plan
@@ -364,7 +364,7 @@ func TestMergePermissions(t *testing.T) {
 	global := permissions.Rules{{Tool: "edit", Resource: "*", Effect: permissions.Deny}}
 	persona := permissions.Rules{{Tool: "edit", Resource: "*.md", Effect: permissions.Allow}}
 
-	merged := mergePermissions(global, persona)
+	merged := engine.MergePermissions(global, persona)
 	if len(merged) != 2 {
 		t.Fatalf("merged %d rules, want 2", len(merged))
 	}
@@ -377,10 +377,10 @@ func TestMergePermissions(t *testing.T) {
 	}
 
 	// One-sided rule sets pass through without copying.
-	if got := mergePermissions(nil, persona); len(got) != 1 || got[0] != persona[0] {
+	if got := engine.MergePermissions(nil, persona); len(got) != 1 || got[0] != persona[0] {
 		t.Errorf("persona-only merge = %+v", got)
 	}
-	if got := mergePermissions(global, nil); len(got) != 1 || got[0] != global[0] {
+	if got := engine.MergePermissions(global, nil); len(got) != 1 || got[0] != global[0] {
 		t.Errorf("global-only merge = %+v", got)
 	}
 }

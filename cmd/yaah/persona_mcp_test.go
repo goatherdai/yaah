@@ -1,6 +1,7 @@
 package yaah
 
 import (
+	"github.com/goatherdai/yaah/internal/engine"
 	"slices"
 	"strings"
 	"testing"
@@ -36,11 +37,11 @@ func TestPersonaMCPOmissions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := personaMCPOmissions(tt.persona, tt.mcp)
+			got := engine.PersonaMCPOmissions(tt.persona, tt.mcp)
 			if !slices.Equal(got, tt.want) {
-				t.Fatalf("personaMCPOmissions(%q) = %q, want %q", tt.persona, got, tt.want)
+				t.Fatalf("engine.PersonaMCPOmissions(%q) = %q, want %q", tt.persona, got, tt.want)
 			}
-			warning := personaMCPOmissionWarning("code-reviewer", tt.persona, tt.mcp)
+			warning := engine.PersonaMCPOmissionWarning("code-reviewer", tt.persona, tt.mcp)
 			if tt.wantWarning != (warning != "") {
 				t.Fatalf("warning = %q; want non-empty = %v", warning, tt.wantWarning)
 			}
@@ -49,7 +50,7 @@ func TestPersonaMCPOmissions(t *testing.T) {
 }
 
 func TestPersonaMCPOmissionWarning(t *testing.T) {
-	got := personaMCPOmissionWarning("code-reviewer",
+	got := engine.PersonaMCPOmissionWarning("code-reviewer",
 		[]string{"read", "github_get_me"},
 		map[string]bool{
 			"github_get_me":                    true,

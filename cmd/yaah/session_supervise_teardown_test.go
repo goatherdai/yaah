@@ -57,7 +57,7 @@ func (l *teardownLog) count(event string) int {
 	return n
 }
 
-// recordingRulesService is the rulesService the session's teardown closes. Its
+// recordingRulesService is the engine.RulesService the session's teardown closes. Its
 // only job is to be observable: the event log entry it appends is what the
 // ordering assertion compares against the supervise release.
 type recordingRulesService struct {

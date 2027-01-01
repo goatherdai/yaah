@@ -107,7 +107,7 @@ func (s *agentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 	case apprCall != nil:
 		loop.ApproveCallFn = apprCall
 	default:
-		if appr != nil || stdinIsInteractive() {
+		if appr != nil || engine.StdinIsInteractive() {
 			// The loop never touches the terminal (yaah-jft9): with no approval
 			// surface attached it denies. A one-shot `yaah "<prompt>"` run from a
 			// real terminal has no control-plane UI, so the composition root
@@ -273,8 +273,8 @@ func (s *agentSession) loopBuilder(
 			usageBeforeRun.CachedPromptTokens+running.CachedPromptTokens,
 			reasoningBeforeRun+running.ReasoningTokens(),
 			s.subUsage.PromptTokens, s.subUsage.CompletionTokens,
-			sumInclusivePromptTokens(usageBeforeRun, running),
-			persistedInclusivePromptTokens(s.subUsage), s.subUsage.CachedPromptTokens)
+			engine.SumInclusivePromptTokens(usageBeforeRun, running),
+			engine.PersistedInclusivePromptTokens(s.subUsage), s.subUsage.CachedPromptTokens)
 		s.mu.Unlock()
 	}
 	// OnSubUsage attributes sub-agent usage to the session's subUsage
@@ -290,7 +290,7 @@ func (s *agentSession) loopBuilder(
 			s.totalUsage.PromptTokens, s.totalUsage.CompletionTokens,
 			s.totalUsage.CachedPromptTokens, s.totalUsage.ReasoningTokens(),
 			s.subUsage.PromptTokens, s.subUsage.CompletionTokens,
-			persistedInclusivePromptTokens(s.totalUsage), persistedInclusivePromptTokens(s.subUsage),
+			engine.PersistedInclusivePromptTokens(s.totalUsage), engine.PersistedInclusivePromptTokens(s.subUsage),
 			s.subUsage.CachedPromptTokens)
 		s.mu.Unlock()
 	}
@@ -353,7 +353,7 @@ func (s *agentSession) loopBuilder(
 	// resolve to today's limits unchanged. Resolved from the persona
 	// sampled above, not a fresh read, so budget and tools describe the
 	// same persona.
-	loopBudget := resolveOrchestratorBudget(s.cfg, persona)
+	loopBudget := engine.ResolveOrchestratorBudget(s.cfg, persona)
 
 	return &agent.LoopBuilder{
 		OnUsage:    onUsage,
@@ -369,9 +369,9 @@ func (s *agentSession) loopBuilder(
 		Breaker:                    providerBreaker(),
 		Registry:                   s.toolReg,
 		ToolsLevel:                 engine.ToolsLevel(readOnly),
-		PersonaTools:               normalizeToolNames(persona.Tools),
-		Permissions:                mergePermissions(s.globalPermissionRules(), persona.Permissions),
-		SavedAllow:                 savedAllowConsult(s.db, s.cwd),
+		PersonaTools:               engine.NormalizeToolNames(persona.Tools),
+		Permissions:                engine.MergePermissions(s.globalPermissionRules(), persona.Permissions),
+		SavedAllow:                 engine.SavedAllowConsult(s.db, s.cwd),
 		Model:                      modelName,
 		SystemPrompt:               s.modeDirective(persona),
 		Messages:                   msgs,

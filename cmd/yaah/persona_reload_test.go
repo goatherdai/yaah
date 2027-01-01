@@ -143,8 +143,8 @@ plan body
 	built := engine.ResolveSessionPersona("agents.default.agent", "planner")
 	s := &agentSession{cfg: &config.Config{}, persona: built.Persona}
 	personaBefore := s.persona
-	budgetBefore := resolveOrchestratorBudget(s.cfg, s.persona)
-	beltBefore := effectiveBeltNames(nil, s.persona.Tools)
+	budgetBefore := engine.ResolveOrchestratorBudget(s.cfg, s.persona)
+	beltBefore := engine.EffectiveBeltNames(nil, s.persona.Tools)
 
 	// The role changes underneath the session: smaller budgets and a
 	// wider tool list, same name.
@@ -170,10 +170,10 @@ plan body
 	if !reflect.DeepEqual(s.persona, personaBefore) {
 		t.Errorf("existing session persona changed after reload: %+v, want %+v", s.persona, personaBefore)
 	}
-	if belt := effectiveBeltNames(nil, s.persona.Tools); !slices.Equal(belt, beltBefore) {
+	if belt := engine.EffectiveBeltNames(nil, s.persona.Tools); !slices.Equal(belt, beltBefore) {
 		t.Errorf("existing session belt = %v, want the captured %v", belt, beltBefore)
 	}
-	if got := resolveOrchestratorBudget(s.cfg, s.persona); got.Iterations != budgetBefore.Iterations || got.Turns != budgetBefore.Turns {
+	if got := engine.ResolveOrchestratorBudget(s.cfg, s.persona); got.Iterations != budgetBefore.Iterations || got.Turns != budgetBefore.Turns {
 		t.Errorf("existing session budget = %d/%d, want the captured %d/%d", got.Iterations, got.Turns, budgetBefore.Iterations, budgetBefore.Turns)
 	}
 

@@ -64,7 +64,7 @@ func (s *agentSession) SetPersona(name string) error {
 	persona, ok := subagent.ResolvePersona(trimmed)
 	if !ok {
 		return fmt.Errorf("%q is not a primary-capable persona (%s) — available: %s",
-			trimmed, subagent.PersonaMissReason(trimmed), strings.Join(personaNames(), ", "))
+			trimmed, subagent.PersonaMissReason(trimmed), strings.Join(engine.PersonaNames(), ", "))
 	}
 	s.mu.Lock()
 	// A switch to the persona the session already runs is not a switch:
@@ -123,7 +123,7 @@ func (s *agentSession) SetPersona(name string) error {
 	// The new persona's tools list applies at the next loop build; if it
 	// drops MCP tools, say so now rather than letting the model discover
 	// the absence the next time it tries to call one.
-	warnPersonaMCPOmissions(persona.Name, persona.Tools, mcpNames)
+	engine.WarnPersonaMCPOmissions(persona.Name, persona.Tools, mcpNames)
 	// Announce the switch in-band, after the lock is released. The notice
 	// carries the regime sentence the next run's directive enforces, so the
 	// switch is observable from inside the conversation rather than only
@@ -163,7 +163,7 @@ func (s *agentSession) rebindBeltNote(main string, p subagent.Persona) string {
 
 // rebuildPromptsLocked re-renders the system and main prompts with the
 // given persona bound in (under `system: replace`, the persona body
-// rebinds as the identity layer — see buildMarkedPrompt), from the
+// rebinds as the identity layer — see engine.BuildMarkedPrompt), from the
 // layers captured at construction. Returns the rebuilt prompts, the
 // identity anchor for the rebuilt bytes, and whether the caller should
 // adopt them. Caller holds s.mu.
@@ -195,7 +195,7 @@ func (s *agentSession) rebuildPromptsLocked(p subagent.Persona) (system, main st
 	// instructions and memory alongside the persona. The recorded
 	// prompt stands in that case, and the switch lands everywhere else
 	// (budget, tools, gate).
-	if cur, _ := buildMarkedPrompt(s.promptLayers, s.opts.ResumeSessionID, s.promptMemory, s.persona); cur != s.systemPrompt {
+	if cur, _ := engine.BuildMarkedPrompt(s.promptLayers, s.opts.ResumeSessionID, s.promptMemory, s.persona); cur != s.systemPrompt {
 		// A resumed session cannot re-derive its prompt from the retained
 		// layers (its memory snapshot/env/machine describe today, not the
 		// session's own bytes). But a switch to a replace persona must not
@@ -205,18 +205,18 @@ func (s *agentSession) rebuildPromptsLocked(p subagent.Persona) (system, main st
 	}
 	// The anchor travels with the rebuild: under replace the persona
 	// body IS the identity, so the construction-time identityEnd does
-	// not necessarily point past the rebuilt identity. buildMarkedPrompt
+	// not necessarily point past the rebuilt identity. engine.BuildMarkedPrompt
 	// returns the exact anchor for the rebuilt bytes — the caller adopts
 	// it so directive injection stays after the identity whatever the
 	// switch did to it (a non-replace rebuild returns the same anchor as
 	// construction).
-	system, end = buildMarkedPrompt(s.promptLayers, s.opts.ResumeSessionID, s.promptMemory, p)
+	system, end = engine.BuildMarkedPrompt(s.promptLayers, s.opts.ResumeSessionID, s.promptMemory, p)
 	// Re-apply the construction-time tool-guidance suffix: the fresh
-	// base is bare buildMainPrompt output, but the session's live prompt
+	// base is bare engine.BuildMainPrompt output, but the session's live prompt
 	// carries the guidance blocks appendToolGuidance added — without
 	// this, a switch would silently drop the delegate/retained/belt/
 	// isolated/one-shot guidance from every subsequent loop.
-	main = buildMainPrompt(s.cfg, s.opts, system, end) + engine.PersonaBeltNote(p) + s.promptGuidance
+	main = engine.BuildMainPrompt(s.cfg, s.opts, system, end) + engine.PersonaBeltNote(p) + s.promptGuidance
 	return system, main, end, true
 }
 
@@ -283,6 +283,6 @@ func (s *agentSession) spliceIdentityLocked(p subagent.Persona) (system, main st
 		system = newIdentity + tail
 	}
 	end = len(newIdentity)
-	main = buildMainPrompt(s.cfg, s.opts, system, end) + engine.PersonaBeltNote(p) + s.promptGuidance
+	main = engine.BuildMainPrompt(s.cfg, s.opts, system, end) + engine.PersonaBeltNote(p) + s.promptGuidance
 	return system, main, end, true
 }

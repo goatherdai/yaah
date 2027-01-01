@@ -1,6 +1,7 @@
 package yaah
 
 import (
+	"github.com/goatherdai/yaah/internal/engine"
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/agent"
@@ -139,7 +140,7 @@ func TestResolveOrchestratorBudget(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := resolveOrchestratorBudget(tt.cfg, tt.persona)
+			got := engine.ResolveOrchestratorBudget(tt.cfg, tt.persona)
 			if got.Iterations != tt.wantIters {
 				t.Errorf("Iterations = %d, want %d", got.Iterations, tt.wantIters)
 			}
@@ -150,7 +151,7 @@ func TestResolveOrchestratorBudget(t *testing.T) {
 	}
 
 	t.Run("sources name the winning layer", func(t *testing.T) {
-		b := resolveOrchestratorBudget(
+		b := engine.ResolveOrchestratorBudget(
 			budgetedConfig(50, 0, config.ExplicitDefaultBudget{MaxIterations: 42}),
 			personaBudgets(30, 20))
 		if b.IterationsSource != budget.SourceRoleConfig {
@@ -237,7 +238,7 @@ func TestResolveOrchestratorBudget_ClampUsesRealDefault(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := budgetedConfig(50, 0, tt.explicit)
 			p := subagent.Persona{Name: "planner", Mode: "primary", MaxToolTurns: tt.personaTurns}
-			b := resolveOrchestratorBudget(cfg, p)
+			b := engine.ResolveOrchestratorBudget(cfg, p)
 			if b.Iterations != 50 {
 				t.Errorf("Iterations = %d; want the loaded default 50", b.Iterations)
 			}

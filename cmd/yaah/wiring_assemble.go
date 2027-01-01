@@ -21,6 +21,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/supervision"
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/prompts"
 	"github.com/goatherdai/yaah/internal/tools"
@@ -176,14 +177,14 @@ func newSessionFromStages(lc *sessionConfig, opts SessionOptions, ws *workspaceS
 		wakeCtx:            wakeCtx,
 		wakeCancel:         wakeCancel,
 		cfg:                lc.cfg,
-		permRules:          newPermissionRulesCache(lc.cfg),
+		permRules:          engine.NewPermissionRulesCache(lc.cfg),
 		opts:               opts,
 		provider:           provider,
 		providerName:       lc.providerName,
 		modelName:          lc.modelName,
 		persona:            lc.persona.Persona,
 		readOnly:           lc.readOnly,
-		approvalMode:       resolveApproval(lc.cfg, opts),
+		approvalMode:       engine.ResolveApproval(lc.cfg, opts),
 		clientSystemPrompt: opts.ClientSystemPrompt,
 		promptLayers:       mcps.layers,
 		promptMemory:       mcps.promptMemory,
@@ -217,7 +218,7 @@ func newSessionFromStages(lc *sessionConfig, opts SessionOptions, ws *workspaceS
 		scopes:             loop.scopeMgr,
 		traceStore:         loop.traceStore,
 		traceBus:           loop.traceBus,
-		supervisor:         rulesServiceOf(loop.supervisorSvc),
+		supervisor:         engine.RulesServiceOf(loop.supervisorSvc),
 		reaper:             loop.reaper,
 		headless:           loop.headless,
 		roleWatcher:        loop.roleWatcher,

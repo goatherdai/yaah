@@ -215,7 +215,7 @@ func TestResolveSessionPersonaFor_ResumeUsesStoredPersona(t *testing.T) {
 	if len(got.Persona.Tools) != 1 || got.Persona.Tools[0] != "read" {
 		t.Errorf("persona tools = %v; want [read] (the belt-shaping input)", got.Persona.Tools)
 	}
-	b := resolveOrchestratorBudget(&config.Config{}, got.Persona)
+	b := engine.ResolveOrchestratorBudget(&config.Config{}, got.Persona)
 	if b.Iterations != 7 || b.Turns != 5 {
 		t.Errorf("orchestrator budget = %d/%d; want the stored persona's 7/5", b.Iterations, b.Turns)
 	}
@@ -244,7 +244,7 @@ func TestResolveSessionPersonaFor_ResumeMissingStoredPersona(t *testing.T) {
 	if len(got.Persona.Tools) != 0 {
 		t.Errorf("build persona tools = %v; want none (belt untouched)", got.Persona.Tools)
 	}
-	b := resolveOrchestratorBudget(&config.Config{}, got.Persona)
+	b := engine.ResolveOrchestratorBudget(&config.Config{}, got.Persona)
 	if b.Iterations != 0 || b.Turns != 0 {
 		t.Errorf("build budget = %d/%d; want 0/0 (the zero-budget golden)", b.Iterations, b.Turns)
 	}
@@ -386,7 +386,7 @@ func TestSetPersonaPreservesToolGuidanceSuffix(t *testing.T) {
 	s.systemPrompt = sys
 	s.identityEnd = end
 	s.persona = build
-	base := buildMainPrompt(s.cfg, SessionOptions{}, sys, end)
+	base := engine.BuildMainPrompt(s.cfg, SessionOptions{}, sys, end)
 	s.mainPrompt = base + guidance
 	s.promptGuidance = guidance
 	s.SetView(&safeCaptureView{})

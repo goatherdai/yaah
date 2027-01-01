@@ -14,6 +14,7 @@ import (
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/cwdpath"
+	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/tui"
 	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/goatherdai/yaah/internal/tui/components/mcpinfo"
@@ -371,7 +372,7 @@ func runTUI(initialSpec string) error {
 	// current session — the persona body, budget and tool gate land on
 	// the next run. The ephemeral line is the confirmation and the
 	// info-pane mode badge re-derives from the persona.
-	app.SetAgentPicker(personaNames(), personaDescriptions())
+	app.SetAgentPicker(engine.PersonaNames(), engine.PersonaDescriptions())
 	app.Hooks.OnAgentSelect = func(name string) {
 		reply, _ := sess.switchPersona(name)
 		app.SetMode(sess.Mode())

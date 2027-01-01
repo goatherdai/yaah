@@ -1,11 +1,3 @@
-package yaah
-
-import (
-	"github.com/goatherdai/yaah/internal/agent/budget"
-	"github.com/goatherdai/yaah/internal/agent/subagent"
-	"github.com/goatherdai/yaah/internal/config"
-)
-
 // persona_budget.go holds the orchestrator-budget seam (yaah-21uk.8): a
 // persona file's max_iterations / max_turns bound the ORCHESTRATOR loop
 // the persona drives, not just dispatches of the role. Like the belt
@@ -13,8 +5,15 @@ import (
 // explicit agents.default value wins, the persona file fills the gap,
 // and the shipped defaults apply last — with budget.Resolve supplying
 // the precedence rather than a parallel model.
+package engine
 
-// resolveOrchestratorBudget resolves the loop budget the session's
+import (
+	"github.com/goatherdai/yaah/internal/agent/budget"
+	"github.com/goatherdai/yaah/internal/agent/subagent"
+	"github.com/goatherdai/yaah/internal/config"
+)
+
+// ResolveOrchestratorBudget resolves the loop budget the session's
 // orchestrator runs with. The budget.Spec sources mirror how sub-agent
 // roles resolve (wiring_stages.go builds the same Spec shape for
 // dispatches): the persona file's budgets take Spec's role-file slots,
@@ -42,7 +41,7 @@ import (
 // the loop bounds itself by iterations and turns, not wall-clock — so
 // Persona.Timeout is carried but unconsumed here (yaah-21uk.15
 // revisits persona-level routing).
-func resolveOrchestratorBudget(cfg *config.Config, persona subagent.Persona) budget.Budget {
+func ResolveOrchestratorBudget(cfg *config.Config, persona subagent.Persona) budget.Budget {
 	// Pre-fill the orchestrator's REAL defaults into the config slots so
 	// Resolve never falls back to its builtin dispatch baseline (25
 	// iterations) — its turns>=iterations clamp must reconcile against

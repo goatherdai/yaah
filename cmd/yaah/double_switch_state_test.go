@@ -53,7 +53,7 @@ func TestDoubleSwitchStateRebinding(t *testing.T) {
 	s.systemPrompt = sys
 	s.identityEnd = end
 	s.persona = build
-	base := buildMainPrompt(s.cfg, SessionOptions{}, sys, end)
+	base := engine.BuildMainPrompt(s.cfg, SessionOptions{}, sys, end)
 	s.mainPrompt = base
 	s.SetView(&safeCaptureView{})
 
@@ -127,7 +127,7 @@ func TestReplacePersonaRebindsIdentityAndAnchor(t *testing.T) {
 
 	opts := SessionOptions{DirectiveOverrides: []string{"always run tests"}}
 	s.opts = opts
-	s.mainPrompt = buildMainPrompt(s.cfg, opts, sys, end)
+	s.mainPrompt = engine.BuildMainPrompt(s.cfg, opts, sys, end)
 
 	if err := s.SetPersona("replacer"); err != nil {
 		t.Fatalf("SetPersona(replacer): %v", err)
@@ -192,7 +192,7 @@ func TestReplacePersonaTransitionsAndModeDirective(t *testing.T) {
 	s.identityEnd = constructionEnd
 	s.persona = build
 	s.SetView(&safeCaptureView{})
-	s.mainPrompt = buildMainPrompt(s.cfg, s.opts, sys, constructionEnd)
+	s.mainPrompt = engine.BuildMainPrompt(s.cfg, s.opts, sys, constructionEnd)
 
 	if err := s.SetPersona("replacer"); err != nil {
 		t.Fatalf("SetPersona(replacer): %v", err)
@@ -307,7 +307,7 @@ func TestResumeSessionSwitchToReplaceSplicesIdentity(t *testing.T) {
 	s.identityEnd = len(strings.TrimSpace(prompts.IdentityPrompt)) + 2 + len(prompts.PersonaGuidanceBlock(grumpLayer))
 	s.persona = grump
 	s.SetView(&safeCaptureView{})
-	s.mainPrompt = buildMainPrompt(s.cfg, s.opts, stored, s.identityEnd)
+	s.mainPrompt = engine.BuildMainPrompt(s.cfg, s.opts, stored, s.identityEnd)
 
 	if err := s.SetPersona("replacer"); err != nil {
 		t.Fatalf("SetPersona(replacer): %v", err)
@@ -366,7 +366,7 @@ func TestResumeSwitchStripsLegacyBareBodyLayer(t *testing.T) {
 	s.identityEnd = len(strings.TrimSpace(prompts.IdentityPrompt))
 	s.persona = grump
 	s.SetView(&safeCaptureView{})
-	s.mainPrompt = buildMainPrompt(s.cfg, s.opts, stored, s.identityEnd)
+	s.mainPrompt = engine.BuildMainPrompt(s.cfg, s.opts, stored, s.identityEnd)
 
 	if err := s.SetPersona("planner"); err != nil {
 		t.Fatalf("SetPersona(planner): %v", err)

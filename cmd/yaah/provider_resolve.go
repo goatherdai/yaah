@@ -2,32 +2,12 @@ package yaah
 
 import (
 	"log/slog"
-	"os"
 
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/agent/subagent"
-	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/engine"
 	"github.com/goatherdai/yaah/internal/memory"
 )
-
-// resolveApproval returns the effective approval mode.
-// Order: CLI --approval flag → YAAH_APPROVAL env var → config file → "ask" default.
-func resolveApproval(cfg *config.Config, opts SessionOptions) string {
-	mode := cfg.Agent.Default.Approval
-	if v := os.Getenv("YAAH_APPROVAL"); v != "" {
-		mode = v
-	}
-	if opts.ApprovalOverride != "" {
-		mode = opts.ApprovalOverride
-	}
-	switch mode {
-	case "allow", "ask", "deny":
-		return mode
-	default:
-		return "ask"
-	}
-}
 
 // applyPersonaRouting swaps the session's provider/model to the persona's
 // routing when it declares one. Caller holds s.mu. A persona without
@@ -50,21 +30,6 @@ func (s *agentSession) applyPersonaRouting(persona subagent.Persona) {
 	s.providerName = route.ProviderName
 	s.modelName = route.ModelName
 	s.auxResolved = false
-}
-
-// resolveDirectives merges CLI --directive flags (prepended) with config
-// directives. CLI flags take positional priority.
-func resolveDirectives(cfg *config.Config, opts SessionOptions) []string {
-	if len(opts.DirectiveOverrides) == 0 {
-		return cfg.Agent.Default.Directives
-	}
-	if len(cfg.Agent.Default.Directives) == 0 {
-		return opts.DirectiveOverrides
-	}
-	out := make([]string, 0, len(opts.DirectiveOverrides)+len(cfg.Agent.Default.Directives))
-	out = append(out, opts.DirectiveOverrides...)
-	out = append(out, cfg.Agent.Default.Directives...)
-	return out
 }
 
 // applyStoredModelPick applies a resumed session's persisted model pick
