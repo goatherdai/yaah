@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.295.16](https://github.com/goatherdai/yaah/compare/v0.295.15...v0.295.16) (2027-01-02)
+
+
+### Code Refactoring
+
+* **agent:** split Loop into immutable assembly and per-run state (F2) ([#1192](https://github.com/goatherdai/yaah/issues/1192)) ([c799b53](https://github.com/goatherdai/yaah/commit/c799b53a1de30286b0a4e7fb190234654a91f43a))
+* **jobs:** explicit SubAgentRun/SubAgentResult contract replaces context-carried sub-agent I/O (F3) ([#1194](https://github.com/goatherdai/yaah/issues/1194)) ([c7f9a7e](https://github.com/goatherdai/yaah/commit/c7f9a7e188f31931372aff3505800ca5fec4cec6))
+* **subagent:** thread per-session role registry; drop the cross-session union ([#1190](https://github.com/goatherdai/yaah/issues/1190)) ([a091a05](https://github.com/goatherdai/yaah/commit/a091a0545756d3b9463de46c3943df96a3281252))
+* **tools:** single-source tool capabilities and fail-closed danger (F4) ([#1193](https://github.com/goatherdai/yaah/issues/1193)) ([3927cf3](https://github.com/goatherdai/yaah/commit/3927cf3525f952e0a758793836f665017abc3f15))
+
 ## [0.295.15](https://github.com/goatherdai/yaah/compare/v0.295.14...v0.295.15) (2027-01-01)
 
 
