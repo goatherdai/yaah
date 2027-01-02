@@ -55,6 +55,9 @@ func (l *Loop) Validate() error {
 	return nil
 }
 
+// defaultMaxLoopCycles is the assembly default for LoopConfig.MaxLoopCycles.
+const defaultMaxLoopCycles = 50
+
 // applyAssemblyDefaults materializes the immutable defaults and eagerly creates
 // every collaborator at assembly time, so Config and collaborators are final
 // once the Loop is assembled and no Run ever lazily creates or repairs them.
@@ -63,7 +66,7 @@ func (l *Loop) applyAssemblyDefaults() {
 		l.State.CompactionBudgetMultiplier = 1.0
 	}
 	if l.Config.MaxLoopCycles <= 0 {
-		l.Config.MaxLoopCycles = 50
+		l.Config.MaxLoopCycles = defaultMaxLoopCycles
 	}
 	if l.Config.WrapUpThreshold == 0 {
 		l.Config.WrapUpThreshold = 1
@@ -164,6 +167,28 @@ func (l *Loop) applyAssemblyDefaults() {
 			CanonicalMessages: l.canonicalMessages,
 			OtelEnabled:       l.Config.OtelEnabled,
 			OtelVerbose:       l.Config.OtelVerbose,
+		}
+	}
+	// Every path that hands back a client must carry the injected seams, not
+	// just the fresh-construction one: a nil SessionIDFn silently drops
+	// provider session affinity, a nil Heartbeat drops liveness pings
+	// (yaah-9RCG review), and nil persistence/canonical-history seams leave a
+	// swap trim desynced from the stored transcript (yaah-1109 review).
+	if l.LLM != nil {
+		if l.LLM.Breaker == nil {
+			l.LLM.Breaker = l.Breaker
+		}
+		if l.LLM.SessionIDFn == nil {
+			l.LLM.SessionIDFn = providers.WithSessionID
+		}
+		if l.LLM.Heartbeat == nil {
+			l.LLM.Heartbeat = jobs.SendHeartbeat
+		}
+		if l.LLM.OnMessagesReplaced == nil {
+			l.LLM.OnMessagesReplaced = l.rebasePersistence
+		}
+		if l.LLM.CanonicalMessages == nil {
+			l.LLM.CanonicalMessages = l.canonicalMessages
 		}
 	}
 }

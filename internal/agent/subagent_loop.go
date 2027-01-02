@@ -256,9 +256,6 @@ func withSubAgentAssembly(model, systemPrompt string, cfg SubAgentConfig, view V
 		l.CtxMgr.PruneMinReclaim = cfg.PruneMinReclaim
 		l.CtxMgr.PruneMinTurns = cfg.PruneMinTurns
 		l.CtxMgr.PrunePressureFraction = cfg.PrunePressureFraction
-		l.CtxMgr.ContextWindow = cfg.ContextWindow
-		l.CtxMgr.OtelEnabled = cfg.OtelEnabled
-		l.CtxMgr.SpillDir = cfg.ToolSpillDir
 		// Supervision steering (adoption plan A2): the channel the
 		// supervisor injects into; the loop's steer middleware drains it.
 		l.Steer = cfg.SteerCh
@@ -273,11 +270,14 @@ func withSubAgentAssembly(model, systemPrompt string, cfg SubAgentConfig, view V
 // skip persistence, compaction, sub-agent spawning, quality gates,
 // approval dialogs, and hook emission.
 func NewSubAgentLoop(provider Provider, registry ToolRegistry, model, systemPrompt string, cfg SubAgentConfig) *Loop {
-	if cfg.MaxLoopCycles <= 0 {
-		cfg.MaxLoopCycles = 50
-	}
 	if cfg.MaxToolTurns <= 0 {
+		// The tool-turn cap follows the iteration budget; when the caller
+		// left that unset too, use the assembly default so the cap stays
+		// aligned with the defaulted MaxLoopCycles.
 		cfg.MaxToolTurns = cfg.MaxLoopCycles
+		if cfg.MaxToolTurns <= 0 {
+			cfg.MaxToolTurns = defaultMaxLoopCycles
+		}
 	}
 	if cfg.RetryBackoffSecs <= 0 {
 		cfg.RetryBackoffSecs = 5

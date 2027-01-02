@@ -3,7 +3,6 @@ package agent
 import (
 	"sync/atomic"
 
-	"github.com/goatherdai/yaah/internal/agent/llm"
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/pubsub"
 	"github.com/goatherdai/yaah/internal/types"
@@ -108,16 +107,14 @@ func (r *runState) bind(view View) {
 		}
 	}
 	if l.LLM != nil {
-		var onToken llm.TokenCallback
-		var onThinking llm.ThinkingCallback
-		if r.broker != nil {
-			onToken = r.publishTokenDelta
-			onThinking = r.publishThinking
-		}
 		// Rebind the streaming callbacks to the current broker — closures
-		// captured by a previous Run reference a closed broker.
-		l.LLM.OnToken = onToken
-		l.LLM.OnThinking = onThinking
+		// captured by a previous Run reference a closed broker. A view-less
+		// Run (ForceCompact) has no broker, so an injected client's streaming
+		// callbacks are left untouched rather than cleared.
+		if r.broker != nil {
+			l.LLM.OnToken = r.publishTokenDelta
+			l.LLM.OnThinking = r.publishThinking
+		}
 		// Rebind the observation seam on every Run, including an injected
 		// client. A method value follows the current loop fields; when no
 		// observer is installed, detach it so a previous generation cannot

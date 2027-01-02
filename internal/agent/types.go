@@ -202,9 +202,9 @@ type Loop struct {
 	toolConcurrency *pipeline.ToolConcurrencyMiddleware
 	subAgentSem     chan struct{}
 
-	// roles is the session's own role registry (yaah-1000), assigned by
-	// LoopBuilder.Build (loop.roles = b.RoleRegistry), not by a With* option:
-	// the quality-gate verdict check reads role
+	// roles is the session's own role registry (yaah-1000), set through the
+	// assemblyWithRoleRegistry assembly option in LoopBuilder.Build, not by a
+	// plain With* option: the quality-gate verdict check reads role
 	// contracts from it instead of the process-wide default registry. Nil
 	// resolves the zero profile (no verdict contract).
 	roles *subagent.RoleRegistry
