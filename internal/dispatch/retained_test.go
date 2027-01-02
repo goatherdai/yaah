@@ -62,9 +62,9 @@ func TestRetained_TimeoutNamesRoleBudget(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
 
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
 			<-ctx.Done()
-			return "", ctx.Err()
+			return SubAgentResult{Text: ""}, ctx.Err()
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -955,16 +955,16 @@ func TestRetained_SealExcludesWorktreeScratch(t *testing.T) {
 
 	fx, repo, rootID := newSessionFixtures(t)
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			scratch := filepath.Join(params.Workdir, ".yaah-scratch", "gomodcache", "golang.org", "x")
 			if err := os.MkdirAll(scratch, 0o755); err != nil {
-				return "", err
+				return SubAgentResult{Text: ""}, err
 			}
 			if err := os.WriteFile(filepath.Join(scratch, "mod.txt"), []byte("third-party\n"), 0o644); err != nil {
-				return "", err
+				return SubAgentResult{Text: ""}, err
 			}
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			return "done", nil
+			return SubAgentResult{Text: "done"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,

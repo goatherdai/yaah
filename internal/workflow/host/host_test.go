@@ -57,18 +57,18 @@ type recorder struct {
 	calls   int
 }
 
-func (r *recorder) run(_ context.Context, _ string, _ jobs.SubAgentParams) (string, error) {
+func (r *recorder) run(_ context.Context, _ jobs.SubAgentRun, _ string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 	i := r.calls
 	r.calls++
 	if i < len(r.errs) && r.errs[i] != nil {
-		return "", r.errs[i]
+		return jobs.SubAgentResult{}, r.errs[i]
 	}
 	// Scripted results are indexed by the call number minus the leading
 	// error slots they follow: errs consume the first len(errs) calls.
 	if j := i - len(r.errs); j >= 0 && j < len(r.results) {
-		return r.results[j], nil
+		return jobs.SubAgentResult{Text: r.results[j]}, nil
 	}
-	return "the report", nil
+	return jobs.SubAgentResult{Text: "the report"}, nil
 }
 
 func nodeState(t *testing.T, res exec.Result, path string) *exec.NodeState {

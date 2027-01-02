@@ -254,8 +254,10 @@ func TestLaunchTask_SharesTheConcurrencyBoundAndIDSpace(t *testing.T) {
 		t.Errorf("refusal = %q, want it to name the work kind and the limit", err)
 	}
 	// ...and so does a dispatch, which shares the same bound.
-	runner := func(context.Context, string, SubAgentParams) (string, error) { return "ok", nil }
-	if _, err := m.Launch(context.Background(), runner, "developer", "second", "x", SubAgentParams{}, 0); err == nil {
+	runner := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+		return SubAgentResult{Text: "ok"}, nil
+	}
+	if _, err := m.Launch(context.Background(), runner, "developer", "second", "x", SubAgentParams{}, 0, SubAgentWorld{}); err == nil {
 		t.Fatal("a dispatch was accepted while a task job held the only slot")
 	}
 

@@ -17,10 +17,12 @@ import (
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/agent/llm"
 	"github.com/goatherdai/yaah/internal/budget"
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/permissions"
 	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/tools"
+	"github.com/goatherdai/yaah/internal/types"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -31,11 +33,14 @@ import (
 // prompt, and trace identity; bridge, capture, denials, and captured are the
 // mutable state the run sequence shares across generations.
 type dispatchRun struct {
-	opts            taskRunnerOpts
-	role            subagent.SubAgentRole
-	profile         subagent.RoleProfile
-	params          tools.SubAgentParams
-	route           dispatchRoute
+	opts    taskRunnerOpts
+	role    subagent.SubAgentRole
+	profile subagent.RoleProfile
+	params  tools.SubAgentParams
+	route   dispatchRoute
+	// run is the caller's explicit run contract (approval, model/world/usage
+	// reporting, heartbeat).
+	run             jobs.SubAgentRun
 	outLimit        int
 	rolePermissions permissions.Rules
 	guardAllow      []string
@@ -62,6 +67,14 @@ type dispatchRun struct {
 	// (PR #415 review finding 1). The single capture happens after the
 	// sequence loop, in makeTaskRunner's end-of-sequence cut.
 	captured []tools.SubAgentIntervention
+
+	// The post-run facts of the FINAL generation, returned in the typed
+	// SubAgentResult: the transcript, the typed stop, the guard denials and
+	// the confinement the body actually had.
+	outTranscript  []types.Message
+	outStop        tools.SubAgentStop
+	outDenials     []tools.SubAgentDenial
+	outConfinement tools.SubAgentConfinement
 }
 
 // runOnce builds ONE loop on the shared bridge, runs it, and performs that
@@ -97,9 +110,10 @@ func (d *dispatchRun) runOnce(ctx context.Context, prompt string) (string, error
 	// total stays exact without reporting the full spend twice. The
 	// reporter is wired at assembly (SubAgentConfig.OnUsage) so the returned
 	// Loop is immutable after construction.
-	reporter := newSubAgentUsageReporter(ctx)
+	reporter := newSubAgentUsageReporter(d.run.Usage, d.run.UsageObserver)
 	subLoop := agent.NewSubAgentLoop(d.route.provider, d.subReg, d.route.model, d.sysPrompt, agent.SubAgentConfig{
 		Permissions:            d.rolePermissions,
+		Approve:                d.run.Approve,
 		Breaker:                d.opts.breaker,
 		ProviderName:           d.route.providerName,
 		Temperature:            d.profile.Temperature,
@@ -141,6 +155,7 @@ func (d *dispatchRun) runOnce(ctx context.Context, prompt string) (string, error
 		TurnCheckpointMax:     d.opts.defaults.TurnCheckpointMax,
 		MaxTurnRestores:       d.opts.defaults.MaxTurnRestores,
 		OnUsage:               reporter.observe,
+		Heartbeat:             func(context.Context) { d.run.Beat() },
 	})
 
 	result, runErr := subLoop.Run(ctx, prompt)
@@ -153,24 +168,24 @@ func (d *dispatchRun) runOnce(ctx context.Context, prompt string) (string, error
 		d.opts.runs.MarkReturned(d.bridge.id(), d.bridge.generation())
 	}
 	// Capture the final conversation so a turn-exhausted dispatch can be
-	// continued from its context instead of restarted cold. WithoutCancel
-	// keeps the write alive when a timeout ended the run.
-	tools.CaptureSubAgentTranscript(context.WithoutCancel(ctx), subLoop.State.Messages)
+	// continued from its context instead of restarted cold. The facts ride
+	// the typed result back to the caller (the caller's own context may
+	// already be cancelled by a timeout; the result carries them regardless).
+	d.outTranscript = subLoop.State.Messages
 	var maxIterErr agent.MaxIterationsError
 	iterExhausted := errors.As(runErr, &maxIterErr)
-	tools.CaptureSubAgentStop(context.WithoutCancel(ctx), tools.SubAgentStop{
+	d.outStop = tools.SubAgentStop{
 		// The loop sets TurnBudgetExhausted on the hard iteration stop too;
 		// only the soft tool-turn cap means tools were stripped.
 		TurnBudgetExhausted:      subLoop.State.TurnBudgetExhausted && !iterExhausted,
 		IterationBudgetExhausted: iterExhausted,
 		HaltedBySupervisor:       d.bridge.haltedLoad(),
 		FinishReason:             subLoop.State.LastFinishReason,
-	})
-	// Hand the run's guard refusals to the dispatch lane's sink: the trace
-	// already records them for an operator, but the orchestrator only sees
-	// what the envelope carries (yaah-938). WithoutCancel keeps the write
-	// alive when a timeout ended the run.
-	tools.CaptureSubAgentDenials(context.WithoutCancel(ctx), d.denials.list())
+	}
+	// The run's guard refusals ride the result: the trace already records
+	// them for an operator, but the orchestrator only sees what the result
+	// carries (yaah-938).
+	d.outDenials = d.denials.list()
 	// Hand this run the supervisor's account of it: every decision and
 	// rules action that named this scope, in tick order (yaah-vaxv,
 	// design §4.10). The trace already holds each record as a fact
@@ -191,10 +206,10 @@ func (d *dispatchRun) runOnce(ctx context.Context, prompt string) (string, error
 	// previous fact resolved: a backend can pass its availability check and
 	// still fail to establish containment at exec time.
 	recordConfinementDegradedFact(context.WithoutCancel(ctx), d.subScope, d.subConf)
-	// Hand that same post-run truth to the dispatch lane's sink: the
-	// proposal a worktree run seals cites the enforcement the run had, and
-	// the dispatch cannot see this record any other way.
-	tools.CaptureSubAgentConfinement(context.WithoutCancel(ctx), d.subConf.report())
+	// Hand that same post-run truth back to the caller: the proposal a
+	// worktree run seals cites the enforcement the run had, and the dispatch
+	// cannot see this record any other way.
+	d.outConfinement = d.subConf.report()
 
 	// The bridge cut is deliberately NOT here: review finding #4
 	// requires Done to close while the registration is still live,
@@ -289,7 +304,7 @@ func (d *dispatchRun) runSequence(ctx context.Context, prompt string) (string, e
 	lateHalt := func() {
 		result = ""
 		runErr = fmt.Errorf("sub-agent %s halted by supervisor", d.role)
-		tools.CaptureSubAgentStop(context.WithoutCancel(ctx), tools.SubAgentStop{HaltedBySupervisor: true})
+		d.outStop = tools.SubAgentStop{HaltedBySupervisor: true}
 	}
 	for {
 		result, runErr = d.runOnce(ctx, prompt)

@@ -98,10 +98,10 @@ func TestBackgroundJobs_PersistAndRehydrate(t *testing.T) {
 	m := NewSessionBackgroundJobs("sess-1", store)
 	defer m.Close()
 
-	runner := func(context.Context, string, SubAgentParams) (string, error) {
-		return "the full report", nil
+	runner := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+		return SubAgentResult{Text: "the full report"}, nil
 	}
-	id, err := m.Launch(context.Background(), runner, "reviewer", "task", "x", SubAgentParams{}, 0)
+	id, err := m.Launch(context.Background(), runner, "reviewer", "task", "x", SubAgentParams{}, 0, SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
@@ -135,7 +135,7 @@ func TestBackgroundJobs_PersistAndRehydrate(t *testing.T) {
 
 	// The resumed manager must not mint an id that collides with a restored
 	// record.
-	next, err := resumed.Launch(context.Background(), runner, "reviewer", "next", "x", SubAgentParams{}, 0)
+	next, err := resumed.Launch(context.Background(), runner, "reviewer", "next", "x", SubAgentParams{}, 0, SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch after rehydrate: %v", err)
 	}
@@ -150,9 +150,11 @@ func TestBackgroundJobs_PersistedCap(t *testing.T) {
 	m.maxKept = 1
 	defer m.Close()
 
-	runner := func(context.Context, string, SubAgentParams) (string, error) { return "done", nil }
+	runner := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+		return SubAgentResult{Text: "done"}, nil
+	}
 	for i := 0; i < 3; i++ {
-		id, err := m.Launch(context.Background(), runner, "worker", "task", "x", SubAgentParams{}, 0)
+		id, err := m.Launch(context.Background(), runner, "worker", "task", "x", SubAgentParams{}, 0, SubAgentWorld{})
 		if err != nil {
 			t.Fatalf("Launch %d: %v", i, err)
 		}

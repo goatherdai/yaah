@@ -20,7 +20,6 @@ import (
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
-	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/recovery"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -35,9 +34,9 @@ func TestRetained_BaseRefSurvivesOnEveryBasisSurface(t *testing.T) {
 	side := baseRefSideBranch(t, repo)
 
 	rt := RetainedRuntime{
-		Runner: func(_ context.Context, _ string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			return "done", nil
+			return SubAgentResult{Text: "done"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -116,9 +115,9 @@ func TestRetained_BaseRefSpellingSurvivesRestart(t *testing.T) {
 	side := baseRefSideBranch(t, repo)
 
 	rt := RetainedRuntime{
-		Runner: func(_ context.Context, _ string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			return "done", nil
+			return SubAgentResult{Text: "done"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -234,13 +233,13 @@ func TestRetained_BaseRefSeedsAReportWorld(t *testing.T) {
 	var seenHead string
 	var ran bool
 	rt := RetainedRuntime{
-		Runner: func(_ context.Context, _ string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			ran = true
 			seenHead = mustGitIn(t, params.Workdir, "rev-parse", "HEAD")
 			if _, err := os.Stat(filepath.Join(params.Workdir, "moved-on.txt")); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("the report world holds moved-on.txt (err=%v); it must be seeded at the ref, not at HEAD", err)
 			}
-			return "the report", nil
+			return SubAgentResult{Text: "the report"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -285,25 +284,29 @@ func TestRetained_BaseRefSpellingSurvivesContinuation(t *testing.T) {
 	var contParams SubAgentParams
 	var contHead string
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, _ string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			calls++
 			if calls == 1 {
 				writeTestFile(t, params.Workdir, "work.txt", "work\n")
-				jobs.CaptureSubAgentTranscript(ctx, []types.Message{
-					types.SystemMsg("sys"),
-					types.UserMsg("do the work"),
-				})
-				return "first result", nil
+				return SubAgentResult{
+					Text: "first result",
+					Transcript: []types.Message{
+						types.SystemMsg("sys"),
+						types.UserMsg("do the work"),
+					},
+				}, nil
 			}
 			contParams = params
 			contHead = mustGitIn(t, params.Workdir, "rev-parse", "HEAD")
 			writeTestFile(t, params.Workdir, "more.txt", "more\n")
-			jobs.CaptureSubAgentTranscript(ctx, []types.Message{
-				types.SystemMsg("sys"),
-				types.UserMsg("do the work"),
-				types.UserMsg("continue"),
-			})
-			return "second result", nil
+			return SubAgentResult{
+				Text: "second result",
+				Transcript: []types.Message{
+					types.SystemMsg("sys"),
+					types.UserMsg("do the work"),
+					types.UserMsg("continue"),
+				},
+			}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -336,7 +339,7 @@ func TestRetained_BaseRefSpellingSurvivesContinuation(t *testing.T) {
 		t.Fatalf("side = %q, want the moved commit %q (the original basis was %q)", got, moved, side)
 	}
 
-	res2, err := ContinueRetainedRun(context.Background(), rt, orig.ProposalID, 3, "", false)
+	res2, err := ContinueRetainedRun(context.Background(), rt, orig.ProposalID, 3, "", false, SubAgentRun{})
 	if err != nil {
 		t.Fatalf("ContinueRetainedRun: %v", err)
 	}
@@ -408,14 +411,16 @@ func TestRetained_BaseRefSpellingSurvivesFailedSealContinuation(t *testing.T) {
 	var calls int
 	var sealCalls int
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, _ string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			calls++
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			jobs.CaptureSubAgentTranscript(ctx, []types.Message{
-				types.SystemMsg("sys"),
-				types.UserMsg("do the work"),
-			})
-			return "partial work", nil
+			return SubAgentResult{
+				Text: "partial work",
+				Transcript: []types.Message{
+					types.SystemMsg("sys"),
+					types.UserMsg("do the work"),
+				},
+			}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -480,7 +485,7 @@ func TestRetained_BaseRefSpellingSurvivesFailedSealContinuation(t *testing.T) {
 		t.Fatalf("side = %q, want the moved commit %q (the original basis was %q)", got, moved, side)
 	}
 
-	res2, err := ContinueRetainedRun(context.Background(), rt, failed.ProposalID, 3, "", true)
+	res2, err := ContinueRetainedRun(context.Background(), rt, failed.ProposalID, 3, "", true, SubAgentRun{})
 	if err != nil {
 		t.Fatalf("ContinueRetainedRun on the failed seal: %v", err)
 	}

@@ -12,7 +12,9 @@ import (
 // the retained lane, a proposal-lane role, and a known seed_mode. Each refusal
 // must happen before any dispatch is provisioned.
 func TestDelegate_SeedFromValidation(t *testing.T) {
-	noop := func(context.Context, string, jobs.SubAgentParams) (string, error) { return "", nil }
+	noop := func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+		return jobs.SubAgentResult{}, nil
+	}
 	args := func(extra string) string {
 		return `{"description":"d","prompt":"p","role":"developer"` + extra + `}`
 	}
@@ -62,7 +64,9 @@ func TestDelegate_SeedFromValidation(t *testing.T) {
 // B). Each refusal happens in the dispatch core before any world is resolved,
 // which is why a hand-built tool with a noop runner is enough to observe them.
 func TestDelegate_BaseRefValidation(t *testing.T) {
-	noop := func(context.Context, string, jobs.SubAgentParams) (string, error) { return "", nil }
+	noop := func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+		return jobs.SubAgentResult{}, nil
+	}
 	args := func(extra string) string {
 		return `{"description":"d","prompt":"p","role":"developer"` + extra + `}`
 	}

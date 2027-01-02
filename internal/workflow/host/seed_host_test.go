@@ -59,14 +59,14 @@ func TestSeedFromStartsRepairInSourceWorkspace(t *testing.T) {
 	env := retainedEnv(t, nil)
 
 	var seededSawSource bool
-	env.Runner = func(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+	env.Runner = func(ctx context.Context, _ jobs.SubAgentRun, prompt string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		if !strings.Contains(prompt, "repair the change") {
-			return writeFileRunner("change.txt", "from the sub-agent\n")(ctx, prompt, params)
+			return writeFileRunner("change.txt", "from the sub-agent\n")(ctx, jobs.SubAgentRun{}, prompt, params)
 		}
 		if b, err := os.ReadFile(filepath.Join(params.Workdir, "change.txt")); err == nil {
 			seededSawSource = strings.Contains(string(b), "from the sub-agent")
 		}
-		return writeFileRunner("repair.txt", "the repair\n")(ctx, prompt, params)
+		return writeFileRunner("repair.txt", "the repair\n")(ctx, jobs.SubAgentRun{}, prompt, params)
 	}
 
 	res, err := Execute(context.Background(), Options{
@@ -143,9 +143,9 @@ func TestSeedFromUnresolvableRefusedAtDoor(t *testing.T) {
 `
 	env := retainedEnv(t, nil)
 	disp := 0
-	env.Runner = func(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+	env.Runner = func(ctx context.Context, _ jobs.SubAgentRun, prompt string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		disp++
-		return writeFileRunner("repair.txt", "the repair\n")(ctx, prompt, params)
+		return writeFileRunner("repair.txt", "the repair\n")(ctx, jobs.SubAgentRun{}, prompt, params)
 	}
 
 	res, err := Execute(context.Background(), Options{
@@ -194,8 +194,8 @@ func TestSeedFromReportLaneStaysDeclined(t *testing.T) {
       prompt: review the change
 `
 	env := retainedEnv(t, nil)
-	env.Runner = func(_ context.Context, _ string, _ jobs.SubAgentParams) (string, error) {
-		return `{"verdict":"pass"}`, nil
+	env.Runner = func(_ context.Context, _ jobs.SubAgentRun, _ string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+		return jobs.SubAgentResult{Text: `{"verdict":"pass"}`}, nil
 	}
 
 	res, err := Execute(context.Background(), Options{
@@ -245,9 +245,9 @@ func TestSeedFromLiteralRefusedAtDoor(t *testing.T) {
 `
 	env := retainedEnv(t, nil)
 	disp := 0
-	env.Runner = func(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+	env.Runner = func(ctx context.Context, _ jobs.SubAgentRun, prompt string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		disp++
-		return writeFileRunner("repair.txt", "the repair\n")(ctx, prompt, params)
+		return writeFileRunner("repair.txt", "the repair\n")(ctx, jobs.SubAgentRun{}, prompt, params)
 	}
 
 	res, err := Execute(context.Background(), Options{

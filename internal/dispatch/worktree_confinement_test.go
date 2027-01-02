@@ -178,11 +178,10 @@ func TestRetained_WorktreeProposalCitesEstablishedConfinement(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fx, repo, rootID := newSessionFixtures(t)
 			report := *tc.report
-			runner := func(ctx context.Context, _ string, params SubAgentParams) (string, error) {
+			runner := func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 				writeTestFile(t, params.Workdir, "work.txt", "work\n")
 				// The runner's own report: the jail this body ran under.
-				jobs.CaptureSubAgentConfinement(ctx, report)
-				return "done", nil
+				return SubAgentResult{Text: "done", Confinement: report}, nil
 			}
 			rt := RetainedRuntime{
 				Runner:       runner,

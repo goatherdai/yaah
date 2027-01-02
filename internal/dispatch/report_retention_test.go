@@ -27,9 +27,8 @@ import (
 func reportLaneRuntime(t *testing.T, fx *sessionFixtures, repo, rootID, report string, stop jobs.SubAgentStop) RetainedRuntime {
 	t.Helper()
 	return RetainedRuntime{
-		Runner: func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
-			jobs.CaptureSubAgentStop(ctx, stop)
-			return report, nil
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
+			return SubAgentResult{Text: report, Stop: stop}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -139,8 +138,8 @@ func TestSharedLane_LongReportIsRetainedAndPageable(t *testing.T) {
 		Lane:        LaneShared,
 		Params:      jobs.SubAgentParams{Role: "review-role"},
 		Timeout:     30 * time.Second,
-		Runner: func(context.Context, string, jobs.SubAgentParams) (string, error) {
-			return report, nil
+		Runner: func(context.Context, SubAgentRun, string, jobs.SubAgentParams) (SubAgentResult, error) {
+			return SubAgentResult{Text: report}, nil
 		},
 		BackgroundJobs: bg,
 	})
@@ -214,8 +213,8 @@ func TestReportAndSharedLanes_NoRegistryCarriesReportWhole(t *testing.T) {
 					Lane:        LaneShared,
 					Params:      jobs.SubAgentParams{Role: "review-role"},
 					Timeout:     30 * time.Second,
-					Runner: func(context.Context, string, jobs.SubAgentParams) (string, error) {
-						return report, nil
+					Runner: func(context.Context, SubAgentRun, string, jobs.SubAgentParams) (SubAgentResult, error) {
+						return SubAgentResult{Text: report}, nil
 					},
 				})
 				if err != nil {
@@ -292,9 +291,8 @@ func TestReportAndSharedLanes_MaxTokensStopIsPartialNotCompleted(t *testing.T) {
 					Prompt: "do the work", Lane: LaneShared,
 					Params:  jobs.SubAgentParams{Role: "review-role"},
 					Timeout: 30 * time.Second,
-					Runner: func(ctx context.Context, _ string, _ jobs.SubAgentParams) (string, error) {
-						jobs.CaptureSubAgentStop(ctx, cut)
-						return fragment, nil
+					Runner: func(_ context.Context, _ SubAgentRun, _ string, _ jobs.SubAgentParams) (SubAgentResult, error) {
+						return SubAgentResult{Text: fragment, Stop: cut}, nil
 					},
 				})
 				if err != nil {
@@ -472,10 +470,9 @@ func TestReportLane_SessionContainerFallbackMaxTokensIsPartialNotCompleted(t *te
 	fragment := "the review found three issues, the third of which is in mergeInto (plain union) — for"
 	cut := jobs.SubAgentStop{FinishReason: "length"}
 	var calls int
-	run := func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
+	run := func(_ context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
 		calls++
-		jobs.CaptureSubAgentStop(ctx, cut)
-		return fragment, nil
+		return SubAgentResult{Text: fragment, Stop: cut}, nil
 	}
 	bg := jobs.NewBackgroundJobs()
 	t.Cleanup(bg.Close)
@@ -528,14 +525,13 @@ func TestReportLane_SessionContainerFallbackMaxTokensIsPartialNotCompleted(t *te
 // non-nil error).
 func TestSessionContainerFallback_TypedStopReachesErrorReturn(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
-	run := func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
-		jobs.CaptureSubAgentStop(ctx, jobs.SubAgentStop{TurnBudgetExhausted: true})
-		return "", errors.New("provider exploded")
+	run := func(_ context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
+		return SubAgentResult{Stop: jobs.SubAgentStop{TurnBudgetExhausted: true}}, errors.New("provider exploded")
 	}
 	rt := sessionFallbackReportRuntime(t, fx, repo, rootID, run)
 
 	res, err := startRetainedRun(context.Background(), context.Background(), rt, "do the work",
-		jobs.SubAgentParams{Role: "review-role"}, 30*time.Second, 30*time.Second, true)
+		jobs.SubAgentParams{Role: "review-role"}, 30*time.Second, 30*time.Second, true, SubAgentRun{})
 	if err == nil {
 		t.Fatal("the body's error must still be returned")
 	}

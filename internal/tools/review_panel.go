@@ -305,6 +305,17 @@ func reviewFoldLead(brief string, truncated bool, passes int) string {
 }
 
 func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, error) {
+	return t.execute(ctx, jobs.SubAgentRun{}, args)
+}
+
+// ExecuteRun implements the tools.RunScopedTool seam: the reviewer passes and
+// the meta-reviewer fold are sub-agent dispatches of their own, so they carry
+// the caller's approval bridge (a nil hook is the deny posture).
+func (t *ReviewPanelTool) ExecuteRun(ctx context.Context, run jobs.SubAgentRun, args string) (string, error) {
+	return t.execute(ctx, run, args)
+}
+
+func (t *ReviewPanelTool) execute(ctx context.Context, run jobs.SubAgentRun, args string) (string, error) {
 	var p struct {
 		ProposalID string `json:"proposal_id"`
 		Brief      string `json:"brief"`
@@ -360,6 +371,11 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 	// sections, and the fold below is handed the same helper. The shown window
 	// and the cut flag are kept so a truncated review can report its coverage.
 	diffAppendix, passShown, passCut := reviewDiffAppendixParts(p.ProposalID, diff, sealedDiffAppendixMaxBytes)
+	// Each pass (and the fold) is a sub-agent dispatch of its own. Carry the
+	// caller's approval bridge so an ACP-backed reviewer in an ask session
+	// still prompts the user; the other run collaborators belong to the
+	// caller's dispatch, not to these independent passes.
+	passRun := jobs.SubAgentRun{Approve: run.Approve}
 	sem := make(chan struct{}, maxConcurrent)
 	reports := make([]string, len(passes))
 	var wg sync.WaitGroup
@@ -380,13 +396,13 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 				pass.focus, p.Brief, diffAppendix)
 			runCtx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 			defer cancel()
-			out, err := t.Runner(runCtx, prompt, jobs.SubAgentParams{Role: pass.role})
+			outRes, err := t.Runner(runCtx, passRun, prompt, jobs.SubAgentParams{Role: pass.role})
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil && firstErr == nil {
 				firstErr = err
 			}
-			reports[i] = out
+			reports[i] = outRes.Text
 		}(i, pass)
 	}
 	wg.Wait()
@@ -474,10 +490,11 @@ func (t *ReviewPanelTool) Execute(ctx context.Context, args string) (string, err
 	// delegate path's role-injected timeout is not on this dispatch path.
 	metaCtx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
-	metaOut, err := t.Runner(metaCtx, metaPrompt, jobs.SubAgentParams{Role: reviewMetaRole})
+	metaRes, err := t.Runner(metaCtx, passRun, metaPrompt, jobs.SubAgentParams{Role: reviewMetaRole})
 	if err != nil {
 		return "", fmt.Errorf("review_panel: meta-reviewer failed: %w", err)
 	}
+	metaOut := metaRes.Text
 
 	payload, ok := jsonobject.Payload(metaOut)
 	if !ok {

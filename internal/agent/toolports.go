@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 )
 
@@ -21,6 +22,14 @@ type ToolRegistry interface {
 	List() []string
 	Execute(ctx context.Context, name, args string) (string, error)
 	Generation() int
+}
+
+// runScopedRegistry is the optional port a tool registry implements when it can
+// hand a run-scoped tool (delegate) the caller's explicit SubAgentRun. It is
+// deliberately NOT part of ToolRegistry: a test or alternate host that only
+// implements Execute keeps working, and the dispatch falls back to Execute.
+type runScopedRegistry interface {
+	ExecuteWithRun(ctx context.Context, name, args string, run jobs.SubAgentRun) (string, error)
 }
 
 // registryNil reports whether the registry is absent. A nil *tools.Registry

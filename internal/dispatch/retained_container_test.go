@@ -51,11 +51,11 @@ func TestRetainedReport_ContainerWorld(t *testing.T) {
 		gotWS      Workspace
 		gotWorkdir string
 	)
-	run := func(ctx context.Context, _ string, params SubAgentParams) (string, error) {
+	run := func(ctx context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 		calls++
 		gotWS = substrate.DispatchWorkspace(ctx)
 		gotWorkdir = params.Workdir
-		return "container report", nil
+		return SubAgentResult{Text: "container report"}, nil
 	}
 	rt := containerReportRuntime(t, fx, repo, rootID, worktreeRoot, run, "auto", open)
 
@@ -111,9 +111,9 @@ func TestRetainedReport_ContainerPreflightFallsBackForAuto(t *testing.T) {
 		return nil, errors.New("daemon unreachable")
 	}
 	var gotWorkdir string
-	run := func(_ context.Context, _ string, params SubAgentParams) (string, error) {
+	run := func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 		gotWorkdir = params.Workdir
-		return "fell back report", nil
+		return SubAgentResult{Text: "fell back report"}, nil
 	}
 	rt := containerReportRuntime(t, fx, repo, rootID, worktreeRoot, run, "auto", open)
 
@@ -142,9 +142,9 @@ func TestRetainedReport_ContainerPreflightFailsClosed(t *testing.T) {
 		return nil, errors.New("daemon unreachable")
 	}
 	calls := 0
-	run := func(context.Context, string, SubAgentParams) (string, error) {
+	run := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
 		calls++
-		return "must not run", nil
+		return SubAgentResult{Text: "must not run"}, nil
 	}
 	rt := containerReportRuntime(t, fx, repo, rootID, worktreeRoot, run, "container", open)
 
@@ -182,17 +182,17 @@ func TestRetainedReport_ContainerSessionSibling(t *testing.T) {
 
 	dispatchOpen, dispatchFakes := cleanOpener()
 	var gotSeed string
-	run := func(ctx context.Context, _ string, params SubAgentParams) (string, error) {
+	run := func(ctx context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 		ws := substrate.DispatchWorkspace(ctx)
 		if ws == nil || ws.Local() {
-			return "", errors.New("a sibling dispatch must run in a container workspace")
+			return SubAgentResult{}, errors.New("a sibling dispatch must run in a container workspace")
 		}
 		data, err := ws.ReadFile(ctx, "seed.txt")
 		if err != nil {
-			return "", err
+			return SubAgentResult{}, err
 		}
 		gotSeed = string(data)
-		return "saw the session state", nil
+		return SubAgentResult{Text: "saw the session state"}, nil
 	}
 	rt := RetainedRuntime{
 		Runner:          run,
@@ -213,14 +213,13 @@ func TestRetainedReport_ContainerSessionSibling(t *testing.T) {
 	}
 
 	var gotWorld SubAgentWorld
-	ctx := WithSubAgentWorldPtr(context.Background(), &gotWorld)
-
-	res, err := StartRetainedRun(ctx, rt, "inspect", SubAgentParams{Role: "reviewer"}, 0, true)
+	res, err := startRetainedRun(context.Background(), context.Background(), rt, "inspect",
+		SubAgentParams{Role: "reviewer"}, 0, 0, true, SubAgentRun{World: &gotWorld})
 	if err != nil {
 		t.Fatalf("StartRetainedRun: %v", err)
 	}
-	if res != "saw the session state" {
-		t.Fatalf("result = %q", res)
+	if got := res.String(); got != "saw the session state" {
+		t.Fatalf("result = %q", got)
 	}
 	if gotWorld.Resolved != string(subagent.WorldContainer) || gotWorld.Degraded {
 		t.Errorf("sibling world = %+v, want container and not degraded", gotWorld)
@@ -247,23 +246,23 @@ func TestRetainedReport_ContainerSessionSibling(t *testing.T) {
 func TestRetainedReport_ContainerSessionFallsBackToSession(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
 	var gotWS Workspace
-	run := func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
+	run := func(ctx context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
 		gotWS = substrate.DispatchWorkspace(ctx)
-		return "session fallback report", nil
+		return SubAgentResult{Text: "session fallback report"}, nil
 	}
 	rt := containerReportRuntime(t, fx, repo, rootID, t.TempDir(), run, "auto", nil)
 	rt.DispatchWorlds.SessionSandbox = &substrate.SessionSandbox{}
 
 	var gotWorld SubAgentWorld
-	ctx := WithSubAgentWorldPtr(context.Background(), &gotWorld)
+	res, err := startRetainedRun(context.Background(), context.Background(), rt, "inspect",
+		SubAgentParams{Role: "reviewer"}, 0, 0, true, SubAgentRun{World: &gotWorld})
 
-	res, err := StartRetainedRun(ctx, rt, "inspect", SubAgentParams{Role: "reviewer"}, 0, true)
 	if err != nil {
 		t.Fatalf("auto report must fall back to the session container: %v", err)
 	}
 	for _, want := range []string{"session fallback report", "dispatch world degraded"} {
-		if !strings.Contains(res, want) {
-			t.Errorf("result must contain %q, got:\n%s", want, res)
+		if !strings.Contains(res.String(), want) {
+			t.Errorf("result must contain %q, got:\n%s", want, res.String())
 		}
 	}
 	if gotWS != nil {
@@ -286,9 +285,9 @@ func TestRetainedReport_ContainerSessionBrokerFallbackRefused(t *testing.T) {
 		t.Fatalf("substrate.StartSessionSandbox(session): %v", err)
 	}
 	var dispatched bool
-	run := func(context.Context, string, SubAgentParams) (string, error) {
+	run := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
 		dispatched = true
-		return "preflight fallback report", nil
+		return SubAgentResult{Text: "preflight fallback report"}, nil
 	}
 	openFail := func(config.WorkspaceConfig) (goatherdsandbox.Sandbox, error) {
 		return nil, errors.New("broker unavailable")
@@ -310,9 +309,9 @@ func TestRetainedReport_ContainerSessionBrokerFallbackRefused(t *testing.T) {
 
 func TestRetainedReport_ContainerSessionUnknownWorldDoesNotFallback(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
-	run := func(context.Context, string, SubAgentParams) (string, error) {
+	run := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
 		t.Fatal("an unknown world must not run")
-		return "", nil
+		return SubAgentResult{Text: ""}, nil
 	}
 	rt := containerReportRuntime(t, fx, repo, rootID, t.TempDir(), run, "podman", nil)
 	rt.DispatchWorlds.SessionSandbox = &substrate.SessionSandbox{}
@@ -323,9 +322,9 @@ func TestRetainedReport_ContainerSessionUnknownWorldDoesNotFallback(t *testing.T
 
 func TestRetainedReport_ContainerSessionExplicitWorktreeFails(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
-	run := func(context.Context, string, SubAgentParams) (string, error) {
+	run := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
 		t.Fatal("an unavailable explicit worktree must not run")
-		return "", nil
+		return SubAgentResult{Text: ""}, nil
 	}
 	rt := containerReportRuntime(t, fx, repo, rootID, t.TempDir(), run, "worktree", nil)
 	rt.DispatchWorlds.SessionSandbox = &substrate.SessionSandbox{}
@@ -349,9 +348,9 @@ func TestRetainedReport_ContainerSessionRequiresRelease(t *testing.T) {
 	session.SetSandbox(noReleaseSandbox{session.Sandbox()})
 
 	dispatchOpen, _ := cleanOpener()
-	rt := containerReportRuntime(t, fx, repo, rootID, t.TempDir(), func(context.Context, string, SubAgentParams) (string, error) {
+	rt := containerReportRuntime(t, fx, repo, rootID, t.TempDir(), func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
 		t.Fatal("a backend that cannot release a capture must not run")
-		return "", nil
+		return SubAgentResult{Text: ""}, nil
 	}, "auto", dispatchOpen)
 	rt.DispatchWorlds.SessionSandbox = session
 	rt.World = "container"
@@ -375,8 +374,8 @@ func TestRetainedReport_ContainerWorldLowersAuthority(t *testing.T) {
 		configs = append(configs, w)
 		return base(w)
 	}
-	run := func(context.Context, string, SubAgentParams) (string, error) {
-		return "shaped report", nil
+	run := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+		return SubAgentResult{Text: "shaped report"}, nil
 	}
 	rt := containerReportRuntime(t, fx, repo, rootID, t.TempDir(), run, "auto", open)
 	rt.Grants = []config.GrantConfig{{Path: "src", Access: "readwrite"}, {Path: "docs", Access: "readonly"}}
@@ -425,8 +424,8 @@ func TestRetainedReport_ContainerWorldReadOnlyMask(t *testing.T) {
 		configs = append(configs, w)
 		return base(w)
 	}
-	run := func(context.Context, string, SubAgentParams) (string, error) {
-		return "read-only report", nil
+	run := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+		return SubAgentResult{Text: "read-only report"}, nil
 	}
 	rt := containerReportRuntime(t, fx, repo, rootID, t.TempDir(), run, "auto", open)
 	rt.Grants = []config.GrantConfig{{Path: "docs", Access: "readonly"}}
@@ -454,8 +453,8 @@ func TestRetainedReport_ContainerWorldNetworkOnlyAvoidsStaging(t *testing.T) {
 		configs = append(configs, w)
 		return base(w)
 	}
-	run := func(context.Context, string, SubAgentParams) (string, error) {
-		return "network-only report", nil
+	run := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+		return SubAgentResult{Text: "network-only report"}, nil
 	}
 	rt := containerReportRuntime(t, fx, repo, rootID, t.TempDir(), run, "auto", open)
 	rt.Network = "deny_all"
@@ -483,15 +482,15 @@ func TestRetainedProposal_ContainerWorldShapedGrants(t *testing.T) {
 		configs = append(configs, w)
 		return base(w)
 	}
-	run := func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
+	run := func(ctx context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
 		ws := substrate.DispatchWorkspace(ctx)
 		if ws == nil {
-			return "", errors.New("proposal body has no dispatch workspace")
+			return SubAgentResult{}, errors.New("proposal body has no dispatch workspace")
 		}
 		if err := ws.WriteFile(ctx, "src/new.txt", []byte("hello\n"), 0o644); err != nil {
-			return "", err
+			return SubAgentResult{}, err
 		}
-		return "wrote a granted file", nil
+		return SubAgentResult{Text: "wrote a granted file"}, nil
 	}
 	rt := containerReportRuntime(t, fx, repo, rootID, t.TempDir(), run, "auto", open)
 	rt.Grants = []config.GrantConfig{{Path: "src", Access: "readwrite"}}
@@ -530,8 +529,8 @@ func TestRetainedReport_ContainerSessionSiblingLowersAuthority(t *testing.T) {
 		configs = append(configs, w)
 		return base(w)
 	}
-	run := func(context.Context, string, SubAgentParams) (string, error) {
-		return "sibling report", nil
+	run := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+		return SubAgentResult{Text: "sibling report"}, nil
 	}
 	rt := containerReportRuntime(t, fx, repo, rootID, t.TempDir(), run, "auto", open)
 	rt.DispatchWorlds.SessionSandbox = session
@@ -562,9 +561,9 @@ func TestRetainedReport_ContainerSessionGrantFallbackRefused(t *testing.T) {
 	if err != nil {
 		t.Fatalf("substrate.StartSessionSandbox(session): %v", err)
 	}
-	run := func(context.Context, string, SubAgentParams) (string, error) {
+	run := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
 		t.Fatal("a grant-shaped dispatch must not fall back to the unshaped session container")
-		return "", nil
+		return SubAgentResult{Text: ""}, nil
 	}
 	openFail := func(config.WorkspaceConfig) (goatherdsandbox.Sandbox, error) {
 		return nil, errors.New("daemon unreachable")
@@ -591,8 +590,8 @@ func TestRetainedReport_ContainerSessionDenyAllFallbackStillRuns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("substrate.StartSessionSandbox(session): %v", err)
 	}
-	run := func(context.Context, string, SubAgentParams) (string, error) {
-		return "session fallback with deny_all", nil
+	run := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+		return SubAgentResult{Text: "session fallback with deny_all"}, nil
 	}
 	openFail := func(config.WorkspaceConfig) (goatherdsandbox.Sandbox, error) {
 		return nil, errors.New("daemon unreachable")

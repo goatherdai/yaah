@@ -112,11 +112,11 @@ type backgroundJob struct {
 	// takes no hook path at all.
 	dispatch bool
 
-	// model, world, and usage are written by the runner via context-injected
-	// pointers (WithSubAgentModelPtr / WithSubAgentWorldPtr / WithSubAgentUsage)
-	// so the runner closure does not need to know it is running in the
-	// background. world is guarded by mu like model because the event hooks
-	// read it from this job's goroutine while Status may touch the job.
+	// model, world, and usage are written by the runner through the explicit
+	// run contract (run.ModelWriter / run.World / run.Usage), so the runner
+	// closure does not need to know it is running in the background. world is
+	// guarded by mu like model because the event hooks read it from this job's
+	// goroutine while Status may touch the job.
 	model string
 	world SubAgentWorld
 	usage types.Usage
@@ -623,9 +623,12 @@ func (m *BackgroundJobs) CloseAndWait(timeout time.Duration) bool {
 // callCtx supplies the trace parent (its span must still be alive) and is
 // NOT used for cancellation — the job derives cancellation from the
 // session root so it survives the dispatching tool call and turn. The
-// runner closure writes the resolved model and accumulated usage back
-// through context-injected pointers set up here.
-func (m *BackgroundJobs) Launch(callCtx context.Context, runner TaskRunner, role, description, prompt string, params SubAgentParams, timeout time.Duration) (string, error) {
+// runner closure receives an explicit SubAgentRun whose collaborators write
+// the resolved model (ModelWriter/StartNotifier), world (WorldWriter),
+// usage (Usage/UsageObserver), and start hook (StartNotifier) back into the
+// job. seedWorld is the world the caller already resolved, if any; a retained
+// body overwrites it with its real resolution.
+func (m *BackgroundJobs) Launch(callCtx context.Context, runner TaskRunner, role, description, prompt string, params SubAgentParams, timeout time.Duration, seedWorld SubAgentWorld) (string, error) {
 	id, err := m.reserveJobID("delegate")
 	if err != nil {
 		return "", err
@@ -663,42 +666,45 @@ func (m *BackgroundJobs) Launch(callCtx context.Context, runner TaskRunner, role
 		job.model = model
 		job.mu.Unlock()
 	}
-	jobCtx = WithSubAgentModelWriter(jobCtx, setJobModel)
 	// Carry a world the caller already resolved (the shared direct lane sets
 	// it before launching); a retained body overwrites it with the real
 	// resolution below. The job is not published or started yet, but take the
 	// lock anyway so the field's guard is unconditional.
-	seededWorld := SubAgentWorldFromContext(callCtx)
 	job.mu.Lock()
-	job.world = seededWorld
+	job.world = seedWorld
 	job.mu.Unlock()
-	jobCtx = WithSubAgentWorldWriter(jobCtx, func(w SubAgentWorld) {
-		job.mu.Lock()
-		job.world = w
-		job.mu.Unlock()
-	})
-	jobCtx = WithSubAgentUsage(jobCtx, &job.usage)
+
+	run := SubAgentRun{
+		ModelWriter: setJobModel,
+		WorldWriter: func(w SubAgentWorld) {
+			job.mu.Lock()
+			job.world = w
+			job.mu.Unlock()
+		},
+		Usage: &job.usage,
+		StartNotifier: func(model string) {
+			setJobModel(model)
+			if onStart := m.startHook(); onStart != nil {
+				onStart(job.id, role, model, description, job.worldSnapshot())
+			}
+		},
+	}
 	if onUsageDelta := m.OnUsageDelta; onUsageDelta != nil {
 		job.liveUsage = true
-		jobCtx = WithSubAgentUsageObserver(jobCtx, func(delta types.Usage) {
+		run.UsageObserver = func(delta types.Usage) {
 			job.mu.Lock()
 			job.reportedUsage.Accumulate(delta)
 			job.mu.Unlock()
 			onUsageDelta(delta)
-		})
-	}
-	jobCtx = WithSubAgentStartNotifier(jobCtx, func(model string) {
-		setJobModel(model)
-		if onStart := m.startHook(); onStart != nil {
-			onStart(job.id, role, model, description, job.worldSnapshot())
 		}
-	})
+	}
 
 	m.publish(job)
 
 	jobCtx = seedBackgroundContext(callCtx, jobCtx)
 	go m.run(job, jobCtx, jobCancel, span, func(ctx context.Context) (string, error) {
-		return runner(ctx, prompt, params)
+		res, err := runner(ctx, run, prompt, params)
+		return res.Text, err
 	})
 
 	return id, nil

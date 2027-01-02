@@ -29,11 +29,11 @@ func swapRunRunner(t *testing.T, fn jobs.TaskRunner, calls *int) {
 	t.Helper()
 	prev := workflowRunRunner
 	workflowRunRunner = func(string, io.Writer) (jobs.TaskRunner, func(), error) {
-		return func(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+		return func(ctx context.Context, run jobs.SubAgentRun, prompt string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 			if calls != nil {
 				*calls++
 			}
-			return fn(ctx, prompt, params)
+			return fn(ctx, run, prompt, params)
 		}, func() {}, nil
 	}
 	t.Cleanup(func() { workflowRunRunner = prev })
@@ -45,8 +45,8 @@ func runWfRun(t *testing.T, args ...string) (string, error) {
 }
 
 func echoRunner(prefix string) jobs.TaskRunner {
-	return func(_ context.Context, prompt string, _ jobs.SubAgentParams) (string, error) {
-		return prefix + strings.TrimSpace(prompt), nil
+	return func(_ context.Context, run jobs.SubAgentRun, prompt string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+		return jobs.SubAgentResult{Text: prefix + strings.TrimSpace(prompt)}, nil
 	}
 }
 
@@ -157,9 +157,9 @@ spec:
 	}
 
 	var prompts []string
-	scripted := func(_ context.Context, prompt string, _ jobs.SubAgentParams) (string, error) {
+	scripted := func(_ context.Context, run jobs.SubAgentRun, prompt string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		prompts = append(prompts, strings.TrimSpace(prompt))
-		return fmt.Sprintf("RESULT-%d", len(prompts)), nil
+		return jobs.SubAgentResult{Text: fmt.Sprintf("RESULT-%d", len(prompts))}, nil
 	}
 	swapRunRunner(t, scripted, nil)
 	out, err := runWfRun(t, "--run-id", "chain-1", spec)
@@ -373,9 +373,9 @@ func TestWorkflowRunRefusesCostBombAndEscapes(t *testing.T) {
 		// goroutine can still be winding down when the command returns —
 		// an atomic count reads cleanly after a killed run.
 		var calls atomic.Int64
-		swapRunRunner(t, func(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+		swapRunRunner(t, func(ctx context.Context, run jobs.SubAgentRun, prompt string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 			calls.Add(1)
-			return "done", nil
+			return jobs.SubAgentResult{Text: "done"}, nil
 		}, new(int))
 		out, err := runWfRun(t, wfAdversarial+"cost_bomb_over_budget.yaml")
 		if err == nil {

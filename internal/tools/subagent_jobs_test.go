@@ -19,12 +19,12 @@ func TestSubAgentJobs_StatusReportsStillRunning(t *testing.T) {
 	defer mgr.CloseAndWait(5 * time.Second)
 
 	release := make(chan struct{})
-	runner := func(context.Context, string, jobs.SubAgentParams) (string, error) {
+	runner := func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		<-release
-		return "done", nil
+		return jobs.SubAgentResult{Text: "done"}, nil
 	}
 
-	id, err := mgr.Launch(context.Background(), runner, "checker", "blocking job", "go", jobs.SubAgentParams{}, 10*time.Second)
+	id, err := mgr.Launch(context.Background(), runner, "checker", "blocking job", "go", jobs.SubAgentParams{}, 10*time.Second, jobs.SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
@@ -61,12 +61,12 @@ func TestSubAgentJobs_WaitTimeoutReportsBothFacts(t *testing.T) {
 	defer mgr.CloseAndWait(5 * time.Second)
 
 	release := make(chan struct{})
-	runner := func(context.Context, string, jobs.SubAgentParams) (string, error) {
+	runner := func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		<-release
-		return "done", nil
+		return jobs.SubAgentResult{Text: "done"}, nil
 	}
 
-	id, err := mgr.Launch(context.Background(), runner, "checker", "blocking job", "go", jobs.SubAgentParams{}, 10*time.Second)
+	id, err := mgr.Launch(context.Background(), runner, "checker", "blocking job", "go", jobs.SubAgentParams{}, 10*time.Second, jobs.SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
@@ -107,12 +107,12 @@ func TestSubAgentJobs_CancelDoesNotFabricateTerminalState(t *testing.T) {
 	defer mgr.CloseAndWait(5 * time.Second)
 
 	release := make(chan struct{})
-	runner := func(context.Context, string, jobs.SubAgentParams) (string, error) {
+	runner := func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		<-release
-		return "done", nil
+		return jobs.SubAgentResult{Text: "done"}, nil
 	}
 
-	id, err := mgr.Launch(context.Background(), runner, "checker", "blocking job", "go", jobs.SubAgentParams{}, 10*time.Second)
+	id, err := mgr.Launch(context.Background(), runner, "checker", "blocking job", "go", jobs.SubAgentParams{}, 10*time.Second, jobs.SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
@@ -180,11 +180,11 @@ func TestSubAgentJobs_WaitHonoursCallerContext(t *testing.T) {
 			defer mgr.CloseAndWait(5 * time.Second)
 
 			release := make(chan struct{})
-			runner := func(context.Context, string, jobs.SubAgentParams) (string, error) {
+			runner := func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 				<-release
-				return "done", nil
+				return jobs.SubAgentResult{Text: "done"}, nil
 			}
-			id, err := mgr.Launch(context.Background(), runner, "checker", "blocking job", "go", jobs.SubAgentParams{}, 10*time.Minute)
+			id, err := mgr.Launch(context.Background(), runner, "checker", "blocking job", "go", jobs.SubAgentParams{}, 10*time.Minute, jobs.SubAgentWorld{})
 			if err != nil {
 				t.Fatalf("Launch: %v", err)
 			}
@@ -250,11 +250,11 @@ func TestSubAgentJobs_CancelOutcomes(t *testing.T) {
 		defer mgr.CloseAndWait(5 * time.Second)
 
 		release := make(chan struct{})
-		runner := func(context.Context, string, jobs.SubAgentParams) (string, error) {
+		runner := func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 			<-release
-			return "done", nil
+			return jobs.SubAgentResult{Text: "done"}, nil
 		}
-		id, err := mgr.Launch(context.Background(), runner, "checker", "blocking job", "go", jobs.SubAgentParams{}, 10*time.Minute)
+		id, err := mgr.Launch(context.Background(), runner, "checker", "blocking job", "go", jobs.SubAgentParams{}, 10*time.Minute, jobs.SubAgentWorld{})
 		if err != nil {
 			t.Fatalf("Launch: %v", err)
 		}
@@ -283,10 +283,10 @@ func TestSubAgentJobs_CancelOutcomes(t *testing.T) {
 		mgr := jobs.NewBackgroundJobs()
 		defer mgr.CloseAndWait(5 * time.Second)
 
-		runner := func(context.Context, string, jobs.SubAgentParams) (string, error) {
-			return "done", nil
+		runner := func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+			return jobs.SubAgentResult{Text: "done"}, nil
 		}
-		id, err := mgr.Launch(context.Background(), runner, "checker", "quick job", "go", jobs.SubAgentParams{}, 10*time.Minute)
+		id, err := mgr.Launch(context.Background(), runner, "checker", "quick job", "go", jobs.SubAgentParams{}, 10*time.Minute, jobs.SubAgentWorld{})
 		if err != nil {
 			t.Fatalf("Launch: %v", err)
 		}
@@ -356,11 +356,11 @@ func TestSubAgentJobs_ListIsCompact(t *testing.T) {
 	defer mgr.CloseAndWait(5 * time.Second)
 
 	report := strings.Repeat("r", 4<<10)
-	runner := func(context.Context, string, jobs.SubAgentParams) (string, error) {
-		return report, nil
+	runner := func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+		return jobs.SubAgentResult{Text: report}, nil
 	}
 	for i := 0; i < 10; i++ {
-		id, err := mgr.Launch(context.Background(), runner, "developer", fmt.Sprintf("job %d", i), "go", jobs.SubAgentParams{}, 30*time.Second)
+		id, err := mgr.Launch(context.Background(), runner, "developer", fmt.Sprintf("job %d", i), "go", jobs.SubAgentParams{}, 30*time.Second, jobs.SubAgentWorld{})
 		if err != nil {
 			t.Fatalf("Launch %d: %v", i, err)
 		}

@@ -19,6 +19,7 @@ import (
 	goatherd "github.com/goatherdai/goatherd-runtime"
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/permissions"
 	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/supervision"
@@ -35,7 +36,7 @@ import (
 // is omitted from the sub-loop's registry, so nesting is bounded
 // structurally without relying on middleware alone. Depth is hardcoded to 1.
 func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
-	return func(ctx context.Context, prompt string, params tools.SubAgentParams) (string, error) {
+	return func(ctx context.Context, run jobs.SubAgentRun, prompt string, params tools.SubAgentParams) (jobs.SubAgentResult, error) {
 		// A per-dispatch world overrides the session's substrate for this
 		// dispatch only (yaah-ihfh.3). The shadow copy keeps the captured
 		// closure state immutable, so a container dispatch cannot leak its
@@ -60,7 +61,7 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 		// The runner owns model/start/usage/transcript reporting, so none of
 		// the in-process loop, scope, or settlement machinery applies here.
 		if route.backend == "acp" {
-			return runACPDispatch(ctx, prompt, opts, role, params, route, outLimit)
+			return runACPDispatch(ctx, run, prompt, opts, role, params, route, outLimit)
 		}
 
 		// The coop relay (yaah-cny5). A dispatch whose role opted in joins the
@@ -121,7 +122,7 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 
 		subReg, subConf, rerr := buildSubAgentRegistry(opts, profile, role, remainingDepth, params.Workdir)
 		if rerr != nil {
-			return "", fmt.Errorf("sub-agent %s: %w", role, rerr)
+			return jobs.SubAgentResult{}, fmt.Errorf("sub-agent %s: %w", role, rerr)
 		}
 
 		b := resolveSubAgentBudget(params.MaxLoopCycles, params.MaxToolTurns, profile, opts.subCfg, role)
@@ -168,8 +169,8 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 		// emits its sub-agent start event with the role/model pairing,
 		// and the model pointer carries the final value even when the
 		// loop errors early.
-		tools.WriteSubAgentModel(ctx, route.model)
-		tools.NotifySubAgentStart(ctx, route.model)
+		run.ReportModel(route.model)
+		run.NotifyStart(route.model)
 
 		subTraceID := subAgentTraceID(role, opts.parentSession, dispatchClock(opts))
 		traceContext := subAgentRetainedContext(ctx, opts, role, params.Workdir, subConf, subReg)
@@ -209,7 +210,7 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 				// supervision contract, and a sub-agent that runs
 				// unsupervised against a worktree the trace cannot
 				// find is exactly the orphan this exists to prevent.
-				return "", fmt.Errorf("sub-agent scope: %w", cerr)
+				return jobs.SubAgentResult{}, fmt.Errorf("sub-agent scope: %w", cerr)
 			}
 			// The run's scope dies with the run (yaah-95ri.4): every
 			// dispatch body — report or proposal, container, worktree or
@@ -305,7 +306,7 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 				bridge.closeClaim()
 				bridge.cut()
 			}
-			return "", gaterr
+			return jobs.SubAgentResult{}, gaterr
 		}
 
 		// Host-side supervision hook (yaah-0nbb, design §4.8): headless mode's
@@ -348,6 +349,7 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 			profile:         profile,
 			params:          params,
 			route:           route,
+			run:             run,
 			outLimit:        outLimit,
 			rolePermissions: rolePermissions,
 			guardAllow:      guardAllow,
@@ -377,14 +379,20 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 		// teardown can never remove a successor's registration.
 		if bridge.isLive() {
 			bridge.closeClaim()
-			// The sequence's one capture, after every generation has drained: the
-			// envelope states what the supervisor did to the dispatch as a whole,
-			// in the order it happened. WithoutCancel keeps the write alive when
-			// a timeout ended the run.
-			tools.CaptureSubAgentInterventions(context.WithoutCancel(ctx), d.captured)
 			bridge.cut()
 		}
 
-		return result, runErr
+		// The typed outcome: the final generation's text, transcript, stop,
+		// denials and confinement, plus every generation's accumulated
+		// supervision interventions (the sequence-level account).
+		out := jobs.SubAgentResult{
+			Text:        result,
+			Transcript:  d.outTranscript,
+			Stop:        d.outStop,
+			Denials:     d.outDenials,
+			Confinement: d.outConfinement,
+		}
+		out.Interventions = d.captured
+		return out, runErr
 	}
 }

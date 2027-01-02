@@ -155,6 +155,9 @@ type LoopBuildOptions struct {
 	// ContinueAfterMaxIter, when set, is the max-iteration continuation
 	// callback.
 	ContinueAfterMaxIter func() bool
+	// SubAgentApprove, when set, is the session's approval bridge for
+	// permission requests a sub-agent raised with its caller.
+	SubAgentApprove jobs.SubAgentApproveFn
 }
 
 // Build constructs an agent.Loop from the builder's shared state plus
@@ -233,6 +236,9 @@ func (b *LoopBuilder) Build(opts LoopBuildOptions) *Loop {
 	}
 	if opts.ContinueAfterMaxIter != nil {
 		optsList = append(optsList, WithContinueAfterMaxIter(opts.ContinueAfterMaxIter))
+	}
+	if opts.SubAgentApprove != nil {
+		optsList = append(optsList, WithSubAgentApprove(opts.SubAgentApprove))
 	}
 	if b.Temperature != nil || b.TopP != nil {
 		optsList = append(optsList, WithSampling(b.Temperature, b.TopP))

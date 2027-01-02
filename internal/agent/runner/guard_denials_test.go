@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
@@ -66,15 +67,14 @@ func TestTaskRunner_CapturesGlobalGuardDenial(t *testing.T) {
 		},
 	}
 
-	var got []tools.SubAgentDenial
-	ctx := tools.WithSubAgentDenials(context.Background(), &got)
-	result, err := makeTaskRunner(opts, 0)(ctx, "clean the tree", tools.SubAgentParams{Role: "analyst"})
+	result, err := makeTaskRunner(opts, 0)(context.Background(), jobs.SubAgentRun{}, "clean the tree", tools.SubAgentParams{Role: "analyst"})
 	if err != nil {
-		t.Fatalf("run: %v (result %q)", err, result)
+		t.Fatalf("run: %v (result %+v)", err, result)
 	}
 	if checked != 1 {
 		t.Fatalf("guard consulted %d times, want the one refused call", checked)
 	}
+	got := result.Denials
 	if len(got) != 1 {
 		t.Fatalf("captured %d denials, want 1: %+v", len(got), got)
 	}
@@ -110,11 +110,11 @@ func TestTaskRunner_CapturesAllowlistDenial(t *testing.T) {
 		guardCheck: func(ownerID, toolName, argsJSON string) string { return "" },
 	}
 
-	var got []tools.SubAgentDenial
-	ctx := tools.WithSubAgentDenials(context.Background(), &got)
-	if _, err := makeTaskRunner(opts, 0)(ctx, "look at the tree", tools.SubAgentParams{Role: "developer"}); err != nil {
+	result, err := makeTaskRunner(opts, 0)(context.Background(), jobs.SubAgentRun{}, "look at the tree", tools.SubAgentParams{Role: "developer"})
+	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
+	got := result.Denials
 	if len(got) != 1 {
 		t.Fatalf("captured %d denials, want 1: %+v", len(got), got)
 	}

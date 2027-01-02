@@ -112,17 +112,15 @@ func TestTaskRunner_LateHaltDuringRedirectAdoption(t *testing.T) {
 	}
 	runner := makeTaskRunner(opts, 0)
 
-	var stop jobs.SubAgentStop
-	ctx := jobs.WithSubAgentStop(context.Background(), &stop)
-
 	type runResult struct {
 		result string
+		stop   jobs.SubAgentStop
 		err    error
 	}
 	done := make(chan runResult, 1)
 	go func() {
-		result, rerr := runner(ctx, "original task", tools.SubAgentParams{Role: "developer"})
-		done <- runResult{result, rerr}
+		result, rerr := runner(context.Background(), jobs.SubAgentRun{}, "original task", tools.SubAgentParams{Role: "developer"})
+		done <- runResult{result.Text, result.Stop, rerr}
 	}()
 
 	// Wait for the dispatch to register its scope and start its model call.
@@ -157,7 +155,7 @@ func TestTaskRunner_LateHaltDuringRedirectAdoption(t *testing.T) {
 	// captures a stop fact that does NOT know about any halt.
 	close(provider.release)
 
-	// Park inside the post-run gauntlet — after CaptureSubAgentStop —
+	// Park inside the post-run gauntlet — after d.outStop is captured —
 	// then land the halt in that window: the flag flips AFTER the run
 	// reported itself not-halted.
 	select {
@@ -170,6 +168,7 @@ func TestTaskRunner_LateHaltDuringRedirectAdoption(t *testing.T) {
 	}
 	close(gate.proceed)
 
+	var haltedBySupervisor bool
 	select {
 	case res := <-done:
 		if res.err == nil || !strings.Contains(res.err.Error(), "halted by supervisor") {
@@ -178,13 +177,14 @@ func TestTaskRunner_LateHaltDuringRedirectAdoption(t *testing.T) {
 		if res.result != "" {
 			t.Errorf("late-halted dispatch result = %q, want no stale predecessor report resurfacing as completion", res.result)
 		}
+		haltedBySupervisor = res.stop.HaltedBySupervisor
 	case <-time.After(10 * time.Second):
 		t.Fatal("the dispatch never returned")
 	}
 
 	// The stop fact must have been re-captured: it no longer denies the
-	// halt (CaptureSubAgentStop writes through the envelope sink).
-	if !stop.HaltedBySupervisor {
+	// halt (the typed result carries the re-captured stop).
+	if !haltedBySupervisor {
 		t.Error("stop fact HaltedBySupervisor = false, want true after the late-halt re-capture")
 	}
 

@@ -15,6 +15,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/prompts"
 	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/tools"
@@ -270,9 +271,9 @@ func TestTaskRunnerEmptyResultError(t *testing.T) {
 		modelName:    "test-model",
 	}
 	runner := makeTaskRunner(opts, 0)
-	result, err := runner(context.Background(), "analyze something", tools.SubAgentParams{Role: "analyst"})
+	result, err := runner(context.Background(), jobs.SubAgentRun{}, "analyze something", tools.SubAgentParams{Role: "analyst"})
 	if err == nil {
-		t.Fatalf("expected error for whitespace-only sub-agent output, got result %q", result)
+		t.Fatalf("expected error for whitespace-only sub-agent output, got result %+v", result)
 	}
 	if !strings.Contains(err.Error(), "produced no output") {
 		t.Errorf("error should explain the empty result, got: %v", err)
@@ -308,9 +309,9 @@ func TestTaskRunnerMarkupOnlyResultError(t *testing.T) {
 		modelName:    "test-model",
 	}
 	runner := makeTaskRunner(opts, 0)
-	result, err := runner(context.Background(), "count the Go files", tools.SubAgentParams{Role: "analyst"})
+	result, err := runner(context.Background(), jobs.SubAgentRun{}, "count the Go files", tools.SubAgentParams{Role: "analyst"})
 	if err == nil {
-		t.Fatalf("expected error for markup-only sub-agent output, got result %q", result)
+		t.Fatalf("expected error for markup-only sub-agent output, got result %+v", result)
 	}
 	if !strings.Contains(err.Error(), "unexecuted tool-call markup") {
 		t.Errorf("error should explain the pseudo-success, got: %v", err)
@@ -347,9 +348,9 @@ func TestTaskRunnerFabricatedTranscriptError(t *testing.T) {
 		modelName:    "test-model",
 	}
 	runner := makeTaskRunner(opts, 0)
-	result, err := runner(context.Background(), "count the Go files", tools.SubAgentParams{Role: "grump"})
+	result, err := runner(context.Background(), jobs.SubAgentRun{}, "count the Go files", tools.SubAgentParams{Role: "grump"})
 	if err == nil {
-		t.Fatalf("expected error for a fabricated transcript from a zero-tool role, got result %q", result)
+		t.Fatalf("expected error for a fabricated transcript from a zero-tool role, got result %+v", result)
 	}
 	if !strings.Contains(err.Error(), "fabricated") {
 		t.Errorf("error should explain the fabrication, got: %v", err)
@@ -368,12 +369,12 @@ func TestTaskRunnerTranscriptFromTooledRolePasses(t *testing.T) {
 		modelName:    "test-model",
 	}
 	runner := makeTaskRunner(opts, 0)
-	result, err := runner(context.Background(), "count the Go files", tools.SubAgentParams{Role: "analyst"})
+	result, err := runner(context.Background(), jobs.SubAgentRun{}, "count the Go files", tools.SubAgentParams{Role: "analyst"})
 	if err != nil {
 		t.Fatalf("a tool-enabled role's transcript must not be rejected, got error: %v", err)
 	}
-	if !strings.Contains(result, "stdout: 842") {
-		t.Fatalf("expected the transcript to pass through, got %q", result)
+	if !strings.Contains(result.Text, "stdout: 842") {
+		t.Fatalf("expected the transcript to pass through, got %q", result.Text)
 	}
 }
 
@@ -615,7 +616,7 @@ func TestSubAgentTranscriptSurvivesProcessExit(t *testing.T) {
 		traceStore:    store,
 	}
 	runner := makeTaskRunner(opts, 0)
-	if _, err := runner(context.Background(), "do the thing", tools.SubAgentParams{Role: "analyst"}); err != nil {
+	if _, err := runner(context.Background(), jobs.SubAgentRun{}, "do the thing", tools.SubAgentParams{Role: "analyst"}); err != nil {
 		t.Fatalf("runner: %v", err)
 	}
 	if err := store.Close(context.Background()); err != nil {

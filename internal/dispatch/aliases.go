@@ -21,18 +21,22 @@ type (
 	TaskRunner = jobs.TaskRunner
 	// SubAgentParams is the sub-agent dispatch parameter set.
 	SubAgentParams = jobs.SubAgentParams
+	// SubAgentRun is the explicit contract between a sub-agent caller and the
+	// runner.
+	SubAgentRun = jobs.SubAgentRun
+	// SubAgentResult is the typed outcome of one run.
+	SubAgentResult = jobs.SubAgentResult
 )
 
 var (
-	drivePath            = substrate.DrivePath
-	WithSubAgentWorldPtr = jobs.WithSubAgentWorldPtr
-	ErrStuckChild        = jobs.ErrStuckChild
-	ErrDispatchStartup   = jobs.ErrDispatchStartup
-	deniedBy             = substrate.DeniedBy
-	NewPathValidator     = substrate.NewPathValidator
-	atomicWriteFile      = substrate.AtomicWriteFile
-	withinRoot           = substrate.WithinRoot
-	keepTail             = substrate.KeepTail
+	drivePath          = substrate.DrivePath
+	ErrStuckChild      = jobs.ErrStuckChild
+	ErrDispatchStartup = jobs.ErrDispatchStartup
+	deniedBy           = substrate.DeniedBy
+	NewPathValidator   = substrate.NewPathValidator
+	atomicWriteFile    = substrate.AtomicWriteFile
+	withinRoot         = substrate.WithinRoot
+	keepTail           = substrate.KeepTail
 	// truncationMarker is the dispatch lane's single "bytes dropped" marker.
 	// Every cap in this package discards the remainder (an envelope caveat, a
 	// diff bounded for the envelope, a folded error body) with no spool behind
@@ -45,8 +49,6 @@ var (
 	OpenContainerdWorkspaceSandbox = substrate.OpenContainerdWorkspaceSandbox
 	StartSessionSandbox            = substrate.StartSessionSandbox
 	WithDispatchWorkspace          = substrate.WithDispatchWorkspace
-	WriteSubAgentWorld             = jobs.WriteSubAgentWorld
-	NotifySubAgentReady            = jobs.NotifySubAgentReady
 )
 
 func newLocalWorkspace(pv *PathValidator) Workspace {

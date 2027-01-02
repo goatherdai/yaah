@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/tools"
 )
@@ -19,18 +20,18 @@ import (
 // reporting; the checks here are only the ones an external agent cannot
 // satisfy — a wired backend, a host-visible workspace, and a lane that is
 // not a sealed proposal.
-func runACPDispatch(ctx context.Context, prompt string, opts taskRunnerOpts, role subagent.SubAgentRole, params tools.SubAgentParams, route dispatchRoute, outLimit int) (string, error) {
+func runACPDispatch(ctx context.Context, run jobs.SubAgentRun, prompt string, opts taskRunnerOpts, role subagent.SubAgentRole, params tools.SubAgentParams, route dispatchRoute, outLimit int) (jobs.SubAgentResult, error) {
 	if opts.resolveTaskRunner == nil {
-		return "", fmt.Errorf("sub-agent %s: backend acp is not wired", role)
+		return jobs.SubAgentResult{}, fmt.Errorf("sub-agent %s: backend acp is not wired", role)
 	}
 	runner := opts.resolveTaskRunner("acp", route.agent)
 	if runner == nil {
-		return "", fmt.Errorf("sub-agent %s: no ACP agent %q configured", role, route.agent)
+		return jobs.SubAgentResult{}, fmt.Errorf("sub-agent %s: no ACP agent %q configured", role, route.agent)
 	}
 	// An external agent is not sandboxed by yaah's tool layer, and a
 	// container workspace path is not host-visible to a child process.
 	if opts.workspace != nil && !opts.workspace.Local() {
-		return "", fmt.Errorf("sub-agent %s: backend acp needs a host-visible workspace", role)
+		return jobs.SubAgentResult{}, fmt.Errorf("sub-agent %s: backend acp needs a host-visible workspace", role)
 	}
 	// At minimum start it in the session workspace rather than the
 	// host cwd. The agent's own OS access remains its trust boundary.
@@ -50,8 +51,8 @@ func runACPDispatch(ctx context.Context, prompt string, opts taskRunnerOpts, rol
 	// concrete lane rides on the dispatch params/context, so refuse
 	// only a true proposal.
 	if dispatch.Lane(params.DispatchLane) == dispatch.LaneProposal || dispatch.LaneFromContext(ctx) == dispatch.LaneProposal {
-		return "", fmt.Errorf("sub-agent %s: backend acp cannot run a proposal lane (no sealed worktree)", role)
+		return jobs.SubAgentResult{}, fmt.Errorf("sub-agent %s: backend acp cannot run a proposal lane (no sealed worktree)", role)
 	}
 	params.OutputLimit = outLimit
-	return runner(ctx, prompt, params)
+	return runner(ctx, run, prompt, params)
 }

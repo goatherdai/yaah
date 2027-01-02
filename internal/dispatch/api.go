@@ -93,6 +93,11 @@ type DispatchRequest struct {
 	// jobs that do not use the retained runtime.
 	Runner jobs.TaskRunner
 
+	// Run is the explicit run contract the caller assembled (approval bridge,
+	// model/world/usage reporting, heartbeat). It travels to the retained
+	// lanes, the direct runner, and the background job launch.
+	Run jobs.SubAgentRun
+
 	// Retained, when non-nil, routes proposal and report lanes through the
 	// retained runtime. Nil keeps every dispatch on the shared runner.
 	Retained *RetainedRuntime
@@ -315,13 +320,13 @@ func Run(ctx context.Context, req DispatchRequest) (DispatchResult, error) {
 		Role:       role,
 		Lane:       string(lane),
 	}
+	run := req.Run
+	seedWorld := SubAgentWorld{}
 	if req.Retained == nil || lane == LaneShared {
-		world := SubAgentWorld{Resolved: "shared"}
-		meta.World = world.Resolved
-		if req.Background {
-			ctx = WithSubAgentWorldPtr(ctx, &world)
-		} else {
-			WriteSubAgentWorld(ctx, world)
+		seedWorld = SubAgentWorld{Resolved: "shared"}
+		meta.World = seedWorld.Resolved
+		if !req.Background {
+			run.ReportWorld(seedWorld)
 		}
 	}
 
@@ -332,8 +337,8 @@ func Run(ctx context.Context, req DispatchRequest) (DispatchResult, error) {
 		if req.Retained != nil && lane != LaneShared {
 			rt := *req.Retained
 			report := lane == LaneReport
-			runner = func(ctx context.Context, prompt string, sp jobs.SubAgentParams) (string, error) {
-				res, err := startRetainedRun(ctx, ctx, rt, prompt, sp, req.Timeout, req.Timeout, report)
+			runner = func(ctx context.Context, runnerRun jobs.SubAgentRun, prompt string, sp jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+				res, err := startRetainedRun(ctx, ctx, rt, prompt, sp, req.Timeout, req.Timeout, report, runnerRun)
 				if !report && res.FullReport != "" {
 					// A proposal lane returns an envelope whose own result is a
 					// bounded head, and carries no plain report. Retain the
@@ -341,13 +346,13 @@ func Run(ctx context.Context, req DispatchRequest) (DispatchResult, error) {
 					// reaches the tail (yaah-qqx9).
 					jobs.WriteFullResult(ctx, res.FullReport)
 				}
-				return res.String(), err
+				return jobs.SubAgentResult{Text: res.String()}, err
 			}
 		}
 		if req.BackgroundContextSeeder != nil {
 			ctx = jobs.WithBackgroundContextSeeder(ctx, req.BackgroundContextSeeder)
 		}
-		jobID, err := req.BackgroundJobs.Launch(ctx, runner, role, req.Description, req.Prompt, params, req.Timeout)
+		jobID, err := req.BackgroundJobs.Launch(ctx, runner, role, req.Description, req.Prompt, params, req.Timeout, seedWorld)
 		if err != nil {
 			return DispatchResult{}, err
 		}
@@ -361,11 +366,23 @@ func Run(ctx context.Context, req DispatchRequest) (DispatchResult, error) {
 	}
 
 	// Observe the model and world the runner reports without displacing the
-	// writeback the caller installed: the agent loop's start event reads the
-	// same writeback, so a tap wraps it rather than replacing it. Foreground
-	// only — a background job outlives this call and reports its own facts.
-	ctx = jobs.WithSubAgentModelTap(ctx, func(model string) { meta.Model = model })
-	ctx = jobs.WithSubAgentWorldTap(ctx, func(w SubAgentWorld) { meta.World = w.Resolved })
+	// caller's own taps: the tap runs before the writer, so wrapping keeps the
+	// caller's observations intact. Foreground only — a background job
+	// outlives this call and reports its own facts.
+	prevModelTap := run.ModelTap
+	run.ModelTap = func(model string) {
+		if prevModelTap != nil {
+			prevModelTap(model)
+		}
+		meta.Model = model
+	}
+	prevWorldTap := run.WorldTap
+	run.WorldTap = func(w SubAgentWorld) {
+		if prevWorldTap != nil {
+			prevWorldTap(w)
+		}
+		meta.World = w.Resolved
+	}
 	started := time.Now()
 
 	// One attempt's lane work, extracted so the retry loop can run it again
@@ -388,7 +405,7 @@ func Run(ctx context.Context, req DispatchRequest) (DispatchResult, error) {
 		if req.Retained != nil {
 			switch lane {
 			case LaneReport:
-				res, err := startRetainedRun(ctx, parent, *req.Retained, req.Prompt, params, timeout, remaining, true)
+				res, err := startRetainedRun(ctx, parent, *req.Retained, req.Prompt, params, timeout, remaining, true, run)
 				out := ClassifyRunnerResultWithStop(res.Report, err, res.StopReason, role, timeout, ctx).
 					withMeta(meta.after(time.Since(attemptStarted)))
 				out.FailureClass = failedAttemptClass(parent, res.Stage, out, err)
@@ -404,7 +421,7 @@ func Run(ctx context.Context, req DispatchRequest) (DispatchResult, error) {
 				// A shared-lane role cannot mutate the tree; isolation buys
 				// nothing, so fall through to the direct runner.
 			default:
-				res, err := startRetainedRun(ctx, parent, *req.Retained, req.Prompt, params, timeout, remaining, false)
+				res, err := startRetainedRun(ctx, parent, *req.Retained, req.Prompt, params, timeout, remaining, false, run)
 				if err != nil {
 					// A retained start that fails (no root scope, refused input,
 					// provisioning) must still return the one envelope: route it
@@ -433,28 +450,17 @@ func Run(ctx context.Context, req DispatchRequest) (DispatchResult, error) {
 		}
 
 		runCtx := ctx
-		NotifySubAgentReady(runCtx)
-		// The supervisor-guard refusals this attempt's body records (yaah-938):
-		// a shared-lane child runs the same guard as a retained one, and the
-		// orchestrator reads this envelope rather than the trace.
-		var denials []jobs.SubAgentDenial
-		runCtx = jobs.WithSubAgentDenials(runCtx, &denials)
-		// The interventions this run's supervisor made (yaah-vaxv, design
-		// §4.10): the runner drains them from the session's intervention log
-		// at settle, and they ride the envelope beside the guard refusals.
-		var interventions []jobs.SubAgentIntervention
-		runCtx = jobs.WithSubAgentInterventions(runCtx, &interventions)
-		// The direct runner reports its typed stop through the same sink a
-		// retained body uses, so a shared-lane generator cut at its output token
-		// limit is not stamped completed either (yaah-tv32).
-		var stop jobs.SubAgentStop
-		runCtx = jobs.WithSubAgentStop(runCtx, &stop)
-		result, err := runner(runCtx, req.Prompt, params)
-		out := ClassifyRunnerResultWithStop(result, err, stopReasonFromStop(&stop), role, timeout, runCtx).
+		run.NotifyReady()
+		// The runner returns the run's guard refusals (yaah-938), the
+		// supervisor's interventions on it (yaah-vaxv, design §4.10), and the
+		// typed stop through the result, so a shared-lane child's envelope
+		// carries what its child attempted and why it ended (yaah-tv32).
+		subRes, err := runner(runCtx, run, req.Prompt, params)
+		out := ClassifyRunnerResultWithStop(subRes.Text, err, stopReasonFromStop(&subRes.Stop), role, timeout, runCtx).
 			withMeta(meta.after(time.Since(attemptStarted)))
 		out.FailureClass = failedAttemptClass(parent, RetainedStageNone, out, err)
-		out.Warnings = append(out.Warnings, denialWarnings(denials)...)
-		out.Warnings = append(out.Warnings, interventionWarnings(interventions)...)
+		out.Warnings = append(out.Warnings, denialWarnings(subRes.Denials)...)
+		out.Warnings = append(out.Warnings, interventionWarnings(subRes.Interventions)...)
 		if id, retained := retainReport(req.BackgroundJobs, out, req.Description); id != "" {
 			out.RetainedResultID, out.Result = id, retained
 		}

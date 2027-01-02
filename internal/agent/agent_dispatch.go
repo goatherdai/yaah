@@ -42,8 +42,12 @@ type toolDispatch struct {
 	// world is the resolved dispatch world, written by the retained runtime
 	// (or seeded as "shared" by the direct lane) through the context pointer
 	// installed in setupSubAgent.
-	world      jobs.SubAgentWorld
-	subUsage   types.Usage
+	world    jobs.SubAgentWorld
+	subUsage types.Usage
+	// subRun is the explicit run contract setupSubAgent built for this
+	// dispatch, handed to a run-scoped tool (delegate) through the registry's
+	// ExecuteWithRun seam. Nil outside a foreground sub-agent dispatch.
+	subRun     *jobs.SubAgentRun
 	startOnce  sync.Once
 	finishOnce sync.Once
 
@@ -171,7 +175,9 @@ func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 	runCtx = toolcontract.WithToolCallID(runCtx, callID)
 
 	if allowed && d.isDelegate && !d.isBackground {
-		runCtx = d.setupSubAgent(runCtx)
+		var subRun jobs.SubAgentRun
+		runCtx, subRun = d.setupSubAgent(runCtx)
+		d.subRun = &subRun
 		// The child accumulates usage on runCtx; the observer installed in
 		// setupSubAgent folds every reported delta into the loop's totals
 		// and the session's sub-agent share live, as it is reported.
@@ -368,6 +374,18 @@ func (d *toolDispatch) executeTool(ctx context.Context) (res string, err error) 
 			err = fmt.Errorf("tool panicked: %v", r)
 		}
 	}()
+	// Hand a run-scoped tool the caller's explicit run contract. A foreground
+	// delegate dispatch has the full run setupSubAgent built; every other tool
+	// carries the loop's approval bridge so a nested dispatch (a proposal
+	// continue/fork, the review panel) keeps routing ACP permission requests
+	// to the user instead of falling back to deny.
+	run := jobs.SubAgentRun{Approve: d.loop.SubAgentApprove}
+	if d.subRun != nil {
+		run = *d.subRun
+	}
+	if rs, ok := d.loop.Registry.(runScopedRegistry); ok {
+		return rs.ExecuteWithRun(ctx, d.call.Function.Name, d.call.Function.Arguments, run)
+	}
 	return d.loop.Registry.Execute(ctx, d.call.Function.Name, d.call.Function.Arguments)
 }
 
@@ -500,20 +518,24 @@ func (w *watchdogState) snapshot() (ready, fired bool, beats int, world jobs.Sub
 	return w.ready, w.fired, w.beats, w.world, w.timeout
 }
 
-// setupSubAgent wires model/usage capture, the start notifier, and the
-// stuck-child watchdog for a foreground sub-agent dispatch, returning
-// the context the child should run under.
-func (d *toolDispatch) setupSubAgent(runCtx context.Context) context.Context {
+// setupSubAgent wires model/usage capture, the start notifier, the run's
+// explicit collaborators, and the stuck-child watchdog for a foreground
+// sub-agent dispatch, returning the context the child should run under plus
+// the SubAgentRun contract the run-scoped tool (delegate) consumes.
+func (d *toolDispatch) setupSubAgent(runCtx context.Context) (context.Context, jobs.SubAgentRun) {
 	l := d.loop
 	publishStart := d.publishStartFn()
 
-	runCtx = jobs.WithSubAgentModelPtr(runCtx, &d.subAgentModel)
-	runCtx = jobs.WithSubAgentWorldPtr(runCtx, &d.world)
-	runCtx = jobs.WithSubAgentStartNotifier(runCtx, func(model string) {
-		d.startOnce.Do(func() { publishStart(model) })
-	})
-	runCtx = jobs.WithSubAgentUsage(runCtx, &d.subUsage)
-	runCtx = jobs.WithSubAgentUsageObserver(runCtx, d.loop.addSubAgentUsage)
+	run := jobs.SubAgentRun{
+		Approve:     l.SubAgentApprove,
+		ModelWriter: func(model string) { d.subAgentModel = model },
+		World:       &d.world,
+		StartNotifier: func(model string) {
+			d.startOnce.Do(func() { publishStart(model) })
+		},
+		Usage:         &d.subUsage,
+		UsageObserver: d.loop.addSubAgentUsage,
+	}
 	// This dispatch reports its own lifecycle — the sa-N start above once
 	// the model is known, the end from finishOnce — so mark the context and
 	// keep the runner-side decorator (internal/jobs/runner_events.go) from
@@ -535,22 +557,22 @@ func (d *toolDispatch) setupSubAgent(runCtx context.Context) context.Context {
 		hb := make(chan struct{}, 1)
 		ready := make(chan struct{})
 		d.watchDone = make(chan struct{})
-		runCtx = jobs.WithSubAgentHeartbeat(runCtx, hb)
+		run.Heartbeat = hb
 		// The dispatch body reports its world ready once provisioning is
 		// done; that — not arming — is when the stuck-child deadline starts
 		// counting (yaah-95ri.2).
 		var readyOnce sync.Once
-		runCtx = jobs.WithSubAgentReadyNotifier(runCtx, func() {
+		run.Ready = func() {
 			readyOnce.Do(func() {
 				d.watch.markReady(d.world)
 				close(ready)
 			})
-		})
+		}
 		watchCtx, watchCancel := context.WithCancel(runCtx)
 		runCtx = watchCtx
 		go d.armStuckChildWatchdog(watchCtx, watchCancel, ready, d.watchDone, hb, childTimeout)
 	}
-	return runCtx
+	return runCtx, run
 }
 
 // armStuckChildWatchdog supervises one child dispatch.
@@ -785,10 +807,17 @@ func (l *runState) runGateDispatch(ctx context.Context, validatorRole, gatePromp
 	if l.Config.OtelEnabled {
 		runCtx, span = observability.StartSubAgent(ctx, validatorRole, gatePrompt)
 	}
-	runCtx = gd.setupSubAgent(runCtx)
+	runCtx, gateRun := gd.setupSubAgent(runCtx)
+	gd.subRun = &gateRun
 
 	start := time.Now()
-	res, err := l.Registry.Execute(runCtx, "delegate", gateArgs)
+	var res string
+	var err error
+	if rs, ok := l.Registry.(runScopedRegistry); ok {
+		res, err = rs.ExecuteWithRun(runCtx, "delegate", gateArgs, gateRun)
+	} else {
+		res, err = l.Registry.Execute(runCtx, "delegate", gateArgs)
+	}
 
 	// Fallback start announce for runners that never notified.
 	gd.startOnce.Do(func() {

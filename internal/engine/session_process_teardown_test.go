@@ -75,16 +75,16 @@ func TestSessionCloseKeepsProcessesAliveThroughTheDrain(t *testing.T) {
 	// goroutine inside CloseAndWait before returning, so the plain write is
 	// visible after close() without further synchronisation.
 	liveDuringDrain := false
-	runner := func(ctx context.Context, prompt string, p jobs.SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, _ jobs.SubAgentRun, prompt string, p jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		<-ctx.Done()
 		select {
 		case <-info.Done():
 		default:
 			liveDuringDrain = true
 		}
-		return "", ctx.Err()
+		return jobs.SubAgentResult{Text: ""}, ctx.Err()
 	}
-	if _, err := bg.Launch(context.Background(), runner, "worker", "drain-probe", "x", jobs.SubAgentParams{Role: "worker"}, 0); err != nil {
+	if _, err := bg.Launch(context.Background(), runner, "worker", "drain-probe", "x", jobs.SubAgentParams{Role: "worker"}, 0, jobs.SubAgentWorld{}); err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
 

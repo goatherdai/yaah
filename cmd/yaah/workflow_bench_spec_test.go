@@ -94,12 +94,12 @@ var wfBenchModuleRE = regexp.MustCompile(`inventory/([a-z_]+\.py)`)
 // prompt with the four lines the bench task asks for, naming the module its
 // prompt carried. It is a test double for one dispatch, not a dispatcher —
 // which module runs when is the document's business.
-func wfBenchAuditRunner(_ context.Context, prompt string, _ jobs.SubAgentParams) (string, error) {
+func wfBenchAuditRunner(_ context.Context, _ jobs.SubAgentRun, prompt string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 	m := wfBenchModuleRE.FindStringSubmatch(prompt)
 	if m == nil {
-		return "", fmt.Errorf("bench runner received a prompt naming no inventory module: %q", prompt)
+		return jobs.SubAgentResult{}, fmt.Errorf("bench runner received a prompt naming no inventory module: %q", prompt)
 	}
-	return fmt.Sprintf("module: %s\nlines: 1\nfunctions: none\nbare_except: no", m[1]), nil
+	return jobs.SubAgentResult{Text: fmt.Sprintf("module: %s\nlines: 1\nfunctions: none\nbare_except: no", m[1])}, nil
 }
 
 // runWfExplainFromTrace runs `explain --from-trace <id> --state <db> --json

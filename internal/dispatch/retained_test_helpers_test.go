@@ -116,7 +116,7 @@ type sessionRunner struct {
 }
 
 func (f *sessionRunner) run() TaskRunner {
-	return func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+	return func(ctx context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 		f.mu.Lock()
 		idx := len(f.prompts)
 		f.prompts = append(f.prompts, prompt)
@@ -132,9 +132,9 @@ func (f *sessionRunner) run() TaskRunner {
 		}
 		if resp.waitForContext {
 			<-ctx.Done()
-			return resp.result, ctx.Err()
+			return SubAgentResult{Text: resp.result}, ctx.Err()
 		}
-		return resp.result, resp.err
+		return SubAgentResult{Text: resp.result}, resp.err
 	}
 }
 
@@ -183,7 +183,7 @@ func sessionTestConfig() config.WorkspaceConfig {
 // adapters for the typed core. Production code calls startRetainedRun and
 // Settle directly; these preserve the historical test call shape.
 func StartRetainedRun(ctx context.Context, rt RetainedRuntime, prompt string, subParams SubAgentParams, timeout time.Duration, report bool) (string, error) {
-	res, err := startRetainedRun(ctx, ctx, rt, prompt, subParams, timeout, timeout, report)
+	res, err := startRetainedRun(ctx, ctx, rt, prompt, subParams, timeout, timeout, report, SubAgentRun{})
 	return res.String(), err
 }
 

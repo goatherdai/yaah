@@ -95,12 +95,12 @@ func TestSubAgentUsageReportedLiveBeforeNextModelCall(t *testing.T) {
 	var once sync.Once
 	var mu sync.Mutex
 	var deltas []types.Usage
-	ctx := jobs.WithSubAgentUsageObserver(context.Background(), func(delta types.Usage) {
+	run := jobs.SubAgentRun{UsageObserver: func(delta types.Usage) {
 		mu.Lock()
 		deltas = append(deltas, delta)
 		mu.Unlock()
 		once.Do(func() { close(firstDelta) })
-	})
+	}}
 
 	provider := &liveUsageProvider{file: file, firstDelta: firstDelta}
 	opts := taskRunnerOpts{
@@ -112,7 +112,7 @@ func TestSubAgentUsageReportedLiveBeforeNextModelCall(t *testing.T) {
 		defaults:     config.Defaults{},
 	}
 
-	if _, err := makeTaskRunner(opts, 0)(ctx, "read the note", tools.SubAgentParams{Role: "analyst"}); err != nil {
+	if _, err := makeTaskRunner(opts, 0)(context.Background(), run, "read the note", tools.SubAgentParams{Role: "analyst"}); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if provider.timedOutBeforeSecondCall() {

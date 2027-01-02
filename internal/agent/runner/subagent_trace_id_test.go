@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -91,7 +92,7 @@ func TestTaskRunner_ParallelDispatchesGetDistinctScopes(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			_, errs[i] = runner(context.Background(), "survey the tree", tools.SubAgentParams{Role: "analyst"})
+			_, errs[i] = runner(context.Background(), jobs.SubAgentRun{}, "survey the tree", tools.SubAgentParams{Role: "analyst"})
 		}(i)
 	}
 	wg.Wait()

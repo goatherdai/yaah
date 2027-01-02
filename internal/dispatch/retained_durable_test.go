@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/recovery"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -23,10 +22,9 @@ func TestRetained_RehydrateScopesBySession(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
 	seed := []types.Message{types.UserMsg("go")}
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			jobs.CaptureSubAgentTranscript(ctx, seed)
-			return "done", nil
+			return SubAgentResult{Text: "done", Transcript: seed}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -63,16 +61,15 @@ func TestRetained_WorktreeProposalSurvivesRestart(t *testing.T) {
 	var gotSeed []types.Message
 
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			calls++
 			if calls == 1 {
 				writeTestFile(t, params.Workdir, "work.txt", "work\n")
-				jobs.CaptureSubAgentTranscript(ctx, transcript)
-				return "done", nil
+				return SubAgentResult{Text: "done", Transcript: transcript}, nil
 			}
 			gotSeed = params.SeedMessages
 			writeTestFile(t, params.Workdir, "more.txt", "more\n")
-			return "continued", nil
+			return SubAgentResult{Text: "continued"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -136,7 +133,7 @@ func TestRetained_WorktreeProposalSurvivesRestart(t *testing.T) {
 		SessionID:    "sess-durable",
 		Proposals:    reg,
 	}
-	res2, err := ContinueRetainedRun(context.Background(), newRT, env.ProposalID, 2, "", false)
+	res2, err := ContinueRetainedRun(context.Background(), newRT, env.ProposalID, 2, "", false, SubAgentRun{})
 	if err != nil {
 		t.Fatalf("continue after restart: %v", err)
 	}
@@ -160,11 +157,10 @@ func TestRetained_WorktreeProposalCitesPlanDigest(t *testing.T) {
 	transcript := []types.Message{types.UserMsg("do the work")}
 	var calls int
 
-	runner := func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+	runner := func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 		calls++
 		writeTestFile(t, params.Workdir, "work.txt", "work\n")
-		jobs.CaptureSubAgentTranscript(ctx, transcript)
-		return "done", nil
+		return SubAgentResult{Text: "done", Transcript: transcript}, nil
 	}
 	rt := RetainedRuntime{
 		Runner:       runner,
@@ -212,7 +208,7 @@ func TestRetained_WorktreeProposalCitesPlanDigest(t *testing.T) {
 	}
 
 	// A continuation is a world of its own: it seals its own citation.
-	contRes, err := ContinueRetainedRun(context.Background(), rt, env.ProposalID, 2, "", false)
+	contRes, err := ContinueRetainedRun(context.Background(), rt, env.ProposalID, 2, "", false, SubAgentRun{})
 	if err != nil {
 		t.Fatalf("continue: %v", err)
 	}

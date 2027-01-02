@@ -25,19 +25,23 @@ func TestRetained_ThreadingSeedsWorkspaceFromProposal(t *testing.T) {
 	var secondSeed []types.Message
 
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			calls++
 			if calls == 1 {
 				firstWorkdir = params.Workdir
 				writeTestFile(t, params.Workdir, "one.txt", "first\n")
-				jobs.CaptureSubAgentTranscript(ctx, []types.Message{types.UserMsg("first")})
-				return "first", nil
+				return SubAgentResult{
+					Text:       "first",
+					Transcript: []types.Message{types.UserMsg("first")},
+				}, nil
 			}
 			secondWorkdir = params.Workdir
 			secondSeed = params.SeedMessages
 			writeTestFile(t, params.Workdir, "two.txt", "second\n")
-			jobs.CaptureSubAgentTranscript(ctx, []types.Message{types.UserMsg("second")})
-			return "second", nil
+			return SubAgentResult{
+				Text:       "second",
+				Transcript: []types.Message{types.UserMsg("second")},
+			}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -89,10 +93,10 @@ func TestRetained_ThreadingSeedsWorkspaceFromProposal(t *testing.T) {
 func TestRetained_ThreadingConversationNeedsTranscript(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
 			// Deliberately capture no transcript.
-			return "done", nil
+			return SubAgentResult{Text: "done"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -127,14 +131,13 @@ func TestRetained_ThreadingConversationIsSameRoleOnly(t *testing.T) {
 	var gotSeed []types.Message
 
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			calls++
 			if calls == 1 {
-				jobs.CaptureSubAgentTranscript(ctx, transcript)
-				return "first", nil
+				return SubAgentResult{Text: "first", Transcript: transcript}, nil
 			}
 			gotSeed = params.SeedMessages
-			return "second", nil
+			return SubAgentResult{Text: "second"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,

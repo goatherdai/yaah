@@ -90,7 +90,7 @@ func recordConfinementDegradedFact(ctx context.Context, scope *goatherd.Scope, c
 }
 
 // report lowers this record to the form a caller outside the runner reads
-// through the context sink (jobs.CaptureSubAgentConfinement). It carries the
+// through the run result's Confinement field. It carries the
 // post-run truth, not the pre-run resolution: a jail that resolved and was then
 // lost at exec time is reported as the unconfined run it became, so a proposal
 // sealed afterwards cannot cite a containment the body never had. A nil record

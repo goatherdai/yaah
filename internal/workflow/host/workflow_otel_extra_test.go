@@ -69,7 +69,9 @@ func TestWorkflowResumeEmitsSpan(t *testing.T) {
       value: done
 `)
 	store := newKilledStore(1)
-	runner := func(context.Context, string, jobs.SubAgentParams) (string, error) { return "", nil }
+	runner := func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+		return jobs.SubAgentResult{}, nil
+	}
 	_, err := Execute(context.Background(), Options{
 		Graph:        g,
 		RunID:        "otel-resume",

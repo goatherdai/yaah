@@ -119,12 +119,12 @@ func worktreeSelectableFixture(t *testing.T, duringRun func(repo string)) (*Prop
 	t.Helper()
 	fx, repo, rootID := newSessionFixtures(t)
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
 			if duringRun != nil {
 				duringRun(repo)
 			}
-			return "done", nil
+			return SubAgentResult{Text: "done"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -280,7 +280,9 @@ func TestContinueRetainedRunRefusesOutOfRangeExtraTurns(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
 	reg := NewProposalRegistry()
 	rt := RetainedRuntime{
-		Runner:       func(ctx context.Context, prompt string, params SubAgentParams) (string, error) { return "", nil },
+		Runner: func(ctx context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
+			return SubAgentResult{Text: ""}, nil
+		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
 		RootScopeID:  rootID,
@@ -291,12 +293,12 @@ func TestContinueRetainedRunRefusesOutOfRangeExtraTurns(t *testing.T) {
 	// run before anything touches it, so a bare handle is enough to reach them.
 	reg.add(&retainedProposal{id: "proposal:turns-sealed", parentID: rootID, repoPath: repo, output: &goatherd.RetainedOutput{}})
 
-	if _, err := ContinueRetainedRun(context.Background(), rt, "proposal:turns-sealed", maxContinueTurns+1, "", false); err == nil {
+	if _, err := ContinueRetainedRun(context.Background(), rt, "proposal:turns-sealed", maxContinueTurns+1, "", false, SubAgentRun{}); err == nil {
 		t.Error("extra_turns above the cap must be refused, not clamped")
 	} else if !strings.Contains(err.Error(), "refused, not clamped") || !strings.Contains(err.Error(), "50") {
 		t.Errorf("error = %v, want the out-of-range refusal naming the cap", err)
 	}
-	if _, err := ContinueRetainedRun(context.Background(), rt, "proposal:turns-sealed", 0, "", false); err == nil {
+	if _, err := ContinueRetainedRun(context.Background(), rt, "proposal:turns-sealed", 0, "", false, SubAgentRun{}); err == nil {
 		t.Error("extra_turns of 0 must still be refused")
 	} else if !strings.Contains(err.Error(), "must be positive") {
 		t.Errorf("error = %v, want the positivity refusal", err)

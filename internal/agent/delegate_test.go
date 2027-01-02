@@ -19,12 +19,12 @@ import (
 // sleepingRunner blocks until ctx is done or the given duration elapses,
 // returning a partial string alongside the ctx error on cancellation.
 func sleepingRunner(d time.Duration) tools.TaskRunner {
-	return func(ctx context.Context, prompt string, params tools.SubAgentParams) (string, error) {
+	return func(ctx context.Context, run tools.SubAgentRun, prompt string, params tools.SubAgentParams) (tools.SubAgentResult, error) {
 		select {
 		case <-time.After(d):
-			return "completed", nil
+			return tools.SubAgentResult{Text: "completed"}, nil
 		case <-ctx.Done():
-			return "partial output", ctx.Err()
+			return tools.SubAgentResult{Text: "partial output"}, ctx.Err()
 		}
 	}
 }
@@ -95,19 +95,19 @@ func TestDelegateToolPerCallTimeoutOverridesDefault(t *testing.T) {
 
 func TestDelegateToolTimeoutClampedToMax(t *testing.T) {
 	// A wildly large per-call timeout is capped at maxDispatchTimeoutSeconds (1800s).
-	tool := &tools.DelegateTool{Runner: func(ctx context.Context, prompt string, _ tools.SubAgentParams) (string, error) {
-		return "ok", nil
+	tool := &tools.DelegateTool{Runner: func(ctx context.Context, run tools.SubAgentRun, prompt string, _ tools.SubAgentParams) (tools.SubAgentResult, error) {
+		return tools.SubAgentResult{Text: "ok"}, nil
 	}}
 	// Use a runner that records the ctx deadline via a blocking runner
 	// is overkill; instead verify clamping by inspecting the structured
 	// result when the deadline fires. Simpler: assert the runner sees a
 	// deadline ~1800s out by having it return the deadline duration.
 	seen := make(chan time.Duration, 1)
-	tool.Runner = func(ctx context.Context, prompt string, _ tools.SubAgentParams) (string, error) {
+	tool.Runner = func(ctx context.Context, run tools.SubAgentRun, prompt string, _ tools.SubAgentParams) (tools.SubAgentResult, error) {
 		if dl, ok := ctx.Deadline(); ok {
 			seen <- time.Until(dl)
 		}
-		return "ok", nil
+		return tools.SubAgentResult{Text: "ok"}, nil
 	}
 	tool.Execute(context.Background(), `{"description":"x","prompt":"y","role":"tester","timeout_seconds":999999999}`)
 	select {
@@ -124,8 +124,8 @@ func TestDelegateToolRoleAwareDefaultTimeout(t *testing.T) {
 	// ResolveTimeout receives params.Role, so role-aware defaults apply.
 	var seenRole string
 	tool := &tools.DelegateTool{
-		Runner: func(ctx context.Context, prompt string, _ tools.SubAgentParams) (string, error) {
-			return "ok", nil
+		Runner: func(ctx context.Context, run tools.SubAgentRun, prompt string, _ tools.SubAgentParams) (tools.SubAgentResult, error) {
+			return tools.SubAgentResult{Text: "ok"}, nil
 		},
 		ResolveTimeout: func(p tools.SubAgentParams) time.Duration {
 			seenRole = p.Role
@@ -139,9 +139,9 @@ func TestDelegateToolRoleAwareDefaultTimeout(t *testing.T) {
 }
 
 func TestDelegateToolCancellationReturnsStructuredResult(t *testing.T) {
-	runner := func(ctx context.Context, prompt string, params tools.SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, run tools.SubAgentRun, prompt string, params tools.SubAgentParams) (tools.SubAgentResult, error) {
 		<-ctx.Done()
-		return "partial", ctx.Err()
+		return tools.SubAgentResult{Text: "partial"}, ctx.Err()
 	}
 	tool := &tools.DelegateTool{Runner: runner}
 
@@ -178,9 +178,9 @@ func TestDelegateToolCancellationReturnsStructuredResult(t *testing.T) {
 
 func TestDelegateToolPassesParamsToRunner(t *testing.T) {
 	var captured tools.SubAgentParams
-	runner := func(ctx context.Context, prompt string, params tools.SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, run tools.SubAgentRun, prompt string, params tools.SubAgentParams) (tools.SubAgentResult, error) {
 		captured = params
-		return "ok", nil
+		return tools.SubAgentResult{Text: "ok"}, nil
 	}
 	tool := &tools.DelegateTool{Runner: runner}
 	_, err := tool.Execute(context.Background(), `{"description":"x","prompt":"y","role":"reviewer","timeout_seconds":42,"max_iterations":7}`)
@@ -219,7 +219,7 @@ func TestDelegateToolNoRunnerConfigured(t *testing.T) {
 // runTrackingRunner returns a TaskRunner that records the high-water
 // mark of concurrent executions and blocks for the given duration.
 func runTrackingRunner(d time.Duration, concurrent, maxSeen *atomic.Int32) tools.TaskRunner {
-	return func(ctx context.Context, prompt string, params tools.SubAgentParams) (string, error) {
+	return func(ctx context.Context, run tools.SubAgentRun, prompt string, params tools.SubAgentParams) (tools.SubAgentResult, error) {
 		cur := concurrent.Add(1)
 		for {
 			old := maxSeen.Load()
@@ -230,9 +230,9 @@ func runTrackingRunner(d time.Duration, concurrent, maxSeen *atomic.Int32) tools
 		defer concurrent.Add(-1)
 		select {
 		case <-time.After(d):
-			return "ok", nil
+			return tools.SubAgentResult{Text: "ok"}, nil
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return tools.SubAgentResult{}, ctx.Err()
 		}
 	}
 }
@@ -319,10 +319,10 @@ func TestLoop_subAgentInterruptPropagation(t *testing.T) {
 	started := make(chan struct{})
 	once := sync.Once{}
 
-	runner := func(ctx context.Context, prompt string, params tools.SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, run tools.SubAgentRun, prompt string, params tools.SubAgentParams) (tools.SubAgentResult, error) {
 		once.Do(func() { close(started) })
 		<-ctx.Done()
-		return "interrupted", ctx.Err()
+		return tools.SubAgentResult{Text: "interrupted"}, ctx.Err()
 	}
 
 	fp := &fakeProvider{
@@ -379,9 +379,9 @@ func taskCallsN(n int) []types.ToolCall {
 func TestLoop_subAgentStuckChildTimeout(t *testing.T) {
 	// A hung sub-agent that blocks forever without sending heartbeats
 	// should be killed by the watchdog after StuckChildTimeout.
-	hangingRunner := func(ctx context.Context, prompt string, params tools.SubAgentParams) (string, error) {
+	hangingRunner := func(ctx context.Context, run tools.SubAgentRun, prompt string, params tools.SubAgentParams) (tools.SubAgentResult, error) {
 		<-ctx.Done()
-		return "partial", ctx.Err()
+		return tools.SubAgentResult{Text: "partial"}, ctx.Err()
 	}
 
 	fp := &fakeProvider{
@@ -433,13 +433,13 @@ func TestLoop_stuckChildPreservesPartial(t *testing.T) {
 	// A watchdog kill must not discard the partial result the task tool
 	// captured: the structured {"error":"cancelled","partial":...} payload
 	// must reach the model alongside the stuck classification (yaah-1ep).
-	hangingRunner := func(ctx context.Context, prompt string, params tools.SubAgentParams) (string, error) {
+	hangingRunner := func(ctx context.Context, run tools.SubAgentRun, prompt string, params tools.SubAgentParams) (tools.SubAgentResult, error) {
 		// One heartbeat first: the child is beating, so going silent now is
 		// a mid-run stall (ErrStuckChild), not a dispatch that never started
 		// (ErrDispatchStartup, yaah-95ri.3).
-		tools.SendHeartbeat(ctx)
+		run.Beat()
 		<-ctx.Done()
-		return "half-finished review notes", ctx.Err()
+		return tools.SubAgentResult{Text: "half-finished review notes"}, ctx.Err()
 	}
 
 	fp := &fakeProvider{
@@ -495,18 +495,18 @@ func TestLoop_stuckChildPreservesPartial(t *testing.T) {
 func TestLoop_subAgentHeartbeatKeepsAlive(t *testing.T) {
 	// A sub-agent that emits heartbeats periodically should NOT be
 	// killed by the watchdog, even if it runs longer than the timeout.
-	beatingRunner := func(ctx context.Context, prompt string, params tools.SubAgentParams) (string, error) {
+	beatingRunner := func(ctx context.Context, run tools.SubAgentRun, prompt string, params tools.SubAgentParams) (tools.SubAgentResult, error) {
 		ticker := time.NewTicker(30 * time.Millisecond)
 		defer ticker.Stop()
 		for i := 0; i < 5; i++ {
 			select {
 			case <-ticker.C:
-				tools.SendHeartbeat(ctx)
+				run.Beat()
 			case <-ctx.Done():
-				return "", ctx.Err()
+				return tools.SubAgentResult{}, ctx.Err()
 			}
 		}
-		return "completed normally", nil
+		return tools.SubAgentResult{Text: "completed normally"}, nil
 	}
 
 	fp := &fakeProvider{
@@ -550,9 +550,9 @@ func TestLoop_subAgentHeartbeatKeepsAlive(t *testing.T) {
 func TestLoop_subAgentStuckChildDisabled(t *testing.T) {
 	// StuckChildTimeout == 0 should disable the watchdog entirely.
 	// A blocking sub-agent is only bounded by normal context cancellation.
-	hangingRunner := func(ctx context.Context, prompt string, params tools.SubAgentParams) (string, error) {
+	hangingRunner := func(ctx context.Context, run tools.SubAgentRun, prompt string, params tools.SubAgentParams) (tools.SubAgentResult, error) {
 		<-ctx.Done()
-		return "partial", ctx.Err()
+		return tools.SubAgentResult{Text: "partial"}, ctx.Err()
 	}
 
 	fp := &fakeProvider{
@@ -620,14 +620,14 @@ func TestLoop_backgroundSubAgentSurvivesDispatchingTurn(t *testing.T) {
 	// the loop's runMiddleware returns (the provider emits only two
 	// turns: one tool-call, one final answer). The test verifies the job
 	// is NOT cancelled by the call context going away.
-	runner := func(ctx context.Context, prompt string, params tools.SubAgentParams) (string, error) {
-		tools.WriteSubAgentModel(ctx, "bg-test")
-		tools.AddSubAgentUsage(ctx, types.Usage{TotalTokens: 7})
+	runner := func(ctx context.Context, run tools.SubAgentRun, prompt string, params tools.SubAgentParams) (tools.SubAgentResult, error) {
+		run.ReportModel("bg-test")
+		run.AddUsage(types.Usage{TotalTokens: 7})
 		select {
 		case <-time.After(80 * time.Millisecond):
-			return "bg-ok: " + prompt, nil
+			return tools.SubAgentResult{Text: "bg-ok: " + prompt}, nil
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return tools.SubAgentResult{}, ctx.Err()
 		}
 	}
 
@@ -761,9 +761,9 @@ func TestLoop_foregroundSubAgentUsageFolded(t *testing.T) {
 		},
 	}
 
-	runner := func(ctx context.Context, prompt string, params tools.SubAgentParams) (string, error) {
-		tools.AddSubAgentUsage(ctx, types.Usage{PromptTokens: 5, CompletionTokens: 6, TotalTokens: 11})
-		return "ok", nil
+	runner := func(ctx context.Context, run tools.SubAgentRun, prompt string, params tools.SubAgentParams) (tools.SubAgentResult, error) {
+		run.AddUsage(types.Usage{PromptTokens: 5, CompletionTokens: 6, TotalTokens: 11})
+		return tools.SubAgentResult{Text: "ok"}, nil
 	}
 
 	reg := tools.NewEmptyRegistry()
@@ -822,15 +822,15 @@ func TestLoop_foregroundSubAgentUsageFoldedLive(t *testing.T) {
 		},
 	}
 
-	runner := func(ctx context.Context, prompt string, params tools.SubAgentParams) (string, error) {
-		tools.AddSubAgentUsage(ctx, types.Usage{PromptTokens: 5, CompletionTokens: 6, TotalTokens: 11})
+	runner := func(ctx context.Context, run tools.SubAgentRun, prompt string, params tools.SubAgentParams) (tools.SubAgentResult, error) {
+		run.AddUsage(types.Usage{PromptTokens: 5, CompletionTokens: 6, TotalTokens: 11})
 		if got := loop.RunningUsage(); got.PromptTokens != 5 || got.CompletionTokens != 6 || got.TotalTokens != 11 {
 			t.Errorf("running usage before runner returned = %+v, want prompt=5 completion=6 total=11", got)
 		}
 		if !subUsageFired.Load() {
 			t.Error("OnSubUsage had not fired before the runner returned")
 		}
-		return "ok", nil
+		return tools.SubAgentResult{Text: "ok"}, nil
 	}
 
 	reg := tools.NewEmptyRegistry()

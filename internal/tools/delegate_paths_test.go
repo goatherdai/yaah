@@ -255,9 +255,9 @@ func TestExecute_RewritesWorkspacePathsInForwardedPrompt(t *testing.T) {
 	tt := &DelegateTool{
 		RoleNames:     []string{"developer"},
 		WorkspaceRoot: root,
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, run SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			got = prompt
-			return "ok", nil
+			return SubAgentResult{Text: "ok"}, nil
 		},
 	}
 	// Marshal the arguments instead of interpolating the path into a JSON
@@ -282,9 +282,9 @@ func TestExecute_RewritesWorkspacePathsInForwardedPrompt(t *testing.T) {
 		got = ""
 		bare := &DelegateTool{
 			RoleNames: []string{"developer"},
-			Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+			Runner: func(ctx context.Context, run SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 				got = prompt
-				return "ok", nil
+				return SubAgentResult{Text: "ok"}, nil
 			},
 		}
 		if _, err := bare.Execute(context.Background(), string(args)); err != nil {
@@ -307,9 +307,9 @@ func TestExecute_PromptCapAppliesBeforeTheRewrite(t *testing.T) {
 	tt := &DelegateTool{
 		RoleNames:     []string{"developer"},
 		WorkspaceRoot: testWorkspaceRoot,
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, run SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			t.Fatalf("the runner must not be reached for an over-cap prompt")
-			return "", nil
+			return SubAgentResult{}, nil
 		},
 	}
 	// Each token is just over 50 bytes as sent and 40 once rewritten, so the

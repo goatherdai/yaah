@@ -25,6 +25,7 @@ func sessionContainerFallback(
 	budget time.Duration,
 	requested subagent.WorldKind,
 	reason string,
+	run jobs.SubAgentRun,
 ) (retainedRunResult, error) {
 	if requested == "" {
 		requested = subagent.WorldAuto
@@ -45,7 +46,7 @@ func sessionContainerFallback(
 	})
 	// The body runs in the session container, not in the worktree the
 	// step-down may have named, so the dispatch event carries shared.
-	recordDispatchWorld(ctx, subagent.WorldResolution{
+	recordDispatchWorld(run, subagent.WorldResolution{
 		Requested: requested,
 		Resolved:  subagent.WorldShared,
 		Degraded:  true,
@@ -66,22 +67,14 @@ func sessionContainerFallback(
 	// The world this dispatch runs in is the session container itself, and
 	// it already exists: the child starts here, so the stuck-child deadline
 	// may start counting (yaah-95ri.2).
-	NotifySubAgentReady(runCtx)
-	// The fallback still runs the same guarded child; its refusals must reach
-	// the envelope like any other lane's (yaah-938), and so must the
-	// supervisor's interventions on it (yaah-vaxv).
-	var denials []jobs.SubAgentDenial
-	runCtx = jobs.WithSubAgentDenials(runCtx, &denials)
-	var interventions []jobs.SubAgentIntervention
-	runCtx = jobs.WithSubAgentInterventions(runCtx, &interventions)
-	// The runner reports its typed stop through the same sink the retained body
-	// and the direct shared runner install, so a report the provider cut at its
-	// output token limit — or one that ended on a turn/iteration budget — is
-	// classified as a fragment here too instead of being stamped completed on the
-	// one report path that had no body sink of its own (yaah-tv32).
-	var stop jobs.SubAgentStop
-	runCtx = jobs.WithSubAgentStop(runCtx, &stop)
-	result, err := rt.Runner(runCtx, prompt, subParams)
+	run.NotifyReady()
+	// The fallback still runs the same guarded child; its refusals and the
+	// supervisor's interventions on it ride the returned result (yaah-938,
+	// yaah-vaxv), and the runner's typed stop rides the same result so a
+	// report the provider cut at its output token limit — or one that ended
+	// on a turn/iteration budget — is classified as a fragment here too
+	// (yaah-tv32).
+	subRes, err := rt.Runner(runCtx, run, prompt, subParams)
 	runErr := runCtx.Err()
 	// The stop reason is read the way the retained body reads it: the runner's
 	// typed stop wins over the error's shape (a budget end can surface as a nil
@@ -89,12 +82,12 @@ func sessionContainerFallback(
 	// actually fired. Both return paths below carry it — the dispatch boundary
 	// classifies a successful run from this string alone, and the error's shape
 	// still decides an error's class (yaah-tv32).
-	stopReason := retainedStopReason(&stop, err, classifyRetainedBodyFailure(err, budget, runErr, ctx.Err(), budgetGoverns))
-	warnings := append(denialWarnings(denials), interventionWarnings(interventions)...)
+	stopReason := retainedStopReason(&subRes.Stop, err, classifyRetainedBodyFailure(err, budget, runErr, ctx.Err(), budgetGoverns))
+	warnings := append(denialWarnings(subRes.Denials), interventionWarnings(subRes.Interventions)...)
 	if err != nil {
 		return fallback(retainedRunResult{Warnings: warnings, StopReason: stopReason}), err
 	}
-	return fallback(retainedRunResult{Report: retainedNote(result, "dispatch world degraded: "+reason), Warnings: warnings, StopReason: stopReason}), nil
+	return fallback(retainedRunResult{Report: retainedNote(subRes.Text, "dispatch world degraded: "+reason), Warnings: warnings, StopReason: stopReason}), nil
 }
 
 // resolveDispatchWorld applies the dispatch-world ladder
@@ -151,12 +144,12 @@ func resolveDispatchWorld(rt RetainedRuntime, role string, report bool) (subagen
 	return res, nil
 }
 
-// recordDispatchWorld publishes the resolved world to the run context so the
-// start/end notifier reports the same world the dispatch actually got. The
-// write happens before the child body starts and before the runner fires the
-// start notifier, so a live view never sees an unresolved dispatch.
-func recordDispatchWorld(ctx context.Context, res subagent.WorldResolution) {
-	WriteSubAgentWorld(ctx, SubAgentWorld{
+// recordDispatchWorld publishes the resolved world to the run report channel
+// so the start/end notifier reports the same world the dispatch actually got.
+// The write happens before the child body starts and before the runner fires
+// the start notifier, so a live view never sees an unresolved dispatch.
+func recordDispatchWorld(run jobs.SubAgentRun, res subagent.WorldResolution) {
+	run.ReportWorld(SubAgentWorld{
 		Resolved: string(res.Resolved),
 		Degraded: res.Degraded,
 		Reason:   res.Reason,

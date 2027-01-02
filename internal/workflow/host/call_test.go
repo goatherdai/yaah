@@ -59,15 +59,15 @@ type promptRunner struct {
 	results []string
 }
 
-func (r *promptRunner) run(_ context.Context, prompt string, _ jobs.SubAgentParams) (string, error) {
+func (r *promptRunner) run(_ context.Context, _ jobs.SubAgentRun, prompt string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	i := len(r.prompts)
 	r.prompts = append(r.prompts, prompt)
 	if i < len(r.results) {
-		return r.results[i], nil
+		return jobs.SubAgentResult{Text: r.results[i]}, nil
 	}
-	return "the report", nil
+	return jobs.SubAgentResult{Text: "the report"}, nil
 }
 
 // promptAt is one recorded prompt under the same lock the runner writes

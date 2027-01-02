@@ -26,20 +26,21 @@ func TestRetained_ContinueSeedsFromSealedProposal(t *testing.T) {
 	var sawTurns int
 
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			calls++
 			if calls == 1 {
 				firstWorkdir = params.Workdir
 				writeTestFile(t, params.Workdir, "one.txt", "first\n")
-				jobs.CaptureSubAgentTranscript(ctx, first)
-				return "first result", nil
+				return SubAgentResult{Text: "first result", Transcript: first}, nil
 			}
 			secondWorkdir = params.Workdir
 			sawSeed = params.SeedMessages
 			sawTurns = params.MaxToolTurns
 			writeTestFile(t, params.Workdir, "two.txt", "second\n")
-			jobs.CaptureSubAgentTranscript(ctx, append(append([]types.Message{}, first...), types.UserMsg("continue")))
-			return "second result", nil
+			return SubAgentResult{
+				Text:       "second result",
+				Transcript: append(append([]types.Message{}, first...), types.UserMsg("continue")),
+			}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -57,7 +58,7 @@ func TestRetained_ContinueSeedsFromSealedProposal(t *testing.T) {
 		t.Fatalf("original status = %q, want proposal (%s)", orig.Status, orig.Error)
 	}
 
-	res2, err := ContinueRetainedRun(context.Background(), rt, orig.ProposalID, 3, "", true)
+	res2, err := ContinueRetainedRun(context.Background(), rt, orig.ProposalID, 3, "", true, SubAgentRun{})
 	if err != nil {
 		t.Fatalf("ContinueRetainedRun: %v", err)
 	}
@@ -99,10 +100,9 @@ func TestRetained_ForkLeavesOriginalOpen(t *testing.T) {
 	seed := []types.Message{types.UserMsg("do the work")}
 
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			jobs.CaptureSubAgentTranscript(ctx, seed)
-			return "done", nil
+			return SubAgentResult{Text: "done", Transcript: seed}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -117,7 +117,7 @@ func TestRetained_ForkLeavesOriginalOpen(t *testing.T) {
 	}
 	orig := decodeProposalEnvelope(t, res)
 
-	res2, err := ContinueRetainedRun(context.Background(), rt, orig.ProposalID, 2, "", false)
+	res2, err := ContinueRetainedRun(context.Background(), rt, orig.ProposalID, 2, "", false, SubAgentRun{})
 	if err != nil {
 		t.Fatalf("fork: %v", err)
 	}
@@ -141,10 +141,9 @@ func TestProposalTool_ContinueAction(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
 	seed := []types.Message{types.UserMsg("go")}
 	rt := &RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			jobs.CaptureSubAgentTranscript(ctx, seed)
-			return "done", nil
+			return SubAgentResult{Text: "done", Transcript: seed}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -182,10 +181,10 @@ func TestProposalTool_ContinueAction(t *testing.T) {
 func TestRetained_ContinueRefusesWithoutConversation(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
 			// Deliberately capture no transcript.
-			return "done", nil
+			return SubAgentResult{Text: "done"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -200,7 +199,7 @@ func TestRetained_ContinueRefusesWithoutConversation(t *testing.T) {
 	}
 	orig := decodeProposalEnvelope(t, res)
 
-	_, err = ContinueRetainedRun(context.Background(), rt, orig.ProposalID, 2, "", true)
+	_, err = ContinueRetainedRun(context.Background(), rt, orig.ProposalID, 2, "", true, SubAgentRun{})
 	if err == nil || !strings.Contains(err.Error(), "no captured conversation") {
 		t.Fatalf("err = %v, want the no-conversation guard", err)
 	}
@@ -216,11 +215,13 @@ func TestRetained_StopReasonAndNotes(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
 	seed := []types.Message{types.UserMsg("go")}
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			jobs.CaptureSubAgentTranscript(ctx, seed)
-			jobs.CaptureSubAgentStop(ctx, jobs.SubAgentStop{TurnBudgetExhausted: true})
-			return "done", nil
+			return SubAgentResult{
+				Text:       "done",
+				Transcript: seed,
+				Stop:       jobs.SubAgentStop{TurnBudgetExhausted: true},
+			}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -239,7 +240,7 @@ func TestRetained_StopReasonAndNotes(t *testing.T) {
 	}
 
 	// Fork: preserves the parent, notes read "fork of".
-	resFork, err := ContinueRetainedRun(context.Background(), rt, env.ProposalID, 2, "", false)
+	resFork, err := ContinueRetainedRun(context.Background(), rt, env.ProposalID, 2, "", false, SubAgentRun{})
 	if err != nil {
 		t.Fatalf("fork: %v", err)
 	}
@@ -257,7 +258,7 @@ func TestRetained_StopReasonAndNotes(t *testing.T) {
 	}
 
 	// Continue: consumes the parent, notes read "continued from".
-	resCont, err := ContinueRetainedRun(context.Background(), rt, fork.ProposalID, 2, "", true)
+	resCont, err := ContinueRetainedRun(context.Background(), rt, fork.ProposalID, 2, "", true, SubAgentRun{})
 	if err != nil {
 		t.Fatalf("continue: %v", err)
 	}
@@ -309,14 +310,13 @@ func TestRetained_ContinuationPromptCarriesWorkspaceRoot(t *testing.T) {
 	var calls int
 	var seenPrompt, seenWorkdir string
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			calls++
 			if calls > 1 {
 				seenPrompt, seenWorkdir = prompt, params.Workdir
 			}
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			jobs.CaptureSubAgentTranscript(ctx, seed)
-			return "done", nil
+			return SubAgentResult{Text: "done", Transcript: seed}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -330,7 +330,7 @@ func TestRetained_ContinuationPromptCarriesWorkspaceRoot(t *testing.T) {
 		t.Fatalf("dispatch: %v", err)
 	}
 	env := decodeProposalEnvelope(t, res)
-	if _, err := ContinueRetainedRun(context.Background(), rt, env.ProposalID, 2, "", false); err != nil {
+	if _, err := ContinueRetainedRun(context.Background(), rt, env.ProposalID, 2, "", false, SubAgentRun{}); err != nil {
 		t.Fatalf("continue: %v", err)
 	}
 	if seenWorkdir == "" || !strings.Contains(seenPrompt, seenWorkdir) {
@@ -345,10 +345,9 @@ func TestProposalEnvelope_NextAdvertisesContinuation(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
 	seed := []types.Message{types.UserMsg("do it")}
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			jobs.CaptureSubAgentTranscript(ctx, seed)
-			return "done", nil
+			return SubAgentResult{Text: "done", Transcript: seed}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,

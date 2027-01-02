@@ -8,7 +8,6 @@ import (
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
-	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -19,13 +18,14 @@ import (
 // display spend while the dispatch is still running instead of waiting for
 // the run to finish.
 type subAgentUsageReporter struct {
-	ctx      context.Context
+	usage    *types.Usage
+	observer func(types.Usage)
 	mu       sync.Mutex
 	reported types.Usage
 }
 
-func newSubAgentUsageReporter(ctx context.Context) *subAgentUsageReporter {
-	return &subAgentUsageReporter{ctx: ctx}
+func newSubAgentUsageReporter(usage *types.Usage, observer func(types.Usage)) *subAgentUsageReporter {
+	return &subAgentUsageReporter{usage: usage, observer: observer}
 }
 
 // observe reports the delta between running and the last snapshot it saw.
@@ -47,7 +47,12 @@ func (r *subAgentUsageReporter) report(snapshot types.Usage) {
 	if !reportableUsageDelta(delta) {
 		return
 	}
-	tools.AddSubAgentUsage(r.ctx, delta)
+	if r.usage != nil {
+		r.usage.Accumulate(delta)
+	}
+	if r.observer != nil {
+		r.observer(delta)
+	}
 }
 
 // reportableUsageDelta reports whether delta carries any token worth

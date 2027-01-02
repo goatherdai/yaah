@@ -1,10 +1,12 @@
 package agent
 
 import (
+	"context"
 	"strings"
 	"time"
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/permissions"
 	"github.com/goatherdai/yaah/internal/providerhealth"
 	"github.com/goatherdai/yaah/internal/supervision"
@@ -168,6 +170,15 @@ type SubAgentConfig struct {
 	// OnUsage, when non-nil, is installed as the loop's per-call usage
 	// observer at assembly (the runner's live sub-agent usage reporter).
 	OnUsage func(types.Usage)
+
+	// Heartbeat, when non-nil, is installed as the loop's per-iteration
+	// heartbeat hook at assembly (the dispatch's stuck-child watchdog beat).
+	Heartbeat func(ctx context.Context)
+
+	// Approve, when non-nil, is the caller's approval bridge for permission
+	// requests a sub-agent raised with its caller. Installed on the loop at
+	// assembly so a nested dispatch inherits it; nil is the deny posture.
+	Approve jobs.SubAgentApproveFn
 }
 
 // subAgentView is a sub-agent loop's view: NoopView's swallow-everything
@@ -262,6 +273,8 @@ func withSubAgentAssembly(model, systemPrompt string, cfg SubAgentConfig, view V
 		if cfg.OnUsage != nil {
 			l.OnUsage = cfg.OnUsage
 		}
+		l.Heartbeat = cfg.Heartbeat
+		l.SubAgentApprove = cfg.Approve
 	}
 }
 

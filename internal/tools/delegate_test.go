@@ -20,9 +20,9 @@ func TestExecute_RoleValidation(t *testing.T) {
 	var gotRole string
 	tt := &DelegateTool{
 		RoleNames: []string{"analyst", "developer"},
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, run SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			gotRole = params.Role
-			return "ok", nil
+			return SubAgentResult{Text: "ok"}, nil
 		},
 	}
 
@@ -60,9 +60,9 @@ func TestExecute_RoleResolverLayersOverCached(t *testing.T) {
 		RoleNames:        []string{"a", "b"},
 		RoleResolver:     func() []string { return []string{"b", "c", "goat-jokes"} },
 		RoleDescriptions: map[string]string{"goat-jokes": "tells a joke"},
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, run SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			gotRole = params.Role
-			return "ok", nil
+			return SubAgentResult{Text: "ok"}, nil
 		},
 	}
 
@@ -183,10 +183,10 @@ func TestExecute_BackgroundCarriesConflictDispatch(t *testing.T) {
 	tt := &DelegateTool{
 		RoleNames:      []string{"analyst"},
 		BackgroundJobs: mgr,
-		Runner: func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
 			d, ok := conflictDispatchFrom(ctx)
 			got <- seen{ok: ok, lbl: d.Label}
-			return "ok", nil
+			return SubAgentResult{Text: "ok"}, nil
 		},
 	}
 	if _, err := tt.Execute(context.Background(), `{"description":"bg","prompt":"p","role":"analyst","background":true}`); err != nil {
@@ -225,9 +225,9 @@ func TestExecute_BackgroundCarriesInheritedCeiling(t *testing.T) {
 	tt := &DelegateTool{
 		RoleNames:      []string{"analyst"},
 		BackgroundJobs: mgr,
-		Runner: func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
 			got <- permissions.Inherited(ctx)
-			return "ok", nil
+			return SubAgentResult{Text: "ok"}, nil
 		},
 	}
 	ctx := permissions.WithInherited(context.Background(), inherited)
@@ -254,9 +254,9 @@ func TestExecute_BackgroundCarriesInheritedCeiling(t *testing.T) {
 	tt2 := &DelegateTool{
 		RoleNames:      []string{"analyst"},
 		BackgroundJobs: mgr,
-		Runner: func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
 			got2 <- permissions.Inherited(ctx)
-			return "ok", nil
+			return SubAgentResult{Text: "ok"}, nil
 		},
 	}
 	if _, err := tt2.Execute(context.Background(), `{"description":"bg","prompt":"p","role":"analyst","background":true}`); err != nil {
@@ -291,10 +291,10 @@ func TestExecute_BackgroundViaManager(t *testing.T) {
 	tt := &DelegateTool{
 		RoleNames:      []string{"analyst"},
 		BackgroundJobs: mgr,
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, run SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			ran.Store(true)
-			WriteSubAgentModel(ctx, "bg-model")
-			return "bg-result: " + prompt, nil
+			run.ReportModel("bg-model")
+			return SubAgentResult{Text: "bg-result: " + prompt}, nil
 		},
 	}
 
@@ -352,8 +352,8 @@ func TestExecute_BackgroundViaManager(t *testing.T) {
 func TestExecute_BackgroundWithoutManagerErrors(t *testing.T) {
 	tt := &DelegateTool{
 		RoleNames: []string{"analyst"},
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
-			return "should not run", nil
+		Runner: func(ctx context.Context, run SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
+			return SubAgentResult{Text: "should not run"}, nil
 		},
 	}
 	_, err := tt.Execute(context.Background(), `{"description":"d","prompt":"p","role":"analyst","background":true}`)
@@ -439,8 +439,8 @@ func TestExecute_BackgroundRetainedReturnsProposal(t *testing.T) {
 func TestExecute_TimeoutIncludesPartialOutput(t *testing.T) {
 	tt := &DelegateTool{
 		RoleNames: []string{"analyst"},
-		Runner: func(context.Context, string, SubAgentParams) (string, error) {
-			return "almost done", context.DeadlineExceeded
+		Runner: func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+			return SubAgentResult{Text: "almost done"}, context.DeadlineExceeded
 		},
 	}
 
@@ -570,9 +570,9 @@ func TestExecute_LaneForRoleRouting(t *testing.T) {
 // capturingRunner records the params Execute forwarded so a test can
 // assert the clamped values that actually reached the runner.
 func capturingRunner(rec *SubAgentParams) TaskRunner {
-	return func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+	return func(ctx context.Context, run SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 		*rec = params
-		return "ok", nil
+		return SubAgentResult{Text: "ok"}, nil
 	}
 }
 

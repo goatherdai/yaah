@@ -152,7 +152,7 @@ func (l *Loop) applyAssemblyDefaults() {
 			// context key and the tool-layer heartbeat are injected here, so
 			// internal/agent/llm imports neither package (yaah-9RCG).
 			SessionIDFn:    providers.WithSessionID,
-			Heartbeat:      jobs.SendHeartbeat,
+			Heartbeat:      l.Heartbeat,
 			Compact:        l.llmCompact,
 			Trim:           l.llmTrim,
 			StripReasoning: l.StripAllReasoning,
@@ -182,7 +182,7 @@ func (l *Loop) applyAssemblyDefaults() {
 			l.LLM.SessionIDFn = providers.WithSessionID
 		}
 		if l.LLM.Heartbeat == nil {
-			l.LLM.Heartbeat = jobs.SendHeartbeat
+			l.LLM.Heartbeat = l.Heartbeat
 		}
 		if l.LLM.OnMessagesReplaced == nil {
 			l.LLM.OnMessagesReplaced = l.rebasePersistence
@@ -385,6 +385,12 @@ func WithStreamUsageHook(fn func(types.Usage)) Option {
 // WithApproveFn sets the plain approval handler.
 func WithApproveFn(fn func(name, args string) bool) Option {
 	return func(l *Loop) { l.ApproveFn = fn }
+}
+
+// WithSubAgentApprove sets the session's approval bridge for sub-agent
+// permission requests.
+func WithSubAgentApprove(fn jobs.SubAgentApproveFn) Option {
+	return func(l *Loop) { l.SubAgentApprove = fn }
 }
 
 // WithApproveCallFn sets the call-aware approval handler (takes precedence

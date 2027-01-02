@@ -63,12 +63,12 @@ func (s CtrlSurface) bound() time.Duration {
 	return TuiSendTimeout
 }
 
-// DispatchApproveCtx is the runPrompt seam for the sub-agent approval bridge:
-// it snapshots the session's own approval state (the installed call-id bridge
-// and the approval mode) and installs the external-agent hook on the run
-// context. The seam exists so the session-level wiring — not just the helper —
-// is pinnable by a test with a hand-built session (yaah-mow8).
-func (s *AgentSession) DispatchApproveCtx(ctx context.Context) context.Context {
+// DispatchApproveFn builds the sub-agent approval bridge from the session's
+// own approval state (the installed call-id bridge and the approval mode). The
+// session installs it on the loop (Loop.SubAgentApprove), which carries it to
+// each sub-agent run. The seam exists so the session-level wiring — not just
+// the helper — is pinnable by a test with a hand-built session (yaah-mow8).
+func (s *AgentSession) DispatchApproveFn() jobs.SubAgentApproveFn {
 	s.mu.RLock()
 	call := s.approveCallFn
 	mode := s.approvalMode
@@ -76,28 +76,26 @@ func (s *AgentSession) DispatchApproveCtx(ctx context.Context) context.Context {
 	if mode == "" {
 		mode = "ask"
 	}
-	return subAgentApproveCtx(ctx, call, mode)
+	return subAgentApprove(call, mode)
 }
 
-// subAgentApproveCtx installs the sub-agent approval bridge on the run
-// context: an external ACP agent's permission request rides the session's
-// call-id-aware approval seam to the surface with
-// control.ExternalAgentAskCallID — a reserved id, never a provider
-// tool_call, so a surface renders the ask standalone and the ACP server
-// treats it as per-request: no session permission memory consulted or
-// written, and no persistent option offered (yaah-mow8). Only an ask
-// session installs it; allow and deny leave the dispatch context bare,
-// and acpclient's bare posture is deny unless the agent opted into
-// auto_approve. args is bounded to the abbreviation the loop applies to a
-// yaah tool ask so one oversized raw input cannot bloat control messages
-// and approval prompts.
-func subAgentApproveCtx(ctx context.Context, apprCall func(ctx context.Context, callID, name, args string) bool, mode string) context.Context {
+// subAgentApprove builds the sub-agent approval hook: an external ACP agent's
+// permission request rides the session's call-id-aware approval seam to the
+// surface with control.ExternalAgentAskCallID — a reserved id, never a provider
+// tool_call, so a surface renders the ask standalone and the ACP server treats
+// it as per-request: no session permission memory consulted or written, and no
+// persistent option offered (yaah-mow8). Only an ask session installs it; allow
+// and deny return nil (the run's bare posture is deny unless the agent opted
+// into auto_approve). args is bounded to the abbreviation the loop applies to a
+// yaah tool ask so one oversized raw input cannot bloat control messages and
+// approval prompts.
+func subAgentApprove(apprCall func(ctx context.Context, callID, name, args string) bool, mode string) jobs.SubAgentApproveFn {
 	if apprCall == nil || mode != "ask" {
-		return ctx
+		return nil
 	}
-	return jobs.WithSubAgentApprove(ctx, func(ctx context.Context, tool, args string) bool {
+	return func(ctx context.Context, tool, args string) bool {
 		return apprCall(ctx, control.ExternalAgentAskCallID, tool, abbreviateApprovalArgs(args))
-	})
+	}
 }
 
 // approvalAskArgsLimit is the argument bound an external agent's raw tool

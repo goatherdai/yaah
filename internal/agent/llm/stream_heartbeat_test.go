@@ -6,9 +6,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/types"
 )
+
+// beatOn builds the heartbeat callback a Client calls to signal liveness: it
+// non-blocking-sends on hb, the same contract a jobs.SubAgentRun's Heartbeat
+// field carries (yaah-hu74: the channel is an explicit input now, not a
+// context value the client reads back).
+func beatOn(hb chan struct{}) func(context.Context) {
+	return func(context.Context) {
+		select {
+		case hb <- struct{}{}:
+		default:
+		}
+	}
+}
 
 // startHeartbeatCounter drains hb in the background and returns a stop
 // function that halts the collector and reports how many heartbeats were
@@ -77,12 +89,12 @@ func (p *reasoningStreamProvider) SendStream(ctx context.Context, req types.Chat
 
 func TestCall_reasoningStreamEmitsHeartbeats(t *testing.T) {
 	hb := make(chan struct{}, 1)
-	ctx := jobs.WithSubAgentHeartbeat(context.Background(), hb)
+	ctx := context.Background()
 	getCount := startHeartbeatCounter(hb)
 
 	p := &reasoningStreamProvider{reasoningChunks: 60, delay: 5 * time.Millisecond}
 	c := &Client{
-		Heartbeat:         jobs.SendHeartbeat,
+		Heartbeat:         beatOn(hb),
 		Provider:          p,
 		Model:             "test-model",
 		OnToken:           func(string) {},
@@ -165,12 +177,12 @@ func (p *toolCallStreamProvider) SendStream(ctx context.Context, req types.ChatR
 
 func TestCall_toolCallStreamEmitsHeartbeats(t *testing.T) {
 	hb := make(chan struct{}, 1)
-	ctx := jobs.WithSubAgentHeartbeat(context.Background(), hb)
+	ctx := context.Background()
 	getCount := startHeartbeatCounter(hb)
 
 	p := &toolCallStreamProvider{chunks: 60, delay: 5 * time.Millisecond}
 	c := &Client{
-		Heartbeat:         jobs.SendHeartbeat,
+		Heartbeat:         beatOn(hb),
 		Provider:          p,
 		Model:             "test-model",
 		OnToken:           func(string) {},
@@ -223,12 +235,12 @@ func (p *delayedFirstChunkProvider) SendStream(ctx context.Context, req types.Ch
 
 func TestCall_TTFTWaitEmitsHeartbeats(t *testing.T) {
 	hb := make(chan struct{}, 1)
-	ctx := jobs.WithSubAgentHeartbeat(context.Background(), hb)
+	ctx := context.Background()
 	getCount := startHeartbeatCounter(hb)
 
 	p := &delayedFirstChunkProvider{delay: 200 * time.Millisecond}
 	c := &Client{
-		Heartbeat:         jobs.SendHeartbeat,
+		Heartbeat:         beatOn(hb),
 		Provider:          p,
 		Model:             "test-model",
 		OnToken:           func(string) {},
@@ -270,11 +282,11 @@ func (p *slowSendProvider) Send(ctx context.Context, req types.ChatRequest) (*ty
 
 func TestCall_nonStreamingSendEmitsHeartbeats(t *testing.T) {
 	hb := make(chan struct{}, 1)
-	ctx := jobs.WithSubAgentHeartbeat(context.Background(), hb)
+	ctx := context.Background()
 	getCount := startHeartbeatCounter(hb)
 
 	c := &Client{
-		Heartbeat:         jobs.SendHeartbeat,
+		Heartbeat:         beatOn(hb),
 		Provider:          &slowSendProvider{delay: 150 * time.Millisecond},
 		Model:             "test-model",
 		HeartbeatInterval: 20 * time.Millisecond,
@@ -293,7 +305,7 @@ func TestCall_nonStreamingSendEmitsHeartbeats(t *testing.T) {
 
 func TestCall_retryBackoffEmitsHeartbeats(t *testing.T) {
 	hb := make(chan struct{}, 1)
-	ctx := jobs.WithSubAgentHeartbeat(context.Background(), hb)
+	ctx := context.Background()
 	getCount := startHeartbeatCounter(hb)
 
 	// Unknown errors classify as retryable, so the first two attempts fail
@@ -304,7 +316,7 @@ func TestCall_retryBackoffEmitsHeartbeats(t *testing.T) {
 		response: okResponse,
 	}
 	c := &Client{
-		Heartbeat:         jobs.SendHeartbeat,
+		Heartbeat:         beatOn(hb),
 		Provider:          p,
 		Model:             "test-model",
 		MaxRetries:        2,

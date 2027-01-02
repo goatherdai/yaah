@@ -115,7 +115,7 @@ type sessionRunner struct {
 }
 
 func (f *sessionRunner) run() TaskRunner {
-	return func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+	return func(ctx context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 		f.mu.Lock()
 		idx := len(f.prompts)
 		f.prompts = append(f.prompts, prompt)
@@ -131,9 +131,9 @@ func (f *sessionRunner) run() TaskRunner {
 		}
 		if resp.waitForContext {
 			<-ctx.Done()
-			return resp.result, ctx.Err()
+			return SubAgentResult{Text: resp.result}, ctx.Err()
 		}
-		return resp.result, resp.err
+		return SubAgentResult{Text: resp.result}, resp.err
 	}
 }
 

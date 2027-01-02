@@ -25,6 +25,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/sandboxfake"
 	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/supervision"
@@ -129,7 +130,7 @@ func TestTaskRunner_SupervisedCaptureFailureRefusedAtStart(t *testing.T) {
 	provider := &countingProvider{}
 	runner := makeTaskRunner(startGateOpts(mgr, store, root.ID(), runs, provider, false), 0)
 
-	_, err := runner(tools.WithSupervisedDispatch(context.Background(), true), "fix the widget", tools.SubAgentParams{Role: "developer"})
+	_, err := runner(tools.WithSupervisedDispatch(context.Background(), true), jobs.SubAgentRun{}, "fix the widget", tools.SubAgentParams{Role: "developer"})
 	if !errors.Is(err, ErrSupervisedCaptureFailed) {
 		t.Fatalf("supervised dispatch with a failed capture = %v, want ErrSupervisedCaptureFailed", err)
 	}
@@ -154,12 +155,12 @@ func TestTaskRunner_UnsupervisedCaptureFailureProceeds(t *testing.T) {
 	provider := &countingProvider{}
 	runner := makeTaskRunner(startGateOpts(mgr, store, root.ID(), runs, provider, true), 0)
 
-	result, err := runner(context.Background(), "fix the widget", tools.SubAgentParams{Role: "developer"})
+	result, err := runner(context.Background(), jobs.SubAgentRun{}, "fix the widget", tools.SubAgentParams{Role: "developer"})
 	if err != nil {
 		t.Fatalf("an unsupervised dispatch with a failed capture must still run: %v", err)
 	}
-	if result != "done" {
-		t.Errorf("result = %q, want the sub-agent's report", result)
+	if result.Text != "done" {
+		t.Errorf("result = %q, want the sub-agent's report", result.Text)
 	}
 	if got := provider.calls.Load(); got == 0 {
 		t.Error("the unsupervised dispatch never reached the model")
@@ -178,7 +179,7 @@ func TestTaskRunner_SupervisedRequireReversibleRefusesSharedScope(t *testing.T) 
 	provider := &countingProvider{}
 	runner := makeTaskRunner(startGateOpts(mgr, store, root.ID(), runs, provider, true), 0)
 
-	_, err := runner(tools.WithSupervisedDispatch(context.Background(), true), "fix the widget", tools.SubAgentParams{Role: "developer"})
+	_, err := runner(tools.WithSupervisedDispatch(context.Background(), true), jobs.SubAgentRun{}, "fix the widget", tools.SubAgentParams{Role: "developer"})
 	if !errors.Is(err, ErrSupervisedNotReversible) {
 		t.Fatalf("supervised require_reversible dispatch on a shared scope = %v, want ErrSupervisedNotReversible", err)
 	}
@@ -198,7 +199,7 @@ func TestTaskRunner_SupervisedWithoutRequireReversibleRunsUnrevertable(t *testin
 	probe := &reversibleProbeProvider{runs: runs}
 	runner := makeTaskRunner(startGateOpts(mgr, store, root.ID(), runs, probe, false), 0)
 
-	if _, err := runner(tools.WithSupervisedDispatch(context.Background(), true), "fix the widget", tools.SubAgentParams{Role: "developer"}); err != nil {
+	if _, err := runner(tools.WithSupervisedDispatch(context.Background(), true), jobs.SubAgentRun{}, "fix the widget", tools.SubAgentParams{Role: "developer"}); err != nil {
 		t.Fatalf("a supervised dispatch without require_reversible must still run: %v", err)
 	}
 	if !probe.ran {
@@ -314,12 +315,12 @@ func TestTaskRunner_SupervisedWithoutRunsRegistryRuns(t *testing.T) {
 	// runs nil is the whole point: no supervision bridge, so no capture seam.
 	runner := makeTaskRunner(startGateOpts(mgr, store, root.ID(), nil, provider, false), 0)
 
-	result, err := runner(tools.WithSupervisedDispatch(context.Background(), true), "fix the widget", tools.SubAgentParams{Role: "developer"})
+	result, err := runner(tools.WithSupervisedDispatch(context.Background(), true), jobs.SubAgentRun{}, "fix the widget", tools.SubAgentParams{Role: "developer"})
 	if err != nil {
 		t.Fatalf("a supervised dispatch with no runs registry must still run: %v", err)
 	}
-	if result != "done" {
-		t.Errorf("result = %q, want the sub-agent's report", result)
+	if result.Text != "done" {
+		t.Errorf("result = %q, want the sub-agent's report", result.Text)
 	}
 	if got := provider.calls.Load(); got == 0 {
 		t.Error("the dispatch never reached the model")
@@ -353,8 +354,8 @@ func TestTaskRunner_RedirectSuccessorCaptureFailureRunsUnrevertable(t *testing.T
 	}
 	done := make(chan runResult, 1)
 	go func() {
-		result, rerr := runner(tools.WithSupervisedDispatch(context.Background(), true), "original task", tools.SubAgentParams{Role: "developer"})
-		done <- runResult{result, rerr}
+		result, rerr := runner(tools.WithSupervisedDispatch(context.Background(), true), jobs.SubAgentRun{}, "original task", tools.SubAgentParams{Role: "developer"})
+		done <- runResult{result.Text, rerr}
 	}()
 
 	var scopeID string
@@ -515,19 +516,19 @@ func TestTaskRunner_SupervisedSharedSandboxCaptureFailureProceeds(t *testing.T) 
 	provider := &countingProvider{}
 	runner := makeTaskRunner(startGateOpts(mgr, store, root.ID(), runs, provider, false), 0)
 
-	result, err := runner(tools.WithSupervisedDispatch(context.Background(), true), "fix the widget", tools.SubAgentParams{Role: "developer"})
+	result, err := runner(tools.WithSupervisedDispatch(context.Background(), true), jobs.SubAgentRun{}, "fix the widget", tools.SubAgentParams{Role: "developer"})
 	if err != nil {
 		t.Fatalf("supervised dispatch on a SHARED sandbox with a failed capture = %v, want it to run: rule 1 fires only where the capture decides reversibility", err)
 	}
-	if result != "done" {
-		t.Errorf("result = %q, want the sub-agent's report", result)
+	if result.Text != "done" {
+		t.Errorf("result = %q, want the sub-agent's report", result.Text)
 	}
 
 	// The same posture under require_reversible: rule 3 refuses — the shared
 	// sandbox is not revertable — with its own sentinel, not the capture one.
 	provider2 := &countingProvider{}
 	runnerStrict := makeTaskRunner(startGateOpts(mgr, store, root.ID(), runs, provider2, true), 0)
-	_, err = runnerStrict(tools.WithSupervisedDispatch(context.Background(), true), "fix the widget", tools.SubAgentParams{Role: "developer"})
+	_, err = runnerStrict(tools.WithSupervisedDispatch(context.Background(), true), jobs.SubAgentRun{}, "fix the widget", tools.SubAgentParams{Role: "developer"})
 	if !errors.Is(err, ErrSupervisedNotReversible) {
 		t.Fatalf("under require_reversible = %v, want ErrSupervisedNotReversible (rule 3, not rule 1)", err)
 	}

@@ -446,7 +446,9 @@ func (l *runState) runMiddleware(ctx context.Context, userInput, turnID string, 
 			default:
 			}
 
-			jobs.SendHeartbeat(ctx)
+			if l.Heartbeat != nil {
+				l.Heartbeat(ctx)
+			}
 
 			// Snapshot workspace + conversation before the model turn so
 			// a failed turn can be rewound to this point.

@@ -135,7 +135,7 @@ func TestWorkflowRunToolDoc_NamesEverySchemaProperty(t *testing.T) {
 // returned while the run was still going" an observable fact rather than a
 // timing hope.
 func blockingRunner(started chan<- struct{}, release <-chan struct{}) jobs.TaskRunner {
-	return func(ctx context.Context, _ string, _ jobs.SubAgentParams) (string, error) {
+	return func(ctx context.Context, run jobs.SubAgentRun, _ string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		if started != nil {
 			select {
 			case started <- struct{}{}:
@@ -144,9 +144,9 @@ func blockingRunner(started chan<- struct{}, release <-chan struct{}) jobs.TaskR
 		}
 		select {
 		case <-release:
-			return "done", nil
+			return jobs.SubAgentResult{Text: "done"}, nil
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return jobs.SubAgentResult{}, ctx.Err()
 		}
 	}
 }

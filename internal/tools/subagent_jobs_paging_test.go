@@ -52,10 +52,10 @@ func TestSubAgentJobs_StatusPagesTheFullResult(t *testing.T) {
 	if len(report) <= 50<<10 {
 		t.Fatalf("fixture result is %d bytes, want >50 KiB", len(report))
 	}
-	runner := func(context.Context, string, jobs.SubAgentParams) (string, error) {
-		return report, nil
+	runner := func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+		return jobs.SubAgentResult{Text: report}, nil
 	}
-	id, err := mgr.Launch(context.Background(), runner, "developer", "big report", "go", jobs.SubAgentParams{}, 30*time.Second)
+	id, err := mgr.Launch(context.Background(), runner, "developer", "big report", "go", jobs.SubAgentParams{}, 30*time.Second, jobs.SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
@@ -141,13 +141,13 @@ func TestBackgroundJobs_RunningJobExposesNoResult(t *testing.T) {
 
 	started := make(chan struct{})
 	release := make(chan struct{})
-	runner := func(ctx context.Context, _ string, _ jobs.SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, _ jobs.SubAgentRun, _ string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		jobs.WriteFullResult(ctx, "full report written early")
 		close(started)
 		<-release
-		return "rendered envelope", nil
+		return jobs.SubAgentResult{Text: "rendered envelope"}, nil
 	}
-	id, err := mgr.Launch(context.Background(), runner, "reviewer", "live job", "go", jobs.SubAgentParams{}, 30*time.Second)
+	id, err := mgr.Launch(context.Background(), runner, "reviewer", "live job", "go", jobs.SubAgentParams{}, 30*time.Second, jobs.SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
@@ -188,11 +188,11 @@ func TestSubAgentJobs_EnvelopeResultPagesTheFullReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runner := func(ctx context.Context, _ string, _ jobs.SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, _ jobs.SubAgentRun, _ string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		jobs.WriteFullResult(ctx, report)
-		return string(envelope), nil
+		return jobs.SubAgentResult{Text: string(envelope)}, nil
 	}
-	id, err := mgr.Launch(context.Background(), runner, "reviewer", "enveloped report", "go", jobs.SubAgentParams{}, 30*time.Second)
+	id, err := mgr.Launch(context.Background(), runner, "reviewer", "enveloped report", "go", jobs.SubAgentParams{}, 30*time.Second, jobs.SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
@@ -252,8 +252,10 @@ func TestBackgroundJobs_ResultPage(t *testing.T) {
 	defer mgr.CloseAndWait(5 * time.Second)
 
 	report := bigJobReport("page")
-	runner := func(context.Context, string, jobs.SubAgentParams) (string, error) { return report, nil }
-	id, err := mgr.Launch(context.Background(), runner, "developer", "paged", "go", jobs.SubAgentParams{}, 30*time.Second)
+	runner := func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+		return jobs.SubAgentResult{Text: report}, nil
+	}
+	id, err := mgr.Launch(context.Background(), runner, "developer", "paged", "go", jobs.SubAgentParams{}, 30*time.Second, jobs.SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}

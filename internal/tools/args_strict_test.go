@@ -69,8 +69,8 @@ func TestDelegate_RejectsAllUnknownArgumentsAtOnce(t *testing.T) {
 func TestDelegate_ValidatesDescriptionAndPromptSize(t *testing.T) {
 	tool := &DelegateTool{
 		RoleNames: []string{"analyst"},
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
-			return "ok", nil
+		Runner: func(ctx context.Context, run SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
+			return SubAgentResult{Text: "ok"}, nil
 		},
 	}
 
@@ -92,9 +92,9 @@ func TestDelegate_NumericStringCoercionStillWorks(t *testing.T) {
 	var got SubAgentParams
 	tool := &DelegateTool{
 		RoleNames: []string{"analyst"},
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, run SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			got = params
-			return "ok", nil
+			return SubAgentResult{Text: "ok"}, nil
 		},
 	}
 	if _, err := tool.Execute(context.Background(), `{"description":"d","prompt":"p","role":"analyst","max_turns":"3","max_iterations":"7"}`); err != nil {

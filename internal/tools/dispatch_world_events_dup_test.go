@@ -13,18 +13,17 @@ import (
 // tree, so the start event must say "shared" rather than staying empty.
 func TestDelegateSharedLaneRecordsWorld(t *testing.T) {
 	var got SubAgentWorld
-	ctx := WithSubAgentWorldPtr(context.Background(), &got)
 	d := &DelegateTool{
-		Runner: func(ctx context.Context, prompt string, p jobs.SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, run jobs.SubAgentRun, prompt string, p jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 			// The runner must see the world already published: a
 			// start-notifier fired from here would carry it.
-			return "ok", nil
+			return jobs.SubAgentResult{Text: "ok"}, nil
 		},
 		LaneForRole: func(role string) DelegateLane { return LaneShared },
 		// A retained runtime exists but the lane bypasses it.
 		Retained: &RetainedRuntime{},
 	}
-	if _, err := d.Execute(ctx, `{"role":"developer","description":"d","prompt":"p"}`); err != nil {
+	if _, err := d.ExecuteRun(context.Background(), jobs.SubAgentRun{World: &got}, `{"role":"developer","description":"d","prompt":"p"}`); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
 	if got.Resolved != "shared" {
@@ -36,13 +35,12 @@ func TestDelegateSharedLaneRecordsWorld(t *testing.T) {
 // runtime exists at all (agents.subagent.mode: shared).
 func TestDelegateSharedModeRecordsWorld(t *testing.T) {
 	var got SubAgentWorld
-	ctx := WithSubAgentWorldPtr(context.Background(), &got)
 	d := &DelegateTool{
-		Runner: func(ctx context.Context, prompt string, p jobs.SubAgentParams) (string, error) {
-			return "ok", nil
+		Runner: func(ctx context.Context, run jobs.SubAgentRun, prompt string, p jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+			return jobs.SubAgentResult{Text: "ok"}, nil
 		},
 	}
-	if _, err := d.Execute(ctx, `{"role":"developer","description":"d","prompt":"p"}`); err != nil {
+	if _, err := d.ExecuteRun(context.Background(), jobs.SubAgentRun{World: &got}, `{"role":"developer","description":"d","prompt":"p"}`); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
 	if got.Resolved != "shared" {
@@ -64,9 +62,9 @@ func TestDelegateBackgroundSharedLaneSeedsWorld(t *testing.T) {
 		nil,
 	)
 	d := &DelegateTool{
-		Runner: func(ctx context.Context, prompt string, p jobs.SubAgentParams) (string, error) {
-			NotifySubAgentStart(ctx, "test-model")
-			return "ok", nil
+		Runner: func(ctx context.Context, run jobs.SubAgentRun, prompt string, p jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+			run.NotifyStart("test-model")
+			return jobs.SubAgentResult{Text: "ok"}, nil
 		},
 		LaneForRole:    func(role string) DelegateLane { return LaneShared },
 		BackgroundJobs: mgr,

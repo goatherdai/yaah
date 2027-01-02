@@ -55,10 +55,10 @@ func TestExecute_SupervisedUpgradesSharedLaneToReport(t *testing.T) {
 	// that is the loop the start gate guards, so the marker is asserted there.
 	inner := rt.Runner
 	var retainedRan, retainedMarked bool
-	rt.Runner = func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+	rt.Runner = func(ctx context.Context, run SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 		retainedRan = true
 		retainedMarked = SupervisedDispatch(ctx)
-		return inner(ctx, prompt, params)
+		return inner(ctx, run, prompt, params)
 	}
 	tt := &DelegateTool{
 		RoleNames:            []string{"counter"},
@@ -236,9 +236,9 @@ func TestExecute_SuperviseMarkerReachesRunner(t *testing.T) {
 			var seen bool
 			tt := &DelegateTool{
 				RoleNames: []string{"counter"},
-				Runner: func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
+				Runner: func(ctx context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
 					seen = SupervisedDispatch(ctx)
-					return "ok", nil
+					return SubAgentResult{Text: "ok"}, nil
 				},
 				LaneForRole: func(string) DelegateLane { return LaneShared },
 				Supervised:  true,
@@ -292,10 +292,10 @@ func TestExecute_SuperviseMarkerCarriesTheResolvedBit(t *testing.T) {
 				RoleNames:   []string{"counter"},
 				LaneForRole: func(string) DelegateLane { return LaneShared },
 				Supervised:  tc.toolSuper,
-				Runner: func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
+				Runner: func(ctx context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
 					ran = true
 					seen = SupervisedDispatch(ctx)
-					return "ok", nil
+					return SubAgentResult{Text: "ok"}, nil
 				},
 			}
 			ctx := context.Background()

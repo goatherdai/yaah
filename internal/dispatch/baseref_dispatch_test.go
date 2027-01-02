@@ -44,9 +44,9 @@ func baseRefSideBranch(t *testing.T, repo string) string {
 func TestRetained_BaseRefRefusedOnAResolvedContainerWorld(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			t.Error("the sub-agent ran: a base_ref dispatch must be refused before the world exists")
-			return "", nil
+			return SubAgentResult{Text: ""}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -82,13 +82,13 @@ func TestRetained_BaseRefReprovisionsAtTheRef(t *testing.T) {
 
 	var seenHead string
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			seenHead = mustGitIn(t, params.Workdir, "rev-parse", "HEAD")
 			if _, err := os.Stat(filepath.Join(params.Workdir, "moved-on.txt")); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("the child's world holds moved-on.txt (err=%v); it must start at the ref, not at HEAD", err)
 			}
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			return "done", nil
+			return SubAgentResult{Text: "done"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -157,9 +157,9 @@ func TestRetained_BaseRefAtHEADStaysSelectable(t *testing.T) {
 	head := revParseTest(t, repo, "HEAD")
 
 	rt := RetainedRuntime{
-		Runner: func(_ context.Context, _ string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			return "done", nil
+			return SubAgentResult{Text: "done"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -238,7 +238,7 @@ func TestRetained_BaseRefAtHEADWithADirtyParentStillFailsClosed(t *testing.T) {
 	}
 
 	rt := RetainedRuntime{
-		Runner: func(_ context.Context, _ string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			// A ref carries committed state only: the parent's dirty file must
 			// not reach the child's world, or the delta below would start from
 			// the worktree instead of from the commit.
@@ -246,7 +246,7 @@ func TestRetained_BaseRefAtHEADWithADirtyParentStillFailsClosed(t *testing.T) {
 				t.Errorf("the child's world holds the parent's uncommitted file (err=%v); a ref carries committed state only", serr)
 			}
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			return "done", nil
+			return SubAgentResult{Text: "done"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -328,9 +328,9 @@ func TestRetained_BaseRefSettlesViaApplyWhenParentMoved(t *testing.T) {
 	side := baseRefSideBranch(t, repo)
 
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(ctx context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			return "done", nil
+			return SubAgentResult{Text: "done"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -416,9 +416,9 @@ func TestRetained_BaseRefRefusesTheSessionContainerFallback(t *testing.T) {
 		baseRefSideBranch(t, repo)
 		ran := false
 		rt := RetainedRuntime{
-			Runner: func(context.Context, string, SubAgentParams) (string, error) {
+			Runner: func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
 				ran = true
-				return "session fallback report", nil
+				return SubAgentResult{Text: "session fallback report"}, nil
 			},
 			RepoPath:     repo,
 			ScopeManager: fx.mgr,
@@ -463,9 +463,9 @@ func TestRetained_BaseRefRefusesTheSessionContainerFallback(t *testing.T) {
 		}
 		ran := false
 		rt := RetainedRuntime{
-			Runner: func(context.Context, string, SubAgentParams) (string, error) {
+			Runner: func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
 				ran = true
-				return "session fallback report", nil
+				return SubAgentResult{Text: "session fallback report"}, nil
 			},
 			RepoPath:     repo,
 			ScopeManager: fx.mgr,
@@ -511,8 +511,8 @@ func TestRunBlankBaseRefBehavesLikeAbsent(t *testing.T) {
 			Lane:   LaneShared,
 			Params: SubAgentParams{Role: "worker", BaseRef: "   "},
 			Prompt: "do the work",
-			Runner: func(context.Context, string, SubAgentParams) (string, error) {
-				return "the report", nil
+			Runner: func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+				return SubAgentResult{Text: "the report"}, nil
 			},
 		})
 		if err != nil {
@@ -550,8 +550,8 @@ func TestRunBlankBaseRefBehavesLikeAbsent(t *testing.T) {
 	t.Run("container report lane", func(t *testing.T) {
 		fx, repo, rootID := newSessionFixtures(t)
 		open, _ := cleanOpener()
-		rt := containerReportRuntime(t, fx, repo, rootID, t.TempDir(), func(context.Context, string, SubAgentParams) (string, error) {
-			return "container report", nil
+		rt := containerReportRuntime(t, fx, repo, rootID, t.TempDir(), func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+			return SubAgentResult{Text: "container report"}, nil
 		}, "auto", open)
 		res, err := Run(ctx, DispatchRequest{
 			Lane:     LaneReport,
@@ -577,10 +577,10 @@ func TestRetained_BaseRefSeedsWhenAutoDegradesToTheWorktree(t *testing.T) {
 	side := baseRefSideBranch(t, repo)
 	var seenHead string
 	rt := RetainedRuntime{
-		Runner: func(_ context.Context, _ string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			seenHead = mustGitIn(t, params.Workdir, "rev-parse", "HEAD")
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			return "done", nil
+			return SubAgentResult{Text: "done"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -632,11 +632,11 @@ func TestRetained_BaseRefTwoDispatchesAtTwoRefs(t *testing.T) {
 
 	var heads, workdirs []string
 	rt := RetainedRuntime{
-		Runner: func(_ context.Context, _ string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			heads = append(heads, mustGitIn(t, params.Workdir, "rev-parse", "HEAD"))
 			workdirs = append(workdirs, params.Workdir)
 			writeTestFile(t, params.Workdir, fmt.Sprintf("work-%d.txt", len(heads)), "work\n")
-			return "done", nil
+			return SubAgentResult{Text: "done"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -697,9 +697,9 @@ func TestRetained_BaseRefTwoDispatchesAtTwoRefs(t *testing.T) {
 func TestRetained_SeedFromAndBaseRefRefusedAtTheSwitch(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
 	rt := RetainedRuntime{
-		Runner: func(context.Context, string, SubAgentParams) (string, error) {
+		Runner: func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
 			t.Error("the sub-agent ran: the basis pair must be refused before any world exists")
-			return "", nil
+			return SubAgentResult{Text: ""}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,

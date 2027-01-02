@@ -27,6 +27,7 @@ import (
 	goatherdsandbox "github.com/goatherdai/goatherd-runtime/sandbox"
 	goatherdgit "github.com/goatherdai/goatherd-runtime/sandbox/git"
 
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/sandboxfake"
 	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
@@ -341,8 +342,8 @@ func ignoredRevertHandoff(t *testing.T, opts taskRunnerOpts, runs *supervision.R
 	}
 	done := make(chan runResult, 1)
 	go func() {
-		result, rerr := runner(context.Background(), "original task", tools.SubAgentParams{Role: "developer"})
-		done <- runResult{result, rerr}
+		result, rerr := runner(context.Background(), jobs.SubAgentRun{}, "original task", tools.SubAgentParams{Role: "developer"})
+		done <- runResult{result.Text, rerr}
 	}()
 
 	var scopeID string
@@ -494,7 +495,7 @@ func TestRevertCaptureFailsWhenIgnoredListingFails(t *testing.T) {
 	// through the existing gate rather than through a new envelope note.
 	provider := &countingProvider{}
 	runner := makeTaskRunner(startGateOpts(mgr, store, root.ID(), runs, provider, false), 0)
-	_, rerr := runner(tools.WithSupervisedDispatch(context.Background(), true), "fix the widget", tools.SubAgentParams{Role: "developer"})
+	_, rerr := runner(tools.WithSupervisedDispatch(context.Background(), true), jobs.SubAgentRun{}, "fix the widget", tools.SubAgentParams{Role: "developer"})
 	if !errors.Is(rerr, ErrSupervisedCaptureFailed) {
 		t.Fatalf("supervised dispatch with a failed ignored listing = %v, want ErrSupervisedCaptureFailed", rerr)
 	}

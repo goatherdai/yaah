@@ -240,7 +240,7 @@ func TestRecoverFailedSealProposal_ReseedsFromHandle(t *testing.T) {
 		WorktreeRoot: t.TempDir(),
 		Proposals:    reg,
 	}
-	result, err := ContinueRetainedRun(ctx, rt, h.ArtifactID, 2, "finish", false)
+	result, err := ContinueRetainedRun(ctx, rt, h.ArtifactID, 2, "finish", false, SubAgentRun{})
 	if err != nil {
 		t.Fatalf("recover failed-seal proposal: %v", err)
 	}
