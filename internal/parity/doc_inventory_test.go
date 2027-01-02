@@ -158,8 +158,9 @@ var (
 )
 
 // TestFeaturesPlanModeNamesInspectionSet pins the Plan mode section of
-// features.md to readOnlyToolNames, the code-side source of truth for the
-// inspection set — in both directions. The prose inventory drifted from the
+// features.md to agent.InspectionSetNames() (derived from the capability
+// table's Inspect flag), the code-side source of truth for the inspection
+// set — in both directions. The prose inventory drifted from the
 // code in the 2026-06 audit (a name it dropped, and names it invented), so the
 // check keeps both from drifting again: every tool in the code's set must be
 // named, and every name the prose lists must be a tool in the set.
@@ -181,7 +182,7 @@ func TestFeaturesPlanModeNamesInspectionSet(t *testing.T) {
 	inventory := planModeInventory(t, section)
 	for _, name := range inventory {
 		if !inSet[name] {
-			t.Errorf("features.md Plan mode inventory names %q, which is not in the inspection set %v (readOnlyToolNames, internal/agent/tools.go)", name, names)
+			t.Errorf("features.md Plan mode inventory names %q, which is not in the inspection set %v (agent.InspectionSetNames, derived from the Inspect capability flag)", name, names)
 		}
 	}
 

@@ -369,11 +369,13 @@ func TestRender_EndsWithFullReset(t *testing.T) {
 // icon and color unless it is exempt. Exemptions are explicit and
 // explained here, not silent fallbacks.
 //
-// workflow_run and workflow_list are cmd-level tools (cmd/yaah), outside
-// the policy table; their names live in toolcontract.CmdLevelToolNames —
-// the registry cmd/yaah's Name(), Admit, and belt entries read — so a new
-// cmd-level tool joins the inventory by being registered there, and this
-// test fails its coverage until the icon and color entries exist.
+// workflow_run and workflow_list are cmd-level tools (cmd/yaah) registered
+// outside internal/tools' leaf registry; their names live in
+// toolcontract.CmdLevelToolNames — the registry cmd/yaah's Name(), Admit, and
+// belt entries read — and they also carry policy rows in the capability
+// table, so the policies loop above covers them too. A new cmd-level tool
+// joins the inventory by being registered there, and this test fails its
+// coverage until the icon and color entries exist.
 func TestIconAndColor_CoverEveryBuiltIn(t *testing.T) {
 	th := colors.NewDarkTheme()
 	for name := range tools.Policies() {

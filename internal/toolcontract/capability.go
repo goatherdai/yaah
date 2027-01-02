@@ -1,11 +1,11 @@
 package toolcontract
 
-// capability.go declares, for every built-in tool, what it does to the world
-// and how it reaches the approval gate. It is the single place a reviewer can
-// answer "can this tool mutate/execute/network, and is that gated?" — and
-// capability_test.go fails when a tool is added without an entry, when a
-// mutating or executing tool has no danger policy, or when a policy claims a
-// classifier the tool does not implement.
+// capability.go declares, for every built-in and cmd-level tool, what it does
+// to the world and how it reaches the approval gate. It is the single place a
+// reviewer can answer "can this tool mutate/execute/network, and is that
+// gated?" — and capability_test.go fails when a tool is added without an
+// entry, when a mutating or executing tool has no danger policy, or when a
+// policy claims a classifier the tool does not implement.
 //
 // The name-keyed policy sets elsewhere (permissions.MutatingFileTools,
 // agent's inspection set and alwaysDangerous, tools.LeafToolUsesHostNetwork)
@@ -67,11 +67,13 @@ type Policy struct {
 	// forms. It is the set the delegate-inheritance ceiling (parity W5.7)
 	// propagates: a deny rule on one of these binds every sub-agent dispatch.
 	MutatesFiles bool
-	// HostNetwork marks a built-in leaf tool that reaches the network from
-	// THIS process rather than from a sandboxed child — an HTTP client in
-	// yaah's own goroutine. A dispatch's jail governs the processes it
-	// starts, so a restrictive egress posture cannot cover these; they are
-	// omitted instead of pretending otherwise.
+	// HostNetwork marks a built-in leaf tool whose PURPOSE is an outbound
+	// network request made from THIS process, where a dispatch's egress
+	// filter cannot govern it: the http client and webfetch run in yaah's
+	// own goroutine rather than a sandboxed child, so a restrictive egress
+	// posture omits them instead of pretending otherwise. It is not set for
+	// a read-only tool that merely calls an embedder on the side
+	// (memory_search and memory_search_sessions carry EffectNetwork only).
 	HostNetwork bool
 }
 
@@ -156,6 +158,15 @@ var toolPolicies = map[string]Policy{
 
 	// Retained proposals: settle/continue/fork mutate, list/show read.
 	"proposal": {Effects: EffectRead | EffectMutate, Danger: DangerPolicyClassifier},
+
+	// The workflow pair is registered by cmd/yaah rather than internal/tools
+	// (the workflow host imports internal/tools, so a tool there would close
+	// an import cycle), but its names still need rows here: danger
+	// classification fails closed on any name the table does not declare.
+	// workflow_list only reads the search directories; workflow_run executes
+	// a validated document, which dispatches steps and writes run artifacts.
+	"workflow_list": {Effects: EffectRead, Danger: DangerPolicyNone},
+	"workflow_run":  {Effects: EffectRead | EffectMutate | EffectExec, Danger: DangerPolicySafe, Reason: "runs a validated workflow document the operator explicitly requested; each step is a role-scoped dispatch under its own approval, ruleset, and sandbox, and a document that fails validation dispatches nothing"},
 }
 
 // PolicyFor returns the declared policy for a tool.

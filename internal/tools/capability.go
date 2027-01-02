@@ -8,6 +8,9 @@ import "github.com/goatherdai/yaah/internal/toolcontract"
 // the name-keyed sets elsewhere (permissions' mutating-file set, the agent's
 // inspection set and alwaysDangerous, and LeafToolUsesHostNetwork) are derived
 // from it. capability_test.go enforces completeness and consistency.
+//
+// New code should import internal/toolcontract directly; this file is a thin
+// re-export kept for existing callers.
 
 // Effect is what a tool does. It is an alias for toolcontract.Effect.
 type Effect = toolcontract.Effect
@@ -41,7 +44,3 @@ func PolicyFor(name string) (Policy, bool) { return toolcontract.PolicyFor(name)
 
 // Policies returns a copy of the policy table.
 func Policies() map[string]Policy { return toolcontract.Policies() }
-
-// InspectionPolicyNames returns the tools the table marks as part of the
-// read-only inspection surface.
-func InspectionPolicyNames() []string { return toolcontract.InspectionPolicyNames() }
